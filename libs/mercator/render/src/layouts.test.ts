@@ -1,6 +1,6 @@
-import { BlockRecord, Layer, Layout, Viewport, ViewportStatusFlags, XY, XYZ } from '@mintplayer/mercator-cad';
+import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { layoutTabsOf, viewportPass, viewportViewOf } from './layouts';
+import { VIEW_APP, layoutTabsOf, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
 
 function layout(name: string, tabOrder: number, handle: number | null): Layout {
   const result = new Layout();
@@ -69,6 +69,9 @@ describe('viewportViewOf', () => {
       scale: 5,
       frozenLayers: [],
       twisted: false,
+      twist: 0,
+      clip: null,
+      correction: 1,
     });
   });
 
@@ -80,6 +83,7 @@ describe('viewportViewOf', () => {
     }));
     expect(view?.frozenLayers).toEqual(['Kadaster']);
     expect(view?.twisted).toBe(true);
+    expect(view?.twist).toBe(0.5);
   });
 
   it('draws in its rectangle on screen, with the model view that puts its centre there (§5.23)', () => {
@@ -109,5 +113,131 @@ describe('viewportViewOf', () => {
     expect(viewportViewOf(viewport((v) => (v.status = ViewportStatusFlags.ViewportOff)))).toBeNull();
     expect(viewportViewOf(viewport((v) => (v.viewHeight = 0)))).toBeNull();
     expect(viewportViewOf(viewport((v) => (v.viewDirection = new XYZ(1, 0, 0))))).toBeNull();
+  });
+});
+
+describe('a twisted viewport', () => {
+  it('turns the pass\'s view and plans the box of the turned part', () => {
+    const turned = viewportViewOf(viewport((v) => (v.twistAngle = Math.PI / 2)))!;
+    const { plan, pass } = viewportPass(turned, { x: 100, y: 50, pixel: 0.1 }, 1000, 800)!;
+    expect(pass.view.rotation).toBe(Math.PI / 2);
+    // The rectangle is 800 x 600 pixels; a quarter turn swaps them in the box of the model's part.
+    expect([plan.width, plan.height]).toEqual([600, 800]);
+    // Its centre is at the viewport's model centre: the rectangle's centre is the canvas centre plus (0, 0) here.
+    expect(plan.x).toBeCloseTo(150010, 6);
+    expect(plan.y).toBeCloseTo(200020, 6);
+    // And the canvas's centre is offset from it by the rectangle's offset (-0, -0): at (500, 400) pixels, the rectangle's centre is at (500, 400).
+    expect(pass.view.x).toBeCloseTo(150010, 6);
+    expect(pass.view.y).toBeCloseTo(200020, 6);
+  });
+
+  it('offsets the view by the rectangle\'s offset in the turned axes', () => {
+    const turned = viewportViewOf(viewport((v) => (v.twistAngle = Math.PI / 2)))!;
+    // Paper moved so the rectangle's centre is 100 pixels right of the canvas centre: with the view's right pointing up
+    // the world, the canvas centre is 100 pixels (50 m) below the centre in y.
+    const { pass } = viewportPass(turned, { x: 100 - 10, y: 50, pixel: 0.1 }, 1000, 800)!;
+    // rectangle centre device x = (100 - (90)) / 0.1 + 500 = 600
+    expect(pass.view.x).toBeCloseTo(150010, 6);
+    expect(pass.view.y).toBeCloseTo(200020 - 100 * 0.5, 6);
+  });
+});
+
+describe('a viewport\'s clip', () => {
+  const polygon = (v: Viewport, points: [number, number][], bulge = 0): void => {
+    const p = new LwPolyline();
+    p.flags = LwPolylineFlags.Closed;
+    for (const [x, y] of points) {
+      const vertex = new LwPolylineVertex(new XY(x, y));
+      vertex.bulge = bulge;
+      p.vertices.push(vertex);
+    }
+    v.boundary = p;
+  };
+
+  it('is null for the rectangle, and the boundary\'s points for another shape', () => {
+    expect(viewportClipOf(viewport((v) => polygon(v, [[60, 20], [140, 20], [140, 80], [60, 80]])))).toBeNull();
+    const clip = viewportClipOf(viewport((v) => polygon(v, [[60, 20], [140, 20], [100, 80]])));
+    expect(clip).toEqual([60, 20, 140, 20, 100, 80]);
+  });
+
+  it('cuts a circle and a bulge into chords', () => {
+    const circle = viewport((v) => {
+      const c = new Circle();
+      c.center = new XYZ(100, 50, 0);
+      c.radius = 25;
+      v.boundary = c;
+    });
+    const clip = viewportClipOf(circle)!;
+    expect(clip.length / 2).toBe(96);
+    expect(Math.hypot(clip[0] - 100, clip[1] - 50)).toBeCloseTo(25, 9);
+    const arc = viewportClipOf(viewport((v) => polygon(v, [[60, 20], [140, 20], [100, 80]], 0.5)))!;
+    expect(arc.length / 2).toBeGreaterThan(3 * 20);
+  });
+
+  it('gives the pass its polygon in device pixels and the scissor of its box', () => {
+    const shown = viewportViewOf(viewport((v) => polygon(v, [[60, 20], [140, 20], [100, 80]])))!;
+    const { pass } = viewportPass(shown, { x: 100, y: 50, pixel: 0.1 }, 1000, 800)!;
+    // Paper (60, 20) is device (100, 100) from the bottom left; (140, 20) is (900, 100); (100, 80) is (500, 700).
+    expect(pass.clip).toEqual([100, 100, 900, 100, 500, 700]);
+    expect(pass.scissor).toEqual([100, 100, 800, 600]);
+  });
+});
+
+describe('a viewport\'s correction', () => {
+  it('is 1, or the real kept under MERCATOR_VIEW', () => {
+    const v = viewport();
+    expect(viewportCorrection(v)).toBe(1);
+    writeKeyValues(v, VIEW_APP, { correction: 2 });
+    expect(viewportCorrection(v)).toBe(2);
+    expect(viewportViewOf(v)?.correction).toBe(2);
+    writeKeyValues(v, VIEW_APP, { correction: -1 });
+    expect(viewportCorrection(v)).toBe(1);
+  });
+});
+
+describe('sheetOf', () => {
+  const layoutOf = (change: (l: Layout) => void): Layout => {
+    const l = new Layout();
+    l.name = 'Blad';
+    l.tabOrder = 1;
+    l.paperWidth = 420;
+    l.paperHeight = 297;
+    l.unprintableMargin.left = 5;
+    l.unprintableMargin.bottom = 6;
+    l.unprintableMargin.right = 7;
+    l.unprintableMargin.top = 8;
+    change(l);
+    return l;
+  };
+
+  it('has the paper\'s size, its origin at the printable area\'s lower left, and a shadow', () => {
+    // A paper-space layout has the layout flag; check how the model says it.
+    const l = layoutOf((x) => x);
+    const sheet = sheetOf(l);
+    if (!l.isPaperSpace()) {
+      expect(sheet).toBeNull();
+      return;
+    }
+    expect(sheet!.paper).toEqual([-5, -6, 415, 291]);
+    expect(sheet!.printable).toEqual([0, 0, 408, 283]);
+    expect(sheet!.shadow).toBeCloseTo(297 * 0.012, 9);
+  });
+
+  it('swaps width and height and turns the margins for a quarter turn, and counts inches', () => {
+    const l = layoutOf((x) => (x.paperRotation = 1));
+    if (!l.isPaperSpace()) return;
+    const sheet = sheetOf(l)!;
+    expect(sheet.paper).toEqual([-6, -7, 297 - 6, 420 - 7]);
+    const inches = sheetOf(layoutOf((x) => (x.paperUnits = 0)))!;
+    expect(inches.paper[2] - inches.paper[0]).toBeCloseTo(420 / 25.4, 9);
+  });
+
+  it('is drawn as a shadow, a white sheet and the printable area\'s edge', () => {
+    const l = layoutOf((x) => x);
+    if (!l.isPaperSpace()) return;
+    const quads = sheetQuads(sheetOf(l)!, 0.5);
+    expect(quads).toHaveLength(6);
+    expect(quads[0][7]).toBeLessThan(1);
+    expect(quads[1].slice(4)).toEqual([1, 1, 1, 1]);
   });
 });

@@ -1,13 +1,18 @@
 import {
-  Arc, AttributeDefinition, AttributeFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, Dimension, Ellipse, Entity, Face3D, Hatch,
-  HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags, Leader, Line,
-  LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MText, MultiLeader, Point, PolyfaceMesh, Polyline, Polyline2D,
-  Polyline3D, PolylineFlags, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType,
-  STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues, type CadObject, type Transparency, type XDataValue,
+  Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
+  Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
+  Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
+  Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
+  TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
+  type CadObject, type Transparency, type XDataValue,
 } from '@mintplayer/mercator-cad';
-import { dashedFamily } from './hatch';
+import type { Font, RunColor, TextEngine, TextLayout, TextStyleInfo } from '@mintplayer/mercator-text';
+import { dashedFamily, hatchLines } from './hatch';
 import { DEFAULT_DRAWING_SCALE, LinetypeTable, type DisplayMode, type LinetypeRecord } from './linetypes';
-import { FIXED_GLYPHS, type GlyphSource, layoutLine } from './text';
+import { FIXED_GLYPHS, FixedTextEngine, flattenShape, fontOf, glyphHeightOf, mtextLines, plainContent, plainText, type GlyphSource } from './text';
+
+// The text helpers moved to text.ts (they are the default text engine's); they stay importable from here.
+export { mtextLines, plainText };
 
 /**
  * How the library's entities become what the renderer draws (D16, D32, D33): segments, arcs, points, glyphs and fills,
@@ -64,15 +69,75 @@ export interface FillPattern {
   display?: DisplayMode;
 }
 
-/** Where drawing goes. `dist` is the distance along the entity where a linetype's pattern stands at the start. */
+/** A character of a font: what a sink draws, or a PDF writes, for one glyph (annotation PRD D2, D13). */
+export interface GlyphRef {
+  char: string;
+  font: Font;
+}
+
+/**
+ * How a sink wants text: `glyphs` (the default) one `glyph` call per character; `strokes` the same, but a stroke font's
+ * glyphs come as segments, with the text's line weight, which a plot draws crisp at any size; `outlines` as `strokes`,
+ * and an outline font's glyphs come as filled loops too, for a sink that cannot write fonts (SVG paths, a PNG).
+ */
+export type TextMode = 'glyphs' | 'strokes' | 'outlines';
+
+/**
+ * Where drawing goes. `dist` is the distance along the entity where a linetype's pattern stands at the start.
+ *
+ * What a plot may rely on (annotation PRD D13):
+ * - **Order.** Primitives come in the order of `drawEntity` calls, and within an entity in the order the drawing code
+ *   makes them: a hatch's background fill, then its lines; a text's background mask, its glyphs, then its rules. The
+ *   caller decides the order of entities (`entitiesInOrder` gives SORTENTSTABLE's).
+ * - **Continuity.** The segments and arcs of one polyline, ellipse, spline or fill edge come one after the other, and
+ *   consecutive pieces of one shape share their end points exactly: the end of one is the start of the next (for an
+ *   arc, its `center + radius * (cos, sin)` of `start + sweep`, which a sink may take as equal within rounding). A closed
+ *   shape ends where it began. A sink that chains pieces into one path breaks the chain where an end differs from the next
+ *   start, where the style changes, or at `shape` and `text` calls. A chain then keeps one dash pattern: `dist` of the first
+ *   piece is where it starts.
+ * - **Chords.** `chord` marks a piece of a curve cut into chords: join them round.
+ * - **Colours** come resolved (`style.rgb`, ACI 7 by the context's background); `weight` is in millimetres, 0 the thinnest.
+ */
 export interface DrawSink {
   /** `chord`: a piece of a curve drawn as chords (an ellipse, a spline, a fill's edge), whose ends are not the curve's. */
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle, chord?: boolean): void;
   /** An arc from `start`, sweeping `sweep` radians: positive counter-clockwise, negative clockwise. */
   arc(center: Vec2, radius: number, start: number, sweep: number, dist: number, style: DrawStyle): void;
   point(at: Vec2, style: DrawStyle): void;
-  /** A glyph: its origin on the baseline, its height, rotation and width factor, and its cell in the glyph source. */
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void;
+  /**
+   * A glyph. `matrix` takes glyph space to world coordinates: glyph space is in text heights (a capital is 1 high), its
+   * origin on the baseline at the pen position, x along the line, y up (`Font.shape` is in it). The matrix holds the text's
+   * height, width factor, lean, rotation and mirror, and every transform of the INSERTs the text is in. A glyph is drawn
+   * with the font's shape through it; its colour is `style.rgb`, a run's own colour included.
+   */
+  glyph(matrix: Matrix, glyph: GlyphRef, style: DrawStyle): void;
+  /**
+   * One text begins (`true`, with its plain content: paragraphs separated by a line feed, formatting left out) or ends
+   * (`false`), around its glyph, segment and fill calls, so a PDF can write searchable text (D14). Optional.
+   */
+  text?(begin: boolean, content?: string): void;
+  /** How this sink wants text; absent means `glyphs`. */
+  readonly textMode?: TextMode;
+  /**
+   * A raster image. `matrix` takes the unit square to world coordinates: (0, 0) is the lower left corner of the picture
+   * and (1, 1) the upper right, so a pixel (px, py) counted from the upper left is at (px / width, 1 - py / height) and
+   * the picture is as wide as `matrix` makes the unit. `clip`: the visible area as flat world x, y pairs, null for the
+   * whole picture (an inverted clip, ClipMode.Outside, is not drawn as one yet: the picture comes whole). The entity
+   * has the brightness, contrast, fade and `definition.fileName`; `style.layer` and the rest are the entity's. Optional:
+   * a sink without it gets the picture's frame (when frames are shown).
+   */
+  image?(matrix: Matrix, entity: RasterImage, clip: number[] | null, style: DrawStyle): void;
+  /**
+   * A PDF underlay's page. `matrix` takes page units (1/72 inch, origin the lower left of the page's crop box, y up) to
+   * world coordinates, so its scale is the underlay's own factor to drawing units. `clip` as for `image`; the entity has
+   * contrast and fade and `definition.file` and `.page`. Optional.
+   */
+  underlay?(matrix: Matrix, entity: PdfUnderlay, clip: number[] | null, style: DrawStyle): void;
+  /**
+   * A sink that asks for it gets a hatch pattern as its real lines (every family cut by the loops, dashes included) as
+   * `segment` calls, where the others get one `fill` with the pattern. A solid fill is a `fill` either way. Optional.
+   */
+  readonly hatchLines?: boolean;
   /**
    * A filled area: the first loop is its boundary, the others holes, as flat x, y pairs. Null pattern: solid. `alpha`: its
    * opacity when the drawing sets one (a shading, a background colour), else the default: a solid is a light wash, a
@@ -130,8 +195,23 @@ export function ocs(normal: XYZ, elevation = 0): Matrix {
 }
 
 export interface DrawOptions {
-  /** The glyphs text is laid out with: the atlas when rendering, fixed metrics (the default) for boxes and snapping. */
+  /**
+   * The glyphs the default text engine lays out with and the scene's cells come from: the atlas when rendering, fixed
+   * metrics (the default) for boxes and snapping.
+   */
   glyphs?: GlyphSource;
+  /**
+   * Lays texts out in their real fonts and formatting (annotation PRD D2, D3; `@mintplayer/mercator-text`). The default
+   * is {@link FixedTextEngine} over `glyphs`: one font, no codes, as before.
+   */
+  text?: TextEngine;
+  /**
+   * A view's correction factor for texts and line weights (D22): a text is drawn with its height divided by it around its
+   * anchor, and a line weight too. 1 (the default) leaves them as the file says. See `viewportCorrection`.
+   */
+  correction?: number;
+  /** Whether an image's and an underlay's frame is drawn: on screen yes (the default), in a plot as IMAGEFRAME says. */
+  frames?: boolean;
   background?: 'dark' | 'light';
   /** Hatch pattern spacing in drawing units per unit of a hatch's scale, for patterns without lines of their own. */
   hatchSpacing?: number;
@@ -153,12 +233,18 @@ export class DrawContext {
   readonly lineTypeScale: number;
   readonly background: 'dark' | 'light';
   readonly glyphs: GlyphSource;
+  /** What lays texts out: the options' engine, else fixed metrics over the glyph source. */
+  readonly engine: TextEngine;
+  /** The view's correction factor for texts and weights (D22), 1 for none. */
+  readonly correction: number;
   private readonly layerIndex = new Map<Layer, number>();
   private readonly layer0: Layer | null;
 
   constructor(readonly document: CadDocument, readonly options: DrawOptions = {}) {
     this.background = options.background ?? 'dark';
     this.glyphs = options.glyphs ?? FIXED_GLYPHS;
+    this.engine = options.text ?? new FixedTextEngine(fontOf(this.glyphs));
+    this.correction = options.correction !== undefined && Number.isFinite(options.correction) && options.correction > 0 ? options.correction : 1;
     for (const layer of document.layers.entries()) {
       this.layerIndex.set(layer, this.layers.length);
       this.layers.push(layer);
@@ -270,9 +356,23 @@ const MAX_SHAPES = 5000;
  */
 class ShapeSink implements DrawSink {
   readonly block?: (record: BlockRecord, matrix: Matrix) => boolean;
+  readonly text?: (begin: boolean, content?: string) => void;
+  readonly image?: DrawSink['image'];
+  readonly underlay?: DrawSink['underlay'];
 
   constructor(private readonly sink: DrawSink, private readonly context: DrawContext) {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
+    if (sink.text) this.text = (begin, content) => sink.text!(begin, content);
+    if (sink.image) this.image = (matrix, entity, clip, style) => sink.image!(matrix, entity, clip, style);
+    if (sink.underlay) this.underlay = (matrix, entity, clip, style) => sink.underlay!(matrix, entity, clip, style);
+  }
+
+  get textMode(): TextMode | undefined {
+    return this.sink.textMode;
+  }
+
+  get hatchLines(): boolean | undefined {
+    return this.sink.hatchLines;
   }
 
   // The period and the geometry follow the line's linetype factor, as its dashes do (styles PRD D55).
@@ -307,8 +407,8 @@ class ShapeSink implements DrawSink {
     this.sink.point(at, style);
   }
 
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
-    this.sink.glyph(at, height, rotation, width, index, style);
+  glyph(matrix: Matrix, glyph: GlyphRef, style: DrawStyle): void {
+    this.sink.glyph(matrix, glyph, style);
   }
 
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
@@ -352,9 +452,23 @@ class LayerFilter implements DrawSink {
   constructor(private readonly sink: DrawSink, private readonly context: DrawContext, private readonly hidden: boolean) {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
     if (sink.shape) this.shape = (inside) => sink.shape!(inside);
+    if (sink.text) this.text = (begin, content) => sink.text!(begin, content);
+    if (sink.image) this.image = (matrix, entity, clip, style) => this.passes(style) && sink.image!(matrix, entity, clip, style);
+    if (sink.underlay) this.underlay = (matrix, entity, clip, style) => this.passes(style) && sink.underlay!(matrix, entity, clip, style);
   }
 
   readonly shape?: (inside: boolean) => void;
+  readonly text?: (begin: boolean, content?: string) => void;
+  readonly image?: DrawSink['image'];
+  readonly underlay?: DrawSink['underlay'];
+
+  get textMode(): TextMode | undefined {
+    return this.sink.textMode;
+  }
+
+  get hatchLines(): boolean | undefined {
+    return this.sink.hatchLines;
+  }
 
   private passes(style: DrawStyle): boolean {
     return this.context.hides(style) === this.hidden;
@@ -372,8 +486,8 @@ class LayerFilter implements DrawSink {
     if (this.passes(style)) this.sink.point(at, style);
   }
 
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
-    if (this.passes(style)) this.sink.glyph(at, height, rotation, width, index, style);
+  glyph(matrix: Matrix, glyph: GlyphRef, style: DrawStyle): void {
+    if (this.passes(style)) this.sink.glyph(matrix, glyph, style);
   }
 
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
@@ -416,8 +530,13 @@ export class BoundsSink implements DrawSink {
     this.add(at[0], at[1]);
   }
 
-  glyph(at: Vec2, height: number): void {
-    this.add(at[0], at[1], height * 1.5);
+  /** A glyph counts as its advance wide, from a quarter of a height under the baseline to 1.1 above it, through its matrix. */
+  glyph(matrix: Matrix, glyph: GlyphRef): void {
+    const advance = Math.max(glyph.font.advance(glyph.char), 0.3);
+    for (const [x, y] of [[0, -0.25], [advance, -0.25], [advance, 1.1], [0, 1.1]] as const) {
+      const [wx, wy] = apply(matrix, x, y);
+      this.add(wx, wy);
+    }
   }
 
   fill(loops: number[][]): void {
@@ -482,8 +601,27 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     if (entity instanceof AttributeDefinition && parent.depth > 0) return;
     text(entity, sink, context, m, style);
   } else if (entity instanceof MText) {
-    mtext(sink, context, m, entity.insertPoint, entity.alignmentPoint, entity.value, entity.height, entity.rectangleWidth,
-      entity.attachmentPoint, entity.lineSpacing, style);
+    mtext(sink, context, multiply(m, ocs(entity.normal)), {
+      insertPoint: entity.insertPoint,
+      direction: entity.alignmentPoint,
+      value: entity.value,
+      height: entity.height,
+      rectangleWidth: entity.rectangleWidth,
+      attachment: entity.attachmentPoint,
+      lineSpacing: entity.lineSpacing,
+      exactSpacing: entity.lineSpacingStyle === 2,
+      textStyle: entity.style,
+      columns: entity.columnData.columnType === ColumnType.NoColumns ? undefined
+        : { count: Math.max(1, entity.columnData.columnCount), width: entity.columnData.width, gutter: entity.columnData.gutter, heights: [...entity.columnData.heights] },
+      background: entity.backgroundFillFlags !== BackgroundFillFlags.None ? {
+        scale: entity.backgroundScale || 1.5,
+        color: entity.backgroundColor,
+        useWindow: (entity.backgroundFillFlags & BackgroundFillFlags.UseDrawingWindowColor) !== 0,
+        fill: (entity.backgroundFillFlags & (BackgroundFillFlags.UseBackgroundFillColor | BackgroundFillFlags.UseDrawingWindowColor)) !== 0,
+        frame: (entity.backgroundFillFlags & BackgroundFillFlags.TextFrame) !== 0,
+        transparency: opacityOf(entity.backgroundTransparency),
+      } : undefined,
+    }, style);
   } else if (entity instanceof Hatch) {
     hatch(entity, sink, m, style, context);
   } else if (entity instanceof Solid) {
@@ -512,11 +650,88 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     sink.segment(apply(m, entity.firstPoint.x - entity.direction.x * far, entity.firstPoint.y - entity.direction.y * far),
       apply(m, entity.firstPoint.x + entity.direction.x * far, entity.firstPoint.y + entity.direction.y * far), 0, style);
   } else if (entity instanceof MLine) {
-    // The reference line; its elements' offsets come with the MLINE style (Stage 4).
-    const points = entity.vertices.map((v) => [v.position.x, v.position.y, 0] as const);
-    polyline(sink, m, points, (entity.flags & MLineFlags.Closed) !== 0, style);
+    mline(entity, sink, multiply(m, ocs(entity.normal)), style, context);
+  } else if (entity instanceof PdfUnderlay) {
+    underlay(entity, sink, m, style, context);
   }
-  // Underlays (Stage 4), shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
+  // Shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
+}
+
+/**
+ * A multiline: one polyline per element of its style, each at its offset from the reference line along the vertex's miter
+ * (annotation PRD, Stage 4), in the element's colour, with the style's fill and square caps. The justification says which
+ * line the reference runs along: Top the style's highest offset, Bottom its lowest, Zero the style's own zero. A style
+ * without elements, or a multiline without a style, draws its reference line. The miter is taken as the file stores it,
+ * which at a corner is the normal stretched to reach the joint; where it is missing, the left normal of the segment.
+ */
+function mline(entity: MLine, sink: DrawSink, m: Matrix, style: DrawStyle, context: DrawContext): void {
+  const vertices = entity.vertices;
+  const closed = (entity.flags & MLineFlags.Closed) !== 0;
+  const elements = entity.style?.elements ?? [];
+  if (elements.length === 0 || vertices.length < 2) {
+    polyline(sink, m, vertices.map((v) => [v.position.x, v.position.y, 0] as const), closed, style);
+    return;
+  }
+  const offsets = elements.map((e) => e.offset);
+  const base = entity.justification === MLineJustification.Top ? -Math.max(...offsets) : entity.justification === MLineJustification.Bottom ? -Math.min(...offsets) : 0;
+  const factor = entity.scaleFactor || 1;
+  const miterOf = (i: number): [number, number] => {
+    const v = vertices[i];
+    if (Math.hypot(v.miter.x, v.miter.y) > 1e-12) return [v.miter.x, v.miter.y];
+    // The segment that starts here, else the one that ended here; its left normal.
+    const d = Math.hypot(v.direction.x, v.direction.y) > 0 ? v.direction : vertices[Math.max(0, i - 1)].direction;
+    const length = Math.hypot(d.x, d.y) || 1;
+    return [-d.y / length, d.x / length];
+  };
+  const miters = vertices.map((_, i) => miterOf(i));
+  const lines = elements.map((element) => {
+    const k = (element.offset + base) * factor;
+    return vertices.map((v, i) => [v.position.x + miters[i][0] * k, v.position.y + miters[i][1] * k] as const);
+  });
+  const lowest = offsets.indexOf(Math.min(...offsets));
+  const highest = offsets.indexOf(Math.max(...offsets));
+  const styleFlags = entity.style?.flags ?? 0;
+  const fill = entity.style ? context.rgbOf(entity.style.fillColor) : null;
+  if ((styleFlags & MLineStyleFlags.FillOn) !== 0 && fill !== null && lowest !== highest) {
+    const loop = [...lines[highest], ...[...lines[lowest]].reverse()].flatMap(([x, y]) => apply(m, x, y));
+    sink.fill([loop], { ...style, rgb: fill, byLayer: false, linetype: 0 }, null);
+  }
+  elements.forEach((element, i) => {
+    const own = context.rgbOf(element.color);
+    const elementStyle = own === null ? style : { ...style, rgb: own, byLayer: false };
+    polyline(sink, m, lines[i].map(([x, y]) => [x, y, 0] as const), closed, elementStyle);
+  });
+  if (!closed && lowest !== highest) {
+    const cap = (first: boolean): void => {
+      const at = first ? 0 : vertices.length - 1;
+      sink.segment(apply(m, lines[lowest][at][0], lines[lowest][at][1]), apply(m, lines[highest][at][0], lines[highest][at][1]), 0, style);
+    };
+    if ((entity.flags & MLineFlags.NoStartCaps) === 0 && (styleFlags & MLineStyleFlags.StartSquareCap) !== 0) cap(true);
+    if ((entity.flags & MLineFlags.NoEndCaps) === 0 && (styleFlags & MLineStyleFlags.EndSquareCap) !== 0) cap(false);
+  }
+}
+
+/** The world polygon of a clip boundary given in the picture's own coordinates by `at`: flat x, y pairs, or null for none. */
+function clipPolygon(boundary: readonly (readonly [number, number])[], at: (x: number, y: number) => Vec2): number[] | null {
+  if (boundary.length < 2) return null;
+  const corners = boundary.length === 2
+    ? [[boundary[0][0], boundary[0][1]], [boundary[1][0], boundary[0][1]], [boundary[1][0], boundary[1][1]], [boundary[0][0], boundary[1][1]]] as const
+    : boundary;
+  return corners.flatMap(([x, y]) => at(x, y));
+}
+
+/**
+ * A PDF underlay (annotation PRD D26): its page through `matrix` (page units to world: the underlay's insertion point,
+ * rotation and scale), clipped by its boundary, which is given in the same page units. A sink without `underlay` gets the
+ * clip boundary as a frame, since the page's own size is not in the drawing.
+ */
+function underlay(entity: PdfUnderlay, sink: DrawSink, m: Matrix, style: DrawStyle, context: DrawContext): void {
+  const place = multiply(multiply(m, ocs(entity.normal)), multiply(translate(entity.insertPoint.x, entity.insertPoint.y), multiply(rotate(entity.rotation), scale(entity.xScale || 1, entity.yScale || 1))));
+  const clip = clipPolygon(entity.clipBoundaryVertices.map((p) => [p.x, p.y] as const), (x, y) => apply(place, x, y));
+  if (sink.underlay) sink.underlay(place, entity, clip, style);
+  if (clip !== null && (context.options.frames ?? true)) {
+    for (let i = 0; i < clip.length; i += 2) sink.segment([clip[i], clip[i + 1]], [clip[(i + 2) % clip.length], clip[(i + 3) % clip.length]], 0, style);
+  }
 }
 
 function styleOf(entity: Entity, layer: Layer | null, lineType: LineType | null, context: DrawContext, parent: Parent): DrawStyle {
@@ -524,7 +739,8 @@ function styleOf(entity: Entity, layer: Layer | null, lineType: LineType | null,
   const index = context.indexOf(layer);
   // The model-space entity's layer: this entity's own at the top, its INSERT's inside a block.
   const top = context.indexOf(parent.top ?? layer);
-  const weight = weightOf(entity.lineWeight, layer, parent);
+  // A view's correction factor (D22) divides a weight of the entity's own or its layer's; ByBlock's came corrected already.
+  const weight = entity.lineWeight === LineWeightType.ByBlock ? weightOf(entity.lineWeight, layer, parent) : weightOf(entity.lineWeight, layer, parent) / context.correction;
   const pattern = (entity.lineTypeScale > 0 ? entity.lineTypeScale : 1) * context.lineTypeScale;
   if (entity.color.isByBlock) {
     // The INSERT's colour; it still follows a layer only when that layer is this entity's own.
@@ -744,11 +960,28 @@ function curve(sink: DrawSink, m: Matrix, points: [number, number][], closed: bo
   polyline(sink, m, points.map(([x, y]) => [x, y, 0] as const), closed, style, 0, true);
 }
 
-/** DXF's text codes: %%c, %%d and %%p as their signs; underline and overline switches left out. */
-export function plainText(value: string): string {
-  return value.replace(/%%([cdpCDP])/g, (_, code: string) => ({ c: 'Ø', d: '°', p: '±' })[code.toLowerCase() as 'c' | 'd' | 'p'])
-    .replace(/%%[uoUOkK]/g, '').replace(/%%%/g, '%');
+const NO_TEXT_STYLE: TextStyleInfo = { font: { name: '' }, width: 1, oblique: 0, backward: false, upsideDown: false };
+
+/** A STYLE record as the text engine takes it (annotation PRD D2): its font, width factor, lean and generation flags. */
+function textStyleInfo(style: TextStyle | null, mirror: number): TextStyleInfo {
+  const backward = (mirror & TextMirrorFlag.Backward) !== 0;
+  const upsideDown = (mirror & TextMirrorFlag.UpsideDown) !== 0;
+  if (style === null) return { ...NO_TEXT_STYLE, backward, upsideDown };
+  return {
+    font: style.bigFontFilename ? { name: style.filename, bigFont: style.bigFontFilename } : { name: style.filename },
+    width: style.width || 1,
+    oblique: style.obliqueAngle,
+    backward,
+    upsideDown,
+  };
 }
+
+const horizontalOf = (h: TextHorizontalAlignment): 'left' | 'center' | 'right' | 'aligned' | 'middle' | 'fit' =>
+  h === TextHorizontalAlignment.Center ? 'center' : h === TextHorizontalAlignment.Right ? 'right' : h === TextHorizontalAlignment.Aligned ? 'aligned'
+    : h === TextHorizontalAlignment.Middle ? 'middle' : h === TextHorizontalAlignment.Fit ? 'fit' : 'left';
+
+const verticalOf = (v: TextVerticalAlignmentType): 'baseline' | 'bottom' | 'middle' | 'top' =>
+  v === TextVerticalAlignmentType.Bottom ? 'bottom' : v === TextVerticalAlignmentType.Middle ? 'middle' : v === TextVerticalAlignmentType.Top ? 'top' : 'baseline';
 
 function text(entity: TextEntity, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
   const value = plainText(entity.value);
@@ -756,106 +989,165 @@ function text(entity: TextEntity, sink: DrawSink, context: DrawContext, m: Matri
   const om = multiply(m, ocs(entity.normal));
   const h = entity.horizontalAlignment;
   const v = entity.verticalAlignment;
-  let height = entity.height;
-  let width = entity.widthFactor || 1;
   let rotation = entity.rotation;
   let anchor = entity.insertPoint;
-  const line = layoutLine(value, context.glyphs);
-  let shiftX = 0;
-  let shiftY = 0;
+  let length: number | undefined;
   if (h === TextHorizontalAlignment.Aligned || h === TextHorizontalAlignment.Fit) {
-    // The baseline runs from the insertion point to the alignment point; aligned keeps the proportions, fit the height.
+    // The baseline runs from the insertion point to the alignment point; the engine fits the text between them.
     const dx = entity.alignmentPoint.x - entity.insertPoint.x;
     const dy = entity.alignmentPoint.y - entity.insertPoint.y;
-    const length = Math.hypot(dx, dy);
-    if (length > 0 && line.advance > 0) {
-      rotation = Math.atan2(dy, dx);
-      const factor = length / (line.advance * height * width);
-      if (h === TextHorizontalAlignment.Aligned) height *= factor;
-      else width *= factor;
-    }
+    length = Math.hypot(dx, dy);
+    if (length > 0) rotation = Math.atan2(dy, dx);
   } else if (h !== TextHorizontalAlignment.Left || v !== TextVerticalAlignmentType.Baseline) {
     anchor = entity.alignmentPoint;
-    const advance = line.advance * height * width;
-    shiftX = h === TextHorizontalAlignment.Center || h === TextHorizontalAlignment.Middle ? -advance / 2 : h === TextHorizontalAlignment.Right ? -advance : 0;
-    shiftY = h === TextHorizontalAlignment.Middle || v === TextVerticalAlignmentType.Middle ? -height / 2
-      : v === TextVerticalAlignmentType.Top ? -height : v === TextVerticalAlignmentType.Bottom ? height * 0.25 : 0;
   }
-  glyphs(sink, om, anchor.x, anchor.y, rotation, height, width, line.glyphs, shiftX, shiftY, style);
+  const info = textStyleInfo(entity.style, entity.mirror);
+  const layout = context.engine.line({
+    value,
+    height: entity.height,
+    width: entity.widthFactor || 1,
+    oblique: entity.obliqueAngle,
+    horizontal: horizontalOf(h),
+    vertical: verticalOf(v),
+    length,
+    style: info,
+  });
+  emitText(sink, context, textPlace(om, anchor.x, anchor.y, rotation, info, context), layout, style, value, null);
 }
 
-// Places a laid-out line: each glyph at its advance along the baseline, shifted, rotated, through the matrix.
-function glyphs(sink: DrawSink, m: Matrix, x: number, y: number, rotation: number, height: number, width: number,
-  placed: readonly { index: number; advance: number }[], shiftX: number, shiftY: number, style: DrawStyle): void {
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  const sx = Math.hypot(m[0], m[1]);
-  const worldRotation = rotation + Math.atan2(m[1], m[0]);
-  let along = 0;
-  for (const g of placed) {
-    const dx = along + shiftX;
-    const dy = shiftY;
-    if (g.index >= 0) sink.glyph(apply(m, x + dx * cos - dy * sin, y + dx * sin + dy * cos), height * sx, worldRotation, width, g.index, style);
-    along += g.advance * height * width;
-  }
+/** Text coordinates to world: the anchor, the rotation, and the view's correction around the anchor (D22). The mirror is the engine's: it comes on each glyph. */
+function textPlace(m: Matrix, x: number, y: number, rotation: number, _info: TextStyleInfo, context: DrawContext): Matrix {
+  const k = 1 / context.correction;
+  return multiply(multiply(m, translate(x, y)), multiply(rotate(rotation), scale(k, k)));
 }
 
-/** Multiline text's content without its formatting: paragraphs as lines, stacked fractions as a/b, codes left out. */
-export function mtextLines(value: string): string[] {
-  const text = value
-    // The escaped characters first, set aside: what follows an escaped backslash is text, not a code.
-    .replace(/\\\\/g, '\u0000')
-    .replace(/\\\{/g, '\u0001')
-    .replace(/\\\}/g, '\u0002')
-    .replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/\\S([^;]*?)[\^/#]([^;]*?);/g, '$1/$2')
-    .replace(/\\[ACcFfHhQTtWp][^;]*;/g, '')
-    .replace(/\\[LlOoKkNX]/g, '')
-    .replace(/\\~/g, ' ')
-    .replace(/\\[Pp]/g, '\n')
-    .replace(/[{}]/g, '')
-    .replace(/\u0000/g, '\\')
-    .replace(/\u0001/g, '{')
-    .replace(/\u0002/g, '}');
-  return plainText(text).split('\n');
+/** What an MTEXT, an attribute's multiline value or a multileader's text asks for. */
+interface MTextSpec {
+  insertPoint: XYZ;
+  /** The text's X axis; a zero vector means none. */
+  direction: XYZ;
+  value: string;
+  height: number;
+  rectangleWidth: number;
+  attachment: number;
+  lineSpacing: number;
+  exactSpacing: boolean;
+  textStyle: TextStyle | null;
+  columns?: { count: number; width: number; gutter: number; heights: readonly number[] };
+  background?: { scale: number; color: Color; useWindow: boolean; fill: boolean; frame: boolean; transparency: number | undefined };
+  /** The text's own colour when it is not the entity's. */
+  color?: Color;
 }
 
-function mtext(sink: DrawSink, context: DrawContext, m: Matrix, insertPoint: XYZ, direction: XYZ, value: string, height: number,
-  rectangleWidth: number, attachment: number, lineSpacing: number, style: DrawStyle): void {
-  if (height <= 0) return;
+function mtext(sink: DrawSink, context: DrawContext, m: Matrix, spec: MTextSpec, style: DrawStyle): void {
+  if (spec.height <= 0) return;
   // The direction is the text's X axis in world coordinates; a zero vector means none.
-  const rotation = direction.x === 0 && direction.y === 0 ? 0 : Math.atan2(direction.y, direction.x);
-  // Words wrap at the box's width, when it has one.
-  const lines: { glyphs: { index: number; advance: number }[]; advance: number }[] = [];
-  for (const paragraph of mtextLines(value)) {
-    const whole = layoutLine(paragraph, context.glyphs);
-    if (rectangleWidth <= 0 || whole.advance * height <= rectangleWidth) {
-      lines.push(whole);
-      continue;
+  const rotation = spec.direction.x === 0 && spec.direction.y === 0 ? 0 : Math.atan2(spec.direction.y, spec.direction.x);
+  const info = textStyleInfo(spec.textStyle, spec.textStyle?.mirrorFlag ?? 0);
+  const layout = context.engine.rich({
+    value: spec.value,
+    height: spec.height,
+    boxWidth: spec.rectangleWidth,
+    attachment: spec.attachment || 1,
+    lineSpacing: spec.lineSpacing || 1,
+    exactSpacing: spec.exactSpacing,
+    style: info,
+    columns: spec.columns,
+  });
+  const own = spec.color !== undefined ? context.rgbOf(spec.color) : null;
+  const colored = own === null ? style : { ...style, rgb: own, byLayer: false };
+  emitText(sink, context, textPlace(m, spec.insertPoint.x, spec.insertPoint.y, rotation, info, context), layout, colored, plainContent(spec.value, true),
+    spec.background ? { ...spec.background, height: spec.height } : null);
+}
+
+/** The colour of a run: its own, or the text's. */
+function runStyle(style: DrawStyle, color: RunColor, context: DrawContext): DrawStyle {
+  if (color === undefined) return style;
+  const rgb: Rgb | null = 'rgb' in color ? [(color.rgb >> 16) & 255, (color.rgb >> 8) & 255, color.rgb & 255]
+    : color.index >= 1 && color.index <= 255 ? context.rgbOf(Color.fromIndex(color.index)) : null;
+  return rgb === null ? style : { ...style, rgb, byLayer: false };
+}
+
+/**
+ * Draws a laid-out text (D3): its mask, its glyphs, its rules and its frame, through `place` (text coordinates to world),
+ * between `text(true)` and `text(false)` for a sink that writes searchable text (D14). A glyph's matrix takes glyph space
+ * to world: the glyph's height, width factor and lean, then its pen position, then the placement. A space draws nothing.
+ */
+function emitText(sink: DrawSink, context: DrawContext, place: Matrix, layout: TextLayout, style: DrawStyle,
+  content: string, mask: { scale: number; color: Color; useWindow: boolean; fill: boolean; frame: boolean; transparency: number | undefined; height: number } | null): void {
+  if (layout.glyphs.length === 0 && layout.rules.length === 0) return;
+  sink.text?.(true, content);
+  const mode = sink.textMode ?? 'glyphs';
+  if (mask) {
+    const margin = ((mask.scale - 1) * mask.height) / 2;
+    const [x0, y0, x1, y1] = layout.box;
+    const corners = [[x0 - margin, y0 - margin], [x1 + margin, y0 - margin], [x1 + margin, y1 + margin], [x0 - margin, y1 + margin]];
+    const background: Rgb = context.background === 'dark' ? [0, 0, 0] : [255, 255, 255];
+    const own = mask.useWindow ? null : context.rgbOf(mask.color);
+    if (mask.fill) sink.fill([corners.flatMap(([x, y]) => apply(place, x, y))], { ...style, rgb: own ?? background, byLayer: false, linetype: 0 }, null, mask.transparency ?? 1);
+    if (mask.frame) {
+      const frame = { ...style, linetype: 0 };
+      for (let i = 0; i < 4; i++) sink.segment(apply(place, corners[i][0], corners[i][1]), apply(place, corners[(i + 1) % 4][0], corners[(i + 1) % 4][1]), 0, frame);
     }
-    let current = '';
-    for (const word of paragraph.split(' ')) {
-      const tried = current === '' ? word : `${current} ${word}`;
-      if (current !== '' && layoutLine(tried, context.glyphs).advance * height > rectangleWidth) {
-        lines.push(layoutLine(current, context.glyphs));
-        current = word;
-      } else {
-        current = tried;
+  }
+  for (const glyph of layout.glyphs) {
+    if (glyph.char.trim() === '') continue;
+    const glyphStyle = runStyle(style, glyph.color, context);
+    // A mirrored glyph (TEXT's backward and upside-down flags) is laid out with its pen position and a negative advance by the
+    // engine; its shape is mirrored here, about the pen position (x) and the baseline (y).
+    const sx = glyph.backward === true ? -1 : 1;
+    const sy = glyph.upsideDown === true ? -1 : 1;
+    const lean = Math.tan(glyph.oblique) * glyph.height;
+    const matrix = multiply(place, [sx * glyph.width * glyph.height, 0, sx * lean, sy * glyph.height, glyph.x, glyph.y]);
+    if (mode !== 'glyphs') {
+      const shape = glyph.font.shape(glyph.char);
+      if (shape !== null && (shape.kind === 'stroke' || mode === 'outlines')) {
+        glyphShape(sink, matrix, shape.kind, flattenShape(shape), { ...glyphStyle, linetype: 0 });
+        continue;
       }
     }
-    lines.push(layoutLine(current, context.glyphs));
+    sink.glyph(matrix, { char: glyph.char, font: glyph.font }, glyphStyle);
   }
-  const step = height * (5 / 3) * (lineSpacing || 1);
-  const column = (attachment - 1) % 3;
-  const row = Math.floor((attachment - 1) / 3);
-  const total = height + step * (lines.length - 1);
-  // The first baseline: one height under the top, then the block moves up for middle and bottom attachments.
-  const top = row === 0 ? 0 : row === 1 ? total / 2 : total;
-  lines.forEach((line, i) => {
-    const advance = line.advance * height;
-    const shiftX = column === 0 ? 0 : column === 1 ? -advance / 2 : -advance;
-    glyphs(sink, m, insertPoint.x, insertPoint.y, rotation, height, 1, line.glyphs, shiftX, top - height - step * i, style);
-  });
+  const plain = { ...style, linetype: 0 };
+  for (const rule of layout.rules) sink.segment(apply(place, rule.x1, rule.y1), apply(place, rule.x2, rule.y2), 0, runStyle(plain, rule.color, context));
+  sink.text?.(false);
+}
+
+/** A glyph's shape as segments (a stroke) or filled loops (an outline), through `matrix`. */
+function glyphShape(sink: DrawSink, matrix: Matrix, kind: 'outline' | 'stroke', polylines: readonly (readonly (readonly [number, number])[])[], style: DrawStyle): void {
+  if (kind === 'stroke') {
+    for (const line of polylines) {
+      for (let i = 0; i + 1 < line.length; i++) sink.segment(apply(matrix, line[i][0], line[i][1]), apply(matrix, line[i + 1][0], line[i + 1][1]), 0, style);
+    }
+    return;
+  }
+  for (const loops of outlineFills(polylines)) sink.fill(loops.map((loop) => loop.flatMap(([x, y]) => apply(matrix, x, y))), style, null, 1);
+}
+
+/**
+ * An outline glyph's contours grouped for the sink's fills, whose first loop is a boundary and the others its holes: a
+ * contour turning the way the first one does starts a fill, one turning the other way is a hole of the fill before it.
+ */
+export function outlineFills(contours: readonly (readonly (readonly [number, number])[])[]): (readonly [number, number])[][][] {
+  const area = (c: readonly (readonly [number, number])[]): number => {
+    let a = 0;
+    for (let i = 0; i < c.length; i++) a += c[i][0] * c[(i + 1) % c.length][1] - c[(i + 1) % c.length][0] * c[i][1];
+    return a / 2;
+  };
+  const fills: (readonly [number, number])[][][] = [];
+  let outer = 0;
+  for (const contour of contours) {
+    if (contour.length < 3) continue;
+    const a = area(contour);
+    if (a === 0) continue;
+    if (fills.length === 0 || Math.sign(a) === Math.sign(outer)) {
+      outer = a;
+      fills.push([[...contour]]);
+    } else {
+      fills[fills.length - 1].push([...contour]);
+    }
+  }
+  return fills;
 }
 
 /**
@@ -964,6 +1256,13 @@ function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, conte
       pattern.mm = (spacing * 1000) / printScale;
       pattern.display = display;
     }
+    // A sink that asks for lines gets the pattern's real lines (a plot); one that they would swamp gets the fill.
+    const lines = sink.hatchLines ? hatchLines(loops, pattern, MAX_DASH_SEGMENTS) : null;
+    if (lines) {
+      const plain = { ...style, linetype: 0 };
+      for (const line of lines) sink.segment(line.a, line.b, 0, plain);
+      continue;
+    }
     sink.fill(loops, style, pattern, opacity);
   }
 }
@@ -1048,8 +1347,20 @@ function multiLeader(entity: MultiLeader, sink: DrawSink, context: DrawContext, 
     }
   }
   if (data.hasTextContents && data.textLabel !== '') {
-    mtext(sink, context, m, data.textLocation, data.direction.x === 0 && data.direction.y === 0 ? new XYZ(1, 0, 0) : data.direction,
-      data.textLabel, data.textHeight, data.boundaryWidth, data.textAttachmentPoint || 1, data.lineSpacingFactor || 1, style);
+    mtext(sink, context, m, {
+      insertPoint: data.textLocation,
+      direction: data.direction.x === 0 && data.direction.y === 0 ? new XYZ(1, 0, 0) : data.direction,
+      value: data.textLabel,
+      height: data.textHeight,
+      rectangleWidth: data.boundaryWidth,
+      attachment: data.textAttachmentPoint || 1,
+      lineSpacing: data.lineSpacingFactor || 1,
+      exactSpacing: false,
+      textStyle: data.textStyle,
+      color: data.textColor,
+      background: data.backgroundFillEnabled
+        ? { scale: 1, color: data.backgroundFillColor, useWindow: false, fill: true, frame: false, transparency: undefined } : undefined,
+    }, style);
   }
   if (data.hasContentsBlock && data.blockContent !== null) {
     const base = data.blockContent.begin.basePoint;
@@ -1083,6 +1394,12 @@ function image(entity: CadWipeoutBase, sink: DrawSink, m: Matrix, style: DrawSty
     sink.fill([world.flatMap((p) => [p[0], p[1]])], { ...style, rgb: background, byLayer: false }, null);
     return;
   }
-  // An image shows its frame; its pixels come with the image definitions (Stage 4).
-  for (let i = 0; i < world.length; i++) sink.segment(world[i], world[(i + 1) % world.length], 0, style);
+  if (entity instanceof RasterImage && sink.image) {
+    // The unit square onto the picture: its width and height in pixels along the pixel vectors, from the insertion point.
+    const matrix = multiply(m, [u.x * entity.size.x, u.y * entity.size.x, v.x * height, v.y * height, entity.insertPoint.x, entity.insertPoint.y]);
+    const whole = !(entity.clippingState && entity.clipBoundaryVertices.length >= 2);
+    sink.image(matrix, entity, whole ? null : world.flatMap((p) => [p[0], p[1]]), style);
+  }
+  // The frame, for a picture without a sink for it, and on screen over it.
+  if (context.options.frames ?? true) for (let i = 0; i < world.length; i++) sink.segment(world[i], world[(i + 1) % world.length], 0, style);
 }

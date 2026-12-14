@@ -48,6 +48,7 @@ import {
 } from './command-session';
 import { plane } from './plane';
 import { heldLine } from './stations';
+import { paperToWorld } from './text-styles';
 import { insertScale } from './styles-library';
 
 // The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
@@ -507,10 +508,18 @@ const text: CommandRun = async (io) => {
       justify = chosen as TextJustify;
     } else if (isOption(answer, 'style')) {
       const name = await io.text({ prompt: 'textStyle' });
-      style = name === '' ? null : name;
+      if (name === '') style = null;
+      else {
+        const known = knownStyle(io, name);
+        if (known === undefined) io.say('textStyleUnknown');
+        else style = known;
+      }
     } else if (isPoint(answer)) at = answer;
     else return;
   }
+  // The current style, when the page names it, is the text's (annotation PRD D2); a style that fixes the height asks none.
+  style = style ?? io.currentTextStyle?.() ?? null;
+  const fixed = fixedHeightOf(io, style);
   const start = at;
   let end: Vec2 | null = null;
   let rotation = ucs.angle;
@@ -521,10 +530,15 @@ const text: CommandRun = async (io) => {
     end = second;
     rotation = angleOf(sub(second, start));
   }
+  let paper: { mm: number; scale: number } | undefined;
   if (justify !== 'aligned') {
-    const size = await io.distance({ prompt: 'textHeight', from: start, preview: rubber(start) });
-    if (typeof size !== 'number' || !(size > GEOMETRY_TOLERANCE)) return;
-    height = size;
+    if (fixed > 0) height = fixed;
+    else {
+      const asked = await askHeight(io, start);
+      if (asked === null) return;
+      height = asked.height;
+      paper = asked.paper;
+    }
   }
   if (end === null) {
     const turned = await io.angle({ prompt: 'textRotation', from: start, turn: true, default: ucs.angle, preview: rubber(start) });
@@ -533,8 +547,39 @@ const text: CommandRun = async (io) => {
   }
   const inPlace: InPlaceEdit = { kind: 'text', at: start, height: height ?? 0, rotation, justify, style };
   const value = await io.text({ prompt: 'textValue', inPlace });
-  if (value !== '') place(io, { kind: 'text', at: start, end, height, rotation, justify, style, value });
+  if (value !== '') place(io, { kind: 'text', at: start, end, height, rotation, justify, style, value, ...(paper === undefined ? {} : { paper }) });
 };
+
+const HEIGHT = option('height', 'H');
+const WORLD = option('world', 'W');
+/** The paper height Enter takes at the first TEXT of a session, in mm: the usual 2.5 mm of a plan's text. */
+const DEFAULT_PAPER_MM = 2.5;
+
+/** A style's name as the drawing has it (any letter case), or undefined when the page knows styles and not this one. */
+function knownStyle(io: CommandIo, name: string): string | undefined {
+  const styles = io.textStyles?.() ?? [];
+  if (styles.length === 0) return name;
+  return styles.find((s) => s.name.toUpperCase() === name.toUpperCase())?.name;
+}
+
+/** The fixed height of the style (0: none, or unknown). */
+const fixedHeightOf = (io: CommandIo, style: string | null): number =>
+  style === null ? 0 : (io.textStyles?.() ?? []).find((s) => s.name.toUpperCase() === style.toUpperCase())?.fixedHeight ?? 0;
+
+/**
+ * A text's height (annotation PRD D1): with the drawing's scale known it is asked in mm on paper and kept as such, with [World] to give
+ * it in drawing units; without a scale (no page) it is asked in drawing units, as a distance. Null when the prompt ended.
+ */
+async function askHeight(io: CommandIo, from: Vec2): Promise<{ height: number; paper?: { mm: number; scale: number } } | null> {
+  const scale = io.drawingScale?.() ?? null;
+  if (scale !== null) {
+    const mm = await io.length({ prompt: 'textHeightPaper', options: [WORLD], default: DEFAULT_PAPER_MM });
+    if (typeof mm === 'number') return mm > GEOMETRY_TOLERANCE ? { height: paperToWorld(mm, scale), paper: { mm, scale } } : null;
+    if (!isOption(mm, 'world')) return null;
+  }
+  const size = await io.distance({ prompt: 'textHeight', from, preview: rubber(from) });
+  return typeof size === 'number' && size > GEOMETRY_TOLERANCE ? { height: size } : null;
+}
 
 /**
  * MTEXT (MT, D39): the box's two corners, along the active system's axes, then the text written in the page's in-place
@@ -542,8 +587,23 @@ const text: CommandRun = async (io) => {
  */
 const mtext: CommandRun = async (io) => {
   const ucs = ucsOf(io);
-  const first = await io.point({ prompt: 'mtextFirst' });
-  if (!isPoint(first)) return;
+  let style: string | null = null;
+  let height: { height: number; paper?: { mm: number; scale: number } } | null = null;
+  let first: Vec2 | null = null;
+  while (first === null) {
+    const answer = await io.point({ prompt: 'mtextFirst', options: [HEIGHT, STYLE] });
+    if (isOption(answer, 'height')) {
+      const asked = await askHeight(io, [0, 0]);
+      if (asked !== null) height = asked;
+    } else if (isOption(answer, 'style')) {
+      const name = await io.text({ prompt: 'textStyle' });
+      const known = name === '' ? null : knownStyle(io, name);
+      if (known === undefined) io.say('textStyleUnknown');
+      else style = known;
+    } else if (isPoint(answer)) first = answer;
+    else return;
+  }
+  style = style ?? io.currentTextStyle?.() ?? null;
   const second = await io.point({ prompt: 'mtextOpposite', from: first, preview: (to) => [closedPolyline(rectangleAlong(first, to, ucs))] });
   if (!isPoint(second)) return;
   const [ax, ay] = toUcs(ucs, first);
@@ -552,8 +612,8 @@ const mtext: CommandRun = async (io) => {
   const boxHeight = Math.abs(by - ay);
   if (width <= GEOMETRY_TOLERANCE || boxHeight <= GEOMETRY_TOLERANCE) return;
   const at = fromUcs(ucs, [Math.min(ax, bx), Math.max(ay, by)]);
-  const value = await io.text({ prompt: 'mtextValue', inPlace: { kind: 'mtext', at, width, boxHeight, rotation: ucs.angle, style: null } });
-  if (value !== '') place(io, { kind: 'mtext', at, width, rotation: ucs.angle, style: null, value });
+  const value = await io.text({ prompt: 'mtextValue', inPlace: { kind: 'mtext', at, width, boxHeight, rotation: ucs.angle, style } });
+  if (value !== '') place(io, { kind: 'mtext', at, width, rotation: ucs.angle, style, value, ...(height === null ? {} : { height: height.height }), ...(height?.paper === undefined ? {} : { paper: height.paper }) });
 };
 
 /** BISECTOR (BIS): the angle's vertex, then a point on each leg; a construction line halving it. */

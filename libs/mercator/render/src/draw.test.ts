@@ -4,7 +4,7 @@ import {
   LwPolyline, LwPolylineVertex, MText, Solid, Spline, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType, Wipeout, XY,
   HatchPatternLine, Point, STYLE_APP, Transparency, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
-import { DEFAULT_LINE_WEIGHT_MM, DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type Vec2 } from './draw';
+import { DEFAULT_LINE_WEIGHT_MM, DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Vec2 } from './draw';
 import type { GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
@@ -24,7 +24,7 @@ class Recorder implements DrawSink {
   segments: { a: Vec2; b: Vec2; dist: number; style: DrawStyle }[] = [];
   arcs: { center: Vec2; radius: number; start: number; sweep: number; style: DrawStyle }[] = [];
   points: Vec2[] = [];
-  glyphs: { at: Vec2; height: number; rotation: number; width: number; index: number }[] = [];
+  glyphs: { at: Vec2; height: number; rotation: number; width: number; index: number; char: string; matrix: Matrix }[] = [];
   fills: { loops: number[][]; style: DrawStyle; pattern: FillPattern | null; alpha?: number }[] = [];
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
     this.segments.push({ a, b, dist, style });
@@ -35,8 +35,10 @@ class Recorder implements DrawSink {
   point(at: Vec2): void {
     this.points.push(at);
   }
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number): void {
-    this.glyphs.push({ at, height, rotation, width, index });
+  glyph(matrix: Matrix, glyph: GlyphRef): void {
+    // The old reading of a glyph's matrix: its place, height, rotation and width factor; the cell the source gave its character.
+    const height = Math.hypot(matrix[2], matrix[3]);
+    this.glyphs.push({ at: [matrix[4], matrix[5]], height, rotation: Math.atan2(matrix[1], matrix[0]), width: Math.hypot(matrix[0], matrix[1]) / height, index: glyphs.asked.indexOf(glyph.char), char: glyph.char, matrix });
   }
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
     this.fills.push({ loops, style, pattern, alpha });

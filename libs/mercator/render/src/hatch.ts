@@ -103,6 +103,23 @@ export function dashedFamily(loops: readonly (readonly number[])[], family: Hatc
 }
 
 /**
+ * The real lines of a pattern family with whole lines (annotation PRD D13): the lines at `angle`, `spacing` apart, in the
+ * phase the shader draws them in (a line through the origin), cut by `loops` (even-odd, holes empty) into segments, for a
+ * sink that cannot draw a pattern (a PDF, an SVG). The same clipping as {@link dashedFamily}, which a family with dashes
+ * goes through itself. Null when it would need more than `maxSegments` lines or the spacing is not positive.
+ */
+export function hatchLines(loops: readonly (readonly number[])[], pattern: { angle: number; spacing: number }, maxSegments: number): { a: Vec2; b: Vec2 }[] | null {
+  if (!(pattern.spacing > 0)) return null;
+  const family: HatchFamily = {
+    angle: pattern.angle,
+    base: [0, 0],
+    offset: [-Math.sin(pattern.angle) * pattern.spacing, Math.cos(pattern.angle) * pattern.spacing],
+    dashes: [],
+  };
+  return dashedFamily(loops, family, 0, maxSegments);
+}
+
+/**
  * Triangulates a fill: `loops` are flat x, y pairs in world coordinates, the first the boundary and the others holes.
  * The coordinates come back relative to `origin`, so they fit a Float32 without losing the millimetres (D10).
  */

@@ -14,9 +14,12 @@ import {
   Point,
   pointLabelOf,
   Polyline2D,
+  PdfUnderlay,
   Polyline3D,
+  RasterImage,
   Spline,
   TextEntity,
+  Viewport,
   TextHorizontalAlignment,
   TextVerticalAlignmentType,
   TransformRefused,
@@ -28,6 +31,7 @@ import {
   type Entity,
 } from '@mintplayer/mercator-cad';
 import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
+import { frameOf, imageFrame, viewportFrame } from './frames';
 
 // Grips (docs/mercator_PRD.md §5.38, M6): the handles a selected entity shows, as AutoCAD's per type, and what
 // dragging one does (STRETCH). The worker holds the entities, so it answers from them; this is the pure part.
@@ -35,7 +39,7 @@ import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 
 /** AutoCAD's GRIPOBJLIMIT: a selection of more entities than this shows no grips. */
 export const GRIP_OBJECT_LIMIT = 100;
 
-export type GripKind = 'end' | 'mid' | 'center' | 'quadrant' | 'vertex' | 'insert' | 'alignment' | 'point' | 'fit' | 'control' | 'axis' | 'label';
+export type GripKind = 'end' | 'mid' | 'center' | 'quadrant' | 'vertex' | 'insert' | 'alignment' | 'point' | 'fit' | 'control' | 'axis' | 'label' | 'corner';
 
 /** A grip: its kind, its number among the entity's grips of that kind, and where it is in world coordinates. */
 export interface Grip {
@@ -113,6 +117,12 @@ export function entityGrips(entity: Entity): Grip[] {
     return (fit ? entity.fitPoints : entity.controlPoints).map((p, i) => grip(fit ? 'fit' : 'control', i, [p.x, p.y]));
   }
   if (entity instanceof MText) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y])];
+  // A viewport, an image and an underlay's clip: the corners and the centre (annotation PRD F1).
+  if (entity instanceof Viewport || entity instanceof RasterImage || entity instanceof PdfUnderlay) {
+    const frame = frameOf(entity);
+    if (entity instanceof PdfUnderlay) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y])];
+    return frame === null ? [] : [...frame.corners.map((corner, i) => grip('corner', i, corner)), grip('center', 0, frame.center)];
+  }
   if (entity instanceof Polyline3D) return entity.vertices.map((v, i) => grip('vertex', i, [v.location.x, v.location.y]));
   if (!('normal' in entity) || !isPlan((entity as unknown as { normal: XYZ }).normal)) return [];
   const flip = flipOf((entity as unknown as { normal: XYZ }).normal);
@@ -151,9 +161,10 @@ export function entityGrips(entity: Entity): Grip[] {
   return [];
 }
 
-// A survey point's labels that show, by their place in its attributes: one moves alone, where the point takes them along.
+// The labels of a survey point that show, and the attributes of any other insert, by their place in the insert's attributes: one
+// moves alone, where the insert takes them along. An attribute whose position is locked has none (annotation PRD F1).
 function labelGrips(insert: Insert): Grip[] {
-  if (!isSurveyPoint(insert)) return [];
+  if (!isSurveyPoint(insert)) return insert.attributes.flatMap((attribute, i) => (labelShows(attribute) && !attribute.isLocked ? [grip('label', i, labelAnchor(attribute))] : []));
   return insert.attributes.flatMap((label, i) => (pointLabelOf(label.tagName) !== null && labelShows(label) ? [grip('label', i, labelAnchor(label))] : []));
 }
 
@@ -207,6 +218,13 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
     return true;
   }
   if (entity instanceof MText) return g.kind === 'insert' && moveBy(entity, dx, dy);
+  if (entity instanceof Viewport) return viewportGrip(entity, g, to, dx, dy);
+  if (entity instanceof RasterImage) return imageGrip(entity, g, to, dx, dy);
+  if (entity instanceof PdfUnderlay) {
+    if (g.kind !== 'insert') return false;
+    entity.insertPoint = new XYZ(entity.insertPoint.x + dx, entity.insertPoint.y + dy, entity.insertPoint.z);
+    return true;
+  }
   if (entity instanceof Polyline3D) {
     const vertex = g.kind === 'vertex' ? entity.vertices[g.index] : undefined;
     if (vertex === undefined) return false;
@@ -240,6 +258,46 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
     return true;
   }
   return false;
+}
+
+// A viewport: the centre moves its frame on the sheet; a corner drags that corner, the opposite one staying. The view keeps its
+// scale, so a taller frame shows more of the model, and the model's centre stays.
+function viewportGrip(viewport: Viewport, g: Grip, to: Vec2, dx: number, dy: number): boolean {
+  const frame = viewportFrame(viewport);
+  if (frame === null) return false;
+  if (g.kind === 'center') {
+    viewport.center = new XYZ(viewport.center.x + dx, viewport.center.y + dy, viewport.center.z);
+    return true;
+  }
+  if (g.kind !== 'corner') return false;
+  const opposite = frame.corners[(g.index + 2) % 4];
+  const [width, height] = [Math.abs(to[0] - opposite[0]), Math.abs(to[1] - opposite[1])];
+  if (!(width > GEOMETRY_TOLERANCE) || !(height > GEOMETRY_TOLERANCE)) return false;
+  viewport.viewHeight *= height / viewport.height;
+  viewport.width = width;
+  viewport.height = height;
+  viewport.center = new XYZ((to[0] + opposite[0]) / 2, (to[1] + opposite[1]) / 2, viewport.center.z);
+  return true;
+}
+
+// An image: the centre moves it; a corner resizes it about the opposite corner, its pixels staying square.
+function imageGrip(image: RasterImage, g: Grip, to: Vec2, dx: number, dy: number): boolean {
+  const frame = imageFrame(image);
+  if (frame === null) return false;
+  if (g.kind === 'center') {
+    image.insertPoint = new XYZ(image.insertPoint.x + dx, image.insertPoint.y + dy, image.insertPoint.z);
+    return true;
+  }
+  if (g.kind !== 'corner') return false;
+  const opposite = frame.corners[(g.index + 2) % 4];
+  const corner = frame.corners[g.index];
+  const before = distance(corner, opposite);
+  const k = before > 0 ? distance(to, opposite) / before : 0;
+  if (!(k > GEOMETRY_TOLERANCE)) return false;
+  image.uVector = new XYZ(image.uVector.x * k, image.uVector.y * k, image.uVector.z * k);
+  image.vVector = new XYZ(image.vVector.x * k, image.vVector.y * k, image.vVector.z * k);
+  image.insertPoint = new XYZ(opposite[0] + k * (image.insertPoint.x - opposite[0]), opposite[1] + k * (image.insertPoint.y - opposite[1]), image.insertPoint.z);
+  return true;
 }
 
 // An ellipse: the centre moves it; a major axis end sets the major radius and direction, the ratio kept; a minor axis

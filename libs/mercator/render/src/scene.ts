@@ -1,10 +1,11 @@
 import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
 import { ByteBuilder, FloatBuilder, IndexBuilder } from './buffers';
-import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type LayerMode, type Vec2 } from './draw';
+import { BoundsSink, DrawContext, drawEntity, type DrawOptions, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type LayerMode, type Matrix, type Vec2 } from './draw';
 import { fillByte, triangulateFill } from './hatch';
 import { layerIndexBits, layerStatesOf, type LayerState } from './layers';
 import type { LinetypeTable } from './linetypes';
 import { pointSymbolOf, type PointSymbol } from './points';
+import { cellOf } from './text';
 
 /**
  * The side of a tile in metres (D10). Vertex data is Float32 relative to its tile's origin; at 512 m a Float32 is exact
@@ -24,7 +25,8 @@ export const PRIMITIVE_BYTES = 8;
 export const SEGMENT_FLOATS = 7; // ax, ay, bx, by, distance along the line at a, weight, linetype factor
 export const ARC_FLOATS = 8; // cx, cy, radius, start angle, signed sweep, distance at the start, weight, linetype factor
 export const POINT_FLOATS = 2; // x, y
-export const GLYPH_FLOATS = 6; // x, y (glyph origin), height, rotation, width factor, atlas cell
+/** x, y (the glyph origin), a, b, c, d (glyph space to world: x' = a gx + c gy, y' = b gx + d gy), atlas cell: 28 bytes, 36 with the attributes. */
+export const GLYPH_FLOATS = 7;
 export const HATCH_FLOATS = 4; // x, y, pattern angle, pattern phase at the tile origin (spacing in the bytes' pass)
 
 /** One tile's vertex data, ready for the GPU. */
@@ -182,12 +184,17 @@ class TileBuilder {
     this.extend(at[0], at[1], at[0], at[1]);
   }
 
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number, style: DrawStyle): void {
-    this.glyphs.push(at[0] - this.ox, at[1] - this.oy, height, rotation, width, index);
+  glyph(matrix: Matrix, glyph: GlyphRef, style: DrawStyle): void {
+    this.glyphs.push(matrix[4] - this.ox, matrix[5] - this.oy, matrix[0], matrix[1], matrix[2], matrix[3], cellOf(this.context.glyphs, glyph.font, glyph.char));
     this.colour(this.glyphBytes, style, 0);
-    const reach = height * 1.5 * Math.max(1, width);
-    this.extend(at[0] - reach, at[1] - reach, at[0] + reach, at[1] + reach);
-    this.maxTextHeight = Math.max(this.maxTextHeight, height);
+    // The cell's box: the advance wide, from under the baseline to over the capitals, with a margin for the lean.
+    const advance = Math.max(glyph.font.advance(glyph.char), 0.3) + 0.15;
+    for (const [x, y] of [[-0.15, -0.4], [advance, -0.4], [advance, 1.3], [-0.15, 1.3]] as const) {
+      const wx = matrix[0] * x + matrix[2] * y + matrix[4];
+      const wy = matrix[1] * x + matrix[3] * y + matrix[5];
+      this.extend(wx, wy, wx, wy);
+    }
+    this.maxTextHeight = Math.max(this.maxTextHeight, Math.hypot(matrix[2], matrix[3]));
   }
 
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, hatchSpacing: number, alpha?: number): void {
@@ -305,7 +312,7 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     segment: (a, b, dist, style) => tileFor(a[0], a[1]).segment(a, b, dist, style),
     arc: (center, radius, start, sweep, dist, style) => tileFor(center[0], center[1]).arc(center, radius, start, sweep, dist, style),
     point: (at, style) => tileFor(at[0], at[1]).point(at, style),
-    glyph: (at, height, rotation, width, index, style) => tileFor(at[0], at[1]).glyph(at, height, rotation, width, index, style),
+    glyph: (matrix, glyph, style) => tileFor(matrix[4], matrix[5]).glyph(matrix, glyph, style),
     fill: (loops, style, pattern, alpha) => {
       if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing, alpha);
     },

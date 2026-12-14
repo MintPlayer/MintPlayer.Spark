@@ -423,8 +423,11 @@ void main() {
 }`;
 
 /**
- * Text (S7): one instanced quad per glyph, sampling a signed-distance atlas. `u_cell` is the atlas cell in pixels and
- * `u_cap` the cap height in atlas pixels, which maps a text's height (DXF's height is the capitals') to the cell.
+ * Text (S7, annotation PRD D2): one instanced quad per glyph, sampling a signed-distance atlas that is a texture array, one
+ * layer per page. `u_cell` is the atlas cell in pixels and `u_cap` the cap height in atlas pixels, which maps glyph space
+ * (text heights, the baseline at the origin) to the cell. An instance is its place, the linear part of the glyph's matrix
+ * (a, b, c, d: x' = a gx + c gy, y' = b gx + d gy) and its cell's index across pages: 7 floats, with the 8 attribute bytes
+ * 36 bytes, which holds height, width factor, lean, rotation and mirror (the older instance had four of them, 6 floats).
  */
 export const GLYPH_VS = /* glsl */ `#version 300 es
 precision highp float;
@@ -435,41 +438,42 @@ uniform float u_cap;
 uniform vec2 u_atlasCells;
 ${LAYERS}
 layout(location = 0) in vec2 a_at;
-layout(location = 1) in float a_height;
-layout(location = 2) in float a_rotation;
-layout(location = 3) in float a_width;
-layout(location = 4) in float a_cell;
-layout(location = 5) in vec4 a_color;
-layout(location = 6) in uvec4 a_layer;
-out vec2 v_uv;
+layout(location = 1) in vec4 a_matrix;
+layout(location = 2) in float a_cell;
+layout(location = 3) in vec4 a_color;
+layout(location = 4) in uvec4 a_layer;
+out vec3 v_uv;
 flat out vec4 v_color;
 
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  // Below a pixel the glyph is not drawn: the vertices collapse and the quad has no area. Nor when its layers hide it.
-  float scale = a_height / u_cap;
+  // The glyph's height in the drawing: the length of its y axis. Below a pixel the glyph is not drawn: the vertices
+  // collapse and the quad has no area. Nor when its layers hide it.
+  float height = length(a_matrix.zw);
   vec4 color = layered(a_color, a_layer);
-  if (a_height < u_pixel || color.a < 0.0) {
+  if (height < u_pixel || color.a < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
-  vec2 px = corner * u_cell - u_cellOrigin;
-  vec2 local = vec2(px.x * a_width, px.y) * scale;
-  float c = cos(a_rotation);
-  float s = sin(a_rotation);
-  vec2 rotated = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  gl_Position = vec4(u_view * (a_at + u_origin + rotated), 0.0, 1.0);
-  float column = mod(a_cell, u_atlasCells.x);
-  float row = floor(a_cell / u_atlasCells.x);
-  v_uv = (vec2(column, row) + vec2(corner.x, 1.0 - corner.y)) / u_atlasCells;
+  // The cell's corner in text heights from the pen position, then through the glyph's matrix.
+  vec2 glyph = (corner * u_cell - u_cellOrigin) / u_cap;
+  vec2 local = vec2(a_matrix.x * glyph.x + a_matrix.z * glyph.y, a_matrix.y * glyph.x + a_matrix.w * glyph.y);
+  gl_Position = vec4(u_view * (a_at + u_origin + local), 0.0, 1.0);
+  float pageCells = u_atlasCells.x * u_atlasCells.y;
+  float page = floor(a_cell / pageCells);
+  float inPage = a_cell - page * pageCells;
+  float column = mod(inPage, u_atlasCells.x);
+  float row = floor(inPage / u_atlasCells.x);
+  v_uv = vec3((vec2(column, row) + vec2(corner.x, 1.0 - corner.y)) / u_atlasCells, page);
   v_color = color;
 }`;
 
 export const GLYPH_FS = /* glsl */ `#version 300 es
 precision highp float;
+precision highp sampler2DArray;
 ${SHADE}
-uniform sampler2D u_atlas;
-in vec2 v_uv;
+uniform sampler2DArray u_atlas;
+in vec3 v_uv;
 flat in vec4 v_color;
 out vec4 o_color;
 
@@ -701,4 +705,80 @@ void main() {
   float c = coverage(v_side);
   if (c <= 0.0) discard;
   o_color = shade(v_color.rgb, c);
+}`;
+
+/**
+ * A polygon's triangles in the stencil (annotation PRD D9, D17): a viewport's clip that is not its rectangle, and an
+ * image's clip. Positions are offsets from `u_origin`'s opposite: world metres from the view's centre, or device pixels
+ * with a `u_view` that maps them to clip space. Nothing is drawn to the colour buffer.
+ */
+export const CLIP_VS = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec2 u_origin;
+uniform mat2 u_view;
+layout(location = 0) in vec2 a_pos;
+
+void main() {
+  gl_Position = vec4(u_view * (a_pos + u_origin), 0.0, 1.0);
+}`;
+
+export const CLIP_FS = /* glsl */ `#version 300 es
+precision highp float;
+out vec4 o_color;
+
+void main() {
+  o_color = vec4(0.0);
+}`;
+
+/**
+ * A tile of an image or of an underlay page (D17, D26, D27): the quad of the tile's unit rectangle through the picture's
+ * matrix. `u_origin` is the quad's corner minus the view's centre (Float64 on the CPU), `u_axisX` and `u_axisY` its two
+ * edges in the world. `u_crop` is the part of the tile's bitmap shown, from 0 to 1 with y up (the bitmap's rows run down).
+ */
+export const IMAGE_VS = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec2 u_origin;
+uniform mat2 u_view;
+uniform vec2 u_axisX;
+uniform vec2 u_axisY;
+uniform vec4 u_crop;
+out vec2 v_uv;
+
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  gl_Position = vec4(u_view * (u_origin + corner.x * u_axisX + corner.y * u_axisY), 0.0, 1.0);
+  vec2 t = mix(u_crop.xy, u_crop.zw, corner);
+  v_uv = vec2(t.x, 1.0 - t.y);
+}`;
+
+/**
+ * The picture's brightness, contrast and fade as AutoCAD's 0 to 100 turned into `u_adjust` by `imageAdjust`: the colour is
+ * moved by `shift`, stretched about the middle by `slope`, and mixed with the background by `fade`. The bitmap is
+ * premultiplied; the adjustment is on the colour itself, so a transparent edge keeps its coverage.
+ */
+export const IMAGE_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D u_image;
+uniform vec3 u_adjust;
+uniform vec3 u_fadeTo;
+in vec2 v_uv;
+out vec4 o_color;
+
+void main() {
+  vec4 t = texture(u_image, v_uv);
+  if (t.a <= 0.0) discard;
+  vec3 c = t.rgb / t.a;
+  c = (c - 0.5) * u_adjust.y + 0.5 + u_adjust.x;
+  c = mix(clamp(c, 0.0, 1.0), u_fadeTo, u_adjust.z);
+  o_color = vec4(c * t.a, t.a);
+}`;
+
+/** One flat colour over a quad, for the paper sheet (D9): the vertex shader is the impostor's. */
+export const FLAT_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec4 u_flat;
+out vec4 o_color;
+
+void main() {
+  o_color = u_flat;
 }`;
