@@ -1,0 +1,29 @@
+{
+  "name": "@mintplayer/mercator-underlay",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "PDF files under a drawing: their pages as tiles, their lines for snapping, their layers, and the picture of a scanned page.",
+  "keywords": [
+    "pdf",
+    "underlay",
+    "pdfjs",
+    "scan",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/underlay"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}
