@@ -737,7 +737,9 @@ The questions as asked, with Claude's recommendation each time:
   the owner slept).
   - **What the DWG export does:** besides the fill, a polyline over the plane's members (an arc member is a bulge), on
     the plane's layer:
-    - **a plane of the first kind** (group 9): always, in its pen's colour and width (10 → 0.09 mm, 20 → 0.20 mm);
+    - **a plane of the first kind** (group 9): always, in its pen's colour and width (10 → 0.09 mm, 20 → 0.20 mm).
+      *Corrected 2026-12-14 (#831):* this is a path and not a plane. It is an open polyline without a fill
+      ([mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md) F10, D9);
     - **one of the second kind** (group 3): when its member list's v1 is 2, in its colour g7, at 0.05 mm. When v1 is
       3 there is none, and the plane lies on a polyline the drawing holds anyway (all 58 such planes of a survey).
   - **How:** the reader writes that polyline closed, after the hatch so it draws over the fill. Its corners are the

@@ -18,9 +18,10 @@ export interface CadFileRead {
 
 /**
  * Reads a DWG, a DXF (ASCII or binary) or a Pythagoras drawing by its first bytes, not by its name: a DWG starts with its
- * version (`AC1015`, …), a Pythagoras drawing with `SFS_ADW1`, a binary DXF with its sentinel, an ASCII DXF with a group
- * code. Anything else is refused. What a Pythagoras drawing cannot carry over is a warning; it is built into `template`, the
- * new-drawing template read (`PytReadOptions.document`), when given, with its point labels on `labelLayers`.
+ * version (`AC1015`, …), a Pythagoras drawing with `SFS_ADW1`, or `SFS_ADW0` when it is an older one, a binary DXF with its
+ * sentinel, an ASCII DXF with a group code. Anything else is refused. What a Pythagoras drawing cannot carry over is a
+ * warning; it is built into `template`, the new-drawing template read (`PytReadOptions.document`), when given, with its point
+ * labels on `labelLayers`.
  */
 export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument; labelLayers?: PytReadOptions['labelLayers'] } = {}): CadFileRead {
   let start = '';
@@ -29,7 +30,7 @@ export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument
     const { document, notifications } = readDwg(bytes);
     return { format: 'dwg', document, notifications };
   }
-  if (start.startsWith('SFS_ADW1')) {
+  if (/^SFS_ADW[01]/.test(start)) {
     const { document, notes } = readPythagorasDrawing(bytes, { document: options.template, labelLayers: options.labelLayers });
     return { format: 'pyt', document, notifications: notes.map((note) => new Notification(NotificationType.Warning, note)) };
   }

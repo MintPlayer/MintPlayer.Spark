@@ -322,7 +322,7 @@ Missing:
 3. **Re-projecting a drawing.** Only an import is fitted to another system, by one similarity. Nothing handles heights.
 4. **Adjustment.** No least squares, Helmert, traverse or parcel division exists in the code.
 5. **Most Pythagoras drawings.** Our `.pyt` reader knows the format `SFS_ADW1`, which this office's files have from 2022 on.
-   The older `SFS_ADW0` is refused. Of the office's `.pyt` files, 1,615 have the old format and 414 the new one, copies
+   The older `SFS_ADW0` is refused (*since 2026-12-14 it is read:* #831, [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md)). Of the office's `.pyt` files, 1,615 have the old format and 414 the new one, copies
    included. Files in the old one still occur in 2025.
    - The old format is not compressed, and its numbers are big-endian. All 420 points and 184 lines of one drawing stand in it
      as plain numbers (2026-12-13, against the same drawing saved in the new format). #831 has the rest.

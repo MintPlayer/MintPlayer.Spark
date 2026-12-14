@@ -7,7 +7,7 @@ import { Arc, Circle, Line } from '../generated/entities/line';
 import { Insert } from '../generated/entities/insert';
 import { LwPolyline } from '../generated/entities/lwpolyline';
 import { MText } from '../generated/entities/text';
-import { Hatch, type HatchPolylineEdge } from '../generated/entities/hatch';
+import { Hatch, type HatchLineEdge, type HatchPolylineEdge } from '../generated/entities/hatch';
 import { LineWeightType } from '../generated/lineweight';
 import { UnitsType } from '../generated/units';
 import { pythagorasLineWeight, type PythagorasLib, type PythagorasSymbol } from './lib-format';
@@ -15,7 +15,7 @@ import { PYT_BUILTIN_SYMBOLS, readPythagorasDrawing, streamPyt } from './pyt';
 import { PartEncoder } from '../records';
 import { readKeyValues, STYLE_APP } from '../mercator-xdata';
 import { labelLayersOf } from '../survey-points';
-import { arc, circle, complexLineStyle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
+import { arc, circle, complexLineStyle, definitionsStream, drawingBytes, g, header, label, line, lineStyleDefinition, objectStream, path, plane3, point, polyline, settingsStream, symbolDefinition, system, text, textBox } from './pyt-synthetic';
 
 const sample = (): Uint8Array =>
   drawingBytes([
@@ -31,7 +31,7 @@ const sample = (): Uint8Array =>
       arc(7, [1005, 2005], 5, 3, 4),
       text(8, [1002, 2002], 'a label'),
       text(9, [0.3, 0.2], 'on the sheet', { sheet: true }),
-      plane(10, [1, 3, 4]),
+      path(10, [1, 3, 4]),
     ]),
   ]);
 
@@ -159,6 +159,28 @@ describe('readPythagorasDrawing', () => {
     expect(document.lineTypes.get('Dashes')!.segments.map((s) => s.length)).toEqual([1, -2]);
   });
 
+  it("draws a line of the program's own styles 1 to 5 as its DWG export does, though the drawing doesn't store them (#831, F9)", () => {
+    const styles = [1, 2, 3, 4, 5, 6];
+    const objects = objectStream(1, styles.map((lineStyle, i) => line(i + 1, [0, i], [10, i], { layer: 0, lineStyle })));
+    const { document, entities, notes } = modelOf(drawingBytes([settingsStream(['Alpha'], 0), objects]));
+    const types = entities.filter((e): e is Line => e instanceof Line).map((l) => [l.lineType?.name, l.lineType?.segments.map((s) => +s.length.toFixed(9))]);
+    // 4 mm, a gap of half a millimetre and a dot, on a sheet at 1:200.
+    expect(types.slice(0, 5)).toEqual([
+      ['DASHED', [0.8, -0.1]],
+      ['DOT', [0, -0.1]],
+      ['DASHDOT', [0.8, -0.1, 0, -0.1]],
+      ['DASHDOTDOT', [0.8, -0.1, 0, -0.1, 0, -0.1]],
+      ['INVISIBLE', [0, -0.5]],
+    ]);
+    expect(notes).toEqual(['line style 6 is not stored in the drawing (a library style): its lines are solid']);
+
+    // In a document that has a DASHED already, that one stays; a style of the drawing's own numbered 1 wins.
+    const again = readPythagorasDrawing(drawingBytes([settingsStream(['Beta'], 0), definitionsStream([lineStyleDefinition(1, 'Own', 3, [{ to: 1, draw: true }, { to: 2, draw: false }])]), objects]), { document });
+    expect(document.lineTypes.entries().filter((type) => type.name.startsWith('DASHED'))).toHaveLength(1);
+    const own = again.document.modelSpace()!.entities.filter((e): e is Line => e instanceof Line).slice(6);
+    expect(own.slice(0, 2).map((l) => l.lineType?.name)).toEqual(['Own', 'DOT']);
+  });
+
   it('keeps what a line style draws beside its line in a block, once a period, and sizes one on paper by the sheet (#802, D7)', () => {
     const solid = { period: Number.MAX_VALUE, steps: [{ x: Number.MAX_VALUE, y: 0 }] };
     const ticks = { period: 0.01, height: 0.002, steps: [{ move: true, x: 0.004, y: 0 }, { x: 0.004, y: -0.002 }, { circle: 0.001 }, { disc: [0.008, 0] as const, radius: 0.0005 }] };
@@ -191,15 +213,15 @@ describe('readPythagorasDrawing', () => {
     expect(notes.some((n) => n.includes('line style'))).toBe(false);
   });
 
-  it('reads a polyline, an arc, a text and a plane, and skips the sheet text', () => {
+  it('reads a polyline, an arc, a text and a path, and skips the sheet text', () => {
     const { entities, notes } = modelOf(sample());
-    const pl = entities.find((e): e is LwPolyline => e instanceof LwPolyline)!;
+    const [pl, along] = entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
     expect(pl.vertices.map((vx) => [vx.location.x, vx.location.y])).toEqual([[1000, 2000], [1010, 2000], [1010, 2010]]);
+    expect(along.vertices.map((vx) => [vx.location.x, vx.location.y])).toEqual([[1000.5, 2000.25], [1010, 2000], [1010, 2010]]);
     const a = entities.find((e): e is Arc => e instanceof Arc)!;
     expect(a.radius).toBe(5);
     const texts = entities.filter((e): e is MText => e instanceof MText);
     expect(texts.map((t) => t.value)).toEqual(['a label']);
-    expect(entities.some((e) => e instanceof Hatch)).toBe(true);
     expect(notes.some((n) => n.includes('sheet layout'))).toBe(true);
   });
 
@@ -274,7 +296,50 @@ describe('readPythagorasDrawing', () => {
     expect(notes.some((n) => n.includes('label'))).toBe(false);
   });
 
-  it('outlines a plane as the DWG export does: always in a plane\'s pen, the second kind only when its members say so', () => {
+  it('draws a path as the DWG export does: an open line in its pen, an arc a bulge, and no fill (#831, F10)', () => {
+    const bytes = drawingBytes([
+      settingsStream(['Alpha', 'Beta'], 0),
+      objectStream(1, [
+        point(1, 0, 0, null, 0),
+        point(2, 10, 0, null, 0),
+        point(3, 10, 10, null, 0),
+        point(4, 0, 10, null, 0),
+        arc(5, [5, 10], 5, 3, 4),
+        path(6, [1, 2, 3, 5, 4]),
+        path(7, [1, 2]),
+        path(8, [1, 2, 3, 4, 1]),
+        path(9, [1, 999]),
+      ]),
+    ]);
+    const { entities, notes } = modelOf(bytes);
+    expect(entities.some((e) => e instanceof Hatch)).toBe(false);
+    const [along, pair, round, ...more] = entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
+    expect(more).toEqual([]);
+    const corners = (p: LwPolyline) => p.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge]);
+    expect([along.isClosed, corners(along)]).toEqual([false, [[0, 0, 0], [10, 0, 0], [10, 10, expect.closeTo(1, 9)], [0, 10, 0]]]);
+    expect([along.color.r, along.color.g, along.color.b, along.lineWeight]).toEqual([0, 0, 255, 20]);
+    expect([pair.isClosed, corners(pair)]).toEqual([false, [[0, 0, 0], [10, 0, 0]]]);
+    // One that comes back to its start is closed, without that corner twice.
+    expect([round.isClosed, corners(round)]).toEqual([true, [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]]);
+    expect(notes).toContain('1 path is not carried over: its points could not be found');
+  });
+
+  it('fills a plane that is bounded by a circle (#831, F11)', () => {
+    const bytes = drawingBytes([
+      settingsStream(['Alpha'], 0),
+      objectStream(1, [circle(1, [10, 20], [13, 24]), plane3(2, [1], { outlined: true, color: [188, 188, 188], second: [255, 255, 255] })]),
+    ]);
+    const { entities, notes } = modelOf(bytes);
+    const hatch = entities.find((e): e is Hatch => e instanceof Hatch)!;
+    const ring = hatch.paths[0].edges.map((e) => (e as HatchLineEdge).start);
+    expect(ring).toHaveLength(64);
+    for (const p of ring) expect(Math.hypot(p.x - 10, p.y - 20)).toBeCloseTo(5, 9);
+    const outline = entities.find((e): e is LwPolyline => e instanceof LwPolyline)!;
+    expect([outline.isClosed, outline.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])]).toEqual([true, [[15, 20, 1], [5, 20, 1]]]);
+    expect(notes).toEqual([]);
+  });
+
+  it('outlines a plane as the DWG export does: only when its members say so', () => {
     // A square with a half circle on its top side, CCW from (10, 10) to (0, 10): a bulge of 1 on that corner.
     const bytes = drawingBytes([
       settingsStream(['Alpha', 'Beta'], 0),
@@ -284,7 +349,7 @@ describe('readPythagorasDrawing', () => {
         point(3, 10, 10, null, 0),
         point(4, 0, 10, null, 0),
         arc(5, [5, 10], 5, 3, 4),
-        plane(6, [1, 2, 3, 5, 4, 1]),
+        plane3(6, [1, 2, 3, 5, 4], { outlined: true, color: [0, 0, 255], second: [255, 255, 255] }),
         plane3(7, [1, 2, 3, 4], { outlined: true, color: [188, 188, 188], second: [255, 255, 255] }),
         plane3(8, [1, 2, 3, 4], { outlined: false, color: [188, 188, 188], second: [255, 255, 255] }),
       ]),
@@ -294,11 +359,10 @@ describe('readPythagorasDrawing', () => {
     const outlines = entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
     expect(outlines).toHaveLength(2);
     const [first, second] = outlines;
-    // The first kind: in its pen (blue, width 20 = 0.20 mm), the arc a bulge, closed without repeating its start.
+    // In its colour g7, 0.05 mm, as the export draws it, the arc a bulge; and filled in it, outlined or not (#802, F8).
     expect(first.isClosed).toBe(true);
     expect(first.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, expect.closeTo(1, 9)], [0, 10, 0]]);
-    expect([first.color.r, first.color.g, first.color.b, first.lineWeight]).toEqual([0, 0, 255, 20]);
-    // The second kind: in its colour g7, 0.05 mm, as the export draws it; and filled in it, outlined or not (#802, F8).
+    expect([first.color.r, first.color.g, first.color.b, first.lineWeight]).toEqual([0, 0, 255, 5]);
     expect(entities.filter((e) => e instanceof Hatch).slice(1).map((h) => [h.color.r, h.color.g, h.color.b])).toEqual([[188, 188, 188], [188, 188, 188]]);
     expect(second.isClosed).toBe(true);
     expect(second.vertices.map((vx) => [vx.location.x, vx.location.y, vx.bulge])).toEqual([[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]]);
@@ -478,8 +542,8 @@ describe('streamPyt', () => {
     expect(events.filter((e) => e === 'Insert')).toHaveLength(4);
     expect(events.indexOf('Insert')).toBeGreaterThan(events.indexOf('Line'));
     for (const list of places.values()) expect(list).toEqual(list.map((_, i) => i));
-    // 4 points, a line, a polyline, an arc, a text, and a plane with its outline.
-    expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 2);
+    // 4 points, a line, a polyline, an arc, a text and a path.
+    expect(places.get('*Model_Space')!.length).toBe(4 + 1 + 1 + 1 + 1 + 1);
     expect(document.header.handleSeed).toBeGreaterThan(0x100);
   });
 

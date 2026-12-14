@@ -7,6 +7,9 @@ Branch `feat/802-pythagoras`, one pull request.
 heights, F20; a library's filled areas and texts, F17) comes back only with a new import. The owner (2026-12-12): "The data
 in the database isn't important", so there is no migration.
 
+The drawings of before Pythagoras 15 have a PRD of their own: [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md) (#831). Its
+F8 to F11 also correct how the newer drawings are read: left-out values, the program's own line styles, and kind 9, which is a path.
+
 This file is both the PRD and the plan. It picks up the Pythagoras part of #802, and it amends:
 - `docs/mercator_styles_symbols_PRD.md` S8 and D6 (a survey point's attributes), D31, D37, D42, D43, D48, D49, S11, S12;
 - `docs/mercator_line_tools_PRD.md` S1 (watching Pythagoras' four line tools);

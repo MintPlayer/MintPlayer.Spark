@@ -123,10 +123,10 @@ export interface ConversionReport {
 
 /**
  * The format of a file by its first bytes, as Latin-1 text: a DWG starts with its version, `AC1015` and on, and a
- * Pythagoras drawing with `SFS_ADW1` (styles PRD S12); anything else is read as a DXF.
+ * Pythagoras drawing with `SFS_ADW1`, or `SFS_ADW0` before Pythagoras 15; anything else is read as a DXF.
  */
 export function importFormatOfHead(head: string): ImportFormat {
-  if (head.startsWith('SFS_ADW1')) return 'pyt';
+  if (/^SFS_ADW[01]/.test(head)) return 'pyt';
   return /^AC\d{4}/.test(head) ? 'dwg' : 'dxf';
 }
 

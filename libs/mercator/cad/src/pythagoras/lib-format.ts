@@ -37,8 +37,8 @@
 //             and that many characters.
 
 import { LineWeightType } from '../generated/lineweight';
-import { decodePytText } from './pyt-text';
-import { ENDLESS, segmentOf, ShapeBuilder, type PythagorasFillEntry, type PythagorasPen, type PythagorasPoint, type PythagorasSegment, type PythagorasShape, type PythagorasStyleLine, type PythagorasText } from './shapes';
+import { Reader, readElements, readLineStyle, readTexts, type ElementHeadOf } from './elements';
+import { ENDLESS, type PythagorasPoint, type PythagorasSegment, type PythagorasShape } from './shapes';
 
 /** AutoCAD's line weights, in hundredths of a millimetre: a DWG or DXF entity holds one of these. */
 const LINE_WEIGHTS = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211];
@@ -113,161 +113,8 @@ export interface PythagorasLib {
   readonly counts: { readonly symbol: number; readonly lineStyle: number; readonly pattern: number; readonly undecoded: number };
 }
 
-class Reader {
-  private readonly view: DataView;
-
-  constructor(readonly bytes: Uint8Array) {
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  }
-
-  get length(): number {
-    return this.bytes.length;
-  }
-
-  u8(p: number): number {
-    if (p < 0 || p >= this.bytes.length) throw new RangeError('past the end');
-    return this.bytes[p];
-  }
-
-  u16(p: number): number {
-    return this.view.getUint16(p);
-  }
-
-  u32(p: number): number {
-    return this.view.getUint32(p);
-  }
-
-  f64(p: number): number {
-    return this.view.getFloat64(p);
-  }
-
-  /** The pair of doubles at p. */
-  pair(p: number): PythagorasPoint {
-    return [this.f64(p), this.f64(p + 8)];
-  }
-
-  /** The colour of the 3 bytes at p, or null for black: "the item's own". */
-  color(p: number): number | null {
-    const rgb = (this.u8(p) << 16) | (this.u8(p + 1) << 8) | this.u8(p + 2);
-    return rgb === 0 ? null : rgb;
-  }
-
-  /** A string at p, or null when it is not a plausible one. */
-  str(p: number): { value: string; end: number } | null {
-    if (p + 4 > this.bytes.length) return null;
-    const length = this.u32(p);
-    if (length > 200 || p + 4 + length > this.bytes.length) return null;
-    let value = '';
-    for (let i = 0; i < length; i++) {
-      const c = this.bytes[p + 4 + i];
-      if (c < 0x20 || c === 0x7f) return null;
-      value += String.fromCharCode(c);
-    }
-    return { value: decodePytText(value), end: p + 4 + length };
-  }
-
-  /** Whether an item header (id, group, name) with this id starts at p. */
-  isItem(p: number, id: number): boolean {
-    if (p < 0 || p + 2 > this.bytes.length || this.u16(p) !== id) return false;
-    const group = this.str(p + 2);
-    return group !== null && this.str(group.end) !== null;
-  }
-}
-
-/** The bytes of a pen, and of an element's tag: an element's data starts after both. */
-const PEN = 8;
-
-/** The height of a text's letters is this part of its line's, and its baseline this part of the letters' height higher (F18). */
-const LETTERS = 1 / 2.14;
-const BASELINE = 0.445;
-
-/** A filled area's `count` entries at `p`, and where they end. */
-function readEntries(r: Reader, p: number, count: number): { entries: PythagorasFillEntry[]; end: number } {
-  const entries: PythagorasFillEntry[] = [];
-  let at = p;
-  for (let i = 0; i < count; i++) {
-    const kind = r.u16(at + 2);
-    if (kind === 0) {
-      entries.push({ corner: r.pair(at + 4) });
-      at += 22;
-    } else if (kind === 1) {
-      entries.push({ center: r.pair(at + 4), start: r.pair(at + 20), end: r.pair(at + 36) });
-      at += 54;
-    } else if (kind === 2) {
-      entries.push({ center: r.pair(at + 4), radius: r.f64(at + 20) });
-      at += 28;
-    } else {
-      throw new RangeError(`unknown kind ${kind} in a filled area at ${at}`);
-    }
-  }
-  return { entries, end: at };
-}
-
-/** Reads `units` drawing units from `start`, the first one's pen: the shapes they make, and where they end. */
-function readElements(r: Reader, start: number, units: number): { shapes: readonly PythagorasShape[]; end: number } {
-  const builder = new ShapeBuilder();
-  let end = start;
-  for (let used = 0; used < units; used++) {
-    const pen: PythagorasPen = { width: r.u8(end + 3), color: r.color(end + 4) };
-    const tag = r.u8(end + PEN);
-    const at = end + PEN + 1;
-    if (tag === 0 || tag === 1) {
-      const to: PythagorasPoint = [r.f64(at + 8), r.f64(at)];
-      if (tag === 0) builder.move(to);
-      else builder.draw(to, pen);
-      end = at + 18;
-    } else if (tag === 2) {
-      builder.circle(r.f64(at), pen);
-      end = at + 8;
-    } else if (tag === 3) {
-      builder.arc(r.pair(at), r.pair(at + 16), pen);
-      end = at + 32;
-    } else if (tag === 4) {
-      const count = r.u16(at);
-      const read = readEntries(r, at + 4, count);
-      builder.fill(read.entries, pen);
-      end = read.end;
-      used += count;
-    } else {
-      throw new RangeError(`unknown element tag ${tag} at ${end + PEN}`);
-    }
-  }
-  return { shapes: builder.shapes, end };
-}
-
-/** Reads a symbol's `count` texts from `start`. */
-function readTexts(r: Reader, start: number, count: number): { texts: PythagorasText[]; end: number } {
-  const texts: PythagorasText[] = [];
-  let at = start;
-  for (let i = 0; i < count; i++) {
-    const length = r.u8(at + 66);
-    let text = '';
-    for (let c = 0; c < length; c++) text += String.fromCharCode(r.u8(at + 67 + c));
-    const [x, y] = r.pair(at);
-    const height = r.f64(at + 43) * LETTERS;
-    const angle = r.f64(at + 55);
-    const down = r.u16(at + 35);
-    // Held at its bottom, its place is its line's: its letters stand a little higher.
-    const up = down === 0 ? BASELINE * height : 0;
-    texts.push({ kind: 'text', text: decodePytText(text), at: [x - up * Math.sin(angle), y + up * Math.cos(angle)], height, angle, across: r.u16(at + 33), down, color: r.color(at + 30) });
-    at += 67 + length;
-  }
-  return { texts, end: at };
-}
-
-/** Reads a line style's body: its lines, drawn side by side, as the shapes of one segment. */
-function readLineStyle(r: Reader, body: number): { segment: PythagorasSegment; end: number } {
-  const lines: PythagorasStyleLine[] = [];
-  let sizeFlag = false;
-  let at = body + 24;
-  for (let left = r.u16(body + 18); left > 0; left--) {
-    sizeFlag ||= r.u16(at + 22) !== 0;
-    const read = readElements(r, at + 42, r.u16(at));
-    lines.push({ period: r.f64(at + 26), height: r.f64(at + 34), shapes: read.shapes });
-    at = read.end;
-  }
-  return { segment: segmentOf(lines, sizeFlag), end: at };
-}
+/** An element's pen: 3 zero bytes, the width, a colour as R, G, B and a zero; then its tag. */
+const headOf: ElementHeadOf = (r, p) => ({ pen: { width: r.u8(p + 3), color: r.color(p + 4) }, tag: r.u8(p + 8), at: p + 9 });
 
 /** Reads a pattern's families. */
 function readPattern(r: Reader, body: number): { families: PythagorasFamily[]; end: number } {
@@ -278,7 +125,7 @@ function readPattern(r: Reader, body: number): { families: PythagorasFamily[]; e
     const [ox, oy] = r.pair(at + 8);
     const shift = r.pair(at + 24);
     const period = r.f64(at + 40);
-    const read = readElements(r, at + 50, r.u16(at + 48));
+    const read = readElements(r, at + 50, r.u16(at + 48), headOf);
     const drawn = read.shapes.flatMap((shape) => (shape.kind === 'path' ? shape.points.slice(1).map((to, i) => [shape.points[i][0], to[0]] as const) : []));
     const dashes: number[] = [];
     if (period < ENDLESS) {
@@ -351,7 +198,7 @@ export function parsePythagorasLib(bytes: Uint8Array): PythagorasLib {
         let item: PythagorasItem;
         let end: number;
         if (kind === 'symbol') {
-          const drawn = readElements(r, body + 84, r.u16(body + 80));
+          const drawn = readElements(r, body + 84, r.u16(body + 80), headOf);
           const written = readTexts(r, drawn.end, r.u16(body + 82));
           const corners = [0, 1, 2, 3].map((i) => r.pair(body + 8 + i * 16));
           const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
@@ -366,7 +213,7 @@ export function parsePythagorasLib(bytes: Uint8Array): PythagorasLib {
           };
           end = written.end;
         } else if (kind === 'lineStyle') {
-          const { end: after, segment } = readLineStyle(r, body);
+          const { end: after, segment } = readLineStyle(r, body + 24, r.u16(body + 18), headOf);
           item = { ...base, kind, ...segment };
           end = after;
         } else {
