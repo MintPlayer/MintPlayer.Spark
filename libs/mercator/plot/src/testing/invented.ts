@@ -1,7 +1,7 @@
 // Invented drawings for the tests: no real drawing ever enters the repository.
 
 import {
-  BlockRecord, CadDocument, Layer, Layout, Line, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotPaperUnits, PlotRotation, TextEntity, Viewport, XY, XYZ,
+  BlockRecord, CadDocument, Layer, Layout, Line, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotPaperUnits, PlotRotation, PlotType, TextEntity, Viewport, XY, XYZ,
   blockModelSpaceName, type Entity,
 } from '@mintplayer/mercator-cad';
 import { createFontSet, createTextEngine } from '@mintplayer/mercator-text';
@@ -82,6 +82,9 @@ export function paperLayout(d: Invented, name: string, width: number, height: nu
   layout.paperUnits = PlotPaperUnits.Millimeters;
   layout.paperRotation = rotation;
   layout.tabOrder = 1;
+  // A layout as AutoCAD makes it: plotted as "layout" at 1:1 (the class default is "extents, fit").
+  layout.plotType = PlotType.LayoutInformation;
+  layout.scaledFit = 16;
   return { layout, block };
 }
 

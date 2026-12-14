@@ -13,7 +13,7 @@ import {
   type CadDocument, type Entity, type Layer, type Layout,
 } from '@mintplayer/mercator-cad';
 import {
-  DrawContext, drawEntity, entitiesInOrder, sheetOf, viewportCorrection, viewportViewOf, DEFAULT_DRAWING_SCALE, BoundsSink,
+  DrawContext, drawEntity, entitiesInOrder, sheetOf, viewportCorrection, viewportViewOf, DEFAULT_DRAWING_SCALE, BoundsSink, entityBounds,
   type DrawOptions, type Matrix, type Sheet, type ViewportView,
 } from '@mintplayer/mercator-render';
 import { createTextEngine } from '@mintplayer/mercator-text';
@@ -82,7 +82,7 @@ export interface SheetGeometry {
 export function sheetGeometry(layout: Layout, upright: boolean): SheetGeometry | null {
   const sheet = sheetOf(layout);
   if (sheet === null) return null;
-  const mm = layout.paperUnits === PlotPaperUnits.Inches ? 25.4 : 1;
+  const mm = sheet.mmPerUnit;
   const [x0, y0, x1, y1] = sheet.paper;
   const ws = (x1 - x0) * mm;
   const hs = (y1 - y0) * mm;
@@ -92,8 +92,8 @@ export function sheetGeometry(layout: Layout, upright: boolean): SheetGeometry |
   // The layout's sheet turned back onto the paper (the plot rotation turns the drawing on the paper, sheetOf).
   const turn: Matrix = r === 1 ? [0, 1, -1, 0, hs, 0] : r === 2 ? [-1, 0, 0, -1, ws, hs] : r === 3 ? [0, -1, 1, 0, 0, ws] : [1, 0, 0, 1, 0, 0];
   const page = r % 2 === 1 ? { w: hs, h: ws } : { w: ws, h: hs };
-  const ox = upright ? 0 : layout.plotOriginX;
-  const oy = upright ? 0 : layout.plotOriginY;
+  const ox = 0;
+  const oy = 0;
   const t: Matrix = [
     turn[0] * u[0] + turn[2] * u[1],
     turn[1] * u[0] + turn[3] * u[1],
@@ -181,6 +181,54 @@ async function drawStream(env: DrawEnv, block: BlockRecord, sink: PlotSink, cont
   sink.flush();
 }
 
+/** The boxes of the entities, worked out once per plot: a viewport skips what lies outside its window (annotation PRD D15, speed). */
+const boxes = new WeakMap<PlotSource, WeakMap<Entity, [number, number, number, number] | null>>();
+
+/**
+ * A test that is true for the entities that can touch a viewport's window. The window is the clip's box taken back to model space
+ * (an affine matrix, so a turned view gives the box of the turned window) and made 2 % wider, for the lines' width and the text's
+ * box. An entity whose box is not known is always drawn. The first viewport works the boxes out (one `entityBounds` each, the cost of
+ * a bounds pass); every later viewport only compares four numbers, so a drawing of a million entities in ten views costs
+ * one bounds pass plus ten cheap passes, not ten full draws.
+ */
+export function cullTo(env: DrawEnv, context: DrawContext, toPaper: Matrix, clipPaper: readonly number[]): (entity: Entity) => boolean {
+  const [a, b, c, d, e, f] = toPaper;
+  const det = a * d - b * c;
+  if (!(Math.abs(det) > 1e-18)) return () => true;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i + 1 < clipPaper.length; i += 2) {
+    const px = clipPaper[i] - e;
+    const py = clipPaper[i + 1] - f;
+    const x = (d * px - c * py) / det;
+    const y = (-b * px + a * py) / det;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  if (!Number.isFinite(minX + minY + maxX + maxY)) return () => true;
+  const pad = 0.02 * Math.max(maxX - minX, maxY - minY);
+  minX -= pad;
+  minY -= pad;
+  maxX += pad;
+  maxY += pad;
+  let cache = boxes.get(env.source);
+  if (cache === undefined) boxes.set(env.source, (cache = new WeakMap()));
+  const known = cache;
+  return (entity) => {
+    let box = known.get(entity);
+    if (box === undefined) {
+      box = entity instanceof Viewport ? null : entityBounds(entity, context);
+      known.set(entity, box);
+    }
+    if (box === null) return true;
+    return !(box[2] < minX || box[0] > maxX || box[3] < minY || box[1] > maxY);
+  };
+}
+
 const countOf = (env: DrawEnv, block: BlockRecord): number => {
   const known = (env.source as { count?: (b: BlockRecord) => number }).count?.(block);
   return typeof known === 'number' && known > 0 ? known : block.entities.length;
@@ -231,10 +279,11 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
     const context = new DrawContext(document, drawOptionsOf(env.options, view.correction));
     sink.flush();
     sink.setView({ matrix, mmPerWorld, worldPerMm: drawingScale / 1000, frozen });
+    const edge0 = view.clip ?? [view.box[0], view.box[1], view.box[2], view.box[1], view.box[2], view.box[3], view.box[0], view.box[3]];
     const edge = mapPoints(geometry.toPage, view.clip ?? [view.box[0], view.box[1], view.box[2], view.box[1], view.box[2], view.box[3], view.box[0], view.box[3]]);
     sink.beginClip(edge);
     try {
-      await drawStream(env, model, sink, context, () => true, (n) => env.progress('viewports', Math.min(0.99, n / Math.max(n, countOf(env, model)))));
+      await drawStream(env, model, sink, context, cullTo(env, context, toPaper, edge0), (n) => env.progress('viewports', Math.min(0.99, n / Math.max(n, countOf(env, model)))));
     } finally {
       sink.endClip();
     }

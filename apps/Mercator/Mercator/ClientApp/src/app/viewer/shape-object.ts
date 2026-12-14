@@ -136,6 +136,9 @@ const LENGTH_ROWS: ReadonlySet<string> = new Set([
   'majorRadius', 'minorRadius', 'globalWidth', 'elevation', 'height', 'pointHeight', 'positionX', 'positionY', 'thickness',
   // The heights (leftovers PRD D27). The slope is a percentage, so it is not here.
   'startHeight', 'endHeight', 'heightZ',
+  // Annotation (annotation PRD F1). A view's own width and height are sizes on the paper, so they are not here.
+  'insertRowSpacing', 'insertColumnSpacing', 'imageWidth', 'imageHeight', 'viewCenterX', 'viewCenterY',
+  'dimensionMeasurement', 'dimensionTextX', 'dimensionTextY', 'leaderTextHeight', 'leaderArrowSize',
 ]);
 
 /** The number rows that are areas, in drawing units squared. */

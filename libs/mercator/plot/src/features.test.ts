@@ -71,6 +71,21 @@ describe('lines', () => {
   });
 });
 
+describe('speed', () => {
+  it('lets a view skip the entities outside its window, and keeps the ones that touch it', async () => {
+    const d = invented();
+    d.add(line(100, 100, 110, 100));
+    d.add(line(110, 100, 150, 100));
+    for (let i = 0; i < 200; i++) d.add(line(5000 + i, 5000, 5001 + i, 5010));
+    const { output, stats } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+    const { doc } = await read(output);
+    // The view shows 80 m by 55 m round (105, 100): the far lines are never drawn, the one that runs out of the window is.
+    expect(stats.entities).toBeLessThan(10);
+    const lengths = (await strokedSegments(doc, 1)).map((s) => Math.hypot(s.x1 - s.x0, s.y1 - s.y0));
+    expect(lengths.some((l) => Math.abs(l - 50) < 0.05)).toBe(true);
+  });
+});
+
 describe('fills', () => {
   it('fills a solid hatch with holes as one even-odd fill, and a pattern hatch with a tiling pattern', async () => {
     const d = invented();

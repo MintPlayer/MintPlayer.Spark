@@ -1,4 +1,4 @@
-import { PlotFlags, PlotRotation, TextStyle, XYZ } from '@mintplayer/mercator-cad';
+import { PlotFlags, PlotRotation, TextStyle, XY, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { plotPdf } from './plot-pdf';
 import { invented, line, paperLayout, paperViewport, plotOptionsWithFonts, polyline, sourceOf, text, viewport } from './testing/invented';
@@ -35,7 +35,12 @@ describe('a layout on a PDF page', () => {
       d.add(line(100, 100, 110, 100));
       const { layout, block } = paperLayout(d, 'Plan', 420, 297, rotation);
       paperViewport(d, block);
-      viewport(d, block, [10, 10, 410, 287], [105, 100], 0.2, (v) => (v.twistAngle = Math.PI / 2));
+      viewport(d, block, [10, 10, 410, 287], [105, 100], 0.2, (v) => {
+        v.twistAngle = Math.PI / 2;
+        // A turned view: the target is the point at the middle, the view centre is in the turned screen axes.
+        v.viewCenter = new XY(0, 0);
+        v.viewTarget = new XYZ(105, 100, 0);
+      });
       const { output } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout }], await plotOptionsWithFonts());
       const { doc } = await read(output);
       const [w, h] = await pageSizeMm(doc, 1);

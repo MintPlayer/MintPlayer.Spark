@@ -327,13 +327,17 @@ function dimensionKind(e: Dimension): string {
   return 'dimension';
 }
 
+/** An angular dimension measures an angle, in radians; every other kind a length (or a coordinate). */
+const measuresAngle = (e: Dimension): boolean => e instanceof DimensionAngular2Line || e instanceof DimensionAngular3Pt;
+
 const DIMENSION: RowGeometry = {
   name: 'DIMENSION',
   test: (e) => e instanceof Dimension,
   defs: [
     text('dimensionKind', dimensionKind),
     text('dimensionStyle', (e: Dimension) => e.style?.name ?? ''),
-    number('dimensionMeasurement', (e: Dimension) => e.measurement),
+    { ...number('dimensionMeasurement', (e: Dimension) => e.measurement), applies: (e: Dimension) => !measuresAngle(e) },
+    { key: 'dimensionAngle', kind: 'angle', readOnly: true, applies: measuresAngle, get: (e: Dimension) => e.measurement },
     // The typed text ('<>' stands for the measured length, empty is the measured length: D23), the text's place, whether it was
     // moved by hand, and the arrows' flips: editable (`dimension-edit.ts`); the worker builds the block again after an edit.
     ...DIMENSION_EDIT_ROWS,

@@ -13092,6 +13092,83 @@
             "nl": "Oppervlakte"
           }
         },
+        "AttributeConstant": {
+          "label": {
+            "en": "Always the same value",
+            "fr": "Toujours la même valeur",
+            "nl": "Altijd dezelfde waarde"
+          }
+        },
+        "AttributeDefault": {
+          "label": {
+            "en": "Default value",
+            "fr": "Valeur par défaut",
+            "nl": "Standaardwaarde"
+          }
+        },
+        "AttributeField": {
+          "label": {
+            "en": "Filled in from the drawing",
+            "fr": "Rempli à partir du dessin",
+            "nl": "Ingevuld vanuit de tekening"
+          }
+        },
+        "AttributeInvisible": {
+          "label": {
+            "en": "Hidden",
+            "fr": "Caché",
+            "nl": "Verborgen"
+          }
+        },
+        "AttributeLocked": {
+          "label": {
+            "en": "Place is fixed",
+            "fr": "Position fixe",
+            "nl": "Plaats ligt vast"
+          }
+        },
+        "AttributeMultiline": {
+          "label": {
+            "en": "More than one line",
+            "fr": "Plusieurs lignes",
+            "nl": "Meer dan één regel"
+          }
+        },
+        "AttributePreset": {
+          "label": {
+            "en": "Fill in without asking",
+            "fr": "Remplir sans demander",
+            "nl": "Invullen zonder te vragen"
+          }
+        },
+        "AttributePrompt": {
+          "label": {
+            "en": "Question",
+            "fr": "Question",
+            "nl": "Vraag"
+          }
+        },
+        "AttributeStyle": {
+          "label": {
+            "en": "Text style",
+            "fr": "Style de texte",
+            "nl": "Tekststijl"
+          }
+        },
+        "AttributeTag": {
+          "label": {
+            "en": "Name of the field",
+            "fr": "Nom du champ",
+            "nl": "Naam van het veld"
+          }
+        },
+        "AttributeVerify": {
+          "label": {
+            "en": "Ask twice",
+            "fr": "Demander deux fois",
+            "nl": "Twee keer vragen"
+          }
+        },
         "Block": {
           "label": {
             "en": "Block",
@@ -13232,6 +13309,76 @@
             "nl": "Diameter"
           }
         },
+        "DimensionAngle": {
+          "label": {
+            "en": "Measured angle",
+            "fr": "Angle mesuré",
+            "nl": "Gemeten hoek"
+          }
+        },
+        "DimensionFlipFirst": {
+          "label": {
+            "en": "Turn the first arrow round",
+            "fr": "Retourner la première flèche",
+            "nl": "Eerste pijl omdraaien"
+          }
+        },
+        "DimensionFlipSecond": {
+          "label": {
+            "en": "Turn the second arrow round",
+            "fr": "Retourner la deuxième flèche",
+            "nl": "Tweede pijl omdraaien"
+          }
+        },
+        "DimensionKind": {
+          "label": {
+            "en": "Kind of dimension",
+            "fr": "Genre de cotation",
+            "nl": "Soort maatvoering"
+          }
+        },
+        "DimensionMeasurement": {
+          "label": {
+            "en": "Measured length",
+            "fr": "Longueur mesurée",
+            "nl": "Gemeten lengte"
+          }
+        },
+        "DimensionStyle": {
+          "label": {
+            "en": "Dimension style",
+            "fr": "Style de cote",
+            "nl": "Maatstijl"
+          }
+        },
+        "DimensionText": {
+          "label": {
+            "en": "Typed text",
+            "fr": "Texte saisi",
+            "nl": "Ingetypte tekst"
+          }
+        },
+        "DimensionTextMoved": {
+          "label": {
+            "en": "Text moved by hand",
+            "fr": "Texte déplacé à la main",
+            "nl": "Tekst met de hand verplaatst"
+          }
+        },
+        "DimensionTextX": {
+          "label": {
+            "en": "Text X",
+            "fr": "Texte X",
+            "nl": "Tekst X"
+          }
+        },
+        "DimensionTextY": {
+          "label": {
+            "en": "Text Y",
+            "fr": "Texte Y",
+            "nl": "Tekst Y"
+          }
+        },
         "Elevation": {
           "label": {
             "en": "Elevation",
@@ -13316,6 +13463,97 @@
             "nl": "Hoogte"
           }
         },
+        "ImageBrightness": {
+          "label": {
+            "en": "Brightness (%)",
+            "fr": "Luminosité (%)",
+            "nl": "Helderheid (%)"
+          }
+        },
+        "ImageClipped": {
+          "label": {
+            "en": "Clipped",
+            "fr": "Découpé",
+            "nl": "Bijgesneden"
+          }
+        },
+        "ImageContrast": {
+          "label": {
+            "en": "Contrast (%)",
+            "fr": "Contraste (%)",
+            "nl": "Contrast (%)"
+          }
+        },
+        "ImageFade": {
+          "label": {
+            "en": "Fade (%)",
+            "fr": "Estompage (%)",
+            "nl": "Vervaging (%)"
+          }
+        },
+        "ImageFile": {
+          "label": {
+            "en": "File",
+            "fr": "Fichier",
+            "nl": "Bestand"
+          }
+        },
+        "ImageHeight": {
+          "label": {
+            "en": "Height",
+            "fr": "Hauteur",
+            "nl": "Hoogte"
+          }
+        },
+        "ImageTransparent": {
+          "label": {
+            "en": "Transparent background",
+            "fr": "Fond transparent",
+            "nl": "Doorzichtige achtergrond"
+          }
+        },
+        "ImageVisible": {
+          "label": {
+            "en": "Show the picture",
+            "fr": "Afficher l'image",
+            "nl": "Afbeelding tonen"
+          }
+        },
+        "ImageWidth": {
+          "label": {
+            "en": "Width",
+            "fr": "Largeur",
+            "nl": "Breedte"
+          }
+        },
+        "InsertColumnSpacing": {
+          "label": {
+            "en": "Distance between columns",
+            "fr": "Distance entre les colonnes",
+            "nl": "Afstand tussen kolommen"
+          }
+        },
+        "InsertColumns": {
+          "label": {
+            "en": "Columns",
+            "fr": "Colonnes",
+            "nl": "Kolommen"
+          }
+        },
+        "InsertRowSpacing": {
+          "label": {
+            "en": "Distance between rows",
+            "fr": "Distance entre les lignes",
+            "nl": "Afstand tussen rijen"
+          }
+        },
+        "InsertRows": {
+          "label": {
+            "en": "Rows",
+            "fr": "Lignes",
+            "nl": "Rijen"
+          }
+        },
         "Justification": {
           "label": {
             "en": "Justification",
@@ -13328,6 +13566,62 @@
             "en": "Layer",
             "fr": "Calque",
             "nl": "Laag"
+          }
+        },
+        "LeaderArrow": {
+          "label": {
+            "en": "Arrow",
+            "fr": "Flèche",
+            "nl": "Pijl"
+          }
+        },
+        "LeaderArrowSize": {
+          "label": {
+            "en": "Arrow size",
+            "fr": "Taille de la flèche",
+            "nl": "Pijlgrootte"
+          }
+        },
+        "LeaderLines": {
+          "label": {
+            "en": "Number of lines",
+            "fr": "Nombre de lignes",
+            "nl": "Aantal lijnen"
+          }
+        },
+        "LeaderScale": {
+          "label": {
+            "en": "Scale",
+            "fr": "Échelle",
+            "nl": "Schaal"
+          }
+        },
+        "LeaderStyle": {
+          "label": {
+            "en": "Style",
+            "fr": "Style",
+            "nl": "Stijl"
+          }
+        },
+        "LeaderText": {
+          "label": {
+            "en": "Text",
+            "fr": "Texte",
+            "nl": "Tekst"
+          }
+        },
+        "LeaderTextHeight": {
+          "label": {
+            "en": "Text height",
+            "fr": "Hauteur du texte",
+            "nl": "Teksthoogte"
+          }
+        },
+        "LeaderVertices": {
+          "label": {
+            "en": "Corner points",
+            "fr": "Sommets",
+            "nl": "Hoekpunten"
           }
         },
         "Length": {
@@ -13384,6 +13678,41 @@
             "en": "Minor radius",
             "fr": "Rayon mineur",
             "nl": "Kleine straal"
+          }
+        },
+        "MlineClosed": {
+          "label": {
+            "en": "Closed",
+            "fr": "Fermé",
+            "nl": "Gesloten"
+          }
+        },
+        "MlineScale": {
+          "label": {
+            "en": "Scale",
+            "fr": "Échelle",
+            "nl": "Schaal"
+          }
+        },
+        "MlineStyle": {
+          "label": {
+            "en": "Multiline style",
+            "fr": "Style de multiligne",
+            "nl": "Multilijnstijl"
+          }
+        },
+        "MlineVertices": {
+          "label": {
+            "en": "Corner points",
+            "fr": "Sommets",
+            "nl": "Hoekpunten"
+          }
+        },
+        "PaperHeight": {
+          "label": {
+            "en": "Height on paper (mm)",
+            "fr": "Hauteur sur papier (mm)",
+            "nl": "Hoogte op papier (mm)"
           }
         },
         "PatternAngle": {
@@ -13491,6 +13820,27 @@
             "nl": "Stijl"
           }
         },
+        "TableColumns": {
+          "label": {
+            "en": "Columns",
+            "fr": "Colonnes",
+            "nl": "Kolommen"
+          }
+        },
+        "TableRows": {
+          "label": {
+            "en": "Rows",
+            "fr": "Lignes",
+            "nl": "Rijen"
+          }
+        },
+        "TableStyle": {
+          "label": {
+            "en": "Table style",
+            "fr": "Style de tableau",
+            "nl": "Tabelstijl"
+          }
+        },
         "Thickness": {
           "label": {
             "en": "Thickness",
@@ -13524,6 +13874,146 @@
             "en": "Type",
             "fr": "Type",
             "nl": "Type"
+          }
+        },
+        "UnderlayAdjustForBackground": {
+          "label": {
+            "en": "Adapt the colours to the background",
+            "fr": "Adapter les couleurs au fond",
+            "nl": "Kleuren aanpassen aan de achtergrond"
+          }
+        },
+        "UnderlayClipped": {
+          "label": {
+            "en": "Clipped",
+            "fr": "Découpé",
+            "nl": "Bijgesneden"
+          }
+        },
+        "UnderlayContrast": {
+          "label": {
+            "en": "Contrast (%)",
+            "fr": "Contraste (%)",
+            "nl": "Contrast (%)"
+          }
+        },
+        "UnderlayFade": {
+          "label": {
+            "en": "Fade (%)",
+            "fr": "Estompage (%)",
+            "nl": "Vervaging (%)"
+          }
+        },
+        "UnderlayFile": {
+          "label": {
+            "en": "File",
+            "fr": "Fichier",
+            "nl": "Bestand"
+          }
+        },
+        "UnderlayLayersOff": {
+          "label": {
+            "en": "PDF layers switched off",
+            "fr": "Calques PDF désactivés",
+            "nl": "Uitgeschakelde PDF-lagen"
+          }
+        },
+        "UnderlayMonochrome": {
+          "label": {
+            "en": "Black and white",
+            "fr": "Noir et blanc",
+            "nl": "Zwart-wit"
+          }
+        },
+        "UnderlayPage": {
+          "label": {
+            "en": "Page",
+            "fr": "Page",
+            "nl": "Pagina"
+          }
+        },
+        "UnderlayScale": {
+          "label": {
+            "en": "Scale",
+            "fr": "Échelle",
+            "nl": "Schaal"
+          }
+        },
+        "UnderlayVisible": {
+          "label": {
+            "en": "Show the PDF",
+            "fr": "Afficher le PDF",
+            "nl": "Pdf tonen"
+          }
+        },
+        "ViewCenterX": {
+          "label": {
+            "en": "Centre X in the drawing",
+            "fr": "Centre X dans le dessin",
+            "nl": "Middelpunt X in de tekening"
+          }
+        },
+        "ViewCenterY": {
+          "label": {
+            "en": "Centre Y in the drawing",
+            "fr": "Centre Y dans le dessin",
+            "nl": "Middelpunt Y in de tekening"
+          }
+        },
+        "ViewportClipped": {
+          "label": {
+            "en": "Clipped",
+            "fr": "Découpé",
+            "nl": "Bijgesneden"
+          }
+        },
+        "ViewportCorrection": {
+          "label": {
+            "en": "Factor for texts and line weights",
+            "fr": "Facteur pour les textes et les épaisseurs",
+            "nl": "Factor voor teksten en lijndiktes"
+          }
+        },
+        "ViewportFrozenLayers": {
+          "label": {
+            "en": "Layers hidden in this view",
+            "fr": "Calques cachés dans cette vue",
+            "nl": "Verborgen lagen in dit venster"
+          }
+        },
+        "ViewportHeight": {
+          "label": {
+            "en": "Height on the sheet",
+            "fr": "Hauteur sur la feuille",
+            "nl": "Hoogte op het blad"
+          }
+        },
+        "ViewportLocked": {
+          "label": {
+            "en": "Locked",
+            "fr": "Verrouillé",
+            "nl": "Vergrendeld"
+          }
+        },
+        "ViewportOn": {
+          "label": {
+            "en": "Show what is in the view",
+            "fr": "Afficher le contenu de la vue",
+            "nl": "Inhoud van het venster tonen"
+          }
+        },
+        "ViewportScale": {
+          "label": {
+            "en": "Scale 1:",
+            "fr": "Échelle 1:",
+            "nl": "Schaal 1:"
+          }
+        },
+        "ViewportWidth": {
+          "label": {
+            "en": "Width on the sheet",
+            "fr": "Largeur sur la feuille",
+            "nl": "Breedte op het blad"
           }
         },
         "XScale": {
