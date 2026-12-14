@@ -10,8 +10,8 @@ import { applyDimension, dimStyleOfDocument, followedBy, releaseShapes, type Dim
 import { applyLeader } from './apply-leaders';
 import { LooksDifferentOnce } from './looks-different';
 
-// What `view.worker.ts` calls for the annotation of dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23, D28).
-// The lines to add there are in `INTEGRATION.md`'s place: the comment at the end of this file.
+// The worker's side of dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23, D28): what `worker-glue.ts` and
+// `view.worker.ts` call.
 
 type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
 
@@ -65,40 +65,3 @@ export async function annotateModify(host: StylesHost, request: ModifyRequest, c
 export async function followDimensions(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>, removed: ReadonlySet<string> = new Set(), own: ReadonlySet<string> = new Set(), main?: Command): Promise<{ command: Command; looksDifferent: boolean }> {
   return followedBy(host, request, changed, context, moved, cells, removed, own, main);
 }
-
-/*
- * THE LINES TO ADD (everything else is in this folder and `viewer/dimensions/annotate-page-host.ts`):
- *
- * view.worker.ts
- *   1. import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, followDimensions, isAnnotateChange, LooksDifferentOnce } from './worker/annotations';
- *      import { workerFonts } from './fonts/drawing-fonts';          // already there
- *   2. module level:  const looksDifferentOnce = new LooksDifferentOnce();
- *   3. in the modify handler, beside `if (isAnnotationChange(request.change))` (line ~981):
- *        if (isAnnotateChange(request.change)) {
- *          const host = stylesHost(view);
- *          const context = { ...annotateContextOf(host, workerFonts().engine), onLooksDifferent: () => { if (looksDifferentOnce.take(view.key)) post({ type: 'annotateNotice', key: 'messageDimLooksDifferent' }); } };
- *          await annotateModify(host, request, request.change, context);
- *          post({ type: 'annotateSnapshot', snapshot: await annotateSnapshot(host) });
- *          return;
- *        }
- *   4. in withAssociates, after the command that moves or changes shapes is made and before `host.associated`:
- *        const followed = await followDimensions(host, request, changedHandles, context, movedEntitiesByHandle, cellsWithDimensions);
- *        command = joined(command, followed.command);
- *        if (followed.looksDifferent && looksDifferentOnce.take(view.key)) post({ type: 'annotateNotice', key: 'messageDimLooksDifferent' });
- *      (`cellsWithDimensions` is optional: `FollowIndex.cellsFor(changedHandles)`, once the index is filled as cells load.)
- *   5. in the worker's `message` handler, beside `data.type === 'annotation'`:
- *        data.type === 'annotate' ? answerAnnotate(stylesHost(view), data, parcelsRead).then((answer) => post({ type: 'annotateAnswer', seq: data.seq, answer }))
- *   6. after a drawing opens, and after any change: post({ type: 'annotateSnapshot', snapshot: await annotateSnapshot(stylesHost(view)) }).
- *
- * view.protocol.ts
- *   import type { AnnotateRequest, AnnotateResponse } from './worker/annotations/annotate.protocol';
- *   add `| AnnotateRequest` to ViewRequest and `| AnnotateResponse` to ViewResponse.
- *
- * The page (drawing-viewer.component.ts, beside `case 'annotationFacts'`):
- *   case 'annotateSnapshot': this.annotateHost.take(message.snapshot); break;
- *   case 'annotateAnswer': resolve the pending query with message.seq; break;
- *   case 'annotateNotice': show the text `app.${message.key}` once; break;
- *   const annotateHost = new AnnotatePageHost((query) => this.askAnnotate(query), shapeLookup);   // askAnnotate posts { type: 'annotate', seq, query }
- *   Call `annotateHost.prefetch(handles)` when a selection is made; hand `annotateHost` to the command session as `annotation()`.
- *   The typed numbers panel runs `typedNumbersChange({ mode, ids })` (snap) as a command of its own: io.modify(change.name, change.entities, change.change).
- */
