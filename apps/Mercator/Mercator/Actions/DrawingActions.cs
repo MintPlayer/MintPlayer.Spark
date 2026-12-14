@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
+using MintPlayer.Spark.Services;
 
 namespace Mercator.Actions;
 
@@ -23,6 +24,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly FolderService folders;
+    [Inject] private readonly ITranslationsLoader? translations;
 
     /// <summary>
     /// A drawing is filed only into a folder of its owner's (docs/mercator_drawing_folders_PRD.md D2), on a create and on
@@ -37,7 +39,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         if (entity.FolderId is null || entity.FolderId == (context.Before as Drawing)?.FolderId) return;
         var owner = entity.CreatedBy ?? access.UserId;
         if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, CancellationToken.None))
-            throw new SparkValidationException(FolderService.NoSuchFolder, nameof(Drawing.FolderId));
+            throw FolderService.NoSuchFolder.ToException(translations, nameof(Drawing.FolderId));
     }
 
     /// <summary>
@@ -70,7 +72,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
 
         target.DisableActions("New", NewStyleDrawingAction.Name);
         if (context.Phase == DisableActionsPhase.Load)
-            target.AddNotification(refusal, NotificationKind.Warning);
+            target.AddNotification(refusal.Say(translations), NotificationKind.Warning);
     }
 
     /// <summary>
@@ -80,7 +82,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     public override async Task OnNewAsync(SparkNewArgs args)
     {
         if (access.UserId is { } userId && await drawings.NewDrawingRefusalAsync(userId, args.CancellationToken) is { } refusal)
-            args.PersistentObject.AddNotification(refusal, NotificationKind.Warning);
+            args.PersistentObject.AddNotification(refusal.Say(translations), NotificationKind.Warning);
         // No base call (a hook owns the new object, D1), so the open folder's reference is filled here (folders PRD D17).
         args.FillParentReference();
     }

@@ -1,0 +1,16 @@
+:host {
+  display: contents;
+}
+
+/* Beside the click, as the panel at the cursor stands. */
+.height-choice {
+  position: absolute;
+  z-index: 4;
+  margin: 0.75rem 0 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.name {
+  margin-inline-start: 0.75rem;
+  opacity: 0.7;
+}

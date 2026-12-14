@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
 import { formatDrawingLength, METRIC_SCALE, type LengthScale } from '@mintplayer/mercator-core';
-import type { PanelField, PointPanel, PanelFieldState } from '@mintplayer/mercator-snap';
+import type { HeightBox, PanelField, PointPanel, PanelFieldState } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
@@ -12,6 +12,8 @@ export interface PanelSession {
   typePanel(field: PanelField, text: string): boolean;
   placeHeld(options?: { readonly split?: boolean }): boolean;
   releaseHeld(): boolean;
+  typeHeight(text: string): boolean;
+  placeHeight(): boolean;
 }
 
 /** The letter each box carries on the panel (D10: D and L share one place, the letter says which it is). */
@@ -64,6 +66,8 @@ export class DynamicInputComponent {
   readonly panel = input<PointPanel | null>(null);
   /** Whether dynamic input's own fields show too (DYN on, nothing held). */
   readonly dyn = input(true);
+  /** The point's height (docs/mercator_leftovers_PRD.md D29): what it gets where the cursor is, or what was typed; null where none is asked. */
+  readonly height = input<HeightBox | null>(null);
   /** What the panel types into. */
   readonly session = input<PanelSession | null>(null);
   /** Something changed in the session: the page measures again. */
@@ -78,6 +82,9 @@ export class DynamicInputComponent {
   /** What the user typed in each panel box since the point was held, and the boxes whose text gave no point. */
   protected readonly texts = signal<Partial<Record<PanelField, string>>>({});
   protected readonly invalid = signal<ReadonlySet<PanelField>>(new Set());
+  /** The text typed in the Z box, and whether it gave no height. */
+  protected readonly heightTyped = signal('');
+  protected readonly heightInvalid = signal(false);
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -161,14 +168,56 @@ export class DynamicInputComponent {
         (e.target as HTMLElement).blur();
         this.changed.emit();
       }
-    } else if (e.key === 'Tab') {
+    } else if (e.key === 'Tab') this.nextBox(e);
+  }
+
+  /** Tab stays in the held panel: its enabled boxes, then Z, and round again. */
+  private nextBox(e: KeyboardEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const boxes = [...this.host.nativeElement.querySelectorAll<HTMLInputElement>('[data-viewer-panel-field], [data-viewer-dyn-height]')].filter((box) => !box.disabled);
+    const at = boxes.indexOf(e.target as HTMLInputElement);
+    const next = boxes[(at + (e.shiftKey ? -1 : 1) + boxes.length) % boxes.length];
+    next?.focus();
+    next?.select();
+  }
+
+  /** The Z box's text: what was typed for this point, or the height it gets as it is. */
+  protected heightText(box: HeightBox): string {
+    if (box.typed || this.heightInvalid()) return this.heightTyped();
+    return box.height === null ? '' : formatDrawingLength(box.height, this.scale());
+  }
+
+  /** Typing in the Z box holds the height for this point (D29); emptied, the point has none. */
+  protected typeHeight(e: Event): void {
+    const text = (e.target as HTMLInputElement).value;
+    this.heightTyped.set(text);
+    this.heightInvalid.set(this.session()?.typeHeight(text) !== true);
+    this.changed.emit();
+  }
+
+  /**
+   * Enter in the Z box: the point goes where the other boxes say, or a held one where it is held; a corner that stays in its
+   * place gets the height (D30). Otherwise the height waits for the click, and typing goes on in the first box.
+   */
+  protected heightKey(e: KeyboardEvent): void {
+    const held = this.panel()?.held === true;
+    if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      const enabled = panel.fields.filter((f) => f.enabled).map((f) => f.field);
-      if (enabled.length === 0) return;
-      const at = enabled.indexOf(field);
-      const step = e.shiftKey ? -1 : 1;
-      this.focusBox(enabled[(at + step + enabled.length) % enabled.length]);
+      if (this.heightInvalid()) return;
+      if (held) this.place(false);
+      else if (this.line() !== '') this.accept();
+      else if (this.session()?.placeHeight() === true) this.changed.emit();
+      else if (this.first() !== undefined) this.first()?.nativeElement.focus();
+      else (e.target as HTMLElement).blur();
+    } else if (e.key === 'Tab' && held) {
+      this.nextBox(e);
+    } else if (e.key === 'Escape' && this.session()?.releaseHeld() === true) {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.target as HTMLElement).blur();
+      this.changed.emit();
     }
   }
 

@@ -1,4 +1,4 @@
-import { Color, Insert, isSurveyPoint, LwPolyline, pointMarksOf, readKeyValues, replaceCommand, setSurveyPoint, SURVEY_APP, type Entity, type ImportedPoint, type LineWeightType } from '@mintplayer/mercator-cad';
+import { Color, Insert, isSurveyPoint, LwPolyline, pointMarksOf, Polyline3D, readKeyValues, replaceCommand, setSurveyPoint, SURVEY_APP, XYZ, type Entity, type ImportedPoint, type LineWeightType } from '@mintplayer/mercator-cad';
 import { linksOf } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import type { CodeFeatureRow } from '../../codes/code-rows';
@@ -315,3 +315,65 @@ describe('changeCodes', () => {
 });
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+describe('lines at the heights of their points (D32 of the leftovers PRD)', () => {
+  const heightsOf = (heights: readonly (number | null)[]): ImportedPoint[] => survey('gbs, gb, gbe').map((point, i) => ({ ...point, height: heights[i] }));
+  const lineOf = (host: SurveyHost): Entity => host.view.builder.entity(host.view.points.index.lines.all()[0].handle) as Entity;
+  /** How the line stands in the drawing: its kind and the height of each corner. */
+  const standing = (host: SurveyHost): [string, number[]] => {
+    const line = lineOf(host);
+    return line instanceof Polyline3D ? ['3D', line.vertices.map((v) => v.location.z)] : line instanceof LwPolyline ? ['flat', line.vertices.map(() => line.elevation)] : ['other', []];
+  };
+  const raise = (host: SurveyHost, number: string, height: number | null): Promise<void> =>
+    byHand(host, host.view.points.index.byNumber(number)[0].handle, (entity) => {
+      if (isSurveyPoint(entity)) setSurveyPoint(entity, { height });
+    });
+
+  it('draws a flat line at the height of its points when they are at one, and a 3D one when they are not', async () => {
+    const level = surveyHost();
+    await importing(level, heightsOf([5, 5, 5]));
+    expect(standing(level)).toEqual(['flat', [5, 5, 5]]);
+    const sloped = surveyHost();
+    await importing(sloped, heightsOf([5, 6, 7]));
+    expect(standing(sloped)).toEqual(['3D', [5, 6, 7]]);
+    expect(host3D(sloped).vertices.every((v) => v.handle !== 0)).toBe(true);
+    expect(linksOf(lineOf(sloped)).size).toBe(3);
+  });
+
+  it('takes a point without a height for 0', async () => {
+    const host = surveyHost();
+    await importing(host, heightsOf([4, null, 4]));
+    expect(standing(host)).toEqual(['3D', [4, 0, 4]]);
+  });
+
+  it('changes the line it drew under the same handle when a height changes, from flat to 3D and back', async () => {
+    const host = surveyHost();
+    await importing(host, heightsOf([5, 5, 5]));
+    const handle = host.view.points.index.lines.all()[0].handle;
+    await raise(host, '2', 9);
+    expect(await redrawn(host)).toMatchObject({ added: 0, changed: 1, removed: 0, byHand: [] });
+    expect(host.view.points.index.lines.all().map((line) => line.handle)).toEqual([handle]);
+    expect(standing(host)).toEqual(['3D', [5, 9, 5]]);
+    // Its mark and its links went with it: the next redraw finds it as it should be.
+    expect(await redrawn(host)).toMatchObject({ added: 0, changed: 0, removed: 0, same: 1 });
+    await raise(host, '2', 5);
+    expect(await redrawn(host)).toMatchObject({ added: 0, changed: 1, removed: 0 });
+    expect(host.view.points.index.lines.all().map((line) => line.handle)).toEqual([handle]);
+    expect(standing(host)).toEqual(['flat', [5, 5, 5]]);
+    expect(await redrawn(host)).toMatchObject({ changed: 0, same: 1 });
+  });
+
+  it('leaves a 3D line alone that a hand changed', async () => {
+    const host = surveyHost();
+    await importing(host, heightsOf([5, 6, 7]));
+    const { handle } = host.view.points.index.lines.all()[0];
+    await byHand(host, handle, (entity) => {
+      if (entity instanceof Polyline3D) entity.vertices[2].location = new XYZ(entity.vertices[2].location.x + 3, entity.vertices[2].location.y, 7);
+    });
+    await raise(host, '2', 9);
+    expect(await redrawn(host)).toMatchObject({ changed: 0, byHand: [{ handle }] });
+    expect(standing(host)).toEqual(['3D', [5, 6, 7]]);
+  });
+
+  const host3D = (host: SurveyHost): Polyline3D => lineOf(host) as Polyline3D;
+});

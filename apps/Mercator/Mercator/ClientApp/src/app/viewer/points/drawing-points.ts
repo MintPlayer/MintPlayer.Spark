@@ -68,15 +68,16 @@ export class DrawingPoints {
 
 /**
  * The drafts as entities, each survey point among them with its number: its own, or the next one of the drawing (D5), which
- * counts on from the point before it. `taken` says that a number given by hand belongs to another point already.
+ * counts on from the point before it. `taken` says that a number given by hand belongs to another point already. `make` draws
+ * what is no survey point.
  */
-export function surveyEntities(drafts: readonly Draft[], setup: SurveySetup, index: PointIndex): { entities: Entity[]; taken: boolean } {
+export function surveyEntities(drafts: readonly Draft[], setup: SurveySetup, index: PointIndex, make: (draft: Draft) => Entity = draftEntity): { entities: Entity[]; taken: boolean } {
   let last: string | null = null;
   let taken = false;
   const given = new Set<string>();
   const isTaken = (number: string): boolean => index.has(number) || given.has(number);
   const entities = drafts.map((draft) => {
-    if (draft.kind !== 'point' || draft.survey === undefined) return draftEntity(draft);
+    if (draft.kind !== 'point' || draft.survey === undefined) return make(draft);
     const own = draft.survey.number;
     const number = own ?? (last === null ? index.next() : nextNumber(last, isTaken));
     if (own !== null && isTaken(own)) taken = true;

@@ -29,4 +29,5 @@ public partial class MercatorContext : SparkContext
     [IgnoreProperty] public IQueryable<DrawingRaster> DrawingRasters => Session.Query<DrawingRaster>();
     [IgnoreProperty] public IQueryable<DrawingImport> DrawingImports => Session.Query<DrawingImport>();
     [IgnoreProperty] public IQueryable<MercatorUserSettings> UserSettings => Session.Query<MercatorUserSettings>();
+    [IgnoreProperty] public IQueryable<MercatorLegalNotice> LegalNotices => Session.Query<MercatorLegalNotice>();
 }

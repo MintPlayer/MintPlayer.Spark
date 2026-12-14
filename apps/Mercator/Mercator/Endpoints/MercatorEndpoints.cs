@@ -405,6 +405,32 @@ internal sealed partial class SetUserSettingsEndpoint : IPutEndpoint<UserSetting
         => settings.SetAsync(request, cancellationToken);
 }
 
+/// <summary>The bell's announcement of a new version of the legal texts (docs/mercator_leftovers_PRD.md D31).</summary>
+internal sealed class MercatorLegalNoticeGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/legal-notice";
+}
+
+/// <summary>
+/// <c>POST /api/mercator/legal-notice</c>: the shell posts it whenever it becomes signed in. The caller's account is told once
+/// about the current version of the terms and the privacy policy, unless it was made under that version; answers
+/// <c>{ delivered }</c>, 0 or 1.
+/// </summary>
+[MemberOf<MercatorLegalNoticeGroup>]
+internal sealed partial class DeliverLegalNoticeEndpoint : IEndpoint
+{
+    public static string Path => "";
+    public static IEnumerable<string> Methods => ["POST"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Mutation(builder);
+    [Inject] private readonly MercatorLegalNoticeService notices;
+    [Inject] private readonly MercatorAccess access;
+
+    public async Task<IResult> HandleAsync(HttpContext httpContext)
+        => access.UserId is null
+            ? TypedResults.Unauthorized()
+            : TypedResults.Ok(new { delivered = await notices.DeliverAsync(httpContext.RequestAborted) });
+}
+
 /// <summary>The administrator's reads of "didn't open right" reports (docs/mercator_PRD.md §5.28).</summary>
 internal sealed class MercatorReportsGroup : IEndpointGroup
 {

@@ -33,6 +33,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map } from 'rxjs';
 import { drawingNameOf, DrawingUploadService, isLibrary } from '../import/drawing-upload.service';
+import { refusalText, type Refusal } from '../import/refusal';
 import { fillText } from '../fill-text';
 import type { LibraryChoice, LibraryQuestion, LibrarySummary } from '../import/library-replace';
 import { LibraryReplaceDialogComponent } from './library-replace-dialog.component';
@@ -641,10 +642,10 @@ export class LibraryViewComponent {
     this.drawings.update((rows) => rows.map((row) => (row.id === id ? change(row) : row)));
   }
 
-  /** Mercator's own endpoints answer `{ code, message }`; Spark's an envelope `describeSparkError` reads. */
+  /** Mercator's own endpoints answer `{ code, args, message }`, read in the user's language (D19); Spark's an envelope `describeSparkError` reads. */
   private failure(error: unknown, fallbackKey: string): string {
     const body = (error as HttpErrorResponse | null | undefined)?.error as { message?: unknown } | null | undefined;
-    if (body && typeof body === 'object' && typeof body.message === 'string' && body.message) return body.message;
+    if (body && typeof body === 'object' && typeof body.message === 'string' && body.message) return refusalText(body as Refusal, (key, fallback) => this.lang.t(key, fallback));
     return describeSparkError(error, this.lang, this.lang.t(fallbackKey));
   }
 

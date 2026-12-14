@@ -80,7 +80,7 @@ async function placed(host: StylesHost, request: Import): Promise<Partial<Import
   const work =
     draw === null || run === undefined
       ? null
-      : codeWork(view, request.owner, { ...draw, codes: codesOfRun(view, draw, run) }, [...standing(view, request.owner, run, plan), ...added.map(({ point, handle }): SurveyedPoint => ({ handle: hexOf(handle), x: point.x, y: point.y, code: point.code, run, stands: null }))], layer, false);
+      : codeWork(view, request.owner, { ...draw, codes: codesOfRun(view, draw, run) }, [...standing(view, request.owner, run, plan), ...added.map(({ point, handle }): SurveyedPoint => ({ handle: hexOf(handle), x: point.x, y: point.y, code: point.code, height: point.height, run, stands: null }))], layer, false);
 
   const command = await inOneGo(host, name, async (add) => {
     const setup = surveySetup(host, name, request.pointLabels);
@@ -183,7 +183,7 @@ function standing({ points: { index } }: Opened, owner: string, run: number, { m
   const moved = new Map(move.map(({ point, to }) => [point.handle, to]));
   return index.all().filter((point) => point.owner === owner && point.run === run).map((point: IndexedPoint) => {
     const to = moved.get(point.handle);
-    return surveyedPoint(to === undefined ? point : { ...point, x: to.x, y: to.y, code: to.code === '' ? point.code : to.code });
+    return surveyedPoint(to === undefined ? point : { ...point, x: to.x, y: to.y, height: to.height, code: to.code === '' ? point.code : to.code });
   });
 }
 

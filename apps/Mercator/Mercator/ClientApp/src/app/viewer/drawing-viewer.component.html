@@ -226,10 +226,15 @@
       [flipY]="d.flipY"
       [panel]="d.panel"
       [dyn]="d.showDyn"
+      [height]="d.height"
       [session]="panelSession()"
       (submitted)="submitCommand($event)"
       (changed)="panelChanged()"
     />
+  }
+  @if (heightMenu(); as m) {
+    <!-- Leftovers PRD D28: points at one place and at different heights; the list asks which one is meant. -->
+    <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
@@ -796,8 +801,11 @@
   [addLayer]="addLayer"
   [drawingScale]="stylesPage.scale()"
   [scaleEditable]="toolState().editing"
+  [editable]="toolState().editing"
+  [corners]="propertyCorners()"
   (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
+  (cornerEdited)="editCorner($event)"
   (pointSymbol)="chooseSymbolForPoints()"
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->

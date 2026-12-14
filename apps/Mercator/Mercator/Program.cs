@@ -22,6 +22,7 @@ using MintPlayer.Spark.History;
 using MintPlayer.Spark.Legal;
 using MintPlayer.Spark.MailManager;
 using MintPlayer.Spark.Messaging;
+using MintPlayer.Spark.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -50,6 +51,15 @@ builder.Services.AddSpark(builder.Configuration, spark =>
 
     spark.AddMessaging();
     spark.AddMailManager();
+    // The bell's stored notifications: a new version of the terms and the privacy policy is announced there once per account
+    // (docs/mercator_leftovers_PRD.md D31). security.json binds "notifications:users" to the signed-in users.
+    // In the bell only (owner, G8): no mail and no push. App_Data/programUnits.json therefore takes the library's menu group
+    // (preferences, push devices) out; the bell links to all notifications itself.
+    spark.AddNotifications(options =>
+    {
+        options.Defaults.Email = false;
+        options.Defaults.Push = false;
+    });
     spark.AddHistory();
 
     // D34: an import is an upload session; batches of cells and head chunks, then one commit (§5.14, §5.15).

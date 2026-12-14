@@ -399,7 +399,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     private SparkUploadResult Committed(Drawing drawing, DrawingContent content, long storage)
         => SparkUploadResult.Success(new { version = content.Version, generation = content.Generation, usage = drawings.Usage(drawing, storage) });
 
-    private SparkUploadResult StorageQuota() => SparkUploadResult.Refused(413, "quota.storage", drawings.StorageQuotaMessage);
+    private SparkUploadResult StorageQuota() => SparkUploadResult.Refused(413, "quota.storage", drawings.StorageRefusal.English);
 
     private static SparkUploadResult Missing() => SparkUploadResult.Refused(404, "drawing.missing", "The drawing does not exist.");
 

@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
+using MintPlayer.Spark.Services;
 
 namespace Mercator.Actions;
 
@@ -21,6 +22,7 @@ public partial class CodeLibraryActions : DefaultPersistentObjectActions<CodeLib
     [Inject] private readonly MercatorAccess access;
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly CodeLibraryService libraries;
+    [Inject] private readonly ITranslationsLoader? translations;
 
     public override async Task<Expression<Func<CodeLibrary, bool>>?> GetRowFilterAsync(string action)
     {
@@ -51,7 +53,14 @@ public partial class CodeLibraryActions : DefaultPersistentObjectActions<CodeLib
     /// <summary>The rows' rules (D13), on every Spark save.</summary>
     public ValueTask OnBeforeSaveAsync(CodeLibrary entity, SaveContext context)
     {
-        CodeLibraryService.Check(entity);
+        try
+        {
+            CodeLibraryService.Check(entity);
+        }
+        catch (MercatorRefusalException refused)
+        {
+            throw refused.ToValidation(translations);
+        }
         return ValueTask.CompletedTask;
     }
 
@@ -76,6 +85,6 @@ public partial class CodeLibraryActions : DefaultPersistentObjectActions<CodeLib
 
         target.DisableActions("New", ImportCodeLibraryAction.Name);
         if (context.Phase == DisableActionsPhase.Load)
-            target.AddNotification(refusal, NotificationKind.Warning);
+            target.AddNotification(refusal.Say(translations), NotificationKind.Warning);
     }
 }

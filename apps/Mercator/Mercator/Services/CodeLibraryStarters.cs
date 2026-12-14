@@ -41,10 +41,11 @@ internal static class CodeLibraryStarters
 
     public static IReadOnlyList<CodeLibrary> All { get; } =
     [
-        Starter(PythagorasId, "Pythagoras", EMercatorCodeWriting.Glued, PythagorasFeatures(),
-            [Word("s", EMercatorLineAction.Start), Word("e", EMercatorLineAction.End), Word("c", EMercatorLineAction.Close), Word("b", EMercatorLineAction.ArcPoint)]),
+        // Trimble comes first: of two libraries that fit a survey equally, the first in the list is taken (docs/mercator_leftovers_PRD.md D15).
         Starter(TrimbleId, "Trimble", EMercatorCodeWriting.Spaced, TrimbleFeatures(),
             [Word("s", EMercatorLineAction.Start), Word("e", EMercatorLineAction.End), Word("c", EMercatorLineAction.Close), Word("sta", EMercatorLineAction.ArcStart), Word("eta", EMercatorLineAction.ArcEnd)]),
+        Starter(PythagorasId, "Pythagoras", EMercatorCodeWriting.Glued, PythagorasFeatures(),
+            [Word("s", EMercatorLineAction.Start), Word("e", EMercatorLineAction.End), Word("c", EMercatorLineAction.Close), Word("b", EMercatorLineAction.ArcPoint)]),
         Starter(CivilId, "Civil 3D", EMercatorCodeWriting.Spaced, OwnFeatures(),
             [Word("B", EMercatorLineAction.Start), Word("E", EMercatorLineAction.End), Word("CLS", EMercatorLineAction.Close), Word("BC", EMercatorLineAction.ArcStart), Word("EC", EMercatorLineAction.ArcEnd)]),
     ];

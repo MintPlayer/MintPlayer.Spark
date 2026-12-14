@@ -39,7 +39,7 @@ export class CodeLibraryImportService {
       return { id: (await firstValueFrom(this.http.post<{ id: string }>('/api/mercator/code-libraries', library))).id };
     } catch (error) {
       if (styles !== null) await this.uploads.discard(styles.key);
-      throw options.signal?.aborted ? error : new Error(apiRefusal(error));
+      throw options.signal?.aborted ? error : new Error(apiRefusal(error, (key, fallback) => this.lang.t(key, fallback)));
     }
   }
 
