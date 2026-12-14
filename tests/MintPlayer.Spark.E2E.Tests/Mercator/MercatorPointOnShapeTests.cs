@@ -42,28 +42,6 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         return (page, (x, y) => (box.X + box.Width / 2.0 + (x - 152005) / unitsPerPixel, box.Y + box.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
     }
 
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
-    /// <summary>A command started, and each line typed once its prompt is up (not the idle "›").</summary>
-    private static async Task RunAsync(IPage page, string command, params string[] lines)
-    {
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await CommandAsync(page, command);
-        foreach (var line in lines)
-        {
-            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            await CommandAsync(page, line);
-        }
-    }
-
     private static Task ClickAtAsync(IPage page, (double X, double Y) at) => page.Mouse.ClickAsync((float)at.X, (float)at.Y);
 
     private static ILocator Panel(IPage page, string state) => page.Locator($"[data-viewer-panel='{state}']");

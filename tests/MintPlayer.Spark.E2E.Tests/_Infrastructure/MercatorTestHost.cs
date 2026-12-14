@@ -18,6 +18,7 @@ public sealed class MercatorTestHost : SparkAppTestHost
         CoverageSlug: "mercator")
     {
         UsesMailPickup = true,
+        MapsForBrowserCoverage = true,
         // The bundle holds the Mercator libraries too, from source (tsconfig.base.json): the stale-bundle check reads them.
         BundleSourceRoots =
         [
@@ -27,6 +28,11 @@ public sealed class MercatorTestHost : SparkAppTestHost
     };
 
     public MercatorTestHost() : base(Mercator) { }
+
+    public static string RepositoryRoot => FindRepoRoot();
+
+    /// <summary>The built bundle the host serves, and, when browser coverage is on, its source maps.</summary>
+    public static string BundleDirectory => Path.Combine(FindRepoRoot(), Mercator.ProjectDirectory, Mercator.ClientAppDirectory, Mercator.BundleOutputDirectory);
 
     /// <summary>Mercator's administrators: they alone see the reported files (<c>MercatorAccess.AdministratorGroup</c>).</summary>
     protected override string AdminGroup => "Administrator";

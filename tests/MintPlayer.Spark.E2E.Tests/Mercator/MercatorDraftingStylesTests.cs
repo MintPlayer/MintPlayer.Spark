@@ -28,29 +28,6 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         return page;
     }
 
-    /// <summary>Types a line into the command line and presses Enter (the strip shows first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
-    /// <summary>A command run to its end: each line is typed once its prompt is up, and the last Enter ends it.</summary>
-    private static async Task RunAsync(IPage page, string command, params string[] lines)
-    {
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await CommandAsync(page, command);
-        foreach (var line in lines)
-        {
-            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            await CommandAsync(page, line);
-        }
-    }
-
     /// <summary>LINE from a point to another, as absolute points.</summary>
     private static async Task LineAsync(IPage page, string from, string to)
     {

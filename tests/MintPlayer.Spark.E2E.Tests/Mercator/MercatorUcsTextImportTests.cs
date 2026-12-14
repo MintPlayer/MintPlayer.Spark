@@ -33,17 +33,6 @@ public class MercatorUcsTextImportTests : MercatorBrowserTest
             (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
     }
 
-    /// <summary>Types a line into the command line and presses Enter (the strip is shown first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     [Fact]
     public async Task A_system_by_two_points_turns_the_indicator_and_the_axes_are_drawn_on_the_drawing()
     {
