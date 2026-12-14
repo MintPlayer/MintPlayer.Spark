@@ -1,6 +1,6 @@
 import { codedPolyline, codedSurvey, CodeReader, parallelLines, type CodeRow } from '@mintplayer/mercator-survey';
 import { describe, expect, it } from 'vitest';
-import { codeMark, lineForm, MOST_LINKED_VERTICES, planLines, type DrawnPoint, type IndexedLine, type LinePlan, type LineToDraw } from './index';
+import { codeMark, isSolidLine, lineForm, MOST_LINKED_VERTICES, planLines, type DrawnPoint, type IndexedLine, type LinePlan, type LineToDraw } from './index';
 
 // What a redraw does with the lines that stand there (docs/mercator_surveying_PRD.md D17).
 
@@ -41,8 +41,14 @@ function drawn(points: Survey): IndexedLine[] {
   };
   for (const line of linesOf(points)) {
     const { vertices, closed } = codedPolyline(line);
-    const measured = stand({ code: line.row.code, beside: null, closed, vertices, links: line.points.map(({ handle, x, y }) => [handle, x, y]) });
-    for (const { metres, polyline } of parallelLines(line, 1)) stand({ code: line.row.code, beside: { metres, line: measured.handle }, closed: polyline.closed, vertices: polyline.vertices, links: polyline.vertices.map(() => null) });
+    // As the plan has them (D32): a point without a height is 0, a flat line is as high as its first corner.
+    const given = line.points.map((point) => point.height ?? 0);
+    const solid = isSolidLine(given, vertices);
+    const heights = solid ? given : given.map(() => given[0]);
+    const measured = stand({ code: line.row.code, beside: null, closed, vertices, heights, solid, links: line.points.map(({ handle, x, y }) => [handle, x, y]) });
+    for (const { metres, polyline } of parallelLines(line, 1)) {
+      stand({ code: line.row.code, beside: { metres, line: measured.handle }, closed: polyline.closed, vertices: polyline.vertices, heights: polyline.vertices.length === heights.length ? heights : polyline.vertices.map(() => heights[0]), solid, links: polyline.vertices.map(() => null) });
+    }
   }
   return lines;
 }
@@ -156,6 +162,66 @@ describe('planLines', () => {
   it('draws nothing for points that stand at one place', () => {
     const points = survey('gbs, gbe').map((point) => ({ ...point, x: 5, y: 5 }));
     expect(told(plan(without(points), []))).toEqual(NOTHING);
+  });
+});
+
+/** The survey with these heights, in the order of its points; a missing one is a point without a height. */
+const raised = (points: Survey, heights: readonly (number | null)[]): DrawnPoint[] => points.map((point, i) => ({ ...point, height: heights[i] ?? null }));
+
+describe('the heights of a line (D32)', () => {
+  it('is flat at the height of its points when they are at one height, and 3D when they are not', () => {
+    const points = without(survey('gbs, gb, gbe'));
+    const [level] = plan(raised(points, [5, 5, 5]), []).add;
+    expect([level.solid, level.heights]).toEqual([false, [5, 5, 5]]);
+    const [sloped] = plan(raised(points, [5, 6, 7]), []).add;
+    expect([sloped.solid, sloped.heights]).toEqual([true, [5, 6, 7]]);
+  });
+
+  it('takes a point without a height for 0', () => {
+    const points = without(survey('gbs, gb, gbe'));
+    const [none] = plan(raised(points, [null, null, null]), []).add;
+    expect([none.solid, none.heights]).toEqual([false, [0, 0, 0]]);
+    const [some] = plan(raised(points, [4, null, 4]), []).add;
+    expect([some.solid, some.heights]).toEqual([true, [4, 0, 4]]);
+  });
+
+  it('stays flat at its first height when it has an arc', () => {
+    const points = without(survey('gbs, gbb, gbb, gbb, gbe'));
+    const [arched] = plan(raised(points, [3, 4, 5, 6, 7]), []).add;
+    expect(arched.vertices.some(([, , bulge]) => bulge !== 0)).toBe(true);
+    expect([arched.solid, arched.heights]).toEqual([false, [3, 3, 3, 3, 3]]);
+  });
+
+  it('gives the lines beside it the heights of the line they follow, corner by corner', () => {
+    const points = without(survey('gbs -20 30, gb, gbe'));
+    const lines = plan(raised(points, [5, 6, 8]), []).add;
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect([line.solid, line.heights]).toEqual([true, [5, 6, 8]]);
+    const flat = plan(raised(points, [5, 5, 5]), []).add;
+    for (const line of flat) expect([line.solid, line.heights]).toEqual([false, [5, 5, 5]]);
+  });
+
+  it('changes the line it drew before when a height changed, also from flat to 3D and back', () => {
+    const points = survey('gbs -20, gb, gbe');
+    const flat = raised(points, [5, 5, 5]);
+    const standing = drawn(flat);
+    expect(told(plan(flat, standing))).toEqual({ ...NOTHING, same: 2 });
+    const bent = raised(points, [5, 6, 5]);
+    const toSolid = plan(bent, standing);
+    expect(told(toSolid)).toEqual({ ...NOTHING, change: ['L1 to gb 1-2-3', 'L2 to gb beside L1'] });
+    expect(toSolid.change.map(({ to }) => to.solid)).toEqual([true, true]);
+    // And back: the stored lines are the 3D ones now.
+    expect(told(plan(flat, drawn(bent)))).toEqual({ ...NOTHING, change: ['L1 to gb 1-2-3', 'L2 to gb beside L1'] });
+    expect(plan(flat, drawn(bent)).change.map(({ to }) => to.solid)).toEqual([false, false]);
+    // A flat line that is moved to another height.
+    expect(plan(raised(points, [7, 7, 7]), standing).change.map(({ to }) => to.heights[0])).toEqual([7, 7]);
+  });
+
+  it('leaves a line alone that a hand changed, whatever the heights say', () => {
+    const points = survey('gbs -20, gb, gbe');
+    const [measured, beside] = drawn(raised(points, [5, 5, 5]));
+    const freed: IndexedLine = { ...measured, links: measured.links.map((link, i) => (i === 1 ? null : link)), vertices: measured.vertices.map((v, i) => (i === 1 ? [v[0] + 2, v[1], v[2]] : v)) };
+    expect(told(plan(raised(points, [5, 6, 5]), [freed, beside]))).toEqual({ ...NOTHING, byHand: ['L1'] });
   });
 });
 

@@ -308,6 +308,45 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
     }
 
     /// <summary>
+    /// #833, library update PRD D13: on a direct link the shell's content still slides open (0.3 s) when the editor first
+    /// renders, and the windows were placed for the wider area, two columns on the same left. They are placed once it stands
+    /// still, so no window covers another.
+    /// </summary>
+    [Fact]
+    public async Task A_drawing_opened_by_its_address_in_a_fresh_browser_has_no_windows_over_each_other()
+    {
+        var first = await OpenDrawingAsync("tool-direct");
+        var address = first.Page.Url;
+        // The first browser leaves the drawing, so its lease is free; the second has nothing kept, as a new computer has.
+        await first.Page.GotoAsync("/query/my-drawings");
+
+        var page = await NewPageAsync(Devices["desktop"]);
+        await BrowserSignIn.SignInAsync(page, Fixture.Host.AppUrl, first.Email, first.Password);
+        await page.GotoAsync(address);
+        await WaitForViewerAsync(page);
+        await Pw.Expect(Window(page, "draw")).ToBeVisibleAsync(new() { Timeout = Timeout });
+
+        // The windows stand where they are placed once the count is there; a read before that would see none.
+        var boxes = page.Locator(".dock-floating");
+        var clock = Stopwatch.StartNew();
+        double[][] found;
+        while ((found = await boxes.EvaluateAllAsync<double[][]>("(boxes) => boxes.map((box) => { const r = box.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")).Length < 2)
+        {
+            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"Fewer than two windows float: {found.Length}");
+            await Task.Delay(50);
+        }
+        for (var i = 0; i < found.Length; i++)
+        {
+            for (var j = i + 1; j < found.Length; j++)
+            {
+                var (a, b) = (found[i], found[j]);
+                var overlap = a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+                overlap.Should().BeFalse($"window {i} ({string.Join(' ', a)}) and window {j} ({string.Join(' ', b)}) must not overlap");
+            }
+        }
+    }
+
+    /// <summary>
     /// SC21: a failed load looked like "no changes", and the next save would have thrown the user's away. The arrangement
     /// this browser keeps must survive it too, with the place of the user's own window.
     /// </summary>

@@ -288,6 +288,10 @@ export class SparkNotificationsService {
   }
 
   private loadPublicKey(): Promise<string | null> {
+    if (this.options.push === false) {
+      this.configured.set(false);
+      return Promise.resolve(null);
+    }
     this.publicKey ??= firstValueFrom(this.http.get<{ publicKey: string }>(`${this.baseUrl}/push/key`)).then(
       response => {
         const key = response?.publicKey || null;

@@ -48,16 +48,14 @@ public class FleetNavbarTests
             var fleet = page.Locator($"{Menu} > bs-dropdown-menu").First;
             await fleet.Locator("summary").ClickAsync();
             var cars = fleet.Locator("bs-dropdown-item a[href^='/query/cars']");
-            await cars.ClickAsync();
-            await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/query/cars", new() { Timeout = Timeout });
+            await page.ClickAndWaitForUrlAsync(cars, url => new Uri(url).AbsolutePath == "/query/cars", Timeout);
             await page.Locator($"{Menu} a.active").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = Timeout });
             (await cars.GetAttributeAsync("aria-current")).Should().Be("page");
             (await page.Locator($"{Menu} a.active").CountAsync()).Should().Be(1, "only the Cars item is the current page");
 
             // The flattened group: the unit on the bar itself.
             var mail = page.Locator($"{Menu} > bs-navbar-item a");
-            await mail.ClickAsync();
-            await page.WaitForURLAsync(url => new Uri(url).AbsolutePath == "/query/maildeliveries", new() { Timeout = Timeout });
+            await page.ClickAndWaitForUrlAsync(mail, url => new Uri(url).AbsolutePath == "/query/maildeliveries", Timeout);
             await page.Locator($"{Menu} > bs-navbar-item a.active[aria-current='page']").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = Timeout });
         });
     }

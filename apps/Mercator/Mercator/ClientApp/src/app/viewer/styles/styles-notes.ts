@@ -1,10 +1,12 @@
 import { drawingScaleOf, headerWith, Insert, type CadDocument, type CadRecords, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext, isPrintSymbol } from '@mintplayer/mercator-render';
+import { styleCopies } from '@mintplayer/mercator-snap';
 import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
 import { hexOf, type StylesState } from './styles-host';
 import { SCALE_RECORD_TYPES } from './scale-change';
 import { insUnitsOfHeader } from './drawing-unit-change';
+import { keptPatterns } from './styles-apply';
 import { blockInfoOf, blockSignature, instanceOf } from './symbol-instances';
 import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
 
@@ -21,7 +23,7 @@ export function initStyles(head: CadRecords, document: CadDocument, rootHandle: 
   if (table !== undefined) tables.set(blockTable, table);
   const appIds = new Map<string, string>();
   for (const [handle, record] of head.records) if (record.$t === 'AppId' && typeof record['name'] === 'string') appIds.set(handle, record['name']);
-  return { insUnits: document.header.insUnits, scale: drawingScaleOf(scaleRecords, rootHandle), scaleRecords, tables, appIds, blockTable, instances: new Map(), blocksSent: new Map() };
+  return { insUnits: document.header.insUnits, scale: drawingScaleOf(scaleRecords, rootHandle), scaleRecords, tables, appIds, blockTable, instances: new Map(), blocksSent: new Map(), copiesSent: '[]' };
 }
 
 /**
@@ -48,6 +50,26 @@ export function notePrepared(view: Opened, operations: readonly Operation[]): vo
 }
 
 type Post = (message: ViewResponse) => void;
+
+/** Tells the page which of the libraries' items the drawing has, when that is not what it was told last (library update PRD D17). */
+export function postCopies(view: Opened, post: Post): void {
+  const copies = styleCopies(view.builder.entities([]).document, keptPatterns(view));
+  const signature = JSON.stringify(copies);
+  if (signature === view.styles.copiesSent) return;
+  view.styles.copiesSent = signature;
+  post({ type: 'styleCopies', copies });
+}
+
+/**
+ * Whether operations can have changed a copy: a block's or a linetype's record, or their tables, which every one that comes or goes
+ * changes, or what the root dictionary holds.
+ */
+function touchCopies(view: Opened, operations: readonly Operation[]): boolean {
+  const tables = new Set([view.styles.blockTable, view.lineTypesHandle, view.rootHandle]);
+  return operations.some((operation) => operation.op === 'put' && (tables.has(operation.handle) || COPY_RECORDS.has(operation.record.$t)));
+}
+
+const COPY_RECORDS: ReadonlySet<string> = new Set(['BlockRecord', 'LineType', 'XRecord']);
 
 /**
  * The operations a command, an undo, a redo or another tab's save applied, noted after the builder took them. A header
@@ -88,6 +110,7 @@ export function noteStyles(view: Opened, operations: readonly Operation[], post:
   }
   const entities = touched.map((handle) => view.builder.entity(handle)).filter((entity): entity is Entity => entity !== null);
   syncInstances(view, entities, gone, post);
+  if (touchCopies(view, operations)) postCopies(view, post);
 }
 
 /** The INSERTs among entities a cell loaded: new instances for the page. */

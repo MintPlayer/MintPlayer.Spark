@@ -5,6 +5,7 @@ import { Hatch } from './generated/entities/hatch';
 import { Insert } from './generated/entities/insert';
 import { Line, Point } from './generated/entities/line';
 import { LwPolyline } from './generated/entities/lwpolyline';
+import { Polyline3D } from './generated/entities/polyline';
 import { XYZ } from './generated/math/points';
 import { changeKeyValues, SURVEY_APP } from './mercator-xdata';
 import { lineForm, lineMarkOf } from './coded-lines';
@@ -205,7 +206,7 @@ export class DrawingConversion {
     if (entity instanceof Hatch) for (const path of entity.paths) path.entities = path.entities.filter((source) => !this.left.has(keyOf(source.handle)));
     this.followLinks(entity);
     this.convertXdata(entity, anchor);
-    if (before !== null) renewForm(entity as LwPolyline, before.beside);
+    if (before !== null) renewForm(entity as LwPolyline | Polyline3D, before.beside);
     this.note(entity, handle, deviation);
     return { records: encodeLike(entity, records), entity };
   }
@@ -380,18 +381,22 @@ export class DrawingConversion {
 
 // A coded line's mark, when its form still matches its shape: the line was not changed by hand, so its form is renewed.
 function codedFormBefore(entity: Entity): { beside: boolean } | null {
-  if (!(entity instanceof LwPolyline)) return null;
+  if (!(entity instanceof LwPolyline || entity instanceof Polyline3D)) return null;
   const mark = lineMarkOf(entity);
   if (mark === null) return null;
   const beside = mark.beside !== null;
-  return mark.form === lineForm(verticesOf(entity), entity.isClosed, beside) ? { beside } : null;
+  return mark.form === lineForm(verticesOf(entity), isClosed(entity), beside) ? { beside } : null;
 }
 
-const verticesOf = (line: LwPolyline): [number, number, number][] => line.vertices.map((v): [number, number, number] => [v.location.x, v.location.y, v.bulge]);
+// A 3D polyline has no arcs, and its corners' heights are no part of a line's form.
+const verticesOf = (line: LwPolyline | Polyline3D): [number, number, number][] =>
+  line instanceof Polyline3D ? line.vertices.map((v): [number, number, number] => [v.location.x, v.location.y, 0]) : line.vertices.map((v): [number, number, number] => [v.location.x, v.location.y, v.bulge]);
+
+const isClosed = (line: LwPolyline | Polyline3D): boolean => (line instanceof Polyline3D ? line.isClosed() : line.isClosed);
 
 // A line that was not changed by hand has the form of the shape it has now: written again from the converted one.
-function renewForm(line: LwPolyline, beside: boolean): void {
-  changeKeyValues(line, SURVEY_APP, { lineForm: lineForm(verticesOf(line), line.isClosed, beside) });
+function renewForm(line: LwPolyline | Polyline3D, beside: boolean): void {
+  changeKeyValues(line, SURVEY_APP, { lineForm: lineForm(verticesOf(line), isClosed(line), beside) });
 }
 
 /** Where a vertex a node link names is: a line's ends, a polyline's vertices, a point, an insert's insertion point. */
@@ -401,6 +406,10 @@ function vertexAt(entity: Entity, index: number): [number, number] | null {
     return p === null ? null : [p.x, p.y];
   }
   if (entity instanceof LwPolyline) {
+    const v = entity.vertices[index];
+    return v === undefined ? null : [v.location.x, v.location.y];
+  }
+  if (entity instanceof Polyline3D) {
     const v = entity.vertices[index];
     return v === undefined ? null : [v.location.x, v.location.y];
   }

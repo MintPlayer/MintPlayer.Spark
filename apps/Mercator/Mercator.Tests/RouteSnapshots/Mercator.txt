@@ -21,6 +21,7 @@ POST /api/mercator/drawings/{key}/snapshots | antiforgery=required | rate-limit=
 DELETE /api/mercator/drawings/{key}/snapshots/{id} | antiforgery=required | rate-limit=policy:mercator-save
 PUT /api/mercator/drawings/{key}/snapshots/{id} | antiforgery=required | rate-limit=policy:mercator-save
 POST /api/mercator/drawings/{key}/snapshots/{id}/restore | antiforgery=required | rate-limit=policy:mercator-save
+POST /api/mercator/legal-notice | antiforgery=required
 POST /api/mercator/library/move | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
 GET /api/mercator/settings
@@ -81,6 +82,10 @@ DELETE /spark/lookupref/{name}/{key} | antiforgery=required
 PUT /spark/lookupref/{name}/{key} | antiforgery=required
 POST /spark/mail/bounces | antiforgery=not-required
 POST /spark/mail/unsubscribe | antiforgery=not-required
+GET /spark/notifications/push/key | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/push/subscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/push/unsubscribe | antiforgery=required | authorize(policy=;roles=;schemes=)
+POST /spark/notifications/read | antiforgery=required
 GET /spark/permissions/{entityTypeId}
 POST /spark/po/create | antiforgery=required
 POST /spark/po/delete | antiforgery=required

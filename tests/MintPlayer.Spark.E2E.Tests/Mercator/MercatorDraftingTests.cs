@@ -85,20 +85,6 @@ public class MercatorDraftingTests : MercatorBrowserTest
         return new() { X = (float)(x - canvas.X), Y = (float)(y - canvas.Y) };
     }
 
-    /// <summary>
-    /// Types a line into the command line and presses Enter. The strip is hidden while no command prompts (owner, §5.54):
-    /// the toolbar's button shows it first, as a user would.
-    /// </summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     [Fact]
     public async Task A_line_typed_into_the_command_line_shows_snaps_and_goes_with_undo()
     {

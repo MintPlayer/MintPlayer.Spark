@@ -31,10 +31,12 @@ export const s = (f: number, text: string): Bytes => [0xc0 | f, ...varint(text.l
 export const header = (seq: number, id: number, layer: number | null = null, code: string | null = null, sheet = false): Bytes =>
   g(1, v(1, seq), v(2, 1), g(12), ...(code === null ? [] : [s(3, code)]), ...(sheet ? [v(6, 255)] : []), ...(layer === null ? [] : [v(8, layer)]), v(9, 10), v(10, id));
 
-export const pen = (lineStyle: number | null, rgb: readonly [number, number, number] | null, width: number): Bytes =>
-  g(5, ...(lineStyle === null ? [] : [v(1, lineStyle)]), ...(rgb === null ? [] : [g(2, ...rgb.flatMap((c, i) => (c === 0 ? [] : [v(i + 1, c)])))]), v(3, width), d(4, 1));
+/** A pen; a width of null is left out, as Pythagoras leaves out a width of 1. */
+export const pen = (lineStyle: number | null, rgb: readonly [number, number, number] | null, width: number | null): Bytes =>
+  g(5, ...(lineStyle === null ? [] : [v(1, lineStyle)]), ...(rgb === null ? [] : [g(2, ...rgb.flatMap((c, i) => (c === 0 ? [] : [v(i + 1, c)])))]), ...(width === null ? [] : [v(3, width)]), d(4, 1));
 
-export const point = (seq: number, x: number, y: number, z: number | null, symbol: number, options: { layer?: number; number?: string; code?: string; angle?: number; sheet?: boolean } = {}): Bytes =>
+/** A point; a symbol of null is left out, as Pythagoras leaves out symbol 1. */
+export const point = (seq: number, x: number, y: number, z: number | null, symbol: number | null, options: { layer?: number; number?: string; code?: string; angle?: number; sheet?: boolean } = {}): Bytes =>
   g(
     1,
     header(seq, seq + 1000, options.layer ?? null, options.code ?? null, options.sheet ?? false),
@@ -42,32 +44,36 @@ export const point = (seq: number, x: number, y: number, z: number | null, symbo
     ...(z === null ? [] : [d(6, z)]),
     ...(options.number === undefined ? [] : [s(8, options.number)]),
     ...(options.angle === undefined ? [] : [d(9, options.angle)]),
-    g(7, v(1, symbol)),
+    g(7, ...(symbol === null ? [] : [v(1, symbol)])),
   );
 
-export const line = (seq: number, a: readonly [number, number], b: readonly [number, number], options: { layer?: number; lineStyle?: number } = {}): Bytes =>
-  g(2, header(seq, seq + 1000, options.layer ?? null), g(9, ...(options.lineStyle === undefined ? [] : [v(1, options.lineStyle)]), g(2, v(1, 165), v(2, 42), v(3, 42)), v(3, 10), d(4, 1)), v(5, 1), v(6, 2), g(7, d(1, a[0]), d(2, a[1])), g(8, d(1, b[0]), d(2, b[1])));
+export const line = (seq: number, a: readonly [number, number], b: readonly [number, number], options: { layer?: number; lineStyle?: number; points?: readonly [number, number] } = {}): Bytes =>
+  g(2, header(seq, seq + 1000, options.layer ?? null), g(9, ...(options.lineStyle === undefined ? [] : [v(1, options.lineStyle)]), g(2, v(1, 165), v(2, 42), v(3, 42)), v(3, 10), d(4, 1)), v(5, options.points?.[0] ?? 1), v(6, options.points?.[1] ?? 2), g(7, d(1, a[0]), d(2, a[1])), g(8, d(1, b[0]), d(2, b[1])));
 
 export interface Segment {
   readonly from?: readonly [number, number];
   readonly to: readonly [number, number];
-  readonly controls?: readonly [readonly [number, number], readonly [number, number]];
+  /** The heights of its two ends: 0 when left out, null for no height written. */
+  readonly fromZ?: number | null;
+  readonly toZ?: number | null;
+  /** The two controls of a curve's step, or 'straight' for a step that Pythagoras writes with two empty ones. */
+  readonly controls?: readonly [readonly [number, number], readonly [number, number]] | 'straight';
 }
 
-export const polyline = (seq: number, segments: readonly Segment[], options: { layer?: number; rgb?: readonly [number, number, number] } = {}): Bytes =>
+export const polyline = (seq: number, segments: readonly Segment[], options: { layer?: number; rgb?: readonly [number, number, number]; width?: number | null } = {}): Bytes =>
   g(
     16,
     header(seq, seq + 1000, options.layer ?? null),
-    pen(1, options.rgb ?? null, 20),
+    pen(1, options.rgb ?? null, options.width === undefined ? 20 : options.width),
     v(6, segments.length),
     g(7, d(1, 0), d(2, 0), d(3, 0)),
     g(8, d(1, 0), d(2, 0), d(3, 0)),
     ...segments.map((seg) =>
       g(
         10,
-        ...(seg.from === undefined ? [] : [g(1, d(1, seg.from[0]), d(2, seg.from[1]), d(3, 0))]),
-        g(2, d(1, seg.to[0]), d(2, seg.to[1]), d(3, 0)),
-        ...(seg.controls === undefined ? [] : [v(3, 3), g(5, d(1, seg.controls[0][0]), d(2, seg.controls[0][1])), g(6, d(1, seg.controls[1][0]), d(2, seg.controls[1][1]))]),
+        ...(seg.from === undefined ? [] : [g(1, d(1, seg.from[0]), d(2, seg.from[1]), ...(seg.fromZ === null ? [] : [d(3, seg.fromZ ?? 0)]))]),
+        g(2, d(1, seg.to[0]), d(2, seg.to[1]), ...(seg.toZ === null ? [] : [d(3, seg.toZ ?? 0)])),
+        ...(seg.controls === undefined ? [] : seg.controls === 'straight' ? [v(3, 3), g(5), g(6)] : [v(3, 3), g(5, d(1, seg.controls[0][0]), d(2, seg.controls[0][1])), g(6, d(1, seg.controls[1][0]), d(2, seg.controls[1][1]))]),
       ),
     ),
   );
@@ -203,8 +209,9 @@ export const plane3 = (
     g(20, v(1, options.outlined ? 2 : 3), s(2, memberBlob(members))),
   );
 
-export const plane = (seq: number, members: readonly number[]): Bytes =>
-  g(9, header(seq, seq + 1000), v(5, members.length), g(6, d(1, 0), d(2, 0)), d(7, 1), g(9, s(2, members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join(''))), g(10, g(2, v(3, 255)), v(3, 20), d(4, 1)));
+/** A path along the objects `members` names, in a blue pen of 0.20 mm. The file holds half its length. */
+export const path = (seq: number, members: readonly number[], length = 2): Bytes =>
+  g(9, header(seq, seq + 1000), v(5, members.length), g(6, d(1, 0), d(2, 0)), d(7, length / 2), g(9, s(2, members.map((m) => String.fromCharCode(m & 255, (m >> 8) & 255, (m >> 16) & 255, (m >>> 24) & 255)).join(''))), g(10, g(2, v(3, 255)), v(3, 20), d(4, 1)));
 
 /** The prelude every object stream starts with, and the tail that ends it. */
 const PRELUDE: Bytes = [...g(30, v(1, 2)), ...g(63, g(1)), ...g(57, g(1), g(5)), ...g(17, ...Array.from({ length: 18 }, () => g(4)))];
@@ -262,15 +269,33 @@ const stepBytes = (st: SyntheticStep, group = 5): Bytes[] => {
   return [g(group, v(2, 10), ...(st.red ? [RED()] : []), d(6, st.y), d(7, st.x))];
 };
 
+/** A symbol's text: the height is its line's; across and down are the point of it that is held (0, left out: left and bottom). */
+export interface SyntheticText {
+  readonly text: string;
+  readonly at: readonly [number, number];
+  readonly line: number;
+  readonly across?: number;
+  readonly down?: number;
+  readonly angle?: number;
+  readonly rgb?: readonly [number, number, number];
+}
+
+const textBytes = (t: SyntheticText): Bytes => {
+  const some = (f: number, value: number | undefined): Bytes[] => (value === undefined ? [] : [v(f, value)]);
+  const colour = t.rgb === undefined ? [] : [g(5, ...t.rgb.flatMap((c, i) => (c === 0 ? [] : [v(i + 1, c)])))];
+  return g(6, g(1, d(1, t.at[0]), d(2, t.at[1])), g(3, v(1, 2), v(4, 9), ...colour, ...some(6, t.across), ...some(7, t.down)), d(4, t.line), v(5, 255), v(6, 255), ...(t.angle === undefined ? [] : [d(7, t.angle)]), s(8, t.text));
+};
+
 /** A stored symbol; it takes the point's colour (its head's v11 written as 0) unless `ownColors`. */
-export const symbolDefinition = (id: number, name: string, steps: readonly SyntheticStep[], options: { ownColors?: boolean } = {}): Bytes =>
+export const symbolDefinition = (id: number, name: string, steps: readonly SyntheticStep[], options: { ownColors?: boolean; texts?: readonly SyntheticText[] } = {}): Bytes =>
   g(
     1,
     v(1, id),
     s(2, 'DXF'),
     s(3, name),
-    g(4, v(1, 255), ...(options.ownColors ? [] : [v(11, 0)]), g(4, d(1, -1), d(2, -1)), d(8, 1), v(9, steps.length)),
+    g(4, v(1, 255), ...(options.ownColors ? [] : [v(11, 0)]), g(4, d(1, -1), d(2, -1)), d(8, 1), v(9, steps.length), ...(options.texts === undefined ? [] : [v(10, options.texts.length)])),
     ...steps.flatMap((st) => stepBytes(st)),
+    ...(options.texts ?? []).map(textBytes),
   );
 
 /** A line style of one line of dashes and gaps, scale dependent. */

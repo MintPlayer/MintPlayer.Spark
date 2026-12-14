@@ -5,6 +5,7 @@ import {
   ACadVersion, CadDocument, DwgWriterConfiguration, DxfWriterConfiguration, readDxf, writeDwg, writeDxf,
 } from './index';
 import { DrawingContent, countEntities, headWithSeed, isEmptyContent, readCadFile, recordsFromContent } from './content';
+import { oldDrawing, oldPoint } from './pythagoras/pyt-old-synthetic';
 import { drawingBytes, objectStream, point, settingsStream } from './pythagoras/pyt-synthetic';
 import { NotificationType } from './generated/io/notification';
 import { CadRecords, RecordObject, fromRecords, toRecords } from './records';
@@ -42,6 +43,11 @@ describe('the import (D13, D32)', () => {
     const pyt = readCadFile(drawingBytes([settingsStream(['Alpha'], 0), objectStream(1, [point(1, 10, 20, 1, 0)])]));
     expect(pyt.format).toBe('pyt');
     expect(pyt.document.modelSpace()!.entities).toHaveLength(1);
+
+    // One of before Pythagoras 15 (#831).
+    const old = readCadFile(oldDrawing(120, { layers: ['Alpha'], objects: [oldPoint({ seq: 1, at: [10, 20] })] }));
+    expect(old.format).toBe('pyt');
+    expect(old.document.modelSpace()!.entities).toHaveLength(1);
 
     expect(() => readCadFile(new TextEncoder().encode('%PDF-1.7\n'))).toThrow(/not a DWG or DXF/);
   });

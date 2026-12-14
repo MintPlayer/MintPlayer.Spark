@@ -28,29 +28,6 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         return page;
     }
 
-    /// <summary>Types a line into the command line and presses Enter (the strip shows first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
-    /// <summary>A command run to its end: each line is typed once its prompt is up, and the last Enter ends it.</summary>
-    private static async Task RunAsync(IPage page, string command, params string[] lines)
-    {
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await CommandAsync(page, command);
-        foreach (var line in lines)
-        {
-            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            await CommandAsync(page, line);
-        }
-    }
-
     /// <summary>LINE from a point to another, as absolute points.</summary>
     private static async Task LineAsync(IPage page, string from, string to)
     {
@@ -140,11 +117,11 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
         // The plane's Fill on the properties panel (docs/mercator_style_editor_PRD.md D3): Pattern, then a pattern of the
-        // list, each an edit (D5). A right click just inside the right edge picks the plane: its edge is as near as the
-        // line's, and its box holds the point (the nearer box comes first). One kind selected: no tabs (D2).
-        // Low on that edge: the Properties window floats just above the edge's middle, two pixels off it on CI.
+        // list, each an edit (D5). A right click inside the plane, away from its lines, picks it: at the edge the line goes
+        // first (docs/mercator_leftovers_PRD.md D20, D41). One kind selected: no tabs (D2).
+        // Low in it: the Properties window floats above the right edge's middle.
         var field = (string name) => PropertiesField(page, name);
-        await OpenPropertiesAsync(page, At(152019.8, 168007));
+        await OpenPropertiesAsync(page, At(152017, 168007.5));
         await Pw.Expect(page.Locator("[data-properties-tabs]")).ToHaveCountAsync(0);
         await field("FillFill").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Pattern" });
         var pattern = field("FillPattern").Locator("select");
@@ -154,7 +131,7 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         chosen.Should().NotBeNullOrEmpty();
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         await ClosePropertiesAsync(page);
-        await OpenPropertiesAsync(page, At(152019.8, 168007));
+        await OpenPropertiesAsync(page, At(152017, 168007.5));
         await Pw.Expect(field("FillPattern").Locator("select")).ToHaveValueAsync(chosen, new() { Timeout = Timeout });
         // The panel stays beside the drawing, over the plane's right: closed before the next press there.
         await ClosePropertiesAsync(page);

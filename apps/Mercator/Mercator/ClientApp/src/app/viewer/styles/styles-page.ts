@@ -1,8 +1,9 @@
 import { computed, signal } from '@angular/core';
 import { packSymbolInstances, type DisplayOverride, type Renderer, type SymbolInstance } from '@mintplayer/mercator-render';
-import type { Modification, SelectedEntity, StaleItem, SymbolChoice } from '@mintplayer/mercator-snap';
+import { hasCopyOf, type Modification, type SelectedEntity, type SymbolChoice } from '@mintplayer/mercator-snap';
 import type { ViewRequest } from '../view.protocol';
-import { neededLinetypes, type LinetypeChoices, linetypeChoices, valuesOf } from './linetype-choices';
+import { LibraryUpdates } from './library-updates';
+import { libraryOptions, neededLinetypes, shownKey, type LibraryOption, type LinetypeChoices, linetypeChoices, valuesOf } from './linetype-choices';
 import { setLinetypeLabels } from './linetype-labels';
 import { loadSizeMode, nextSizeMode, saveSizeMode, sizeModeKey } from './size-mode';
 import type { LibraryEntry, StyleLibraryService } from './style-library.service';
@@ -24,14 +25,19 @@ export interface StylesPageHost {
   selected(): ReadonlySet<string>;
   /** Whether this tab holds the edit lease, and says so on the command line when it does not. */
   mayEdit(): boolean;
-  /** Says a message on the command line, by its translation key. */
-  say(key: string): void;
+  /** Says a message on the command line, by its translation key, with what its `{0}` stands for. */
+  say(key: string, ...fills: unknown[]): void;
   translate(key: string): string;
+  /** The key of the drawing that is open. */
+  drawing(): string;
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
 }
 
-/** What the picker is choosing for: Insert symbol's symbol, or the symbol of the selected points (D28). */
-export type PickerPurpose = 'insert' | 'points';
+/**
+ * What the picker is choosing for: Insert symbol's symbol, the symbol of the selected points (D28), or the one that takes the place
+ * of a symbol the libraries no longer have (library update PRD D20).
+ */
+export type PickerPurpose = 'insert' | 'points' | 'update';
 
 const toInstance = (data: SymbolInstanceData, selected: ReadonlySet<string>): SymbolInstance => ({
   x: data.x,
@@ -55,9 +61,8 @@ export class StylesPage {
   /** Whether the symbol picker shows, and what for. */
   readonly pickerOpen = signal(false);
   readonly pickerPurpose = signal<PickerPurpose>('insert');
-  /** The copies older than their source, once the worker has answered "update from library" (D25). */
-  readonly stale = signal<readonly StaleItem[]>([]);
-  readonly updateOpen = signal(false);
+  /** What changed in the libraries since the drawing took it: the message, and "Update from library"'s dialog (D25). */
+  readonly updates: LibraryUpdates;
   /** The symbol Insert symbol places: the picker's last choice. */
   private readonly chosen = signal<LibraryEntry | null>(null);
 
@@ -68,11 +73,7 @@ export class StylesPage {
    * library, which may be read after the list was first made (#811 D7).
    */
   private readonly choices = computed<LinetypeChoices>(() =>
-    linetypeChoices(
-      this.ownLinetypes(),
-      this.library.lineStyles().map((entry) => entry.key),
-      (key) => this.host.translate(key),
-    ),
+    linetypeChoices(this.ownLinetypes(), libraryOptions(this.missing(this.library.lineStyles()), this.ownLinetypes()), (key) => this.host.translate(key)),
   );
   /** The list's names; its built-in and library entries' shown texts go to `linetypeLabel` with it. */
   readonly linetypeNames = computed<readonly string[]>(() => {
@@ -80,22 +81,32 @@ export class StylesPage {
     setLinetypeLabels(choices.labels);
     return [...choices.names];
   });
-  /** Styles PRD D34: the Pattern list's entries from the style drawings, which follow the library as the linetypes do. */
-  readonly patternOptions = computed(() => this.library.patterns().map((entry) => ({ key: entry.key, label: entry.key.replace('$', ' – ') })));
+  /** The library patterns the drawing keeps (library update PRD D19). */
+  private readonly ownPatterns = computed(() => this.updates.copies().filter(({ kind }) => kind === 'pattern').map(({ name }) => name));
+  private readonly libraryPatterns = computed<readonly LibraryOption[]>(() => libraryOptions(this.missing(this.library.patterns()), this.ownPatterns()));
+  /** Styles PRD D34: the Pattern list's entries beside the built-in ones: the drawing's own, then the style drawings', as the linetypes. */
+  readonly patternOptions = computed(() => [...this.ownPatterns().map((name) => ({ value: name, label: shownKey(name) })), ...this.libraryPatterns()].map(({ value, label }) => ({ key: value, label })));
 
   private readonly blocks = new Map<string, SymbolBlockInfo>();
   private readonly byBlock = new Map<string, Map<string, SymbolInstanceData>>();
   private readonly blockOf = new Map<string, string>();
   private lastSelected = new Set<string>();
-  private staleSeq = 0;
   private pickThen: (() => void) | null = null;
   private pickEntities: readonly SelectedEntity[] = [];
+  private pickUpdate = '';
 
   constructor(
     private readonly host: StylesPageHost,
     library: StyleLibraryService,
   ) {
     this.library = library;
+    this.updates = new LibraryUpdates(host, library);
+  }
+
+  /** Those of these items the drawing has no copy of, which a list offers beside its own (library update PRD D10). */
+  private missing(entries: readonly LibraryEntry[]): LibraryEntry[] {
+    const copies = this.updates.copies();
+    return entries.filter(({ drawing, item }) => !hasCopyOf(copies, drawing, item));
   }
 
   /**
@@ -108,6 +119,7 @@ export class StylesPage {
     this.blockOf.clear();
     this.lastSelected = new Set();
     this.applySizing();
+    this.updates.attach(this.host.drawing());
     void this.library.refresh();
   }
 
@@ -119,7 +131,7 @@ export class StylesPage {
     void this.library.refresh();
   }
 
-  /** The worker's styles messages: the scale, the print-size symbols' blocks and instances, the stale copies. */
+  /** The worker's styles messages: the scale, the print-size symbols' blocks and instances, what the drawing has of the libraries. */
   receive(message: StylesResponse): void {
     switch (message.type) {
       case 'scale':
@@ -133,12 +145,10 @@ export class StylesPage {
       case 'symbols':
         this.symbols(message);
         return;
-      case 'staleStyles':
-        if (message.seq !== this.staleSeq) return;
-        this.stale.set(message.stale);
-        if (message.stale.length === 0) this.host.say('app.updateFromLibraryNone');
-        else this.updateOpen.set(true);
-        return;
+      case 'styleCopies':
+      case 'planeCopies':
+      case 'stylesUpdated':
+        this.updates.receive(message);
     }
   }
 
@@ -246,8 +256,7 @@ export class StylesPage {
     }
     const needed = neededLinetypes(change, this.choices());
     // D34: a style drawing's pattern chosen in the Plane tab travels with the change; the worker draws it into the hatch.
-    const patterns = valuesOf(change, 'pattern').filter((key) => this.library.entry(key)?.item.kind === 'pattern');
-    const library = [...new Set([...needed.library, ...patterns])];
+    const library = [...new Set([...needed.library, ...valuesOf(change, 'pattern').filter((key) => this.libraryPatterns().some(({ value }) => value === key))])];
     if (needed.builtIn.length === 0 && library.length === 0) return undefined;
     return this.library.usesOf(library, needed.builtIn);
   }
@@ -270,6 +279,10 @@ export class StylesPage {
   /** The user chose in the picker: an item, or null for the drawing's own point symbol (`$PDMODE`). */
   choose(entry: LibraryEntry | null): void {
     this.pickerOpen.set(false);
+    if (this.pickerPurpose() === 'update') {
+      if (entry !== null) this.updates.choose(this.pickUpdate, entry.id);
+      return;
+    }
     if (this.pickerPurpose() === 'insert') {
       if (entry === null) return;
       this.chosen.set(entry);
@@ -286,7 +299,7 @@ export class StylesPage {
     }
     this.library.remember(entry.key);
     const choice = this.library.symbolChoice(entry, this.scale());
-    this.host.modify(name, this.pickEntities, { kind: 'symbol', op: { op: 'toSymbol', item: entry.key, rotation: 0, scale: this.library.insertScaleOf(choice, 1) } });
+    this.host.modify(name, this.pickEntities, { kind: 'symbol', op: { op: 'toSymbol', item: entry.id, rotation: 0, scale: this.library.insertScaleOf(choice, 1) } });
   }
 
   /** The picker was closed without a choice. */
@@ -301,21 +314,10 @@ export class StylesPage {
     this.pick('points');
   }
 
-  // Update from library (D25).
-
-  /** Asks the worker which copies are older than their source; its answer opens the list, or says there are none. */
-  askUpdate(): void {
-    void this.library.refresh().then(() => {
-      this.host.send({ type: 'staleStyles', seq: ++this.staleSeq, drawings: this.library.drawingData().map((drawing) => drawing.data) });
-    });
-  }
-
-  /** The list's OK: the stale copies are replaced, as one command. */
-  confirmUpdate(): void {
-    const uses = this.library.usesOf(this.stale().map((item) => item.item));
-    this.updateOpen.set(false);
-    if (uses.library.length === 0) return;
-    this.host.send({ type: 'updateStyles', name: this.host.translate('app.cmdUpdateFromLibrary'), library: [...uses.library] });
+  /** The picker for a row of the update dialog: a symbol the libraries no longer have (library update PRD D20). */
+  chooseForUpdate(row: string): void {
+    this.pickUpdate = row;
+    this.pick('update');
   }
 
   /**
@@ -332,7 +334,7 @@ export class StylesPage {
         this.host.say(this.cycleSize());
         return true;
       case 'updateFromLibrary':
-        this.askUpdate();
+        void this.updates.ask();
         return true;
       default:
         return false;

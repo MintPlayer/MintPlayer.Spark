@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { packSnaps, SnapCellSet } from './cell-snaps';
 import { CommandSession, isPoint, type CommandHost } from './command-session';
 import type { MeasureContext } from './measure-tool';
+import type { SnappedPlace } from './nodes';
 import { EntityGeometry } from './primitives';
 import { SelectionSet } from './selection';
 
@@ -35,7 +36,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // A tool that asks two points and draws the line between them.
 async function drawLine(picks: { at: Vec2; alt?: boolean }[], linkMode = true) {
-  const drawn: { drafts: readonly Draft[]; links: readonly Vec2[] | undefined }[] = [];
+  const drawn: { drafts: readonly Draft[]; links: readonly SnappedPlace[] | undefined }[] = [];
   const host: CommandHost = {
     draw: (_name, drafts, links) => drawn.push({ drafts, links }),
     modify: () => undefined,

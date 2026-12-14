@@ -45,7 +45,7 @@
         </div>
       }
     }
-    @if (panel() === null || dyn()) {
+    @if (dyn()) {
       @if (polar()) {
         <div class="dyn-fields">
           <input
@@ -89,6 +89,30 @@
           data-viewer-dyn-value
         />
       }
+    }
+    @if (height(); as z) {
+      <!-- Leftovers PRD D29: the height the point gets, to type over or to empty. -->
+      <label class="panel-row height-row">
+        <span class="panel-letter">Z</span>
+        <input
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
+          [value]="heightText(z)"
+          [placeholder]="z.several ? ('app.dynHeightSeveral' | t) : ''"
+          [attr.aria-label]="'app.dynHeight' | t"
+          [attr.aria-invalid]="heightInvalid()"
+          [class.invalid]="heightInvalid()"
+          [title]="'app.dynHeightTitle' | t"
+          (focus)="heightBox.select()"
+          (input)="typeHeight($event)"
+          (keydown)="heightKey($event)"
+          (blur)="heightInvalid.set(false)"
+          #heightBox
+          data-viewer-dyn-height
+        />
+      </label>
     }
   </bs-form>
 </div>

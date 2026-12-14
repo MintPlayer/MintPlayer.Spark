@@ -189,18 +189,18 @@ public sealed partial class DrawingService
     internal async Task<(Drawing? Drawing, IResult? Refusal)> MakeAsync(CreateDrawingRequest request, CancellationToken ct)
     {
         if (access.UserId is not { } userId) return (null, TypedResults.Unauthorized());
-        if (request.Crs is { } crs && !EpsgCode().IsMatch(crs)) return (null, Problem(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370."));
-        if (request.VerticalDatum is { Length: > 0 } vd && !EpsgCode().IsMatch(vd)) return (null, Problem(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710."));
+        if (request.Crs is { } crs && !EpsgCode().IsMatch(crs)) return (null, new MercatorRefusal(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.").ToResult());
+        if (request.VerticalDatum is { Length: > 0 } vd && !EpsgCode().IsMatch(vd)) return (null, new MercatorRefusal(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710.").ToResult());
 
         if (await DrawingQuotaRefusalAsync(userId, ct) is { } refusal)
-            return (null, Problem(409, "quota.drawings", refusal));
+            return (null, refusal.ToResult());
         // As the list withholds New and Upload past it (PRD §5.26).
         if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
             return (null, StorageQuota());
         // Into a folder of the caller's only (folders PRD D2, D16). This store is not Spark's save, so DrawingActions'
         // before-save hook does not run here. Another user's folder answers as a missing one (D26).
         if (!await folders.IsOwnersFolderAsync(request.FolderId, userId, ct))
-            return (null, Problem(404, "folder.missing", FolderService.NoSuchFolder));
+            return (null, FolderService.NoSuchFolder.ToResult());
 
         var now = DateTimeOffset.UtcNow;
         var drawing = new Drawing
@@ -251,20 +251,22 @@ public sealed partial class DrawingService
     /// Why <paramref name="userId"/> may not make another drawing, or null while one more fits the drawing quota (D29).
     /// The one rule for both ways a drawing is made: this API's create, and Spark's New (<c>DrawingActions</c>).
     /// </summary>
-    public async Task<string?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
+    public async Task<MercatorRefusal?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
     {
         // Not stale: a drawing made a moment ago must count, or quick creates pass the quota (seen: 6 of 5).
         var count = await session.CountAsync(session.Query<Drawing>(IndexWait).Where(d => d.CreatedBy == userId), ct);
-        return count >= Q.MaxDrawings ? $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first." : null;
+        return count >= Q.MaxDrawings
+            ? new MercatorRefusal(409, "quota.drawings", $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first.", count, Q.MaxDrawings)
+            : null;
     }
 
     /// <summary>
     /// Why <paramref name="userId"/> may not make or upload another drawing, or null: the drawing quota, then the storage
     /// quota (D29). New and Upload both make a drawing (PRD §5.26).
     /// </summary>
-    public async Task<string?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
+    public async Task<MercatorRefusal?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
         => await DrawingQuotaRefusalAsync(userId, ct)
-            ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageQuotaMessage : null);
+            ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageRefusal : null);
 
     /// <summary>
     /// The viewer's path for a drawing: Spark's link for the type's route, <c>d/{id}</c> without a slug, in
@@ -280,7 +282,8 @@ public sealed partial class DrawingService
     /// The caller's drawings for the library page, newest change first, with the quota they count against. <paramref name="kind"/>
     /// (<c>Drawing</c> or <c>StyleDrawing</c>) keeps one kind (styles PRD D23); without it every drawing is listed. The
     /// quota's usage always counts all of them. The shared starter (D46) is no drawing of the caller's: it is answered
-    /// apart, as <c>starter</c>, for anyone.
+    /// apart, as <c>starter</c>, for anyone. <c>folder</c> is the name of the folder a drawing is in, which tells two
+    /// libraries of the same name apart (docs/mercator_library_update_PRD.md D9); null at the top level.
     /// </summary>
     public async Task<IResult> ListAsync(string? kind, CancellationToken ct)
     {
@@ -292,10 +295,13 @@ public sealed partial class DrawingService
                 return Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
             only = parsed;
         }
-        var drawings = await session.ToListAsync(session.Query<Drawing>()
+        // With a drawing made just before: the editor asks once, and takes a library that isn't listed for gone (library update PRD D21).
+        var drawings = await session.ToListAsync(session.Query<Drawing>(IndexWait)
             .Where(d => d.CreatedBy == userId)
             .OrderByDescending(d => d.ModifiedAt)
             .Take(Q.MaxDrawings), ct);
+        var folderIds = drawings.Select(d => d.FolderId).OfType<string>().Distinct().ToList();
+        var folders = folderIds.Count == 0 ? null : await session.LoadAsync<Folder>(folderIds, ct);
         return TypedResults.Ok(new
         {
             drawings = drawings.Where(d => only is null || d.Kind == only).Select(d => new
@@ -307,9 +313,13 @@ public sealed partial class DrawingService
                 d.EntityCount,
                 d.ContentBytes,
                 d.ModifiedAt,
+                folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
             }),
             storageBytes = drawings.Sum(d => d.ContentBytes),
             maxStorageBytes = Q.MaxStorageBytes,
+            // How many drawings the caller has of every kind, and how many they may have: a library upload counts the style
+            // drawings it makes against the room left before it makes the first (leftovers PRD D18).
+            drawingCount = drawings.Count,
             maxDrawings = Q.MaxDrawings,
             starter = StarterInfo(),
         });
@@ -333,12 +343,12 @@ public sealed partial class DrawingService
         var system = drawing.Crs;
         if (request.Crs is { } crs)
         {
-            if (!EpsgCode().IsMatch(crs)) return Problem(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.");
+            if (!EpsgCode().IsMatch(crs)) return new MercatorRefusal(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.").ToResult();
             drawing.Crs = crs;
         }
         if (request.VerticalDatum is { } vd)
         {
-            if (vd.Length > 0 && !EpsgCode().IsMatch(vd)) return Problem(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710.");
+            if (vd.Length > 0 && !EpsgCode().IsMatch(vd)) return new MercatorRefusal(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710.").ToResult();
             drawing.VerticalDatum = vd.Length > 0 ? vd : null;
         }
         if (request.Name is not null) drawing.Name = CleanName(request.Name);
@@ -469,7 +479,7 @@ public sealed partial class DrawingService
         var id = CellId(key, generation, cell);
         var stored = await session.LoadAsync<DrawingCell>(id, ct);
         if (stored is null) return TypedResults.NotFound();
-        return new CellRecordsResult(files, id, $"\"{generation}.{stored.Version}\"");
+        return new CellRecordsResult(files, id, $"{generation}.{stored.Version}");
     }
 
     /// <summary>
@@ -1120,7 +1130,8 @@ public sealed partial class DrawingService
     internal static IResult Problem(int status, string code, string message)
         => TypedResults.Json(new { code, message }, statusCode: status);
 
-    internal string StorageQuotaMessage => $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.";
+    internal MercatorRefusal StorageRefusal
+        => new(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.", Q.MaxStorageBytes / (1024 * 1024));
 
-    internal IResult StorageQuota() => Problem(413, "quota.storage", StorageQuotaMessage);
+    internal IResult StorageQuota() => StorageRefusal.ToResult();
 }

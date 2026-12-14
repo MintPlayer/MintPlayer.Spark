@@ -1,7 +1,8 @@
 import { Arc, Circle, Layer, Line, LwPolyline, LwPolylineVertex, Point, TextEntity, XY, XYZ, type Entity } from '@mintplayer/mercator-cad';
 import type { TangentCurve, Vec2 } from '@mintplayer/mercator-core';
 import { describe, expect, it } from 'vitest';
-import { entityPolyline, runKernel } from './kernel-edits';
+import { entityPolyline } from './entity-polyline';
+import { runKernel } from './kernel-edits';
 import { alignSimilarity, copyPlan, insideWindow, pathMatrices, polarMatrices, rectangularMatrices, reverseEntity, stretchEntity, type Place } from './more-modify';
 
 // M5e's tools (PRD §5.40) on real entities, in Lambert 72 coordinates as survey drawings have them.

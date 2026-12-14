@@ -1524,14 +1524,39 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Left for later: the catalog's `note`, saying where a command already stands, and dropping `inside` from
       `tool-windows.ts`.
   - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
+- **2026-12-13, Stage 3 is merged and live (#832).** What comes next (the owner agreed to 1 and 2):
+  1. placed symbols that follow their library, with #833 (the tool windows) and the deploys' database check:
+     [mercator_library_update_PRD.md](mercator_library_update_PRD.md), on `feat/mercator-library-update`;
+  2. #831, the older Pythagoras drawings, in a pull request of its own;
+  3. Stage 4, below.
+- **2026-12-14, the older Pythagoras drawings (#831),** on `feat/mercator-old-pythagoras`:
+  [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md). Built: all 1,428 older drawings of the office are read. Comparing them with
+  Pythagoras' own conversion also showed mistakes in how the newer ones were read (paths drawn as filled areas, dashed lines drawn solid); they are
+  corrected with it. After it comes Stage 4, below.
+- **2026-12-14, the leftovers before Stage 4,** on `feat/mercator-leftovers`: [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md), PRD and plan in
+  one; its §4 holds the owner's answers. Built:
+  - **Heights.** Every tool keeps them (#842), and takes 3D polylines. A corner takes the height of the point it is drawn on and follows it, and
+    heights are shown and typed for every shape, corner by corner for a polyline. The lines of a `.pyt` have the heights that are in the file.
+  - **Picking** by the kind of shape, and a symbol anywhere inside its box.
+  - **Connect:** a double-click brings both lines, in one undo step. With a mouse it never had (D40).
+  - **Surveys:** the messages after an upload name only what matters (#840).
+  - **The editor:** what is calculated can't be typed, refusals are in the user's language, the legal texts are at version 2, and the notification
+    bell announces them.
+  - **Spark:** #803, #755, #723, #825 and #808, and more evidence for #839 and #745.
+  - **Coverage** of what runs in the browser, in one of the two browser test jobs.
+  - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
 - **NEXT:**
+  - The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
+  - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
+    [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
+    M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.
+  - ~~**Placed symbols that follow their library.**~~ Built and merged (#835).
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
-  - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones: [mercator_surveying_PRD.md](mercator_surveying_PRD.md), on
-    `feat/mercator-surveying`; its milestones and log are there. Left for later: GSI, SDR33 and LandXML until there is a real
+  - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones, and merged (#832):
+    [mercator_surveying_PRD.md](mercator_surveying_PRD.md). Left for later: GSI, SDR33 and LandXML until there is a real
     file of each (its D29), and the parametric constraints (D19, S11), which need #699 on master.
   - The sketch panes' gaps in the dock are ng-bootstrap#490.
-  - CI's model and security checks leave Mercator out (#814, #821 says the same). Its model check fails today (#813), so
-    that fix comes first or in the same pull request.
+  - ~~CI's model and security checks leave Mercator out (#813, #814, #821).~~ They include it now (#830).
   - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is
     merged too (#824), and #802's Pythagoras items (#827).
   - #815, fill styles for every closed shape, is parked in draft #816 until the owner answers its Q1–Q3.
@@ -2062,8 +2087,9 @@ modify tools, then the rest.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 
-**Its milestones, spikes and log are in [mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (§5, §7, §10). This list is
-the scope it started from; tick the work off there.
+**Built and merged (#832, 2026-12-13). Its milestones, spikes and log are in
+[mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (§5, §7, §10). This list is the scope it started from and isn't ticked off
+here. Not built: the parametric constraints (S11, D19).
 
 - [x] **S9** research: Belgian deliverables, field formats, angle unit (2026-12-13, surveying PRD §2).
 - [ ] **S11** constraint solver at CAD scale (needs #699 on master; only the parametric constraints below wait for it).

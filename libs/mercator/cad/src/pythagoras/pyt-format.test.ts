@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsePythagorasDrawing, readPytDirectory, type PytArc, type PytLine, type PytPlane, type PytPoint, type PytPolyline, type PytText } from './pyt-format';
-import { arc, circle, definitionsStream, drawingBytes, d, g, header, label, line, lineStyleDefinition, objectStream, plane, plane3, point, polyline, s, settingsStream, symbolDefinition, system, text, textBox, v } from './pyt-synthetic';
+import { arc, circle, definitionsStream, drawingBytes, d, g, header, label, line, lineStyleDefinition, objectStream, path, plane3, point, polyline, s, settingsStream, symbolDefinition, system, text, textBox, v } from './pyt-synthetic';
 
 // Synthetic drawings: invented names and coordinates, written by pyt-synthetic.ts in the format pyt-format.ts documents.
 
@@ -179,10 +179,9 @@ describe('parsePythagorasDrawing', () => {
     expect(pl.vertices.filter((vx) => vx.curve).every((vx) => vx.y > 0)).toBe(true);
   });
 
-  it('reads a plane and its boundary numbers', () => {
-    const bytes = drawingBytes([objectStream(1, [plane(1, [5, 258, 70000])])]);
-    const p = parsePythagorasDrawing(bytes).objects[0] as PytPlane;
-    expect(p.boundary).toEqual([5, 258, 70000]);
+  it('reads a path: the numbers of its members, and its length, of which the file holds half (#831, F10)', () => {
+    const bytes = drawingBytes([objectStream(1, [path(1, [5, 258, 70000], 12.5)])]);
+    expect(parsePythagorasDrawing(bytes).objects).toEqual([expect.objectContaining({ kind: 'path', members: [5, 258, 70000], length: 12.5 })]);
   });
 
   it('counts the objects it does not decode', () => {
@@ -193,7 +192,7 @@ describe('parsePythagorasDrawing', () => {
     expect(drawing.objects).toHaveLength(1);
   });
 
-  it('gives a plane of the second kind its colour g7, not the white g16 beside it (#802, F8)', () => {
+  it('gives a plane its colour g7, not the white g16 beside it (#802, F8)', () => {
     const bytes = drawingBytes([
       objectStream(1, [
         plane3(1, [5, 6, 7], { outlined: true, color: [0, 0, 255], second: [255, 255, 255] }),
@@ -234,11 +233,11 @@ describe('parsePythagorasDrawing', () => {
     ]);
   });
 
-  it('passes over a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {
+  it('counts a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {
     const group = g(14, header(1, 99, 4095));
     const bytes = drawingBytes([objectStream(1, [group, point(2, 1, 2, 0, 0)])]);
     const drawing = parsePythagorasDrawing(bytes);
-    expect(drawing.unread).toEqual({});
+    expect(drawing.unread).toEqual({ 14: 1 });
     expect(drawing.objects.map((o) => o.kind)).toEqual(['point']);
   });
 
@@ -257,6 +256,31 @@ describe('parsePythagorasDrawing', () => {
     for (let i = 0x142 + 3 * 20 + 40; i < bytes.length; i += 3) bytes[i] = (bytes[i] * 31 + i) & 255;
     expect(() => parsePythagorasDrawing(bytes)).not.toThrow();
     expect(() => parsePythagorasDrawing(new Uint8Array(3))).not.toThrow();
+  });
+
+  it('reads what is left out as Pythagoras means it: symbol 1, a pen of width 1, a straight step of a curve (#831, F7, F8)', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        point(1, 1, 2, null, null),
+        polyline(2, [{ from: [0, 0], to: [10, 0], controls: 'straight' }, { to: [20, 10], controls: [[12, 0], [20, 8]] }], { width: null }),
+        polyline(3, [{ from: [0, 0], to: [10, 0] }], { width: 10 }),
+      ]),
+    ]);
+    const [p, curve, plain] = parsePythagorasDrawing(bytes).objects as [PytPoint, PytPolyline, PytPolyline];
+    expect(p.symbol).toBe(1);
+    expect([curve.pen.width, plain.pen.width]).toEqual([1, 10]);
+    expect(curve.vertices.slice(0, 2)).toEqual([{ x: 0, y: 0, z: 0, curve: false }, { x: 10, y: 0, z: 0, curve: false }]);
+    expect(curve.vertices.slice(2, -1).every((vertex) => vertex.curve)).toBe(true);
+  });
+
+  it("reads a symbol's texts, held at their centre or standing on their place (#831, F8)", () => {
+    const texts = [{ text: 'N', at: [1, 2], line: 2.14, across: 1, down: 1, angle: 0.5, rgb: [0, 0, 255] }, { text: 'low', at: [0, 0], line: 2.14 }] as const;
+    const { symbols } = parsePythagorasDrawing(drawingBytes([definitionsStream([symbolDefinition(900, 'North', [{ y: 1, x: 0 }], { texts })])]));
+    expect(symbols[0].shapes.slice(1)).toEqual([
+      { kind: 'text', text: 'N', at: [1, 2], height: expect.closeTo(1, 9), angle: 0.5, across: 1, down: 1, color: 0x0000ff },
+      // Its baseline is a little above the bottom of its line.
+      { kind: 'text', text: 'low', at: [0, expect.closeTo(0.445, 9)], height: expect.closeTo(1, 9), angle: 0, across: 0, down: 0, color: null },
+    ]);
   });
 
   it('keeps a point with a symbol scale and colour', () => {

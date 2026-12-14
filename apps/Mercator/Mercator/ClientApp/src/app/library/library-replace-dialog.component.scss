@@ -1,0 +1,14 @@
+// The question of an upload that finds its library already there: what it says stands in paragraphs with even room.
+.note {
+  margin: 0.75rem 0;
+  opacity: 0.7;
+}
+
+// The items the file lacks: a long list scrolls inside the window, which must fit a 390 px phone.
+.absent {
+  max-height: 10rem;
+  margin: 0.5rem 0 0;
+  overflow-y: auto;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}

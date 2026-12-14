@@ -140,7 +140,7 @@ public class SubQueryActionsTests : SparkTestDriver
 
         var (status, _) = await host.SendAsync("/spark/po/delete-many", await DeleteMany("BqChildren/a", "BqChildren/b"));
 
-        status.Should().Be(HttpStatusCode.NoContent);
+        status.Should().Be(HttpStatusCode.OK);
         (await ExistsAsync<BqChild>("BqChildren/a")).Should().BeFalse();
         (await ExistsAsync<BqChild>("BqChildren/b")).Should().BeFalse();
         (await ExistsAsync<BqChild>("BqChildren/c")).Should().BeTrue("only the selection is deleted");
@@ -170,7 +170,7 @@ public class SubQueryActionsTests : SparkTestDriver
         (await ExistsAsync<BqChild>("BqChildren/a")).Should().BeTrue();
 
         var (one, _) = await host.SendAsync("/spark/po/delete-many", await DeleteMany("BqChildren/a"));
-        one.Should().Be(HttpStatusCode.NoContent);
+        one.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class SubQueryActionsTests : SparkTestDriver
 
         var (status, _) = await host.SendAsync("/spark/po/delete-many", await DeleteMany("BqChildren/a"));
 
-        status.Should().NotBe(HttpStatusCode.NoContent);
+        status.Should().Be(HttpStatusCode.NotFound, "a right the user lacks answers as a missing row does");
         (await ExistsAsync<BqChild>("BqChildren/a")).Should().BeTrue();
     }
 
@@ -264,7 +264,7 @@ public class SubQueryActionsTests : SparkTestDriver
 
         var (status, _) = await host.SendAsync("/spark/po/delete-many", Wire.Typed(SoftTypeId, new { items = await StoredEtag.ItemsAsync<BqSoft>(Store, ["BqSofts/1", "BqSofts/2"]), queryId = "bq-softs" }));
 
-        status.Should().Be(HttpStatusCode.NoContent);
+        status.Should().Be(HttpStatusCode.OK);
         using var session = OpenSession();
         var rows = await session.LoadAsync<BqSoft>(["BqSofts/1", "BqSofts/2"]);
         rows.Values.Should().AllSatisfy(row =>

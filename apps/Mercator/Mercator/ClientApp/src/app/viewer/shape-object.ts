@@ -61,6 +61,11 @@ export interface ShapeContext extends LayerHost {
   readonly borderRows?: readonly PropertyRow[];
   /** Styles PRD D34: the Pattern list, the built-in patterns and the style drawings'; absent, the lookup's. */
   readonly patterns?: readonly PatternOption[];
+  /**
+   * The drawing can't be edited (another tab or person has it, or no rights): every field is read-only (leftovers PRD D11), the
+   * Border's and the Fill's too.
+   */
+  readonly readOnly?: boolean;
   /** Applies a row change to the shapes (or to the drawing's current properties). */
   readonly edit: (change: PropertyChange) => void;
   /** Applies the Border's changes to the planes' boundary entities (#811 D3). */
@@ -129,6 +134,8 @@ const PLANE_ROWS: ReadonlySet<string> = new Set(['fill', 'pattern', 'backgroundC
 const LENGTH_ROWS: ReadonlySet<string> = new Set([
   'startX', 'startY', 'endX', 'endY', 'length', 'centerX', 'centerY', 'radius', 'diameter', 'circumference', 'arcLength',
   'majorRadius', 'minorRadius', 'globalWidth', 'elevation', 'height', 'pointHeight', 'positionX', 'positionY', 'thickness',
+  // The heights (leftovers PRD D27). The slope is a percentage, so it is not here.
+  'startHeight', 'endHeight', 'heightZ',
 ]);
 
 /** The number rows that are areas, in drawing units squared. */
@@ -314,6 +321,7 @@ export function shapeObject(entityType: EntityType, context: ShapeContext): Pers
   if (context.planes === true && (context.borderRows ?? []).length === 0) showNoBorder(object);
   referenceOptions(object, context.layers, context.linetypes, context.closedLayers);
   patternOptions(object, context.patterns);
+  if (context.readOnly === true) for (const attribute of object.attributes) attribute.isReadOnly = true;
   const type = context.rows.find((row) => row.key === 'type');
   object.breadcrumb = type === undefined || type.varies ? undefined : String(type.value);
   object.isBulkEdit = [...context.rows, ...(context.borderRows ?? [])].some((row) => row.varies);

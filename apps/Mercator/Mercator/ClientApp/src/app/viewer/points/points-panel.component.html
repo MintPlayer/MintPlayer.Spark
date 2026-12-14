@@ -100,7 +100,9 @@
               (dblclick)="edit(point, column.name)"
               [attr.data-point]="point.handle"
               [attr.data-point-column]="column.name"
-              >{{ textOf(point, column.name) }}</span
+              >@if (column.name === 'number' && isDoubtful(point)) {
+                <spark-icon class="doubt" role="img" name="exclamation-triangle" [title]="doubtText(point)" [attr.aria-label]="doubtText(point)" data-point-doubt />
+              }{{ textOf(point, column.name) }}</span
             >
           }
         </ng-template>
@@ -112,6 +114,13 @@
         <button type="button" [color]="colors.secondary" [disabled]="rows().length === 0" [title]="'app.pointsSelectAllTitle' | t" (click)="host().select(rows())" data-points-select-all>
           {{ 'app.cmdSelectAll' | t }}
         </button>
+        @if (counts().doubtful > 0) {
+          <bs-checkbox [checked]="host().onlyDoubtful()" (checkedChange)="host().onlyDoubtful.set($event)" [title]="'app.pointsDoubtfulTitle' | t" data-points-doubtful>{{ doubtfulText() }}</bs-checkbox>
+          <button type="button" [color]="colors.secondary" [disabled]="!canCheck()" [title]="'app.pointsCheckedTitle' | t" (click)="host().check(selectedRows())" data-points-checked>
+            <spark-icon name="check-lg" />
+            {{ 'app.pointsChecked' | t }}
+          </button>
+        }
         @if (counts().twice > 0) {
           <bs-checkbox [checked]="twice()" (checkedChange)="twice.set($event)" [title]="'app.pointsTwiceTitle' | t" data-points-twice>{{ twiceText() }}</bs-checkbox>
         }

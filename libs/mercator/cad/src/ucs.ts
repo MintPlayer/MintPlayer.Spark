@@ -1,7 +1,7 @@
 import { headerCommand, type Command } from './edits';
 import { layerNameRefusal, type LayerNameRefusal } from './layer-add';
 import type { RecordObject, RecordValue } from './records';
-import { entryCommand } from './table-add';
+import { entryCommand, entryDeleteCommand } from './table-add';
 
 // User coordinate systems as records (docs/mercator_styles_symbols_PRD.md D8, D37). A named system is a record of the UCS
 // table; the active one is the header's $UCSNAME, $UCSORG, $UCSXDIR and $UCSYDIR, which the model calls ucsName,
@@ -125,23 +125,5 @@ export function ucsRenameCommand(
  * the gap. The caller makes World active in the same command when the deleted system was the active one.
  */
 export function ucsDeleteCommand(commandName: string, table: readonly [string, RecordObject], handle: string, record: RecordObject): Command {
-  const index = indexOf(table[1], handle);
-  const items = itemsOf(table[1]).filter((_, at) => at !== index);
-  const pairs = pairsOf(table[1])
-    .filter(([, at]) => at !== index)
-    .map(([key, at]): [string, RecordValue] => [key, typeof at === 'number' && at > index ? at - 1 : at]);
-  const changed: RecordObject = { ...table[1], items };
-  if (pairs.length === 0) delete changed['byName'];
-  else changed['byName'] = { $m: pairs };
-  return {
-    name: commandName,
-    operations: [
-      { op: 'put', handle: table[0], record: changed },
-      { op: 'remove', handle },
-    ],
-    inverses: [
-      { op: 'put', handle, record },
-      { op: 'put', handle: table[0], record: table[1] },
-    ],
-  };
+  return entryDeleteCommand(commandName, table, handle, record);
 }

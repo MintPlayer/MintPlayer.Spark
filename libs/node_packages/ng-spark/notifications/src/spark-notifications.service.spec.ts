@@ -61,6 +61,7 @@ describe('SparkNotificationsService', () => {
     permissions?: SparkNotificationPermissions | null;
     authState?: ReturnType<typeof signal>;
     server?: boolean;
+    push?: boolean;
     visitor?: boolean;
   } = {}) {
     if (options.visitor) document.cookie = `${SPARK_VISITOR_PRESENCE_COOKIE}=1; path=/`;
@@ -70,7 +71,7 @@ describe('SparkNotificationsService', () => {
         { provide: SparkService, useValue: spark },
         { provide: Router, useValue: router },
         { provide: SPARK_PUSH_PERMISSIONS, useValue: options.permissions ?? null },
-        { provide: SPARK_NOTIFICATIONS_OPTIONS, useValue: { recentCount: 8, listLink: ['/query', 'notifications'], server: options.server ?? true } },
+        { provide: SPARK_NOTIFICATIONS_OPTIONS, useValue: { recentCount: 8, listLink: ['/query', 'notifications'], server: options.server ?? true, ...(options.push === undefined ? {} : { push: options.push }) } },
         ...(options.swPush ? [{ provide: SwPush, useValue: options.swPush }] : []),
         // Signed in unless a spec says otherwise: the stored notifications are followed only for an identity.
         { provide: SPARK_AUTH_STATE, useValue: options.authState ?? signal<unknown>({ userName: 'ann' }) },
@@ -105,6 +106,14 @@ describe('SparkNotificationsService', () => {
       const service = setup({ authState: signal<unknown>(null) });
       expect(FakeWebSocket.instances).toHaveLength(0);
       expect(service.following()).toBe(false);
+      expect(http.get).not.toHaveBeenCalled();
+    });
+
+    it('follows the stored notifications without asking for a push key when the app sends no push', async () => {
+      const service = setup({ push: false });
+      await Promise.resolve();
+      expect(service.following()).toBe(true);
+      expect(service.pushConfigured()).toBe(false);
       expect(http.get).not.toHaveBeenCalled();
     });
 

@@ -1,0 +1,15 @@
+<div class="height-choice" data-bs-theme="dark" [style.left.px]="x()" [style.top.px]="y()" data-viewer-height-choice>
+  <button #trigger type="button" [color]="colors.secondary" [title]="'app.dynHeightChoiceTitle' | t">
+    {{ 'app.dynHeightChoice' | t }}
+    <bs-dropdown-menu *bsDropdown [label]="'app.dynHeightChoice' | t" (itemSelect)="choose($event.value)">
+      @for (place of choice().heights; track $index) {
+        <bs-dropdown-item [value]="$index" [attr.data-height-choice]="$index">
+          {{ heightOf(place) }}
+          @if (nameOf(place); as name) {
+            <span class="name">{{ name }}</span>
+          }
+        </bs-dropdown-item>
+      }
+    </bs-dropdown-menu>
+  </button>
+</div>

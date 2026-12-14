@@ -56,7 +56,7 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
     private protected static async Task<string> SeedAsync(ReplicationPair pair)
     {
         var id = await pair.OwnerCreateAsync("Ada", OldEmail, "100");
-        await EventuallyAsync("the copy to arrive", () => Email(pair.CopyAsync(id)), OldEmail);
+        await EventuallyAsync(pair, "the copy to arrive", () => Email(pair.CopyAsync(id)), OldEmail);
         return id;
     }
 
@@ -96,13 +96,13 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await pair.ConsumerEditAsync(id, "Phone", "200");
         await pair.OwnerEditAsync(id, "Email", NewEmail);
 
-        await EventuallyAsync("the owner's new Email on the copy", () => Email(pair.CopyAsync(id)), NewEmail, TimeSpan.FromSeconds(4));
+        await EventuallyAsync(pair, "the owner's new Email on the copy", () => Email(pair.CopyAsync(id)), NewEmail, TimeSpan.FromSeconds(4));
         await Task.WhenAll(
             HoldsAsync("the copy's Email", TimeSpan.FromSeconds(8), () => Email(pair.CopyAsync(id)), v => v == NewEmail),
             HoldsAsync("the owner's Email", TimeSpan.FromSeconds(8), () => Email(pair.OwnerRowAsync(id)), v => v == NewEmail));
 
-        await EventuallyAsync("the delayed Phone on the owner", async () => (await pair.OwnerRowAsync(id))?.Phone, "200");
-        await EventuallyAsync("the Phone on the copy", async () => (await pair.CopyAsync(id))?.Phone, "200");
+        await EventuallyAsync(pair, "the delayed Phone on the owner", async () => (await pair.OwnerRowAsync(id))?.Phone, "200");
+        await EventuallyAsync(pair, "the Phone on the copy", async () => (await pair.CopyAsync(id))?.Phone, "200");
         (await OwnerAsync(pair, id)).Email.Should().Be(NewEmail, "the write-back changed only Phone (D18)");
 
         // R5: the owner's echo of the write-back is applied as a replica write, which writes nothing back (D9).
@@ -144,8 +144,8 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         owner.Email.Should().Be(NewEmail, "the stale Email equalled its base, so the owner dropped it (D18)");
         owner.Phone.Should().Be("300");
 
-        await EventuallyAsync("the copy's Email to converge", () => Email(pair.CopyAsync(id)), NewEmail);
-        await EventuallyAsync("the copy's Phone to converge", async () => (await pair.CopyAsync(id))?.Phone, "300");
+        await EventuallyAsync(pair, "the copy's Email to converge", () => Email(pair.CopyAsync(id)), NewEmail);
+        await EventuallyAsync(pair, "the copy's Phone to converge", async () => (await pair.CopyAsync(id))?.Phone, "300");
 
         // R4: equal rows digest alike on both stores, so a reconciliation of the converged pair repairs nothing.
         await pair.ReconcileNowAsync();
@@ -171,8 +171,8 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
             ? Task.CompletedTask
             : HoldsAsync("the copy while its write-back is pending", TimeSpan.FromSeconds(1.5), () => Email(pair.CopyAsync(id)), v => v == "consumer@new.test");
         await settled;
-        await EventuallyAsync("the owner to take the later write", () => Email(pair.OwnerRowAsync(id)), "consumer@new.test");
-        await EventuallyAsync("the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
+        await EventuallyAsync(pair, "the owner to take the later write", () => Email(pair.OwnerRowAsync(id)), "consumer@new.test");
+        await EventuallyAsync(pair, "the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
 
         await Task.WhenAll(
             HoldsAsync("the copy afterwards", TimeSpan.FromSeconds(3), () => Email(pair.CopyAsync(id)), v => v == "consumer@new.test"),
@@ -188,7 +188,7 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await pair.ConsumerEditAsync(id, "Email", "ada@refused.test");
 
         // Through the consumer's apply endpoint, not at the next reconciliation (an hour away), on ETL pairs too (D12).
-        await EventuallyAsync("the copy to revert to the owner's row", () => Email(pair.CopyAsync(id)), OldEmail, TimeSpan.FromSeconds(15));
+        await EventuallyAsync(pair, "the copy to revert to the owner's row", () => Email(pair.CopyAsync(id)), OldEmail, TimeSpan.FromSeconds(15));
         (await OwnerAsync(pair, id)).Email.Should().Be(OldEmail, "the owner refused the change");
 
         var refusal = await AsyncWait.ForAsync(
@@ -216,7 +216,7 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await pair.ConsumerDeleteAsync(id);
         (await pair.CopyAsync(id)).Should().BeNull("the consumer deleted its copy");
 
-        await EventuallyAsync("the copy to come back with the owner's row", () => Email(pair.CopyAsync(id)), OldEmail, TimeSpan.FromSeconds(20));
+        await EventuallyAsync(pair, "the copy to come back with the owner's row", () => Email(pair.CopyAsync(id)), OldEmail, TimeSpan.FromSeconds(20));
         (await OwnerAsync(pair, id)).Email.Should().Be(OldEmail, "the owner refused the delete");
 
         var refusal = await AsyncWait.ForAsync(
@@ -252,8 +252,48 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
 
         await HoldsAsync("the copy while its write-back is pending", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(id)), v => v == "consumer@new.test");
         // The consumer's write-back reaches the owner last, so its value wins on both sides (D12).
-        await EventuallyAsync("the owner to take the later write", () => Email(pair.OwnerRowAsync(id)), "consumer@new.test");
-        await EventuallyAsync("the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
+        await EventuallyAsync(pair, "the owner to take the later write", () => Email(pair.OwnerRowAsync(id)), "consumer@new.test");
+        await EventuallyAsync(pair, "the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
+    }
+
+    /// <summary>
+    /// D20 under a race (#808): the owner edits one row and creates another after a reconciliation read the owner's rows,
+    /// and the copy has both before it compares them. It then finds an old row that differs and a row the owner "lacks",
+    /// and used to send the old values and a delete, which the copy kept until the next edit or reconciliation. At the
+    /// start of a pair that reconciliation runs beside the first edits, which is how A1, A2 and A6 failed now and then.
+    /// </summary>
+    [SkippableFact]
+    public async Task A8_a_reconciliation_sends_a_row_as_it_is_when_sent_not_as_it_was_when_read()
+    {
+        Skip.If(Etl, "ETL sends the documents from the owner's server, without the push queue (D19).");
+        await using var pair = await StartAsync();
+        var edited = await SeedAsync(pair);
+        // The pair's first reconciliation is over after this, so the next one is the one this test starts.
+        await pair.ReconcileNowAsync();
+
+        string? created = null;
+        var raced = pair.WhenOwnerComparesAsync(async () =>
+        {
+            await pair.OwnerEditAsync(edited, "Email", NewEmail);
+            await EventuallyAsync(pair, "the edit to reach the copy", () => Email(pair.CopyAsync(edited)), NewEmail);
+            created = await pair.OwnerCreateAsync("Grace", "grace@new.test", "300");
+            await EventuallyAsync(pair, "the new row to reach the copy", () => Email(pair.CopyAsync(created)), "grace@new.test");
+        });
+        await pair.ReconcileNowAsync();
+        await raced.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // Without this the test would also pass when the reconciliation had seen the new rows.
+        var state = await pair.PairStateAsync();
+        state!.LastRepairs.Should().Be(2, "the reconciliation compared the rows as they were, and sent both again");
+        await Task.WhenAll(
+            HoldsAsync("the edited copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(edited)), v => v == NewEmail),
+            HoldsAsync("the new copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(created!)), v => v == "grace@new.test"));
+
+        // A row the owner really lacks is still deleted on the copy.
+        await pair.AddStrayCopyAsync("contacts/stray");
+        (await pair.CopyAsync("contacts/stray")).Should().NotBeNull("the copy holds it until the next reconciliation");
+        await pair.ReconcileNowAsync();
+        await AsyncWait.ForAsync(async () => await pair.CopyAsync("contacts/stray") is null ? "gone" : null, _ => true, "the row the owner lacks to be deleted");
     }
 
     // ---- Helpers ----
@@ -318,8 +358,21 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
     private static async Task<Consumer.Contact> CopyAsync(ReplicationPair pair, string id)
         => await pair.CopyAsync(id) ?? throw new InvalidOperationException($"The consumer has no copy of {id}.");
 
-    private protected static Task<string> EventuallyAsync(string description, Func<Task<string?>> probe, string expected, TimeSpan? timeout = null)
-        => AsyncWait.ForAsync(probe, v => v == expected, $"{description} ('{expected}')", v => $"'{v}'", timeout ?? TimeSpan.FromSeconds(20));
+    /// <summary>
+    /// Waits for <paramref name="probe"/> to give <paramref name="expected"/>. The wait is no longer than it was; when it
+    /// runs out, the failure also lists both modules' messages with their stored errors and times (#808).
+    /// </summary>
+    private protected static async Task<string> EventuallyAsync(ReplicationPair pair, string description, Func<Task<string?>> probe, string expected, TimeSpan? timeout = null)
+    {
+        try
+        {
+            return await AsyncWait.ForAsync(probe, v => v == expected, $"{description} ('{expected}')", v => $"'{v}'", timeout ?? TimeSpan.FromSeconds(20));
+        }
+        catch (TimeoutException ex)
+        {
+            throw new TimeoutException(ex.Message + Environment.NewLine + await pair.DescribeMessagesAsync(), ex);
+        }
+    }
 
     /// <summary>Samples <paramref name="probe"/> every 100 ms for <paramref name="duration"/>; every sample must hold.</summary>
     private static async Task HoldsAsync(string description, TimeSpan duration, Func<Task<string?>> probe, Func<string?, bool> holds)
@@ -409,13 +462,13 @@ public sealed class ReplicationAcceptance_RavenDbEtl : ReplicationAcceptanceTest
         await pair.OwnerEditAsync(id, "Email", NewEmail);
 
         await pair.WaitForFeedAsync(etl: false);
-        await EventuallyAsync("the write ETL missed, reconciled over HTTP", () => Email(pair.CopyAsync(id)), NewEmail);
+        await EventuallyAsync(pair, "the write ETL missed, reconciled over HTTP", () => Email(pair.CopyAsync(id)), NewEmail);
         await AsyncWait.ForAsync(
             async () => await owner.Maintenance.SendAsync(new GetOngoingTaskInfoOperation(EtlFeeds.TaskName(ReplicationPair.ConsumerModule), OngoingTaskType.RavenEtl)) is null ? "gone" : null,
             _ => true,
             "the ETL task to be removed");
 
         await pair.OwnerEditAsync(id, "Phone", "200");
-        await EventuallyAsync("a later write, over HTTP", async () => (await pair.CopyAsync(id))?.Phone, "200");
+        await EventuallyAsync(pair, "a later write, over HTTP", async () => (await pair.CopyAsync(id))?.Phone, "200");
     }
 }

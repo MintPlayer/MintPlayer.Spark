@@ -214,7 +214,11 @@ test('the shared networks are external in every stack that joins them, and every
   }
   assert.equal(blocks.size, 1, 'the same block in every deploy');
   const seo = readLf(SEO_DEPLOY);
-  assert.match(seo, /docker network inspect seo-raven --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -q 'coverage-raven' \|\| \{ echo "::error::/);
+  // CodeCoverage's own deploy, started by the same merge, takes the database down for some seconds: wait for it, healthy.
+  assert.match(seo, /for i in \$\(seq 1 36\); do\n\s*id=\$\(docker ps -q [^\n]*--filter health=healthy/);
+  assert.match(seo, /docker network inspect seo-raven --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -q 'coverage-raven'; then break; fi/);
+  assert.match(seo, /\[ -n "\$id" \] \|\| \{ echo "::error::coverage-raven is not on the network seo-raven/, 'and refuse without it');
+  assert.ok(seo.indexOf('::error::coverage-raven is not') < seo.indexOf('docker compose --env-file .env down'), 'before down');
   // The relay is not required: mail waits in the app's queue (MailManager retries) until the relay joins.
   assert.match(seo, /docker network inspect seo-mail --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -qw 'mail-relay' \|\| echo "::warning::/);
 });
@@ -239,6 +243,8 @@ test('mintplayer.com\'s networks are its own, never SeoTester\'s', () => {
   const mp = readLf(MP_DEPLOY);
   // No deploy order: the MintPlayer deploy attaches CodeCoverage's running database itself, under the service name.
   assert.match(mp, /for pair in coverage-raven:mintplayer-raven; do/);
+  // CodeCoverage's own deploy, started by the same merge, takes the database down for some seconds: wait for it, healthy.
+  assert.match(mp, /for i in \$\(seq 1 36\); do\n\s*id=\$\(docker ps -q [^\n]*--filter health=healthy/);
   assert.match(mp, /docker network inspect mintplayer-mail --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -qw 'mail-relay' \|\| echo "::warning::/);
   assert.match(mp, /label=com\.docker\.compose\.project=code-coverage/);
   assert.match(mp, /docker network connect --alias "\$svc" "\$net" "\$id"/);
@@ -254,6 +260,8 @@ test('Mercator\'s networks are its own, never another app\'s, and its certificat
   const mc = readLf(MC_DEPLOY);
   // No deploy order: the Mercator deploy attaches CodeCoverage's running database itself, under the service name.
   assert.match(mc, /for pair in coverage-raven:mercator-raven; do/);
+  // CodeCoverage's own deploy, started by the same merge, takes the database down for some seconds: wait for it, healthy.
+  assert.match(mc, /for i in \$\(seq 1 36\); do\n\s*id=\$\(docker ps -q [^\n]*--filter health=healthy/);
   assert.match(mc, /docker network inspect mercator-mail --format '\{\{range \.Containers\}\}\{\{\.Name\}\} \{\{end\}\}' \| grep -qw 'mail-relay' \|\| echo "::warning::/);
   assert.match(mc, /label=com\.docker\.compose\.project=code-coverage/);
   assert.match(mc, /docker network connect --alias "\$svc" "\$net" "\$id"/);

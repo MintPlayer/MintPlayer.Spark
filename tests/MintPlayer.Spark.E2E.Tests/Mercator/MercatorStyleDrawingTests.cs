@@ -16,16 +16,6 @@ public class MercatorStyleDrawingTests : MercatorBrowserTest
 {
     public MercatorStyleDrawingTests(MercatorE2ECollectionFixture fixture) : base(fixture) { }
 
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     /// <summary>A point of the canvas, offset from its centre by CSS pixels.</summary>
     private static async Task ClickCanvasAsync(IPage page, double dx, double dy)
     {

@@ -195,7 +195,7 @@ class Importer {
     }
     if (this.options.blocks === 'points') {
       const point = new Point();
-      point.location = new XYZ(insert.insertPoint.x, insert.insertPoint.y, 0);
+      point.location = new XYZ(insert.insertPoint.x, insert.insertPoint.y, insert.insertPoint.z);
       inherit(point, insert);
       return [point];
     }

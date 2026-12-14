@@ -98,7 +98,7 @@ public sealed class CodeLibraryTests : MercatorTest
             CodeLibraryService.Check(library);
             return null;
         }
-        catch (SparkValidationException refused)
+        catch (MercatorRefusalException refused)
         {
             return refused.Message;
         }
@@ -110,10 +110,11 @@ public sealed class CodeLibraryTests : MercatorTest
     public void Every_starter_holds_to_the_rules_and_draws_with_the_starter_style_drawing()
     {
         var items = StarterCatalogue.Items.ToDictionary(i => $"{StarterCatalogue.GroupName}${i.Name}", i => i.Kind);
-        CodeLibraryStarters.All.Select(l => l.Name).Should().Equal("Pythagoras", "Trimble", "Civil 3D");
-        CodeLibraryStarters.All.Select(l => l.Features.Count).Should().Equal(43, 47, 26);
+        // Trimble first, so that it wins a tie between libraries that fit a survey equally (leftovers D15).
+        CodeLibraryStarters.All.Select(l => l.Name).Should().Equal("Trimble", "Pythagoras", "Civil 3D");
+        CodeLibraryStarters.All.Select(l => l.Features.Count).Should().Equal(47, 43, 26);
         // Why they are no single list (F7): a fence round a meadow in one, the axis of a road in the other.
-        CodeLibraryStarters.All.Take(2).Select(l => l.Features.Single(f => f.Code == "aw").Layer).Should().Equal("Afsluitingen", "Wegen");
+        CodeLibraryStarters.All.Take(2).Select(l => l.Features.Single(f => f.Code == "aw").Layer).Should().Equal("Wegen", "Afsluitingen");
         foreach (var starter in CodeLibraryStarters.All)
         {
             var before = JsonSerializer.Serialize(CodeLibraryService.Answer(starter));
@@ -308,13 +309,13 @@ public sealed class CodeLibraryTests : MercatorTest
         await SeedAsync(Bob, "Theirs");
 
         static IEnumerable<string?> Names(IResult result) => Body(result).GetProperty("libraries").EnumerateArray().Select(l => l.GetProperty("name").GetString());
-        Names(await AsAsync(Visitor, s => s.ListAsync(default))).Should().Equal("Pythagoras", "Trimble", "Civil 3D");
+        Names(await AsAsync(Visitor, s => s.ListAsync(default))).Should().Equal("Trimble", "Pythagoras", "Civil 3D");
         var hers = await AsAsync(Alice, s => s.ListAsync(default));
-        Names(hers).Should().Equal("Archive", "office", "Pythagoras", "Trimble", "Civil 3D");
+        Names(hers).Should().Equal("Archive", "office", "Trimble", "Pythagoras", "Civil 3D");
 
         var libraries = Body(hers).GetProperty("libraries").EnumerateArray().ToList();
         libraries[0].GetProperty("starter").GetBoolean().Should().BeFalse();
-        var pythagoras = libraries[2];
+        var pythagoras = libraries[3];
         pythagoras.GetProperty("starter").GetBoolean().Should().BeTrue();
         pythagoras.GetProperty("id").GetString().Should().Be(CodeLibraryStarters.PythagorasId);
         pythagoras.GetProperty("writing").GetString().Should().Be("Glued");
@@ -401,8 +402,9 @@ public sealed class CodeLibraryTests : MercatorTest
         copy!.Name.Should().Be("Pythagoras (2)");
         copy.CreatedBy.Should().Be(Alice.Id);
         copy.Id.Should().NotBe(CodeLibraryStarters.PythagorasId);
-        CodeLibraryService.Answer(copy).Features.Should().Equal(CodeLibraryService.Answer(CodeLibraryStarters.All[0]).Features);
-        copy.Features.Select(f => f.Id).Intersect(CodeLibraryStarters.All[0].Features.Select(f => f.Id)).Should().BeEmpty();
+        var pythagoras = CodeLibraryStarters.Find(CodeLibraryStarters.PythagorasId)!;
+        CodeLibraryService.Answer(copy).Features.Should().Equal(CodeLibraryService.Answer(pythagoras).Features);
+        copy.Features.Select(f => f.Id).Intersect(pythagoras.Features.Select(f => f.Id)).Should().BeEmpty();
 
         (await AsAsync(Alice, s => s.CopyAsync(copy.Id!, Alice.Id!, default)))!.Name.Should().Be("Pythagoras (3)");
         // Another user's library is as one that is not there.

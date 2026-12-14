@@ -109,7 +109,8 @@ describe('a plane\'s fill', () => {
       ...tables,
       pattern: (name: string, printScale: number, scale: number, angle: number) => {
         asked.push([printScale, scale, angle]);
-        return name === 'Survey$Brick' ? patternLines('CROSS', printScale, scale, angle) : null;
+        const lines = name === 'Survey$Brick' ? patternLines('CROSS', printScale, scale, angle) : null;
+        return lines === null ? null : { lines, size: 'world' as const, display: 'printed' as const };
       },
     };
     const changed = applyStyle(hatch, { plane: [{ key: 'fill', value: 'pattern' }, { key: 'pattern', value: 'Survey$Brick' }] }, withLibrary, false, 200);

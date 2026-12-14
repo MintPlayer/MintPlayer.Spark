@@ -371,9 +371,9 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         drawings.Touch(drawing);
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(key, old, cancellationToken);
-        // Another tab of this drawing loads it again; a converted one opens anew everywhere, as a restored one does.
-        if (crs is null) channels.Publish(key, content.Version, null, """[{"op":"replace"}]""");
-        else channels.PublishRestored(key, content.Version);
+        // The content is another generation: every tab of this drawing opens it again, as after a restored snapshot
+        // (docs/mercator_library_update_PRD.md S5). A tab that went on with the records it has would save them into it.
+        channels.PublishRestored(key, content.Version);
         return Committed(drawing, content, others + bytes);
     }
 
@@ -399,7 +399,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     private SparkUploadResult Committed(Drawing drawing, DrawingContent content, long storage)
         => SparkUploadResult.Success(new { version = content.Version, generation = content.Generation, usage = drawings.Usage(drawing, storage) });
 
-    private SparkUploadResult StorageQuota() => SparkUploadResult.Refused(413, "quota.storage", drawings.StorageQuotaMessage);
+    private SparkUploadResult StorageQuota() => SparkUploadResult.Refused(413, "quota.storage", drawings.StorageRefusal.English);
 
     private static SparkUploadResult Missing() => SparkUploadResult.Refused(404, "drawing.missing", "The drawing does not exist.");
 

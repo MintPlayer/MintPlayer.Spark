@@ -10,7 +10,8 @@ import {
   LwPolyline,
   LwPolylineVertex,
   Polyline2D,
-  PolylineFlags,
+  Polyline3D,
+  polyline3D,
   TextEntity,
   transformEntity,
   TransformRefused,
@@ -46,6 +47,8 @@ import {
   type Segment,
   type Vec2,
 } from '@mintplayer/mercator-core';
+import { entityPolyline, flipsX, isPlan, mirrored } from './entity-polyline';
+import { heightsOf, isLevel, turnedHeight, type HeightFn } from './heights';
 import { runMore, type MoreOp } from './more-modify';
 
 // The kernel's tools on real entities (docs/mercator_PRD.md §5.37, M5c): an entity becomes a polyline of S8's kernel,
@@ -91,66 +94,8 @@ const TOLERANCE = GEOMETRY_TOLERANCE;
 /** Ends this close are one point when joining: survey coordinates leave a few digits less than the kernel's own. */
 const JOIN_TOLERANCE = GEOMETRY_TOLERANCE * 10;
 
-// A normal along -Z has the world's x mirrored for its OCS, so a polyline of the OCS runs mirrored in the world, with
-// every bulge reversed. The map is its own inverse.
-const flipsX = (normal: XYZ): boolean => normal.z < 0;
-
-function mirrored(polyline: Polyline): Polyline {
-  return { vertices: polyline.vertices.map(([x, y, bulge]) => [0 - x, y, 0 - bulge] as const), closed: polyline.closed };
-}
-
-const isPlan = (normal: XYZ): boolean => Math.abs(normal.x) < 1e-9 && Math.abs(normal.y) < 1e-9 && normal.z !== 0;
-
-/**
- * An entity as a polyline of the world's plan, which the kernel and the snap primitives share: a line, an arc (bulge
- * tan(sweep/4); over half a turn, two segments), a circle (two half circles, closed), an LWPOLYLINE or a 2D polyline
- * (a normal along ±Z, no curve fit). Null for any other type.
- */
-export function entityPolyline(entity: Entity): Polyline | null {
-  if (entity instanceof Line) {
-    const s = entity.startPoint;
-    const e = entity.endPoint;
-    return { vertices: [[s.x, s.y, 0], [e.x, e.y, 0]], closed: false };
-  }
-  if (entity instanceof Arc) {
-    if (!isPlan(entity.normal) || !(entity.radius > 0)) return null;
-    const sweep = normalizeAngle(entity.endAngle - entity.startAngle);
-    const full = sweep < 1e-12 ? TAU : sweep;
-    const parts = full > Math.PI ? 2 : 1;
-    const segments = [...Array(parts).keys()].map((i) => arcSegment([entity.center.x, entity.center.y], entity.radius, entity.startAngle + (full * i) / parts, full / parts));
-    const polyline = polylineOf(segments, false);
-    return flipsX(entity.normal) ? mirrored(polyline) : polyline;
-  }
-  if (entity instanceof Circle) {
-    if (!isPlan(entity.normal) || !(entity.radius > 0)) return null;
-    const { x, y } = entity.center;
-    const polyline: Polyline = { vertices: [[x + entity.radius, y, 1], [x - entity.radius, y, 1]], closed: true };
-    return flipsX(entity.normal) ? mirrored(polyline) : polyline;
-  }
-  if (entity instanceof LwPolyline) {
-    if (!isPlan(entity.normal) || entity.vertices.length < 2) return null;
-    const polyline: Polyline = { vertices: entity.vertices.map((v) => [v.location.x, v.location.y, v.bulge] as const), closed: entity.isClosed };
-    return flipsX(entity.normal) ? mirrored(polyline) : polyline;
-  }
-  if (entity instanceof Polyline2D) {
-    const fitted = (entity.flags & (PolylineFlags.CurveFit | PolylineFlags.SplineFit)) !== 0;
-    if (fitted || !isPlan(entity.normal) || entity.vertices.length < 2) return null;
-    const polyline: Polyline = { vertices: entity.vertices.map((v) => [v.location.x, v.location.y, v.bulge] as const), closed: entity.isClosed() };
-    return flipsX(entity.normal) ? mirrored(polyline) : polyline;
-  }
-  return null;
-}
-
-/** The height of the plane a plan entity lies in: its elevation. */
-export function elevationOf(entity: Entity): number {
-  if (entity instanceof Line) return entity.startPoint.z;
-  if (entity instanceof Circle) return entity.center.z;
-  if (entity instanceof LwPolyline) return entity.elevation;
-  if (entity instanceof Polyline2D) return entity.vertices[0]?.location.z ?? entity.elevation;
-  return 0;
-}
-
-const normalOf = (entity: Entity): XYZ => (entity instanceof Line ? new XYZ(0, 0, 1) : (entity as unknown as { normal: XYZ }).normal);
+// A line and a 3D polyline hold the world's own coordinates, so what comes from one lies in the plan as it is.
+const normalOf = (entity: Entity): XYZ => (entity instanceof Line || entity instanceof Polyline3D ? new XYZ(0, 0, 1) : (entity as unknown as { normal: XYZ }).normal);
 export const thicknessOf = (entity: Entity): number => (entity as unknown as { thickness?: number }).thickness ?? 0;
 
 /** What every entity carries that a piece of it keeps: the owner, the layer and the look. */
@@ -181,24 +126,24 @@ function singleArc(segments: readonly Segment[]): { center: Vec2; radius: number
   return { center: first.center, radius: first.radius, start: first.startAngle, sweep };
 }
 
-function lineEntity(original: Entity, a: Vec2, b: Vec2): Line {
+function lineEntity(original: Entity, a: Vec2, b: Vec2, heights: HeightFn): Line {
   const line = like(new Line(), original);
-  const z = elevationOf(original);
-  line.startPoint = new XYZ(a[0], a[1], z);
-  line.endPoint = new XYZ(b[0], b[1], z);
+  const middle: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  line.startPoint = new XYZ(a[0], a[1], heights(a, middle));
+  line.endPoint = new XYZ(b[0], b[1], heights(b, middle));
   line.thickness = thicknessOf(original);
   line.normal = original instanceof Line ? original.normal : new XYZ(0, 0, 1);
   return line;
 }
 
-/** A circle, or an arc, of the OCS the original lies in; `arc` is in the world's plan, as the kernel has it. */
-function circleEntity(original: Entity, center: Vec2, radius: number, start: number | null, sweep: number): Circle {
+/** A circle, or an arc, at `height`, of the OCS the original lies in; `arc` is in the world's plan, as the kernel has it. */
+function circleEntity(original: Entity, center: Vec2, radius: number, start: number | null, sweep: number, height: number): Circle {
   const normal = normalOf(original);
   const flip = flipsX(normal);
   const circle = like(start === null ? new Circle() : new Arc(), original);
-  circle.center = new XYZ(flip ? -center[0] : center[0], center[1], elevationOf(original));
-  circle.radius = radius;
   circle.normal = normal;
+  circle.center = new XYZ(flip ? -center[0] : center[0], center[1], turnedHeight(circle, height));
+  circle.radius = radius;
   circle.thickness = thicknessOf(original);
   if (circle instanceof Arc && start !== null) {
     // Counter-clockwise from the start; a clockwise sweep starts at its end. Mirrored into the OCS, the direction turns.
@@ -211,7 +156,44 @@ function circleEntity(original: Entity, center: Vec2, radius: number, start: num
   return circle;
 }
 
-function polylineEntity(original: Entity, polyline: Polyline): LwPolyline {
+/** The middle of each segment, by the vertex it starts at: which stretch a corner belongs to. An open one's last corner ends the last segment. */
+function middlesOf(polyline: Polyline): Vec2[] {
+  const middles = segmentsOf(polyline.vertices, polyline.closed).map((s) => pointAt(s, 0.5));
+  return polyline.vertices.map((_, i) => middles[Math.min(i, middles.length - 1)]);
+}
+
+/** Arcs as chords of at most 15°: a 3D polyline has straight pieces only. An offset round a hairpin is the one that makes an arc. */
+function straightened(polyline: Polyline): Polyline {
+  const segments = segmentsOf(polyline.vertices, polyline.closed).flatMap((s) => {
+    const arc = arcOf(s);
+    if (arc === null) return [s];
+    const n = Math.max(2, Math.ceil(Math.abs(arc.sweep) / (Math.PI / 12)));
+    const points = Array.from({ length: n + 1 }, (_, i) => (i === 0 ? s.a : i === n ? s.b : pointAt(s, i / n)));
+    return points.slice(1).map((b, i) => ({ a: points[i], b, bulge: 0 }));
+  });
+  return polylineOf(segments, polyline.closed);
+}
+
+/**
+ * A polyline like the original, flat or 3D as its corners ask (D7): corners at one height make a flat one at that height, and
+ * corners at different ones a 3D one. One with an arc cannot be 3D, and stays flat at the original's height. What comes from a
+ * 3D polyline is one again (D5).
+ */
+function polylineEntity(original: Entity, polyline: Polyline, heights: HeightFn): LwPolyline | Polyline3D {
+  if (original instanceof Polyline3D) return solidEntity(original, straightened(polyline), heights);
+  const middles = middlesOf(polyline);
+  const own = polyline.vertices.map(([x, y], i) => heights([x, y], middles[i]));
+  if (isLevel(own)) return flatEntity(original, polyline, own[0]);
+  const round = segmentsOf(polyline.vertices, polyline.closed).some((s) => arcOf(s) !== null);
+  return round ? flatEntity(original, polyline, heightsOf(original)([polyline.vertices[0][0], polyline.vertices[0][1]])) : solidEntity(original, polyline, heights);
+}
+
+function solidEntity(original: Entity, polyline: Polyline, heights: HeightFn): Polyline3D {
+  const middles = middlesOf(polyline);
+  return like(polyline3D(polyline.vertices.map(([x, y], i) => new XYZ(x, y, heights([x, y], middles[i]))), polyline.closed), original);
+}
+
+function flatEntity(original: Entity, polyline: Polyline, height: number): LwPolyline {
   const normal = normalOf(original);
   const ocs = flipsX(normal) ? mirrored(polyline) : polyline;
   const result = like(new LwPolyline(), original);
@@ -221,36 +203,40 @@ function polylineEntity(original: Entity, polyline: Polyline): LwPolyline {
     return vertex;
   });
   result.isClosed = polyline.closed;
-  result.elevation = elevationOf(original);
-  result.normal = original instanceof Line ? new XYZ(0, 0, 1) : normal;
+  result.normal = normal;
+  result.elevation = turnedHeight(result, height);
   result.thickness = thicknessOf(original);
   return result;
 }
 
 /**
  * The polylines the kernel made from `original` as entities like it (its layer, colour, linetype, lineweight, linetype
- * scale, transparency, thickness, normal, elevation). A polyline of one straight segment, from a line, is a LINE; a
+ * scale, transparency, thickness, normal). A polyline of one straight segment, from a line, is a LINE; a
  * chain of arcs around one centre, from an arc or a circle (or a fillet's, from a line), is an ARC, and a whole turn
- * of them a CIRCLE; anything else is an LWPOLYLINE. Vertex widths are lost where a vertex is cut.
+ * of them a CIRCLE; anything else is a polyline, flat or 3D ({@link polylineEntity}). Vertex widths are lost where a vertex
+ * is cut. `heights` says how high each corner is (docs/mercator_leftovers_PRD.md D1, D3): the original's own heights, unless
+ * the tool knows better.
  */
-export function polylineEntities(original: Entity, polylines: readonly Polyline[]): Entity[] {
-  const keepsPolyline = original instanceof LwPolyline || original instanceof Polyline2D;
+export function polylineEntities(original: Entity, polylines: readonly Polyline[], heights: HeightFn = heightsOf(original)): Entity[] {
+  const keepsPolyline = original instanceof LwPolyline || original instanceof Polyline2D || original instanceof Polyline3D;
   return polylines.map((polyline) => {
     const segments = segmentsOf(polyline.vertices, polyline.closed);
     if (!keepsPolyline && segments.length > 0) {
-      if (!polyline.closed && segments.length === 1 && arcOf(segments[0]) === null) return lineEntity(original, segments[0].a, segments[0].b);
+      if (!polyline.closed && segments.length === 1 && arcOf(segments[0]) === null) return lineEntity(original, segments[0].a, segments[0].b, heights);
       const arc = singleArc(segments);
       if (arc !== null) {
-        if (polyline.closed && Math.abs(arc.sweep) >= TAU - 1e-6) return circleEntity(original, arc.center, arc.radius, null, 0);
-        if (!polyline.closed && Math.abs(arc.sweep) < TAU - 1e-6) return circleEntity(original, arc.center, arc.radius, arc.start, arc.sweep);
+        // An arc has one height: its own, or, from a line, the line's where it starts (D4).
+        const height = original instanceof Circle ? heightsOf(original)(segments[0].a) : heights(segments[0].a);
+        if (polyline.closed && Math.abs(arc.sweep) >= TAU - 1e-6) return circleEntity(original, arc.center, arc.radius, null, 0, height);
+        if (!polyline.closed && Math.abs(arc.sweep) < TAU - 1e-6) return circleEntity(original, arc.center, arc.radius, arc.start, arc.sweep, height);
       }
     }
-    return polylineEntity(original, polyline);
+    return polylineEntity(original, polyline, heights);
   });
 }
 
 export const none = (): KernelOutcome => ({ replaced: [], added: [], said: [], refused: [] });
-export const saying =(key: string): KernelOutcome => ({ ...none(), said: [key] });
+export const saying = (key: string): KernelOutcome => ({ ...none(), said: [key] });
 
 /** The kernel's polyline of an entity; the refusal by the entity's type name when it has none. */
 function polylineOrRefuse(entity: Entity, outcome: KernelOutcome): Polyline | null {
@@ -328,7 +314,8 @@ function offset(entity: Entity, side: Vec2, wanted: number | null): KernelOutcom
   if (!(by > TOLERANCE) || !Number.isFinite(near.distance)) return saying('offsetNothing');
   // The side of the curve the point lies on: left of the direction of travel offsets by a positive distance.
   const left = cross(near.tangent, sub(side, near.point)) >= 0;
-  const parts = offsetPolyline(polyline, left ? by : -by);
+  // A 3D polyline has no arcs, so its outside corners stay corners.
+  const parts = offsetPolyline(polyline, left ? by : -by, entity instanceof Polyline3D ? { join: 'sharp' } : {});
   if (parts.length === 0) return saying('offsetNothing');
   return { ...outcome, added: polylineEntities(entity, parts) };
 }
@@ -359,8 +346,15 @@ function fillet(first: Entity, pick1: Vec2, second: Entity, pick2: Vec2, radius:
       { original: first, pieces: polylineEntities(first, [polylineOf([result.first], false)]) },
       { original: second, pieces: polylineEntities(second, [polylineOf([result.second], false)]) },
     ],
-    added: result.arc === null ? [] : polylineEntities(first, [polylineOf([result.arc], false)]),
+    added: result.arc === null ? [] : filletArc(first, result.first, result.arc),
   };
+}
+
+/** The arc of a fillet, at the first one's height where the two meet (D4): an arc has one height, and the second one's may differ. */
+function filletArc(first: Entity, kept: Segment, arc: Segment): Entity[] {
+  const gap = (p: Vec2): number => Math.min(distance(p, kept.a), distance(p, kept.b));
+  const height = heightsOf(first)(gap(arc.a) <= gap(arc.b) ? arc.a : arc.b);
+  return polylineEntities(first, [polylineOf([arc], false)], () => height);
 }
 
 /** The stretch of the segments from `from` to `to` along them. */
@@ -417,15 +411,18 @@ function breakAt(entity: Entity, first: Vec2, second: Vec2): KernelOutcome {
   return { ...outcome, replaced: [{ original: entity, pieces: polylineEntities(entity, pieces.filter((p) => p.length > 0).map((p) => polylineOf(p, false))) }] };
 }
 
-/** Two neighbouring segments as one, when they run on along one line or one circle. */
-function merged(prev: Segment, next: Segment): Segment | null {
+/** Two neighbouring segments as one, when they run on along one line, at one slope, or one circle. */
+function merged(prev: Segment, next: Segment, heights: HeightFn): Segment | null {
   const p = arcOf(prev);
   const n = arcOf(next);
   if (p === null && n === null) {
     const u = normalize(sub(prev.b, prev.a));
     const v = normalize(sub(next.b, next.a));
     const along = Math.max(segmentLength(prev), segmentLength(next));
-    return dot(u, v) > 0 && Math.abs(cross(u, v)) * along <= TOLERANCE ? { a: prev.a, b: next.b, bulge: 0 } : null;
+    if (dot(u, v) <= 0 || Math.abs(cross(u, v)) * along > TOLERANCE) return null;
+    const [from, to] = [heights(prev.a, pointAt(prev, 0.5)), heights(next.b, pointAt(next, 0.5))];
+    const straight = from + ((to - from) * segmentLength(prev)) / (segmentLength(prev) + segmentLength(next));
+    return isLevel([straight, heights(prev.b)]) ? { a: prev.a, b: next.b, bulge: 0 } : null;
   }
   if (p === null || n === null) return null;
   if (distance(p.center, n.center) > JOIN_TOLERANCE || Math.abs(p.radius - n.radius) > JOIN_TOLERANCE) return null;
@@ -434,10 +431,10 @@ function merged(prev: Segment, next: Segment): Segment | null {
 }
 
 /** `chain` with `more` run on after it; they meet at `chain`'s end, and one segment replaces the two that run on alike. */
-function appended(chain: readonly Segment[], more: readonly Segment[]): Segment[] {
+function appended(chain: readonly Segment[], more: readonly Segment[], heights: HeightFn): Segment[] {
   const out = chain.slice();
   const [head, ...rest] = more;
-  const joined = merged(out[out.length - 1], head);
+  const joined = merged(out[out.length - 1], head, heights);
   if (joined === null) out.push({ ...head, a: out[out.length - 1].b });
   else out[out.length - 1] = joined;
   out.push(...rest);
@@ -456,6 +453,8 @@ function join(entities: readonly Entity[]): KernelOutcome {
   }
   if (open.length < 2) return { ...outcome, said: ['joinNothing'] };
   const seed = open[0];
+  // Where two meet at different heights, the one selected first counts.
+  const heights = heightsOf(...open.map((piece) => piece.entity));
   let chain = seed.segments;
   const used = [seed];
   for (let again = true; again; ) {
@@ -466,10 +465,10 @@ function join(entities: readonly Entity[]): KernelOutcome {
       const end = chain[chain.length - 1].b;
       const head = piece.segments[0].a;
       const tail = piece.segments[piece.segments.length - 1].b;
-      if (distance(end, head) <= JOIN_TOLERANCE) chain = appended(chain, piece.segments);
-      else if (distance(end, tail) <= JOIN_TOLERANCE) chain = appended(chain, reversedChain(piece.segments));
-      else if (distance(tail, start) <= JOIN_TOLERANCE) chain = appended(piece.segments, chain);
-      else if (distance(head, start) <= JOIN_TOLERANCE) chain = appended(reversedChain(piece.segments), chain);
+      if (distance(end, head) <= JOIN_TOLERANCE) chain = appended(chain, piece.segments, heights);
+      else if (distance(end, tail) <= JOIN_TOLERANCE) chain = appended(chain, reversedChain(piece.segments), heights);
+      else if (distance(tail, start) <= JOIN_TOLERANCE) chain = appended(piece.segments, chain, heights);
+      else if (distance(head, start) <= JOIN_TOLERANCE) chain = appended(reversedChain(piece.segments), chain, heights);
       else continue;
       used.push(piece);
       again = true;
@@ -477,7 +476,15 @@ function join(entities: readonly Entity[]): KernelOutcome {
   }
   if (used.length < 2) return { ...outcome, said: ['joinNothing'] };
   const closed = chain.length > 1 && distance(chain[chain.length - 1].b, chain[0].a) <= JOIN_TOLERANCE;
-  const result = polylineEntities(seed.entity, [polylineOf(chain, closed)]);
+  const polyline = polylineOf(chain, closed);
+  const corners = polyline.vertices.map(([x, y]) => heights([x, y])).filter((z) => z !== 0);
+  // What has no height (0) joins what has one height at that height. An arc lies flat, so with more heights there is no such polyline (D5).
+  const level = isLevel(corners);
+  const round = chain.some((s) => arcOf(s) !== null);
+  if (!level && round) return { ...outcome, said: ['joinHeights'] };
+  const height = corners[0] ?? 0;
+  const result =
+    round && seed.entity instanceof Polyline3D ? [flatEntity(seed.entity, polyline, height)] : polylineEntities(seed.entity, [polyline], level ? () => height : heights);
   return {
     ...outcome,
     replaced: [{ original: seed.entity, pieces: result }, ...used.slice(1).map((piece) => ({ original: piece.entity, pieces: [] as Entity[] }))],
@@ -498,16 +505,17 @@ function explode(entities: readonly Entity[], contents?: (insert: Insert) => Ent
       else outcome.replaced.push({ original: entity, pieces: parts });
       continue;
     }
-    const polyline = entity instanceof LwPolyline || entity instanceof Polyline2D ? entityPolyline(entity) : null;
+    const polyline = entity instanceof LwPolyline || entity instanceof Polyline2D || entity instanceof Polyline3D ? entityPolyline(entity) : null;
     if (polyline === null) {
       outcome.refused.push(entity.objectName());
       continue;
     }
+    const heights = heightsOf(entity);
     const pieces = segmentsOf(polyline.vertices, polyline.closed)
       .filter((s) => segmentLength(s) > TOLERANCE)
       .map((s) => {
         const arc = arcOf(s);
-        return arc === null ? lineEntity(entity, s.a, s.b) : circleEntity(entity, arc.center, arc.radius, arc.startAngle, arc.sweep);
+        return arc === null ? lineEntity(entity, s.a, s.b, heights) : circleEntity(entity, arc.center, arc.radius, arc.startAngle, arc.sweep, heights(s.a));
       });
     outcome.replaced.push({ original: entity, pieces });
   }

@@ -1,5 +1,6 @@
 import {
   addEntitiesCommand,
+  blockReplaceCommand,
   BlockRecord,
   blockModelSpaceName,
   CadDocument,
@@ -7,6 +8,7 @@ import {
   draftEntity,
   Entity,
   HandleSeed,
+  Insert,
   Layer,
   Line,
   PartialDocument,
@@ -14,6 +16,7 @@ import {
   travelsWith,
   XYZ,
   type CadRecords,
+  type CurrentBlock,
   type Operation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
@@ -298,5 +301,205 @@ describe('a loaded entity\'s records (PRD §5.37)', () => {
     expect((builder.entity(handle) as Line).endPoint.y).toBe(999);
     builder.apply([{ op: 'remove', handle }]);
     expect(builder.entity(handle)).toBeNull();
+  });
+});
+
+describe('a block\'s definition, replaced (library update PRD D1, S4)', () => {
+  // A model space with one INSERT (in the cell) of the block TREE, whose one line is a definition entity (with the head).
+  function symbols() {
+    const document = new CadDocument();
+    const tables = [document.appIds, document.blockRecords, document.layers, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports];
+    tables.forEach((table, i) => (table.handle = 1 + i));
+    const layer0 = new Layer('0');
+    layer0.handle = 0x10;
+    document.layers.add(layer0);
+    const model = new BlockRecord(blockModelSpaceName);
+    model.handle = 0x11;
+    document.blockRecords.add(model);
+    const tree = new BlockRecord('TREE');
+    tree.handle = 0x30;
+    tree.blockEntity.handle = 0x31;
+    tree.blockEntity.layer = layer0;
+    tree.blockEnd.handle = 0x32;
+    tree.blockEnd.layer = layer0;
+    document.blockRecords.add(tree);
+    const line = new Line();
+    line.handle = 0x33;
+    line.owner = tree;
+    line.layer = layer0;
+    line.startPoint = new XYZ(0, 0, 0);
+    line.endPoint = new XYZ(10, 0, 0);
+    tree.entities.push(line);
+    const insert = new Insert();
+    insert.handle = 0x40;
+    insert.owner = model;
+    insert.layer = layer0;
+    insert.block = tree;
+    insert.insertPoint = new XYZ(100, 0, 0);
+    model.entities.push(insert);
+
+    const stored = toRecords(document);
+    const head = new Map<string, RecordObject>();
+    const blocks: CellRecords = [];
+    const cell: CellRecords = [];
+    for (const [handle, record] of stored.records) {
+      const entity = travelsWith(stored.records, handle);
+      if (entity === null) head.set(handle, record);
+      else if ((stored.records.get(entity)!['owner'] as { $h: string }).$h === '30') blocks.push([handle, record]);
+      else cell.push([handle, record]);
+    }
+    const builder = new CellSceneBuilder({ schema: stored.schema, document: stored.document, records: head }, blocks);
+    const line33 = stored.records.get('33')!;
+    const moved = (y: number): RecordObject => ({ ...line33, endPoint: { ...(line33['endPoint'] as RecordObject), y } });
+    // The block as it stands, and the library's new one: two lines, the first rising to y = 40.
+    const current: CurrentBlock = { record: ['30', stored.records.get('30')!], begin: ['31', stored.records.get('31')!], end: ['32', stored.records.get('32')!], shapes: [[['33', line33]]] };
+    const shapes = [[['900', moved(40)]], [['901', moved(20)]]] as [string, RecordObject][][];
+    let seed = 0x500;
+    const replace = blockReplaceCommand('Update from library', current, { name: 'TREE', base: [0, 0], shapes, layer: '10' }, () => seed++, {});
+    return { builder, head, blocks, cell: keyed(cell, 0), replace, moved, line33, current };
+  }
+  const replacedHandles = (operations: readonly Operation[]) =>
+    operations.flatMap((operation) => (operation.op === 'put' && operation.record.$t === 'Line' ? [operation.handle] : []));
+
+  it('gives a record of the head, or of a block\'s definition, and none that only a cell holds', () => {
+    const { builder, head, blocks } = symbols();
+    expect(builder.record('11')).toBe(head.get('11'));
+    expect(builder.record('33')).toBe(blocks[0][1]);
+    expect(builder.record('40')).toBeUndefined();
+  });
+
+  it('gives the edit layer\'s record in place of the head\'s, and none for one a command removed', () => {
+    const { builder, line33, moved } = symbols();
+    const edited = moved(7);
+    builder.apply([{ op: 'put', handle: '33', record: edited }]);
+    expect(builder.record('33')).toBe(edited);
+    builder.apply([{ op: 'remove', handle: '33' }]);
+    expect(builder.record('33')).toBeUndefined();
+    builder.apply([{ op: 'put', handle: '33', record: line33 }]);
+    expect(builder.record('33')).toBe(line33);
+  });
+
+  it('says a record is edited once a command put it, and once a command removed it', () => {
+    const { builder, moved } = symbols();
+    expect(builder.isEdited('33')).toBe(false);
+    builder.apply([{ op: 'put', handle: '33', record: moved(7) }]);
+    expect(builder.isEdited('33')).toBe(true);
+    builder.apply([{ op: 'remove', handle: '11' }]);
+    expect(builder.isEdited('11')).toBe(true);
+    expect(builder.isEdited('30')).toBe(false);
+  });
+
+  it('lists a block\'s entities with their records, as the definition holds them', () => {
+    const { builder, line33 } = symbols();
+    expect(builder.blockEntities('30')).toEqual([{ handle: '33', records: [['33', line33]] }]);
+  });
+
+  it('lists nothing for a handle that is no block record\'s', () => {
+    const { builder } = symbols();
+    expect(builder.blockEntities('33')).toEqual([]);
+    expect(builder.blockEntities('FFF')).toEqual([]);
+  });
+
+  it('lists the replaced block\'s new entities, in their order, with the edit layer\'s records, and the old ones again after the undo', () => {
+    const { builder, replace } = symbols();
+    builder.apply(replace.operations);
+    const now = builder.blockEntities('30');
+    expect(now.map(({ handle }) => handle)).toEqual(replacedHandles(replace.operations));
+    expect(now).toHaveLength(2);
+    for (const { handle, records } of now) expect(records).toEqual([[handle, builder.record(handle)]]);
+    builder.apply(replace.inverses);
+    expect(builder.blockEntities('30').map(({ handle }) => handle)).toEqual(['33']);
+  });
+
+  it('draws an INSERT loaded before the replacement with the new definition\'s shapes', () => {
+    const { builder, cell, replace } = symbols();
+    const [before] = builder.build([cell]);
+    expect(counts(before)).toEqual([1, 1]);
+    expect(before.bounds[3]).toBe(0);
+    builder.apply(replace.operations);
+    const [now] = builder.build([cell]);
+    expect(counts(now)).toEqual([1, 2]);
+    expect(now.bounds[3]).toBe(40);
+  });
+
+  it('draws the old definition\'s shapes again after the undo', () => {
+    const { builder, cell, replace } = symbols();
+    builder.build([cell]);
+    builder.apply(replace.operations);
+    builder.build([cell]);
+    builder.apply(replace.inverses);
+    const [back] = builder.build([cell]);
+    expect(counts(back)).toEqual([1, 1]);
+    expect(back.bounds[3]).toBe(0);
+  });
+
+  it('draws the new shapes again after the redo', () => {
+    const { builder, cell, replace } = symbols();
+    builder.build([cell]);
+    builder.apply(replace.operations);
+    builder.apply(replace.inverses);
+    builder.apply(replace.operations);
+    const [again] = builder.build([cell]);
+    expect(counts(again)).toEqual([1, 2]);
+  });
+
+  it('opens its document again for a replaced block, and keeps it for a record of a block that is not replaced', () => {
+    const { builder, cell, replace, moved } = symbols();
+    builder.build([cell]);
+    expect(builder.opened).toBe(1);
+    builder.apply([{ op: 'put', handle: '33', record: moved(7) }]);
+    expect(builder.opened).toBe(1);
+    builder.apply(replace.operations);
+    expect(builder.opened).toBe(2);
+  });
+
+  it('does not open its document again for a layout\'s record put again, which nothing inserts', () => {
+    const { builder, cell, head } = symbols();
+    builder.build([cell]);
+    builder.apply([{ op: 'put', handle: '11', record: { ...head.get('11')! } }]);
+    expect(builder.opened).toBe(1);
+  });
+
+  it('takes a block\'s record put ahead of its command, and again with it, as one replacement', () => {
+    const { builder, cell, replace } = symbols();
+    builder.build([cell]);
+    const ahead = replace.operations[0];
+    builder.apply([ahead]);
+    expect(builder.opened).toBe(2);
+    builder.apply(replace.operations);
+    expect(builder.opened).toBe(2);
+    expect(counts(builder.build([cell])[0])).toEqual([1, 2]);
+  });
+
+  it('holds the document as it stands, and the same one until the next command', () => {
+    const { builder } = symbols();
+    expect(builder.hold()).toBe(builder.hold());
+  });
+
+  it('applies a command to the open document in place when nobody holds it', () => {
+    const { builder, moved } = symbols();
+    const { document } = builder.entities([]);
+    builder.apply([{ op: 'put', handle: '33', record: moved(7) }]);
+    expect(builder.entities([]).document).toBe(document);
+    expect(builder.opened).toBe(1);
+  });
+
+  it('leaves a held document as it is, and opens another for the next command', () => {
+    const { builder, moved } = symbols();
+    const held = builder.hold();
+    builder.apply([{ op: 'put', handle: '33', record: moved(7) }]);
+    expect(builder.opened).toBe(2);
+    expect((held.object('33') as Line).endPoint.y).toBe(0);
+    expect((builder.entity('33') as Line).endPoint.y).toBe(7);
+    expect(builder.hold()).not.toBe(held);
+  });
+
+  it('lets a held document\'s definition be compared with the one after the replacement', () => {
+    const { builder, replace } = symbols();
+    const held = builder.hold();
+    const old = held.object('30') as BlockRecord;
+    builder.apply(replace.operations);
+    expect(old.entities).toHaveLength(1);
+    expect((builder.hold().object('30') as BlockRecord).entities).toHaveLength(2);
   });
 });

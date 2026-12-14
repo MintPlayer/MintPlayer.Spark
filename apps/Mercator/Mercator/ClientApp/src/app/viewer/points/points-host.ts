@@ -5,7 +5,9 @@ import type { ViewRequest, ViewResponse } from '../view.protocol';
 import type { PointReading } from './drawing-points';
 import type { ScreenBox } from './free-part';
 import type { PointRow } from './point-rows';
-import { PointTable, type PointColumn } from './point-table';
+import type { PointLabelNames } from './point-label-names';
+import { isDoubtful, PointTable, type PointColumn } from './point-table';
+import type { CodeChange } from './survey-codes.protocol';
 
 // The page's side of the survey points (docs/mercator_surveying_PRD.md D4, D6): what the points window shows and changes, and
 // the point a typed `#123` means.
@@ -23,6 +25,8 @@ export interface PointsPage {
   /** What is selected in the drawing, points or not. */
   selection(): ReadonlySet<string>;
   scale(): LengthScale;
+  /** What the layers of the point labels are called, for a point that has none of them yet. */
+  pointLabels(): PointLabelNames;
 }
 
 /** The columns that are changed in their cell. */
@@ -55,6 +59,10 @@ export class PointsHost {
   readonly failed = signal(false);
   /** The selected points, while the window is open. */
   readonly selected = signal<readonly string[]>([]);
+  /** Only the points with a mark that says to look at them are listed (survey upload PRD D11). Here, not in the window, so a notice can set it. */
+  readonly onlyDoubtful = signal(false);
+  /** How many marked points the drawing had when it was opened; 0 when there are none, or once the user has seen the notice. */
+  readonly doubtNotice = signal(0);
   private watching = false;
   private ready = false;
   private following: ReturnType<typeof setTimeout> | null = null;
@@ -68,6 +76,8 @@ export class PointsHost {
   /** The drawing has opened, again perhaps: the window starts anew. */
   opened(): void {
     this.ready = true;
+    this.onlyDoubtful.set(false);
+    this.doubtNotice.set(0);
     this.table.clear();
     this.changed();
     if (this.watching) this.page.send({ type: 'watchPoints', on: true });
@@ -80,7 +90,22 @@ export class PointsHost {
     if (this.ready) this.page.send({ type: 'watchPoints', on });
   }
 
-  receive(message: Extract<ViewResponse, { type: 'points' | 'pointsFound' }>): void {
+  /** Asks how many points of a sketch are marked; `doubtNotice` has the answer. Only a reader who can change points asks: the window has no use for them otherwise. */
+  countDoubts(owner: string): void {
+    this.page.send({ type: 'countDoubts', owner });
+  }
+
+  /** The notice's "Show": lists the marked points alone, and takes the notice away. */
+  showDoubtful(): void {
+    this.onlyDoubtful.set(true);
+    this.doubtNotice.set(0);
+  }
+
+  receive(message: Extract<ViewResponse, { type: 'points' | 'pointsFound' | 'doubtsCounted' }>): void {
+    if (message.type === 'doubtsCounted') {
+      this.doubtNotice.set(message.count);
+      return;
+    }
     if (message.type === 'pointsFound') {
       const found = this.finds.get(message.seq);
       this.finds.delete(message.seq);
@@ -150,8 +175,24 @@ export class PointsHost {
     const value = column === 'height' && typed !== '' ? parseDrawingLength(typed, this.page.scale()) : typed;
     if (value === null) return false;
     this.changing = point.handle;
+    if (column === 'code' && point.doubts?.includes('code') === true) {
+      // The surveyor has typed the code: the doubt about it is gone, in the same step.
+      this.send([point], { code: typed, doubts: point.doubts.filter((doubt) => doubt !== 'code') }, 'changeCode');
+      return true;
+    }
     this.page.change(point, { key: ROWS[column], value });
     return true;
+  }
+
+  /** "Checked": the surveyor has looked at these points, so their marks go, as one undoable step. A point on a layer that can't be edited keeps its mark. */
+  check(points: readonly PointRow[]): void {
+    this.send(points.filter(isDoubtful), { doubts: [] }, 'checkPoints');
+  }
+
+  /** Sends the same change for each of the points, when any of them can be changed. */
+  private send(points: readonly PointRow[], change: Omit<CodeChange, 'handle'>, name: string): void {
+    // Asked once per layer: a refusal says so in the log.
+    if ([...new Set(points.map(({ layer }) => layer))].some((layer) => this.page.mayEdit(layer))) this.page.send({ type: 'changeCodes', name, changes: points.map(({ handle }) => ({ handle, ...change })), pointLabels: this.page.pointLabels() });
   }
 
   private changed(inList = false): void {

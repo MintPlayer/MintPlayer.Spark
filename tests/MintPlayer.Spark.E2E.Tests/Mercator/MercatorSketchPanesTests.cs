@@ -139,16 +139,6 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         }
     }
 
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     /// <summary>A point of a pane near its top left, clear of the windows over the drawing's right and the command line's strip.</summary>
     private static readonly Position Corner = new() { X = 30, Y = 30 };
 

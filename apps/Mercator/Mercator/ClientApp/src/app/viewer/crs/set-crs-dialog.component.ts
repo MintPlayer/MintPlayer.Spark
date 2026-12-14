@@ -77,7 +77,7 @@ export class SetCrsDialogComponent {
       this.open.set(false);
       this.changed.emit();
     } catch (error) {
-      this.error.set(apiRefusal(error));
+      this.error.set(apiRefusal(error, (key, fallback) => this.lang.t(key, fallback)));
     } finally {
       this.busy.set(false);
     }

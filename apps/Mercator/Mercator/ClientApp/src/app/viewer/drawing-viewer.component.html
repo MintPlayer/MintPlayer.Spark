@@ -226,10 +226,15 @@
       [flipY]="d.flipY"
       [panel]="d.panel"
       [dyn]="d.showDyn"
+      [height]="d.height"
       [session]="panelSession()"
       (submitted)="submitCommand($event)"
       (changed)="panelChanged()"
     />
+  }
+  @if (heightMenu(); as m) {
+    <!-- Leftovers PRD D28: points at one place and at different heights; the list asks which one is meant. -->
+    <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
@@ -247,35 +252,12 @@
     </bs-card>
   }
   <!--
-    Under the viewer's bar, on the left: the lease's bars and the measuring readout, one under the other. The right edge
-    is the tool windows' (§5.50).
+    Under the viewer's bar, on the left: the messages and the measuring readout, one under the other. The right edge is the
+    tool windows' (§5.50).
   -->
   <div class="side-notes">
-    @if (state() === 'ready' && editable()) {
-      <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
-      <div class="lease-bars">
-        @switch (editSession.lease()) {
-          @case ('elsewhere') {
-            <bs-alert color="warning" data-viewer-lease="elsewhere">
-              {{ 'app.editElsewhere' | t }}
-              <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" [title]="'app.viewerEditHereTitle' | t" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
-            </bs-alert>
-          }
-          @case ('asking') {
-            <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
-          }
-        }
-        @if (editSession.handOverAsked()) {
-          <bs-alert color="info" data-viewer-hand-over>
-            {{ 'app.handOverAsked' | t }}
-            <button type="button" [color]="colors.primary" (click)="editSession.handOver()" [title]="'app.viewerHandOverTitle' | t" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
-            <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" [title]="'app.viewerKeepEditingTitle' | t" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
-          </bs-alert>
-        }
-        @if (editSession.save() === 'conflict') {
-          <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
-        }
-      </div>
+    @if (!barsOutside()) {
+      <ng-container [ngTemplateOutlet]="messages" />
     }
     @if (measureKind(); as kind) {
       <!-- The measuring tool's readout (§5.24): its live result, each value with its unit (D10). -->
@@ -332,6 +314,49 @@
   }
   <app-text-editor [target]="textTarget()" [view]="editorView()" [canvas]="editorCanvas()" (committed)="textCommitted($event)" (cancelled)="textCancelled()" />
 </div>
+<!-- What the user must see, and often answer: in the drawing, or over the editor's dock, whose windows would cover it there. -->
+<ng-template #messages>
+  @if (state() === 'ready' && editable()) {
+    <!-- The editing lease (D4, §5.36): one tab edits a drawing; another sees its edits live and can ask for it. -->
+    <div class="lease-bars">
+      @switch (editSession.lease()) {
+        @case ('elsewhere') {
+          <bs-alert color="warning" data-viewer-lease="elsewhere">
+            {{ 'app.editElsewhere' | t }}
+            <button type="button" [color]="colors.primary" (click)="editSession.askToEdit()" [title]="'app.viewerEditHereTitle' | t" data-viewer-edit-here>{{ 'app.editHere' | t }}</button>
+          </bs-alert>
+        }
+        @case ('asking') {
+          <bs-alert color="info" data-viewer-lease="asking">{{ 'app.editAsked' | t }}</bs-alert>
+        }
+      }
+      @if (editSession.handOverAsked()) {
+        <bs-alert color="info" data-viewer-hand-over>
+          {{ 'app.handOverAsked' | t }}
+          <button type="button" [color]="colors.primary" (click)="editSession.handOver()" [title]="'app.viewerHandOverTitle' | t" data-viewer-hand-over-yes>{{ 'app.handOver' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="editSession.keepEditing()" [title]="'app.viewerKeepEditingTitle' | t" data-viewer-hand-over-no>{{ 'app.keepEditing' | t }}</button>
+        </bs-alert>
+      }
+      @if (editSession.save() === 'conflict') {
+        <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
+      }
+      @if (doubtNotice(); as text) {
+        <bs-alert color="warning" data-viewer-doubts>
+          {{ text }}
+          <button type="button" [color]="colors.primary" (click)="showDoubtful()" [title]="'app.pointsDoubtShowTitle' | t" data-viewer-doubts-show>{{ 'app.pointsDoubtShow' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="points.doubtNotice.set(0)" [title]="'app.pointsDoubtLaterTitle' | t" data-viewer-doubts-later>{{ 'app.pointsDoubtLater' | t }}</button>
+        </bs-alert>
+      }
+      @if (libraryNotice(); as text) {
+        <bs-alert color="info" data-viewer-library-changed>
+          {{ text }}
+          <button type="button" [color]="colors.primary" (click)="stylesPage.updates.ask()" [title]="'app.libraryChangedShowTitle' | t" data-viewer-library-show>{{ 'app.libraryChangedShow' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="stylesPage.updates.later()" [title]="'app.libraryChangedLaterTitle' | t" data-viewer-library-later>{{ 'app.libraryChangedLater' | t }}</button>
+        </bs-alert>
+      }
+    </div>
+  }
+</ng-template>
 <!-- The bar over the drawing: over the canvas, or in the editor's toolbar pane (§5.51). -->
 @if (!barsOutside()) {
   <div class="viewer-bar"><ng-container [ngTemplateOutlet]="topBar" /></div>
@@ -776,8 +801,11 @@
   [addLayer]="addLayer"
   [drawingScale]="stylesPage.scale()"
   [scaleEditable]="toolState().editing"
+  [editable]="toolState().editing"
+  [corners]="propertyCorners()"
   (scaleChosen)="stylesPage.setScale($event)"
   (edited)="editProperty($event)"
+  (cornerEdited)="editCorner($event)"
   (pointSymbol)="chooseSymbolForPoints()"
 />
 <!-- Styles PRD D25, D27, D28: the symbol picker and the update from library list. -->

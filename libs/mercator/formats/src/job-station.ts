@@ -12,19 +12,19 @@ const SX10_DISTANCE = 0.01481;
 /** The prism constant that tells such a prism: the corrections of the SX10 apply to it and to no other target. */
 const SX10_PRISM = 0.002;
 
-/** A place on the grid. */
+/** A place on the grid. Its height is null when the job doesn't give it: a keyed point without one, or a prism's height not filled in. */
 export interface GridPlace {
   readonly x: number;
   readonly y: number;
-  readonly z: number;
+  readonly z: number | null;
 }
 
 /** What a reading is made with, from its records. */
 export interface ReadingSetup {
   /** Metres from the station's mark to the instrument's axis. */
   readonly instrumentHeight: number;
-  /** The target's height above its point. */
-  readonly targetHeight: number;
+  /** The target's height above its point; null when it wasn't filled in, which leaves the point without a height. */
+  readonly targetHeight: number | null;
   readonly prismConstant: number;
   /** The weather correction of the distance, in parts per million. */
   readonly ppm: number;
@@ -82,10 +82,11 @@ export function placeOf(station: GridPlace, reading: ReducedReading, azimuth: nu
   if (grid !== null) {
     // The scale is taken half way along the line, and the distance is brought to sea level at the station's height.
     factor = grid.scale(station.y + 0.5 * reading.horizontalDistance * Math.cos(azimuth), station.x + 0.5 * reading.horizontalDistance * Math.sin(azimuth));
-    seaLevel = EARTH_RADIUS / (EARTH_RADIUS + station.z);
+    seaLevel = EARTH_RADIUS / (EARTH_RADIUS + (station.z ?? 0));
   }
   const ground = reading.horizontalDistance * factor * seaLevel;
-  const z = station.z + setup.instrumentHeight + reading.distance * Math.cos(reading.zenith) + ((1 - setup.refraction) * reading.horizontalDistance ** 2) / (2 * EARTH_RADIUS) - setup.targetHeight;
+  const rise = setup.instrumentHeight + reading.distance * Math.cos(reading.zenith) + ((1 - setup.refraction) * reading.horizontalDistance ** 2) / (2 * EARTH_RADIUS);
+  const z = station.z === null || setup.targetHeight === null ? null : station.z + rise - setup.targetHeight;
   return { x: station.x + ground * Math.sin(azimuth), y: station.y + ground * Math.cos(azimuth), z };
 }
 

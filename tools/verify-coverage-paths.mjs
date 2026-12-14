@@ -44,6 +44,12 @@ import { pathToFileURL } from 'node:url';
 // SqlDemo since the relational providers (#536 M9), Readings since the replication demo (#756 M2b).
 const E2E_HOST_REPORT = /^tests\/MintPlayer\.Spark\.E2E\.Tests\/coverage\/(fleet|qna|hr|sparkid|mintplayer|sqldemo|readings)-host-[^/]+\/coverage\.cobertura\.xml$/;
 
+// What Mercator's browser tests ran, mapped to TypeScript by tools/browser-coverage.mjs (docs/mercator_leftovers_PRD.md D26).
+const E2E_BROWSER_REPORT = /^tests\/MintPlayer\.Spark\.E2E\.Tests\/coverage\/mercator-browser-[^/]+\/coverage\.cobertura\.xml$/;
+
+// A report that neither a host subprocess nor a browser wrote: the E2E assembly's own.
+const E2E_NOT_IN_PROCESS = new RegExp(`(${E2E_HOST_REPORT.source})|(${E2E_BROWSER_REPORT.source})`);
+
 /**
  * The marker SparkAppTestHost writes into a host's report directory before it starts the app under
  * dotnet-coverage (`coverage/{slug}-host-{env}-{suffix}/host-started.txt`). It says "this host's
@@ -90,7 +96,15 @@ export const EXPECTED_REPORTS = [
   {
     name: 'MintPlayer.Spark.E2E.Tests',
     glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/**/coverage.cobertura.xml',
-    exclude: E2E_HOST_REPORT,
+    exclude: E2E_NOT_IN_PROCESS,
+  },
+  // The browser tests' own coverage: the TypeScript the pages and workers ran (SPARK_E2E_BROWSER_COVERAGE, set in one
+  // of CI's E2E jobs). Not required: the other job writes none. Its paths are checked like the others'.
+  {
+    name: 'E2E browser coverage',
+    glob: 'tests/MintPlayer.Spark.E2E.Tests/coverage/mercator-browser-*/coverage.cobertura.xml',
+    match: E2E_BROWSER_REPORT,
+    required: () => false,
   },
   // The Fleet hosts the E2E tests start as subprocesses, measured by dotnet-coverage
   // (FleetTestHost): one report per host session, no <source>, absolute workspace paths.

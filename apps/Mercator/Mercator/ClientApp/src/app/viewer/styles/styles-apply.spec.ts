@@ -18,7 +18,7 @@ describe('symbolSpec', () => {
   it('leaves out the handles of the style drawing: a text\'s style is one, a hatch\'s is its own number (#802)', () => {
     const text: RecordObject = { $t: 'MText', value: 'H', height: 1, layer: { $h: '2A' }, style: { $h: '11' } };
     const hatch: RecordObject = { $t: 'Hatch', isSolid: true, layer: { $h: '2A' }, style: 1 };
-    const { shapes } = symbolSpec(plan, [[['30', text]], [['31', hatch]]], '10', null, new Map());
+    const { shapes } = symbolSpec(plan, [[['30', text]], [['31', hatch]]], { layer: '10', byBlock: null }, new Map());
     expect(shapes.map((records) => records[0][1])).toEqual([
       { $t: 'MText', value: 'H', height: 1 },
       { $t: 'Hatch', isSolid: true, style: 1 },

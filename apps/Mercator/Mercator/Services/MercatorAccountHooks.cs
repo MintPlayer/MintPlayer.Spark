@@ -31,6 +31,14 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await settings.SaveChangesAsync(cancellationToken);
         }
 
+        // The markers of the legal versions they were told about (D31); a retry finds none.
+        using (var notices = store.OpenSession())
+        {
+            foreach (var notice in await notices.LoadStartingWithAsync<MercatorLegalNotice>(MercatorLegalNotice.PrefixOf(account.Id), pageSize: 100, cancellationToken: cancellationToken))
+                notices.Delete(notice);
+            await notices.SaveChangesAsync(cancellationToken);
+        }
+
         // And the user's folders (docs/mercator_drawing_folders_PRD.md D1), which hold no content of their own.
         using (var folders = store.OpenSession())
         {

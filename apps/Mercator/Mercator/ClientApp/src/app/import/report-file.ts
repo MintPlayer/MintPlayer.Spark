@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { type SparkClientMethodMap } from '@mintplayer/ng-spark/client-operations';
 import {
@@ -9,6 +8,7 @@ import {
   SparkUploadSessionsService,
 } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { describeRefusal, type Say } from './refusal';
 
 /** The client method "Report a file" on My drawings invokes (`ReportFileAction.ClientMethod` on the server). */
 export const REPORT_FILE_METHOD = 'mercator.reportFile';
@@ -41,7 +41,7 @@ export function openReportDialog(
     note: { label: lang.t('app.reportNote'), maxLength: MAX_NOTE },
     consent: lang.t('app.reportConsent'),
     run: (file, { signal, progress, note }) =>
-      sendReport(sessions, lang.t('app.reportSending'), file, note, error ?? null, signal, progress),
+      sendReport(sessions, lang.t('app.reportSending'), file, note, error ?? null, signal, progress, (key, fallback) => lang.t(key, fallback)),
   });
 }
 
@@ -75,6 +75,7 @@ export async function sendReport(
   error: string | null,
   signal: AbortSignal,
   report: (progress: SparkProgress) => void,
+  say: Say = (_key, fallback) => fallback ?? '',
 ): Promise<{ key: string }> {
   const progress = new SparkProgress([{ key: 'send', label: sendingLabel, unit: 'bytes', total: file.size }]);
   report(progress);
@@ -82,7 +83,7 @@ export async function sendReport(
   try {
     session = await sessions.open<{ key: string }>(REPORT_KIND, 'report', { fileName: file.name, note: note || null, error }, signal);
   } catch (error) {
-    throw signal.aborted ? error : new Error(refusalOf(error));
+    throw signal.aborted ? error : new Error(describeRefusal(error, say));
   }
   try {
     const parts = reportPartsOf(file);
@@ -97,15 +98,6 @@ export async function sendReport(
   } catch (error) {
     progress.fail('send');
     await sessions.abort(session).catch(() => undefined);
-    throw signal.aborted ? error : new Error(refusalOf(error));
+    throw signal.aborted ? error : new Error(describeRefusal(error, say));
   }
-}
-
-/** The server's reason (an upload session's refusal is `{ error, code }`), else the error's own message. */
-function refusalOf(error: unknown): string {
-  if (error instanceof HttpErrorResponse) {
-    const body = error.error as { error?: string } | null;
-    return body?.error ?? error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
 }

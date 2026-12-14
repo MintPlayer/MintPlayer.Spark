@@ -174,6 +174,9 @@ public static class SparkSchemaGenerator
                     obj.Remove("required");
             }
 
+            if (RemovableByKey.TryGetValue(type, out var key) && obj["properties"] is JsonObject members)
+                AllowRemoval(obj, members, key);
+
             if (context.Path.IsEmpty && context.PropertyInfo is null)
             {
                 // The root: the file may name its own schema, and may carry comments even where its
@@ -246,6 +249,45 @@ public static class SparkSchemaGenerator
     [
         typeof(EntityTypeDefinition), typeof(EntityAttributeDefinition), typeof(AttributeTab), typeof(AttributeGroup), typeof(SparkQuery),
     ];
+
+    /// <summary>
+    /// The elements of the arrays the composition merges by key (<c>SparkKinds.Model</c> and <c>SparkKinds.ProgramUnits</c>),
+    /// with that key. A higher layer removes one with <c>{"&lt;key&gt;": "…", "$remove": true}</c>. A right of
+    /// <c>security.json</c> states its <c>$remove</c> itself (<see cref="SecurityFileRight.Remove"/>).
+    /// </summary>
+    private static readonly Dictionary<Type, string> RemovableByKey = new()
+    {
+        [typeof(ProgramUnitGroup)] = "id",
+        [typeof(ProgramUnit)] = "id",
+        [typeof(EntityAttributeDefinition)] = "name",
+        [typeof(AttributeTab)] = "name",
+        [typeof(AttributeGroup)] = "name",
+        [typeof(SparkQuery)] = "name",
+    };
+
+    /// <summary>
+    /// Adds the removal of an inherited element, as strict as the composition (<c>SparkLayers.MergeKeyedArray</c>): next to
+    /// <c>"$remove": true</c> only the key may stand, and comments. What the element otherwise requires, a removal doesn't.
+    /// </summary>
+    private static void AllowRemoval(JsonObject schema, JsonObject properties, string key)
+    {
+        properties["$remove"] = new JsonObject
+        {
+            ["const"] = true,
+            ["description"] = $"true removes the element with this {key} that a lower layer ships. Only its {key} may stand beside it.",
+        };
+
+        var required = schema["required"];
+        schema.Remove("required");
+        schema["if"] = new JsonObject { ["required"] = new JsonArray("$remove") };
+        schema["then"] = new JsonObject
+        {
+            ["required"] = new JsonArray(key),
+            ["propertyNames"] = new JsonObject { ["pattern"] = $"^(?:{key}|\\$remove|_.*)$" },
+        };
+        if (required is not null)
+            schema["else"] = new JsonObject { ["required"] = required };
+    }
 
     private static bool IsObjectSchema(JsonObject schema) => schema["type"] switch
     {

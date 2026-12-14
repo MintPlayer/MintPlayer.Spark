@@ -2483,6 +2483,31 @@
       "fr": "La distance depuis le dernier point ; Tab pour passer à l'angle",
       "nl": "De afstand vanaf het vorige punt; Tab voor de hoek"
     },
+    "dynHeight": {
+      "en": "Height (Z)",
+      "fr": "Hauteur (Z)",
+      "nl": "Hoogte (Z)"
+    },
+    "dynHeightChoice": {
+      "en": "Which height?",
+      "fr": "Quelle hauteur ?",
+      "nl": "Welke hoogte?"
+    },
+    "dynHeightChoiceTitle": {
+      "en": "There are several heights at this place. Choose the one you mean.",
+      "fr": "Il y a plusieurs hauteurs à cet endroit. Choisissez celle que vous voulez.",
+      "nl": "Er zijn meerdere hoogtes op deze plaats. Kies de hoogte die je bedoelt."
+    },
+    "dynHeightSeveral": {
+      "en": "Choose at the click",
+      "fr": "À choisir au clic",
+      "nl": "Te kiezen bij de klik"
+    },
+    "dynHeightTitle": {
+      "en": "The height of this point. Type another one, or empty the box for no height.",
+      "fr": "La hauteur de ce point. Tapez-en une autre, ou videz la case pour aucune hauteur.",
+      "nl": "De hoogte van dit punt. Typ een andere, of maak het vak leeg voor geen hoogte."
+    },
     "dynValue": {
       "en": "Value",
       "fr": "Valeur",
@@ -3349,9 +3374,9 @@
       "nl": "De EPSG-code van het coördinatenstelsel van het bestand, zodat het naar dat van de tekening omgezet kan worden"
     },
     "importDialogFileTitle": {
-      "en": "Choose the DWG, DXF or Pythagoras file to import. A coordinate list or a JobXML opens the import of points.",
-      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer. Une liste de coordonnées ou un JobXML ouvre l'importation de points.",
-      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren. Een coördinatenlijst of een JobXML opent het importeren van punten."
+      "en": "Choose the DWG, DXF or Pythagoras file to import. A coordinate list, a Trimble job (.job) or a JobXML opens the import of points.",
+      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer. Une liste de coordonnées, un job Trimble (.job) ou un JobXML ouvre l'importation de points.",
+      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren. Een coördinatenlijst, een Trimble-job (.job) of een JobXML opent het importeren van punten."
     },
     "importDialogStartTitle": {
       "en": "Import the chosen file into this drawing",
@@ -3669,9 +3694,9 @@
       "nl": "De punten liggen {0} km van wat er getekend is."
     },
     "importPointsFileTitle": {
-      "en": "A coordinate list (CSV, TXT) or a JobXML of Trimble. You can also drop the file on the drawing.",
-      "fr": "Une liste de coordonnées (CSV, TXT) ou un JobXML de Trimble. Vous pouvez aussi déposer le fichier sur le dessin.",
-      "nl": "Een coördinatenlijst (CSV, TXT) of een JobXML van Trimble. Je kunt het bestand ook op de tekening loslaten."
+      "en": "A coordinate list (CSV, TXT), a Trimble job (.job) or its JobXML. You can also drop the file on the drawing.",
+      "fr": "Une liste de coordonnées (CSV, TXT), un job Trimble (.job) ou son JobXML. Vous pouvez aussi déposer le fichier sur le dessin.",
+      "nl": "Een coördinatenlijst (CSV, TXT), een Trimble-job (.job) of de JobXML ervan. Je kunt het bestand ook op de tekening loslaten."
     },
     "importPointsHeader": {
       "en": "Lines above",
@@ -3693,110 +3718,50 @@
       "fr": "Celles du système actif ({0})",
       "nl": "Die van het actieve stelsel ({0})"
     },
-    "importPointsJobCodes": {
-      "en": "The code was changed in the field, so check it ({0}): {1}. Mercator shows the code as it was first typed. The JobXML has the right one.",
-      "fr": "Le code a été modifié sur le terrain ; vérifiez-le ({0}) : {1}. Mercator affiche le code tel qu'il a été saisi au départ. Le JobXML contient le bon.",
-      "nl": "De code is in het veld gewijzigd, dus kijk die na ({0}): {1}. Mercator toont de code zoals ze eerst is ingetikt. De JobXML heeft de juiste."
+    "importPointsJobController": {
+      "en": "This job is from Trimble Survey Controller, the older software of Trimble Access. Mercator does not read it. Export the points as a JobXML or a coordinate list (CSV) from Trimble Business Center, or from Survey Controller itself, and use that.",
+      "fr": "Ce job vient de Trimble Survey Controller, l'ancien logiciel de Trimble Access. Mercator ne le lit pas. Exportez les points en JobXML ou en liste de coordonnées (CSV) depuis Trimble Business Center ou depuis Survey Controller même, et utilisez celui-ci.",
+      "nl": "Deze job komt uit Trimble Survey Controller, de oudere software van Trimble Access. Mercator leest hem niet. Exporteer de punten als JobXML of als lijst met coördinaten (CSV) uit Trimble Business Center of uit Survey Controller zelf, en gebruik die."
     },
     "importPointsJobFile": {
-      "en": "This .job file is not a Trimble job that Mercator reads. Export the job as JobXML and open that file instead.",
-      "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Exportez le job en JobXML et ouvrez ce fichier à la place.",
-      "nl": "Dit .job-bestand is geen Trimble-job die Mercator leest. Exporteer de job als JobXML en open dat bestand."
+      "en": "This .job file is not a Trimble job that Mercator reads. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Dit .job-bestand is geen Trimble-job die Mercator leest. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobNoGrids": {
       "en": "NGI's grids could not be loaded (the Lambert 72 grid and the height model hBG18). Without them a GPS job has no coordinates and heights, so it is not read.",
       "fr": "Les grilles de l'IGN n'ont pas pu être chargées (la grille Lambert 72 et le modèle de hauteur hBG18). Sans elles, un job GPS n'a ni coordonnées ni hauteurs ; il n'est donc pas lu.",
       "nl": "De grids van het NGI konden niet geladen worden (het Lambert 72-grid en het hoogtemodel hBG18). Zonder die grids heeft een GPS-job geen coördinaten en hoogten, dus wordt hij niet gelezen."
     },
-    "importPointsJobRefused_ambiguous": {
-      "en": "The point {0} was measured more than once, and only the JobXML says which measurement counts. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le point {0} a été mesuré plusieurs fois, et seul le JobXML dit quelle mesure compte. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het punt {0} is meer dan één keer gemeten, en alleen de JobXML zegt welke meting telt. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_antenna": {
-      "en": "The antenna height of the point {0} was measured in a way that Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La hauteur d'antenne du point {0} a été mesurée d'une manière que Mercator ne connaît pas. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De antennehoogte van het punt {0} is gemeten op een manier die Mercator niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+    "importPointsJobOther": {
+      "en": "This .job file is not a Trimble job, so Mercator does not read it. Export the points from your instrument's software as a coordinate list (CSV) and use that.",
+      "fr": "Ce fichier .job n'est pas un job Trimble ; Mercator ne le lit donc pas. Exportez les points depuis le logiciel de votre instrument en liste de coordonnées (CSV) et utilisez celle-ci.",
+      "nl": "Dit .job-bestand is geen Trimble-job, dus Mercator leest het niet. Exporteer de punten uit de software van je toestel als lijst met coördinaten (CSV) en gebruik die."
     },
     "importPointsJobRefused_broken": {
-      "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job est endommagé ou construit autrement que les jobs avec lesquels Mercator a été vérifié ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job is beschadigd of anders opgebouwd dan de jobs waarmee Mercator is gecontroleerd ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_freeStation": {
-      "en": "The total station stood at a free station ({0}): its position and direction come from a computation on several points, which Mercator does not repeat, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en station libre ({0}) : sa position et sa direction viennent d'un calcul sur plusieurs points que Mercator ne répète pas ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op een vrije standplaats ({0}): de positie en de richting komen uit een berekening op meerdere punten, die Mercator niet herhaalt, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job est endommagé ou construit autrement que les jobs avec lesquels Mercator a été vérifié ({0}) ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job is beschadigd of anders opgebouwd dan de jobs waarmee Mercator is gecontroleerd ({0}), dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_instrument": {
-      "en": "The total station readings from the station {0} come from an instrument other than the Trimble SX10, whose corrections Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Les mesures de station totale depuis la station {0} viennent d'un autre instrument que le Trimble SX10, dont Mercator ne connaît pas les corrections. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De totaalstation-metingen vanaf standplaats {0} komen van een ander instrument dan de Trimble SX10, waarvan Mercator de correcties niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_noBase": {
-      "en": "A measurement in this job comes from a base station ({0}) that has no position in the job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Une mesure de ce job provient d'une station de base ({0}) qui n'a pas de position dans le job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Een meting in deze job komt van een basisstation ({0}) dat geen positie heeft in de job. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_noPosition": {
-      "en": "This job holds a point ({0}) that was not measured with GPS and has no position of its own. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job contient un point ({0}) qui n'a pas été mesuré en GPS et n'a pas de position propre. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job bevat een punt ({0}) dat niet met GPS is gemeten en geen eigen positie heeft. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_remoteObject": {
-      "en": "The point {0} was measured as a remote object, made from a base point and an offset, which Mercator does not compute from a .job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le point {0} a été mesuré comme objet distant, construit à partir d'un point de base et d'un décalage, ce que Mercator ne calcule pas depuis un .job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het punt {0} is gemeten als extern object, gemaakt uit een basispunt en een afstand ernaast, wat Mercator niet uit een .job berekent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_renamed": {
-      "en": "A point of this total station job was renamed afterwards (to {0}), and the job does not say which point, so no name in it can be trusted. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Un point de ce job de station totale a été renommé après coup (en {0}) et le job ne dit pas lequel ; aucun nom n'y est donc fiable. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Een punt van deze totaalstation-job is achteraf hernoemd (naar {0}) en de job zegt niet welk punt, dus geen enkele naam erin is betrouwbaar. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_scanStation": {
-      "en": "The total station scanned from the station {0}, and Mercator does not read the measurements of a scan from a .job, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale a scanné depuis la station {0}, et Mercator ne lit pas les mesures d'un scan depuis un .job ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation heeft gescand vanaf standplaats {0}, en Mercator leest de metingen van een scan niet uit een .job, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationAmbiguous": {
-      "en": "The total station stood at {0}, and the job has more than one point of that name in places that differ by a millimetre or more, so it is not clear which place the station was on. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en {0}, et le job a plusieurs points de ce nom à des endroits qui diffèrent d'un millimètre ou plus ; on ne sait donc pas sur lequel se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op {0}, en de job heeft meer dan één punt met die naam op plaatsen die een millimeter of meer verschillen, dus het is niet duidelijk op welke plaats het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationCheck": {
-      "en": "The shot back from the total station at {0} to a known point does not land on that point, to within 2 mm across the line and a few centimetres along it, or differs from the instrument's own result. The station or the point may be wrong, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le tir arrière de la station totale en {0} vers un point connu n'atterrit pas sur ce point, à 2 mm près en travers de la ligne et quelques centimètres le long de celle-ci, ou diffère du résultat de l'instrument. La station ou le point est peut-être faux ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De achterwaartse meting van het totaalstation op {0} naar een bekend punt komt niet op dat punt uit, tot op 2 mm dwars op de lijn en enkele centimeters langs de lijn, of verschilt van het eigen resultaat van het instrument. Het station of het punt kan fout zijn, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationNoPoint": {
-      "en": "The total station stood at {0}, and the job has no point of that name with a position from before the station was set up, so it cannot say where the station was. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en {0}, et le job n'a aucun point de ce nom avec une position antérieure à la mise en station ; il ne peut donc pas dire où se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op {0}, en de job heeft geen punt met die naam en een positie van vóór de opstelling, dus kan hij niet zeggen waar het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "The total station readings in this job (point {0}) come from an instrument other than the Trimble SX10, whose corrections Mercator does not know. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Les mesures de station totale de ce job (point {0}) viennent d'un autre instrument que le Trimble SX10, dont Mercator ne connaît pas les corrections. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "De metingen van het totaalstation in deze job (punt {0}) komen van een ander instrument dan de Trimble SX10, waarvan Mercator de correcties niet kent. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_system": {
-      "en": "This job uses another coordinate system or height model than Belgian Lambert 72 with NGI's grid and hBG18, or than the plain coordinates of a total station job without a projection ({0}). Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job utilise un autre système de coordonnées ou un autre modèle de hauteur que le Lambert belge 72 avec la grille de l'IGN et hBG18, ou que les coordonnées simples d'un job de station totale sans projection ({0}). Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job gebruikt een ander coördinatenstelsel of hoogtemodel dan Belgisch Lambert 72 met het grid van het NGI en hBG18, of dan de gewone coördinaten van een totaalstation-job zonder projectie ({0}). Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job uses another coordinate system or height model than Belgian Lambert 72 with NGI's grid and hBG18, or than the plain coordinates of a total station job without a projection ({0}). Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job utilise un autre système de coordonnées ou un autre modèle de hauteur que le Lambert belge 72 avec la grille de l'IGN et hBG18, ou que les coordonnées simples d'un job de station totale sans projection ({0}). Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job gebruikt een ander coördinatenstelsel of hoogtemodel dan Belgisch Lambert 72 met het grid van het NGI en hBG18, of dan de gewone coördinaten van een totaalstation-job zonder projectie ({0}). Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_unknownRecord": {
-      "en": "This job holds a kind of record that Mercator does not know ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job contient un type d'enregistrement que Mercator ne connaît pas ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job bevat een soort record dat Mercator niet kent ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_unresolved": {
-      "en": "The total station reading of the point {0} refers to a station, target, weather record or back bearing that is not in the job, or that is not built like those of the jobs Mercator was checked with. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La mesure de station totale du point {0} renvoie à une station, une cible, un enregistrement météo ou un relèvement arrière qui n'est pas dans le job ou qui n'est pas construit comme dans les jobs avec lesquels Mercator a été vérifié. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De totaalstation-meting van het punt {0} verwijst naar een standplaats, een prisma, een weerrecord of een achterwaartse richting die niet in de job staat of niet is opgebouwd zoals in de jobs waarmee Mercator is gecontroleerd. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job holds a kind of record that Mercator does not know ({0}), so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job contient un type d'enregistrement que Mercator ne connaît pas ({0}) ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job bevat een soort record dat Mercator niet kent ({0}), dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_version": {
-      "en": "This job was written by another version of Trimble's software ({0}) than the one Mercator was checked with. A job that is read wrongly gives numbers that look right, so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job a été écrit par une autre version du logiciel Trimble ({0}) que celle avec laquelle Mercator a été vérifié. Un job mal lu donne des chiffres qui paraissent justes ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job is geschreven door een andere versie van Trimble's software ({0}) dan die waarmee Mercator is gecontroleerd. Een verkeerd gelezen job geeft getallen die lijken te kloppen, dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobStations": {
-      "en": "No known point was measured from these stations, so nothing in the job confirms their direction ({0}): {1}. Compare their points with something you know.",
-      "fr": "Aucun point connu n'a été mesuré depuis ces stations ; rien dans le job ne confirme donc leur direction ({0}) : {1}. Comparez leurs points avec quelque chose que vous connaissez.",
-      "nl": "Vanaf deze standplaatsen is geen bekend punt gemeten, dus niets in de job bevestigt hun richting ({0}): {1}. Vergelijk hun punten met iets wat je kent."
+      "en": "This job was written by another version of Trimble's software ({0}) than the one Mercator was checked with. A job that is read wrongly gives numbers that look right, so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job a été écrit par une autre version du logiciel Trimble ({0}) que celle avec laquelle Mercator a été vérifié. Un job mal lu donne des chiffres qui paraissent justes ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job is geschreven door een andere versie van Trimble's software ({0}) dan die waarmee Mercator is gecontroleerd. Een verkeerd gelezen job geeft getallen die lijken te kloppen, dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsLine": {
       "en": "Line",
@@ -4133,10 +4098,25 @@
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
     },
+    "legalNoticeBody": {
+      "en": "Mercator changed its terms of use and its privacy policy (version {0}, from {1}). They now say more clearly what Mercator keeps and which files it opens. Please read them. If you do not agree, you can delete your account.",
+      "fr": "Mercator a modifié ses conditions d'utilisation et sa politique de confidentialité (version {0}, du {1}). Elles disent maintenant plus clairement ce que Mercator conserve et quels fichiers il ouvre. Merci de les lire. Si vous n'êtes pas d'accord, vous pouvez supprimer votre compte.",
+      "nl": "Mercator heeft zijn gebruiksvoorwaarden en zijn privacyverklaring gewijzigd (versie {0}, van {1}). Ze zeggen nu duidelijker wat Mercator bewaart en welke bestanden het opent. Lees ze alsjeblieft. Ga je er niet mee akkoord, dan kan je je account verwijderen."
+    },
+    "legalNoticeTitle": {
+      "en": "New terms of use and privacy policy",
+      "fr": "Nouvelles conditions d'utilisation et politique de confidentialité",
+      "nl": "Nieuwe gebruiksvoorwaarden en privacyverklaring"
+    },
     "libDeleteInside": {
       "en": "This also deletes what is inside: {0} and {1}.",
       "fr": "Ce qu'ils contiennent est supprimé aussi : {0} et {1}.",
       "nl": "Wat erin zit, wordt ook verwijderd: {0} en {1}."
+    },
+    "libDeleteKeepsSymbols": {
+      "en": "Drawings keep the symbols they have. They can be updated again once a library with the same names is there.",
+      "fr": "Les dessins gardent les symboles qu'ils contiennent. Ils pourront être mis à jour dès qu'une bibliothèque portant les mêmes noms sera présente.",
+      "nl": "Tekeningen houden de symbolen die ze hebben. Ze kunnen opnieuw bijgewerkt worden zodra er een bibliotheek met dezelfde namen is."
     },
     "libDeleteMany": {
       "en": "Delete {0} items?",
@@ -4182,6 +4162,36 @@
       "en": "Shared with me",
       "fr": "Partagé avec moi",
       "nl": "Gedeeld met mij"
+    },
+    "libraryChanged": {
+      "en": "{0} symbols and styles in this drawing have changed in your libraries.",
+      "fr": "{0} symboles et styles de ce dessin ont changé dans vos bibliothèques.",
+      "nl": "{0} symbolen en stijlen in deze tekening zijn gewijzigd in je bibliotheken."
+    },
+    "libraryChangedLater": {
+      "en": "Not now",
+      "fr": "Plus tard",
+      "nl": "Niet nu"
+    },
+    "libraryChangedLaterTitle": {
+      "en": "Hide this message until one of these libraries changes again",
+      "fr": "Masquer ce message jusqu'à ce qu'une de ces bibliothèques change à nouveau",
+      "nl": "Deze melding verbergen tot een van deze bibliotheken opnieuw wijzigt"
+    },
+    "libraryChangedOne": {
+      "en": "A symbol or style in this drawing has changed in your libraries.",
+      "fr": "Un symbole ou un style de ce dessin a changé dans vos bibliothèques.",
+      "nl": "Een symbool of stijl in deze tekening is gewijzigd in je bibliotheken."
+    },
+    "libraryChangedShow": {
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
+    },
+    "libraryChangedShowTitle": {
+      "en": "See what changed, and choose what to update",
+      "fr": "Voir ce qui a changé et choisir ce qui doit être mis à jour",
+      "nl": "Bekijken wat er gewijzigd is, en kiezen wat bijgewerkt wordt"
     },
     "licenses": {
       "en": "Open-source licences",
@@ -4653,6 +4663,16 @@
       "fr": "Un clic sélectionne tout le groupe.",
       "nl": "Een klik selecteert de hele groep."
     },
+    "messageHeightFirstCorner": {
+      "en": "The corners have different heights, but a polyline with an arc has one: the first corner's.",
+      "fr": "Les sommets ont des hauteurs différentes, mais une polyligne avec un arc n'en a qu'une : celle du premier sommet.",
+      "nl": "De hoeken hebben verschillende hoogtes, maar een polylijn met een boog heeft er één: die van de eerste hoek."
+    },
+    "messageHeightFlat": {
+      "en": "An arc, and a polyline with an arc, has one height: it kept its own.",
+      "fr": "Un arc, ou une polyligne avec un arc, n'a qu'une hauteur : il a gardé la sienne.",
+      "nl": "Een boog, en een polylijn met een boog, heeft één hoogte: die is gebleven."
+    },
     "messageImportCrsRefused": {
       "en": "The file's coordinate system cannot be converted to the drawing's. Check its EPSG code, or leave it empty to take the coordinates as they are.",
       "fr": "Le système de coordonnées du fichier ne peut pas être converti vers celui du dessin. Vérifiez son code EPSG, ou laissez-le vide pour garder les coordonnées telles quelles.",
@@ -4672,6 +4692,11 @@
       "en": "Placed with an error of {0} against the exact conversion.",
       "fr": "Placé avec une erreur de {0} par rapport à la conversion exacte.",
       "nl": "Geplaatst met een afwijking van {0} ten opzichte van de exacte omzetting."
+    },
+    "messageJoinHeights": {
+      "en": "Not joined: the lines are at different heights, and a polyline with an arc has only one.",
+      "fr": "Pas de jonction : les lignes sont à des hauteurs différentes, et une polyligne avec un arc n'en a qu'une.",
+      "nl": "Niet samengevoegd: de lijnen liggen op verschillende hoogtes, en een polylijn met een boog heeft er maar één."
     },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",
@@ -5282,6 +5307,11 @@
       "en": "Object",
       "fr": "Objet",
       "nl": "Object"
+    },
+    "optionOwnSlopes": {
+      "en": "Own slopes",
+      "fr": "Pentes propres",
+      "nl": "Eigen hellingen"
     },
     "optionPath": {
       "en": "PAth",
@@ -5978,6 +6008,16 @@
       "fr": "Le symbole de point du dessin (PDMODE)",
       "nl": "Het puntsymbool van de tekening (PDMODE)"
     },
+    "pointsChecked": {
+      "en": "Checked",
+      "fr": "Vérifié",
+      "nl": "Gecontroleerd"
+    },
+    "pointsCheckedTitle": {
+      "en": "Take the marks off the selected points: you have looked at them",
+      "fr": "Retirer les marques des points sélectionnés : vous les avez regardés",
+      "nl": "De markeringen van de geselecteerde punten weghalen: je hebt ze bekeken"
+    },
     "pointsCode": {
       "en": "Code",
       "fr": "Code",
@@ -5997,6 +6037,61 @@
       "en": "{0} of {1} points",
       "fr": "{0} points sur {1}",
       "nl": "{0} van {1} punten"
+    },
+    "pointsDoubtCode": {
+      "en": "The code was changed in the field, and the file has only the first one that was typed. Check it.",
+      "fr": "Le code a été modifié sur le terrain, et le fichier ne contient que le premier qui a été tapé. Vérifiez-le.",
+      "nl": "De code is in het veld aangepast, en het bestand heeft alleen de eerste die getypt werd. Controleer hem."
+    },
+    "pointsDoubtKind": {
+      "en": "This point was measured in a way that no other file we know has. Check it.",
+      "fr": "Ce point a été mesuré d'une façon qu'aucun autre fichier connu n'a. Vérifiez-le.",
+      "nl": "Dit punt is gemeten op een manier die geen enkel ander bekend bestand heeft. Controleer het."
+    },
+    "pointsDoubtLater": {
+      "en": "Later",
+      "fr": "Plus tard",
+      "nl": "Later"
+    },
+    "pointsDoubtLaterTitle": {
+      "en": "Close this message. The marks stay on the points.",
+      "fr": "Fermer ce message. Les marques restent sur les points.",
+      "nl": "Dit bericht sluiten. De markeringen blijven op de punten staan."
+    },
+    "pointsDoubtNotice": {
+      "en": "{0} points have a mark: look at them before you rely on them.",
+      "fr": "{0} points ont une marque : regardez-les avant de vous y fier.",
+      "nl": "{0} punten hebben een markering: bekijk ze voor je erop vertrouwt."
+    },
+    "pointsDoubtNoticeOne": {
+      "en": "1 point has a mark: look at it before you rely on it.",
+      "fr": "1 point a une marque : regardez-le avant de vous y fier.",
+      "nl": "1 punt heeft een markering: bekijk het voor je erop vertrouwt."
+    },
+    "pointsDoubtShow": {
+      "en": "Show them",
+      "fr": "Les afficher",
+      "nl": "Toon ze"
+    },
+    "pointsDoubtShowTitle": {
+      "en": "Open the points window with only the marked points",
+      "fr": "Ouvrir la fenêtre des points avec uniquement les points marqués",
+      "nl": "Het puntenvenster openen met alleen de gemarkeerde punten"
+    },
+    "pointsDoubtStation": {
+      "en": "It is not certain which nail its station stood on, or the station was measured from such a one. Check its place.",
+      "fr": "On ne sait pas sur quel clou sa station était installée, ou la station a été mesurée depuis un tel clou. Vérifiez sa position.",
+      "nl": "Het is niet zeker op welke nagel zijn station stond, of het station is gemeten vanaf zo'n nagel. Controleer zijn plaats."
+    },
+    "pointsDoubtfulCount": {
+      "en": "To check ({0})",
+      "fr": "À vérifier ({0})",
+      "nl": "Te controleren ({0})"
+    },
+    "pointsDoubtfulTitle": {
+      "en": "Show only the points with a mark that says to look at them",
+      "fr": "Afficher uniquement les points avec une marque qui demande de les regarder",
+      "nl": "Alleen de punten tonen met een markering die vraagt ze te bekijken"
     },
     "pointsEmpty": {
       "en": "No survey points here yet. Draw them with the Point tool.",
@@ -6309,9 +6404,9 @@
       "nl": "Klik op de lijn die verlengd of verkort moet worden, of een punt om op het andere object te projecteren, of <stoppen>"
     },
     "promptConnectSecond": {
-      "en": "Click the other object (double-click brings it to the meeting point too)",
-      "fr": "Cliquez sur l'autre objet (un double-clic l'amène aussi au point de rencontre)",
-      "nl": "Klik op het andere object (dubbelklik brengt ook dit object tot het snijpunt)"
+      "en": "Click the other object: the corner takes its height (double-click brings it there too, Shift keeps each line's slope)",
+      "fr": "Cliquez sur l'autre objet : le coin prend sa hauteur (un double-clic l'y amène aussi, Maj garde la pente de chaque ligne)",
+      "nl": "Klik op het andere object: de hoek krijgt zijn hoogte (dubbelklik brengt ook dit object daarheen, Shift houdt de helling van elke lijn)"
     },
     "promptDetachAllDrawing": {
       "en": "Detach every linked vertex in the whole drawing?",
@@ -6757,6 +6852,11 @@
       "en": "Click the boundary line",
       "fr": "Cliquez sur la ligne limite",
       "nl": "Klik op de grenslijn"
+    },
+    "promptReachBoundaryHeight": {
+      "en": "Click the boundary line: the ends take its height (Shift keeps each line's slope)",
+      "fr": "Cliquez sur la ligne limite : les extrémités prennent sa hauteur (Maj garde la pente de chaque ligne)",
+      "nl": "Klik op de grenslijn: de uiteinden krijgen haar hoogte (Shift houdt de helling van elke lijn)"
     },
     "promptReferenceAngle": {
       "en": "Reference angle",
@@ -7208,6 +7308,11 @@
       "fr": "Angle de fin",
       "nl": "Eindhoek"
     },
+    "propEndHeight": {
+      "en": "End height",
+      "fr": "Altitude de fin",
+      "nl": "Eindhoogte"
+    },
     "propEndX": {
       "en": "End X",
       "fr": "Fin X",
@@ -7224,8 +7329,13 @@
       "nl": "Globale breedte"
     },
     "propHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "propHeightZ": {
       "en": "Height",
-      "fr": "Hauteur",
+      "fr": "Altitude",
       "nl": "Hoogte"
     },
     "propJustification": {
@@ -7313,10 +7423,20 @@
       "fr": "Rotation",
       "nl": "Rotatie"
     },
+    "propSlope": {
+      "en": "Slope (%)",
+      "fr": "Pente (%)",
+      "nl": "Helling (%)"
+    },
     "propStartAngle": {
       "en": "Start angle",
       "fr": "Angle de début",
       "nl": "Beginhoek"
+    },
+    "propStartHeight": {
+      "en": "Start height",
+      "fr": "Altitude de début",
+      "nl": "Starthoogte"
     },
     "propStartX": {
       "en": "Start X",
@@ -7372,6 +7492,26 @@
       "en": "All objects",
       "fr": "Tous les objets",
       "nl": "Alle objecten"
+    },
+    "propertiesCornerInvalid": {
+      "en": "Type a number, or leave it empty for no height.",
+      "fr": "Saisissez un nombre, ou laissez vide pour aucune altitude.",
+      "nl": "Vul een getal in, of laat leeg voor geen hoogte."
+    },
+    "propertiesCornerLinked": {
+      "en": "Linked to a point",
+      "fr": "Lié à un point",
+      "nl": "Gekoppeld aan een punt"
+    },
+    "propertiesCornerNumber": {
+      "en": "No.",
+      "fr": "N°",
+      "nl": "Nr."
+    },
+    "propertiesCorners": {
+      "en": "Corners",
+      "fr": "Coins",
+      "nl": "Hoekpunten"
     },
     "propertiesCurrent": {
       "en": "Nothing selected: the current properties of new objects",
@@ -7532,6 +7672,156 @@
       "en": "The value the property is compared with",
       "fr": "La valeur à laquelle la propriété est comparée",
       "nl": "De waarde waarmee de eigenschap vergeleken wordt"
+    },
+    "refusalCodeLibraryCodeColour": {
+      "en": "The colour of the code \"{0}\" is written as #rrggbb.",
+      "fr": "La couleur du code « {0} » s'écrit #rrggbb.",
+      "nl": "De kleur van de code \"{0}\" wordt geschreven als #rrggbb."
+    },
+    "refusalCodeLibraryCodeLineWidth": {
+      "en": "The line width of the code \"{0}\" is 0 to {1} mm.",
+      "fr": "L'épaisseur de ligne du code « {0} » va de 0 à {1} mm.",
+      "nl": "De lijndikte van de code \"{0}\" ligt tussen 0 en {1} mm."
+    },
+    "refusalCodeLibraryCodeShape": {
+      "en": "A code has 1 to {0} characters and no spaces.",
+      "fr": "Un code compte de 1 à {0} caractères, sans espaces.",
+      "nl": "Een code heeft 1 tot {0} tekens, zonder spaties."
+    },
+    "refusalCodeLibraryCodeSymbolSize": {
+      "en": "The symbol size of the code \"{0}\" is more than 0, and at most {1}.",
+      "fr": "La taille du symbole du code « {0} » est supérieure à 0 et ne dépasse pas {1}.",
+      "nl": "De symboolgrootte van de code \"{0}\" is groter dan 0 en hoogstens {1}."
+    },
+    "refusalCodeLibraryCodeText": {
+      "en": "The code \"{0}\" has a text of more than {1} characters.",
+      "fr": "Le code « {0} » a un texte de plus de {1} caractères.",
+      "nl": "De code \"{0}\" heeft een tekst van meer dan {1} tekens."
+    },
+    "refusalCodeLibraryCodeTwice": {
+      "en": "The code \"{0}\" is in the library twice.",
+      "fr": "Le code « {0} » figure deux fois dans la bibliothèque.",
+      "nl": "De code \"{0}\" staat twee keer in de bibliotheek."
+    },
+    "refusalCodeLibraryCodes": {
+      "en": "A code library has at most {0} codes.",
+      "fr": "Une bibliothèque de codes compte au plus {0} codes.",
+      "nl": "Een codebibliotheek heeft hoogstens {0} codes."
+    },
+    "refusalCodeLibraryName": {
+      "en": "A code library's name has 1 to {0} characters.",
+      "fr": "Le nom d'une bibliothèque de codes compte de 1 à {0} caractères.",
+      "nl": "De naam van een codebibliotheek heeft 1 tot {0} tekens."
+    },
+    "refusalCodeLibraryNotFound": {
+      "en": "There is no such code library.",
+      "fr": "Cette bibliothèque de codes n'existe pas.",
+      "nl": "Deze codebibliotheek bestaat niet."
+    },
+    "refusalCodeLibraryNotes": {
+      "en": "The notes have at most {0} characters.",
+      "fr": "Les notes comptent au plus {0} caractères.",
+      "nl": "De notities hebben hoogstens {0} tekens."
+    },
+    "refusalCodeLibraryWordShape": {
+      "en": "A word has 1 to {0} characters and no spaces.",
+      "fr": "Un mot compte de 1 à {0} caractères, sans espaces.",
+      "nl": "Een woord heeft 1 tot {0} tekens, zonder spaties."
+    },
+    "refusalCodeLibraryWordTwice": {
+      "en": "The word \"{0}\" is in the library twice.",
+      "fr": "Le mot « {0} » figure deux fois dans la bibliothèque.",
+      "nl": "Het woord \"{0}\" staat twee keer in de bibliotheek."
+    },
+    "refusalCodeLibraryWords": {
+      "en": "A code library has at most {0} words.",
+      "fr": "Une bibliothèque de codes compte au plus {0} mots.",
+      "nl": "Een codebibliotheek heeft hoogstens {0} woorden."
+    },
+    "refusalContentVersion": {
+      "en": "The drawing changed elsewhere, perhaps in another tab. Open it again and try again.",
+      "fr": "Le dessin a changé ailleurs, peut-être dans un autre onglet. Rouvrez-le et réessayez.",
+      "nl": "De tekening is elders gewijzigd, misschien in een ander tabblad. Open ze opnieuw en probeer opnieuw."
+    },
+    "refusalDrawingCrs": {
+      "en": "The coordinate system is an EPSG code, such as EPSG:31370.",
+      "fr": "Le système de coordonnées est un code EPSG, par exemple EPSG:31370.",
+      "nl": "Het coördinatenstelsel is een EPSG-code, bijvoorbeeld EPSG:31370."
+    },
+    "refusalDrawingMissing": {
+      "en": "The drawing does not exist.",
+      "fr": "Le dessin n'existe pas.",
+      "nl": "De tekening bestaat niet."
+    },
+    "refusalDrawingVerticalDatum": {
+      "en": "The vertical datum is an EPSG code, such as EPSG:5710.",
+      "fr": "Le datum vertical est un code EPSG, par exemple EPSG:5710.",
+      "nl": "Het verticale referentievlak is een EPSG-code, bijvoorbeeld EPSG:5710."
+    },
+    "refusalFolderCycle": {
+      "en": "\"{0}\" can't be moved into itself or a folder inside it.",
+      "fr": "« {0} » ne peut pas être déplacé dans lui-même ni dans un dossier qu'il contient.",
+      "nl": "\"{0}\" kan niet verplaatst worden naar zichzelf of naar een map daarin."
+    },
+    "refusalFolderMissing": {
+      "en": "That folder does not exist.",
+      "fr": "Ce dossier n'existe pas.",
+      "nl": "Die map bestaat niet."
+    },
+    "refusalFolderMoveByEdit": {
+      "en": "A folder is moved with Cut and Paste, not by editing it.",
+      "fr": "Un dossier se déplace avec Couper et Coller, pas en le modifiant.",
+      "nl": "Een map verplaats je met Knippen en Plakken, niet door ze te wijzigen."
+    },
+    "refusalFolderName": {
+      "en": "A folder named \"{0}\" already exists in that place.",
+      "fr": "Un dossier nommé « {0} » existe déjà à cet endroit.",
+      "nl": "Op die plaats bestaat al een map met de naam \"{0}\"."
+    },
+    "refusalFolderNameLength": {
+      "en": "A folder's name has 1 to {0} characters.",
+      "fr": "Le nom d'un dossier compte de 1 à {0} caractères.",
+      "nl": "De naam van een map heeft 1 tot {0} tekens."
+    },
+    "refusalImportGone": {
+      "en": "The import is gone: it was finished, replaced or given up.",
+      "fr": "L'importation n'existe plus : elle est terminée, remplacée ou abandonnée.",
+      "nl": "Het importeren bestaat niet meer: het is afgerond, vervangen of opgegeven."
+    },
+    "refusalMoveSources": {
+      "en": "Move 1 to {0} items at a time.",
+      "fr": "Déplacez de 1 à {0} éléments à la fois.",
+      "nl": "Verplaats 1 tot {0} items tegelijk."
+    },
+    "refusalQuotaCodeLibraries": {
+      "en": "You have {0} code libraries, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} bibliothèques de codes, le maximum autorisé est {1}. Supprimez-en une d'abord.",
+      "nl": "Je hebt {0} codebibliotheken, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaDrawings": {
+      "en": "You have {0} drawings, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} dessins, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} tekeningen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaFolders": {
+      "en": "You have {0} folders, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} dossiers, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} mappen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaReports": {
+      "en": "Too many of your reports are waiting. A report is deleted 30 days after it was sent.",
+      "fr": "Trop de vos rapports sont en attente. Un rapport est supprimé 30 jours après son envoi.",
+      "nl": "Er wachten te veel rapporten van je. Een rapport wordt 30 dagen na het verzenden verwijderd."
+    },
+    "refusalQuotaStorage": {
+      "en": "Your drawings use all the room you have. Delete something first.",
+      "fr": "Vos dessins occupent toute la place dont vous disposez. Supprimez d'abord quelque chose.",
+      "nl": "Je tekeningen gebruiken alle ruimte die je hebt. Verwijder eerst iets."
+    },
+    "refusalReportGone": {
+      "en": "The report is gone: it was sent, given up or deleted.",
+      "fr": "Le rapport n'existe plus : il a été envoyé, abandonné ou supprimé.",
+      "nl": "Het rapport bestaat niet meer: het is verzonden, opgegeven of verwijderd."
     },
     "renumberApply": {
       "en": "Renumber",
@@ -8903,6 +9193,51 @@
       "fr": "Copier la série de départ dans vos dessins de styles, pour pouvoir la modifier",
       "nl": "De startset kopiëren naar uw eigen stijltekeningen, zodat u ze kunt wijzigen"
     },
+    "surveyDoubts_code": {
+      "en": "The code of these points was changed in the field, and the .job only has the first one that was typed, so check it. They have a mark ({0}): {1}",
+      "fr": "Le code de ces points a été modifié sur le terrain, et le .job ne contient que le premier qui a été saisi ; vérifiez-le. Ils ont une marque ({0}) : {1}",
+      "nl": "De code van deze punten is in het veld gewijzigd, en de .job heeft alleen de eerste die ingetikt is, dus controleer ze. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyDoubts_kind": {
+      "en": "These points were measured in a way that no file Mercator was checked with has, so check them. They have a mark ({0}): {1}",
+      "fr": "Ces points ont été mesurés d'une façon qu'aucun fichier avec lequel Mercator a été vérifié ne contient ; vérifiez-les. Ils ont une marque ({0}) : {1}",
+      "nl": "Deze punten zijn gemeten op een manier die geen enkel bestand heeft waarmee Mercator gecontroleerd is, dus controleer ze. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyDoubts_station": {
+      "en": "It is not certain on which nail the station of these points stood, so check their place. They have a mark ({0}): {1}",
+      "fr": "On ne sait pas avec certitude sur quel clou se trouvait la station de ces points ; vérifiez leur place. Ils ont une marque ({0}) : {1}",
+      "nl": "Het is niet zeker op welke nagel de standplaats van deze punten stond, dus controleer hun plaats. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyOlderHeights": {
+      "en": "This job has Belgium's older height model (HBG03). Mercator uses the current one (hBG18), so its GPS heights are about 2 cm lower than those on the instrument.",
+      "fr": "Ce job utilise l'ancien modèle de hauteur belge (HBG03). Mercator utilise l'actuel (hBG18) ; ses hauteurs GPS sont donc environ 2 cm plus basses que celles de l'instrument.",
+      "nl": "Deze job heeft het oudere Belgische hoogtemodel (HBG03). Mercator gebruikt het huidige (hBG18), dus de GPS-hoogten zijn ongeveer 2 cm lager dan die op het toestel."
+    },
+    "surveyStations_far": {
+      "en": "Known points that lie more than 10 cm from their place when shot from a station, so the points measured from that station have no position ({0}), as station → point (distance): {1}",
+      "fr": "Points connus qui se trouvent à plus de 10 cm de leur place quand ils sont visés depuis une station ; les points mesurés depuis cette station n'ont donc pas de position ({0}), sous la forme station → point (écart) : {1}",
+      "nl": "Gekende punten die vanaf een standplaats meer dan 10 cm van hun plaats liggen, dus de punten die vanaf die standplaats gemeten zijn hebben geen positie ({0}), als standplaats → punt (afstand): {1}"
+    },
+    "surveyStations_near": {
+      "en": "Known points that lie more than 5 mm from their place when shot from a station ({0}), as station → point (distance): {1}",
+      "fr": "Points connus qui se trouvent à plus de 5 mm de leur place quand ils sont visés depuis une station ({0}), sous la forme station → point (écart) : {1}",
+      "nl": "Gekende punten die vanaf een standplaats meer dan 5 mm van hun plaats liggen ({0}), als standplaats → punt (afstand): {1}"
+    },
+    "surveyStations_nowhere": {
+      "en": "The file does not say where these stations stood, so the points measured from them have no position ({0}): {1}",
+      "fr": "Le fichier ne dit pas où se trouvaient ces stations ; les points mesurés depuis elles n'ont donc pas de position ({0}) : {1}",
+      "nl": "Het bestand zegt niet waar deze standplaatsen stonden, dus de punten die vanaf daar gemeten zijn hebben geen positie ({0}): {1}"
+    },
+    "surveyStations_twoNails": {
+      "en": "Two nails have the name of these stations, and no shot says on which of the two they stood ({0}): {1}. Mercator took the last one that was measured. Check the points with a mark.",
+      "fr": "Deux clous portent le nom de ces stations, et aucune visée ne dit sur lequel des deux elles se trouvaient ({0}) : {1}. Mercator a pris le dernier mesuré. Vérifiez les points marqués.",
+      "nl": "Twee nagels hebben de naam van deze standplaatsen, en geen enkele meting zegt op welke van de twee ze stonden ({0}): {1}. Mercator nam de laatste die gemeten is. Controleer de punten met een markering."
+    },
+    "surveyStations_unchecked": {
+      "en": "These stations shot no known point, or too few to be sure, so nothing in the file confirms where they stood ({0}): {1}",
+      "fr": "Ces stations n'ont visé aucun point connu, ou trop peu pour en être sûr ; rien dans le fichier ne confirme donc leur position ({0}) : {1}",
+      "nl": "Deze standplaatsen hebben geen gekend punt gemeten, of te weinig om zeker te zijn, dus niets in het bestand bevestigt waar ze stonden ({0}): {1}"
+    },
     "symbolNone": {
       "en": "No symbol found.",
       "fr": "Aucun symbole trouvé.",
@@ -9345,6 +9680,36 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "updateAfter": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "updateBefore": {
+      "en": "Now",
+      "fr": "Actuel",
+      "nl": "Nu"
+    },
+    "updateChoose": {
+      "en": "Choose…",
+      "fr": "Choisir…",
+      "nl": "Kiezen…"
+    },
+    "updateChooseLibrary": {
+      "en": "Choose the library…",
+      "fr": "Choisir la bibliothèque…",
+      "nl": "Kies de bibliotheek…"
+    },
+    "updateChooseLibraryTitle": {
+      "en": "The library to take the new shape from",
+      "fr": "La bibliothèque d'où vient la nouvelle forme",
+      "nl": "De bibliotheek waar de nieuwe vorm uit komt"
+    },
+    "updateChooseTitle": {
+      "en": "Choose the symbol that takes its place everywhere in the drawing",
+      "fr": "Choisir le symbole qui le remplace partout dans le dessin",
+      "nl": "Het symbool kiezen dat overal in de tekening in de plaats komt"
+    },
     "updateFromLibrary": {
       "en": "Update from library",
       "fr": "Mettre à jour depuis la bibliothèque",
@@ -9354,6 +9719,21 @@
       "en": "Close without updating the copies",
       "fr": "Fermer sans mettre à jour les copies",
       "nl": "Sluiten zonder de kopieën bij te werken"
+    },
+    "updateFromLibraryDone": {
+      "en": "{0} symbols and styles updated from the library.",
+      "fr": "{0} symboles et styles mis à jour depuis la bibliothèque.",
+      "nl": "{0} symbolen en stijlen bijgewerkt vanuit de bibliotheek."
+    },
+    "updateFromLibraryDoneOne": {
+      "en": "1 symbol or style updated from the library.",
+      "fr": "1 symbole ou style mis à jour depuis la bibliothèque.",
+      "nl": "1 symbool of stijl bijgewerkt vanuit de bibliotheek."
+    },
+    "updateFromLibraryLead": {
+      "en": "These look different in your libraries now. What is placed keeps its position, rotation, size and colour.",
+      "fr": "Ces éléments ont maintenant une autre forme dans vos bibliothèques. Ce qui est placé garde sa position, sa rotation, sa taille et sa couleur.",
+      "nl": "Deze zien er in je bibliotheken nu anders uit. Wat geplaatst is, houdt zijn plaats, rotatie, grootte en kleur."
     },
     "updateFromLibraryNone": {
       "en": "Every copy is current.",
@@ -9366,9 +9746,79 @@
       "nl": "Bijwerken"
     },
     "updateFromLibraryOkTitle": {
-      "en": "Replace the listed copies with the current versions from the library",
-      "fr": "Remplacer les copies listées par les versions actuelles de la bibliothèque",
-      "nl": "De vermelde kopieën vervangen door de actuele versies uit de bibliotheek"
+      "en": "Give the ticked ones the shape they have in the library",
+      "fr": "Donner aux éléments cochés la forme qu'ils ont dans la bibliothèque",
+      "nl": "De aangevinkte de vorm geven die ze in de bibliotheek hebben"
+    },
+    "updateFromLibrarySearching": {
+      "en": "Looking through the drawing for patterns that were drawn earlier…",
+      "fr": "Recherche dans le dessin des motifs tracés auparavant…",
+      "nl": "De tekening wordt doorzocht op patronen die eerder getekend zijn…"
+    },
+    "updateFromLibraryUnread": {
+      "en": "Not every library could be read, so this can't be checked completely now. Try again later.",
+      "fr": "Certaines bibliothèques n'ont pas pu être lues, la vérification est donc incomplète. Réessayez plus tard.",
+      "nl": "Niet elke bibliotheek kon gelezen worden, dus dit kan nu niet volledig nagekeken worden. Probeer later opnieuw."
+    },
+    "updateItem": {
+      "en": "Symbol or style",
+      "fr": "Symbole ou style",
+      "nl": "Symbool of stijl"
+    },
+    "updateReasonChosen": {
+      "en": "Becomes {0}.",
+      "fr": "Devient {0}.",
+      "nl": "Wordt {0}."
+    },
+    "updateReasonFound": {
+      "en": "Its own library is gone. Found in {0}.",
+      "fr": "Sa bibliothèque d'origine n'existe plus. Trouvé dans {0}.",
+      "nl": "De eigen bibliotheek is er niet meer. Gevonden in {0}."
+    },
+    "updateReasonNewer": {
+      "en": "Changed in {0}.",
+      "fr": "Modifié dans {0}.",
+      "nl": "Gewijzigd in {0}."
+    },
+    "updateReasonNone": {
+      "en": "Not in your libraries.",
+      "fr": "Absent de vos bibliothèques.",
+      "nl": "Niet in je bibliotheken."
+    },
+    "updateReasonSeveral": {
+      "en": "Its own library is gone, and more than one other has it.",
+      "fr": "Sa bibliothèque d'origine n'existe plus, et plusieurs autres le contiennent.",
+      "nl": "De eigen bibliotheek is er niet meer, en meer dan één andere heeft het."
+    },
+    "updateReasonUnknown": {
+      "en": "Can't be checked now: not every library could be read.",
+      "fr": "Vérification impossible pour l'instant : certaines bibliothèques n'ont pas pu être lues.",
+      "nl": "Kan nu niet nagekeken worden: niet elke bibliotheek kon gelezen worden."
+    },
+    "updateTickAllTitle": {
+      "en": "Update all of them, or none",
+      "fr": "Tout mettre à jour, ou rien",
+      "nl": "Alles bijwerken, of niets"
+    },
+    "updateTickTitle": {
+      "en": "Update this one",
+      "fr": "Mettre à jour cet élément",
+      "nl": "Dit bijwerken"
+    },
+    "uploadIsList": {
+      "en": "This file is text, and no drawing or survey. Is it a list of coordinates? Open a drawing and choose Import points: there you can say what its columns are.",
+      "fr": "Ce fichier est du texte, et non un dessin ou un levé. Est-ce une liste de coordonnées ? Ouvrez un dessin et choisissez Importer des points : vous pourrez y indiquer ce que sont les colonnes.",
+      "nl": "Dit bestand is tekst, en geen tekening of opmeting. Is het een lijst met coördinaten? Open een tekening en kies Punten importeren: daar kun je zeggen wat de kolommen zijn."
+    },
+    "uploadKinds": {
+      "en": "Upload takes drawings (DWG, DXF and Pythagoras PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
+      "fr": "L'envoi accepte les dessins (DWG, DXF et Pythagoras PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
+      "nl": "Uploaden kan met tekeningen (DWG, DXF en Pythagoras PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
+    },
+    "uploadLibraryAdded": {
+      "en": "{0}: {1} symbols and styles added.",
+      "fr": "{0} : {1} symboles et styles ajoutés.",
+      "nl": "{0}: {1} symbolen en stijlen toegevoegd."
     },
     "uploadLibraryEmpty": {
       "en": "The library holds no symbol, line style or pattern Mercator can read.",
@@ -9380,10 +9830,170 @@
       "fr": "Dessins de styles (un par groupe)",
       "nl": "Stijltekeningen (één per groep)"
     },
+    "uploadLibraryNoRoom": {
+      "en": "This file needs {0} drawings, and you have room for {1}. Nothing was made. Delete some drawings and try again.",
+      "fr": "Ce fichier demande {0} dessins et vous avez de la place pour {1}. Rien n'a été créé. Supprimez quelques dessins et réessayez.",
+      "nl": "Dit bestand heeft {0} tekeningen nodig en je hebt plaats voor {1}. Er is niets aangemaakt. Verwijder enkele tekeningen en probeer opnieuw."
+    },
+    "uploadLibraryNoSnapshot": {
+      "en": "{0} was not replaced: no snapshot of it could be made. {1}",
+      "fr": "{0} n'a pas été remplacée : aucun instantané n'a pu en être réalisé. {1}",
+      "nl": "{0} is niet vervangen: er kon geen momentopname van gemaakt worden. {1}"
+    },
+    "uploadLibraryOpen": {
+      "en": "The style drawing {0} is open for editing in another tab or on another device, so it is not replaced. Close it there, wait two minutes and upload again.",
+      "fr": "Le dessin de styles {0} est ouvert en modification dans un autre onglet ou sur un autre appareil, il n'est donc pas remplacé. Fermez-le à cet endroit, patientez deux minutes et réessayez.",
+      "nl": "De stijltekening {0} staat open om te bewerken in een ander tabblad of op een ander toestel, dus ze wordt niet vervangen. Sluit ze daar, wacht twee minuten en upload opnieuw."
+    },
+    "uploadLibraryPartial": {
+      "en": "{0} Already done, and left as it is: {1}.",
+      "fr": "{0} Déjà terminé et laissé tel quel : {1}.",
+      "nl": "{0} Al klaar en zo gelaten: {1}."
+    },
+    "uploadLibraryRefused": {
+      "en": "Mercator refused {0} items of the file: {1}.",
+      "fr": "Mercator a refusé {0} éléments du fichier : {1}.",
+      "nl": "Mercator weigerde {0} items uit het bestand: {1}."
+    },
+    "uploadLibraryResult": {
+      "en": "{0}: {1} renewed, {2} added, {3} kept as they were, {4} removed.",
+      "fr": "{0} : {1} renouvelés, {2} ajoutés, {3} conservés tels quels, {4} supprimés.",
+      "nl": "{0}: {1} vernieuwd, {2} toegevoegd, {3} ongewijzigd gelaten, {4} verwijderd."
+    },
+    "uploadLibrarySnapshot": {
+      "en": "Before replacing the library {0}",
+      "fr": "Avant le remplacement de la bibliothèque {0}",
+      "nl": "Voor het vervangen van de bibliotheek {0}"
+    },
+    "uploadReplaceBoth": {
+      "en": "Keep both",
+      "fr": "Garder les deux",
+      "nl": "Beide bewaren"
+    },
+    "uploadReplaceBothTitle": {
+      "en": "Add the new library beside the old one, under a free name",
+      "fr": "Ajouter la nouvelle bibliothèque à côté de l'ancienne, sous un nom libre",
+      "nl": "De nieuwe bibliotheek naast de oude zetten, onder een vrije naam"
+    },
+    "uploadReplaceCancelTitle": {
+      "en": "Upload nothing",
+      "fr": "Ne rien téléverser",
+      "nl": "Niets uploaden"
+    },
+    "uploadReplaceDuplicates": {
+      "en": "More than one style drawing has this name. The newest one is replaced: {0}.",
+      "fr": "Plusieurs dessins de styles portent ce nom. Le plus récent est remplacé : {0}.",
+      "nl": "Meer dan één stijltekening heeft deze naam. De nieuwste wordt vervangen: {0}."
+    },
+    "uploadReplaceLeadMany": {
+      "en": "These libraries are already in your style drawings: {0}.",
+      "fr": "Ces bibliothèques figurent déjà dans vos dessins de styles : {0}.",
+      "nl": "Deze bibliotheken staan al in je stijltekeningen: {0}."
+    },
+    "uploadReplaceLeadOne": {
+      "en": "The library {0} is already in your style drawings.",
+      "fr": "La bibliothèque {0} figure déjà dans vos dessins de styles.",
+      "nl": "De bibliotheek {0} staat al in je stijltekeningen."
+    },
+    "uploadReplaceNote": {
+      "en": "Replace keeps the style drawing and renews its symbols by their name, so drawings that use them can still be updated. A snapshot of the old one is made first.",
+      "fr": "Remplacer conserve le dessin de styles et renouvelle ses symboles selon leur nom, de sorte que les dessins qui les utilisent pourront encore être mis à jour. Un instantané de l'ancien est réalisé au préalable.",
+      "nl": "Vervangen behoudt de stijltekening en vernieuwt de symbolen op naam, zodat tekeningen die ze gebruiken nog bijgewerkt kunnen worden. Eerst wordt een momentopname van de oude gemaakt."
+    },
+    "uploadReplaceRemove": {
+      "en": "Also remove the {0} symbols that aren't in this file",
+      "fr": "Supprimer aussi les {0} symboles qui ne figurent pas dans ce fichier",
+      "nl": "Ook de {0} symbolen verwijderen die niet in dit bestand staan"
+    },
+    "uploadReplaceRemoveOne": {
+      "en": "Also remove the symbol that isn't in this file",
+      "fr": "Supprimer aussi le symbole qui ne figure pas dans ce fichier",
+      "nl": "Ook het symbool verwijderen dat niet in dit bestand staat"
+    },
+    "uploadReplaceRemoveTitle": {
+      "en": "Delete the items from the old library that this file does not hold",
+      "fr": "Supprimer de l'ancienne bibliothèque les éléments que ce fichier ne contient pas",
+      "nl": "De items uit de oude bibliotheek verwijderen die dit bestand niet bevat"
+    },
+    "uploadReplaceReplace": {
+      "en": "Replace",
+      "fr": "Remplacer",
+      "nl": "Vervangen"
+    },
+    "uploadReplaceReplaceTitle": {
+      "en": "Replace the old library by this file, after a snapshot",
+      "fr": "Remplacer l'ancienne bibliothèque par ce fichier, après un instantané",
+      "nl": "De oude bibliotheek vervangen door dit bestand, na een momentopname"
+    },
+    "uploadReplaceTitle": {
+      "en": "Library already there",
+      "fr": "Bibliothèque déjà présente",
+      "nl": "Bibliotheek bestaat al"
+    },
+    "uploadResultClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "uploadResultCloseTitle": {
+      "en": "Close this message",
+      "fr": "Fermer ce message",
+      "nl": "Dit bericht sluiten"
+    },
+    "uploadResultOpen": {
+      "en": "Open the drawing",
+      "fr": "Ouvrir le dessin",
+      "nl": "De tekening openen"
+    },
+    "uploadResultOpenTitle": {
+      "en": "Open the drawing that was made of this file",
+      "fr": "Ouvrir le dessin créé à partir de ce fichier",
+      "nl": "De tekening openen die van dit bestand gemaakt is"
+    },
     "uploadStorage": {
       "en": "Your drawings use",
       "fr": "Vos dessins utilisent",
       "nl": "Je tekeningen gebruiken"
+    },
+    "uploadSurveyAdded": {
+      "en": "{0}: a drawing with {1} points.",
+      "fr": "{0} : un dessin avec {1} points.",
+      "nl": "{0}: een tekening met {1} punten."
+    },
+    "uploadSurveyAddedOne": {
+      "en": "{0}: a drawing with 1 point.",
+      "fr": "{0} : un dessin avec 1 point.",
+      "nl": "{0}: een tekening met 1 punt."
+    },
+    "uploadSurveyEmpty": {
+      "en": "This survey has no points, so there is no drawing to make of it.",
+      "fr": "Ce levé ne contient aucun point ; il n'y a donc pas de dessin à en faire.",
+      "nl": "Deze opmeting heeft geen punten, dus er is geen tekening van te maken."
+    },
+    "uploadSurveyOwnSystem": {
+      "en": "This survey has coordinates of its own, in no Belgian system. They stay as they are, in a drawing that says Belgian Lambert 72, so it does not lie in its real place on the map.",
+      "fr": "Ce levé a ses propres coordonnées, dans aucun système belge. Elles restent telles quelles, dans un dessin qui indique Lambert belge 72 ; il n'est donc pas à sa vraie place sur la carte.",
+      "nl": "Deze opmeting heeft eigen coördinaten, in geen enkel Belgisch stelsel. Ze blijven zoals ze zijn, in een tekening die Belgisch Lambert 72 zegt, dus ze ligt niet op haar echte plaats op de kaart."
+    },
+    "uploadSurveyReferences": {
+      "en": "The base stations are not in the drawing ({0}): {1}. Import points can add them.",
+      "fr": "Les stations de base ne sont pas dans le dessin ({0}) : {1}. Importer des points permet de les ajouter.",
+      "nl": "De basisstations staan niet in de tekening ({0}): {1}. Met Punten importeren kun je ze toevoegen."
+    },
+    "uploadSurveySame": {
+      "en": "Twice in the file with the same number and at the same place, so added once ({0}): {1}",
+      "fr": "Deux fois dans le fichier avec le même numéro et au même endroit, donc ajoutés une fois ({0}) : {1}",
+      "nl": "Twee keer in het bestand met hetzelfde nummer en op dezelfde plaats, dus één keer toegevoegd ({0}): {1}"
+    },
+    "uploadSurveyWithout": {
+      "en": "No point of this survey has a position, so there is no drawing to make of it ({0}): {1}",
+      "fr": "Aucun point de ce levé n'a de position ; il n'y a donc pas de dessin à en faire ({0}) : {1}",
+      "nl": "Geen enkel punt van deze opmeting heeft een positie, dus er is geen tekening van te maken ({0}): {1}"
+    },
+    "uploadUnknown": {
+      "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
+      "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
+      "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
     },
     "viewerAngleUnitTitle": {
       "en": "Choose the unit the angles are shown in",
@@ -9908,7 +10518,9 @@
       "attributes": {
         "ContentBytes": {
           "description": {
-            "en": "The stored size of the tables and entities in bytes, against the storage quota (D29)."
+            "en": "How much room the drawing takes in your storage, in bytes. All your drawings together may use up to the storage quota.",
+            "fr": "La place que le dessin occupe dans votre espace de stockage, en octets. Tous vos dessins ensemble peuvent occuper au plus le quota de stockage.",
+            "nl": "De ruimte die de tekening in uw opslag inneemt, in bytes. Al uw tekeningen samen mogen hoogstens het opslagquotum gebruiken."
           },
           "label": {
             "en": "Size",
@@ -9932,7 +10544,9 @@
         },
         "Crs": {
           "description": {
-            "en": "The horizontal coordinate system as an EPSG code (D6). New drawings use Lambert 72 (EPSG:31370)."
+            "en": "The horizontal coordinate system as an EPSG code. New drawings use Lambert 72 (EPSG:31370).",
+            "fr": "Le système de coordonnées horizontal, sous forme de code EPSG. Les nouveaux dessins utilisent Lambert 72 (EPSG:31370).",
+            "nl": "Het horizontale coördinatenstelsel als EPSG-code. Nieuwe tekeningen gebruiken Lambert 72 (EPSG:31370)."
           },
           "label": {
             "en": "Coordinate system",
@@ -9942,7 +10556,9 @@
         },
         "EntityCount": {
           "description": {
-            "en": "The number of entities."
+            "en": "The number of objects in the drawing.",
+            "fr": "Le nombre d'objets du dessin.",
+            "nl": "Het aantal objecten in de tekening."
           },
           "label": {
             "en": "Entities",
@@ -9959,9 +10575,9 @@
         },
         "Kind": {
           "description": {
-            "en": "A drawing or a style drawing (D23).",
-            "fr": "Un dessin ou un dessin de styles (D23).",
-            "nl": "Een tekening of een stijltekening (D23)."
+            "en": "A drawing or a style drawing.",
+            "fr": "Un dessin ou un dessin de styles.",
+            "nl": "Een tekening of een stijltekening."
           },
           "label": {
             "en": "Kind",
@@ -9971,7 +10587,9 @@
         },
         "Linework": {
           "description": {
-            "en": "Linked (Pythagoras) or free (AutoCAD) linework (D11)."
+            "en": "Linked linework, as in Pythagoras, or free linework, as in AutoCAD. With linked linework, points that meet stay joined when one moves.",
+            "fr": "Lignes liées, comme dans Pythagoras, ou lignes libres, comme dans AutoCAD. Avec des lignes liées, les points qui se rejoignent restent joints quand l'un d'eux bouge.",
+            "nl": "Gekoppelde lijnen, zoals in Pythagoras, of vrije lijnen, zoals in AutoCAD. Bij gekoppelde lijnen blijven punten die samenkomen verbonden als één ervan verschuift."
           },
           "label": {
             "en": "Linework",
@@ -10002,7 +10620,9 @@
         },
         "VerticalDatum": {
           "description": {
-            "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG); empty when there is none."
+            "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG). Empty when there is none.",
+            "fr": "Le datum vertical, sous forme de code EPSG, par exemple EPSG:5710 (altitude d'Ostende, TAW/DNG). Vide s'il n'y en a pas.",
+            "nl": "Het verticale referentievlak als EPSG-code, bijvoorbeeld EPSG:5710 (Oostendse hoogte, TAW/DNG). Leeg als er geen is."
           },
           "label": {
             "en": "Vertical datum",
@@ -10072,7 +10692,9 @@
       "attributes": {
         "Complete": {
           "description": {
-            "en": "Whether the whole file arrived; until then it is partial."
+            "en": "Whether the whole file arrived. Until then the report is partial.",
+            "fr": "Indique si le fichier est arrivé en entier. Jusque-là, le rapport est partiel.",
+            "nl": "Of het hele bestand aangekomen is. Tot dan is het rapport onvolledig."
           },
           "label": {
             "en": "Complete",
@@ -10082,7 +10704,9 @@
         },
         "Download": {
           "description": {
-            "en": "Downloads the file."
+            "en": "Downloads the file.",
+            "fr": "Télécharge le fichier.",
+            "nl": "Downloadt het bestand."
           },
           "label": {
             "en": "Download",
@@ -10092,7 +10716,9 @@
         },
         "Error": {
           "description": {
-            "en": "The import's error, when the file failed to import."
+            "en": "The error of the import, when the file could not be imported.",
+            "fr": "L'erreur de l'importation, lorsque le fichier n'a pas pu être importé.",
+            "nl": "De fout van het importeren, wanneer het bestand niet ingelezen kon worden."
           },
           "label": {
             "en": "Import error",
@@ -10102,7 +10728,9 @@
         },
         "ExpiresAtUtc": {
           "description": {
-            "en": "When the report and its file are deleted: 30 days after it was sent."
+            "en": "When the report and its file are deleted: 30 days after it was sent.",
+            "fr": "Le moment où le rapport et son fichier sont supprimés : 30 jours après l'envoi.",
+            "nl": "Het moment waarop het rapport en zijn bestand verwijderd worden: 30 dagen na het verzenden."
           },
           "label": {
             "en": "Deleted on",
@@ -10112,7 +10740,9 @@
         },
         "FileBytes": {
           "description": {
-            "en": "The file's size in bytes."
+            "en": "The size of the file in bytes.",
+            "fr": "La taille du fichier en octets.",
+            "nl": "De grootte van het bestand in bytes."
           },
           "label": {
             "en": "Size",
@@ -10122,7 +10752,9 @@
         },
         "FileName": {
           "description": {
-            "en": "The file's name as the user's browser gave it."
+            "en": "The name of the file, as the browser of the user gave it.",
+            "fr": "Le nom du fichier, tel que le navigateur de l'utilisateur l'a donné.",
+            "nl": "De naam van het bestand, zoals de browser van de gebruiker hem doorgaf."
           },
           "label": {
             "en": "File",
@@ -10132,7 +10764,9 @@
         },
         "Note": {
           "description": {
-            "en": "What the user wrote about the problem."
+            "en": "What the user wrote about the problem.",
+            "fr": "Ce que l'utilisateur a écrit à propos du problème.",
+            "nl": "Wat de gebruiker over het probleem schreef."
           },
           "label": {
             "en": "Note",
@@ -10142,7 +10776,9 @@
         },
         "ReportedAtUtc": {
           "description": {
-            "en": "When it was sent."
+            "en": "When it was sent.",
+            "fr": "Le moment de l'envoi.",
+            "nl": "Het moment van verzenden."
           },
           "label": {
             "en": "Sent",
@@ -10152,7 +10788,9 @@
         },
         "ReportedBy": {
           "description": {
-            "en": "The user who sent it."
+            "en": "The user who sent it.",
+            "fr": "L'utilisateur qui l'a envoyé.",
+            "nl": "De gebruiker die het verzond."
           },
           "label": {
             "en": "Sent by",
@@ -10383,6 +11021,13 @@
             "nl": "Eindhoek"
           }
         },
+        "EndHeight": {
+          "label": {
+            "en": "End height",
+            "fr": "Altitude de fin",
+            "nl": "Eindhoogte"
+          }
+        },
         "EndX": {
           "label": {
             "en": "End X",
@@ -10434,8 +11079,15 @@
         },
         "Height": {
           "label": {
+            "en": "Text height",
+            "fr": "Hauteur du texte",
+            "nl": "Teksthoogte"
+          }
+        },
+        "HeightZ": {
+          "label": {
             "en": "Height",
-            "fr": "Hauteur",
+            "fr": "Altitude",
             "nl": "Hoogte"
           }
         },
@@ -10572,11 +11224,25 @@
             "nl": "Rotatie"
           }
         },
+        "Slope": {
+          "label": {
+            "en": "Slope (%)",
+            "fr": "Pente (%)",
+            "nl": "Helling (%)"
+          }
+        },
         "StartAngle": {
           "label": {
             "en": "Start angle",
             "fr": "Angle de début",
             "nl": "Beginhoek"
+          }
+        },
+        "StartHeight": {
+          "label": {
+            "en": "Start height",
+            "fr": "Altitude de début",
+            "nl": "Starthoogte"
           }
         },
         "StartX": {

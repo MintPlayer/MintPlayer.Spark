@@ -26,14 +26,17 @@
 // refer to one another by it), v2 flags, v3 string (the point's code), v6 255 on the sheet layout's objects, v8 layer (an
 // index into the layer table, absent means 0), v9 10, v10 id, v11 the sequence number of a parent object.
 //   group 1   point:   g1 header, g5 {d1 x, d2 y}, d6 z, s8 the point number as text, d9 angle, g7 {v1 symbol id, d3/d4
-//                      scale, g2 colour}. The symbol ids 0..12 are the built-in symbols of the DWG export, 32 and up are
-//                      the library's (PYTHAGOR.LIB), 678 and up are the ones stored in the drawing (stream 2/1).
+//                      scale, g2 colour}. A v1 that is left out is 1, the cross; no symbol is written as 0 (2,348 and 160,307
+//                      points of older drawings saved again, docs/mercator_old_pythagoras_PRD.md F8). The symbol ids 0..12 are
+//                      the built-in symbols of the DWG export, 32 and up are the library's (PYTHAGOR.LIB), 678 and up are the
+//                      ones stored in the drawing (stream 2/1).
 //   group 2   line:    g1 header, g9 pen {v1 line style id, g2 colour, v3 pen width, d4 scale}, v5/v6 the sequence numbers of
-//                      the two end points, g7 {d1 x, d2 y} the start, g8 the end.
+//                      the two end points, g7 {d1 x, d2 y} the start, g8 the end. A width that is left out is 1; the usual 10 is
+//                      always written (F8 there).
 //   group 16  polyline:g1 header, g5 pen, v6 the number of segments, g7 and g8 the bounding box corners (three doubles each,
 //                      NOT vertices), then g10 segments: g1 {d1 x, d2 y, d3 z} the start (the first segment only), g2 the
 //                      end. A segment with v3 = 3 carries two more groups, g5 and g6 {d1, d2}: the two control points of a
-//                      cubic curve from the previous vertex to its g2 (read as a Bezier; not confirmed on screen).
+//                      cubic curve from the previous vertex to its g2. In a straight step of a curve they are empty (F7 there).
 //   group 6   arc:     g1 header, g5 pen, g6 {d1 x, d2 y} the centre, v7 and v8 the sequence numbers of the two end points
 //                      (the arc runs counter-clockwise from v7 to v8), d9 the radius. Confirmed against the DWG export.
 //   group 4   text:    g1 header, g15 {d1 x, d2 y} its centre, s20 the string, v8 the size on paper (10 left out), d17 the
@@ -49,9 +52,10 @@
 //                      The DWG export writes each as an MTEXT in a *D block, centred there, as high as a text of that
 //                      size, along d24 or else the drawing's rotation; all 374 labels of two surveys (styles PRD S12).
 //                      g6, g7, g11 and g12 (a frame or leader, by the look of them) are not read.
-//   group 9   plane:   g1 header, g6 {centroid}, d7 area, g9 {s2 a blob of u32 little-endian numbers: the boundary}, g10 pen.
-//                      The DWG export draws its outline in that pen, as a polyline over its members, an arc a bulge.
-//   group 3   plane, the second kind: g1 header, v5 the member count, g7 {colour} its colour, fill and outline, g8 a corner,
+//   group 9   path:    a chain of lines and arcs, open: g1 header, g6 {its middle}, d7 half its length, g9 {s2 a blob of u32
+//                      little-endian sequence numbers: its points and arcs}, g10 pen. The DWG export draws it as an open polyline
+//                      in that pen, an arc a bulge (docs/mercator_old_pythagoras_PRD.md F10; it was taken for a plane before).
+//   group 3   plane:   g1 header, v5 the member count, g7 {colour} its colour, fill and outline, g8 a corner,
 //                      g20 {v1, s2 the members}. The DWG export outlines it (0.05 mm) when v1 is 2; when v1 is 3 the plane lies
 //                      on a polyline the drawing holds anyway. g16 is a second colour, white wherever it was looked at: the
 //                      export gave g7's to all 182 hatches of a survey (docs/mercator_pythagoras_PRD.md F8).
@@ -78,14 +82,16 @@
 // it keeps its own; the box, d8 radius, v9 the count of elements}, then elements g5: v5 = 0 moves, v2 = the pen width draws,
 // to (d6 = y, d7 = x; a missing coordinate is 0); v5 = 2 is a circle of radius d9 round the current position; v5 = 3 an arc
 // round it, counter-clockwise from g10 {d1 x, d2 y} to g11; v5 = 4 a solid fill of the v12 corners that follow (v1 = 1, g15
-// {d1 x, d2 y}, the last repeating the first). An element's g4 is its own colour. All of it as the DWG export draws it, block
-// for block, on the three surveys it exported (styles PRD S12). Group 2 is a line style: v1 id, s2
+// {d1 x, d2 y}, the last repeating the first). An element's g4 is its own colour. The symbol's texts are groups g6: g1 {d1 x,
+// d2 y} the place, g3 {g5 the colour, v6 across, v7 down}, d4 the height of a line, d7 the angle, s8 the text (F8 there). All of
+// it as the DWG export draws it, block for block, on the three surveys it exported (styles PRD S12). Group 2 is a line style: v1 id, s2
 // group, s3 name, v10, then g12 pieces (one per line of the style, 1 to 3): g8 {v1 pen, d8 the period, d9 the offset} and g9
 // steps: d7 is a position along the period, a step with v8 draws up to it and one without moves; v5 = 2 with d9 is a
 // perpendicular offset (the symbol part of a complex style). Group 3 is a pattern (not read).
 
+import { symbolText } from './elements';
 import { decodePytText } from './pyt-text';
-import { segmentOf, ShapeBuilder, type PythagorasFillEntry, type PythagorasPen, type PythagorasPoint, type PythagorasSegment, type PythagorasShape } from './shapes';
+import { segmentOf, ShapeBuilder, type PythagorasFillEntry, type PythagorasPen, type PythagorasPoint, type PythagorasSegment, type PythagorasShape, type PythagorasText } from './shapes';
 
 /** A problem met while reading: what and where (a file offset, or -1). */
 export interface PytProblem {
@@ -144,6 +150,9 @@ export interface PytLine extends PytObjectBase {
   readonly y1: number;
   readonly x2: number;
   readonly y2: number;
+  /** The sequence numbers of the two points the line ends in (0 when it names none). The document takes their heights. */
+  readonly fromPoint: number;
+  readonly toPoint: number;
   readonly pen: PytPen;
 }
 
@@ -212,14 +221,23 @@ export interface PytPlane extends PytObjectBase {
   readonly x: number;
   readonly y: number;
   readonly area: number;
-  /** The boundary: numbers the blob holds (what they refer to is not known). */
+  /** Its boundary: the sequence numbers of points, arcs and the like, or of one circle. */
   readonly boundary: readonly number[];
   readonly pen: PytPen;
-  /**
-   * The pen its outline is drawn in, as the DWG export draws one (styles PRD D52), or null when it has none: a plane of the
-   * first kind always has one, its own pen; one of the second kind only when its member list's v1 is 2, in its colour g7.
-   */
+  /** The pen its outline is drawn in, in its own colour, or null when the DWG export draws none (styles PRD D52). */
   readonly outline: PytPen | null;
+}
+
+/** A chain of lines and arcs, which Pythagoras measures and draws cross sections along ("pad"). */
+export interface PytPath extends PytObjectBase {
+  readonly kind: 'path';
+  /** The point halfway. */
+  readonly x: number;
+  readonly y: number;
+  readonly length: number;
+  /** The sequence numbers of its points and arcs, in their order. */
+  readonly members: readonly number[];
+  readonly pen: PytPen;
 }
 
 export interface PytCircle extends PytObjectBase {
@@ -272,7 +290,7 @@ export interface PytTextBox extends PytObjectBase {
   readonly rows: readonly (readonly (readonly PytRun[])[])[];
 }
 
-export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane | PytCircle | PytSystem | PytTextBox;
+export type PytObject = PytPoint | PytLine | PytPolyline | PytArc | PytText | PytLabel | PytPlane | PytPath | PytCircle | PytSystem | PytTextBox;
 
 export interface PytSymbol {
   readonly id: number;
@@ -484,7 +502,7 @@ function penOf(group: Group | undefined): PytPen {
   return {
     lineStyle: num(group, 'v', 1) ?? null,
     color: colorOf(sub(group, 2)),
-    width: num(group, 'v', 3) ?? 10,
+    width: num(group, 'v', 3) ?? 1,
     scale: num(group, 'd', 4) ?? 1,
   };
 }
@@ -517,7 +535,8 @@ const base = (h: Header): PytObjectBase => ({ seq: h.seq, id: h.id, layer: h.lay
 
 const CURVE_SAMPLES = 8;
 
-function bezier(a: readonly [number, number], b: readonly [number, number], c: readonly [number, number], d: readonly [number, number]): [number, number][] {
+/** The places between the ends of a cubic curve. */
+export function bezier(a: readonly [number, number], b: readonly [number, number], c: readonly [number, number], d: readonly [number, number]): [number, number][] {
   const out: [number, number][] = [];
   for (let i = 1; i < CURVE_SAMPLES; i++) {
     const t = i / CURVE_SAMPLES;
@@ -539,7 +558,8 @@ function pointOf(object: Group, h: Header): PytPoint | null {
     z: num(object, 'd', 6) ?? null,
     number: str(object, 8) ?? null,
     code: h.code,
-    symbol: symbol === undefined ? 0 : (num(symbol, 'v', 1) ?? 0),
+    // Left out it is 1, the cross; "no symbol" is written as 0.
+    symbol: symbol === undefined ? 0 : (num(symbol, 'v', 1) ?? 1),
     angle: num(object, 'd', 9) ?? 0,
     scaleX: symbol === undefined ? 1 : (num(symbol, 'd', 3) ?? 1),
     scaleY: symbol === undefined ? 1 : (num(symbol, 'd', 4) ?? 1),
@@ -560,7 +580,8 @@ function polylineOf(object: Group, h: Header): PytPolyline | null {
     const to = at(end);
     const c1 = sub(segment, 5);
     const c2 = sub(segment, 6);
-    if (num(segment, 'v', 3) === 3 && c1 !== undefined && c2 !== undefined && vertices.length > 0) {
+    // A straight step of a curve has its controls without a place.
+    if (num(segment, 'v', 3) === 3 && c1 !== undefined && c2 !== undefined && c1.kids.length > 0 && c2.kids.length > 0 && vertices.length > 0) {
       const from = vertices[vertices.length - 1];
       for (const [x, y] of bezier([from.x, from.y], [num(c1, 'd', 1) ?? 0, num(c1, 'd', 2) ?? 0], [num(c2, 'd', 1) ?? 0, num(c2, 'd', 2) ?? 0], [to.x, to.y])) {
         vertices.push({ x, y, z: null, curve: true });
@@ -635,7 +656,7 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       const y1 = num(a, 'd', 2) ?? 0;
       const x2 = num(b, 'd', 1) ?? 0;
       const y2 = num(b, 'd', 2) ?? 0;
-      return { kind: 'line', ...base(h), x1, y1, x2, y2, pen: penOf(sub(object, 9)) };
+      return { kind: 'line', ...base(h), x1, y1, x2, y2, fromPoint: num(object, 'v', 5) ?? 0, toPoint: num(object, 'v', 6) ?? 0, pen: penOf(sub(object, 9)) };
     }
     case 16:
       return polylineOf(object, h);
@@ -673,8 +694,8 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
     }
     case 9:
     case 3: {
-      // Two kinds of plane: group 9 (centroid g6, area d7, members in g9's s2, pen g10) and group 3 (a corner g8, members in
-      // g20's s2, colour g7).
+      // A path (its middle g6, half its length d7, members in g9's s2, pen g10) and a plane (a corner g8, members in g20's s2,
+      // colour g7).
       const c = sub(object, object.g === 9 ? 6 : 8);
       const blob = sub(object, object.g === 9 ? 9 : 20);
       const members: number[] = [];
@@ -682,11 +703,14 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       if (raw !== undefined) {
         for (let i = 0; i + 4 <= raw.length; i += 4) members.push((raw.charCodeAt(i) | (raw.charCodeAt(i + 1) << 8) | (raw.charCodeAt(i + 2) << 16) | (raw.charCodeAt(i + 3) << 24)) >>> 0);
       }
-      const pen = object.g === 9 ? penOf(sub(object, 10)) : { lineStyle: null, color: colorOf(sub(object, 7)), width: 10, scale: 1 };
-      // The DWG export outlines a plane of the first kind in its pen, and one of the second kind whose members' v1 is 2 in
-      // its colour at 0.05 mm; one whose v1 is 3 lies on a polyline the drawing has anyway (S12, D52).
-      const outline = object.g === 9 ? pen : blob !== undefined && num(blob, 'v', 1) === 2 ? { ...pen, width: 5 } : null;
-      return { kind: 'plane', ...base(h), x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0), area: num(object, 'd', 7) ?? 0, boundary: members, pen, outline };
+      const place = { x: c === undefined ? 0 : (num(c, 'd', 1) ?? 0), y: c === undefined ? 0 : (num(c, 'd', 2) ?? 0) };
+      const number = num(object, 'd', 7) ?? 0;
+      if (object.g === 9) return { kind: 'path', ...base(h), ...place, length: 2 * number, members, pen: penOf(sub(object, 10)) };
+      const pen = { lineStyle: null, color: colorOf(sub(object, 7)), width: 10, scale: 1 };
+      // The DWG export outlines a plane whose members' v1 is 2 in its colour at 0.05 mm; one whose v1 is 3 lies on a polyline
+      // the drawing has anyway (S12, D52).
+      const outline = blob !== undefined && num(blob, 'v', 1) === 2 ? { ...pen, width: 5 } : null;
+      return { kind: 'plane', ...base(h), ...place, area: number, boundary: members, pen, outline };
     }
     case 7:
     case 5: {
@@ -705,7 +729,8 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
     case 12:
       return textBoxOf(object, h);
     case 14:
-      // A group: nothing to draw (see the format notes above).
+      // A group has nothing to draw, and its members are not kept as one: it is counted, so the notes name it.
+      unread[object.g] = (unread[object.g] ?? 0) + 1;
       return null;
     default:
       unread[object.g] = (unread[object.g] ?? 0) + 1;
@@ -840,7 +865,13 @@ function shapesOf(elements: readonly Group[]): readonly PythagorasShape[] {
   return builder.shapes;
 }
 
-/** A stored symbol (stream 2/1, group 1): its head (id v1, group s2, name s3, g4: the box, d8 its radius, v11 the colour flag) and its elements (g5). */
+/** A symbol's text (g6): its place g1, its style g3 (g5 the colour, v6 across and v7 down), d4 the height of its line, d7 its angle and s8 the text. */
+function textOf(group: Group): PythagorasText {
+  const style = sub(group, 3);
+  return symbolText(str(group, 8) ?? '', pairOf(sub(group, 1)), num(group, 'd', 4) ?? 0, num(group, 'd', 7) ?? 0, style === undefined ? 0 : (num(style, 'v', 6) ?? 0), style === undefined ? 0 : (num(style, 'v', 7) ?? 0), style === undefined ? null : colorOf(sub(style, 5)));
+}
+
+/** A stored symbol (stream 2/1, group 1): its head (id v1, group s2, name s3, g4: the box, d8 its radius, v11 the colour flag), its elements (g5) and its texts (g6). */
 function symbolOf(group: Group): PytSymbol {
   const box = sub(group, 4);
   return {
@@ -849,7 +880,7 @@ function symbolOf(group: Group): PytSymbol {
     name: str(group, 3) ?? '',
     radius: box === undefined ? 0 : (num(box, 'd', 8) ?? 0),
     ownColors: box === undefined || num(box, 'v', 11) === undefined,
-    shapes: shapesOf(subs(group, 5)),
+    shapes: [...shapesOf(subs(group, 5)), ...subs(group, 6).map(textOf)],
   };
 }
 
@@ -864,6 +895,30 @@ function lineStyleOf(group: Group): PytLineStyle {
     return { period: of(8) ?? Infinity, height: of(9) ?? 0, shapes: shapesOf(subs(line, 9)), scaled: head !== undefined && num(head, 'v', 6) !== undefined };
   });
   return { id: num(group, 'v', 1) ?? 0, group: str(group, 2) ?? '', name: str(group, 3) ?? '', ...segmentOf(lines, lines.some((line) => line.scaled)) };
+}
+
+/** The objects with the arcs' angles, worked out from their end points' places. Only points are looked up: the arcs run between points. */
+export function withArcAngles(objects: PytObject[], problems: PytProblem[]): PytObject[] {
+  const arcs = objects.filter((o): o is PytArc => o.kind === 'arc');
+  if (arcs.length === 0) return objects;
+  const wanted = new Set<number>();
+  for (const a of arcs) {
+    wanted.add(a.from);
+    wanted.add(a.to);
+  }
+  const at = new Map<number, PytPoint>();
+  for (const o of objects) if (o.kind === 'point' && wanted.has(o.seq)) at.set(o.seq, o);
+  return objects.map((o) => {
+    if (o.kind !== 'arc') return o;
+    const p = at.get(o.from);
+    const q = at.get(o.to);
+    if (p === undefined || q === undefined) {
+      problems.push({ offset: -1, message: `an arc's end points (${o.from}, ${o.to}) were not found: its angles are unknown` });
+      return o;
+    }
+    const angle = (r: PytPoint): number => (Math.atan2(r.y - o.y, r.x - o.x) + 2 * Math.PI) % (2 * Math.PI);
+    return { ...o, startAngle: angle(p), endAngle: angle(q) };
+  });
 }
 
 /**
@@ -911,28 +966,5 @@ export function parsePythagorasDrawing(bytes: Uint8Array): PythagorasDrawing {
       problems.push({ offset: entry.offset, message: `stream ${entry.type}/${entry.id}: ${error instanceof Error ? error.message : String(error)}` });
     }
   }
-  // Arc angles: from the end points' positions. Only points are looked up (the arcs run between points).
-  const arcs = objects.filter((o): o is PytArc => o.kind === 'arc');
-  if (arcs.length > 0) {
-    const wanted = new Set<number>();
-    for (const a of arcs) {
-      wanted.add(a.from);
-      wanted.add(a.to);
-    }
-    const at = new Map<number, PytPoint>();
-    for (const o of objects) if (o.kind === 'point' && wanted.has(o.seq)) at.set(o.seq, o);
-    for (let i = 0; i < objects.length; i++) {
-      const o = objects[i];
-      if (o.kind !== 'arc') continue;
-      const p = at.get(o.from);
-      const q = at.get(o.to);
-      if (p === undefined || q === undefined) {
-        problems.push({ offset: -1, message: `an arc's end points (${o.from}, ${o.to}) were not found: its angles are unknown` });
-        continue;
-      }
-      const angle = (r: PytPoint): number => (Math.atan2(r.y - o.y, r.x - o.x) + 2 * Math.PI) % (2 * Math.PI);
-      objects[i] = { ...o, startAngle: angle(p), endAngle: angle(q) };
-    }
-  }
-  return { rotation: sheets.length > 0 ? sheets[0].rotation : 0, layers, symbols, lineStyles, objects, sheets, currentSheet, unread, problems };
+  return { rotation: sheets.length > 0 ? sheets[0].rotation : 0, layers, symbols, lineStyles, objects: withArcAngles(objects, problems), sheets, currentSheet, unread, problems };
 }

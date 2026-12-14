@@ -27,14 +27,17 @@ export const f64 = (value: number): number[] => [...new Uint8Array(new Float64Ar
 export const text = (value: string): number[] => [...value].map((c) => c.charCodeAt(0));
 const hex = (value: string): number[] => (value.match(/../gu) ?? []).map((pair) => parseInt(pair, 16));
 
-/** The bytes of a job from its frames. `version` and `damage` are for the tests of the refusals. */
+/** The version of the jobs of 2019, whose records have numbers 2 lower from 0xcb on. */
+export const VERSION_2019 = [4, 5138, 10] as const;
+
+/** The bytes of a job from its frames, which have the numbers of the usual version. `damage` is for the tests of the refusals. */
 export function buildJob(frames: readonly BuiltFrame[], version: readonly [number, number, number] = [4, 19, 7], damage?: { readonly frame: number; readonly byte: number }): Uint8Array {
   const out: number[] = [...text(MAGIC)];
   while (out.length < 43) out.push(0);
   out.push(...u16(version[0]), ...u16(version[1]), version[2], 0, 0, 0, 0);
   frames.forEach((frame, index) => {
     // pre, mid, 0x2a, owner, type, record id, flags, time (seconds since 1980), time zone, body, then the CRC of all that.
-    const head = [0, 0x31, 0x2a, ...u32(frame.owner ?? 0), ...u16(frame.type), ...u16(frame.seq), 0, 0, ...f64(1.5e9), ...u16(0xffc4)];
+    const head = [0, 0x31, 0x2a, ...u32(frame.owner ?? 0), ...u16(version[1] === VERSION_2019[1] && frame.type >= 0xcd ? frame.type - 2 : frame.type), ...u16(frame.seq), 0, 0, ...f64(1.5e9), ...u16(0xffc4)];
     const body = [...frame.body];
     const whole = [...head, ...body];
     const checksum = u16(crc16(whole));
@@ -92,9 +95,9 @@ export function antennaFrames(equipment: number, antenna: number, measured: numb
 }
 
 /** A point measured with GPS: its record, its vector from a base (in metres, ECEF), and its precision in plan and in height. */
-export function gpsFrames(seq: number, name: string, words: readonly string[], delta: readonly [number, number, number], reference: number, antenna: number, precision: readonly [number, number]): BuiltFrame[] {
+export function gpsFrames(seq: number, name: string, words: readonly string[], delta: readonly [number, number, number], reference: number, antenna: number, precision: readonly [number, number], klass = 4): BuiltFrame[] {
   return [
-    pointRecord(seq, name, words, [0x54, 0x50, 0x0b, 0, 0x09, 0, 4]),
+    pointRecord(seq, name, words, [0x54, 0x50, 0x0b, 0, 0x09, 0, klass]),
     { type: 0x08, seq: seq + 1, body: [0, ...f64(delta[0]), ...f64(delta[1]), ...f64(delta[2]), ...u32(reference), ...u32(antenna), 0, 0] },
     { type: 0x23, seq: seq + 2, body: [0, ...f64(precision[0]), ...f64(precision[1])] },
   ];
@@ -120,13 +123,14 @@ export const weatherFrame = (seq: number, ppm: number, refraction: number): Buil
   return { type: 0x1a, seq, body };
 };
 
-/** The target: the height of the prism and its constant, after two names. */
-export const targetFrame = (seq: number, height: number, prismConstant: number): BuiltFrame => {
-  const body = [0, ...text('T1'), 0, ...text('P'), 0, 0];
-  const second = body.lastIndexOf(0, body.length - 2);
-  while (body.length < second + 60) body.push(0);
-  body.splice(second + 2, 8, ...f64(height));
-  body.splice(second + 32, 8, ...f64(prismConstant));
+/** The target: what the instrument says of itself, its name, and after three bytes the height of the prism and its constant. */
+export const targetFrame = (seq: number, height: number, prismConstant: number, said = '', number: readonly number[] = [1, 0, 0]): BuiltFrame => {
+  const body = [...text(said), 0, ...text('T1'), 0];
+  const end = body.length - 1;
+  body.push(...number);
+  while (body.length < end + 60) body.push(0);
+  body.splice(end + 4, 8, ...f64(height));
+  body.splice(end + 34, 8, ...f64(prismConstant));
   return { type: 0x87, seq, body };
 };
 
@@ -137,8 +141,20 @@ export const instrumentFrame = (seq: number, model = 'SX10'): BuiltFrame => {
   return { type: 0x1c, seq, body };
 };
 
-/** A station record: the instrument's measured height and offsets, the ids of its instrument and weather, and its kind (1, 3 or 8). */
-export function stationFrame(seq: number, name: string, measured: number, kind: number, instrument: number, weather: number, scale = 1): BuiltFrame {
+/** The record that gives a point another name. */
+export const renamingFrame = (seq: number, point: number, name: string): BuiltFrame => ({ type: 0xd0, seq, owner: point, body: [0, 0, ...text(name), 0] });
+
+/** Where the instrument found a free station: coordinates as typed ones, and their errors after them. */
+export const freeStationResult = (seq: number, name: string, north: number, east: number, height: number): BuiltFrame[] => [
+  ...keyedFrames(seq, name, north, east, height).slice(0, 2),
+  { type: 0x78, seq: seq + 2, body: [0, ...new Array<number>(24).fill(0)] },
+];
+
+/**
+ * A station record: the instrument's measured height and offsets, the ids of its instrument and weather, and its kind (1, 3 or 8).
+ * `more` is what three real ones have between the name and the rest.
+ */
+export function stationFrame(seq: number, name: string, measured: number, kind: number, instrument: number, weather: number, scale = 1, more: readonly number[] = []): BuiltFrame {
   const length = name.length;
   const body = new Array<number>(length + 64).fill(0);
   body.splice(1, length, ...text(name));
@@ -149,7 +165,40 @@ export function stationFrame(seq: number, name: string, measured: number, kind: 
   body.splice(32 + length, 4, ...u32(weather));
   body.splice(46 + length, 8, ...f64(scale));
   body[body.length - 2] = kind;
+  body.splice(length + 1, 0, ...more);
   return { type: 0x1d, seq, body };
+}
+
+/**
+ * The made-up survey that Mercator's end-to-end test uploads (docs/mercator_survey_upload_PRD.md M8). A free station F1 that saw the
+ * nails B1 and B2 and measured P9, and a station on S1, a name that two nails half a metre apart have, with no shot that says on which
+ * it stood: its point P1 gets a mark. F1 is stored twice, the first time without coordinates.
+ */
+export function sampleSurvey(): Uint8Array {
+  const at = { east: 150020, north: 170050 };
+  const free = { station: 36, target: 32, backBearing: 33 };
+  const shot = (seq: number, name: string, east: number, north: number, klass: number = POINT_CLASS.backSight): BuiltFrame[] =>
+    readingFrames(seq, name, Math.atan2(east - at.east, north - at.north), Math.PI / 2, Math.hypot(east - at.east, north - at.north), free, klass);
+  return buildJob([
+    ...plainFrames(),
+    ...keyedFrames(100, 'S1', 170000, 150000, 20),
+    ...keyedFrames(105, 'S1', 170000.5, 150000, 20),
+    ...keyedFrames(110, 'B1', 170100, 150100, 20),
+    ...keyedFrames(115, 'B2', 170100, 150000, 20),
+    weatherFrame(30, 0, 0.13),
+    instrumentFrame(31),
+    targetFrame(32, 1.5, 0),
+    { type: 0x1b, seq: 33, body: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
+    stationFrame(34, 'S1', 1.6, 1, 31, 30),
+    ...readingFrames(120, 'P1', Math.PI / 2, Math.PI / 2, 50, { station: 34, target: 32, backBearing: 33 }),
+    stationFrame(36, 'F1', 1.6, 3, 31, 30),
+    ...shot(200, 'B1', 150100, 170100),
+    ...shot(210, 'B2', 150000, 170100),
+    // A free station is stored twice: first without coordinates, then with the ones the instrument found (#840).
+    ...keyedFrames(290, 'F1', 1e308, 1e308, 1e308),
+    ...freeStationResult(300, 'F1', at.north, at.east, 20),
+    ...shot(310, 'P9', 150040, 170060, POINT_CLASS.normal),
+  ]);
 }
 
 /** A reading's point: its record, the reading (circle, zenith, distance, face) and the ids of its station, target and back bearing. */
@@ -168,6 +217,3 @@ export function readingFrames(seq: number, name: string, circle: number, zenith:
     { type: 0xd1, seq: seq + 3, owner: seq, body: [0, 1] },
   ];
 }
-
-/** The instrument's own residual of a shot back to a known point (record 0x5c): the azimuth, the horizontal distance and the height. */
-export const residualFrame = (seq: number, distance: number, height: number): BuiltFrame => ({ type: 0x5c, seq, body: [0, ...f64(1e308), ...f64(distance), ...f64(height)] });

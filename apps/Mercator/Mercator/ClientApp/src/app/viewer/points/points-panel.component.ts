@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import type { PointDoubt } from '@mintplayer/mercator-cad';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
@@ -13,7 +14,7 @@ import { sparkDatatableLabels, SparkLanguageService } from '@mintplayer/ng-spark
 import type { ScreenBox } from './free-part';
 import { qualityText } from './quality-text';
 import type { PointRow } from './point-rows';
-import type { PointColumn } from './point-table';
+import { isDoubtful, type PointColumn } from './point-table';
 import { EDITABLE_COLUMNS, isEditableColumn, type EditableColumn, type PointsHost } from './points-host';
 import type { SurveyCodesHost } from './survey-codes-host';
 import { SurveyCodesPanelComponent } from './survey-codes-panel.component';
@@ -27,6 +28,9 @@ const COLUMNS: readonly { readonly name: PointColumn; readonly label: string; re
   { name: 'y', label: 'app.pointsY', width: 104 },
   { name: 'quality', label: 'app.pointsQuality', width: 140 },
 ];
+
+/** The text of each reason a point is marked (survey upload PRD D10, D11). */
+const DOUBT_TEXTS: Readonly<Record<PointDoubt, string>> = { station: 'app.pointsDoubtStation', code: 'app.pointsDoubtCode', kind: 'app.pointsDoubtKind' };
 
 /** A row's height, in px: the list holds a drawing's whole survey, and only what is in view is drawn. */
 const ROW = 32;
@@ -102,6 +106,8 @@ export class PointsPanelComponent {
   /** Nothing is used twice any more: the box would leave an empty list behind. */
   protected readonly onlyTwice = computed(() => this.twice() && this.counts().twice > 0);
   private readonly onlyNotFixed = computed(() => this.notFixed() && this.counts().notFixed > 0);
+  /** Likewise: once the last mark is gone, the list is whole again. */
+  private readonly onlyDoubtful = computed(() => this.host().onlyDoubtful() && this.counts().doubtful > 0);
   private readonly order = computed<string[]>(() => {
     this.host().order();
     const [sort] = this.sort();
@@ -111,6 +117,7 @@ export class PointsPanelComponent {
         text: this.search(),
         twice: this.onlyTwice(),
         notFixed: this.onlyNotFixed(),
+        doubtful: this.onlyDoubtful(),
         sort: { column: (sort?.property as PointColumn | undefined) ?? 'number', descending: sort?.direction === 'descending' },
       })
       .map((row) => row.handle);
@@ -121,6 +128,14 @@ export class PointsPanelComponent {
     return this.order().flatMap((handle) => table.get(handle) ?? []);
   });
   protected readonly selected = computed(() => [...this.host().selected()]);
+  /** The selected points, as the table has them now. */
+  protected readonly selectedRows = computed<PointRow[]>(() => {
+    this.host().revision();
+    const { table } = this.host();
+    return this.selected().flatMap((handle) => table.get(handle) ?? []);
+  });
+  /** "Checked" has something to do when a selected point is marked. */
+  protected readonly canCheck = computed(() => this.selectedRows().some(isDoubtful));
   /** A style drawing has no survey points (D1). */
   readonly styleDrawing = input(false);
   protected readonly countText = computed(() => {
@@ -132,6 +147,7 @@ export class PointsPanelComponent {
   protected readonly emptyText = computed(() => this.lang.t(this.counts().points === 0 ? 'app.pointsEmpty' : 'app.pointsNoneFound'));
   protected readonly twiceText = computed(() => this.text('app.pointsTwice', this.counts().twice));
   protected readonly notFixedText = computed(() => this.text('app.pointsNotFixedCount', this.counts().notFixed));
+  protected readonly doubtfulText = computed(() => this.text('app.pointsDoubtfulCount', this.counts().doubtful));
 
   /** What the codes leave open, and those that changed since their lines were drawn. */
   protected readonly open = computed(() => this.codes().problems() + this.codes().changed());
@@ -165,6 +181,14 @@ export class PointsPanelComponent {
 
   protected pointOf(row: unknown): PointRow {
     return row as PointRow;
+  }
+
+  protected readonly isDoubtful = isDoubtful;
+
+  /** Why the surveyor has to look at a point: the reasons, one after the other. */
+  protected doubtText(point: PointRow): string {
+    this.lang.language();
+    return (point.doubts ?? []).map((doubt) => this.lang.t(DOUBT_TEXTS[doubt])).join(' ');
   }
 
   protected textOf(point: PointRow, column: string): string {

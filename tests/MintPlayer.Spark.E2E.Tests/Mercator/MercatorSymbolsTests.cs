@@ -28,16 +28,6 @@ public class MercatorSymbolsTests : MercatorBrowserTest
         return page;
     }
 
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     [Fact]
     public async Task The_size_toggle_cycles_four_states_and_the_browser_remembers_it()
     {

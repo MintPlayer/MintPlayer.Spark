@@ -449,11 +449,15 @@ The questions as asked, with Claude's recommendation each time:
     version.
   - A drawing never needs its library to open (Pythagoras and DWG agree).
   - **Update from library** is a command; it never happens by itself.
+  - **Amended by the library update** (`docs/mercator_library_update_PRD.md`, 2026-12-13): the command never worked for a symbol, and does
+    now (its D1). A copy also finds its item after the library was deleted and uploaded again (D3), it is outdated only when it looks
+    different (D16), and a message says so when the drawing opens (D17). Patterns take part too (D19).
 - **D26 — A placed symbol snaps at its hotspot (`insertion`) and its snap points (`node`), and its drawn geometry does
   not snap.** That is MicroStation's point cell, and it makes D2's explicit snap points mean something. An INSERT of any
   other block keeps snapping into its geometry, as today (F3).
 - **D27 — Insert symbol** (`insertSymbol`, Draw group):
-  - **A picker** of the user's style drawings and the starter, with search and recent items.
+  - **A picker** of the user's style drawings and the starter, with search and recent items. It shows each symbol's shape, and the folder
+    of two libraries with the same name (`docs/mercator_library_update_PRD.md` D9, D18).
   - **Placement:** an insertion point; then a rotation when the item is rotatable; then a scale when it is real-world
     size. It repeats until Escape.
   - **Ctrl cycles the insertion point** through the hotspot and the snap points, as AutoCAD's dynamic blocks do (F11).
@@ -637,6 +641,8 @@ The questions as asked, with Claude's recommendation each time:
       style drawings in one new folder named after the file, which opens once they are imported.
     - The reason is D23: a style drawing's name is its group, so an item keeps the key `<group>$<name>` (D24) it has in
       Pythagoras.
+    - **Uploading a library that is already there** asks: Replace, Keep both or Cancel (`docs/mercator_library_update_PRD.md` D8). Replace
+      keeps the style drawings, so what was placed still finds its symbol.
     - How: each group is the new-drawing template with the group's items added (`addStyleItems`, snap), written as DXF
       and imported as the starter's copy is (D46). Nothing new on the server.
     - The owner's library has 19 groups (21 since #802 reads it whole): three of 195 to 244 items, the rest 1 to 17. It uses 19 of the 100 drawings
@@ -731,7 +737,9 @@ The questions as asked, with Claude's recommendation each time:
   the owner slept).
   - **What the DWG export does:** besides the fill, a polyline over the plane's members (an arc member is a bulge), on
     the plane's layer:
-    - **a plane of the first kind** (group 9): always, in its pen's colour and width (10 → 0.09 mm, 20 → 0.20 mm);
+    - **a plane of the first kind** (group 9): always, in its pen's colour and width (10 → 0.09 mm, 20 → 0.20 mm).
+      *Corrected 2026-12-14 (#831):* this is a path and not a plane. It is an open polyline without a fill
+      ([mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md) F10, D9);
     - **one of the second kind** (group 3): when its member list's v1 is 2, in its colour g7, at 0.05 mm. When v1 is
       3 there is none, and the plane lies on a polyline the drawing holds anyway (all 58 such planes of a survey).
   - **How:** the reader writes that polyline closed, after the hatch so it draws over the fill. Its corners are the

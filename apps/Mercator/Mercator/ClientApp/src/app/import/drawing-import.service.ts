@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { describeRefusal } from './refusal';
 import { Injectable, inject } from '@angular/core';
 import { bd72Grid, crossesBd72 } from '@mintplayer/mercator-core';
 import {
@@ -278,7 +278,7 @@ export class DrawingImportService {
       progress.fail();
       // The server drops the parts; a commit that went through before its answer was lost stays (§5.15).
       if (session !== null) await this.sessions.abort(session).catch(() => undefined);
-      throw new Error(refusalOf(error));
+      throw new Error(describeRefusal(error, (key, fallback) => this.lang.t(key, fallback)));
     }
   }
 }
@@ -325,13 +325,4 @@ async function importParts(folder: FileSystemDirectoryHandle): Promise<{ parts: 
     });
   }
   return { parts, head };
-}
-
-/** The server's message for a refusal (Spark.Files answers `{ error, code }`), else the error's own. */
-function refusalOf(error: unknown): string {
-  if (error instanceof HttpErrorResponse) {
-    const body = error.error as { error?: string } | null;
-    return body?.error ?? error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
 }

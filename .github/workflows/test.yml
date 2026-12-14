@@ -45,7 +45,9 @@ jobs:
           - { name: Spark.Tests 3/3, artifact: spark-3, projects: MintPlayer.Spark.Tests, shard: 3/3 }
           # postgres: SqlDemo's host runs the app on PostgreSQL (#536 M9); the shard packing decides which shard holds it.
           - { name: E2E 1/2, artifact: e2e-1, projects: MintPlayer.Spark.E2E.Tests, shard: 1/2, playwright: true, postgres: true }
-          - { name: E2E 2/2, artifact: e2e-2, projects: MintPlayer.Spark.E2E.Tests, shard: 2/2, playwright: true, postgres: true }
+          # browserCoverage: this job reads the browser's coverage too, and only this one: it makes a Mercator test 14-16 % slower
+          # (docs/mercator_leftovers_PRD.md S3).
+          - { name: E2E 2/2, artifact: e2e-2, projects: MintPlayer.Spark.E2E.Tests, shard: 2/2, playwright: true, postgres: true, browserCoverage: true }
           - { name: CodeCoverage.Tests, artifact: codecoverage, projects: CodeCoverage.Tests }
           # One job, not two shards (#777 D11): the two took 4.2 and 5.9 min with ~1.5 min of setup each.
           - { name: SeoTester.Tests, artifact: seotester, projects: SeoTester.Tests, playwright: true }
@@ -261,6 +263,9 @@ jobs:
         # Read by tools/test-shard.mjs; an input of the MintPlayer.Spark.Tests task, so each shard is
         # cached on its own.
         SPARK_TEST_SHARD: ${{ matrix.shard }}
+        # The coverage of the browser (V8, mapped to TypeScript by tools/browser-coverage.mjs; docs/mercator_leftovers_PRD.md
+        # D26). An input of the E2E test task, so a run without it is not replayed.
+        SPARK_E2E_BROWSER_COVERAGE: ${{ matrix.browserCoverage && 'true' || '' }}
         # The suites a job shards; the job's other suites run whole (tools/test-shard.mjs shardFor, #777 D11).
         SPARK_TEST_SHARD_PROJECTS: ${{ matrix.shardProjects }}
         # #536 D35: MintPlayer.Spark.Tests references four test databases (RavenDB, InMemory, SqlServer,
