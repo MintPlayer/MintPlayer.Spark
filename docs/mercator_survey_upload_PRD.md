@@ -207,6 +207,32 @@ Tried on all 246 jobs: the network first, station by station in the order they w
   nail measured twice gives two places some millimetres apart, and the instrument used the latest one.
 - **Why 5 mm to 10 cm isn't wrong:** probably nails measured with GPS, which is good to a centimetre or two. Not proven (S1).
 
+### F12 — The office's drawings agree, and most marks would be for nothing
+
+**Jobs without a JobXML, against the drawings and lists of the same project** (S1). "On the spot" is within 2.5 mm in plan. Points moved half a metre
+on purpose land on a spot 3 times in 10,000, so a hit is no accident.
+
+| Known version, no JobXML | Points that could be compared | On the spot | Same number at another place |
+|---|---|---|---|
+| Confirmed by the network | 2,959 | 97.5 % | 0 |
+| Nails 5 mm to 10 cm off | 110 | 100 % | 0 |
+| No shot to a known nail | 1,355 | 100 % | 0 |
+
+- **These jobs played no part in making the rules.** They are 23 of the 55; the other 32 have no drawing in the same coordinates and say nothing.
+- **The version of 2019 isn't proven yet.** About 80 % is on the spot, but 345 points have the same number at another place in a list, by 0.6 to 34 m. It may
+  be the list that is of another place. Waits for S7.
+- **Of the nails that are 5 mm to 10 cm off, 56 % were measured with GPS,** against 14 % of all nails. That fits the guess of F11. It isn't proof.
+
+**Who would get a mark?** With a mark for every station that isn't confirmed: 139 of the 168 jobs with a total station, and 18,565 of their 50,417 points.
+Counted by reason, in the known version, against the JobXML:
+
+| Reason | Jobs | Points | Compared | Wrong by more than 5 mm |
+|---|---|---|---|---|
+| The first station of a job with its own coordinates: nothing can come before it | 54 | 6,130 | 4,006 | 0 |
+| Another station without a shot to a known nail | 22 | 1,019 | 628 | 0 |
+| Nails 5 mm to 10 cm off | 48 | 4,650 | 3,561 | 0 |
+| **Without a shot to a known nail, in a job with a renamed point** | 13 | 2,023 | 1,328 | **13** |
+
 ## 3. Decisions
 
 ### Upload
@@ -228,7 +254,7 @@ Tried on all 246 jobs: the network first, station by station in the order they w
 | D16 | **The network of nails comes first, and every measurement is hung on it after** (owner, 2026-12-14: "that's the starting point of the entire import process. If there IS a maze present in the file, start from there, and mash all scans on those points afterward"). Stations are placed in the order they were set up. A station stands on the point of its name that the instrument used. When its nails don't fit there, or the name has no point, the network says which nail it is. A job without a network, such as one station or GPS alone, is read as today | F11. *Rejected:* spreading the differences over the network, as an adjustment does. It gives other coordinates than Trimble's own, and it made right points wrong. Mercator doesn't compute with measurements (the surveying PRD's D33). The scans themselves aren't in a `.job`; Stage 7 (#762) can hang a point cloud on the same network |
 | D8 | **A free station is read:** its place from the stored result, its directions as they are (owner: these jobs can't be left out) | F5. This brings back what D34 first said, "free stations included", and drops its amendment |
 | D9 | **A station is confirmed when the nails it shot lie where the network has them, within 5 mm** (the owner's number). For a free station: the distances to its nails and the angles between them, since its circle had no direction yet, and at least two shots (S3) | F11: of 21,098 points that could be compared, one is wrong, by 6.8 mm. This replaces today's two checks. *Dropped:* comparing with the instrument's stored differences, which the probe couldn't read properly |
-| D10 | **Nothing that concerns one point or one station refuses the job** (owner, Q1). The points of a station that isn't confirmed are imported and marked. With nails 5 mm to 10 cm off, the mark is a lighter one that gives the size. A point that can't be computed, or whose place isn't a possible coordinate, is named as "without a position" | F6, F10, F11. This replaces D34's "a file Mercator doesn't fully understand is refused … never a part of the points". What it protected against stays: nothing is left out or doubtful without being said |
+| D10 | **Nothing that concerns one point or one station refuses the job** (owner, Q1). A point that can't be computed, or whose place isn't a possible coordinate, is named as "without a position". **Points get a mark only for a reason that has pointed at wrong coordinates:** a station without a shot to a known nail, in a job with a renamed point. Other stations that aren't confirmed are named in the summary and in the points window, with the reason and the size, and their points carry no mark | F6, F10, F11, F12. This replaces D34's "a file Mercator doesn't fully understand is refused … never a part of the points". What it protected against stays: nothing is left out or doubtful without being said. *Rejected on 2026-12-14:* a mark for every station that isn't confirmed. It would stand on a third of all points, and 8,195 of those compared without one being wrong |
 | D11 | **The mark stands on the point itself** (extended data, beside its precision), with the reason: the station isn't confirmed, or the code was changed in the field. The points window shows it, can list only the marked ones, and has "Checked" to remove it. A drawing that holds marked points says so when it is opened | F3. It survives a reload, a copy, and an export to DWG or DXF. The import window sets the same marks, so a `.job` imported by hand no longer loses them. *Rejected:* a message only, which is gone after one click |
 | D12 | **A station whose nails lie more than 10 cm off, and that the network can't place, gets no position,** and neither do its points | A point that can be metres off has no business in a drawing, marked or not. In the known version no station with points is left like that (F11) |
 
@@ -254,7 +280,7 @@ Tried on all 246 jobs: the network first, station by station in the order they w
 | # | Question | How, and what counts as a yes | Result |
 |---|---|---|---|
 | S0 | Can a free station be read, and what do the checks refuse? | All 104 jobs with a JobXML, compared by the record's number | **Done 2026-12-14** (F5, F6) |
-| S1 | **Is what the network confirms also right in jobs that have no JobXML?** And which nails are 5 mm to 10 cm off? | The jobs that come in without a JobXML, against the office's drawings, as in the surveying PRD's fifth round. *Yes:* no confirmed point is found at a wrong place. Count too how many jobs end up with marks | |
+| S1 | **Is what the network confirms also right in jobs that have no JobXML?** And which nails are 5 mm to 10 cm off? | The jobs that come in without a JobXML, against the office's drawings. *Yes:* no confirmed point is found at a wrong place. Count too how many jobs end up with marks | **Yes for the known version, 2026-12-14** (F12): 97.5 % of 2,959 points on the spot, none at another place. The version of 2019 waits for S7. Marks: far too many, so D10 changed |
 | S2 | **Do the points survive the DXF?** Their marks, the order they were measured in, heights, label layers | A template filled with points, written, read back as the import does, compared one by one | **Yes, 2026-12-14:** 54,141 points of 218 real jobs, and not one difference in number, code, place, height, marks, order or label layer. For 25 of the jobs also through the stored records and through DWG. The Pythagoras import already fills the template with survey points (`pyt-document.ts:281`), so its helpers can be shared |
 | S3 | **Does the network place the stations, and does it notice a wrong one?** | All 246 jobs. Then every confirmed station moved on purpose in 8 directions: how often is it noticed? | **Yes, 2026-12-14** (F11). On 1,067 stations a move of 20 mm or more is always noticed, and one of 10 mm in over 98 % of the cases. **The exception is a free station with a single shot** (2 stations): 20 mm is missed one time in eight, so D9 never calls it confirmed |
 | S4 | **Is it fast enough on the page,** and does My drawings stay light? | Real jobs, timed. *Yes:* under 2 s, with the readers and NGI's grids loaded only when a survey file is chosen | **Yes, 2026-12-14.** The slowest job (2,216 points) is read in 0.04 s, its drawing made in 0.4 s and read back in 0.25 s; the grids take 0.25 s once. The largest file (807 kB) holds 30 points. A JobXML of 5.4 MB took 0.4 s in the surveying stage. The upload service already loads its readers on first use; the size of the page is checked at M5's build |
@@ -263,7 +289,7 @@ Tried on all 246 jobs: the network first, station by station in the order they w
 | S7 | **What is different in version 4.5138.10?** | What the records `0xcf`, `0xcb` and `0xc8` hold, and why 196 points come out impossible. Then the points against the office's drawings. *Yes:* they lie on the spot, or are marked | **Opens, 2026-12-14** (F8); not right yet |
 | S8 | **The seven jobs that stay refused, one by one** | Three have a JobXML to compare with. *Yes:* each opens, or we can say exactly what is missing from it | |
 
-S2 to S5 are done. S1, S7, S8 and the names of S6 are under way.
+S1 to S5 are done, but for the version of 2019. S7, S8 and the names of S6 are under way.
 
 The probe scripts are in `tmp\sourcefiles\_probes\survey-upload`, which git ignores. The surveys are the office's own: nothing of them enters the
 repository, and only counts and sizes of errors are written down.
@@ -299,8 +325,8 @@ M2, M3 and M4 touch different files and can be built side by side.
   played no part, and a station in doubt is marked.
 - **A free station whose circle was not turned to the grid.** One of 37 was not; it has no points. Nothing in the file would show it, except a later
   shot to a known point. Such a shot is checked when there is one.
-- **Marks nobody looks at.** If most drawings have them, they mean nothing. 59 stations with 5,387 points have "nothing to check with", which is one
-  point in six. S1 counts how many jobs end up with marks; if it is most of them, that reason gets a lighter form than the others.
+- **Marks nobody looks at.** If most drawings have them, they mean nothing. S1 showed that it would be most of them, so D10 keeps the mark for the one
+  reason that found wrong points. The cost: a wrong point with another cause is only named with its station. None was found among 8,195.
 - **A picker that shows everything** (D4) lets someone choose a wrong file. The refusal then has to be quick and clear.
 - **A larger page.** The readers and NGI's grids (1 MB) must not load with My drawings (S4).
 
