@@ -144,5 +144,8 @@ function startsWith(bytes: Uint8Array, text: string): boolean {
   return true;
 }
 
+/** Whether bytes are the start of a job of Trimble Survey Controller, the older software of Trimble Access. Mercator does not read it. */
+export const isControllerJob = (bytes: Uint8Array): boolean => startsWith(bytes, 'Trimble Survey Controller') && bytes.length >= 'Trimble Survey Controller'.length;
+
 /** Whether bytes are the start of a Trimble `.job`, whatever its version. */
 export const isJobFile = (bytes: Uint8Array): boolean => bytes.length >= HEADER && startsWith(bytes, MAGIC);

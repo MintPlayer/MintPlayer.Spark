@@ -103,6 +103,24 @@ describe('a total station job in the job\'s own coordinates', () => {
     expect(job!.points.map((p) => p.number)).toEqual(['S1', 'B1']);
   });
 
+  it('does not name a record without coordinates when a record of that name has a place (a free station is stored twice)', () => {
+    const twice = plain([...keyedFrames(140, 'K1', 1e308, 1e308, 1e308), ...keyedFrames(160, 'K1', 170010, 150010, 20)]);
+    const { job } = read(twice);
+    expect([job!.without, job!.points.map((p) => p.number)]).toEqual([[], ['S1', 'B1', 'K1']]);
+    // Placed first and without coordinates after it is the same.
+    expect(read(plain([...keyedFrames(140, 'K1', 170010, 150010, 20), ...keyedFrames(160, 'K1', 1e308, 1e308, 1e308)])).job!.without).toEqual([]);
+  });
+
+  it('still names a measurement without a position, also when a point of that name was placed', () => {
+    const { job } = read(plain(readingFrames(130, 'S1', 1, Math.PI / 2, 20, { ...IDS, target: 99 })));
+    expect(job!.without).toEqual(['S1']);
+  });
+
+  it('says that the job has a login to a correction service by its record, and never keeps what it holds', () => {
+    const login: BuiltFrame = { type: 0x97, seq: 180, body: [0, ...text('LOGIN-SECRET')] };
+    expect([read(plain()).job!.hasLogin, read(plain([login])).job!.hasLogin]).toEqual([false, true]);
+  });
+
   it('takes a shot back to a name with no earlier point as a new point', () => {
     const unknown = plain([], { backSight: false }).concat(readingFrames(120, 'N1', Math.PI / 4, Math.PI / 2, 50, IDS, POINT_CLASS.backSight));
     expect(read(unknown).job!.points.map((p) => p.number)).toEqual(['S1', 'B1', 'N1']);
@@ -127,7 +145,7 @@ describe('a total station job in the job\'s own coordinates', () => {
     const second = [stationFrame(35, 'B1', 1.6, 1, 31, 30), ...readingFrames(130, 'P1', 1, Math.PI / 2, 20, { ...IDS, station: 35 })];
     const first = readingFrames(120, 'P0', 1, Math.PI / 2, 20, IDS);
     expect(read(plain(first, { backSight: false })).job!.stations).toEqual([]);
-    expect(read(plain([...first, ...second], { backSight: false })).job!.stations).toEqual([{ name: 'B1', kind: 'unchecked', miss: null, points: 1 }]);
+    expect(read(plain([...first, ...second], { backSight: false })).job!.stations).toEqual([{ name: 'B1', kind: 'unchecked', miss: null, nail: null, points: 1 }]);
     const back = readingFrames(140, 'S1', (5 * Math.PI) / 4, Math.PI / 2, Math.hypot(100, 100), { ...IDS, station: 35 }, POINT_CLASS.backSight);
     expect(read(plain([...first, ...second, ...back], { backSight: false })).job!.stations).toEqual([]);
   });
@@ -155,17 +173,17 @@ describe('the stations of a job', () => {
     const stations = (turn: number, extra = 0) => read(plain([...sight(turn, extra), ...p1()], { backSight: false })).job!;
     // At 141 m, 0.00003 rad is 4 mm and 0.0001 rad is 14 mm.
     expect(stations(0.00003).stations).toEqual([]);
-    expect(stations(0.0001).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.0141, 4), points: 1 }]);
-    expect(stations(0, 0.02).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.02, 4), points: 1 }]);
+    expect(stations(0.0001).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.0141, 4), nail: 'B1', points: 1 }]);
+    expect(stations(0, 0.02).stations).toEqual([{ name: 'S1', kind: 'near', miss: expect.closeTo(0.02, 4), nail: 'B1', points: 1 }]);
     expect(stations(0.0001).points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['B1', undefined], ['P1', undefined]]);
     const far = stations(0.002);
-    expect([far.points.map((p) => p.number), far.without, far.stations]).toEqual([['S1', 'B1'], ['P1'], [{ name: 'S1', kind: 'far', miss: expect.closeTo(0.283, 2), points: 1 }]]);
+    expect([far.points.map((p) => p.number), far.without, far.stations]).toEqual([['S1', 'B1'], ['P1'], [{ name: 'S1', kind: 'far', miss: expect.closeTo(0.283, 2), nail: 'B1', points: 1 }]]);
   });
 
   it('marks the points of a station on a name that two nails have, when no shot says which', () => {
     const two = { before: keyedFrames(105, 'S1', 170030, 150000, 20) };
     const unsure = read(plain(p1(), { ...two, backSight: false })).job!;
-    expect(unsure.stations).toEqual([{ name: 'S1', kind: 'twoNails', miss: null, points: 1 }]);
+    expect(unsure.stations).toEqual([{ name: 'S1', kind: 'twoNails', miss: null, nail: null, points: 1 }]);
     expect(unsure.points.map((p) => [p.number, p.doubts])).toEqual([['S1', undefined], ['S1', undefined], ['B1', undefined], ['P1', ['station']]]);
     // With the shot back it stood on the first one.
     const sure = read(plain(p1(), two)).job!;
@@ -175,7 +193,7 @@ describe('the stations of a job', () => {
 
   it('names a station whose name no point has, and places it all the same when its shots show the nail', () => {
     const nowhere = read(plain(p1(), { station: 'Z9', backSight: false })).job!;
-    expect([nowhere.without, nowhere.stations]).toEqual([['P1'], [{ name: 'Z9', kind: 'nowhere', miss: null, points: 1 }]]);
+    expect([nowhere.without, nowhere.stations]).toEqual([['P1'], [{ name: 'Z9', kind: 'nowhere', miss: null, nail: null, points: 1 }]]);
     const shown = read(plain(p1(), { station: 'Z9' })).job!;
     expect([shown.without, shown.stations]).toEqual([[], []]);
     expect(shown.points.at(-1)!.x).toBeCloseTo(expected(1, Math.PI / 2, 20).x, 6);
@@ -214,14 +232,14 @@ describe('the stations of a job', () => {
 
     it('is named when a single nail was shot', () => {
       const { job } = read(free(shot(200, 'S1', 150000, 170000)));
-      expect(job!.stations).toEqual([{ name: 'F1', kind: 'unchecked', miss: expect.closeTo(0, 6), points: 1 }]);
+      expect(job!.stations).toEqual([{ name: 'F1', kind: 'unchecked', miss: expect.closeTo(0, 6), nail: 'S1', points: 1 }]);
       expect(job!.points.at(-1)!.number).toBe('P9');
     });
 
     it('has no points when the job has no place for it, nor has a station that scanned', () => {
       for (const kind of [3, 8]) {
         const { job } = read(plain([stationFrame(35, 'F1', 1.6, kind, 31, 30), ...shot(310, 'P9', 150040, 170060, POINT_CLASS.normal)]));
-        expect([job!.without, job!.stations]).toEqual([['P9'], [{ name: 'F1', kind: 'nowhere', miss: null, points: 1 }]]);
+        expect([job!.without, job!.stations]).toEqual([['P9'], [{ name: 'F1', kind: 'nowhere', miss: null, nail: null, points: 1 }]]);
       }
     });
   });
@@ -342,14 +360,14 @@ describe('a total station job on Lambert 72', () => {
     expect(job!.stations).toEqual([]);
     // Without the shot back the point is the same, but nothing confirms the direction, not even for the first station.
     const alone = read(survey(reading)).job!;
-    expect([alone.stations, alone.points[2].x, alone.points[2].y]).toEqual([[{ name: '1', kind: 'unchecked', miss: null, points: 1 }], shot.x, shot.y]);
+    expect([alone.stations, alone.points[2].x, alone.points[2].y]).toEqual([[{ name: '1', kind: 'unchecked', miss: null, nail: null, points: 1 }], shot.x, shot.y]);
   });
 
   it('gives no place to the points of a station on a GPS point that is outside the grid', () => {
     const outside: PlaceOnGrid = (longitude, latitude, height) => (Math.abs(latitude - 50.8) < 1e-5 ? null : place(longitude, latitude, height));
     const { job } = read(survey(readingFrames(130, 'P1', 1, Math.PI / 2, 20, IDS)), outside);
     expect([job!.points.map((p) => p.number), job!.without]).toEqual([['2'], ['B1', '1', 'P1']]);
-    expect(job!.stations).toEqual([{ name: '1', kind: 'nowhere', miss: null, points: 1 }]);
+    expect(job!.stations).toEqual([{ name: '1', kind: 'nowhere', miss: null, nail: null, points: 1 }]);
   });
 
   it('names the GPS points of a job in coordinates of its own, which have no place in it, and needs no grid', () => {

@@ -47,12 +47,15 @@ export const point = (seq: number, x: number, y: number, z: number | null, symbo
     g(7, ...(symbol === null ? [] : [v(1, symbol)])),
   );
 
-export const line = (seq: number, a: readonly [number, number], b: readonly [number, number], options: { layer?: number; lineStyle?: number } = {}): Bytes =>
-  g(2, header(seq, seq + 1000, options.layer ?? null), g(9, ...(options.lineStyle === undefined ? [] : [v(1, options.lineStyle)]), g(2, v(1, 165), v(2, 42), v(3, 42)), v(3, 10), d(4, 1)), v(5, 1), v(6, 2), g(7, d(1, a[0]), d(2, a[1])), g(8, d(1, b[0]), d(2, b[1])));
+export const line = (seq: number, a: readonly [number, number], b: readonly [number, number], options: { layer?: number; lineStyle?: number; points?: readonly [number, number] } = {}): Bytes =>
+  g(2, header(seq, seq + 1000, options.layer ?? null), g(9, ...(options.lineStyle === undefined ? [] : [v(1, options.lineStyle)]), g(2, v(1, 165), v(2, 42), v(3, 42)), v(3, 10), d(4, 1)), v(5, options.points?.[0] ?? 1), v(6, options.points?.[1] ?? 2), g(7, d(1, a[0]), d(2, a[1])), g(8, d(1, b[0]), d(2, b[1])));
 
 export interface Segment {
   readonly from?: readonly [number, number];
   readonly to: readonly [number, number];
+  /** The heights of its two ends: 0 when left out, null for no height written. */
+  readonly fromZ?: number | null;
+  readonly toZ?: number | null;
   /** The two controls of a curve's step, or 'straight' for a step that Pythagoras writes with two empty ones. */
   readonly controls?: readonly [readonly [number, number], readonly [number, number]] | 'straight';
 }
@@ -68,8 +71,8 @@ export const polyline = (seq: number, segments: readonly Segment[], options: { l
     ...segments.map((seg) =>
       g(
         10,
-        ...(seg.from === undefined ? [] : [g(1, d(1, seg.from[0]), d(2, seg.from[1]), d(3, 0))]),
-        g(2, d(1, seg.to[0]), d(2, seg.to[1]), d(3, 0)),
+        ...(seg.from === undefined ? [] : [g(1, d(1, seg.from[0]), d(2, seg.from[1]), ...(seg.fromZ === null ? [] : [d(3, seg.fromZ ?? 0)]))]),
+        g(2, d(1, seg.to[0]), d(2, seg.to[1]), ...(seg.toZ === null ? [] : [d(3, seg.toZ ?? 0)])),
         ...(seg.controls === undefined ? [] : seg.controls === 'straight' ? [v(3, 3), g(5), g(6)] : [v(3, 3), g(5, d(1, seg.controls[0][0]), d(2, seg.controls[0][1])), g(6, d(1, seg.controls[1][0]), d(2, seg.controls[1][1]))]),
       ),
     ),

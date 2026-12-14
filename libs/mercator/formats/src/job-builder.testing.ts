@@ -172,7 +172,7 @@ export function stationFrame(seq: number, name: string, measured: number, kind: 
 /**
  * The made-up survey that Mercator's end-to-end test uploads (docs/mercator_survey_upload_PRD.md M8). A free station F1 that saw the
  * nails B1 and B2 and measured P9, and a station on S1, a name that two nails half a metre apart have, with no shot that says on which
- * it stood: its point P1 gets a mark.
+ * it stood: its point P1 gets a mark. F1 is stored twice, the first time without coordinates.
  */
 export function sampleSurvey(): Uint8Array {
   const at = { east: 150020, north: 170050 };
@@ -194,6 +194,8 @@ export function sampleSurvey(): Uint8Array {
     stationFrame(36, 'F1', 1.6, 3, 31, 30),
     ...shot(200, 'B1', 150100, 170100),
     ...shot(210, 'B2', 150000, 170100),
+    // A free station is stored twice: first without coordinates, then with the ones the instrument found (#840).
+    ...keyedFrames(290, 'F1', 1e308, 1e308, 1e308),
     ...freeStationResult(300, 'F1', at.north, at.east, 20),
     ...shot(310, 'P9', 150040, 170060, POINT_CLASS.normal),
   ]);

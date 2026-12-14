@@ -12,7 +12,10 @@ import {
   LineTypeSegment,
   LwPolyline,
   LwPolylineVertex,
+  HandleSeed,
+  numberParts,
   PartialDocument,
+  polyline3D,
   STYLE_APP,
   XY,
   XYZ,
@@ -125,6 +128,24 @@ describe('explodeLineStyles', () => {
     expect(bars[0].endPoint.x).toBeCloseTo(8, 9);
     expect(bars[0].endPoint.y).toBeCloseTo(10, 9);
     expect(bars[1].startPoint.y).toBeCloseTo(30, 9);
+  });
+
+  it('walks a 3D polyline along its corners in the plan (D32)', () => {
+    const partial = drawing(
+      (m, l, t) => {
+        const polyline = polyline3D([new XYZ(0, 0, 5), new XYZ(40, 0, 6)], false);
+        polyline.handle = 0x20;
+        polyline.owner = m;
+        polyline.layer = l;
+        polyline.lineType = t;
+        numberParts(polyline, new HandleSeed(0x300));
+        m.entities.push(polyline);
+      },
+      { shape: 'G$FENCE$LT' },
+    );
+    const { added, skipped } = explodeLineStyles(partial, modelOf(partial).entities, take);
+    expect(skipped).toEqual([]);
+    expect((added.filter((entity) => entity instanceof Line) as Line[]).map((bar) => bar.startPoint.x)).toEqual([0, 20]);
   });
 
   it('walks a polyline round its corners, by length', () => {

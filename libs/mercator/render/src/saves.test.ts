@@ -281,6 +281,40 @@ describe('a save of loaded records (§5.37)', () => {
     expect(handles(s.take(head, 3)!)).toEqual(['71', '71A']);
   });
 
+  it('saves the corners an entity gets later with it, in its cell, and deletes them when that is undone', () => {
+    const s = saves();
+    const corner = (handle: string): Operation => ({ op: 'put', handle, record: { $t: 'Vertex3D', owner: { $h: '64' } } });
+    const cell = draw(s, 100, [1, 1, 2, 2]);
+    s.note([put('64')], 101);
+    s.take(head);
+    s.saved(4);
+
+    // The flat polyline becomes a 3D one under its own handle: a record per corner, which no command placed.
+    s.note([put('64'), corner('70'), corner('71')], 114);
+    const batch = s.take(head)!;
+    expect(batch.ops.map((op) => (op.op === 'head' ? op.op : [op.op, op.handle, op.cell]))).toEqual([
+      ['upsert', '64', cell],
+      ['upsert', '70', cell],
+      ['upsert', '71', cell],
+      'head',
+    ]);
+    expect(batch.cells).toEqual([{ cell, entities: 3, primitives: 11, box: [0, 0, 10, 10] }]);
+    s.saved(5);
+
+    s.note([remove('70'), remove('71'), put('64')], 114);
+    expect(s.take(head)!.ops.map((op) => (op.op === 'head' ? op.op : [op.op, op.handle, op.cell]))).toEqual([
+      ['upsert', '64', cell],
+      ['delete', '70', cell],
+      ['delete', '71', cell],
+    ]);
+  });
+
+  it('still refuses a record whose owner it does not know either', () => {
+    const s = saves();
+    s.note([{ op: 'put', handle: '70', record: { $t: 'Vertex3D', owner: { $h: '6F' } } }], 113);
+    expect(() => s.take(head)).toThrow('has no place');
+  });
+
   it('drops a large edit undone before it was saved at once, and sends what comes after it', () => {
     const s = saves();
     for (const n of [0, 1, 2, 3, 4]) s.placed(`7${n}`, { cell: '1F:40:0:0', entity: true, primitives: 1, box: [0, 0, 1, 1] });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { isJobXml, readJobXml } from './jobxml';
+import { isJobXml, isNetworkBase, readJobXml } from './jobxml';
 
 // A JobXML of the shape Trimble writes (docs/mercator_surveying_PRD.md F6), with made-up points.
 
@@ -49,6 +49,15 @@ describe('readJobXml', () => {
       ]),
     )!;
     expect(points.map((p) => p.quality)).toEqual([{ fixed: true, horizontal: 0.012, vertical: 0.02 }, { fixed: false, horizontal: 0.4, vertical: 0.6 }, null]);
+  });
+
+  it('knows that the job logged in to a correction service by its mount point, and names the network base by that and its name', () => {
+    const bases = [{ id: '1', name: 'PRS1', method: 'FromBase', survey: 'KeyedIn' }, { id: '2', name: 'MYBASE', method: 'FromBase', survey: 'KeyedIn' }];
+    const without = readJobXml(job(bases))!;
+    const login = readJobXml(job(bases, '<NetworkRecord><MountPoint>X</MountPoint></NetworkRecord>'))!;
+    expect([without.hasLogin, login.hasLogin]).toEqual([false, true]);
+    expect(without.references.map((r) => isNetworkBase(without, r))).toEqual([false, false]);
+    expect(login.references.map((r) => isNetworkBase(login, r))).toEqual([true, false]);
   });
 
   it("keeps the network's own position apart, and a point that was typed in not", () => {

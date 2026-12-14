@@ -36,6 +36,8 @@ export interface StationDoubt {
   readonly kind: 'near' | 'unchecked' | 'twoNails' | 'far' | 'nowhere';
   /** In metres. */
   readonly miss: number | null;
+  /** The known point that lies `miss` off; null when `miss` is. */
+  readonly nail: string | null;
   readonly points: number;
 }
 
@@ -139,12 +141,17 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
   const points: TotalStationPoint[] = [];
   const without = withoutReading.map(({ record, names }) => ({ record, number: names.at(-1) ?? '' }));
   const measured = new Map<NetworkStation, number>();
+  // A free station is stored twice, the first time without coordinates. That record is not left out when its name has a place: the
+  // later record holds it (#840). A measurement without a position stays named.
+  const placedNames = new Set<string>();
+  for (const entry of entries) if (entry.counts && isPlace(network.placeOf(entry))) placedNames.add(entry.names.at(-1) ?? '');
   for (const entry of entries) {
     if (!entry.counts) continue;
     const number = entry.names.at(-1) ?? '';
     const place = network.placeOf(entry);
     if (entry.seen !== null) measured.set(entry.seen.from, (measured.get(entry.seen.from) ?? 0) + 1);
     if (!isPlace(place)) {
+      if (entry.seen === null && placedNames.has(number)) continue;
       without.push({ record: entry.record, number });
       continue;
     }
@@ -170,13 +177,21 @@ export function readTotalStation(records: JobRecords, lambert: boolean, places: 
 function doubtsOf(stations: readonly Station[], placed: ReadonlyMap<NetworkStation, PlacedStation>, measured: ReadonlyMap<NetworkStation, number>, lambert: boolean): StationDoubt[] {
   const doubts = new Map<string, StationDoubt>();
   stations.forEach((station, i) => {
-    const { state, miss, hasTwoNails } = placed.get(station)!;
+    const { state, miss, missNail, hasTwoNails } = placed.get(station)!;
     const points = measured.get(station) ?? 0;
     const isFirst = i === 0 && !lambert;
     if (points === 0 || state === 'confirmed' || (isFirst && state === 'unchecked' && !hasTwoNails)) return;
     const kind = hasTwoNails ? 'twoNails' : state;
     const before = doubts.get(`${kind} ${station.name}`);
-    doubts.set(`${kind} ${station.name}`, { name: station.name, kind, miss: before?.miss != null && miss !== null ? Math.max(before.miss, miss) : miss, points: points + (before?.points ?? 0) });
+    // Two stations of one name and kind merge: the larger miss, with its point.
+    const keepBefore = before?.miss != null && (miss === null || before.miss >= miss);
+    doubts.set(`${kind} ${station.name}`, {
+      name: station.name,
+      kind,
+      miss: keepBefore ? before.miss : miss,
+      nail: keepBefore ? before.nail : missNail,
+      points: points + (before?.points ?? 0),
+    });
   });
   return [...doubts.values()];
 }

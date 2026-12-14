@@ -254,30 +254,99 @@ export class SelectionSet {
   }
 }
 
-/** An item near the cursor: its entity's handle, its primitives, and how far its box is (0 inside it). */
+/**
+ * An item near the cursor: its entity's handle, its primitives, and how far its box is (0 inside it). Inside its box
+ * (D20) it also has the box's `area`, and the `frames` of the symbols it holds: six numbers each, a corner of a symbol's
+ * drawn box and its two edges.
+ */
 export interface PickCandidate {
   item: { id: string; primitives: Primitive[] };
   box?: number;
+  area?: number;
+  frames?: Float64Array;
 }
 
 /**
- * The entity under the cursor within `radius`: the one with the nearest primitive, a point included (a survey point
- * picks too). An item drawn with points only (a text, by its insertion point) also picks from inside its box, at the
- * radius, so a curve through the text still wins.
+ * The kinds of shape a click picks, first to last (D20, the owner's order): a point (an insertion point, a survey point,
+ * any normal point), a line (a line, an arc, a circle, a polyline, an ellipse, a spline), a point symbol or a text, what
+ * a line style draws along a line, a plane (a hatch, at its edge).
+ */
+export const PICK_POINT = 1;
+export const PICK_LINE = 2;
+export const PICK_SYMBOL = 3;
+export const PICK_ALONG = 4;
+export const PICK_PLANE = 5;
+
+/** The kind of a primitive the cursor is near. A chain's ends are part of the curve, not points of their own. */
+function kindOf(p: Primitive): number {
+  if (p.along === true) return PICK_ALONG;
+  if (p.k === 'point') return p.kind === 'endpoint' ? PICK_LINE : PICK_POINT;
+  if (p.k === 'segment' && p.fill === true) return PICK_PLANE;
+  return PICK_LINE;
+}
+
+/** Whether the cursor is inside one of the frames: a symbol's drawn box, turned as the symbol is. */
+function insideFrame(cursor: Vec2, frames: Float64Array): boolean {
+  for (let i = 0; i + 5 < frames.length; i += 6) {
+    const ex = frames[i + 2];
+    const ey = frames[i + 3];
+    const fx = frames[i + 4];
+    const fy = frames[i + 5];
+    const det = ex * fy - ey * fx;
+    if (det === 0) continue;
+    const dx = cursor[0] - frames[i];
+    const dy = cursor[1] - frames[i + 1];
+    const u = (dx * fy - dy * fx) / det;
+    const v = (ex * dy - ey * dx) / det;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return true;
+  }
+  return false;
+}
+
+/**
+ * The entity under the cursor within `radius` (D20, G7): the kind of shape decides first, then the nearest. A click
+ * picks, in this order: a point within the radius, a line within it, a symbol or a text whose drawn box holds the
+ * click, what a line style draws along a line, the edge of a plane. A click inside the boxes of several symbols picks
+ * the one with the smaller box, so a small symbol stays reachable inside a big one. A text, which has no frame,
+ * counts by its box.
  */
 export function pickEntityAmong(cursor: Vec2, radius: number, near: readonly PickCandidate[]): string | null {
-  let best: { id: string; distance: number } | null = null;
+  let bestId: string | null = null;
+  let bestKind = Infinity;
+  let bestKey = Infinity;
   for (const candidate of near) {
-    let d = Infinity;
-    for (const p of candidate.item.primitives) d = Math.min(d, distanceTo(cursor, p));
-    if (d > radius && candidate.box === 0 && candidate.item.primitives.every((p) => p.k === 'point')) d = radius;
-    if (d <= radius && (best === null || d < best.distance)) best = { id: candidate.item.id, distance: d };
+    let kind = Infinity;
+    let key = Infinity;
+    let boxes = true;
+    for (const p of candidate.item.primitives) {
+      if (p.k !== 'point') boxes = false;
+      const d = distanceTo(cursor, p);
+      if (d > radius) continue;
+      const k = kindOf(p);
+      if (k < kind || (k === kind && d < key)) {
+        kind = k;
+        key = d;
+      }
+    }
+    // Inside its box, an item that is only points (a text, a symbol) is a symbol-kind pick, ranked by the box's area.
+    if (kind > PICK_SYMBOL && candidate.box === 0 && boxes) {
+      const inside = candidate.frames === undefined || insideFrame(cursor, candidate.frames);
+      if (inside) {
+        kind = PICK_SYMBOL;
+        key = candidate.area ?? 0;
+      }
+    }
+    if (kind < bestKind || (kind === bestKind && key < bestKey)) {
+      bestKind = kind;
+      bestKey = key;
+      bestId = candidate.item.id;
+    }
   }
-  return best?.id ?? null;
+  return bestKind === Infinity ? null : bestId;
 }
 
 /** How far a primitive is from the cursor: a curve's centre is no part of it. */
-function distanceTo(cursor: Vec2, p: Primitive): number {
+export function distanceTo(cursor: Vec2, p: Primitive): number {
   if (p.k === 'point') return distance(cursor, p.p);
   if (p.k === 'segment') return distance(cursor, closestOnSegment(cursor, p.a, p.b));
   if (p.full || angleOnArc(angleOf(sub(cursor, p.c)), p.start, p.end)) return Math.abs(distance(cursor, p.c) - p.r);

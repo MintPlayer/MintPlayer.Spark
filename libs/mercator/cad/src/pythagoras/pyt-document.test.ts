@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { BlockRecord } from '../generated/blocks/blockrecord';
 import type { Entity } from '../generated/entities/entity';
@@ -6,6 +8,12 @@ import type { EntityStream } from '../generated/io/documentbuilder';
 import { Arc, Circle, Line } from '../generated/entities/line';
 import { Insert } from '../generated/entities/insert';
 import { LwPolyline } from '../generated/entities/lwpolyline';
+import { Polyline3D, Vertex3D } from '../generated/entities/polyline';
+import { readDwg } from '../generated/io/dwg/dwgreader';
+import { writeDwg } from '../generated/io/dwg/dwgwriter';
+import { readDxf } from '../generated/io/dxf/dxfreader';
+import { writeDxf } from '../generated/io/dxf/dxfwriter';
+import { oldDrawing, oldGroup, oldLine, oldPoint, oldPolyline } from './pyt-old-synthetic';
 import { MText } from '../generated/entities/text';
 import { Hatch, type HatchLineEdge, type HatchPolylineEdge } from '../generated/entities/hatch';
 import { LineWeightType } from '../generated/lineweight';
@@ -570,5 +578,112 @@ describe('streamPyt', () => {
     const own: string[] = [];
     for (const block of read.blockRecords.entries()) for (const e of block.entities) own.push(block.name + ':' + e.constructor.name);
     expect([...streamed].sort()).toEqual([...own].sort());
+  });
+});
+
+// Heights (docs/mercator_leftovers_PRD.md F2, D6, D7): a line takes its two points' heights, a polyline its corners'.
+describe('heights from a .pyt', () => {
+  const heightsOf = (e: Polyline3D): number[] => e.vertices.map((v) => v.location.z);
+
+  it('gives a line the heights of its points, though the line comes before them', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        line(1, [0, 0], [10, 0], { points: [11, 12] }),
+        // A point without a height, and a line that names points that are not there.
+        line(2, [0, 5], [10, 5], { points: [12, 13] }),
+        line(3, [0, 9], [10, 9], { points: [90, 91] }),
+        point(11, 0, 0, 2.5, 0),
+        point(12, 10, 0, null, 0),
+        point(13, 10, 5, 4, 0),
+      ]),
+    ]);
+    const lines = modelOf(bytes).entities.filter((e): e is Line => e instanceof Line);
+    expect(lines.map((l) => [l.startPoint.z, l.endPoint.z])).toEqual([[2.5, 0], [0, 4], [0, 0]]);
+    expect(lines.map((l) => [l.startPoint.x, l.startPoint.y, l.endPoint.x, l.endPoint.y])).toEqual([[0, 0, 10, 0], [0, 5, 10, 5], [0, 9, 10, 9]]);
+  });
+
+  it('keeps a level polyline flat at its height, and makes a sloped one a 3D polyline', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        polyline(1, [{ from: [0, 0], fromZ: 5, to: [4, 0], toZ: 5 }, { to: [4, 3], toZ: 5 }]),
+        polyline(2, [{ from: [0, 0], fromZ: 1, to: [4, 0], toZ: 2 }, { to: [4, 3], toZ: 4 }]),
+        // A corner without a height is 0.
+        polyline(3, [{ from: [0, 0], fromZ: null, to: [4, 0], toZ: null }, { to: [4, 3], toZ: null }]),
+      ]),
+    ]);
+    const { entities } = modelOf(bytes);
+    const flat = entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
+    expect(flat.map((p) => p.elevation)).toEqual([5, 0]);
+    const [sloped] = entities.filter((e): e is Polyline3D => e instanceof Polyline3D);
+    expect(heightsOf(sloped)).toEqual([1, 2, 4]);
+    expect(sloped.isClosed()).toBe(false);
+    expect(sloped.vertices.every((v) => v instanceof Vertex3D && v.handle !== 0 && v.owner === sloped)).toBe(true);
+    expect(sloped.seqend!.handle).not.toBe(0);
+  });
+
+  it('closes a sloped ring without its last vertex', () => {
+    const bytes = drawingBytes([objectStream(1, [polyline(1, [{ from: [0, 0], fromZ: 1, to: [4, 0], toZ: 2 }, { to: [4, 3], toZ: 3 }, { to: [0, 0], toZ: 1 }])])]);
+    const [ring] = modelOf(bytes).entities.filter((e): e is Polyline3D => e instanceof Polyline3D);
+    expect([ring.isClosed(), heightsOf(ring)]).toEqual([true, [1, 2, 3]]);
+  });
+
+  it('gives the corners a curve adds a height along the length, so a curve alone never slopes', () => {
+    const level = drawingBytes([objectStream(1, [polyline(1, [{ from: [0, 0], fromZ: 3, to: [10, 0], toZ: 3, controls: [[0, 5], [10, 5]] }])])]);
+    const [flat] = modelOf(level).entities.filter((e): e is LwPolyline => e instanceof LwPolyline);
+    expect(flat.elevation).toBe(3);
+    expect(flat.vertices.length).toBeGreaterThan(2);
+    const rising = drawingBytes([objectStream(1, [polyline(1, [{ from: [0, 0], fromZ: 0, to: [10, 0], toZ: 10, controls: [[0, 5], [10, 5]] }])])]);
+    const [solid] = modelOf(rising).entities.filter((e): e is Polyline3D => e instanceof Polyline3D);
+    const z = heightsOf(solid);
+    expect(z[0]).toBe(0);
+    expect(z[z.length - 1]).toBe(10);
+    for (let i = 1; i < z.length; i++) expect(z[i]).toBeGreaterThan(z[i - 1]);
+  });
+
+  it('writes a sloped polyline and a line with heights to a DXF and a DWG, and reads them back', () => {
+    const bytes = drawingBytes([
+      objectStream(1, [
+        point(1, 0, 0, 2, 0),
+        point(2, 10, 0, 6, 0),
+        line(3, [0, 0], [10, 0], { points: [1, 2] }),
+        polyline(4, [{ from: [0, 0], fromZ: 1, to: [4, 0], toZ: 2 }, { to: [4, 3], toZ: 4 }, { to: [0, 0], toZ: 1 }]),
+      ]),
+    ]);
+    // The template has the tables a writer needs, as the app's import starts from it.
+    const template = readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', 'templates', 'new-drawing.dxf')))).document;
+    const { document } = readPythagorasDrawing(bytes, { document: template });
+    for (const back of [readDxf(writeDxf(document, false).data).document, readDwg(writeDwg(document).data).document]) {
+      const entities = back.modelSpace()!.entities;
+      const [l] = entities.filter((e): e is Line => e instanceof Line);
+      expect([l.startPoint.z, l.endPoint.z]).toEqual([2, 6]);
+      const [p] = entities.filter((e): e is Polyline3D => e instanceof Polyline3D);
+      expect([p.isClosed(), heightsOf(p)]).toEqual([true, [1, 2, 4]]);
+    }
+  });
+
+  it('names the groups that are not carried over', () => {
+    const bytes = drawingBytes([objectStream(1, [g(14, header(1, 99, 4095)), g(14, header(2, 98, 4095)), point(3, 1, 2, 0, 0)])]);
+    expect(modelOf(bytes).notes).toEqual(['2 groups are not carried over']);
+  });
+
+  it('does the same from the older format', () => {
+    const bytes = oldDrawing(120, {
+      objects: [
+        oldLine({ seq: 1, from: [0, 0], to: [10, 0], points: [11, 12] }),
+        oldLine({ seq: 2, from: [0, 5], to: [10, 5], points: [12, 90] }),
+        oldPoint({ seq: 11, at: [0, 0], z: 2.5 }),
+        oldPoint({ seq: 12, at: [10, 0] }),
+        oldPolyline({ seq: 3, points: [[0, 0], [10, 0]], level: 7 }),
+        oldPolyline({ seq: 4, points: [[0, 0], [10, 0], [10, 10], [0, 0]], heights: [1, 2, 3, 1] }),
+        oldGroup({ seq: 5 }),
+      ],
+    });
+    const { entities, notes } = modelOf(bytes);
+    const lines = entities.filter((e): e is Line => e instanceof Line);
+    expect(lines.map((l) => [l.startPoint.z, l.endPoint.z])).toEqual([[2.5, 0], [0, 0]]);
+    expect(entities.filter((e): e is LwPolyline => e instanceof LwPolyline).map((p) => p.elevation)).toEqual([7]);
+    const [ring] = entities.filter((e): e is Polyline3D => e instanceof Polyline3D);
+    expect([ring.isClosed(), heightsOf(ring)]).toEqual([true, [1, 2, 3]]);
+    expect(notes).toEqual(['1 group is not carried over']);
   });
 });

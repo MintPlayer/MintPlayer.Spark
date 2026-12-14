@@ -51,6 +51,8 @@ export interface PlacedStation {
   readonly place: GridPlace | null;
   /** How far the nail that fits worst lies off, in metres; null when there is none. */
   readonly miss: number | null;
+  /** The name of the nail that lies that far off (its last name); null when `miss` is. */
+  readonly missNail: string | null;
   /** Two nails more than 10 cm apart have its name, and no shot says on which it stood: the last one measured is only a guess. */
   readonly hasTwoNails: boolean;
   /** Its place is such a guess, or hangs on one. */
@@ -108,11 +110,12 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
         return sight.nails.map((nail) => ({ nail, miss: apart(seen, nails.get(nail)!) })).reduce((a, b) => (b.miss < a.miss ? b : a));
       });
     const worst = (seen: readonly Sight[]): number => Math.max(...seen.map(({ miss }) => miss));
+    const worstNail = (seen: readonly Sight[]): string | null => (seen.length === 0 ? null : (seen.reduce((a, b) => (b.miss > a.miss ? b : a)).nail.names.at(-1) ?? null));
     const settle = (state: PlacedStation['state'], place: GridPlace | null, miss: number | null, more: { readonly hasTwoNails?: boolean; readonly on?: NetworkPoint; readonly seen?: readonly Sight[] } = {}): void => {
       // The doubt of the nail it stands on goes along, unless a nail that has none fits: then that one shows where it stood.
       const isOnDoubt = more.on !== undefined ? isShaky(more.on) : (more.seen ?? []).some(({ nail }) => isShaky(nail));
       const isProven = (more.seen ?? []).some(({ nail, miss: off }) => off <= WRONG && !isShaky(nail));
-      placed.set(station, { state, place, miss, hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven) });
+      placed.set(station, { state, place, miss, missNail: miss === null ? null : worstNail(more.seen ?? []), hasTwoNails: more.hasTwoNails === true, isDoubtful: more.hasTwoNails === true || (isOnDoubt && !isProven) });
     };
 
     if (station.free !== null) {
@@ -125,7 +128,7 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
         // A single distance leaves the station a whole circle to stand on: a shift of 20 mm went unseen one time in eight.
         if (miss <= NEAR) settle(sights.length > 1 ? 'confirmed' : 'unchecked', at, miss, { seen });
         else if (miss <= WRONG) settle('near', at, miss, { seen });
-        else settle('far', null, miss);
+        else settle('far', null, miss, { seen });
       }
       continue;
     }
@@ -168,7 +171,10 @@ export function solveNetwork(points: readonly NetworkPoint[], stations: readonly
       const seen = seenFrom(stoodOn);
       settle('confirmed', stoodOn, worst(seen), { seen });
     } else if (at === null) settle('nowhere', null, null);
-    else settle('far', null, worst(seenFrom(at)));
+    else {
+      const seen = seenFrom(at);
+      settle('far', null, worst(seen), { seen });
+    }
   }
   return { stations: placed, placeOf };
 }

@@ -1,9 +1,11 @@
 import type { Draft, RenumberRule, Similarity } from '@mintplayer/mercator-cad';
 import { angleOf, distance, ellipseOutline, GEOMETRY_TOLERANCE, normalize, parsePointEntry, polar, projectOnLine, splineOutline, sub, WORLD_UCS, type Segment, type TangentCurve, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
+import type { PlaceHeight } from './cell-snaps';
+import { heightsAlong, type PlacedCorner } from './draft-heights';
 import type { GripMove } from './grips';
 import type { KernelOp } from './kernel-edits';
 import type { MeasureContext, MeasureCursor } from './measure-tool';
-import type { NodeOp } from './nodes';
+import type { NodeOp, SnappedPlace } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PlaneDraft, PlaneSource } from './plane-region';
 import type { PanelField, PanelFieldState, PointPanel } from './point-panel';
@@ -83,6 +85,21 @@ export interface PointRequest {
    * the page shows beside it, and a number typed is an area (`CommandSession.areaEntry`), answered as `{ area }`. Use `io.area`.
    */
   readonly area?: (cursor: Vec2) => number | null;
+  /** The point becomes a corner, which has a height (docs/mercator_leftovers_PRD.md D28, D29). */
+  readonly corner?: CornerRequest;
+}
+
+/**
+ * What a corner takes for its height. On a shape that has one there, that height, and where several lie above each other the one
+ * the user chooses; elsewhere the height of the corner before it. A Z that is typed wins over both.
+ */
+export interface CornerRequest {
+  /** The height on an empty place, in place of the corner's before it: a grip's own, or none for a point. */
+  readonly height?: number | null;
+  /** False keeps `height` on a shape too: the corner of a shape without heights that is dragged. */
+  readonly takes?: boolean;
+  /** Enter after a Z alone answers the prompt where `from` is: a corner that gets another height and stays where it is. */
+  readonly alone?: true;
 }
 
 /** A point prompt that takes an area as well (`CommandIo.area`). */
@@ -314,6 +331,8 @@ export type Modification =
   | { readonly kind: 'style'; readonly changes: StyleChanges }
   // Node commands (§5.42): which vertices share a node; no vertex moves.
   | { readonly kind: 'node'; readonly op: NodeOp }
+  // The corners' heights of the one entity, as the list in the Properties window has them (docs/mercator_leftovers_PRD.md D30).
+  | { readonly kind: 'corners'; readonly heights: readonly CornerHeight[] }
   // Symbols (styles PRD D23, D27, D28): the worker writes the INSERT, or the marked POINT, or the replacements.
   | { readonly kind: 'symbol'; readonly op: SymbolOp }
   // Survey points (surveying PRD D7): their labels where they cover each other the least.
@@ -323,6 +342,12 @@ export type Modification =
   // Dividing a parcel (surveying PRD D23): the one closed polyline becomes these rings, the first keeping its handle.
   | { readonly kind: 'divide'; readonly rings: readonly (readonly DividedCorner[])[] }
   | OrganiseChange;
+
+/** A height typed for a corner, by its number in the shape (`vertexSlots`); null takes it away. */
+export interface CornerHeight {
+  readonly index: number;
+  readonly height: number | null;
+}
 
 /** A corner of a ring that a division leaves: `from` is the corner of the parcel at the same place, null for one the line made. */
 export interface DividedCorner {
@@ -363,6 +388,8 @@ export interface CommandRequest {
   readonly points?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
   readonly cycle?: boolean;
+  /** A point prompt whose point has a height: see {@link PointRequest.corner}. */
+  readonly corner?: CornerRequest;
   /** A select prompt: see {@link SelectRequest}. */
   readonly single?: boolean;
   /** A dialog prompt: the form's name, and what it is about. */
@@ -390,6 +417,8 @@ export interface DraftEnd {
   readonly point: Vec2;
   /** A unit vector. */
   readonly direction: Vec2;
+  /** The height there; absent without one. */
+  readonly height?: number;
 }
 
 /** What a command can do. Each request rejects with {@link CommandCancelled} on Escape. */
@@ -432,6 +461,10 @@ export interface CommandIo {
   picked(): PickedWith | null;
   /** The shape the last point was snapped to, held or clicked (S2); null for a typed one and for a spot on no shape. */
   snapped?(): PointSnap | null;
+  /** The height of the last point, where the prompt made it a corner (`PointRequest.corner`): null for none, undefined when it is no corner. */
+  height?(): number | null | undefined;
+  /** Starts at a corner no prompt gave: the last drawn end, where LINE and ARC go on, with its height. */
+  continueFrom?(end: DraftEnd): void;
   /** Whether linked linework is on (§5.42): Split's new ends then share a node (line tools PRD D8). */
   linkMode?(): boolean;
   /** The curves near a point, whole, as the sources a plane's boundary names (styles PRD D33): none without the page's. */
@@ -509,8 +542,11 @@ export interface PickedWith extends PickKeys {
  * drawn end, which outlives the session, and the page's selection (§5.37).
  */
 export interface CommandHost {
-  /** `links`: the points the command snapped to a vertex, where linked mode shares a node (§5.42). */
-  draw(name: string, drafts: readonly Draft[], links?: readonly Vec2[]): void;
+  /**
+   * `links`: the points the command snapped to a vertex, where linked mode shares a node (§5.42). `corners`: every corner it was
+   * given with its height (docs/mercator_leftovers_PRD.md D28, D29); empty when none has one.
+   */
+  draw(name: string, drafts: readonly Draft[], links?: readonly SnappedPlace[], corners?: readonly PlacedCorner[]): void;
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
   /** The entities' outlines (M5b); none without it. */
   outlines?(entities: readonly SelectedEntity[]): readonly Draft[];
@@ -529,8 +565,10 @@ export interface CommandHost {
   last: DraftEnd | null;
   /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
   symbol?: SymbolChoice | null;
-  /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. */
+  /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
+  /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
+  heightsAt?(at: Vec2): readonly PlaceHeight[];
   readonly selection: SelectionSet;
   say?(message: string): void;
   /** The ops of `CommandIo.apply`: none without it. */
@@ -577,6 +615,21 @@ interface Held {
   readonly snap: PointSnap | null;
 }
 
+/** A place where shapes lie at several heights, and what the user can choose (docs/mercator_leftovers_PRD.md D28). */
+export interface HeightChoice {
+  readonly point: Vec2;
+  readonly heights: readonly PlaceHeight[];
+  /** The click was on a vertex that linked mode shares. */
+  readonly link: boolean;
+}
+
+/** The Z box beside the cursor: see {@link CommandSession.heightBox}. */
+export interface HeightBox {
+  readonly height: number | null;
+  readonly typed: boolean;
+  readonly several: boolean;
+}
+
 /** The end Extend holds (D19): its change Δ and where that puts it. */
 interface ExtendHold {
   delta: number;
@@ -606,7 +659,15 @@ export class CommandSession {
   /** Linked linework (§5.42): the points snapped to a vertex go with the command's draws; Alt flips it per point. */
   linkMode = true;
   /** The points this command was answered with at a snapped endpoint, node or insertion point, for linked mode. */
-  readonly linked: Vec2[] = [];
+  readonly linked: SnappedPlace[] = [];
+  /** The corners this command was given, in order, with their heights (docs/mercator_leftovers_PRD.md D28, D29). */
+  private readonly corners: PlacedCorner[] = [];
+  /** The Z typed for the point that is asked for: null for "no height", undefined while none is typed. */
+  private typedHeight: number | null | undefined = undefined;
+  /** The place clicked where shapes lie at several heights, until one is chosen (D28). */
+  private choosing: HeightChoice | null = null;
+  /** The height the last prompt's point got; undefined when that prompt asked for no corner. */
+  private lastHeight: number | null | undefined = undefined;
   /** Whether the last point was picked with Alt held: a grip's stretch detaches then (§5.42). Reset by each prompt. */
   private altAnswered = false;
   /** How the last point was picked, for a command that reads Ctrl or a double-click; null for a typed point. */
@@ -660,7 +721,7 @@ export class CommandSession {
    * was not can start again elsewhere with nothing lost (§5.56, D84).
    */
   get given(): boolean {
-    return this.answered || this.held !== null || this.extending !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
+    return this.answered || this.held !== null || this.extending !== null || this.choosing !== null || (this.request?.kind === 'select' && this.host.selection.size > 0);
   }
   private answered = false;
   private answer: ((value: unknown) => void) | null = null;
@@ -680,6 +741,9 @@ export class CommandSession {
         this.request = request;
         this.held = null;
         this.extending = null;
+        this.choosing = null;
+        this.typedHeight = undefined;
+        this.lastHeight = undefined;
         this.lastSnap = null;
         this.hovering = null;
         this.altAnswered = false;
@@ -713,13 +777,20 @@ export class CommandSession {
       dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
       quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
       draw: (name, drafts, end) => {
-        host.draw(name, drafts, [...this.linked]);
-        const last = drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]);
-        host.last = end ?? last ?? host.last;
+        const corners = this.corners.some(([, , height]) => height !== null) ? [...this.corners] : [];
+        host.draw(name, drafts, [...this.linked], corners);
+        const drawn = end ?? (drafts.length === 0 ? null : draftEnd(drafts[drafts.length - 1]));
+        if (drawn === null) return;
+        const height = heightsAlong([drawn.point], corners)[0] ?? null;
+        host.last = height === null ? drawn : { ...drawn, height };
       },
       altHeld: () => this.altAnswered,
       picked: () => this.lastPick,
       snapped: () => this.lastSnap,
+      height: () => this.lastHeight,
+      continueFrom: ({ point, height }) => {
+        this.corners.push([point[0], point[1], height ?? null]);
+      },
       linkMode: () => this.linkMode,
       sourcesNear: (point, reach) => host.sourcesNear?.(point, reach) ?? [],
       plane: (name, draft) => host.plane?.(name, draft),
@@ -753,7 +824,7 @@ export class CommandSession {
     const request = this.request;
     this.highlight = null;
     // A held point stays put while the mouse moves on (D17): the crosshair is the page's.
-    if ((this.held !== null || this.extending !== null) && request?.kind === 'point') return;
+    if ((this.held !== null || this.extending !== null || this.choosing !== null) && request?.kind === 'point') return;
     this.hovering = null;
     if (world === null || request === null) {
       this.cursor = null;
@@ -782,6 +853,11 @@ export class CommandSession {
   pick(world: Vec2, context: MeasureContext, keys: PickKeys = {}): void {
     const request = this.request;
     if (request === null) return;
+    // A click beside the list of heights closes it, and takes the click that opened it back.
+    if (this.choosing !== null) {
+      this.releaseHeld();
+      return;
+    }
     const alt = keys.alt === true;
     switch (request.kind) {
       case 'object': {
@@ -831,8 +907,7 @@ export class CommandSession {
           }
         }
         // Linked mode shares a node at a vertex snapped to; Alt does the other mode for this point (§5.42).
-        if (cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt) this.linked.push(cursor.point);
-        this.respondPoint(request, cursor.point);
+        this.respondPoint(request, cursor.point, cursor.snap !== null && VERTEX_SNAPS.has(cursor.snap.kind) && this.linkMode !== alt);
       }
     }
   }
@@ -877,7 +952,7 @@ export class CommandSession {
   /** Enter, or a right click: the prompt's default, or the end of a prompt that allows it. True when it did. */
   enter(): boolean {
     const request = this.request;
-    if (request === null) return false;
+    if (request === null || this.choosing !== null) return false;
     // A held point is what Enter places (D17).
     if (this.held !== null || this.extending !== null) return this.placeHeld();
     if (request.kind === 'select') {
@@ -998,10 +1073,113 @@ export class CommandSession {
     }
     // A lone number at a start on a shape is the perpendicular distance D to the reference (D40, D10).
     if (request.kind === 'point' && request.stations !== undefined && !t.includes(',') && this.typedLength(t) !== null && this.typePerpendicular(request, this.typedLength(t) as number)) return true;
-    const point = parsePointEntry(t, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs, length: this.lengthEntry });
+    // `x,y,z` (docs/mercator_leftovers_PRD.md D29): the third number is the height itself, also after `@`.
+    const entry = this.takesHeight ? this.splitHeight(t) : { place: t };
+    const point = parsePointEntry(entry.place, { last: request.from ?? null, cursor: this.cursor?.point ?? null, angle, ucs: this.ucs, length: this.lengthEntry });
     if (point === null) return false;
+    if (entry.height !== undefined) this.typedHeight = entry.height;
     this.respondPoint(request, point);
     return true;
+  }
+
+  /** The place and the height of `x,y,z` or `x;y;z`; the text as it is when it has no third number. An empty third one is "no height". */
+  private splitHeight(text: string): { readonly place: string; readonly height?: number | null } {
+    const separator = text.includes(';') ? ';' : ',';
+    const parts = text.split(separator);
+    if (parts.length !== 3 || text.includes('<')) return { place: text };
+    const height = this.heightEntry(parts[2]);
+    return height === undefined ? { place: text } : { place: parts.slice(0, 2).join(separator), height };
+  }
+
+  /** A height as it is typed: null when it is empty, undefined when it is no number. A decimal comma is taken too. */
+  private heightEntry(text: string): number | null | undefined {
+    const t = text.trim();
+    return t === '' ? null : (this.lengthEntry(t.replace(',', '.')) ?? undefined);
+  }
+
+  /** Whether the point that is asked for has a height: a corner, where what is drawn is measured (not on a sheet, not in a style drawing). */
+  get takesHeight(): boolean {
+    return this.request?.kind === 'point' && this.request.corner !== undefined && this.host.surveyPoints?.() === true;
+  }
+
+  /**
+   * The Z box beside the cursor (docs/mercator_leftovers_PRD.md D29): the height the next point gets, and whether it was typed.
+   * `several` where shapes lie at more than one height under the cursor, which the click asks about. Null when the prompt has none.
+   */
+  heightBox(): HeightBox | null {
+    if (!this.takesHeight || this.choosing !== null) return null;
+    if (this.typedHeight !== undefined) return { height: this.typedHeight, typed: true, several: false };
+    // A point held on a shape, or one the cursor snaps to: anywhere else there is no shape to ask.
+    const at = this.held?.point ?? (this.cursor !== null && this.cursor.snap !== null ? this.cursor.point : null);
+    const there = at === null ? [] : this.heightsThere(at);
+    if (there.length > 1) return { height: null, typed: false, several: true };
+    return { height: there.length === 1 ? there[0].height : this.heightElsewhere(at), typed: false, several: false };
+  }
+
+  /** The Z box typed: an empty text is "no height". False when the text is no number; the box then keeps what it had. */
+  typeHeight(text: string): boolean {
+    if (!this.takesHeight) return false;
+    const height = this.heightEntry(text);
+    if (height === undefined) return false;
+    this.typedHeight = height;
+    return true;
+  }
+
+  /** Enter in the Z box with nothing else typed: a corner that stays where it is gets the height. False elsewhere: the click places the point. */
+  placeHeight(): boolean {
+    const request = this.request;
+    if (request?.corner?.alone !== true || request.from === undefined || this.typedHeight === undefined || !this.takesHeight) return false;
+    this.placeCorner(request, request.from, false);
+    return true;
+  }
+
+  /** The heights to choose from after a click where shapes lie above each other (D28), and the place; null when nothing is asked. */
+  heightChoice(): HeightChoice | null {
+    return this.choosing;
+  }
+
+  /** One of the heights chosen: the click's point is placed at it. */
+  chooseHeight(index: number): boolean {
+    const choice = this.choosing;
+    const chosen = choice?.heights[index];
+    if (choice === null || chosen === undefined) return false;
+    this.choosing = null;
+    this.finishCorner(choice.point, chosen.height, choice.link);
+    return true;
+  }
+
+  private heightsThere(at: Vec2): readonly PlaceHeight[] {
+    return this.request?.corner?.takes === false ? [] : (this.host.heightsAt?.(at) ?? []);
+  }
+
+  /** The height where no shape has one: the prompt's own, that of this command's corner there (back at its start), or the corner's before it. */
+  private heightElsewhere(at: Vec2 | null): number | null {
+    const own = this.request?.corner?.height;
+    if (own !== undefined) return own;
+    const here = at === null ? undefined : this.corners.find((placed) => distance([placed[0], placed[1]], at) <= GEOMETRY_TOLERANCE);
+    return (here ?? this.corners[this.corners.length - 1])?.[2] ?? null;
+  }
+
+  private placeCorner(request: CommandRequest, point: Vec2, link: boolean): void {
+    if (this.typedHeight !== undefined) {
+      this.finishCorner(point, this.typedHeight, link);
+      return;
+    }
+    const heights = this.heightsThere(point);
+    if (heights.length > 1) {
+      this.choosing = { point, heights, link };
+      this.cursor = { point, snap: this.cursor?.snap ?? null, closes: false };
+      this.host.changed();
+      return;
+    }
+    this.finishCorner(point, heights.length === 1 ? heights[0].height : this.heightElsewhere(point), link);
+  }
+
+  private finishCorner(point: Vec2, height: number | null, link: boolean): void {
+    if (link) this.linked.push(height === null ? point : [point[0], point[1], height]);
+    this.corners.push([point[0], point[1], height]);
+    this.respond(point);
+    this.lastHeight = height;
   }
 
   /**
@@ -1013,13 +1191,19 @@ export class CommandSession {
     return request !== null && (request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle' || (request.kind === 'select' && request.single !== true));
   }
 
-  /** A survey point named by its number: where it is answers the prompt, and "Select objects" takes the point itself. */
-  givePoint(at: Vec2, entity: SelectedEntity): boolean {
+  /**
+   * A survey point named by its number: where it is answers the prompt, at its own height (`null` for none), and "Select objects"
+   * takes the point itself. A corner is linked to it, as one snapped to it is.
+   */
+  givePoint(at: Vec2, entity: SelectedEntity, height: number | null = null): boolean {
     const request = this.request;
     if (request === null || !this.takesPoint) return false;
     if (request.kind === 'select') {
       this.host.selection.apply([entity], 'add');
       this.host.changed();
+    } else if (this.takesHeight) {
+      if (this.typedHeight === undefined && height !== null) this.typedHeight = height;
+      this.respondPoint(request, at, this.linkMode);
     } else this.respondPoint(request, at);
     return true;
   }
@@ -1058,6 +1242,7 @@ export class CommandSession {
     this.request = null;
     this.held = null;
     this.extending = null;
+    this.choosing = null;
     this.hovering = null;
     cancel?.(new CommandCancelled());
   }
@@ -1072,6 +1257,8 @@ export class CommandSession {
   private respond(value: unknown): void {
     const answer = this.answer;
     if (answer === null) return;
+    // Undo takes the last corner back, and its height with it.
+    if (isOption(value, 'undo')) this.corners.pop();
     this.answered = true;
     this.answer = null;
     this.cancel = null;
@@ -1128,6 +1315,7 @@ export class CommandSession {
    * at a prompt whose panel `splits`, D15) also splits the shape there. False when nothing is held.
    */
   placeHeld(options: { readonly split?: boolean } = {}): boolean {
+    if (this.choosing !== null) return false;
     const held = this.held;
     const request = this.request;
     if (request !== null && this.extending !== null) {
@@ -1145,10 +1333,15 @@ export class CommandSession {
   }
 
   /**
-   * Escape while a point is held (D17): lets it go; the prompt stays and the cursor hovers again. False when nothing is
-   * held: the page's Escape then ends the command, as before.
+   * Escape while a point is held (D17), or while a height is asked for it: lets it go; the prompt stays and the cursor hovers
+   * again. False when nothing is held: the page's Escape then ends the command, as before.
    */
   releaseHeld(): boolean {
+    if (this.choosing !== null) {
+      this.choosing = null;
+      this.host.changed();
+      return true;
+    }
     if (this.extending !== null) {
       this.extending = null;
       this.host.changed();
@@ -1307,10 +1500,18 @@ export class CommandSession {
     };
   }
 
-  /** A point given: itself (held to the request's line), or its distance or direction from the base. */
-  private respondPoint(request: CommandRequest, given: Vec2): void {
+  /**
+   * A point given: itself (held to the request's line), or its distance or direction from the base. `link`: it was snapped to a
+   * vertex, which linked mode shares (§5.42).
+   */
+  private respondPoint(request: CommandRequest, given: Vec2, link = false): void {
     const point = this.constrainOf(request)?.(given) ?? given;
     const from = request.from;
+    if (this.takesHeight) {
+      this.placeCorner(request, point, link);
+      return;
+    }
+    if (link) this.linked.push(given);
     if (request.kind === 'distance' && from !== undefined) this.respond(distance(from, point));
     else if (request.kind === 'angle' && from !== undefined) this.respond(angleOf(sub(point, from)));
     else this.respond(point);

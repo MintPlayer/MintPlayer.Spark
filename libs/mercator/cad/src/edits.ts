@@ -4,7 +4,9 @@ import { interpolateSpline } from '@mintplayer/mercator-core';
 import { Ellipse, Ray, Spline, SplineFlags, SplineFlags1, XLine } from './generated/entities/curves';
 import { Entity } from './generated/entities/entity';
 import { Arc, Circle, Line, Point } from './generated/entities/line';
+import { Seqend } from './generated/entities/insert';
 import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
+import { Polyline3D, PolylineFlags, Vertex3D } from './generated/entities/polyline';
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
@@ -122,6 +124,11 @@ export class EditHistory {
     if (command === undefined) return null;
     this.done.push(command);
     return command;
+  }
+
+  /** The command an undo would undo; null when there is none. */
+  get last(): Command | null {
+    return this.done.at(-1) ?? null;
   }
 
   get canUndo(): boolean {
@@ -256,6 +263,34 @@ export function draftEntity(draft: Draft): Entity {
   }
 }
 
+/**
+ * A 3D polyline through the corners, without handle, owner or layer. Its corners and its end mark are objects with a handle of
+ * their own, which {@link numberParts} gives them when the polyline is stored.
+ */
+export function polyline3D(corners: readonly XYZ[], closed: boolean): Polyline3D {
+  const polyline = new Polyline3D();
+  for (const corner of corners) {
+    const vertex = new Vertex3D();
+    vertex.location = corner;
+    vertex.owner = polyline;
+    polyline.vertices.push(vertex);
+  }
+  if (closed) polyline.setFlags(PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM);
+  polyline.seqend = new Seqend();
+  polyline.seqend.owner = polyline;
+  return polyline;
+}
+
+/** Gives the parts of a new 3D polyline that have no handle yet one, and its layer. Any other entity has no such parts. */
+export function numberParts(entity: Entity, seed: HandleSeed): void {
+  if (!(entity instanceof Polyline3D)) return;
+  for (const part of [...entity.vertices, entity.seqend]) {
+    if (part === null || part.handle !== 0) continue;
+    part.handle = seed.take();
+    part.layer = entity.layer;
+  }
+}
+
 function unit(direction: readonly [number, number]): XYZ {
   const length = Math.hypot(direction[0], direction[1]);
   if (!(length > 0)) throw new Error('A direction needs a length.');
@@ -373,6 +408,7 @@ export function addEntitiesCommand(name: string, entities: readonly Entity[], ow
     entity.handle = seed.take();
     entity.owner = owner;
     entity.layer = layer;
+    numberParts(entity, seed);
   }
   return newEntitiesCommand(name, entities);
 }

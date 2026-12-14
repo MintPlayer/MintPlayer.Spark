@@ -2,6 +2,7 @@ import type { LineType } from './generated/tables/linetype';
 import { Entity } from './generated/entities/entity';
 import { Arc, Circle, Line } from './generated/entities/line';
 import { LwPolyline } from './generated/entities/lwpolyline';
+import { Polyline3D } from './generated/entities/polyline';
 import { readKeyValues, STYLE_APP } from './mercator-xdata';
 import { PartEncoder, PartialDocument, storedClassName } from './records';
 import { composeSimilarity, rotationAbout, scalingAbout, transformEntity, translation, TransformRefused } from './transform';
@@ -64,6 +65,17 @@ function piecesOf(entity: Entity): Piece[] | null {
       const cx = (px + qx) / 2 + (-(qy - py) / chord) * offset;
       const cy = (py + qy) / 2 + ((qx - px) / chord) * offset;
       pieces.push(arcPiece(cx, cy, Math.hypot(px - cx, py - cy), Math.atan2(py - cy, px - cx), sweep));
+    }
+    return pieces;
+  }
+  // A 3D polyline runs along its corners in the plan, with no arcs (docs/mercator_leftovers_PRD.md D32).
+  if (entity instanceof Polyline3D) {
+    const corners = entity.vertices.map((vertex) => vertex.location);
+    const count = entity.isClosed() ? corners.length : corners.length - 1;
+    const pieces: Piece[] = [];
+    for (let i = 0; i < count; i++) {
+      const [p, q] = [corners[i], corners[(i + 1) % corners.length]];
+      if (Math.hypot(q.x - p.x, q.y - p.y) > 0) pieces.push(linePiece(p.x, p.y, q.x, q.y));
     }
     return pieces;
   }

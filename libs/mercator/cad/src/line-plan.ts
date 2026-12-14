@@ -1,4 +1,4 @@
-import type { PolylineVertex } from '@mintplayer/mercator-core';
+import { GEOMETRY_TOLERANCE, type PolylineVertex } from '@mintplayer/mercator-core';
 import { codedPolyline, parallelLines, type CodedLine, type CodedPoint, type CodeRow } from '@mintplayer/mercator-survey';
 import { lineForm, MOST_LINKED_VERTICES, type IndexedLine } from './coded-lines';
 import { codeMark, type PointMarks } from './survey-points';
@@ -12,12 +12,18 @@ import { codeMark, type PointMarks } from './survey-points';
 /** A survey point of the drawing, as the lines need it. */
 export interface DrawnPoint extends CodedPoint, PointMarks {
   readonly handle: string;
+  /** Its height; null or missing is "no height", which a line takes as 0 (docs/mercator_leftovers_PRD.md D32). */
+  readonly height?: number | null;
 }
 
 /** A line to draw. */
 export interface LineToDraw<R extends CodeRow = CodeRow> {
   readonly row: R;
   readonly vertices: readonly PolylineVertex[];
+  /** Per vertex its height: that of its point, or for a line beside another one the height of that line there. */
+  readonly heights: readonly number[];
+  /** Whether it is a 3D polyline: the heights differ and the line has no arc. Otherwise it is flat at `heights[0]`. */
+  readonly solid: boolean;
   readonly closed: boolean;
   /** The points under its vertices, by their handles; none for a line beside a measured one. */
   readonly points: readonly string[];
@@ -51,6 +57,38 @@ export interface LinePlanOptions<R extends CodeRow = CodeRow> {
 
 export const isIndexedLine = (line: LineToDraw | IndexedLine): line is IndexedLine => 'handle' in line;
 
+/** Heights closer than this are one height (the same as the kernel's heights, `isLevel`). */
+const LEVEL = GEOMETRY_TOLERANCE * 10;
+
+/**
+ * Whether a line with these corners is a 3D polyline (D7): its heights differ, and it has no arc, which has one height only.
+ * Level heights, or an arc, give a flat one at the first corner's height.
+ */
+export const isSolidLine = (heights: readonly number[], vertices: readonly PolylineVertex[]): boolean =>
+  heights.length > 1 && !heights.every((z) => Math.abs(z - heights[0]) <= LEVEL) && vertices.every(([, , bulge]) => bulge === 0);
+
+/** The heights of a line beside a measured one, corner by corner: by index when it has as many corners, else the measured line's height at the nearest place. */
+function besideHeights(vertices: readonly PolylineVertex[], measured: { vertices: readonly PolylineVertex[]; heights: readonly number[]; closed: boolean }): number[] {
+  if (vertices.length === measured.vertices.length) return [...measured.heights];
+  const count = measured.vertices.length;
+  return vertices.map(([x, y]) => {
+    let best = measured.heights[0] ?? 0;
+    let least = Infinity;
+    for (let i = 0; i < (measured.closed ? count : count - 1); i++) {
+      const [a, b] = [measured.vertices[i], measured.vertices[(i + 1) % count]];
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const square = dx * dx + dy * dy;
+      const t = square === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / square));
+      const reach = Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t));
+      if (reach < least) {
+        least = reach;
+        best = measured.heights[i] + (measured.heights[(i + 1) % count] - measured.heights[i]) * t;
+      }
+    }
+    return best;
+  });
+}
+
 /** `lines` is what the codes of `points` ask for, and `standing` the coded lines of the drawing. */
 export function planLines<P extends DrawnPoint, R extends CodeRow>(points: readonly P[], lines: readonly CodedLine<P, R>[], standing: readonly IndexedLine[], { perMetre, tolerance, drewLines, all }: LinePlanOptions<R>): LinePlan<R> {
   const add: LineToDraw<R>[] = [];
@@ -62,7 +100,12 @@ export function planLines<P extends DrawnPoint, R extends CodeRow>(points: reado
 
   const near = (a: PolylineVertex, x: number, y: number): boolean => Math.abs(a[0] - x) <= tolerance && Math.abs(a[1] - y) <= tolerance;
   const isSame = (line: IndexedLine, to: LineToDraw<R>): boolean =>
-    line.closed === to.closed && line.vertices.length === to.vertices.length && line.vertices.every((vertex, i) => near(vertex, to.vertices[i][0], to.vertices[i][1]) && Math.abs(vertex[2] - to.vertices[i][2]) < 1e-6);
+    line.closed === to.closed &&
+    line.vertices.length === to.vertices.length &&
+    line.solid === to.solid &&
+    line.vertices.every((vertex, i) => near(vertex, to.vertices[i][0], to.vertices[i][1]) && Math.abs(vertex[2] - to.vertices[i][2]) < 1e-6) &&
+    // A 3D line is as high as the points at every corner; a flat one at its first corner's height.
+    (to.solid ? line.heights.every((z, i) => Math.abs(z - to.heights[i]) <= tolerance) : Math.abs((line.heights[0] ?? 0) - to.heights[0]) <= tolerance);
   const isByHand = (line: IndexedLine): boolean =>
     line.form !== lineForm(line.vertices, line.closed, line.beside !== null) || (line.beside === null && line.vertices.some((vertex, i) => (line.links[i] === null ? i < MOST_LINKED_VERTICES : !near(vertex, line.links[i][1], line.links[i][2]))));
   /** Puts a line that stands there in order. False when a hand changed it, and what lies beside it stays too. */
@@ -109,7 +152,10 @@ export function planLines<P extends DrawnPoint, R extends CodeRow>(points: reado
 
   wanted.forEach((line, i) => {
     const { vertices, closed } = codedPolyline(line);
-    const to: LineToDraw<R> = { row: line.row, vertices, closed, points: line.points.map((point) => point.handle), beside: null };
+    // A point without a height counts as 0, "no height" (D32).
+    const heights = line.points.map((point) => point.height ?? 0);
+    const solid = isSolidLine(heights, vertices);
+    const to: LineToDraw<R> = { row: line.row, vertices, heights: solid ? heights : heights.map(() => heights[0]), solid, closed, points: line.points.map((point) => point.handle), beside: null };
     const stands = lineOf.get(i);
     const others = stands === undefined ? [] : (beside.get(stands.handle) ?? []);
     if (stands === undefined) {
@@ -122,7 +168,9 @@ export function planLines<P extends DrawnPoint, R extends CodeRow>(points: reado
     } else if (!settle(stands, to)) return;
     const left = new Set(others);
     for (const { metres, polyline } of parallelLines(line, perMetre)) {
-      const next: LineToDraw<R> = { row: line.row, vertices: polyline.vertices, closed: polyline.closed, points: [], beside: { metres, line: stands ?? to } };
+      // It takes the heights of the line it follows, corner by corner.
+      const alongside = to.solid ? besideHeights(polyline.vertices, { vertices, heights: to.heights, closed }) : polyline.vertices.map(() => to.heights[0]);
+      const next: LineToDraw<R> = { row: line.row, vertices: polyline.vertices, heights: alongside, solid: to.solid, closed: polyline.closed, points: [], beside: { metres, line: stands ?? to } };
       const there = [...left].find((other) => Math.abs(other.beside!.metres - metres) < 1e-9);
       if (there === undefined) add.push(next);
       else {

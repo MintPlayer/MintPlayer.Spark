@@ -17,6 +17,8 @@ import {
   MText,
   Point,
   Polyline2D,
+  Polyline3D,
+  PolylineFlags,
   readKeyValues,
   setSurveyPoint,
   STYLE_APP,
@@ -37,6 +39,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
 import { commentOf, setComment } from './comments';
+import { elevationOf, turnedHeight } from './heights';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
 import type { StyleDisplay, StyleSize } from './styles-library';
@@ -98,8 +101,11 @@ interface Def {
 }
 
 const finite = (v: PropertyValue): v is number => typeof v === 'number' && Number.isFinite(v);
-/** The rows an empty value is an answer for, not a missing one: a point without a number, a height or a code. */
-export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment']);
+/**
+ * The rows an empty value is an answer for, not a missing one: a point without a number, a height or a code, and a shape
+ * without a height (leftovers PRD D27: 0 shows as empty, and an empty value is no height).
+ */
+export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment', 'heightZ', 'startHeight', 'endHeight', 'elevation']);
 /** The row that makes a POINT a survey point (surveying PRD D1): whoever sets it replaces the POINT first (`becomesSurveyPoint`). */
 export const POINT_NUMBER_ROW = 'pointNumber';
 /** The rows of a survey point, which the shapes of a style drawing don't have: its points mark places in a style. */
@@ -116,6 +122,28 @@ const numberRow = (key: string, get: (e: any) => number, set?: (e: any, v: numbe
 });
 
 const derived = (key: string, get: (e: any) => number, kind: PropertyKind = 'number'): Def => ({ key, kind, readOnly: true, get });
+
+// A height row (leftovers PRD D27): 0 is "no height" and shows as empty, and an empty value sets 0. `read` and `write` hold the
+// height of the world, so a normal along -Z turns the sign where the entity keeps its own plane's (`turnedHeight`).
+const heightRow = (key: string, read: (e: any) => number, write: (e: any, z: number) => void): Def => ({
+  key,
+  kind: 'number',
+  get: (e) => {
+    const z = read(e);
+    return z === 0 ? '' : z;
+  },
+  set: (e, v) => {
+    if (v === '') write(e, 0);
+    else if (finite(v)) write(e, v);
+    else return false;
+    return true;
+  },
+});
+
+// The height of an entity that keeps one, through its own plane: a circle, an ellipse, a text, a symbol or a flat polyline.
+const planeHeightRow = (key: string, write: (e: any, z: number) => void): Def => heightRow(key, (e) => turnedHeight(e, elevationOf(e)), write);
+
+const withHeight = (point: XYZ, z: number): XYZ => new XYZ(point.x, point.y, z);
 
 const angleRow = (key: string, get: (e: any) => number, set: (e: any, v: number) => void): Def => ({
   key,
@@ -304,10 +332,22 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       coordinateRow('startX', 0, (e: Line) => e.startPoint),
       coordinateRow('startY', 1, (e: Line) => e.startPoint),
+      heightRow('startHeight', (e: Line) => e.startPoint.z, (e: Line, z) => (e.startPoint = withHeight(e.startPoint, z))),
       coordinateRow('endX', 0, (e: Line) => e.endPoint),
       coordinateRow('endY', 1, (e: Line) => e.endPoint),
+      heightRow('endHeight', (e: Line) => e.endPoint.z, (e: Line, z) => (e.endPoint = withHeight(e.endPoint, z))),
       derived('length', (e: Line) => Math.hypot(e.endPoint.x - e.startPoint.x, e.endPoint.y - e.startPoint.y)),
       derived('angle', (e: Line) => Math.atan2(e.endPoint.y - e.startPoint.y, e.endPoint.x - e.startPoint.x), 'angle'),
+      // In percent of the plan length; empty when an end has no height, or the ends lie above each other.
+      {
+        key: 'slope',
+        kind: 'number',
+        readOnly: true,
+        get: (e: Line) => {
+          const plan = Math.hypot(e.endPoint.x - e.startPoint.x, e.endPoint.y - e.startPoint.y);
+          return e.startPoint.z === 0 || e.endPoint.z === 0 || plan === 0 ? '' : (100 * (e.endPoint.z - e.startPoint.z)) / plan;
+        },
+      },
     ],
   },
   {
@@ -316,6 +356,7 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       coordinateRow('centerX', 0, (e: Arc) => e.center),
       coordinateRow('centerY', 1, (e: Arc) => e.center),
+      planeHeightRow('heightZ', (e: Arc, z) => (e.center = withHeight(e.center, turnedHeight(e, z)))),
       numberRow('radius', (e: Arc) => e.radius, (e: Arc, v) => (e.radius = v), positive),
       angleRow('startAngle', (e: Arc) => e.startAngle, (e: Arc, v) => (e.startAngle = v)),
       angleRow('endAngle', (e: Arc) => e.endAngle, (e: Arc, v) => (e.endAngle = v)),
@@ -328,10 +369,12 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       coordinateRow('centerX', 0, (e: Circle) => e.center),
       coordinateRow('centerY', 1, (e: Circle) => e.center),
+      planeHeightRow('heightZ', (e: Circle, z) => (e.center = withHeight(e.center, turnedHeight(e, z)))),
       numberRow('radius', (e: Circle) => e.radius, (e: Circle, v) => (e.radius = v), positive),
       numberRow('diameter', (e: Circle) => e.radius * 2, (e: Circle, v) => (e.radius = v / 2), positive),
       derived('circumference', (e: Circle) => 2 * Math.PI * e.radius),
-      numberRow('area', (e: Circle) => Math.PI * e.radius * e.radius, (e: Circle, v) => (e.radius = Math.sqrt(v / Math.PI)), positive),
+      // Calculated, so read-only (leftovers PRD D9); it was the one area that set the radius.
+      derived('area', (e: Circle) => Math.PI * e.radius * e.radius),
     ],
   },
   {
@@ -340,6 +383,7 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       coordinateRow('centerX', 0, (e: Ellipse) => e.center),
       coordinateRow('centerY', 1, (e: Ellipse) => e.center),
+      planeHeightRow('heightZ', (e: Ellipse, z) => (e.center = withHeight(e.center, z))),
       derived('majorRadius', (e: Ellipse) => Math.hypot(e.majorAxisEndPoint.x, e.majorAxisEndPoint.y)),
       derived('minorRadius', (e: Ellipse) => Math.hypot(e.majorAxisEndPoint.x, e.majorAxisEndPoint.y) * e.radiusRatio),
       numberRow('radiusRatio', (e: Ellipse) => e.radiusRatio, (e: Ellipse, v) => (e.radiusRatio = v), (v): v is number => finite(v) && v > 0 && v <= 1),
@@ -351,7 +395,7 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       { key: 'closed', kind: 'bool', get: (e: LwPolyline) => e.isClosed, set: (e: LwPolyline, v) => (typeof v === 'boolean' ? ((e.isClosed = v), true) : false) },
       numberRow('globalWidth', (e: LwPolyline) => e.constantWidth, (e: LwPolyline, v) => (e.constantWidth = v), (v): v is number => finite(v) && v >= 0),
-      numberRow('elevation', (e: LwPolyline) => e.elevation, (e: LwPolyline, v) => (e.elevation = v)),
+      planeHeightRow('elevation', (e: LwPolyline, z) => (e.elevation = turnedHeight(e, z))),
       derived('length', (e: LwPolyline) => polylineLength(tuples(e.vertices), e.isClosed)),
       derived('area', (e: LwPolyline) => Math.abs(polylineArea(tuples(e.vertices)))),
     ],
@@ -362,7 +406,32 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     defs: [
       derived('length', (e: Polyline2D) => polylineLength(tuples(e.vertices), e.isClosed())),
       derived('area', (e: Polyline2D) => Math.abs(polylineArea(tuples(e.vertices)))),
-      numberRow('elevation', (e: Polyline2D) => e.elevation, (e: Polyline2D, v) => (e.elevation = v)),
+      // The vertices hold the height too: `elevationOf` reads the first one's.
+      planeHeightRow('elevation', (e: Polyline2D, z) => {
+        const world = turnedHeight(e, z);
+        e.elevation = world;
+        for (const vertex of e.vertices) vertex.location = withHeight(vertex.location, world);
+      }),
+    ],
+  },
+  {
+    // A 3D polyline has the same name as a 2D one (`objectName`), so quick select lists them as one type. Its heights are the
+    // corners' (the Properties window's list), so it has no height row.
+    name: 'POLYLINE',
+    test: (e) => e instanceof Polyline3D,
+    defs: [
+      {
+        key: 'closed',
+        kind: 'bool',
+        get: (e: Polyline3D) => e.isClosed(),
+        set: (e: Polyline3D, v) => {
+          if (typeof v !== 'boolean') return false;
+          e.flags = v ? e.flags | PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM : e.flags & ~(PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM | PolylineFlags.ClosedPolygonMeshInN);
+          return true;
+        },
+      },
+      derived('length', (e: Polyline3D) => polylineLength(tuples(e.vertices), e.isClosed())),
+      derived('area', (e: Polyline3D) => Math.abs(polylineArea(tuples(e.vertices)))),
     ],
   },
   {
@@ -382,6 +451,8 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
       },
       positionRow('positionX', 0, (e: TextEntity) => e.insertPoint),
       positionRow('positionY', 1, (e: TextEntity) => e.insertPoint),
+      // `height` is the text's own size, so its place's height has another key.
+      planeHeightRow('heightZ', (e: TextEntity, z) => (e.insertPoint = withHeight(e.insertPoint, turnedHeight(e, z)))),
     ],
   },
   {
@@ -393,6 +464,7 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
       { key: 'style', kind: 'text', readOnly: true, get: (e: MText) => e.style?.name ?? 'Standard' },
       positionRow('positionX', 0, (e: MText) => e.insertPoint),
       positionRow('positionY', 1, (e: MText) => e.insertPoint),
+      planeHeightRow('heightZ', (e: MText, z) => (e.insertPoint = withHeight(e.insertPoint, turnedHeight(e, z)))),
     ],
   },
   {
@@ -404,6 +476,8 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
       { key: 'block', kind: 'text', readOnly: true, get: (e: Insert) => e.block?.name ?? '' },
       positionRow('positionX', 0, (e: Insert) => e.insertPoint),
       positionRow('positionY', 1, (e: Insert) => e.insertPoint),
+      // A survey point or a symbol has `pointHeight` (it is its Z, and its label says it); another block has this one.
+      { ...planeHeightRow('heightZ', (e: Insert, z) => (e.insertPoint = withHeight(e.insertPoint, turnedHeight(e, z)))), applies: (e: Entity) => !symbolInsert(e) },
       numberRow('xScale', (e: Insert) => e.xScale, (e: Insert, v) => (e.xScale = v), (v): v is number => finite(v) && v !== 0),
       numberRow('yScale', (e: Insert) => e.yScale, (e: Insert, v) => (e.yScale = v), (v): v is number => finite(v) && v !== 0),
       numberRow('zScale', (e: Insert) => e.zScale, (e: Insert, v) => (e.zScale = v), (v): v is number => finite(v) && v !== 0),
@@ -574,12 +648,13 @@ export interface QuickSelectQuery {
 }
 
 /** The entity types a quick select can look for (their `objectName`s), besides any type. */
-export const QUICK_SELECT_TYPES: readonly string[] = GEOMETRY.map((g) => g.name);
+export const QUICK_SELECT_TYPES: readonly string[] = [...new Set(GEOMETRY.map((g) => g.name))];
 
 /** The properties a query can compare for a type (or for any type, null): the general ones, then the type's own. */
 export function quickSelectProperties(type: string | null): { key: string; kind: PropertyKind }[] {
-  const defs = [...GENERAL.filter((d) => d.key !== 'type'), ...(type === null ? [] : (GEOMETRY.find((g) => g.name === type)?.defs ?? []))];
-  return defs.map((d) => ({ key: d.key, kind: d.kind }));
+  // A name can have more than one entry (a 2D and a 3D polyline are both POLYLINE): their rows together, each key once.
+  const defs = [...GENERAL.filter((d) => d.key !== 'type'), ...(type === null ? [] : GEOMETRY.filter((g) => g.name === type).flatMap((g) => g.defs))];
+  return [...new Map(defs.map((d) => [d.key, { key: d.key, kind: d.kind }])).values()];
 }
 
 /** A colour as typed: ByLayer, ByBlock, an index 0 to 255, or #rrggbb; its value, or null. */
