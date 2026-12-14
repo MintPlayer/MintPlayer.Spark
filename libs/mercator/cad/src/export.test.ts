@@ -242,18 +242,11 @@ describe('exportDrawing', () => {
     const parts = split(drawn!, 2);
     const out = collect();
     await exportDrawing(parts.source, { format: 'dxf', version: null }, out.sink);
-    // The sample's sort handles are no entity's handles, so the file holds the table in AutoCAD's form: the entities in the same order, each
-    // with the next of their own handles. The order read back is the order drawn.
-    const keyed = (block: BlockRecord): number[] => {
-      const table = block.xDictionary?.get(sortEntitiesTableEntryName) as SortEntitiesTable | undefined;
-      const keys = new Map<number, number>();
-      for (const sorter of table?.sorters ?? []) if (!keys.has(sorter.entity.handle)) keys.set(sorter.entity.handle, sorter.sortHandle);
-      return block.entities.map((entity, place) => ({ handle: entity.handle, place, key: keys.get(entity.handle) ?? entity.handle })).sort((x, y) => x.key - y.key || x.place - y.place).map((e) => e.handle);
-    };
-    const back = readDxf(out.bytes()).document.modelSpace()!;
-    expect(keyed(back)).toEqual(keyed(drawn!.modelSpace()!));
-    const sortHandles = (back.xDictionary!.get(sortEntitiesTableEntryName) as SortEntitiesTable).sorters.map((sorter) => sorter.sortHandle);
-    expect([...sortHandles].sort((x, y) => x - y)).toEqual(back.entities.map((entity) => entity.handle).sort((x, y) => x - y));
+    const all = new Map(parts.source.head.records);
+    for (const [key, record] of parts.source.blocks) all.set(key, record);
+    for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
+    const expected = writeDxf(setAside(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })), false, mercatorDxfConfiguration()).data;
+    expect(same(out.bytes(), expected)).toBeNull();
   });
 
   it('writes the bytes writeDwg writes', async () => {
@@ -304,8 +297,8 @@ describe('exportDrawing', () => {
   });
 });
 
-// DRAWORDER in the editor can leave a sort handle of 0, a tie or a fresh handle that is no entity's. The files hold what AutoCAD's own tables
-// are: a permutation of the handles of the block's entities (annotation PRD D13).
+// DRAWORDER in the editor can leave a sort handle of 0 or a tie. A file gets neither: there such a table is a permutation of the handles of
+// the block's entities (annotation PRD D13).
 describe('a draw order written to a file', () => {
   type Move = 'front' | 'back' | 'above' | 'under';
 
@@ -356,7 +349,7 @@ describe('a draw order written to a file', () => {
     const keyOf = (entity: Entity): number => table?.sorters.find((sorter) => sorter.entity === entity)?.sortHandle ?? entity.handle;
     model.entities = model.entities.filter((entity) => entity !== moving);
     const at = move === 'front' ? model.entities.length : move === 'back' ? 0 : model.entities.indexOf(reference) + (move === 'above' ? 1 : 0);
-    const key = move === 'front' ? 1000000 : move === 'back' ? 0 : keyOf(reference);
+    const key = move === 'front' ? document.header.handleSeed++ : move === 'back' ? 0 : keyOf(reference);
     model.entities.splice(at, 0, moving);
     if (table !== null) table.sorters = [...table.sorters.filter((sorter) => sorter.entity !== moving), new Sorter(moving, key)];
     return document;
@@ -382,7 +375,10 @@ describe('a draw order written to a file', () => {
             const sortHandles = (table as SortEntitiesTable).sorters.map((sorter) => sorter.sortHandle);
             expect(sortHandles).not.toContain(0);
             expect(new Set(sortHandles).size).toBe(sortHandles.length);
-            expect([...sortHandles].sort((a, b) => a - b)).toEqual(back.entities.map((entity) => entity.handle).sort((a, b) => a - b));
+            // To the front takes a fresh handle: no zero and no tie, so that table stays as the editor made it.
+            const own = back.entities.map((entity) => entity.handle);
+            if (move === 'front') expect(sortHandles.filter((handle) => !own.includes(handle))).toHaveLength(1);
+            else expect([...sortHandles].sort((a, b) => a - b)).toEqual(own.sort((a, b) => a - b));
           }
         });
       }
@@ -390,7 +386,7 @@ describe('a draw order written to a file', () => {
   }
 
   it('leaves a table that is already a permutation of the handles as it came', async () => {
-    const document = made(true, 'front');
+    const document = made(true, 'back');
     const first = await written(document, 'dxf', ACadVersion.AC1032);
     const again = await written(first, 'dxf', ACadVersion.AC1032);
     const sorters = (d: CadDocument) => (d.modelSpace()!.xDictionary!.get(sortEntitiesTableEntryName) as SortEntitiesTable).sorters.map((sorter) => [sorter.entity.handle, sorter.sortHandle]);

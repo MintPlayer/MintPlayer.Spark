@@ -549,7 +549,10 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      - **The order of shapes in a plot is exact, also across the parts of a drawing** (D13, 2026-12-14). A light pass reads only each shape's sort key; the shapes are then read in portions of 100,000 in the right
        order. On 200,000 invented shapes a plot takes 1.5 to 1.7 s instead of 1.0 s.
      - **"Bring to front" did nothing on paper or in the file when the drawing has an order table of its own** (found 2026-12-14, an older mistake): the command changed only a shape's place in the list, and such a
-       table goes before that. Being corrected in this pull request.
+       table goes before that. Corrected: the moved shape also gets a new number in the table.
+     - **The numbers in a saved file** (2026-12-15): "send to back" and a tie are fine inside Mercator, but a zero is no handle and we don't know how AutoCAD breaks a tie. A saved DXF or DWG therefore gets such a
+       table renumbered, as a permutation of the shapes' own handles, which is what AutoCAD's full tables are. Counted in 1,619 real tables: 542 empty, 478 such a permutation, 502 a part of one, 97 with a number
+       that belongs to no shape, none with a zero or a tie. So a drawing that nobody reordered is never renumbered. Rejected: also renumbering the 97, which would change files that were fine.
      - On the screen all fills are drawn before all lines, so a fill that was put above a line still lies under it there. Known, and not changed now.
      - **Repeated blocks are written out each time.** One real plan has 98 % of its lines in 1,461 repeated blocks and gives a PDF of 4.8 MB. Sharing them would make it much smaller, but the colours a block
        takes from its layer get in the way. Left for later.
