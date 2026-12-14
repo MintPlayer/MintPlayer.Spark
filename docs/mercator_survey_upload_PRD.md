@@ -3,7 +3,7 @@
 **Status (2026-12-14):** designed, nothing built. Issue #836, branch `feat/mercator-survey-upload`, one pull request.
 - §2 holds the findings of four investigators. What a decision rests on was checked again by hand, with the result beside it.
 - §3 holds the decisions (D1–D15). They are Claude's, from the evidence, unless one says otherwise.
-- §4 holds four questions for the owner (Q1–Q4). **Q1 decides most of what this work is worth.**
+- §4 holds the owner's questions. Q1 and Q4 are answered: **every file is imported, no exclusions.** Q2 and Q3 are open.
 - §5 holds the spikes, §6 the plan.
 
 This file is both the PRD and the plan. It amends `docs/mercator_surveying_PRD.md` D34 (which `.job` files are read), and adds to its D8,
@@ -18,9 +18,9 @@ be refused in the Import points window too, because it has a free station. On le
 
 So:
 - **Upload on My drawings takes a `.job` or a JobXML,** and makes a new drawing with the survey points in it.
-- **A `.job` with a free station is read** (owner).
+- **Every `.job` is read.** The owner, 2026-12-14: "Ideally we should be able to import all 246 files. No exclusions."
 - **A point Mercator can't confirm says so in the drawing,** for as long as nobody has checked it. A wrong coordinate must never look right.
-- **A refused file says why,** and what to do, wherever it was offered.
+- **What can't be known is said:** a point without a position is named, and a file that is no survey says so, wherever it was offered.
 
 **When is it done?** Upload a `.job` with a free station. The drawing opens with its points, in the right coordinate system. The points of a
 station that nothing confirms are marked, also after a reload, and the points window can show only those. Upload a file that can't be read:
@@ -119,27 +119,64 @@ So the checks themselves were measured: every job with a JobXML, read without re
 
 - **Those 7 are no small error.** Their coordinates are impossible numbers (10³⁰²), so they can't pass for real ones.
 - **The other 14 are in jobs with a renamed point** (F7), which are refused and stay so. Without those jobs, no point of a total station is
-  wrong but the 7. Two GPS points are 3.3 mm off, which is the known limit of our GPS computation (the surveying PRD's S11).
+  wrong but the 7. *With* them, one station with two places for its name is 58 m off, so "more than one place" is no harmless reason there.
+  Two GPS points are 3.3 mm off, which is the known limit of our GPS computation (the surveying PRD's S11).
 - **The checks did refuse real errors once:** 103 wrong points in the surveying PRD's fourth round. The finished reader finds the right record
   in those cases. That is the likely explanation, and isn't proven (S1).
 - **Over all 246 jobs, 171 instead of 120 would be read.** Of the 51 that come in, 34 were compared above. 17 have no JobXML, so nothing is
   known of them yet (S1).
 
-### F7 — A renamed point is a doubt about names, and a little about places
+### F7 — A renamed point is a doubt about names, and in three jobs about places
 
-The record that renames a point doesn't say which one. Ten jobs with a JobXML can be read when that is ignored: 58 of their 6,548 points keep
-their old number, and 14 points are up to 11.9 mm off, probably because a station stands on the point that was renamed. 26 jobs are refused
-for it, and 16 of those would be read.
+The record that renames a point doesn't say which one. When a station stands on that point, Mercator can take another point for it, and everything
+measured from there moves along.
 
-### F8 — The 35 jobs of another version are all of one version
+Measured on all renamed jobs with a JobXML, by the record's number, with points that can't be computed left out:
 
-They are all `4.5138.10`; the reader knows `4.19.7`. None has a JobXML, so there is nothing to check a reader against but the office's own
-drawings. That is how the surveying PRD's fifth round checked jobs without a JobXML.
+| What the check says of the station | Points | Wrong by more than 3 mm | Worst |
+|---|---|---|---|
+| More than one place for its name | 573 | 201, all on one station | **58 m** |
+| Nothing to check with | 1,258 | 13 | 11.9 mm |
+| Right | 5,088 | 1 | 6.8 mm |
+| The shot back misses, and the free stations | 819 | 0 | 1.1 mm |
+
+- The wrong points are in 3 jobs. **The check catches the 58 m, and not the 14 small ones.**
+- In the ten jobs that need nothing left out, 58 of 6,548 points keep their old number.
+- *Corrected on 2026-12-14:* this said "14 points up to 11.9 mm", which was true of those ten jobs only.
+
+### F8 — The 35 jobs of another version are nearly the known version
+
+They are all `4.5138.10`, all of 2019, and none has a JobXML. The reader knows `4.19.7`.
+
+- **All 35 split into records as the known version does, and every checksum is right.**
+- **Three kinds of record are new:** `0xcf` in all, `0xcb` in 23, `0xc8` in 4.
+- **With those passed over, all 35 are read:** 8,303 points, and 5 jobs without any.
+- **132 stations pass the check:** their shot back lands on the known point, within 2 mm across the line. That doesn't happen by chance, so
+  the numbers are read from the right places.
+- Not good yet: 196 points have impossible coordinates, and 340 are left out. And 104 of the 314 stations on a known point fail the check,
+  against 102 of 611 in the known version.
 
 ### F9 — Half of the jobs have coordinates of their own
 
 50 of the 104 jobs with a JobXML are on a system that was started on the spot, such as a first station at 100, 100. A drawing always has a
 coordinate system (`DrawingService.cs:116`), and an uploaded DWG with such coordinates is labelled Lambert 72 today too.
+
+### F10 — What stands between Mercator and all 246 jobs
+
+A `.job` holds what the instrument measured: directions and distances, not coordinates. Every point of a total station hangs on the place and
+the direction of the station it was measured from.
+
+| Jobs | What is in the way | What it takes |
+|---|---|---|
+| 120 | Nothing: read today | – |
+| 51 | **The station isn't confirmed:** a free station 26, two places for its name 13, a shot back that misses 12 | Read and mark (D8–D11). The places are known; it is Mercator's check that doesn't recognise them (F5, F6) |
+| 26 | **A renamed point** | Find which point (S6), or mark what hangs on it |
+| 35 | **The version of 2019** | Three new kinds of record, and the points that go wrong (S7) |
+| 7 | **A few points with a missing or unknown part:** a remote object, a record with a missing part | Import the rest and name those points |
+| 7 | **One by one:** a GPS job without a known system 2, an older Belgian height model 1, an unknown system record 2, damaged 1, an unknown kind of record 1 | S8 |
+
+With everything that concerns one point or one station no longer refusing the job, **238 of the 246 open**: 203 of the known version, 35 of the
+other. That is opening, not being right: 230 points of the 203 get no position, and S1, S6 and S7 say what may be shown unmarked.
 
 ## 3. Decisions
 
@@ -161,9 +198,9 @@ coordinate system (`DrawingService.cs:116`), and an uploaded DWG with such coord
 |---|---|---|
 | D8 | **A free station is read:** its place from the stored result, its directions as they are (owner: these jobs can't be left out) | F5. This brings back what D34 first said, "free stations included", and drops its amendment |
 | D9 | **A free station counts as confirmed only when the instrument's own stored differences are ours,** field by field. Otherwise its points are marked (D11) | F5. The probe looked for a matching number anywhere in that record, so a value near 0 always matched. That is too weak to call something confirmed. S3 reads the record properly; if that fails, every free station is marked |
-| D10 | **Proposed, needs Q1: a station that fails a check no longer refuses the job.** Its points are read and marked. A place that isn't a possible coordinate gives a point "without a position" | F6. D34 says "never a part of the points", and this keeps to it: all points are there, and the doubtful ones say so |
+| D10 | **Nothing that concerns one point or one station refuses the job** (owner, Q1). A point of a station in doubt is imported and marked. A point that can't be computed, or whose place isn't a possible coordinate, is named as "without a position" | F6, F10. This replaces D34's "a file Mercator doesn't fully understand is refused … never a part of the points". What it protected against stays: nothing is left out or doubtful without being said |
 | D11 | **The mark stands on the point itself** (extended data, beside its precision), with the reason: the station isn't confirmed, or the code was changed in the field. The points window shows it, can list only the marked ones, and has "Checked" to remove it. A drawing that holds marked points says so when it is opened | F3. It survives a reload, a copy, and an export to DWG or DXF. The import window sets the same marks, so a `.job` imported by hand no longer loses them. *Rejected:* a message only, which is gone after one click |
-| D12 | **Jobs with a renamed point stay refused** until S6 | F7: there are wrong places among them that nothing marks |
+| D12 | **In a job with a renamed point, a station with two places for its name gets no position,** and neither do its points, unless S6 finds the right one. The other points are marked when a station they hang on could be the renamed one | F7: a point that is 58 m off has no business in a drawing, marked or not |
 
 ### Around it
 
@@ -177,10 +214,10 @@ coordinate system (`DrawingService.cs:116`), and an uploaded DWG with such coord
 
 | # | Question | My advice | What comes with it |
 |---|---|---|---|
-| Q1 | **May a station that fails a check be read and marked, instead of refusing the whole job?** | **Yes** (D10, D11) | Of the 16 free-station jobs we can check, all are read with it. Without it 3 or 4 are, yours included. The weak spot: someone can ignore the marks |
+| Q1 | **May a station that fails a check be read and marked, instead of refusing the whole job?** | **Yes** (D10, D11) | **Answered 2026-12-14: yes, for all of them. "Ideally we should be able to import all 246 files. No exclusions."** The weak spot: someone can ignore the marks |
 | Q2 | **A job with coordinates of its own: which system does its drawing get?** | **Lambert 72, as every upload gets today, and the summary says that the coordinates are the job's own** | The drawing lies in the wrong place on a background map until it is fitted. A drawing "without a system" would be better, and is a change throughout Mercator: an issue of its own |
 | Q3 | **Does Upload draw the lines from the codes too?** | **No: points only, then "Redraw lines from codes" in the drawing** (D14) | One step more. Drawing them at once means choosing a code library without seeing the result |
-| Q4 | **The renamed points (26 jobs) and the other version (35 jobs): in this pull request?** | **A spike for each now (S6, S7), and build what is proven. What isn't gets its own issue** | Together they are 61 of the 75 jobs that stay refused after Q1 |
+| Q4 | **The renamed points (26 jobs) and the other version (35 jobs): in this pull request?** | A spike for each now (S6, S7), and build what is proven | **Answered 2026-12-14 with Q1: yes, no exclusions.** What a spike can't prove is imported marked, or without a position, and not refused |
 
 ## 5. Spikes
 
@@ -192,10 +229,11 @@ coordinate system (`DrawingService.cs:116`), and an uploaded DWG with such coord
 | S3 | **What does the free station's record of differences hold,** field by field? | 34 stations against the differences in their JobXML. *Yes:* ours are equal to 2 mm for those that are confirmed, and a station moved by 20 mm on purpose is always caught | |
 | S4 | **Is it fast enough on the page,** and does My drawings stay light? | The largest job (826 kB) and JobXML (5.4 MB); the size of the page's bundle before and after. *Yes:* under 2 s, with the readers and NGI's grids loaded only when a survey file is chosen | |
 | S5 | **What do the pickers show without `accept`?** | By hand in Chrome and Firefox on Windows | |
-| S6 | **Which point does a renaming record mean?** | 10 jobs with a JobXML, 58 points. *Yes:* all 58 are found. Otherwise: can the names in doubt and the stations on them be marked? | |
-| S7 | **Can version 4.5138.10 be read?** At most half a day | 35 jobs against the office's drawings. *Yes:* the records are the known ones with a layout that can be told apart, and the points lie on the spot. Otherwise an issue with what was found | |
+| S6 | **Which point does a renaming record mean?** | The renamed jobs with a JobXML. *Yes:* every new name is found, and the 58 m and the 14 small errors are gone. Otherwise: which stations could stand on a renamed point, so that D12 marks them? | |
+| S7 | **What is different in version 4.5138.10?** | What the records `0xcf`, `0xcb` and `0xc8` hold, and why 196 points come out impossible. Then the points against the office's drawings. *Yes:* they lie on the spot, or are marked | **Opens, 2026-12-14** (F8); not right yet |
+| S8 | **The seven jobs that stay refused, one by one** | Two have a JobXML to compare with, beside the one with the older height model. *Yes:* each opens, or we can say exactly what is missing from it | |
 
-S1, S2 and S3 come first: D1, D9 and D10 stand or fall with them. S6 and S7 wait for Q4.
+S1, S2 and S3 come first: D1, D9 and D10 stand or fall with them. Then S7, which brings 35 jobs, S6 with 26, and S8.
 
 The probe scripts are in `tmp\sourcefiles\_probes\survey-upload`, which git ignores. The surveys are the office's own: nothing of them enters the
 repository, and only counts and sizes of errors are written down.
@@ -206,13 +244,13 @@ One pull request. All code and tests are written first; then the tests of what c
 
 | # | Milestone | Needs | Tests | State |
 |---|---|---|---|---|
-| M1 | Spikes S1 to S5, with their results in §5 | – | – | |
+| M1 | Spikes S1 to S8, with their results in §5 | – | – | |
 | M2 | The reader: free stations, the confirmation, stations in doubt (D8, D9, D10) | S1, S3, Q1 | `job-total-station.test.ts` with made-up jobs (`job-builder.testing.ts`): the result written after the readings, confirmed, not confirmed, a station on a free station's point, two places for a name, an impossible place | |
 | M3 | The mark on a point (D11): stored, in the points window, "Checked", the message on opening, set by the import window too | Q1 | `survey-points.test.ts`, `point-table.spec.ts`, `import-points.spec.ts`; undo and redo; through DWG and DXF | |
 | M4 | One function for a survey file (D2, D3), and the window on top of it | – | The window's own specs stay green; a new spec for recognising each kind, by content and without an extension | |
 | M5 | Upload (D1, D4, D5, D6, D7) | S2, S4, M2–M4, Q2 | `drawing-upload.service.spec.ts`: a job, a JobXML, a refusal that makes no drawing, Cancel, several files, the system sent. `library-view.component.spec.ts`: the summary, opening when there is nothing to tell | |
 | M6 | Texts in three languages, pickers, "Redraw lines from codes", the privacy page (D4, D13, D14, D15) | S5, Q3 | `import-points-dialog.component.spec.ts`, `survey-codes-host.spec.ts`; the translation goldens | |
-| M7 | What S6 and S7 proved | Q4 | With the same made-up jobs | |
+| M7 | Renamed points, the version of 2019, and the last seven (D12) | S6, S7, S8, M2 | With made-up jobs of each kind. All 246 real jobs run once, by hand: how many open, and no wrong point that isn't marked | |
 | M8 | E2E of §1's "When is it done?", and the documents | M2–M6 | `MercatorSurveyingTests.cs`: a made-up `.job` with a free station through Upload, the marks after a reload, a refused file, a JobXML without an extension | |
 
 M2, M3 and M4 touch different files and can be built side by side.
@@ -244,3 +282,5 @@ M2, M3 and M4 touch different files and can be built side by side.
 - 2026-12-14: checked again by hand. The comparison with the JobXML was redone by the record's number, because the first one took the nearest point
   of the same name, which can hide an error; the free stations came out the same. It showed F6 as well, which nobody had asked for and which
   decides how many jobs are read. The owner's file was run through the reader as it would become.
+- 2026-12-14: the owner: all 246 files, no exclusions (Q1, Q4). What blocks each of them was counted (F10). Two findings changed: the version of
+  2019 opens with three kinds of record passed over (F8), and a renamed point can put a whole station 58 m off (F7, corrected).
