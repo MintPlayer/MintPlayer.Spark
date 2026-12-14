@@ -566,7 +566,11 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] the dialogs for dimensions, leaders, labels and tables, and the panel of typed numbers;
    - [x] dimensions, labels, tables, the panel of typed numbers and the plot window connected to the viewer (specs only; nothing seen in a browser);
    - [ ] moving, copying, turning and mirroring a dimension or a leader: refused today, because the code that moves shapes has no rules for them (found 2026-12-15);
-   - [ ] real leaders (D29); changing a dimension style; the stored link (D6); the exact order of shapes in a plot across the parts of a drawing (D13).
+   - [x] the exact order of shapes in a plot across the parts of a drawing, and "bring to front" in the saved file (D13);
+   - [x] the stored link (D6): a dimension keeps a real DIMASSOC record. An index knows which parts of a drawing hold dimensions, so moving 1,000 shapes in a drawing of a million lines reads half a percent of it;
+   - [ ] changing a dimension style: written, but without specs, and no DWG round trip yet (2026-12-15);
+   - [ ] real leaders (D29): made, drawn and changed as a MULTILEADER, and new ones come back the same from DXF and DWG. Compared with 99 real leaders, rebuilt from their own inputs: direction right in 94, place of the
+     text in x in 86, but its height only in 27. Being corrected (2026-12-15).
    In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 

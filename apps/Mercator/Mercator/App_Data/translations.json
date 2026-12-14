@@ -1334,12 +1334,12 @@
     "cmdLeader": {
       "en": "Leader",
       "fr": "Ligne de repère",
-      "nl": "Wijzer"
+      "nl": "Verwijslijn"
     },
     "cmdLeaderStyle": {
       "en": "Leader style",
       "fr": "Style de repère",
-      "nl": "Wijzerstijl"
+      "nl": "Stijl van verwijslijnen"
     },
     "cmdLeaderText": {
       "en": "Change leader text",
@@ -1454,7 +1454,7 @@
     "cmdMultileader": {
       "en": "Multileader",
       "fr": "Repère multiple",
-      "nl": "Meervoudige wijzer"
+      "nl": "Meervoudige verwijslijn"
     },
     "cmdMultileaderEdit": {
       "en": "Edit leader arrows",
@@ -5866,7 +5866,7 @@
     "leaderSample": {
       "en": "A sample leader",
       "fr": "Une ligne de repère d'exemple",
-      "nl": "Een voorbeeld van een aanwijslijn"
+      "nl": "Een voorbeeld van een verwijslijn"
     },
     "leaderSize_arrowMm": {
       "en": "Arrow size",
@@ -7621,7 +7621,7 @@
     "optionLeaders": {
       "en": "Leaders",
       "fr": "Lignes de repère",
-      "nl": "Leiders"
+      "nl": "Verwijslijnen"
     },
     "optionLeft": {
       "en": "Left",
@@ -14556,7 +14556,7 @@
     "toolGroupLeaders": {
       "en": "Leaders",
       "fr": "Lignes de repère",
-      "nl": "Aanwijslijnen"
+      "nl": "Verwijslijnen"
     },
     "toolGroupLines": {
       "en": "Lines",
@@ -16775,6 +16775,34 @@
             "en": "Arrow size",
             "fr": "Taille de la flèche",
             "nl": "Pijlgrootte"
+          }
+        },
+        "LeaderCurve": {
+          "label": {
+            "en": "The line is a curve",
+            "fr": "La ligne est une courbe",
+            "nl": "De lijn is een kromme"
+          }
+        },
+        "LeaderFrame": {
+          "label": {
+            "en": "Frame around the text",
+            "fr": "Cadre autour du texte",
+            "nl": "Kader rond de tekst"
+          }
+        },
+        "LeaderGap": {
+          "label": {
+            "en": "Space between line and text",
+            "fr": "Espace entre la ligne et le texte",
+            "nl": "Ruimte tussen lijn en tekst"
+          }
+        },
+        "LeaderLanding": {
+          "label": {
+            "en": "Length of the horizontal part",
+            "fr": "Longueur de la partie horizontale",
+            "nl": "Lengte van het horizontale stuk"
           }
         },
         "LeaderLines": {
