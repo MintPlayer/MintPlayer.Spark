@@ -44,48 +44,53 @@ Five investigators on 2026-12-14. Real surveys are client data: only counts are 
 - **What Mercator doesn't model survives only in the same format and version** (main PRD D9). An export to another version drops fields, the link of a
   dimension to its geometry, DWF and DGN underlays and the data of dynamic blocks, without saying so.
 
-### F2 — Real drawings come in two kinds, and the finished plans use far more than the average says
+### F2 — What the office puts on its own plans, and what came from others
 
-954 different DWG files and 1,004 different PDF files from one surveying office, of 2005 to 2026. 947 of the DWGs could be read. The script and its
+954 different DWG files and 1,004 different PDF files beside the surveys of one surveying office, of 2005 to 2026. 947 of the DWGs could be read. The scripts and their
 counts stay outside the repository.
 
-**The averages mislead.** They mix three groups:
+**This finding was wrong twice before it was right** (§10). The averages hide the few real sheets, and the real sheets are mostly not the office's:
 
-| | One sheet with one view, nothing else on the paper | **A real sheet: something is drawn on the paper** | No sheet |
-|---|---|---|---|
-| Drawings | 577 (61 %) | **178 (19 %)** | 192 (20 %) |
-| Written through the ODA library | 8 of 10 | 3 of 10 | 2 of 10 |
-| Text | 94 % | **97 %** | 18 % |
-| Dimensions | 3 % | **56 %** | 16 % |
-| Blocks with attributes | 71 % | **89 %** | 10 % |
-| A title block with attributes on the paper | – | **46 %** | – |
-| Images | 4 % | **33 %** (28 % on the paper) | 7 % |
-| A pen table of their own (CTB) | 2 % | **49 %** | – |
-| TrueType text | 1 % | **56 %** | 7 % |
-| More than one sheet / view | 4 % / 4 % | **26 % / 33 %** | – |
-| Layers hidden in one view | 1 % | **48 %** | – |
-| External references | 0 % | **3 %** | 2 % |
+| Drawings with something drawn on the paper | How many | Whose |
+|---|---|---|
+| One catalogue: the same year, 30 shared layers, in millimetres | 72 | a manufacturer's. They hold 72 of the dimensioned sheets and nearly all title blocks with attributes and pen tables |
+| **With the layer that the office's import of measurements makes** | **76** | **the office's,** though about one in ten has another firm's title block |
+| Others | 30 | not known |
 
-- The first group looks like what a program writes by itself at an export. That it is Pythagoras is likely, since it documents no dimensions (F3), but [U].
-- ~~**The second group is what this stage must be able to make.** Judged by the average, dimensions are rare (15 %). In a finished plan they are not.~~
-  **Corrected the same day:** that group is itself two kinds. 82 of its 178 drawings are in millimetres, and they hold nearly all of its dimensions and pen tables. That points to drawings
-  received from architects and other firms: the pen tables are 19 different ones, and the two used most were last seen in 2016 [U].
+In all, 649 of the 947 drawings have that layer. Most of them (about 500) are plain exports: one sheet with one view, and nothing else on the paper.
 
-  | Real sheets | in millimetres (82) | in another unit (96) |
-  |---|---|---|
-  | Dimensions | 79 (96 %) | **20 (21 %)** |
-  | A pen table of their own | 78 (95 %) | **12 (13 %)** |
-  | A title block with attributes on the paper | 77 (94 %) | **4 (4 %)** |
-  | Images | 4 (5 %) | **55 (57 %)** |
+**On the office's 76 sheets:**
 
-  What the office's own plans contain is being looked into again ("own plans", §10). Until then, no order of work rests on the table above this one.
+- text on every one, 171 at the median; **lengths beside lines on 53 %,** short names beside corners on 88 %; hatches on 87 %;
+- dimensions as AutoCAD knows them on 13 %; a title block as loose text and lines, never with attributes; no pen table;
+- images on about half, probably the map, the logo and the table [U];
+- one view at the median, at 1:200 (47 %) or 1:500 (32 %); 37 of the 76 have paper that is not an A size.
+
+**On 23 of the office's delivered plans,** looked at one by one (a spread sample of PDFs, 2021 to 2026):
+
+| On the plan | Plans | | On the plan | Plans |
+|---|---|---|---|---|
+| The scale, written | 23 | | Legend | 10 |
+| North arrow | 16 | | Cadastral map of the place | 9 |
+| **The office's title block,** the same in all years: logo, client, plan number, revisions, scale, date, the signer's name and number | 13 | | Areas | 8 |
+| Lengths along lines | 12 | | **Corner names** | 7, all 6 boundary plans among them |
+| **Dimension lines with arrows** | 11, none of them a boundary plan | | More than one view | 6 |
+| | | | Table of coordinates | 4 |
+| | | | Aerial photo | 3 |
+| | | | Scale bar | 0 |
+
+- So half of the plans have dimension lines, on façades, sections and designs, though few are stored as dimensions in the DWG. A boundary plan has lengths and corner names instead.
+- **Fonts: two kinds matter.** In the office's DWGs, 80 % of the texts name `txt.shx` or `italic.shx`, AutoCAD's pen-like fonts. On the PDFs that Pythagoras wrote, the characters are Arial, and
+  sometimes Calibri, Times New Roman or Cambria. 96 of its 650 drawings have letters outside ASCII: ë, ², °, é, ö, ç, Ø.
+
+**Over all 947 drawings:**
+
 - **Dimensions** are linear or aligned in 143 of the 145 drawings that have any. Of all 16,641 dimensions, those in blocks included, 857 have a typed text:
   - 493 keep the measured value and add something to it, and 124 are words;
   - **240 have a typed number in its place,** in 37 drawings. 78 of those are the measured value, 110 are within 2 % of it, and 52, in 21 drawings, are further off. The comparison allows for
     another unit, but not for every setting of a style, so the 52 are an estimate.
 - **Text** is nearly always MTEXT (71 % of the drawings; TEXT 11 %). Its codes, as a share of all drawings with their blocks: font 77 %, underline 39 %, new
   paragraph 29 %, colour 15 %, height 9 %, stacked fractions 0.8 %.
-- **Fonts:** the standard `txt` is used in 67 % of the drawings and TrueType in 13 %, mostly Arial.
 - **Hardly used:** multileaders 1.1 %, external references 0.8 %, old leaders 0.3 %, MLINE 0.3 %, PDF underlays 0.3 %. Annotative shapes 1.1 %. No drawing has
   a TABLE, as far as the reader shows. Fields: 8 % at most.
 - **Scales of the views:** 1:500, 1:200, 1:100, 1:50 and 1:1000 most often. This is computed from the view's height, so it is an estimate.
@@ -95,9 +100,9 @@ counts stay outside the repository.
 - **Paper: 160 (37 %) are not an A size.** 101 of those have the height of an A size, mostly A1 or A3, with a length of their own. The longest is 3.05 m. A3 95, A4 69, A1 67, A2 28, A0 18.
 - **Lines on a plan:** half have fewer than 11,000, one in ten more than 95,000, five more than 500,000, and the largest 1.1 million.
 - 59 % have text as characters that can be searched, and 33 % have layers. 95 % are one page. None is PDF/A.
-- More than half (238) were printed through a PDF printer. Of the 132 that name no program, 95 % have layers, as Pythagoras' own PDFs have (F3) [U].
+- More than half (238) were printed through a PDF printer. The 132 that name no program are Pythagoras' own: its mark is in the names of their fonts, and 95 % have layers.
 
-**Their limits:** it is one office. "Plan" and "real sheet" are rules of mine, not a judgement per file. Of 3,253 DXF files only 200 were sampled, and 9 in 10 are raw measurements
+**Their limits:** it is one office. "Plan", "real sheet" and "the office's" are rules, not a judgement per file, except for the 23 plans. Of 3,253 DXF files only 200 were sampled, and 9 in 10 are raw measurements
 from an instrument, so they say nothing here.
 
 ### F3 — What a Belgian boundary plan must show, and how Pythagoras makes a plan
@@ -375,3 +380,5 @@ local script that prints counts only.
   the office's scans are PDF files.
 - 2026-12-14: the pen tables that the drawings name showed that F2 mixed the office's own plans with drawings from others. F2 is corrected. The owner allowed a team for further investigation ("Feel
   free to launch a new team to further investigate"). Five members: what the office's own plans contain, S1, S2 with S3, S4, and S5 with S6.
+- 2026-12-14: F2 rewritten after the first report. Of the 178 real sheets, 72 are one manufacturer's catalogue, and 76 are the office's. I counted both again from the raw records: 650 drawings with
+  the office's layer, 77 of them sheets, and 72 sheets of one year with 30 shared layers. The report advised to move dimensions back; half of the delivered plans have them, so that is not followed.
