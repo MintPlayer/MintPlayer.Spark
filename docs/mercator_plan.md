@@ -1531,8 +1531,8 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   3. Stage 4, below.
 - **NEXT:**
   - **Survey files in Upload, and the `.job` files Mercator refuses** (#836; the owner, 2026-12-14, before #831):
-    [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Designed; its questions
-    (§4) wait for the owner, then the spikes S1 to S3.
+    [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Designed, the owner's
+    questions answered and all spikes done (2026-12-14): the build is next, M2 to M8.
   - ~~**Placed symbols that follow their library.**~~ Built and merged (#835).
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
   - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones, and merged (#832):
