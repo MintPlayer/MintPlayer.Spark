@@ -9,6 +9,12 @@ bs-file-manager {
   min-height: 24rem;
 }
 
+// What a library upload did to the items (library update PRD D8), above the list.
+.library-result {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
 // The storage the drawings take (D16), as the upload dialog showed it.
 .library-storage {
   margin: 0.5rem 0 0;

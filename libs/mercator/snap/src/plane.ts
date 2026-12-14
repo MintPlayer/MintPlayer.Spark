@@ -29,6 +29,7 @@ import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun 
 import { DEFAULT_PLANE_FILL, type PlaneFill } from './fill-patterns';
 import { entityPolyline } from './kernel-edits';
 import { findRegion, interiorPoint, type PlaneDraft, type PlaneLoop, type PlaneSource } from './plane-region';
+import type { PropertyTables } from './properties';
 import { applyPlaneFill, DEFAULT_PRINT_SCALE } from './styles';
 
 export type { PlaneDraft, PlaneLoop, PlanePiece, PlaneSource } from './plane-region';
@@ -219,9 +220,9 @@ const unique = <T>(items: readonly T[]): T[] => [...new Set(items)];
 /**
  * The hatch of a plane (D7): associative, its path naming each loop's source entities (`resolve` gives the entity of a
  * source's handle), the first loop the outer one and the others islands, one seed point each, with the fill style
- * `fill` at the drawing's scale `1:printScale`.
+ * `fill` at the drawing's scale `1:printScale`; `tables` gives the patterns that aren't built in.
  */
-export function hatchFromDraft(draft: PlaneDraft, fill: PlaneFill, resolve: (id: string) => Entity, printScale = DEFAULT_PRINT_SCALE): Hatch {
+export function hatchFromDraft(draft: PlaneDraft, fill: PlaneFill, resolve: (id: string) => Entity, printScale = DEFAULT_PRINT_SCALE, tables?: Pick<PropertyTables, 'pattern'>): Hatch {
   const hatch = new Hatch();
   draft.loops.forEach((loop, index) => {
     const path = new HatchBoundaryPath();
@@ -232,7 +233,7 @@ export function hatchFromDraft(draft: PlaneDraft, fill: PlaneFill, resolve: (id:
   });
   for (const [x, y] of draft.seeds) hatch.seedPoints.push(new XY(x, y));
   hatch.isAssociative = true;
-  applyPlaneFill(hatch, fill, printScale);
+  applyPlaneFill(hatch, fill, printScale, tables);
   return hatch;
 }
 

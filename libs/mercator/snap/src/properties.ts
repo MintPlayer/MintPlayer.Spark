@@ -39,6 +39,7 @@ import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, 
 import { commentOf, setComment } from './comments';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
+import type { StyleDisplay, StyleSize } from './styles-library';
 
 // The properties panel's rows, their edits, quick select's query and match properties (docs/mercator_PRD.md §5.38,
 // M6). The worker holds the entities and answers from them; the page shows the rows. Angles are radians here.
@@ -67,6 +68,13 @@ export interface PropertyChange {
 }
 
 /** What an edit looks the drawing's tables up by: a layer and a linetype are objects, named by the panel. */
+export interface PlanePattern {
+  readonly lines: readonly HatchPatternLine[];
+  /** A print-size one follows the drawing's scale (styles PRD D29), and shows as `display` says (D4). */
+  readonly size: StyleSize;
+  readonly display: StyleDisplay;
+}
+
 export interface PropertyTables {
   layer(name: string): Layer | null;
   lineType(name: string): LineType | null;
@@ -74,7 +82,7 @@ export interface PropertyTables {
    * A pattern that is not built in, by the name a plane takes (styles PRD D34: a style drawing's pattern): its lines at
    * the drawing's scale `1:printScale`, times `scale`, turned by `angle`; null when there is none by that name.
    */
-  pattern?(name: string, printScale: number, scale: number, angle: number): HatchPatternLine[] | null;
+  pattern?(name: string, printScale: number, scale: number, angle: number): PlanePattern | null;
   /** How a survey point's new label looks (surveying PRD D7); without it, as the labels the point has. */
   readonly labels?: PointLabelStyle;
 }

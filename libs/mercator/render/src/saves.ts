@@ -84,6 +84,8 @@ interface Flight {
   boxes: Box[];
   /** The former boxes it took, which a failure gives back. */
   former: Map<string, Box[]>;
+  /** The cells it names because they look different (`redrawn`), which a failure gives back. */
+  looks: Map<string, Box[]>;
   /** Whether it carries a header change (styles PRD D29, D37), which a failure gives back. */
   head: boolean;
 }
@@ -124,6 +126,8 @@ export class EditSaves {
   private readonly serverCells = new Map<string, string | null>();
   // The boxes a record had before a transform moved it, since its last save (M5b): the rasters there change too.
   private readonly former = new Map<string, Box[]>();
+  // The cells that look different without a record of theirs changing, and where: their symbols' definition was replaced.
+  private readonly looks = new Map<string, Box[]>();
   private pending = new Map<string, Operation>();
   private flight: Flight | null = null;
   private entities = 0;
@@ -189,6 +193,17 @@ export class EditSaves {
       former.push([...place.box]);
     }
     this.places.set(handle, { ...place, box: box === null ? null : [...box] });
+  }
+
+  /**
+   * A cell looks different over these boxes although none of its records changed: the definition of a symbol or a line style
+   * drawn in it was replaced (library update PRD S4). The next save names the cell, so it gets a new version, no older raster
+   * over it is shown, and the rasters over the boxes are drawn again; the cell grows to them.
+   */
+  redrawn(cell: string, boxes: readonly (Readonly<Box> | null)[]): void {
+    let known = this.looks.get(cell);
+    if (known === undefined) this.looks.set(cell, (known = []));
+    for (const box of boxes) if (box !== null) known.push([...box]);
   }
 
   /** The cell a record is saved to, as far as the session knows: null for the head, undefined when it doesn't know. */
@@ -349,10 +364,22 @@ export class EditSaves {
     for (const handle of taken.keys()) this.pending.delete(handle);
     // Only removals of records never saved, and no header change: nothing to send.
     if (ops.length === 0 && !this.headChanged) return null;
+    // The cells that only look different. One the server doesn't have (yet, or any more) is saved with its records.
+    const looks = new Map(this.looks);
+    this.looks.clear();
+    for (const [cell, drawn] of looks) {
+      if (!numbers.has(cell) && (this.numbers.get(cell)?.entities ?? 0) === 0) continue;
+      const n = numbersOf(cell);
+      for (const box of drawn) {
+        boxes.push([...box]);
+        n.box = union(n.box, box);
+      }
+      cells.add(cell);
+    }
     if (sendsHead) ops.push({ op: 'head', value: head(this.seed) });
     const headTaken = this.headChanged;
     this.headChanged = false;
-    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, head: headTaken };
+    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, looks, head: headTaken };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
 
@@ -389,6 +416,7 @@ export class EditSaves {
     this.pending = merged;
     if (flight.head) this.headChanged = true;
     for (const [handle, boxes] of flight.former) this.former.set(handle, [...boxes, ...(this.former.get(handle) ?? [])]);
+    for (const [cell, boxes] of flight.looks) this.looks.set(cell, [...boxes, ...(this.looks.get(cell) ?? [])]);
   }
 
   /** Another tab's save (§5.36): its version, its cells' numbers, and its cells in the trees. */

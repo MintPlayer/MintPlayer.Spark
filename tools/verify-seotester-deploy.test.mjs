@@ -152,7 +152,8 @@ test('the deploy uses CodeCoverage\'s secret names and waits as long as the heal
   const known = secrets(read('.github/workflows/code-coverage-deploy.yml'));
   for (const name of secrets(read(DEPLOY))) assert.ok(known.has(name), `secrets.${name} is one CodeCoverage's deploy already uses`);
 
-  const script = read(DEPLOY);
+  // The wait for the app: the loop after its stack is started. The one before it waits for CodeCoverage's database.
+  const script = read(DEPLOY).split('docker compose --env-file .env up -d')[1] ?? '';
   const probes = Number(/seq 1 (\d+)/.exec(script)?.[1]);
   const interval = Number(/^\s*sleep (\d+)$/m.exec(script)?.[1]);
   const startPeriod = Number(/^(\d+)s$/.exec(services[APP].healthcheck.start_period)?.[1]);

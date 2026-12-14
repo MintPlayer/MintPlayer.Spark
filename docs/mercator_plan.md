@@ -1524,14 +1524,19 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - Left for later: the catalog's `note`, saying where a command already stands, and dropping `inside` from
       `tool-windows.ts`.
   - **Found beside it:** a narrower pane's copy was stretched (D85), and a moved sketch resized the docked windows (D81).
+- **2026-12-13, Stage 3 is merged and live (#832).** What comes next (the owner agreed to 1 and 2):
+  1. placed symbols that follow their library, with #833 (the tool windows) and the deploys' database check:
+     [mercator_library_update_PRD.md](mercator_library_update_PRD.md), on `feat/mercator-library-update`;
+  2. #831, the older Pythagoras drawings, in a pull request of its own;
+  3. Stage 4, below.
 - **NEXT:**
+  - **Placed symbols that follow their library:** designed and grilled (its §4); M1 (the command itself is broken) first.
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
-  - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones: [mercator_surveying_PRD.md](mercator_surveying_PRD.md), on
-    `feat/mercator-surveying`; its milestones and log are there. Left for later: GSI, SDR33 and LandXML until there is a real
+  - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones, and merged (#832):
+    [mercator_surveying_PRD.md](mercator_surveying_PRD.md). Left for later: GSI, SDR33 and LandXML until there is a real
     file of each (its D29), and the parametric constraints (D19, S11), which need #699 on master.
   - The sketch panes' gaps in the dock are ng-bootstrap#490.
-  - CI's model and security checks leave Mercator out (#814, #821 says the same). Its model check fails today (#813), so
-    that fix comes first or in the same pull request.
+  - ~~CI's model and security checks leave Mercator out (#813, #814, #821).~~ They include it now (#830).
   - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is
     merged too (#824), and #802's Pythagoras items (#827).
   - #815, fill styles for every closed shape, is parked in draft #816 until the owner answers its Q1–Q3.
@@ -2062,8 +2067,9 @@ modify tools, then the rest.
 
 ## Stage 3: surveying and coordinates (PR 4; before annotation, grill Q10)
 
-**Its milestones, spikes and log are in [mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (§5, §7, §10). This list is
-the scope it started from; tick the work off there.
+**Built and merged (#832, 2026-12-13). Its milestones, spikes and log are in
+[mercator_surveying_PRD.md](mercator_surveying_PRD.md)** (§5, §7, §10). This list is the scope it started from and isn't ticked off
+here. Not built: the parametric constraints (S11, D19).
 
 - [x] **S9** research: Belgian deliverables, field formats, angle unit (2026-12-13, surveying PRD §2).
 - [ ] **S11** constraint solver at CAD scale (needs #699 on master; only the parametric constraints below wait for it).

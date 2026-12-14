@@ -3,10 +3,19 @@
 // Inside the shell (owner, 2026-12-03): the route sets SPARK_SHELL_FILL, so the shell's main area keeps no padding and
 // does not scroll, and the editor takes its flex column's space. The topbar and the menu stay.
 :host {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+// The viewer's messages, at the top left of the active drawing (`appOverCorner`) and above the dock with its windows.
+.messages {
+  position: absolute;
+  z-index: 1;
+  max-width: min(36rem, calc(var(--under-width, 100%) - 1rem));
+  margin: 0.5rem 0.5rem 0;
 }
 
 // The dock (§5.52) fills the editor: the drawing, its tool windows and its bars. Its width is the bars' container

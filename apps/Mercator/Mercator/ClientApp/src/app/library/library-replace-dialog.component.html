@@ -1,0 +1,29 @@
+<!-- Only a button answers: a click beside the window is not a choice between replacing and keeping both. -->
+<bs-modal [open]="question() !== null" (openChange)="$event || cancel()" [closeOnBackdrop]="false">
+  <ng-container *bsModalHeader>{{ 'app.uploadReplaceTitle' | t }}</ng-container>
+  @if (question()) {
+    <bs-form data-library-replace>
+      <p>{{ lead() }}</p>
+      @if (duplicated(); as text) {
+        <bs-alert color="info" data-library-replace-duplicates>{{ text }}</bs-alert>
+      }
+      <p class="note">{{ 'app.uploadReplaceNote' | t }}</p>
+      @if (absentCount() > 0) {
+        <bs-checkbox [checked]="remove()" (checkedChange)="remove.set($event)" [title]="'app.uploadReplaceRemoveTitle' | t" data-library-replace-remove>{{ removeLabel() }}</bs-checkbox>
+        <ul class="absent" data-library-replace-absent>
+          @for (library of absent(); track library.name) {
+            <li>
+              <strong>{{ library.name }}</strong
+              >: {{ library.names }}
+            </li>
+          }
+        </ul>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.uploadReplaceCancelTitle' | t" (click)="cancel()" data-library-replace-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.uploadReplaceBothTitle' | t" (click)="keepBoth()" data-library-replace-both>{{ 'app.uploadReplaceBoth' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.uploadReplaceReplaceTitle' | t" (click)="replace()" data-library-replace-replace>{{ 'app.uploadReplaceReplace' | t }}</button>
+  </ng-container>
+</bs-modal>

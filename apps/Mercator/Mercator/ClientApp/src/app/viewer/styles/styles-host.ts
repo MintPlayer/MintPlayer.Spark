@@ -29,6 +29,8 @@ export interface StylesState {
   instances: Map<string, SymbolInstanceData>;
   /** What the page was told of each symbol block, by block handle, as a signature: a changed one is sent again. */
   blocksSent: Map<string, string>;
+  /** What the page was told of the libraries' copies in the drawing, as a signature. */
+  copiesSent: string;
 }
 
 /** The worker's functions the styles code calls. */
@@ -44,6 +46,8 @@ export interface StylesHost {
   placeNew(owner: string, document: CadDocument, entities: readonly Entity[], operations: readonly Operation[]): void;
   /** The cell's records, as the server has them now. */
   cellRecords(name: string): Promise<[string, RecordObject][]>;
+  /** The cell's lines as text, for who needs only a few of its records. */
+  cellText(name: string): Promise<string>;
   post(message: ViewResponse, transfer?: Transferable[]): void;
 }
 
@@ -58,3 +62,31 @@ export const joined = (first: Command, second: Command): Command => ({
 export const emptyCommand = (name: string): Command => ({ name, operations: [], inverses: [] });
 
 export const hexOf = (handle: number): string => handle.toString(16).toUpperCase();
+
+type RootRecords = ReadonlyMap<string, RecordObject>;
+
+/** What the drawing as a whole keeps of Mercator's is in these records: its root dictionary, and the XRecords in it. */
+export const rootRecords = (view: Opened): RootRecords => new Map([...view.groupRecords, ...view.linkRecords]);
+
+/**
+ * The command that changes one of those XRecords, as `make` builds it, its records placed in the head. Empty when there is nothing
+ * to change, and for a drawing without a dictionary of its own, which another program wrote: that one can't keep any.
+ */
+export function rootCommand(view: Opened, name: string, make: (records: RootRecords, root: readonly [string, RecordObject], handle: () => number) => Command | null): Command {
+  const root = view.groupRecords.get(view.rootHandle);
+  if (root === undefined) return emptyCommand(name);
+  let taken: string | null = null;
+  const take = (): number => {
+    const handle = view.seed.take();
+    taken = hexOf(handle);
+    return handle;
+  };
+  const command = make(rootRecords(view), [view.rootHandle, root], take);
+  if (command === null) return emptyCommand(name);
+  for (const { handle } of command.operations) {
+    if (handle === undefined) continue;
+    if (handle === taken) view.saves.placed(handle, HEAD_PLACE);
+    else view.saves.loaded(handle, HEAD_PLACE);
+  }
+  return command;
+}

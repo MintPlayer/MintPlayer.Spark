@@ -283,6 +283,9 @@ jobs:
         port: ${{ secrets.VPS_PORT }}
         passphrase: ${{ secrets.VPS_SSH_KEY_PASSPHRASE }}
         envs: GITHUB_TOKEN
+        # The action's default is 10m. The script can now wait 180s for the database, then pull (up to 120s for the lock plus the
+        # pull itself) and wait up to 360s for the app: 15m, inside the job's 20.
+        command_timeout: 15m
         script: |
           # Fail on the FIRST failing command (code-coverage-deploy.yml learned this the hard way).
           set -e
@@ -308,7 +311,19 @@ jobs:
           done
           # The database is CodeCoverage's: refuse (before touching the running stack) until its coverage-raven is on the
           # shared network, i.e. until CodeCoverage was deployed with the compose file that joins it.
-          docker network inspect seo-raven --format '{{range .Containers}}{{.Name}} {{end}}' | grep -q 'coverage-raven' || { echo "::error::coverage-raven is not on the network seo-raven — deploy CodeCoverage first (docs/seotester/deploy.md §3.0)"; exit 1; }
+          # Waits for it, as code-coverage-deploy.yml does (36 tries, 5 s apart): CodeCoverage's own deploy, started by the same
+          # merge, takes the database down for some seconds (mintplayer-deploy run 49158299667, 2026-12-13), and the new container
+          # joins the network only when it is up. The container is healthy and on the network in the same try, because its id
+          # changes while CodeCoverage redeploys. `set -e` is on: a failing probe must not end the script, hence the `|| id=`.
+          id=
+          for i in $(seq 1 36); do
+            id=$(docker ps -q --filter label=com.docker.compose.project=code-coverage --filter label=com.docker.compose.service=coverage-raven --filter health=healthy | head -n 1) || id=
+            if [ -n "$id" ] && docker network inspect seo-raven --format '{{range .Containers}}{{.Name}} {{end}}' | grep -q 'coverage-raven'; then break; fi
+            id=
+            [ "$i" = 1 ] && echo "coverage-raven is not healthy on the network seo-raven yet (CodeCoverage is probably deploying): waiting up to 180s"
+            sleep 5
+          done
+          [ -n "$id" ] || { echo "::error::coverage-raven is not on the network seo-raven (or not healthy) after 180s — deploy CodeCoverage first (docs/seotester/deploy.md §3.0)"; exit 1; }
           # The mail relay (apps/MailRelay) joins seo-mail from its own compose file, so the deploy order does not matter; until
           # it runs, mail waits in the app's queue. A warning, not a refusal.
           docker network inspect seo-mail --format '{{range .Containers}}{{.Name}} {{end}}' | grep -qw 'mail-relay' || echo "::warning::mail-relay is not on the network seo-mail yet: mail is queued until it is (deploy apps/MailRelay)"

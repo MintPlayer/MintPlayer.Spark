@@ -1,0 +1,10 @@
+@if (drawn(); as shown) {
+  <svg [attr.viewBox]="shown.viewBox" aria-hidden="true" focusable="false">
+    @for (path of shown.paths; track $index) {
+      <path [attr.d]="path.d" [class.filled]="path.filled" [style.color]="path.color" />
+    }
+    @if (shown.marks !== '') {
+      <path class="mark" [attr.d]="shown.marks" />
+    }
+  </svg>
+}

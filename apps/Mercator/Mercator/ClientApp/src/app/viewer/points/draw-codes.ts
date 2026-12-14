@@ -37,7 +37,7 @@ import { inCurrentStyle, setLinks, type PropertyChange, type PropertyTables, typ
 import type { CodeFeatureRow } from '../../codes/code-rows';
 import { editLayerFor } from '../layer-mode-edit';
 import { appIdAdd, applyStyleUses } from '../styles/styles-apply';
-import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from '../styles/styles-host';
+import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, rootRecords, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import { codeDresser, CodeLayers, codeLayers, usesOfRows, type CodeDresser, type PlainPoint } from './code-dress';
 import type { CodesDrawn, CodesToDraw, FeatureCodes, LineOutline, SurveyCodesViewRequest } from './survey-codes.protocol';
@@ -85,9 +85,6 @@ export interface CodeWork {
   readonly done: CodesDrawn;
   readonly byHand: readonly IndexedLine[];
 }
-
-/** The records a drawing's codes are kept in, and its dictionary. */
-const rootRecords = (view: Opened) => new Map([...view.groupRecords, ...view.linkRecords]);
 
 /** The codes the drawing keeps. Mercator wrote them, so a row has what a library's row has. */
 export const keptCodes = (view: Opened): FeatureCodes[] => surveyCodesOf(rootRecords(view), view.rootHandle) as FeatureCodes[];
@@ -303,18 +300,10 @@ function mark(entity: LwPolyline, { row, vertices, closed, points, beside }: Lin
  * which another program wrote, can't keep them.
  */
 export function codesRecord(view: Opened, name: string, works: readonly CodeWork[]): Command {
-  const root = view.groupRecords.get(view.rootHandle);
   const surveys = works.map((work) => work.codes).filter((codes) => codes.rows.length > 0);
-  if (root === undefined || surveys.length === 0) return emptyCommand(name);
-  let taken: number | null = null;
-  const command = surveyCodesCommand(name, rootRecords(view), [view.rootHandle, root], () => (taken = view.seed.take()), surveys.reduce<FeatureCodes[]>(withSurveyCodes, keptCodes(view)));
-  if (command === null) return emptyCommand(name);
-  for (const operation of command.operations) {
-    const handle = operation.handle ?? '';
-    if (taken !== null && handle === hexOf(taken)) view.saves.placed(handle, HEAD_PLACE);
-    else view.saves.loaded(handle, HEAD_PLACE);
-  }
-  return command;
+  if (surveys.length === 0) return emptyCommand(name);
+  const codes = surveys.reduce<FeatureCodes[]>(withSurveyCodes, keptCodes(view));
+  return rootCommand(view, name, (records, root, handle) => surveyCodesCommand(name, records, root, handle, codes));
 }
 
 /** The layer new shapes go on, as the user's current style has it: null for a drawing without layers, undefined when none can be edited. */

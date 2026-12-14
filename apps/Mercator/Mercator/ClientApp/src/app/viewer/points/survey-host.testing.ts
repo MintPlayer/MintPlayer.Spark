@@ -3,9 +3,13 @@ import {
   BlockRecord,
   blockModelSpaceName,
   CadDocument,
+  fromRecords,
   HandleSeed,
   Layer,
+  LineType,
+  referenceKey,
   toRecords,
+  type CadRecords,
   type Command,
   type Operation,
   type RecordObject,
@@ -20,12 +24,14 @@ import { DrawingPoints } from './drawing-points';
 /** The handle of the model space of `surveyHost`'s drawing. */
 export const MODEL_SPACE = '1F';
 
-/** The worker's side of an open drawing, for the specs of the survey points, and what it did. */
+/** The worker's side of an open drawing, for the specs of what it does, and what it did. */
 export interface SurveyHost extends StylesHost {
   /** The commands that were applied, one entry per undo. */
   readonly applied: Command[];
   readonly posted: ViewResponse[];
 }
+
+type CellRecords = [string, RecordObject][];
 
 const ROOT = '1E';
 
@@ -42,6 +48,11 @@ export function surveyHost(...layers: string[]): SurveyHost {
     layer.handle = 0x11 + i;
     document.layers.add(layer);
   });
+  ['ByBlock', 'ByLayer', 'Continuous'].forEach((name, i) => {
+    const lineType = new LineType(name);
+    lineType.handle = 0x1a + i;
+    document.lineTypes.add(lineType);
+  });
   const model = new BlockRecord(blockModelSpaceName);
   model.handle = Number.parseInt(MODEL_SPACE, 16);
   document.blockRecords.add(model);
@@ -49,33 +60,65 @@ export function surveyHost(...layers: string[]): SurveyHost {
   const all = toRecords(document);
   // The dictionary in which a drawing keeps what is of the whole drawing.
   const root: RecordObject = { $t: 'CadDictionary', name: 'Root' };
-  const head = { schema: all.schema, document: all.document, records: new Map([...all.records, [ROOT, root]]) };
+  return hostOf({ schema: all.schema, document: all.document, records: new Map([...all.records, [ROOT, root]]) }, new Map(), 0x100);
+}
+
+/**
+ * The same drawing as it opens again after a save: what the session drew is in the cells now, the shapes of each block record in one
+ * of its own, and nothing is an edit any more.
+ */
+export function reopened(host: SurveyHost): SurveyHost {
+  const { head, blocks } = host.view.builder.currentRecords();
+  const records = new Map<string, RecordObject>();
+  const cells = new Map<string, CellRecords>();
+  for (const [handle, record] of [...head.records, ...blocks]) {
+    const owner = typeof record['$k'] === 'number' ? referenceKey(record['owner']) : undefined;
+    if (owner === undefined) {
+      records.set(handle, record);
+      continue;
+    }
+    const name = `${owner}:0:0:0`;
+    cells.set(name, [...(cells.get(name) ?? []), [handle, record]]);
+  }
+  return hostOf({ ...head, records }, cells, host.view.seed.take());
+}
+
+/** The host of a drawing with this head and these cells. */
+function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed: number): SurveyHost {
+  const isLayout = (cell: string): boolean => cell.startsWith(`${MODEL_SPACE}:`);
+  const layoutCells = [...cells.keys()].filter(isLayout);
+  const document = fromRecords(head);
   const layersHandle = hexOf(document.layers.handle);
   const appIdsHandle = hexOf(document.appIds.handle);
+  const lineTypesHandle = hexOf(document.lineTypes.handle);
   const pick = (keep: (handle: string, record: RecordObject) => boolean) => new Map([...head.records].filter(([handle, record]) => keep(handle, record)));
   const styles = initStyles(head, document, ROOT);
+  const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
-    builder: new CellSceneBuilder(head, []),
+    builder: new CellSceneBuilder(head, [...cells].flatMap(([cell, records]) => (isLayout(cell) ? [] : records))),
     styles,
-    saves: new EditSaves({ version: 1, cells: [] }, 0x100),
-    seed: new HandleSeed(0x100),
+    saves: new EditSaves({ version: 1, cells: numbers }, seed),
+    seed: new HandleSeed(seed),
     layersHandle,
     layerRecords: pick((handle, record) => handle === layersHandle || record.$t === 'Layer'),
     appIdsHandle,
-    linkRecords: pick((handle) => handle === appIdsHandle),
-    groupRecords: new Map([[ROOT, root]]),
+    linkRecords: pick((handle, record) => handle === appIdsHandle || record.$t === 'XRecord'),
+    groupRecords: pick((handle) => handle === ROOT),
     rootHandle: ROOT,
-    lineTypesHandle: hexOf(document.lineTypes.handle),
+    lineTypesHandle,
     textStylesHandle: hexOf(document.textStyles.handle),
-    styleRecords: pick((handle, record) => handle === hexOf(document.lineTypes.handle) || record.$t === 'LineType'),
-    cellNumbers: new Map<string, number>(),
+    styleRecords: pick((handle, record) => handle === lineTypesHandle || record.$t === 'LineType'),
+    layoutOwners: [MODEL_SPACE],
+    cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: MODEL_SPACE, box: null })),
+    cellVersions: new Map([...cells.keys()].map((name) => [name, 1])),
+    cellNumbers: new Map(layoutCells.map((name, i) => [name, i])),
+    drawnCells: new Set(layoutCells.keys()),
+    changedCells: new Map<string, number>(),
     points: new DrawingPoints({ appIds: () => styles.appIds, cells: () => [], text: async () => '', kept: async () => null, keep: () => undefined }),
   } as unknown as Opened;
 
   const applied: Command[] = [];
   const posted: ViewResponse[] = [];
-  /** The records as the edits left them: a shape that is changed is read from here. */
-  const records = new Map<string, RecordObject>();
   const note = (operations: readonly Operation[]): void => {
     notePrepared(view, operations);
     for (const operation of operations) {
@@ -102,12 +145,23 @@ export function surveyHost(...layers: string[]): SurveyHost {
     applyEdit: async (operations) => {
       view.builder.apply(operations);
       note(operations);
-      for (const operation of operations) if (operation.op === 'put') records.set(operation.handle, operation.record);
       view.points.index.note(operations.filter((operation) => operation.op !== 'header'));
     },
-    readShapes: async (entities) => entities.map(({ handle }) => ({ entity: view.builder.entity(handle)!, records: [[handle, records.get(handle)!]] })),
-    placeNew: () => undefined,
-    cellRecords: async () => [],
+    readShapes: async (entities, track) =>
+      entities.flatMap(({ handle, cell }) => {
+        const name = cell === null ? null : view.cells[cell].name;
+        const found = view.builder.entityRecords(handle, name === null ? null : { key: name, records: cells.get(name)! });
+        if (found !== null && track && name !== null) view.saves.loaded(handle, { cell: name, entity: true, primitives: 1, box: null });
+        return found ?? [];
+      }),
+    placeNew: (owner, _document, _entities, operations) => {
+      for (const operation of operations) {
+        if (operation.op !== 'put') continue;
+        view.saves.placed(operation.handle, { cell: `${owner}:0:0:0`, entity: typeof operation.record['$k'] === 'number', primitives: 1, box: null });
+      }
+    },
+    cellRecords: async (name) => cells.get(name) ?? [],
+    cellText: async (name) => (cells.get(name) ?? []).map((record) => JSON.stringify(record)).join('\n'),
     post: (message) => posted.push(message),
   };
 }

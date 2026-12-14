@@ -280,7 +280,8 @@ public sealed partial class DrawingService
     /// The caller's drawings for the library page, newest change first, with the quota they count against. <paramref name="kind"/>
     /// (<c>Drawing</c> or <c>StyleDrawing</c>) keeps one kind (styles PRD D23); without it every drawing is listed. The
     /// quota's usage always counts all of them. The shared starter (D46) is no drawing of the caller's: it is answered
-    /// apart, as <c>starter</c>, for anyone.
+    /// apart, as <c>starter</c>, for anyone. <c>folder</c> is the name of the folder a drawing is in, which tells two
+    /// libraries of the same name apart (docs/mercator_library_update_PRD.md D9); null at the top level.
     /// </summary>
     public async Task<IResult> ListAsync(string? kind, CancellationToken ct)
     {
@@ -292,10 +293,13 @@ public sealed partial class DrawingService
                 return Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
             only = parsed;
         }
-        var drawings = await session.ToListAsync(session.Query<Drawing>()
+        // With a drawing made just before: the editor asks once, and takes a library that isn't listed for gone (library update PRD D21).
+        var drawings = await session.ToListAsync(session.Query<Drawing>(IndexWait)
             .Where(d => d.CreatedBy == userId)
             .OrderByDescending(d => d.ModifiedAt)
             .Take(Q.MaxDrawings), ct);
+        var folderIds = drawings.Select(d => d.FolderId).OfType<string>().Distinct().ToList();
+        var folders = folderIds.Count == 0 ? null : await session.LoadAsync<Folder>(folderIds, ct);
         return TypedResults.Ok(new
         {
             drawings = drawings.Where(d => only is null || d.Kind == only).Select(d => new
@@ -307,6 +311,7 @@ public sealed partial class DrawingService
                 d.EntityCount,
                 d.ContentBytes,
                 d.ModifiedAt,
+                folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
             }),
             storageBytes = drawings.Sum(d => d.ContentBytes),
             maxStorageBytes = Q.MaxStorageBytes,
@@ -469,7 +474,7 @@ public sealed partial class DrawingService
         var id = CellId(key, generation, cell);
         var stored = await session.LoadAsync<DrawingCell>(id, ct);
         if (stored is null) return TypedResults.NotFound();
-        return new CellRecordsResult(files, id, $"\"{generation}.{stored.Version}\"");
+        return new CellRecordsResult(files, id, $"{generation}.{stored.Version}");
     }
 
     /// <summary>

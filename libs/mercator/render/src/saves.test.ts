@@ -340,3 +340,132 @@ describe('a save of loaded records (§5.37)', () => {
     expect(s.take(head)!.ops.map((op) => (op.op === 'head' ? 'head' : op.handle))).toEqual(['73']);
   });
 });
+
+describe('cells that look different (library update PRD S4)', () => {
+  const cell = '1F:40:0:0';
+  /** What a replaced definition's save holds: the head's records only (the block, its shapes), in no cell. */
+  const definitionSaved = (s: EditSaves) => {
+    s.placed('80', { cell: null, entity: false, primitives: 0, box: null });
+    s.note([put('80')], 100);
+  };
+
+  it('names a cell in a save although no operation is in it, with the cell\'s numbers and its box grown to the redrawn boxes', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    const batch = s.take(head)!;
+    expect(batch.ops).toEqual([{ op: 'upsert', handle: '80', cell: null, value: record(1) }]);
+    expect(batch.cells).toEqual([{ cell, entities: 2, primitives: 10, box: [0, 0, 30, 30] }]);
+  });
+
+  it('reports the cell and its boxes as what must be redrawn, once the save went through', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30], [40, 40, 50, 50]]);
+    s.take(head);
+    expect(s.saved(4)).toEqual({ version: 4, cells: [cell], boxes: [[20, 20, 30, 30], [40, 40, 50, 50]] });
+  });
+
+  it('leaves a cell\'s count of entities as it is: none of its records changed', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[1, 1, 2, 2]]);
+    const batch = s.take(head)!;
+    expect(batch.cells[0].entities).toBe(2);
+    expect(batch.entityCount).toBe(2);
+  });
+
+  it('keeps a cell\'s box that already holds the boxes', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[1, 1, 2, 2]]);
+    expect(s.take(head)!.cells[0].box).toEqual([0, 0, 10, 10]);
+  });
+
+  it('ignores a redrawn box that is null', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [null, [20, 20, 30, 30], null]);
+    s.take(head);
+    expect(s.saved(4)!.boxes).toEqual([[20, 20, 30, 30]]);
+  });
+
+  it('joins the boxes of several calls for one cell', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    s.redrawn(cell, [[40, 40, 50, 50]]);
+    const batch = s.take(head)!;
+    expect(batch.cells[0].box).toEqual([0, 0, 50, 50]);
+    expect(s.saved(4)!.boxes).toEqual([[20, 20, 30, 30], [40, 40, 50, 50]]);
+  });
+
+  it('names every cell that was redrawn', () => {
+    const other: CellNumbers = { cell: '1F:40:1:0', entities: 1, primitives: 1, box: [100, 0, 110, 10] };
+    const s = saves([{ cell, entities: 2, primitives: 10, box: [0, 0, 10, 10] }, other]);
+    definitionSaved(s);
+    s.redrawn(cell, [[1, 1, 2, 2]]);
+    s.redrawn(other.cell, [[105, 5, 106, 6]]);
+    s.take(head);
+    expect(s.saved(4)!.cells).toEqual([cell, other.cell]);
+  });
+
+  it('names the cell once: the save after it does not name it again', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    s.take(head);
+    s.saved(4);
+    definitionSaved(s);
+    const next = s.take(head)!;
+    expect(next.cells).toEqual([]);
+    expect(s.saved(5)).toEqual({ version: 5, cells: [], boxes: [] });
+  });
+
+  it('names the cell again in the next save when the save failed', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    s.take(head);
+    s.failed();
+    const again = s.take(head)!;
+    expect(again.cells).toEqual([{ cell, entities: 2, primitives: 10, box: [0, 0, 30, 30] }]);
+    expect(s.saved(4)).toEqual({ version: 4, cells: [cell], boxes: [[20, 20, 30, 30]] });
+  });
+
+  it('keeps the boxes of a failed save under those redrawn since', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    s.take(head);
+    s.redrawn(cell, [[40, 40, 50, 50]]);
+    s.failed();
+    s.take(head);
+    expect(s.saved(4)!.boxes).toEqual([[20, 20, 30, 30], [40, 40, 50, 50]]);
+  });
+
+  it('does not name a cell the server does not have: it is saved with its records, or is gone', () => {
+    const s = saves();
+    definitionSaved(s);
+    s.redrawn('1F:40:9:9', [[20, 20, 30, 30]]);
+    const batch = s.take(head)!;
+    expect(batch.cells).toEqual([]);
+    expect(s.saved(4)).toEqual({ version: 4, cells: [], boxes: [] });
+  });
+
+  it('names a cell that also holds records of the save once, the records\' boxes first', () => {
+    const s = saves();
+    const made = draw(s, 100, [20, 20, 30, 25]);
+    s.note([put('64'), put('65')], 100);
+    s.redrawn(made, [[40, 40, 50, 50]]);
+    const batch = s.take(head)!;
+    expect(batch.cells).toEqual([{ cell: made, entities: 3, primitives: 11, box: [0, 0, 50, 50] }]);
+    expect(s.saved(4)!.boxes).toEqual([[20, 20, 30, 25], [40, 40, 50, 50]]);
+  });
+
+  it('sends nothing for a redrawn cell alone: a save needs an operation or a header change', () => {
+    const s = saves();
+    s.redrawn(cell, [[20, 20, 30, 30]]);
+    expect(s.take(head)).toBeNull();
+  });
+});

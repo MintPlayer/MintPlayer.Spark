@@ -33,10 +33,12 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map } from 'rxjs';
 import { drawingNameOf, DrawingUploadService, isLibrary, UPLOAD_ACCEPT } from '../import/drawing-upload.service';
+import { fillText } from '../fill-text';
+import type { LibraryChoice, LibraryQuestion, LibrarySummary } from '../import/library-replace';
+import { LibraryReplaceDialogComponent } from './library-replace-dialog.component';
 import {
   deletionOf,
   drawingIdOf,
-  fillText,
   FOLDER_TYPE,
   freeFolderName,
   type LibraryInfo,
@@ -96,6 +98,7 @@ interface LibraryDialog {
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,
+    LibraryReplaceDialogComponent,
     SparkPageNotificationsComponent,
     TranslateKeyPipe,
   ],
@@ -129,6 +132,11 @@ export class LibraryViewComponent {
   protected readonly treeSize = signal<number | string | null | undefined>(320);
   protected readonly pending = signal<Readonly<Record<string, OperationKind>>>({});
   protected readonly dialog = signal<LibraryDialog | null>(null);
+  /** The question of a library upload that finds its library already there (D8), and what answers it. */
+  private readonly replacing = signal<{ question: LibraryQuestion; resolve(choice: LibraryChoice): void } | null>(null);
+  protected readonly replaceQuestion = computed(() => this.replacing()?.question ?? null);
+  /** What the last library upload did to the items, a line each: renewed, added, kept, removed, and what was refused. */
+  protected readonly libraryResult = signal<readonly string[]>([]);
   /** The file manager's upload panel: it adds each requested file, pending; the view reports how each goes. */
   protected readonly uploads = signal<readonly UploadEntry[]>([]);
   private readonly storage = signal<{ used: number; max: number } | null>(null);
@@ -413,13 +421,16 @@ export class LibraryViewComponent {
           signal: abort.signal,
           progress: (progress) => this.progressOf.update((all) => new Map(all).set(entry.id, progress)),
           makeFolder: (name, parentId) => this.makeFolder(name, parentId),
+          ask: (question) => this.askLibrary(question),
         });
         made.push({ file: entry.file, ...outcome });
+        if (outcome.library) this.libraryResult.set(this.resultLines(entry.file.name, outcome.library));
         this.patchUpload(entry.id, { status: 'done', progress: 100, phase: null });
       } catch (error) {
-        // The upload service fails with the reason as the message: the API's refusal, the import's own.
+        // The upload service fails with the reason as the message: the API's refusal, the import's own. Cancel in the library question ends it as cancelled.
         const reason = error instanceof Error && error.message ? error.message : this.failure(error, 'app.fmUploadFailed');
-        this.patchUpload(entry.id, abort.signal.aborted ? { status: 'cancelled', phase: null } : { status: 'error', error: reason, phase: null });
+        const cancelled = abort.signal.aborted || (error instanceof DOMException && error.name === 'AbortError');
+        this.patchUpload(entry.id, cancelled ? { status: 'cancelled', phase: null } : { status: 'error', error: reason, phase: null });
       } finally {
         this.aborts.delete(entry.id);
         this.progressOf.update((all) => {
@@ -463,6 +474,31 @@ export class LibraryViewComponent {
     const created = await this.spark.create(FOLDER_TYPE, withAttributeValues(po, { Name: freeFolderName(name, siblings), ParentId: parentId }));
     if (!created?.id) throw new Error(this.lang.t('app.libFailed'));
     return created.id;
+  }
+
+  /** Asks Replace, Keep both or Cancel (D8). Uploads go one at a time, so there is one question at a time. */
+  private askLibrary(question: LibraryQuestion): Promise<LibraryChoice> {
+    return new Promise((resolve) => this.replacing.set({ question, resolve }));
+  }
+
+  protected answerLibrary(choice: LibraryChoice): void {
+    const asked = this.replacing();
+    this.replacing.set(null);
+    asked?.resolve(choice);
+  }
+
+  /** What a library upload did, in lines: the counts, and the items of the file Mercator refused by name. */
+  private resultLines(file: string, summary: LibrarySummary): string[] {
+    const t = (key: string) => this.lang.t(key);
+    // A library that is all new says how many it has; the other counts are about what was there before.
+    const isNew = summary.renewed + summary.kept + summary.removed === 0;
+    const lines = [isNew ? fillText(t('app.uploadLibraryAdded'), file, summary.added) : fillText(t('app.uploadLibraryResult'), file, summary.renewed, summary.added, summary.kept, summary.removed)];
+    if (summary.refused.length > 0) lines.push(fillText(t('app.uploadLibraryRefused'), summary.refused.length, summary.refused.join(', ')));
+    return lines;
+  }
+
+  protected closeResult(): void {
+    this.libraryResult.set([]);
   }
 
   private patchUpload(id: string, update: UploadUpdate): void {
@@ -603,7 +639,7 @@ export class LibraryViewComponent {
   private dialogFor(request: FileManagerDialogRequest, resolve: (result: string | boolean | null) => void): LibraryDialog {
     const t = (key: string) => this.lang.t(key);
     if (request.kind === 'confirm') {
-      return { prompt: false, title: t('app.fmDelete'), label: null, value: '', error: null, message: this.deleteMessage(request.nodeIds), ok: t('common.delete'), resolve };
+      return { prompt: false, title: t('app.fmDelete'), label: null, value: '', error: null, message: this.withStyleNote(this.deleteMessage(request.nodeIds), request.nodeIds), ok: t('common.delete'), resolve };
     }
     const creating = request.intent === 'new-folder';
     return {
@@ -632,6 +668,13 @@ export class LibraryViewComponent {
       count(below.length - folders, 'app.libDrawingCountOne', 'app.libDrawingCount'),
     );
     return `${first} ${inside}`;
+  }
+
+  /** D12: a style drawing among what is deleted, chosen or inside a chosen folder, says what placed symbols do afterwards. */
+  private withStyleNote(message: string, ids: readonly string[]): string {
+    const { chosen, below } = deletionOf(this.nodes(), ids);
+    const style = [...chosen, ...below].some((node) => node.iconKey === 'style');
+    return style ? `${message} ${this.lang.t('app.libDeleteKeepsSymbols')}` : message;
   }
 
   protected typed(event: Event): void {
