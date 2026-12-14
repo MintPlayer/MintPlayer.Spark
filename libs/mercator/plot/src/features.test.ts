@@ -229,7 +229,16 @@ describe('underlays', () => {
     const pdfjs = await loadPdfJs();
     const list = await (await (await read(output)).doc.getPage(1)).getOperatorList();
     expect(list.fnArray.includes(pdfjs.OPS.clip)).toBe(true);
+    // The grey page starts on real white: laid over the sheet with Multiply, any other colour would darken what is there.
+    const group = list.fnArray.indexOf(pdfjs.OPS.beginGroup);
+    const fills = list.fnArray.flatMap((fn: number, i: number) => (i > group && fn === pdfjs.OPS.setFillRGBColor ? [String(list.argsArray[i][0])] : []));
+    expect(group).toBeGreaterThanOrEqual(0);
+    expect(fills[0]).toBe('#ffffff');
+    expect(fills).toContain('#808080');
     expect(text).toContain('/BM /Color');
+    // In a group of its own, so that the page turns grey and not what the sheet already had there.
+    expect(text).toContain('/Group << /S /Transparency /CS /DeviceRGB /I true >>');
+    expect(text).toContain('/BM /Multiply');
     expect(notes.unsupported).not.toContain('underlay-monochrome');
     expect(notes.missingUnderlays).toEqual(['gone.pdf']);
   }, 60000);

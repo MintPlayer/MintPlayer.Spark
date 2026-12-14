@@ -68,6 +68,8 @@ export interface FormOptions {
   readonly bbox: readonly [number, number, number, number];
   /** Maps the form's space to the space it is placed in. */
   readonly matrix?: Matrix;
+  /** A transparency group of its own: a blend mode inside it sees only what the form draws, and not the page under it. */
+  readonly isolated?: boolean;
 }
 
 /** The options of a tiling pattern. */
@@ -184,6 +186,9 @@ export class PdfForm extends Canvas implements PdfFormRef {
       let dictionary = `/Type /XObject /Subtype /Form /FormType 1 /BBox [${this.options.bbox.map(f).join(' ')}] /Resources ${resources} /Filter /FlateDecode`;
       if (this.options.matrix) {
         dictionary += ` /Matrix [${this.options.matrix.map(f).join(' ')}]`;
+      }
+      if (this.options.isolated) {
+        dictionary += ' /Group << /S /Transparency /CS /DeviceRGB /I true >>';
       }
       this.owner.writeBlobStream(this.num, dictionary, await (streams[0] as { data: Promise<Blob> }).data);
     });

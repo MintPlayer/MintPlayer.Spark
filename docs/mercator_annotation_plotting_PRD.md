@@ -542,7 +542,12 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] Dimensions, leaders, labels, tables and the check of a boundary plan. Being finished: labels remember how they were made, and the check reads the title block's fields.
    - [ ] `plot` (31 tests): PDF, SVG and PNG of a sheet or of model space, pen tables (CTB and STB), pictures, underlays, all point styles; a gradient becomes its mean colour, with a note.
      - **The rules of a page setup are proven on real PDFs** (2026-12-14): on 5 A0 sheets the scale is exactly the numerator through the denominator of the page setup, and the origin of the paper lies at the margin
-       plus the plot origin, to within 0.02 mm. 11 of 29 rows have a layout without a paper size; its size is read from the paper's name. 2 A1 sheets are 100 mm off; the reason is being looked for.
+       plus the plot origin, to within 0.02 mm. 11 of 29 rows have a layout without a paper size; those PDFs were made from model space, so there the layout says
+       nothing. 2 A1 sheets have the right scale but lie 100 mm to the side, and we don't know why: the centred flag, the rotation, the plot origin and the margins are excluded.
+     - **A PDF underlay in black and white turns only itself grey** (2026-12-14). The first version also greyed what lay under it. It is drawn in a group of its own and laid over the sheet so that its white is
+       see-through; checked by reading the colours of a drawn page. The contrast of an underlay is only reported, not applied.
+     - **Repeated blocks are written out each time.** One real plan has 98 % of its lines in 1,461 repeated blocks and gives a PDF of 4.8 MB. Sharing them would make it much smaller, but the colours a block
+       takes from its layer get in the way. Left for later.
      - **A view whose frame is on a layer that isn't plotted still plots its content.** Our first version dropped it. Over 110 real drawings, 156 of 158 views show shapes now; the other 2 look at an empty place.
      - Many real sheets are drawn in metres, so one unit of the paper is not always 1 mm. `sheetOf` gives `mmPerUnit` for that.
 3. [ ] In the app, in rounds. Done (`a4aacc4c5`, not seen in a browser yet): fonts, formatted text, blocks, attributes, text styles. Now: sheets, views, pictures, PDFs, the account's fonts. Then: dimensions,

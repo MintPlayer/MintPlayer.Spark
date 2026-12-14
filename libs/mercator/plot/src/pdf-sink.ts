@@ -13,7 +13,7 @@
 
 import { adjustImage, adjustsAnything } from './image-adjust';
 import { readKeyValues, underlayDefaultContrast, type Layer, type PdfUnderlay as UnderlayEntity, type RasterImage } from '@mintplayer/mercator-cad';
-import { PdfFontError, PdfFontLicenceError, type Canvas, type GlyphRun, type PdfFont, type PdfImage, type PdfLayer, type PdfWriter } from '@mintplayer/mercator-pdf';
+import { PdfFontError, PdfFontLicenceError, type Canvas, type GlyphRun, type PdfFont, type PdfFormRef, type PdfImage, type PdfLayer, type PdfWriter } from '@mintplayer/mercator-pdf';
 import type { PdfUnderlay as UnderlayForm } from '@mintplayer/mercator-pdf';
 import type { Matrix, Rgb } from '@mintplayer/mercator-render';
 import { glyphPath, PathBuf, PlotSink, type GlyphPlace, type HatchSpec, type PenSpec, type PlotSinkOptions } from './plot-sink';
@@ -46,12 +46,14 @@ export interface PdfShared {
   fonts: Map<Uint8Array, PdfFont | null>;
   images: Map<RasterImage, PdfImage | null>;
   underlays: Map<UnderlayEntity, UnderlayForm | null>;
+  /** The pages that are also drawn in greys (monochrome), by their own form. */
+  greyPages: Map<PdfFormRef, PdfFormRef>;
   /** The image files already written, by what the source gave: one image placed twice is one object in the file. */
   imageByInput: Map<unknown, PdfImage | null>;
 }
 
 export function newShared(writer: PdfWriter): PdfShared {
-  return { writer, layers: new LayerRegistry(writer), fonts: new Map(), images: new Map(), underlays: new Map(), imageByInput: new Map() };
+  return { writer, layers: new LayerRegistry(writer), fonts: new Map(), images: new Map(), underlays: new Map(), greyPages: new Map(), imageByInput: new Map() };
 }
 
 export interface PdfSinkOptions extends PlotSinkOptions {
@@ -371,24 +373,41 @@ export class PdfSink extends PlotSink {
     if (!clipped) c.save();
     if (alpha < 1) c.setOpacity(alpha, alpha);
     const place: Matrix = [matrix[0] * this.k, matrix[1] * this.k, matrix[2] * this.k, matrix[3] * this.k, matrix[4] * this.k, matrix[5] * this.k];
-    c.drawForm(form, place);
-    if ((entity.flags & 4) !== 0) {
-      // Monochrome: a grey painted in the Color blend mode over the page's footprint keeps the luminosity of what is under it and drops its
-      // colour. What was drawn under the page before it is greyed too, which is what an underlay on a white sheet or a plan does.
-      c.setBlendMode('Color');
-      c.setFillColor([0.5, 0.5, 0.5]);
-      const corner = (x: number, y: number): [number, number] => [place[0] * x + place[2] * y + place[4], place[1] * x + place[3] * y + place[5]];
-      const [a, b, d, e] = [corner(0, 0), corner(form.width, 0), corner(form.width, form.height), corner(0, form.height)];
-      c.moveTo(a[0], a[1]);
-      c.lineTo(b[0], b[1]);
-      c.lineTo(d[0], d[1]);
-      c.lineTo(e[0], e[1]);
-      c.closePath();
-      c.fill();
+    if ((entity.flags & 4) === 0) c.drawForm(form, place);
+    else {
+      // The white of the grey page lets through what was drawn before it: Multiply with white changes nothing.
+      c.setBlendMode('Multiply');
+      c.drawForm(this.greyPage(form), place);
       c.setBlendMode('Normal');
     }
     c.restore();
     this.forgetLayer();
+  }
+
+  /**
+   * A page in greys (monochrome): drawn on white in a group of its own, under a grey in the Color blend mode, which keeps the luminosity and
+   * drops the colour. In a group, so that only the page turns grey, and not what the sheet already had there.
+   */
+  private greyPage(form: PdfFormRef): PdfFormRef {
+    const known = this.shared.greyPages.get(form);
+    if (known !== undefined) return known;
+    const group = this.shared.writer.beginForm({ bbox: [0, 0, form.width, form.height], isolated: true });
+    const page = (grey: number): void => {
+      group.setFillColor([grey, grey, grey]);
+      group.moveTo(0, 0);
+      group.lineTo(form.width, 0);
+      group.lineTo(form.width, form.height);
+      group.lineTo(0, form.height);
+      group.closePath();
+      group.fill();
+    };
+    page(255);
+    group.drawForm(form);
+    group.setBlendMode('Color');
+    page(128);
+    void group.end();
+    this.shared.greyPages.set(form, group);
+    return group;
   }
 
   /** Clips what is drawn next to a polygon in page millimetres, until {@link endClip}. */
