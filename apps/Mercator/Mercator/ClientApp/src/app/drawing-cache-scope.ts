@@ -1,19 +1,31 @@
 import { EnvironmentProviders } from '@angular/core';
 import { provideSparkAccountScope } from '@mintplayer/ng-spark/auth/core';
 import { sweepImports } from './import/drawing-import.service';
+import { clearClipboard, CLIPBOARD_CHANNEL } from './viewer/clipboard-store';
 import { VIEW_CACHE_DIRECTORY } from './viewer/view.protocol';
 
 /** Where the browser records whose the drawing caches are (a hash, never the name). */
 const OWNER_KEY = 'mercator-cache-owner';
 
 /**
- * The viewer's cache and the imports' directories hold an account's drawings, so they belong to that account (PRD
- * §5.26): when another account signs in, or the user signs out, they are emptied. An import running in another tab keeps
- * its directory (its Web Lock); a cache directory in use elsewhere that cannot be removed fails the clear, which then
- * runs again at the next change or visit.
+ * The viewer's cache, the imports' directories and the shape clipboard hold an account's drawings, so they belong to that
+ * account (PRD §5.26): when another account signs in, or the user signs out, they are emptied. An import running in another
+ * tab keeps its directory (its Web Lock); a cache directory in use elsewhere that cannot be removed fails the clear, which
+ * then runs again at the next change or visit.
  */
 export function provideDrawingCacheScope(): EnvironmentProviders {
-  return provideSparkAccountScope(OWNER_KEY, clearDrawingCaches);
+  // Side by side, so one that fails does not keep the other from being emptied.
+  return provideSparkAccountScope(OWNER_KEY, async () => void (await Promise.all([clearShapeClipboard(), clearDrawingCaches()])));
+}
+
+/** The copied shapes, with their texts: without this the next user of the browser could paste them. */
+async function clearShapeClipboard(): Promise<void> {
+  await clearClipboard();
+  if (typeof BroadcastChannel === 'undefined') return;
+  // Reaches this tab's own clipboard too: a channel hears every other channel object of its name.
+  const channel = new BroadcastChannel(CLIPBOARD_CHANNEL);
+  channel.postMessage(null);
+  channel.close();
 }
 
 async function clearDrawingCaches(): Promise<void> {

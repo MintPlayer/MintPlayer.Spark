@@ -6,7 +6,6 @@ import type { ClipboardInfo } from './clipboard-store';
 // by the worker; this holds what Paste needs to know, announces a copy to the other tabs, and puts a marker on the system
 // clipboard when the browser's own copy or cut event fired.
 
-export const CLIPBOARD_CHANNEL = 'mercator-clipboard';
 /** The system clipboard's marker: the id of the copy it stands for. */
 export const MARKER_TYPE = 'application/x-mercator-ref';
 
@@ -51,7 +50,11 @@ export class ShapeClipboard {
     if (ports.channel !== null) {
       ports.channel.onmessage = (event) => {
         const info = event.data as ClipboardInfo | null;
-        if (info !== null && typeof info === 'object' && typeof info.id === 'string') this.available.set(info);
+        // Null: the clipboard was emptied, because its account signed out (`drawing-cache-scope.ts`).
+        if (info === null) {
+          this.available.set(null);
+          this.pasted = null;
+        } else if (typeof info === 'object' && typeof info.id === 'string') this.available.set(info);
       };
     }
   }

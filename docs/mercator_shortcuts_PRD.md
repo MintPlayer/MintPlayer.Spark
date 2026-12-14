@@ -523,6 +523,8 @@ gets only a marker.
     drawing's key, the CRS, the count and the extents.
   - The worker posts only that metadata to the page, so tens of MB never cross the worker boundary.
   - The page announces `{ id, count }` on `BroadcastChannel('mercator-clipboard')`, so every tab can enable Paste.
+  - *Added 2026-12-14:* the copied shapes belong to the account. A sign-out or another account empties them, with the
+    drawing caches (main PRD §5.26), and the channel says `null`, so every tab disables Paste.
 - **When the browser's own `copy` or `cut` event fired** (Ctrl/⌘+C or X, outside a text field), Mercator also writes a
   marker to the system clipboard:
   - `text/plain` "Mercator: n shapes";

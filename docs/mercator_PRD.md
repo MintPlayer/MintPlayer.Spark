@@ -3567,6 +3567,8 @@ What production lacks:
   - The page records whose cache it is: a SHA-256 of the user name, never the name itself.
   - When the signed-in account differs (a sign-out, another account), it empties the viewer's cache and any import's
     leftover directory before it records the new one.
+  - *Since 2026-12-14* it empties the shape clipboard too (shortcuts PRD D29). The clipboard came later and had been
+    left out, so on a shared browser the next user could paste what the previous one copied last.
   - It acts only once the sign-in state is known: `/me` has answered.
   - A deleted drawing's files stay until the budget evicts them; only its own account could have reached them.
 

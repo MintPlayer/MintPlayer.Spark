@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
-import { readClipboardInfo } from './clipboard-store';
+import { CLIPBOARD_CHANNEL, readClipboardInfo } from './clipboard-store';
 import { typesItself } from './command-line.component';
-import { CLIPBOARD_CHANNEL, ShapeClipboard, type ChannelLike } from './shape-clipboard';
+import { ShapeClipboard, type ChannelLike } from './shape-clipboard';
 
 /** The app's clipboard: IndexedDB, a `BroadcastChannel`, and the document's events. */
 @Injectable({ providedIn: 'root' })
