@@ -60,3 +60,18 @@ describe('typedNumbers (D23)', () => {
     expect(t.withinRounding).toBe(true);
   });
 });
+
+describe('a drawing in millimetres (D23, DIMLFAC)', () => {
+  it('converts a typed length once: by the drawing unit, or by the style\'s DIMLFAC, never both', () => {
+    // 12347 mm. Typed in metres, with no suffix in the style: the drawing's unit converts it.
+    const plain = dim('12.35 m', 12347, { style: paperStyle(1, { dimdec: 0 }) });
+    expect(typedNumbers([plain], { drawingUnitMeters: 0.001 })[0]).toMatchObject({ withinRounding: true });
+    // The style gives metres from millimetres (DIMLFAC 0.001): the measured value is in metres already.
+    const lfac = dim('12.35', 12347, { style: paperStyle(1, { dimdec: 3, dimlfac: 0.001 }) });
+    const [t] = typedNumbers([lfac], { drawingUnitMeters: 0.001 });
+    expect(t.measured).toBeCloseTo(12.347, 9);
+    expect(t.withinRounding).toBe(true);
+    // And a really different number still differs.
+    expect(typedNumbers([dim('13.00', 12347, { style: paperStyle(1, { dimdec: 3, dimlfac: 0.001 }) })], { drawingUnitMeters: 0.001 })[0].withinRounding).toBe(false);
+  });
+});

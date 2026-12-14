@@ -1,0 +1,25 @@
+/* The list scrolls by itself on a narrow screen, not the whole dialog. */
+.findings {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+
+  td {
+    vertical-align: middle;
+  }
+
+  .zoom {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .done {
+    opacity: 0.55;
+  }
+
+  .status {
+    display: inline-block;
+    min-width: 5rem;
+    font-weight: 600;
+  }
+}

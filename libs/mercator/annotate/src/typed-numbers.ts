@@ -96,7 +96,8 @@ export function typedNumbers(dimensions: readonly DimensionData[], options: Type
       const known = UNIT_METERS[styleSuffix];
       if (target !== undefined) {
         if (known !== undefined) measured = (measured * known) / target;
-        else if (options.drawingUnitMeters !== undefined) measured = (measured * options.drawingUnitMeters) / target;
+        // A style with a linear scale factor (DIMLFAC 0.001 for a drawing in millimetres) has converted the value already: not twice.
+        else if (options.drawingUnitMeters !== undefined && Math.abs(style.dimlfac || 1) === 1) measured = (measured * options.drawingUnitMeters) / target;
       } else if (parsed.unit !== '' && known === undefined) return;
     }
     const difference = parsed.value - measured;

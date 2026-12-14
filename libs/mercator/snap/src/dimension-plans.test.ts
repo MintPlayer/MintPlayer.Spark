@@ -227,3 +227,22 @@ describe('the dimension entity (D5, D23)', () => {
     expect(data && effectiveStyle(data).dimscale).toBe(50);
   });
 });
+
+describe('a drawing in millimetres (D1)', () => {
+  it('draws 2.5 mm on paper at 1:500 as 1250 units, and reads the millimetres back', () => {
+    const style = paperDimStyle(planStyle(), defaultPaperSizes, 500, 1000);
+    expect(style.dimtxt * style.dimscale).toBeCloseTo(1250, 9);
+    expect(style.dimasz * style.dimscale).toBeCloseTo(1250, 9);
+    expect(paperSizesOf(style, 1000).textMm).toBeCloseTo(2.5, 9);
+    expect(baselineSpacingOf(style)).toBeCloseTo(3500, 6);
+    const text = buildDimension(dimensionData({ ...linearDraft('aligned', [0, 0], [10000, 0], [5000, 3000], 0), style }), ctx).entities.find((e) => e.kind === 'mtext');
+    expect(text?.kind === 'mtext' ? text.height : 0).toBeCloseTo(1250, 9);
+  });
+
+  it('shows the measured length in metres through DIMLFAC and converts it once', () => {
+    const style = paperDimStyle(planStyle({ dimlfac: 0.001, dimdec: 2 }), defaultPaperSizes, 500, 1000);
+    const d = dimensionData({ ...linearDraft('aligned', [0, 0], [12347, 0], [6000, 3000], 0), style });
+    const text = buildDimension(d, ctx).entities.find((e) => e.kind === 'mtext');
+    expect(text?.kind === 'mtext' ? text.value : '').toBe('12.35');
+  });
+});

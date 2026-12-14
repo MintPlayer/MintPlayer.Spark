@@ -5,7 +5,7 @@ import { draftsOfEntities } from './annotation-preview';
 import { isOption, isPoint, type CommandIo, type CommandOption } from './command-session';
 import type { AnnotationHost, LeaderOp } from './dimension-ops';
 import type { ModifyCommand } from './modify-commands';
-import { paperToWorld } from './text-styles';
+import { paperToDrawing } from './drawing-units';
 
 // The leader commands (annotation PRD D4, D5, milestone M12): a leader with a text, a multileader with several arrows, and what
 // changes in one. Sizes are mm on paper at the drawing's scale (D1), as the other texts are.
@@ -26,14 +26,14 @@ export interface LeaderPaperSizes {
 export const defaultLeaderPaperSizes: LeaderPaperSizes = { arrowMm: 2.5, textMm: 2.5, textGapMm: 1, landingMm: 3 };
 
 /** The style at a scale: the sizes in drawing units, the other settings from `base`. */
-export function leaderStyleAtScale(sizes: LeaderPaperSizes, scale: number, base: Partial<LeaderStyle> = {}): LeaderStyle {
+export function leaderStyleAtScale(sizes: LeaderPaperSizes, scale: number, base: Partial<LeaderStyle> = {}, unitsPerMetre = 1): LeaderStyle {
   return {
     ...defaultLeaderStyle,
     ...base,
-    arrowSize: paperToWorld(sizes.arrowMm, scale),
-    textHeight: paperToWorld(sizes.textMm, scale),
-    textGap: paperToWorld(sizes.textGapMm, scale),
-    landing: paperToWorld(sizes.landingMm, scale),
+    arrowSize: paperToDrawing(sizes.arrowMm, scale, unitsPerMetre),
+    textHeight: paperToDrawing(sizes.textMm, scale, unitsPerMetre),
+    textGap: paperToDrawing(sizes.textGapMm, scale, unitsPerMetre),
+    landing: paperToDrawing(sizes.landingMm, scale, unitsPerMetre),
   };
 }
 
@@ -43,7 +43,7 @@ const p3 = (p: Vec2): Pt3 => [p[0], p[1], 0];
 function setup(io: CommandIo): { host: AnnotationHost | null; style: LeaderStyle } {
   const host = io.annotation?.() ?? null;
   const scale = io.drawingScale?.() ?? 1;
-  return { host, style: leaderStyleAtScale(defaultLeaderPaperSizes, scale, host?.leaderStyle?.() ?? {}) };
+  return { host, style: leaderStyleAtScale(defaultLeaderPaperSizes, scale, host?.leaderStyle?.() ?? {}, host?.unitsPerMetre?.() ?? 1) };
 }
 
 const run = (io: CommandIo, name: string, op: LeaderOp, entities: Awaited<ReturnType<CommandIo['select']>> = []): void =>
@@ -144,10 +144,10 @@ async function leaderStyle(io: CommandIo): Promise<void> {
   const answer = await io.dialog<LeaderStyleAnswer>({
     prompt: 'leaderStyle',
     dialog: 'leaderStyle',
-    data: { sizes: defaultLeaderPaperSizes, scale: io.drawingScale?.() ?? null },
+    data: { sizes: defaultLeaderPaperSizes, scale: io.drawingScale?.() ?? null, unitsPerMetre: io.annotation?.()?.unitsPerMetre?.() ?? 1 },
   });
   if (answer === null) return;
-  const style = leaderStyleAtScale(answer.sizes, io.drawingScale?.() ?? 1, { arrow: answer.arrow, spline: answer.spline });
+  const style = leaderStyleAtScale(answer.sizes, io.drawingScale?.() ?? 1, { arrow: answer.arrow, spline: answer.spline }, io.annotation?.()?.unitsPerMetre?.() ?? 1);
   run(io, 'leaderStyle', { op: 'style', style }, entities);
 }
 

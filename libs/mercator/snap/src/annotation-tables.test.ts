@@ -269,8 +269,9 @@ describe('the check of a boundary plan (D12)', () => {
       'cornerNameTwice',
       'coordinateTableStale',
       'typedNumberUnsettled',
+      ...LOOK_YOURSELF,
     ]);
-    expect(found.find((f) => f.code === 'cornerWithoutName')).toEqual({ code: 'cornerWithoutName', shapes: ['p1'], at: [20, 15] });
+    expect(found.find((f) => f.code === 'cornerWithoutName')).toMatchObject({ code: 'cornerWithoutName', shapes: ['p1'], at: [20, 15], textKey: 'app.plotCheckCornerWithoutName' });
     expect(found.find((f) => f.code === 'typedNumberUnsettled')?.shapes).toEqual(['d7']);
     expect(Object.keys(found[0]).sort()).toEqual(['at', 'code', 'shapes', 'status', 'textKey']);
     // The signature cannot be seen by the check: it is "look yourself", with the title block to zoom to.
@@ -361,5 +362,34 @@ describe('the options kept with a line, a table and a legend (round 3)', () => {
     expect(tableOptionsFromXData(tableOptionsToXData(legend))).toEqual(legend);
     expect(tableOptionsFromXData('{"kind":"other"}')).toBeNull();
     expect(tableOptionsFromXData('')).toBeNull();
+  });
+});
+
+describe('a drawing in millimetres (D1, D8)', () => {
+  const mm = { host: { unitsPerMetre: () => 1000 } };
+
+  it('makes leader sizes in drawing units: 2.5 mm at 1:500 is 1250', async () => {
+    const { modified } = await driveAnnotation(leader('leader'), [typed('0,0'), typed('5000,5000'), (s) => s.enter(), typed('Stone')], mm);
+    const op = annotateOf(modified[0].change);
+    if (op.kind !== 'leader' || op.op.op !== 'create') throw new Error('not a leader');
+    expect(op.op.input.style?.textHeight).toBeCloseTo(1250, 9);
+    expect(leaderStyleAtScale(defaultLeaderPaperSizes, 500, {}, 1000).arrowSize).toBeCloseTo(1250, 9);
+  });
+
+  it('sizes the table row, the north arrow and the label options by the drawing unit', async () => {
+    const c = ringContext();
+    const answer = { columns: ['name', 'x', 'y'], decimals: { x: 2, y: 2 }, decimalSeparator: ',', order: 'input', title: 'Corners', textHeightMm: 2.5 };
+    const t = await driveAnnotation(table('coordinateTable'), [(s) => s.submit(answer), typed('50,50')], { select: [[[10, 0], c]], host: { boundary: () => square, unitsPerMetre: () => 1000 } });
+    const op = annotateOf(t.modified[0].change);
+    if (op.kind !== 'table' || op.op.op !== 'coordinates') throw new Error('not a table');
+    expect(op.op.options.minRowHeight).toBeCloseTo(2500, 9);
+    const n = await driveAnnotation(table('northArrow'), [typed('A'), typed('10,10')], mm);
+    const nop = annotateOf(n.modified[0].change);
+    if (nop.kind !== 'table' || nop.op.op !== 'north') throw new Error('not a north arrow');
+    expect(nop.op.options.unitsPerMetre).toBe(1000);
+    const l = await driveAnnotation(table('boundaryLabels'), [(s) => s.submit(defaultLabelForm)], { select: [[[10, 0], c]], host: { boundary: () => square, unitsPerMetre: () => 1000 } });
+    const lop = annotateOf(l.modified[0].change);
+    if (lop.kind !== 'label' || lop.op.op !== 'make') throw new Error('not labels');
+    expect(lop.op.options.unitsPerMetre).toBe(1000);
   });
 });

@@ -141,7 +141,7 @@ export class RasterPass {
     stats.blockCells = blocks.length;
     stats.loadMs += performance.now() - at;
 
-    const drawer = new RasterDrawer();
+    const drawer = new RasterDrawer({}, workerFonts().engine);
     try {
       for (const { layout, plan } of plans) {
         const owner = parseInt(layout.handle, 16);

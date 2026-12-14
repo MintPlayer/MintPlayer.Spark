@@ -192,6 +192,7 @@ import {
   type PropertyChange,
   type PropertyRow,
   type PropertyTables,
+  unitsPerMetreOf,
   type SelectedEntity,
   PATTERNS_RECORD,
   type PatternPlan,
@@ -242,6 +243,7 @@ import { redefined, replacedDefinitions } from './worker/definition-change';
 import { NO_USER_FONTS, openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
 import { AtlasPoster } from './fonts/atlas-pages';
 import { setEntitiesWithFonts } from './fonts/raster-fonts';
+import { isSheetChange, sheetModify } from './worker/sheet-modify';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
 import type { RelaidCell } from './annotate/annotation.protocol';
 
@@ -367,6 +369,8 @@ const stylesHost = (view: Opened): StylesHost => ({
   cellText: (name) => cellTextOf(view, name),
   post,
   relayout: () => relayout(view),
+  freshDocument: (owner, handles) => freshDocument(view, owner, handles),
+  pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
 });
 
 let current: Opened | null = null;
@@ -712,6 +716,8 @@ function scheduleRelayout(view: Opened): void {
 }
 
 async function relayout(view: Opened): Promise<void> {
+  // Annotation PRD D2: the snap boxes of texts were measured with the old letters (or style); measure them again.
+  snapGeometry = null;
   const cells = [...view.textCells].filter((cell) => view.drawnCells.has(cell));
   const redrawn: RelaidCell[] = cells.length === 0 ? [] : await redrawCells(view, cells);
   const layers = view.layoutOwners.map((owner) => {
@@ -783,6 +789,24 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
     }
   }
   return viewports;
+}
+
+/**
+ * A document of its own for a plan to change (annotation PRD D9, D17; the plans' `*_NEEDS`): the head with this session's edits, the
+ * blocks' records, and the cells named (the whole of a layout `owner` when given, and the cell of each handle). The plan edits it, and
+ * its command, not the document, goes on.
+ */
+async function freshDocument(view: Opened, owner: string | null, handles: readonly string[]): Promise<CadDocument> {
+  const saved = savedHead(view);
+  const partial = PartialDocument.open(saved.head);
+  partial.load(saved.blocks);
+  const names = new Set<string>(owner === null ? [] : view.saves.cellsOf(owner).map(({ cell }) => cell));
+  for (const handle of handles) {
+    const cell = view.saves.cellOf(handle);
+    if (typeof cell === 'string') names.add(cell);
+  }
+  for (const name of names) partial.load(await editedCellOf(view, name));
+  return partial.document;
 }
 
 /** The snaps' geometry, every layer drawn (§5.24): one per document the builder opens. */
@@ -927,6 +951,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // Annotation PRD D17, M2, M6: blocks, attributes and text styles (./worker/annotation-modify.ts).
   if (isAnnotationChange(request.change)) {
     await annotationModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // Annotation PRD D9, D10, D26: sheets, views, pictures and PDF underlays (./worker/sheet-modify.ts).
+  if (isSheetChange(request.change)) {
+    await sheetModify(stylesHost(view), request, request.change);
     return;
   }
   const connect = request.change.kind === 'kernel' && request.change.op.op === 'connect' ? request.change.op : null;
@@ -1297,6 +1326,7 @@ async function changeEntities(
     // Annotation PRD D1, D2: the style row chooses among the drawing's styles, and a height on paper is set at its scale.
     textStyle: (style) => document.textStyles.get(style),
     printScale: view.styles.scale,
+    unitsPerMetre: unitsPerMetreOf(view.styles.insUnits),
   };
   const printScale = view.styles.scale;
   let matched: PropertyChange[] = [];
@@ -2776,7 +2806,7 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
   const limits = { t: IMPORT_RASTERS.t, r: IMPORT_RASTERS.r, b: IMPORT_RASTERS.b, margin: rasterMargin() };
   const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}`;
   const headers: Record<string, string> = token === null ? {} : { 'X-XSRF-TOKEN': token };
-  const drawer = new RasterDrawer();
+  const drawer = new RasterDrawer({}, view.fonts.engine);
   const encoder = new RasterEncoder();
   try {
     for (const owner of owners) {

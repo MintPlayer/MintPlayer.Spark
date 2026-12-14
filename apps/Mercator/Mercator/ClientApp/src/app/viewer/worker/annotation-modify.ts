@@ -38,6 +38,8 @@ import {
   makeBlockPlan,
   rescalePaperText,
   shiftShapes,
+  sheetsOf,
+  sheetTemplateTexts,
   sheetTexts,
   syncInsert,
   textStyleChangeCommand,
@@ -47,6 +49,7 @@ import {
   textStyleSpecOf,
   titleBlockCandidates,
   titleBlockShapes,
+  unitsPerMetreOf,
   type AnnotationChange,
   type AttributeSpec,
   type BlockOp,
@@ -129,6 +132,12 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const handle = hex(block.handle);
       const copies = await insertsOf(host, handle);
       return { kind: 'attributeTable', table: attributeTable(block, copies.map((copy) => copy.entity as Insert)) };
+    }
+    if (query.kind === 'templateTexts') {
+      const document = await host.freshDocument?.(query.owner, []);
+      const layout = document === undefined ? undefined : sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === query.owner);
+      const listed = document === undefined || layout === undefined ? null : sheetTemplateTexts(document, layout.name);
+      return { kind: 'templateTexts', sheet: layout?.name ?? null, texts: listed === null || 'refused' in listed ? [] : listed };
     }
     const found = await host.readShapes(query.entities, false);
     const texts = sheetTexts(found.map(({ entity, records }) => ({ handle: records[0][0], entity })));
@@ -551,10 +560,11 @@ async function attributeModify(context: Context, op: Extract<AnnotationChange, {
  * change, which joins what it returns to its own command.
  */
 export async function rescaledTexts(host: StylesHost, scale: number): Promise<PlacedCopy[]> {
+  const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
   const { appIds } = host.view.styles;
   const kept = (record: RecordObject): boolean => (record.$t === 'TextEntity' || record.$t === 'MText') && recordKeepsPaperHeight(record, appIds);
   const copies = await placedCopies(host, ['"TextEntity"', '"MText"'], kept);
-  return copies.filter(({ entity }) => rescalePaperText(entity as Parameters<typeof rescalePaperText>[0], scale));
+  return copies.filter(({ entity }) => rescalePaperText(entity as Parameters<typeof rescalePaperText>[0], scale, unitsPerMetre));
 }
 
 const recordKeepsPaperHeight = (record: RecordObject, appIds: ReadonlyMap<string, string>): boolean => recordKeyValues(record, STYLE_APP, appIds).get('size') === 'print';

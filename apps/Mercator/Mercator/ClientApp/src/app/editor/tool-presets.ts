@@ -1,4 +1,4 @@
-import { BLOCK_COMMANDS, DRAFTING_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
@@ -77,6 +77,10 @@ const ALL: ToolTree = [
     ['main', 'app.windowAnnotate', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)],
     ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
     ['textStyles', 'app.toolGroupTextStyles', TEXT_STYLE_COMMANDS.map((c) => c.id)],
+    // Annotation PRD D9, D10, D26: sheets and their views, pictures and PDFs.
+    ['sheets', 'app.toolGroupSheets', SHEET_COMMANDS.filter((c) => c.id.startsWith('sheet')).map((c) => c.id)],
+    ['views', 'app.toolGroupViews', SHEET_COMMANDS.filter((c) => c.id.startsWith('view')).map((c) => c.id)],
+    ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
   ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [

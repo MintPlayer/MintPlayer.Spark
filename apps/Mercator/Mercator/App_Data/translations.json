@@ -776,6 +776,11 @@
       "fr": "Renommer un bloc",
       "nl": "Blok hernoemen"
     },
+    "cmdBoundaryLabels": {
+      "en": "Boundary labels",
+      "fr": "Étiquettes de limite",
+      "nl": "Grenslabels"
+    },
     "cmdBreak": {
       "en": "Break",
       "fr": "Coupure",
@@ -906,6 +911,16 @@
       "fr": "Déplacer tout le dessin vers l'autre système belge",
       "nl": "Zet de hele tekening over naar het andere Belgische stelsel"
     },
+    "cmdCoordinateTable": {
+      "en": "Table of coordinates",
+      "fr": "Tableau de coordonnées",
+      "nl": "Coördinatentabel"
+    },
+    "cmdCoordinatesCsv": {
+      "en": "Coordinates as a CSV file",
+      "fr": "Coordonnées en fichier CSV",
+      "nl": "Coördinaten als CSV-bestand"
+    },
     "cmdCopy": {
       "en": "Copy",
       "fr": "Copier",
@@ -950,6 +965,91 @@
       "en": "Free chosen vertices from the nodes they share",
       "fr": "Libérer des sommets choisis des nœuds qu'ils partagent",
       "nl": "Gekozen hoekpunten losmaken van de knooppunten die ze delen"
+    },
+    "cmdDimAligned": {
+      "en": "Aligned dimension",
+      "fr": "Cote alignée",
+      "nl": "Uitgelijnde maat"
+    },
+    "cmdDimAngular": {
+      "en": "Angle dimension",
+      "fr": "Cote d'angle",
+      "nl": "Hoekmaat"
+    },
+    "cmdDimApplyStyle": {
+      "en": "Apply style to dimensions",
+      "fr": "Appliquer le style aux cotes",
+      "nl": "Stijl op maten toepassen"
+    },
+    "cmdDimArc": {
+      "en": "Arc length dimension",
+      "fr": "Cote de longueur d'arc",
+      "nl": "Maat van de booglengte"
+    },
+    "cmdDimBaseline": {
+      "en": "Baseline dimension",
+      "fr": "Cote en ligne de base",
+      "nl": "Basislijnmaat"
+    },
+    "cmdDimContinue": {
+      "en": "Continued dimension",
+      "fr": "Cote continue",
+      "nl": "Doorlopende maat"
+    },
+    "cmdDimDiameter": {
+      "en": "Diameter dimension",
+      "fr": "Cote de diamètre",
+      "nl": "Maat van de diameter"
+    },
+    "cmdDimDissociate": {
+      "en": "Detach dimension from shapes",
+      "fr": "Détacher la cote des formes",
+      "nl": "Maat loskoppelen van vormen"
+    },
+    "cmdDimFlip": {
+      "en": "Flip arrows",
+      "fr": "Retourner les flèches",
+      "nl": "Pijlen omdraaien"
+    },
+    "cmdDimLinear": {
+      "en": "Linear dimension",
+      "fr": "Cote linéaire",
+      "nl": "Lineaire maat"
+    },
+    "cmdDimOrdinate": {
+      "en": "Ordinate dimension",
+      "fr": "Cote d'ordonnée",
+      "nl": "Coördinaatmaat"
+    },
+    "cmdDimOverride": {
+      "en": "Dimension overrides",
+      "fr": "Écarts de la cote",
+      "nl": "Afwijkingen van de maat"
+    },
+    "cmdDimRadius": {
+      "en": "Radius dimension",
+      "fr": "Cote de rayon",
+      "nl": "Maat van de straal"
+    },
+    "cmdDimReassociate": {
+      "en": "Attach dimension to shapes",
+      "fr": "Rattacher la cote aux formes",
+      "nl": "Maat aan vormen koppelen"
+    },
+    "cmdDimStyle": {
+      "en": "Dimension styles",
+      "fr": "Styles de cote",
+      "nl": "Maatstijlen"
+    },
+    "cmdDimText": {
+      "en": "Dimension text",
+      "fr": "Texte de la cote",
+      "nl": "Tekst van de maat"
+    },
+    "cmdDimTextEdit": {
+      "en": "Move dimension text",
+      "fr": "Déplacer le texte de la cote",
+      "nl": "Maattekst verplaatsen"
     },
     "cmdDivide": {
       "en": "Divide",
@@ -1126,6 +1226,41 @@
       "fr": "Marquer le point d'un symbole qui se place sur le point d'insertion",
       "nl": "Het punt van een symbool markeren dat op het invoegpunt komt te liggen"
     },
+    "cmdImageAdjust": {
+      "en": "Adjust picture",
+      "fr": "Ajuster l'image",
+      "nl": "Afbeelding aanpassen"
+    },
+    "cmdImageClip": {
+      "en": "Clip picture",
+      "fr": "Découper l'image",
+      "nl": "Afbeelding bijsnijden"
+    },
+    "cmdImageFrame": {
+      "en": "Picture frames",
+      "fr": "Cadres des images",
+      "nl": "Afbeeldingskaders"
+    },
+    "cmdImageManager": {
+      "en": "Pictures in the drawing",
+      "fr": "Images du dessin",
+      "nl": "Afbeeldingen in de tekening"
+    },
+    "cmdImagePlace": {
+      "en": "Place picture",
+      "fr": "Placer une image",
+      "nl": "Afbeelding plaatsen"
+    },
+    "cmdImageReplace": {
+      "en": "Replace picture file",
+      "fr": "Remplacer le fichier de l'image",
+      "nl": "Afbeeldingsbestand vervangen"
+    },
+    "cmdImageToBack": {
+      "en": "Picture to back",
+      "fr": "Image à l'arrière",
+      "nl": "Afbeelding naar achteren"
+    },
     "cmdImportInto": {
       "en": "Import into this drawing",
       "fr": "Importer dans ce dessin",
@@ -1181,6 +1316,11 @@
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
     },
+    "cmdLabelsRefresh": {
+      "en": "Update boundary labels",
+      "fr": "Mettre à jour les étiquettes",
+      "nl": "Grenslabels bijwerken"
+    },
     "cmdLasso": {
       "en": "Lasso select",
       "fr": "Sélection au lasso",
@@ -1190,6 +1330,21 @@
       "en": "Select objects by drawing a freehand loop around them",
       "fr": "Sélectionner des objets en traçant une boucle à main levée autour d'eux",
       "nl": "Objecten selecteren met een vrij getekende lus eromheen"
+    },
+    "cmdLeader": {
+      "en": "Leader",
+      "fr": "Ligne de repère",
+      "nl": "Wijzer"
+    },
+    "cmdLeaderStyle": {
+      "en": "Leader style",
+      "fr": "Style de repère",
+      "nl": "Wijzerstijl"
+    },
+    "cmdLegend": {
+      "en": "Legend",
+      "fr": "Légende",
+      "nl": "Legende"
     },
     "cmdLengthen": {
       "en": "Lengthen",
@@ -1291,6 +1446,16 @@
       "fr": "Placer un bloc de texte de plusieurs lignes",
       "nl": "Een tekstblok met meerdere regels plaatsen"
     },
+    "cmdMultileader": {
+      "en": "Multileader",
+      "fr": "Repère multiple",
+      "nl": "Meervoudige wijzer"
+    },
+    "cmdNorthArrow": {
+      "en": "North arrow",
+      "fr": "Flèche du nord",
+      "nl": "Noordpijl"
+    },
     "cmdOffset": {
       "en": "Offset",
       "fr": "Décaler",
@@ -1371,6 +1536,36 @@
       "fr": "Coller le style",
       "nl": "Stijl plakken"
     },
+    "cmdPdfAdjust": {
+      "en": "Adjust PDF",
+      "fr": "Ajuster le PDF",
+      "nl": "PDF aanpassen"
+    },
+    "cmdPdfClip": {
+      "en": "Clip PDF",
+      "fr": "Découper le PDF",
+      "nl": "PDF bijsnijden"
+    },
+    "cmdPdfLayers": {
+      "en": "PDF layers",
+      "fr": "Calques du PDF",
+      "nl": "PDF-lagen"
+    },
+    "cmdPdfPlace": {
+      "en": "Place PDF",
+      "fr": "Placer un PDF",
+      "nl": "PDF plaatsen"
+    },
+    "cmdPdfReplace": {
+      "en": "Replace PDF file",
+      "fr": "Remplacer le fichier PDF",
+      "nl": "PDF-bestand vervangen"
+    },
+    "cmdPdfScale": {
+      "en": "PDF plan scale",
+      "fr": "Échelle du plan du PDF",
+      "nl": "Plan-schaal van de PDF"
+    },
     "cmdPerpendicular": {
       "en": "Perpendicular",
       "fr": "Perpendiculaire",
@@ -1400,6 +1595,11 @@
       "en": "Make a filled plane from the lines and arcs that bound it",
       "fr": "Créer un plan rempli à partir des lignes et arcs qui le délimitent",
       "nl": "Een gevuld vlak maken van de lijnen en bogen eromheen"
+    },
+    "cmdPlotCheck": {
+      "en": "Check the plan",
+      "fr": "Contrôler le plan",
+      "nl": "Plan controleren"
     },
     "cmdPoint": {
       "en": "Point",
@@ -1440,6 +1640,11 @@
       "en": "Draw a connected series of line and arc segments as one object",
       "fr": "Tracer une série connectée de segments droits et d'arcs comme un seul objet",
       "nl": "Een aaneengesloten reeks lijn- en boogsegmenten als één object tekenen"
+    },
+    "cmdQuickDim": {
+      "en": "Quick dimensions",
+      "fr": "Cotation rapide",
+      "nl": "Snel maatvoeren"
     },
     "cmdQuickSelect": {
       "en": "Quick select",
@@ -1546,6 +1751,11 @@
       "fr": "Échelle",
       "nl": "Schalen"
     },
+    "cmdScaleBar": {
+      "en": "Scale bar",
+      "fr": "Échelle graphique",
+      "nl": "Schaalbalk"
+    },
     "cmdScaleTitle": {
       "en": "Make the selected objects larger or smaller from a base point",
       "fr": "Agrandir ou réduire les objets sélectionnés à partir d'un point de base",
@@ -1595,6 +1805,46 @@
       "en": "Say which system the coordinates are in; nothing moves",
       "fr": "Indiquer dans quel système sont les coordonnées ; rien ne bouge",
       "nl": "Zeg in welk stelsel de coördinaten staan; er beweegt niets"
+    },
+    "cmdSheetCopy": {
+      "en": "Copy sheet",
+      "fr": "Copier la feuille",
+      "nl": "Blad kopiëren"
+    },
+    "cmdSheetDelete": {
+      "en": "Delete sheet",
+      "fr": "Supprimer la feuille",
+      "nl": "Blad verwijderen"
+    },
+    "cmdSheetFromTemplate": {
+      "en": "Sheet from template",
+      "fr": "Feuille depuis un modèle",
+      "nl": "Blad van sjabloon"
+    },
+    "cmdSheetMove": {
+      "en": "Move sheet",
+      "fr": "Déplacer la feuille",
+      "nl": "Blad verplaatsen"
+    },
+    "cmdSheetNew": {
+      "en": "New sheet",
+      "fr": "Nouvelle feuille",
+      "nl": "Nieuw blad"
+    },
+    "cmdSheetRename": {
+      "en": "Rename sheet",
+      "fr": "Renommer la feuille",
+      "nl": "Blad hernoemen"
+    },
+    "cmdSheetSaveTemplate": {
+      "en": "Save sheet as template",
+      "fr": "Enregistrer la feuille comme modèle",
+      "nl": "Blad bewaren als sjabloon"
+    },
+    "cmdSheetSetup": {
+      "en": "Page setup",
+      "fr": "Mise en page",
+      "nl": "Pagina-instelling"
     },
     "cmdSnapPoint": {
       "en": "Mark snap point",
@@ -1705,6 +1955,11 @@
       "en": "Survey points by their distance along a line and beside it, several in a row",
       "fr": "Des points de levé par leur distance le long d'une ligne et à côté, plusieurs de suite",
       "nl": "Meetpunten met hun afstand langs een lijn en ernaast, meerdere na elkaar"
+    },
+    "cmdTablesRefresh": {
+      "en": "Update tables",
+      "fr": "Mettre à jour les tableaux",
+      "nl": "Tabellen bijwerken"
     },
     "cmdTakeCurrentProperties": {
       "en": "Take current properties",
@@ -1821,6 +2076,11 @@
       "fr": "Couper des objets à l'endroit où ils croisent une limite",
       "nl": "Objecten afknippen op de plaats waar ze een grens kruisen"
     },
+    "cmdTypedNumbers": {
+      "en": "Typed numbers",
+      "fr": "Nombres saisis",
+      "nl": "Getypte getallen"
+    },
     "cmdUcs": {
       "en": "Coordinate system",
       "fr": "Système de coordonnées",
@@ -1920,6 +2180,51 @@
       "en": "Replace the symbols and styles of the drawing with the current ones from the library",
       "fr": "Remplacer les symboles et styles du dessin par les versions actuelles de la bibliothèque",
       "nl": "De symbolen en stijlen van de tekening vervangen door de huidige uit de bibliotheek"
+    },
+    "cmdViewAdd": {
+      "en": "New view",
+      "fr": "Nouvelle vue",
+      "nl": "Nieuwe weergave"
+    },
+    "cmdViewClip": {
+      "en": "Clip view",
+      "fr": "Découper la vue",
+      "nl": "Weergave bijsnijden"
+    },
+    "cmdViewCorrection": {
+      "en": "Scale correction",
+      "fr": "Correction d'échelle",
+      "nl": "Schaalcorrectie"
+    },
+    "cmdViewFreeze": {
+      "en": "Layers in view",
+      "fr": "Calques dans la vue",
+      "nl": "Lagen in weergave"
+    },
+    "cmdViewLock": {
+      "en": "Lock view",
+      "fr": "Verrouiller la vue",
+      "nl": "Weergave vergrendelen"
+    },
+    "cmdViewOnOff": {
+      "en": "View on or off",
+      "fr": "Vue activée ou non",
+      "nl": "Weergave aan of uit"
+    },
+    "cmdViewScale": {
+      "en": "View scale",
+      "fr": "Échelle de la vue",
+      "nl": "Schaal van de weergave"
+    },
+    "cmdViewShow": {
+      "en": "Show in view",
+      "fr": "Afficher dans la vue",
+      "nl": "Tonen in weergave"
+    },
+    "cmdViewTurn": {
+      "en": "Turn view",
+      "fr": "Tourner la vue",
+      "nl": "Weergave draaien"
     },
     "cmdXline": {
       "en": "Construction line",
@@ -4943,6 +5248,16 @@
       "fr": "Choisissez un autre objet.",
       "nl": "Kies een ander object."
     },
+    "messageDimDissociated": {
+      "en": "The shapes it followed are gone: the dimension no longer follows them.",
+      "fr": "Les formes qu'elle suivait ont disparu : la cote ne les suit plus.",
+      "nl": "De vormen die hij volgde zijn weg: de maat volgt ze niet meer."
+    },
+    "messageDimLooksDifferent": {
+      "en": "This dimension will look a little different from before. Its numbers and places stay the same.",
+      "fr": "Cette cote aura un aspect un peu différent. Ses nombres et ses positions restent les mêmes.",
+      "nl": "Deze maat ziet er iets anders uit dan voorheen. De getallen en plaatsen blijven dezelfde."
+    },
     "messageDivideAreaTooLarge": {
       "en": "The area is not less than the whole parcel.",
       "fr": "La surface n'est pas inférieure à la parcelle entière.",
@@ -5083,6 +5398,66 @@
       "fr": "Un arc, ou une polyligne avec un arc, n'a qu'une hauteur : il a gardé la sienne.",
       "nl": "Een boog, en een polylijn met een boog, heeft één hoogte: die is gebleven."
     },
+    "messageImageClip": {
+      "en": "That boundary does not work for a picture.",
+      "fr": "Cette limite ne convient pas pour une image.",
+      "nl": "Die grens werkt niet voor een afbeelding."
+    },
+    "messageImageManagerReplace": {
+      "en": "Choose the picture file that replaces it.",
+      "fr": "Choisissez le fichier d'image qui la remplace.",
+      "nl": "Kies het afbeeldingsbestand dat ze vervangt."
+    },
+    "messageImageNoBlock": {
+      "en": "The drawing has no place for the picture.",
+      "fr": "Le dessin n'a pas de place pour l'image.",
+      "nl": "De tekening heeft geen plaats voor de afbeelding."
+    },
+    "messageImageNoDefinition": {
+      "en": "The picture's definition is missing.",
+      "fr": "La définition de l'image manque.",
+      "nl": "De definitie van de afbeelding ontbreekt."
+    },
+    "messageImageNoPlacement": {
+      "en": "No placement was found in the file. Place it by hand.",
+      "fr": "Aucun placement trouvé dans le fichier. Placez-la à la main.",
+      "nl": "Geen plaatsing gevonden in het bestand. Plaats ze met de hand."
+    },
+    "messageImagePage": {
+      "en": "That page is not in the PDF.",
+      "fr": "Cette page n'est pas dans le PDF.",
+      "nl": "Die pagina staat niet in de PDF."
+    },
+    "messageImagePlacement": {
+      "en": "The picture cannot be placed like that.",
+      "fr": "L'image ne peut pas être placée ainsi.",
+      "nl": "De afbeelding kan zo niet geplaatst worden."
+    },
+    "messageImageRange": {
+      "en": "That value is out of range.",
+      "fr": "Cette valeur est hors limites.",
+      "nl": "Die waarde ligt buiten het bereik."
+    },
+    "messageImageScale": {
+      "en": "That scale is not a number above 0.",
+      "fr": "Cette échelle n'est pas un nombre supérieur à 0.",
+      "nl": "Die schaal is geen getal boven 0."
+    },
+    "messageImageSeveralBlocks": {
+      "en": "Pictures in several blocks cannot be changed together.",
+      "fr": "Les images de plusieurs blocs ne peuvent pas être modifiées ensemble.",
+      "nl": "Afbeeldingen in meerdere blokken kunnen niet samen aangepast worden."
+    },
+    "messageImageSize": {
+      "en": "The picture has no size.",
+      "fr": "L'image n'a pas de taille.",
+      "nl": "De afbeelding heeft geen afmetingen."
+    },
+    "messageImageUnknownImage": {
+      "en": "The picture is gone.",
+      "fr": "L'image n'existe plus.",
+      "nl": "De afbeelding bestaat niet meer."
+    },
     "messageImportCrsRefused": {
       "en": "The file's coordinate system cannot be converted to the drawing's. Check its EPSG code, or leave it empty to take the coordinates as they are.",
       "fr": "Le système de coordonnées du fichier ne peut pas être converti vers celui du dessin. Vérifiez son code EPSG, ou laissez-le vide pour garder les coordonnées telles quelles.",
@@ -5117,6 +5492,11 @@
       "en": "The labels are in their best place already.",
       "fr": "Les étiquettes sont déjà à leur meilleure place.",
       "nl": "De labels staan al op hun beste plaats."
+    },
+    "messageLabelsNoBoundary": {
+      "en": "Choose a boundary, a parcel or a polyline.",
+      "fr": "Choisissez une limite, une parcelle ou une polyligne.",
+      "nl": "Kies een grens, een perceel of een polylijn."
     },
     "messageLabelsNoPoints": {
       "en": "No survey points were selected.",
@@ -5398,6 +5778,51 @@
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
     },
+    "messageSheetEmpty": {
+      "en": "The sheet needs a name.",
+      "fr": "La feuille doit avoir un nom.",
+      "nl": "Het blad heeft een naam nodig."
+    },
+    "messageSheetInvalid": {
+      "en": "That name has characters a sheet cannot have.",
+      "fr": "Ce nom contient des caractères interdits pour une feuille.",
+      "nl": "Die naam bevat tekens die een blad niet mag hebben."
+    },
+    "messageSheetLast": {
+      "en": "The last sheet cannot be deleted.",
+      "fr": "La dernière feuille ne peut pas être supprimée.",
+      "nl": "Het laatste blad kan niet verwijderd worden."
+    },
+    "messageSheetMargin": {
+      "en": "The margins do not fit on that paper.",
+      "fr": "Les marges ne tiennent pas sur ce papier.",
+      "nl": "De marges passen niet op dat papier."
+    },
+    "messageSheetModel": {
+      "en": "That name is the model's.",
+      "fr": "Ce nom est celui du modèle.",
+      "nl": "Die naam is die van het model."
+    },
+    "messageSheetScale": {
+      "en": "That scale is not a number above 0.",
+      "fr": "Cette échelle n'est pas un nombre supérieur à 0.",
+      "nl": "Die schaal is geen getal boven 0."
+    },
+    "messageSheetSize": {
+      "en": "That paper size is not possible.",
+      "fr": "Ce format de papier n'est pas possible.",
+      "nl": "Dat papierformaat kan niet."
+    },
+    "messageSheetTaken": {
+      "en": "A sheet with that name exists already.",
+      "fr": "Une feuille de ce nom existe déjà.",
+      "nl": "Er bestaat al een blad met die naam."
+    },
+    "messageSheetUnknown": {
+      "en": "There is no such sheet.",
+      "fr": "Cette feuille n'existe pas.",
+      "nl": "Dat blad bestaat niet."
+    },
     "messageSketchCommand": {
       "en": "This command runs in the layout \"{0}\": it takes its points there. Press Escape to end it.",
       "fr": "Cette commande est en cours dans la mise en page « {0} » : elle y prend ses points. Appuyez sur Échap pour la terminer.",
@@ -5508,6 +5933,106 @@
       "fr": "Aucun système de coordonnées n'a ce nom.",
       "nl": "Geen coördinatensysteem heeft die naam."
     },
+    "messageUnderlayClip": {
+      "en": "That boundary does not work for a PDF.",
+      "fr": "Cette limite ne convient pas pour un PDF.",
+      "nl": "Die grens werkt niet voor een PDF."
+    },
+    "messageUnderlayNoBlock": {
+      "en": "The drawing has no place for the PDF.",
+      "fr": "Le dessin n'a pas de place pour le PDF.",
+      "nl": "De tekening heeft geen plaats voor de PDF."
+    },
+    "messageUnderlayNoDefinition": {
+      "en": "The PDF's definition is missing.",
+      "fr": "La définition du PDF manque.",
+      "nl": "De definitie van de PDF ontbreekt."
+    },
+    "messageUnderlayPage": {
+      "en": "That page is not in the PDF.",
+      "fr": "Cette page n'est pas dans le PDF.",
+      "nl": "Die pagina staat niet in de PDF."
+    },
+    "messageUnderlayPlacement": {
+      "en": "The PDF cannot be placed like that.",
+      "fr": "Le PDF ne peut pas être placé ainsi.",
+      "nl": "De PDF kan zo niet geplaatst worden."
+    },
+    "messageUnderlayRange": {
+      "en": "That value is out of range.",
+      "fr": "Cette valeur est hors limites.",
+      "nl": "Die waarde ligt buiten het bereik."
+    },
+    "messageUnderlayScale": {
+      "en": "That scale is not a number above 0.",
+      "fr": "Cette échelle n'est pas un nombre supérieur à 0.",
+      "nl": "Die schaal is geen getal boven 0."
+    },
+    "messageUnderlaySeveralBlocks": {
+      "en": "PDFs in several blocks cannot be changed together.",
+      "fr": "Les PDF de plusieurs blocs ne peuvent pas être modifiés ensemble.",
+      "nl": "PDF's in meerdere blokken kunnen niet samen aangepast worden."
+    },
+    "messageUnderlaySize": {
+      "en": "The PDF has no size.",
+      "fr": "Le PDF n'a pas de taille.",
+      "nl": "De PDF heeft geen afmetingen."
+    },
+    "messageUnderlayUnknownUnderlay": {
+      "en": "The PDF is gone.",
+      "fr": "Le PDF n'existe plus.",
+      "nl": "De PDF bestaat niet meer."
+    },
+    "messageViewBoundary": {
+      "en": "Pick a closed polyline or a circle.",
+      "fr": "Choisissez une polyligne fermée ou un cercle.",
+      "nl": "Kies een gesloten polylijn of een cirkel."
+    },
+    "messageViewCorrection": {
+      "en": "The correction factor must be above 0.",
+      "fr": "Le facteur de correction doit être supérieur à 0.",
+      "nl": "De correctiefactor moet groter zijn dan 0."
+    },
+    "messageViewLocked": {
+      "en": "The view is locked. Unlock it first.",
+      "fr": "La vue est verrouillée. Déverrouillez-la d'abord.",
+      "nl": "De weergave is vergrendeld. Ontgrendel ze eerst."
+    },
+    "messageViewNothingToShow": {
+      "en": "There is nothing to show in the model.",
+      "fr": "Il n'y a rien à afficher dans le modèle.",
+      "nl": "Er is niets om te tonen in het model."
+    },
+    "messageViewScale": {
+      "en": "That scale is not a number above 0.",
+      "fr": "Cette échelle n'est pas un nombre supérieur à 0.",
+      "nl": "Die schaal is geen getal boven 0."
+    },
+    "messageViewSize": {
+      "en": "The view has no size.",
+      "fr": "La vue n'a pas de taille.",
+      "nl": "De weergave heeft geen afmetingen."
+    },
+    "messageViewSmall": {
+      "en": "The view is too small.",
+      "fr": "La vue est trop petite.",
+      "nl": "De weergave is te klein."
+    },
+    "messageViewUnknown": {
+      "en": "There is no such sheet.",
+      "fr": "Cette feuille n'existe pas.",
+      "nl": "Dat blad bestaat niet."
+    },
+    "messageViewUnknownLayer": {
+      "en": "There is no layer with that name.",
+      "fr": "Aucun calque ne porte ce nom.",
+      "nl": "Er is geen laag met die naam."
+    },
+    "messageViewUnknownView": {
+      "en": "The view is gone.",
+      "fr": "La vue n'existe plus.",
+      "nl": "De weergave bestaat niet meer."
+    },
     "modelSpace": {
       "en": "Model",
       "fr": "Objet",
@@ -5573,6 +6098,11 @@
       "fr": "Arrière-plan",
       "nl": "Achtergrond"
     },
+    "optionBackground": {
+      "en": "Adjust for background",
+      "fr": "Ajuster au fond",
+      "nl": "Aanpassen aan achtergrond"
+    },
     "optionBase": {
       "en": "Base point",
       "fr": "Point de base",
@@ -5622,6 +6152,11 @@
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "optionCurrent": {
+      "en": "Current",
+      "fr": "Courant",
+      "nl": "Huidige"
     },
     "optionCycle": {
       "en": "Cycle",
@@ -5698,6 +6233,11 @@
       "fr": "Quitter",
       "nl": "Afsluiten"
     },
+    "optionFile": {
+      "en": "From the file",
+      "fr": "Depuis le fichier",
+      "nl": "Uit het bestand"
+    },
     "optionFirst": {
       "en": "First point",
       "fr": "Premier point",
@@ -5708,6 +6248,11 @@
       "fr": "Ajusté",
       "nl": "Passend"
     },
+    "optionFreeze": {
+      "en": "Freeze",
+      "fr": "Geler",
+      "nl": "Bevriezen"
+    },
     "optionFront": {
       "en": "Front",
       "fr": "Premier plan",
@@ -5717,6 +6262,11 @@
       "en": "Inscribed in circle",
       "fr": "Inscrit dans le cercle",
       "nl": "Ingeschreven in de cirkel"
+    },
+    "optionInsertion": {
+      "en": "Insertion point",
+      "fr": "Point d'insertion",
+      "nl": "Invoegpunt"
     },
     "optionJustify": {
       "en": "Justify",
@@ -5742,6 +6292,11 @@
       "en": "Line",
       "fr": "Ligne",
       "nl": "Lijn"
+    },
+    "optionLock": {
+      "en": "Lock",
+      "fr": "Verrouiller",
+      "nl": "Vergrendelen"
     },
     "optionMiddle": {
       "en": "Middle",
@@ -5778,6 +6333,11 @@
       "fr": "Non",
       "nl": "Nee"
     },
+    "optionNorth": {
+      "en": "North",
+      "fr": "Nord",
+      "nl": "Noord"
+    },
     "optionNotrim": {
       "en": "No trim",
       "fr": "Sans coupe",
@@ -5787,6 +6347,16 @@
       "en": "Object",
       "fr": "Objet",
       "nl": "Object"
+    },
+    "optionOff": {
+      "en": "Off",
+      "fr": "Désactivée",
+      "nl": "Uit"
+    },
+    "optionOn": {
+      "en": "On",
+      "fr": "Activée",
+      "nl": "Aan"
     },
     "optionOwnSlopes": {
       "en": "Own slopes",
@@ -5818,10 +6388,20 @@
       "fr": "Numéro",
       "nl": "Nummer"
     },
+    "optionPoints": {
+      "en": "Several points",
+      "fr": "Plusieurs points",
+      "nl": "Meerdere punten"
+    },
     "optionPolar": {
       "en": "POlar",
       "fr": "POlaire",
       "nl": "POlair"
+    },
+    "optionPolygon": {
+      "en": "Polygon",
+      "fr": "Polygone",
+      "nl": "Veelhoek"
     },
     "optionPolyline": {
       "en": "Polyline",
@@ -5837,6 +6417,11 @@
       "en": "Radius",
       "fr": "Rayon",
       "nl": "Straal"
+    },
+    "optionRectangle": {
+      "en": "Rectangle",
+      "fr": "Rectangle",
+      "nl": "Rechthoek"
     },
     "optionRectangular": {
       "en": "Rectangular",
@@ -5893,6 +6478,16 @@
       "fr": "Sélectionnable",
       "nl": "Selecteerbaar"
     },
+    "optionShape": {
+      "en": "Shape",
+      "fr": "Forme",
+      "nl": "Vorm"
+    },
+    "optionSheet": {
+      "en": "Whole sheet",
+      "fr": "Toute la feuille",
+      "nl": "Heel het blad"
+    },
     "optionSpacing": {
       "en": "Spacing",
       "fr": "Espacement",
@@ -5927,6 +6522,11 @@
       "en": "Text",
       "fr": "Texte",
       "nl": "Tekst"
+    },
+    "optionThaw": {
+      "en": "Thaw",
+      "fr": "Dégeler",
+      "nl": "Ontdooien"
     },
     "optionThreePoint": {
       "en": "3P",
@@ -5968,10 +6568,20 @@
       "fr": "Ttr (tan tan rayon)",
       "nl": "Ttr (raak raak straal)"
     },
+    "optionTwo": {
+      "en": "Two points",
+      "fr": "Deux points",
+      "nl": "Twee punten"
+    },
     "optionTwoPoint": {
       "en": "2P",
       "fr": "2P",
       "nl": "2P"
+    },
+    "optionTyped": {
+      "en": "Type a number",
+      "fr": "Taper un nombre",
+      "nl": "Getal typen"
     },
     "optionUnder": {
       "en": "Under objects",
@@ -5982,6 +6592,16 @@
       "en": "Undo",
       "fr": "Annuler",
       "nl": "Ongedaan maken"
+    },
+    "optionUnlock": {
+      "en": "Unlock",
+      "fr": "Déverrouiller",
+      "nl": "Ontgrendelen"
+    },
+    "optionWindow": {
+      "en": "Window",
+      "fr": "Fenêtre",
+      "nl": "Venster"
     },
     "optionWorld": {
       "en": "World",
@@ -6477,6 +7097,201 @@
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "plotCheckAreaDiffers": {
+      "en": "The area shown is not the area of the corners",
+      "fr": "La superficie indiquée n'est pas celle des sommets",
+      "nl": "De getoonde oppervlakte is niet die van de hoekpunten"
+    },
+    "plotCheckBuildingsLook": {
+      "en": "Look at the buildings",
+      "fr": "Vérifiez les bâtiments",
+      "nl": "Kijk de gebouwen na"
+    },
+    "plotCheckCoordinateTableStale": {
+      "en": "The table of coordinates differs from the corners",
+      "fr": "Le tableau de coordonnées diffère des sommets",
+      "nl": "De coördinatentabel verschilt van de hoekpunten"
+    },
+    "plotCheckCornerNameNotShown": {
+      "en": "The name of a corner is not shown",
+      "fr": "Le nom d'un sommet n'est pas affiché",
+      "nl": "De naam van een hoekpunt wordt niet getoond"
+    },
+    "plotCheckCornerNameTwice": {
+      "en": "Two corners have the same name",
+      "fr": "Deux sommets ont le même nom",
+      "nl": "Twee hoekpunten hebben dezelfde naam"
+    },
+    "plotCheckCornerWithoutName": {
+      "en": "A corner has no name",
+      "fr": "Un sommet n'a pas de nom",
+      "nl": "Een hoekpunt heeft geen naam"
+    },
+    "plotCheckEasementsLook": {
+      "en": "Look at the easements",
+      "fr": "Vérifiez les servitudes",
+      "nl": "Kijk de erfdienstbaarheden na"
+    },
+    "plotCheckLead": {
+      "en": "The decree lists what a boundary plan must show. What is missing is marked. What only you can judge is marked 'look yourself'. Tick off what you have looked at.",
+      "fr": "Le décret énumère ce qu'un plan de bornage doit montrer. Ce qui manque est indiqué. Ce que vous seul pouvez juger est indiqué « à vérifier vous-même ». Cochez ce que vous avez vérifié.",
+      "nl": "Het besluit somt op wat een grensplan moet tonen. Wat ontbreekt, is aangeduid. Wat alleen u kunt beoordelen, staat als 'zelf nakijken'. Vink af wat u hebt nagekeken."
+    },
+    "plotCheckLook": {
+      "en": "Look yourself",
+      "fr": "À vérifier",
+      "nl": "Zelf nakijken"
+    },
+    "plotCheckMissing": {
+      "en": "Missing",
+      "fr": "Manque",
+      "nl": "Ontbreekt"
+    },
+    "plotCheckNeighboursLook": {
+      "en": "Look at the names of the neighbours",
+      "fr": "Vérifiez les noms des voisins",
+      "nl": "Kijk de namen van de buren na"
+    },
+    "plotCheckNewParcelWithoutArea": {
+      "en": "A new parcel shows no area",
+      "fr": "Une nouvelle parcelle n'indique pas de superficie",
+      "nl": "Een nieuw perceel toont geen oppervlakte"
+    },
+    "plotCheckNoAuthorNameLook": {
+      "en": "Surveyor's name: look whether the plan shows it",
+      "fr": "Nom du géomètre : vérifiez si le plan l'indique",
+      "nl": "Naam van de landmeter: kijk na of het plan ze toont"
+    },
+    "plotCheckNoAuthorNumberLook": {
+      "en": "Surveyor's number: look whether the plan shows it",
+      "fr": "Numéro du géomètre : vérifiez si le plan l'indique",
+      "nl": "Nummer van de landmeter: kijk na of het plan het toont"
+    },
+    "plotCheckNoAuthorSignatureLook": {
+      "en": "Signature: look whether the plan has it",
+      "fr": "Signature : vérifiez si le plan la contient",
+      "nl": "Handtekening: kijk na of het plan ze bevat"
+    },
+    "plotCheckNoCadastralDescriptionLook": {
+      "en": "Cadastral description: look whether the plan has it",
+      "fr": "Désignation cadastrale : vérifiez si le plan la contient",
+      "nl": "Kadastrale aanduiding: kijk na of het plan ze bevat"
+    },
+    "plotCheckNoCoordinateSystem": {
+      "en": "The coordinate system is empty",
+      "fr": "Le système de coordonnées est vide",
+      "nl": "Het coördinatenstelsel is leeg"
+    },
+    "plotCheckNoCoordinateSystemLook": {
+      "en": "Coordinate system: look whether the plan names it",
+      "fr": "Système de coordonnées : vérifiez si le plan le nomme",
+      "nl": "Coördinatenstelsel: kijk na of het plan het noemt"
+    },
+    "plotCheckNoCoordinateTable": {
+      "en": "There is no table of coordinates",
+      "fr": "Il n'y a pas de tableau de coordonnées",
+      "nl": "Er is geen coördinatentabel"
+    },
+    "plotCheckNoDate": {
+      "en": "The date is empty",
+      "fr": "La date est vide",
+      "nl": "De datum is leeg"
+    },
+    "plotCheckNoDateLook": {
+      "en": "Date: look whether the plan shows it",
+      "fr": "Date : vérifiez si le plan l'indique",
+      "nl": "Datum: kijk na of het plan ze toont"
+    },
+    "plotCheckNoMunicipalityLook": {
+      "en": "Municipality: look whether the plan names it",
+      "fr": "Commune : vérifiez si le plan la nomme",
+      "nl": "Gemeente: kijk na of het plan ze noemt"
+    },
+    "plotCheckNoNorth": {
+      "en": "There is no north arrow",
+      "fr": "Il n'y a pas de flèche du nord",
+      "nl": "Er is geen noordpijl"
+    },
+    "plotCheckNoScale": {
+      "en": "The scale is not on the plan",
+      "fr": "L'échelle n'est pas sur le plan",
+      "nl": "De schaal staat niet op het plan"
+    },
+    "plotCheckNoScaleLook": {
+      "en": "Scale: look whether the plan shows it",
+      "fr": "Échelle : vérifiez si le plan l'indique",
+      "nl": "Schaal: kijk na of het plan ze toont"
+    },
+    "plotCheckNothing": {
+      "en": "Nothing to look at.",
+      "fr": "Rien à vérifier.",
+      "nl": "Niets om na te kijken."
+    },
+    "plotCheckParcelNotClosed": {
+      "en": "A parcel is not closed",
+      "fr": "Une parcelle n'est pas fermée",
+      "nl": "Een perceel is niet gesloten"
+    },
+    "plotCheckParcelWithoutName": {
+      "en": "A new parcel has no name",
+      "fr": "Une nouvelle parcelle n'a pas de nom",
+      "nl": "Een nieuw perceel heeft geen naam"
+    },
+    "plotCheckPlot": {
+      "en": "Plot anyway",
+      "fr": "Tracer quand même",
+      "nl": "Toch plotten"
+    },
+    "plotCheckPlotTitle": {
+      "en": "Go on to the plot with what is left",
+      "fr": "Passer au tracé avec ce qui reste",
+      "nl": "Naar het plotten met wat overblijft"
+    },
+    "plotCheckRemaining": {
+      "en": "Still to look at",
+      "fr": "Reste à vérifier",
+      "nl": "Nog na te kijken"
+    },
+    "plotCheckRoadsLook": {
+      "en": "Look at the roads and watercourses",
+      "fr": "Vérifiez les routes et les cours d'eau",
+      "nl": "Kijk de wegen en waterlopen na"
+    },
+    "plotCheckSideWithoutLength": {
+      "en": "A side shows no length",
+      "fr": "Un côté n'indique pas de longueur",
+      "nl": "Een zijde toont geen lengte"
+    },
+    "plotCheckSourceNotNamed": {
+      "en": "The source of a boundary is not named",
+      "fr": "La source d'une limite n'est pas nommée",
+      "nl": "De bron van een grens is niet genoemd"
+    },
+    "plotCheckSourceNotNamedLook": {
+      "en": "Source of a boundary: look whether the plan names it",
+      "fr": "Source d'une limite : vérifiez si le plan la nomme",
+      "nl": "Bron van een grens: kijk na of het plan ze noemt"
+    },
+    "plotCheckTickTitle": {
+      "en": "Tick off when you have looked",
+      "fr": "Cochez quand vous avez vérifié",
+      "nl": "Vink af als u het hebt nagekeken"
+    },
+    "plotCheckTypedNumberUnsettled": {
+      "en": "A typed number differs from the measured length",
+      "fr": "Un nombre saisi diffère de la longueur mesurée",
+      "nl": "Een getypt getal verschilt van de gemeten lengte"
+    },
+    "plotCheckZoom": {
+      "en": "Show",
+      "fr": "Afficher",
+      "nl": "Tonen"
+    },
+    "plotCheckZoomTitle": {
+      "en": "Zoom to this on the drawing",
+      "fr": "Zoomer sur ceci dans le dessin",
+      "nl": "Naar dit inzoomen op de tekening"
     },
     "pointLayerCode": {
       "en": "Point codes",
@@ -6998,6 +7813,16 @@
       "fr": "Centre du cercle",
       "nl": "Middelpunt van de cirkel"
     },
+    "promptClipFirst": {
+      "en": "First corner",
+      "fr": "Premier coin",
+      "nl": "Eerste hoek"
+    },
+    "promptClipSecond": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenovergestelde hoek"
+    },
     "promptConnectFirst": {
       "en": "Click the line to extend or trim, or a point to bring onto the other object, or <exit>",
       "fr": "Cliquez sur la ligne à prolonger ou raccourcir, ou un point à amener sur l'autre objet, ou <quitter>",
@@ -7032,6 +7857,26 @@
       "en": "Second end of diameter",
       "fr": "Seconde extrémité du diamètre",
       "nl": "Tweede eindpunt van de diameter"
+    },
+    "promptDimReassociate_angleVertex": {
+      "en": "Corner of the angle or centre: choose a shape (Enter keeps it)",
+      "fr": "Sommet de l'angle ou centre : choisissez une forme (Entrée le garde)",
+      "nl": "Hoekpunt of middelpunt: kies een vorm (Enter behoudt het)"
+    },
+    "promptDimReassociate_definitionPoint": {
+      "en": "Point on the line: choose a shape (Enter keeps it)",
+      "fr": "Point sur la ligne : choisissez une forme (Entrée le garde)",
+      "nl": "Punt op de lijn: kies een vorm (Enter behoudt het)"
+    },
+    "promptDimReassociate_firstPoint": {
+      "en": "First point: choose a shape (Enter keeps it)",
+      "fr": "Premier point : choisissez une forme (Entrée le garde)",
+      "nl": "Eerste punt: kies een vorm (Enter behoudt het)"
+    },
+    "promptDimReassociate_secondPoint": {
+      "en": "Second point: choose a shape (Enter keeps it)",
+      "fr": "Deuxième point : choisissez une forme (Entrée le garde)",
+      "nl": "Tweede punt: kies een vorm (Enter behoudt het)"
     },
     "promptDisplacement": {
       "en": "Displacement",
@@ -7218,6 +8063,76 @@
       "fr": "Indiquer le point d'accroche",
       "nl": "Geef het hotspot op"
     },
+    "promptImageBrightness": {
+      "en": "Brightness (0 to 100)",
+      "fr": "Luminosité (0 à 100)",
+      "nl": "Helderheid (0 tot 100)"
+    },
+    "promptImageClip": {
+      "en": "Clip the picture with",
+      "fr": "Découper l'image avec",
+      "nl": "Afbeelding bijsnijden met"
+    },
+    "promptImageContrast": {
+      "en": "Contrast (0 to 100)",
+      "fr": "Contraste (0 à 100)",
+      "nl": "Contrast (0 tot 100)"
+    },
+    "promptImageFade": {
+      "en": "Fade (0 to 100)",
+      "fr": "Atténuation (0 à 100)",
+      "nl": "Vervaging (0 tot 100)"
+    },
+    "promptImageFile": {
+      "en": "Choose the picture",
+      "fr": "Choisissez l'image",
+      "nl": "Kies de afbeelding"
+    },
+    "promptImageFrame": {
+      "en": "Picture frames",
+      "fr": "Cadres des images",
+      "nl": "Afbeeldingskaders"
+    },
+    "promptImageInsertPoint": {
+      "en": "Insertion point",
+      "fr": "Point d'insertion",
+      "nl": "Invoegpunt"
+    },
+    "promptImageManager": {
+      "en": "Pictures in the drawing",
+      "fr": "Images du dessin",
+      "nl": "Afbeeldingen in de tekening"
+    },
+    "promptImagePickPixel": {
+      "en": "Pick a point on the picture",
+      "fr": "Choisissez un point sur l'image",
+      "nl": "Kies een punt op de afbeelding"
+    },
+    "promptImagePlaceHow": {
+      "en": "How is the picture placed?",
+      "fr": "Comment placer l'image ?",
+      "nl": "Hoe wordt de afbeelding geplaatst?"
+    },
+    "promptImageResiduals": {
+      "en": "How well do the points fit?",
+      "fr": "Les points s'ajustent-ils bien ?",
+      "nl": "Hoe goed passen de punten?"
+    },
+    "promptImageRotation": {
+      "en": "Rotation",
+      "fr": "Rotation",
+      "nl": "Rotatie"
+    },
+    "promptImageWidth": {
+      "en": "Width of the picture",
+      "fr": "Largeur de l'image",
+      "nl": "Breedte van de afbeelding"
+    },
+    "promptImageWorldPoint": {
+      "en": "Where is that point in the drawing?",
+      "fr": "Où est ce point dans le dessin ?",
+      "nl": "Waar ligt dat punt in de tekening?"
+    },
     "promptLengthenDelta": {
       "en": "Delta length (negative shortens) or [Angle]",
       "fr": "Variation de longueur (négatif raccourcit) ou [Angle]",
@@ -7388,6 +8303,46 @@
       "fr": "Coller au point",
       "nl": "Plakken op punt"
     },
+    "promptPdfContrast": {
+      "en": "Contrast (0 to 100)",
+      "fr": "Contraste (0 à 100)",
+      "nl": "Contrast (0 tot 100)"
+    },
+    "promptPdfFade": {
+      "en": "Fade (0 to 100)",
+      "fr": "Atténuation (0 à 100)",
+      "nl": "Vervaging (0 tot 100)"
+    },
+    "promptPdfFile": {
+      "en": "Choose the PDF",
+      "fr": "Choisissez le PDF",
+      "nl": "Kies de PDF"
+    },
+    "promptPdfInsertPoint": {
+      "en": "Insertion point",
+      "fr": "Point d'insertion",
+      "nl": "Invoegpunt"
+    },
+    "promptPdfLayersOff": {
+      "en": "Layers that are off",
+      "fr": "Calques désactivés",
+      "nl": "Lagen die uit staan"
+    },
+    "promptPdfMonochrome": {
+      "en": "Black and white?",
+      "fr": "Noir et blanc ?",
+      "nl": "Zwart-wit?"
+    },
+    "promptPdfPlanScale": {
+      "en": "Scale of the plan in the PDF, 1:",
+      "fr": "Échelle du plan dans le PDF, 1 :",
+      "nl": "Schaal van het plan in de PDF, 1:"
+    },
+    "promptPdfRotation": {
+      "en": "Rotation",
+      "fr": "Rotation",
+      "nl": "Rotatie"
+    },
     "promptPlaneFirst": {
       "en": "Pick a line, arc or polyline, or click inside an area",
       "fr": "Choisissez une ligne, un arc ou une polyligne, ou cliquez dans une zone",
@@ -7523,10 +8478,20 @@
       "fr": "Sélectionnez une définition d'attribut",
       "nl": "Selecteer een attribuutdefinitie"
     },
+    "promptSelectBoundaryShape": {
+      "en": "Select the closed shape that is the boundary",
+      "fr": "Sélectionnez la forme fermée qui sert de limite",
+      "nl": "Selecteer de gesloten vorm die de grens is"
+    },
     "promptSelectDestination": {
       "en": "Select destination objects",
       "fr": "Sélectionnez les objets de destination",
       "nl": "Selecteer de doelobjecten"
+    },
+    "promptSelectDimension": {
+      "en": "Choose a dimension",
+      "fr": "Choisissez une cote",
+      "nl": "Kies een maat"
     },
     "promptSelectFitShapes": {
       "en": "Select the shapes to fit",
@@ -7537,6 +8502,16 @@
       "en": "Select an object of the group",
       "fr": "Sélectionnez un objet du groupe",
       "nl": "Selecteer een object van de groep"
+    },
+    "promptSelectImage": {
+      "en": "Select a picture",
+      "fr": "Sélectionnez une image",
+      "nl": "Selecteer een afbeelding"
+    },
+    "promptSelectImages": {
+      "en": "Select pictures",
+      "fr": "Sélectionnez des images",
+      "nl": "Selecteer afbeeldingen"
     },
     "promptSelectInsert": {
       "en": "Select a block insert",
@@ -7597,6 +8572,66 @@
       "en": "Select source object",
       "fr": "Sélectionnez l'objet source",
       "nl": "Selecteer het bronobject"
+    },
+    "promptSelectUnderlay": {
+      "en": "Select a PDF",
+      "fr": "Sélectionnez un PDF",
+      "nl": "Selecteer een PDF"
+    },
+    "promptSelectUnderlays": {
+      "en": "Select PDFs",
+      "fr": "Sélectionnez des PDF",
+      "nl": "Selecteer PDF's"
+    },
+    "promptSelectView": {
+      "en": "Select a view",
+      "fr": "Sélectionnez une vue",
+      "nl": "Selecteer een weergave"
+    },
+    "promptSelectViews": {
+      "en": "Select views",
+      "fr": "Sélectionnez des vues",
+      "nl": "Selecteer weergaven"
+    },
+    "promptSheetCopy": {
+      "en": "Copy sheet",
+      "fr": "Copier la feuille",
+      "nl": "Blad kopiëren"
+    },
+    "promptSheetDelete": {
+      "en": "Delete sheet",
+      "fr": "Supprimer la feuille",
+      "nl": "Blad verwijderen"
+    },
+    "promptSheetFromTemplate": {
+      "en": "Sheet from template",
+      "fr": "Feuille depuis un modèle",
+      "nl": "Blad van sjabloon"
+    },
+    "promptSheetMove": {
+      "en": "Move sheet",
+      "fr": "Déplacer la feuille",
+      "nl": "Blad verplaatsen"
+    },
+    "promptSheetNew": {
+      "en": "New sheet",
+      "fr": "Nouvelle feuille",
+      "nl": "Nieuw blad"
+    },
+    "promptSheetRename": {
+      "en": "Rename sheet",
+      "fr": "Renommer la feuille",
+      "nl": "Blad hernoemen"
+    },
+    "promptSheetSaveTemplate": {
+      "en": "Save sheet as template",
+      "fr": "Enregistrer la feuille comme modèle",
+      "nl": "Blad bewaren als sjabloon"
+    },
+    "promptSheetSetup": {
+      "en": "Page setup",
+      "fr": "Mise en page",
+      "nl": "Pagina-instelling"
     },
     "promptSnapPointPoint": {
       "en": "Specify snap point",
@@ -7867,6 +8902,101 @@
       "en": "Point on the X axis <keep the axes>",
       "fr": "Point sur l'axe X <garder les axes>",
       "nl": "Punt op de X-as <assen behouden>"
+    },
+    "promptViewClip": {
+      "en": "Clip the view with",
+      "fr": "Découper la vue avec",
+      "nl": "Weergave bijsnijden met"
+    },
+    "promptViewClipPoint": {
+      "en": "Next corner of the boundary",
+      "fr": "Coin suivant de la limite",
+      "nl": "Volgende hoek van de grens"
+    },
+    "promptViewCorrection": {
+      "en": "Scale correction factor",
+      "fr": "Facteur de correction d'échelle",
+      "nl": "Schaalcorrectiefactor"
+    },
+    "promptViewFirst": {
+      "en": "First corner of the view",
+      "fr": "Premier coin de la vue",
+      "nl": "Eerste hoek van de weergave"
+    },
+    "promptViewFreeze": {
+      "en": "Freeze or thaw?",
+      "fr": "Geler ou dégeler ?",
+      "nl": "Bevriezen of ontdooien?"
+    },
+    "promptViewLayers": {
+      "en": "Layers",
+      "fr": "Calques",
+      "nl": "Lagen"
+    },
+    "promptViewLock": {
+      "en": "Lock or unlock?",
+      "fr": "Verrouiller ou déverrouiller ?",
+      "nl": "Vergrendelen of ontgrendelen?"
+    },
+    "promptViewModelBox": {
+      "en": "Pick the window in the model",
+      "fr": "Choisissez la fenêtre dans le modèle",
+      "nl": "Kies het venster in het model"
+    },
+    "promptViewOnOff": {
+      "en": "On or off?",
+      "fr": "Activée ou non ?",
+      "nl": "Aan of uit?"
+    },
+    "promptViewScale": {
+      "en": "Scale 1:",
+      "fr": "Échelle 1 :",
+      "nl": "Schaal 1:"
+    },
+    "promptViewScaleChoice": {
+      "en": "Choose a scale or type one",
+      "fr": "Choisissez une échelle ou tapez-en une",
+      "nl": "Kies een schaal of typ er een"
+    },
+    "promptViewSecond": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenovergestelde hoek"
+    },
+    "promptViewShows": {
+      "en": "What does the view show?",
+      "fr": "Que montre la vue ?",
+      "nl": "Wat toont de weergave?"
+    },
+    "promptViewTurn": {
+      "en": "How is the view turned?",
+      "fr": "Comment tourner la vue ?",
+      "nl": "Hoe wordt de weergave gedraaid?"
+    },
+    "promptViewTurnAngle": {
+      "en": "Angle",
+      "fr": "Angle",
+      "nl": "Hoek"
+    },
+    "promptViewTurnFirst": {
+      "en": "First point of the line that points north",
+      "fr": "Premier point de la ligne qui pointe au nord",
+      "nl": "Eerste punt van de lijn die naar het noorden wijst"
+    },
+    "promptViewTurnSecond": {
+      "en": "Second point",
+      "fr": "Deuxième point",
+      "nl": "Tweede punt"
+    },
+    "promptViewWindowFirst": {
+      "en": "First corner of the window in the model",
+      "fr": "Premier coin de la fenêtre dans le modèle",
+      "nl": "Eerste hoek van het venster in het model"
+    },
+    "promptViewWindowSecond": {
+      "en": "Opposite corner of the window",
+      "fr": "Coin opposé de la fenêtre",
+      "nl": "Tegenovergestelde hoek van het venster"
     },
     "promptXlinePoint": {
       "en": "Point",
@@ -8927,6 +10057,126 @@
       "en": "Construction line",
       "fr": "Droite de construction",
       "nl": "Constructielijn"
+    },
+    "sheetCopyTitle": {
+      "en": "Copy sheet",
+      "fr": "Copier la feuille",
+      "nl": "Blad kopiëren"
+    },
+    "sheetDeleteApply": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "sheetDeleteLast": {
+      "en": "The last sheet cannot be deleted.",
+      "fr": "La dernière feuille ne peut pas être supprimée.",
+      "nl": "Het laatste blad kan niet verwijderd worden."
+    },
+    "sheetDeleteLead": {
+      "en": "The sheet and everything on it is deleted. You can undo it.",
+      "fr": "La feuille et tout ce qu'elle contient est supprimé. Vous pouvez annuler.",
+      "nl": "Het blad en alles erop wordt verwijderd. Je kunt het ongedaan maken."
+    },
+    "sheetDeleteTitle": {
+      "en": "Delete sheet",
+      "fr": "Supprimer la feuille",
+      "nl": "Blad verwijderen"
+    },
+    "sheetFromTemplateTitle": {
+      "en": "Sheet from template",
+      "fr": "Feuille depuis un modèle",
+      "nl": "Blad van sjabloon"
+    },
+    "sheetLandscape": {
+      "en": "Landscape",
+      "fr": "Paysage",
+      "nl": "Liggend"
+    },
+    "sheetMoveTitle": {
+      "en": "Move sheet",
+      "fr": "Déplacer la feuille",
+      "nl": "Blad verplaatsen"
+    },
+    "sheetName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "sheetNewName": {
+      "en": "New name",
+      "fr": "Nouveau nom",
+      "nl": "Nieuwe naam"
+    },
+    "sheetNewTitle": {
+      "en": "New sheet",
+      "fr": "Nouvelle feuille",
+      "nl": "Nieuw blad"
+    },
+    "sheetNoTemplates": {
+      "en": "No templates yet. Save a sheet as a template first.",
+      "fr": "Pas encore de modèles. Enregistrez d'abord une feuille comme modèle.",
+      "nl": "Nog geen sjablonen. Bewaar eerst een blad als sjabloon."
+    },
+    "sheetPaper": {
+      "en": "Paper",
+      "fr": "Papier",
+      "nl": "Papier"
+    },
+    "sheetPlace": {
+      "en": "Place (1 is first)",
+      "fr": "Position (1 = première)",
+      "nl": "Plaats (1 is eerste)"
+    },
+    "sheetRenameTitle": {
+      "en": "Rename sheet",
+      "fr": "Renommer la feuille",
+      "nl": "Blad hernoemen"
+    },
+    "sheetSaveTemplateTitle": {
+      "en": "Save sheet as template",
+      "fr": "Enregistrer la feuille comme modèle",
+      "nl": "Blad bewaren als sjabloon"
+    },
+    "sheetScale": {
+      "en": "Scale 1:",
+      "fr": "Échelle 1 :",
+      "nl": "Schaal 1:"
+    },
+    "sheetScaleTitle": {
+      "en": "Empty keeps the scale of each view in the template",
+      "fr": "Vide : garde l'échelle de chaque vue du modèle",
+      "nl": "Leeg: behoudt de schaal van elke weergave in het sjabloon"
+    },
+    "sheetSetupTitle": {
+      "en": "Page setup",
+      "fr": "Mise en page",
+      "nl": "Pagina-instelling"
+    },
+    "sheetTemplate": {
+      "en": "Template",
+      "fr": "Modèle",
+      "nl": "Sjabloon"
+    },
+    "sheetTemplateLead": {
+      "en": "Tick the texts that are emptied in the template. Each gets a name.",
+      "fr": "Cochez les textes à vider dans le modèle. Chacun reçoit un nom.",
+      "nl": "Vink de teksten aan die in het sjabloon leeggemaakt worden. Elk krijgt een naam."
+    },
+    "sheetTemplateName": {
+      "en": "Name of the template",
+      "fr": "Nom du modèle",
+      "nl": "Naam van het sjabloon"
+    },
+    "sheetTemplateTickTitle": {
+      "en": "Empty this text in the template",
+      "fr": "Vider ce texte dans le modèle",
+      "nl": "Deze tekst leegmaken in het sjabloon"
+    },
+    "sheetWhich": {
+      "en": "Sheet",
+      "fr": "Feuille",
+      "nl": "Blad"
     },
     "shellAboutTitle": {
       "en": "Read what Mercator is",
@@ -10348,6 +11598,11 @@
       "fr": "Parcelles",
       "nl": "Percelen"
     },
+    "toolGroupPictures": {
+      "en": "Pictures and PDFs",
+      "fr": "Images et PDF",
+      "nl": "Afbeeldingen en PDF"
+    },
     "toolGroupPoints": {
       "en": "Points and symbols",
       "fr": "Points et symboles",
@@ -10357,6 +11612,11 @@
       "en": "Shapes",
       "fr": "Formes",
       "nl": "Vormen"
+    },
+    "toolGroupSheets": {
+      "en": "Sheets",
+      "fr": "Feuilles",
+      "nl": "Bladen"
     },
     "toolGroupSurveyPoints": {
       "en": "Survey points",
@@ -10372,6 +11632,11 @@
       "en": "Move and copy",
       "fr": "Déplacer et copier",
       "nl": "Verplaatsen en kopiëren"
+    },
+    "toolGroupViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Weergaven"
     },
     "toolLasso": {
       "en": "Lasso select",

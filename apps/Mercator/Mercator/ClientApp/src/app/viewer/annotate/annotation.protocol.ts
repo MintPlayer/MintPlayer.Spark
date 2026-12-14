@@ -1,5 +1,5 @@
 import type { Tile } from '@mintplayer/mercator-render';
-import type { AttributeSpec, AttributeTable, BlockInfo, PackedSnaps, SelectedEntity, TextStyleSpec, TitleBlockCandidate } from '@mintplayer/mercator-snap';
+import type { AttributeSpec, AttributeTable, BlockInfo, PackedSnaps, SelectedEntity, TemplateText, TextStyleSpec, TitleBlockCandidate } from '@mintplayer/mercator-snap';
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).
@@ -22,7 +22,9 @@ export type AnnotationQuery =
   /** EATTEXT: the values of every insert of a block, in every cell. */
   | { readonly kind: 'attributeTable'; readonly block: string }
   /** The texts of the selected shapes, with a proposed attribute name each. */
-  | { readonly kind: 'sheetTexts'; readonly entities: readonly SelectedEntity[] };
+  | { readonly kind: 'sheetTexts'; readonly entities: readonly SelectedEntity[] }
+  /** The texts a sheet's template can empty (sheets PRD D24): the sheet is named by its layout block's handle. */
+  | { readonly kind: 'templateTexts'; readonly owner: string };
 
 /** One attribute of an insert, for the values form. */
 export interface InsertValue {
@@ -35,7 +37,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'definition'; readonly spec: AttributeSpec | null }
   | { readonly kind: 'insertValues'; readonly block: string | null; readonly values: readonly InsertValue[] }
   | { readonly kind: 'attributeTable'; readonly table: AttributeTable | null }
-  | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] };
+  | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] }
+  | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

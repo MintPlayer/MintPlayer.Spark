@@ -1,6 +1,9 @@
 import type { CommandInfo } from '@mintplayer/mercator-core';
 import {
   BLOCK_COMMANDS,
+  IMAGE_COMMANDS,
+  SHEET_COMMANDS,
+  UNDERLAY_COMMANDS,
   DRAFTING_COMMANDS,
   MODIFY_COMMANDS,
   NODE_COMMANDS,
@@ -59,6 +62,10 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   // Annotation PRD D17, M2, M6: blocks with attributes, and text styles.
   ...BLOCK_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...TEXT_STYLE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Annotation PRD D9, D10, D26: sheets and views, pictures and PDF underlays.
+  ...SHEET_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...IMAGE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...UNDERLAY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // Annotation PRD D2: which fonts stand in for others, read again.
   { id: 'replacedFonts', group: 'view', aliases: [], name: keyOf('cmd', 'replacedFonts') },
   { id: 'points', group: 'view', aliases: [], name: keyOf('cmd', 'points') },

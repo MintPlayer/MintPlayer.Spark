@@ -295,11 +295,11 @@ describe('DIMREASSOCIATE for every kind (round 3)', () => {
     expect(op.association.refs.filter((r) => r !== null)).toHaveLength(3);
   });
 
-  it('asks the centre and the point on the circle of a radius dimension', async () => {
+  it('asks the one point a radius dimension follows, the point on the circle', async () => {
     const c = cell([[0, 0, 10, 0]], [[0, 0, 5]]);
     const draft = { kind: 'radius', definitionPoint: [0, 0, 0], angleVertex: [5, 0, 0], textMiddlePoint: [2, 0, 0] } as unknown as DimensionDraft;
-    const { asked, modified } = await driveAnnotation(run('dimReassociate'), [(s) => s.pick([5, 0], c), (s) => s.pick([0, 0.01], c), (s) => s.enter()], { host: { dimension: () => draft, shapes } });
-    expect(asked.slice(1)).toEqual(['dimReassociate_definitionPoint', 'dimReassociate_angleVertex']);
+    const { asked, modified } = await driveAnnotation(run('dimReassociate'), [(s) => s.pick([5, 0], c), (s) => s.pick([4.99, 0], c)], { host: { dimension: () => draft, shapes } });
+    expect(asked.slice(1)).toEqual(['dimReassociate_angleVertex']);
     expect(modified).toHaveLength(1);
   });
 });

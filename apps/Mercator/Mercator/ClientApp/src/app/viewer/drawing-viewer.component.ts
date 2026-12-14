@@ -134,6 +134,8 @@ import {
   type KindRows,
   type ShapeKind,
   type SnapKind,
+  unitsPerMetreOf,
+  type SheetTemplate,
 } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
@@ -228,8 +230,10 @@ import { AttributeDefinitionDialogComponent } from './annotate/attribute-definit
 import { AttributeTableDialogComponent } from './annotate/attribute-table-dialog.component';
 import { AttributeValuesDialogComponent } from './annotate/attribute-values-dialog.component';
 import { TextStylesDialogComponent } from './annotate/text-styles-dialog.component';
+import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 import { TitleBlockDialogComponent } from './annotate/title-block-dialog.component';
 import { addsWithoutShapes } from './annotate/annotation-kinds';
+import { sheetChangeWithoutShapes } from './worker/sheet-modify';
 import { editorFontChoices } from './annotate/editor-fonts';
 // Styles PRD M1, M4, M5: using styles in drawings lives in ./styles; this file calls it at a few places.
 import { DrawingScaleComponent } from './styles/drawing-scale.component';
@@ -521,6 +525,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   selector: 'app-drawing-viewer',
   imports: [
     AttributeDefinitionDialogComponent,
+    SheetDialogsComponent,
     AttributeTableDialogComponent,
     AttributeValuesDialogComponent,
     TextStylesDialogComponent,
@@ -836,6 +841,14 @@ export class DrawingViewerComponent {
   });
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
+  /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
+  protected readonly sheetTemplates = signal<readonly SheetTemplate[]>([]);
+  /** The sheets in tab order (the model tab is not one), for the forms of the sheet commands. */
+  protected readonly sheetNames = computed(() => this.layouts().filter((tab) => !tab.model).map((tab) => tab.name));
+  protected readonly activeSheet = computed(() => {
+    const tab = this.layouts()[this.activeLayout()];
+    return tab === undefined || tab.model ? null : tab.name;
+  });
   protected readonly attributeDefinitionDialog = 'attributeDefinition';
   protected readonly attributeValuesDialog = 'attributeValues';
   protected readonly attributeTableDialog = 'attributeTable';
@@ -1845,7 +1858,7 @@ export class DrawingViewerComponent {
     // Styles PRD D27: Insert symbol and Hotspot name no entity either: they add one.
     // Annotation PRD M2, M6: a new INSERT or ATTDEF adds one too, and text styles, ATTSYNC and the fields name no shape.
     const adds = (change.kind === 'symbol' && (change.op.op === 'insert' || change.op.op === 'mark')) || (change.kind === 'block' && change.op.op === 'insert') || (change.kind === 'attribute' && change.op.op === 'define');
-    const withoutShapes = adds || addsWithoutShapes(change);
+    const withoutShapes = adds || addsWithoutShapes(change) || sheetChangeWithoutShapes(change);
     if (!layout || (entities.length === 0 && !wholeDrawing && !withoutShapes)) return;
     if (!this.editSession.editing) {
       this.log(this.lang.t('app.editElsewhere'));
@@ -3062,6 +3075,7 @@ export class DrawingViewerComponent {
       textStyles: this.annotation.textStyles,
       currentTextStyle: this.annotation.currentTextStyle,
       drawingScale: this.annotation.drawingScale,
+      unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       fieldContext: this.annotation.fieldContext,
     });
     // The first point needs the drawing's next number: its points are read while the user picks where it goes.
@@ -3108,6 +3122,10 @@ export class DrawingViewerComponent {
     // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
     this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
     this.dialogData.set(request.kind === 'dialog' ? request.data : undefined);
+    // Annotation PRD D24: the texts a template can empty are the sheet's, which only the worker can read.
+    if (request.kind === 'dialog' && request.dialog === 'sheetSaveTemplate' && this.activeOwner() !== null) {
+      void this.annotation.ask({ kind: 'templateTexts', owner: this.activeOwner()! }).then((answer) => this.dialogData.set({ texts: answer.texts }));
+    }
     // Surveying PRD D21: the form of FITPOINTS lists the pairs the numbers give, asked of the worker at each showing.
     if (request.kind === 'dialog' && request.dialog === FIT_DIALOG) this.fitting.askCandidates((request.data as FitDialogData).shapes);
     this.dialog.set(request.kind === 'dialog' ? (request.dialog ?? null) : null);
@@ -4585,6 +4603,13 @@ export class DrawingViewerComponent {
       case 'fonts':
         // Once per drawing (D2); the command "Replaced fonts" reads it again.
         if (this.annotation.fontsArrived(message.replaced)) this.sayReplacedFonts();
+        return;
+      case 'sheetsChanged':
+        // Annotation PRD D9: the tabs follow the stored drawing, so it is saved first and then opened again.
+        void this.editSession.whenSaved().then((saved) => saved && this.reopenDrawing());
+        return;
+      case 'sheetTemplate':
+        this.sheetTemplates.update((list) => [...list.filter((own) => own.name !== message.template.name), message.template]);
         return;
       case 'relaid':
         // Cells whose texts got their own fonts (D2): their tiles are swapped in the same way an edit's are, the view stays as it is.

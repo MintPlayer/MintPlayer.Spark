@@ -13,7 +13,7 @@ import {
 } from '@mintplayer/mercator-annotate';
 import { GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import type { DimensionChange, DimensionDraft, NewDimension } from './dimension-ops';
-import { paperToWorld } from './text-styles';
+import { paperToDrawing } from './drawing-units';
 
 // What a dimension is made of (annotation PRD D5, D6, D1, D28): the definition points a command's picks give, the changes a
 // user makes to one, and the sizes on paper. Pure functions over plain data: the commands (`dimension-commands.ts`) call
@@ -204,29 +204,30 @@ export const defaultPaperSizes: PaperSizes = { textMm: 2.5, arrowMm: 2.5, gapMm:
 
 /**
  * A style whose sizes are mm on paper: DIMSCALE is the drawing's scale n and the sizes are mm as 1/1000, so a text of 2.5 mm
- * is 2.5 x n / 1000 drawing units at 1:n (`paperToWorld`, as the other texts' heights). With a scale change `rescaleDimStyle`.
+ * is 2.5 x n / 1000 drawing units at 1:n (`paperToDrawing`, as the other texts' heights). With a scale change `rescaleDimStyle`.
  */
-export function paperDimStyle(base: DimStyle, sizes: PaperSizes, scale: number): DimStyle {
+/** `unitsPerMetre`: how many drawing units are a metre (`unitsPerMetreOf`), so a drawing in millimetres gets the same plan as one in metres. */
+export function paperDimStyle(base: DimStyle, sizes: PaperSizes, scale: number, unitsPerMetre = 1): DimStyle {
   return {
     ...base,
     dimscale: scale,
-    dimtxt: paperToWorld(sizes.textMm, 1),
-    dimasz: paperToWorld(sizes.arrowMm, 1),
-    dimgap: paperToWorld(sizes.gapMm, 1),
-    dimexo: paperToWorld(sizes.extOffsetMm, 1),
-    dimexe: paperToWorld(sizes.extBeyondMm, 1),
-    dimdli: paperToWorld(sizes.baselineSpacingMm, 1),
+    dimtxt: paperToDrawing(sizes.textMm, 1, unitsPerMetre),
+    dimasz: paperToDrawing(sizes.arrowMm, 1, unitsPerMetre),
+    dimgap: paperToDrawing(sizes.gapMm, 1, unitsPerMetre),
+    dimexo: paperToDrawing(sizes.extOffsetMm, 1, unitsPerMetre),
+    dimexe: paperToDrawing(sizes.extBeyondMm, 1, unitsPerMetre),
+    dimdli: paperToDrawing(sizes.baselineSpacingMm, 1, unitsPerMetre),
   };
 }
 
 /** The sizes in mm a style holds, read back (the dialog's fields). */
-export const paperSizesOf = (style: DimStyle): PaperSizes => ({
-  textMm: style.dimtxt * 1000,
-  arrowMm: style.dimasz * 1000,
-  gapMm: style.dimgap * 1000,
-  extOffsetMm: style.dimexo * 1000,
-  extBeyondMm: style.dimexe * 1000,
-  baselineSpacingMm: style.dimdli * 1000,
+export const paperSizesOf = (style: DimStyle, unitsPerMetre = 1): PaperSizes => ({
+  textMm: (style.dimtxt * 1000) / unitsPerMetre,
+  arrowMm: (style.dimasz * 1000) / unitsPerMetre,
+  gapMm: (style.dimgap * 1000) / unitsPerMetre,
+  extOffsetMm: (style.dimexo * 1000) / unitsPerMetre,
+  extBeyondMm: (style.dimexe * 1000) / unitsPerMetre,
+  baselineSpacingMm: (style.dimdli * 1000) / unitsPerMetre,
 });
 
 /** The baseline spacing of a style in drawing units: what `baselineDraft` is given. */

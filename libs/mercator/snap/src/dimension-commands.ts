@@ -19,6 +19,7 @@ import {
   newDimension,
 } from './dimension-plans';
 import { associationOfPoints, type PickedPoint } from './dimension-follow';
+import { paperToDrawing } from './drawing-units';
 import type { AnnotationHost, DimensionChange, DimensionDraft, DimensionOp, DimStyleOp, NewDimension } from './dimension-ops';
 import type { ModifyCommand } from './modify-commands';
 import type { SelectedEntity } from './selection';
@@ -342,7 +343,7 @@ async function quickDim(io: CommandIo): Promise<void> {
   if (s === null) return;
   const entities = await io.select({ prompt: 'selectBoundaries' });
   if (entities.length === 0) return;
-  const offset = await io.length({ prompt: 'dimQuickOffset', default: s.style.dimscale * 0.01 });
+  const offset = await io.length({ prompt: 'dimQuickOffset', default: paperToDrawing(10, s.style.dimscale, s.host.unitsPerMetre?.() ?? 1) });
   if (typeof offset !== 'number' || offset === 0) return;
   const items: NewDimension[] = [];
   for (const entity of entities) {
@@ -370,6 +371,8 @@ export interface DimStyleDialogData {
   readonly fields: typeof DIM_STYLE_FIELDS;
   /** The drawing's scale n of 1:n: what sizes in mm on paper are drawn at (D1). */
   readonly scale: number | null;
+  /** Drawing units in a metre: a size in mm on paper is `mm x scale x unitsPerMetre / 1000` drawing units (`paperToDrawing`). */
+  readonly unitsPerMetre: number;
 }
 
 export interface DimStyleDialogAnswer {
@@ -383,7 +386,7 @@ async function dimStyles(io: CommandIo): Promise<void> {
     io.say('annotationUnavailable');
     return;
   }
-  const data: DimStyleDialogData = { styles: host.dimStyles(), current: host.currentDimStyle(), fields: DIM_STYLE_FIELDS, scale: io.drawingScale?.() ?? null };
+  const data: DimStyleDialogData = { styles: host.dimStyles(), current: host.currentDimStyle(), fields: DIM_STYLE_FIELDS, scale: io.drawingScale?.() ?? null, unitsPerMetre: host.unitsPerMetre?.() ?? 1 };
   const answer = await io.dialog<DimStyleDialogAnswer>({ prompt: 'dimStyles', dialog: 'dimStyles', data });
   if (answer === null || answer.ops.length === 0) return;
   run(io, 'dimStyle', { op: 'styles', ops: answer.ops });
@@ -437,7 +440,7 @@ async function overrides(io: CommandIo): Promise<void> {
   const clear = await io.choice({ prompt: 'dimOverrideClear', options: [YES, NO], default: 'no' });
   if (clear === null) return;
   if (clear === 'yes') return run(io, 'dimOverride', { op: 'change', change: { kind: 'overrides', overrides: null } }, entities);
-  const values = await io.dialog<Partial<DimStyle>>({ prompt: 'dimOverrides', dialog: 'dimOverrides', data: { fields: DIM_STYLE_FIELDS, scale: io.drawingScale?.() ?? null } });
+  const values = await io.dialog<Partial<DimStyle>>({ prompt: 'dimOverrides', dialog: 'dimOverrides', data: { fields: DIM_STYLE_FIELDS, scale: io.drawingScale?.() ?? null, unitsPerMetre: io.annotation?.()?.unitsPerMetre?.() ?? 1 } });
   if (values !== null && Object.keys(values).length > 0) run(io, 'dimOverride', { op: 'change', change: { kind: 'overrides', overrides: values } }, entities);
 }
 

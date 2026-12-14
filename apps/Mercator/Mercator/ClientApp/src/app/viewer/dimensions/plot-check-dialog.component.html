@@ -1,0 +1,41 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPlotCheck' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-plot-check>
+      @if (findings().length === 0) {
+        <p data-plot-check-none>{{ 'app.plotCheckNothing' | t }}</p>
+      } @else {
+        <p class="lead" data-plot-check-lead>{{ 'app.plotCheckLead' | t }}</p>
+        <div class="findings">
+          <bs-table [hover]="true">
+            <tbody>
+              @for (f of findings(); track key(f); let i = $index) {
+                <tr [class.done]="ticked().has(key(f))" [attr.data-plot-check-row]="i" [attr.data-plot-check-status]="f.status">
+                  <td>
+                    <bs-checkbox [checked]="ticked().has(key(f))" (checkedChange)="tick(f, $event)" [title]="'app.plotCheckTickTitle' | t" [attr.data-plot-check-tick]="i"></bs-checkbox>
+                  </td>
+                  <td>
+                    <span class="status">{{ (f.status === 'missing' ? 'app.plotCheckMissing' : 'app.plotCheckLook') | t }}</span>
+                    {{ f.textKey | t }}
+                  </td>
+                  <td class="zoom">
+                    @if (canZoom(f)) {
+                      <button type="button" [color]="colors.secondary" [title]="'app.plotCheckZoomTitle' | t" (click)="zoom.emit(f)" [attr.data-plot-check-zoom]="i">
+                        {{ 'app.plotCheckZoom' | t }}
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+        <p data-plot-check-remaining>{{ 'app.plotCheckRemaining' | t }}: {{ remaining() }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-plot-check-close>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.plotCheckPlotTitle' | t" (click)="plotAnyway.emit()" data-plot-check-plot>{{ 'app.plotCheckPlot' | t }}</button>
+  </ng-container>
+</bs-modal>

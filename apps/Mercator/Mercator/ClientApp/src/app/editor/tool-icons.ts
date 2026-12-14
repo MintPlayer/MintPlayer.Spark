@@ -266,6 +266,40 @@ const ANNOTATION_ICONS: Readonly<Record<string, string>> = {
   replacedFonts: icon(path('M3 12.5L6.5 3.5L10 12.5M4.3 9.5H8.7') + ref('M11 6H14M12.5 4.5L14 6L12.5 7.5')),
 };
 
+/** Annotation PRD D9, D10, D26: sheets, views, pictures and PDFs. */
+const SHEET_ICONS: Readonly<Record<string, string>> = {
+  sheetNew: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M8 8V12M6 10H10')),
+  sheetFromTemplate: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 7H10.5M5.5 9.5H10.5M5.5 12H8')),
+  sheetRename: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 10H10.5')),
+  sheetCopy: icon(path('M2.5 2.5H8.5V10.5H2.5Z') + ref('M6 5.5H12V13.5H6Z')),
+  sheetMove: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 8H10.5M8.8 6.3L10.5 8L8.8 9.7')),
+  sheetDelete: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M6 7.5L10 11.5M10 7.5L6 11.5')),
+  sheetSetup: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 6H10.5M5.5 8.5H10.5M5.5 11H10.5')),
+  sheetSaveTemplate: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + dot(8, 9)),
+  viewAdd: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 6V10M6 8H10')),
+  viewScale: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 10L11 6M5 10V8M11 6V8')),
+  viewTurn: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M6 9A2.5 2.5 0 1 0 8 5.5M8 4L9.5 5.5L8 7')),
+  viewLock: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M6.5 9H9.5V11.5H6.5ZM7 9V8A1 1 0 0 1 9 8V9')),
+  viewOnOff: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + '<circle cx="8" cy="8" r="2" stroke="' + ACCENT + '"/>'),
+  viewFreeze: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 5.5V10.5M5.8 6.8L10.2 9.2M5.8 9.2L10.2 6.8')),
+  viewClip: icon(dashed('M2.5 3.5H13.5V12.5H2.5Z', ACCENT) + path('M5 6H11V10H5Z')),
+  viewCorrection: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 8H11M8 5V11')),
+  viewShow: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M4.5 8C6 5.5 10 5.5 11.5 8C10 10.5 6 10.5 4.5 8Z')),
+  imagePlace: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M3.5 11L7 7.5L9.5 10L11 8.5L12.5 10.5') + dot(10.5, 6)),
+  imageClip: icon(dashed('M2.5 3.5H13.5V12.5H2.5Z', ACCENT) + ref('M4 11L7 8L9 10')),
+  imageAdjust: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 6.5H11M5 9.5H11') + dot(7, 6.5) + dot(9.5, 9.5)),
+  imageFrame: icon(path('M2.5 2.5H13.5V13.5H2.5Z') + ref('M5 5H11V11H5Z')),
+  imageToBack: icon(path('M5.5 5.5H13V12.5H5.5Z') + ref('M3 3H10.5V10')),
+  imageReplace: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 8H11M9.3 6.3L11 8L9.3 9.7')),
+  imageManager: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 6H11M5 8.5H11M5 11H8')),
+  pdfPlace: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 9.5H10.5M5.5 11.5H9')),
+  pdfClip: icon(dashed('M3.5 2.5H12.5V13.5H3.5Z', ACCENT) + ref('M5.5 8H10.5')),
+  pdfAdjust: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + dot(7, 7) + dot(9.5, 10.5)),
+  pdfScale: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 11L10.5 7')),
+  pdfLayers: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 7.5H10.5M5.5 10H10.5')),
+  pdfReplace: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 8H10.5M8.8 6.3L10.5 8L8.8 9.7')),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -278,4 +312,5 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...TEXT_UCS_ICONS,
   ...STYLE_ICONS,
   ...ANNOTATION_ICONS,
+  ...SHEET_ICONS,
 };

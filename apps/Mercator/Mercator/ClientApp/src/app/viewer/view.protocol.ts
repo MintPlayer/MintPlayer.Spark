@@ -1,3 +1,4 @@
+import type { SheetTemplate } from '@mintplayer/mercator-snap';
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
@@ -352,6 +353,10 @@ export type ViewResponse =
   | SurveyCodesViewResponse
   | FitViewResponse
   | AnnotationResponse
+  /** A sheet was made, copied, renamed, moved or deleted (annotation PRD D9): the tabs are read again once it is saved. */
+  | { type: 'sheetsChanged' }
+  /** A sheet kept as a template (D24), for the page to put in the style library. */
+  | { type: 'sheetTemplate'; template: SheetTemplate }
   | ParcelsViewResponse
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }

@@ -4,7 +4,7 @@ import type { LabelOp, TableOp } from './dimension-ops';
 import { defaultLabelForm, labelOptionsOf, type LabelDialogData, type LabelFormOptions } from './label-plans';
 import type { ModifyCommand } from './modify-commands';
 import { coordinatesCsv, rowsOfBoundary, type CoordinateDialogAnswer } from './table-plans';
-import { paperToWorld } from './text-styles';
+import { paperToDrawing } from './drawing-units';
 
 // The commands of labels, tables, legends, north arrows and scale bars (annotation PRD D7, D8, milestones M4, M11, M6). Each
 // asks as AutoCAD's do and hands the worker one op (`dimension-ops.ts`); what the page chooses is a form (`io.dialog`).
@@ -86,7 +86,7 @@ async function coordinateTable(io: CommandIo): Promise<void> {
   if (answer === null) return;
   const at = await io.point({ prompt: 'tableCorner' });
   if (!isPoint(at)) return;
-  const textHeight = paperToWorld(answer.textHeightMm, scale);
+  const textHeight = paperToDrawing(answer.textHeightMm, scale, io.annotation?.()?.unitsPerMetre?.() ?? 1);
   tableRun(io, 'coordinateTable', {
     op: 'coordinates',
     rows: got.rows,
@@ -124,7 +124,7 @@ async function legend(io: CommandIo): Promise<void> {
   const chosen = await io.dialog<{ readonly items: readonly LegendItem[]; readonly title: string; readonly textHeightMm: number }>({
     prompt: 'legend',
     dialog: 'legend',
-    data: { items, scale },
+    data: { items, scale, unitsPerMetre: host.unitsPerMetre?.() ?? 1 },
   });
   if (chosen === null || chosen.items.length === 0) return;
   const at = await io.point({ prompt: 'tableCorner' });
@@ -158,7 +158,7 @@ async function northArrow(io: CommandIo): Promise<void> {
   if (!isPoint(at)) return;
   tableRun(io, 'northArrow', {
     op: 'north',
-    options: { at: [at[0], at[1], 0], sizeMm: 20, scale: view?.scale ?? scale, rotation: view?.north ?? 0, form: form as NorthForm, letter: 'N' },
+    options: { at: [at[0], at[1], 0], sizeMm: 20, scale: view?.scale ?? scale, unitsPerMetre: host.unitsPerMetre?.() ?? 1, rotation: view?.north ?? 0, form: form as NorthForm, letter: 'N' },
     followView: follow,
   });
 }

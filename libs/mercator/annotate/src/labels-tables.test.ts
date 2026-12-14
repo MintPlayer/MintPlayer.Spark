@@ -194,3 +194,18 @@ describe('a stored block against what the builder makes (D28)', () => {
     expect(matchesStored(withStyle(plain, inferred), ctx)?.same).toBe(true);
   });
 });
+
+describe('a drawing in millimetres', () => {
+  it('draws a scale bar in drawing units but still says metres', () => {
+    const bar = scaleBar({ at: [0, 0, 0], scale: 500, unitsPerMetre: 1000, paperLengthMm: 40 });
+    // 40 mm at 1:500 is 20 m, and the round length at or below it is 20 m: 20000 drawing units long.
+    expect(bar.lengthMeters).toBe(20);
+    const xs = bar.entities.flatMap((e) => (e.kind === 'polyline' ? e.points.map((p) => p[0]) : []));
+    expect(Math.max(...xs)).toBeCloseTo(20000, 6);
+    const texts = bar.entities.filter((e): e is MTextEntity => e.kind === 'mtext').map((e) => e.value);
+    expect(texts[texts.length - 1]).toBe('20 m');
+    // A text of 2 mm on paper at 1:500 is 1 m: 1000 units.
+    const first = bar.entities.find((e): e is MTextEntity => e.kind === 'mtext');
+    expect(first?.height).toBeCloseTo(1000, 6);
+  });
+});

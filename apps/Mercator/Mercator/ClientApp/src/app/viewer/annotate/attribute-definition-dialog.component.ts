@@ -9,7 +9,7 @@ import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@min
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { attributeFormProblem, FIELD_CHOICES, formOfAttribute, specChanges, specOfForm, type AttributeForm } from './annotation-forms';
+import { attributeFormProblem, FIELD_CHOICES, formOfAttribute, specOfForm, type AttributeForm } from './annotation-forms';
 import type { AnnotationHost } from './annotation-host';
 
 /** What the command gives: a new definition's starting spec, or the handle of the one that is edited. */
@@ -90,6 +90,7 @@ export class AttributeDefinitionDialogComponent {
     const [base, form] = [this.base(), this.form()];
     if (base === null || form === null || this.problem() !== null) return;
     const next = specOfForm(base, form);
-    this.submitted.emit(this.data()?.handle === undefined ? next : specChanges(base, next));
+    // The command takes the whole spec (sheet-dialogs.ts); an edit changes only what differs from the definition.
+    this.submitted.emit(next);
   }
 }
