@@ -103,7 +103,8 @@ export class ImagePass {
       if (need !== 0) {
         gl.enable(gl.STENCIL_TEST);
         gl.stencilMask(0);
-        gl.stencilFunc(gl.EQUAL, need, need);
+        // An inverted clip shows the picture where the clip's bit is NOT set: that bit is compared to 0, the viewport's to 1.
+        gl.stencilFunc(gl.EQUAL, clipped && placement.clipInverted === true ? stencilBits : need, need);
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       }
       for (const tile of tiles) drawn += this.drawTile(placement, tile, levels, view);
@@ -129,9 +130,11 @@ export class ImagePass {
       // The nearest coarser tile that is held: the part of it this tile is. `region` is this tile's part of the ancestor
       // being looked at, composed upwards: the parent's crop of the child, then the grandparent's of the parent, and so on.
       let region: [number, number, number, number] = [0, 0, 1, 1];
+      let coarsest: { level: number; x: number; y: number } | null = null;
       for (let up = parentOf(tile.level, tile.x, tile.y, levels); up !== null; up = parentOf(up.level, up.x, up.y, levels)) {
         const w = up.crop[2] - up.crop[0];
         const h = up.crop[3] - up.crop[1];
+        coarsest = up;
         region = [up.crop[0] + region[0] * w, up.crop[1] + region[1] * h, up.crop[0] + region[2] * w, up.crop[1] + region[3] * h];
         const held = this.cache.get(tileKey(placement.imageId, up.level, up.x, up.y));
         if (held !== undefined) {
@@ -140,7 +143,15 @@ export class ImagePass {
           break;
         }
       }
-      if (texture === undefined) return 0;
+      if (texture === undefined) {
+        // Nothing coarser is held either (the first view of a picture): ask for the coarsest tile too, which is one tile and
+        // arrives first, so a blurred picture shows while the sharp tiles come (requests are served newest first).
+        if (coarsest !== null) {
+          const top = tileKey(placement.imageId, coarsest.level, coarsest.x, coarsest.y);
+          if (this.cache.get(top) === undefined) this.requests.request(top, () => this.source(placement.imageId, coarsest!.level, coarsest!.x, coarsest!.y), (bitmap) => this.upload(top, bitmap));
+        }
+        return 0;
+      }
     }
     // The tile's quad: its unit rectangle's corner and edges through the picture's matrix, from the view's centre.
     const m = placement.matrix;

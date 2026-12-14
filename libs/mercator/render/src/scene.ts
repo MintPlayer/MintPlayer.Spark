@@ -93,6 +93,11 @@ export interface Scene {
 
 export interface SceneOptions extends DrawOptions {
   /**
+   * Texts are drawn as vectors, not atlas glyphs: outline fonts as filled shapes and stroke fonts as lines (`textMode` 'outlines').
+   * For the text twin of large tiles (`TEXT_TWIN_SET`): give `buildScene` only the texts of those tiles.
+   */
+  vectorText?: boolean;
+  /**
    * What a primitive's colour bytes hold: its colour (the default), or its layer for a raster's layer image (D33, PRD
    * §5.16): the layer's index in the draw context, low byte then high, and 255 for a colour the layer sets or 128 for
    * one of its own. Black is no layer. The renderer draws such a scene with `layerPass`.
@@ -308,13 +313,18 @@ export function buildScene(document: CadDocument, options: SceneOptions, entitie
     return tile;
   };
   const hatchSpacing = options.hatchSpacing ?? 0.125;
+  let pen: [number, number] | null = null;
   const sink: DrawSink = {
-    segment: (a, b, dist, style) => tileFor(a[0], a[1]).segment(a, b, dist, style),
+    textMode: options.vectorText === true ? 'outlines' : undefined,
+    // A vector glyph goes to the tile its atlas instance would be in (the pen's), so a tile's twin holds that tile's glyphs.
+    pen: (x, y) => void (pen = [x, y]),
+    text: (begin) => void (begin || (pen = null)),
+    segment: (a, b, dist, style) => (pen === null ? tileFor(a[0], a[1]) : tileFor(pen[0], pen[1])).segment(a, b, dist, style),
     arc: (center, radius, start, sweep, dist, style) => tileFor(center[0], center[1]).arc(center, radius, start, sweep, dist, style),
     point: (at, style) => tileFor(at[0], at[1]).point(at, style),
     glyph: (matrix, glyph, style) => tileFor(matrix[4], matrix[5]).glyph(matrix, glyph, style),
     fill: (loops, style, pattern, alpha) => {
-      if (loops.length && loops[0].length >= 6) tileFor(loops[0][0], loops[0][1]).fill(loops, style, pattern, hatchSpacing, alpha);
+      if (loops.length && loops[0].length >= 6) (pen === null ? tileFor(loops[0][0], loops[0][1]) : tileFor(pen[0], pen[1])).fill(loops, style, pattern, hatchSpacing, alpha);
     },
   };
   const list = entities ?? document.modelSpace()?.entities ?? [];

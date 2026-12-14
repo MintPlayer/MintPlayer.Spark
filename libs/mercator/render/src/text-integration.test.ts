@@ -166,3 +166,22 @@ describe('collectPlacements', () => {
     expect(collectPlacements(d.model.entities, new DrawContext(d.document))).toEqual([]);
   });
 });
+
+describe('text as vectors for large tiles', () => {
+  it('files a vector glyph in the tile its atlas instance is in, so a tile\'s twin holds that tile\'s glyphs', () => {
+    const d = drawing();
+    // A line of text across the tile boundary at x = 512: its first glyphs are in tile 0, the last in tile 1.
+    const t = add(d, new TextEntity());
+    t.value = 'Overgang';
+    t.height = 4;
+    t.insertPoint = new XYZ(500, 10, 0);
+    const atlas = new GlyphAtlas({ rasteriser: { capPx: 40, advance: () => 0.6, rasterise: () => new Uint8ClampedArray(64 * 64 * 4) } });
+    const normal = buildScene(d.document, { glyphs: atlas, text: engine });
+    const vectors = buildScene(d.document, { glyphs: atlas, text: engine, vectorText: true });
+    const withGlyphs = normal.tiles.filter((tile) => tile.glyphs.length > 0).map((tile) => tile.key).sort();
+    const withLines = vectors.tiles.filter((tile) => tile.segments.length > 0).map((tile) => tile.key).sort();
+    expect(withGlyphs).toEqual(['0,0', '1,0']);
+    expect(withLines).toEqual(withGlyphs);
+    expect(vectors.tiles.every((tile) => tile.glyphs.length === 0)).toBe(true);
+  });
+});

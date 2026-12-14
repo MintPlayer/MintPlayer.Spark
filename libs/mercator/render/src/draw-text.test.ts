@@ -1,6 +1,6 @@
 import {
   BackgroundFillFlags, BlockRecord, blockModelSpaceName, CadDocument, Color, Hatch, HatchBoundaryPath, HatchLineEdge, ImageDefinition, Insert, Layer,
-  LineWeightType, Line, MLine, MLineStyle, MLineStyleElement, MLineVertex, MText, PdfUnderlay, PdfUnderlayDefinition, RasterImage, TextEntity,
+  LineWeightType, Line, MLine, MLineStyle, MLineSegment, MLineStyleElement, MLineVertex, MText, PdfUnderlay, PdfUnderlayDefinition, RasterImage, TextEntity,
   TextMirrorFlag, TextStyle, XY, XYZ, type Entity,
 } from '@mintplayer/mercator-cad';
 import type { Font, GlyphShape, LineTextInput, PlacedGlyph, RichTextInput, TextEngine, TextLayout } from '@mintplayer/mercator-text';
@@ -417,6 +417,46 @@ describe('MLINE', () => {
     const { sink, seen } = sinkOf();
     drawEntity(m, sink, new DrawContext(d.document));
     expect(seen.segments.map((s) => s.a[1])).toEqual([2, -2]);
+  });
+
+  // A bend of 36.87 degrees: (0,0) to (10,0) to (16,8). The parallels at 1 meet at (9.5, 1), where the horizontal line y = 1 meets
+  // the diagonal's parallel at 1 (through (10,0) + (-0.8, 0.6) in the direction (0.6, 0.8)).
+  function bend(d: ReturnType<typeof drawing>, stored: boolean): MLine {
+    const m = mline(d, [1]);
+    m.justification = 1;
+    m.vertices.length = 0;
+    const points: [number, number][] = [[0, 0], [10, 0], [16, 8]];
+    const miters: [number, number][] = [[0, 1], [-0.4472135955, 0.894427191], [-0.8, 0.6]];
+    const directions: [number, number][] = [[1, 0], [0.6, 0.8], [0.6, 0.8]];
+    points.forEach(([x, y], i) => {
+      const v = new MLineVertex();
+      v.position = new XYZ(x, y, 0);
+      v.direction = new XYZ(directions[i][0], directions[i][1], 0);
+      v.miter = new XYZ(miters[i][0], miters[i][1], 0);
+      if (stored) {
+        const segment = new MLineSegment();
+        segment.parameters.push(i === 1 ? 1.118033989 : 1);
+        v.segments.push(segment);
+      }
+      m.vertices.push(v);
+    });
+    return m;
+  }
+
+  it('meets the parallels of a bend at the true corner when the file stores the elements\' parameters', () => {
+    const d = drawing();
+    const { sink, seen } = sinkOf();
+    drawEntity(bend(d, true), sink, new DrawContext(d.document));
+    expect(seen.segments[0].b[0]).toBeCloseTo(9.5, 6);
+    expect(seen.segments[0].b[1]).toBeCloseTo(1, 6);
+  });
+
+  it('stretches a unit miter by one over the cosine of half the turn when the parameters are missing', () => {
+    const d = drawing();
+    const { sink, seen } = sinkOf();
+    drawEntity(bend(d, false), sink, new DrawContext(d.document));
+    expect(seen.segments[0].b[0]).toBeCloseTo(9.5, 6);
+    expect(seen.segments[0].b[1]).toBeCloseTo(1, 6);
   });
 
   it('is its reference line without a style', () => {

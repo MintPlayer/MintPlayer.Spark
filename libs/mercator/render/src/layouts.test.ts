@@ -1,5 +1,6 @@
 import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
+import { worldToDevice } from './view-math';
 import { VIEW_APP, layoutTabsOf, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
 
 function layout(name: string, tabOrder: number, handle: number | null): Layout {
@@ -120,25 +121,66 @@ describe('a twisted viewport', () => {
   it('turns the pass\'s view and plans the box of the turned part', () => {
     const turned = viewportViewOf(viewport((v) => (v.twistAngle = Math.PI / 2)))!;
     const { plan, pass } = viewportPass(turned, { x: 100, y: 50, pixel: 0.1 }, 1000, 800)!;
-    expect(pass.view.rotation).toBe(Math.PI / 2);
+    // A positive twist turns the content counter-clockwise on the sheet, so the view turns by minus the twist.
+    expect(pass.view.rotation).toBe(-Math.PI / 2);
     // The rectangle is 800 x 600 pixels; a quarter turn swaps them in the box of the model's part.
     expect([plan.width, plan.height]).toEqual([600, 800]);
     // Its centre is at the viewport's model centre: the rectangle's centre is the canvas centre plus (0, 0) here.
-    expect(plan.x).toBeCloseTo(150010, 6);
-    expect(plan.y).toBeCloseTo(200020, 6);
+    // The view center (10, 20) is in the turned system: target + R(-90 deg) (10, 20) = (150020, 199990).
+    expect(plan.x).toBeCloseTo(150020, 6);
+    expect(plan.y).toBeCloseTo(199990, 6);
     // And the canvas's centre is offset from it by the rectangle's offset (-0, -0): at (500, 400) pixels, the rectangle's centre is at (500, 400).
-    expect(pass.view.x).toBeCloseTo(150010, 6);
-    expect(pass.view.y).toBeCloseTo(200020, 6);
+    expect(pass.view.x).toBeCloseTo(150020, 6);
+    expect(pass.view.y).toBeCloseTo(199990, 6);
   });
 
   it('offsets the view by the rectangle\'s offset in the turned axes', () => {
     const turned = viewportViewOf(viewport((v) => (v.twistAngle = Math.PI / 2)))!;
-    // Paper moved so the rectangle's centre is 100 pixels right of the canvas centre: with the view's right pointing up
-    // the world, the canvas centre is 100 pixels (50 m) below the centre in y.
+    // Paper moved so the rectangle's centre is 100 pixels right of the canvas centre: with the view's right pointing down
+    // the world (rotation -90 degrees), the canvas centre is 100 pixels (50 m) above the centre in y.
     const { pass } = viewportPass(turned, { x: 100 - 10, y: 50, pixel: 0.1 }, 1000, 800)!;
     // rectangle centre device x = (100 - (90)) / 0.1 + 500 = 600
-    expect(pass.view.x).toBeCloseTo(150010, 6);
-    expect(pass.view.y).toBeCloseTo(200020 - 100 * 0.5, 6);
+    expect(pass.view.x).toBeCloseTo(150020, 6);
+    expect(pass.view.y).toBeCloseTo(199990 + 100 * 0.5, 6);
+  });
+});
+
+describe('a viewport with a target and a twist, at Lambert coordinates', () => {
+  // ezdxf's Viewport.get_transformation_matrix: translate(-target), scale, rotate(+twist), translate(sheet centre - center * scale).
+  // Checked on the corpus: this reading puts the window on the drawing for 34 of 40 twisted viewports, the three others for 8 to 10.
+  function paperOf(v: Viewport, p: [number, number]): [number, number] {
+    const scale = v.viewHeight / v.height;
+    const dx = (p[0] - v.viewTarget.x) / scale;
+    const dy = (p[1] - v.viewTarget.y) / scale;
+    const c = Math.cos(v.twistAngle);
+    const s = Math.sin(v.twistAngle);
+    return [v.center.x + c * dx - s * dy - v.viewCenter.x / scale, v.center.y + s * dx + c * dy - v.viewCenter.y / scale];
+  }
+
+  for (const twist of [0, 0.5236, -0.5236, 1.9]) {
+    it('draws every model point where the DXF transformation puts it, twist ' + twist, () => {
+      const v = viewport((s) => {
+        s.twistAngle = twist;
+        s.viewTarget = new XYZ(250000.5, 150000.25, 0);
+        s.viewCenter = new XY(12.5, -7.25);
+        s.viewHeight = 60;
+      });
+      const view = viewportViewOf(v)!;
+      const paper = { x: 100, y: 50, pixel: 0.1 };
+      const { pass } = viewportPass(view, paper, 1000, 800)!;
+      for (const p of [[250010, 150003], [249990.5, 149980.75], [250031.25, 150011.5]] as [number, number][]) {
+        const [px, py] = paperOf(v, p);
+        const [dx, dy] = worldToDevice(pass.view, 1000, 800, p);
+        // The sheet to the canvas: from the bottom left, y up.
+        expect(dx).toBeCloseTo((px - paper.x) / paper.pixel + 500, 4);
+        expect(800 - dy).toBeCloseTo((py - paper.y) / paper.pixel + 400, 4);
+      }
+    });
+  }
+
+  it('puts an untwisted viewport\'s center relative to its target, not in absolute coordinates', () => {
+    const view = viewportViewOf(viewport((s) => (s.viewTarget = new XYZ(250000, 150000, 0))))!;
+    expect(view.centre).toEqual([250010, 150020]);
   });
 });
 

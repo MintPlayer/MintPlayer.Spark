@@ -27,7 +27,10 @@ export function layoutTabsOf(layouts: readonly Layout[], blocks: readonly BlockR
 export interface ViewportView {
   /** The rectangle in paper units: [minX, minY, maxX, maxY]. */
   box: [number, number, number, number];
-  /** The model point at the rectangle's centre. */
+  /**
+   * The model point at the rectangle's centre, in world coordinates: the view target plus the view center turned back by the
+   * twist (the center, DXF 12/22, is in the turned system, as ezdxf reads it; proved on the corpus, annotation PRD D9).
+   */
   centre: [number, number];
   /** Model units per paper unit. */
   scale: number;
@@ -35,7 +38,10 @@ export interface ViewportView {
   frozenLayers: string[];
   /** It has a twist: the view is turned by `twist` (annotation PRD D9). */
   twisted: boolean;
-  /** The turn of the view in radians: the world direction at this angle points to the viewport's right (view-math's rotation). */
+  /**
+   * The twist as the file has it (DXF 51, in radians): the content turns COUNTER-clockwise by it on the sheet, so the view's own
+   * rotation (view-math: the world direction at that angle points right) is minus the twist.
+   */
   twist: number;
   /** Its clip boundary when it is not the rectangle, as flat x, y pairs in paper units; null for the rectangle (D9). */
   clip: number[] | null;
@@ -75,9 +81,13 @@ export function viewportViewOf(viewport: Viewport): ViewportView | null {
   if (x !== 0 || y !== 0 || z < 0) return null;
   const halfW = viewport.width / 2;
   const halfH = viewport.height / 2;
+  // DXF's display coordinates: d = R(twist) (p - target), so the point at the view center is p = target + R(-twist) center.
+  const twist = viewport.twistAngle;
+  const [c, s] = twist === 0 ? [1, 0] : [Math.cos(twist), Math.sin(twist)];
+  const { x: vx, y: vy } = viewport.viewCenter;
   return {
     box: [viewport.center.x - halfW, viewport.center.y - halfH, viewport.center.x + halfW, viewport.center.y + halfH],
-    centre: [viewport.viewTarget.x + viewport.viewCenter.x, viewport.viewTarget.y + viewport.viewCenter.y],
+    centre: [viewport.viewTarget.x + c * vx + s * vy, viewport.viewTarget.y - s * vx + c * vy],
     scale: viewport.viewHeight / viewport.height,
     frozenLayers: viewport.frozenLayers.map((layer) => layer.name),
     twisted: viewport.twistAngle !== 0,
@@ -174,7 +184,8 @@ export function viewportPass(viewport: ViewportView, paper: View, width: number,
   const y1 = Math.min(height, Math.ceil(top));
   if (x1 <= x0 || y1 <= y0) return null;
   const pixel = paper.pixel * viewport.scale;
-  const rotation = viewport.twist;
+  // The content turns counter-clockwise by the twist, so the view turns by minus the twist.
+  const rotation = viewport.twist === 0 ? 0 : -viewport.twist;
   // The model view of the whole canvas that puts the viewport's centre at its rectangle's centre. The rectangle's centre
   // is a screen offset from the canvas's; a turned view takes it to the world by its own axes (view-math.ts).
   const [c, s] = rotation === 0 ? [1, 0] : [Math.cos(rotation), Math.sin(rotation)];

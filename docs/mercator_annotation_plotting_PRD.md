@@ -511,7 +511,11 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      3,000 real ones, because ACadSharp reads only the start of it.
    - [ ] The server: files of a drawing, tiles, the account's fonts and pen tables, one place for access. Mercator.Tests pass (294). Being finished: more tests, and the cap of 200 files per drawing goes (D33).
    - [ ] `render`, first version in `ccdd7c072`, now 404 tests. Its WebGL code ran in headless Chromium: texts, images, sheets and views without an error, after three corrections. A character costs 36 bytes
-     on the GPU, it was 32. Still open: the direction in which a view turns is being proven with the 72 turned views in the real drawings, and very large letters are not sharp yet.
+     on the GPU, it was 32.
+     - **The direction in which a view turns was wrong and is proven now.** A positive angle (group 51) turns the plan counter-clockwise on paper, and the centre of the view (12, 22) is counted in the turned
+       system, from the target. Proof: of the 40 turned views in the real DXF files, 34 then show the drawing; with any other reading 8 or 10 do. ezdxf (MIT) reads it the same way.
+     - Letters higher than 120 pixels are drawn as shapes, because the atlas is only sharp up to about 100.
+     - A sheet is drawn with a light background, so that colour 7 is black on the white paper.
    - [ ] `snap`, blocks, attributes and text styles in `ccdd7c072`. One test fails until the app's model (`MercatorShape.json`) has an attribute for each new property row; that comes when the rows of
      dimensions and sheets are known too.
      - [x] The letter widths of `txt` and `italic` are measured (F5).

@@ -116,13 +116,20 @@ export interface DrawSink {
    * (`false`), around its glyph, segment and fill calls, so a PDF can write searchable text (D14). Optional.
    */
   text?(begin: boolean, content?: string): void;
+  /**
+   * The pen position of the glyph whose segments and fills follow, in a text drawn as vectors (`textMode` 'strokes' or
+   * 'outlines'). A sink that files its pieces by place (the scene's tiles) keeps them where the glyph's atlas instance is, so a
+   * tile's vector twin holds exactly the glyphs the tile's atlas instances are. Optional.
+   */
+  pen?(x: number, y: number): void;
   /** How this sink wants text; absent means `glyphs`. */
   readonly textMode?: TextMode;
   /**
    * A raster image. `matrix` takes the unit square to world coordinates: (0, 0) is the lower left corner of the picture
    * and (1, 1) the upper right, so a pixel (px, py) counted from the upper left is at (px / width, 1 - py / height) and
    * the picture is as wide as `matrix` makes the unit. `clip`: the visible area as flat world x, y pairs, null for the
-   * whole picture (an inverted clip, ClipMode.Outside, is not drawn as one yet: the picture comes whole). The entity
+   * whole picture (an inverted clip, ClipMode.Outside, is not told apart yet: the file's 0 is also what a file without group 290
+   * gives, so the picture comes inside the clip; the GPU side has `ImagePlacement.clipInverted` ready). The entity
    * has the brightness, contrast, fade and `definition.fileName`; `style.layer` and the rest are the entity's. Optional:
    * a sink without it gets the picture's frame (when frames are shown).
    */
@@ -357,12 +364,14 @@ const MAX_SHAPES = 5000;
 class ShapeSink implements DrawSink {
   readonly block?: (record: BlockRecord, matrix: Matrix) => boolean;
   readonly text?: (begin: boolean, content?: string) => void;
+  readonly pen?: (x: number, y: number) => void;
   readonly image?: DrawSink['image'];
   readonly underlay?: DrawSink['underlay'];
 
   constructor(private readonly sink: DrawSink, private readonly context: DrawContext) {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
     if (sink.text) this.text = (begin, content) => sink.text!(begin, content);
+    if (sink.pen) this.pen = (x, y) => sink.pen!(x, y);
     if (sink.image) this.image = (matrix, entity, clip, style) => sink.image!(matrix, entity, clip, style);
     if (sink.underlay) this.underlay = (matrix, entity, clip, style) => sink.underlay!(matrix, entity, clip, style);
   }
@@ -453,12 +462,14 @@ class LayerFilter implements DrawSink {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
     if (sink.shape) this.shape = (inside) => sink.shape!(inside);
     if (sink.text) this.text = (begin, content) => sink.text!(begin, content);
+    if (sink.pen) this.pen = (x, y) => sink.pen!(x, y);
     if (sink.image) this.image = (matrix, entity, clip, style) => this.passes(style) && sink.image!(matrix, entity, clip, style);
     if (sink.underlay) this.underlay = (matrix, entity, clip, style) => this.passes(style) && sink.underlay!(matrix, entity, clip, style);
   }
 
   readonly shape?: (inside: boolean) => void;
   readonly text?: (begin: boolean, content?: string) => void;
+  readonly pen?: (x: number, y: number) => void;
   readonly image?: DrawSink['image'];
   readonly underlay?: DrawSink['underlay'];
 
@@ -684,10 +695,26 @@ function mline(entity: MLine, sink: DrawSink, m: Matrix, style: DrawStyle, conte
     return [-d.y / length, d.x / length];
   };
   const miters = vertices.map((_, i) => miterOf(i));
-  const lines = elements.map((element) => {
-    const k = (element.offset + base) * factor;
-    return vertices.map((v, i) => [v.position.x + miters[i][0] * k, v.position.y + miters[i][1] * k] as const);
-  });
+  // Where element `e` runs at vertex `i`. The file's own element parameter (DXF group 41, the first of an element's: its distance
+  // along the miter, which already has the style's offset, the justification, the scale and the corner's stretch) when it is
+  // there. Else the offset along the miter: a unit miter is stretched by 1 / cos(half the turn) so that the lines of a bend
+  // meet where the true parallels do; a miter longer than a unit is the stretched one already.
+  const at = (e: number, i: number): readonly [number, number] => {
+    const v = vertices[i];
+    const stored = v.segments.length === elements.length ? v.segments[e].parameters[0] : undefined;
+    const [mx, my] = miters[i];
+    if (stored !== undefined && Number.isFinite(stored)) {
+      const length = Math.hypot(mx, my) || 1;
+      return [v.position.x + (mx / length) * stored, v.position.y + (my / length) * stored];
+    }
+    const k = (elements[e].offset + base) * factor;
+    const d = Math.hypot(v.direction.x, v.direction.y) > 0 ? v.direction : vertices[Math.max(0, i - 1)].direction;
+    const dl = Math.hypot(d.x, d.y);
+    const length = Math.hypot(mx, my);
+    const stretch = dl > 0 && length > 0 && length < 1.0001 ? 1 / Math.max(0.2, (mx * -d.y + my * d.x) / (dl * length)) : 1;
+    return [v.position.x + mx * k * stretch, v.position.y + my * k * stretch];
+  };
+  const lines = elements.map((_, e) => vertices.map((_v, i) => at(e, i)));
   const lowest = offsets.indexOf(Math.min(...offsets));
   const highest = offsets.indexOf(Math.max(...offsets));
   const styleFlags = entity.style?.flags ?? 0;
@@ -1102,6 +1129,7 @@ function emitText(sink: DrawSink, context: DrawContext, place: Matrix, layout: T
     if (mode !== 'glyphs') {
       const shape = glyph.font.shape(glyph.char);
       if (shape !== null && (shape.kind === 'stroke' || mode === 'outlines')) {
+        sink.pen?.(matrix[4], matrix[5]);
         glyphShape(sink, matrix, shape.kind, flattenShape(shape), { ...glyphStyle, linetype: 0 });
         continue;
       }

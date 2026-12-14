@@ -116,6 +116,19 @@ const LAYER_STATE_UNIT = 3;
 /** The texture unit of the linetype table (D22). */
 const DASH_UNIT = 4;
 
+/**
+ * The key of the tile set that holds the text of large tiles as vectors (annotation PRD D2, Stage 4): a tile whose tallest text is
+ * more than {@link LARGE_TEXT_PIXELS} device pixels high is drawn from this set's tile of the same key, when it has one.
+ */
+export const TEXT_TWIN_SET = '~text';
+
+/**
+ * The text height in device pixels above which the glyph atlas (cells of 64 pixels, a distance field) is not sharp enough: its
+ * corners round and its curves facet from about 120 pixels a text height, clearly at 200. A tile with text that tall is drawn
+ * from vectors instead (outline fonts as filled shapes, stroke fonts as lines, as AutoCAD draws shape fonts at any size).
+ */
+export const LARGE_TEXT_PIXELS = 120;
+
 /** The stencil bit a viewport's clip polygon is written on (the vectors' squares use bit 1, a picture's own clip bit 3). */
 const CLIP_BIT = 0x2;
 
@@ -176,6 +189,8 @@ export interface TiledFrame {
   overlay?: readonly string[];
   /** The pictures (images, underlay pages) of this frame, drawn under the vectors in the order of their `order` (D17, D26). */
   images?: readonly ImagePlacement[];
+  /** What lies under a faded picture, which fades towards it: `'light'` on a layout's white sheet. The default is the renderer's own. */
+  background?: 'dark' | 'light';
 }
 
 /**
@@ -529,7 +544,7 @@ export class Renderer {
     // tests, with the vectors' own squares on bit 1.
     const clipped = pass?.clip !== undefined && pass.clip.length >= 6;
     if (clipped) this.stencilPolygon(pass!.clip!, width, height);
-    const background = BACKGROUND[this.options.background ?? 'dark'];
+    const background = BACKGROUND[frame.background ?? this.options.background ?? 'dark'];
     // The pictures go under everything else in the pass, in the order of their entities (D17, D26).
     if (frame.images !== undefined && frame.images.length > 0 && this.images !== undefined) {
       this.images.draw(view, width, height, background, frame.images, clipped ? CLIP_BIT : 0);
@@ -955,7 +970,36 @@ export class Renderer {
    * Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y) and turned by
    * `rotation` (styles PRD D9).
    */
+  /**
+   * The keys of the tiles, of the given sets (the scene's own for null), that are in view with a text taller than
+   * {@link LARGE_TEXT_PIXELS} on screen: the caller builds their vector text (`buildScene` with `vectorText: true`, over the
+   * texts of those tiles) and gives it to `setTileSet(TEXT_TWIN_SET, ...)`.
+   */
+  largeTextTiles(sets: readonly string[] | null = null): string[] {
+    const [width, height] = this.drawnSize();
+    const list = sets === null ? this.tiles : this.visibleTiles(sets, this.view, width, height);
+    return list.filter((t) => t.tile.maxTextHeight / this.view.pixel > LARGE_TEXT_PIXELS).map((t) => t.tile.key);
+  }
+
+  /** A large tile that has a vector twin is drawn from the twin, without its atlas glyphs; the twin's tiles join the list. */
+  private withTextTwins(visible: GpuTile[], pixel: number): GpuTile[] {
+    const twin = this.sets.get(TEXT_TWIN_SET);
+    if (twin === undefined || twin.tiles.length === 0) return visible;
+    const twins = new Map(twin.tiles.map((t) => [t.tile.key, t]));
+    const out: GpuTile[] = [];
+    for (const t of visible) {
+      const own = t.glyphs && t.tile.maxTextHeight / pixel > LARGE_TEXT_PIXELS ? twins.get(t.tile.key) : undefined;
+      if (own === undefined) {
+        out.push(t);
+      } else {
+        out.push({ ...t, glyphs: undefined }, own);
+      }
+    }
+    return out;
+  }
+
   private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, rotation: number, width: number, height: number, stats: FrameStats): void {
+    visible = this.withTextTwins(visible, pixel);
     const gl = this.gl;
     const lineWidth = this.options.lineWidth ?? 1;
     // The one matrix every pass transforms with, and a device pixel in clip space for what stays upright on screen.
