@@ -53,7 +53,10 @@ async function made(): Promise<Made> {
 
 const documentOf = (host: SurveyHost): CadDocument => {
   const { head, blocks } = host.view.builder.currentRecords();
-  return fromRecords({ ...head, records: new Map([...head.records, ...blocks]) });
+  const document = fromRecords({ ...head, records: new Map([...head.records, ...blocks]) });
+  // The header's seed is the template's: the session handed out its own handles after it (the export does the same).
+  document.header.handleSeed = host.view.seed.take();
+  return document;
 };
 
 const facts = (document: CadDocument) => {
@@ -84,9 +87,6 @@ describe('through DXF and DWG, from the template', () => {
       const document = documentOf(host);
       document.header.version = version;
       const readBack = readDwg(writeDwg(document).data).document;
-      console.log('DBG', version, document.dimensionStyles.entries().map((s) => s.name + ':' + s.handle), readBack.dimensionStyles.entries().map((s) => s.name + ':' + s.handle), (document.modelSpace()!.entities.find((e) => e instanceof DimensionAligned) as DimensionAligned).style?.handle);
-      const dump = [...host.view.builder.currentRecords().head.records].filter(([, r]) => r.$t === 'DimensionStyle').map(([h, r]) => h + ' ' + JSON.stringify(r));
-      console.log('REC', dump.join('\n'));
       const back = facts(readBack);
       expect(back.assoc?.associativityFlags()).toBe(3);
       expect(back.assoc?.firstPointRef?.main.geometry).toBe(back.line);
@@ -119,10 +119,11 @@ describe('no reactor is left behind', () => {
     const main = { name: 'Move', operations: [{ op: 'put' as const, handle: line, record: moved }], inverses: [{ op: 'put' as const, handle: line, record }] };
     const { command } = await followedBy(host, request('Move', [line], model), new Set([line]), context, new Map(), undefined, new Set(), new Set(), main);
     await host.applyEdit([...main.operations, ...command.operations], [model], 0);
+    const undo = [...command.inverses, ...main.inverses];
     expect((recordOf(host, line)['endPoint'] as { x: number }).x).toBeCloseTo(end.x + 5);
     expect(reactorsOf(host, line)).toEqual([]);
     expect((await scanDimensions(host))[0].association).toBeNull();
-    host.view.builder.apply(host.applied.at(-1)!.inverses);
+    host.view.builder.apply(undo);
     expect(reactorsOf(host, line)).toHaveLength(1);
     expect((recordOf(host, line)['endPoint'] as { x: number }).x).toBeCloseTo(end.x);
     expect((await scanDimensions(host))[0].association?.refs.filter((ref) => ref !== null)).toHaveLength(2);
@@ -137,9 +138,10 @@ describe('no reactor is left behind', () => {
     // The shape goes with its record: no edit of it is made.
     expect(freed.operations.filter((operation) => operation.op === 'put' && operation.handle === line)).toHaveLength(0);
     await host.applyEdit([...erase.operations, ...freed.operations], [model], 0);
+    const undo = [...freed.inverses, ...erase.inverses];
     expect(host.view.builder.record(line)).toBeUndefined();
     expect(await scanDimensions(host)).toHaveLength(0);
-    host.view.builder.apply(host.applied.at(-1)!.inverses);
+    host.view.builder.apply(undo);
     expect(reactorsOf(host, line)).toHaveLength(1);
     expect((await scanDimensions(host))[0].association?.refs.filter((ref) => ref !== null)).toHaveLength(2);
   });
@@ -151,7 +153,7 @@ describe('no reactor is left behind', () => {
     const freed = await releaseShapes(host, request('Erase', [], model), erase);
     await host.applyEdit([...erase.operations, ...freed.operations], [model], 0);
     expect(reactorsOf(host, line)).toEqual([]);
-    host.view.builder.apply(host.applied.at(-1)!.inverses);
+    host.view.builder.apply([...freed.inverses, ...erase.inverses]);
     expect(reactorsOf(host, line)).toHaveLength(1);
   });
 });

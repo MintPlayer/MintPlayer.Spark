@@ -6,6 +6,7 @@ import type { ParcelRead } from '../../parcels/parcels.protocol';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateRequest, AnnotateSnapshot } from './annotate.protocol';
 import { labelOptionsOfLine, locate } from './apply-annotate';
 import { dimStyleOfDocument } from './apply-dimensions';
+import { currentLeaderStyleName, leaderStylesOf } from './apply-leaders';
 import { legendItemsOf } from './legend-items';
 import { planDataOf } from './plan-data';
 import { scanDimensions, typedNumberPanel } from './dimension-scan';
@@ -32,6 +33,8 @@ export async function annotateSnapshot(host: StylesHost): Promise<AnnotateSnapsh
   return {
     dimStyles: document.dimensionStyles.entries().map((style) => ({ name: style.name, style: dimStyleOfDocument(document, style.name), uses: used.get(style.handle.toString(16).toUpperCase()) ?? 0 })),
     currentDimStyle: document.header.currentDimensionStyleName || null,
+    leaderStyles: leaderStylesOf(host),
+    currentLeaderStyle: currentLeaderStyleName(host),
     unitsPerMetre: unitsPerMetreOf(host.view.styles.insUnits),
     legendItems: [],
     lastDimension: last === undefined ? null : { handle: last.handle, draft: draftOf(last.data) },

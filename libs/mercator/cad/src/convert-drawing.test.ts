@@ -689,6 +689,35 @@ describe('convertEntity: the kinds transform.ts has no rule for', () => {
   });
 });
 
+describe('DrawingConversion: a dimension and its picture (annotation PRD D28)', () => {
+  it('moves the points of the dimension and the content of its anonymous block by the same map', () => {
+    const drawing = new Drawing();
+    const picture = drawing.block('*D1');
+    const stroke = new Line();
+    stroke.startPoint = new XYZ(X0, Y0, 0);
+    stroke.endPoint = new XYZ(X0 + 10, Y0, 0);
+    drawing.put(stroke, picture);
+    const dimension = new DimensionLinear();
+    dimension.definitionPoint = new XYZ(X0 + 10, Y0 + 2, 0);
+    dimension.firstPoint = new XYZ(X0, Y0, 0);
+    dimension.secondPoint = new XYZ(X0 + 10, Y0, 0);
+    dimension.textMiddlePoint = new XYZ(X0 + 5, Y0 + 2, 0);
+    dimension.measurement = 10;
+    dimension.text = '';
+    dimension.block = picture;
+    drawing.put(dimension);
+    const boxes = new Map([[keyOf(picture.handle), [X0, Y0, X0 + 10, Y0 + 2] as const]]);
+    const r = run(drawing, boxes);
+    const moved = r.decoded<DimensionLinear>(r.conversion.entity(r.group(dimension)).records);
+    const drawn = r.decoded<Line>(r.conversion.entity(r.group(stroke)).records);
+    // The picture lands where the dimension's own first point lands: no picture is left at the old place.
+    close(drawn.startPoint.x, moved.firstPoint.x, 9);
+    close(drawn.startPoint.y, moved.firstPoint.y, 9);
+    expect(moved.block?.handle).toBe(picture.handle);
+    expect(moved.text).toBe('');
+  });
+});
+
 // The 100,000 survey points of the plan (surveying PRD M9): timed when SPARK_CONVERT_BENCH is set, as the sweep never needs it.
 describe.skipIf(process.env['SPARK_CONVERT_BENCH'] === undefined)('DrawingConversion: 100,000 survey points', () => {
   it('converts them in a few seconds', () => {

@@ -43,10 +43,31 @@
             <bs-checkbox [checked]="spline()" (checkedChange)="spline.set($event)" [title]="'app.leaderSplineTitle' | t" data-leader-spline>{{ 'app.leaderSpline' | t }}</bs-checkbox>
           </div>
         </div>
+        @if (styles().length > 0) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="leader-style-name">{{ 'app.leaderStyleList' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="leader-style-name" [ngModel]="styleName()" (ngModelChange)="styleName.set($event)" data-leader-style-name>
+                @for (name of styles(); track name) {
+                  <option [ngValue]="name">{{ name }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="leader-style-new">{{ 'app.leaderStyleNewName' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="leader-style-new" type="text" autocomplete="off" [value]="newName()" (input)="newName.set($any($event.target).value)" data-leader-style-new-name />
+          </div>
+        </div>
       </bs-grid>
     </bs-form>
   }
   <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="!canMakeNew()" (click)="styleAction('new')" data-leader-style-new>{{ 'app.leaderStyleNew' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="!canUseStyle()" (click)="styleAction('change')" data-leader-style-change>{{ 'app.leaderStyleChange' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="!canUseStyle()" (click)="styleAction('current')" data-leader-style-current>{{ 'app.leaderStyleCurrent' | t }}</button>
     <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-leader-style-cancel>{{ 'common.cancel' | t }}</button>
     <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-leader-style-ok>{{ 'common.ok' | t }}</button>
   </ng-container>

@@ -1,5 +1,5 @@
 import type { AnnotContext, CoordinateRow, LegendItem, ShapeLookup } from '@mintplayer/mercator-annotate';
-import type { AnnotationHost, DimStyleInfo, SelectedEntity } from '@mintplayer/mercator-snap';
+import type { AnnotationHost, DimStyleInfo, LeaderStyleInfo, SelectedEntity } from '@mintplayer/mercator-snap';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateQuery, AnnotateSnapshot } from '../worker/annotations/annotate.protocol';
 
 /**
@@ -85,6 +85,14 @@ export class AnnotatePageHost implements AnnotationHost {
     return this.snapshot?.currentDimStyle ?? null;
   }
 
+  leaderStyles(): readonly LeaderStyleInfo[] {
+    return (this.snapshot?.leaderStyles ?? []).map(({ name, style }) => ({ name, style, uses: null }));
+  }
+
+  currentLeaderStyle(): string | null {
+    return this.snapshot?.currentLeaderStyle ?? null;
+  }
+
   unitsPerMetre(): number {
     return this.snapshot?.unitsPerMetre ?? 1;
   }
@@ -92,6 +100,12 @@ export class AnnotatePageHost implements AnnotationHost {
   /** What a prefetched shape is, for the shape menu: a dimension, a leader, or neither (or not asked yet). */
   annotationKind(handle: string): 'dimension' | 'leader' | null {
     return this.described.has(handle) ? 'dimension' : this.leaders.has(handle) ? 'leader' : null;
+  }
+
+  /** Whether the dimension shows a number somebody typed (D23): its text is neither the measured one ('' or only `<>`) nor none (' '). */
+  hasTypedNumber(handle: string): boolean {
+    const text = this.described.get(handle)?.draft.text;
+    return text !== undefined && text !== '' && text !== ' ' && text !== '<>';
   }
 
   dimension(entity: SelectedEntity) {

@@ -19,6 +19,9 @@ export interface LeaderStyleData {
   readonly sizes: LeaderPaperSizes;
   readonly scale: number | null;
   readonly unitsPerMetre: number;
+  /** The names of the drawing's multileader styles, and the one new leaders take (annotation PRD D29, M12). */
+  readonly styles?: readonly string[];
+  readonly current?: string | null;
 }
 
 /** The sizes of a leader in the order the form lists them. */
@@ -65,6 +68,9 @@ export class LeaderStyleDialogComponent {
   protected readonly sizes = signal<LeaderPaperSizes>(defaultLeaderPaperSizes);
   protected readonly arrow = signal('');
   protected readonly spline = signal(false);
+  /** The style the form's style actions work on, and the name a new style gets. */
+  protected readonly styleName = signal('');
+  protected readonly newName = signal('');
   /** The sizes whose typed text is no number. */
   protected readonly invalid = signal<ReadonlySet<SizeKey>>(new Set());
 
@@ -73,6 +79,9 @@ export class LeaderStyleDialogComponent {
     leaderPicture(leaderStyleAtScale(this.sizes(), this.data()?.scale ?? 500, { arrow: this.arrow(), spline: this.spline() }, this.unitsPerMetre()), this.data()?.scale ?? 500, this.unitsPerMetre(), this.context()),
   );
   protected readonly canApply = computed(() => this.invalid().size === 0);
+  protected readonly styles = computed(() => this.data()?.styles ?? []);
+  protected readonly canMakeNew = computed(() => this.canApply() && this.newName().trim() !== '' && !this.styles().some((name) => name.toLowerCase() === this.newName().trim().toLowerCase()));
+  protected readonly canUseStyle = computed(() => this.canApply() && this.styleName() !== '');
 
   constructor() {
     effect(() => {
@@ -82,6 +91,8 @@ export class LeaderStyleDialogComponent {
         this.sizes.set(data.sizes);
         this.arrow.set('');
         this.spline.set(false);
+        this.styleName.set(data.current ?? data.styles?.[0] ?? '');
+        this.newName.set('');
         this.invalid.set(new Set());
       });
     });
@@ -105,5 +116,12 @@ export class LeaderStyleDialogComponent {
 
   protected apply(): void {
     if (this.canApply()) this.submitted.emit({ sizes: this.sizes(), arrow: this.arrow(), spline: this.spline() });
+  }
+
+  /** The style actions (annotation PRD D29, M12): a new style from the chosen one, the chosen one with these values, or the one new leaders take. */
+  protected styleAction(action: 'new' | 'change' | 'current'): void {
+    const answer = { sizes: this.sizes(), arrow: this.arrow(), spline: this.spline(), action };
+    if (action === 'new' && this.canMakeNew()) this.submitted.emit({ ...answer, name: this.newName().trim(), from: this.styleName() === '' ? null : this.styleName() });
+    else if (action !== 'new' && this.canUseStyle()) this.submitted.emit({ ...answer, name: this.styleName() });
   }
 }

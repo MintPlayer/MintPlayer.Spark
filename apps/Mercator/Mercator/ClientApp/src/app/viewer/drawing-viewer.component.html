@@ -41,6 +41,9 @@
             @for (entry of dimensionMenu; track entry) {
               <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
             }
+            @if (menuTyped()) {
+              <bs-dropdown-item value="typedAway" data-shape-menu="typedAway">{{ 'app.cmdDimTypedAway' | t }}</bs-dropdown-item>
+            }
           } @else if (menuAnnotation() === 'leader') {
             @for (entry of leaderMenu; track entry) {
               <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>

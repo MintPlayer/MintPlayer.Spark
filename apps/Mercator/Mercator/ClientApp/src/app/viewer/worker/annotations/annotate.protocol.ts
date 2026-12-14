@@ -1,4 +1,4 @@
-import type { BoundaryLine, CoordinateRow, DimStyle, LabelOptions, LegendItem } from '@mintplayer/mercator-annotate';
+import type { BoundaryLine, CoordinateRow, DimStyle, LabelOptions, LeaderStyle, LegendItem } from '@mintplayer/mercator-annotate';
 import type { DimensionDraft, PlanData } from '@mintplayer/mercator-snap';
 import type { TypedNumberRow } from '@mintplayer/mercator-snap';
 
@@ -10,6 +10,9 @@ import type { TypedNumberRow } from '@mintplayer/mercator-snap';
 export interface AnnotateSnapshot {
   readonly dimStyles: readonly { readonly name: string; readonly style: DimStyle; /** The dimensions that use it. */ readonly uses?: number }[];
   readonly currentDimStyle: string | null;
+  /** The multileader styles of the drawing with their values in drawing units, and the one new leaders take (annotation PRD D29, M12). */
+  readonly leaderStyles: readonly { readonly name: string; readonly style: Partial<LeaderStyle> }[];
+  readonly currentLeaderStyle: string | null;
   readonly unitsPerMetre: number;
   /** What the drawing uses, for a legend. */
   readonly legendItems: readonly LegendItem[];

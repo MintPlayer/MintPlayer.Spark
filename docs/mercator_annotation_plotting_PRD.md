@@ -565,12 +565,17 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] the plot window with its preview, and the editor for pen tables;
    - [x] the dialogs for dimensions, leaders, labels and tables, and the panel of typed numbers;
    - [x] dimensions, labels, tables, the panel of typed numbers and the plot window connected to the viewer (specs only; nothing seen in a browser);
-   - [ ] moving, copying, turning and mirroring a dimension or a leader: refused today, because the code that moves shapes has no rules for them (found 2026-12-15);
+   - [x] moving, copying, turning, mirroring, scaling and stretching a dimension or a leader (refused until 2026-12-15, because the code that moves shapes had no rules for them). A copy has a picture of its own and
+     follows the copied shape; a dimension moved away from its shapes loses the link; mirrored text stays readable;
+   - [ ] the same for a copied sheet (the pictures are still shared) and for a conversion to another coordinate system (the picture stays at the old place); being corrected;
    - [x] the exact order of shapes in a plot across the parts of a drawing, and "bring to front" in the saved file (D13);
    - [x] the stored link (D6): a dimension keeps a real DIMASSOC record. An index knows which parts of a drawing hold dimensions, so moving 1,000 shapes in a drawing of a million lines reads half a percent of it;
    - [ ] changing a dimension style: written, but without specs, and no DWG round trip yet (2026-12-15);
-   - [ ] real leaders (D29): made, drawn and changed as a MULTILEADER, and new ones come back the same from DXF and DWG. Compared with 99 real leaders, rebuilt from their own inputs: direction right in 94, place of the
-     text in x in 86, but its height only in 27. Being corrected (2026-12-15).
+   - [x] real leaders (D29): made, drawn and changed as a MULTILEADER. Compared with 99 real leaders, rebuilt from their own inputs (2026-12-15): direction right in 94; place of the text within 1 % of its height in x in 85
+     and in y in 61 (27 before two rules about the attachment point were corrected). Of the 38 misses about 18 are 4 % of the text height off (the measures of the font, it seems), about 7 are 13 % off where the
+     text height is overridden, and the rest is text that was moved by hand or a font we don't have. Two leaders with the same stored fields have different heights in one drawing, so no rule explains them all.
+     It only matters for a new leader: one from a file keeps its stored look. Three real leaders changed and written as DXF and DWG R2000 and R2018 came back the same, 12 of 12; the C# build of our own
+     library reads all 8 test files without a warning. An independent program (AutoCAD, Pythagoras) hasn't opened one yet.
    In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 

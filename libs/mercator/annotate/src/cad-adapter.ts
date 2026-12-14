@@ -171,7 +171,7 @@ export function dimStyleFromCad(s: CadDimStyleLike): DimStyle {
     const old = OBSOLETE_DEFAULTS[key];
     if (old !== undefined && fields.length > 1) {
       const obsolete = (s as unknown as Record<string, unknown>)[fields[1]];
-      if (value === old.newer && typeof obsolete === 'number' && obsolete !== old.obsolete) value = Math.min(obsolete, old.most);
+      if ((value === undefined || value === old.newer) && typeof obsolete === 'number' && obsolete !== old.obsolete) value = Math.min(obsolete, old.most);
     }
     if (kind === 'block') out[key] = (value as Named | null | undefined)?.name ?? '';
     else if (kind === 'textStyle') out[key] = (value as Named | null | undefined)?.name ?? defaultDimStyle.dimtxsty;

@@ -101,11 +101,4 @@ export async function followDimensions(host: StylesHost, request: ModifyRequest,
  *   const annotateHost = new AnnotatePageHost((query) => this.askAnnotate(query), shapeLookup);   // askAnnotate posts { type: 'annotate', seq, query }
  *   Call `annotateHost.prefetch(handles)` when a selection is made; hand `annotateHost` to the command session as `annotation()`.
  *   The typed numbers panel runs `typedNumbersChange({ mode, ids })` (snap) as a command of its own: io.modify(change.name, change.entities, change.change).
- *
- * M12 (leaders are MULTILEADERs, annotation PRD D29): `applyLeader` now lives in apply-leaders.ts. Lines to add:
- *  11. The page's `AnnotationHost` gets `leaderStyles(): LeaderStyleInfo[]` and `currentLeaderStyle(): string | null` (snap, dimension-ops.ts);
- *      fill them in `annotateSnapshot` from the multileader styles of the drawing and `currentLeaderStyleName(host)` (apply-leaders.ts).
- *  12. The leader style dialog gets `LeaderStyleFormData` (`styles`, `current`) and answers with `action` ('apply'|'new'|'change'|'current')
- *      and `name` (and `from` for 'new'); the dialog component itself is not changed yet, so without them the answer is 'apply'.
- *  13. Grips and property rows of LEADER and MULTILEADER work through `entityGrips`/`gripEdit` and the property defs (snap leader-edit.ts).
  */

@@ -1270,10 +1270,14 @@ async function kernelCommand(
   const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
   if (copies.length === 0) return null;
   // A block's entities as copies under new handles, for the insert EXPLODE takes apart.
+  // A dimension of the block is kept as it was drawn: its picture is built again against that, not against the dimension EXPLODE moved (D28).
+  const pristine = new Map<Entity, Entity>();
   const contents = (insert: Insert): Entity[] =>
     (insert.block?.entities ?? []).map((source) => {
       const records = new PartEncoder().entity(source, 0);
-      return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+      const made = view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+      if (made instanceof Dimension) pristine.set(made, view.builder.detached(records)[0] as Entity);
+      return made;
     });
   // Line tools PRD SC8, D28: a POINT that Connect moves takes its node along. A line's end that a tool moves leaves its
   // node, and the lines that share it stay (D18, as in Pythagoras). Read before the kernel, which may change the copy in place.
@@ -1313,7 +1317,7 @@ async function kernelCommand(
     return pieces.length > 0 && pieces[0] instanceof Dimension && records !== undefined ? [{ before: view.builder.detached(records)[0] as Entity, entity: pieces[0], fresh: false } satisfies TransformedDimension] : [];
   });
   // An EXPLODEd block's dimensions are new ones: each gets a block of its own.
-  for (const entity of outcome.added) if (entity instanceof Dimension) stretched.push({ before: entity, entity, fresh: true });
+  for (const entity of outcome.added) if (entity instanceof Dimension) stretched.push({ before: pristine.get(entity) ?? entity, entity, fresh: true });
   if (stretched.length > 0) {
     const pictures = await transformPictures(stylesHost(view), owner, name, stretched, null, new Set(found.map((f) => f.records[0][0])));
     if (pictures !== null) commands.push(pictures);

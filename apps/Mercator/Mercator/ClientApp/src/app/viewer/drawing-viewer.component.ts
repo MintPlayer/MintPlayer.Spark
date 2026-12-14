@@ -882,6 +882,8 @@ export class DrawingViewerComponent {
   protected readonly leaderMenu: readonly string[] = ['leaderText', 'multileaderEdit'];
   /** What the shape the menu is on is, when it is an annotation (annotation PRD D4, D29): its own entries show. */
   protected readonly menuAnnotation = signal<'dimension' | 'leader' | null>(null);
+  /** The menu's dimension shows a typed number: "take the typed number away" is offered (D23). */
+  protected readonly menuTyped = signal(false);
   private shapeMenuActionsSeq = 0;
   /** The last press's pointer: a finger's long press opens no browser menu (§5.54). */
   private lastPointerType = '';
@@ -2633,7 +2635,11 @@ export class DrawingViewerComponent {
     this.menuEntity = shape;
     // Annotation PRD D4, D29: a dimension or a leader has its own entries; what the shape is, is asked of the worker as the menu opens.
     this.menuAnnotation.set(null);
-    void this.annotate.host.prefetch([shape.handle]).then(() => this.menuAnnotation.set(this.menuEntity === shape ? this.annotate.host.annotationKind(shape.handle) : null));
+    this.menuTyped.set(false);
+    void this.annotate.host.prefetch([shape.handle]).then(() => {
+      this.menuAnnotation.set(this.menuEntity === shape ? this.annotate.host.annotationKind(shape.handle) : null);
+      this.menuTyped.set(this.menuEntity === shape && this.annotate.host.hasTypedNumber(shape.handle));
+    });
     if (!this.selection.handles.has(shape.handle)) {
       this.selection.apply([shape], 'replace');
       this.updateMeasure();
@@ -2693,6 +2699,10 @@ export class DrawingViewerComponent {
       case 'comment':
         // Styles PRD D42: one comment for the whole selection.
         if (this.selection.size > 0) this.commentOpen.set(true);
+        return;
+      case 'typedAway':
+        // D23: the measured number again, as the panel's "measured" button does it, one undo step.
+        if (this.menuEntity !== null) this.typedAct({ mode: 'measured', ids: [this.menuEntity.handle] });
         return;
       default:
         // The dimension's and the leader's entries are commands of their own, on the selection the menu made.

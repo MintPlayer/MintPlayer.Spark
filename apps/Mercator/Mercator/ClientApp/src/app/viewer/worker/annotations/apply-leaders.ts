@@ -136,6 +136,11 @@ export function leaderStyleOfObject(host: StylesHost, style: MultiLeaderStyle): 
   };
 }
 
+/** The drawing's multileader styles with their values in drawing units, for the page's forms (annotation PRD D29, M12). */
+export function leaderStylesOf(host: StylesHost): { name: string; style: Partial<LeaderStyle> }[] {
+  return [...styleTable(host).styles.values()].map(({ handle, record }) => ({ name: typeof record['name'] === 'string' ? record['name'] : handle, style: leaderStyleOfObject(host, styleFromRecord(host, handle, record)) }));
+}
+
 /** Writes a style's values into a style object. The arrow block and the text style are the drawing's own, by name. */
 function applyValues(host: StylesHost, style: MultiLeaderStyle, values: Partial<LeaderStyle>): void {
   const document = documentOf(host);
