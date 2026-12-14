@@ -196,6 +196,8 @@ import {
   type SelectedEntity,
   PATTERNS_RECORD,
   type PatternPlan,
+  isCarriedPicture,
+  picturesOf,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
@@ -245,8 +247,8 @@ import { accountUserFonts } from './files/user-fonts';
 import { postCellPictures, postEditPictures } from './worker/pictures';
 import { AtlasPoster } from './fonts/atlas-pages';
 import { setEntitiesWithFonts } from './fonts/raster-fonts';
-import { isSheetChange, sheetModify } from './worker/sheet-modify';
-import { sheetScene } from './worker/sheet-scene';
+import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
+import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
 import type { RelaidCell } from './annotate/annotation.protocol';
 
@@ -1372,6 +1374,8 @@ async function changeEntities(
     change.kind === 'properties' ? change.changes : change.kind === 'style' ? (change.changes[shapeKindOf(entity)] ?? []) : [];
   const survey = found.some((f) => becomesSurveyPoint(f.entity, changesOf(f.entity))) ? surveySetup(stylesHost(view), name, pointLabels) : null;
   const { document } = view.builder.entities([]);
+  // The sheet's document knows its paper unit; only a view's rows need it, so only a view's change reads it.
+  const sheetDocument = found.some((f) => f.entity instanceof Viewport) ? ((await stylesHost(view).freshDocument?.(owner, [])) as CadDocument | undefined) : undefined;
   const tables: PropertyTables = {
     layer: (layer) => document.layers.get(layer),
     lineType: (lineType) => document.lineTypes.get(lineType),
@@ -1381,6 +1385,8 @@ async function changeEntities(
     textStyle: (style) => document.textStyles.get(style),
     printScale: view.styles.scale,
     unitsPerMetre: unitsPerMetreOf(view.styles.insUnits),
+    // Annotation PRD D9: a view's scale row sets its height on the paper in the sheet's own unit.
+    paperMmPerUnit: sheetDocument === undefined ? 1 : paperMmPerUnitOf(sheetDocument, owner),
   };
   const printScale = view.styles.scale;
   let matched: PropertyChange[] = [];
@@ -2130,7 +2136,11 @@ async function copiedPayload(
   base: readonly [number, number] | null,
   id: string,
 ): Promise<{ payload: StoredClipboard; skipped: SkippedShapes[]; kept: { entity: Entity; records: [string, RecordObject][] }[] }> {
-  const found = await readShapes(view, entities, track);
+  const everything = await readShapes(view, entities, track);
+  // Pictures and pages travel apart from the records (their definitions live outside them): `payload.pictures`.
+  const carried = everything.filter((f) => isCarriedPicture(f.entity));
+  const found = everything.filter((f) => !isCarriedPicture(f.entity));
+  const pictures = picturesOf(carried.map((f) => f.entity));
   const heads = headRecordsOf(view);
   const source = { drawingKey: view.key, crs: view.crs };
   const { document } = view.builder.entities([]);
@@ -2153,7 +2163,7 @@ async function copiedPayload(
   const measurer = measurerOf(document);
   const extents = extentsOf(kept.map((f) => measurer.measure(f.entity).box));
   const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
-  return { payload: { ...payload, extents, base }, skipped, kept };
+  return { payload: { ...payload, extents, base, count: payload.count + pictures.length, ...(pictures.length === 0 ? {} : { pictures }) }, skipped, kept: [...kept, ...carried] };
 }
 
 /** A command the user gave stopped on an error: the page says so, where an answer would have been. */
@@ -2181,7 +2191,15 @@ async function pasteShapes(view: Opened, request: Extract<ViewRequest, { type: '
     post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
     return;
   }
-  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset));
+  const mark = view.history.last;
+  const delta = pasteDelta(request.mode, request.offset);
+  await pastePayload(view, stored, request.seq, request.owner, request.name, delta);
+  // The pictures and pages of the copy, in the same undo step as the shapes (the files were copied by the page when this is another drawing).
+  if (stored.pictures !== undefined && stored.pictures.length > 0) {
+    const files = new Map(stored.pictures.map((p) => [p.file.id, { id: request.files?.[p.file.id] ?? (stored.source.drawingKey === view.key ? p.file.id : '') }] as const).filter(([, file]) => file.id !== ''));
+    await pastePictures(stylesHost(view), { name: request.name, owner: request.owner }, stored.pictures, files, delta);
+    oneStep(stylesHost(view), mark);
+  }
 }
 
 /**

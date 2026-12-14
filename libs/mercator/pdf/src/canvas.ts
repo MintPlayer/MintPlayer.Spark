@@ -16,6 +16,8 @@ export interface CanvasHost {
   alloc(): number;
   /** The ExtGState object for a stroke and fill opacity. */
   extGState(strokeOpacity: number, fillOpacity: number): number;
+  /** The ExtGState object for a blend mode (a name of the PDF's list: Normal, Multiply, Color, Luminosity ...). */
+  blendState(mode: string): number;
   /** The font of invisible text. */
   invisibleFont(): InvisibleFont;
 }
@@ -337,6 +339,18 @@ export abstract class Canvas {
       this.useResource('ExtGState', 'GS' + num, num);
       this.emit(`/GS${num} gs\n`);
     }
+  }
+
+  /**
+   * The blend mode of what is drawn next (`Normal` ends it). `Color` painted with a grey turns what is under it to its greys (the
+   * plot's monochrome underlay); `Multiply` darkens it.
+   */
+  public setBlendMode(mode: 'Normal' | 'Multiply' | 'Screen' | 'Color' | 'Luminosity' | 'Darken' | 'Lighten'): void {
+    const num = this.host.blendState(mode);
+    this.useResource('ExtGState', 'GS' + num, num);
+    this.emit(`/GS${num} gs\n`);
+    // A later `setOpacity` must write its own state again, as it replaces this one.
+    this.pen.opacity = '';
   }
 
   // ------------------------------------------------------------------ paths

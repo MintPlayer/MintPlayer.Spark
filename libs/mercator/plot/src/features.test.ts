@@ -229,8 +229,35 @@ describe('underlays', () => {
     const pdfjs = await loadPdfJs();
     const list = await (await (await read(output)).doc.getPage(1)).getOperatorList();
     expect(list.fnArray.includes(pdfjs.OPS.clip)).toBe(true);
-    expect(notes.unsupported).toContain('underlay-monochrome');
+    expect(text).toContain('/BM /Color');
+    expect(notes.unsupported).not.toContain('underlay-monochrome');
     expect(notes.missingUnderlays).toEqual(['gone.pdf']);
+  }, 60000);
+});
+
+describe('underlay layers', () => {
+  it('switches off the layers the drawing keeps off for the underlay', async () => {
+    const { PdfUnderlay, PdfUnderlayDefinition, changeKeyValues } = await import('@mintplayer/mercator-cad');
+    const { makePdf, layerObject, layersCatalog } = await import('../../underlay/src/make-pdf.testing');
+    const file = makePdf({
+      pages: [{ content: '/OC /A BDC 0 0 m 100 100 l S EMC /OC /B BDC 0 100 m 100 0 l S EMC', mediaBox: [0, 0, 100, 100], resources: '/Properties << /A 100 0 R /B 101 0 R >>' }],
+      objects: [layerObject(100, 'Roads'), layerObject(101, 'Frame')],
+      catalog: layersCatalog([100, 101], []),
+    });
+    const run = async (off: string | null) => {
+      const d = invented();
+      const definition = new PdfUnderlayDefinition();
+      definition.file = 'plan.pdf';
+      definition.page = '1';
+      if (off !== null) changeKeyValues(definition, 'MERCATOR_UNDERLAY', { layersOff: off });
+      const underlay = d.add(new PdfUnderlay());
+      underlay.definition = definition;
+      const source = documentSource(d.document, { drawingScale: 200, underlayFile: async () => ({ bytes: file }) });
+      const { output } = await plotPdf(source, [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+      return new TextDecoder('latin1').decode(await (await import('@mintplayer/mercator-pdf')).partsToBytes(output));
+    };
+    expect(await run(null)).not.toMatch(/\/OFF \[/);
+    expect(await run('Roads')).toMatch(/\/OFF \[\s*\d+ 0 R/);
   }, 60000);
 });
 
@@ -267,6 +294,25 @@ describe('images', () => {
     // With a decoder (the app's worker has one) a JPEG is adjusted too, and written again as pixels.
     const decoded = await adjustImage(jpeg, { brightness: 75, contrast: 50, transparentWhite: false }, async () => ({ width: 1, height: 1, rgba: new Uint8Array([100, 100, 100, 255]) }));
     expect([...((decoded as { data: Uint8Array }).data)]).toEqual([164, 164, 164, 255]);
+  });
+
+  it('clips a picture inside its boundary, and outside it (even-odd) when the clip is inverted', async () => {
+    const png = encodePng({ width: 4, height: 4, depth: 8, colourType: 2, sample: (x, y, c) => (x * 60 + y * 10 + c) & 255 });
+    const pdfjs = await loadPdfJs();
+    const clipOps = async (mode: number) => {
+      const d = invented();
+      const image = imageEntity(d, 'a.png');
+      image.clipBoundaryVertices = [new XY(10, 10), new XY(30, 10), new XY(30, 30), new XY(10, 30)];
+      image.flags = image.flags | 4;
+      image.clipMode = mode;
+      image.clippingState = true;
+      const source = documentSource(d.document, { drawingScale: 200, image: async () => ({ kind: 'png', data: png }) });
+      const { output } = await plotPdf(source, [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+      const list = await (await (await read(output)).doc.getPage(1)).getOperatorList();
+      return { clip: list.fnArray.filter((f) => f === pdfjs.OPS.clip).length, eo: list.fnArray.filter((f) => f === pdfjs.OPS.eoClip).length };
+    };
+    expect(await clipOps(0)).toEqual({ clip: expect.any(Number), eo: 0 });
+    expect((await clipOps(1)).eo).toBe(1);
   });
 
   it('writes an image byte for byte once, however often it is placed, and names the one that is not there', async () => {

@@ -1,4 +1,4 @@
-import { referenceKey, type BlockRecord, type CadDocument, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
   changeImagePlan,
@@ -13,6 +13,7 @@ import {
   newSheetPlan,
   pageSetupPlan,
   placeImagePlan,
+  placePicturesPlan,
   placeUnderlayPlan,
   renameSheetPlan,
   sheetByName,
@@ -163,6 +164,22 @@ export function oneStep(host: StylesHost, mark: Command | null): void {
   while (history.canUndo && history.last !== mark) taken.unshift(history.undo()!);
   if (taken.length === 0) return;
   history.record(taken.reduce((first, next) => joined(first, next)));
+}
+
+/** The pictures and pages of a paste, placed in the owner's block as a command of their own (the caller joins it with the paste by `oneStep`). */
+export async function pastePictures(
+  host: StylesHost,
+  at: { readonly name: string; readonly owner: string },
+  pictures: readonly ClipboardPicture[],
+  files: ReadonlyMap<string, { readonly id: string }>,
+  by: readonly [number, number],
+): Promise<void> {
+  const request = { type: 'modify', name: at.name, owner: at.owner, entities: [] } as unknown as ModifyRequest;
+  const context: Context = { host, request, started: performance.now(), said: [] };
+  const { document, seed } = await documentFor(context, null, []);
+  const { command, left } = placePicturesPlan(document, pictures, files, blockOf(document, at.owner) ?? document.modelSpace(), by);
+  if (left > 0) context.said.push('pictureNotPasted');
+  if (command.operations.length > 0) await store(context, document, seed, command);
 }
 
 /** What a refusal says: `sheet<Reason>`, `view<Reason>`, ... */

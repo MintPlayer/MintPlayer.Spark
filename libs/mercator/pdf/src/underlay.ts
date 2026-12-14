@@ -32,6 +32,8 @@ export interface UnderlayOptions {
    * under it in the layers panel. `false` drops the layer information: everything is then visible. Default `PDF: `.
    */
   readonly layerPrefix?: string | false;
+  /** Names of the file's layers to switch off (the drawing's own choice for this underlay), with or without the prefix. */
+  readonly layersOff?: readonly string[];
 }
 
 /** The page as a form, upright, with its lower left corner at the origin. */
@@ -186,14 +188,18 @@ async function importPage(host: UnderlayHost, bytes: Uint8Array, options: Underl
       formNum = (embedded as { ref: PDFRef }).ref.objectNumber;
     }
     const layers: PdfLayer[] = [];
+    const layersOff = new Set(options.layersOff ?? []);
     for (const [ref, object] of scratch.context.enumerateIndirectObjects()) {
       if (ref.objectNumber <= base) {
         continue;
       }
       if (prefix !== null && object instanceof PDFDict && object.lookupMaybe(PDFName.of('Type'), PDFName)?.decodeText() === 'OCG') {
-        const visible = object.lookupMaybe(PDFName.of(VISIBLE_MARK), PDFBool)?.asBoolean() ?? true;
+        const wasVisible = object.lookupMaybe(PDFName.of(VISIBLE_MARK), PDFBool)?.asBoolean() ?? true;
         object.delete(PDFName.of(VISIBLE_MARK));
-        layers.push(new PdfLayer(ref.objectNumber, textOf(object.lookup(PDFName.of('Name'))), visible, true, false, null, true));
+        const layerName = textOf(object.lookup(PDFName.of('Name')));
+        const bare = prefix !== null && layerName.startsWith(prefix) ? layerName.slice(prefix.length) : layerName;
+        const visible = wasVisible && !(layersOff.has(layerName) || layersOff.has(bare));
+        layers.push(new PdfLayer(ref.objectNumber, layerName, visible, true, false, null, true));
       }
       const data = new Uint8Array(object.sizeInBytes());
       object.copyBytesInto(data, 0);

@@ -32,6 +32,8 @@ export class FileDialogsComponent {
   readonly drawingKey = input.required<string>();
   /** What the image manager lists: the drawing's pictures and how often each PDF is used. */
   readonly uses = input<ImageManagerInput>({ images: [], pdfUses: {} });
+  /** The layers of the PDFs of the underlays with these handles, and which are off: the pictures know them from the open PDF. */
+  readonly layersOf = input<(handles: readonly string[]) => PdfLayersData>(() => ({ layers: [], off: [] }));
   /** What a form answered, or null when it was given up. */
   readonly submitted = output<unknown>();
   /** The drawing's files changed: a file was added, taken from the list, or deleted. */
@@ -40,7 +42,7 @@ export class FileDialogsComponent {
   protected readonly imageFile = computed(() => (this.data() ?? {}) as ImageFileData);
   protected readonly pdfFile = computed(() => (this.data() ?? {}) as PdfFileData);
   protected readonly residuals = computed(() => this.data() as ImageResidualsData | undefined);
-  protected readonly layers = computed(() => (this.data() ?? { layers: [], off: [] }) as PdfLayersData);
+  protected readonly layers = computed(() => this.layersOf()((this.data() as { handles?: readonly string[] } | undefined)?.handles ?? []));
 
   /** A form is answered; the drawing's files may have changed with it (a file was uploaded, then the form given up). */
   protected answer(answer: unknown, files: boolean): void {

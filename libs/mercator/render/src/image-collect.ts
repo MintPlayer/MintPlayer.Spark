@@ -38,6 +38,8 @@ export function collectPlacements(
         height: entity.size.y,
         matrix,
         clip,
+        // The corpus has 151 clipped pictures, every one with clip mode 0 and 28 of them polygons, so 0 is the ordinary clip and 1 the inverted one.
+        clipInverted: clip !== null && entity.clipMode === 1,
         brightness: entity.brightness,
         contrast: entity.contrast,
         fade: entity.fade,

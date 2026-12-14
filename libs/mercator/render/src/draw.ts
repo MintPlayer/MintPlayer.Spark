@@ -128,8 +128,8 @@ export interface DrawSink {
    * A raster image. `matrix` takes the unit square to world coordinates: (0, 0) is the lower left corner of the picture
    * and (1, 1) the upper right, so a pixel (px, py) counted from the upper left is at (px / width, 1 - py / height) and
    * the picture is as wide as `matrix` makes the unit. `clip`: the visible area as flat world x, y pairs, null for the
-   * whole picture (an inverted clip, ClipMode.Outside, is not told apart yet: the file's 0 is also what a file without group 290
-   * gives, so the picture comes inside the clip; the GPU side has `ImagePlacement.clipInverted` ready). The entity
+   * whole picture. The entity's `clipMode` says whether the clip is inverted (1: the picture shows outside the boundary; all 151 clipped
+   * pictures of the corpus have 0, polygons included, so 0 is the ordinary clip). The entity
    * has the brightness, contrast, fade and `definition.fileName`; `style.layer` and the rest are the entity's. Optional:
    * a sink without it gets the picture's frame (when frames are shown).
    */
@@ -300,9 +300,18 @@ export class DrawContext {
   /** A colour as RGB, ACI 7 following the background as in AutoCAD. Null for ByLayer and ByBlock. */
   rgbOf(color: Color): Rgb | null {
     if (color.isByLayer || color.isByBlock) return null;
-    if (color.isTrueColor) return [color.r, color.g, color.b];
+    if (color.isTrueColor) return this.trueColor(color.r, color.g, color.b);
     if (color.index === 7) return this.background === 'dark' ? [255, 255, 255] : [0, 0, 0];
     return [color.rgbAt(0), color.rgbAt(1), color.rgbAt(2)];
+  }
+
+  /**
+   * A true colour as the screen has it. On the dark screen a true white is one step below the white of colour 7 (254 and not 255): nobody
+   * sees it, and a sheet's light copy of the tiles (annotation PRD D9) turns exactly the 255 black, as AutoCAD does the colour 7, and keeps
+   * a true white white, as it plots it. A light background has no such step.
+   */
+  trueColor(r: number, g: number, b: number): Rgb {
+    return this.background === 'dark' && r === 255 && g === 255 && b === 255 ? [254, 254, 254] : [r, g, b];
   }
 
   get layerZero(): Layer | null {
@@ -1311,7 +1320,7 @@ function opacityOf(transparency: Transparency): number | undefined {
 function backgroundOf(item: ReadonlyMap<string, XDataValue>, context: DrawContext): Rgb | null {
   const value = item.get('background');
   if (typeof value !== 'number' || value < 1) return null;
-  return value > 255 ? [(value >> 16) & 255, (value >> 8) & 255, value & 255] : context.rgbOf(Color.fromIndex(value));
+  return value > 255 ? context.trueColor((value >> 16) & 255, (value >> 8) & 255, value & 255) : context.rgbOf(Color.fromIndex(value));
 }
 
 /** Whether a POINT is a snap point or a hotspot of a symbol (styles PRD D23). */

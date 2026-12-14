@@ -1,0 +1,319 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="xl" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPlot' | t }}</ng-container>
+  @if (open()) {
+    @let c = controller();
+    @let s = c.settings();
+    @let run = c.run();
+    @let running = run.state === 'running';
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-plot>
+      @if (unsaved()) {
+        <bs-alert color="info" data-plot-unsaved>{{ 'app.plotUnsaved' | t }}</bs-alert>
+      }
+      <div class="plot-layout">
+        <div class="plot-form">
+          <!-- What to plot -->
+          <h3 class="section">{{ 'app.plotWhat' | t }}</h3>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <span class="label" [xxs]="12" [sm]="4" id="plot-target-label">{{ 'app.plotTarget' | t }}</span>
+              <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-target-label">
+                <bs-radio name="plot-target" value="sheets" [checked]="s.target === 'sheets'" [disabled]="running" (checkedChange)="set({ target: 'sheets' })" data-plot-target="sheets">{{ 'app.plotTargetSheets' | t }}</bs-radio>
+                <bs-radio name="plot-target" value="model" [checked]="s.target === 'model'" [disabled]="running" (checkedChange)="set({ target: 'model' })" data-plot-target="model">{{ 'app.plotTargetModel' | t }}</bs-radio>
+              </div>
+            </div>
+          </bs-grid>
+
+          @if (s.target === 'sheets') {
+            <bs-grid stopFullWidthAt="never">
+              <div bsRow class="field">
+                <span class="label" [xxs]="12" [sm]="4" id="plot-scope-label">{{ 'app.plotSheets' | t }}</span>
+                <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-scope-label">
+                  <bs-radio name="plot-scope" value="open" [checked]="s.sheetScope === 'open'" [disabled]="running" (checkedChange)="set({ sheetScope: 'open' })" data-plot-scope="open">{{ 'app.plotScopeOpen' | t }}</bs-radio>
+                  <bs-radio name="plot-scope" value="some" [checked]="s.sheetScope === 'some'" [disabled]="running" (checkedChange)="set({ sheetScope: 'some' })" data-plot-scope="some">{{ 'app.plotScopeSome' | t }}</bs-radio>
+                  <bs-radio name="plot-scope" value="all" [checked]="s.sheetScope === 'all'" [disabled]="running" (checkedChange)="set({ sheetScope: 'all' })" data-plot-scope="all">{{ 'app.plotScopeAll' | t }}</bs-radio>
+                </div>
+              </div>
+            </bs-grid>
+            @if (c.sheets().length === 0) {
+              <p class="hint" data-plot-no-sheets>{{ 'app.plotNoSheets' | t }}</p>
+            } @else {
+              <ul class="sheets" data-plot-sheets>
+                @for (sheet of c.sheets(); track sheet.name) {
+                  <li [attr.data-plot-sheet]="sheet.name">
+                    @if (s.sheetScope === 'some') {
+                      <bs-checkbox [checked]="s.sheetNames.includes(sheet.name)" [disabled]="running" (checkedChange)="c.toggleSheet(sheet.name, $event)" [attr.data-plot-sheet-tick]="sheet.name">{{ sheet.name }}</bs-checkbox>
+                    } @else {
+                      <span class="sheet-name">{{ sheet.name }}</span>
+                    }
+                    <span class="hint">{{ isoLabel(sheet) }}</span>
+                  </li>
+                }
+              </ul>
+              <p class="hint">{{ 'app.plotPageSetup' | t }}</p>
+            }
+          } @else {
+            <bs-grid stopFullWidthAt="never">
+              <div bsRow class="field">
+                <span class="label" [xxs]="12" [sm]="4" id="plot-area-label">{{ 'app.plotArea' | t }}</span>
+                <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-area-label">
+                  <bs-radio name="plot-area" value="extents" [checked]="s.modelArea === 'extents'" [disabled]="running" (checkedChange)="set({ modelArea: 'extents' })" data-plot-area="extents">{{ 'app.plotAreaExtents' | t }}</bs-radio>
+                  <bs-radio name="plot-area" value="screen" [checked]="s.modelArea === 'screen'" [disabled]="running" (checkedChange)="set({ modelArea: 'screen' })" data-plot-area="screen">{{ 'app.plotAreaScreen' | t }}</bs-radio>
+                  <bs-radio name="plot-area" value="window" [checked]="s.modelArea === 'window'" [disabled]="running" (checkedChange)="set({ modelArea: 'window' })" data-plot-area="window">{{ 'app.plotAreaWindow' | t }}</bs-radio>
+                </div>
+              </div>
+              @if (s.modelArea === 'window') {
+                @let w = c.windowBox();
+                <div bsRow class="field">
+                  <span class="label" [xxs]="12" [sm]="4">{{ 'app.plotWindow' | t }}</span>
+                  <div [xxs]="12" [sm]="8" class="window">
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="w?.[0] ?? ''" [attr.aria-label]="'app.plotWindowMinX' | t" (change)="setWindowCorner(0, $event)" data-plot-window-0 />
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="w?.[1] ?? ''" [attr.aria-label]="'app.plotWindowMinY' | t" (change)="setWindowCorner(1, $event)" data-plot-window-1 />
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="w?.[2] ?? ''" [attr.aria-label]="'app.plotWindowMaxX' | t" (change)="setWindowCorner(2, $event)" data-plot-window-2 />
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="w?.[3] ?? ''" [attr.aria-label]="'app.plotWindowMaxY' | t" (change)="setWindowCorner(3, $event)" data-plot-window-3 />
+                    <button type="button" [color]="colors.secondary" [title]="'app.plotPickWindowTitle' | t" (click)="pickWindow.emit()" data-plot-pick-window>{{ 'app.plotPickWindow' | t }}</button>
+                  </div>
+                </div>
+              }
+              <div bsRow class="field">
+                <span class="label" [xxs]="12" [sm]="4">{{ 'app.plotScale' | t }}</span>
+                <div [xxs]="12" [sm]="8" class="scale">
+                  <bs-checkbox [checked]="s.denominator === 0" [disabled]="running" (checkedChange)="set({ denominator: $event ? 0 : 500 })" data-plot-fit>{{ 'app.plotFit' | t }}</bs-checkbox>
+                  @if (s.denominator !== 0) {
+                    <span class="ratio">1 :</span>
+                    <input type="number" min="1" step="any" inputmode="numeric" list="plot-scales" [value]="s.denominator" [attr.aria-label]="'app.plotScale' | t" (change)="setNumber('denominator', $event)" data-plot-denominator />
+                    <datalist id="plot-scales">
+                      @for (n of scaleChoices; track n) {
+                        <option [value]="n"></option>
+                      }
+                    </datalist>
+                  }
+                </div>
+              </div>
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="4" for="plot-paper">{{ 'app.plotPaper' | t }}</label>
+                <div [xxs]="6" [sm]="4">
+                  <bs-select id="plot-paper" [title]="'app.plotPaperTitle' | t" [ngModel]="s.paper" (ngModelChange)="setPaper($event)" data-plot-paper>
+                    @for (paper of papers; track paper) {
+                      <option [ngValue]="paper">{{ paper }}</option>
+                    }
+                  </bs-select>
+                </div>
+                <div [xxs]="6" [sm]="4">
+                  <bs-select [title]="'app.plotOrientationTitle' | t" [attr.aria-label]="'app.plotOrientation' | t" [ngModel]="s.orientation" (ngModelChange)="setOrientation($event)" data-plot-orientation>
+                    <option ngValue="landscape">{{ 'app.plotLandscape' | t }}</option>
+                    <option ngValue="portrait">{{ 'app.plotPortrait' | t }}</option>
+                  </bs-select>
+                </div>
+              </div>
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="4" for="plot-margin">{{ 'app.plotMargin' | t }}</label>
+                <div [xxs]="8" [sm]="4">
+                  <input id="plot-margin" type="number" min="0" max="100" step="1" inputmode="decimal" [value]="s.marginMm" (change)="setNumber('marginMm', $event)" data-plot-margin />
+                </div>
+                <div [xxs]="4" [sm]="4"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+              </div>
+            </bs-grid>
+          }
+          @for (problem of c.problems(); track problem) {
+            <small class="problem" [attr.data-plot-problem]="problem">{{ problemText(problem) }}</small>
+          }
+
+          <!-- The file -->
+          <h3 class="section">{{ 'app.plotFile' | t }}</h3>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <span class="label" [xxs]="12" [sm]="4" id="plot-format-label">{{ 'app.plotFormat' | t }}</span>
+              <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-format-label">
+                <bs-radio name="plot-format" value="pdf" [title]="'app.plotFormatPdfTitle' | t" [checked]="s.format === 'pdf'" [disabled]="running" (checkedChange)="setFormat('pdf')" data-plot-format="pdf">PDF</bs-radio>
+                <bs-radio name="plot-format" value="svg" [title]="'app.plotFormatSvgTitle' | t" [checked]="s.format === 'svg'" [disabled]="running" (checkedChange)="setFormat('svg')" data-plot-format="svg">SVG</bs-radio>
+                <bs-radio name="plot-format" value="png" [title]="'app.plotFormatPngTitle' | t" [checked]="s.format === 'png'" [disabled]="running" (checkedChange)="setFormat('png')" data-plot-format="png">PNG</bs-radio>
+              </div>
+            </div>
+            @if (s.format === 'png') {
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="4" for="plot-dpi">{{ 'app.plotDpi' | t }}</label>
+                <div [xxs]="12" [sm]="8">
+                  <bs-select id="plot-dpi" [title]="'app.plotDpiTitle' | t" [ngModel]="s.dpi" (ngModelChange)="setDpi($event)" data-plot-dpi>
+                    @for (dpi of dpis; track dpi) {
+                      <option [ngValue]="dpi">{{ dpi }} dpi</option>
+                    }
+                  </bs-select>
+                </div>
+              </div>
+            }
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="plot-stem">{{ 'app.plotFileName' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="plot-stem" type="text" autocomplete="off" spellcheck="false" [value]="c.fileStem()" [placeholder]="c.fileNames()[0] ?? ''" [title]="'app.plotFileNameTitle' | t" (input)="setStem($event)" data-plot-stem />
+              </div>
+            </div>
+          </bs-grid>
+          @if (s.format === 'png') {
+            <ul class="png" data-plot-png>
+              @for (r of c.pngReports(); track r.name) {
+                <li [class.problem]="!r.report.ok" [attr.data-plot-png-ok]="r.report.ok">
+                  <strong>{{ r.name }}</strong>: {{ pngText(r) }}
+                </li>
+              }
+            </ul>
+          }
+          @if (c.fileNames().length > 1) {
+            <p class="hint" data-plot-names>{{ 'app.plotSeveralFiles' | t }}</p>
+          }
+
+          <!-- Looks -->
+          <h3 class="section">{{ 'app.plotLook' | t }}</h3>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="plot-pen">{{ 'app.plotPenTable' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <bs-select id="plot-pen" [title]="'app.plotPenTableTitle' | t" [ngModel]="s.penId" (ngModelChange)="setPen($event)" [disabled]="running" data-plot-pen>
+                  <option ngValue="">{{ 'app.plotPenNone' | t }}</option>
+                  @if (c.namedPenTable(); as named) {
+                    <option [ngValue]="namedPen">{{ 'app.plotPenNamed' | t }}: {{ named }}</option>
+                  }
+                  @for (entry of c.penTables(); track entry.id) {
+                    <option [ngValue]="entry.id">{{ entry.name }}</option>
+                  }
+                </bs-select>
+              </div>
+            </div>
+            <div bsRow class="field">
+              <span class="label" [xxs]="12" [sm]="4" id="plot-color-label">{{ 'app.plotColor' | t }}</span>
+              <div [xxs]="12" [sm]="8" class="choices" role="radiogroup" aria-labelledby="plot-color-label">
+                <bs-radio name="plot-color" value="color" [checked]="s.color === 'color'" [disabled]="running" (checkedChange)="setColor('color')" data-plot-color="color">{{ 'app.plotColorColor' | t }}</bs-radio>
+                <bs-radio name="plot-color" value="grey" [checked]="s.color === 'grey'" [disabled]="running" (checkedChange)="setColor('grey')" data-plot-color="grey">{{ 'app.plotColorGrey' | t }}</bs-radio>
+                <bs-radio name="plot-color" value="black" [checked]="s.color === 'black'" [disabled]="running" (checkedChange)="setColor('black')" data-plot-color="black">{{ 'app.plotColorBlack' | t }}</bs-radio>
+              </div>
+            </div>
+            <div bsRow class="field">
+              <span class="label" [xxs]="12" [sm]="4">{{ 'app.plotWeights' | t }}</span>
+              <div [xxs]="12" [sm]="8">
+                <bs-checkbox [checked]="s.lineweights" [disabled]="running" [title]="'app.plotWeightsTitle' | t" (checkedChange)="set({ lineweights: $event })" data-plot-weights>{{ 'app.plotWeightsOn' | t }}</bs-checkbox>
+              </div>
+            </div>
+          </bs-grid>
+          @switch (c.penState()) {
+            @case ('missing') {
+              <bs-alert color="warning" data-plot-pen-missing>
+                {{ 'app.plotPenMissing' | t }} ({{ c.namedPenTable() }})
+                <div class="inline-actions">
+                  <label class="file-button" [title]="'app.plotPenAddTitle' | t">
+                    <input type="file" accept=".ctb,.stb" [disabled]="addingPen()" (change)="addPenTable($event)" data-plot-pen-add />
+                    <span>{{ 'app.plotPenAdd' | t }}</span>
+                  </label>
+                </div>
+                @if (addPenError(); as message) {
+                  <small class="problem">{{ message }}</small>
+                }
+              </bs-alert>
+            }
+            @case ('failed') {
+              <bs-alert color="warning" data-plot-pen-failed>{{ 'app.plotPenFailed' | t }}</bs-alert>
+            }
+            @case ('loading') {
+              <p class="hint">{{ 'app.plotPenLoading' | t }}</p>
+            }
+            @default {
+              @if (s.penId !== '' && selectedPenName(); as picked) {
+                <p class="hint" data-plot-pen-picked>{{ picked }}</p>
+              }
+            }
+          }
+          <div class="inline-actions">
+            <button type="button" [color]="colors.secondary" [title]="'app.penEditorTitle' | t" (click)="penEditorOpen.set(true)" data-plot-pen-editor>{{ 'app.plotPenEdit' | t }}</button>
+          </div>
+
+          <!-- Fonts -->
+          <h3 class="section">{{ 'app.plotFonts' | t }}</h3>
+          @if (c.notes(); as notes) {
+            @if (notes.replacedFonts.length === 0 && notes.fontsNotEmbedded.length === 0) {
+              <p class="hint" data-plot-fonts-ok>{{ 'app.plotFontsAllEmbedded' | t }}</p>
+            } @else {
+              <ul class="fonts" data-plot-fonts>
+                @for (font of notes.replacedFonts; track font.asked) {
+                  <li>{{ font.asked }} → {{ font.used }}</li>
+                }
+                @for (name of notes.fontsNotEmbedded; track name) {
+                  <li>{{ name }} ({{ 'app.plotFontOutline' | t }})</li>
+                }
+              </ul>
+            }
+          } @else {
+            <p class="hint">{{ 'app.plotFontsUnknown' | t }}</p>
+          }
+        </div>
+
+        <!-- The preview -->
+        <div class="plot-preview" data-plot-preview>
+          <h3 class="section">{{ 'app.plotPreview' | t }}</h3>
+          @let p = c.preview();
+          @let pageCount = c.pages().length;
+          <div class="page-turn">
+            <button type="button" [color]="colors.secondary" [disabled]="c.previewIndex() <= 0" (click)="c.turnPage(-1)" [title]="'app.plotPrevPage' | t" data-plot-prev>{{ 'app.plotPrevPage' | t }}</button>
+            <span class="page-count" data-plot-page>{{ pageCount === 0 ? 0 : c.previewIndex() + 1 }} / {{ pageCount }}@if (c.pages()[c.previewIndex()]; as page) { · {{ page.name }} }</span>
+            <button type="button" [color]="colors.secondary" [disabled]="c.previewIndex() >= pageCount - 1" (click)="c.turnPage(1)" [title]="'app.plotNextPage' | t" data-plot-next>{{ 'app.plotNextPage' | t }}</button>
+          </div>
+          <div
+            class="picture"
+            tabindex="0"
+            role="group"
+            [attr.aria-label]="'app.plotPreviewLabel' | t"
+            [attr.aria-busy]="p.state === 'busy'"
+            [title]="'app.plotPreviewTitle' | t"
+            (keydown)="onPreviewKey($event)"
+            (click)="onPreviewClick($event)"
+            data-plot-picture
+          >
+            @if (p.url; as url) {
+              <img [src]="url" [alt]="'app.plotPreviewAlt' | t" [class.stale]="p.state === 'busy'" />
+            } @else if (p.state !== 'busy') {
+              <span class="hint">{{ 'app.plotPreviewNone' | t }}</span>
+            }
+            @if (p.state === 'busy') {
+              <span class="making" role="status" data-plot-preview-busy>{{ 'app.plotPreviewMaking' | t }}</span>
+            }
+          </div>
+          <p class="hint">{{ 'app.plotPreviewKeys' | t }}</p>
+        </div>
+      </div>
+
+      @if (failureText(); as text) {
+        <bs-alert color="danger" data-plot-failed>{{ text }}</bs-alert>
+      }
+      @if (running) {
+        <div class="progress" data-plot-progress>
+          <bs-progress-bar [maximum]="100" [value]="percent(run.fraction)" [label]="phaseText(run.phase)" />
+          <span class="hint">{{ phaseText(run.phase) }} ({{ run.sheet + 1 > run.sheets ? run.sheets : run.sheet + 1 }} / {{ run.sheets }}) · {{ percent(run.fraction) }} %</span>
+        </div>
+      }
+      @if (run.state === 'done') {
+        <bs-alert color="success" data-plot-done>{{ 'app.plotDone' | t }}</bs-alert>
+      }
+      @if (c.notesFromPlot() && noteTexts().length > 0) {
+        <h3 class="section">{{ 'app.plotNotes' | t }}</h3>
+        <ul class="notes" data-plot-notes>
+          @for (note of noteTexts(); track $index) {
+            <li [class.warning]="note.severity === 'warning'" [attr.data-plot-note]="note.severity">{{ note.text }}</li>
+          }
+        </ul>
+      } @else if (c.notesFromPlot() && run.state === 'done') {
+        <p class="hint" data-plot-notes-none>{{ 'app.plotNotesNone' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    @if (open() && controller().run().state === 'running') {
+      <button type="button" [color]="colors.secondary" [title]="'app.plotStopTitle' | t" (click)="controller().cancel()" data-plot-cancel>{{ 'common.cancel' | t }}</button>
+    } @else {
+      <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-plot-close>{{ 'app.plotClose' | t }}</button>
+      <button type="button" [color]="colors.primary" [disabled]="open() && !controller().canPlot()" [title]="'app.plotStartTitle' | t" (click)="controller().start()" data-plot-start>
+        {{ 'app.plotStart' | t }}
+      </button>
+    }
+  </ng-container>
+</bs-modal>
+@if (open()) {
+  <app-pen-table-editor [open]="penEditorOpen()" [tables]="controller().penTables()" [startWith]="controller().chosenEntry()?.id ?? null" (saved)="onPenSaved()" (dismissed)="penEditorOpen.set(false)" />
+}

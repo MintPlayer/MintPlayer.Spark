@@ -36,7 +36,7 @@ export interface ImagePlacement {
   matrix: Matrix;
   /** The visible area as flat world x, y pairs, null for the whole picture. */
   clip: readonly number[] | null;
-  /** The picture shows OUTSIDE its clip (AutoCAD's inverted clip); absent or false: inside. The renderer supports it, the collector does not set it. */
+  /** The picture shows OUTSIDE its clip (AutoCAD's inverted clip); absent or false: inside. The collector sets it from the entity's clip mode. */
   clipInverted?: boolean;
   /** AutoCAD's 0 to 100: 50 and 50 leave the picture as it is, fade 0 too. */
   brightness: number;

@@ -1,7 +1,7 @@
 import { OsnapType, type Association } from '@mintplayer/mercator-annotate';
-import { CadDocument, DimensionAligned, Line, XYZ, type CadObject } from '@mintplayer/mercator-cad';
+import { CadDocument, DimensionAligned, Line, LwPolyline, LwPolylineVertex, XY, XYZ, type CadObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { associationOfObject, writeObject, type ShapeObjects } from './association-link';
+import { associationOfObject, segmentAt, writeObject, type ShapeObjects } from './association-link';
 
 // The association as AutoCAD's own DIMASSOC object: written, read back, and read from a dimension that has one.
 
@@ -58,5 +58,23 @@ describe('DIMASSOC', () => {
   it('a dimension with no object follows nothing', () => {
     const { dimension, shapes } = drawing();
     expect(associationOfObject(dimension, shapes)).toBeNull();
+  });
+});
+
+describe('the segment of a polyline', () => {
+  it('is found by the point, not by the marker AutoCAD wrote (2 almost always)', () => {
+    const document = new CadDocument();
+    const polyline = new LwPolyline();
+    polyline.handle = 0x60;
+    polyline.vertices = [[0, 0], [10, 0], [10, 10], [0, 10]].map(([x, y]) => new LwPolylineVertex(new XY(x, y)));
+    polyline.flags |= 1;
+    const dimension = new DimensionAligned();
+    dimension.handle = 0x61;
+    const shapes: ShapeObjects = { object: (handle) => (handle === '60' ? polyline : null), handleOf: () => '60' };
+    // The marker says 2 but the point is on the third segment (10,10 to 0,10).
+    writeObject(document, dimension, { transSpace: false, refs: [{ osnap: 1, shape: '60', subPart: 2, parameter: 0, point: [4, 10, 0] }, null] }, shapes);
+    expect(associationOfObject(dimension, shapes)?.refs[0]?.subPart).toBe(3);
+    expect(segmentAt(polyline, [10, 4, 0], 2)).toBe(2);
+    expect(segmentAt(polyline, [0, 4, 0], 2)).toBe(4);
   });
 });

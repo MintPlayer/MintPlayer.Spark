@@ -621,6 +621,7 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, texture.layer);
         gl.uniform1i(r.uniform('u_layerState'), layered && texture.layer !== null ? 1 : 0);
+        gl.uniform1i(r.uniform('u_light'), frame.background === 'light' ? 1 : 0);
         // The image's rows run from the top, so v runs down: y up becomes 1 - v.
         const c = raster.crop ?? [0, 0, 1, 1];
         gl.uniform2f(r.uniform('u_origin'), raster.square[0] - x, raster.square[1] - y);

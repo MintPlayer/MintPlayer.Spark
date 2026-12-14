@@ -12,7 +12,7 @@
 //   the real lines instead.
 
 import { adjustImage, adjustsAnything } from './image-adjust';
-import { underlayDefaultContrast, type Layer, type PdfUnderlay as UnderlayEntity, type RasterImage } from '@mintplayer/mercator-cad';
+import { readKeyValues, underlayDefaultContrast, type Layer, type PdfUnderlay as UnderlayEntity, type RasterImage } from '@mintplayer/mercator-cad';
 import { PdfFontError, PdfFontLicenceError, type Canvas, type GlyphRun, type PdfFont, type PdfImage, type PdfLayer, type PdfWriter } from '@mintplayer/mercator-pdf';
 import type { PdfUnderlay as UnderlayForm } from '@mintplayer/mercator-pdf';
 import type { Matrix, Rgb } from '@mintplayer/mercator-render';
@@ -61,6 +61,13 @@ export interface PdfSinkOptions extends PlotSinkOptions {
   userUnit?: number;
   shared: PdfShared;
   canvas: Canvas;
+}
+
+/** The names of the PDF layers switched off, kept on the underlay's definition by the app (a copy of the snap library's reader, which this library does not depend on). */
+function layersOffOf(underlay: UnderlayEntity): string[] {
+  if (underlay.definition === null) return [];
+  const text = readKeyValues(underlay.definition, 'MERCATOR_UNDERLAY').get('layersOff');
+  return typeof text === 'string' && text !== '' ? text.split('\n') : [];
 }
 
 export class PdfSink extends PlotSink {
@@ -127,7 +134,7 @@ export class PdfSink extends PlotSink {
     const underlay = entity as UnderlayEntity;
     // The PDF library has no blend modes, so a page cannot be turned grey or have its contrast changed; the page goes in as it is and the
     // plot says so. Which layers of the file are switched off is not in the drawing the cad library reads either.
-    const asked: [boolean, string][] = [[(underlay.flags & 4) !== 0, 'underlay-monochrome'], [underlay.contrast !== underlayDefaultContrast, 'underlay-contrast']];
+    const asked: [boolean, string][] = [[underlay.contrast !== underlayDefaultContrast, 'underlay-contrast']];
     for (const [wanted, note] of asked) if (wanted && !this.notes.unsupported.includes(note)) this.notes.unsupported.push(note);
     if (this.shared.underlays.has(underlay)) return;
     let file = null;
@@ -143,7 +150,7 @@ export class PdfSink extends PlotSink {
     }
     const page = Number.parseInt(String((underlay.definition as { page?: string } | null)?.page ?? '1'), 10);
     try {
-      this.shared.underlays.set(underlay, await this.shared.writer.addPdfPage(file.bytes, { pageIndex: Number.isFinite(page) && page > 0 ? page - 1 : 0, password: file.password }));
+      this.shared.underlays.set(underlay, await this.shared.writer.addPdfPage(file.bytes, { pageIndex: Number.isFinite(page) && page > 0 ? page - 1 : 0, password: file.password, layersOff: layersOffOf(underlay) }));
     } catch {
       this.shared.underlays.set(underlay, null);
       this.notes.missingUnderlays.push(name);
@@ -324,14 +331,23 @@ export class PdfSink extends PlotSink {
     });
   }
 
-  private clipTo(clip: readonly number[] | null): boolean {
+  private clipTo(clip: readonly number[] | null, inverted = false): boolean {
     if (clip === null || clip.length < 6) return false;
     const c = this.canvas;
     c.save();
+    if (inverted) {
+      // An inverted clip: a rectangle round the whole page and the boundary, cut with the even-odd rule, leaves what is outside the boundary.
+      const big = 1e6 * this.k;
+      c.moveTo(-big, -big);
+      c.lineTo(big, -big);
+      c.lineTo(big, big);
+      c.lineTo(-big, big);
+      c.closePath();
+    }
     c.moveTo(clip[0] * this.k, clip[1] * this.k);
     for (let i = 2; i + 1 < clip.length; i += 2) c.lineTo(clip[i] * this.k, clip[i + 1] * this.k);
     c.closePath();
-    c.clip('nonzero');
+    c.clip(inverted ? 'evenodd' : 'nonzero');
     return true;
   }
 
@@ -339,7 +355,7 @@ export class PdfSink extends PlotSink {
     const image = this.shared.images.get(entity);
     if (image === undefined || image === null) return;
     const c = this.canvas;
-    const clipped = this.clipTo(clip);
+    const clipped = this.clipTo(clip, entity.clipMode === 1);
     if (!clipped) c.save();
     if (alpha < 1) c.setOpacity(alpha, alpha);
     c.drawImage(image, [matrix[0] * this.k, matrix[1] * this.k, matrix[2] * this.k, matrix[3] * this.k, matrix[4] * this.k, matrix[5] * this.k]);
@@ -354,7 +370,23 @@ export class PdfSink extends PlotSink {
     const clipped = this.clipTo(clip);
     if (!clipped) c.save();
     if (alpha < 1) c.setOpacity(alpha, alpha);
-    c.drawForm(form, [matrix[0] * this.k, matrix[1] * this.k, matrix[2] * this.k, matrix[3] * this.k, matrix[4] * this.k, matrix[5] * this.k]);
+    const place: Matrix = [matrix[0] * this.k, matrix[1] * this.k, matrix[2] * this.k, matrix[3] * this.k, matrix[4] * this.k, matrix[5] * this.k];
+    c.drawForm(form, place);
+    if ((entity.flags & 4) !== 0) {
+      // Monochrome: a grey painted in the Color blend mode over the page's footprint keeps the luminosity of what is under it and drops its
+      // colour. What was drawn under the page before it is greyed too, which is what an underlay on a white sheet or a plan does.
+      c.setBlendMode('Color');
+      c.setFillColor([0.5, 0.5, 0.5]);
+      const corner = (x: number, y: number): [number, number] => [place[0] * x + place[2] * y + place[4], place[1] * x + place[3] * y + place[5]];
+      const [a, b, d, e] = [corner(0, 0), corner(form.width, 0), corner(form.width, form.height), corner(0, form.height)];
+      c.moveTo(a[0], a[1]);
+      c.lineTo(b[0], b[1]);
+      c.lineTo(d[0], d[1]);
+      c.lineTo(e[0], e[1]);
+      c.closePath();
+      c.fill();
+      c.setBlendMode('Normal');
+    }
     c.restore();
     this.forgetLayer();
   }

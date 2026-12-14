@@ -529,6 +529,10 @@ uniform sampler2D u_image;
 uniform highp sampler2D u_rasterLayer;
 uniform highp sampler2D u_layers;
 uniform bool u_layerState;
+// A sheet (annotation PRD D9): the raster was drawn for the dark screen, where the colour 7 is white. On white paper a pixel of a colour of its
+// own that is pure white (premultiplied: every channel is the coverage) is black, as the colour 7 is on paper. A ByLayer pixel takes the layer
+// state, which the page gives light colours.
+uniform bool u_light;
 in vec2 v_uv;
 out vec4 o_color;
 
@@ -552,6 +556,7 @@ void main() {
       vec4 state = texelFetch(u_layers, ivec2(int(index & 255u), int(index >> 8u)), 0);
       if (state.a < 0.75) discard;
       if (id.b == 255u) color.rgb = state.rgb * color.a;
+      else if (u_light && id.b == 128u && all(lessThan(abs(color.rgb - vec3(color.a)), vec3(0.5 / 255.0)))) color.rgb = vec3(0.0);
     }
   }
   o_color = color;

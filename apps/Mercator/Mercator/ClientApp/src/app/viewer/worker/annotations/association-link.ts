@@ -1,5 +1,5 @@
 import { ANNOT_APP, type Association, type PointReference } from '@mintplayer/mercator-annotate';
-import { associateDimension, changeKeyValues, DimAssoc, dimensionAssociationOf, OsnapGeometry, type OsnapPointRef, readKeyValues, setAssociationPoint, XYZ, type CadDocument, type CadObject, type Dimension } from '@mintplayer/mercator-cad';
+import { associateDimension, changeKeyValues, DimAssoc, dimensionAssociationOf, OsnapGeometry, type OsnapPointRef, readKeyValues, setAssociationPoint, XYZ, type CadDocument, LwPolyline, type CadObject, type Dimension } from '@mintplayer/mercator-cad';
 
 // What a dimension follows (annotation PRD D6): the two functions the worker calls, and nothing else knows where it is kept.
 //
@@ -49,7 +49,10 @@ export function associationOfObject(dimension: Dimension, shapes: ShapeObjects):
   const refs = [0, 1, 2, 3].map((bit): PointReference | null => {
     const ref = found.pointRef(bit);
     if (ref === null || ref.main.geometry === null) return null;
-    const out: PointReference = { osnap: ref.osnapType, shape: shapes.handleOf(ref.main.geometry), subPart: ref.main.gsMarker, parameter: ref.nearParameter, point: pointOf(ref) };
+    const point = pointOf(ref);
+    // AutoCAD's marker of a polyline's segment is not to be trusted (2 almost always): the segment is the one the point lies on.
+    const subPart = ref.main.geometry instanceof LwPolyline ? segmentAt(ref.main.geometry, point, ref.main.gsMarker) : ref.main.gsMarker;
+    const out: PointReference = { osnap: ref.osnapType, shape: shapes.handleOf(ref.main.geometry), subPart, parameter: ref.nearParameter, point };
     if (ref.intersection?.geometry != null) return { ...out, shape2: shapes.handleOf(ref.intersection.geometry), subPart2: ref.intersection.gsMarker };
     return out;
   });
@@ -76,4 +79,25 @@ export function writeObject(document: CadDocument, dimension: Dimension, associa
     }
   });
   return found;
+}
+
+/** The 1-based segment of a polyline that a point lies nearest to; `fallback` for a polyline with no segments. */
+export function segmentAt(polyline: LwPolyline, point: readonly [number, number, number], fallback: number): number {
+  const vertices = polyline.vertices;
+  const count = (polyline.flags & 1) !== 0 ? vertices.length : vertices.length - 1;
+  let best = fallback;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < count; i++) {
+    const a = vertices[i].location;
+    const b = vertices[(i + 1) % vertices.length].location;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const length2 = dx * dx + dy * dy;
+    const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((point[0] - a.x) * dx + (point[1] - a.y) * dy) / length2));
+    const distance = Math.hypot(point[0] - (a.x + t * dx), point[1] - (a.y + t * dy));
+    if (distance < bestDistance - 1e-12) {
+      bestDistance = distance;
+      best = i + 1;
+    }
+  }
+  return best;
 }

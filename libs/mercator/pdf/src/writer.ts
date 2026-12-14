@@ -486,6 +486,18 @@ export class PdfWriter implements CanvasHost, ObjectWriter, UnderlayHost {
     return num;
   }
 
+  private readonly blends = new Map<string, number>();
+
+  public blendState(mode: string): number {
+    let num = this.blends.get(mode);
+    if (num === undefined) {
+      num = this.alloc();
+      this.blends.set(mode, num);
+      this.object(num, `<< /Type /ExtGState /BM /${mode} >>`);
+    }
+    return num;
+  }
+
   // ------------------------------------------------------------------ images
 
   /**

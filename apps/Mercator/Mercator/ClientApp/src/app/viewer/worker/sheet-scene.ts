@@ -20,6 +20,13 @@ function layoutOfOwner(document: CadDocument, owner: string): Layout | null {
   return block === undefined ? null : (document.layouts().find((layout) => layout.handle === block.layoutHandle) ?? null);
 }
 
+/** The millimetres a paper unit is on the sheet whose paper block is `owner`; 1 for the model, or a sheet in mm (the property tables' `paperMmPerUnit`). */
+export function paperMmPerUnitOf(document: CadDocument, owner: string): number {
+  const layout = layoutOfOwner(document, owner);
+  const sheet = layout === null ? null : sheetOf(layout);
+  return sheet === null ? 1 : mmPerUnitOf(sheet);
+}
+
 /** A sheet's views: the viewports of its paper block but the first, which is the paper space's own (`viewsOf` of the snap library). */
 function viewportsOf(document: CadDocument, owner: string): Viewport[] {
   const block = document.blockRecords.entries().find((record) => hex(record.handle) === owner);
@@ -42,7 +49,7 @@ export async function sheetInfoOf(host: StylesHost, owner: string): Promise<Shee
       locked: (viewport.status & 16384) !== 0,
       on: view !== null,
       plotted: viewport.layer?.plotFlag ?? true,
-      scale: viewportScaleOf({ height: viewport.height * mmPerUnit, viewHeight: viewport.viewHeight }, 0.001 * unitsPerMetre),
+      scale: viewportScaleOf(viewport, 0.001 * unitsPerMetre, mmPerUnit),
     };
   });
   return {

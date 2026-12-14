@@ -255,7 +255,6 @@ export class PlotController {
     if (penId === '') {
       this.penBytes = null;
       this.penState.set('none');
-      this.schedulePreview();
       return;
     }
     const entry = this.chosenEntry();
@@ -263,7 +262,6 @@ export class PlotController {
       // A table that is not in the account: the plot says so, and plots without a pen table until it is added.
       this.penBytes = null;
       this.penState.set(penId === NAMED_PEN ? 'missing' : 'failed');
-      this.schedulePreview();
       return;
     }
     this.penState.set('loading');

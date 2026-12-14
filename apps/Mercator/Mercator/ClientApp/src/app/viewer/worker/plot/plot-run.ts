@@ -12,6 +12,7 @@ import {
   type SheetRequest,
 } from '@mintplayer/mercator-plot';
 import { unitsPerMetreOfDocument } from '@mintplayer/mercator-snap';
+import type { FontSet } from '@mintplayer/mercator-text';
 import { workerFonts } from '../../fonts/drawing-fonts';
 import { mmPerUnitOf, previewDpi } from '../../plot/plot-settings';
 import type { PlotDrawingInfo, PlotFailure, PlotFile, PlotJob, PlotJobSheet, PlotSheetInfo } from '../../plot/plot-types';
@@ -39,6 +40,10 @@ export interface PlotHooks {
   progress?(progress: { fraction: number; phase: string; sheet: number; sheets: number }): void;
   /** The drawing's files (tests give their own). */
   readonly files?: PlotFiles;
+  /** The fonts the texts are laid out in: the worker's own unless a test gives others. */
+  readonly fonts?: FontSet;
+  /** The PDF's creation date: now unless a test fixes it. */
+  readonly now?: Date;
 }
 
 /** The sheets of the drawing in the order of its tabs, with the page setup the dialog shows. */
@@ -107,11 +112,11 @@ async function optionsOf(job: PlotJob, hooks: PlotHooks, files: PlotFiles, repor
   return {
     pens,
     lineweights: job.lineweights,
-    fonts: workerFonts().set,
+    fonts: hooks.fonts ?? workerFonts().set,
     signal: hooks.signal,
     onProgress: report,
     title: job.title,
-    creationDate: new Date(),
+    creationDate: hooks.now ?? new Date(),
     pixels: files.pixels,
   };
 }

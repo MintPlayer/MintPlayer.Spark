@@ -161,6 +161,20 @@ export class PictureLayer {
     return placements;
   }
 
+  /** The layers of the PDF of the underlays with these handles (the first that is open), and the names that are off now. */
+  layersOf(handles: readonly string[]): { layers: string[]; off: string[] } {
+    const files = this.files();
+    for (const entry of this.scopes.values()) {
+      for (const item of entry.items) {
+        if (item.kind !== 'underlay' || !handles.includes(item.handle) || files === null) continue;
+        const file = fileFor(item, files);
+        const underlay = file === null ? undefined : this.sources.get(sourceKey(item, file))?.underlay;
+        if (underlay != null) return { layers: underlay.layers.map((layer) => layer.name), off: [...item.layersOff] };
+      }
+    }
+    return { layers: [], off: [] };
+  }
+
   /** The image manager's list: the drawing's pictures with how often each is used, so far as the cells were seen. */
   uses(): { images: ImageUse[]; pdfUses: Record<string, number> } {
     return usesOf([...this.scopes.values()].flatMap((entry) => entry.items), this.files() ?? []);

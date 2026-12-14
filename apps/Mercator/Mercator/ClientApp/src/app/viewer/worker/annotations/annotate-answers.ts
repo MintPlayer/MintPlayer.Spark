@@ -1,0 +1,70 @@
+import { overridesFromCad, type BoundaryLine, type DimensionData } from '@mintplayer/mercator-annotate';
+import { dimensionOverridesOf, LwPolyline } from '@mintplayer/mercator-cad';
+import { typedNumberMarks, unitsPerMetreOf, type DimensionDraft } from '@mintplayer/mercator-snap';
+import type { StylesHost } from '../../styles/styles-host';
+import type { ParcelRead } from '../../parcels/parcels.protocol';
+import type { AnnotateAnswer, AnnotateDescription, AnnotateRequest, AnnotateSnapshot } from './annotate.protocol';
+import { labelOptionsOfLine, locate } from './apply-annotate';
+import { dimStyleOfDocument } from './apply-dimensions';
+import { planDataOf } from './plan-data';
+import { scanDimensions, typedNumberPanel } from './dimension-scan';
+
+// The worker's answers to the page's questions about annotation (`annotate.protocol.ts`).
+
+const draftOf = (data: DimensionData): DimensionDraft => {
+  const { style: _style, styleOverrides: _overrides, resolveHandle: _resolve, storedBlock: _stored, id: _id, ...rest } = data;
+  void [_style, _overrides, _resolve, _stored, _id];
+  return rest;
+};
+
+/** The dimension styles and the unit: what a command may ask before any selection. */
+export async function annotateSnapshot(host: StylesHost): Promise<AnnotateSnapshot> {
+  const document = host.view.builder.entities([]).document;
+  const dimensions = await scanDimensions(host);
+  const last = dimensions.at(-1);
+  return {
+    dimStyles: document.dimensionStyles.entries().map((style) => ({ name: style.name, style: dimStyleOfDocument(document, style.name) })),
+    currentDimStyle: document.header.currentDimensionStyleName || null,
+    unitsPerMetre: unitsPerMetreOf(host.view.styles.insUnits),
+    legendItems: [],
+    lastDimension: last === undefined ? null : { handle: last.handle, draft: draftOf(last.data) },
+  };
+}
+
+/** A polyline as the boundary the labels follow: the vertices with the bulges, closed or not. Null for a shape that is none. */
+async function boundaryOf(host: StylesHost, handle: string): Promise<BoundaryLine | null> {
+  const [found] = await host.readShapes(await locate(host, handle), false);
+  const entity = found?.entity;
+  if (!(entity instanceof LwPolyline)) return null;
+  return { key: handle, closed: (entity.flags & 1) !== 0, vertices: entity.vertices.map((v) => ({ at: [v.location.x, v.location.y] as [number, number], bulge: v.bulge })) };
+}
+
+async function describe(host: StylesHost, handles: readonly string[]): Promise<AnnotateDescription> {
+  const wanted = new Set(handles);
+  const document = host.view.builder.entities([]).document;
+  const dimensions = (await scanDimensions(host))
+    .filter(({ handle }) => wanted.has(handle))
+    .map(({ handle, data, copy }) => {
+      const entity = copy.entity as unknown as Parameters<typeof dimensionOverridesOf>[0] & { style: { name: string } | null };
+      const name = entity.style?.name ?? document.header.currentDimensionStyleName;
+      return { handle, draft: draftOf(data), styleName: name, style: dimStyleOfDocument(document, name), overrides: overridesFromCad(dimensionOverridesOf(entity, document)) };
+    });
+  const boundaries: AnnotateDescription['boundaries'][number][] = [];
+  for (const handle of handles) {
+    const line = await boundaryOf(host, handle);
+    if (line !== null) boundaries.push({ handle, line, labelOptions: await labelOptionsOfLine(host, handle) });
+  }
+  return { dimensions, boundaries };
+}
+
+/** Answers one question. `parcels` of a plan query are read by the parcels' own code; the worker passes what it read. */
+export async function answerAnnotate(host: StylesHost, request: AnnotateRequest, parcels: readonly ParcelRead[] = []): Promise<AnnotateAnswer> {
+  const { query } = request;
+  if (query.kind === 'describe') return { kind: 'describe', description: await describe(host, query.handles) };
+  const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
+  if (query.kind === 'typedNumbers') {
+    const panel = await typedNumberPanel(host, 1 / unitsPerMetre);
+    return { kind: 'typedNumbers', rows: panel.rows, marks: typedNumberMarks(panel.rows) };
+  }
+  return { kind: 'plan', data: await planDataOf(host, { parcels, coordinateSystem: query.coordinateSystem, sources: null, drawingUnitMeters: 1 / unitsPerMetre }) };
+}

@@ -233,6 +233,8 @@ import { TextStylesDialogComponent } from './annotate/text-styles-dialog.compone
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
+import { readClipboard } from './clipboard-store';
+import { copyFilesForPaste } from './pictures/paste-files';
 import { FileDialogsComponent } from './pictures/file-dialogs.component';
 import { isPhone, PictureLayer, textureBudget } from './pictures/picture-layer';
 import { PictureNotesComponent } from './pictures/picture-notes.component';
@@ -904,6 +906,7 @@ export class DrawingViewerComponent {
   private clipSeq = 0;
   /** The shape clipboard (D29): what Paste can paste, and the browser's copy, cut and paste events. */
   protected readonly clipboard = inject(ShapeClipboardService);
+  private readonly drawingFiles = inject(DrawingFilesService);
   /** How many entities the last Select All took, to say a copy of them is of what is drawn (D34). */
   private selectedAll = 0;
   private layerSeq = 0;
@@ -1427,6 +1430,7 @@ export class DrawingViewerComponent {
   /** What the image manager lists, made when the form opens. */
   protected readonly pictureUses = computed(() => (this.dialog() === 'imageManager' ? this.pictures.uses() : { images: [], pdfUses: {} }));
   /** A notice of a missing file links the file it gets to the shapes: the same change a command makes. */
+  protected readonly layersOfPdf = (handles: readonly string[]) => this.pictures.layersOf(handles);
   protected readonly modifyPicture = (name: string, entities: readonly SelectedEntity[], change: Modification): void => this.modify(name, entities, change);
   /** The cells the last frame drew as vectors in the measured layout, by their number in the worker's list. */
   private measuredCells: number[] = [];
@@ -2018,7 +2022,17 @@ export class DrawingViewerComponent {
     const layout = this.sketch.layout;
     if (!layout || !this.pasteReady()) return;
     const offset = mode === 'offset' ? this.clipboard.nextOffset(this.key(), this.sketch.getView().pixel * devicePixelRatio) : ([0, 0] as [number, number]);
-    this.send({ type: 'pasteShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'paste', mode, offset });
+    const seq = ++this.clipSeq;
+    void this.pictureFilesOfClipboard().then((files) => this.send({ type: 'pasteShapes', seq, owner: layout.owner, name: 'paste', mode, offset, ...(files === null ? {} : { files }) }));
+  }
+
+  /** The files of the copied pictures in this drawing: copied from the drawing they came from when this is another one (null: nothing to say). */
+  private async pictureFilesOfClipboard(): Promise<Record<string, string> | null> {
+    const stored = await readClipboard();
+    if (stored?.pictures === undefined || stored.pictures.length === 0) return null;
+    const { files, failed } = await copyFilesForPaste(this.drawingFiles, this.key(), stored.source.drawingKey, stored.pictures.map((p) => p.file.id));
+    if (failed.length > 0) this.log(this.lang.t(keyOf('message', 'pictureNotPasted')));
+    return Object.fromEntries([...files].map(([from, to]) => [from, to.id]));
   }
 
   /** Whether this tab can paste: it edits the drawing, and the clipboard holds something. The command line says why not. */

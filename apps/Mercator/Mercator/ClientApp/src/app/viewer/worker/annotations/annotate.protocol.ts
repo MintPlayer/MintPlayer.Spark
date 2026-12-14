@@ -1,0 +1,46 @@
+import type { BoundaryLine, DimStyle, LabelOptions, LegendItem } from '@mintplayer/mercator-annotate';
+import type { DimensionDraft, PlanData } from '@mintplayer/mercator-snap';
+import type { TypedNumberRow } from '@mintplayer/mercator-snap';
+
+// What the page and the worker say to each other about dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23). The
+// changes travel as `modify` requests (`kind: 'annotate'`); this is the rest: what the commands need to know before they ask, and
+// what the worker tells without being asked.
+
+/** What every command may ask without a selection: the dimension styles and the unit. The worker posts it when it changes. */
+export interface AnnotateSnapshot {
+  readonly dimStyles: readonly { readonly name: string; readonly style: DimStyle }[];
+  readonly currentDimStyle: string | null;
+  readonly unitsPerMetre: number;
+  /** What the drawing uses, for a legend. */
+  readonly legendItems: readonly LegendItem[];
+  /** The dimension made last, which BASELINE and CONTINUE go on from; null for none. */
+  readonly lastDimension: { readonly handle: string; readonly draft: DimensionDraft } | null;
+}
+
+/** What a selection is, for the commands that start from one (they ask synchronously; the page asks the worker when the selection is made). */
+export interface AnnotateDescription {
+  readonly dimensions: readonly { readonly handle: string; readonly draft: DimensionDraft; readonly styleName: string; readonly style: DimStyle; readonly overrides: Partial<DimStyle> }[];
+  readonly boundaries: readonly { readonly handle: string; readonly line: BoundaryLine; readonly labelOptions: (LabelOptions & { readonly lengths?: boolean }) | null }[];
+}
+
+export type AnnotateQuery =
+  /** The shapes of a selection, as the commands start from them. */
+  | { readonly kind: 'describe'; readonly handles: readonly string[] }
+  /** The rows of the typed numbers' panel (D23) and the marks on the screen. */
+  | { readonly kind: 'typedNumbers' }
+  /** The check before plotting (D12): the data the worker read from the drawing. */
+  | { readonly kind: 'plan'; readonly parcels: readonly string[]; readonly coordinateSystem: string | null };
+
+export type AnnotateAnswer =
+  | { readonly kind: 'describe'; readonly description: AnnotateDescription }
+  | { readonly kind: 'typedNumbers'; readonly rows: readonly TypedNumberRow[]; readonly marks: readonly { readonly id: string; readonly at: readonly [number, number] }[] }
+  | { readonly kind: 'plan'; readonly data: PlanData };
+
+/** The page asks (the answer has the same `seq`). */
+export type AnnotateRequest = { readonly type: 'annotate'; readonly seq: number; readonly query: AnnotateQuery };
+
+/** The worker tells: the snapshot after a change, an answer, and the notice that a dimension looks different now (once per drawing). */
+export type AnnotateResponse =
+  | { readonly type: 'annotateSnapshot'; readonly snapshot: AnnotateSnapshot }
+  | { readonly type: 'annotateAnswer'; readonly seq: number; readonly answer: AnnotateAnswer }
+  | { readonly type: 'annotateNotice'; readonly key: 'messageDimLooksDifferent' };

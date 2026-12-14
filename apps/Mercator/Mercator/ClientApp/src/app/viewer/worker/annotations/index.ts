@@ -19,6 +19,10 @@ export { readAssociation, writeAssociation } from './association-link';
 export { FollowIndex, scanDimensions, typedNumberPanel } from './dimension-scan';
 export { labelOptionsOfLine } from './apply-annotate';
 export { planSources } from './plot-sources';
+export { planDataOf, planParcelsOf } from './plan-data';
+export { annotateSnapshot, answerAnnotate } from './annotate-answers';
+export type { AnnotateRequest, AnnotateResponse } from './annotate.protocol';
+export { associationOfObject, writeObject } from './association-link';
 export { shapeLookupOf } from './shape-lookup';
 
 /** A modification that this folder applies: the `annotate` kind the commands of snap give. */
@@ -60,15 +64,38 @@ export async function followDimensions(host: StylesHost, request: ModifyRequest,
 }
 
 /*
- * The lines the worker's agent adds (the exact places are in the report):
+ * THE LINES TO ADD (everything else is in this folder and `viewer/dimensions/annotate-page-host.ts`):
  *
- *   view.worker.ts
- *     import { annotateContextOf, annotateModify, followDimensions, isAnnotateChange, LooksDifferentOnce, typedNumberPanel, planSources } from './worker/annotations';
- *     const looksDifferent = new LooksDifferentOnce();                       // module level
- *     // in the modify handler, beside `isAnnotationChange(request.change)`:
- *     if (isAnnotateChange(request.change)) { await annotateModify(stylesHost(view), request, request.change, annotateContextOf(stylesHost(view), workerFonts().engine)); return; }
- *     // in withAssociates, after the move's command is made:
- *     const followed = await followDimensions(host, request, changedHandles, annotateContextOf(host, workerFonts().engine), movedEntities);
- *     command = joined(command, followed.command);
- *     if (followed.looksDifferent && looksDifferent.take(view.key)) post({ type: 'notice', ... 'app.messageDimLooksDifferent' });
+ * view.worker.ts
+ *   1. import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, followDimensions, isAnnotateChange, LooksDifferentOnce } from './worker/annotations';
+ *      import { workerFonts } from './fonts/drawing-fonts';          // already there
+ *   2. module level:  const looksDifferentOnce = new LooksDifferentOnce();
+ *   3. in the modify handler, beside `if (isAnnotationChange(request.change))` (line ~981):
+ *        if (isAnnotateChange(request.change)) {
+ *          const host = stylesHost(view);
+ *          const context = { ...annotateContextOf(host, workerFonts().engine), onLooksDifferent: () => { if (looksDifferentOnce.take(view.key)) post({ type: 'annotateNotice', key: 'messageDimLooksDifferent' }); } };
+ *          await annotateModify(host, request, request.change, context);
+ *          post({ type: 'annotateSnapshot', snapshot: await annotateSnapshot(host) });
+ *          return;
+ *        }
+ *   4. in withAssociates, after the command that moves or changes shapes is made and before `host.associated`:
+ *        const followed = await followDimensions(host, request, changedHandles, context, movedEntitiesByHandle, cellsWithDimensions);
+ *        command = joined(command, followed.command);
+ *        if (followed.looksDifferent && looksDifferentOnce.take(view.key)) post({ type: 'annotateNotice', key: 'messageDimLooksDifferent' });
+ *      (`cellsWithDimensions` is optional: `FollowIndex.cellsFor(changedHandles)`, once the index is filled as cells load.)
+ *   5. in the worker's `message` handler, beside `data.type === 'annotation'`:
+ *        data.type === 'annotate' ? answerAnnotate(stylesHost(view), data, parcelsRead).then((answer) => post({ type: 'annotateAnswer', seq: data.seq, answer }))
+ *   6. after a drawing opens, and after any change: post({ type: 'annotateSnapshot', snapshot: await annotateSnapshot(stylesHost(view)) }).
+ *
+ * view.protocol.ts
+ *   import type { AnnotateRequest, AnnotateResponse } from './worker/annotations/annotate.protocol';
+ *   add `| AnnotateRequest` to ViewRequest and `| AnnotateResponse` to ViewResponse.
+ *
+ * The page (drawing-viewer.component.ts, beside `case 'annotationFacts'`):
+ *   case 'annotateSnapshot': this.annotateHost.take(message.snapshot); break;
+ *   case 'annotateAnswer': resolve the pending query with message.seq; break;
+ *   case 'annotateNotice': show the text `app.${message.key}` once; break;
+ *   const annotateHost = new AnnotatePageHost((query) => this.askAnnotate(query), shapeLookup);   // askAnnotate posts { type: 'annotate', seq, query }
+ *   Call `annotateHost.prefetch(handles)` when a selection is made; hand `annotateHost` to the command session as `annotation()`.
+ *   The typed numbers panel runs `typedNumbersChange({ mode, ids })` (snap) as a command of its own: io.modify(change.name, change.entities, change.change).
  */

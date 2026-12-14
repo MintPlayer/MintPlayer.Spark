@@ -216,7 +216,7 @@ export type ViewRequest =
    * decides it, D10), 'original' pastes at the source's coordinates. At a point it is `pasteSpecial` with a plan that changes
    * nothing. Answered by `edited` and `shapesPasted`.
    */
-  | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number] }
+  | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number]; /** The files of the copy's pictures in this drawing, by their id in the drawing it came from (copied by the page). */ files?: Record<string, string> }
   /** Copy and paste in one command, without touching IndexedDB (DUPLICATE). Answered like `pasteShapes`. */
   | { type: 'duplicateShapes'; seq: number; owner: string; name: string; entities: SelectedEntity[]; offset: [number, number] }
   /** Undoes the last command, or does the last one undone again (D12). */

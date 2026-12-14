@@ -344,6 +344,12 @@ describe('styles', () => {
     expect(new DrawContext(d.document, { glyphs, background: 'light' }).rgbOf(Color.fromIndex(7))).toEqual([0, 0, 0]);
     expect(new DrawContext(d.document, { glyphs }).rgbOf(Color.fromRgb(1, 2, 3))).toEqual([1, 2, 3]);
   });
+
+  it('keeps a true white apart from the colour 7: one step under it on the dark screen, white on a light one (annotation PRD D9)', () => {
+    const d = drawing();
+    expect(new DrawContext(d.document, { glyphs }).rgbOf(Color.fromRgb(255, 255, 255))).toEqual([254, 254, 254]);
+    expect(new DrawContext(d.document, { glyphs, background: 'light' }).rgbOf(Color.fromRgb(255, 255, 255))).toEqual([255, 255, 255]);
+  });
 });
 
 describe('curves', () => {
