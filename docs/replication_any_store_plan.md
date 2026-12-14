@@ -243,6 +243,12 @@ just at the end. Each also asserts the positive outcome, because a "never" check
 - **A5. A refusal on an ETL pair.** The owner refuses a write-back.
   - **Asserted:** the consumer's copy reverts to the owner's row through the HTTP apply endpoint, within seconds, not
     at the next reconciliation (D12).
+- **A6 and A7** came later: a refused delete (#756), and a consumer's edit that commits while an owner's change is being
+  applied (D17). They are described at the tests.
+- **A8. An edit and a new row while a reconciliation compares** (#808). The owner's rows have been read; then one row is
+  edited and another is created, and the copy has both before the comparison.
+  - **Asserted:** the reconciliation sends both again (two repairs), and the copy keeps the new value and the new row
+    (D20). A row that the owner really lacks is still deleted on the copy.
 
 ## 5. Log
 
@@ -298,3 +304,5 @@ just at the end. Each also asserts the positive outcome, because a "never" check
     `RelationalSchemaScaffolderTests.A_second_migration_holds_only_the_change` was red on both providers before the fix.
   - **Test entity:** the acceptance tests use `Contact`, not `Person`. Core's `SyncActionHandler` caches a collection's
     type in a static dictionary, and other hosts of the test assembly own a `People` collection of another type.
+- **2026-12-14: the failures that came and went on CI (#808)** had one cause: a repair could be older than an edit sent
+  before it. Found through the messages that a failing wait has listed since PR #845, and fixed there (D20, A8).

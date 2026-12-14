@@ -89,6 +89,20 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         /// <summary>Delays the consumer's calls to the owner (its write-backs) by this much, while set.</summary>
         public TimeSpan WriteBackDelay { get => network.Delay(ConsumerModule); set => network.SetDelay(ConsumerModule, value); }
 
+        /// <summary>
+        /// Runs <paramref name="action"/> once, when the owner next asks the consumer for its digests: a reconciliation has
+        /// read the owner's rows by then, and has not compared them yet. The task ends with the action.
+        /// </summary>
+        public Task WhenOwnerComparesAsync(Func<Task> action) => network.OnNextDigest(OwnerModule, action);
+
+        /// <summary>Puts a row on the copy that the owner does not have, through a raw session, which no capture sees.</summary>
+        public async Task AddStrayCopyAsync(string id)
+        {
+            using var session = Consumer.GetService<ISparkStore>().OpenSession();
+            await session.StoreAsync(new ConsumerContact { FirstName = "Stray" }, id);
+            await session.SaveChangesAsync();
+        }
+
         /// <summary>Starts both modules and waits until the owner feeds the consumer.</summary>
         /// <param name="allowEtl">Whether the owner feeds the consumer through RavenDB ETL (both on RavenDB, a licence with it).</param>
         /// <param name="configureOwner">Extra owner services: a refusing interceptor, for instance.</param>
@@ -272,6 +286,7 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         private readonly ConcurrentDictionary<string, X509Certificate2> certificates = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, TimeSpan> delays = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<(string, string), HttpClient> clients = new();
+        private readonly ConcurrentDictionary<string, Func<Task>> digestHooks = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The in-memory registry the modules share, one per pair.</summary>
         public string RegistryName { get; } = registryName;
@@ -288,6 +303,25 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         public TimeSpan Delay(string caller) => delays.GetValueOrDefault(caller);
 
         public void SetDelay(string caller, TimeSpan delay) => delays[caller] = delay;
+
+        /// <summary>Runs <paramref name="action"/> before <paramref name="caller"/>'s next digest request is sent.</summary>
+        public Task OnNextDigest(string caller, Func<Task> action)
+        {
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            digestHooks[caller] = async () =>
+            {
+                try
+                {
+                    await action();
+                    done.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    done.TrySetException(ex);
+                }
+            };
+            return done.Task;
+        }
 
         /// <summary>An <see cref="HttpClient"/> from <paramref name="caller"/> to <paramref name="target"/>, presenting the caller's certificate.</summary>
         public HttpClient Client(string caller, string target) => clients.GetOrAdd((caller, target), _ =>
@@ -314,6 +348,8 @@ namespace MintPlayer.Spark.Tests.Replication.Acceptance
         {
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
+                if (request.RequestUri?.AbsolutePath == "/spark/replication/digest" && network.digestHooks.TryRemove(caller, out var hook))
+                    await hook();
                 if (network.Delay(caller) is { Ticks: > 0 } delay)
                     await Task.Delay(delay, cancellationToken);
                 return await base.SendAsync(request, cancellationToken);

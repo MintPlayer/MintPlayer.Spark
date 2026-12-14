@@ -19,7 +19,8 @@ internal sealed record ReconcileResult(IReadOnlyList<string> Repaired);
 /// The owner making a consumer's copy match its rows, whatever the capture missed (D8). Both sides digest each row's
 /// projected values, keyed by source property, and hash them in 256 buckets by id; only the buckets that differ are
 /// compared row by row. A row that differs is sent whole, a row the owner lacks is deleted, both through the consumer's
-/// apply endpoint, where a pending write-back still wins (D17).
+/// apply endpoint, where a pending write-back still wins (D17). The comparison only names those rows: what is sent is read
+/// when it is sent (D20), because the owner's users keep editing while the two sides compare.
 /// </summary>
 [Register(ServiceLifetime.Scoped)]
 internal sealed partial class Reconciler
@@ -38,7 +39,6 @@ internal sealed partial class Reconciler
             .ToList();
 
         var digests = new Dictionary<string, string>(StringComparer.Ordinal);
-        var rows = new Dictionary<string, object>(StringComparer.Ordinal);
         using (var session = store.OpenSession())
         {
             foreach (var entity in await ReplicaRows.LoadAllAsync(session, feed.SourceType, cancellationToken))
@@ -46,7 +46,6 @@ internal sealed partial class Reconciler
                 if (session.GetId(entity) is not { Length: > 0 } id)
                     continue;
                 digests[id] = ReplicaRows.Digest(entity, members);
-                rows[id] = entity;
             }
         }
 
@@ -69,12 +68,12 @@ internal sealed partial class Reconciler
         {
             if (!inspect.Contains(ReplicaDigest.Bucket(id)) || (theirRows.TryGetValue(id, out var their) && their == digest))
                 continue;
-            await pusher.PublishAsync(feed.Consumer, pusher.Full(feed, rows[id], id), cancellationToken);
+            await pusher.PushRowAsync(feed.Consumer, feed.Feed.Collection, id, cancellationToken);
             repaired.Add($"{feed.Feed.Collection}/{id}");
         }
         foreach (var id in theirRows.Keys.Where(id => !digests.ContainsKey(id)))
         {
-            await pusher.PublishAsync(feed.Consumer, ReplicaPusher.Deleted(feed, id), cancellationToken);
+            await pusher.PushRowAsync(feed.Consumer, feed.Feed.Collection, id, cancellationToken);
             repaired.Add($"{feed.Feed.Collection}/{id}");
         }
 

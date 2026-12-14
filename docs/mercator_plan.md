@@ -1542,7 +1542,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Surveys:** the messages after an upload name only what matters (#840).
   - **The editor:** what is calculated can't be typed, refusals are in the user's language, the legal texts are at version 2, and the notification
     bell announces them.
-  - **Spark:** #803, #755, #723 and #825, and more evidence for #839, #808 and #745.
+  - **Spark:** #803, #755, #723, #825 and #808, and more evidence for #839 and #745.
   - **Coverage** of what runs in the browser, in one of the two browser test jobs.
   - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
 - **NEXT:**

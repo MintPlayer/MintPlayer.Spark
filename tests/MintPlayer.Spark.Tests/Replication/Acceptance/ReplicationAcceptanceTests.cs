@@ -256,6 +256,46 @@ public abstract class ReplicationAcceptanceTests : IAsyncLifetime
         await EventuallyAsync(pair, "the copy to converge", () => Email(pair.CopyAsync(id)), "consumer@new.test");
     }
 
+    /// <summary>
+    /// D20 under a race (#808): the owner edits one row and creates another after a reconciliation read the owner's rows,
+    /// and the copy has both before it compares them. It then finds an old row that differs and a row the owner "lacks",
+    /// and used to send the old values and a delete, which the copy kept until the next edit or reconciliation. At the
+    /// start of a pair that reconciliation runs beside the first edits, which is how A1, A2 and A6 failed now and then.
+    /// </summary>
+    [SkippableFact]
+    public async Task A8_a_reconciliation_sends_a_row_as_it_is_when_sent_not_as_it_was_when_read()
+    {
+        Skip.If(Etl, "ETL sends the documents from the owner's server, without the push queue (D19).");
+        await using var pair = await StartAsync();
+        var edited = await SeedAsync(pair);
+        // The pair's first reconciliation is over after this, so the next one is the one this test starts.
+        await pair.ReconcileNowAsync();
+
+        string? created = null;
+        var raced = pair.WhenOwnerComparesAsync(async () =>
+        {
+            await pair.OwnerEditAsync(edited, "Email", NewEmail);
+            await EventuallyAsync(pair, "the edit to reach the copy", () => Email(pair.CopyAsync(edited)), NewEmail);
+            created = await pair.OwnerCreateAsync("Grace", "grace@new.test", "300");
+            await EventuallyAsync(pair, "the new row to reach the copy", () => Email(pair.CopyAsync(created)), "grace@new.test");
+        });
+        await pair.ReconcileNowAsync();
+        await raced.WaitAsync(TimeSpan.FromSeconds(30));
+
+        // Without this the test would also pass when the reconciliation had seen the new rows.
+        var state = await pair.PairStateAsync();
+        state!.LastRepairs.Should().Be(2, "the reconciliation compared the rows as they were, and sent both again");
+        await Task.WhenAll(
+            HoldsAsync("the edited copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(edited)), v => v == NewEmail),
+            HoldsAsync("the new copy", TimeSpan.FromSeconds(2), () => Email(pair.CopyAsync(created!)), v => v == "grace@new.test"));
+
+        // A row the owner really lacks is still deleted on the copy.
+        await pair.AddStrayCopyAsync("contacts/stray");
+        (await pair.CopyAsync("contacts/stray")).Should().NotBeNull("the copy holds it until the next reconciliation");
+        await pair.ReconcileNowAsync();
+        await AsyncWait.ForAsync(async () => await pair.CopyAsync("contacts/stray") is null ? "gone" : null, _ => true, "the row the owner lacks to be deleted");
+    }
+
     // ---- Helpers ----
 
     /// <summary>

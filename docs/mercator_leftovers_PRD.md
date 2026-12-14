@@ -263,6 +263,9 @@ They are Claude's, from the evidence, unless one says otherwise.
 - **D22 — Delete-many answers 200 with its envelope,** the one shape every other action has. Rejected: 204 without a body, which would need a second way for the operations.
 - **D23 — A page that is gone writes no address** (#755). The browser tests get one helper that reports the address and the router's events when a click doesn't navigate (#755, #769).
 - **D24 — #839, #808 and #745 get evidence, not a fix.** The waits report the stored error and the messages, and the one wait without an end gets one. No wait becomes longer.
+  - **#808 is fixed after all** (owner, 2026-12-14: "If you can fix that failure in the current pull-request, you can do so, yes"). The new report showed the cause on this pull request's own run: a
+    repair of a copy could be older than an edit that was sent before it. What was decided, with the evidence, is D20 in [replication_any_store_PRD.md](replication_any_store_PRD.md). It has no
+    connection with #839, which stays open.
 - **D25 — #825 and #723 are fixed, and #748 is closed.**
 
 ### Coverage
