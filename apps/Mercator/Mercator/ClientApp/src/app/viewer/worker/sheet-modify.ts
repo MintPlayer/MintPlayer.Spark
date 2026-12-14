@@ -21,7 +21,6 @@ import {
   sheetFromTemplatePlan,
   sheetTemplateOf,
   sheetsOf,
-  unitsPerMetreOfDocument,
   type Modification,
   type SheetTemplate,
   type SheetChange,
@@ -267,8 +266,6 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
     const { document, seed } = await documentFor(context, request.owner, handles);
     const sheet = change.op.op === 'add' && change.op.sheet !== null ? change.op.sheet : sheetOfOwner(document, request.owner);
     if (sheet === null) return refuse('sheet', 'unknown');
-    const unit = 1 / Math.max(unitsPerMetreOfDocument(document), 1e-9);
-    void unit;
     let command: Command = emptyCommand(request.name);
     if (change.op.op === 'add') {
       const plan = addViewPlan(document, sheet, change.op.place, change.op.shows, change.op.turn);

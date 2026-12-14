@@ -29,13 +29,7 @@ export type SheetOp =
 export type ViewOp =
   | { readonly op: 'add'; readonly sheet: string | null; readonly place: ViewPlace; readonly shows: ViewShows; readonly turn: ViewTurn }
   | { readonly op: 'change'; readonly change: ViewChange }
-  | { readonly op: 'delete' }
-  /** The frame moves on the paper, its clip shape with it (`moveViewPlan`). */
-  | { readonly op: 'move'; readonly by: readonly [number, number] }
-  /** A corner dragged: the new frame and the paper point that stays (`resizeViewPlan`); the clip shape is scaled with the frame. */
-  | { readonly op: 'resize'; readonly box: readonly [number, number, number, number]; readonly anchor: readonly [number, number] }
-  /** A pan or zoom done through the view (`viewThroughPlan`). */
-  | { readonly op: 'through'; readonly through: { readonly kind: 'pan'; readonly dx: number; readonly dy: number } | { readonly kind: 'zoom'; readonly factor: number; readonly about: readonly [number, number] } };
+  | { readonly op: 'delete' };
 
 /** A way to place an image the app resolved: the matrix, and for a fit the residuals the user saw. */
 export interface ImagePlaceAnswer {

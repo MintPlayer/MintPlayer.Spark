@@ -96,6 +96,31 @@
     }
   },
   "app": {
+    "LeaderCurve": {
+      "en": "Curved line",
+      "fr": "Ligne courbe",
+      "nl": "Gebogen lijn"
+    },
+    "LeaderFrame": {
+      "en": "Text frame",
+      "fr": "Cadre du texte",
+      "nl": "Tekstkader"
+    },
+    "LeaderGap": {
+      "en": "Text gap",
+      "fr": "Écart du texte",
+      "nl": "Tekstafstand"
+    },
+    "LeaderLanding": {
+      "en": "Landing",
+      "fr": "Palier",
+      "nl": "Haak"
+    },
+    "LeaderTextHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
     "about": {
       "en": "About Mercator",
       "fr": "À propos de Mercator",
@@ -1050,6 +1075,11 @@
       "en": "Move dimension text",
       "fr": "Déplacer le texte de la cote",
       "nl": "Maattekst verplaatsen"
+    },
+    "cmdDimTypedAway": {
+      "en": "Take the typed number away",
+      "fr": "Retirer le nombre saisi",
+      "nl": "Haal het getypte getal weg"
     },
     "cmdDivide": {
       "en": "Divide",
@@ -5897,6 +5927,31 @@
       "en": "A curve through the points instead of straight pieces",
       "fr": "Une courbe par les points au lieu de segments droits",
       "nl": "Een kromme door de punten in plaats van rechte stukken"
+    },
+    "leaderStyleChange": {
+      "en": "Change style",
+      "fr": "Modifier le style",
+      "nl": "Stijl wijzigen"
+    },
+    "leaderStyleCurrent": {
+      "en": "Make current",
+      "fr": "Définir comme courant",
+      "nl": "Huidig maken"
+    },
+    "leaderStyleList": {
+      "en": "Leader style",
+      "fr": "Style de ligne de repère",
+      "nl": "Verwijslijnstijl"
+    },
+    "leaderStyleNew": {
+      "en": "New style",
+      "fr": "Nouveau style",
+      "nl": "Nieuwe stijl"
+    },
+    "leaderStyleNewName": {
+      "en": "Name of the new style",
+      "fr": "Nom du nouveau style",
+      "nl": "Naam van de nieuwe stijl"
     },
     "legalNoticeBody": {
       "en": "Mercator changed its terms of use and its privacy policy (version {0}, from {1}). They now say more clearly what Mercator keeps and which files it opens. Please read them. If you do not agree, you can delete your account.",
