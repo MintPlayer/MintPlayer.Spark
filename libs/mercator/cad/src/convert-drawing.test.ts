@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ANNOT_APP,
+  TABLE_ID,
   AppId,
   Arc,
   AttributeEntity,
@@ -12,6 +14,7 @@ import {
   fromRecords,
   Group as CadGroup,
   writeDxf,
+  writeKeyValues,
   Circle,
   convertEntity,
   DimensionLinear,
@@ -26,6 +29,7 @@ import {
   LwPolyline,
   LwPolylineVertex,
   MText,
+  NORTH_TABLE,
   PartialDocument,
   readKeyValues,
   rotationAbout,
@@ -686,6 +690,46 @@ describe('convertEntity: the kinds transform.ts has no rule for', () => {
     convertEntity(shape, sim);
     expect(shape.size).toBe(3);
     expect(shape.rotation).toBeCloseTo(Math.atan2(0.6, 0.8), 9);
+  });
+});
+
+describe('DrawingConversion: a table, a legend, a north arrow, a scale bar (annotation PRD D29: one block each)', () => {
+  // Its shapes stand round zero in its block and its place is its insert's, so only the insert goes through the map.
+  const placed = (drawing: Drawing, name: string, id: string): { block: BlockRecord; label: TextEntity; insert: Insert } => {
+    const block = drawing.block(name);
+    const label = new TextEntity();
+    label.insertPoint = new XYZ(2, 1, 0);
+    label.height = 2.5;
+    label.value = 'N';
+    drawing.put(label, block);
+    const insert = new Insert();
+    insert.block = block;
+    insert.insertPoint = new XYZ(X0 + 10, Y0 + 50, 0);
+    writeKeyValues(insert, ANNOT_APP, { [TABLE_ID]: id });
+    drawing.put(insert);
+    return { block, label, insert };
+  };
+
+  it('moves and turns a table with the drawing, and leaves the shapes in its block as they are', () => {
+    const drawing = new Drawing();
+    const table = placed(drawing, '*U1', 't1');
+    const r = run(drawing);
+    const put = r.decoded<Insert>(r.conversion.entity(r.group(table.insert)).records);
+    close(put.insertPoint.x, shifted([X0 + 10, Y0 + 50])[0], 9);
+    close(put.insertPoint.y, shifted([X0 + 10, Y0 + 50])[1], 9);
+    expect(put.rotation).toBeGreaterThan(1e-4);
+    expect(put.xScale).toBe(1);
+    const label = r.decoded<TextEntity>(r.conversion.entity(r.group(table.label)).records);
+    expect([label.insertPoint.x, label.insertPoint.y, label.height]).toEqual([2, 1, 2.5]);
+  });
+
+  it('moves a north arrow without turning it: it points at the north of the new grid', () => {
+    const drawing = new Drawing();
+    const north = placed(drawing, '*U1', `${NORTH_TABLE}`);
+    const r = run(drawing);
+    const put = r.decoded<Insert>(r.conversion.entity(r.group(north.insert)).records);
+    close(put.insertPoint.x, shifted([X0 + 10, Y0 + 50])[0], 9);
+    expect(put.rotation).toBe(0);
   });
 });
 

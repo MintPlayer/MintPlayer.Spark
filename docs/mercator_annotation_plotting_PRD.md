@@ -567,10 +567,15 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] dimensions, labels, tables, the panel of typed numbers and the plot window connected to the viewer (specs only; nothing seen in a browser);
    - [x] moving, copying, turning, mirroring, scaling and stretching a dimension or a leader (refused until 2026-12-15, because the code that moves shapes had no rules for them). A copy has a picture of its own and
      follows the copied shape; a dimension moved away from its shapes loses the link; mirrored text stays readable;
-   - [ ] the same for a copied sheet (the pictures are still shared) and for a conversion to another coordinate system (the picture stays at the old place); being corrected;
+   - [x] the same for a copied sheet (each copy has pictures of its own) and for a conversion to another coordinate system. The proofs found two mistakes, corrected: the text of a leader didn't turn along in a
+     conversion, and exploding a dimension inside a block went wrong;
+   - [x] **The place of a table is its insertion point alone** (2026-12-15, *mine*): its shapes stand round zero in their block. Before, they stood at world coordinates and the options kept the place too, so after a
+     conversion to another coordinate system the next refresh drew the table hundreds of kilometres away. A north arrow moves in a conversion but doesn't turn: it points at the north of the new grid;
+   - [ ] **dimensions, leaders and tables on a sheet** (found 2026-12-15): their sizes are calculated as if the sheet were the drawing, so a scale bar for 20 m at 1:500 is 20 mm long instead of 40 mm; and an arrow or a
+     scale bar never follows its view, because the command and the worker use another word for it. The check before plotting doesn't warn about either. Being corrected;
    - [x] the exact order of shapes in a plot across the parts of a drawing, and "bring to front" in the saved file (D13);
    - [x] the stored link (D6): a dimension keeps a real DIMASSOC record. An index knows which parts of a drawing hold dimensions, so moving 1,000 shapes in a drawing of a million lines reads half a percent of it;
-   - [ ] changing a dimension style: written, but without specs, and no DWG round trip yet (2026-12-15);
+   - [x] changing a dimension style: every dimension that uses it is built again, in one undo step. A dimension with its style, link and block comes back the same from DXF and DWG R2000 and R2018;
    - [x] real leaders (D29): made, drawn and changed as a MULTILEADER. Compared with 99 real leaders, rebuilt from their own inputs (2026-12-15): direction right in 94; place of the text within 1 % of its height in x in 85
      and in y in 61 (27 before two rules about the attachment point were corrected). Of the 38 misses about 18 are 4 % of the text height off (the measures of the font, it seems), about 7 are 13 % off where the
      text height is overridden, and the rest is text that was moved by hand or a font we don't have. Two leaders with the same stored fields have different heights in one drawing, so no rule explains them all.

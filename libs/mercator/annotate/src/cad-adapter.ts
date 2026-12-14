@@ -55,9 +55,11 @@ export interface CadDimStyleLike {
   readonly textMovement?: number;
   readonly decimalPlaces?: number;
   readonly decimalSeparator?: number;
+  readonly dimensionTextArrowFit?: number;
   readonly dimensionFit?: number;
   readonly isExtensionLineLengthFixed?: boolean;
   readonly fixedExtensionLineLength?: number;
+  readonly linearUnitFormat?: number;
   readonly dimensionUnit?: number;
   readonly angularUnit?: number;
   readonly angularDecimalPlaces?: number;
@@ -80,8 +82,8 @@ const f = (key: keyof DimStyle, kind: FieldKind, ...fields: string[]): DimStyleC
 
 /**
  * Every variable of {@link DimStyle} against the CAD library's field (annotation PRD D4, M10): the reader and the writer of a style's
- * record both go through it, so they cannot disagree. DIMLUNIT and DIMATFIT have two fields in the library (the old and the new code);
- * the old one is read, as before, and both are written.
+ * record both go through it, so they cannot disagree. DIMLUNIT and DIMATFIT have two fields in the library (the new and the old code):
+ * the old one is read only when the new one is absent, and both are written.
  */
 export const DIM_STYLE_CAD: readonly DimStyleCadField[] = [
   f('dimpost', 'str', 'postFix'),

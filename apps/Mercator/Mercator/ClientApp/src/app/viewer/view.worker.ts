@@ -77,7 +77,7 @@ import {
   Line,
   LwPolyline,
   Polyline3D,
-  type Insert,
+  Insert,
   type Operation,
   type RecordObject,
   type RecordValue,
@@ -1314,10 +1314,14 @@ async function kernelCommand(
   // Annotation PRD D4, D6: a stretched dimension has its picture built again from its new points (it keeps its block).
   const stretched: TransformedDimension[] = outcome.replaced.flatMap(({ original, pieces }) => {
     const records = copies.find((c) => c.entity === original)?.records;
-    return pieces.length > 0 && pieces[0] instanceof Dimension && records !== undefined ? [{ before: view.builder.detached(records)[0] as Entity, entity: pieces[0], fresh: false } satisfies TransformedDimension] : [];
+    return !(original instanceof Insert) && pieces.length > 0 && pieces[0] instanceof Dimension && records !== undefined ? [{ before: view.builder.detached(records)[0] as Entity, entity: pieces[0], fresh: false } satisfies TransformedDimension] : [];
   });
   // An EXPLODEd block's dimensions are new ones: each gets a block of its own.
-  for (const entity of outcome.added) if (entity instanceof Dimension) stretched.push({ before: pristine.get(entity) ?? entity, entity, fresh: true });
+  // The pieces are in `replaced` (the insert's), not in `added`; `pristine` holds each as it was drawn, before the insert's similarity.
+  for (const { original, pieces } of outcome.replaced) {
+    if (!(original instanceof Insert)) continue;
+    for (const piece of pieces) if (piece instanceof Dimension) stretched.push({ before: pristine.get(piece) ?? piece, entity: piece, fresh: true });
+  }
   if (stretched.length > 0) {
     const pictures = await transformPictures(stylesHost(view), owner, name, stretched, null, new Set(found.map((f) => f.records[0][0])));
     if (pictures !== null) commands.push(pictures);

@@ -4,12 +4,12 @@
  *
  * A typed text with `<>` keeps the measured value and is not in the list; neither are words.
  */
+import { ANNOT_APP } from '@mintplayer/mercator-cad';
 import { effectiveStyle, type DimensionData } from './dim-style';
 import { dimensionTextParts, measure } from './measure';
 import { plainText } from './match';
 
-/** The application id of Mercator's annotation data on a drawing's objects (proposed: nothing writes it yet). */
-export const ANNOT_APP = 'MERCATOR_ANNOT';
+export { ANNOT_APP };
 /** On a DIMENSION: "it is meant this way" (D23). A boolean, a 16-bit integer in the extended data. */
 export const TYPED_SETTLED_KEY = 'typedSettled';
 

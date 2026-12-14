@@ -1,9 +1,9 @@
-import { addEntitiesCommand, Insert, LwPolyline, LwPolylineVertex, MText, readKeyValues, XY, type Command } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, Insert, LwPolyline, LwPolylineVertex, MText, readKeyValues, replaceCommand, XY, XYZ, type Command } from '@mintplayer/mercator-cad';
 import type { BoundaryLine } from '@mintplayer/mercator-annotate';
 import { describe, expect, it } from 'vitest';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
 import { MODEL_SPACE, surveyHost, type SurveyHost } from '../../points/survey-host.testing';
-import { applyAnnotate, contextOf, labelOptionsOfLine, LABEL_KEY, TABLE_ID, type AnnotateContext } from './apply-annotate';
+import { applyAnnotate, carrying, contextOf, labelOptionsOfLine, LABEL_KEY, TABLE_ID, type AnnotateContext } from './apply-annotate';
 import type { ViewRequest } from '../../view.protocol';
 
 // The labels and tables as one command each, on an invented drawing built as the worker builds one. Nothing here is a real survey.
@@ -133,6 +133,33 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     expect(ctx.unitsPerMetre).toBe(1000);
     expect(texts).toContain('20 m');
     expect(texts).toContain('N');
+  });
+
+  // The shapes of a table stand round zero in their block: a refresh made them at the place the table was first put, so after a
+  // conversion to another coordinate system it was drawn hundreds of kilometres away (found 2026-12-15).
+  it('keeps the place of a table on its insert, so a refresh leaves one that was moved where it is', async () => {
+    const host = surveyHost();
+    const far: [number, number, number] = [152_000, 213_000, 0];
+    const op = { op: 'coordinates' as const, rows, options: { ...tableOptions, columns: ['name', 'x', 'y'] as ('name' | 'x' | 'y')[], origin: far }, source: { kind: 'points' as const, handles: [] } };
+    await applyAnnotate(host, request('Table'), { kind: 'table', op }, context(host));
+    const made = holding(host, TABLE_ID)[0] as Insert;
+    expect([made.insertPoint.x, made.insertPoint.y]).toEqual([far[0], far[1]]);
+    const near = () => inBlocks(host).filter((entity): entity is MText => entity instanceof MText).every((text) => Math.abs(text.insertPoint.x) < 1000 && Math.abs(text.insertPoint.y) < 1000);
+    expect(near()).toBe(true);
+    // What a move or a conversion does: the insert has another place, the kept options know nothing of it.
+    const [{ copy }] = await carrying(host, TABLE_ID);
+    (copy.entity as Insert).insertPoint = new XYZ(652_000, 713_000, 0);
+    await host.applyEdit(replaceCommand('Move', [copy]).operations, [MODEL_SPACE], 0);
+    const sources = { rows: () => [...rows, { name: '3', x: 1, y: 2 }], legend: [], view: () => null };
+    await applyAnnotate(host, request('Refresh'), { kind: 'table', op: { op: 'refresh', ids: [] } }, context(host, { sources }));
+    const after = holding(host, TABLE_ID)[0] as Insert;
+    expect([after.insertPoint.x, after.insertPoint.y]).toEqual([652_000, 713_000]);
+    expect(near()).toBe(true);
+    // Placed again by the user, it goes to the new place.
+    await applyAnnotate(host, request('Table'), { kind: 'table', op: { ...op, options: { ...op.options, origin: [5, 6, 0] } } }, context(host));
+    const placed = holding(host, TABLE_ID) as Insert[];
+    expect(placed).toHaveLength(1);
+    expect([placed[0].insertPoint.x, placed[0].insertPoint.y]).toEqual([5, 6]);
   });
 
   it('makes a legend, and a second one with the same id replaces the first', async () => {

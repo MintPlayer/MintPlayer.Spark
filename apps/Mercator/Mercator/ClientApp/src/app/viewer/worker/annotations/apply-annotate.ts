@@ -10,7 +10,7 @@ import {
   type CoordinateRow,
   type LegendItem,
 } from '@mintplayer/mercator-annotate';
-import { addEntitiesCommand, currentLayer, entityRecordHandles, eraseCommand, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, currentLayer, entityRecordHandles, eraseCommand, Insert, MText, NORTH_TABLE, ownersOf, readKeyValues, recordKeyValues, replaceCommand, TABLE_ID, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
   inCurrentStyle,
@@ -52,7 +52,7 @@ import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './ano
 
 export const LABEL_OF = 'labelOf';
 export const LABEL_KEY = 'labelKey';
-export const TABLE_ID = 'tableId';
+export { TABLE_ID };
 export const TABLE_KEY = 'tableKey';
 
 type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
@@ -290,23 +290,37 @@ export async function labelOptionsOfLine(host: StylesHost, handle: string): Prom
 interface Made {
   readonly id: string;
   readonly key: string | null;
+  /** Where its insert goes when it is placed. */
+  readonly at: readonly [number, number, number];
   readonly entities: readonly AnnotEntity[];
   readonly kept: KeptTable;
 }
 
+/**
+ * A table's shapes stand round zero in their block, and its place is its insert's alone. So what moves the insert (a move by hand, a
+ * conversion to another coordinate system) moves all of it, and a refresh, which makes the shapes again, can't put it back where it was.
+ */
+const ZERO: [number, number, number] = [0, 0, 0];
+
 function madeTable(context: AnnotateContext, op: Exclude<TableOp, { op: 'refresh' }>): Made {
   if (op.op === 'coordinates') {
-    const result = buildCoordinateTable(op.rows, op.options, context.annot);
+    const options = { ...op.options, origin: ZERO };
+    const result = buildCoordinateTable(op.rows, options, context.annot);
     const handles = op.source.kind === 'points' ? { kind: 'points' as const, handles: op.source.handles } : op.source;
-    return { id: op.options.id ?? result.key, key: result.key, entities: result.built.entities, kept: { kind: 'coordinates', options: op.options, source: handles } };
+    return { id: op.options.id ?? result.key, key: result.key, at: op.options.origin, entities: result.built.entities, kept: { kind: 'coordinates', options, source: handles } };
   }
   if (op.op === 'legend') {
     const textHeight = paperToDrawing(op.textHeightMm, context.scale, context.unitsPerMetre);
-    const built = buildLegend(op.items, { origin: [op.at[0], op.at[1], 0], swatch: textHeight, rowGap: textHeight * 0.5, textHeight, title: op.title, id: op.id });
-    return { id: op.id, key: built.key, entities: built.entities, kept: { kind: 'legend', id: op.id, at: [op.at[0], op.at[1]], textHeightMm: op.textHeightMm, title: op.title } };
+    const built = buildLegend(op.items, { origin: ZERO, swatch: textHeight, rowGap: textHeight * 0.5, textHeight, title: op.title, id: op.id });
+    return { id: op.id, key: built.key, at: [op.at[0], op.at[1], 0], entities: built.entities, kept: { kind: 'legend', id: op.id, at: [0, 0], textHeightMm: op.textHeightMm, title: op.title } };
   }
-  if (op.op === 'north') return { id: `north:${op.followView ?? ''}`, key: null, entities: northArrow(op.options), kept: { kind: 'north', options: op.options, followView: op.followView } };
-  return { id: `scaleBar:${op.followView ?? ''}`, key: null, entities: scaleBar(op.options).entities, kept: { kind: 'scaleBar', options: op.options, followView: op.followView } };
+  const at = op.options.at;
+  if (op.op === 'north') {
+    const options = { ...op.options, at: ZERO };
+    return { id: `${NORTH_TABLE}${op.followView ?? ''}`, key: null, at, entities: northArrow(options), kept: { kind: 'north', options, followView: op.followView } };
+  }
+  const options = { ...op.options, at: ZERO };
+  return { id: `scaleBar:${op.followView ?? ''}`, key: null, at, entities: scaleBar(options).entities, kept: { kind: 'scaleBar', options, followView: op.followView } };
 }
 
 /** The tables of the drawing as they stand: the anchor shape of each (the one that keeps the options) and what is stored of it. */
@@ -340,30 +354,34 @@ async function tables(work: Work, op: TableOp): Promise<void> {
     for (const refresh of staleTables(stored, sources)) await remake(work, have, refresh);
     return;
   }
-  await put(work, have, madeTable(work.context, op));
+  await put(work, have, madeTable(work.context, op), true);
 }
 
 /** One table made again from what its record keeps, with the new rows, items or view. */
 async function remake(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, refresh: TableRefresh): Promise<void> {
   const kept = have.find(({ id }) => id === refresh.id)?.kept;
   if (kept === undefined || kept === null) return;
-  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') await put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }));
-  else if (refresh.kind === 'legend' && kept.kind === 'legend') await put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }));
-  else if (refresh.kind === 'north' && kept.kind === 'north') await put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }));
-  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') await put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }));
+  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') await put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }), false);
+  else if (refresh.kind === 'legend' && kept.kind === 'legend') await put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }), false);
+  else if (refresh.kind === 'north' && kept.kind === 'north') await put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }), false);
+  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') await put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }), false);
 }
 
 /**
  * A table, legend, north arrow or scale bar is one INSERT of a block of its own (`*U<n>`), with the kept options on the insert: one
- * click selects it, it moves as a whole, and every program shows it the same. One with the same id keeps its insert (so a move by hand
- * stays) and gets its block's shapes again.
+ * click selects it, it moves as a whole, and every program shows it the same. One with the same id keeps its insert and gets its block's
+ * shapes again; only one the user places again (`place`) goes to that place, so after a refresh a move by hand stays.
  */
-async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made: Made): Promise<void> {
+async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made: Made, place: boolean): Promise<void> {
   const values = { [TABLE_ID]: made.id, [TABLE_KEY]: made.key ?? '', [TABLE_OPTIONS_KEY]: tableOptionsToXData(made.kept) };
   const old = have.find(({ id }) => id === made.id)?.members[0];
   work.register();
   if (old !== undefined && old.entity instanceof Insert && old.entity.block !== null) {
     await replaceBlockShapes(work, old.entity.block, made.entities);
+    if (place) {
+      old.entity.insertPoint = new XYZ(...made.at);
+      old.entity.rotation = 0;
+    }
     stamp(old.entity, ANNOT_APP, values);
     work.replace([old]);
     return;
@@ -377,6 +395,7 @@ async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made:
   if (block === null) return;
   const insert = new Insert();
   insert.block = block;
+  insert.insertPoint = new XYZ(...made.at);
   stamp(insert, ANNOT_APP, values);
   work.addEntities([insert]);
 }

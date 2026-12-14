@@ -18,6 +18,7 @@ import { PolyfaceMesh, Polyline, Polyline2D, Polyline3D, PolygonMesh } from './g
 import { Face3D, Solid } from './generated/entities/solid';
 import { MText, TextEntity } from './generated/entities/text';
 import { XY, XYZ } from './generated/math/points';
+import { isNorthArrow } from './mercator-xdata';
 import { TransformRefused } from './transform';
 
 // Converting a drawing from one coordinate system to another (docs/mercator_surveying_PRD.md D26, spike S6). Every point
@@ -608,6 +609,8 @@ function convertMText(entity: MText, frame: Frame): number {
  * An insert of a symbol: its point goes to its image and its rotation grows by the map's. Its scales stay exactly (a symbol's
  * size is not geometry, and a mirrored insert stays mirrored); the spacing of an array is a distance, and scales. Its
  * attributes are texts, kept rigid beside it. Its block is not converted here.
+ *
+ * Mercator's north arrow alone does not turn: it points at the grid's north, and after a conversion that is the new grid's.
  */
 function convertInsert(entity: Insert, frame: Frame, world: Frame, options: ConvertOptions): number {
   const centre = options.convertedBlockCentre?.(entity) ?? null;
@@ -615,7 +618,7 @@ function convertInsert(entity: Insert, frame: Frame, world: Frame, options: Conv
   const rigid = rigidFor(entity, entity.insertPoint, world);
   const local = frame.local(entity.insertPoint.x, entity.insertPoint.y);
   entity.insertPoint = frame.xyz(entity.insertPoint);
-  entity.rotation += local.angle;
+  if (!isNorthArrow(entity)) entity.rotation += local.angle;
   entity.columnSpacing *= local.scale;
   entity.rowSpacing *= local.scale;
   // The attributes keep their place beside the insert: a survey point's label stays where it was drawn (surveying PRD D26).
@@ -820,6 +823,10 @@ function convertMultiLeader(entity: MultiLeader, frame: Frame): number {
   const local = frame.local(data.basePoint.x, data.basePoint.y);
   for (const member of ['basePoint', 'contentBasePoint', 'textLocation', 'blockContentLocation'] as const) data[member] = placeOf(frame, data[member]);
   for (const member of ['baseDirection', 'baseVertical', 'direction'] as const) data[member] = directionOf(data[member], local);
+  // The angle of the text and of a block content turns with the map as the directions do (annotation PRD D29).
+  data.textRotation = data.textRotation + local.angle;
+  data.blockContentRotation = data.blockContentRotation + local.angle;
+  entity.blockContentRotation = entity.blockContentRotation + local.angle;
   for (const root of data.leaderRoots) {
     root.connectionPoint = placeOf(frame, root.connectionPoint);
     root.direction = directionOf(root.direction, local);
