@@ -460,6 +460,43 @@ builder of dimensions no longer holds up the rest.
 - [ ] **M13** Pens, SVG, PNG, and all sheets at once: D14, D15, D16.
 - [ ] **M14** The check of a boundary plan: D12.
 
+### How it is built
+
+Started on 2026-12-14, after the owner's word (§10). This part is kept current while the work goes, so that anybody can go on from here.
+
+**The libraries,** all in `libs/mercator`. Nothing below knows the app or Angular.
+
+| Library | What it does | May use |
+|---|---|---|
+| `text` (new) | Fonts (TrueType, SHX, Newstroke), what stands in for what, and formatted text as placed characters | opentype.js 1.3.4 |
+| `pdf` (new) | The PDF writer, and pages of other PDF files | nothing of Mercator; `@cantoo/pdf-lib` for other files only |
+| `annotate` (new) | The blocks of dimensions, leaders and tables; boundary labels, the table of coordinates, the legend, north arrow, scale bar; typed numbers | `cad`, the types of `text` |
+| `underlay` (new) | PDF underlays (tiles, lines, layers, what is a scan) and placing images | `pdfjs-dist`, loaded when needed |
+| `plot` (new) | A sheet as PDF, SVG or PNG; pen tables | `render`, `pdf`, `text`, `cad` |
+| `cad` | Gets the dimension's link, PDF definitions, sheets and views made from nothing, dimension overrides, more of MTEXT | |
+| `render` | Draws through `text`; images, underlays, the paper, turned views | `text` |
+| `snap` | The commands, property rows, grips and snaps | `annotate`, `cad` |
+
+**What they agree on** (*mine*):
+
+- **The contract of fonts and text is `libs/mercator/text/src/types.ts`.** Sizes in a font are in text heights: 1 is the height of a capital of the font that the drawing asks for.
+- **One drawing code for screen and plot.** `drawEntity` (`render/src/draw.ts`) sends to a `DrawSink`. Its `glyph` gets a matrix, the character and its font, no longer a place in the atlas. The sink also gets
+  images, underlays, the lines of a hatch and the order of the shapes when it asks.
+- **A template of a sheet (D24) is a sheet of the library's own drawing,** the one that holds the symbols and line styles. Saving one copies the sheet with its blocks, styles and images there, and "New
+  sheet" copies it back, the way the clipboard copies between drawings. So templates need nothing new on the server but copying a file (a logo).
+- **What follows the drawing** (dimensions, labels, the table of coordinates, the legend) is made again in the step that already lets hatches follow their boundary (`withAssociates`, `view.worker.ts`), in the same undo
+  step.
+- **The server takes the picture out of a scanned PDF itself,** because it must be able to make the tiles again after 30 days (D27).
+
+**The order of the work:**
+
+1. [ ] The libraries `text`, `render`, `pdf`, `cad`, `annotate`, `underlay`, the server, and in `snap` the blocks, attributes and text styles. Eight agents, each in its own folder of this branch, since 2026-12-14.
+2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot`.
+3. [ ] The app: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
+4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
+
+A milestone above is ticked when its app side works too, not when its library does.
+
 **Tests:** S4's comparison becomes a test over invented drawings with the same patterns, since real ones can't enter the repository. The check over the real drawings stays a
 local script that prints counts only.
 
