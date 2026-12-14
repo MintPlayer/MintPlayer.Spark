@@ -225,6 +225,32 @@ public interface IForgeIntegration
     /// </remarks>
     Task DeleteBranchAsync(Repository repository, string branch, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Whether the forge protects a branch, by a ruleset or by branch protection. Never throws: a branch it cannot read
+    /// counts as protected, because the answer guards a deletion.
+    /// </summary>
+    Task<bool> IsBranchProtectedAsync(Repository repository, string branch, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Bases every open pull request on <paramref name="toBranch"/> that is based on <paramref name="fromBranch"/> now, forks'
+    /// and drafts included, and posts <paramref name="comment"/> on each one it moved (#742). Never throws.
+    /// </summary>
+    /// <remarks>
+    /// A forge closes the pull requests that are based on a branch when that branch is deleted through its API, so this comes
+    /// before <see cref="DeleteBranchAsync"/>.
+    /// </remarks>
+    /// <returns>
+    /// True when no open pull request is based on <paramref name="fromBranch"/> any more. False when the list could not be
+    /// read or one could not be moved, for instance because the same branch already has a pull request into
+    /// <paramref name="toBranch"/>: deleting the branch would close it.
+    /// </returns>
+    Task<bool> RetargetPullRequestsAsync(
+        Repository repository,
+        string fromBranch,
+        string toBranch,
+        string comment,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Ensures the pull request carries exactly one comment with this body.</summary>
     /// <remarks>
     /// Never throws: every outcome is recorded on the feedback outbox, because a failure here must

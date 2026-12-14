@@ -51,7 +51,7 @@ public sealed class SparkCustomAction
     /// <summary>
     /// True for the framework's built-in <c>New</c>, <c>Edit</c> and <c>Delete</c> (#460 D18, #467 D7),
     /// which run through
-    /// <see cref="SparkClient.NewPersistentObjectAsync(string,string?,string?,string?,IReadOnlyDictionary{string,string}?,CancellationToken,SparkRetryHandler?,SparkOperationHandler?)"/>,
+    /// <see cref="SparkClient.NewPersistentObjectAsync(string,SparkNewOptions?,CancellationToken,SparkRetryHandler?,SparkOperationHandler?)"/>,
     /// an update and <see cref="SparkClient.DeletePersistentObjectsAsync"/> rather than
     /// <see cref="SparkClient.ExecuteActionAsync"/>.
     /// </summary>

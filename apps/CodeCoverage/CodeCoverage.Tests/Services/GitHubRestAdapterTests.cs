@@ -517,6 +517,113 @@ public class GitHubRestAdapterTests : CoverageTest
         github.Calls.Single().Should().StartWith("DELETE /repos/acme/widget/git/refs/heads/feature");
     }
 
+    private static string BranchJson(bool isProtected) => $$"""
+        {
+          "name": "feature/x",
+          "commit": { "sha": "{{Head}}", "url": "https://api.github.com/repos/acme/widget/commits/{{Head}}" },
+          "protected": {{(isProtected ? "true" : "false")}}
+        }
+        """;
+
+    /// <summary>The answer guards a deletion, so a branch that cannot be read counts as protected.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.OK, false, false)]
+    [InlineData(HttpStatusCode.OK, true, true)]
+    [InlineData(HttpStatusCode.NotFound, false, true)]
+    [InlineData(HttpStatusCode.InternalServerError, false, true)]
+    public async Task A_branch_is_protected_when_GitHub_says_so_or_cannot_say(HttpStatusCode status, bool flag, bool expected)
+    {
+        var repository = await SeedInstalledAsync(Store, 910046);
+        var github = new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/branches/feature/x", status,
+            status == HttpStatusCode.OK ? BranchJson(flag) : StubGitHub.NotFoundBody);
+        using var session = Store.OpenSession();
+
+        (await ForgeClient(session, github).IsBranchProtectedAsync(repository, "feature/x")).Should().Be(expected, string.Join(", ", github.Calls));
+    }
+
+    /// <summary>GitHub with these open pull requests based on <c>feature/x</c>, where those in <paramref name="stuck"/> cannot move.</summary>
+    private static StubGitHub Dependents(int[] numbers, params int[] stuck)
+    {
+        var github = new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/pulls", HttpStatusCode.OK,
+            $"[{string.Join(",", numbers.Select(number => PullJson(number, 910047)))}]");
+        foreach (var number in numbers)
+        {
+            github = stuck.Contains(number)
+                // Live, 2026-12-14 (#742, S2).
+                ? github.On(HttpMethod.Patch, $"/repos/acme/widget/pulls/{number}", HttpStatusCode.UnprocessableEntity,
+                    """{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"invalid","message":"A pull request already exists for base branch 'main' and head branch 'feature'"}],"status":"422"}""")
+                : github.On(HttpMethod.Patch, $"/repos/acme/widget/pulls/{number}", HttpStatusCode.OK, PullJson(number, 910047));
+            github = github.On(HttpMethod.Post, $"/repos/acme/widget/issues/{number}/comments", HttpStatusCode.Created, CommentJson(5, "Moved.", "Bot"));
+        }
+        return github;
+    }
+
+    private async Task<bool> RetargetAsync(StubGitHub github, long? installationId = InstallationId)
+    {
+        var repository = await SeedInstalledAsync(Store, 910047, installationId);
+        using var session = Store.OpenSession();
+        return await ForgeClient(session, github).RetargetPullRequestsAsync(repository, "feature/x", "main", "Moved.");
+    }
+
+    [Fact]
+    public async Task Every_open_pull_request_on_the_old_base_moves_and_gets_one_comment()
+    {
+        var github = Dependents([7, 8]);
+
+        (await RetargetAsync(github)).Should().BeTrue(string.Join(", ", github.Calls));
+
+        var calls = github.Calls.ToArray();
+        calls[0].Should().StartWith("GET /repos/acme/widget/pulls?").And.Contain("state=open").And.Contain("base=feature%2Fx");
+        calls.Skip(1).Should().Equal(
+            "PATCH /repos/acme/widget/pulls/7", "POST /repos/acme/widget/issues/7/comments",
+            "PATCH /repos/acme/widget/pulls/8", "POST /repos/acme/widget/issues/8/comments");
+        github.Rest.Requests.Single(r => r.Uri!.AbsolutePath.EndsWith("/pulls/7", StringComparison.Ordinal)).Body.Should().Contain("\"base\":\"main\"");
+    }
+
+    /// <summary>The one that cannot move keeps the branch alive; the others are moved all the same.</summary>
+    [Fact]
+    public async Task A_pull_request_that_cannot_move_is_reported_and_gets_no_comment()
+    {
+        var github = Dependents([7, 8], stuck: 7);
+
+        (await RetargetAsync(github)).Should().BeFalse();
+
+        github.Calls.Should().NotContain("POST /repos/acme/widget/issues/7/comments");
+        github.Calls.Should().Contain("POST /repos/acme/widget/issues/8/comments");
+    }
+
+    [Fact]
+    public async Task With_nothing_on_the_old_base_there_is_nothing_to_move()
+    {
+        var github = Dependents([]);
+
+        (await RetargetAsync(github)).Should().BeTrue();
+        github.Calls.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_failed_comment_does_not_undo_the_move()
+    {
+        var github = new StubGitHub()
+            .On(HttpMethod.Get, "/repos/acme/widget/pulls", HttpStatusCode.OK, $"[{PullJson(7, 910047)}]")
+            .On(HttpMethod.Patch, "/repos/acme/widget/pulls/7", HttpStatusCode.OK, PullJson(7, 910047))
+            .On(HttpMethod.Post, "/repos/acme/widget/issues/7/comments", HttpStatusCode.Forbidden, """{"message":"Resource not accessible by integration"}""");
+
+        (await RetargetAsync(github)).Should().BeTrue();
+    }
+
+    /// <summary>Not knowing what is based on the branch is a reason to keep it.</summary>
+    [Fact]
+    public async Task An_unreadable_list_or_no_installation_is_not_a_move()
+    {
+        (await RetargetAsync(new StubGitHub().On(HttpMethod.Get, "/repos/acme/widget/pulls", HttpStatusCode.InternalServerError, """{"message":"Server Error"}""")))
+            .Should().BeFalse();
+
+        var github = new StubGitHub();
+        (await RetargetAsync(github, installationId: null)).Should().BeFalse();
+        github.Calls.Should().BeEmpty();
+    }
+
     // ------------------------------------------------------------------------------------------
     // GitHubForgeFeedbackPublisher
     // ------------------------------------------------------------------------------------------

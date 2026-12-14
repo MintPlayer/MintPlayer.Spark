@@ -1,6 +1,13 @@
 {
   "name": "MintPlayer.Spark.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/tests/MintPlayer.Spark.SourceGenerators.Tests/VerifyResults/SearchIndexGeneratorTests/SearchIndexGeneratorTests.The_search_tests_index.verified.txt"
+    ]
+  },
   "targets": {
     "test": {
       "inputs": [

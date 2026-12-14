@@ -96,6 +96,7 @@ internal sealed partial class PersistentObjectSavePath : IPersistentObjectSavePa
     [Inject] private readonly IValidationService validationService;
     [Inject] private readonly IRowSecurity rowSecurity;
     [Inject] private readonly IActionsResolver actionsResolver;
+    [Inject] private readonly IDisabledActionsEvaluator disabledActions;
 
     public bool IsConfirmedNotStored(EntityTypeDefinition entityType)
         => typeResolver.Resolve(entityType.ClrType) is { } clrType
@@ -106,6 +107,10 @@ internal sealed partial class PersistentObjectSavePath : IPersistentObjectSavePa
     public async Task<PersistentObject> ConfirmAsync(EntityTypeDefinition entityType, PersistentObject obj, CancellationToken cancellationToken = default)
     {
         await permissionService.EnsureAuthorizedAsync("New", entityType.Name);
+
+        // The disabled-action rule, as a create asks it (#734). The request carries no owner, so it sees no parent.
+        await disabledActions.EnsureEnabledByNameAsync(
+            typeResolver.Resolve(entityType.ClrType), entityType.Name, SparkCoreActions.New, [SparkCoreActions.New, "Save"]);
 
         // What a create keeps: the values the caller may set. A New-denied or model-read-only attribute
         // keeps its scaffolded default and is not validated, as SaveValidation does on a create.

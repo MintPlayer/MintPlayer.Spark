@@ -234,6 +234,17 @@ internal partial class DatabaseAccess : IDatabaseAccess
             // The attribute rights and the validation as on a stored save. No stored row for the framework to
             // judge, so no per-row hook, row gate or concurrency check: the hook owns those, with its storage.
             var verb = string.IsNullOrEmpty(persistentObject.Id) ? SparkCoreActions.New : SparkCoreActions.Edit;
+
+            // The disabled-action rule, as a stored type's save asks it (#734): the actions class is found by name,
+            // and there is no stored entity to judge, so it decides on the user, stored state and the parent.
+            var classlessOperation = string.IsNullOrEmpty(persistentObject.Id) ? PersistentObjectOperation.New : PersistentObjectOperation.Save;
+            if (SubmittedAction(classlessOperation) is { } classlessSubmitted)
+            {
+                await disabledActions.EnsureEnabledByNameAsync(
+                    entityType: null, entityTypeDefinition.Name, classlessSubmitted.Name, classlessSubmitted.RefusedBy,
+                    parent: classlessOperation == PersistentObjectOperation.New ? persistentObject.Parent : null);
+            }
+
             var classless = await attributeWriteShield.ApplyClasslessAsync(persistentObject, entityTypeDefinition, verb);
             await saveValidation.ValidateAsync(persistentObject, entityTypeDefinition, null, classless.Unwritable);
             await referenceTargets.EnsureValidAsync(persistentObject, entityTypeDefinition, null, classless.Unwritable);
@@ -389,8 +400,14 @@ internal partial class DatabaseAccess : IDatabaseAccess
         // Disabled-action gate (#460, D13): after every row gate, so a row the caller may not see
         // stays a 404 and only a visible one can answer 403. Judged on the STORED entity (`before`),
         // never on the posted values — the hook must give the answer it gave when the page loaded.
+        // A create is judged with its parent (#734): the one the sub-query's New started from, as Create resolved it,
+        // so a rule such as "no new lines on a closed order" holds at the save as it did for the list.
         if (SubmittedAction(operation) is { } submitted)
-            await disabledActions.EnsureEnabledAsync(entityType, submitted.Name, submitted.RefusedBy, persistentObject.Id, before);
+        {
+            await disabledActions.EnsureEnabledAsync(
+                entityType, submitted.Name, submitted.RefusedBy, persistentObject.Id, before,
+                parent: operation == PersistentObjectOperation.New ? persistentObject.Parent : null);
+        }
 
         // Attribute-level write rights (contributions M2c-2b): drop every posted attribute the caller
         // may not write — static Edit (New on a create) refusals on every attribute kind, and what the

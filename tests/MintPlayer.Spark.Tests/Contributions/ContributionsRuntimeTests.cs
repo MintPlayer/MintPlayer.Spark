@@ -125,8 +125,7 @@ public class ContributionsRuntimeTests : SparkTestDriver
     private static Task<PO> EditTextAsync(Host host, string key, string text) => SaveRowsAsync(host, rows =>
     {
         var row = rows.Single(r => r.Id == key);
-        row["Text"].Value = text;
-        row["Text"].IsValueChanged = true;
+        row["Text"].SetValue(text);
         return rows;
     });
 
@@ -209,8 +208,7 @@ public class ContributionsRuntimeTests : SparkTestDriver
         var current = await ChangeVectorAsync<CoSongLyricsCurrent>(CurrentId("en", "Latn"));
 
         var po = await LoadSongAsync(host);
-        po["Title"].Value = "Gangnam Style (2012)";
-        po["Title"].IsValueChanged = true;
+        po["Title"].SetValue("Gangnam Style (2012)");
         Lyrics(po).IsValueChanged = true;
         await host.Client.UpdatePersistentObjectAsync(po);
 
@@ -232,8 +230,7 @@ public class ContributionsRuntimeTests : SparkTestDriver
         await SaveRowsAsync(host, rows =>
         {
             var row = rows.Single(r => r.Id == "en/Latn");
-            row["Text"].Value = "bob's correction";
-            row["Text"].IsValueChanged = true;
+            row["Text"].SetValue("bob's correction");
             // Tampering: who wrote it, and a forged contributor/user id. None of these is a writable row attribute.
             var tampered = new PO
             {
@@ -313,8 +310,7 @@ public class ContributionsRuntimeTests : SparkTestDriver
         await SaveRowsAsync(host, rows =>
         {
             var row = rows.Single(r => r.Id == "und/Latn");
-            row["Language"].Value = "ko";
-            row["Language"].IsValueChanged = true;
+            row["Language"].SetValue("ko");
             return rows;
         });
 

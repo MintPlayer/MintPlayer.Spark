@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsGridComponent } from '@mintplayer/ng-bootstrap/grid';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SPARK_CONFIG } from '@mintplayer/ng-spark';
@@ -48,7 +49,7 @@ interface PendingConflict {
 
 @Component({
   selector: 'spark-po-edit',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent,SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsButtonTypeDirective, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent,SparkPoConflictDialogComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-edit.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -67,6 +68,12 @@ export class SparkPoEditComponent {
   colors = Color;
   entityType = signal<EntityType | null>(null);
   item = signal<PersistentObject | null>(null);
+  /**
+   * The rule withholds Edit (or its alias Save) for this object (#734). The save would be refused with a 403, so the
+   * page shows the object's notifications and a Back button, and no form.
+   */
+  editDisabled = computed(() =>
+    this.item()?.disabledActions?.some(name => ['edit', 'save'].includes(name.toLowerCase())) === true);
   /**
    * The type as this form edits it: the loaded object can be stricter than the type, because a
    * server hook may mark an attribute read-only for this row and this caller (QnA: a translator who

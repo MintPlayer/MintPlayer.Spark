@@ -23,6 +23,13 @@
       "{workspaceRoot}/Directory.Build.props",
       "{workspaceRoot}/Directory.Build.targets",
       "{workspaceRoot}/tests/Shared/**/*",
+      "{workspaceRoot}/BannedSymbols.Tests.txt",
+      "{workspaceRoot}/libs/spark/MintPlayer.Spark/Targets/spark.props",
+      "{workspaceRoot}/libs/spark/MintPlayer.Spark/Targets/spark.targets",
+      "{workspaceRoot}/libs/authorization/MintPlayer.Spark.Authorization/Targets/spark-authorization.props",
+      "{workspaceRoot}/libs/authorization/MintPlayer.Spark.Authorization/Targets/spark-authorization.targets",
+      "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/build/MintPlayer.Spark.SourceGenerators.targets",
+      "{workspaceRoot}/apps/CodeCoverage/CodeCoverage.Versioning.MSBuild/build/MintPlayer.Versioning.MSBuild.targets",
       "{workspaceRoot}/global.json",
       { "runtime": "dotnet --version" }
     ]

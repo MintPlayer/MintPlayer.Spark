@@ -18,7 +18,9 @@ public partial class FleetContext : SparkContext
     /// (<c>docs/default_index_PRD.md</c>, D6). The generator marks only <see cref="People"/> with <c>[SparkPlainRoot]</c>;
     /// before that the synchronizer took the last root of the type, which would have been this one.
     /// </summary>
+#pragma warning disable SPARK070 // A convenience view of the people a mail can reach, not access control: People is the rule-governed root.
     public IQueryable<Person> PeopleWithEmail => Session.Query<Person>().Where(p => p.Email != null);
+#pragma warning restore SPARK070
 
     /// <summary>
     /// A root over a type the mail package owns: what became of each mail Fleet sent (sent, bounced, suppressed), for

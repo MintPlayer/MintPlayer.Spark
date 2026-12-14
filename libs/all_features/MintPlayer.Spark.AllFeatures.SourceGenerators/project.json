@@ -1,0 +1,12 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/ReferencedMigrationsReader.cs",
+      "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Generators/EntityRedirectFilter.cs",
+      "{workspaceRoot}/libs/source_generators/MintPlayer.Spark.SourceGenerators/Models/MigrationClassInfo.cs"
+    ]
+  }
+}

@@ -25,6 +25,14 @@ internal interface IDisabledActionsEvaluator
     /// <summary>Load: asks the hook about a detail object and records the answer on it.</summary>
     Task ApplyOnLoadAsync(PersistentObject obj);
 
+    /// <summary>
+    /// Load of a new, unsaved object (<c>POST /spark/po/new</c>, #734): the object is the target, with no id and no
+    /// entity, and <paramref name="parent"/> is the one its New started from (a sub-query's, a picker's owner, an
+    /// AsDetail row's owner). What the hook withholds becomes the object's <c>DisabledActions</c>; what it says
+    /// becomes its notifications.
+    /// </summary>
+    Task ApplyOnNewAsync(PersistentObject obj, PersistentObject? parent);
+
     /// <summary>Load: asks the hook about a query execution; null when nothing was withheld.</summary>
     Task<IReadOnlyList<string>?> EvaluateQueryOnLoadAsync(object? actions, SparkQuery query, PersistentObject? parent, string? parentType);
 
@@ -39,7 +47,14 @@ internal interface IDisabledActionsEvaluator
     /// <see cref="SparkActionDisabledException"/> when the hook disables any of
     /// <paramref name="refusedBy"/>. Skipped in the system context.
     /// </summary>
-    Task EnsureEnabledAsync(Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity);
+    /// <param name="parent">At a create, the parent its New started from (<c>DisableActionsContext.Parent</c>); null otherwise.</param>
+    Task EnsureEnabledAsync(Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity, PersistentObject? parent = null);
+
+    /// <summary>
+    /// Submit for a type that has no stored entity here: a type without a C# class (its actions class is found by
+    /// <paramref name="entityName"/>) or a value object. As <see cref="EnsureEnabledAsync"/>, with no id and no entity.
+    /// </summary>
+    Task EnsureEnabledByNameAsync(Type? entityType, string entityName, string actionName, IReadOnlyList<string> refusedBy, PersistentObject? parent = null);
 
     /// <summary>The stored entities behind <paramref name="ids"/> — one batched, session-cached load.</summary>
     Task<IReadOnlyDictionary<string, object>> LoadEntitiesAsync(Type entityType, IReadOnlyCollection<string> ids);
@@ -125,6 +140,32 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
         ]);
     }
 
+    public async Task ApplyOnNewAsync(PersistentObject obj, PersistentObject? parent)
+    {
+        var definition = modelLoader.GetEntityType(obj.ObjectTypeId);
+        if (definition is null)
+            return;
+
+        var actions = ResolveActions(typeResolver.Resolve(definition.ClrType), definition.Name);
+        if (actions is null)
+            return;
+
+        // No id and no entity: there is nothing stored yet. The rule decides on the user, stored state and the parent.
+        await EvaluateAsync(actions,
+        [
+            new DisableActionsItem(obj, new DisableActionsContext
+            {
+                Phase = DisableActionsPhase.Load,
+                TargetKind = DisableActionsTargetKind.PersistentObject,
+                Parent = parent,
+                ParentType = ParentTypeName(parent),
+            }),
+        ]);
+    }
+
+    private string? ParentTypeName(PersistentObject? parent)
+        => parent is null ? null : modelLoader.GetEntityType(parent.ObjectTypeId)?.Name ?? parent.Name;
+
     public Task<IReadOnlyList<string>?> EvaluateQueryOnLoadAsync(
         object? actions, SparkQuery query, PersistentObject? parent, string? parentType)
         => EvaluateQueryCoreAsync(actions, query, parent, parentType);
@@ -200,14 +241,22 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
         return union;
     }
 
-    public async Task EnsureEnabledAsync(Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity)
+    public Task EnsureEnabledAsync(
+        Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity, PersistentObject? parent = null)
+        => EnsureEnabledCoreAsync(actionsResolver.ResolveForType(entityType), actionName, refusedBy, id, entity, parent);
+
+    public Task EnsureEnabledByNameAsync(
+        Type? entityType, string entityName, string actionName, IReadOnlyList<string> refusedBy, PersistentObject? parent = null)
+        => EnsureEnabledCoreAsync(ResolveActions(entityType, entityName), actionName, refusedBy, id: null, entity: null, parent);
+
+    private async Task EnsureEnabledCoreAsync(
+        object? actions, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity, PersistentObject? parent)
     {
         // Module sync and background work: no user is submitting anything, and a hook written for
         // users (a locked row withholds Edit) must not stop the system repairing that same row.
         if (Abstractions.Authentication.SparkSystemContext.IsSystemContext(httpContextAccessor))
             return;
 
-        var actions = actionsResolver.ResolveForType(entityType);
         var disabled = await EvaluateAsync(actions,
         [
             new DisableActionsItem(new DisabledActionSet(), new DisableActionsContext
@@ -217,6 +266,8 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
                 ActionName = actionName,
                 Id = id,
                 Entity = entity,
+                Parent = parent,
+                ParentType = ParentTypeName(parent),
             }),
         ]);
 
@@ -247,7 +298,16 @@ internal partial class DisabledActionsEvaluator : IDisabledActionsEvaluator
                 var contract = k.Type.GetInterfaces().FirstOrDefault(i =>
                     i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IPersistentObjectActions<>));
 
-                return contract?.GetMethod(
+                if (contract is not null)
+                {
+                    return contract.GetMethod(
+                        nameof(IPersistentObjectActions<object>.OnDisableActionsAsync),
+                        [typeof(IReadOnlyList<DisableActionsItem>)]);
+                }
+
+                // A type with no C# class has a duck-typed actions class (#551 M9) that implements no contract. Its own
+                // batched method is honoured, so the rule holds for its saves as it does for a stored type's (#734).
+                return k.Type.GetMethod(
                     nameof(IPersistentObjectActions<object>.OnDisableActionsAsync),
                     [typeof(IReadOnlyList<DisableActionsItem>)]);
             });

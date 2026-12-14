@@ -757,6 +757,14 @@ produces exactly the query it always did.
 
 ### A scoped property is not an authorization boundary
 
+> **SPARK070 warns about it.** A public `IQueryable<T>` property of a context whose getter filters (`Where`, `Take`,
+> `Skip`, …) is reported when nothing in the compilation gives `T` a row rule: an actions class that overrides
+> `GetRowFilterAsync` or `IsAllowedAsync`, or a row policy that decides visibility (a soft-delete policy does not).
+> `Session.Query<T>()`, a view and a sort are not filters. If the property only chooses what a screen is about,
+> suppress the warning with `#pragma warning disable SPARK070 // the reason`. It stays silent where it cannot judge:
+> a getter that calls a helper method, and a policy it cannot read in a referenced library
+> (`docs/diagnostics.md`, SPARK070).
+
 It scopes the **grid**. A by-id read, save or delete never consults the context property — those go
 through `session.LoadAsync` — so a user who knows an id can still fetch and modify a row a scoped
 property would have hidden.

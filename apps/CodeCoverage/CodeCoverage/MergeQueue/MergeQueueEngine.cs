@@ -471,6 +471,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         entry.StuckCommented = false;
         entry.CheckRetries = 0;
         entry.MergeRequestId = null;
+        entry.FollowsPendingRequest = false;
         entry.MergeCommitSha = null;
         entry.HeadModifiedRetries = 0;
         entry.PrepareAttempts = 0;
@@ -1322,6 +1323,7 @@ public partial class MergeQueueEngine : IMergeQueueEngine
         entry.Dispatches = [];
         entry.RegenerateWorkflows = [];
         entry.MergeRequestId = null;
+        entry.FollowsPendingRequest = false;
         entry.CheckRetries = 0;
         entry.HeadModifiedRetries = 0;
         Transition(entry, EMergeQueueEntryState.Preparing, why);
@@ -2128,6 +2130,8 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
         // §0 D60: GitHub builds the merged commit from these, not from the branch's commit, so the trailers go here too.
         var request = await context.Queue.RequestMergeAsync(repository, entry.Number, entry.FinalSha!, EForgeMergeMethod.Squash, CommitTitle(entry), CommitBody(entry), ct);
+        // Only the answer to our own request says this; a later poll of the request's status does not.
+        entry.FollowsPendingRequest = request.AlreadyPending;
         await OnMergeRequestAsync(context, entry, request, ct);
     }
 
@@ -2156,7 +2160,9 @@ public partial class MergeQueueEngine : IMergeQueueEngine
                 entry.Polls++;
                 if (entry.Polls > MaxMergePolls)
                 {
-                    await EvictAsync(context, entry, "merge-timeout", "The forge accepted the merge request but never completed it.", ct: ct);
+                    await EvictAsync(context, entry, "merge-timeout", entry.FollowsPendingRequest
+                        ? "A merge request for this pull request was already pending on the forge, possibly from another App or a person, and it never completed."
+                        : "The forge accepted the merge request but never completed it.", ct: ct);
                     return;
                 }
                 await ScheduleAsync(entry, EMergeQueueStep.PollMerge, TimeSpan.FromSeconds(Math.Min(120, 15 * Math.Pow(2, Math.Min(entry.Polls - 1, 3)))), ct);
@@ -2172,6 +2178,16 @@ public partial class MergeQueueEngine : IMergeQueueEngine
 
             case EForgeMergeState.HeadModified:
                 await EvictAsync(context, entry, "head-modified", $"The forge says the pull request's head is no longer `{Short(entry.FinalSha)}`.", ct: ct);
+                break;
+
+            // #726: the request that was pending before ours may be another App's, with rights or a head of its own, so its
+            // failure decides nothing. The merge step checks everything again and asks for a merge of our own. The polls are
+            // not counted from zero again, so somebody who keeps asking cannot hold the entry longer than MaxMergePolls.
+            case EForgeMergeState.Failed when entry.FollowsPendingRequest:
+                entry.FollowsPendingRequest = false;
+                entry.MergeRequestId = null;
+                entry.Note(Now, $"a merge request that was already pending failed ({request.Message ?? "no reason given"}); asking again");
+                await ScheduleAsync(entry, EMergeQueueStep.Merge, null, ct);
                 break;
 
             default:

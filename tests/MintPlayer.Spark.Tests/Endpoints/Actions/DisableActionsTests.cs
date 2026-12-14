@@ -72,6 +72,7 @@ public class DisableActionsTests : SparkTestDriver
     private const string FrozenNotice = "The frozen query runs nothing.";
     private const string FrozenNoticeNl = "De bevroren query voert niets uit.";
     private const string NewNotice = "Pick a reference nobody uses yet.";
+    private const string NewRefusedNotice = "No new probes right now.";
 
     /// <summary>
     /// Locked rows withhold Edit, Delete and the custom action; the "frozen" query withholds the
@@ -118,7 +119,13 @@ public class DisableActionsTests : SparkTestDriver
                 target.DisableActions("Query");
 
             if (recorder.DisableNew)
+            {
                 target.DisableActions("New");
+
+                // #734: the new, unsaved object says why (no id, no entity). At submit the notification is dropped.
+                if (context is { Phase: DisableActionsPhase.Load, TargetKind: DisableActionsTargetKind.PersistentObject, Id: null })
+                    target.AddNotification(NewRefusedNotice, NotificationKind.Warning);
+            }
 
             return Task.CompletedTask;
         }
@@ -308,6 +315,38 @@ public class DisableActionsTests : SparkTestDriver
         status.Should().Be(HttpStatusCode.OK);
         var notification = body.GetProperty("result").GetProperty("notifications").EnumerateArray().Should().ContainSingle().Which;
         notification.GetProperty("message").GetProperty("en").GetString().Should().Be(NewNotice);
+    }
+
+    /// <summary>#734, D8: a New the rule withholds still answers 200, and the object says so and why.</summary>
+    [Fact]
+    public async Task New_while_New_is_withheld_answers_200_with_the_disabled_action_and_the_notification()
+    {
+        Recorder.DisableNew = true;
+
+        var (status, body) = await SendAsync("/spark/po/new", Wire.Typed(ProbeTypeId));
+
+        status.Should().Be(HttpStatusCode.OK);
+        var result = body.GetProperty("result");
+        Names(result.GetProperty("disabledActions")).Should().Equal("New");
+        var notification = result.GetProperty("notifications").EnumerateArray().Should().ContainSingle().Which;
+        notification.GetProperty("message").GetProperty("en").GetString().Should().Be(NewRefusedNotice);
+        notification.GetProperty("kind").GetInt32().Should().Be((int)NotificationKind.Warning);
+
+        var seen = Recorder.Contexts.Last(c => c.TargetKind == DisableActionsTargetKind.PersistentObject);
+        seen.Phase.Should().Be(DisableActionsPhase.Load);
+        seen.Id.Should().BeNull();
+        seen.Entity.Should().BeNull("there is no stored entity for a new object");
+    }
+
+    [Fact]
+    public async Task New_while_New_is_allowed_carries_no_disabled_action_and_no_notification()
+    {
+        var (status, body) = await SendAsync("/spark/po/new", Wire.Typed(ProbeTypeId));
+
+        status.Should().Be(HttpStatusCode.OK);
+        var result = body.GetProperty("result");
+        result.TryGetProperty("disabledActions", out _).Should().BeFalse();
+        result.TryGetProperty("notifications", out _).Should().BeFalse();
     }
 
     [Fact]

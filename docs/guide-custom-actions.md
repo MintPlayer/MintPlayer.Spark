@@ -696,6 +696,44 @@ public override async Task OnDisableActionsAsync(IDisablable target, DisableActi
 - A quota counted this way is a soft limit: two creates at the same moment can both pass the count. A hard limit
   reserves its slot in the write itself.
 
+### "Not now, and here is why" for New (#734)
+
+The pattern is `DisableActions("New")` together with `AddNotification(...)` in `OnDisableActionsAsync`, written once.
+The framework asks it at three moments, and the same answer holds each time:
+
+| Moment | Context | What happens |
+|---|---|---|
+| The list loads | `TargetKind` Query | The grid drops New; the notification is drawn above the grid |
+| `POST /spark/po/new` | Phase `Load`, `TargetKind` PersistentObject, no `Id`, no `Entity` (`context.IsNewObject`), `Parent`/`ParentType` of a sub-query's New or of a picker's owner | Still a `200`: the object's `disabledActions` holds `New` and its `notifications` say why. The create page shows the notifications and a Back button, no form; the reference picker's popup does the same |
+| The save (`/po/create`) | Phase `Submit`, `ActionName` `New`, `Parent` as above | `403`. Asked after every row gate, judged on the stored entity, never on posted values, and skipped for system work |
+
+```csharp
+public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
+{
+    var asks = context.TargetKind == DisableActionsTargetKind.Query || context.IsNewObject || context.ActionName == "New";
+    if (asks && context.Parent is { } order && IsClosed(order))   // decided on the parent: no new lines on a closed order
+    {
+        target.DisableActions("New");
+        if (context.Phase == DisableActionsPhase.Load)
+            target.AddNotification("This order is closed.", NotificationKind.Warning);
+    }
+}
+```
+
+- The rule is asked for a type with no C# class too (a duck-typed `OnDisableActionsAsync(IReadOnlyList<DisableActionsItem>)`
+  on its actions class), at its `OnSaveAsync` and before a picker's confirmation. A confirmation sees no parent.
+- It is **not** asked for an `AsDetail` row's New: the row is saved with its owner, so the owner's `Edit` rule holds it.
+- ⚠️ **A caller can leave the parent out of a create.** The rule then sees no `Parent`, while the posted object can still
+  refer to the closed order. A rule on the parent explains and guards the page; what must hold for every save belongs in
+  `OnBeforeSaveAsync` or in a row rule, which look at the reference itself.
+- Without a notification the page says only that it is not possible at the moment, so add one.
+- ⚠️ **A throw in `OnNewAsync` guards only the page.** `/po/create` never runs `OnNewAsync`, so a typed POST goes
+  around it. Refuse in `OnDisableActionsAsync`, which holds both.
+- ⚠️ A counted limit is a **soft** limit (see above): the count and the write are two steps.
+- The MCP planner does not call `/po/new`; its `propose_changes` runs the create's checks, which include this rule (without a parent).
+- The C# client's `NewPersistentObjectAsync` returns the object as the server answered; this client does not read
+  `disabledActions` or `notifications` into `PersistentObject`.
+
 ⚠️ **403 only after the row gate.** A row the caller may not see is still a 404 — the hook is never
 asked about it, so a 403 never confirms that a hidden row exists.
 

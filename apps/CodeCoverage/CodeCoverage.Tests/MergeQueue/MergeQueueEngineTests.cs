@@ -751,6 +751,126 @@ public class MergeQueueEngineTests : CoverageTest
         entry.EvictionMessage.Should().Contain("someone other than the last pusher").And.Contain("turn those off for branches the queue manages");
     }
 
+    private const string SomebodyElses = "2749a513-cd14-48b9-9486-7d2cb35290f6";
+    private const string Ours = "2a96f41b-1473-47e3-b4ed-cc88b7ef554a";
+
+    /// <summary>The forge's answer when another App's or a person's merge request is pending already (#726).</summary>
+    private static ForgeMergeRequest AlreadyPending()
+        => new(EForgeMergeState.Pending, SomebodyElses, null, "A merge request already exists for this pull request.", AlreadyPending: true);
+
+    /// <summary>
+    /// #726: another App had asked for the merge first, GitHub refused that request for a rule only that App was held to, and the
+    /// queue evicted the pull request for it. The queue now asks for its own merge, also after a poll that said "pending".
+    /// </summary>
+    [Fact]
+    public async Task Issue726_the_failure_of_a_request_that_was_already_pending_makes_the_queue_ask_itself()
+    {
+        var h = await HarnessAsync(mergeBase: BaseSha);
+        h.Queue.MergeReplies.Enqueue(AlreadyPending());
+        h.Queue.MergeReplies.Enqueue(new ForgeMergeRequest(EForgeMergeState.Pending, Ours, null, "enqueued"));
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Pending, SomebodyElses, null, "in progress"));
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Failed, null, null, "Cannot update this protected ref."));
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Merged, null, MergeCommit, null));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+        (await h.EntryAsync()).FollowsPendingRequest.Should().BeTrue();
+
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+        (await h.EntryAsync()).FollowsPendingRequest.Should().BeTrue("a poll does not make the request ours");
+
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+        var asked = await h.EntryAsync();
+        asked.State.Should().Be(EMergeQueueEntryState.Merging);
+        asked.MergeRequestId.Should().Be(Ours);
+        asked.FollowsPendingRequest.Should().BeFalse();
+        h.Queue.MergeRequests.Should().HaveCount(2);
+
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Merged);
+        entry.MergeCommitSha.Should().Be(MergeCommit);
+    }
+
+    [Fact]
+    public async Task Issue726_the_queues_own_request_still_decides()
+    {
+        var h = await HarnessAsync(mergeBase: BaseSha);
+        h.Queue.MergeReplies.Enqueue(AlreadyPending());
+        h.Queue.MergeReplies.Enqueue(new ForgeMergeRequest(EForgeMergeState.Pending, Ours, null, "enqueued"));
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Failed, null, null, "theirs failed"));
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Failed, null, null, "ours failed"));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Evicted);
+        entry.EvictionReason.Should().Be("merge-refused");
+        entry.EvictionMessage.Should().Contain("ours failed").And.NotContain("theirs failed");
+        h.Queue.MergeRequests.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Issue726_a_request_that_was_already_pending_can_merge_the_pull_request()
+    {
+        var h = await HarnessAsync(mergeBase: BaseSha);
+        h.Queue.MergeReplies.Enqueue(AlreadyPending());
+        h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Merged, null, MergeCommit, null));
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+        await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Merged);
+        entry.MergeCommitSha.Should().Be(MergeCommit);
+        h.Queue.MergeRequests.Should().HaveCount(1);
+    }
+
+    /// <summary>Somebody who asks again and again cannot hold the entry: the polls of every request count together.</summary>
+    [Fact]
+    public async Task Issue726_requests_of_others_that_keep_coming_end_in_merge_timeout()
+    {
+        var h = await HarnessAsync(mergeBase: BaseSha);
+        for (var i = 0; i <= MergeQueueEngine.MaxMergePolls; i++)
+        {
+            h.Queue.MergeReplies.Enqueue(AlreadyPending());
+            h.Queue.MergeStatuses.Enqueue(new ForgeMergeRequest(EForgeMergeState.Failed, null, null, "theirs failed"));
+        }
+
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+        for (var i = 0; i < MergeQueueEngine.MaxMergePolls; i++) await h.ReleaseAsync(EMergeQueueStep.PollMerge);
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Evicted);
+        entry.EvictionReason.Should().Be("merge-timeout");
+        entry.EvictionMessage.Should().Contain("possibly from another App or a person");
+    }
+
+    /// <summary>#742: the queue's own pull requests can be based on a branch that is deleted, and moving one takes it out of the queue.</summary>
+    [Fact]
+    public async Task Issue742_a_queued_pull_request_whose_base_changes_is_evicted()
+    {
+        var h = await HarnessAsync(mergeBase: BaseSha);
+        h.Queue.CheckStates[Head] = Pending(Head);
+        await h.EnqueueAsync();
+        await h.DrainAsync();
+
+        h.Forge.PullRequests[Number] = h.Forge.PullRequests[Number] with { BaseRef = "develop" };
+        h.Queue.CheckStates[Head] = Green(Head);
+        await h.SignalAsync(EMergeQueueSignal.ChecksChanged, sha: Head);
+        await h.DrainAsync();
+
+        var entry = await h.EntryAsync();
+        entry.State.Should().Be(EMergeQueueEntryState.Evicted);
+        entry.EvictionReason.Should().Be("retargeted");
+        h.Queue.MergeRequests.Should().BeEmpty();
+    }
+
     /// <summary>
     /// §0 D94, live 2026-10-15: GitHub's <c>pull_request.closed</c> (merged) webhook beat the 15 s merge poll, and the
     /// Merged signal completed the entry with a hard-coded null merge commit. The signal now carries the event's
