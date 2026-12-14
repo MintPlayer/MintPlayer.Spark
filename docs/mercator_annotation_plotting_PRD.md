@@ -546,6 +546,11 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
        nothing. 2 A1 sheets have the right scale but lie 100 mm to the side, and we don't know why: the centred flag, the rotation, the plot origin and the margins are excluded.
      - **A PDF underlay in black and white turns only itself grey** (2026-12-14). The first version also greyed what lay under it. It is drawn in a group of its own and laid over the sheet so that its white is
        see-through; checked by reading the colours of a drawn page. The contrast of an underlay is only reported, not applied.
+     - **The order of shapes in a plot is exact, also across the parts of a drawing** (D13, 2026-12-14). A light pass reads only each shape's sort key; the shapes are then read in portions of 100,000 in the right
+       order. On 200,000 invented shapes a plot takes 1.5 to 1.7 s instead of 1.0 s.
+     - **"Bring to front" did nothing on paper or in the file when the drawing has an order table of its own** (found 2026-12-14, an older mistake): the command changed only a shape's place in the list, and such a
+       table goes before that. Being corrected in this pull request.
+     - On the screen all fills are drawn before all lines, so a fill that was put above a line still lies under it there. Known, and not changed now.
      - **Repeated blocks are written out each time.** One real plan has 98 % of its lines in 1,461 repeated blocks and gives a PDF of 4.8 MB. Sharing them would make it much smaller, but the colours a block
        takes from its layer get in the way. Left for later.
      - **A view whose frame is on a layer that isn't plotted still plots its content.** Our first version dropped it. Over 110 real drawings, 156 of 158 views show shapes now; the other 2 look at an empty place.

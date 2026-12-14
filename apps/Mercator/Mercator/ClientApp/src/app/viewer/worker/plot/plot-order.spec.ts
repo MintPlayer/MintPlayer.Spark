@@ -1,0 +1,123 @@
+import { BlockRecord, CadDictionary, Color, SortEntitiesTable, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
+import { documentSource } from '@mintplayer/mercator-plot';
+import { describe, expect, it } from 'vitest';
+import { invented, line, polyline, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
+import { addDrawOrder } from '../../../../../../../../../libs/mercator/cad/src/testing/draworder';
+import { giveHandles, hostOf } from './plot-testing';
+import { openForPlot, type PlotHost } from './plot-source';
+
+// The plot draws in the drawing's order across cells (annotation PRD D13): what comes out of the cells is what documentSource gives from
+// memory. The invented drawings have coloured lines and closed shapes (the stand-ins of fills) in many cells.
+
+function drawing(count: number): Invented {
+  const d = invented();
+  for (let i = 0; i < count; i++) {
+    const shape = i % 3 === 0 ? polyline([[i, 0], [i + 5, 0], [i + 5, 5], [i, 5]], true) : line(i, 0, i, 40);
+    shape.color = Color.fromIndex(1 + (i % 6));
+    d.add(shape);
+  }
+  return d;
+}
+
+const handlesOf = (entities: readonly Entity[]): number[] => entities.map((entity) => entity.handle);
+
+async function fromMemory(d: Invented): Promise<number[]> {
+  const found: Entity[] = [];
+  for await (const entity of documentSource(d.document).entities(d.model)) found.push(entity);
+  return handlesOf(found);
+}
+
+async function fromCells(host: PlotHost, bucket?: number): Promise<number[]> {
+  const opened = openForPlot(host, bucket);
+  const model = opened.document.blockRecords.entries().find((r) => /^\*model_space$/i.test(r.name))!;
+  const found: Entity[] = [];
+  for await (const entity of opened.source().entities(model)) found.push(entity);
+  return handlesOf(found);
+}
+
+describe('the draw order across cells', () => {
+  it('keeps the list order when the drawing has no draw order table, in one bucket and in many', async () => {
+    const d = drawing(40);
+    const host = hostOf(d, 6);
+    const expected = await fromMemory(d);
+    expect(await fromCells(host)).toEqual(expected);
+    expect(await fromCells(hostOf(d, 6), 7)).toEqual(expected);
+  });
+
+  it('follows a saved draw order that puts later cells behind earlier ones', async () => {
+    const d = drawing(40);
+    const other = new BlockRecord('Other');
+    d.document.blockRecords.add(other);
+    d.add(line(0, 0, 1, 1), other);
+    giveHandles(d.document);
+    expect(addDrawOrder(d.document, true)).not.toBeNull();
+    const expected = await fromMemory(d);
+    // The whole drawing reversed: the last cell is drawn first. A plot cell by cell would give the list order.
+    expect(expected[0]).toBe(d.model.entities[d.model.entities.length - 1].handle);
+    expect(await fromCells(hostOf(d, 6))).toEqual(expected);
+    expect(await fromCells(hostOf(d, 6), 5)).toEqual(expected);
+  });
+
+  it('counts a draw order that is not saved yet, and an entity the session changed', async () => {
+    const d = drawing(30);
+    const host = hostOf(d, 6);
+    const expected = await fromMemory(d);
+    // DRAWORDER to the back of the last entity: its record is in the edit layer with a place before every other.
+    const last = expected[expected.length - 1].toString(16).toUpperCase();
+    let record: RecordObject | undefined;
+    const edited: PlotHost = {
+      ...host,
+      cell: async (name) => {
+        const records = await host.cell(name);
+        for (const [handle, found] of records) if (handle === last) record = found;
+        return records.filter(([handle]) => handle !== last);
+      },
+      unsaved: () => [[last, { ...record!, $k: -5 }]],
+    };
+    for (const name of [...host.layouts().values()].flat()) await host.cell(name);
+    const moved = [expected[expected.length - 1], ...expected.slice(0, -1)];
+    expect(await fromCells(edited)).toEqual(moved);
+    expect(await fromCells(edited, 4)).toEqual(moved);
+  });
+
+  it('puts an entity the session made after every other', async () => {
+    const d = drawing(12);
+    const host = hostOf(d, 5, true);
+    expect(await fromCells(host)).toEqual(await fromMemory(d));
+    expect(await fromCells(host, 3)).toEqual(await fromMemory(d));
+  });
+
+  it('reads each cell once more than before in one bucket, and only the cells of a bucket after that', async () => {
+    const d = drawing(60);
+    const host = hostOf(d, 6);
+    await fromCells(host);
+    // The light pass and the one bucket.
+    expect(host.opened).toHaveLength(20);
+    const small = hostOf(d, 6);
+    await fromCells(small, 12);
+    // The light pass (10 cells) and, per bucket of 12 entities in cell order, two cells.
+    expect(small.opened).toHaveLength(10 + 5 * 2);
+  });
+
+  it('keeps a block definition in its own sorter order', async () => {
+    const d = drawing(3);
+    const block = new BlockRecord('Marker');
+    d.document.blockRecords.add(block);
+    const first = d.add(line(0, 0, 1, 0), block);
+    const second = d.add(line(0, 1, 1, 1), block);
+    giveHandles(d.document);
+    const dictionary = new CadDictionary();
+    dictionary.handle = 900;
+    dictionary.owner = block;
+    block.xDictionary = dictionary;
+    const table = new SortEntitiesTable();
+    table.handle = 901;
+    table.blockOwner = block;
+    dictionary.add('ACAD_SORTENTS', table);
+    table.add(first, 2000);
+    table.add(second, 1000);
+    const found: Entity[] = [];
+    for await (const entity of documentSource(d.document).entities(block)) found.push(entity);
+    expect(handlesOf(found)).toEqual([second.handle, first.handle]);
+  });
+});

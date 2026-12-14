@@ -1,12 +1,12 @@
 import { PartialDocument, type BlockRecord, type CadDocument, type CadRecords, type Entity } from '@mintplayer/mercator-cad';
 import { entitiesInOrder, type CellRecords } from '@mintplayer/mercator-render';
 import { documentSource, type PlotSource } from '@mintplayer/mercator-plot';
+import { entitiesAcrossCells, ORDER_BUCKET } from './plot-order';
 
 // A plot reads the whole drawing without holding it (annotation PRD D13, M7; Mercator PRD D32, D33): the head and the blocks' records are
-// in memory, and each layout's entities come from its cells one after another, are given to the plot, and leave memory with their cell.
-// What the plot holds at once is one cell. A drawing with edits that are not saved plots what the screen shows (the same rule as an
-// export, with the difference that an export leaves the unsaved edits out): the session's edits are in the head and the blocks, and the
-// edited records of a layout are the last "cell".
+// in memory, and each layout's entities come from its cells, in the drawing's draw order across all of them, in buckets (plot-order.ts).
+// A drawing with edits that are not saved plots what the screen shows (the same rule as an export, with the difference that an export
+// leaves the unsaved edits out): the session's edits are in the head and the blocks, and the edited records of a layout are the last "cell".
 
 /** What the plot needs of the open drawing. The worker's `plotHost(view)` makes one (see `plot-wiring.md`). */
 export interface PlotHost {
@@ -37,7 +37,7 @@ const throwIfAborted = (signal: AbortSignal | undefined): void => {
 };
 
 /** Opens the drawing for a plot. A new one for every plot: it reads the edits as they are now. */
-export function openForPlot(host: PlotHost): OpenedPlot {
+export function openForPlot(host: PlotHost, bucket = ORDER_BUCKET): OpenedPlot {
   const { head, blocks } = host.head();
   const partial = PartialDocument.open(head);
   partial.load(blocks);
@@ -55,19 +55,15 @@ export function openForPlot(host: PlotHost): OpenedPlot {
           for (const entity of entitiesInOrder(block)) yield entity;
           return;
         }
-        for (const name of [...cells, null]) {
-          throwIfAborted(signal);
-          const records = name === null ? host.unsaved(owner) : await host.cell(name);
-          if (records.length === 0) continue;
-          throwIfAborted(signal);
-          partial.load(records);
-          try {
-            // The block lists only this cell's entities now, in the drawing's draw order (SORTENTSTABLE).
-            for (const entity of entitiesInOrder(block)) yield entity;
-          } finally {
-            partial.remove(records.map(([handle]) => handle));
-          }
-        }
+        // The layout's cells and the edit layer (the last index), in the drawing's order across all of them (plot-order.ts).
+        yield* entitiesAcrossCells(
+          block,
+          partial,
+          cells.length + 1,
+          async (index) => (index < cells.length ? host.cell(cells[index]) : host.unsaved(owner)),
+          signal,
+          bucket,
+        );
       },
       ...extra,
     }),

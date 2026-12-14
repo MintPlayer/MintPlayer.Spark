@@ -1,6 +1,6 @@
 import type { PdfUnderlay, RasterImage } from '@mintplayer/mercator-cad';
 import type { ImageInput } from '@mintplayer/mercator-pdf';
-import type { PlotOptions, PlotSource } from '@mintplayer/mercator-plot';
+import type { DecodedPixels, PlotSource } from '@mintplayer/mercator-plot';
 import { fileOf } from '@mintplayer/mercator-snap';
 import { filesUrl, type DrawingFileInfo, type DrawingFileList } from '../../files/file-types';
 import { fileFor } from '../../pictures/picture-match';
@@ -8,9 +8,6 @@ import { fileFor } from '../../pictures/picture-match';
 // The pictures and PDFs a plot puts on its sheets (annotation PRD D17, D25, D26, M7): the bytes of the drawing's own files, as the server
 // keeps them, byte for byte. A picture is found as the screen finds it (`fileFor`: by the id Mercator wrote on its definition, else by
 // its name). A file that is not there is not an error: the plot says which one is missing (`PlotNotes`). WORKER SAFE: only `fetch`.
-
-/** The pixels the plot library takes (PlotOptions.pixels); the library does not export the type by name. */
-export type DecodedPixels = NonNullable<Awaited<ReturnType<NonNullable<PlotOptions['pixels']>>>>;
 
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
