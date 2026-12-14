@@ -78,6 +78,8 @@ export function openJob(bytes: Uint8Array): { readonly job: OpenedJob; readonly 
             references,
             without: [...placed.without, ...station.withoutPosition],
             projection: lambert ? BELGIAN_LAMBERT_72_ORIGIN : null,
+            // The record of the login (0x97) is never read, only counted.
+            hasLogin: read.frames.some((frame) => frame.type === 0x97),
             stations: station.stations,
             hasOlderHeights: system.hasOlderHeights,
           },

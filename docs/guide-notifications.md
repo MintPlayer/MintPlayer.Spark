@@ -207,6 +207,8 @@ topbar of every app that uses `withClientOperations()`:
   socket.
 - `withNotifications({ recentCount, listLink })` turns the stored notifications on and changes the defaults (8,
   `['/query', 'notifications']`).
+- `withNotifications({ push: false })` is for a server without push keys: the client then never asks for the key, so
+  the browser's console has no 404.
 - Needs `@angular/service-worker` (for `SwPush`) and `withServiceWorker()`. Push is `unsupported` where
   there is no Notification API, `PushManager` or service worker (iOS outside an installed app).
 

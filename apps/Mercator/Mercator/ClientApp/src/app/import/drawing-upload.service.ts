@@ -7,6 +7,7 @@ import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
+import { describeRefusal, type Say } from './refusal';
 import { pointLabelNames } from '../viewer/points/point-label-names';
 import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
 import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
@@ -82,10 +83,13 @@ export function freeName(name: string, taken: readonly string[]): string {
   return free;
 }
 
-/** The reason Mercator's API gives for a refusal (`{ code, message }`), else the error's own message. */
-export function apiRefusal(error: unknown): string {
-  const answer = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
-  return answer?.message ?? (error instanceof Error ? error.message : String(error));
+/**
+ * The reason Mercator's API gives for a refusal (`{ code, args, message }`), in the user's language (D19): the page has the
+ * text of the code, and the numbers come from the server. Without a text for the code, the server's English message, else
+ * the error's own message.
+ */
+export function apiRefusal(error: unknown, say: Say): string {
+  return describeRefusal(error, say);
 }
 
 /** Whether a file is a Pythagoras symbol library: by its name, because its content has nothing to tell it by. */
@@ -126,6 +130,9 @@ export class DrawingUploadService {
 
   private readonly say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
 
+  /** The text of a refusal's key in the user's language (D19). */
+  private readonly refusalText: Say = (key, fallback) => this.lang.t(key, fallback);
+
   /**
    * The groups of a Pythagoras library, items without a group under the file's name: each the new-drawing template with
    * the group's items (D23: a style drawing's name is its group).
@@ -164,7 +171,7 @@ export class DrawingUploadService {
     signal.throwIfAborted();
 
     // D8: a group named like a style drawing of the user's (never the starter) asks, once for the whole file.
-    const listed = await firstValueFrom(this.http.get<{ drawings: ListedStyleDrawing[] }>('/api/mercator/drawings?kind=StyleDrawing'));
+    const listed = await firstValueFrom(this.http.get<{ drawings: ListedStyleDrawing[]; drawingCount?: number; maxDrawings?: number }>('/api/mercator/drawings?kind=StyleDrawing'));
     const found = groups.map((group) => drawingNamed(group.name, listed.drawings));
     let choice: LibraryChoice = { action: 'both' };
     if (found.some((match) => match !== null) && ask !== undefined) {
@@ -183,6 +190,12 @@ export class DrawingUploadService {
 
     const replacing = choice.action === 'replace';
     const plan = groups.map((group, i) => ({ group, existing: replacing ? (found[i]?.drawing ?? null) : null, clash: found[i] !== null }));
+    // D18: every group that makes a drawing must fit the quota before the first is made, so a file is made whole or not at all.
+    const needed = plan.filter((item) => item.existing === null).length;
+    if (listed.drawingCount !== undefined && listed.maxDrawings !== undefined) {
+      const free = Math.max(0, listed.maxDrawings - listed.drawingCount);
+      if (needed > free) throw new Error(fillText(this.lang.t('app.uploadLibraryNoRoom'), needed, free));
+    }
     const origin = `upload-${crypto.randomUUID()}`;
     const held: string[] = [];
     const renewing = setInterval(() => held.forEach((key) => void this.lease(key, origin, 'lease').catch(() => undefined)), LEASE_RENEW_MS);
@@ -274,7 +287,7 @@ export class DrawingUploadService {
       held.push(existing.key);
     } catch (error) {
       const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
-      throw new Error(code === 'lease' ? fillText(this.lang.t('app.uploadLibraryOpen'), existing.name) : apiRefusal(error));
+      throw new Error(code === 'lease' ? fillText(this.lang.t('app.uploadLibraryOpen'), existing.name) : apiRefusal(error, this.refusalText));
     }
   }
 
@@ -342,7 +355,7 @@ export class DrawingUploadService {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {
-      throw new Error(apiRefusal(error));
+      throw new Error(apiRefusal(error, this.refusalText));
     }
   }
 }

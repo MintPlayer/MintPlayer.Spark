@@ -40,6 +40,7 @@ import {
   type CommandIo,
   type CommandOption,
   type CommandRun,
+  type CornerRequest,
   type DraftEnd,
   type InPlaceEdit,
   type PickedObject,
@@ -58,6 +59,12 @@ export interface DraftingCommand extends CommandInfo {
 }
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
+
+/**
+ * A point that becomes a corner, so it has a height (docs/mercator_leftovers_PRD.md D28). A shape with one height takes it at its
+ * first point. A text, a symbol, a spline and an endless line take none.
+ */
+const corner: CornerRequest = {};
 const UNDO = option('undo', 'U');
 const CLOSE = option('close', 'C');
 const ARC = option('arc', 'A');
@@ -115,14 +122,15 @@ function drawCircle(io: CommandIo, circle: Circle | null): void {
  */
 const line: CommandRun = async (io) => {
   const last = io.last();
-  const first = await io.point({ prompt: 'firstPoint', enter: last !== null });
+  const first = await io.point({ prompt: 'firstPoint', enter: last !== null, corner });
   const start = isPoint(first) ? first : first === null && last !== null ? last.point : null;
   if (start === null) return;
+  if (first === null && last !== null) io.continueFrom?.(last);
   const points: Vec2[] = [start];
   for (;;) {
     const from = points[points.length - 1];
     const options = [...(points.length > 1 ? [UNDO] : []), ...(points.length > 2 ? [CLOSE] : [])];
-    const answer = await io.point({ prompt: 'nextPoint', from, options, enter: true, preview: rubber(from) });
+    const answer = await io.point({ prompt: 'nextPoint', from, options, enter: true, corner, preview: rubber(from) });
     if (answer === null) return;
     if (isOption(answer, 'undo')) {
       io.undo();
@@ -146,7 +154,7 @@ const line: CommandRun = async (io) => {
  * back, Enter ends; Escape keeps what was drawn, as AutoCAD does.
  */
 const polyline: CommandRun = async (io) => {
-  const first = await io.point({ prompt: 'startPoint' });
+  const first = await io.point({ prompt: 'startPoint', corner });
   if (!isPoint(first)) return;
   const vertices: [number, number, number][] = [[first[0], first[1], 0]];
   const last = io.last();
@@ -178,7 +186,14 @@ const polyline: CommandRun = async (io) => {
       const from: Vec2 = [x, y];
       const segments = vertices.length - 1;
       const options = [arcs ? LINE : ARC, ...(segments >= 2 ? [CLOSE] : []), ...(segments >= 1 ? [UNDO] : [])];
-      const answer = await io.point({ prompt: arcs ? 'arcEndPoint' : 'nextPoint', from, options, enter: true, preview: (to) => (same(to, from) ? [] : [draft(false, to)]) });
+      const answer = await io.point({
+        prompt: arcs ? 'arcEndPoint' : 'nextPoint',
+        from,
+        options,
+        enter: true,
+        corner,
+        preview: (to) => (same(to, from) ? [] : [draft(false, to)]),
+      });
       if (answer === null) break;
       if (isOption(answer, 'arc') || isOption(answer, 'line')) {
         arcs = isOption(answer, 'arc');
@@ -214,7 +229,7 @@ const ucsOf = (io: CommandIo): Ucs => io.ucs?.() ?? WORLD_UCS;
  */
 const rectangleRun: CommandRun = async (io) => {
   const ucs = ucsOf(io);
-  const a = await io.point({ prompt: 'firstCorner' });
+  const a = await io.point({ prompt: 'firstCorner', corner });
   if (!isPoint(a)) return;
   const b = await io.point({ prompt: 'otherCorner', from: a, preview: (to) => [closedPolyline(rectangleAlong(a, to, ucs))] });
   if (!isPoint(b)) return;
@@ -232,9 +247,9 @@ const rectangleRun: CommandRun = async (io) => {
 const polygon: CommandRun = async (io) => {
   const sides = await io.count({ prompt: 'polygonSides', default: 4, min: 3, max: 1024 });
   if (typeof sides !== 'number') return;
-  const center = await io.point({ prompt: 'polygonCenter', options: [EDGE] });
+  const center = await io.point({ prompt: 'polygonCenter', options: [EDGE], corner });
   if (isOption(center, 'edge')) {
-    const a = await io.point({ prompt: 'edgeFirst' });
+    const a = await io.point({ prompt: 'edgeFirst', corner });
     if (!isPoint(a)) return;
     const onEdge = (to: Vec2): Draft[] => (same(a, to) ? [] : [closedPolyline(polygonFromEdge(a, to, sides))]);
     const b = await io.point({ prompt: 'edgeSecond', from: a, preview: onEdge });
@@ -263,7 +278,7 @@ async function circleByCenter(io: CommandIo, center: Vec2): Promise<void> {
 
 /** CIRCLE 2P: the ends of a diameter. */
 const circle2p: CommandRun = async (io) => {
-  const a = await io.point({ prompt: 'diameterFirst' });
+  const a = await io.point({ prompt: 'diameterFirst', corner });
   if (!isPoint(a)) return;
   const b = await io.point({ prompt: 'diameterSecond', from: a, preview: (to) => circleDrafts(circle2Points(a, to)) });
   if (isPoint(b)) drawCircle(io, circle2Points(a, b));
@@ -271,7 +286,7 @@ const circle2p: CommandRun = async (io) => {
 
 /** CIRCLE 3P: three points on the circle. */
 const circle3p: CommandRun = async (io) => {
-  const a = await io.point({ prompt: 'firstPoint' });
+  const a = await io.point({ prompt: 'firstPoint', corner });
   if (!isPoint(a)) return;
   const b = await io.point({ prompt: 'secondPoint', from: a, preview: rubber(a) });
   if (!isPoint(b)) return;
@@ -304,7 +319,7 @@ const circleTttRun: CommandRun = async (io) => {
 
 /** CIRCLE (C): the centre, or [3P/2P/Ttr]. */
 const circle: CommandRun = async (io) => {
-  const answer = await io.point({ prompt: 'circleCenter', options: [THREE_POINT, TWO_POINT, TTR] });
+  const answer = await io.point({ prompt: 'circleCenter', options: [THREE_POINT, TWO_POINT, TTR], corner });
   if (isOption(answer, 'threePoint')) return circle3p(io);
   if (isOption(answer, 'twoPoint')) return circle2p(io);
   if (isOption(answer, 'ttr')) return circleTtrRun(io);
@@ -319,7 +334,7 @@ async function arcFromStartCenter(io: CommandIo, start: Vec2, center: Vec2): Pro
 
 /** ARC start, centre, end (ARCSCE). */
 const arcSce = async (io: CommandIo, given?: Vec2): Promise<void> => {
-  const start = given ?? (await io.point({ prompt: 'arcStart' }));
+  const start = given ?? (await io.point({ prompt: 'arcStart', corner }));
   if (!isPoint(start)) return;
   const center = await io.point({ prompt: 'arcCenter', from: start, preview: rubber(start) });
   if (isPoint(center)) await arcFromStartCenter(io, start, center);
@@ -327,7 +342,7 @@ const arcSce = async (io: CommandIo, given?: Vec2): Promise<void> => {
 
 /** ARC start, end, radius (ARCSER): the minor arc counter-clockwise, the major one with a negative radius. */
 const arcSer = async (io: CommandIo, given?: Vec2): Promise<void> => {
-  const start = given ?? (await io.point({ prompt: 'arcStart' }));
+  const start = given ?? (await io.point({ prompt: 'arcStart', corner }));
   if (!isPoint(start)) return;
   const end = await io.point({ prompt: 'arcEnd', from: start, preview: rubber(start) });
   if (!isPoint(end)) return;
@@ -341,6 +356,7 @@ async function arcContinue(io: CommandIo, from: DraftEnd | null): Promise<void> 
     io.say('nothingToContinue');
     return;
   }
+  io.continueFrom?.(from);
   const end = await io.point({ prompt: 'arcEnd', from: from.point, preview: (to) => arcDrafts(tangentArc(from.point, from.direction, to)) });
   if (isPoint(end) && !same(end, from.point)) drawArc(io, tangentArc(from.point, from.direction, end));
 }
@@ -351,12 +367,12 @@ async function arcContinue(io: CommandIo, from: DraftEnd | null): Promise<void> 
  */
 const arc: CommandRun = async (io) => {
   const last = io.last();
-  const first = await io.point({ prompt: 'arcStart', options: [CENTER], enter: last !== null });
+  const first = await io.point({ prompt: 'arcStart', options: [CENTER], enter: last !== null, corner });
   if (first === null) return arcContinue(io, last);
   if (isOption(first, 'center')) {
     const center = await io.point({ prompt: 'arcCenter' });
     if (!isPoint(center)) return;
-    const start = await io.point({ prompt: 'arcStart', from: center, preview: rubber(center) });
+    const start = await io.point({ prompt: 'arcStart', from: center, corner, preview: rubber(center) });
     if (isPoint(start)) await arcFromStartCenter(io, start, center);
     return;
   }
@@ -403,7 +419,7 @@ function heldLineRun(mode: 'parallel' | 'perpendicular'): CommandRun {
       const held = reference.kind === 'circle' && mode === 'parallel' ? null : heldLine(reference, to, to, mode);
       return held === null ? [] : [{ kind: 'xline', through: to, direction: held.direction }];
     };
-    const start = await io.point({ prompt: 'startPoint', stations: { reference }, preview: through });
+    const start = await io.point({ prompt: 'startPoint', stations: { reference }, corner, preview: through });
     if (!isPoint(start)) return;
     if (heldLine(reference, start, start, mode) === null) {
       io.say('noHeldLine');
@@ -414,6 +430,7 @@ function heldLineRun(mode: 'parallel' | 'perpendicular'): CommandRun {
       from: start,
       hold: (cursor) => heldLine(reference, start, cursor, mode),
       meets: true,
+      corner,
       preview: rubber(start),
     });
     if (isPoint(end) && !same(end, start)) io.draw(mode, [{ kind: 'line', from: start, to: end }]);
@@ -553,7 +570,8 @@ const bisectorRun: CommandRun = async (io) => {
 /**
  * POINT (PO): a survey point at each point given, one undoable step each, until Enter. Each gets the drawing's next number
  * (surveying PRD D5), unless Number gives one, and the next ones count on from that. A code holds for the points that follow, as
- * a surveyor names a row of them; a height is one point's. Where points have no numbers (a style drawing, a sheet) it is a
+ * a surveyor names a row of them; a height is one point's: the one Height gives, the Z typed beside the cursor, or that of the
+ * shape it lies on (docs/mercator_leftovers_PRD.md D28). Where points have no numbers (a style drawing, a sheet) it is a
  * plain POINT.
  */
 const point: CommandRun = async (io) => {
@@ -563,7 +581,14 @@ const point: CommandRun = async (io) => {
   let height: number | null = null;
   for (;;) {
     // POINT's panel splits the shape the point is held on (point-on-shape PRD D15): Ctrl+Enter, Split on touch.
-    const answer = await io.point({ prompt: 'point', enter: true, splits: true, options, preview: (at) => [{ kind: 'point', at }] });
+    const answer = await io.point({
+      prompt: 'point',
+      enter: true,
+      splits: true,
+      options,
+      corner: { height, takes: height === null },
+      preview: (at) => [{ kind: 'point', at }],
+    });
     if (isOption(answer, 'pointNumber')) {
       const typed = await io.text({ prompt: 'pointNumber' });
       number = typed === '' ? null : typed;
@@ -573,7 +598,7 @@ const point: CommandRun = async (io) => {
       const typed = await io.length({ prompt: 'pointHeight', enter: true });
       height = typeof typed === 'number' ? typed : null;
     } else if (isPoint(answer)) {
-      io.draw('point', [options === undefined ? { kind: 'point', at: answer } : { kind: 'point', at: answer, survey: { number, code, height } }]);
+      io.draw('point', [options === undefined ? { kind: 'point', at: answer } : { kind: 'point', at: answer, survey: { number, code, height: io.height?.() ?? null } }]);
       number = null;
       height = null;
     } else return;
@@ -615,15 +640,15 @@ function ellipseParameter(shape: EllipseShape, direction: number): number {
 function ellipseRun(first: 'axis' | 'center' | 'arc'): CommandRun {
   return async (io) => {
     let arc = first === 'arc';
-    let answer = await io.point({ prompt: 'ellipseAxisStart', options: first === 'axis' ? [ARC, CENTER] : [CENTER] });
+    let answer = await io.point({ prompt: 'ellipseAxisStart', options: first === 'axis' ? [ARC, CENTER] : [CENTER], corner });
     if (first === 'axis' && isOption(answer, 'arc')) {
       arc = true;
-      answer = await io.point({ prompt: 'ellipseAxisStart', options: [CENTER] });
+      answer = await io.point({ prompt: 'ellipseAxisStart', options: [CENTER], corner });
     }
     let center: Vec2;
     let axis: Vec2;
     if (first === 'center' || isOption(answer, 'center')) {
-      const at = await io.point({ prompt: 'ellipseCenter' });
+      const at = await io.point({ prompt: 'ellipseCenter', corner });
       if (!isPoint(at)) return;
       const end = await io.point({ prompt: 'ellipseAxisEnd', from: at, preview: rubber(at) });
       if (!isPoint(end)) return;

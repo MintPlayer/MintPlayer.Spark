@@ -35,6 +35,10 @@
           "order": 3
         }
       ]
+    },
+    {
+      "id": "4a256cab-07ef-5e90-8a0f-56debcc37f7c",
+      "$remove": true
     }
   ]
 }

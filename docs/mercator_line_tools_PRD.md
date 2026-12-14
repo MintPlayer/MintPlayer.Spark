@@ -401,6 +401,7 @@ Hence D15: both families stay.
 - **D30 — Connect's Both is an option as well as a double-click** (S3's result).
   - Its alias is `B`. On touch it is a suggestion to tap (`data-command-suggestion="B"`).
   - Chosen, the next object comes to the meeting point too.
+  - **The double-click itself did not work with a mouse until 2026-12-14:** its two single clicks reached the command first. The fix is D40 of `docs/mercator_leftovers_PRD.md`.
 - **~~D31 — A typed change never keeps the node~~:** void since D18's revision (2026-12-12). The node stays, typed or clicked.
 - **D32 — The angle units offered are the readout's: gon, degrees and DMS.** Radians, which `parseAngle` reads as a
   suffix, are not in the dropdown, because nothing shows angles in radians. The settings validate `deg`, `gon` and `dms`.

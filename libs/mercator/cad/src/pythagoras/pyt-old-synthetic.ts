@@ -92,8 +92,8 @@ function tail(w: OldBytes, o: OldHead): OldBytes {
   return o.code === undefined ? w : w.text(o.code);
 }
 
-export const oldLine = (o: OldHead & { from: Pair; to: Pair; pen?: OldPen }): OldObject => (w) =>
-  tail(head(w, o, 1).junk(8).f64(...o.from, ...o.to).pen(o.pen).junk(2), o);
+export const oldLine = (o: OldHead & { from: Pair; to: Pair; points?: Pair; pen?: OldPen }): OldObject => (w) =>
+  tail(head(w, o, 1).u32(o.points?.[0] ?? 0).u32(o.points?.[1] ?? 0).f64(...o.from, ...o.to).pen(o.pen).junk(2), o);
 
 export const oldPoint = (o: OldHead & { at: Pair; z?: number; symbol?: number; color?: Color; scale?: Pair; number?: string; angle?: number }): OldObject => (w) => {
   const symbol = o.symbol ?? 1;

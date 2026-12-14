@@ -85,6 +85,11 @@ export interface DrawSink {
    * memory (D33).
    */
   block?(record: BlockRecord, matrix: Matrix): boolean;
+  /**
+   * What a line style's symbol draws (a complex linetype's geometry along a path) is given between `shape(true)` and
+   * `shape(false)`, so a sink can tell it from the path itself.
+   */
+  shape?(inside: boolean): void;
 }
 
 /** A 2D affine transform: x' = a·x + c·y + e, y' = b·x + d·y + f. */
@@ -319,8 +324,19 @@ class ShapeSink implements DrawSink {
     const matrix = multiply([dx * s, dy * s, -dy * s, dx * s, x, y], translate(-base.x, -base.y));
     const layer = this.context.layers[style.layer] ?? null;
     const top = this.context.layers[style.top] ?? null;
+    this.sink.shape?.(true);
     block(record, matrix, this.sink, this.context, { ...TOP, top }, layer, { ...style, linetype: 0 }, null);
+    this.sink.shape?.(false);
   }
+}
+
+/**
+ * The box of a block's contents through `matrix` (an INSERT's), as the drawing code draws them: the block's own entities,
+ * a place mark left out. Null when it draws nothing. Hidden layers count: a box is geometry.
+ */
+export function blockBounds(record: BlockRecord, matrix: Matrix, context: DrawContext, box = new BoundsSink()): [number, number, number, number] | null {
+  block(record, matrix, box, context, TOP, null, null, null);
+  return box.bounds();
 }
 
 /** An entity's box, from what it draws, or null when it draws nothing. Hidden layers count: a box is geometry. */
@@ -335,7 +351,10 @@ class LayerFilter implements DrawSink {
 
   constructor(private readonly sink: DrawSink, private readonly context: DrawContext, private readonly hidden: boolean) {
     if (sink.block) this.block = (record, matrix) => sink.block!(record, matrix);
+    if (sink.shape) this.shape = (inside) => sink.shape!(inside);
   }
+
+  readonly shape?: (inside: boolean) => void;
 
   private passes(style: DrawStyle): boolean {
     return this.context.hides(style) === this.hidden;
@@ -549,7 +568,7 @@ function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: Dr
 }
 
 function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: DrawContext, parent: Parent,
-  layer: Layer | null, style: DrawStyle, linetype: LineType | null): void {
+  layer: Layer | null, style: DrawStyle | null, linetype: LineType | null): void {
   if (parent.depth >= MAX_DEPTH || parent.blocks.includes(record)) return;
   const inner: Parent = {
     matrix: multiply(parent.matrix, matrix),

@@ -17,7 +17,9 @@ import {
   type TangentCurve,
   type Vec2,
 } from '@mintplayer/mercator-core';
-import { entityPolyline, none, polylineEntities, saying, type KernelOutcome } from './kernel-edits';
+import { entityPolyline } from './entity-polyline';
+import { heightAt, heightsOf, heightsWith, missesHeight } from './heights';
+import { none, polylineEntities, saying, type KernelOutcome } from './kernel-edits';
 import { connectCurve, crossings, curveSegments, lengthOf, openCurveOf, openCurveOfSegment, placeOf, toleranceOf, withEnd, type OpenCurve } from './reach';
 
 // Pythagoras' four line tools on real entities (docs/mercator_line_tools_PRD.md, #804): Connect, Remove slice and Split.
@@ -186,9 +188,6 @@ function connectChain(chain: KernelChain, pick: Vec2, to: Vec2, onChain: number 
   return atStart ? new KernelChain(result, false).reversed().segments.slice() : result;
 }
 
-/** What Connect does to an entity: its new segments as entities like it. */
-const entitiesOf = (original: Entity, segments: readonly Segment[]): Entity[] => polylineEntities(original, [polylineOf(segments, false)]);
-
 /** A POINT picked first lands on the second object (D2): the foot of the perpendicular on a line, the nearest point of a circle. */
 function projectPoint(point: Point, boundary: TangentCurve): KernelOutcome {
   const at: Vec2 = [point.location.x, point.location.y];
@@ -211,8 +210,11 @@ function projectPoint(point: Point, boundary: TangentCurve): KernelOutcome {
  *   inside A it is cut as above.
  * With `both`, B comes to the meeting too, and keeps the part that was double-clicked. A closed A is refused (Remove slice
  * is its tool).
+ *
+ * The corner's height is B's there, the line clicked last (docs/mercator_leftovers_PRD.md D2, as Pythagoras), or A's where B has
+ * none. With `ownSlopes` (Shift) each end lies on its own line's slope.
  */
-export function connect(entities: readonly Entity[], picks: readonly [Vec2, Vec2], boundary: TangentCurve, both: boolean): KernelOutcome {
+export function connect(entities: readonly Entity[], picks: readonly [Vec2, Vec2], boundary: TangentCurve, both: boolean, ownSlopes = false): KernelOutcome {
   const outcome = none();
   const a = entities[0];
   if (a instanceof Point) return projectPoint(a, boundary);
@@ -262,11 +264,18 @@ export function connect(entities: readonly Entity[], picks: readonly [Vec2, Vec2
     }
   }
   if (changedA === null || meeting === null) return saying('connectNothing');
-  outcome.replaced.push({ original: a, pieces: entitiesOf(a, changedA) });
+  const corner = meeting;
+  const height = ownSlopes ? null : ((b === undefined ? null : heightAt(b, corner, picks[1])) ?? heightAt(a, corner, picks[0]));
+  const bring = (entity: Entity, segments: readonly Segment[]): void => {
+    const pieces = polylineEntities(entity, [polylineOf(segments, false)], heightsWith(heightsOf(entity), corner, height));
+    if (missesHeight(pieces, corner, height) && !outcome.said.includes('heightFlat')) outcome.said.push('heightFlat');
+    outcome.replaced.push({ original: entity, pieces });
+  };
+  bring(a, changedA);
   if (both && b !== undefined && chainB !== null) {
     // An object that cannot change (a circle, a closed polyline, a point on it already) stays as it is.
-    const brought = connectChain(chainB, picks[1], meeting, sB);
-    if (brought !== null) outcome.replaced.push({ original: b, pieces: entitiesOf(b, brought) });
+    const brought = connectChain(chainB, picks[1], corner, sB);
+    if (brought !== null) bring(b, brought);
   }
   return outcome;
 }

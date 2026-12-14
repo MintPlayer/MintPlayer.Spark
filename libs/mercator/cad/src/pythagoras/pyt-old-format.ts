@@ -235,11 +235,11 @@ function readRecord(c: Cursor, emit: Emit, count: (group: number) => void): void
   const kind = c.u16();
   switch (kind) {
     case 1: {
-      c.skip(8);
+      const [fromPoint, toPoint] = [c.u32(), c.u32()];
       const [x1, y1, x2, y2] = [c.f64(), c.f64(), c.f64(), c.f64()];
       const pen = c.pen();
       c.skip(2);
-      emit({ kind: 'line', seq, ...placed(tailOf(c)), x1, y1, x2, y2, pen });
+      emit({ kind: 'line', seq, ...placed(tailOf(c)), x1, y1, x2, y2, fromPoint, toPoint, pen });
       return;
     }
     case 2: {
@@ -358,6 +358,7 @@ function readRecord(c: Cursor, emit: Emit, count: (group: number) => void): void
       throw new SurfaceModel('a surface model');
     case 14:
       tailOf(c);
+      count(14);
       return;
     default:
       throw new FormatError(`an object of kind ${kind}`);

@@ -160,12 +160,12 @@ internal sealed partial class DeleteManyPersistentObjects : IPostEndpoint<Delete
                     .DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(item => item.Id!, item => item.Etag!, StringComparer.OrdinalIgnoreCase),
             });
-            return ClientResult.Envelope(clientAccessor, null, StatusCodes.Status204NoContent);
+            return ClientResult.Envelope(clientAccessor, null, StatusCodes.Status200OK);
         }
         catch (SparkCancelException)
         {
             // An interceptor cancelled one row's delete (#482), which cancels the batch: nothing was deleted.
-            return ClientResult.Envelope(clientAccessor, null, StatusCodes.Status204NoContent);
+            return ClientResult.Envelope(clientAccessor, null, StatusCodes.Status200OK);
         }
         catch (SparkConcurrencyException ex)
         {

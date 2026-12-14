@@ -10,8 +10,11 @@ import {
   LwPolyline,
   MOST_LINKED_VERTICES,
   newEntitiesCommand,
+  numberParts,
   ownersOf,
   planLines,
+  Polyline3D,
+  polyline3D,
   replaceCommand,
   setLineMark,
   setPointMarks,
@@ -20,6 +23,7 @@ import {
   surveyCodesCommand,
   surveyCodesOf,
   withSurveyCodes,
+  XYZ,
   type BlockRecord,
   type Command,
   type DrawnPoint,
@@ -33,7 +37,7 @@ import {
 import { drawingUnitOf } from '@mintplayer/mercator-core';
 import { codedSurvey, CodeReader } from '@mintplayer/mercator-survey';
 import { DrawContext, layerModeOf } from '@mintplayer/mercator-render';
-import { inCurrentStyle, setLinks, type PropertyChange, type PropertyTables, type SelectedEntity } from '@mintplayer/mercator-snap';
+import { inCurrentStyle, like, setLinks, type PropertyChange, type PropertyTables, type SelectedEntity } from '@mintplayer/mercator-snap';
 import type { CodeFeatureRow } from '../../codes/code-rows';
 import { editLayerFor } from '../layer-mode-edit';
 import { appIdAdd, applyStyleUses } from '../styles/styles-apply';
@@ -258,11 +262,12 @@ function lines(host: StylesHost, name: string, owner: BlockRecord, { add }: Code
   const { view } = host;
   const handles = new Map<Line, string>();
   const entities = add.map((line) => {
-    const entity = draftEntity({ kind: 'polyline', vertices: line.vertices, closed: line.closed }) as LwPolyline;
+    const entity = lineEntity(line);
     entity.handle = view.seed.take();
     entity.owner = owner;
     handles.set(line, hexOf(entity.handle));
     dresser.line(entity, line.row);
+    numberParts(entity, view.seed);
     mark(entity, line, handles);
     return entity;
   });
@@ -278,18 +283,59 @@ async function changedLines(host: StylesHost, { change }: CodeWork, dresser: Cod
   return found.flatMap(({ records }) => {
     const entity = host.view.builder.detached(records)[0] as Entity;
     const target = targets.get(records[0][0]);
-    if (target === undefined || !(entity instanceof LwPolyline)) return [];
-    const drawn = draftEntity({ kind: 'polyline', vertices: target.to.vertices, closed: target.to.closed }) as LwPolyline;
-    entity.vertices = drawn.vertices;
-    entity.isClosed = drawn.isClosed;
-    if (target.restyle) dresser.line(entity, target.to.row);
-    mark(entity, target.to, new Map());
-    return [{ records, entity }];
+    if (target === undefined || !(entity instanceof LwPolyline || entity instanceof Polyline3D)) return [];
+    const drawn = lineEntity(target.to);
+    let result: LwPolyline | Polyline3D;
+    if (entity instanceof LwPolyline && drawn instanceof LwPolyline) {
+      entity.vertices = drawn.vertices;
+      entity.isClosed = drawn.isClosed;
+      entity.elevation = drawn.elevation;
+      result = entity;
+    } else {
+      // A flat line that becomes 3D, a 3D one that becomes flat, or one 3D line for another: the new one stands in the old one's place, with its handle, what other programs keep on it, its links and its mark (D32).
+      result = like(drawn, entity);
+      result.handle = entity.handle;
+      result.extendedData = entity.extendedData === null ? null : [...entity.extendedData];
+      result.xDictionary = entity.xDictionary;
+      if (result.xDictionary !== null) result.xDictionary.owner = result;
+      if (entity instanceof Polyline3D && result instanceof Polyline3D) keepParts(entity, result);
+    }
+    if (target.restyle) dresser.line(result, target.to.row);
+    numberParts(result, host.view.seed);
+    mark(result, target.to, new Map());
+    return [{ records, entity: result }];
   });
 }
 
+/** The corners of a 3D polyline that stand in the place of another one's keep its corners' handles and its end mark's, as far as it has them. */
+function keepParts(from: Polyline3D, to: Polyline3D): void {
+  to.vertices.forEach((vertex, index) => {
+    const old = from.vertices[index];
+    if (old === undefined) return;
+    vertex.handle = old.handle;
+    vertex.layer = old.layer;
+  });
+  if (from.seqend !== null && to.seqend !== null) {
+    to.seqend.handle = from.seqend.handle;
+    to.seqend.layer = from.seqend.layer;
+  }
+}
+
+/** The polyline a line is drawn as (D32): a 3D one when its points are at different heights, else a flat one at their height. */
+function lineEntity({ vertices, heights, solid, closed }: Line): LwPolyline | Polyline3D {
+  if (solid) {
+    return polyline3D(
+      vertices.map(([x, y], i) => new XYZ(x, y, heights[i])),
+      closed,
+    );
+  }
+  const flat = draftEntity({ kind: 'polyline', vertices, closed }) as LwPolyline;
+  flat.elevation = heights[0] ?? 0;
+  return flat;
+}
+
 /** Links the line to its points, and has it remember its code and its form. */
-function mark(entity: LwPolyline, { row, vertices, closed, points, beside }: Line, handles: ReadonlyMap<Line, string>): void {
+function mark(entity: LwPolyline | Polyline3D,{ row, vertices, closed, points, beside }: Line, handles: ReadonlyMap<Line, string>): void {
   setLinks(entity, new Map(points.slice(0, MOST_LINKED_VERTICES).map((point, i) => [i, { node: `H${point}`, at: [vertices[i][0], vertices[i][1]] }])));
   const measured = beside === null ? undefined : isIndexedLine(beside.line) ? beside.line.handle : handles.get(beside.line as Line);
   setLineMark(entity, { code: row.code, form: lineForm(vertices, closed, beside !== null), beside: beside === null || measured === undefined ? null : { metres: beside.metres, line: measured } });

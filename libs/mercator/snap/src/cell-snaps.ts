@@ -1,10 +1,10 @@
 import Flatbush from 'flatbush';
-import { arcSegment, ccwSweep, type Segment, type Vec2 } from '@mintplayer/mercator-core';
-import type { Entity } from '@mintplayer/mercator-cad';
+import { arcSegment, ccwSweep, distance, sub, type Segment, type Vec2 } from '@mintplayer/mercator-core';
+import { isSurveyPoint, surveyPointOf, type Entity } from '@mintplayer/mercator-cad';
 import type { LayerStateMode, LayerState } from '@mintplayer/mercator-render';
 import type { Box, EntityGeometry, Primitive } from './primitives';
 import { Loop } from './lasso';
-import { boxInside, crossesRect, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
+import { boxInside, crossesRect, distanceTo, pickEntityAmong, type PickCandidate, type SelectedEntity } from './selection';
 import { MAX_CANDIDATES, pickAmong, snapAmong, type ObjectPick, type SnapCandidate, type SnapOptions, type SnapResult } from './snap-index';
 
 /**
@@ -25,9 +25,34 @@ export interface PackedSnaps {
   starts: Int32Array;
   /** The primitives: a tag, the own and top-level layers (-1 for none), then the numbers. */
   data: Float64Array;
+  /**
+   * The frames of the placed symbols (D20): per item that holds some, its number, how many, and six numbers each (a
+   * corner of the symbol's drawn box, then its two edges). Absent when the cell has none.
+   */
+  frames?: Float64Array;
+  /** The survey points of the cell: each one's entity (its number in `ids`), number and code (D28). */
+  points: { entity: number; number: string; code: string }[];
 }
 
 // The tags: a point is its kind's index in POINT_KINDS (0 to 2); then a segment, a chord, an arc and a circle.
+// Bits above the kind say what the primitive belongs to (D20): geometry along a line style's path, a plane's edge.
+const ALONG_BIT = 8;
+const FILL_BIT = 16;
+const KIND_MASK = 7;
+// A primitive with a height (D28) has this bit, and its heights after its other numbers: one for a point or an arc, two
+// for a segment (NaN for an end with none). A drawing without heights packs to the bytes it did before.
+const Z_BIT = 32;
+
+/** The doubles a record holds after its three header numbers. */
+const lengthOf = (tag: number, raw: number): number => (tag <= ENDPOINT ? 2 : tag === SEGMENT || tag === CHORD || tag === ELLIPSE ? 4 : 5) + ((raw & Z_BIT) === 0 ? 0 : tag === SEGMENT || tag === CHORD || tag === ELLIPSE ? 2 : 1);
+
+/** A height as the place a height is asked for finds it. */
+export interface PlaceHeight {
+  readonly height: number;
+  readonly id: string;
+  readonly number?: string;
+  readonly code?: string;
+}
 const ENDPOINT = 2;
 const SEGMENT = 3;
 const CHORD = 4;
@@ -70,31 +95,49 @@ export function packSnaps(geometry: EntityGeometry, entities: Iterable<readonly 
   const boxes: number[] = [];
   const starts: number[] = [];
   const data: number[] = [];
+  const frames: number[] = [];
+  const points: PackedSnaps['points'] = [];
   for (const [id, entity] of entities) {
     const items = geometry.items(entity);
     if (items.length === 0) continue;
     const index = ids.length;
     ids.push(id);
-    for (const { sub, box } of items) {
+    if (isSurveyPoint(entity)) {
+      const { number, code } = surveyPointOf(entity);
+      points.push({ entity: index, number, code });
+    }
+    for (const { sub, box, frames: own } of items) {
+      if (own !== undefined) frames.push(itemEntity.length, own.length / 6, ...own);
       itemEntity.push(index);
       boxes.push(box[0], box[1], box[2], box[3]);
       starts.push(data.length);
       for (const p of geometry.primitives(entity, sub)) {
         const layers = [p.layer ?? -1, p.top ?? -1];
-        if (p.k === 'point') data.push(POINT_KINDS.indexOf(p.kind), ...layers, p.p[0], p.p[1]);
-        else if (p.k === 'segment') data.push(p.chord ? (p.ellipse ? ELLIPSE : CHORD) : SEGMENT, ...layers, p.a[0], p.a[1], p.b[0], p.b[1]);
-        else data.push(p.full ? CIRCLE : ARC, ...layers, p.c[0], p.c[1], p.r, p.start, p.end);
+        const role = (p.along === true ? ALONG_BIT : 0) | (p.fill === true ? FILL_BIT : 0) | (p.z === undefined ? 0 : Z_BIT);
+        if (p.k === 'point') {
+          data.push(POINT_KINDS.indexOf(p.kind) | role, ...layers, p.p[0], p.p[1]);
+          if (p.z !== undefined) data.push(p.z);
+        } else if (p.k === 'segment') {
+          data.push((p.chord ? (p.ellipse ? ELLIPSE : CHORD) : SEGMENT) | role, ...layers, p.a[0], p.a[1], p.b[0], p.b[1]);
+          if (p.z !== undefined) data.push(p.z[0] ?? NaN, p.z[1] ?? NaN);
+        } else {
+          data.push((p.full ? CIRCLE : ARC) | role, ...layers, p.c[0], p.c[1], p.r, p.start, p.end);
+          if (p.z !== undefined) data.push(p.z);
+        }
       }
     }
   }
   starts.push(data.length);
-  return {
+  const packed: PackedSnaps = {
     ids,
     itemEntity: Int32Array.from(itemEntity),
     boxes: Float64Array.from(boxes),
     starts: Int32Array.from(starts),
     data: Float64Array.from(data),
+    points,
   };
+  if (frames.length > 0) packed.frames = Float64Array.from(frames);
+  return packed;
 }
 
 /** Which of a selection's items `eachPrimitiveOf` gives, and how (styles PRD S7). */
@@ -112,9 +155,15 @@ export interface PrimitiveWalk {
 /** A cell's snaps on the page: its pack, indexed by a Flatbush of its items' boxes in doubles. */
 export class CellSnaps {
   private readonly tree: Flatbush | null;
+  // Where each item's frames start in `packed.frames`, by the item's number.
+  private readonly frameAt = new Map<number, number>();
 
   constructor(readonly packed: PackedSnaps) {
     const count = packed.itemEntity.length;
+    const frames = packed.frames;
+    if (frames !== undefined) {
+      for (let at = 0; at < frames.length; at += 2 + frames[at + 1] * 6) this.frameAt.set(frames[at], at + 2);
+    }
     if (count === 0) {
       this.tree = null;
       return;
@@ -134,10 +183,10 @@ export class CellSnaps {
   }
 
   /** The items within `radius` of the cursor, nearest box first, with what `hidden` hides left out. */
-  near(cursor: Vec2, radius: number, hidden?: LayerFilter): (SnapCandidate & { box: number })[] {
+  near(cursor: Vec2, radius: number, hidden?: LayerFilter): (SnapCandidate & PickCandidate & { box: number })[] {
     if (this.tree === null) return [];
-    const { ids, itemEntity, boxes, starts, data } = this.packed;
-    const found: (SnapCandidate & { box: number })[] = [];
+    const { ids, itemEntity, boxes, starts, data, frames } = this.packed;
+    const found: (SnapCandidate & PickCandidate & { box: number })[] = [];
     for (const i of this.tree.neighbors(cursor[0], cursor[1], MAX_CANDIDATES, radius)) {
       const primitives = decode(data, starts[i], starts[i + 1], hidden);
       if (primitives.length === 0) continue;
@@ -145,7 +194,14 @@ export class CellSnaps {
         Math.max(boxes[i * 4] - cursor[0], 0, cursor[0] - boxes[i * 4 + 2]),
         Math.max(boxes[i * 4 + 1] - cursor[1], 0, cursor[1] - boxes[i * 4 + 3]),
       );
-      found.push({ box, item: { id: ids[itemEntity[i]], primitives } });
+      const candidate: SnapCandidate & PickCandidate & { box: number } = { box, item: { id: ids[itemEntity[i]], primitives } };
+      if (box === 0) {
+        // Only a click inside the box can pick by it (D20): the box's size ranks it, the symbol's own frames shape it.
+        candidate.area = (boxes[i * 4 + 2] - boxes[i * 4]) * (boxes[i * 4 + 3] - boxes[i * 4 + 1]);
+        const at = this.frameAt.get(i);
+        if (at !== undefined && frames !== undefined) candidate.frames = frames.subarray(at, at + frames[at - 1] * 6);
+      }
+      found.push(candidate);
     }
     return found;
   }
@@ -166,7 +222,8 @@ export class CellSnaps {
       if (primitives.length === 0) continue;
       const within = boxInside(boxes, window, i * 4);
       if (crossing) {
-        if (within || primitives.some((p) => crossesRect(p, window))) found.add(entity);
+        // A symbol's drawn box is part of it: a crossing that reaches the box selects it (D20).
+        if (within || this.frameAt.has(i) || primitives.some((p) => crossesRect(p, window))) found.add(entity);
       } else if (within) {
         inside.set(entity, (inside.get(entity) ?? 0) + 1);
       }
@@ -224,6 +281,55 @@ export class CellSnaps {
       for (const p of decode(data, starts[i], starts[i + 1], hidden)) found.push(p);
     }
     return found;
+  }
+
+  /** The survey points' number and code, by their entity's number. */
+  private numbers: Map<number, { number: string; code: string }> | null = null;
+
+  /**
+   * The heights the cell has within `tolerance` of `at` (D28), each with the group it ranks in: 0 a survey point or a
+   * POINT, 1 an end of a line or a corner, 2 along a piece between two heights, 3 the rest. `skip` leaves out entities
+   * that another layer holds. Every item whose box is that near counts, with no limit.
+   */
+  heightCandidates(at: Vec2, tolerance: number, hidden?: LayerFilter, skip?: (id: string) => boolean): { group: number; place: PlaceHeight }[] {
+    const found: { group: number; place: PlaceHeight }[] = [];
+    if (this.tree === null) return found;
+    const { ids, itemEntity, starts, data, points } = this.packed;
+    this.numbers ??= new Map(points.map((p) => [p.entity, { number: p.number, code: p.code }]));
+    for (const i of this.tree.search(at[0] - tolerance, at[1] - tolerance, at[0] + tolerance, at[1] + tolerance)) {
+      const entity = itemEntity[i];
+      const id = ids[entity];
+      if (skip?.(id) === true) continue;
+      const survey = this.numbers.get(entity);
+      const add = (group: number, height: number | null): void => {
+        if (height === null || Number.isNaN(height)) return;
+        found.push({ group, place: survey === undefined ? { height, id } : { height, id, number: survey.number, code: survey.code } });
+      };
+      for (const p of decode(data, starts[i], starts[i + 1], hidden)) {
+        if (p.z === undefined || distanceTo(at, p) > tolerance) continue;
+        if (p.k === 'point') add(p.kind === 'node' ? 0 : 3, p.z);
+        else if (p.k === 'arc') add(3, p.z);
+        else if (p.chord === true) add(3, p.z[0] ?? p.z[1]);
+        else {
+          const [za, zb] = p.z;
+          if (distance(at, p.a) <= tolerance) add(1, za);
+          if (distance(at, p.b) <= tolerance) add(1, zb);
+          // Between two heights the piece's line gives one at every place along it.
+          if (za !== null && zb !== null) {
+            const d = sub(p.b, p.a);
+            const square = d[0] * d[0] + d[1] * d[1];
+            const t = square > 0 ? Math.min(1, Math.max(0, ((at[0] - p.a[0]) * d[0] + (at[1] - p.a[1]) * d[1]) / square)) : 0;
+            add(2, za + (zb - za) * t);
+          }
+        }
+      }
+    }
+    return found;
+  }
+
+  /** The different heights at a place, as `SnapCellSet.heightsAt` gives them, from this cell alone. */
+  heightsAt(at: Vec2, tolerance: number, hidden?: LayerFilter): PlaceHeight[] {
+    return distinctHeights(this.heightCandidates(at, tolerance, hidden), tolerance);
   }
 
   /** Whether the cell holds an entity with snaps, by its handle. */
@@ -388,6 +494,21 @@ export class SnapCellSet {
     return snapAmong(cursor, radius, options, nearIn(this.among(drawn, edits), cursor, radius, hidden));
   }
 
+  /**
+   * Every different height at a place (D28), among the same cells and edit layer as `snap`: two heights within `tolerance`
+   * are one. Survey points and POINTs come first, then ends of lines and corners, then a height along a piece between two
+   * heights, then the rest; a height that more than one shape has keeps the first, so a survey point's number and code
+   * win. An entity the edit layer holds counts from there, not from its cell.
+   */
+  heightsAt(at: Vec2, tolerance: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): PlaceHeight[] {
+    const cells = this.numbered(drawn, edits);
+    const layer = cells.find(([number]) => number === null)?.[1];
+    const skip = layer === undefined ? undefined : (id: string) => layer.holds(id);
+    const found: { group: number; place: PlaceHeight }[] = [];
+    for (const [number, cell] of cells) found.push(...cell.heightCandidates(at, tolerance, hidden, number === null ? undefined : skip));
+    return distinctHeights(found, tolerance);
+  }
+
   /** The curve under the cursor for a command's object prompt (PRD §5.35), among the same cells and edit layer. */
   pickObject(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): ObjectPick | null {
     return pickAmong(cursor, radius, nearIn(this.among(drawn, edits), cursor, radius, hidden));
@@ -395,9 +516,10 @@ export class SnapCellSet {
 
   /**
    * The entity under the cursor for a selection (§5.37), among the same cells and edit layer: its handle, and the
-   * cell its snaps came from (null for the edit layer's), where the worker finds its records.
+   * cell its snaps came from (null for the edit layer's), where the worker finds its records. Without `inside`, a plane
+   * is picked by its edge only (leftovers PRD D41).
    */
-  pickEntity(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity | null {
+  pickEntity(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string, inside = true): SelectedEntity | null {
     const near: PickCandidate[] = [];
     const cellOf = new Map<string, number | null>();
     for (const [number, cell] of this.numbered(drawn, edits)) {
@@ -406,7 +528,7 @@ export class SnapCellSet {
         if (!cellOf.has(candidate.item.id)) cellOf.set(candidate.item.id, number);
       }
     }
-    const handle = pickEntityAmong(cursor, radius, near);
+    const handle = pickEntityAmong(cursor, radius, near, inside);
     return handle === null ? null : { handle, cell: cellOf.get(handle) ?? null };
   }
 
@@ -537,6 +659,16 @@ export class SnapCellSet {
   }
 }
 
+// The candidates in their groups' order (the order they were found in within one), each height once: within `tolerance`
+// of a kept one is the same height.
+function distinctHeights(found: { group: number; place: PlaceHeight }[], tolerance: number): PlaceHeight[] {
+  const kept: PlaceHeight[] = [];
+  for (const { place } of [...found].sort((a, b) => a.group - b.group)) {
+    if (!kept.some((k) => Math.abs(k.height - place.height) <= tolerance)) kept.push(place);
+  }
+  return kept;
+}
+
 /** The best snap among the cells near the cursor: their items pooled, nearest box first, into the one ranking. */
 export function snapCells(cells: Iterable<CellSnaps>, cursor: Vec2, radius: number, options: SnapOptions = {}, hidden?: LayerFilter): SnapResult | null {
   return snapAmong(cursor, radius, options, nearIn(cells, cursor, radius, hidden));
@@ -567,37 +699,57 @@ function anyShown(data: Float64Array, from: number, to: number, hidden?: LayerFi
   if (hidden === undefined) return from < to;
   let i = from;
   while (i < to) {
-    const tag = data[i];
+    const raw = data[i];
     const layer = data[i + 1];
     if (layer < 0 || !hidden(layer, data[i + 2])) return true;
-    i += 3 + (tag <= ENDPOINT ? 2 : tag === SEGMENT || tag === CHORD || tag === ELLIPSE ? 4 : 5);
+    i += 3 + lengthOf(raw & KIND_MASK, raw);
   }
   return false;
+}
+
+// What the tag's bits add to a decoded primitive: its role, and its heights, which `at` is where in `data`.
+function markRole(p: Primitive, tag: number, data: Float64Array, at: number): void {
+  if ((tag & ALONG_BIT) !== 0) p.along = true;
+  if ((tag & FILL_BIT) !== 0) p.fill = true;
+  if ((tag & Z_BIT) === 0) return;
+  if (p.k === 'segment') p.z = [Number.isNaN(data[at]) ? null : data[at], Number.isNaN(data[at + 1]) ? null : data[at + 1]];
+  else p.z = data[at];
 }
 
 function decode(data: Float64Array, from: number, to: number, hidden?: LayerFilter): Primitive[] {
   const primitives: Primitive[] = [];
   let i = from;
   while (i < to) {
-    const tag = data[i];
+    const raw = data[i];
+    const tag = raw & KIND_MASK;
     const layer = data[i + 1];
     const top = data[i + 2];
     i += 3;
     const keep = hidden === undefined || layer < 0 || !hidden(layer, top);
     if (tag <= ENDPOINT) {
-      if (keep) primitives.push({ k: 'point', p: [data[i], data[i + 1]], kind: POINT_KINDS[tag] });
-      i += 2;
+      if (keep) {
+        const point: Primitive = { k: 'point', p: [data[i], data[i + 1]], kind: POINT_KINDS[tag] };
+        if (raw > KIND_MASK) markRole(point, raw, data, i + 2);
+        primitives.push(point);
+      }
+      i += (raw & Z_BIT) === 0 ? 2 : 3;
     } else if (tag === SEGMENT || tag === CHORD || tag === ELLIPSE) {
       if (keep) {
         const a: Vec2 = [data[i], data[i + 1]];
         const b: Vec2 = [data[i + 2], data[i + 3]];
         // No spread: a selection's outlines decode millions of these (styles PRD S7).
-        primitives.push(tag === SEGMENT ? { k: 'segment', a, b } : tag === CHORD ? { k: 'segment', a, b, chord: true } : { k: 'segment', a, b, chord: true, ellipse: true });
+        const segment: Primitive = tag === SEGMENT ? { k: 'segment', a, b } : tag === CHORD ? { k: 'segment', a, b, chord: true } : { k: 'segment', a, b, chord: true, ellipse: true };
+        if (raw > KIND_MASK) markRole(segment, raw, data, i + 4);
+        primitives.push(segment);
       }
-      i += 4;
+      i += (raw & Z_BIT) === 0 ? 4 : 6;
     } else {
-      if (keep) primitives.push({ k: 'arc', c: [data[i], data[i + 1]], r: data[i + 2], start: data[i + 3], end: data[i + 4], full: tag === CIRCLE });
-      i += 5;
+      if (keep) {
+        const arc: Primitive = { k: 'arc', c: [data[i], data[i + 1]], r: data[i + 2], start: data[i + 3], end: data[i + 4], full: tag === CIRCLE };
+        if (raw > KIND_MASK) markRole(arc, raw, data, i + 5);
+        primitives.push(arc);
+      }
+      i += (raw & Z_BIT) === 0 ? 5 : 6;
     }
   }
   return primitives;

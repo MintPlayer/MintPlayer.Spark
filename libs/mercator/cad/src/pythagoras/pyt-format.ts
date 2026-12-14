@@ -150,6 +150,9 @@ export interface PytLine extends PytObjectBase {
   readonly y1: number;
   readonly x2: number;
   readonly y2: number;
+  /** The sequence numbers of the two points the line ends in (0 when it names none). The document takes their heights. */
+  readonly fromPoint: number;
+  readonly toPoint: number;
   readonly pen: PytPen;
 }
 
@@ -653,7 +656,7 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
       const y1 = num(a, 'd', 2) ?? 0;
       const x2 = num(b, 'd', 1) ?? 0;
       const y2 = num(b, 'd', 2) ?? 0;
-      return { kind: 'line', ...base(h), x1, y1, x2, y2, pen: penOf(sub(object, 9)) };
+      return { kind: 'line', ...base(h), x1, y1, x2, y2, fromPoint: num(object, 'v', 5) ?? 0, toPoint: num(object, 'v', 6) ?? 0, pen: penOf(sub(object, 9)) };
     }
     case 16:
       return polylineOf(object, h);
@@ -726,7 +729,8 @@ function decodeObject(object: Group, unread: Record<number, number>): PytObject 
     case 12:
       return textBoxOf(object, h);
     case 14:
-      // A group: nothing to draw (see the format notes above).
+      // A group has nothing to draw, and its members are not kept as one: it is counted, so the notes name it.
+      unread[object.g] = (unread[object.g] ?? 0) + 1;
       return null;
     default:
       unread[object.g] = (unread[object.g] ?? 0) + 1;

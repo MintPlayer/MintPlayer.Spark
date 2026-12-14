@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { apiRefusal } from '../import/drawing-upload.service';
 import type { CodeFeatureRow, CodeLibrary } from './code-rows';
@@ -10,6 +11,7 @@ const API = '/api/mercator/code-libraries';
 @Injectable({ providedIn: 'root' })
 export class CodeLibrariesService {
   private readonly http = inject(HttpClient);
+  private readonly lang = inject(SparkLanguageService);
   private readonly all = signal<readonly CodeLibrary[]>([]);
   readonly libraries = this.all.asReadonly();
   readonly state = signal<'none' | 'loading' | 'ready' | 'failed'>('none');
@@ -28,7 +30,7 @@ export class CodeLibrariesService {
       this.all.update((all) => all.map((held) => (held.id === changed.id ? changed : held)));
       return null;
     } catch (error) {
-      return apiRefusal(error);
+      return apiRefusal(error, (key, fallback) => this.lang.t(key, fallback));
     }
   }
 

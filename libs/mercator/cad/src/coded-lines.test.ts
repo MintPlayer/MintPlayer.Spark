@@ -8,7 +8,11 @@ import {
   lineMarkOf,
   LwPolyline,
   LwPolylineVertex,
+  HandleSeed,
+  numberParts,
   PartEncoder,
+  Polyline3D,
+  polyline3D,
   pointMarksOf,
   PointIndex,
   readKeyValues,
@@ -54,7 +58,22 @@ function codedLine(handle: number): LwPolyline {
 }
 const recordsOf = (line: LwPolyline): [string, RecordObject][] => new PartEncoder().entity(line, 1);
 const textOf = (...records: [string, RecordObject][]): string => records.map((record) => JSON.stringify(record)).join('\n') + '\n';
-const EXPECTED = { handle: '100', owner: '1F', cell: 'a', layer: '', code: 'gb', form: '3c', beside: null, closed: true, vertices: [[1, 2, 0.5], [3, 0, 0], [5, 5, 0]], links: [['2A', 1, 2], null, null] };
+const EXPECTED = { handle: '100', owner: '1F', cell: 'a', layer: '', code: 'gb', form: '3c', beside: null, closed: true, vertices: [[1, 2, 0.5], [3, 0, 0], [5, 5, 0]], heights: [0, 0, 0], solid: false, links: [['2A', 1, 2], null, null] };
+
+/** The same line as a 3D polyline: its corners are records of their own, with handles from 0x300 on. */
+function solidLine(handle: number, heights: readonly number[]): Polyline3D {
+  const line = polyline3D(
+    [[1, 2], [3, 0], [5, 5]].map(([x, y], i) => new XYZ(x, y, heights[i])),
+    true,
+  );
+  line.handle = handle;
+  line.owner = space;
+  line.extendedData = [new ExtendedData(new AppId('MERCATOR'), [{ tag: 'ExtendedDataInteger16', value: 0 }, { tag: 'ExtendedDataHandle', handle: 0x2a }, { tag: 'ExtendedDataCoordinate', value: new XYZ(1, 2, 0) }])];
+  setLineMark(line, { code: 'gb', form: '3c', beside: null });
+  numberParts(line, new HandleSeed(0x300));
+  return line;
+}
+const solidRecords = (line: Polyline3D): [string, RecordObject][] => new PartEncoder().entity(line, 1);
 
 describe('a line drawn from codes', () => {
   it('says from which code, and beside which line', () => {
@@ -92,6 +111,45 @@ describe('a line drawn from codes', () => {
     plain.extendedData = null;
     index.note(putting(plain));
     expect(index.lines.all()).toEqual([]);
+  });
+});
+
+describe('a line drawn from codes that is a 3D polyline (D32)', () => {
+  it('is read from a cell with its corners, and keeps the heights of them', () => {
+    const survey = surveyOfCell(textOf(...solidRecords(solidLine(0x100, [1, 2, 3]))), 'a');
+    expect(survey.lines).toEqual([{ ...EXPECTED, vertices: [[1, 2, 0], [3, 0, 0], [5, 5, 0]], heights: [1, 2, 3], solid: true }]);
+    expect(keptSurvey(surveyToKeep(survey), 'a')).toEqual(survey);
+    // What an older version kept has no heights: a flat line at 0.
+    const old = JSON.parse(surveyToKeep(survey)) as { lines: Record<string, unknown>[] };
+    for (const line of old.lines) {
+      delete line['heights'];
+      delete line['solid'];
+    }
+    expect(keptSurvey(JSON.stringify(old), 'a').lines[0]).toMatchObject({ heights: [0, 0, 0], solid: false });
+  });
+
+  it('is no coded line when a corner is missing, and a flat line has its elevation for every corner', () => {
+    const all = solidRecords(solidLine(0x100, [1, 2, 3]));
+    const last = all.filter(([, record]) => record.$t === 'Vertex3D').at(-1)![0];
+    const records = all.filter(([handle]) => handle !== last);
+    expect(surveyOfCell(textOf(...records), 'a').lines).toEqual([]);
+    const flat = codedLine(0x101);
+    flat.elevation = 7;
+    expect(surveyOfCell(textOf(...recordsOf(flat)), 'a').lines[0]).toMatchObject({ heights: [7, 7, 7], solid: false });
+  });
+
+  it('is followed by the index when a flat line becomes 3D under its handle, and when that is undone', () => {
+    const index = new PointIndex();
+    index.load('a', 1, surveyOfCell(textOf(...recordsOf(codedLine(0x100))), 'a'));
+    const putting = (records: [string, RecordObject][]): Operation[] => records.map(([handle, record]) => ({ op: 'put', handle, record }));
+    const was = recordsOf(codedLine(0x100));
+    const now = solidRecords(solidLine(0x100, [1, 2, 3]));
+    index.note([...putting(now), ...was.slice(1).map(([handle]): Operation => ({ op: 'remove', handle }))]);
+    expect(index.lines.get('100')).toMatchObject({ solid: true, heights: [1, 2, 3], handle: '100' });
+    // Undone: the flat records are back, and the corners are gone.
+    index.note([...putting(was), ...now.slice(1).map(([handle]): Operation => ({ op: 'remove', handle }))]);
+    expect(index.lines.get('100')).toMatchObject({ solid: false, heights: [0, 0, 0] });
+    expect(index.lines.get('100')?.vertices).toHaveLength(3);
   });
 });
 

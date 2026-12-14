@@ -1,5 +1,6 @@
 import { addSurveyPoints, writeDxf } from '@mintplayer/mercator-cad';
 import { METRIC_SCALE, WORLD_UCS } from '@mintplayer/mercator-core';
+import { isNetworkBase } from '@mintplayer/mercator-formats';
 import { loadLambertGrid } from '../viewer/crs/lambert-grid';
 import { loadHeightModel } from '../viewer/points/height-model';
 import type { PointLabelNames } from '../viewer/points/point-label-names';
@@ -44,7 +45,9 @@ export async function surveyDrawing(file: File, names: PointLabelNames, say: Say
   if (notes.length > 0) {
     notes.unshift(say(added === 1 ? 'app.uploadSurveyAddedOne' : 'app.uploadSurveyAdded', file.name, added));
     // Never the reason to stay on the page: every survey with GPS has them. The import window offers them.
-    if (survey.references.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', survey.references.map(({ number }) => number)));
+    // The correction network's own base station is left out of this: it is never a point of the survey (D14).
+    const bases = survey.references.filter((reference) => !isNetworkBase(survey, reference));
+    if (bases.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', bases.map(({ number }) => number)));
   }
   return { blob: new Blob([writeDxf(document).data as BlobPart]), crs, notes };
 }

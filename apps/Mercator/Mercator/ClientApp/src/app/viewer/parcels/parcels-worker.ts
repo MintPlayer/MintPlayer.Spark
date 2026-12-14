@@ -1,7 +1,7 @@
-import { Circle, entityRecordHandles, isSurveyPoint, LwPolyline, newEntitiesCommand, ownersOf, replaceCommand, type Command, type Entity } from '@mintplayer/mercator-cad';
+import { Circle, entityRecordHandles, isSurveyPoint, LwPolyline, newEntitiesCommand, numberParts, ownersOf, Polyline3D, replaceCommand, type Command, type Entity } from '@mintplayer/mercator-cad';
 import { drawingUnitOf } from '@mintplayer/mercator-core';
 import { layerModeOf } from '@mintplayer/mercator-render';
-import { divideShape, type Modification, type SelectedEntity } from '@mintplayer/mercator-snap';
+import { divideShape, type Modification, type ParcelShape, type SelectedEntity } from '@mintplayer/mercator-snap';
 import { nameCorners, ringMeasure } from '@mintplayer/mercator-survey';
 import { joined, type StylesHost } from '../styles/styles-host';
 
@@ -15,6 +15,9 @@ import type { ParcelRead, ParcelsLeftOut, ParcelsViewRequest } from './parcels.p
 const ON_POINT_METRES = 0.001;
 
 const hexOf = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** Whether a flat or a 3D polyline is closed. */
+const isClosedParcel = (entity: LwPolyline | Polyline3D): boolean => (entity instanceof Polyline3D ? entity.isClosed() : entity.isClosed);
 
 /** The parcels among the shapes the user chose: closed polylines of some area. A circle is none, nor is anything else. */
 export async function readParcels(host: StylesHost, request: Extract<ParcelsViewRequest, { type: 'readParcels' }>): Promise<void> {
@@ -30,10 +33,14 @@ export async function readParcels(host: StylesHost, request: Extract<ParcelsView
     // The points on the corners are selected along with their parcel, and give the corners their names: nothing is left out.
     if (isSurveyPoint(entity)) continue;
     if (entity instanceof Circle) circles++;
-    else if (!(entity instanceof LwPolyline)) other++;
-    else if (!entity.isClosed) open++;
+    else if (!(entity instanceof LwPolyline || entity instanceof Polyline3D)) other++;
+    else if (!isClosedParcel(entity)) open++;
     else {
-      const corners = entity.vertices.map((vertex) => ({ x: vertex.location.x, y: vertex.location.y, bulge: vertex.bulge }));
+      // A 3D polyline's area is its plan area, as a flat one's (docs/mercator_leftovers_PRD.md D32).
+      const corners =
+        entity instanceof Polyline3D
+          ? entity.vertices.map((vertex) => ({ x: vertex.location.x, y: vertex.location.y, bulge: 0 }))
+          : entity.vertices.map((vertex) => ({ x: vertex.location.x, y: vertex.location.y, bulge: vertex.bulge }));
       if (corners.length < 2 || ringMeasure(corners).area <= 0) other++;
       else shapes.push({ handle: hexOf(entity.handle), owner: handleOf(entity), corners });
     }
@@ -74,7 +81,7 @@ export async function divideParcel(
   const [found] = await host.readShapes(request.entities, true);
   if (found === undefined) return done();
   const original = found.entity as Entity;
-  if (!(original instanceof LwPolyline) || !original.isClosed) {
+  if (!(original instanceof LwPolyline || original instanceof Polyline3D) || !isClosedParcel(original)) {
     said.push('divideNotPolyline');
     return done();
   }
@@ -84,8 +91,10 @@ export async function divideParcel(
     return done();
   }
   const { records } = found;
-  const shapes = divideShape(rings, (index) => view.builder.detached(records, index === 0 ? undefined : new Map(records.map(([key]) => [key, view.seed.take()])))[0] as LwPolyline);
+  const shapes = divideShape(rings, (index) => view.builder.detached(records, index === 0 ? undefined : new Map(records.map(([key]) => [key, view.seed.take()])))[0] as ParcelShape);
   if (shapes.length === 0) return done();
+  // A 3D polyline's new corners have no handle yet.
+  for (const piece of shapes) numberParts(piece, view.seed);
 
   let command: Command = replaceCommand(request.name, [{ records, entity: shapes[0] }]);
   const added = shapes.slice(1);

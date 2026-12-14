@@ -28,16 +28,6 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
     /// <summary>The symbol's row of the update dialog.</summary>
     private static ILocator Row(IPage page) => page.Locator($"[data-update-item='{Library}$Tree']");
 
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     private async Task SavedAsync(IPage page) =>
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 

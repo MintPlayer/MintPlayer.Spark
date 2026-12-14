@@ -14,7 +14,7 @@ const facade: Ucs = { name: 'Facade', origin: [100, 200], angle: 0 };
 
 describe('the system of a file', () => {
   it('is the one the job names, else the one its points lie in', () => {
-    const job = { points: [], references: [], without: [], projection: { falseEasting: 150_000, falseNorthing: 5_400_088 } };
+    const job = { points: [], references: [], without: [], hasLogin: false, projection: { falseEasting: 150_000, falseNorthing: 5_400_088 } };
     expect(systemOf([point(1, 1)], job)).toBe(L72);
     expect(systemOf([point(1, 1)], { ...job, projection: null })).toBeNull();
     expect(systemOf([point(650_000, 670_000)], null)).toBe(L2008);

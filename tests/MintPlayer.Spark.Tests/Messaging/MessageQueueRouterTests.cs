@@ -10,6 +10,7 @@ using MintPlayer.Spark.Messaging.Abstractions;
 using MintPlayer.Spark.Messaging.Models;
 using MintPlayer.Spark.Messaging.Services;
 using MintPlayer.Spark.Testing;
+using MintPlayer.Spark.Tests._Infrastructure;
 using Newtonsoft.Json;
 
 namespace MintPlayer.Spark.Tests.Messaging;
@@ -67,6 +68,7 @@ public class MessageQueueRouterTests : MessagingTestDriver
 
     private readonly JobRecipient _recipient = new();
     private readonly RecordingLogger<MessageQueueRouter> _log = new();
+    private readonly RecordingLogger<MessageProcessor> _processorLog = new();
     private readonly List<IAsyncDisposable> _cleanup = [];
 
     public override async Task DisposeAsync()
@@ -103,7 +105,7 @@ public class MessageQueueRouterTests : MessagingTestDriver
         _cleanup.Add(provider);
 
         var options = Options.Create(messagingOptions ?? FastOptions);
-        var processor = new MessageProcessor(provider, processorStore ?? Store, options, NullLogger<MessageProcessor>.Instance);
+        var processor = new MessageProcessor(provider, processorStore ?? Store, options, _processorLog);
         var router = new MessageQueueRouter(processor, routerStore ?? Store, options, _log);
         router.Start(CancellationToken.None);
         _cleanup.Add(router);
@@ -128,17 +130,34 @@ public class MessageQueueRouterTests : MessagingTestDriver
         return message.Id!;
     }
 
-    private Task<SparkMessage> WaitForStatusAsync(string id, EMessageStatus status)
-        => AsyncWait.ForAsync(
-            async () =>
-            {
-                using var session = OpenSession();
-                return await session.LoadAsync<SparkMessage>(id);
-            },
-            m => m.Status == status,
-            $"message {id} to reach {status}",
-            m => $"Status={m?.Status}",
-            Timeout);
+    private async Task<SparkMessage> WaitForStatusAsync(string id, EMessageStatus status)
+    {
+        try
+        {
+            return await AsyncWait.ForAsync(
+                async () =>
+                {
+                    using var session = OpenSession();
+                    return await session.LoadAsync<SparkMessage>(id);
+                },
+                m => m.Status == status,
+                $"message {id} to reach {status}",
+                m => $"Status={m?.Status}",
+                Timeout);
+        }
+        catch (TimeoutException ex)
+        {
+            // #839: the status alone does not say why a message ended Failed. Say what the store holds, with the
+            // error each handler stored, and what the processor and the router logged above Information.
+            var logged = _processorLog.Entries.Select(e => ("processor", e))
+                .Concat(_log.Entries.Select(e => ("router", e)))
+                .Where(x => x.e.Level >= LogLevel.Warning)
+                .Select(x => $"  {x.Item1} {x.e.Level}: {x.e.Message} {x.e.Exception?.GetType().Name} {x.e.Exception?.Message}");
+            throw new TimeoutException(
+                ex.Message + Environment.NewLine + await MessageReport.DescribeAsync("messages", Store)
+                + Environment.NewLine + "Log:" + Environment.NewLine + string.Join(Environment.NewLine, logged), ex);
+        }
+    }
 
     private async Task RouteAndDrainAsync(MessageQueueRouter router, string id, Func<Task> whileRunning)
     {

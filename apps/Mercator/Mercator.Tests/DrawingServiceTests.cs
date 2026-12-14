@@ -367,17 +367,19 @@ public sealed class DrawingServiceTests : MercatorTest
         await CreateAsync(sp);
 
         var refusal = await DrawingQuotaRefusalAsync(sp);
-        refusal.Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
+        refusal!.English.Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
         var result = await Call(sp, s => s.CreateAsync(new CreateDrawingRequest("Second", null, null, null), default));
         Status(result).Should().Be(409);
         Body(result).GetProperty("code").GetString().Should().Be("quota.drawings");
+        // D19: the numbers go with the code, and the page has the text.
+        Body(result).GetProperty("args").EnumerateArray().Select(a => a.GetInt32()).Should().Equal(1, 1);
 
         using var session = Store.OpenSession();
         (await session.CountAsync(session.Query<Drawing>())).Should().Be(1);
         (await session.CountAsync(session.Query<DrawingContent>())).Should().Be(0);
     }
 
-    private static Task<string?> DrawingQuotaRefusalAsync(ServiceProvider sp)
+    private static Task<MercatorRefusal?> DrawingQuotaRefusalAsync(ServiceProvider sp)
         => Call(sp, s => s.DrawingQuotaRefusalAsync("users/1", default));
 
     /// <summary>A dependency the code under test must not call.</summary>
@@ -485,6 +487,7 @@ public sealed class DrawingServiceTests : MercatorTest
         {
             "get_Retry" => retry,
             "get_Client" => client,
+            "GetTranslatedMessage" => args?[0],
             _ => throw new NotSupportedException($"{targetMethod?.Name} was not expected to be called."),
         };
     }

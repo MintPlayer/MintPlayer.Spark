@@ -1,4 +1,4 @@
-import { AttributeEntity, AttributeFlags, BlockRecord, COMMENT_APP, Insert, Layer, Line, readText, XYZ } from '@mintplayer/mercator-cad';
+import { AttributeEntity, AttributeFlags, BlockRecord, COMMENT_APP, Insert, Layer, Line, pointMarksOf, readKeyValues, readText, setPointMarks, setSurveyPoint, SURVEY_APP, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { COMMENT_TAG, commentOf, setComment } from './comments';
 import { applyProperties, matchesQuery, propertyValue, selectionProperties, type PropertyTables } from './properties';
@@ -120,5 +120,27 @@ describe('quick select: comment contains', () => {
     expect(contains('PERCEEL 12')).toBe(true);
     expect(contains('weg')).toBe(false);
     expect(matchesQuery(line(), { type: null, property: 'comment', operator: 'contains', value: 'perceel' })).toBe(false);
+  });
+});
+
+describe('a survey point whose code is corrected (leftovers PRD D17)', () => {
+  const point = (): Insert => {
+    const i = insert();
+    setSurveyPoint(i, { number: '1', code: 'tp' });
+    setPointMarks(i, { doubts: ['code', 'kind'] });
+    return i;
+  };
+  const doubtsOf = (i: Insert) => pointMarksOf(readKeyValues(i, SURVEY_APP)).doubts;
+
+  it('loses the doubt about its code, and keeps the others', () => {
+    const i = point();
+    setComment(i, 'boom');
+    expect([commentOf(i), doubtsOf(i)]).toEqual(['boom', ['kind']]);
+  });
+
+  it('keeps its doubts when the text is the code it has', () => {
+    const i = point();
+    setComment(i, 'tp');
+    expect(doubtsOf(i)).toEqual(['code', 'kind']);
   });
 });

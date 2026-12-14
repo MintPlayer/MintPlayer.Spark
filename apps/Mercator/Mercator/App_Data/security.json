@@ -26,6 +26,9 @@
     "3e010000-0000-4000-8000-00000000000f": "Signed-in users",
     "3e010000-0000-4000-8000-000000000001": "Administrator"
   },
+  "bindings": {
+    "notifications:users": [ "Signed-in users" ]
+  },
   "rights": [
     {
       "key": "3e01ffff-0000-4000-8000-000000000060",

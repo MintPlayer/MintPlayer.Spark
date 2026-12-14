@@ -152,7 +152,7 @@ describe('DrawingUploadService', () => {
 
     it('says what the surveyor has to check, with the number of points first', async () => {
       const outcome = await service.upload(survey(totalStationJob(0.0001), 'a.job'), null, options());
-      expect(outcome.notes).toEqual(['a.job: 3 points', 'near 1: S1 (14 mm)']);
+      expect(outcome.notes).toEqual(['a.job: 3 points', 'near 1: S1 → B1 (14 mm)']);
     });
 
     it('reads a JobXML without an extension, as Trimble Business Center keeps it', async () => {
@@ -177,7 +177,8 @@ describe('DrawingUploadService', () => {
       ['a job without points', () => survey(emptyJob(), 'a.job'), 'app.uploadSurveyEmpty'],
       ['a coordinate list', () => survey('1,150000,170000', 'a.csv'), 'app.uploadIsList'],
       ['a photo', () => survey(new Uint8Array([0xff, 0xd8, 0, 0, 0, 0x10, 0, 0]), 'a.jpg'), 'app.uploadUnknown'],
-      ['a .job that is something else', () => survey(new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]), 'a.job'), 'app.importPointsJobFile'],
+      ['a .job that is something else', () => survey(new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]), 'a.job'), 'app.importPointsJobOther'],
+      ['a .job of Trimble Survey Controller', () => survey(Uint8Array.from([...[...'Trimble Survey Controller Journal'].map((c) => c.charCodeAt(0)), 0, 1, 2]), 'a.job'), 'app.importPointsJobController'],
       ['an empty file', () => survey('', 'a.job'), 'app.importPointsNothing'],
     ])('refuses %s before it makes a drawing', async (_what, file, reason) => {
       await expect(service.upload(file(), null, options())).rejects.toThrow(reason);

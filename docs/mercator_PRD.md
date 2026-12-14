@@ -3650,6 +3650,9 @@ What production lacks:
 
 ### 5.27 Legal: privacy policy, terms, account deletion and the About page (Stage 1, built 2026-12-03)
 
+> **Since the leftovers PRD** (`docs/mercator_leftovers_PRD.md` D21, D31): the texts are at version 2, and a new version is announced
+> in the notification bell, once per account (`MercatorLegalNoticeService`).
+
 D26 asks for these at the first deploy:
 - a privacy policy (uploaded drawings carry personal data, such as parcel owners' names);
 - terms with a liability disclaimer (§7, "Liability");
@@ -4648,6 +4651,9 @@ closes (M4 saves).
   - `object`: a pick of a line, an arc or a circle under the cursor. It answers the curve, the point picked, and the
     entity's id.
   - A request may have a default, which Enter takes; the prompt shows it as `<4>`.
+- **Since the leftovers PRD** (`docs/mercator_leftovers_PRD.md` D28, D29, D34): a corner has a height. It takes the height of the survey
+  point or corner it snaps to, a list asks which one when several lie above each other, and on an empty place the box beside the
+  cursor has a Z field with the previous corner's height. Corners at different heights make a 3D polyline (D7).
 - **An object pick is the nearest curve primitive within the aperture,** with `pickAmong` beside `snapAmong` in
   `mercator-snap`, over the cells and the edit layer (`SnapCellSet.pickObject`).
   - A chord of an ellipse or a spline is picked as its segment: a tangent to it is good to the chord tolerance.
@@ -4895,6 +4901,10 @@ that open, and M4c comes in the same PR.
 > **Since #760** (`docs/mercator_lasso_select_PRD.md`): besides the window and the crossing, a lasso selects by a
 > freehand loop or a tapped polygon, by the nonzero winding rule (D14), exact per primitive where an item straddles it
 > (D15). `CellSnaps.selectPolygon`, `SelectionSet.lasso` and `CommandSession.lasso` sit beside `select` and `drag`.
+
+> **Since the leftovers PRD** (`docs/mercator_leftovers_PRD.md`, #842): the tools keep the heights (D1 to D5, D33), and take 3D
+> polylines. A click picks by the kind of shape first: points, lines, point symbols and texts, symbols along a line, planes. A
+> symbol is picked anywhere inside its drawn box (D20, D37), and a plane anywhere inside it when nothing else is there (D41).
 
 M1 to M4 add entities and save them. M5 changes the ones a drawing has: it selects them, and moves, copies, rotates,
 scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and explodes them, on S8's kernel (§5.32).
@@ -5211,7 +5221,24 @@ only primitives, so the worker answers from the real entities and does the edits
     polyline's closed flag, global width, elevation, length and area; a text's contents, height, rotation, style,
     justification; an insert's block, position, scales and rotation).
   - Editing a row sends `{ kind: 'properties'; changes }`, applied by `applyProperties(entity, changes)`: one command.
-    Derived rows (length, area, diameter) are read-only, except a circle's diameter and area, which set the radius.
+    Derived rows (length, area, circumference, slope) are read-only. A circle's diameter can be typed, because it is the
+    radius written twice. The circle's Area was the one calculated row that could be typed (it set the radius); it is
+    read-only now (`docs/mercator_leftovers_PRD.md` D9).
+  - **Heights** (leftovers PRD D27, D30, built in M4):
+    - A line has Start height and End height, and a read-only Slope in percent (100 times the rise over the length in the
+      plan); the slope is empty when an end has no height or the ends lie above each other.
+    - An arc, a circle, an ellipse, a text, an MText and a block that is no survey point have one Height (`heightZ`; the
+      key `height` is a text's size). A survey point and a plain point keep `pointHeight`, and have no second row. A
+      polyline keeps `elevation`, which also sets its vertices' height for a 2D polyline.
+    - A height of 0 shows as empty, "no height", and an empty value sets 0. Only a survey point shows 0.
+    - A 3D polyline has its own entry (closed, length, area), and no height row: its heights are the corners'.
+    - **The list of corners.** With one polyline selected, flat or 3D, a list under the form shows each corner's number, X, Y
+      and height, in the user's length unit, with a mark on a corner that a point is linked to. Only the height can be typed:
+      Enter takes it and goes to the next corner, Escape puts the old text back, text that is no number is marked and
+      changes nothing, and an empty text means no height. The list draws only the rows in view, so 10,000 corners stay fast.
+      A typed height goes out as the `corners` modification, one undo step.
+  - **Read-only while the drawing can't be edited** (leftovers PRD D11): when another tab or person has the drawing, or the
+    user has no rights, every field of the window is read-only, and so is the list of corners.
   - The panel follows the selection; without one it shows the drawing's current layer, colour, linetype and
     lineweight, which new entities take (§5.35's current properties).
 - **Quick select (`QSELECT`)** is a dialog: the entity type (the types present, or *Multiple*), a property, an
@@ -5438,6 +5465,9 @@ M6's `gripEdit`, so they come after those are merged.
 ### 5.42 Nodes: linked and free linework (Stage 2, M9, D11, design of 2026-12-03)
 
 D11 is the owner's (grill Q9); this is its representation, mine.
+
+> **Since the leftovers PRD** (`docs/mercator_leftovers_PRD.md` D28, D35): a linked corner also has its point's height, and follows
+> it when the point is corrected. Corners at the same place but at different heights are not linked to each other.
 
 **Decided (mine):**
 - **The link lives on the entity, in the export's own form.** A vertex keeps its coordinate, always. An entity with

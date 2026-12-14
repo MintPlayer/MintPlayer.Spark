@@ -56,7 +56,13 @@ export interface GripMove {
   readonly to: Vec2;
   /** Alt was held (§5.42): a linked vertex is detached and moves alone, instead of moving its node with the others. */
   readonly detach?: true;
+  /** The corner's new height (docs/mercator_leftovers_PRD.md D30), null for none; absent where it keeps the one it has. */
+  readonly height?: number | null;
 }
+
+/** The corner a grip is of (`vertexSlots`), which has a height of its own: a line's end or a polyline's vertex. Null for any other. */
+export const gripCorner = (entity: Entity, g: Grip): number | null =>
+  (entity instanceof Line && g.kind === 'end') || ((entity instanceof LwPolyline || entity instanceof Polyline3D) && g.kind === 'vertex') ? g.index : null;
 
 const grip = (kind: GripKind, index: number, at: Vec2): Grip => ({ kind, index, at });
 

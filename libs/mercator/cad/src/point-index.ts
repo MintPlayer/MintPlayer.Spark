@@ -1,4 +1,4 @@
-import { codedLineOf, CodedLineIndex, mayBeCodedLine, type IndexedLine } from './coded-lines';
+import { codedLineOf, CodedLineIndex, isCornerLine, mayBeCodedLine, type IndexedLine } from './coded-lines';
 import type { Operation } from './edits';
 import { SURVEY_APP } from './mercator-xdata';
 import { nextNumber } from './point-numbers';
@@ -103,11 +103,29 @@ export interface CellSurvey {
 export function surveyOfCell(text: string, cell: string, appIds: AppIdNames = NO_NAMES): CellSurvey {
   const records: [string, RecordObject][] = [];
   const lines: IndexedLine[] = [];
+  // A 3D polyline's corners are records of their own: only those of a coded line are parsed, when the cell is through.
+  const solids: [string, RecordObject][] = [];
+  const corners: string[] = [];
   for (const line of text.split('\n')) {
     if (line.includes('"$t":"Insert"') || line.includes('"$t":"AttributeEntity"')) records.push(JSON.parse(line) as [string, RecordObject]);
     else if (mayBeCodedLine(line)) {
       const [handle, record] = JSON.parse(line) as [string, RecordObject];
+      if (record.$t === 'Polyline3D') {
+        solids.push([handle, record]);
+        continue;
+      }
       const coded = codedLineOf(handle, record, cell, appIds);
+      if (coded !== null) lines.push(coded);
+    } else if (isCornerLine(line)) corners.push(line);
+  }
+  if (solids.length > 0) {
+    const parts = new Map<string, RecordObject>();
+    for (const line of corners) {
+      const [handle, record] = JSON.parse(line) as [string, RecordObject];
+      parts.set(handle, record);
+    }
+    for (const [handle, record] of solids) {
+      const coded = codedLineOf(handle, record, cell, appIds, parts);
       if (coded !== null) lines.push(coded);
     }
   }
@@ -132,7 +150,8 @@ export function keptSurvey(text: string, cell: string): CellSurvey {
   const { points, lines } = JSON.parse(text) as KeptSurvey;
   return {
     points: points.map(([handle, owner, x, y, number, code, height, layer, more]) => ({ handle, owner, cell, x, y, number, code, height, layer, ...more })),
-    lines: lines.map((line) => ({ ...line, cell })),
+    // What an older version kept has no heights: it was flat at 0.
+    lines: lines.map((line: Omit<IndexedLine, 'cell'> & Partial<Pick<IndexedLine, 'heights' | 'solid'>>) => ({ ...line, heights: line.heights ?? line.vertices.map(() => 0), solid: line.solid ?? false, cell })),
   };
 }
 

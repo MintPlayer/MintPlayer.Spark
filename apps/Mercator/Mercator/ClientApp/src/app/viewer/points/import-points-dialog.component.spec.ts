@@ -131,14 +131,14 @@ describe('ImportPointsDialogComponent', () => {
 
     it('reads a job whose shot back misses its known point, and names the station with how far (survey upload PRD D10)', async () => {
       await give('survey.job', totalStationJob(0.0001));
-      expect(text('notes')).toBe('app.surveyStations_near 1|S1 (14 mm)');
+      expect(text('notes')).toBe('app.surveyStations_near 1|S1 → B1 (14 mm)');
       expect(checked().points).toHaveLength(3);
       expect(start().disabled).toBe(false);
     });
 
     it('names the points of a station that stood somewhere else, which have no position', async () => {
       await give('survey.job', totalStationJob(0.01));
-      expect([...find('notes')!.querySelectorAll('p')].map((note) => note.textContent)).toEqual([expect.stringMatching(/^app\.surveyStations_far 1\|S1 \(\d+ mm\)$/u), 'app.importPointsWithout 1|P1']);
+      expect([...find('notes')!.querySelectorAll('p')].map((note) => note.textContent)).toEqual([expect.stringMatching(/^app\.surveyStations_far 1\|S1 → B1 \(\d+ mm\)$/u), 'app.importPointsWithout 1|P1']);
       expect(checked().points.map((point) => point.number)).toEqual(['S1', 'B1']);
     });
 
@@ -218,7 +218,10 @@ describe('ImportPointsDialogComponent', () => {
 
   it('says what is wrong with a file that holds no list', async () => {
     await give('survey.job', new Uint8Array([1, 2, 0, 0, 0, 3, 4, 0, 0, 9]));
-    expect(text('unreadable')).toContain('app.importPointsJobFile');
+    expect(text('unreadable')).toContain('app.importPointsJobOther');
+    // A job of the older Trimble Survey Controller is named for what it is.
+    await give('old.job', Uint8Array.from([...[...'Trimble Survey Controller Journal'].map((c) => c.charCodeAt(0)), 0, 1, 2]));
+    expect(text('unreadable')).toContain('app.importPointsJobController');
     await give('empty.csv', '\n\n');
     expect(text('unreadable')).toContain('app.importPointsNothing');
     expect(start().disabled).toBe(true);

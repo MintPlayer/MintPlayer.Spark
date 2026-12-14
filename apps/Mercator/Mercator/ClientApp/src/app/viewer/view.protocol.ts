@@ -6,12 +6,14 @@ import type {
   Modification,
   OrganiseChange,
   PackedSnaps,
+  PlacedCorner,
   PlaneDraft,
   PlaneFill,
   PropertyChange,
   PropertyRow,
   QuickSelectQuery,
   SelectedEntity,
+  SnappedPlace,
   KindRows,
   ShapeKind,
 } from '@mintplayer/mercator-snap';
@@ -34,6 +36,19 @@ export interface PropertiesAnswer {
   readonly border: PropertyRow[];
   readonly borderless: number;
   readonly pointMode: number;
+  /**
+   * The corners of the one selected polyline, flat or 3D (leftovers PRD D30): where each is, its height (null: none) and whether a
+   * point is linked to it. Null for any other selection.
+   */
+  readonly corners: PropertyCorner[] | null;
+}
+
+/** One corner of the Properties window's list. */
+export interface PropertyCorner {
+  readonly x: number;
+  readonly y: number;
+  readonly height: number | null;
+  readonly linked: boolean;
 }
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
 import type { PointReading } from './points/drawing-points';
@@ -105,11 +120,12 @@ export type ViewRequest =
   /**
    * A drawing tool's entities, added to a layout's block record (`owner`) as one undoable command (§5.33). `links` are
    * the points the tool snapped to a vertex in linked mode: a new vertex there shares a node (§5.42). `current` is the
-   * user's current style, which the new entities take (#761 §4.4).
+   * user's current style, which the new entities take (#761 §4.4). `corners` are the places the command was given, each with
+   * its height (docs/mercator_leftovers_PRD.md D28, D29), and a link has the height that was chosen where it snapped.
    */
   // Styles PRD D39: `texts` are TEXT's and MTEXT's ops, made into entities with the current text style; `scale` is the drawing's 1:n.
   // `pointLabels`: what the layers of the survey points' labels are called when the drawing has none yet (surveying PRD D7).
-  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: [number, number][]; current?: PropertyChange[]; pointLabels: PointLabelNames }
+  | { type: 'draw'; owner: string; name: string; drafts: Draft[]; texts?: TextOp[]; scale?: number; links?: SnappedPlace[]; corners?: PlacedCorner[]; current?: PropertyChange[]; pointLabels: PointLabelNames }
   /** Reads the drawing's survey points ahead of the first one drawn, which needs the next number (surveying PRD D3). */
   | { type: 'readPoints' }
   /** Whether the page shows the survey points: while it does, it is told every one, and each change (surveying PRD D4). */
@@ -221,6 +237,8 @@ export type ViewRequest =
 /** A grip, and the entity it belongs to (§5.38). */
 export interface GripPoint extends Grip {
   handle: string;
+  /** The height of the corner it is of (docs/mercator_leftovers_PRD.md D30), null for none; absent for a grip that is no corner. */
+  height?: number | null;
 }
 
 /** What the history would undo and redo next, by the commands' names; null when nothing (D12). */

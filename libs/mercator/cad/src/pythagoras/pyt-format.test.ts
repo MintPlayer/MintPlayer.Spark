@@ -233,11 +233,11 @@ describe('parsePythagorasDrawing', () => {
     ]);
   });
 
-  it('passes over a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {
+  it('counts a group (kind 14): a header the other objects name as their parent, with nothing to draw', () => {
     const group = g(14, header(1, 99, 4095));
     const bytes = drawingBytes([objectStream(1, [group, point(2, 1, 2, 0, 0)])]);
     const drawing = parsePythagorasDrawing(bytes);
-    expect(drawing.unread).toEqual({});
+    expect(drawing.unread).toEqual({ 14: 1 });
     expect(drawing.objects.map((o) => o.kind)).toEqual(['point']);
   });
 

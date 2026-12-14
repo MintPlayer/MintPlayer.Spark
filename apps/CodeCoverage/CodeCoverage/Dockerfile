@@ -91,6 +91,9 @@ COPY . .
 # deployed image. Cache speedups belong in the workflows, where the artifact is not what deploys.
 # See docs/guide-nx-remote-cache.md.
 WORKDIR /src
+# NX_DAEMON=false: Nx leaves its daemon off in Docker, but does not recognise an image build. The daemon can stop
+# itself halfway and take the build down with it (#825).
+ENV NX_DAEMON=false
 RUN npm ci
 RUN npx nx run @spark-apps/code-coverage:build --configuration=production --skip-nx-cache
 

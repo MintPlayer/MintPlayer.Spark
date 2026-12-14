@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { PanelField, PointPanel } from '@mintplayer/mercator-snap';
+import type { HeightBox, PanelField, PointPanel } from '@mintplayer/mercator-snap';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DynamicInputComponent, type PanelSession } from './dynamic-input.component';
@@ -38,17 +38,26 @@ describe('DynamicInputComponent panel', () => {
         calls.push('release');
         return true;
       }),
+      typeHeight: vi.fn((text: string) => {
+        calls.push(`height ${text}`);
+        return text !== 'bad';
+      }),
+      placeHeight: vi.fn(() => {
+        calls.push('place height');
+        return true;
+      }),
     };
     return { session, calls };
   };
 
-  const mount = async (panel: PointPanel, session: PanelSession) => {
+  const mount = async (panel: PointPanel | null, session: PanelSession, height: HeightBox | null = null) => {
     TestBed.configureTestingModule({
       providers: [{ provide: SparkLanguageService, useValue: { language: signal('en'), t: (key: string) => key } }],
     });
     const fixture = TestBed.createComponent(DynamicInputComponent);
     fixture.componentRef.setInput('panel', panel);
     fixture.componentRef.setInput('session', session);
+    fixture.componentRef.setInput('height', height);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -158,5 +167,90 @@ describe('DynamicInputComponent panel', () => {
     fixture.componentRef.setInput('panel', panelOf({ splits: false }));
     fixture.detectChanges();
     expect(root.querySelector('[data-viewer-panel-split]')).toBeNull();
+  });
+
+  // The Z box (docs/mercator_leftovers_PRD.md D29).
+  describe('the height of the point', () => {
+    const z = (root: HTMLElement) => root.querySelector('[data-viewer-dyn-height]') as HTMLInputElement;
+    const type = (target: HTMLInputElement, text: string) => {
+      target.value = text;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const carried: HeightBox = { height: 12.5, typed: false, several: false };
+
+    it('shows none where the prompt asks for no height', async () => {
+      const fixture = await mount(null, fakeSession().session);
+      expect(z(fixture.nativeElement)).toBeNull();
+    });
+
+    it('starts with the height the point gets, and follows it until one is typed', async () => {
+      const { session, calls } = fakeSession();
+      const fixture = await mount(null, session, carried);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(z(root).value).toBe('12.500');
+      fixture.componentRef.setInput('height', { ...carried, height: 8 });
+      fixture.detectChanges();
+      expect(z(root).value).toBe('8.000');
+      type(z(root), '9.2');
+      fixture.componentRef.setInput('height', { height: 9.2, typed: true, several: false });
+      fixture.detectChanges();
+      expect(z(root).value).toBe('9.2');
+      expect(calls).toEqual(['height 9.2']);
+      // The next point: the box shows its height again.
+      fixture.componentRef.setInput('height', { ...carried, height: 9.2 });
+      fixture.detectChanges();
+      expect(z(root).value).toBe('9.200');
+    });
+
+    it('is empty where there is no height, and says where it is chosen at the click', async () => {
+      const fixture = await mount(null, fakeSession().session, { height: null, typed: false, several: true });
+      expect(z(fixture.nativeElement).value).toBe('');
+      expect(z(fixture.nativeElement).placeholder).toBe('app.dynHeightSeveral');
+    });
+
+    it('marks a text that is no height, and takes no Enter for it', async () => {
+      const { session, calls } = fakeSession();
+      const fixture = await mount(null, session, carried);
+      const root = fixture.nativeElement as HTMLElement;
+      type(z(root), 'bad');
+      fixture.detectChanges();
+      expect(z(root).classList.contains('invalid')).toBe(true);
+      key(z(root), { key: 'Enter' });
+      expect(calls).toEqual(['height bad']);
+      z(root).dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(z(root).value).toBe('12.500');
+    });
+
+    it('places a corner that stays where it is on Enter, with nothing else typed', async () => {
+      const { session, calls } = fakeSession();
+      const fixture = await mount(null, session, carried);
+      type(z(fixture.nativeElement), '3');
+      key(z(fixture.nativeElement), { key: 'Enter' });
+      expect(calls).toEqual(['height 3', 'place height']);
+    });
+
+    it('sends what the other boxes say on Enter, when they say something', async () => {
+      const { session, calls } = fakeSession();
+      const fixture = await mount(null, session, carried);
+      const sent: string[] = [];
+      fixture.componentInstance.submitted.subscribe((line) => sent.push(line));
+      type(fixture.nativeElement.querySelector('[data-viewer-dyn-value]'), '10,20');
+      key(z(fixture.nativeElement), { key: 'Enter' });
+      expect(sent).toEqual(['10,20']);
+      expect(calls).toEqual([]);
+    });
+
+    it('places the held point on Enter, and Tab goes through Z too', async () => {
+      const { session, calls } = fakeSession();
+      const fixture = await mount(panelOf(), session, carried);
+      const root = fixture.nativeElement as HTMLElement;
+      key(box(root, 'far'), { key: 'Tab' });
+      expect(document.activeElement).toBe(z(root));
+      key(z(root), { key: 'Tab' });
+      expect(document.activeElement).toBe(box(root, 'near'));
+      key(z(root), { key: 'Enter' });
+      expect(calls).toEqual(['place']);
+    });
   });
 });

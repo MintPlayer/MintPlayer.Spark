@@ -35,7 +35,7 @@ describe('a station on a nail', () => {
     const shot = shoot(on, 'B', 100.003, 0);
     const p = seen('P', on, 10, 20);
     const network = solveNetwork([a, b, shot, p], [on]);
-    expect(network.stations.get(on)).toEqual({ state: 'confirmed', place: { x: 100, y: 100, z: 0 }, miss: expect.closeTo(0.003, 9), hasTwoNails: false, isDoubtful: false });
+    expect(network.stations.get(on)).toEqual({ state: 'confirmed', place: { x: 100, y: 100, z: 0 }, miss: expect.closeTo(0.003, 9), missNail: 'B', hasTwoNails: false, isDoubtful: false });
     expect(network.placeOf(p)).toEqual({ x: 110, y: 120, z: null });
   });
 
@@ -60,7 +60,13 @@ describe('a station on a nail', () => {
       return { ...network.stations.get(on)!, p: network.placeOf(points[3]) };
     };
     expect(solve(0.02)).toMatchObject({ state: 'near', place: { x: 0, y: 0 }, miss: expect.closeTo(0.02, 9), isDoubtful: false, p: { x: 1, y: 1 } });
-    expect(solve(0.3)).toMatchObject({ state: 'far', place: null, miss: expect.closeTo(0.3, 9), p: null });
+    expect(solve(0.3)).toMatchObject({ state: 'far', place: null, miss: expect.closeTo(0.3, 9), missNail: 'B', p: null });
+  });
+
+  it('says which nail lies the furthest off', () => {
+    const on = station('A');
+    const points = [nail('A', 0, 0, { order: 0 }), nail('B', 100, 0, { order: 0 }), nail('C', 0, 100, { order: 0 }), shoot(on, 'B', 100.02, 0), shoot(on, 'C', 0, 100.04)];
+    expect(solveNetwork(points, [on]).stations.get(on)).toMatchObject({ state: 'near', missNail: 'C' });
   });
 
   it('does not stand on a nail that was measured after it was set up, or only by itself', () => {
@@ -174,7 +180,7 @@ describe('a free station', () => {
     const points = nails();
     const on = station('F', { place: { x: 0, y: 0, z: 0 } });
     const shots = [shoot(on, 'A', ...turned(100, 0, 0.7)), shoot(on, 'B', ...turned(0, 100.002, 0.7))];
-    expect(solveNetwork([...points, ...shots], [on]).stations.get(on)).toMatchObject({ state: 'confirmed', place: { x: 0, y: 0 }, miss: expect.closeTo(0.002, 6) });
+    expect(solveNetwork([...points, ...shots], [on]).stations.get(on)).toMatchObject({ state: 'confirmed', place: { x: 0, y: 0 }, miss: expect.closeTo(0.002, 6), missNail: 'B' });
   });
 
   it('is not confirmed by a single shot, which leaves it a whole circle to stand on', () => {
@@ -187,7 +193,7 @@ describe('a free station', () => {
     const points = nails();
     const on = station('F', { place: { x: 0, y: 0, z: 0 } });
     const shots = [shoot(on, 'A', 100, 0), shoot(on, 'B', ...turned(0, 100, 0.01))];
-    expect(solveNetwork([...points, ...shots], [on]).stations.get(on)).toMatchObject({ state: 'far', place: null, miss: expect.closeTo(1, 2) });
+    expect(solveNetwork([...points, ...shots], [on]).stations.get(on)).toMatchObject({ state: 'far', place: null, miss: expect.closeTo(1, 2), missNail: expect.stringMatching(/^[AB]$/u) });
   });
 
   it('is nowhere when the job has no result for it', () => {

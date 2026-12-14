@@ -40,6 +40,13 @@ public sealed record SparkAppDescriptor(
     public string BundleOutputDirectory { get; init; } = Path.Combine("dist", "ClientApp", "browser");
 
     /// <summary>
+    /// The app has a <c>coverage</c> build configuration (production, plus source maps that nothing links to), which the
+    /// host builds when <c>SPARK_E2E_BROWSER_COVERAGE</c> is on. The maps stay in the test's own bundle: the app's image
+    /// builds <c>--configuration=production</c> and has none.
+    /// </summary>
+    public bool MapsForBrowserCoverage { get; init; }
+
+    /// <summary>
     /// Sources outside the app's own <c>ClientApp/src</c> that go into its bundle. The npm libraries are
     /// consumed from SOURCE (<c>tsconfig.base.json</c> maps them there), so a change in one reaches the
     /// browser only through a rebuild, and the stale-bundle check must see it.
@@ -759,7 +766,10 @@ public abstract class SparkAppTestHost : IAsyncLifetime
         var sourceRoots = app.BundleSourceRoots
             .Select(r => Path.Combine(repoRoot, r))
             .Prepend(Path.Combine(clientApp, "src"));
-        if (!IsAngularBundleStale(sourceRoots, distPath))
+        var withMaps = app.MapsForBrowserCoverage && BrowserCoverage.Enabled;
+        // A bundle from the plain production build has no maps: the coverage run needs the other build.
+        var lacksMaps = withMaps && (!Directory.Exists(distPath) || !Directory.EnumerateFiles(distPath, "*.js.map").Any());
+        if (!lacksMaps && !IsAngularBundleStale(sourceRoots, distPath))
             return;
 
         // ⚠️ On Windows npm is a .cmd, and handing its bare name to ProcessStartInfo is not the
@@ -772,9 +782,10 @@ public abstract class SparkAppTestHost : IAsyncLifetime
         // Route it through `cmd /c` so cmd does the PATH search and launches npm.cmd by absolute
         // path. This is what MintPlayer.AspNetCore.SpaServices' own NodeScriptRunner does, for the
         // same reason and with the same comment.
+        var build = withMaps ? "npm run build -- --configuration=coverage" : "npm run build";
         var psi = OperatingSystem.IsWindows()
-            ? new ProcessStartInfo("cmd", "/c npm run build") { WorkingDirectory = clientApp }
-            : new ProcessStartInfo("npm", "run build") { WorkingDirectory = clientApp };
+            ? new ProcessStartInfo("cmd", $"/c {build}") { WorkingDirectory = clientApp }
+            : new ProcessStartInfo("npm", build["npm ".Length..]) { WorkingDirectory = clientApp };
         // `npm run build` delegates to an nx build of the app. On CI that is a NESTED nx invocation
         // inside the outer `nx affected --target=test` process; sharing the outer run's daemon and
         // remote cache from a test subprocess is a lock-contention hang waiting to happen, so opt this
@@ -983,9 +994,11 @@ public abstract class SparkAppTestHost : IAsyncLifetime
         {
             string dump;
             bool portTaken;
-            // An exited process's last lines may still be in the pipes; WaitForExit drains them.
+            var drained = true;
+            // An exited process's last lines may still be in the pipes; WaitForExit drains them. It has an end (#745):
+            // a child that still holds the pipes open would otherwise hang the failure report for good.
             if (_appProcess.HasExited)
-                _appProcess.WaitForExit();
+                drained = _appProcess.WaitForExit(10_000);
             lock (_logLock)
             {
                 dump = string.Join('\n', _appLog.TakeLast(120));
@@ -993,6 +1006,8 @@ public abstract class SparkAppTestHost : IAsyncLifetime
                     && _appLog.Any(l => l.Contains("address already in use", StringComparison.OrdinalIgnoreCase));
             }
             var message = $"{ex.Message}\n\n--- {App.AppName} process output (last 120 lines) ---\n{dump}";
+            if (!drained)
+                message += "\n--- the process had exited, but its output pipes stayed open for 10 s; the last lines may be missing ---";
             if (portTaken)
                 throw new PortTakenException(message, ex);
             throw new TimeoutException(message, ex);

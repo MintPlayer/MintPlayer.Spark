@@ -8,6 +8,7 @@ import {
   MText,
   Point,
   Polyline2D,
+  Polyline3D,
   rotationAbout,
   Spline,
   TextEntity,
@@ -41,9 +42,11 @@ import {
   type TangentCurve,
   type Vec2,
 } from '@mintplayer/mercator-core';
-import { curvePolyline, openCurveOf, reachCurve } from './reach';
+import { curvePolyline, endPoints, openCurveOf, reachCurve } from './reach';
 import { connect, removeSlice, split, type Place } from './line-tools';
-import { elevationOf, entityPolyline, like, none, polylineEntities, saying, singleSegment, thicknessOf, type KernelOp, type KernelOutcome } from './kernel-edits';
+import { entityPolyline } from './entity-polyline';
+import { heightAt, heightsOf, heightsWith, missesHeight } from './heights';
+import { like, none, polylineEntities, saying, singleSegment, thicknessOf, type KernelOp, type KernelOutcome } from './kernel-edits';
 
 export type { Place } from './line-tools';
 
@@ -71,15 +74,22 @@ export type MoreOp =
    * The end leaves its node, which stays (docs/mercator_line_tools_PRD.md D18).
    */
   | { readonly op: 'lengthen'; readonly mode: 'delta' | 'percent' | 'total' | 'dynamic'; readonly value: number; readonly angle: boolean; readonly pick: Vec2; readonly to: Vec2 | null }
-  /** Every entity (lines and arcs) extended, or trimmed, to the boundary's line or circle, extended (styles PRD D44). */
-  | { readonly op: 'reach'; readonly mode: 'extend' | 'trim'; readonly boundary: TangentCurve }
+  /**
+   * Every entity (lines and arcs) extended, or trimmed, to the boundary's line or circle, extended (styles PRD D44). `onto` is the
+   * handle of the boundary's entity, which is among the entities and stays as it is: an end that is extended to it takes its
+   * height there (docs/mercator_leftovers_PRD.md D2). Without it each keeps its own slope.
+   */
+  | { readonly op: 'reach'; readonly mode: 'extend' | 'trim'; readonly boundary: TangentCurve; readonly pick?: Vec2; readonly onto?: string }
   /**
    * Connect (Verbind/Verkort/Projecteer, PRD D2): the first entity (a curve, or a POINT, which is projected onto the boundary)
    * comes to where it meets the second, nearest the second pick, and the part clicked stays when it is cut back. `entities[1]`,
    * the second object, is always given: its true crossings come first, `boundary` (the carrier of the segment clicked) after.
-   * With `both` it comes to the meeting too, keeping the part double-clicked.
+   * With `both` it comes to the meeting too, keeping the part double-clicked. The corner has the second one's height there, or with
+   * `ownSlopes` each end lies on its own line's slope (docs/mercator_leftovers_PRD.md D2).
+   * `again`: the double-click whose first click connected the first one alone. The worker takes that step back first, so the two
+   * together are one undo step, and does nothing when that step changed nothing (D40).
    */
-  | { readonly op: 'connect'; readonly picks: readonly [Vec2, Vec2]; readonly boundary: TangentCurve; readonly both: boolean }
+  | { readonly op: 'connect'; readonly picks: readonly [Vec2, Vec2]; readonly boundary: TangentCurve; readonly both: boolean; readonly ownSlopes?: boolean; readonly again?: true }
   /** Remove slice (Knip object, D5): the stretch of the first entity between two places goes; a closed one loses the stretch that holds `pick`. */
   | { readonly op: 'removeSlice'; readonly pick: Vec2; readonly places: readonly [Place, Place] }
   /**
@@ -111,9 +121,9 @@ export function runMore(entities: readonly Entity[], op: MoreOp): KernelOutcome 
     case 'lengthen':
       return lengthen(entities[0], op);
     case 'reach':
-      return reach(entities, op.mode, op.boundary);
+      return reach(entities, op);
     case 'connect':
-      return connect(entities, op.picks, op.boundary, op.both);
+      return connect(entities, op.picks, op.boundary, op.both, op.ownSlopes === true);
     case 'removeSlice':
       return removeSlice(entities[0], op.pick, op.places);
     case 'split':
@@ -258,24 +268,19 @@ function chamfer(first: Entity, pick1: Vec2, second: Entity, pick2: Vec2, d1: nu
   }
   const result = chamferSegments(s1, pick1, s2, pick2, d1, d2);
   if (!result.ok) return saying(result.reason === 'parallel' ? 'chamferParallel' : result.reason === 'too-large' ? 'chamferTooLarge' : 'chamferNoSolution');
-  const joining = result.chamfer === null ? [] : polylineEntities(first, [polylineOf([result.chamfer], false)]);
+  const kept = [polylineEntities(first, [polylineOf([result.first], false)]), polylineEntities(second, [polylineOf([result.second], false)])];
+  // The line between the cuts runs from the height of the one to that of the other.
+  const joining = result.chamfer === null ? [] : polylineEntities(first, [polylineOf([result.chamfer], false)], heightsOf(...kept.flat()));
   if (!trim) return { ...outcome, added: joining };
-  return {
-    ...outcome,
-    replaced: [
-      { original: first, pieces: polylineEntities(first, [polylineOf([result.first], false)]) },
-      { original: second, pieces: polylineEntities(second, [polylineOf([result.second], false)]) },
-    ],
-    added: joining,
-  };
+  return { ...outcome, replaced: [{ original: first, pieces: kept[0] }, { original: second, pieces: kept[1] }], added: joining };
 }
 
-/** CHAMFER's Polyline option: each vertex between two straight segments, the earlier cut by `d1` and the later by `d2`. */
+/** CHAMFER's Polyline option: each vertex between two straight segments, the earlier cut by `d1` and the later by `d2`. A 3D polyline's are all straight. */
 function chamferPolylines(entities: readonly Entity[], d1: number, d2: number): KernelOutcome {
   const outcome = none();
   let cut = 0;
   for (const entity of entities) {
-    const polyline = entity instanceof LwPolyline || entity instanceof Polyline2D ? entityPolyline(entity) : null;
+    const polyline = entity instanceof LwPolyline || entity instanceof Polyline2D || entity instanceof Polyline3D ? entityPolyline(entity) : null;
     if (polyline === null) {
       outcome.refused.push(entity.objectName());
       continue;
@@ -393,6 +398,11 @@ export function stretchEntity(entity: Entity, window: readonly Vec2[], by: Vec2)
     });
     return true;
   }
+  if (entity instanceof Polyline3D) {
+    const moves = entity.vertices.filter((v) => insideWindow(window, [v.location.x, v.location.y]));
+    for (const v of moves) v.location = shifted(v.location, by);
+    return moves.length > 0;
+  }
   if (entity instanceof Polyline2D) {
     const moves = entity.vertices.map((v) => insideWindow(window, worldOf(v.location.x, v.location.y, entity.normal)));
     if (!moves.some(Boolean)) return false;
@@ -485,12 +495,21 @@ function openCurveOfEntity(entity: Entity, outcome: KernelOutcome): ReturnType<t
   return curve;
 }
 
-function reach(entities: readonly Entity[], mode: 'extend' | 'trim', boundary: TangentCurve): KernelOutcome {
+function reach(entities: readonly Entity[], { mode, boundary, pick, onto }: Extract<MoreOp, { op: 'reach' }>): KernelOutcome {
   const outcome = none();
+  const other = onto === undefined ? undefined : entities.find((entity) => entity.handle.toString(16).toUpperCase() === onto);
   for (const entity of entities) {
+    if (entity === other) continue;
     const curve = openCurveOfEntity(entity, outcome);
     const reached = curve === null ? null : reachCurve(curve, boundary, mode);
-    if (reached !== null) outcome.replaced.push({ original: entity, pieces: polylineEntities(entity, [curvePolyline(reached)]) });
+    if (curve === null || reached === null) continue;
+    // The end that moved takes the boundary's height (D2); the one that stayed keeps its own, and so does a line that is cut.
+    const [start, end] = endPoints(reached);
+    const moved = distance(start, endPoints(curve)[0]) > TOLERANCE ? start : end;
+    const height = mode === 'trim' || other === undefined ? null : heightAt(other, moved, pick ?? moved);
+    const pieces = polylineEntities(entity, [curvePolyline(reached)], heightsWith(heightsOf(entity), moved, height));
+    if (missesHeight(pieces, moved, height) && !outcome.said.includes('heightFlat')) outcome.said.push('heightFlat');
+    outcome.replaced.push({ original: entity, pieces });
   }
   if (outcome.replaced.length === 0 && outcome.refused.length === 0) outcome.said.push('reachNothing');
   return outcome;
@@ -534,6 +553,12 @@ export function reverseEntity(entity: Entity): boolean {
     (entity.vertices as unknown[]).splice(0, n, ...reordered);
     return true;
   }
+  if (entity instanceof Polyline3D) {
+    // Its pieces are straight, so only the corners' order turns; a closed one keeps its first.
+    const [first, ...rest] = entity.vertices;
+    entity.vertices = entity.isClosed() ? [first, ...rest.reverse()] : [...entity.vertices].reverse();
+    return true;
+  }
   if (entity instanceof Spline) {
     entity.controlPoints.reverse();
     entity.fitPoints.reverse();
@@ -562,7 +587,7 @@ function reverse(entities: readonly Entity[]): KernelOutcome {
 
 function pointEntity(entity: Entity, at: Vec2): Point {
   const point = like(new Point(), entity);
-  point.location = new XYZ(at[0], at[1], elevationOf(entity));
+  point.location = new XYZ(at[0], at[1], heightsOf(entity)(at));
   point.thickness = thicknessOf(entity);
   return point;
 }
@@ -622,6 +647,8 @@ const sameProperties = (a: Entity, b: Entity, ignore: ReadonlySet<string>): bool
 
 const near = (a: number, b: number, tolerance: number): boolean => Math.abs(a - b) <= tolerance;
 const nearPoint = (a: Vec2, b: Vec2, tolerance: number): boolean => distance(a, b) <= tolerance;
+/** One place in space. What lies at the same X and Y at another height is no duplicate: two survey points on top of each other, say. */
+const samePlace = (a: XYZ, b: XYZ, tolerance: number): boolean => nearPoint([a.x, a.y], [b.x, b.y], tolerance) && near(a.z, b.z, tolerance);
 
 /** The two ends of a line as plan points. */
 const endsOf = (line: Line): [Vec2, Vec2] => [[line.startPoint.x, line.startPoint.y], [line.endPoint.x, line.endPoint.y]];
@@ -630,37 +657,45 @@ const endsOf = (line: Line): [Vec2, Vec2] => [[line.startPoint.x, line.startPoin
 function duplicates(a: Entity, b: Entity, tolerance: number): boolean {
   if (a.constructor !== b.constructor) return false;
   if (a instanceof Line && b instanceof Line) {
-    const [a1, a2] = endsOf(a);
-    const [b1, b2] = endsOf(b);
-    return (nearPoint(a1, b1, tolerance) && nearPoint(a2, b2, tolerance)) || (nearPoint(a1, b2, tolerance) && nearPoint(a2, b1, tolerance));
+    const same = (p: XYZ, q: XYZ): boolean => samePlace(p, q, tolerance);
+    return (same(a.startPoint, b.startPoint) && same(a.endPoint, b.endPoint)) || (same(a.startPoint, b.endPoint) && same(a.endPoint, b.startPoint));
   }
   if (a instanceof Arc && b instanceof Arc) {
-    return nearPoint([a.center.x, a.center.y], [b.center.x, b.center.y], tolerance) && near(a.radius, b.radius, tolerance) && near(a.startAngle, b.startAngle, 1e-9) && near(a.endAngle, b.endAngle, 1e-9) && a.normal.z === b.normal.z;
+    return samePlace(a.center, b.center, tolerance) && near(a.radius, b.radius, tolerance) && near(a.startAngle, b.startAngle, 1e-9) && near(a.endAngle, b.endAngle, 1e-9) && a.normal.z === b.normal.z;
   }
   if (a instanceof Circle && b instanceof Circle) {
-    return nearPoint([a.center.x, a.center.y], [b.center.x, b.center.y], tolerance) && near(a.radius, b.radius, tolerance) && a.normal.z === b.normal.z;
+    return samePlace(a.center, b.center, tolerance) && near(a.radius, b.radius, tolerance) && a.normal.z === b.normal.z;
   }
-  if (a instanceof Point && b instanceof Point) return nearPoint([a.location.x, a.location.y], [b.location.x, b.location.y], tolerance);
+  if (a instanceof Point && b instanceof Point) return samePlace(a.location, b.location, tolerance);
   if (a instanceof TextEntity && b instanceof TextEntity) {
-    return a.value === b.value && nearPoint([a.insertPoint.x, a.insertPoint.y], [b.insertPoint.x, b.insertPoint.y], tolerance) && near(a.rotation, b.rotation, 1e-9) && near(a.height, b.height, tolerance);
+    return a.value === b.value && samePlace(a.insertPoint, b.insertPoint, tolerance) && near(a.rotation, b.rotation, 1e-9) && near(a.height, b.height, tolerance);
+  }
+  if (a instanceof Polyline3D && b instanceof Polyline3D) {
+    const [va, vb] = [a.vertices, b.vertices];
+    if (a.flags !== b.flags || va.length !== vb.length) return false;
+    const same = (other: readonly { location: XYZ }[]): boolean => va.every((v, i) => samePlace(v.location, other[i].location, tolerance));
+    return same(vb) || (!a.isClosed() && same([...vb].reverse()));
   }
   if ((a instanceof LwPolyline && b instanceof LwPolyline) || (a instanceof Polyline2D && b instanceof Polyline2D)) {
     const pa = entityPolyline(a);
     const pb = entityPolyline(b);
     if (pa === null || pb === null || pa.closed !== pb.closed || pa.vertices.length !== pb.vertices.length) return false;
+    if (!near(heightsOf(a)([0, 0]), heightsOf(b)([0, 0]), tolerance)) return false;
     const same = (x: Polyline, y: Polyline): boolean => x.vertices.every(([px, py, pbulge], i) => nearPoint([px, py], [y.vertices[i][0], y.vertices[i][1]], tolerance) && near(pbulge, y.vertices[i][2], 1e-9));
     return same(pa, pb) || (!pa.closed && same(pa, reversePolyline(pb)));
   }
   return false;
 }
 
-/** A line's extent along its direction, for merging: null for a line that is not collinear with `carrier`. */
+/** A line's extent along its direction, for merging: null for a line that is not collinear with `carrier`, in height too. */
 function alongCarrier(line: Line, carrier: Line, tolerance: number): [number, number] | null {
   const [o, e] = endsOf(carrier);
   const u = normalize(sub(e, o));
   const [p, q] = endsOf(line);
   const off = (r: Vec2): number => Math.abs(u[0] * (r[1] - o[1]) - u[1] * (r[0] - o[0]));
   if (off(p) > tolerance || off(q) > tolerance) return null;
+  const height = heightsOf(carrier);
+  if (!near(height(p), line.startPoint.z, tolerance) || !near(height(q), line.endPoint.z, tolerance)) return null;
   const s = dot(sub(p, o), u);
   const t = dot(sub(q, o), u);
   return [Math.min(s, t), Math.max(s, t)];
@@ -708,8 +743,12 @@ function overkill(entities: readonly Entity[], tolerance: number, ignore: readon
         const hi = Math.max(...run.map((r) => r.range[1]));
         const lo = run[0].range[0];
         const keeper = run[0].line;
-        keeper.startPoint = new XYZ(o[0] + u[0] * lo, o[1] + u[1] * lo, keeper.startPoint.z);
-        keeper.endPoint = new XYZ(o[0] + u[0] * hi, o[1] + u[1] * hi, keeper.endPoint.z);
+        const height = heightsOf(...run.map((r) => r.line));
+        const from: Vec2 = [o[0] + u[0] * lo, o[1] + u[1] * lo];
+        const to: Vec2 = [o[0] + u[0] * hi, o[1] + u[1] * hi];
+        const [low, high] = [height(from), height(to)];
+        keeper.startPoint = new XYZ(from[0], from[1], low);
+        keeper.endPoint = new XYZ(to[0], to[1], high);
         for (const r of run.slice(1)) {
           gone.add(r.line);
           absorbed.add(r.line);
@@ -734,7 +773,7 @@ function overkill(entities: readonly Entity[], tolerance: number, ignore: readon
       (a) =>
         !absorbed.has(a) &&
         sameProperties(carrier, a, skip) &&
-        nearPoint([a.center.x, a.center.y], [carrier.center.x, carrier.center.y], tolerance) &&
+        samePlace(a.center, carrier.center, tolerance) &&
         near(a.radius, carrier.radius, tolerance) &&
         a.normal.z === carrier.normal.z,
     );

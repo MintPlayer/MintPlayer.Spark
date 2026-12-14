@@ -1,4 +1,4 @@
-import { decodeText, detectEncoding, isBinary, isJobFile, isJobXml, openJob, readJobXml, type JobPoints, type JobRefusal, type StationDoubt, type TextEncoding } from '@mintplayer/mercator-formats';
+import { decodeText, detectEncoding, isBinary, isControllerJob, isJobFile, isJobXml, openJob, readJobXml, type JobPoints, type JobRefusal, type StationDoubt, type TextEncoding } from '@mintplayer/mercator-formats';
 import { lambert72 } from './job-points';
 
 // A survey file that knows its own points (docs/mercator_survey_upload_PRD.md D2, D3): a Trimble `.job`, or its JobXML. Upload on My
@@ -23,13 +23,15 @@ export const isSurveyFile = (head: Uint8Array): boolean => isJobFile(head) || is
 /** Reads a survey file. `grids` gets NGI's two grids, which only a job with GPS points needs, and says whether they are there. */
 export async function readSurveyFile(name: string, bytes: Uint8Array, grids: () => Promise<boolean>): Promise<SurveyFileRead> {
   if (isJobFile(bytes)) return readJob(bytes, grids);
+  // The older software of Trimble Access: named for what it is, by its content (#837, #840).
+  if (isControllerJob(bytes)) return refused('app.importPointsJobController');
   const encoding = detectEncoding(bytes);
   const text = decodeText(bytes, encoding);
   if (isJobXml(text)) {
     const job = readJobXml(text);
     return job === null ? refused('app.importPointsBrokenXml') : { kind: 'survey', survey: { ...job, stations: [], hasOlderHeights: false } };
   }
-  if (isBinary(text)) return refused(/\.job$/iu.test(name) ? 'app.importPointsJobFile' : NO_TEXT);
+  if (isBinary(text)) return refused(/\.job$/iu.test(name) ? 'app.importPointsJobOther' : NO_TEXT);
   return text.trim() === '' ? refused('app.importPointsNothing') : { kind: 'list', text, encoding };
 }
 
@@ -55,6 +57,13 @@ export const named = (say: Say, key: string, names: readonly string[]): string =
 /** The kinds of station, the worst first. */
 const STATION_KINDS: readonly StationDoubt['kind'][] = ['nowhere', 'far', 'twoNails', 'near', 'unchecked'];
 
+/** A station and what is off: "station → known point (61 mm)" for the two kinds that say which point (D13). */
+function stationItem(name: string, miss: number | null, nail: string | null, kind: StationDoubt['kind']): string {
+  if (miss === null || kind === 'unchecked') return name;
+  const mm = Math.round(miss * 1000);
+  return nail !== null && (kind === 'near' || kind === 'far') ? `${name} → ${nail} (${mm} mm)` : `${name} (${mm} mm)`;
+}
+
 /**
  * What the surveyor has to know of a survey before relying on it, a sentence each (D10): the points that are marked and why, the
  * stations nothing confirms, and what has no position. Empty when all is well.
@@ -67,7 +76,7 @@ export function surveyNotes({ points, without, stations, hasOlderHeights }: JobP
   for (const kind of STATION_KINDS) {
     add(
       `app.surveyStations_${kind}`,
-      stations.filter((station) => station.kind === kind).map(({ name, miss }) => (miss === null || kind === 'unchecked' ? name : `${name} (${Math.round(miss * 1000)} mm)`)),
+      stations.filter((station) => station.kind === kind).map(({ name, miss, nail }) => stationItem(name, miss, nail, kind)),
     );
   }
   for (const doubt of ['station', 'code', 'kind'] as const) add(`app.surveyDoubts_${doubt}`, points.filter((point) => point.doubts?.includes(doubt)).map(({ number }) => number));

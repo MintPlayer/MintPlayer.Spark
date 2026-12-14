@@ -63,7 +63,7 @@ describe.each(OLD_VERSIONS)('parseOldPythagorasDrawing, version %i', (version) =
       objects: [
         oldPoint({ seq: 1, at: [105, 100], z: 7.5, number: '12a', code: 'tp', layer: 2 }),
         oldPoint({ seq: 2, at: [100, 105], symbol: 40, color: 'red', scale: [2, 0.5], angle: 1.5, sheet: true }),
-        oldLine({ seq: 3, from: [1, 2], to: [3, 4], code: 'odd', pen: { lineStyle: 33, color: 'blue', width: 20, scale: 0.5 } }),
+        oldLine({ seq: 3, from: [1, 2], to: [3, 4], points: [1, 2], code: 'odd', pen: { lineStyle: 33, color: 'blue', width: 20, scale: 0.5 } }),
         oldArc({ seq: 4, center: [100, 100], radius: 5, from: 1, to: 2 }),
         oldGroup({ seq: 5 }),
         oldCircle({ seq: 6, center: [10, 10], on: [13, 14], pen: { width: 0 } }),
@@ -80,13 +80,13 @@ describe.each(OLD_VERSIONS)('parseOldPythagorasDrawing, version %i', (version) =
       ],
     });
     expect(problems).toEqual([]);
-    expect(unread).toEqual({ 10: 2 });
+    expect(unread).toEqual({ 10: 2, 14: 1 });
     const at = (seq: number, layer = 0, onSheet = false) => ({ seq, id: seq + 1000, layer, onSheet });
     const pen = { lineStyle: null, color: null, width: 10, scale: 1 };
     expect(objects).toEqual([
       { kind: 'point', ...at(1, 2), x: 105, y: 100, z: 7.5, number: '12a', code: 'tp', symbol: 1, angle: 0, scaleX: 1, scaleY: 1, color: null },
       { kind: 'point', ...at(2, 0, true), x: 100, y: 105, z: null, number: null, code: null, symbol: 40, angle: 1.5, scaleX: 2, scaleY: 0.5, color: RED },
-      { kind: 'line', ...at(3), x1: 1, y1: 2, x2: 3, y2: 4, pen: { lineStyle: 33, color: BLUE, width: 20, scale: 0.5 } },
+      { kind: 'line', ...at(3), x1: 1, y1: 2, x2: 3, y2: 4, fromPoint: 1, toPoint: 2, pen: { lineStyle: 33, color: BLUE, width: 20, scale: 0.5 } },
       { kind: 'arc', ...at(4), x: 100, y: 100, radius: 5, from: 1, to: 2, startAngle: 0, endAngle: expect.closeTo(Math.PI / 2, 9), pen },
       { kind: 'circle', ...at(6), x: 10, y: 10, radius: 5, pen: { ...pen, width: 0 } },
       { kind: 'polyline', ...at(7), vertices: [{ x: 0, y: 0, z: 3, curve: false }, { x: 10, y: 0, z: 3, curve: false }, { x: 10, y: 10, z: 3, curve: false }], pen },
@@ -272,8 +272,7 @@ describe('readPythagorasDrawing on an older drawing', () => {
     const entities = document.modelSpace()!.entities;
     const counts = [Insert, Line, Arc, LwPolyline, MText, Hatch].map((type) => entities.filter((e) => e instanceof type).length);
     expect(counts).toEqual([2, 1, 1, 1, 1, 1]);
-    expect(notes).toEqual(['1 surface model is not carried over']);
-    expect(document.layers.entries().map((l) => l.name)).toEqual(['0', 'Alpha', 'Be_ta']);
+    expect(notes).toEqual(['1 surface model is not carried over']);    expect(document.layers.entries().map((l) => l.name)).toEqual(['0', 'Alpha', 'Be_ta']);
     // Line style 1 is the program's own dashes: 4 mm and a gap of half a millimetre, at the sheet's 1:500.
     const line = entities.find((e): e is Line => e instanceof Line)!;
     expect(line.lineType!.name).toBe('DASHED');

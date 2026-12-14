@@ -314,7 +314,7 @@ A code that was changed in the field stands in the `.job` as it was first typed.
 | D19 | **The summary is an alert above the list, one per file, until it is closed.** It names stations and points by the reason, at most twelve of each, with how far a station's nails are off. The base stations are mentioned only when there is something else to tell | D7. It stood under the list, where it was out of sight with many drawings, and a second file replaced the first one's. Every survey with GPS has a base station, so that alone would keep every one of them on My drawings |
 | D20 | **The window and Upload say the same sentences** (`surveyNotes`) | D2. The window showed "check the code" and "stations not confirmed" in words of its own |
 | D21 | **Opening a drawing with marked points says so once,** in the tab that may edit it. "Later" closes the message until the next time. Marks on points of locked layers stay until the layer is unlocked. "Checked" is undone like any other change | D11. A tab that only looks can't remove a mark. The count reads every cell once when the drawing opens |
-| D22 | **Correcting a code in the points window removes that mark;** doing so in the Properties window doesn't | The points window is where the marks are shown. *Open:* the Properties window would have to know of marks for it |
+| D22 | **Correcting a code removes that mark,** in the points window and in the Properties window (`setComment`) | The points window is where the marks are shown. The Properties window took it over in `docs/mercator_leftovers_PRD.md` D17 (2026-12-14): a text that differs from the point's code takes the doubt `code` away, and the other doubts stay |
 
 ## 4. The owner's answers
 

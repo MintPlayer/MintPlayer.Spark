@@ -45,6 +45,9 @@ COPY . .
 # no workspace at all. The build target lives in apps/DemoApp/DemoApp/ClientApp/project.json.
 # --skip-nx-cache keeps the image hermetic, as the CodeCoverage image does.
 WORKDIR /src
+# NX_DAEMON=false: Nx leaves its daemon off in Docker, but does not recognise an image build. The daemon can stop
+# itself halfway and take the build down with it (#825).
+ENV NX_DAEMON=false
 RUN npm ci
 RUN npx nx run @spark-demo/demo-app:build --configuration=production --skip-nx-cache
 

@@ -26,8 +26,8 @@ import {
   type Vec2,
 } from '@mintplayer/mercator-core';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
+import { entityPolyline } from './entity-polyline';
 import { DEFAULT_PLANE_FILL, type PlaneFill } from './fill-patterns';
-import { entityPolyline } from './kernel-edits';
 import { findRegion, interiorPoint, type PlaneDraft, type PlaneLoop, type PlaneSource } from './plane-region';
 import type { PropertyTables } from './properties';
 import { applyPlaneFill, DEFAULT_PRINT_SCALE } from './styles';

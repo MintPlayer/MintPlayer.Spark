@@ -1,4 +1,4 @@
-import { Color, colorByLayer, currentLayer, layerNameFrom, readKeyValues, STYLE_APP, type BlockRecord, type CadDocument, type Command, type Entity, type Insert, type Layer, type LineWeightType, type LwPolyline } from '@mintplayer/mercator-cad';
+import { Color, colorByLayer, currentLayer, layerNameFrom, readKeyValues, STYLE_APP, type BlockRecord, type CadDocument, type Command, type Entity, type Insert, type Layer, type LineWeightType } from '@mintplayer/mercator-cad';
 import { layerModeOf } from '@mintplayer/mercator-render';
 import { insertScale, nearestLineWeight, parseColor, withSymbol } from '@mintplayer/mercator-snap';
 import type { CodeFeatureRow } from '../../codes/code-rows';
@@ -76,7 +76,7 @@ export function usesOfRows({ builtIn, library }: StyleUses, rows: Iterable<CodeF
 
 export interface CodeDresser {
   /** Gives a line its row's layer, colour, width and line style. */
-  line(line: LwPolyline, row: CodeFeatureRow): void;
+  line(line: Entity, row: CodeFeatureRow): void;
   /** Gives a point its row's symbol, layer and colour; with null it becomes a point without a symbol again. */
   point(insert: Insert, row: CodeFeatureRow | null): void;
 }

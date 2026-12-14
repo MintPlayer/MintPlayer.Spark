@@ -87,9 +87,13 @@ import {
   GRIP_OBJECT_LIMIT,
   gripCommand,
   guideSnapKind,
+  type HeightBox,
+  type HeightChoice,
   HiddenObjects,
   isOrganiseChange,
   layerFilter,
+  type PlacedCorner,
+  type PlaceHeight,
   type PlaneDraft,
   type PanelField,
   type PointPanel,
@@ -109,8 +113,10 @@ import {
   selectionModeOf,
   SelectionSet,
   selectionOfGroups,
+  SAME_HEIGHT,
   SNAP_GLYPHS,
   SnapCellSet,
+  type SnappedPlace,
   type CommandOp,
   type InverseOp,
   type CommandRequest,
@@ -169,6 +175,7 @@ import { firstValueFrom } from 'rxjs';
 import { AID_KINDS, AID_TOGGLES, LINK_TOGGLE, inputSettings, loadAids, saveAids, type AidToggle, type DraftingAids } from './drafting-aids';
 import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
+import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
 import { AxisIndicatorComponent } from './axis-indicator.component';
@@ -205,7 +212,7 @@ import type { TextOp } from './worker/text-ops';
 import type { UcsRefusal } from './worker/ucs-protocol';
 import { LayersPanelComponent, type LayerChange } from './layers-panel.component';
 import { planeFillOf, planeSourcesNear } from './plane-host';
-import { PropertiesPanelComponent, type PanelEdit } from './properties-panel.component';
+import { PropertiesPanelComponent, type CornerEdit, type PanelEdit } from './properties-panel.component';
 import { QuickSelectComponent } from './quick-select.component';
 import { CommentDialogComponent } from './comment-dialog.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
@@ -223,7 +230,7 @@ import { StyleLibraryService } from './styles/style-library.service';
 import { StylesDialogsComponent } from './styles/styles-dialogs.component';
 import { StylesPage } from './styles/styles-page';
 import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketch, type SketchElements } from './sketch-view';
-import type { EditHistoryState, GripPoint, OpenedLayout, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
+import type { EditHistoryState, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
 /** A layout's edit layer's tile set (§5.33), by its block record's handle. */
 const editLayerKey = (owner: string): string => `edits:${owner}`;
@@ -520,6 +527,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     DraftingTogglesComponent,
     DrawingScaleComponent,
     DynamicInputComponent,
+    HeightChoiceComponent,
     AxisIndicatorComponent,
     ExportDialogComponent,
     ImportDialogComponent,
@@ -706,7 +714,11 @@ export class DrawingViewerComponent {
     panel: PointPanel | null;
     /** Whether dynamic input's own fields show (DYN on, no point held). */
     showDyn: boolean;
+    /** The Z box (docs/mercator_leftovers_PRD.md D29), where the point that is asked for has a height; null without it. */
+    height: HeightBox | null;
   } | null>(null);
+  /** The heights to choose from at a click where shapes lie above each other (docs/mercator_leftovers_PRD.md D28), beside the click. */
+  protected readonly heightMenu = signal<{ x: number; y: number; choice: HeightChoice } | null>(null);
   /** A touch tap's preview (D13, D20): the snapped point it stands on, until `until` (performance.now()). */
   private tapPreview: { world: Vec2; until: number } | null = null;
   private tapPreviewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -764,6 +776,8 @@ export class DrawingViewerComponent {
   protected readonly propertyPlanes = signal(0);
   protected readonly propertyBorder = signal<readonly PropertyRow[]>([]);
   protected readonly propertyBorderless = signal(0);
+  /** The corners of the one selected polyline (leftovers PRD D30); null for any other selection. */
+  protected readonly propertyCorners = signal<readonly PropertyCorner[] | null>(null);
   protected readonly propertyPointMode = signal(0);
   protected readonly propertyLayers = signal<readonly string[]>([]);
   /** Styles PRD D43: the layers that take no new shapes; the Layer pickers mark them. */
@@ -1216,7 +1230,7 @@ export class DrawingViewerComponent {
   /** Gives a survey point to the running tool, where that asks for one. */
   private givePoint(point: PointRow): void {
     const { tool } = this;
-    if (tool instanceof CommandSession) tool.givePoint([point.x, point.y], entityOf(point));
+    if (tool instanceof CommandSession) tool.givePoint([point.x, point.y], entityOf(point), point.height);
     else tool?.give([point.x, point.y]);
     this.updateMeasure();
   }
@@ -1722,7 +1736,7 @@ export class DrawingViewerComponent {
    * Adds a drawing tool's entities to the open layout as one command (D12, §5.33): the worker draws them into the
    * layout's edit layer, over its cells and rasters, until the page is closed (saving is M4).
    */
-  draw(name: string, drafts: readonly Draft[], links: readonly Vec2[] = []): void {
+  draw(name: string, drafts: readonly Draft[], links: readonly SnappedPlace[] = [], corners: readonly PlacedCorner[] = []): void {
     const layout = this.sketch.layout;
     if (!layout || drafts.length === 0) return;
     // A command still running when the lease went draws nothing (§5.36).
@@ -1735,7 +1749,8 @@ export class DrawingViewerComponent {
       owner: layout.owner,
       name,
       drafts: [...drafts],
-      links: links.map((point): [number, number] => [point[0], point[1]]),
+      links: [...links],
+      ...(corners.length === 0 ? {} : { corners: [...corners] }),
       current: this.currentStyleChanges(),
       pointLabels: this.pointLabelNames(),
     });
@@ -2183,7 +2198,10 @@ export class DrawingViewerComponent {
     const context = this.measureContext();
     const entity = context.snaps.pickEntity(node, context.radius, context.drawn, context.hidden, context.edits);
     if (entity === null) return false;
-    this.startDrafting('grip', gripCommand([{ entity, at: node }], [entity]));
+    // A corner has a height (docs/mercator_leftovers_PRD.md D30); a survey point keeps the one it was measured at.
+    const heights = this.heightsAt(node);
+    const height = heights.length === 1 && heights[0].number === undefined ? { height: heights[0].height } : {};
+    this.startDrafting('grip', gripCommand([{ entity, at: node, ...height }], [entity]));
     return true;
   }
 
@@ -2301,6 +2319,13 @@ export class DrawingViewerComponent {
     if (entities.length === 0 || edit.changes.length === 0) return;
     if (edit.target === 'all') this.modify('properties', entities, { kind: 'properties', changes: [...edit.changes] });
     else this.modify('properties', entities, { kind: 'style', changes: { [edit.target]: edit.changes } });
+  }
+
+  /** A corner's height was typed in the panel's list (leftovers PRD D30): one command for the one selected polyline. */
+  protected editCorner(edit: CornerEdit): void {
+    const entities = this.selection.entities();
+    if (entities.length !== 1) return;
+    this.modify('properties', entities, { kind: 'corners', heights: [{ index: edit.index, height: edit.height }] });
   }
 
   /** The panel's Symbol button (styles PRD D28, #811 D4): the picker for the selected points. */
@@ -2558,7 +2583,7 @@ export class DrawingViewerComponent {
     const grips: HotGrip[] = [];
     for (const g of hot) {
       const entity = entities.find((e) => e.handle === g.handle);
-      if (entity !== undefined) grips.push({ entity, at: g.at });
+      if (entity !== undefined) grips.push({ entity, at: g.at, ...(g.height === undefined ? {} : { height: g.height }) });
     }
     if (grips.length === 0) return false;
     this.startDrafting('grip', gripCommand(grips, entities));
@@ -2657,6 +2682,7 @@ export class DrawingViewerComponent {
     this.acquisition.clear();
     clearTimeout(this.acquireTimer);
     this.dyn.set(null);
+    this.heightMenu.set(null);
     this.snapMenu.set(null);
     this.dialog.set(null);
     this.activeHot = [];
@@ -2896,6 +2922,15 @@ export class DrawingViewerComponent {
     this.commandFlash.cancel();
   }
 
+  private heightsAt(at: Vec2): PlaceHeight[] {
+    return this.snaps.heightsAt(at, SAME_HEIGHT, this.measuredCells, this.snapHiddenLayers(), this.sketch.layout?.owner);
+  }
+
+  /** One of the heights at the click chosen (docs/mercator_leftovers_PRD.md D28): the command goes on with it. */
+  protected heightChosen(index: number): void {
+    if (this.tool instanceof CommandSession && this.tool.chooseHeight(index)) this.updateMeasure();
+  }
+
   /** What the panel at the cursor types into (point-on-shape PRD D17): the running command's session. */
   protected panelSession(): CommandSession | null {
     return this.tool instanceof CommandSession ? this.tool : null;
@@ -2953,7 +2988,9 @@ export class DrawingViewerComponent {
     const stylesPage = this.stylesPage;
     // Every typed length is in the user's unit, a suffix winning (D22); the model stays in drawing units.
     const session: CommandSession = new CommandSession(id, run, {
-      draw: (name, drafts, links) => this.draw(name, drafts, links),
+      draw: (name, drafts, links, corners) => this.draw(name, drafts, links, corners),
+      // The heights of what lies under a point (docs/mercator_leftovers_PRD.md D28), among what the snaps see.
+      heightsAt: (at) => this.heightsAt(at),
       modify: (name, entities, change) => this.modify(name, entities, change),
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
@@ -3903,11 +3940,23 @@ export class DrawingViewerComponent {
     // Point-on-shape PRD D11, D18: one panel, DYN on or off. Hovering it follows the cursor; held, it stays beside its point.
     const panel = tool.panel();
     const anchor = panel === null ? null : panel.held ? css(panel.point) : this.hoverCss;
-    if (panel !== null && anchor !== null) {
+    // Leftovers PRD D28: while a height is chosen, its list is at the click and nothing else.
+    const choice = tool.heightChoice();
+    if (choice !== null) {
+      const [x, y] = css(choice.point);
+      const open = this.heightMenu();
+      if (open === null || open.choice !== choice || open.x !== x || open.y !== y) this.heightMenu.set({ x, y, choice });
+    } else if (this.heightMenu() !== null) this.heightMenu.set(null);
+    // Leftovers PRD D29: the Z box, with DYN off only where there is a height to see.
+    const box = tool.heightBox();
+    const height = box !== null && (aids.dyn || box.typed || box.several || box.height !== null) ? box : null;
+    if (choice !== null) {
+      this.dyn.set(null);
+    } else if (panel !== null && anchor !== null) {
       const { x, flipX, flipY } = this.panelPlace(anchor, canvas);
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held });
-    } else if (dynWanted && cursor !== null && this.hoverCss !== null) {
-      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: true });
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x, y: anchor[1], flipX, flipY, panel, showDyn: dynWanted && !panel.held, height });
+    } else if ((dynWanted || height !== null) && cursor !== null && this.hoverCss !== null) {
+      this.dyn.set({ ...this.dynFields(cursor, from, request?.kind === 'point' && from !== undefined, unit), x: this.hoverCss[0], y: this.hoverCss[1], flipX: false, flipY: false, panel: null, showDyn: dynWanted, height });
     } else if (this.dyn() !== null) {
       this.dyn.set(null);
     }
@@ -4590,6 +4639,7 @@ export class DrawingViewerComponent {
           this.propertyPlanes.set(message.planes);
           this.propertyBorder.set(message.border);
           this.propertyBorderless.set(message.borderless);
+          this.propertyCorners.set(message.corners);
           this.propertyPointMode.set(message.pointMode);
           this.propertyLayers.set(message.layers);
           // #811 D7: the drawing's own linetypes; the style library's line styles join them as it is read.

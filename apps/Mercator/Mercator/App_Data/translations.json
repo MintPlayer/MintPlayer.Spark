@@ -2483,6 +2483,31 @@
       "fr": "La distance depuis le dernier point ; Tab pour passer à l'angle",
       "nl": "De afstand vanaf het vorige punt; Tab voor de hoek"
     },
+    "dynHeight": {
+      "en": "Height (Z)",
+      "fr": "Hauteur (Z)",
+      "nl": "Hoogte (Z)"
+    },
+    "dynHeightChoice": {
+      "en": "Which height?",
+      "fr": "Quelle hauteur ?",
+      "nl": "Welke hoogte?"
+    },
+    "dynHeightChoiceTitle": {
+      "en": "There are several heights at this place. Choose the one you mean.",
+      "fr": "Il y a plusieurs hauteurs à cet endroit. Choisissez celle que vous voulez.",
+      "nl": "Er zijn meerdere hoogtes op deze plaats. Kies de hoogte die je bedoelt."
+    },
+    "dynHeightSeveral": {
+      "en": "Choose at the click",
+      "fr": "À choisir au clic",
+      "nl": "Te kiezen bij de klik"
+    },
+    "dynHeightTitle": {
+      "en": "The height of this point. Type another one, or empty the box for no height.",
+      "fr": "La hauteur de ce point. Tapez-en une autre, ou videz la case pour aucune hauteur.",
+      "nl": "De hoogte van dit punt. Typ een andere, of maak het vak leeg voor geen hoogte."
+    },
     "dynValue": {
       "en": "Value",
       "fr": "Valeur",
@@ -3693,6 +3718,11 @@
       "fr": "Celles du système actif ({0})",
       "nl": "Die van het actieve stelsel ({0})"
     },
+    "importPointsJobController": {
+      "en": "This job is from Trimble Survey Controller, the older software of Trimble Access. Mercator does not read it. Export the points as a JobXML or a coordinate list (CSV) from Trimble Business Center, or from Survey Controller itself, and use that.",
+      "fr": "Ce job vient de Trimble Survey Controller, l'ancien logiciel de Trimble Access. Mercator ne le lit pas. Exportez les points en JobXML ou en liste de coordonnées (CSV) depuis Trimble Business Center ou depuis Survey Controller même, et utilisez celui-ci.",
+      "nl": "Deze job komt uit Trimble Survey Controller, de oudere software van Trimble Access. Mercator leest hem niet. Exporteer de punten als JobXML of als lijst met coördinaten (CSV) uit Trimble Business Center of uit Survey Controller zelf, en gebruik die."
+    },
     "importPointsJobFile": {
       "en": "This .job file is not a Trimble job that Mercator reads. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
       "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
@@ -3702,6 +3732,11 @@
       "en": "NGI's grids could not be loaded (the Lambert 72 grid and the height model hBG18). Without them a GPS job has no coordinates and heights, so it is not read.",
       "fr": "Les grilles de l'IGN n'ont pas pu être chargées (la grille Lambert 72 et le modèle de hauteur hBG18). Sans elles, un job GPS n'a ni coordonnées ni hauteurs ; il n'est donc pas lu.",
       "nl": "De grids van het NGI konden niet geladen worden (het Lambert 72-grid en het hoogtemodel hBG18). Zonder die grids heeft een GPS-job geen coördinaten en hoogten, dus wordt hij niet gelezen."
+    },
+    "importPointsJobOther": {
+      "en": "This .job file is not a Trimble job, so Mercator does not read it. Export the points from your instrument's software as a coordinate list (CSV) and use that.",
+      "fr": "Ce fichier .job n'est pas un job Trimble ; Mercator ne le lit donc pas. Exportez les points depuis le logiciel de votre instrument en liste de coordonnées (CSV) et utilisez celle-ci.",
+      "nl": "Dit .job-bestand is geen Trimble-job, dus Mercator leest het niet. Exporteer de punten uit de software van je toestel als lijst met coördinaten (CSV) en gebruik die."
     },
     "importPointsJobRefused_broken": {
       "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
@@ -4062,6 +4097,16 @@
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
+    },
+    "legalNoticeBody": {
+      "en": "Mercator changed its terms of use and its privacy policy (version {0}, from {1}). They now say more clearly what Mercator keeps and which files it opens. Please read them. If you do not agree, you can delete your account.",
+      "fr": "Mercator a modifié ses conditions d'utilisation et sa politique de confidentialité (version {0}, du {1}). Elles disent maintenant plus clairement ce que Mercator conserve et quels fichiers il ouvre. Merci de les lire. Si vous n'êtes pas d'accord, vous pouvez supprimer votre compte.",
+      "nl": "Mercator heeft zijn gebruiksvoorwaarden en zijn privacyverklaring gewijzigd (versie {0}, van {1}). Ze zeggen nu duidelijker wat Mercator bewaart en welke bestanden het opent. Lees ze alsjeblieft. Ga je er niet mee akkoord, dan kan je je account verwijderen."
+    },
+    "legalNoticeTitle": {
+      "en": "New terms of use and privacy policy",
+      "fr": "Nouvelles conditions d'utilisation et politique de confidentialité",
+      "nl": "Nieuwe gebruiksvoorwaarden en privacyverklaring"
     },
     "libDeleteInside": {
       "en": "This also deletes what is inside: {0} and {1}.",
@@ -4618,6 +4663,16 @@
       "fr": "Un clic sélectionne tout le groupe.",
       "nl": "Een klik selecteert de hele groep."
     },
+    "messageHeightFirstCorner": {
+      "en": "The corners have different heights, but a polyline with an arc has one: the first corner's.",
+      "fr": "Les sommets ont des hauteurs différentes, mais une polyligne avec un arc n'en a qu'une : celle du premier sommet.",
+      "nl": "De hoeken hebben verschillende hoogtes, maar een polylijn met een boog heeft er één: die van de eerste hoek."
+    },
+    "messageHeightFlat": {
+      "en": "An arc, and a polyline with an arc, has one height: it kept its own.",
+      "fr": "Un arc, ou une polyligne avec un arc, n'a qu'une hauteur : il a gardé la sienne.",
+      "nl": "Een boog, en een polylijn met een boog, heeft één hoogte: die is gebleven."
+    },
     "messageImportCrsRefused": {
       "en": "The file's coordinate system cannot be converted to the drawing's. Check its EPSG code, or leave it empty to take the coordinates as they are.",
       "fr": "Le système de coordonnées du fichier ne peut pas être converti vers celui du dessin. Vérifiez son code EPSG, ou laissez-le vide pour garder les coordonnées telles quelles.",
@@ -4637,6 +4692,11 @@
       "en": "Placed with an error of {0} against the exact conversion.",
       "fr": "Placé avec une erreur de {0} par rapport à la conversion exacte.",
       "nl": "Geplaatst met een afwijking van {0} ten opzichte van de exacte omzetting."
+    },
+    "messageJoinHeights": {
+      "en": "Not joined: the lines are at different heights, and a polyline with an arc has only one.",
+      "fr": "Pas de jonction : les lignes sont à des hauteurs différentes, et une polyligne avec un arc n'en a qu'une.",
+      "nl": "Niet samengevoegd: de lijnen liggen op verschillende hoogtes, en een polylijn met een boog heeft er maar één."
     },
     "messageJoinNothing": {
       "en": "Nothing joins: the objects do not meet end to end.",
@@ -5247,6 +5307,11 @@
       "en": "Object",
       "fr": "Objet",
       "nl": "Object"
+    },
+    "optionOwnSlopes": {
+      "en": "Own slopes",
+      "fr": "Pentes propres",
+      "nl": "Eigen hellingen"
     },
     "optionPath": {
       "en": "PAth",
@@ -6339,9 +6404,9 @@
       "nl": "Klik op de lijn die verlengd of verkort moet worden, of een punt om op het andere object te projecteren, of <stoppen>"
     },
     "promptConnectSecond": {
-      "en": "Click the other object (double-click brings it to the meeting point too)",
-      "fr": "Cliquez sur l'autre objet (un double-clic l'amène aussi au point de rencontre)",
-      "nl": "Klik op het andere object (dubbelklik brengt ook dit object tot het snijpunt)"
+      "en": "Click the other object: the corner takes its height (double-click brings it there too, Shift keeps each line's slope)",
+      "fr": "Cliquez sur l'autre objet : le coin prend sa hauteur (un double-clic l'y amène aussi, Maj garde la pente de chaque ligne)",
+      "nl": "Klik op het andere object: de hoek krijgt zijn hoogte (dubbelklik brengt ook dit object daarheen, Shift houdt de helling van elke lijn)"
     },
     "promptDetachAllDrawing": {
       "en": "Detach every linked vertex in the whole drawing?",
@@ -6787,6 +6852,11 @@
       "en": "Click the boundary line",
       "fr": "Cliquez sur la ligne limite",
       "nl": "Klik op de grenslijn"
+    },
+    "promptReachBoundaryHeight": {
+      "en": "Click the boundary line: the ends take its height (Shift keeps each line's slope)",
+      "fr": "Cliquez sur la ligne limite : les extrémités prennent sa hauteur (Maj garde la pente de chaque ligne)",
+      "nl": "Klik op de grenslijn: de uiteinden krijgen haar hoogte (Shift houdt de helling van elke lijn)"
     },
     "promptReferenceAngle": {
       "en": "Reference angle",
@@ -7238,6 +7308,11 @@
       "fr": "Angle de fin",
       "nl": "Eindhoek"
     },
+    "propEndHeight": {
+      "en": "End height",
+      "fr": "Altitude de fin",
+      "nl": "Eindhoogte"
+    },
     "propEndX": {
       "en": "End X",
       "fr": "Fin X",
@@ -7254,8 +7329,13 @@
       "nl": "Globale breedte"
     },
     "propHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "propHeightZ": {
       "en": "Height",
-      "fr": "Hauteur",
+      "fr": "Altitude",
       "nl": "Hoogte"
     },
     "propJustification": {
@@ -7343,10 +7423,20 @@
       "fr": "Rotation",
       "nl": "Rotatie"
     },
+    "propSlope": {
+      "en": "Slope (%)",
+      "fr": "Pente (%)",
+      "nl": "Helling (%)"
+    },
     "propStartAngle": {
       "en": "Start angle",
       "fr": "Angle de début",
       "nl": "Beginhoek"
+    },
+    "propStartHeight": {
+      "en": "Start height",
+      "fr": "Altitude de début",
+      "nl": "Starthoogte"
     },
     "propStartX": {
       "en": "Start X",
@@ -7402,6 +7492,26 @@
       "en": "All objects",
       "fr": "Tous les objets",
       "nl": "Alle objecten"
+    },
+    "propertiesCornerInvalid": {
+      "en": "Type a number, or leave it empty for no height.",
+      "fr": "Saisissez un nombre, ou laissez vide pour aucune altitude.",
+      "nl": "Vul een getal in, of laat leeg voor geen hoogte."
+    },
+    "propertiesCornerLinked": {
+      "en": "Linked to a point",
+      "fr": "Lié à un point",
+      "nl": "Gekoppeld aan een punt"
+    },
+    "propertiesCornerNumber": {
+      "en": "No.",
+      "fr": "N°",
+      "nl": "Nr."
+    },
+    "propertiesCorners": {
+      "en": "Corners",
+      "fr": "Coins",
+      "nl": "Hoekpunten"
     },
     "propertiesCurrent": {
       "en": "Nothing selected: the current properties of new objects",
@@ -7562,6 +7672,156 @@
       "en": "The value the property is compared with",
       "fr": "La valeur à laquelle la propriété est comparée",
       "nl": "De waarde waarmee de eigenschap vergeleken wordt"
+    },
+    "refusalCodeLibraryCodeColour": {
+      "en": "The colour of the code \"{0}\" is written as #rrggbb.",
+      "fr": "La couleur du code « {0} » s'écrit #rrggbb.",
+      "nl": "De kleur van de code \"{0}\" wordt geschreven als #rrggbb."
+    },
+    "refusalCodeLibraryCodeLineWidth": {
+      "en": "The line width of the code \"{0}\" is 0 to {1} mm.",
+      "fr": "L'épaisseur de ligne du code « {0} » va de 0 à {1} mm.",
+      "nl": "De lijndikte van de code \"{0}\" ligt tussen 0 en {1} mm."
+    },
+    "refusalCodeLibraryCodeShape": {
+      "en": "A code has 1 to {0} characters and no spaces.",
+      "fr": "Un code compte de 1 à {0} caractères, sans espaces.",
+      "nl": "Een code heeft 1 tot {0} tekens, zonder spaties."
+    },
+    "refusalCodeLibraryCodeSymbolSize": {
+      "en": "The symbol size of the code \"{0}\" is more than 0, and at most {1}.",
+      "fr": "La taille du symbole du code « {0} » est supérieure à 0 et ne dépasse pas {1}.",
+      "nl": "De symboolgrootte van de code \"{0}\" is groter dan 0 en hoogstens {1}."
+    },
+    "refusalCodeLibraryCodeText": {
+      "en": "The code \"{0}\" has a text of more than {1} characters.",
+      "fr": "Le code « {0} » a un texte de plus de {1} caractères.",
+      "nl": "De code \"{0}\" heeft een tekst van meer dan {1} tekens."
+    },
+    "refusalCodeLibraryCodeTwice": {
+      "en": "The code \"{0}\" is in the library twice.",
+      "fr": "Le code « {0} » figure deux fois dans la bibliothèque.",
+      "nl": "De code \"{0}\" staat twee keer in de bibliotheek."
+    },
+    "refusalCodeLibraryCodes": {
+      "en": "A code library has at most {0} codes.",
+      "fr": "Une bibliothèque de codes compte au plus {0} codes.",
+      "nl": "Een codebibliotheek heeft hoogstens {0} codes."
+    },
+    "refusalCodeLibraryName": {
+      "en": "A code library's name has 1 to {0} characters.",
+      "fr": "Le nom d'une bibliothèque de codes compte de 1 à {0} caractères.",
+      "nl": "De naam van een codebibliotheek heeft 1 tot {0} tekens."
+    },
+    "refusalCodeLibraryNotFound": {
+      "en": "There is no such code library.",
+      "fr": "Cette bibliothèque de codes n'existe pas.",
+      "nl": "Deze codebibliotheek bestaat niet."
+    },
+    "refusalCodeLibraryNotes": {
+      "en": "The notes have at most {0} characters.",
+      "fr": "Les notes comptent au plus {0} caractères.",
+      "nl": "De notities hebben hoogstens {0} tekens."
+    },
+    "refusalCodeLibraryWordShape": {
+      "en": "A word has 1 to {0} characters and no spaces.",
+      "fr": "Un mot compte de 1 à {0} caractères, sans espaces.",
+      "nl": "Een woord heeft 1 tot {0} tekens, zonder spaties."
+    },
+    "refusalCodeLibraryWordTwice": {
+      "en": "The word \"{0}\" is in the library twice.",
+      "fr": "Le mot « {0} » figure deux fois dans la bibliothèque.",
+      "nl": "Het woord \"{0}\" staat twee keer in de bibliotheek."
+    },
+    "refusalCodeLibraryWords": {
+      "en": "A code library has at most {0} words.",
+      "fr": "Une bibliothèque de codes compte au plus {0} mots.",
+      "nl": "Een codebibliotheek heeft hoogstens {0} woorden."
+    },
+    "refusalContentVersion": {
+      "en": "The drawing changed elsewhere, perhaps in another tab. Open it again and try again.",
+      "fr": "Le dessin a changé ailleurs, peut-être dans un autre onglet. Rouvrez-le et réessayez.",
+      "nl": "De tekening is elders gewijzigd, misschien in een ander tabblad. Open ze opnieuw en probeer opnieuw."
+    },
+    "refusalDrawingCrs": {
+      "en": "The coordinate system is an EPSG code, such as EPSG:31370.",
+      "fr": "Le système de coordonnées est un code EPSG, par exemple EPSG:31370.",
+      "nl": "Het coördinatenstelsel is een EPSG-code, bijvoorbeeld EPSG:31370."
+    },
+    "refusalDrawingMissing": {
+      "en": "The drawing does not exist.",
+      "fr": "Le dessin n'existe pas.",
+      "nl": "De tekening bestaat niet."
+    },
+    "refusalDrawingVerticalDatum": {
+      "en": "The vertical datum is an EPSG code, such as EPSG:5710.",
+      "fr": "Le datum vertical est un code EPSG, par exemple EPSG:5710.",
+      "nl": "Het verticale referentievlak is een EPSG-code, bijvoorbeeld EPSG:5710."
+    },
+    "refusalFolderCycle": {
+      "en": "\"{0}\" can't be moved into itself or a folder inside it.",
+      "fr": "« {0} » ne peut pas être déplacé dans lui-même ni dans un dossier qu'il contient.",
+      "nl": "\"{0}\" kan niet verplaatst worden naar zichzelf of naar een map daarin."
+    },
+    "refusalFolderMissing": {
+      "en": "That folder does not exist.",
+      "fr": "Ce dossier n'existe pas.",
+      "nl": "Die map bestaat niet."
+    },
+    "refusalFolderMoveByEdit": {
+      "en": "A folder is moved with Cut and Paste, not by editing it.",
+      "fr": "Un dossier se déplace avec Couper et Coller, pas en le modifiant.",
+      "nl": "Een map verplaats je met Knippen en Plakken, niet door ze te wijzigen."
+    },
+    "refusalFolderName": {
+      "en": "A folder named \"{0}\" already exists in that place.",
+      "fr": "Un dossier nommé « {0} » existe déjà à cet endroit.",
+      "nl": "Op die plaats bestaat al een map met de naam \"{0}\"."
+    },
+    "refusalFolderNameLength": {
+      "en": "A folder's name has 1 to {0} characters.",
+      "fr": "Le nom d'un dossier compte de 1 à {0} caractères.",
+      "nl": "De naam van een map heeft 1 tot {0} tekens."
+    },
+    "refusalImportGone": {
+      "en": "The import is gone: it was finished, replaced or given up.",
+      "fr": "L'importation n'existe plus : elle est terminée, remplacée ou abandonnée.",
+      "nl": "Het importeren bestaat niet meer: het is afgerond, vervangen of opgegeven."
+    },
+    "refusalMoveSources": {
+      "en": "Move 1 to {0} items at a time.",
+      "fr": "Déplacez de 1 à {0} éléments à la fois.",
+      "nl": "Verplaats 1 tot {0} items tegelijk."
+    },
+    "refusalQuotaCodeLibraries": {
+      "en": "You have {0} code libraries, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} bibliothèques de codes, le maximum autorisé est {1}. Supprimez-en une d'abord.",
+      "nl": "Je hebt {0} codebibliotheken, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaDrawings": {
+      "en": "You have {0} drawings, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} dessins, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} tekeningen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaFolders": {
+      "en": "You have {0} folders, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} dossiers, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} mappen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaReports": {
+      "en": "Too many of your reports are waiting. A report is deleted 30 days after it was sent.",
+      "fr": "Trop de vos rapports sont en attente. Un rapport est supprimé 30 jours après son envoi.",
+      "nl": "Er wachten te veel rapporten van je. Een rapport wordt 30 dagen na het verzenden verwijderd."
+    },
+    "refusalQuotaStorage": {
+      "en": "Your drawings use all the room you have. Delete something first.",
+      "fr": "Vos dessins occupent toute la place dont vous disposez. Supprimez d'abord quelque chose.",
+      "nl": "Je tekeningen gebruiken alle ruimte die je hebt. Verwijder eerst iets."
+    },
+    "refusalReportGone": {
+      "en": "The report is gone: it was sent, given up or deleted.",
+      "fr": "Le rapport n'existe plus : il a été envoyé, abandonné ou supprimé.",
+      "nl": "Het rapport bestaat niet meer: het is verzonden, opgegeven of verwijderd."
     },
     "renumberApply": {
       "en": "Renumber",
@@ -8954,14 +9214,14 @@
       "nl": "Deze job heeft het oudere Belgische hoogtemodel (HBG03). Mercator gebruikt het huidige (hBG18), dus de GPS-hoogten zijn ongeveer 2 cm lager dan die op het toestel."
     },
     "surveyStations_far": {
-      "en": "The known points these stations shot lie more than 10 cm off, so the points measured from them have no position ({0}): {1}",
-      "fr": "Les points connus visés par ces stations se trouvent à plus de 10 cm de leur place ; les points mesurés depuis elles n'ont donc pas de position ({0}) : {1}",
-      "nl": "De gekende punten die deze standplaatsen gemeten hebben liggen meer dan 10 cm verkeerd, dus de punten die vanaf daar gemeten zijn hebben geen positie ({0}): {1}"
+      "en": "Known points that lie more than 10 cm from their place when shot from a station, so the points measured from that station have no position ({0}), as station → point (distance): {1}",
+      "fr": "Points connus qui se trouvent à plus de 10 cm de leur place quand ils sont visés depuis une station ; les points mesurés depuis cette station n'ont donc pas de position ({0}), sous la forme station → point (écart) : {1}",
+      "nl": "Gekende punten die vanaf een standplaats meer dan 10 cm van hun plaats liggen, dus de punten die vanaf die standplaats gemeten zijn hebben geen positie ({0}), als standplaats → punt (afstand): {1}"
     },
     "surveyStations_near": {
-      "en": "The known points these stations shot lie more than 5 mm off ({0}): {1}",
-      "fr": "Les points connus visés par ces stations se trouvent à plus de 5 mm de leur place ({0}) : {1}",
-      "nl": "De gekende punten die deze standplaatsen gemeten hebben liggen meer dan 5 mm verkeerd ({0}): {1}"
+      "en": "Known points that lie more than 5 mm from their place when shot from a station ({0}), as station → point (distance): {1}",
+      "fr": "Points connus qui se trouvent à plus de 5 mm de leur place quand ils sont visés depuis une station ({0}), sous la forme station → point (écart) : {1}",
+      "nl": "Gekende punten die vanaf een standplaats meer dan 5 mm van hun plaats liggen ({0}), als standplaats → punt (afstand): {1}"
     },
     "surveyStations_nowhere": {
       "en": "The file does not say where these stations stood, so the points measured from them have no position ({0}): {1}",
@@ -9569,6 +9829,11 @@
       "en": "Style drawings (one per group)",
       "fr": "Dessins de styles (un par groupe)",
       "nl": "Stijltekeningen (één per groep)"
+    },
+    "uploadLibraryNoRoom": {
+      "en": "This file needs {0} drawings, and you have room for {1}. Nothing was made. Delete some drawings and try again.",
+      "fr": "Ce fichier demande {0} dessins et vous avez de la place pour {1}. Rien n'a été créé. Supprimez quelques dessins et réessayez.",
+      "nl": "Dit bestand heeft {0} tekeningen nodig en je hebt plaats voor {1}. Er is niets aangemaakt. Verwijder enkele tekeningen en probeer opnieuw."
     },
     "uploadLibraryNoSnapshot": {
       "en": "{0} was not replaced: no snapshot of it could be made. {1}",
@@ -10253,7 +10518,9 @@
       "attributes": {
         "ContentBytes": {
           "description": {
-            "en": "The stored size of the tables and entities in bytes, against the storage quota (D29)."
+            "en": "How much room the drawing takes in your storage, in bytes. All your drawings together may use up to the storage quota.",
+            "fr": "La place que le dessin occupe dans votre espace de stockage, en octets. Tous vos dessins ensemble peuvent occuper au plus le quota de stockage.",
+            "nl": "De ruimte die de tekening in uw opslag inneemt, in bytes. Al uw tekeningen samen mogen hoogstens het opslagquotum gebruiken."
           },
           "label": {
             "en": "Size",
@@ -10277,7 +10544,9 @@
         },
         "Crs": {
           "description": {
-            "en": "The horizontal coordinate system as an EPSG code (D6). New drawings use Lambert 72 (EPSG:31370)."
+            "en": "The horizontal coordinate system as an EPSG code. New drawings use Lambert 72 (EPSG:31370).",
+            "fr": "Le système de coordonnées horizontal, sous forme de code EPSG. Les nouveaux dessins utilisent Lambert 72 (EPSG:31370).",
+            "nl": "Het horizontale coördinatenstelsel als EPSG-code. Nieuwe tekeningen gebruiken Lambert 72 (EPSG:31370)."
           },
           "label": {
             "en": "Coordinate system",
@@ -10287,7 +10556,9 @@
         },
         "EntityCount": {
           "description": {
-            "en": "The number of entities."
+            "en": "The number of objects in the drawing.",
+            "fr": "Le nombre d'objets du dessin.",
+            "nl": "Het aantal objecten in de tekening."
           },
           "label": {
             "en": "Entities",
@@ -10304,9 +10575,9 @@
         },
         "Kind": {
           "description": {
-            "en": "A drawing or a style drawing (D23).",
-            "fr": "Un dessin ou un dessin de styles (D23).",
-            "nl": "Een tekening of een stijltekening (D23)."
+            "en": "A drawing or a style drawing.",
+            "fr": "Un dessin ou un dessin de styles.",
+            "nl": "Een tekening of een stijltekening."
           },
           "label": {
             "en": "Kind",
@@ -10316,7 +10587,9 @@
         },
         "Linework": {
           "description": {
-            "en": "Linked (Pythagoras) or free (AutoCAD) linework (D11)."
+            "en": "Linked linework, as in Pythagoras, or free linework, as in AutoCAD. With linked linework, points that meet stay joined when one moves.",
+            "fr": "Lignes liées, comme dans Pythagoras, ou lignes libres, comme dans AutoCAD. Avec des lignes liées, les points qui se rejoignent restent joints quand l'un d'eux bouge.",
+            "nl": "Gekoppelde lijnen, zoals in Pythagoras, of vrije lijnen, zoals in AutoCAD. Bij gekoppelde lijnen blijven punten die samenkomen verbonden als één ervan verschuift."
           },
           "label": {
             "en": "Linework",
@@ -10347,7 +10620,9 @@
         },
         "VerticalDatum": {
           "description": {
-            "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG); empty when there is none."
+            "en": "The vertical datum as an EPSG code, such as EPSG:5710 (Ostend height, TAW/DNG). Empty when there is none.",
+            "fr": "Le datum vertical, sous forme de code EPSG, par exemple EPSG:5710 (altitude d'Ostende, TAW/DNG). Vide s'il n'y en a pas.",
+            "nl": "Het verticale referentievlak als EPSG-code, bijvoorbeeld EPSG:5710 (Oostendse hoogte, TAW/DNG). Leeg als er geen is."
           },
           "label": {
             "en": "Vertical datum",
@@ -10417,7 +10692,9 @@
       "attributes": {
         "Complete": {
           "description": {
-            "en": "Whether the whole file arrived; until then it is partial."
+            "en": "Whether the whole file arrived. Until then the report is partial.",
+            "fr": "Indique si le fichier est arrivé en entier. Jusque-là, le rapport est partiel.",
+            "nl": "Of het hele bestand aangekomen is. Tot dan is het rapport onvolledig."
           },
           "label": {
             "en": "Complete",
@@ -10427,7 +10704,9 @@
         },
         "Download": {
           "description": {
-            "en": "Downloads the file."
+            "en": "Downloads the file.",
+            "fr": "Télécharge le fichier.",
+            "nl": "Downloadt het bestand."
           },
           "label": {
             "en": "Download",
@@ -10437,7 +10716,9 @@
         },
         "Error": {
           "description": {
-            "en": "The import's error, when the file failed to import."
+            "en": "The error of the import, when the file could not be imported.",
+            "fr": "L'erreur de l'importation, lorsque le fichier n'a pas pu être importé.",
+            "nl": "De fout van het importeren, wanneer het bestand niet ingelezen kon worden."
           },
           "label": {
             "en": "Import error",
@@ -10447,7 +10728,9 @@
         },
         "ExpiresAtUtc": {
           "description": {
-            "en": "When the report and its file are deleted: 30 days after it was sent."
+            "en": "When the report and its file are deleted: 30 days after it was sent.",
+            "fr": "Le moment où le rapport et son fichier sont supprimés : 30 jours après l'envoi.",
+            "nl": "Het moment waarop het rapport en zijn bestand verwijderd worden: 30 dagen na het verzenden."
           },
           "label": {
             "en": "Deleted on",
@@ -10457,7 +10740,9 @@
         },
         "FileBytes": {
           "description": {
-            "en": "The file's size in bytes."
+            "en": "The size of the file in bytes.",
+            "fr": "La taille du fichier en octets.",
+            "nl": "De grootte van het bestand in bytes."
           },
           "label": {
             "en": "Size",
@@ -10467,7 +10752,9 @@
         },
         "FileName": {
           "description": {
-            "en": "The file's name as the user's browser gave it."
+            "en": "The name of the file, as the browser of the user gave it.",
+            "fr": "Le nom du fichier, tel que le navigateur de l'utilisateur l'a donné.",
+            "nl": "De naam van het bestand, zoals de browser van de gebruiker hem doorgaf."
           },
           "label": {
             "en": "File",
@@ -10477,7 +10764,9 @@
         },
         "Note": {
           "description": {
-            "en": "What the user wrote about the problem."
+            "en": "What the user wrote about the problem.",
+            "fr": "Ce que l'utilisateur a écrit à propos du problème.",
+            "nl": "Wat de gebruiker over het probleem schreef."
           },
           "label": {
             "en": "Note",
@@ -10487,7 +10776,9 @@
         },
         "ReportedAtUtc": {
           "description": {
-            "en": "When it was sent."
+            "en": "When it was sent.",
+            "fr": "Le moment de l'envoi.",
+            "nl": "Het moment van verzenden."
           },
           "label": {
             "en": "Sent",
@@ -10497,7 +10788,9 @@
         },
         "ReportedBy": {
           "description": {
-            "en": "The user who sent it."
+            "en": "The user who sent it.",
+            "fr": "L'utilisateur qui l'a envoyé.",
+            "nl": "De gebruiker die het verzond."
           },
           "label": {
             "en": "Sent by",
@@ -10728,6 +11021,13 @@
             "nl": "Eindhoek"
           }
         },
+        "EndHeight": {
+          "label": {
+            "en": "End height",
+            "fr": "Altitude de fin",
+            "nl": "Eindhoogte"
+          }
+        },
         "EndX": {
           "label": {
             "en": "End X",
@@ -10779,8 +11079,15 @@
         },
         "Height": {
           "label": {
+            "en": "Text height",
+            "fr": "Hauteur du texte",
+            "nl": "Teksthoogte"
+          }
+        },
+        "HeightZ": {
+          "label": {
             "en": "Height",
-            "fr": "Hauteur",
+            "fr": "Altitude",
             "nl": "Hoogte"
           }
         },
@@ -10917,11 +11224,25 @@
             "nl": "Rotatie"
           }
         },
+        "Slope": {
+          "label": {
+            "en": "Slope (%)",
+            "fr": "Pente (%)",
+            "nl": "Helling (%)"
+          }
+        },
         "StartAngle": {
           "label": {
             "en": "Start angle",
             "fr": "Angle de début",
             "nl": "Beginhoek"
+          }
+        },
+        "StartHeight": {
+          "label": {
+            "en": "Start height",
+            "fr": "Altitude de début",
+            "nl": "Starthoogte"
           }
         },
         "StartX": {

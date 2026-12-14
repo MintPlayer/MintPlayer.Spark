@@ -100,9 +100,9 @@ A drawing with known coordinates. The results were read back from the saved `.py
   | Knip on a closed polyline (2026-12-14) | the click does **not** count, and neither does the order of the boundaries: the part without the polyline's first point goes | the clicked part goes (D5), as on a circle |
   | Knip on a polygon, a filled area (2026-12-14) | refused: a click inside it or on its edge does nothing, and the tool keeps asking for the line to cut | refused too, with a message |
   | Verdeel at a crossing | two lines that share one new point; the crossing line stays whole | same (D8) |
-  | Verbind or Verleng onto another line: the new end's height (2026-12-14) | the **other line's** height at that place; none when that line has none | **the height of the line's start, at both ends (#842)** |
-  | The same with Shift, "behoud helling" (2026-12-14) | the line's **own slope** goes on | as above (#842) |
-  | Verleng to a free place: the new end's height (2026-12-14) | the line's own slope, without Shift | as above (#842) |
+  | Verbind or Verleng onto another line: the new end's height (2026-12-14) | the **other line's** height at that place; none when that line has none | same since the leftovers PRD (its D2); before, the height of the line's start at both ends (#842) |
+  | The same with Shift, "behoud helling" (2026-12-14) | the line's **own slope** goes on | same since then (#842) |
+  | Verleng to a free place: the new end's height (2026-12-14) | the line's own slope, without Shift | same since then (#842) |
 
   - The shared point was one Pythagoras made for an imported DXF: no number, no symbol. A numbered survey point was not tried.
   - Verleng's prompt names "lijn, boog of **polylijn**", so Pythagoras 2025 has polylines (line tools F1 says it has none).
@@ -122,7 +122,8 @@ A drawing with known coordinates. The results were read back from the saved `.py
     - **The heights are a defect of Mercator's own.** Ten tools give both ends the height of the start: Connect, Remove slice,
       Split, Break, Join, Trim, Extend, Offset, Fillet and Lengthen, each run on the line above. In a sample of 99 real DWG and
       DXF drawings, 6,737 of the 23,439 lines (29 %) slope by more than 1 mm. Issue #842 has the table and a proposal. Lines
-      from a `.pyt` are not touched by it, because the import puts them at height 0.
+      from a `.pyt` are not touched by it, because the import puts them at height 0. *That is a defect too (2026-12-14):* the
+      file has the heights, on the line's two points. Both are repaired: [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md) D1 to D7.
 
 ### S2 — The kinds our `.pyt` reader passes over (2026-12-12)
 

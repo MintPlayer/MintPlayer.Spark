@@ -280,13 +280,39 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
     expect(await run({ alt: true })).toEqual(plain);
   });
 
-  it('extendSelected and trimSelected: the selection, then the boundary', async () => {
-    for (const [id, mode] of [['extendSelected', 'extend'], ['trimSelected', 'trim']] as const) {
+  describe('extendSelected and trimSelected: the selection, then the boundary', () => {
+    const selected = (): SelectionSet => {
       const selection = new SelectionSet();
       selection.pick([X + 2, Y], where);
-      const { modified } = await drive(id, [(s) => s.pick([X, Y + 1.5], where)], selection);
-      expect(kernels(modified)).toEqual([[id, ['1'], { op: 'reach', mode, boundary: expect.objectContaining({ kind: 'line' }) }]]);
-    }
+      return selection;
+    };
+    const boundary = expect.objectContaining({ kind: 'line' });
+
+    it('trims to the boundary', async () => {
+      const { modified } = await drive('trimSelected', [(s) => s.pick([X, Y + 1.5], where)], selected());
+      expect(kernels(modified)).toEqual([['trimSelected', ['1'], { op: 'reach', mode: 'trim', boundary }]]);
+    });
+
+    it('extends to it, and sends the boundary along for its height (leftovers PRD D2)', async () => {
+      const { modified } = await drive('extendSelected', [(s) => s.pick([X, Y + 1.5], where)], selected());
+      expect(kernels(modified)).toEqual([['extendSelected', ['1', '2'], { op: 'reach', mode: 'extend', boundary, pick: [X, Y + 1.5], onto: '2' }]]);
+    });
+
+    it('with Shift, or Own slopes first, each line keeps its slope', async () => {
+      const own = [['extendSelected', ['1'], { op: 'reach', mode: 'extend', boundary }]];
+      const shifted = await drive('extendSelected', [(s) => s.pick([X, Y + 1.5], where, { shift: true })], selected());
+      expect(kernels(shifted.modified)).toEqual(own);
+      const chosen = await drive('extendSelected', [(s) => s.type('O', bearing), (s) => s.enter(), (s) => s.pick([X, Y + 1.5], where)], selected());
+      expect(kernels(chosen.modified)).toEqual(own);
+    });
+  });
+
+  it('connectTrim: Shift, or Own slopes first, keeps each line’s slope, and goes with Both (leftovers PRD D2)', async () => {
+    const op = async (...steps: ((s: CommandSession) => void)[]) =>
+      kernels((await drive('connectTrim', [(s) => s.pick([X + 3.5, Y], where), ...steps, (s) => s.enter()])).modified)[0][2];
+    expect(await op((s) => s.pick([X, Y + 2], where, { shift: true }))).toMatchObject({ ownSlopes: true, both: false });
+    expect(await op((s) => s.pick([X, Y + 2], where, { shift: true, double: true }))).toMatchObject({ ownSlopes: true, both: true });
+    expect(await op((s) => s.type('O', bearing), (s) => s.enter(), (s) => s.type('B', bearing), (s) => s.enter(), (s) => s.pick([X, Y + 2], where))).toMatchObject({ ownSlopes: true, both: true });
   });
 
   it('connectTrim: a line, then an object, until Enter; both objects go to the kernel', async () => {
@@ -303,6 +329,25 @@ describe('styles PRD D44: Pythagoras\' extend, trim and connect commands', () =>
       (s) => s.enter(),
     ]);
     expect(kernels(modified).map(([, handles, op]) => [handles, (op as { both: boolean }).both])).toEqual([[['1', '2'], true], [['1', '2'], false]]);
+  });
+
+  it('connectTrim: a mouse’s double-click, which is two clicks and then a marked one, does the last connection again with both (leftovers PRD D40)', async () => {
+    const at: [number, number] = [X, Y + 2];
+    const double: ((s: CommandSession) => void)[] = [(s) => s.pick(at, where), (s) => s.pick(at, where), (s) => s.pick(at, where, { double: true })];
+    const ops = async (...steps: ((s: CommandSession) => void)[]) => kernels((await drive('connectTrim', [...steps, (s) => s.enter()])).modified).map(([, handles, op]) => [handles, op]);
+    const first = (s: CommandSession): void => s.pick([X + 3.5, Y], where);
+    const single = { op: 'connect', picks: [[X + 3.5, Y], at], boundary: expect.objectContaining({ kind: 'line' }), both: false };
+
+    expect(await ops(first, ...double)).toEqual([[['1', '2'], single], [['1', '2'], { ...single, both: true, again: true }]]);
+    // Shift is on the click, not on the marked pick that follows it.
+    expect(await ops(first, (s) => s.pick(at, where, { shift: true }), ...double.slice(1))).toEqual([
+      [['1', '2'], { ...single, ownSlopes: true }],
+      [['1', '2'], { ...single, ownSlopes: true, both: true, again: true }],
+    ]);
+    // It repeats: the next pair is a connection of its own, and a click alone stays a click.
+    expect(await ops(first, ...double, first, (s) => s.pick(at, where))).toHaveLength(3);
+    // With Both chosen first there is nothing left to bring.
+    expect(await ops(first, typed('B'), ...double)).toEqual([[['1', '2'], { ...single, both: true }]]);
   });
 
   it('connectTrim: Both, typed or tapped (S3), brings the next object to the meeting point as a double-click does', async () => {

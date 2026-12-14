@@ -50,29 +50,6 @@ public class MercatorUnitsTests : MercatorBrowserTest
         return (x, y) => ((float)(box.X + box.Width / 2.0 + (x - 152005) / unitsPerPixel), (float)(box.Y + box.Height / 2.0 - (y - 168012.5) / unitsPerPixel));
     }
 
-    /// <summary>Types a line into the command line and presses Enter (the strip shows first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
-    /// <summary>A command run to its end: each line is typed once its prompt is up.</summary>
-    private static async Task RunAsync(IPage page, string command, params string[] lines)
-    {
-        var prompt = page.Locator("[data-viewer-command-prompt]");
-        await CommandAsync(page, command);
-        foreach (var line in lines)
-        {
-            await Pw.Expect(prompt).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            await CommandAsync(page, line);
-        }
-    }
-
     /// <summary>The length unit chosen in the strip's dropdown, saved for the user (D24).</summary>
     private static async Task ChooseLengthUnitAsync(IPage page, string unit)
     {

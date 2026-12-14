@@ -1,5 +1,7 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import { describeRefusal } from '../import/refusal';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService } from '../import/drawing-import.service';
 
@@ -12,6 +14,7 @@ import { DrawingImportService } from '../import/drawing-import.service';
 export class StarterService {
   private readonly http = inject(HttpClient);
   private readonly imports = inject(DrawingImportService);
+  private readonly lang = inject(SparkLanguageService);
 
   /** The starter's DXF, with the version the server names it by. */
   private async source(): Promise<{ blob: Blob; version: string }> {
@@ -56,9 +59,8 @@ export class StarterService {
     try {
       created = await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/starter/copy', {}));
     } catch (error) {
-      // The quotas say why in `message` (D29).
-      const body = error instanceof HttpErrorResponse ? (error.error as { message?: string } | null) : null;
-      throw new Error(body?.message ?? (error instanceof Error ? error.message : String(error)));
+      // The quotas say why by a code and their numbers (D29, D19).
+      throw new Error(describeRefusal(error, (key, fallback) => this.lang.t(key, fallback)));
     }
     try {
       await this.imports.import(created.key, created.version, (await this.source()).blob);

@@ -10,12 +10,15 @@ import {
   Layer,
   Line,
   LwPolyline,
+  LwPolylineVertex,
   Point,
+  Polyline3D,
   Spline,
   SplineFlags,
   Ray,
   SortEntitiesTable,
   XLine,
+  XY,
   XYZ,
   addEntitiesCommand,
   applyOperations,
@@ -28,7 +31,9 @@ import {
   HandleSeed,
   NEW_PLACE_BASE,
   newEntitiesCommand,
+  numberParts,
   ownersOf,
+  polyline3D,
   PartialDocument,
   replaceCommand,
   toRecords,
@@ -253,6 +258,47 @@ describe('editing (D12, PRD §5.33)', () => {
     expect((partial.object('21') as Line).startPoint.y).toBe(0);
   });
 
+  it('puts a 3D polyline in the place of a flat one, under its handle, and the inverse takes its corners away again', () => {
+    const document = drawing(true);
+    const flat = new LwPolyline();
+    flat.handle = 0x70;
+    flat.layer = document.layers.get('Survey')!;
+    flat.owner = document.modelSpace()!;
+    flat.vertices = [new LwPolylineVertex(new XY(0, 0)), new LwPolylineVertex(new XY(40, 0))];
+    document.modelSpace()!.entities.push(flat);
+    const records = toRecords(document);
+    const partial = PartialDocument.open(records);
+    const model = partial.document.modelSpace()!;
+    const group: [string, RecordObject][] = [['70', records.records.get('70')!]];
+    const [copy] = partial.detached(group) as LwPolyline[];
+
+    const sloped = polyline3D([new XYZ(0, 0, 5), new XYZ(40, 0, 6)], false);
+    sloped.handle = copy.handle;
+    sloped.layer = copy.layer;
+    sloped.owner = copy.owner;
+    numberParts(sloped, new HandleSeed(0x300));
+    expect([...sloped.vertices, sloped.seqend!].map((part) => part.handle)).toEqual([0x300, 0x301, 0x302]);
+    // A second call leaves the parts that have a handle alone.
+    numberParts(sloped, new HandleSeed(0x900));
+    expect(sloped.seqend!.handle).toBe(0x302);
+
+    const before = handlesOf(model.entities);
+    const command = replaceCommand('corner height', [{ records: group, entity: sloped }]);
+    applyOperations(partial, command.operations);
+    expect(handlesOf(model.entities)).toEqual(before);
+    const stored = partial.object('70') as Polyline3D;
+    expect(stored).toBeInstanceOf(Polyline3D);
+    expect(stored.layer).toBe(partial.document.layers.get('Survey'));
+    expect(stored.vertices.map((vertex) => [vertex.location.x, vertex.location.z])).toEqual([[0, 5], [40, 6]]);
+    expect(partial.object('301')).toBeDefined();
+
+    applyOperations(partial, command.inverses);
+    expect(handlesOf(model.entities)).toEqual(before);
+    expect(partial.object('70')).toBeInstanceOf(LwPolyline);
+    expect(partial.object('300')).toBeUndefined();
+    expect(partial.object('302')).toBeUndefined();
+  });
+
   it('copies a loaded entity with what travels with it under new handles, above everything (§5.37)', () => {
     const document = drawing();
     const line = document.modelSpace()!.entities[1];
@@ -297,8 +343,11 @@ describe('editing (D12, PRD §5.33)', () => {
     const history = new EditHistory();
     const command = (name: string) => ({ name, operations: [], inverses: [] });
     expect(history.undo()).toBeNull();
+    expect(history.last).toBeNull();
     history.record(command('line'));
-    history.record(command('circle'));
+    const circle = command('circle');
+    history.record(circle);
+    expect(history.last).toBe(circle);
     expect(history.names).toEqual({ undo: 'circle', redo: null });
     expect(history.undo()?.name).toBe('circle');
     expect(history.names).toEqual({ undo: 'line', redo: 'circle' });

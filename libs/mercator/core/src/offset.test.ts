@@ -52,6 +52,13 @@ describe('S8 corpus: offset', () => {
       expect(out[0].vertices).toHaveLength(4);
     });
 
+    it('rounds a hairpin even with sharp corners: its lines meet kilometres away', () => {
+      const hairpin = at([[0, 0], [10, 0], [0, 0.001]], false);
+      const [out] = offsetPolyline(hairpin, -1, { join: 'sharp' });
+      expect(out.vertices.filter(([, , bulge]) => bulge !== 0)).toHaveLength(1);
+      expect(Math.max(...out.vertices.map(([x]) => x - E))).toBeLessThan(11.001);
+    });
+
     it('shrinks inward: 8², the corners trimmed where the sides cross', () => {
       const out = offsetPolyline(square, 1);
       expect(out).toHaveLength(1);

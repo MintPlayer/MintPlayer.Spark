@@ -1,4 +1,4 @@
-import type { Operation, RecordObject } from '@mintplayer/mercator-cad';
+import { referenceKey, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { CellPlacement, ENTRY, type CellNode } from './cells';
 
 // Saving edits (docs/mercator_PRD.md §5.36, M4b): the session's operations go to the server as `PATCH …/content`
@@ -219,10 +219,24 @@ export class EditSaves {
         this.headChanged = true;
         continue;
       }
+      if (operation.op === 'put') this.joinOwner(operation.handle, operation.record);
       this.pending.delete(operation.handle);
       this.pending.set(operation.handle, operation);
     }
     this.seed = seed;
+  }
+
+  /**
+   * A command can give an entity records that it had not before: a flat polyline that becomes a 3D one gets a record per corner
+   * (docs/mercator_leftovers_PRD.md D36), and a trimmed 3D one new corners. Such a record names the entity as its owner, so it is
+   * saved with it. The owner of an entity is its layout's block, which is the head's: that one gets its place from its command.
+   */
+  private joinOwner(handle: string, record: RecordObject): void {
+    if (this.places.has(handle)) return;
+    const key = referenceKey(record['owner']);
+    const owner = key === undefined ? undefined : this.places.get(key);
+    if (key === undefined || owner === undefined || owner.cell === null) return;
+    this.placed(handle, { cell: owner.cell, entity: false, primitives: 0, box: null, with: owner.with ?? key });
   }
 
   /** Whether there are edits not saved, or on their way. */

@@ -4,7 +4,8 @@ import { Color, colorByBlock } from '../generated/color';
 import { CadDocument } from '../generated/document';
 import type { Entity } from '../generated/entities/entity';
 import { BoundaryPathFlags, Hatch, HatchArcEdge, HatchBoundaryPath, HatchLineEdge, HatchPattern, HatchPatternType, HatchPolylineEdge } from '../generated/entities/hatch';
-import { Insert } from '../generated/entities/insert';
+import { Insert, Seqend } from '../generated/entities/insert';
+import { Polyline3D, PolylineFlags, Vertex3D } from '../generated/entities/polyline';
 import { Arc, Circle, Line } from '../generated/entities/line';
 import { LwPolyline, LwPolylineVertex } from '../generated/entities/lwpolyline';
 import { AttributeDefinition, AttributeEntity, MText } from '../generated/entities/text';
@@ -37,6 +38,7 @@ import {
   type PytSymbol,
   type PytText,
   type PytTextBox,
+  type PytVertex,
   type PythagorasDrawing,
 } from './pyt-format';
 import { isOldPythagorasDrawing, parseOldPythagorasDrawing } from './pyt-old-format';
@@ -205,11 +207,44 @@ function scaled(shape: PythagorasShape, scale: number): PythagorasShape {
 const ARC_SAMPLES = 8;
 /** How many pieces the fill of a plane that is bounded by a circle has for its edge. */
 const CIRCLE_SAMPLES = 64;
+/** Two heights closer than this are one. */
+const LEVEL = 1e-9;
+
+/**
+ * The height of every vertex. One with no height has 0; a vertex a curve added has none of its own, so it takes one along the
+ * length between its neighbours, and a curve alone never makes a polyline slope.
+ */
+function vertexHeights(vertices: readonly PytVertex[]): number[] {
+  const out = vertices.map((v) => (v.curve ? NaN : (v.z ?? 0)));
+  let i = 0;
+  while (i < out.length) {
+    if (!Number.isNaN(out[i])) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end < out.length && Number.isNaN(out[end])) end++;
+    const a = i - 1;
+    const b = end < out.length ? end : -1;
+    const lengths = [0];
+    for (let k = Math.max(a, 0) + 1; k <= (b < 0 ? out.length - 1 : b); k++) lengths.push(lengths[lengths.length - 1] + Math.hypot(vertices[k].x - vertices[k - 1].x, vertices[k].y - vertices[k - 1].y));
+    const total = lengths[lengths.length - 1];
+    for (let k = i; k < end; k++) {
+      const low = a < 0 ? out[b] : out[a];
+      const high = b < 0 ? low : out[b];
+      const t = a < 0 || b < 0 || total === 0 ? 0 : lengths[k - a] / total;
+      out[k] = low + (high - low) * t;
+    }
+    i = end;
+  }
+  return out.map((h) => (Number.isNaN(h) ? 0 : h));
+}
 /** The kinds the decoder counts but does not read, by what they are (docs/mercator_pythagoras_PRD.md F14, F15): one, many. */
 const UNREAD_KINDS: Readonly<Record<string, readonly [string, string]>> = {
   '10': ['raster image', 'raster images'],
   '13': ['surface model', 'surface models'],
   '18': ['mesh', 'meshes'],
+  '14': ['group', 'groups'],
 };
 /**
  * A point's attributes, named as Pythagoras' own DWG export names them: its import puts `Comment` back in the point's
@@ -625,6 +660,9 @@ class Builder {
     for (const o of this.drawing.objects) if (o.kind === 'plane' || o.kind === 'path') for (const m of o.kind === 'plane' ? o.boundary : o.members) wanted.add(m);
     const anchors = new Map<number, Anchor>();
     if (wanted.size > 0) for (const o of this.drawing.objects) if ((o.kind === 'point' || o.kind === 'arc' || o.kind === 'line' || o.kind === 'polyline' || o.kind === 'circle') && wanted.has(o.seq)) anchors.set(o.seq, o);
+    // A line's heights are those of its two points. Lines often come before their points, so they are looked up here, once all is read.
+    const heights = new Map<number, number>();
+    for (const o of this.drawing.objects) if (o.kind === 'point') heights.set(o.seq, o.z ?? 0);
     for (const o of this.drawing.objects) {
       // The sheet layout is drawn in the sheet's own metres: carried into the survey, it would sit near the origin.
       if (o.onSheet) {
@@ -638,8 +676,9 @@ class Builder {
         case 'line': {
           const line = new Line();
           const l: PytLine = o;
-          line.startPoint = new XYZ(l.x1, l.y1, 0);
-          line.endPoint = new XYZ(l.x2, l.y2, 0);
+          // A point that is missing, or has no height, gives 0.
+          line.startPoint = new XYZ(l.x1, l.y1, heights.get(l.fromPoint) ?? 0);
+          line.endPoint = new XYZ(l.x2, l.y2, heights.get(l.toPoint) ?? 0);
           this.put(line, this.layerOf(l.layer), l.pen, null);
           break;
         }
@@ -838,13 +877,37 @@ class Builder {
    * of the 1,230 rings of a survey (S12).
    */
   private polyline(p: PytPolyline): void {
-    const polyline = new LwPolyline();
     const first = p.vertices[0];
     const last = p.vertices[p.vertices.length - 1];
     const ring = p.vertices.length >= 4 && Math.hypot(first.x - last.x, first.y - last.y) < 1e-9;
-    for (const v of ring ? p.vertices.slice(0, -1) : p.vertices) polyline.vertices.push(new LwPolylineVertex(new XY(v.x, v.y)));
-    polyline.isClosed = ring;
-    this.put(polyline, this.layerOf(p.layer), p.pen, null);
+    const kept = ring ? p.vertices.slice(0, -1) : p.vertices;
+    const heights = vertexHeights(p.vertices).slice(0, kept.length);
+    const layer = this.layerOf(p.layer);
+    // Level corners make a flat polyline at their height, other corners a 3D one (docs/mercator_leftovers_PRD.md D7).
+    if (heights.every((h) => Math.abs(h - heights[0]) < LEVEL)) {
+      const flat = new LwPolyline();
+      for (const v of kept) flat.vertices.push(new LwPolylineVertex(new XY(v.x, v.y)));
+      flat.isClosed = ring;
+      flat.elevation = heights[0];
+      this.put(flat, layer, p.pen, null);
+      return;
+    }
+    const solid = new Polyline3D();
+    kept.forEach((v, i) => {
+      const vertex = new Vertex3D();
+      vertex.location = new XYZ(v.x, v.y, heights[i]);
+      vertex.layer = layer;
+      vertex.handle = this.next();
+      vertex.owner = solid;
+      solid.vertices.push(vertex);
+    });
+    if (ring) solid.setFlags(PolylineFlags.ClosedPolylineOrClosedPolygonMeshInM);
+    const seqend = new Seqend();
+    seqend.layer = layer;
+    seqend.handle = this.next();
+    seqend.owner = solid;
+    solid.seqend = seqend;
+    this.put(solid, layer, p.pen, null);
   }
 
   private arc(a: PytArc): void {

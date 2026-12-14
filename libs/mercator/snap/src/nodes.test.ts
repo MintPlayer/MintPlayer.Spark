@@ -189,7 +189,7 @@ describe('moving a node', () => {
     const c = line(8, 8, 9, 9);
     connectVertices([a, b, p, c], 0.001, junction);
     const moved = moveNode([a, b, p, c], linksOf(a).get(1)!.node, [6, 1]);
-    expect(moved).toEqual(new Set([a, b, p]));
+    expect([...moved.keys()]).toEqual([a, b, p]);
     expect(at(a)[1]).toEqual([6, 1]);
     expect(at(b)[0]).toEqual([6, 1]);
     expect(at(p)[0]).toEqual([6, 1]);
@@ -365,7 +365,7 @@ describe('a grip that moves nodes (M9b)', () => {
     expect(at(a)).toEqual([[0, 0], [6, 1]]);
     expect(at(b)).toEqual([[6, 1], [5, 4]]);
     expect(at(c)).toEqual([[9, 9], [9, 12]]);
-    expect(changed).toEqual(new Set([a, b]));
+    expect([...changed.keys()]).toEqual([a, b]);
     // The links went along: nothing is stale.
     expect(hasStaleLinks(a, 0.001) || hasStaleLinks(b, 0.001)).toBe(false);
   });

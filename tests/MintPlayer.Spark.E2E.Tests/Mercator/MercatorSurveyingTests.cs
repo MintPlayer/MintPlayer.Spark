@@ -32,20 +32,6 @@ public class MercatorSurveyingTests : MercatorBrowserTest
         return page;
     }
 
-    private static Task SavedAsync(IPage page)
-        => Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
-
-    /// <summary>Types a line into the command line and presses Enter (the strip is shown first, as a user would).</summary>
-    private static async Task CommandAsync(IPage page, string text)
-    {
-        var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
-        var input = page.Locator("[data-viewer-command-input]");
-        await input.FillAsync(text);
-        await input.PressAsync("Enter");
-    }
-
     private static Task SaidAsync(IPage page, string pattern)
         => Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync(new Regex(pattern), new() { Timeout = Timeout });
 

@@ -29,6 +29,8 @@
           ]
         },
         { "env": "SPARK_E2E_HOST_COVERAGE" },
+        { "env": "SPARK_E2E_BROWSER_COVERAGE" },
+        "{workspaceRoot}/tools/browser-coverage.mjs",
         "{workspaceRoot}/tools/test-shard.mjs",
         "{workspaceRoot}/tools/test-shard-weights.json",
         { "env": "SPARK_TEST_SHARD" }

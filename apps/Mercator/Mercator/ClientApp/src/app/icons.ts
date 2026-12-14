@@ -36,6 +36,7 @@ import upload from 'bootstrap-icons/icons/upload.svg';
 import check2Square from 'bootstrap-icons/icons/check2-square.svg';
 import checkLg from 'bootstrap-icons/icons/check-lg.svg';
 import exclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg';
+import link45deg from 'bootstrap-icons/icons/link-45deg.svg';
 import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
@@ -108,6 +109,8 @@ const APP_ICONS: Record<string, string> = {
   'x-lg': xLg,
   // A survey point with a mark that says to look at it (survey upload PRD D11).
   'exclamation-triangle': exclamationTriangle,
+  // A corner of a polyline that a point is linked to (Properties window's list of corners, leftovers PRD D30).
+  'link-45deg': link45deg,
 };
 
 /**

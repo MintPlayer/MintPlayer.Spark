@@ -16,7 +16,8 @@ import {
 } from '@mintplayer/mercator-cad';
 import { arcSegment, type Segment } from '@mintplayer/mercator-core';
 import { describe, expect, it } from 'vitest';
-import { entityPolyline, polylineEntities, runKernel } from './kernel-edits';
+import { entityPolyline } from './entity-polyline';
+import { polylineEntities, runKernel } from './kernel-edits';
 
 // The kernel's tools on entities (PRD §5.37, M5c): converted to polylines, run through S8's kernel, and made entities again.
 

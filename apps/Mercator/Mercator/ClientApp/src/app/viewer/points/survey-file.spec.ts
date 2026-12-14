@@ -24,7 +24,10 @@ describe('readSurveyFile', () => {
     expect(await read('points.csv', '1,150000,170000')).toMatchObject({ kind: 'list', text: '1,150000,170000' });
     expect(await read('points.csv', ' \r\n')).toEqual({ kind: 'refused', reason: 'app.importPointsNothing', found: '' });
     expect(await read('photo.jpg', new Uint8Array([0xff, 0xd8, 0, 0, 0, 0x10, 0, 0]))).toEqual({ kind: 'refused', reason: NO_TEXT, found: '' });
-    expect(await read('other.job', new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]))).toEqual({ kind: 'refused', reason: 'app.importPointsJobFile', found: '' });
+    // A .job of another maker gets no advice of Trimble's, and one of Trimble Survey Controller is named for what it is.
+    expect(await read('other.job', new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]))).toEqual({ kind: 'refused', reason: 'app.importPointsJobOther', found: '' });
+    const controller = Uint8Array.from([...[...'Trimble Survey Controller Journal'].map((c) => c.charCodeAt(0)), 0, 1, 2]);
+    expect(await read('old.job', controller)).toEqual({ kind: 'refused', reason: 'app.importPointsJobController', found: '' });
     expect(await read('a.jxl', `${jobXml(['1', 1, 2]).slice(0, -20)}`)).toEqual({ kind: 'refused', reason: 'app.importPointsBrokenXml', found: '' });
   });
 
@@ -38,7 +41,7 @@ describe('readSurveyFile', () => {
 describe('surveyNotes', () => {
   const say: Say = (key, ...values) => [key.replace('app.', ''), ...values].join('|');
   const point = (number: string, doubts?: FilePoint['doubts']): FilePoint => ({ line: 1, number, x: 1, y: 2, z: 3, code: '', quality: null, ...(doubts && { doubts }) });
-  const survey = (more: Partial<JobPoints>): JobPoints => ({ points: [point('1')], references: [], without: [], projection: null, stations: [], hasOlderHeights: false, ...more });
+  const survey = (more: Partial<JobPoints>): JobPoints => ({ points: [point('1')], references: [], without: [], projection: null, hasLogin: false, stations: [], hasOlderHeights: false, ...more });
 
   it('says nothing of a survey that is all right', () => {
     expect(surveyNotes(survey({}), say)).toEqual([]);
@@ -48,17 +51,17 @@ describe('surveyNotes', () => {
     const notes = surveyNotes(
       survey({
         stations: [
-          { name: 'A', kind: 'near', miss: 0.0072, points: 3 },
-          { name: 'B', kind: 'unchecked', miss: 0.002, points: 1 },
-          { name: 'C', kind: 'nowhere', miss: null, points: 2 },
-          { name: 'D', kind: 'near', miss: 0.011, points: 1 },
-          { name: 'E', kind: 'twoNails', miss: null, points: 1 },
-          { name: 'F', kind: 'far', miss: 1.25, points: 1 },
+          { name: 'A', kind: 'near', miss: 0.0072, nail: 'N1', points: 3 },
+          { name: 'B', kind: 'unchecked', miss: 0.002, nail: 'N2', points: 1 },
+          { name: 'C', kind: 'nowhere', miss: null, nail: null, points: 2 },
+          { name: 'D', kind: 'near', miss: 0.011, nail: 'N3', points: 1 },
+          { name: 'E', kind: 'twoNails', miss: null, nail: null, points: 1 },
+          { name: 'F', kind: 'far', miss: 1.25, nail: 'N4', points: 1 },
         ],
       }),
       say,
     );
-    expect(notes).toEqual(['surveyStations_nowhere|1|C', 'surveyStations_far|1|F (1250 mm)', 'surveyStations_twoNails|1|E', 'surveyStations_near|2|A (7 mm), D (11 mm)', 'surveyStations_unchecked|1|B']);
+    expect(notes).toEqual(['surveyStations_nowhere|1|C', 'surveyStations_far|1|F → N4 (1250 mm)', 'surveyStations_twoNails|1|E', 'surveyStations_near|2|A → N1 (7 mm), D → N3 (11 mm)', 'surveyStations_unchecked|1|B']);
   });
 
   it('names the points with a mark by the reason, those without a position, and the older height model', () => {

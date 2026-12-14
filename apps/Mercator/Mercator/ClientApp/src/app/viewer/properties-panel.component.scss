@@ -4,6 +4,55 @@
   opacity: 0.75;
 }
 
+/* Leftovers PRD D30: the list of a polyline's corners, as tall as ten rows; it scrolls inside, so 10,000 corners stay fast. */
+.corners {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.corners-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.corner-list {
+  display: block;
+  height: 20rem;
+}
+
+// A row is 32 px, as the list counts.
+.corner-list ::ng-deep :is(tbody td, tbody th) {
+  height: 2rem;
+  padding-block: 0.25rem;
+}
+
+.cell {
+  display: block;
+  min-height: 1.25rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &.editable {
+    cursor: text;
+  }
+}
+
+.linked {
+  margin-inline-end: 0.25rem;
+  color: var(--bs-secondary-color);
+}
+
+// The field stands where the text stood: the row keeps its height.
+.field {
+  width: calc(100% + 0.5rem);
+  min-height: 0;
+  margin: -0.125rem -0.25rem;
+  padding: 0 0.1875rem;
+  font-size: inherit;
+  line-height: 1.25rem;
+}
+
 /* #811 D2: a tab's form, below the tabs, a little apart. */
 bs-tab-control .shape-form {
   display: block;
