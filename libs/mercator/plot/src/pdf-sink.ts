@@ -12,12 +12,12 @@
 //   the real lines instead.
 
 import { adjustImage, adjustsAnything } from './image-adjust';
-import type { Layer, PdfUnderlay as UnderlayEntity, RasterImage } from '@mintplayer/mercator-cad';
+import { underlayDefaultContrast, type Layer, type PdfUnderlay as UnderlayEntity, type RasterImage } from '@mintplayer/mercator-cad';
 import { PdfFontError, PdfFontLicenceError, type Canvas, type GlyphRun, type PdfFont, type PdfImage, type PdfLayer, type PdfWriter } from '@mintplayer/mercator-pdf';
 import type { PdfUnderlay as UnderlayForm } from '@mintplayer/mercator-pdf';
 import type { Matrix, Rgb } from '@mintplayer/mercator-render';
 import { glyphPath, PathBuf, PlotSink, type GlyphPlace, type HatchSpec, type PenSpec, type PlotSinkOptions } from './plot-sink';
-import type { PlotSource } from './types';
+import type { PlotOptions, PlotSource } from './types';
 
 /** Points in a millimetre. */
 export const PT_PER_MM = 72 / 25.4;
@@ -55,6 +55,8 @@ export function newShared(writer: PdfWriter): PdfShared {
 }
 
 export interface PdfSinkOptions extends PlotSinkOptions {
+  /** Decodes what the plot cannot (see `PlotOptions.pixels`). */
+  pixels?: PlotOptions['pixels'];
   /** The page's UserUnit (see the pdf library); 1 for an ordinary page. */
   userUnit?: number;
   shared: PdfShared;
@@ -66,10 +68,12 @@ export class PdfSink extends PlotSink {
   private readonly shared: PdfShared;
   /** Units of the canvas in a millimetre: points, or points over the page's UserUnit. */
   private k: number;
+  private readonly pixels: PlotOptions['pixels'];
 
   constructor(options: PdfSinkOptions) {
     super(options);
     this.k = PT_PER_MM / (options.userUnit ?? 1);
+    this.pixels = options.pixels;
     this.canvas = options.canvas;
     this.shared = options.shared;
   }
@@ -109,7 +113,7 @@ export class PdfSink extends PlotSink {
         const adjust = { brightness: image.brightness, contrast: image.contrast, transparentWhite: (image.flags & 8) !== 0 };
         let toWrite = input;
         if (adjustsAnything(adjust)) {
-          const changed = await adjustImage(input, adjust);
+          const changed = await adjustImage(input, adjust, this.pixels);
           if (changed !== null) toWrite = changed;
           else if (!this.notes.unsupported.includes('image-adjust-skipped')) this.notes.unsupported.push('image-adjust-skipped');
         }
@@ -121,6 +125,10 @@ export class PdfSink extends PlotSink {
       return;
     }
     const underlay = entity as UnderlayEntity;
+    // The PDF library has no blend modes, so a page cannot be turned grey or have its contrast changed; the page goes in as it is and the
+    // plot says so. Which layers of the file are switched off is not in the drawing the cad library reads either.
+    const asked: [boolean, string][] = [[(underlay.flags & 4) !== 0, 'underlay-monochrome'], [underlay.contrast !== underlayDefaultContrast, 'underlay-contrast']];
+    for (const [wanted, note] of asked) if (wanted && !this.notes.unsupported.includes(note)) this.notes.unsupported.push(note);
     if (this.shared.underlays.has(underlay)) return;
     let file = null;
     try {

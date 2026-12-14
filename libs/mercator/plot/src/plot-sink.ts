@@ -5,8 +5,8 @@
 // Everything here is in millimetres on the page, y up, the origin at the page's lower left. A backend turns that into its own
 // units (points, SVG's user units, pixels) when it writes.
 
-import { layerPlotStyleName, type Entity, type Layer, type PdfUnderlay, type RasterImage } from '@mintplayer/mercator-cad';
-import { ROW_FLOATS, type DrawContext, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Rgb, type TextMode, type Vec2 } from '@mintplayer/mercator-render';
+import { Hatch, layerPlotStyleName, type Entity, type Layer, type PdfUnderlay, type RasterImage } from '@mintplayer/mercator-cad';
+import { ROW_FLOATS, pointSymbolOf, type DrawContext, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Rgb, type TextMode, type Vec2 } from '@mintplayer/mercator-render';
 import type { GlyphCommand } from '@mintplayer/mercator-text';
 import type { PenStyle, PenTable } from './pen-table';
 import { penStyleOf, resolvePen } from './pen';
@@ -119,6 +119,8 @@ export interface SinkView {
   frozen: ReadonlySet<Layer>;
   /** Scaled line weights (D22, the layout flag): the factor a weight is multiplied by, 1 or missing for none. Paper space only. */
   weightScale?: number;
+  /** The height of what is being drawn on the paper, in millimetres (a viewport, or the printable area), for a point size given as a percentage. */
+  heightMm?: number;
 }
 
 export abstract class PlotSink implements DrawSink {
@@ -422,10 +424,71 @@ export abstract class PlotSink implements DrawSink {
   /** Where in the pattern the path that is being written starts, in mm along the entity. */
   protected phase = 0;
 
+  /**
+   * The size of a point symbol on paper, in millimetres (D16): `$PDSIZE` above zero is a size in drawing units, so it scales with the
+   * view; below zero it is that percentage of the height of the view (the screen's height, on a plot the viewport's); zero is 5 % of it,
+   * AutoCAD's own default. With no height known the fixed 1 mm of the screen symbol is used.
+   */
+  private pointSizeMm(): number {
+    const size = this.context.document.header.pointDisplaySize;
+    if (size > 0) return size * this.view.mmPerWorld;
+    const height = this.view.heightMm;
+    if (height === undefined || !(height > 0)) return 1;
+    return (size === 0 ? 0.05 : Math.min(1, -size / 100)) * height;
+  }
+
   point(at: Vec2, style: DrawStyle): void {
     const pen = this.begin(style);
     if (pen === null) return;
     this.flush();
+    const symbol = pointSymbolOf(this.context.document.header.pointDisplayMode);
+    if (symbol.figure === 1 && !symbol.circle && !symbol.square) return;
+    if (symbol.figure !== 0 || symbol.circle || symbol.square) {
+      const [cx, cy] = this.at(at);
+      const h = this.pointSizeMm() / 2;
+      const path = new PathBuf();
+      this.switchTo(pen.layer);
+      const line = (x0: number, y0: number, x1: number, y1: number): void => {
+        path.moveTo(x0, y0);
+        path.lineTo(x1, y1);
+      };
+      if (symbol.figure === 2) {
+        line(cx - h, cy, cx + h, cy);
+        line(cx, cy - h, cx, cy + h);
+      } else if (symbol.figure === 3) {
+        line(cx - h, cy - h, cx + h, cy + h);
+        line(cx - h, cy + h, cx + h, cy - h);
+      } else if (symbol.figure === 4) line(cx, cy, cx, cy + h);
+      else if (symbol.figure === 0) {
+        const dot = new PathBuf();
+        const r = Math.max(pen.widthMm, 0.1) / 2;
+        dot.moveTo(cx + r, cy);
+        dot.arc(cx, cy, r, 0, Math.PI);
+        dot.arc(cx, cy, r, Math.PI, Math.PI);
+        dot.close();
+        this.fillPath(dot, pen.rgb, 1);
+      }
+      this.strokePath(path, pen, false);
+      if (symbol.circle) {
+        const ring = new PathBuf();
+        ring.moveTo(cx + h, cy);
+        ring.arc(cx, cy, h, 0, Math.PI);
+        ring.arc(cx, cy, h, Math.PI, Math.PI);
+        ring.close();
+        this.strokePath(ring, pen, true);
+      }
+      if (symbol.square) {
+        const box = new PathBuf();
+        box.moveTo(cx - h, cy - h);
+        box.lineTo(cx + h, cy - h);
+        box.lineTo(cx + h, cy + h);
+        box.lineTo(cx - h, cy + h);
+        box.close();
+        this.strokePath(box, pen, true);
+      }
+      this.paths++;
+      return;
+    }
     const [x, y] = this.at(at);
     const r = Math.max(pen.widthMm, 0.1) / 2;
     const dot = new PathBuf();
@@ -459,9 +522,42 @@ export abstract class PlotSink implements DrawSink {
     if (path.empty) return;
     this.switchTo(pen.layer);
     const opacity = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
-    if (pattern === null) this.fillPath(path, pen.rgb, opacity);
+    if (pattern === null) this.fillPath(path, this.gradientRgb() ?? pen.rgb, opacity);
     else this.fillHatch(path, pen.rgb, this.hatchOf(pattern, pen), opacity);
     this.paths++;
+  }
+
+  /** The top-level entity being drawn, set by the sheet before each entity (named styles, gradients). */
+  currentEntity: Entity | null = null;
+
+  /**
+   * A gradient hatch is filled with the mean of its colours, and the plot says so (note `gradient-as-mean-colour`; D15): a PDF shading
+   * would need the hatch's own box and angle, which the draw sink does not carry. A one-colour gradient mixes its colour with white by
+   * its tint, so its mean sits halfway between the two.
+   */
+  private gradientRgb(): Rgb | null {
+    const hatch = this.currentEntity;
+    if (!(hatch instanceof Hatch) || !hatch.gradientColor.enabled || hatch.gradientColor.colors.length === 0) return null;
+    const colors = hatch.gradientColor.colors;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (const entry of colors) {
+      r += entry.color.r;
+      g += entry.color.g;
+      b += entry.color.b;
+    }
+    r /= colors.length;
+    g /= colors.length;
+    b /= colors.length;
+    if (hatch.gradientColor.isSingleColorGradient) {
+      const t = Math.min(1, Math.max(0, hatch.gradientColor.colorTint));
+      r = (r + (r * t + 255 * (1 - t))) / 2;
+      g = (g + (g * t + 255 * (1 - t))) / 2;
+      b = (b + (b * t + 255 * (1 - t))) / 2;
+    }
+    if (!this.notes.unsupported.includes('gradient-as-mean-colour')) this.notes.unsupported.push('gradient-as-mean-colour');
+    return [Math.round(r), Math.round(g), Math.round(b)];
   }
 
   private hatchOf(pattern: FillPattern, pen: PenSpec): HatchSpec {

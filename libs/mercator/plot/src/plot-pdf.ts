@@ -72,7 +72,7 @@ export async function plotPdf(source: PlotSource, requests: readonly SheetReques
     const request = requests[sheetIndex];
     throwIfAborted(options.signal);
     const sinkContext = new DrawContext(document, drawOptionsOf(options));
-    const common = { context: sinkContext, pens: options.pens ?? null, lineweights: options.lineweights ?? true, hairlineMm: options.hairlineMm ?? 0.05, hatchAsLines: options.hatchAsLines ?? false, notes, shared };
+    const common = { context: sinkContext, pens: options.pens ?? null, lineweights: options.lineweights ?? true, hairlineMm: options.hairlineMm ?? 0.05, hatchAsLines: options.hatchAsLines ?? false, notes, shared, pixels: options.pixels };
     if (request.kind === 'layout') {
       const geometry = sheetGeometry(request.layout, options.uprightPages ?? false);
       if (geometry === null) continue;

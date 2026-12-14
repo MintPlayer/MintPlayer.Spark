@@ -171,6 +171,7 @@ async function drawStream(env: DrawEnv, block: BlockRecord, sink: PlotSink, cont
     if (env.options.skip?.(entity) === true) continue;
     for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
     sink.objectStyle = entityPlotStyleName(env.source.document, entity);
+    sink.currentEntity = entity;
     drawEntity(entity, sink, context, 'all');
     env.stats.entities++;
     if (++n % YIELD_EVERY === 0) {
@@ -252,7 +253,7 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
   const paperContext = new DrawContext(document, drawOptionsOf(env.options));
   // Scaled line weights (D22): with the layout's flag set, a paper space line is as many times thicker as the plot is scaled up.
   const weightScale = (layout.flags & PlotFlags.ScaleLineweights) !== 0 && mm > 0 ? mm / (layout.paperUnits === PlotPaperUnits.Inches ? 25.4 : 1) : 1;
-  const paperView = { matrix: geometry.toPage, mmPerWorld: mm, worldPerMm: 1 / mm, frozen: new Set<Layer>(), weightScale };
+  const paperView = { matrix: geometry.toPage, mmPerWorld: mm, worldPerMm: 1 / mm, frozen: new Set<Layer>(), weightScale, heightMm: (geometry.sheet.printable[3] - geometry.sheet.printable[1]) * mm };
   const viewportsFirst = (layout.flags & PlotFlags.DrawViewportsFirst) !== 0;
   const total = Math.max(1, countOf(env, block));
   const isViewport = (e: Entity): e is Viewport => e instanceof Viewport;
@@ -282,7 +283,7 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
     const mmPerWorld = (mm / view.scale);
     const context = new DrawContext(document, drawOptionsOf(env.options, view.correction));
     sink.flush();
-    sink.setView({ matrix, mmPerWorld, worldPerMm: drawingScale / 1000, frozen });
+    sink.setView({ matrix, mmPerWorld, worldPerMm: drawingScale / 1000, frozen, heightMm: (view.box[3] - view.box[1]) * mm });
     const edge0 = view.clip ?? [view.box[0], view.box[1], view.box[2], view.box[1], view.box[2], view.box[3], view.box[0], view.box[3]];
     const edge = mapPoints(geometry.toPage, view.clip ?? [view.box[0], view.box[1], view.box[2], view.box[1], view.box[2], view.box[3], view.box[0], view.box[3]]);
     sink.beginClip(edge);
@@ -326,6 +327,7 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
       if (env.options.skip?.(entity) === true) continue;
       for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
       sink.objectStyle = entityPlotStyleName(env.source.document, entity);
+      sink.currentEntity = entity;
       drawEntity(entity, sink, paperContext, 'all');
       env.stats.entities++;
       if (++n % YIELD_EVERY === 0) {

@@ -3,6 +3,7 @@
 // another kind, goes in as it is and the plot says so (note `image-adjust-skipped`). Fade is not here: it is an opacity of the drawing.
 
 import type { ImageInput } from '@mintplayer/mercator-pdf';
+import type { DecodedPixels } from './types';
 
 export interface ImageAdjust {
   /** 0 to 100, 50 is as the file is. */
@@ -39,9 +40,26 @@ export function levels(adjust: ImageAdjust): Uint8Array {
 }
 
 /** The adjusted picture, or null when this kind of file cannot be adjusted here. */
-export async function adjustImage(input: ImageInput, adjust: ImageAdjust): Promise<ImageInput | null> {
-  if (input.kind !== 'png') return null;
-  const d = input.data;
+export async function adjustImage(input: ImageInput, adjust: ImageAdjust, pixels?: (input: ImageInput) => Promise<DecodedPixels | null>): Promise<ImageInput | null> {
+  const own = input.kind === 'png' ? await adjustPng(input.data, adjust) : null;
+  if (own !== null || pixels === undefined) return own;
+  const decoded = await pixels(input);
+  if (decoded === null || decoded.rgba.length < decoded.width * decoded.height * 4) return null;
+  const table = levels(adjust);
+  const out = new Uint8Array(decoded.width * decoded.height * 4);
+  for (let i = 0; i < out.length; i += 4) {
+    const r = decoded.rgba[i];
+    const g = decoded.rgba[i + 1];
+    const b = decoded.rgba[i + 2];
+    out[i] = table[r];
+    out[i + 1] = table[g];
+    out[i + 2] = table[b];
+    out[i + 3] = adjust.transparentWhite && r > 250 && g > 250 && b > 250 ? 0 : decoded.rgba[i + 3];
+  }
+  return { kind: 'raw', width: decoded.width, height: decoded.height, format: 'rgba', data: out };
+}
+
+async function adjustPng(d: Uint8Array, adjust: ImageAdjust): Promise<ImageInput | null> {
   if (d.length < 33 || d[0] !== 137 || d[1] !== 80) return null;
   const view = new DataView(d.buffer, d.byteOffset, d.byteLength);
   let pos = 8;

@@ -45,7 +45,20 @@ export type ModelArea =
 /** How a model-space plot is scaled onto its page. */
 export type ModelScale = { kind: 'fit' } | { kind: 'ratio'; mmPerUnit: number };
 
+/** A picture as pixels, 8 bits per channel, rows from the top, alpha last (what a decoder gives for a JPEG or a PNG the plot cannot read itself). */
+export interface DecodedPixels {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
+
 export interface PlotOptions {
+  /**
+   * Decodes a picture the plot cannot decode itself (a JPEG, an interlaced PNG), so that brightness, contrast and a see-through colour
+   * can be applied and the result written again without loss. The app's worker gives one. Without it such a picture goes in unchanged
+   * and the plot notes `image-adjust-skipped`.
+   */
+  pixels?: (input: import('@mintplayer/mercator-pdf').ImageInput) => Promise<DecodedPixels | null>;
   /** The fonts the texts are laid out in (a `FontSet.replaced` list ends in the notes). */
   fonts?: FontSet;
   /** The text engine of the drawing code, with the same fonts. */

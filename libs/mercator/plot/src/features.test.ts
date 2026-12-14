@@ -109,6 +109,32 @@ describe('named plot styles and scaled weights (D15, D22)', () => {
   });
 });
 
+describe('point styles (D16)', () => {
+  const plotPoint = async (mode: number, size: number) => {
+    const { Point } = await import('@mintplayer/mercator-cad');
+    const d = invented();
+    d.document.header.pointDisplayMode = mode;
+    d.document.header.pointDisplaySize = size;
+    const p = d.add(new Point());
+    p.location = new XYZ(105, 100, 0);
+    const { output } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+    return strokedSegments((await read(output)).doc, 1);
+  };
+
+  it('draws a cross in a circle at a percentage of the view\'s height, a plus at a size in drawing units, and nothing for mode 1', async () => {
+    // The view is 277 mm high: 5 % is 13.85 mm, so the cross' arms are 13.85 mm wide and high, 19.6 mm long.
+    const cross = await plotPoint(3 + 32, -5);
+    const arms = cross.filter((s) => Math.abs(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) - 13.85 * Math.SQRT2) < 0.1);
+    expect(arms).toHaveLength(2);
+    expect(cross.length).toBeGreaterThan(2);
+    // A plus of 10 m in a 1:200 view is 50 mm across.
+    const plus = await plotPoint(2, 10);
+    expect(plus.filter((s) => Math.abs(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) - 50) < 0.1)).toHaveLength(2);
+    // Mode 1 draws nothing: only the sheet's own long lines (the viewport frame) are left.
+    expect((await plotPoint(1, 0)).filter((s) => Math.hypot(s.x1 - s.x0, s.y1 - s.y0) > 0.5 && Math.hypot(s.x1 - s.x0, s.y1 - s.y0) < 60)).toHaveLength(0);
+  });
+});
+
 describe('fills', () => {
   it('fills a solid hatch with holes as one even-odd fill, and a pattern hatch with a tiling pattern', async () => {
     const d = invented();
@@ -125,6 +151,24 @@ describe('fills', () => {
     const list = await (await doc.getPage(1)).getOperatorList();
     expect(list.fnArray.filter((f) => f === pdfjs.OPS.constructPath).length).toBeGreaterThanOrEqual(1);
     expect(new TextDecoder('latin1').decode(bytes)).toContain('/PatternType 1');
+  });
+});
+
+describe('gradients', () => {
+  it('fills a gradient hatch with the mean of its colours and says so', async () => {
+    const { Color, GradientColor } = await import('@mintplayer/mercator-cad');
+    const d = invented();
+    const h = square(d);
+    h.gradientColor.enabled = true;
+    h.isSolid = true;
+    for (const [index, value] of [[1, 0], [5, 1]] as const) {
+      const entry = new GradientColor();
+      entry.color = Color.fromIndex(index);
+      entry.value = value;
+      h.gradientColor.colors.push(entry);
+    }
+    const { notes } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+    expect(notes.unsupported).toContain('gradient-as-mean-colour');
   });
 });
 
@@ -170,7 +214,7 @@ describe('underlays', () => {
       underlay.insertPoint = new XYZ(100, 100, 0);
       underlay.fade = 50;
       underlay.clipBoundaryVertices = [new XY(10, 10), new XY(150, 10), new XY(150, 90), new XY(10, 90)];
-      underlay.flags = underlay.flags | 2;
+      underlay.flags = underlay.flags | 2 | 4;
     };
     place('plan.pdf', '2');
     place('gone.pdf', '1');
@@ -181,6 +225,11 @@ describe('underlays', () => {
     expect(text).toMatch(/\/BBox \[\s*0\s+0\s+200\s+100\s*\]/);
     expect(text).not.toMatch(/\/BBox \[\s*0\s+0\s+100\s+100\s*\]/);
     expect(text).toMatch(/\/ca 0\.5/);
+    // The clip is a clip path before the form is drawn, and a monochrome page is noted, not silently left in colour.
+    const pdfjs = await loadPdfJs();
+    const list = await (await (await read(output)).doc.getPage(1)).getOperatorList();
+    expect(list.fnArray.includes(pdfjs.OPS.clip)).toBe(true);
+    expect(notes.unsupported).toContain('underlay-monochrome');
     expect(notes.missingUnderlays).toEqual(['gone.pdf']);
   }, 60000);
 });
@@ -213,7 +262,11 @@ describe('images', () => {
     expect(raw.data[7]).toBe(0);
     const harder = levels({ brightness: 50, contrast: 100, transparentWhite: false });
     expect(harder[100]).toBeLessThan(100);
-    expect(await adjustImage({ kind: 'jpeg', data: new Uint8Array(4) }, { brightness: 80, contrast: 50, transparentWhite: false })).toBeNull();
+    const jpeg = { kind: 'jpeg' as const, data: new Uint8Array(4) };
+    expect(await adjustImage(jpeg, { brightness: 80, contrast: 50, transparentWhite: false })).toBeNull();
+    // With a decoder (the app's worker has one) a JPEG is adjusted too, and written again as pixels.
+    const decoded = await adjustImage(jpeg, { brightness: 75, contrast: 50, transparentWhite: false }, async () => ({ width: 1, height: 1, rgba: new Uint8Array([100, 100, 100, 255]) }));
+    expect([...((decoded as { data: Uint8Array }).data)]).toEqual([164, 164, 164, 255]);
   });
 
   it('writes an image byte for byte once, however often it is placed, and names the one that is not there', async () => {
