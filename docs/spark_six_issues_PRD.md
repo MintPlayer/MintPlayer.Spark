@@ -147,6 +147,14 @@ All are Claude's (2026-12-14) unless it says otherwise. Those of 2026-12-07 in t
   That one policy would then switch the warning off in every app that uses organizations, SeoTester among them.
 - Fleet's `PeopleWithEmail` gets a suppression with its reason. Test projects are left out, as SPARK069 does. There is no automatic fix, because the right rule is the app's.
 
+### Found along the way
+
+- **D16 — CI downloads a container image with a time limit and a retry** (`tools/ci/pull-image.sh`, Claude, 2026-12-14). `docker run` has no limit on its download.
+  - Evidence: the SQL Server image takes 9–18 s. On 2026-12-14 it stopped halfway in two runs until the job's 25-minute limit: 49343650512 (a pull request) and 49356215035 (the .NET release of #845, which therefore
+    published nothing). A third run, 49337172226, had waited for it for 2 minutes when a newer push cancelled it. The log of 49356215035 shows one of three layers that never finished.
+  - Limits of 90, 150 and 240 s: a stalled download starts again soon, and a network that is only slow still gets there. The job keeps time for its tests.
+  - For every image of `test.yml`, because they are all downloaded the same way. Rejected: a cache of the images in GitHub's cache, which is 10 GB for the whole repository; and a longer job limit, which only waits longer.
+
 ## 3. Spikes
 
 | # | Question | How | Decides |
@@ -209,4 +217,5 @@ M1 and M2 touch only CodeCoverage, which is in production. M3 and M4 share files
   client, the specs of the two pages and the popup, and M5's check. The browser tests and the other databases are left to CI.
 - 2026-12-14: the owner asked whether the library changes are released at all, and whether cherry-picks keep them back. Checked: all 81 packages on nuget.org and npm held the code of master up to #845, and
   both release lines take master whole since 2026-11-11. So nothing here changes for releases.
+- 2026-12-14: the .NET release of #845 was cancelled by a stalled image download, so D16 was added.
 - The same day: the owner answered both questions (§4).
