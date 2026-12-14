@@ -1534,6 +1534,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   Pythagoras' own conversion also showed mistakes in how the newer ones were read (paths drawn as filled areas, dashed lines drawn solid); they are
   corrected with it. After it comes Stage 4, below.
 - **NEXT:**
+  - **The leftovers, before Stage 4** (the owner, 2026-12-14): [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md), on
+    `feat/mercator-leftovers`. Heights that tools and the `.pyt` import lose (#842), wrong upload messages (#840), fields that should be
+    read-only, and Spark's small defects that Mercator meets. Planned; its §4 has four questions for the owner.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.

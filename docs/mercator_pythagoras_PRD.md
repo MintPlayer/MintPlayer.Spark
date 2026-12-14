@@ -122,7 +122,8 @@ A drawing with known coordinates. The results were read back from the saved `.py
     - **The heights are a defect of Mercator's own.** Ten tools give both ends the height of the start: Connect, Remove slice,
       Split, Break, Join, Trim, Extend, Offset, Fillet and Lengthen, each run on the line above. In a sample of 99 real DWG and
       DXF drawings, 6,737 of the 23,439 lines (29 %) slope by more than 1 mm. Issue #842 has the table and a proposal. Lines
-      from a `.pyt` are not touched by it, because the import puts them at height 0.
+      from a `.pyt` are not touched by it, because the import puts them at height 0. *That is a defect too (2026-12-14):* the
+      file has the heights, on the line's two points. [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md) F1 to F3 plan both.
 
 ### S2 — The kinds our `.pyt` reader passes over (2026-12-12)
 
