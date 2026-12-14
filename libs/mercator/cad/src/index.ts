@@ -72,6 +72,8 @@ export * from './generated/entities/modelergeometry';
 export * from './generated/entities/multileader';
 export * from './generated/entities/tableentity';
 export * from './generated/objects/underlaydefinition';
+export * from './generated/objects/dimassoc';
+export * from './generated/dimensionassociation';
 export * from './generated/blocks/blockrecord';
 export * from './generated/document';
 export * from './generated/plotstyles';

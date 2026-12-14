@@ -41,6 +41,7 @@ import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTabl
 import { TableContent, TableGeometry, TableRoundTripObject } from "../../entities/tableentity"
 import { CellStyleMap, TableCellBorder, TableCellStyle, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { DimAssoc, OsnapPointRef, osnapTypeIntersection } from "../../objects/dimassoc"
 import {
   XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32, XRecordInt64,
   XRecordPoint, XRecordReal, XRecordString
@@ -117,6 +118,36 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
     }
   }
 
+  private fn handleOfObject(item: CadObject?): i53 {
+    if item == null {
+      return 0
+    }
+    return item.handle
+  }
+
+  // A DIMASSOC's point reference, then its last point reference when there is one.
+  private fn writeOsnapPointRef(ref: OsnapPointRef) {
+    let w = this.writer
+    w.writeString(1, "AcDbOsnapPointRef")
+    w.writeShort(72, (i16)(i32)ref.osnapType)
+    w.writeHandle(331, this.handleOfObject(ref.main.geometry))
+    w.writeShort(73, ref.main.subEntityType)
+    w.writeInt(91, ref.main.gsMarker)
+    w.writeDouble(40, ref.nearParameter)
+    w.writeXYZ(10, ref.point)
+    let second = ref.intersection
+    if ref.osnapType == osnapTypeIntersection && second != null {
+      w.writeHandle(332, this.handleOfObject(second.geometry))
+      w.writeShort(74, second.subEntityType)
+      w.writeInt(92, second.gsMarker)
+    }
+    let last = ref.lastPointRef
+    w.writeShort(75, if last != null { 1i16 } else { 0i16 })
+    if last != null {
+      this.writeOsnapPointRef(last)
+    }
+  }
+
   // writeObject: the object's name and common groups, its subclasses, then its extended data.
   private fn writeObject(item: CadObject) {
     if this.leavesOut(item) {
@@ -181,6 +212,18 @@ class DxfObjectsSectionWriter : DxfSectionWriterBase {
       this.writeMultiLeaderStyle(leaderStyle)
     } else if item is MLineStyle lineStyle {
       this.writeMLineStyle(lineStyle)
+    } else if item is DimAssoc association {
+      this.writer.writeString(100, "AcDbDimAssoc")
+      this.writer.writeHandle(330, this.handleOfObject(association.dimension))
+      this.writer.writeInt(90, association.associativityFlags())
+      this.writer.writeShort(70, if association.isTransSpace { 1i16 } else { 0i16 })
+      this.writer.writeShort(71, (i16)(i32)association.rotatedDimensionType)
+      for bit in 0..4 {
+        let ref = association.pointRef(bit)
+        if ref != null {
+          this.writeOsnapPointRef(ref)
+        }
+      }
     } else if item is PdfUnderlayDefinition underlay {
       this.writer.writeString(100, "AcDbUnderlayDefinition")
       this.writer.writeString(1, underlay.file)

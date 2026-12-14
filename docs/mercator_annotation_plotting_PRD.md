@@ -323,6 +323,8 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Rejected:* building all of them again on opening (a plan would look different without anyone having changed it), and copying every program's own marks.
 - **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow. Tolerances, limits and second units are kept
   and can't be edited: no real dimension has them (F10).
+- **How far the link of D6 goes** (measured 2026-12-14): of 3,046 real links 2,372 (77.9 %) are read in full, and the 1,840 of them that can be written came back the same after writing and reading. The other 674
+  belong to a shape inside a block: they are kept as they are, and such a dimension doesn't follow. ACadSharp stops reading each point of a link early, so the layout comes from the files themselves.
 - **D29 — A leader is a real MULTILEADER in the file; a table, a legend, a north arrow and a scale bar are one block** (*mine*, 2026-12-14, while building). AutoCAD's users can then edit a leader as one object,
   and a table moves as a whole and looks the same in every program.
   - *Rejected:* loose shapes that only Mercator knows belong together (the first version: in another program they fall apart), and a real ACAD_TABLE (Mercator refreshes these tables from the drawing, so nobody

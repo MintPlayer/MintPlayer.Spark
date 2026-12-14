@@ -616,6 +616,20 @@ DictionaryVariable
   name = ""
   objectSchemaNumber = 0
   value = ""
+DimAssoc
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  name = ""
+  dimension = null
+  isTransSpace = false
+  rotatedDimensionType = 0
+  firstPointRef = null
+  secondPointRef = null
+  thirdPointRef = null
+  fourthPointRef = null
 Dimension
   handle = 0
   owner = null
@@ -1523,6 +1537,8 @@ MText
   backgroundTransparency = {"$t":"Transparency","value":-1}
   columnData = {"$t":"TextColumnData"}
   drawingDirection = 1
+  extentsHeight = 0
+  extentsWidth = 0
   height = 1
   insertPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   isAnnotative = false
@@ -1811,6 +1827,19 @@ OpaqueDxfData
 OpaqueGroup
   code = {"$u":true}
   value = {"$u":true}
+OsnapGeometry
+  geometry = null
+  subEntityType = 0
+  gsMarker = 0
+  xrefSubEntityType = 0
+  xrefGsMarker = 0
+OsnapPointRef
+  osnapType = 0
+  main = {"$t":"OsnapGeometry"}
+  nearParameter = 0
+  point = {"$t":"XYZ","x":0,"y":0,"z":0}
+  intersection = null
+  lastPointRef = null
 PaperMargin
   left = 0
   bottom = 0

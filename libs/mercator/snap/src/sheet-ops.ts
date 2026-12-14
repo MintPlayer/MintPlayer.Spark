@@ -67,7 +67,8 @@ export interface ImageFileAnswer {
 }
 
 /** What the PDF form answers: the page chosen. */
-export type PdfFileAnswer = UploadedPdf;
+/** What the PDF form answers: the page chosen, and what else the form asked (the n of a plan drawn at 1:n, the layers switched off). */
+export type PdfFileAnswer = UploadedPdf & { readonly scale?: number | null };
 
 /** One point of a fit, as the page returns it (the point picked on the picture, and where it is in the world). */
 export type FitPoint = PickedPoint;

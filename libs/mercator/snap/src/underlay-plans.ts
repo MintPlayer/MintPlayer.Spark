@@ -33,6 +33,8 @@ export interface UploadedPdf {
   readonly pageWidth: number;
   readonly pageHeight: number;
   readonly userUnit?: number;
+  /** The names of the layers to switch off when the page is placed (the form's choice). */
+  readonly layersOff?: readonly string[];
 }
 
 const refuse = (refused: string): PlanRefusal => ({ refused });
@@ -83,6 +85,7 @@ export function placeUnderlayPlan(document: CadDocument, pdf: UploadedPdf, place
     if (underlay === null || underlay.definition === null) return refuse('noUnderlayDictionary');
     underlay.rotation = placed.rotation;
     referToPdf(document, underlay.definition as PdfUnderlayDefinition, pdf);
+    if (pdf.layersOff !== undefined && pdf.layersOff.length > 0) setKeyValues(document, underlay.definition, UNDERLAY_APP, { layersOff: pdf.layersOff.join('\n') });
     return null;
   });
 }

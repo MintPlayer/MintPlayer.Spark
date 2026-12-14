@@ -185,7 +185,8 @@ async function pdfPlace(io: CommandIo): Promise<void> {
   if (pdf === null) return;
   const at = await io.point({ prompt: 'pdfInsertPoint' });
   if (!isPoint(at)) return;
-  const n = await io.length({ prompt: 'pdfPlanScale', default: 500 });
+  // The form asked the scale already when the user typed one; the layers it switched off go with the page.
+  const n = pdf.scale ?? (await io.length({ prompt: 'pdfPlanScale', default: 500 }));
   if (typeof n !== 'number' || !(n > GEOMETRY_TOLERANCE)) return;
   const turn = await io.angle({ prompt: 'pdfRotation', from: at, turn: true, default: 0 });
   if (typeof turn !== 'number') return;
@@ -233,12 +234,12 @@ async function pdfScale(io: CommandIo): Promise<void> {
   if (typeof n === 'number' && n > GEOMETRY_TOLERANCE) underlayChange(io, items, { kind: 'planScale', denominator: n });
 }
 
-/** The PDF layers switched off in an underlay, named with commas; none switches all on. */
+/** The PDF layers switched off in an underlay: a form of the layers (the page knows them from the open PDF), each on or off; none off switches all on. */
 async function pdfLayers(io: CommandIo): Promise<void> {
   const items = await io.select({ prompt: 'selectUnderlays' });
   if (items.length === 0) return;
-  const text = await io.text({ prompt: 'pdfLayersOff' });
-  underlayChange(io, items, { kind: 'layersOff', layers: text.split(',').map((n) => n.trim()).filter((n) => n !== '') });
+  const off = await io.dialog<readonly string[]>({ prompt: 'pdfLayers', dialog: 'pdfLayers', data: { handles: items.map((i) => i.handle) } });
+  if (off !== null) underlayChange(io, items, { kind: 'layersOff', layers: off });
 }
 
 /** The PDF of an underlay replaced by another one, or by another page of the same. */

@@ -1,0 +1,78 @@
+// A dimension's association with the shapes it measures, made and found (Mercator annotation PRD D6; no counterpart in
+// ACadSharp, which reads a DIMASSOC and leaves its making to the caller). The object is objects/dimassoc.pg.
+//
+// How AutoCAD keeps one, as the real files show it: the DIMASSOC is the entry ACAD_DIMASSOC of the extension dictionary of
+// the dimension, it is owned by that dictionary and lists it as its reactor, and each shape a point reference names lists
+// the DIMASSOC as a reactor, so the shape knows to tell it when it changes.
+import { CadDictionary, CadObject } from "./cadobject"
+import { CadDocument } from "./document"
+import { XYZ } from "./math/points"
+import { Dimension } from "./entities/dimension"
+import { DimAssoc, OsnapPointRef } from "./objects/dimassoc"
+import { numberedObject } from "./imaging"
+
+// The key of a dimension's DIMASSOC in its extension dictionary.
+let dimensionAssociationKey: string = "ACAD_DIMASSOC"
+
+// The DIMASSOC of a dimension; null when it has none, or when the one it has was not read exactly and stays an opaque
+// object (objectreader.pg).
+fn dimensionAssociationOf(dimension: Dimension): DimAssoc? {
+  let dictionary = dimension.xDictionary
+  if dictionary == null {
+    return null
+  }
+  let found = dictionary.get(dimensionAssociationKey)
+  if found is DimAssoc association {
+    return association
+  }
+  return null
+}
+
+// The dimension's DIMASSOC, made (with the extension dictionary it lives in) when it has none. Its point references are
+// still to be set (setAssociationPoint).
+fn associateDimension(document: CadDocument, dimension: Dimension): DimAssoc {
+  let known = dimensionAssociationOf(dimension)
+  if known != null {
+    return known
+  }
+  let association = DimAssoc()
+  numberedObject(document, association)
+  association.dimension = dimension
+  let dictionary = extensionDictionaryOf(document, dimension)
+  association.owner = dictionary
+  association.addReactor(dictionary)
+  dimension.addReactor(association)
+  dictionary.add(dimensionAssociationKey, association)
+  return association
+}
+
+// The extension dictionary of an object, made when it has none.
+fn extensionDictionaryOf(document: CadDocument, item: CadObject): CadDictionary {
+  let existing = item.xDictionary
+  if existing != null {
+    return existing
+  }
+  let created = CadDictionary()
+  numberedObject(document, created)
+  created.owner = item
+  item.xDictionary = created
+  return created
+}
+
+// Sets point reference `bit` (0 to 3, the dimension's first to fourth defining point) to follow `shape` the way
+// `osnapType` says, and makes the DIMASSOC a reactor of the shape. `shape` is null for a free point (osnap type 0).
+fn setAssociationPoint(association: DimAssoc, bit: i32, osnapType: u8, shape: CadObject?, subEntityType: i16,
+  gsMarker: i32, nearParameter: f64, point: XYZ): OsnapPointRef {
+  let ref = OsnapPointRef()
+  ref.osnapType = osnapType
+  ref.main.geometry = shape
+  ref.main.subEntityType = subEntityType
+  ref.main.gsMarker = gsMarker
+  ref.nearParameter = nearParameter
+  ref.point = point
+  association.setPointRef(bit, ref)
+  if shape != null {
+    shape.addReactor(association)
+  }
+  return ref
+}

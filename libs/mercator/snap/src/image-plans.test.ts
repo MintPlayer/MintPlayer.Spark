@@ -101,6 +101,14 @@ describe('how an image is placed (D17)', () => {
   });
 });
 
+describe('placing a PDF page with layers off (D26)', () => {
+  it('stores the layers the form switched off with the underlay', () => {
+    const document = fresh();
+    const made = stored(document, must(placeUnderlayPlan(copy(document), { ...PDF, layersOff: ['Water', 'Gas'] }, { kind: 'scale', denominator: 500, at: [0, 0] })));
+    expect(layersOffOf(underlaysIn(made)[0])).toEqual(['Water', 'Gas']);
+  });
+});
+
 describe('placing an image (D17)', () => {
   it('stores the image with its definition, the path other programs expect and the server\'s file id in Mercator\'s own data', () => {
     const { document } = withImage();

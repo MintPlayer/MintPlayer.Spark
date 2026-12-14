@@ -167,6 +167,11 @@ export interface PdfFileData {
   readonly replacing?: string;
 }
 
+/** The PDF layers form: which underlays, by handle; the page knows the layers of their PDF. It answers the names that are off. */
+export interface PdfLayersFormData {
+  readonly handles: readonly string[];
+}
+
 /** Every dialog by its name: its data and its answer. */
 export interface SheetDialogs {
   readonly attributeDefinition: { data: AttributeDefinitionData; answer: AttributeDefinitionAnswer };
@@ -187,6 +192,7 @@ export interface SheetDialogs {
   readonly imageResiduals: { data: ImageResidualsData; answer: ImageResidualsAnswer };
   readonly imageManager: { data: ImageManagerData; answer: ImageManagerAnswer };
   readonly pdfFile: { data: PdfFileData; answer: PdfFileAnswer };
+  readonly pdfLayers: { data: PdfLayersFormData; answer: readonly string[] };
 }
 
 /** The names of the dialogs. */

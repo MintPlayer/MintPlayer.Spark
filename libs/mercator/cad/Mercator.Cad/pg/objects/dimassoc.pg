@@ -1,0 +1,119 @@
+// DIMASSOC (the class is DimAssoc: DimensionAssociation is the header setting of that name): the association of a dimension with the shapes it measures (Mercator annotation PRD D6). ACadSharp's
+// DimensionAssociation (Objects/DimensionAssociation.cs @4ef6c6a, MIT; see libs/mercator/cad/NOTICE.md) reads the class name,
+// the osnap type and the main object of each point reference and then stops, so what follows in the file is read out of
+// place. This model holds the whole of it, as the real DWG and DXF files of the owner's corpus show it.
+//
+// What a DIMASSOC is: AutoCAD keeps it in the extension dictionary of the dimension (entry ACAD_DIMASSOC), and it names the
+// dimension (DXF 330) and up to four point references, one for each of the dimension's defining points (flag bits 1, 2, 4
+// and 8 of DXF 90). A reference snaps to a shape in one way (DXF 72, the osnap type: 1 end, 2 middle, 3 center, 4 node,
+// 5 quadrant, 6 intersection, 7 insertion, 8 perpendicular, 9 tangent, 10 nearest; 0 is a free point). The DIMASSOC has the
+// dimension's extension dictionary as owner and as its reactor.
+//
+// What the DWG files show: a reference of osnap type 0 is a free point and holds only the sub-entity data and the point;
+// every other type holds the main object, the sub-entity data of both pairs, the near parameter and the point, and an
+// intersection (6) a second object with its pairs. A reference may be followed by a last point reference (DXF 75), which
+// is a reference of its own.
+import { ObjectType } from "../types"
+import { XYZ, xyzZero } from "../math/points"
+import { CadObject, NonGraphicalObject } from "../cadobject"
+import { DxfCodeValue, DxfSubClass } from "../attributes"
+
+// The osnap type of a reference that is a free point (DXF 72).
+let osnapTypeNone: u8 = 0u8
+
+// The osnap type of a reference to the intersection of two shapes.
+let osnapTypeIntersection: u8 = 6u8
+
+// A shape a reference snaps to, with the part of it (DXF 73 and 91 for the main shape, 74 and 92 for the second one of an
+// intersection).
+class OsnapGeometry {
+  // The shape; null for none (a free point, or a shape the drawing lacks).
+  var geometry: CadObject? = null
+  // The kind of part of the shape (DXF 73 or 74).
+  var subEntityType: i16 = 0i16
+  // The graphics-system marker of the part (DXF 91 or 92).
+  var gsMarker: i32 = 0
+  // The second pair a DWG reference holds after the first (the xref's sub-entity data; 0 in nearly every file). The DXF
+  // has no group for it.
+  var xrefSubEntityType: i16 = 0i16
+  var xrefGsMarker: i32 = 0
+}
+
+// One point of the dimension and the way it follows a shape.
+class OsnapPointRef {
+  // DXF 72.
+  var osnapType: u8 = osnapTypeNone
+  // The shape (DXF 331, 73, 91).
+  let main: OsnapGeometry = OsnapGeometry()
+  // DXF 40: where on the shape the point is, for the types that need it.
+  var nearParameter: f64 = 0.0
+  // DXF 10, 20, 30: the point in the world.
+  var point: XYZ = xyzZero
+  // The second shape of an intersection (DXF 332, 74, 92); null for the other types.
+  var intersection: OsnapGeometry? = null
+  // The last point reference that follows (DXF 75 is 1 when there is one); null for none.
+  var lastPointRef: OsnapPointRef? = null
+}
+
+[DxfSubClass("AcDbDimAssoc")]
+class DimAssoc : NonGraphicalObject {
+  // DXF 330 of the subclass: the dimension.
+  var dimension: CadObject? = null
+  // DXF 70: whether the dimension is in paper space while its shapes are in model space.
+  [DxfCodeValue([70])]
+  var isTransSpace: bool = false
+  // DXF 71: the kind of dimension that is rotated (ACadSharp's RotatedDimensionType).
+  [DxfCodeValue([71])]
+  var rotatedDimensionType: u8 = 0u8
+  var firstPointRef: OsnapPointRef? = null
+  var secondPointRef: OsnapPointRef? = null
+  var thirdPointRef: OsnapPointRef? = null
+  var fourthPointRef: OsnapPointRef? = null
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "DIMASSOC"
+
+  // DXF 90: the associativity flags, one bit for each point reference that is set: 1, 2, 4 and 8.
+  fn associativityFlags(): i32 {
+    var flags = 0
+    if this.firstPointRef != null {
+      flags = flags | 1
+    }
+    if this.secondPointRef != null {
+      flags = flags | 2
+    }
+    if this.thirdPointRef != null {
+      flags = flags | 4
+    }
+    if this.fourthPointRef != null {
+      flags = flags | 8
+    }
+    return flags
+  }
+
+  // The point reference of flag bit `bit` (0 to 3), null when it is not set.
+  fn pointRef(bit: i32): OsnapPointRef? {
+    if bit == 0 {
+      return this.firstPointRef
+    }
+    if bit == 1 {
+      return this.secondPointRef
+    }
+    if bit == 2 {
+      return this.thirdPointRef
+    }
+    return this.fourthPointRef
+  }
+
+  fn setPointRef(bit: i32, pointRef: OsnapPointRef?) {
+    if bit == 0 {
+      this.firstPointRef = pointRef
+    } else if bit == 1 {
+      this.secondPointRef = pointRef
+    } else if bit == 2 {
+      this.thirdPointRef = pointRef
+    } else {
+      this.fourthPointRef = pointRef
+    }
+  }
+}

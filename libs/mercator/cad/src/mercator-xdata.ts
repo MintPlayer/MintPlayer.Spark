@@ -7,6 +7,9 @@ import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './
 // - MERCATOR_STYLE: key/value pairs. A style drawing's item settings on its LAYER (D23: kind, size, display, rotatable,
 //   north), a hotspot's or snap point's role on its POINT (D23), and a copied item's source on its BLOCK or LTYPE (D25).
 // - MERCATOR_LAYER: key/value pairs on a LAYER record: `noSnap` for the Frozen state (D43).
+// - MERCATOR_VIEW: key/value pairs on a VIEWPORT: `correction`, the factor for texts and line weights, a real above 0 (annotation
+//   and plotting PRD D22).
+// - MERCATOR_FIELD: key/value pairs on an ATTDEF and its ATTRIBs: the field a value was made from (annotation PRD D21).
 // - MERCATOR_COMMENT: a shape's comment (D42), as strings of at most 255 bytes of UTF-8, joined when read.
 // - MERCATOR_SURVEY: key/value pairs on a survey point: how well it was measured, the survey it belongs to and the code its
 //   lines were drawn with; and on a line drawn from codes: its code and its form then (docs/mercator_surveying_PRD.md D17, D30).
@@ -18,6 +21,10 @@ import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './
 export const STYLE_APP = 'MERCATOR_STYLE';
 /** Key/value pairs on a LAYER record: `noSnap` (styles PRD D43). */
 export const LAYER_APP = 'MERCATOR_LAYER';
+/** Key/value pairs on a viewport: `correction` (annotation and plotting PRD D22). */
+export const VIEW_APP = 'MERCATOR_VIEW';
+/** Key/value pairs on an ATTDEF and its ATTRIBs: the field of a value (annotation and plotting PRD D21). */
+export const FIELD_APP = 'MERCATOR_FIELD';
 /** A shape's comment (styles PRD D42). */
 export const COMMENT_APP = 'MERCATOR_COMMENT';
 /** Key/value pairs on a survey point and on a line drawn from codes (docs/mercator_surveying_PRD.md D17, D30). */

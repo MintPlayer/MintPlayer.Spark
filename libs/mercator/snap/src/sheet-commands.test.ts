@@ -169,10 +169,20 @@ describe('images and underlays (D17, D26)', () => {
     expect(modified[0].change).toEqual({ kind: 'underlay', op: { op: 'place', pdf, place: { kind: 'scale', denominator: 500, at: [10, 20], rotation: 0 } } });
   });
 
-  it('the layers switched off are named with commas, none switches them on', async () => {
-    const off = await run(UNDERLAY_COMMANDS, 'pdfLayers', [many('9'), typed('Water, Gas')]);
+  it('PDFATTACH uses the scale the form asked, and does not ask it again; the layers it switched off go with the page', async () => {
+    const pdf = { id: 'f2', name: 'plan.pdf', page: 1, pageWidth: 842, pageHeight: 595, scale: 250, layersOff: ['Water'] };
+    const { modified, asked } = await run(UNDERLAY_COMMANDS, 'pdfPlace', [(s) => s.submit(pdf), typed('10,20'), typed('0')]);
+    expect(asked).toEqual(['pdfFile', 'pdfInsertPoint', 'pdfRotation']);
+    expect(modified[0].change).toMatchObject({ op: { place: { kind: 'scale', denominator: 250 }, pdf: { layersOff: ['Water'] } } });
+  });
+
+  it('the layers switched off are chosen in the form of the layers; none switches them on', async () => {
+    const off = await run(UNDERLAY_COMMANDS, 'pdfLayers', [many('9'), (s) => s.submit(['Water', 'Gas'])]);
+    expect(off.asked).toEqual(['selectUnderlays', 'pdfLayers']);
     expect(off.modified[0].change).toMatchObject({ op: { change: { kind: 'layersOff', layers: ['Water', 'Gas'] } } });
-    const on = await run(UNDERLAY_COMMANDS, 'pdfLayers', [many('9'), typed('')]);
+    const on = await run(UNDERLAY_COMMANDS, 'pdfLayers', [many('9'), (s) => s.submit([])]);
     expect(on.modified[0].change).toMatchObject({ op: { change: { kind: 'layersOff', layers: [] } } });
+    const given = await run(UNDERLAY_COMMANDS, 'pdfLayers', [many('9'), (s) => s.submit(null)]);
+    expect(given.modified).toEqual([]);
   });
 });
