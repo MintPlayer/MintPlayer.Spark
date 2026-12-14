@@ -504,3 +504,5 @@ local script that prints counts only.
 - 2026-12-14: the owner allowed the tiles and left the details to me (D27).
 - 2026-12-14: S4 is done (F10), and with it all six. It led to D28. The widths of `txt` and `italic` can't be had from the drawings, so M2 measures them in Pythagoras' PDFs. The milestones have a new order
   and new numbers: labels, sheets and the PDF first, dimensions after the images. No question is open.
+- 2026-12-14: the owner gave the word to build: "Yes, run all spikes, implement all milestones, create the pull-request". Five new libraries: `text`, `pdf`, `annotate`, `plot` and `underlay`, in
+  `libs/mercator`. opentype.js is pinned at 1.3.4, because 2.0.2 was two days old.
