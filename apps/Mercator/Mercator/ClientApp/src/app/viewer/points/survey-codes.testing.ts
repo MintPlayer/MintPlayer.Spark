@@ -72,7 +72,7 @@ export function codesHost(libraries: readonly CodeLibrary[]) {
     redraw: vi.fn(),
     drawn: vi.fn<SurveyCodesPage['drawn']>(),
   };
-  const points = new PointsHost({ send: vi.fn(), mayEdit: () => true, change: vi.fn(), show: vi.fn(), select: vi.fn(), selection: () => new Set(), scale: () => METRIC_SCALE });
+  const points = new PointsHost({ send: vi.fn(), mayEdit: () => true, change: vi.fn(), show: vi.fn(), select: vi.fn(), selection: () => new Set(), scale: () => METRIC_SCALE, pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }) });
   const host = new SurveyCodesHost(page, points, source, styles);
   const show = (put: readonly PointRow[], removed: readonly string[] = []): void => points.receive({ type: 'points', put: [...put], removed: [...removed], reading: null, failed: false });
   return { host, page, points, source, styles, owner, show };

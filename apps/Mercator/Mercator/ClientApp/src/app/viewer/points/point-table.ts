@@ -22,6 +22,8 @@ export interface PointQuery {
   readonly twice: boolean;
   /** Only points measured without a fixed solution (D30). */
   readonly notFixed: boolean;
+  /** Only points the surveyor has to look at (D11). */
+  readonly doubtful?: boolean;
   readonly sort: PointSort;
 }
 
@@ -43,6 +45,9 @@ const ORDERS: Readonly<Record<PointColumn, (a: Held, b: Held) => number>> = {
 
 /** Whether the receiver had no fixed solution for this point. */
 const isNotFixed = (row: PointRow): boolean => row.quality?.fixed === false;
+
+/** Whether the point carries a mark that says to look at it (D11). */
+export const isDoubtful = (row: PointRow): boolean => (row.doubts?.length ?? 0) > 0;
 
 // What a column has nothing for comes last, whichever way it is sorted.
 const EMPTY: Readonly<Partial<Record<PointColumn, (held: Held) => boolean>>> = {
@@ -90,23 +95,24 @@ export class PointTable {
     return row.number !== '' && (this.uses.get(useOf(row)) ?? 0) > 1;
   }
 
-  /** How many of a sketch's points there are, have a number another one has too, have a quality, and had no fixed solution. */
-  counts(owner: string): { readonly points: number; readonly twice: number; readonly measured: number; readonly notFixed: number } {
-    let [points, twice, measured, notFixed] = [0, 0, 0, 0];
+  /** How many of a sketch's points there are, have a number another one has too, have a quality, had no fixed solution, and carry a mark to look at them. */
+  counts(owner: string): { readonly points: number; readonly twice: number; readonly measured: number; readonly notFixed: number; readonly doubtful: number } {
+    let [points, twice, measured, notFixed, doubtful] = [0, 0, 0, 0, 0];
     for (const { row } of this.held.values()) {
       if (row.owner !== owner) continue;
       points++;
       if (this.isTwice(row)) twice++;
       if (row.quality !== undefined) measured++;
       if (isNotFixed(row)) notFixed++;
+      if (isDoubtful(row)) doubtful++;
     }
-    return { points, twice, measured, notFixed };
+    return { points, twice, measured, notFixed, doubtful };
   }
 
-  rows({ owner, text, twice, notFixed, sort }: PointQuery): PointRow[] {
+  rows({ owner, text, twice, notFixed, doubtful = false, sort }: PointQuery): PointRow[] {
     const sought = text.trim().toLowerCase();
     const found = [...this.held.values()].filter(
-      ({ row }) => row.owner === owner && (!twice || this.isTwice(row)) && (!notFixed || isNotFixed(row)) && (sought === '' || row.number.toLowerCase().includes(sought) || row.code.toLowerCase().includes(sought)),
+      ({ row }) => row.owner === owner && (!twice || this.isTwice(row)) && (!notFixed || isNotFixed(row)) && (!doubtful || isDoubtful(row)) && (sought === '' || row.number.toLowerCase().includes(sought) || row.code.toLowerCase().includes(sought)),
     );
     const order = ORDERS[sort.column];
     const empty = EMPTY[sort.column];

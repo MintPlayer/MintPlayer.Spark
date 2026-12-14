@@ -165,7 +165,11 @@ public class MercatorLibraryUpdateTests : MercatorBrowserTest
         // The drawing's name is a link, its last cell is not.
         await row.Locator("td").Last.ClickAsync(new() { Timeout = Timeout });
         await library.Locator("bs-file-manager [data-fm-command='delete']").ClickAsync();
-        await library.Locator("[data-library-dialog-ok]").ClickAsync();
+        // The row goes before the server is asked, and the page load that follows would cut a request off that is still on its way.
+        await library.RunAndWaitForResponseAsync(
+            () => library.Locator("[data-library-dialog-ok]").ClickAsync(),
+            response => response.Request.Method == "POST" && response.Ok && new Uri(response.Url).AbsolutePath == "/spark/po/delete-many",
+            new() { Timeout = Timeout });
         await Pw.Expect(row).ToHaveCountAsync(0, new() { Timeout = Timeout });
         await MakeLibraryAsync(library, "3");
 

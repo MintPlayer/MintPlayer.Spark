@@ -115,6 +115,7 @@ export * from './renumber';
 export * from './label-placement';
 export * from './point-index';
 export * from './point-import';
+export * from './survey-drawing';
 export * from './coded-lines';
 export * from './drawing-codes';
 export * from './line-plan';

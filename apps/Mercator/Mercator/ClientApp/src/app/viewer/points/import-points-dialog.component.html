@@ -7,7 +7,8 @@
         <div bsRow class="field">
           <label [xxs]="12" [sm]="4" for="import-points-file">{{ 'app.importFile' | t }}</label>
           <div [xxs]="12" [sm]="8">
-            <input #field id="import-points-file" type="file" accept=".csv,.txt,.asc,.pts,.xyz,.jxl,.xml,.job" [title]="'app.importPointsFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-points-file />
+            <!-- No `accept` (survey upload PRD D4): a JobXML out of Trimble Business Center has no extension. -->
+            <input #field id="import-points-file" type="file" [title]="'app.importPointsFileTitle' | t" [disabled]="running()" (change)="pick($event)" data-import-points-file />
           </div>
         </div>
 
@@ -121,14 +122,12 @@
             {{ named('app.importPointsReferences', numbersOf(job.references)) }}
           </bs-checkbox>
         }
-        @if (uncheckedStations().length > 0) {
-          <bs-alert color="warning" data-import-points-job-stations>{{ named('app.importPointsJobStations', uncheckedStations()) }}</bs-alert>
-        }
-        @if (uncertainCodes().length > 0) {
-          <bs-alert color="warning" data-import-points-job-codes>{{ named('app.importPointsJobCodes', uncertainCodes()) }}</bs-alert>
-        }
-        @if (job.without.length > 0) {
-          <bs-alert color="warning" data-import-points-without>{{ named('app.importPointsWithout', job.without) }}</bs-alert>
+        @if (notes().length > 0) {
+          <bs-alert color="warning" data-import-points-notes>
+            @for (note of notes(); track note) {
+              <p class="note">{{ note }}</p>
+            }
+          </bs-alert>
         }
       }
 

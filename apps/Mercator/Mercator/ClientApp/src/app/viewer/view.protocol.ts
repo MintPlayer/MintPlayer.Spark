@@ -116,6 +116,8 @@ export type ViewRequest =
   | { type: 'watchPoints'; on: boolean }
   /** The survey points with a number (surveying PRD D6): reads the drawing's points first when that was not done. */
   | { type: 'findPoints'; seq: number; number: string }
+  /** How many survey points of a sketch carry a mark that says to look at them (survey upload PRD D11): reads the drawing's points first. */
+  | { type: 'countDoubts'; owner: string }
   /** The heights of the survey points at these places of a layout, for the distance on the ground (surveying PRD D28). */
   | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
   // Surveying PRD D8, D12: the import of survey points.
@@ -319,6 +321,8 @@ export type ViewResponse =
   /** What changed in the survey points since the last time; `reading` while there are more to come (surveying PRD D4). */
   | { type: 'points'; put: PointRow[]; removed: readonly string[]; reading: PointReading | null; failed: boolean }
   | { type: 'pointsFound'; seq: number; points: PointRow[] }
+  /** The answer to `countDoubts`. */
+  | { type: 'doubtsCounted'; owner: string; count: number }
   /** A height per place asked for, in drawing units; null where no survey point with a height stands. */
   | { type: 'heightsFound'; seq: number; heights: (number | null)[] }
   | ImportPointsViewResponse

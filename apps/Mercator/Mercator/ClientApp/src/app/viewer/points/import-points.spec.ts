@@ -60,6 +60,23 @@ describe('importPoints', () => {
     expect(host.view.points.index.all().map((one) => one.checked)).toEqual(['gb', undefined]);
   });
 
+  it('marks a point with what the surveyor has to look at (survey upload PRD D11), and none for the others', async () => {
+    const host = surveyHost();
+    await imported(host, [point('1', 10, { doubts: ['station', 'code'] }), point('2', 20)]);
+    expect(host.view.points.index.all().map((one) => one.doubts)).toEqual([['station', 'code'], undefined]);
+    expect(host.view.builder.entities([]).document.appIds.entries().map((app) => app.name)).toContain(SURVEY_APP);
+  });
+
+  it('gives a point that moves the new doubts instead of the old ones, and none takes them away', async () => {
+    const host = surveyHost();
+    await imported(host, [point('1', 10, { doubts: ['station'] }), point('2', 20, { doubts: ['kind'] })]);
+    await imported(host, [point('1', 11, { doubts: ['code'] }), point('2', 21)], 'move');
+    expect(host.view.points.index.all().map((one) => one.doubts)).toEqual([['code'], undefined]);
+    // Taken back, the first import's marks are there again.
+    await host.applyEdit(host.applied[1].inverses, [], 0);
+    expect(host.view.points.index.all().map((one) => one.doubts)).toEqual([['station'], ['kind']]);
+  });
+
   it('registers nothing for points whose file says nothing of their quality or their codes', async () => {
     const host = surveyHost();
     await imported(host, [point('1', 10)]);

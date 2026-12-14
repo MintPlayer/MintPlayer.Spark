@@ -281,6 +281,37 @@ describe('changeCodes', () => {
     await change(host, [{ handle: handleOf(host, '2'), checked: 'gb' }]);
     expect(marksOf(pointAt(host, '2'))).toEqual({ run: 1, drawn: 'gb', checked: 'gb' });
   });
+
+  describe('the doubts of a point (survey upload PRD D11)', () => {
+    const doubtful = async (): Promise<SurveyHost> => {
+      const host = surveyHost();
+      await importing(host, [{ ...survey('gbs')[0], doubts: ['station', 'code'] }, { ...survey('gb', 2)[0], doubts: ['kind'] }, survey('bo', 3)[0]], null);
+      return host;
+    };
+    const doubtsOf = (host: SurveyHost) => host.view.points.index.all().map((point) => point.doubts);
+
+    it('takes them all away from the points that were checked, in one step that undo and redo turn', async () => {
+      const host = await doubtful();
+      expect(doubtsOf(host)).toEqual([['station', 'code'], ['kind'], undefined]);
+      const before = host.applied.length;
+      await change(host, [{ handle: handleOf(host, '1'), doubts: [] }, { handle: handleOf(host, '2'), doubts: [] }]);
+      expect(host.applied).toHaveLength(before + 1);
+      expect(doubtsOf(host)).toEqual([undefined, undefined, undefined]);
+      const step = host.applied[before];
+      await host.applyEdit(step.inverses, [], 0);
+      expect(doubtsOf(host)).toEqual([['station', 'code'], ['kind'], undefined]);
+      await host.applyEdit(step.operations, [], 0);
+      expect(doubtsOf(host)).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('lose the one about the code with the new code, and keep the others', async () => {
+      const host = await doubtful();
+      await change(host, [{ handle: handleOf(host, '1'), code: 'ml', doubts: ['station'] }]);
+      expect(host.view.points.index.byNumber('1')[0]).toMatchObject({ code: 'ml', doubts: ['station'] });
+      // The other marks of the point are as they were.
+      expect(marksOf(pointAt(host, '1')).doubts).toEqual(['station']);
+    });
+  });
 });
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();

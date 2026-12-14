@@ -1,9 +1,9 @@
-import { antennaFrames, baseFrames, buildJob, f64, gpsFrames, systemFrames, text, type BuiltFrame } from './job-builder.testing';
+import { antennaFrames, baseFrames, buildJob, f64, gpsFrames, renamingFrame, systemFrames, text, type BuiltFrame } from './job-builder.testing';
 import { isJobFile, readJobFrames } from './job-frames';
 import { readJobGps } from './job-gps';
 import { openJob, type PlaceOnGrid } from './job-points';
 
-// docs/mercator_surveying_PRD.md D34: a `.job` is read for its GPS points, and refused when it is not fully understood. The jobs here
+// docs/mercator_surveying_PRD.md D34, docs/mercator_survey_upload_PRD.md D10, D17: a `.job` is read for its GPS points. The jobs here
 // are built from invented values (job-builder.testing.ts); the proof against real files is a local script that prints counts only.
 
 const RAD = Math.PI / 180;
@@ -37,7 +37,7 @@ describe('a GPS job as the import takes it', () => {
       ['2', 'bd', expect.any(Number), expect.any(Number), expect.any(Number)],
     ]);
     expect(job!.references.map((point) => [point.number, point.z])).toEqual([['B1', expect.closeTo(16, 6)]]);
-    expect([job!.without, job!.uncertainCodes]).toEqual([[], []]);
+    expect([job!.without, job!.stations, job!.points.map((point) => point.doubts)]).toEqual([[], [], [undefined, undefined]]);
     expect(job!.projection).toEqual({ falseEasting: 150000.013, falseNorthing: 5400088.438 });
   });
 
@@ -67,7 +67,7 @@ describe('readJobGps', () => {
     const second3 = ecef(second.latitude * RAD, second.longitude * RAD, second.height + 1.612);
     expect(second3.map((v, i) => v - [30, -20, 40][i] - base[i]).every((d) => Math.abs(d) < 1e-6)).toBe(true);
     expect(job!.references).toHaveLength(1);
-    expect([job!.references[0].number, job!.references[0].height, job!.deleted, job!.uncertainCodes]).toEqual(['B1', 60, 0, []]);
+    expect([job!.references[0].number, job!.references[0].height, job!.deleted, job!.withoutPosition]).toEqual(['B1', 60, 0, []]);
     expect(job!.projection).toEqual({ falseEasting: 150000.013, falseNorthing: 5400088.438 });
   });
 
@@ -86,7 +86,7 @@ describe('readJobGps', () => {
   it('takes the last version of a record that was stored again: an antenna height typed in again counts for the points before it', () => {
     // Two real jobs held a point 136 and 410 mm off in height until this: the first version of the antenna was used (S11).
     const { job } = readJobGps(buildJob(survey(antennaFrames(80, 81, 2, 0.112))));
-        expect(job!.points[0].height).toBeCloseTo(60 - 2.112, 9);
+    expect(job!.points[0].height).toBeCloseTo(60 - 2.112, 9);
   });
 
   it('brings a deleted point back when the job says so', () => {
@@ -101,7 +101,6 @@ describe('readJobGps', () => {
     const features = (owner: number): BuiltFrame => ({ type: 0xd1, seq: 160 + owner, owner, body: [0, 1, 0, 0, 0, 0] });
     const { job } = readJobGps(buildJob(survey([features(110), features(110), features(110)])));
     expect(job!.points.map((p) => p.codeCertain)).toEqual([false, true]);
-    expect(job!.uncertainCodes).toEqual(['1']);
   });
 
   it('refuses a job that has not got the checked version, or is not a job', () => {
@@ -128,20 +127,31 @@ describe('readJobGps', () => {
     expect(readJobGps(buildJob(survey().filter((frame) => frame.type !== 0x26))).refusal?.reason).toBe('system');
   });
 
-  it('refuses a vector from a base that has no position, and a point that is no measurement', () => {
-    const noBase = [...systemFrames(), ...antennaFrames(80, 81, 1.5, 0.112), ...baseFrames(100, 'B1', ...BASE).slice(0, 1), ...gpsFrames(110, '1', ['ml'], [0, 0, 0], 105, 81, [0.01, 0.01])];
-    expect(readJobGps(buildJob(noBase)).refusal?.reason).toBe('noPosition');
-    const unnamed = [...systemFrames(), ...antennaFrames(80, 81, 1.5, 0.112), ...baseFrames(100, 'B1', ...BASE), ...gpsFrames(110, '1', ['ml'], [0, 0, 0], 999, 81, [0.01, 0.01])];
-    expect(readJobGps(buildJob(unnamed)).refusal).toEqual({ reason: 'noBase', found: '1' });
+  it('names a point whose base has no position or whose antenna is measured in a way not known, and reads the others', () => {
+    const named = (frames: readonly BuiltFrame[]): unknown[] => {
+      const { job } = readJobGps(buildJob(frames));
+      return [job!.points.map((p) => p.number), job!.withoutPosition.map((p) => p.number)];
+    };
+    const g3 = (reference: number, antenna: number, east = 1): BuiltFrame[] => gpsFrames(130, '3', ['ml'], [east, 1, 1], reference, antenna, [0.01, 0.01]);
+    expect(named(survey(g3(999, 81)))).toEqual([['1', '2'], ['3']]);
+    expect(named(survey([...antennaFrames(84, 85, 1.5, 0.112, [0x00, 0x07, 0x05]), ...g3(105, 85)]))).toEqual([['1', '2'], ['3']]);
+    expect(named(survey(g3(105, 81, 1e308)))).toEqual([['1', '2'], ['3']]);
+    // A point that was deleted is missed by nobody.
+    expect(named(survey([...g3(999, 81), { type: 0xcd, seq: 140, owner: 130, body: [0, 0] }]))).toEqual([['1', '2'], []]);
   });
 
-  it('refuses two live measurements of one name, which only the JobXML can tell apart', () => {
-    expect(readJobGps(buildJob(survey(gpsFrames(130, '2', ['bd'], [1, 1, 1], 105, 81, [0.01, 0.01])))).refusal).toEqual({ reason: 'ambiguous', found: '2' });
+  it('keeps two live measurements of one name: the import gives one of them another', () => {
+    expect(readJobGps(buildJob(survey(gpsFrames(130, '2', ['bd'], [1, 1, 1], 105, 81, [0.01, 0.01])))).job!.points.map((p) => p.number)).toEqual(['1', '2', '2']);
   });
 
-  it('refuses an antenna height that is measured in a way not known', () => {
-    const odd = [...systemFrames(), ...antennaFrames(80, 81, 1.5, 0.112, [0x00, 0x07, 0x05]), ...baseFrames(100, 'B1', ...BASE), ...gpsFrames(110, '1', ['ml'], [0, 0, 0], 105, 81, [0.01, 0.01])];
-    expect(readJobGps(buildJob(odd)).refusal).toEqual({ reason: 'antenna', found: '1' });
+  it('gives a point and a base their last names, and finds the base under the name it had', () => {
+    const { job } = readJobGps(buildJob(survey([renamingFrame(400, 110, 'N1'), renamingFrame(401, 100, 'N2')])));
+    expect([job!.points.map((p) => p.number), job!.references.map((p) => p.number), job!.withoutPosition]).toEqual([['N1', '2'], ['N2'], []]);
+  });
+
+  it('marks a point of a class no other real job has, because what it says is not known', () => {
+    const { job } = openJob(buildJob(survey(gpsFrames(130, '3', ['ml'], [1, 1, 1], 105, 81, [0.01, 0.01], 2)))).job!.read((longitude, latitude, height) => ({ x: longitude, y: latitude, z: height }));
+    expect(job!.points.map((p) => [p.number, p.doubts])).toEqual([['1', undefined], ['2', undefined], ['3', ['kind']]]);
   });
 });
 

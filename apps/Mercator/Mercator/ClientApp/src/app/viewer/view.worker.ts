@@ -2945,6 +2945,16 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       });
     return;
   }
+  if (data.type === 'countDoubts') {
+    if (current === null) return;
+    const view = current;
+    // A failed read says nothing: the notice is only a help, and the points window reports the failure itself.
+    view.edits
+      .then(() => view.points.read())
+      .then(() => post({ type: 'doubtsCounted', owner: data.owner, count: view.points.index.all().filter((point) => point.owner === data.owner && (point.doubts?.length ?? 0) > 0).length }))
+      .catch(() => undefined);
+    return;
+  }
   if (data.type === 'drawingScale' || data.type === 'drawingUnit' || data.type === 'updateStyles' || data.type === 'planeCopies') {
     if (current === null) return;
     const view = current;

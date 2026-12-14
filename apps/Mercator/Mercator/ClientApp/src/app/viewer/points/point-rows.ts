@@ -29,7 +29,7 @@ const nameOf = (view: Opened, layer: string): string => {
   return typeof name === 'string' ? name : '';
 };
 
-export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code, height, layer, quality, run, drawn, checked }: IndexedPoint): PointRow => ({
+export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code, height, layer, quality, run, drawn, checked, doubts }: IndexedPoint): PointRow => ({
   handle,
   cell: cell === null ? null : (view.cellNumbers.get(cell) ?? null),
   owner,
@@ -43,6 +43,7 @@ export const pointRow = (view: Opened, { handle, cell, owner, x, y, number, code
   ...(run === undefined ? {} : { run }),
   ...(drawn === undefined ? {} : { drawn }),
   ...(checked === undefined ? {} : { checked }),
+  ...(doubts === undefined ? {} : { doubts }),
 });
 
 /** Tells the page what changed in the points since the last time, and how far the read is that runs. */

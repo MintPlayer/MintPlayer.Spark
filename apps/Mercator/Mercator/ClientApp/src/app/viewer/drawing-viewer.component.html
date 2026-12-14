@@ -335,6 +335,13 @@
       @if (editSession.save() === 'conflict') {
         <bs-alert color="danger" data-viewer-conflict>{{ 'app.saveConflictMessage' | t }}</bs-alert>
       }
+      @if (doubtNotice(); as text) {
+        <bs-alert color="warning" data-viewer-doubts>
+          {{ text }}
+          <button type="button" [color]="colors.primary" (click)="showDoubtful()" [title]="'app.pointsDoubtShowTitle' | t" data-viewer-doubts-show>{{ 'app.pointsDoubtShow' | t }}</button>
+          <button type="button" [color]="colors.secondary" (click)="points.doubtNotice.set(0)" [title]="'app.pointsDoubtLaterTitle' | t" data-viewer-doubts-later>{{ 'app.pointsDoubtLater' | t }}</button>
+        </bs-alert>
+      }
       @if (libraryNotice(); as text) {
         <bs-alert color="info" data-viewer-library-changed>
           {{ text }}

@@ -3349,9 +3349,9 @@
       "nl": "De EPSG-code van het coördinatenstelsel van het bestand, zodat het naar dat van de tekening omgezet kan worden"
     },
     "importDialogFileTitle": {
-      "en": "Choose the DWG, DXF or Pythagoras file to import. A coordinate list or a JobXML opens the import of points.",
-      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer. Une liste de coordonnées ou un JobXML ouvre l'importation de points.",
-      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren. Een coördinatenlijst of een JobXML opent het importeren van punten."
+      "en": "Choose the DWG, DXF or Pythagoras file to import. A coordinate list, a Trimble job (.job) or a JobXML opens the import of points.",
+      "fr": "Choisir le fichier DWG, DXF ou Pythagoras à importer. Une liste de coordonnées, un job Trimble (.job) ou un JobXML ouvre l'importation de points.",
+      "nl": "Het DWG-, DXF- of Pythagoras-bestand kiezen om te importeren. Een coördinatenlijst, een Trimble-job (.job) of een JobXML opent het importeren van punten."
     },
     "importDialogStartTitle": {
       "en": "Import the chosen file into this drawing",
@@ -3669,9 +3669,9 @@
       "nl": "De punten liggen {0} km van wat er getekend is."
     },
     "importPointsFileTitle": {
-      "en": "A coordinate list (CSV, TXT) or a JobXML of Trimble. You can also drop the file on the drawing.",
-      "fr": "Une liste de coordonnées (CSV, TXT) ou un JobXML de Trimble. Vous pouvez aussi déposer le fichier sur le dessin.",
-      "nl": "Een coördinatenlijst (CSV, TXT) of een JobXML van Trimble. Je kunt het bestand ook op de tekening loslaten."
+      "en": "A coordinate list (CSV, TXT), a Trimble job (.job) or its JobXML. You can also drop the file on the drawing.",
+      "fr": "Une liste de coordonnées (CSV, TXT), un job Trimble (.job) ou son JobXML. Vous pouvez aussi déposer le fichier sur le dessin.",
+      "nl": "Een coördinatenlijst (CSV, TXT), een Trimble-job (.job) of de JobXML ervan. Je kunt het bestand ook op de tekening loslaten."
     },
     "importPointsHeader": {
       "en": "Lines above",
@@ -3693,110 +3693,40 @@
       "fr": "Celles du système actif ({0})",
       "nl": "Die van het actieve stelsel ({0})"
     },
-    "importPointsJobCodes": {
-      "en": "The code was changed in the field, so check it ({0}): {1}. Mercator shows the code as it was first typed. The JobXML has the right one.",
-      "fr": "Le code a été modifié sur le terrain ; vérifiez-le ({0}) : {1}. Mercator affiche le code tel qu'il a été saisi au départ. Le JobXML contient le bon.",
-      "nl": "De code is in het veld gewijzigd, dus kijk die na ({0}): {1}. Mercator toont de code zoals ze eerst is ingetikt. De JobXML heeft de juiste."
-    },
     "importPointsJobFile": {
-      "en": "This .job file is not a Trimble job that Mercator reads. Export the job as JobXML and open that file instead.",
-      "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Exportez le job en JobXML et ouvrez ce fichier à la place.",
-      "nl": "Dit .job-bestand is geen Trimble-job die Mercator leest. Exporteer de job als JobXML en open dat bestand."
+      "en": "This .job file is not a Trimble job that Mercator reads. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce fichier .job n'est pas un job Trimble que Mercator lit. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Dit .job-bestand is geen Trimble-job die Mercator leest. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobNoGrids": {
       "en": "NGI's grids could not be loaded (the Lambert 72 grid and the height model hBG18). Without them a GPS job has no coordinates and heights, so it is not read.",
       "fr": "Les grilles de l'IGN n'ont pas pu être chargées (la grille Lambert 72 et le modèle de hauteur hBG18). Sans elles, un job GPS n'a ni coordonnées ni hauteurs ; il n'est donc pas lu.",
       "nl": "De grids van het NGI konden niet geladen worden (het Lambert 72-grid en het hoogtemodel hBG18). Zonder die grids heeft een GPS-job geen coördinaten en hoogten, dus wordt hij niet gelezen."
     },
-    "importPointsJobRefused_ambiguous": {
-      "en": "The point {0} was measured more than once, and only the JobXML says which measurement counts. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le point {0} a été mesuré plusieurs fois, et seul le JobXML dit quelle mesure compte. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het punt {0} is meer dan één keer gemeten, en alleen de JobXML zegt welke meting telt. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_antenna": {
-      "en": "The antenna height of the point {0} was measured in a way that Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La hauteur d'antenne du point {0} a été mesurée d'une manière que Mercator ne connaît pas. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De antennehoogte van het punt {0} is gemeten op een manier die Mercator niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
     "importPointsJobRefused_broken": {
-      "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job est endommagé ou construit autrement que les jobs avec lesquels Mercator a été vérifié ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job is beschadigd of anders opgebouwd dan de jobs waarmee Mercator is gecontroleerd ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_freeStation": {
-      "en": "The total station stood at a free station ({0}): its position and direction come from a computation on several points, which Mercator does not repeat, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en station libre ({0}) : sa position et sa direction viennent d'un calcul sur plusieurs points que Mercator ne répète pas ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op een vrije standplaats ({0}): de positie en de richting komen uit een berekening op meerdere punten, die Mercator niet herhaalt, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job is damaged, or built differently from the jobs Mercator was checked with ({0}), so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job est endommagé ou construit autrement que les jobs avec lesquels Mercator a été vérifié ({0}) ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job is beschadigd of anders opgebouwd dan de jobs waarmee Mercator is gecontroleerd ({0}), dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_instrument": {
-      "en": "The total station readings from the station {0} come from an instrument other than the Trimble SX10, whose corrections Mercator does not know. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Les mesures de station totale depuis la station {0} viennent d'un autre instrument que le Trimble SX10, dont Mercator ne connaît pas les corrections. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De totaalstation-metingen vanaf standplaats {0} komen van een ander instrument dan de Trimble SX10, waarvan Mercator de correcties niet kent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_noBase": {
-      "en": "A measurement in this job comes from a base station ({0}) that has no position in the job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Une mesure de ce job provient d'une station de base ({0}) qui n'a pas de position dans le job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Een meting in deze job komt van een basisstation ({0}) dat geen positie heeft in de job. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_noPosition": {
-      "en": "This job holds a point ({0}) that was not measured with GPS and has no position of its own. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job contient un point ({0}) qui n'a pas été mesuré en GPS et n'a pas de position propre. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job bevat een punt ({0}) dat niet met GPS is gemeten en geen eigen positie heeft. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_remoteObject": {
-      "en": "The point {0} was measured as a remote object, made from a base point and an offset, which Mercator does not compute from a .job. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le point {0} a été mesuré comme objet distant, construit à partir d'un point de base et d'un décalage, ce que Mercator ne calcule pas depuis un .job. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het punt {0} is gemeten als extern object, gemaakt uit een basispunt en een afstand ernaast, wat Mercator niet uit een .job berekent. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_renamed": {
-      "en": "A point of this total station job was renamed afterwards (to {0}), and the job does not say which point, so no name in it can be trusted. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Un point de ce job de station totale a été renommé après coup (en {0}) et le job ne dit pas lequel ; aucun nom n'y est donc fiable. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Een punt van deze totaalstation-job is achteraf hernoemd (naar {0}) en de job zegt niet welk punt, dus geen enkele naam erin is betrouwbaar. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_scanStation": {
-      "en": "The total station scanned from the station {0}, and Mercator does not read the measurements of a scan from a .job, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale a scanné depuis la station {0}, et Mercator ne lit pas les mesures d'un scan depuis un .job ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation heeft gescand vanaf standplaats {0}, en Mercator leest de metingen van een scan niet uit een .job, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationAmbiguous": {
-      "en": "The total station stood at {0}, and the job has more than one point of that name in places that differ by a millimetre or more, so it is not clear which place the station was on. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en {0}, et le job a plusieurs points de ce nom à des endroits qui diffèrent d'un millimètre ou plus ; on ne sait donc pas sur lequel se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op {0}, en de job heeft meer dan één punt met die naam op plaatsen die een millimeter of meer verschillen, dus het is niet duidelijk op welke plaats het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationCheck": {
-      "en": "The shot back from the total station at {0} to a known point does not land on that point, to within 2 mm across the line and a few centimetres along it, or differs from the instrument's own result. The station or the point may be wrong, so this job is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Le tir arrière de la station totale en {0} vers un point connu n'atterrit pas sur ce point, à 2 mm près en travers de la ligne et quelques centimètres le long de celle-ci, ou diffère du résultat de l'instrument. La station ou le point est peut-être faux ; ce job n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De achterwaartse meting van het totaalstation op {0} naar een bekend punt komt niet op dat punt uit, tot op 2 mm dwars op de lijn en enkele centimeters langs de lijn, of verschilt van het eigen resultaat van het instrument. Het station of het punt kan fout zijn, dus wordt deze job niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_stationNoPoint": {
-      "en": "The total station stood at {0}, and the job has no point of that name with a position from before the station was set up, so it cannot say where the station was. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La station totale était en {0}, et le job n'a aucun point de ce nom avec une position antérieure à la mise en station ; il ne peut donc pas dire où se trouvait la station. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Het totaalstation stond op {0}, en de job heeft geen punt met die naam en een positie van vóór de opstelling, dus kan hij niet zeggen waar het station stond. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "The total station readings in this job (point {0}) come from an instrument other than the Trimble SX10, whose corrections Mercator does not know. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Les mesures de station totale de ce job (point {0}) viennent d'un autre instrument que le Trimble SX10, dont Mercator ne connaît pas les corrections. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "De metingen van het totaalstation in deze job (punt {0}) komen van een ander instrument dan de Trimble SX10, waarvan Mercator de correcties niet kent. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_system": {
-      "en": "This job uses another coordinate system or height model than Belgian Lambert 72 with NGI's grid and hBG18, or than the plain coordinates of a total station job without a projection ({0}). Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job utilise un autre système de coordonnées ou un autre modèle de hauteur que le Lambert belge 72 avec la grille de l'IGN et hBG18, ou que les coordonnées simples d'un job de station totale sans projection ({0}). Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job gebruikt een ander coördinatenstelsel of hoogtemodel dan Belgisch Lambert 72 met het grid van het NGI en hBG18, of dan de gewone coördinaten van een totaalstation-job zonder projectie ({0}). Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job uses another coordinate system or height model than Belgian Lambert 72 with NGI's grid and hBG18, or than the plain coordinates of a total station job without a projection ({0}). Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job utilise un autre système de coordonnées ou un autre modèle de hauteur que le Lambert belge 72 avec la grille de l'IGN et hBG18, ou que les coordonnées simples d'un job de station totale sans projection ({0}). Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job gebruikt een ander coördinatenstelsel of hoogtemodel dan Belgisch Lambert 72 met het grid van het NGI en hBG18, of dan de gewone coördinaten van een totaalstation-job zonder projectie ({0}). Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_unknownRecord": {
-      "en": "This job holds a kind of record that Mercator does not know ({0}), so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job contient un type d'enregistrement que Mercator ne connaît pas ({0}) ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job bevat een soort record dat Mercator niet kent ({0}), dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobRefused_unresolved": {
-      "en": "The total station reading of the point {0} refers to a station, target, weather record or back bearing that is not in the job, or that is not built like those of the jobs Mercator was checked with. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "La mesure de station totale du point {0} renvoie à une station, une cible, un enregistrement météo ou un relèvement arrière qui n'est pas dans le job ou qui n'est pas construit comme dans les jobs avec lesquels Mercator a été vérifié. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "De totaalstation-meting van het punt {0} verwijst naar een standplaats, een prisma, een weerrecord of een achterwaartse richting die niet in de job staat of niet is opgebouwd zoals in de jobs waarmee Mercator is gecontroleerd. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
+      "en": "This job holds a kind of record that Mercator does not know ({0}), so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job contient un type d'enregistrement que Mercator ne connaît pas ({0}) ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job bevat een soort record dat Mercator niet kent ({0}), dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsJobRefused_version": {
-      "en": "This job was written by another version of Trimble's software ({0}) than the one Mercator was checked with. A job that is read wrongly gives numbers that look right, so it is not read. Export the job as JobXML from Trimble Access or Trimble Business Center and open that file instead.",
-      "fr": "Ce job a été écrit par une autre version du logiciel Trimble ({0}) que celle avec laquelle Mercator a été vérifié. Un job mal lu donne des chiffres qui paraissent justes ; il n'est donc pas lu. Exportez le job en JobXML depuis Trimble Access ou Trimble Business Center et ouvrez ce fichier à la place.",
-      "nl": "Deze job is geschreven door een andere versie van Trimble's software ({0}) dan die waarmee Mercator is gecontroleerd. Een verkeerd gelezen job geeft getallen die lijken te kloppen, dus wordt hij niet gelezen. Exporteer de job als JobXML vanuit Trimble Access of Trimble Business Center en open dat bestand."
-    },
-    "importPointsJobStations": {
-      "en": "No known point was measured from these stations, so nothing in the job confirms their direction ({0}): {1}. Compare their points with something you know.",
-      "fr": "Aucun point connu n'a été mesuré depuis ces stations ; rien dans le job ne confirme donc leur direction ({0}) : {1}. Comparez leurs points avec quelque chose que vous connaissez.",
-      "nl": "Vanaf deze standplaatsen is geen bekend punt gemeten, dus niets in de job bevestigt hun richting ({0}): {1}. Vergelijk hun punten met iets wat je kent."
+      "en": "This job was written by another version of Trimble's software ({0}) than the one Mercator was checked with. A job that is read wrongly gives numbers that look right, so it is not read. Use the JobXML instead: export it from Trimble Access or Trimble Business Center, or look in the project's InternalData folder, where Trimble Business Center keeps a copy without an extension.",
+      "fr": "Ce job a été écrit par une autre version du logiciel Trimble ({0}) que celle avec laquelle Mercator a été vérifié. Un job mal lu donne des chiffres qui paraissent justes ; il n'est donc pas lu. Utilisez plutôt le JobXML : exportez-le depuis Trimble Access ou Trimble Business Center, ou cherchez dans le dossier InternalData du projet, où Trimble Business Center en garde une copie sans extension.",
+      "nl": "Deze job is geschreven door een andere versie van Trimble's software ({0}) dan die waarmee Mercator is gecontroleerd. Een verkeerd gelezen job geeft getallen die lijken te kloppen, dus wordt hij niet gelezen. Gebruik in de plaats de JobXML: exporteer die uit Trimble Access of Trimble Business Center, of kijk in de map InternalData van het project, waar Trimble Business Center een kopie zonder extensie bewaart."
     },
     "importPointsLine": {
       "en": "Line",
@@ -6013,6 +5943,16 @@
       "fr": "Le symbole de point du dessin (PDMODE)",
       "nl": "Het puntsymbool van de tekening (PDMODE)"
     },
+    "pointsChecked": {
+      "en": "Checked",
+      "fr": "Vérifié",
+      "nl": "Gecontroleerd"
+    },
+    "pointsCheckedTitle": {
+      "en": "Take the marks off the selected points: you have looked at them",
+      "fr": "Retirer les marques des points sélectionnés : vous les avez regardés",
+      "nl": "De markeringen van de geselecteerde punten weghalen: je hebt ze bekeken"
+    },
     "pointsCode": {
       "en": "Code",
       "fr": "Code",
@@ -6032,6 +5972,61 @@
       "en": "{0} of {1} points",
       "fr": "{0} points sur {1}",
       "nl": "{0} van {1} punten"
+    },
+    "pointsDoubtCode": {
+      "en": "The code was changed in the field, and the file has only the first one that was typed. Check it.",
+      "fr": "Le code a été modifié sur le terrain, et le fichier ne contient que le premier qui a été tapé. Vérifiez-le.",
+      "nl": "De code is in het veld aangepast, en het bestand heeft alleen de eerste die getypt werd. Controleer hem."
+    },
+    "pointsDoubtKind": {
+      "en": "This point was measured in a way that no other file we know has. Check it.",
+      "fr": "Ce point a été mesuré d'une façon qu'aucun autre fichier connu n'a. Vérifiez-le.",
+      "nl": "Dit punt is gemeten op een manier die geen enkel ander bekend bestand heeft. Controleer het."
+    },
+    "pointsDoubtLater": {
+      "en": "Later",
+      "fr": "Plus tard",
+      "nl": "Later"
+    },
+    "pointsDoubtLaterTitle": {
+      "en": "Close this message. The marks stay on the points.",
+      "fr": "Fermer ce message. Les marques restent sur les points.",
+      "nl": "Dit bericht sluiten. De markeringen blijven op de punten staan."
+    },
+    "pointsDoubtNotice": {
+      "en": "{0} points have a mark: look at them before you rely on them.",
+      "fr": "{0} points ont une marque : regardez-les avant de vous y fier.",
+      "nl": "{0} punten hebben een markering: bekijk ze voor je erop vertrouwt."
+    },
+    "pointsDoubtNoticeOne": {
+      "en": "1 point has a mark: look at it before you rely on it.",
+      "fr": "1 point a une marque : regardez-le avant de vous y fier.",
+      "nl": "1 punt heeft een markering: bekijk het voor je erop vertrouwt."
+    },
+    "pointsDoubtShow": {
+      "en": "Show them",
+      "fr": "Les afficher",
+      "nl": "Toon ze"
+    },
+    "pointsDoubtShowTitle": {
+      "en": "Open the points window with only the marked points",
+      "fr": "Ouvrir la fenêtre des points avec uniquement les points marqués",
+      "nl": "Het puntenvenster openen met alleen de gemarkeerde punten"
+    },
+    "pointsDoubtStation": {
+      "en": "It is not certain which nail its station stood on, or the station was measured from such a one. Check its place.",
+      "fr": "On ne sait pas sur quel clou sa station était installée, ou la station a été mesurée depuis un tel clou. Vérifiez sa position.",
+      "nl": "Het is niet zeker op welke nagel zijn station stond, of het station is gemeten vanaf zo'n nagel. Controleer zijn plaats."
+    },
+    "pointsDoubtfulCount": {
+      "en": "To check ({0})",
+      "fr": "À vérifier ({0})",
+      "nl": "Te controleren ({0})"
+    },
+    "pointsDoubtfulTitle": {
+      "en": "Show only the points with a mark that says to look at them",
+      "fr": "Afficher uniquement les points avec une marque qui demande de les regarder",
+      "nl": "Alleen de punten tonen met een markering die vraagt ze te bekijken"
     },
     "pointsEmpty": {
       "en": "No survey points here yet. Draw them with the Point tool.",
@@ -8938,6 +8933,51 @@
       "fr": "Copier la série de départ dans vos dessins de styles, pour pouvoir la modifier",
       "nl": "De startset kopiëren naar uw eigen stijltekeningen, zodat u ze kunt wijzigen"
     },
+    "surveyDoubts_code": {
+      "en": "The code of these points was changed in the field, and the .job only has the first one that was typed, so check it. They have a mark ({0}): {1}",
+      "fr": "Le code de ces points a été modifié sur le terrain, et le .job ne contient que le premier qui a été saisi ; vérifiez-le. Ils ont une marque ({0}) : {1}",
+      "nl": "De code van deze punten is in het veld gewijzigd, en de .job heeft alleen de eerste die ingetikt is, dus controleer ze. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyDoubts_kind": {
+      "en": "These points were measured in a way that no file Mercator was checked with has, so check them. They have a mark ({0}): {1}",
+      "fr": "Ces points ont été mesurés d'une façon qu'aucun fichier avec lequel Mercator a été vérifié ne contient ; vérifiez-les. Ils ont une marque ({0}) : {1}",
+      "nl": "Deze punten zijn gemeten op een manier die geen enkel bestand heeft waarmee Mercator gecontroleerd is, dus controleer ze. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyDoubts_station": {
+      "en": "It is not certain on which nail the station of these points stood, so check their place. They have a mark ({0}): {1}",
+      "fr": "On ne sait pas avec certitude sur quel clou se trouvait la station de ces points ; vérifiez leur place. Ils ont une marque ({0}) : {1}",
+      "nl": "Het is niet zeker op welke nagel de standplaats van deze punten stond, dus controleer hun plaats. Ze hebben een markering ({0}): {1}"
+    },
+    "surveyOlderHeights": {
+      "en": "This job has Belgium's older height model (HBG03). Mercator uses the current one (hBG18), so its GPS heights are about 2 cm lower than those on the instrument.",
+      "fr": "Ce job utilise l'ancien modèle de hauteur belge (HBG03). Mercator utilise l'actuel (hBG18) ; ses hauteurs GPS sont donc environ 2 cm plus basses que celles de l'instrument.",
+      "nl": "Deze job heeft het oudere Belgische hoogtemodel (HBG03). Mercator gebruikt het huidige (hBG18), dus de GPS-hoogten zijn ongeveer 2 cm lager dan die op het toestel."
+    },
+    "surveyStations_far": {
+      "en": "The known points these stations shot lie more than 10 cm off, so the points measured from them have no position ({0}): {1}",
+      "fr": "Les points connus visés par ces stations se trouvent à plus de 10 cm de leur place ; les points mesurés depuis elles n'ont donc pas de position ({0}) : {1}",
+      "nl": "De gekende punten die deze standplaatsen gemeten hebben liggen meer dan 10 cm verkeerd, dus de punten die vanaf daar gemeten zijn hebben geen positie ({0}): {1}"
+    },
+    "surveyStations_near": {
+      "en": "The known points these stations shot lie more than 5 mm off ({0}): {1}",
+      "fr": "Les points connus visés par ces stations se trouvent à plus de 5 mm de leur place ({0}) : {1}",
+      "nl": "De gekende punten die deze standplaatsen gemeten hebben liggen meer dan 5 mm verkeerd ({0}): {1}"
+    },
+    "surveyStations_nowhere": {
+      "en": "The file does not say where these stations stood, so the points measured from them have no position ({0}): {1}",
+      "fr": "Le fichier ne dit pas où se trouvaient ces stations ; les points mesurés depuis elles n'ont donc pas de position ({0}) : {1}",
+      "nl": "Het bestand zegt niet waar deze standplaatsen stonden, dus de punten die vanaf daar gemeten zijn hebben geen positie ({0}): {1}"
+    },
+    "surveyStations_twoNails": {
+      "en": "Two nails have the name of these stations, and no shot says on which of the two they stood ({0}): {1}. Mercator took the last one that was measured. Check the points with a mark.",
+      "fr": "Deux clous portent le nom de ces stations, et aucune visée ne dit sur lequel des deux elles se trouvaient ({0}) : {1}. Mercator a pris le dernier mesuré. Vérifiez les points marqués.",
+      "nl": "Twee nagels hebben de naam van deze standplaatsen, en geen enkele meting zegt op welke van de twee ze stonden ({0}): {1}. Mercator nam de laatste die gemeten is. Controleer de punten met een markering."
+    },
+    "surveyStations_unchecked": {
+      "en": "These stations shot no known point, or too few to be sure, so nothing in the file confirms where they stood ({0}): {1}",
+      "fr": "Ces stations n'ont visé aucun point connu, ou trop peu pour en être sûr ; rien dans le fichier ne confirme donc leur position ({0}) : {1}",
+      "nl": "Deze standplaatsen hebben geen gekend punt gemeten, of te weinig om zeker te zijn, dus niets in het bestand bevestigt waar ze stonden ({0}): {1}"
+    },
     "symbolNone": {
       "en": "No symbol found.",
       "fr": "Aucun symbole trouvé.",
@@ -9505,6 +9545,16 @@
       "fr": "Mettre à jour cet élément",
       "nl": "Dit bijwerken"
     },
+    "uploadIsList": {
+      "en": "This file is text, and no drawing or survey. Is it a list of coordinates? Open a drawing and choose Import points: there you can say what its columns are.",
+      "fr": "Ce fichier est du texte, et non un dessin ou un levé. Est-ce une liste de coordonnées ? Ouvrez un dessin et choisissez Importer des points : vous pourrez y indiquer ce que sont les colonnes.",
+      "nl": "Dit bestand is tekst, en geen tekening of opmeting. Is het een lijst met coördinaten? Open een tekening en kies Punten importeren: daar kun je zeggen wat de kolommen zijn."
+    },
+    "uploadKinds": {
+      "en": "Upload takes drawings (DWG, DXF and Pythagoras PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
+      "fr": "L'envoi accepte les dessins (DWG, DXF et Pythagoras PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
+      "nl": "Uploaden kan met tekeningen (DWG, DXF en Pythagoras PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
+    },
     "uploadLibraryAdded": {
       "en": "{0}: {1} symbols and styles added.",
       "fr": "{0} : {1} symboles et styles ajoutés.",
@@ -9625,10 +9675,60 @@
       "fr": "Fermer ce message",
       "nl": "Dit bericht sluiten"
     },
+    "uploadResultOpen": {
+      "en": "Open the drawing",
+      "fr": "Ouvrir le dessin",
+      "nl": "De tekening openen"
+    },
+    "uploadResultOpenTitle": {
+      "en": "Open the drawing that was made of this file",
+      "fr": "Ouvrir le dessin créé à partir de ce fichier",
+      "nl": "De tekening openen die van dit bestand gemaakt is"
+    },
     "uploadStorage": {
       "en": "Your drawings use",
       "fr": "Vos dessins utilisent",
       "nl": "Je tekeningen gebruiken"
+    },
+    "uploadSurveyAdded": {
+      "en": "{0}: a drawing with {1} points.",
+      "fr": "{0} : un dessin avec {1} points.",
+      "nl": "{0}: een tekening met {1} punten."
+    },
+    "uploadSurveyAddedOne": {
+      "en": "{0}: a drawing with 1 point.",
+      "fr": "{0} : un dessin avec 1 point.",
+      "nl": "{0}: een tekening met 1 punt."
+    },
+    "uploadSurveyEmpty": {
+      "en": "This survey has no points, so there is no drawing to make of it.",
+      "fr": "Ce levé ne contient aucun point ; il n'y a donc pas de dessin à en faire.",
+      "nl": "Deze opmeting heeft geen punten, dus er is geen tekening van te maken."
+    },
+    "uploadSurveyOwnSystem": {
+      "en": "This survey has coordinates of its own, in no Belgian system. They stay as they are, in a drawing that says Belgian Lambert 72, so it does not lie in its real place on the map.",
+      "fr": "Ce levé a ses propres coordonnées, dans aucun système belge. Elles restent telles quelles, dans un dessin qui indique Lambert belge 72 ; il n'est donc pas à sa vraie place sur la carte.",
+      "nl": "Deze opmeting heeft eigen coördinaten, in geen enkel Belgisch stelsel. Ze blijven zoals ze zijn, in een tekening die Belgisch Lambert 72 zegt, dus ze ligt niet op haar echte plaats op de kaart."
+    },
+    "uploadSurveyReferences": {
+      "en": "The base stations are not in the drawing ({0}): {1}. Import points can add them.",
+      "fr": "Les stations de base ne sont pas dans le dessin ({0}) : {1}. Importer des points permet de les ajouter.",
+      "nl": "De basisstations staan niet in de tekening ({0}): {1}. Met Punten importeren kun je ze toevoegen."
+    },
+    "uploadSurveySame": {
+      "en": "Twice in the file with the same number and at the same place, so added once ({0}): {1}",
+      "fr": "Deux fois dans le fichier avec le même numéro et au même endroit, donc ajoutés une fois ({0}) : {1}",
+      "nl": "Twee keer in het bestand met hetzelfde nummer en op dezelfde plaats, dus één keer toegevoegd ({0}): {1}"
+    },
+    "uploadSurveyWithout": {
+      "en": "No point of this survey has a position, so there is no drawing to make of it ({0}): {1}",
+      "fr": "Aucun point de ce levé n'a de position ; il n'y a donc pas de dessin à en faire ({0}) : {1}",
+      "nl": "Geen enkel punt van deze opmeting heeft een positie, dus er is geen tekening van te maken ({0}): {1}"
+    },
+    "uploadUnknown": {
+      "en": "Mercator does not read this kind of file. Upload takes drawings (DWG, DXF, PYT), Pythagoras libraries (LIB) and Trimble surveys (.job or JobXML).",
+      "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
+      "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
     },
     "viewerAngleUnitTitle": {
       "en": "Choose the unit the angles are shown in",

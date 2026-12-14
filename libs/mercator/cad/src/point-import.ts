@@ -1,6 +1,6 @@
 import type { IndexedPoint } from './point-index';
 import { nextNumber } from './point-numbers';
-import type { PointQuality, SurveyPoint } from './survey-points';
+import type { PointDoubt, PointQuality, SurveyPoint } from './survey-points';
 
 // What an import does with each of its points (docs/mercator_surveying_PRD.md D12). A number can be a point's of the drawing
 // already, and 8 real lists give one number to two points (F1). One choice goes for the whole import:
@@ -20,6 +20,8 @@ export interface ImportedPoint extends SurveyPoint {
   readonly quality?: PointQuality;
   /** The surveyor said that the problem its code has is none (D18). */
   readonly checked?: true;
+  /** Why the surveyor has to look at it (D11); absent when there is no reason. */
+  readonly doubts?: readonly PointDoubt[];
 }
 
 export type ExistingPoints = 'renumber' | 'skip' | 'move';

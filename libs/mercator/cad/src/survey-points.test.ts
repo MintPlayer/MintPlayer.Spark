@@ -1,6 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ACadVersion,
+  AppId,
   arrangeLabels,
+  doubtsOf,
+  pointMarksOf,
+  readDwg,
+  readDxf,
+  readKeyValues,
+  setPointMarks,
+  setPointQuality,
+  SURVEY_APP,
+  writeDwg,
+  writeDxf,
+  leaveSurvey,
+  type PointDoubt,
   AttributeEntity,
   BlockRecord,
   CadDocument,
@@ -195,5 +211,80 @@ describe('arranging labels (D7)', () => {
     arrangeLabels(points);
     const [a, b] = points.map((p) => labelAnchor(p.attributes[0]));
     expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(0.4);
+  });
+});
+
+// What the surveyor has to look at (survey upload PRD D10, D11): one string of words in the SURVEY_APP extended data.
+
+/** A new drawing with a survey point on it, marked with these doubts. */
+function marked(doubts: readonly PointDoubt[] | null): { document: CadDocument; insert: Insert } {
+  const { document } = readDxf(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf'))));
+  document.header.handleSeed = 0x20000;
+  document.header.version = ACadVersion.AC1032;
+  document.appIds.add(Object.assign(new AppId(SURVEY_APP), { handle: 0x10001 }));
+  const pointBlock = Object.assign(new BlockRecord('SURVEYPOINT'), { handle: 0x10002 });
+  document.blockRecords.add(pointBlock);
+  const insert = new Insert();
+  insert.handle = 0x10003;
+  insert.block = pointBlock;
+  insert.insertPoint = new XYZ(10, 20, 0);
+  setSurveyPoint(insert, { number: '7', code: 'gb', height: null }, { height: 1, layers: {} });
+  insert.attributes.forEach((attribute, i) => Object.assign(attribute, { handle: 0x10004 + i, owner: insert, layer: document.layers.get('0') }));
+  setPointMarks(insert, { doubts });
+  const model = document.modelSpace()!;
+  insert.owner = model;
+  insert.layer = document.layers.get('0')!;
+  model.entities.push(insert);
+  return { document, insert };
+}
+
+const doubtsOfPoint = (insert: Insert): readonly PointDoubt[] => pointMarksOf(readKeyValues(insert, SURVEY_APP)).doubts ?? [];
+
+describe('the doubts of a survey point (D11)', () => {
+  it('are one string of words, in a fixed order, and none takes them away', () => {
+    const { insert } = marked(['kind', 'station']);
+    expect(readKeyValues(insert, SURVEY_APP).get('doubts')).toBe('station kind');
+    expect(doubtsOfPoint(insert)).toEqual(['station', 'kind']);
+    setPointMarks(insert, { doubts: null });
+    expect(readKeyValues(insert, SURVEY_APP).has('doubts')).toBe(false);
+    expect(pointMarksOf(readKeyValues(insert, SURVEY_APP))).toEqual({});
+    setPointMarks(insert, { doubts: ['code'] });
+    setPointMarks(insert, { doubts: [] });
+    expect(readKeyValues(insert, SURVEY_APP).has('doubts')).toBe(false);
+  });
+
+  it('ignore the words a newer version may have, and keep each once', () => {
+    expect(doubtsOf('code later station code')).toEqual(['station', 'code']);
+    expect(doubtsOf('')).toEqual([]);
+    expect(doubtsOf('later')).toEqual([]);
+    expect(pointMarksOf(new Map([['doubts', 'later']]))).toEqual({});
+    expect(pointMarksOf(new Map([['doubts', 5]]))).toEqual({});
+  });
+
+  it('leave the other marks alone, and are set apart from them', () => {
+    const { insert } = marked(['code']);
+    setPointQuality(insert, { fixed: true, horizontal: null, vertical: null });
+    setPointMarks(insert, { run: 2, checked: 'gb' });
+    setPointMarks(insert, { doubts: ['station'] });
+    expect(pointMarksOf(readKeyValues(insert, SURVEY_APP))).toEqual({ run: 2, checked: 'gb', doubts: ['station'] });
+    setPointMarks(insert, { run: null });
+    expect(pointMarksOf(readKeyValues(insert, SURVEY_APP))).toEqual({ checked: 'gb', doubts: ['station'] });
+  });
+
+  it('stay on a copy, as how well a point was measured does', () => {
+    const { insert } = marked(['station', 'code']);
+    setPointMarks(insert, { run: 2 });
+    leaveSurvey(insert);
+    expect(pointMarksOf(readKeyValues(insert, SURVEY_APP))).toEqual({ doubts: ['station', 'code'] });
+  });
+
+  it.each([
+    ['DWG', (document: CadDocument) => readDwg(writeDwg(document).data).document],
+    ['DXF', (document: CadDocument) => readDxf(writeDxf(document).data).document],
+  ])('are there again in a %s', (_, roundTrip) => {
+    const read = roundTrip(marked(['station', 'code', 'kind']).document).modelSpace()!.entities[0];
+    expect(doubtsOfPoint(read as Insert)).toEqual(['station', 'code', 'kind']);
+    const none = roundTrip(marked(null).document).modelSpace()!.entities[0];
+    expect(doubtsOfPoint(none as Insert)).toEqual([]);
   });
 });
