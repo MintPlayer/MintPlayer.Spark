@@ -11,6 +11,7 @@
 // - A pattern hatch is a tiling pattern: one small object for a hatch of any size, with the look of the lines; `hatchAsLines` asks for
 //   the real lines instead.
 
+import { adjustImage, adjustsAnything } from './image-adjust';
 import type { Layer, PdfUnderlay as UnderlayEntity, RasterImage } from '@mintplayer/mercator-cad';
 import { PdfFontError, PdfFontLicenceError, type Canvas, type GlyphRun, type PdfFont, type PdfImage, type PdfLayer, type PdfWriter } from '@mintplayer/mercator-pdf';
 import type { PdfUnderlay as UnderlayForm } from '@mintplayer/mercator-pdf';
@@ -105,7 +106,14 @@ export class PdfSink extends PlotSink {
         return;
       }
       try {
-        this.shared.images.set(image, await this.shared.writer.addImage(input));
+        const adjust = { brightness: image.brightness, contrast: image.contrast, transparentWhite: (image.flags & 8) !== 0 };
+        let toWrite = input;
+        if (adjustsAnything(adjust)) {
+          const changed = await adjustImage(input, adjust);
+          if (changed !== null) toWrite = changed;
+          else if (!this.notes.unsupported.includes('image-adjust-skipped')) this.notes.unsupported.push('image-adjust-skipped');
+        }
+        this.shared.images.set(image, await this.shared.writer.addImage(toWrite));
       } catch {
         this.shared.images.set(image, null);
         this.notes.missingImages.push(name);

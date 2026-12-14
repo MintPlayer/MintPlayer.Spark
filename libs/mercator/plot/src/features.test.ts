@@ -86,6 +86,29 @@ describe('speed', () => {
   });
 });
 
+describe('named plot styles and scaled weights (D15, D22)', () => {
+  it('takes a pen from a named table by the entity\'s style, else by its layer\'s', async () => {
+    const d = invented();
+    const { newPenTable, ownPenStyle } = await import('./pen-table');
+    const { ensurePlotStyle, setEntityPlotStyle } = await import('@mintplayer/mercator-cad');
+    const { CadDictionary } = await import('@mintplayer/mercator-cad');
+    if (d.document.rootDictionary === null) d.document.rootDictionary = new CadDictionary();
+    const thick = d.layer('Thick');
+    const placeholder = ensurePlotStyle(d.document, 'Heavy')!;
+    thick.plotStyleName = placeholder.handle;
+    d.add(line(100, 100, 110, 100), d.model, thick);
+    const own = d.add(line(100, 101, 110, 101));
+    setEntityPlotStyle(d.document, own, 'Fine');
+    d.add(line(100, 102, 110, 102));
+    const table = newPenTable('stb');
+    table.styles.push({ ...ownPenStyle('Heavy'), weightMm: 0.7 }, { ...ownPenStyle('Fine'), weightMm: 0.1 });
+    const { output } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts({ pens: table }));
+    const { doc } = await read(output);
+    const widths = (await strokedSegments(doc, 1)).filter((s) => Math.abs(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) - 50) < 0.05).map((s) => Math.round(s.width * 100) / 100).sort();
+    expect(widths).toEqual([0.1, 0.25, 0.7]);
+  });
+});
+
 describe('fills', () => {
   it('fills a solid hatch with holes as one even-odd fill, and a pattern hatch with a tiling pattern', async () => {
     const d = invented();
@@ -127,6 +150,41 @@ describe('text', () => {
   });
 });
 
+describe('underlays', () => {
+  it('takes the page the definition names, fades it, clips it, and names a file that is not there', async () => {
+    const { PdfUnderlay, PdfUnderlayDefinition } = await import('@mintplayer/mercator-cad');
+    const { makePdf } = await import('../../underlay/src/make-pdf.testing');
+    const file = makePdf({
+      pages: [
+        { content: '0 0 m 100 100 l S', mediaBox: [0, 0, 100, 100] },
+        { content: '0 0 m 200 100 l S', mediaBox: [0, 0, 200, 100] },
+      ],
+    });
+    const d = invented();
+    const place = (name: string, page: string): void => {
+      const definition = new PdfUnderlayDefinition();
+      definition.file = name;
+      definition.page = page;
+      const underlay = d.add(new PdfUnderlay());
+      underlay.definition = definition;
+      underlay.insertPoint = new XYZ(100, 100, 0);
+      underlay.fade = 50;
+      underlay.clipBoundaryVertices = [new XY(10, 10), new XY(150, 10), new XY(150, 90), new XY(10, 90)];
+      underlay.flags = underlay.flags | 2;
+    };
+    place('plan.pdf', '2');
+    place('gone.pdf', '1');
+    const source = documentSource(d.document, { drawingScale: 200, underlayFile: async (u) => (u.definition?.file === 'plan.pdf' ? { bytes: file } : null) });
+    const { output, notes } = await plotPdf(source, [{ kind: 'layout', layout: sheetOf(d) }], await plotOptionsWithFonts());
+    const text = new TextDecoder('latin1').decode(await (await import('@mintplayer/mercator-pdf')).partsToBytes(output));
+    // The second page is 200 wide: its form, with that box, and the fade as an opacity of 0.5.
+    expect(text).toMatch(/\/BBox \[\s*0\s+0\s+200\s+100\s*\]/);
+    expect(text).not.toMatch(/\/BBox \[\s*0\s+0\s+100\s+100\s*\]/);
+    expect(text).toMatch(/\/ca 0\.5/);
+    expect(notes.missingUnderlays).toEqual(['gone.pdf']);
+  }, 60000);
+});
+
 describe('images', () => {
   const imageEntity = (d: ReturnType<typeof invented>, file: string): RasterImage => {
     const definition = new ImageDefinition();
@@ -140,6 +198,23 @@ describe('images', () => {
     image.flags = 1 | 4;
     return image;
   };
+
+  it('changes the pixels for brightness, contrast and a see-through white, and says when a file cannot be changed', async () => {
+    const { adjustImage, levels } = await import('./image-adjust');
+    const png = encodePng({ width: 2, height: 1, depth: 8, colourType: 2, sample: (x, _y, c) => (x === 0 ? [100, 100, 100][c] : [255, 255, 255][c]) });
+    const same = levels({ brightness: 50, contrast: 50, transparentWhite: false });
+    expect(same[100]).toBe(100);
+    const brighter = await adjustImage({ kind: 'png', data: png }, { brightness: 75, contrast: 50, transparentWhite: true });
+    expect(brighter).not.toBeNull();
+    const raw = brighter as { data: Uint8Array; format: string };
+    expect(raw.format).toBe('rgba');
+    // 100 moves up by a quarter of the range (64), the white pixel is see-through.
+    expect([...raw.data.subarray(0, 4)]).toEqual([164, 164, 164, 255]);
+    expect(raw.data[7]).toBe(0);
+    const harder = levels({ brightness: 50, contrast: 100, transparentWhite: false });
+    expect(harder[100]).toBeLessThan(100);
+    expect(await adjustImage({ kind: 'jpeg', data: new Uint8Array(4) }, { brightness: 80, contrast: 50, transparentWhite: false })).toBeNull();
+  });
 
   it('writes an image byte for byte once, however often it is placed, and names the one that is not there', async () => {
     const d = invented();

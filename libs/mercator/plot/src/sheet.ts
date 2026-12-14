@@ -9,7 +9,7 @@
 // its own index). Time is the entities times the viewports: a million entities on a sheet of 6 viewports are drawn 6 times.
 
 import {
-  BlockRecord, Insert, PdfUnderlay, PlotFlags, PlotPaperUnits, RasterImage, Viewport, blockModelSpaceName,
+  BlockRecord, Insert, PdfUnderlay, entityPlotStyleName, PlotFlags, PlotPaperUnits, RasterImage, Viewport, blockModelSpaceName,
   type CadDocument, type Entity, type Layer, type Layout,
 } from '@mintplayer/mercator-cad';
 import {
@@ -170,6 +170,7 @@ async function drawStream(env: DrawEnv, block: BlockRecord, sink: PlotSink, cont
     }
     if (env.options.skip?.(entity) === true) continue;
     for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
+    sink.objectStyle = entityPlotStyleName(env.source.document, entity);
     drawEntity(entity, sink, context, 'all');
     env.stats.entities++;
     if (++n % YIELD_EVERY === 0) {
@@ -249,7 +250,9 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
   const drawingScale = env.source.drawingScale ?? DEFAULT_DRAWING_SCALE;
   const mm = geometry.mmPerUnit;
   const paperContext = new DrawContext(document, drawOptionsOf(env.options));
-  const paperView = { matrix: geometry.toPage, mmPerWorld: mm, worldPerMm: 1 / mm, frozen: new Set<Layer>() };
+  // Scaled line weights (D22): with the layout's flag set, a paper space line is as many times thicker as the plot is scaled up.
+  const weightScale = (layout.flags & PlotFlags.ScaleLineweights) !== 0 && mm > 0 ? mm / (layout.paperUnits === PlotPaperUnits.Inches ? 25.4 : 1) : 1;
+  const paperView = { matrix: geometry.toPage, mmPerWorld: mm, worldPerMm: 1 / mm, frozen: new Set<Layer>(), weightScale };
   const viewportsFirst = (layout.flags & PlotFlags.DrawViewportsFirst) !== 0;
   const total = Math.max(1, countOf(env, block));
   const isViewport = (e: Entity): e is Viewport => e instanceof Viewport;
@@ -258,7 +261,8 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
     if (viewport.representsPaper()) return;
     const view = viewportViewOf(viewport);
     const layer = viewport.layer;
-    if (layer !== null && (!layer.plotFlag || paperContext.hidden(layer))) {
+    // A viewport on a layer that does not plot keeps its content (the usual way to hide the frame); one on an off or frozen layer loses it.
+    if (layer !== null && paperContext.hidden(layer)) {
       env.notes.skipped.viewportFrames++;
       return;
     }
@@ -321,6 +325,7 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
       }
       if (env.options.skip?.(entity) === true) continue;
       for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
+      sink.objectStyle = entityPlotStyleName(env.source.document, entity);
       drawEntity(entity, sink, paperContext, 'all');
       env.stats.entities++;
       if (++n % YIELD_EVERY === 0) {

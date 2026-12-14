@@ -5,10 +5,10 @@
 // Everything here is in millimetres on the page, y up, the origin at the page's lower left. A backend turns that into its own
 // units (points, SVG's user units, pixels) when it writes.
 
-import type { Entity, Layer, PdfUnderlay, RasterImage } from '@mintplayer/mercator-cad';
+import { layerPlotStyleName, type Entity, type Layer, type PdfUnderlay, type RasterImage } from '@mintplayer/mercator-cad';
 import { ROW_FLOATS, type DrawContext, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Rgb, type TextMode, type Vec2 } from '@mintplayer/mercator-render';
 import type { GlyphCommand } from '@mintplayer/mercator-text';
-import type { PenTable } from './pen-table';
+import type { PenStyle, PenTable } from './pen-table';
 import { penStyleOf, resolvePen } from './pen';
 import { emptyNotes, type PlotNotes, type PlotSource } from './types';
 
@@ -117,6 +117,8 @@ export interface SinkView {
   worldPerMm: number;
   /** The layers that are frozen in this view (a viewport's VPFREEZE). */
   frozen: ReadonlySet<Layer>;
+  /** Scaled line weights (D22, the layout flag): the factor a weight is multiplied by, 1 or missing for none. Paper space only. */
+  weightScale?: number;
 }
 
 export abstract class PlotSink implements DrawSink {
@@ -251,15 +253,31 @@ export abstract class PlotSink implements DrawSink {
     return this.lastPen;
   }
 
+  /** The named plot style of the top-level entity being drawn (empty: by layer), for a named table (D15). */
+  objectStyle = '';
+
+  private namedStyle(style: DrawStyle): PenStyle | null {
+    if (this.table === null || this.table.kind !== 'stb') return null;
+    let name = this.objectStyle;
+    if (name === '') {
+      const layer = this.layerOf(style.layer);
+      name = layer === null ? '' : layerPlotStyleName(this.context.document, layer);
+    }
+    if (name === '') return null;
+    const wanted = name.toLowerCase();
+    return this.table.styles.find((s) => s.name.toLowerCase() === wanted) ?? null;
+  }
+
   private penOf(style: DrawStyle): PenSpec {
-    const key = `${style.rgb[0]},${style.rgb[1]},${style.rgb[2]}|${style.weight}|${style.linetype}|${style.pattern}|${style.layer}`;
+    const named = this.namedStyle(style);
+    const key = `${style.rgb[0]},${style.rgb[1]},${style.rgb[2]}|${style.weight}|${style.linetype}|${style.pattern}|${style.layer}|${named?.name ?? ''}|${this.view.weightScale ?? 1}`;
     let pen = this.pens.get(key);
     if (pen !== undefined) return pen;
-    const resolved = resolvePen(penStyleOf(this.table, style.rgb), { rgb: style.rgb, weightMm: style.weight });
+    const resolved = resolvePen(named ?? penStyleOf(this.table, style.rgb), { rgb: style.rgb, weightMm: style.weight });
     let widthMm: number;
     if (resolved.penWeight) widthMm = resolved.weightMm;
     else if (!this.lineweights || !(style.weight > 0)) widthMm = this.hairline;
-    else widthMm = Math.max(this.hairline, style.weight * this.view.worldPerMm * this.view.mmPerWorld);
+    else widthMm = Math.max(this.hairline, style.weight * this.view.worldPerMm * this.view.mmPerWorld * (this.view.weightScale ?? 1));
     const dash = this.dashOf(style, widthMm);
     pen = {
       id: this.pens.size + 1,

@@ -107,6 +107,24 @@ describe('a layout on a PDF page', () => {
     expect(notes.skipped.notPlotted).toBeGreaterThanOrEqual(2);
   });
 
+  it('keeps a view\'s content when its viewport is on a layer that does not plot, and drops it on an off layer', async () => {
+    const lengths = async (change: (frame: import('@mintplayer/mercator-cad').Layer) => void) => {
+      const d = invented();
+      d.add(line(0, 0, 10, 0));
+      const frame = d.layer('Frames');
+      change(frame);
+      const { layout, block } = paperLayout(d, 'Plan', 420, 297);
+      paperViewport(d, block);
+      const v = viewport(d, block, [10, 10, 410, 287], [5, 0], 0.2);
+      v.layer = frame;
+      const { output } = await plotPdf(sourceOf(d, 200), [{ kind: 'layout', layout }], await plotOptionsWithFonts());
+      const { doc } = await read(output);
+      return (await strokedSegments(doc, 1)).filter((s) => Math.abs(lengthOf(s) - 50) < 0.05).length;
+    };
+    expect(await lengths((l) => (l.plotFlag = false))).toBe(1);
+    expect(await lengths((l) => (l.isOn = false))).toBe(0);
+  });
+
   it('draws viewports first and paper space after them, unless the layout says the drawing order decides', async () => {
     const make = (viewportsFirst: boolean) => {
       const d = invented();
