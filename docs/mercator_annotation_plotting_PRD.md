@@ -312,6 +312,9 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D28 — The block of a dimension in a file stays as it is until that dimension, or a shape it follows, changes** (*mine*, from S4). Opening, plotting or saving a drawing never redraws one, because our
   block is the same as the stored one for only 41 % of the dimensions outside the catalogue (F10).
   - A changed one is built again by our rules, from its own style. If the old block was not as our builder makes it, the change can be seen, and Mercator says so once for the drawing.
+  - **Settings are read from the old block first** (*mine*, 2026-12-14, from building it). A changed dimension keeps its scale, the length of its extension lines and their distance as the old block shows
+    them, where the style in the file says something else; its other settings come from its style. So fewer dimensions look different after a change: built that way, 59.5 % of the 15,330 outside the
+    catalogue are equal, against 46.2 % from the style alone. Without the 2,062 that hold a program's own marks it is 68.8 % against 53.4 %. I ran the comparison from the style alone again and got the same.
   - *Rejected:* building all of them again on opening (a plan would look different without anyone having changed it), and copying every program's own marks.
 - **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow. Tolerances, limits and second units are kept
   and can't be edited: no real dimension has them (F10).
@@ -498,6 +501,10 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      scan, a PDF with a password, a phone.
    - [x] `text`, the same commit, 58 tests. Arial's, Times New Roman's and Courier New's advances come out equal. SHX is only tried on files made in the tests: no real SHX file was at hand.
    - [x] `pdf`, commit `ec1a89c99`, 61 tests, checked with pdf.js and seen in Chromium. Content streams are cut at 1 MiB (S1: a viewer took 10 to 40 s on one of 16 MB). Not opened in Acrobat yet.
+   - [x] `annotate`, 95 tests, with a golden file for each of 20 arrows and 8 kinds of dimension. Radius, diameter, angle, ordinate and arc length follow AutoCAD's description only: no real drawing has them.
+   - [ ] `cad`, first part in `e1f03d41d`, 66 tests: sheets, views, images, PDF definitions, plot styles, dimension overrides. The link of a dimension to its shapes is being worked out from the bits of about
+     3,000 real ones, because ACadSharp reads only the start of it.
+   - [ ] The server: files of a drawing, tiles, the account's fonts and pen tables, one place for access. Mercator.Tests pass (294). Being finished: more tests, and the cap of 200 files per drawing goes (D33).
    - [ ] `render`, first version in `ccdd7c072`, 402 tests. Its WebGL code has not run yet; it is being tried in headless Chromium. A character costs 36 bytes on the GPU, it was 32.
    - [ ] `snap`, blocks, attributes and text styles in `ccdd7c072`. One test fails until the app's model (`MercatorShape.json`) has an attribute for each new property row; that comes when the rows of
      dimensions and sheets are known too.

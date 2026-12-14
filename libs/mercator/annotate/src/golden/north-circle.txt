@@ -1,0 +1,4 @@
+CIRCLE (0, 0.35, 0) r=0.35 [north-arrow]
+FILL (0, 0.77, 0) (0.1225, 0.35, 0) (-0.1225, 0.35, 0) [north-arrow]
+LINE (0, 0, 0) (0, 0.7, 0) [north-arrow]
+MTEXT "N" (0, 1.12, 0) h=0.28 rot=0 att=8 [north-letter]
