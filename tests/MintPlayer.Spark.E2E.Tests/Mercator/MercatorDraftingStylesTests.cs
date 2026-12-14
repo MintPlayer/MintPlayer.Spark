@@ -117,11 +117,11 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
         // The plane's Fill on the properties panel (docs/mercator_style_editor_PRD.md D3): Pattern, then a pattern of the
-        // list, each an edit (D5). A right click just inside the right edge picks the plane: its edge is as near as the
-        // line's, and its box holds the point (the nearer box comes first). One kind selected: no tabs (D2).
-        // Low on that edge: the Properties window floats just above the edge's middle, two pixels off it on CI.
+        // list, each an edit (D5). A right click inside the plane, away from its lines, picks it: at the edge the line goes
+        // first (docs/mercator_leftovers_PRD.md D20, D41). One kind selected: no tabs (D2).
+        // Low in it: the Properties window floats above the right edge's middle.
         var field = (string name) => PropertiesField(page, name);
-        await OpenPropertiesAsync(page, At(152019.8, 168007));
+        await OpenPropertiesAsync(page, At(152017, 168007.5));
         await Pw.Expect(page.Locator("[data-properties-tabs]")).ToHaveCountAsync(0);
         await field("FillFill").Locator("select").SelectOptionAsync(new SelectOptionValue { Label = "Pattern" });
         var pattern = field("FillPattern").Locator("select");
@@ -131,7 +131,7 @@ public class MercatorDraftingStylesTests : MercatorBrowserTest
         chosen.Should().NotBeNullOrEmpty();
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         await ClosePropertiesAsync(page);
-        await OpenPropertiesAsync(page, At(152019.8, 168007));
+        await OpenPropertiesAsync(page, At(152017, 168007.5));
         await Pw.Expect(field("FillPattern").Locator("select")).ToHaveValueAsync(chosen, new() { Timeout = Timeout });
         // The panel stays beside the drawing, over the plane's right: closed before the next press there.
         await ClosePropertiesAsync(page);

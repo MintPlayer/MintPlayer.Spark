@@ -4904,7 +4904,7 @@ that open, and M4c comes in the same PR.
 
 > **Since the leftovers PRD** (`docs/mercator_leftovers_PRD.md`, #842): the tools keep the heights (D1 to D5, D33), and take 3D
 > polylines. A click picks by the kind of shape first: points, lines, point symbols and texts, symbols along a line, planes. A
-> symbol is picked anywhere inside its drawn box (D20, D37).
+> symbol is picked anywhere inside its drawn box (D20, D37), and a plane anywhere inside it when nothing else is there (D41).
 
 M1 to M4 add entities and save them. M5 changes the ones a drawing has: it selects them, and moves, copies, rotates,
 scales, mirrors, erases, offsets, trims, extends, fillets, breaks, joins and explodes them, on S8's kernel (§5.32).

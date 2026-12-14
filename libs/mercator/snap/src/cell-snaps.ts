@@ -516,9 +516,10 @@ export class SnapCellSet {
 
   /**
    * The entity under the cursor for a selection (§5.37), among the same cells and edit layer: its handle, and the
-   * cell its snaps came from (null for the edit layer's), where the worker finds its records.
+   * cell its snaps came from (null for the edit layer's), where the worker finds its records. Without `inside`, a plane
+   * is picked by its edge only (leftovers PRD D41).
    */
-  pickEntity(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string): SelectedEntity | null {
+  pickEntity(cursor: Vec2, radius: number, drawn: Iterable<number>, hidden?: LayerFilter, edits?: string, inside = true): SelectedEntity | null {
     const near: PickCandidate[] = [];
     const cellOf = new Map<string, number | null>();
     for (const [number, cell] of this.numbered(drawn, edits)) {
@@ -527,7 +528,7 @@ export class SnapCellSet {
         if (!cellOf.has(candidate.item.id)) cellOf.set(candidate.item.id, number);
       }
     }
-    const handle = pickEntityAmong(cursor, radius, near);
+    const handle = pickEntityAmong(cursor, radius, near, inside);
     return handle === null ? null : { handle, cell: cellOf.get(handle) ?? null };
   }
 

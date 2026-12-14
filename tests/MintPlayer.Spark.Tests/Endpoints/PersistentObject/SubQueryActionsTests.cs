@@ -248,7 +248,7 @@ public class SubQueryActionsTests : SparkTestDriver
 
         var (status, _) = await host.SendAsync("/spark/po/delete-many", await DeleteMany("BqChildren/a"));
 
-        status.Should().NotBe(HttpStatusCode.NoContent);
+        status.Should().Be(HttpStatusCode.NotFound, "a right the user lacks answers as a missing row does");
         (await ExistsAsync<BqChild>("BqChildren/a")).Should().BeTrue();
     }
 

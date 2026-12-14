@@ -163,6 +163,48 @@ describe('the order of kinds (D20)', () => {
     expect(pickEntityAmong([0, 3], 0.1, [candidate('plane', [plane], { box: 3 })])).toBeNull();
   });
 
+  // D41: a plane's edge is most often the lines round it, which go first, so without its inside it can't be picked.
+  describe('the inside of a plane', () => {
+    const ring = (x0: number, y0: number, x1: number, y1: number): Primitive[] => {
+      const corners: [number, number][] = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ];
+      return corners.map((a, i): Primitive => ({ k: 'segment', a, b: corners[(i + 1) % 4], chord: true, fill: true }));
+    };
+    const parcel = candidate('parcel', ring(0, 0, 10, 10), { area: 100 });
+    const round = candidate(
+      'boundary',
+      ring(0, 0, 10, 10).map((p): Primitive => ({ ...p, fill: undefined })),
+      { area: 100 },
+    );
+
+    it('picks the plane where nothing else is, and at its edge the line', () => {
+      expect(pickEntityAmong([5, 5], 0.1, [round, parcel])).toBe('parcel');
+      expect(pickEntityAmong([9.95, 5], 0.1, [parcel, round])).toBe('boundary');
+      expect(pickEntityAmong([5, 5], 0.1, [parcel, candidate('wire', [{ k: 'segment', a: [0, 5.05], b: [10, 5.05] }])])).toBe('wire');
+      expect(pickEntityAmong([5, 5], 0.1, [parcel, candidate('symbol', [{ k: 'point', p: [5.5, 5.5], kind: 'insertion' }], { area: 4 })])).toBe('symbol');
+      expect(pickEntityAmong([11, 5], 0.1, [candidate('parcel', ring(0, 0, 10, 10), { box: 1 })])).toBeNull();
+    });
+
+    it('picks the smaller of two planes, and the one that holds the click before one it only touches', () => {
+      const house = candidate('house', ring(2, 2, 4, 4), { area: 4 });
+      const neighbour = candidate('neighbour', ring(10, 0, 20, 10), { box: 0.05 });
+      expect(pickEntityAmong([3, 3], 0.1, [parcel, house])).toBe('house');
+      expect(pickEntityAmong([9.95, 5], 0.1, [neighbour, parcel])).toBe('parcel');
+    });
+
+    it('a hole is not inside, and a tap that means a rectangle sees the edge only', () => {
+      const holed = candidate('holed', [...ring(0, 0, 10, 10), ...ring(4, 4, 6, 6)], { area: 100 });
+      expect(pickEntityAmong([5, 5], 0.1, [holed])).toBeNull();
+      expect(pickEntityAmong([2, 2], 0.1, [holed])).toBe('holed');
+      expect(pickEntityAmong([5, 5], 0.1, [parcel], false)).toBeNull();
+      expect(pickEntityAmong([9.95, 5], 0.1, [parcel], false)).toBe('parcel');
+    });
+  });
+
   it('within a kind, the nearest wins; among symbols, the smaller box', () => {
     const near: Primitive = { k: 'segment', a: [-1, 0.02], b: [1, 0.02] };
     expect(pickEntityAmong([0, 0.05], 0.1, [candidate('far', [{ k: 'segment', a: [-1, 0.1], b: [1, 0.1] }]), candidate('near', [near])])).toBe('near');

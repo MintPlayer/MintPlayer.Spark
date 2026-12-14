@@ -227,6 +227,15 @@ They are Claude's, from the evidence, unless one says otherwise.
   - A window takes a symbol by its whole drawn box. A lasso takes it when its box or only its place lies inside, so a corner of the box that sticks out doesn't matter.
   - The packed snaps hold the heights (S7). Of an array of symbols only the first has the height of its place, and the ends of an ellipse have none.
   - The cost: 0.006 ms for a click among 100,000 symbols (the middle of many clicks, measured on Claude's machine).
+- **D41 — A plane is picked anywhere inside it, when nothing else lies under the cursor** (Claude's, 2026-12-14, after a browser test failed).
+  - Until then only its edge counted, and that edge is most often the lines round it. With the owner's order (D20) those lines always win, so such a plane could not be clicked at all any more. Before D20 a
+    click just inside the edge took it, by chance of a tie.
+  - The order stays the owner's: at the edge the line goes first, and inside a plane every point, line and symbol goes before the plane.
+  - Of planes that lie in each other the smallest is picked. A hole is not inside.
+  - **A single tap with a finger doesn't do this.** On an empty place it starts a selection rectangle, and it must keep doing that on a drawing full of planes. A finger held on the plane opens its menu.
+  - Pythagoras picks a polygon at its centre point (its manual). Rejected: such a point, because nothing in Mercator shows it; and letting the plane win just inside its edge, because that breaks the owner's order.
+- **D42 — The schemas know `$remove`** (Claude's, 2026-12-14). D31 takes the library's menu group out of Mercator's `programUnits.json` with it, as every library's guide says. The server has always read it, but the JSON
+  schema called it an error, in an editor too. The schemas of `programUnits.json` and of a model file now allow it, and nothing but the key beside it. Rejected: leaving that one file out of the test.
 - **D38 — What a refusal says** (Claude's, while building D19, 2026-12-14). `MercatorRefusal` holds the code, the numbers and an English text for a log. The texts stand once, in the translations: the page reads
   them for what it shows itself, and the server for what Spark shows. For that, Spark's `SparkValidationException` takes a text in every language. A test holds that every code has a text in the three
   languages, with no more places for numbers than the server fills. The refusals a user can't cause (`ops.*`, `raster.*`, `settings.*`) stay English: they mean a defect in our own page.
@@ -390,10 +399,10 @@ build them side by side.
 - 2026-12-14: #841 merged, branch made from master. Five investigators and the main session; S4, S5 and S6 done. This file written.
 - 2026-12-14, later: the owner asked to be grilled (§4). Heights became the largest part: shown and typed for every shape, taken from what is clicked, and one height at a connected corner. Two
   answers rest on tests in Pythagoras that day (S1). Three of Claude's own proposals were turned round: the default in Connect, the empty Z field, and the bar instead of the bell.
-- 2026-12-14, evening: M1 to M12 built, partly by agents. The last checks found five defects that no unit test had seen:
+- 2026-12-14, evening: M1 to M12 built, partly by agents. S3 missed its gate, so one browser job measures instead of two. The last checks found five defects that no unit test had seen:
   - a polyline that got heights through the list of corners could not be saved (D36);
   - a double-click in Connect never brought the second line (D40);
   - the test project of Spark did not compile, so a green run had used an old build;
   - the height field in the list of corners had no form control, so a wrong height got no red border;
   - the console error of the push key (D31).
-  S3 missed its gate, so one browser job measures instead of two.
+- The same day, after that: three more. A plane between lines could not be clicked any more (D41), the schema refused Mercator's menu file (D42), and Mercator's deploy didn't watch the notifications libraries.

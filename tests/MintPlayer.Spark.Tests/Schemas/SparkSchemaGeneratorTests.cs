@@ -198,6 +198,59 @@ public sealed class SparkSchemaGeneratorTests
         }
     }
 
+    /// <summary>
+    /// What the composition accepts (docs/guide-library-layers.md): an inherited element goes out with its key and
+    /// <c>$remove</c>, and nothing but comments may stand beside them. Mercator takes the notifications library's menu group
+    /// out this way, and the schema called it an error (2026-12-14).
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "$remove": true }""", true)]
+    [InlineData("""{ "_why": "not here", "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "$remove": true }""", true)]
+    [InlineData("""{ "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "name": "menu.group" }""", true)]
+    [InlineData("""{ "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff" }""", false)]
+    [InlineData("""{ "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "$remove": false }""", false)]
+    [InlineData("""{ "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff", "name": "menu.group", "$remove": true }""", false)]
+    [InlineData("""{ "$remove": true }""", false)]
+    public void A_menu_group_is_removed_by_its_id_alone(string group, bool valid)
+    {
+        var problems = Validate(Schemas()["programUnits"], $$"""{ "programUnitGroups": [ {{group}} ] }""");
+
+        if (valid)
+            problems.Should().BeEmpty();
+        else
+            problems.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void A_menu_unit_and_the_named_elements_of_a_model_are_removed_by_their_key_too()
+    {
+        Validate(Schemas()["programUnits"], """
+            {
+              "programUnitGroups": [
+                {
+                  "id": "6f9619ff-8b86-d011-b42d-00cf4fc964ff",
+                  "name": "menu.group",
+                  "programUnits": [ { "id": "6f9619ff-8b86-d011-b42d-00cf4fc964fe", "$remove": true } ]
+                }
+              ]
+            }
+            """).Should().BeEmpty();
+
+        var model = """
+            {
+              "persistentObject": {
+                "name": "Car",
+                "attributes": [ { "name": "Brand", "$remove": true } ],
+                "tabs": [ { "name": "More", "$remove": true } ],
+                "groups": [ { "name": "Engine", "$remove": true } ]
+              },
+              "queries": [ { "name": "GetCars", "$remove": true } ]
+            }
+            """;
+        Validate(Schemas()["model"], model).Should().BeEmpty();
+        Validate(Schemas()["model"], model.Replace("\"Brand\", ", "\"Brand\", \"order\": 1, ")).Should().NotBeEmpty();
+    }
+
     /// <summary>Every hand-edited App_Data file of the six kinds in this repository, with its schema's name.</summary>
     internal static IEnumerable<(string Path, string Schema)> RepositoryFiles()
     {
