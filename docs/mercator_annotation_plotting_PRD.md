@@ -519,7 +519,8 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      - The generic part is a library, `MintPlayer.Spark.Files.Images.Tiles`. It isn't published: a package on nuget.org can't be taken back, so the owner decides (asked 2026-12-14).
      - Open: the solution file `MintPlayer.Spark.slnx` doesn't list that library yet. The permission check refused the edit, so it waits for the owner's word.
      - **The legal texts need a change before this goes live** (found 2026-12-14): version 2 says "Your original file itself is not kept", which is no longer true for pictures and PDFs, and the sentences on
-       exporting and deleting the account don't name files and fonts. A draft goes to the owner with the pull request.
+       exporting and deleting the account don't name files and fonts. The draft is §11; nothing is changed in the code before the owner agrees.
+     - **A template needs nothing on the server** (checked again 2026-12-14, after an agent had asked for a new kind of file): a template is a paper layout of the user's own style drawing.
    - [ ] `render`, first version in `ccdd7c072`, now 404 tests. Its WebGL code ran in headless Chromium: texts, images, sheets and views without an error, after three corrections. A character costs 36 bytes
      on the GPU, it was 32.
      - **The direction in which a view turns was wrong and is proven now.** A positive angle (group 51) turns the plan counter-clockwise on paper, and the centre of the view (12, 22) is counted in the turned
@@ -586,3 +587,46 @@ local script that prints counts only.
   and new numbers: labels, sheets and the PDF first, dimensions after the images. No question is open.
 - 2026-12-14: the owner gave the word to build: "Yes, run all spikes, implement all milestones, create the pull-request". Five new libraries: `text`, `pdf`, `annotate`, `plot` and `underlay`, in
   `libs/mercator`. opentype.js is pinned at 1.3.4, because 2.0.2 was two days old.
+- 2026-12-14: the first plots of real drawings came out blank, because the scale in their page setup was ignored. The plot and the white paper on the screen both get AutoCAD's rules for it.
+
+## 11. The legal texts, version 3 (a draft for the owner)
+
+Written from what the code does (checked 2026-12-14 in `DrawingFile`, `MercatorUserAsset`, `TileStore`, `MercatorAccountHooks` and `DrawingService.DeleteContentAsync`), not legal advice. Version 2 is in force from
+2026-12-21. Version 3 needs a date on or after the day that Stage 4 goes live (`MercatorLegalPages`, leftovers PRD D31), and every account gets the notice in the bell.
+
+**1. "Your drawings":** the last sentence, "Your original file itself is not kept", becomes:
+
+- en: "The drawing file itself (DWG, DXF or Pythagoras) is not kept."
+- fr: « Le fichier de dessin lui-même (DWG, DXF ou Pythagoras) n'est pas conservé. »
+- nl: "Het tekeningbestand zelf (DWG, DXF of Pythagoras) wordt niet bewaard."
+
+**2. A new item after it, "Pictures and PDFs in a drawing":**
+
+- en: "The pictures and PDFs you place in a drawing: the files exactly as you sent them, with their names. A photo can hold the place and time it was taken; Mercator does not remove or use that. Of a large scan the server
+  also makes small pictures (tiles) to show it quickly; they are deleted when the drawing has not been opened for 30 days, and made again when needed. Kept until you delete the file, the drawing or your account."
+- fr: « Les images et les PDF que vous placez dans un dessin : les fichiers exactement tels que vous les avez envoyés, avec leur nom. Une photo peut contenir le lieu et l'heure de la prise de vue ; Mercator ne les
+  supprime pas et ne les utilise pas. D'un grand scan, le serveur fait aussi de petites images (tuiles) pour l'afficher rapidement ; elles sont supprimées quand le dessin n'a pas été ouvert pendant 30 jours, et refaites
+  au besoin. Conservés jusqu'à la suppression du fichier, du dessin ou de votre compte. »
+- nl: "De afbeeldingen en pdf's die je in een tekening plaatst: de bestanden precies zoals je ze verstuurde, met hun naam. Een foto kan de plaats en het tijdstip van de opname bevatten; Mercator verwijdert of gebruikt die
+  niet. Van een grote scan maakt de server ook kleine beelden (tegels) om hem snel te tonen; die worden verwijderd wanneer de tekening 30 dagen niet geopend werd, en opnieuw gemaakt wanneer het nodig is. Bewaard tot je
+  het bestand, de tekening of je account verwijdert."
+
+**3. A new item, "Your fonts and pen tables":**
+
+- en: "Your fonts and pen tables: the font files (TrueType, OpenType, SHX) and pen tables (CTB, STB) you add to your account, with their names. Only you can use them. Kept until you delete them or your account."
+- fr: « Vos polices et tables de plumes : les fichiers de police (TrueType, OpenType, SHX) et les tables de plumes (CTB, STB) que vous ajoutez à votre compte, avec leur nom. Vous seul pouvez les utiliser. Conservés jusqu'à
+  leur suppression ou celle de votre compte. »
+- nl: "Je lettertypes en pentabellen: de lettertypebestanden (TrueType, OpenType, SHX) en pentabellen (CTB, STB) die je aan je account toevoegt, met hun naam. Alleen jij kan ze gebruiken. Bewaard tot je ze verwijdert, of je
+  account."
+
+**4. "Your rights":** after "the list of your drawings and folders" comes "the list of the files in your drawings, the list of your fonts and pen tables" (fr: « la liste des fichiers de vos dessins, la liste de vos polices
+et tables de plumes »; nl: "de lijst van de bestanden in je tekeningen, de lijst van je lettertypes en pentabellen"), and "with all your drawings" becomes "with all your drawings, their files, and your fonts and pen tables"
+(fr: « avec tous vos dessins, leurs fichiers et vos polices et tables de plumes »; nl: "samen met al je tekeningen, hun bestanden, en je lettertypes en pentabellen").
+
+**5. Terms, about what you upload:**
+
+- en: "Only add fonts, pictures and PDFs that you may use this way. A font's licence must allow it to be embedded in the PDFs you make."
+- fr: « N'ajoutez que des polices, des images et des PDF que vous pouvez utiliser ainsi. La licence d'une police doit permettre son intégration dans les PDF que vous créez. »
+- nl: "Voeg enkel lettertypes, afbeeldingen en pdf's toe die je zo mag gebruiken. De licentie van een lettertype moet toelaten dat het wordt ingesloten in de pdf's die je maakt."
+
+**For the owner to know:** the files are kept exactly as they were sent (D25, the owner's choice), so a photo keeps its place and time. That matters more once drawings can be shared (#849).
