@@ -181,7 +181,12 @@ ask about it often.
 - **Newstroke is the stroke font** (the owner asked for "an open font that carries all important characters", 2026-12-14). KiCad draws with it. Its glyph files in KiCad's repository
   (`tools/newstroke`) are CC0. KiCad's commit `4b85adb7` of 2015-11-19 names the author's permission for that; before, it was CC-BY.
   - It has all 175 characters tried: Latin letters with accents, ², ³, °, ±, Ø, €, ‰, ≤ and others. Seen beside the rest in one picture.
-  - The C++ file that KiCad generates from them has a GPL header. Mercator's table is made from the glyph files, never from that one.
+  - The C++ file that KiCad generates from them has a GPL header. Mercator's table is made from the glyph files, never from that one. Tried: 353 characters take 4.3 KB compressed. Of the 317 that were
+    compared with KiCad's own table, all widths are the same and 312 have the same strokes.
+  - **`txt` and `italic` become the stroke font, never Arial.** Pythagoras draws them as strokes too: of the `txt` texts of 5 drawings, none of 198 is text in its PDFs, where an Arial text is (strokes
+    inferred from that and from the number of lines, not seen).
+  - **The exact letter widths are not known.** The drawings don't give them: only 284 usable texts in `txt`, none in `italic`. At 0.83 times its own width, Newstroke leaves an error of 13 % at the
+    median. The strokes in Pythagoras' PDFs can give the widths and the slant of `italic`; that is measured in M2.
   - *Rejected:* Hershey, whose own letters are ASCII only; the EMS fonts (OFL, 154 of the 175); Relief SingleLine (OFL, 170, a good second); LibreCAD's fonts (GPL, or no licence named).
 - **SHX:** Autodesk documents the source (`.shp`), not the compiled file. Our own reader is realistic, about 300 lines. Autodesk's own SHX
   files are never shipped (D16).
@@ -257,6 +262,25 @@ clipboard came later (shortcuts PRD D29) and is not part of it: `clearDrawingCac
 the next user can paste the shapes the previous one copied last, with their texts. Read in the code, not tried by hand. It has a pull request of its
 own (#848, owner, 2026-12-14), because it is live today.
 
+### F10 — A dimension can be built, but not always as the other program drew it (S4, 2026-12-14)
+
+- **What the real dimensions are:** 16,641 in 164 drawings. 98.8 % are linear or aligned. Radius 83, ordinate 112 (one drawing), one angle, no diameter and no arc length. Two thirds change something
+  of their style for themselves. None has tolerances, limits or a second unit. 23 drawings have a decimal comma.
+- **A trial builder of a day** made 16,443 of them again and compared them with the block in the file. The same in every part, within 0.04 of the text height (0.1 mm for a text of 2.5 mm):
+
+  | Drawings | Dimensions the same | Mean per drawing |
+  |---|---|---|
+  | The manufacturer's catalogue (72, one dimension style) | 95 % | 95 % |
+  | All others (90) | 41 % | 50 % |
+  | Of those, saved as 2007 or later (61) | 46 % | 59 % |
+
+  - The report's "70 % per drawing" is the mean over both groups, so the catalogue lifts it. The split is my own count. The rules were tuned on these same drawings, so the numbers flatter.
+  - In the other drawings the number is right in 97 %, the arrows in 77 %, the place of the text in 77 %, the dimension line in 63 % and the extension lines in 49 %.
+  - 3,041 dimensions in 15 drawings have end marks of the program's own. Why the extension lines differ in 23 mostly old drawings is not found.
+- **The link to the shapes** (DIMASSOC) is in 99 drawings, all of 2007 or later. Autodesk documents it for DXF. For DWG, ACadSharp (MIT) reads it and serves as the example. The work is less in the
+  format than in finding the points again after every change.
+- ACadSharp's own way to build the block is no base: 0.2 % came out the same.
+
 ## 3. Decisions (Claude's proposal, from the evidence; the owner may override)
 
 ### Sizes and text
@@ -285,7 +309,12 @@ own (#848, owner, 2026-12-14), because it is live today.
 
 - **D4 — One builder makes the block of a dimension, a leader and a table,** for the screen, the plot and the file. It is a library of its own in `libs/mercator`, without the app or
   Angular. It is checked against the blocks in the 145 real drawings with dimensions (S4).
-- **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow.
+- **D28 — The block of a dimension in a file stays as it is until that dimension, or a shape it follows, changes** (*mine*, from S4). Opening, plotting or saving a drawing never redraws one, because our
+  block is the same as the stored one for only 41 % of the dimensions outside the catalogue (F10).
+  - A changed one is built again by our rules, from its own style. If the old block was not as our builder makes it, the change can be seen, and Mercator says so once for the drawing.
+  - *Rejected:* building all of them again on opening (a plan would look different without anyone having changed it), and copying every program's own marks.
+- **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow. Tolerances, limits and second units are kept
+  and can't be edited: no real dimension has them (F10).
 - **D6 — A dimension follows its shapes.** The link is written as AutoCAD writes it, which today is dropped (F1).
 - **D23 — A typed number is kept, and a panel lists them all** (owner, grill 5, 2026-12-14: "A - maybe we can provide a panel that lists all typed numbers").
   - A typed number that differs from the measured length by more than its own rounding gets a mark on the screen, never on the plot: 12.35 for 12.347 gets none.
@@ -303,8 +332,10 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D10 — Paper is an A size, or an A size's height with any length.** More than a third of the real plans are not an A size (F2). The length can follow from the drawing.
 - **D11 — A title block is a block with attributes,** and part of a template (D24). What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
   programs see plain text.
+  - The office's title block is loose text, never attributes (F2). So when a sheet is saved as a template, Mercator lists the texts on the paper. The user ticks those that differ per plan and gives each a
+    name. They become fields, and their content is emptied.
 - **D24 — A new sheet starts from a template in the library** (owner, grill 6, 2026-12-14). A template is a whole sheet: the paper, the title block with its logo, the place of the views, the
-  legend, the north arrow, the scale bar and the pen table. "New sheet" asks for a template and a scale.
+  legend, the north arrow, a scale bar if wanted (none of 23 delivered plans has one) and the pen table. "New sheet" asks for a template and a scale.
   - Any sheet of any drawing can be saved as a template, so an office's own sheet comes in by uploading its DWG. The title block's fields are emptied then, so no client's data comes along.
   - Mercator brings a few plain ones: A4, A3, A1 and a long one.
   - A template that changes later leaves the sheets made from it as they are. Mercator offers the update, as it does for placed symbols (library update PRD D5), and the user chooses.
@@ -383,11 +414,11 @@ own (#848, owner, 2026-12-14), because it is live today.
 | S5 | Can a phone show the largest real scans? | A JPEG of 267 megapixels (10.8 MB), one of 215 (23 MB) and one of 70: memory, time to the first picture, and zooming in. If not: which smaller pieces are needed, and whether the browser can keep them instead of the server. |
 | S6 | How good is a PDF underlay through pdf.js? | The scans and the plans with up to 1.1 million lines among the real PDFs: time and memory per zoom step, whether its lines come out for snapping, and whether a page can go into our own PDF as lines. |
 
-S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines. S5 and S6 come before M9.
+S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines. **All six are done (2026-12-14):** S1 in F4, S2 and S3 in F5, S4 in F10, S5 and S6 in F6.
 
 ## 6. Scenarios
 
-1. **From survey to plan.** Choose "New sheet", the office's A3 and 1:250. The view, title block, north arrow and scale bar are there. Fill in the client, plot, and the PDF looks like the screen.
+1. **From survey to plan.** Choose "New sheet", the office's A3 and 1:250. The view, title block and north arrow are there. Fill in the client, plot, and the PDF looks like the screen.
 2. **A long plan.** A road of 600 m at 1:250 goes on a sheet as high as A1 and 2.6 m long.
 3. **A boundary plan.** One command writes the length of every segment and the name of every corner. The table of coordinates is placed. The check says that the north arrow is missing.
 4. **A correction.** A corner moves 4 cm. Its dimensions, its label and the table change with it.
@@ -395,33 +426,39 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 ## 7. Plan
 
-**Part 1: text**
+The order follows what the office puts on a plan (F2): text, lengths and corner names on the drawing, then the sheet, then the plot. So there is a whole way from survey to PDF after M7, and the
+builder of dimensions no longer holds up the rest.
 
-- [x] S1, S2, S3 (2026-12-14).
-- [ ] S4.
+- [x] S1 to S6 (2026-12-14).
+
+**Part 1: text on the drawing**
+
 - [ ] **M1** One place that decides who may read and edit: D18. The notice for what isn't shown: D21.
-- [ ] **M2** Fonts and text styles: D1, D2.
+- [ ] **M2** Fonts and text styles, with the widths and the slant measured for `txt` and `italic` (F5): D1, D2.
 - [ ] **M3** Formatted text: D3.
+- [ ] **M4** Labels on a boundary: D7.
 
-**Part 2: dimensions, leaders and tables**
+**Part 2: from sheet to PDF**
 
-- [ ] **M4** The builder, linear and aligned dimensions, their styles, the link to the shapes, and the panel of typed numbers: D4, D5, D6, D23.
-- [ ] **M5** The other dimensions, and leaders: D5.
-- [ ] **M6** Labels on a boundary, and the table of coordinates: D7, D8.
+- [ ] **M5** Sheets and views: D9, D10, D22.
+- [ ] **M6** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D11, D24.
+- [ ] **M7** The PDF: D13, D14.
 
-**Part 3: the sheet**
+**Part 3: what lies under the drawing**
 
-- [ ] **M7** Sheets and views: D9, D10, D22.
-- [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
-- [x] S5, S6 on a computer (2026-12-14). A real phone is tried in M9a.
-- [ ] **M9a** Images, in tiles: D17, D25, D27.
-- [ ] **M9b** PDF underlays: drawn plans first, then scans, then their layers: D26.
+- [ ] **M8** Images, in tiles, tried on a real phone: D17, D25, D27.
+- [ ] **M9** PDF underlays: drawn plans first, then scans, then their layers: D26.
 
-**Part 4: the plot**
+**Part 4: dimensions, tables and leaders**
 
-- [ ] **M10** The PDF: D13, D14.
-- [ ] **M11** Pens, SVG, PNG, and all sheets at once: D14, D15, D16.
-- [ ] **M12** The check of a boundary plan: D12.
+- [ ] **M10** The builder, linear and aligned dimensions, their styles, the link to the shapes, and the panel of typed numbers: D4, D5, D6, D23, D28.
+- [ ] **M11** The table of coordinates: D4, D8.
+- [ ] **M12** The other dimensions, and leaders: D5.
+
+**Part 5: the rest of the plot**
+
+- [ ] **M13** Pens, SVG, PNG, and all sheets at once: D14, D15, D16.
+- [ ] **M14** The check of a boundary plan: D12.
 
 **Tests:** S4's comparison becomes a test over invented drawings with the same patterns, since real ones can't enter the repository. The check over the real drawings stays a
 local script that prints counts only.
@@ -436,7 +473,9 @@ local script that prints counts only.
 ## 9. Risks
 
 - **A wrong number on a plan has legal weight.** A dimension, a label and a table are computed from the drawing and follow it (D6, D8).
-- **The builder (D4) is the largest piece and everything in part 2 waits for it.** S4 says beforehand how close it comes.
+- **The builder (D4) is the largest piece.** Only part 4 waits for it. A dimension that somebody changes can look a little different than before (D28).
+- **Nothing was tried on a real phone, in Acrobat or in AutoCAD.** The phone comes in M8. The owner opens a few files in the programs they have.
+- **A text in `txt` or `italic` can come out wider or narrower than in the program it came from** until M2 has measured them (F5), and a little afterwards.
 - **One office is our evidence** (F2). Another may use what this one hardly does.
 - **An export to another version drops what Mercator doesn't model** (F1). What this stage models for the first time, such as a dimension's link, is no longer lost.
 
@@ -456,10 +495,12 @@ local script that prints counts only.
   the office's scans are PDF files.
 - 2026-12-14: the pen tables that the drawings name showed that F2 mixed the office's own plans with drawings from others. F2 is corrected. The owner allowed a team for further investigation ("Feel
   free to launch a new team to further investigate"). Five members: what the office's own plans contain, S1, S2 with S3, S4, and S5 with S6.
-- 2026-12-14: F2 rewritten after the first report. Of the 178 real sheets, 72 are one manufacturer's catalogue, and 76 are the office's. I counted both again from the raw records: 650 drawings with
-  the office's layer, 77 of them sheets, and 72 sheets of one year with 30 shared layers. The report advised to move dimensions back; half of the delivered plans have them, so that is not followed.
+- 2026-12-14: F2 rewritten after the first report. Of the 178 real sheets, 72 are one manufacturer's catalogue, and 76 are the office's. I counted both again from the raw records, with a slightly wider rule: 650
+  drawings with the office's layer, 77 of them sheets (the report has 649 and 76), and 72 sheets of one year with 30 shared layers. The report advised to move dimensions back; half of the delivered plans have them, so that is not followed.
 - 2026-12-14: S1, S2 and S3 are done (F4, F5). The owner asked for an open font with every important character; Newstroke replaces Hershey.
 - 2026-12-14: S5 and S6 are done on a laptop (F6). The report's sizes of the tiles leave out the full size, which it wanted to cut from the stored file. Its own measurement shows that such a cut decodes
   the whole picture, so that part went back to the investigator. Q5 is dropped.
 - 2026-12-14: the answer on the tiles is in (F6): the server can make them row by row, with little memory. Storing them is for the owner to decide (Q6), because it comes close to what grill 7 didn't choose.
 - 2026-12-14: the owner allowed the tiles and left the details to me (D27).
+- 2026-12-14: S4 is done (F10), and with it all six. It led to D28. The widths of `txt` and `italic` can't be had from the drawings, so M2 measures them in Pythagoras' PDFs. The milestones have a new order
+  and new numbers: labels, sheets and the PDF first, dimensions after the images. No question is open.
