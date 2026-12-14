@@ -215,8 +215,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
         var po = await client.GetPersistentObjectAsync(ItemTypeId, "items/1");
         po!.Attributes.Select(a => a.Name).Should().NotContain("Code");
         po["Pin"].Value.Should().BeNull("the load blanks the protected Pin");
-        po["Name"].Value = "renamed";
-        po["Name"].IsValueChanged = true;
+        po["Name"].SetValue("renamed");
 
         var saved = await client.UpdatePersistentObjectAsync(po);
 
@@ -281,10 +280,8 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
         var po = await client.GetPersistentObjectAsync(ItemTypeId, "items/1");
         var lines = (PersistentObjectAttributeAsDetail)po!["Lines"];
         var row = lines.Objects!.Single();
-        row["Label"].Value = "changed";
-        row["Label"].IsValueChanged = true;
-        row["Qty"].Value = 99;
-        row["Qty"].IsValueChanged = true;
+        row["Label"].SetValue("changed");
+        row["Qty"].SetValue(99);
         lines.Objects = [row, NewRow("added", 5)];
         lines.IsValueChanged = true;
 
@@ -412,8 +409,7 @@ public class AttributeWriteEnforcementTests : SparkTestDriver
             attribute = new PersistentObjectAttribute { Name = name, DataType = "string" };
             po.AddAttribute(attribute);
         }
-        attribute.Value = value;
-        attribute.IsValueChanged = true;
+        attribute.SetValue(value);
     }
 
     private static Po NewRow(string label, int qty) => new()

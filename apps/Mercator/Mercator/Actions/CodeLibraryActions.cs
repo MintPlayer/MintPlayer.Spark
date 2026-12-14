@@ -78,7 +78,7 @@ public partial class CodeLibraryActions : DefaultPersistentObjectActions<CodeLib
                 "Deze bibliotheek hoort bij Mercator en kan niet gewijzigd worden. Maak een eigen kopie om ze aan te passen."));
 
         var asks = context.Phase == DisableActionsPhase.Load
-            ? context.TargetKind == DisableActionsTargetKind.Query
+            ? context.TargetKind == DisableActionsTargetKind.Query || context.IsNewObject
             : context.ActionName == "New";
         if (!asks || access.UserId is not { } userId) return;
         if (await libraries.NewLibraryRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;

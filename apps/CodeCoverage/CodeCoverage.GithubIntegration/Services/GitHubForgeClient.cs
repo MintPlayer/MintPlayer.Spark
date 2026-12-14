@@ -314,4 +314,77 @@ public partial class GitHubForgeClient : IForgeClient
                 repository.OwnerLogin, repository.Name, branch);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>GitHub's <c>protected</c> flag is true for a ruleset as well as for classic protection (measured 2026-12-14).</remarks>
+    public async Task<bool> IsBranchProtectedAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (await ResolveInstallationAsync(repository, cancellationToken) is not { } installationId) return true;
+            var client = await installationService.CreateInstallationClientAsync(installationId);
+            return (await client.Repository.Branch.Get(repository.OwnerLogin, repository.Name, branch)).Protected;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not read whether {Owner}/{Repo}:{Branch} is protected; taking it as protected.",
+                repository.OwnerLogin, repository.Name, branch);
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// One at a time, and on to the next after a failure: each one that moved is saved, whatever happens to the branch. A
+    /// second run finds only those that are still on the old base, so nothing is moved or commented on twice. GitHub answers
+    /// 422 when the same head already has a pull request into the new base.
+    /// </remarks>
+    public async Task<bool> RetargetPullRequestsAsync(Repository repository, string fromBranch, string toBranch, string comment, CancellationToken cancellationToken = default)
+    {
+        Octokit.IGitHubClient client;
+        IReadOnlyList<Octokit.PullRequest> dependents;
+        try
+        {
+            if (await ResolveInstallationAsync(repository, cancellationToken) is not { } installationId) return false;
+            client = await installationService.CreateInstallationClientAsync(installationId);
+            dependents = await client.PullRequest.GetAllForRepository(repository.OwnerLogin, repository.Name,
+                new Octokit.PullRequestRequest { State = Octokit.ItemStateFilter.Open, Base = fromBranch });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not list the pull requests based on {Owner}/{Repo}:{Branch}.",
+                repository.OwnerLogin, repository.Name, fromBranch);
+            return false;
+        }
+
+        var allMoved = true;
+        foreach (var number in dependents.Select(dependent => dependent.Number))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await client.PullRequest.Update(repository.OwnerLogin, repository.Name, number, new Octokit.PullRequestUpdate { Base = toBranch });
+                logger.LogInformation("Moved {Owner}/{Repo}#{Number} from {From} to {To}.",
+                    repository.OwnerLogin, repository.Name, number, fromBranch, toBranch);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                allMoved = false;
+                logger.LogWarning(ex, "Could not move {Owner}/{Repo}#{Number} from {From} to {To}.",
+                    repository.OwnerLogin, repository.Name, number, fromBranch, toBranch);
+                continue;
+            }
+
+            try
+            {
+                await client.Issue.Comment.Create(repository.OwnerLogin, repository.Name, number, comment);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not comment on the moved {Owner}/{Repo}#{Number}.", repository.OwnerLogin, repository.Name, number);
+            }
+        }
+
+        return allMoved;
+    }
 }

@@ -55,6 +55,15 @@ public interface IForgeClient
     /// <summary>Deletes a branch. Best-effort, never throws; the implementation logs its outcome.</summary>
     Task DeleteBranchAsync(Repository repository, string branch, CancellationToken cancellationToken = default);
 
+    /// <summary>Whether the forge protects a branch; true when it cannot be read. See <see cref="Forge.IForgeIntegration.IsBranchProtectedAsync"/>.</summary>
+    Task<bool> IsBranchProtectedAsync(Repository repository, string branch, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Moves every open pull request from one base branch to another, with a comment; true when none is left on the old one.
+    /// See <see cref="Forge.IForgeIntegration.RetargetPullRequestsAsync"/>.
+    /// </summary>
+    Task<bool> RetargetPullRequestsAsync(Repository repository, string fromBranch, string toBranch, string comment, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Source of one file at an exact commit, or null when there is no such file (the forge's 404) or no credential and no
     /// anonymous path. Never stored. ⚠️ Any other failure throws (dependency-updates PRD P16): a rate limit as a

@@ -64,8 +64,9 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// </summary>
     public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
+        // The list's New button (a query), the create page (a new object) and the save: one rule, one notification (#734).
         var asks = context.Phase == DisableActionsPhase.Load
-            ? context.TargetKind == DisableActionsTargetKind.Query
+            ? context.TargetKind == DisableActionsTargetKind.Query || context.IsNewObject
             : context.ActionName == "New";
         if (!asks || access.UserId is not { } userId) return;
         if (await drawings.NewDrawingRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
@@ -76,15 +77,14 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     }
 
     /// <summary>
-    /// The create page, opened past the quota by its address: it says why above the form, and the save is refused
-    /// (<see cref="OnDisableActionsAsync"/>).
+    /// The quota is not said here: <see cref="OnDisableActionsAsync"/> is asked for the new object too, and its
+    /// notification reaches the create page (#734).
     /// </summary>
-    public override async Task OnNewAsync(SparkNewArgs args)
+    public override Task OnNewAsync(SparkNewArgs args)
     {
-        if (access.UserId is { } userId && await drawings.NewDrawingRefusalAsync(userId, args.CancellationToken) is { } refusal)
-            args.PersistentObject.AddNotification(refusal.Say(translations), NotificationKind.Warning);
         // No base call (a hook owns the new object, D1), so the open folder's reference is filled here (folders PRD D17).
         args.FillParentReference();
+        return Task.CompletedTask;
     }
 
     /// <summary>The content head and its chunks live beside the drawing; they go with it.</summary>

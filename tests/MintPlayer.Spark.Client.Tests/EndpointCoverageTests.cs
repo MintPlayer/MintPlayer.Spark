@@ -83,8 +83,14 @@ public class EndpointCoverageTests
         using (client)
         {
             await client.NewPersistentObjectAsync(
-                typeId, asDetailAttribute: "Services", parentType: "Car", parentId: "cars/1",
-                parameters: new Dictionary<string, string> { ["mode"] = "quick" });
+                typeId,
+                new SparkNewOptions
+                {
+                    AsDetailAttribute = "Services",
+                    ParentType = "Car",
+                    ParentId = "cars/1",
+                    Parameters = new Dictionary<string, string> { ["mode"] = "quick" },
+                });
         }
 
         handler.Requests[^1].RequestUri!.AbsolutePath.Should().Be("/spark/po/new");
@@ -93,6 +99,47 @@ public class EndpointCoverageTests
         body.GetProperty("parentType").GetString().Should().Be("Car");
         body.GetProperty("parentId").GetString().Should().Be("cars/1");
         body.GetProperty("parameters").GetProperty("mode").GetString().Should().Be("quick");
+    }
+
+    [Fact]
+    public async Task New_from_a_reference_picker_sends_the_attribute_and_the_owner_object()
+    {
+        var (client, handler) = NewClientWithWarmup();
+        var typeId = Guid.NewGuid();
+        handler.Enqueue(Envelope(PoJson(typeId, "")));
+        var owner = new PersistentObject { Id = "cars/1", Name = "Car", ObjectTypeId = typeId, Attributes = [] };
+
+        using (client)
+        {
+            await client.NewPersistentObjectAsync(
+                "person",
+                new SparkNewOptions { ParentType = "Car", ReferenceAttribute = "Owner", Parent = owner });
+        }
+
+        var body = handler.LastBody();
+        body.GetProperty("referenceAttribute").GetString().Should().Be("Owner");
+        body.GetProperty("parentType").GetString().Should().Be("Car");
+        body.GetProperty("parent").GetProperty("id").GetString().Should().Be("cars/1");
+    }
+
+    [Fact]
+    public async Task Create_sends_the_sub_query_parent_the_new_started_from()
+    {
+        var (client, handler) = NewClientWithWarmup();
+        var typeId = Guid.NewGuid();
+        handler.Enqueue(Envelope(PoJson(typeId, "answers/1")));
+        var po = new PersistentObject { Name = "Answer", ObjectTypeId = typeId, Attributes = [] };
+
+        using (client)
+        {
+            await client.CreatePersistentObjectAsync(po, new SparkSubQueryParent("Question", "questions/1", "question-answers"));
+        }
+
+        handler.Requests[^1].RequestUri!.AbsolutePath.Should().Be("/spark/po/create");
+        var body = handler.LastBody();
+        body.GetProperty("parentType").GetString().Should().Be("Question");
+        body.GetProperty("parentId").GetString().Should().Be("questions/1");
+        body.GetProperty("queryId").GetString().Should().Be("question-answers");
     }
 
     [Fact]

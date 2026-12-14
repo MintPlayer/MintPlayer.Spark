@@ -83,7 +83,8 @@ public class QnASubQueryTests
         var (author, questionId, _) = await QuestionWithAnswersAsync("new-api", 0);
         using var _ = author;
 
-        var blank = await author.Client.NewPersistentObjectFromSubQueryAsync("answer", "Question", questionId, "question-answers");
+        var blank = await author.Client.NewPersistentObjectAsync(
+            "answer", SparkNewOptions.FromSubQuery(new SparkSubQueryParent("Question", questionId, "question-answers")));
 
         (blank["QuestionId"].Value?.ToString()).Should().Be(questionId);
     }

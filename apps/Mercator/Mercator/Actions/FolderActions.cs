@@ -71,7 +71,7 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
     public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
         var asks = context.Phase == DisableActionsPhase.Load
-            ? context.TargetKind == DisableActionsTargetKind.Query
+            ? context.TargetKind == DisableActionsTargetKind.Query || context.IsNewObject
             : context.ActionName == "New";
         if (!asks || access.UserId is not { } userId) return;
         if (await folders.NewFolderRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;

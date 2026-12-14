@@ -213,7 +213,10 @@ public interface IForgeMergeQueue
         string? commitMessage,
         CancellationToken cancellationToken = default);
 
-    /// <summary>The outcome of an earlier <see cref="RequestMergeAsync"/>, by its <see cref="ForgeMergeRequest.RequestId"/>.</summary>
+    /// <summary>
+    /// The outcome of an earlier <see cref="RequestMergeAsync"/>, by its <see cref="ForgeMergeRequest.RequestId"/>. Also of a
+    /// request that somebody else made (<see cref="ForgeMergeRequest.AlreadyPending"/>).
+    /// </summary>
     Task<ForgeMergeRequest> GetMergeRequestStatusAsync(Repository repository, int number, string requestId, CancellationToken cancellationToken = default);
 
     /// <summary>Every review on the pull request, oldest first, with the commit each one was given on (O11's floor).</summary>
@@ -509,7 +512,11 @@ public enum EForgeMergeMethod
 /// <param name="RequestId">The forge's id for the request (GitHub's <c>uuid</c>); null once merged or when refused synchronously.</param>
 /// <param name="MergeCommitSha">The merge commit, when <see cref="EForgeMergeState.Merged"/>.</param>
 /// <param name="Message">The forge's own words: why it failed, or what it is waiting for. Shown on the queue check run.</param>
-public sealed record ForgeMergeRequest(EForgeMergeState State, string? RequestId, string? MergeCommitSha, string? Message);
+/// <param name="AlreadyPending">
+/// The forge made no request: one was pending already, and <paramref name="RequestId"/> names that one (#726). It can be
+/// another App's or a person's, and the forge does not say whose, so its failure says nothing about a request of our own.
+/// </param>
+public sealed record ForgeMergeRequest(EForgeMergeState State, string? RequestId, string? MergeCommitSha, string? Message, bool AlreadyPending = false);
 
 public enum EForgeMergeState
 {

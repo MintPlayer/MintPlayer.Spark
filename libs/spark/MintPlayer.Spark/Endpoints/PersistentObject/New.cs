@@ -44,6 +44,7 @@ internal sealed partial class NewPersistentObject : IPostEndpoint<NewPersistentO
     [Inject] private readonly IHttpContextAccessor httpContextAccessor;
     [Inject] private readonly IEffectiveObjectFactory effectiveObjectFactory;
     [Inject] private readonly Abstractions.Storage.ISparkSession session;
+    [Inject] private readonly IDisabledActionsEvaluator disabledActions;
 
     /// <summary>A body that cannot be bound gets the refusal an unusable request gets below, never a parse error (PRD D3a).</summary>
     protected override ValueTask<IResult> OnBindFailedAsync(HttpContext context, EndpointBindingException? failure)
@@ -120,6 +121,10 @@ internal sealed partial class NewPersistentObject : IPostEndpoint<NewPersistentO
         // a value the hook writes onto a removed attribute goes nowhere.
         var po = await ScaffoldAsync(entityType, clrType, httpContext.RequestAborted);
         await InvokeHookAsync(entityType, clrType, po, parent, asDetailParent: null, request, httpContext, subQuery);
+
+        // Is New possible now? (#734, D8) The answer is the object's own: DisabledActions holds New and the rule's
+        // notifications say why, so the page can show them. Still a 200, because a refusal here would not hold the reason.
+        await disabledActions.ApplyOnNewAsync(po, parent);
         return ClientResult.Envelope(clientAccessor, po, StatusCodes.Status200OK);
     }
 
@@ -165,6 +170,9 @@ internal sealed partial class NewPersistentObject : IPostEndpoint<NewPersistentO
 
         await InvokeHookAsync(entityType, clrType, po, parent, asDetailParent: null, request, httpContext,
             reference: new SparkNewReferenceContext(parentType, attrDef));
+
+        // As a standalone New: the picker's Add new is a create of the referenced type, so the same rule holds it (#734).
+        await disabledActions.ApplyOnNewAsync(po, parent);
         return ClientResult.Envelope(clientAccessor, po, StatusCodes.Status200OK);
     }
 
@@ -284,6 +292,10 @@ internal sealed partial class NewPersistentObject : IPostEndpoint<NewPersistentO
         // Both references, and deliberately the same instance: they differ in meaning, not identity.
         // AsDetailParent is the narrow one that says the parent owns the save.
         await InvokeHookAsync(entityType, clrType, po, parent, asDetailParent: parent, request, httpContext);
+
+        // The disabled-action rule is not asked here (#734, D8): the row is saved with its owner, so the owner's Edit
+        // rule holds it, and the row type's New is never judged at that save. A "New" withheld here would be offered
+        // by no save path and refused by none.
         return ClientResult.Envelope(clientAccessor, po, StatusCodes.Status200OK);
     }
 

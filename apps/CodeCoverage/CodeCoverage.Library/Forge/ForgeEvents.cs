@@ -146,12 +146,17 @@ public sealed record PullRequestTypeChosen(string RepositoryId, int Number, stri
 /// <c>merge_commit_sha</c>). The merge queue records it when this event, rather than its own poll,
 /// completes a merge it requested (merge-queue PRD §0 D94); null when the forge does not say.
 /// </param>
+/// <param name="BaseRef">
+/// The branch it was merged into. The pull requests that are based on its source branch move there before that branch is
+/// deleted (#742); null when the forge does not say, and then the branch stays.
+/// </param>
 public sealed record PullRequestMerged(
     string RepositoryId,
     int Number,
     string? HeadRef,
     bool HeadIsFromSameRepository,
-    string? MergeCommitSha = null) : IForgeEvent;
+    string? MergeCommitSha = null,
+    string? BaseRef = null) : IForgeEvent;
 
 /// <summary>A repository changed its name or moved to a different owner.</summary>
 /// <remarks>

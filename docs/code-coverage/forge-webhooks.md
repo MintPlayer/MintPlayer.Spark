@@ -79,7 +79,7 @@ for a port, not as a specification.
 |---|---|---|---|
 | **`BranchCommitPushed`** | ✅ `push` | `Push Hook` | `repo:push` |
 | **`PullRequestUpdated`** | ✅ `pull_request` — `opened`, `reopened`, `synchronize` | `Merge Request Hook` — `open`, `reopen`, `update` | `pullrequest:created`, `pullrequest:updated` |
-| **`PullRequestMerged`** | ✅ `pull_request` — `closed` **with `merged: true`** | `Merge Request Hook` — action `merge` | `pullrequest:fulfilled` |
+| **`PullRequestMerged`** | ✅ `pull_request` — `closed` **with `merged: true`**, with both branches: the open pull requests on the source branch move to the target branch before the source branch is deleted (#742) | `Merge Request Hook` — action `merge` | `pullrequest:fulfilled` |
 | **`OwnerRenamed`** | ✅ `organization` / `installation_target` — `renamed` | `System Hook` — `group_rename`, `user_rename` | ⚠️ no known webhook |
 | **`RepositoryRenamed`** | ✅ `repository` — `renamed`, `transferred` | `System Hook` — `project_rename`, `project_transfer` | `repo:transfer` |
 | **`RepositoryConnectionChanged`** | ✅ `repository` `deleted`; `installation_repositories` `removed`; `installation` `deleted`/`suspend`/`unsuspend` | `System Hook` `project_destroy`; token revoked or 401 on access | app uninstalled; `repo:deleted` |

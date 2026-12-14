@@ -2,6 +2,13 @@
   "name": "MintPlayer.Spark.E2E.Tests",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "implicitDependencies": ["Fleet", "QnA", "HR", "SparkId", "MintPlayer", "SqlDemo", "Readings", "Mercator"],
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/tests/MintPlayer.Spark.Tests/Files/Fixtures/*"
+    ]
+  },
   "targets": {
     "test": {
       "inputs": [

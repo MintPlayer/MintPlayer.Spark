@@ -39,8 +39,7 @@ public class QnAContributionsTests
 
         await translator.Client.SaveTranslationsAsync(question.Id!, po =>
         {
-            po["Title"].Value = "Hijacked title";
-            po["Title"].IsValueChanged = true;
+            po["Title"].SetValue("Hijacked title");
             po.AddTranslation("nl", "Latn", "Hoe vertaal ik dit?", "Een vertaalde vraag.");
         });
 
@@ -74,8 +73,7 @@ public class QnAContributionsTests
 
         await author.Client.SaveTranslationsAsync(question.Id!, po =>
         {
-            po["Title"].Value = "Own title, edited";
-            po["Title"].IsValueChanged = true;
+            po["Title"].SetValue("Own title, edited");
             po.AddTranslation("fr", "Latn", "Titre", "Corps");
         });
 
@@ -215,10 +213,8 @@ public static class QnATranslations
     {
         var rows = (PersistentObjectAttributeAsDetail)question["Translations"];
         var row = (rows.Objects ?? []).Single(r => r.Id == key);
-        row["Title"].Value = title;
-        row["Title"].IsValueChanged = true;
-        row["Body"].Value = body;
-        row["Body"].IsValueChanged = true;
+        row["Title"].SetValue(title);
+        row["Body"].SetValue(body);
         rows.IsValueChanged = true;
     }
 }
