@@ -7173,6 +7173,8 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 
 ### Stage 4: styles, annotation and plotting (PR 5)
 
+**Its PRD and plan are [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md)** (2026-12-14), which details this list.
+
 - **Linetypes:** dashes, embedded symbols and text, e.g. fence, hedge, watercourse, railway. Plus `.lin` import and
   export.
 - **Hatch patterns:** `.pat` import and export, solid and gradient fills, islands.

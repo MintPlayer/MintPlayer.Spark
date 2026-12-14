@@ -2113,6 +2113,9 @@ here. Not built: the parametric constraints (S11, D19).
 
 ## Stage 4: styles, annotation and plotting (PR 5)
 
+**Its PRD and plan are [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md)** (2026-12-14). The list below is the main PRD's;
+that file says what is done in which order, and which parts the owner is asked about.
+
 - [x] Linetypes with symbols (`.lin`), hatch patterns (`.pat`): pulled into #801 (styles PRD M1, M6, M7, M14): the
       ISO 128 set, complex line styles drawn, every hatch family drawn, `.lin` and `.pat` imported into a style drawing.
 - [ ] S7 carry-over: SHX/Hershey stroke text, TTF outlines (opentype.js), linetypes with shapes and text, hatch

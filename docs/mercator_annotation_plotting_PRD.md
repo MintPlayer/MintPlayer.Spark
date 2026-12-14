@@ -1,7 +1,7 @@
 # PRD and plan: styles, annotation and plotting (Mercator's Stage 4)
 
-**Status (2026-12-14):** investigation running on `feat/mercator-annotation-plotting`. Nothing is built, and nothing is decided until §4 is
-answered.
+**Status (2026-12-14):** the investigation is done, on `feat/mercator-annotation-plotting`. Nothing is built. The decisions in §3 are Claude's
+proposal, and the owner's answers to §4 come first.
 
 This file is both the PRD and the plan of Stage 4 (`docs/mercator_PRD.md` §6). It details D16 (fonts), D21 (plotting), D4, D15, D26 and D28
 (sharing) of the main PRD, and revises them where it says so. Line types, hatch patterns and plain TEXT and MTEXT are built already (#801).
@@ -44,7 +44,47 @@ Five investigators on 2026-12-14. Real surveys are client data: only counts are 
 - **What Mercator doesn't model survives only in the same format and version** (main PRD D9). An export to another version drops fields, the link of a
   dimension to its geometry, DWF and DGN underlays and the data of dynamic blocks, without saying so.
 
-### F2 — What real drawings use (waiting for the investigation)
+### F2 — Real drawings come in two kinds, and the finished plans use far more than the average says
+
+954 different DWG files and 1,004 different PDF files from one surveying office, of 2005 to 2026. 947 of the DWGs could be read. The script and its
+counts stay outside the repository.
+
+**The averages mislead.** They mix three groups:
+
+| | One sheet with one view, nothing else on the paper | **A real sheet: something is drawn on the paper** | No sheet |
+|---|---|---|---|
+| Drawings | 577 (61 %) | **178 (19 %)** | 192 (20 %) |
+| Written through the ODA library | 8 of 10 | 3 of 10 | 2 of 10 |
+| Text | 94 % | **97 %** | 18 % |
+| Dimensions | 3 % | **56 %** | 16 % |
+| Blocks with attributes | 71 % | **89 %** | 10 % |
+| A title block with attributes on the paper | – | **46 %** | – |
+| Images | 4 % | **33 %** (28 % on the paper) | 7 % |
+| A pen table of their own (CTB) | 2 % | **49 %** | – |
+| TrueType text | 1 % | **56 %** | 7 % |
+| More than one sheet / view | 4 % / 4 % | **26 % / 33 %** | – |
+| Layers hidden in one view | 1 % | **48 %** | – |
+| External references | 0 % | **3 %** | 2 % |
+
+- The first group looks like what a program writes by itself at an export. That it is Pythagoras is likely, since it documents no dimensions (F3), but [U].
+- **The second group is what this stage must be able to make.** Judged by the average, dimensions are rare (15 %). In a finished plan they are not.
+- **Dimensions** are linear or aligned in 143 of the 145 drawings that have any. 5 % of all drawings have one whose text was typed over the measured value.
+- **Text** is nearly always MTEXT (71 % of the drawings; TEXT 11 %). Its codes, as a share of all drawings with their blocks: font 77 %, underline 39 %, new
+  paragraph 29 %, colour 15 %, height 9 %, stacked fractions 0.8 %.
+- **Fonts:** the standard `txt` is used in 67 % of the drawings and TrueType in 13 %, mostly Arial.
+- **Hardly used:** multileaders 1.1 %, external references 0.8 %, old leaders 0.3 %, MLINE 0.3 %, PDF underlays 0.3 %. Annotative shapes 1.1 %. No drawing has
+  a TABLE, as far as the reader shows. Fields: 8 % at most.
+- **Scales of the views:** 1:500, 1:200, 1:100, 1:50 and 1:1000 most often. This is computed from the view's height, so it is an estimate.
+
+**The PDFs show how plans leave the office.** 437 of them are plans (1,000 lines or more, not from an office program):
+
+- **Paper: 160 (37 %) are not an A size.** 101 of those have the height of an A size, mostly A1 or A3, with a length of their own. The longest is 3.05 m. A3 95, A4 69, A1 67, A2 28, A0 18.
+- **Lines on a plan:** half have fewer than 11,000, one in ten more than 95,000, five more than 500,000, and the largest 1.1 million.
+- 59 % have text as characters that can be searched, and 33 % have layers. 95 % are one page. None is PDF/A.
+- More than half (238) were printed through a PDF printer. Of the 132 that name no program, 95 % have layers, as Pythagoras' own PDFs have (F3) [U].
+
+**Their limits:** it is one office. "Plan" and "real sheet" are rules of mine, not a judgement per file. Of 3,253 DXF files only 200 were sampled, and 9 in 10 are raw measurements
+from an instrument, so they say nothing here.
 
 ### F3 — What a Belgian boundary plan must show, and how Pythagoras makes a plan
 
@@ -79,10 +119,10 @@ ask about it often.
 
 ### F4 — A PDF of a large drawing needs our own writer
 
-- **No library streams one page.** A drawing can put 500,000 paths on one page. pdf-lib (MIT, no release since May 2022), its maintained fork
+- **No library streams one page.** A drawing can put 500,000 paths on one page; five of the 437 real plans do (F2). pdf-lib (MIT, no release since May 2022), its maintained fork
   `@cantoo/pdf-lib` (MIT) and jsPDF (MIT) build the document in memory. PDFKit (MIT, November 2026) streams its output, but buffers a page's content.
 - **Our own writer is estimated at 1,500 to 2,500 lines.** It needs: objects and cross-reference table, a content stream in chunks, resources,
-  layers (optional content groups), fonts and images. An A0 sheet fits within PDF's own limit of 14,400 units (5.08 m), and the law doesn't ask for PDF/A (F3), so neither
+  layers (optional content groups), fonts and images. An A0 sheet and the longest real plan (3.05 m, F2) fit within PDF's own limit of 14,400 units (5.08 m), and the law doesn't ask for PDF/A (F3), so neither
   `UserUnit` nor PDF/A is needed for a plan.
 - **Compression needs no package:** the browser's `CompressionStream('deflate')` writes the format PDF uses. [U] until the spike.
 - `@cantoo/pdf-lib` and PDFKit are the fallbacks when the spike shows that our own writer is not worth it.
@@ -136,20 +176,65 @@ ask about it often.
 
 The browser's cache of drawings is emptied when somebody signs out or another account signs in (main PRD §5.26, `drawing-cache-scope.ts`). The shape
 clipboard came later (shortcuts PRD D29) and is not part of it: `clearDrawingCaches` leaves the `mercator-clipboard` database. So on a shared browser
-the next user can paste the shapes the previous one copied last, with their texts. Read in the code, not tried by hand.
+the next user can paste the shapes the previous one copied last, with their texts. Read in the code, not tried by hand. It has a pull request of its
+own (#848, owner, 2026-12-14), because it is live today.
 
-## 3. Decisions
+## 3. Decisions (Claude's proposal, from the evidence; the owner may override)
 
-None yet. The owner's answers come first (§4).
+### Sizes and text
+
+- **D1 — Texts, dimensions and tables have a size on paper.** A new one is given in mm and drawn at that size × the drawing's scale, as a print-size symbol is
+  (styles PRD D4, D29). When the drawing's scale changes, they change with it. A text with a height in metres stays possible.
+  - *Rejected:* making AutoCAD's "annotative" shapes. They disappear in a view at another scale (F3), and 1.1 % of the real drawings use them. A file that has them keeps them.
+  - What happens in a view at another scale is Q3.
+- **D2 — A font is found in three steps:** one the user loaded, then a free font with the same widths (F5, Q2), then a stroke font. The drawing says which fonts were
+  replaced. The file keeps the name it had. SHX files are read by our own reader (S3); Autodesk's are never shipped (main PRD D16).
+- **D3 — Formatted text is drawn and edited as it is:** font, height, colour, underline, paragraphs. The editor keeps what it can't show, where it now drops stacked text and columns (F1).
+
+### Dimensions, leaders and tables
+
+- **D4 — One builder makes the block of a dimension, a leader and a table,** for the screen, the plot and the file. It is a library of its own in `libs/mercator`, without the app or
+  Angular. It is checked against the blocks in the 145 real drawings with dimensions (S4).
+- **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow.
+- **D6 — A dimension follows its shapes.** The link is written as AutoCAD writes it, which today is dropped (F1). A text typed over the measured value is kept, and Mercator shows
+  that it differs from what is measured.
+- **D7 — One command labels a boundary:** the length of every segment, and the name of every corner. The law asks for both (F3), and Pythagoras works this way instead of with dimensions.
+- **D8 — The table of coordinates and the legend follow the drawing.** In Pythagoras they stay as they were when made (F3). A plan whose table differs from its drawing is wrong.
+
+### The sheet
+
+- **D9 — A sheet is the file's own layout,** so AutoCAD shows the same. A new sheet asks for the paper and the scale, and puts down the view, the title block, the north arrow, the
+  scale bar and the legend. Views can be added, turned, locked and given their own hidden layers.
+- **D10 — Paper is an A size, or an A size's height with any length.** More than a third of the real plans are not an A size (F2). The length can follow from the drawing.
+- **D11 — A title block is a block with attributes, kept in the library as a drawing.** What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
+  programs see plain text.
+- **D12 — A check before plotting a boundary plan.** It goes through the decree's list (F3) and says what is missing. It never stops the plot.
+
+### Plotting
+
+- **D13 — Our own PDF writer, fed by the code that draws the screen.** It is a library of its own that knows nothing of Mercator. PDFKit or `@cantoo/pdf-lib` is the fallback (S1).
+- **D14 — The PDF has characters that can be searched and layers that can be switched,** one file per sheet or one for all. It is not PDF/A: the law doesn't ask for it (F3), and no real plan is (F2).
+- **D15 — Pens:** without a pen table, a plot has the colours and weights of the screen, or all in black. A CTB or STB file can be loaded.
+- **D16 — SVG and PNG** come from the same code.
+
+### Pictures
+
+- **D17 — An image is stored with the drawing and counts in its storage.** It is placed by its GeoTIFF or world file, or by points picked on it, with the fit that Stage 3 has (surveying PRD D21).
+
+### How it is built
+
+- **D18 — One place decides who may read and who may edit a drawing,** before anything else is built (F8). It answers "the creator", as today. Sharing then changes one place.
+- **D19 — One pull request for the stage,** as the owner chose for Stage 3 (surveying PRD §7), with sharing as Q1 decides.
 
 ## 4. Questions for the owner
 
-Collected while the investigation runs:
-
-- **Q1 — Sharing:** a pull request of its own, after this one? The investigator says yes: a finished plan is what people share, and sharing moves
-  real users' data and changes the legal texts. Against it: every endpoint built now has an owner check that sharing must change later, so this stage
-  would start with one place that decides who may read and who may edit.
-- **Q2 — Fonts:** may Mercator (the app, not a Spark package) ship fonts under the SIL OFL?
+| # | Question | My advice |
+|---|---|---|
+| Q1 | **Sharing: a pull request of its own, after this one?** The main PRD puts it in this stage (D26). | **Yes.** It moves real users' drawings and needs new legal texts, announced beforehand. Neither should hold up plotting. D18 takes away the main argument against it. |
+| Q2 | **May Mercator ship fonts under the SIL OFL?** It is not on the list of permissive licences (MIT, Apache, BSD). This is the app, not a Spark package. | **Yes.** The licence covers the font files only. Without them an Arial text gets other widths, and a title block no longer fits. |
+| Q3 | **A 1:250 detail on a 1:500 plan: do its texts print twice as large?** | **Yes,** because that is what the file says and what AutoCAD will show. At the same size, only Mercator would show it that way. A text that must not grow goes on the paper itself. |
+| Q4 | **May external references and PDF underlays be left out?** The main PRD lists both in this stage. | **Yes.** 3 % of the real sheets have a reference and three of the 947 drawings a PDF underlay (F2). A file that has them keeps them. |
+| Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
 
 ## 5. Spikes
 
@@ -157,11 +242,69 @@ Collected while the investigation runs:
 |---|---|---|
 | S1 | Can our own writer put 500,000 paths on one page, within the memory of a phone? | The same page through our writer, `@cantoo/pdf-lib` and PDFKit: peak memory, time, size. Open it in Acrobat, Chrome and pdf.js. |
 | S2 | Text as text or as outlines? | A Liberation TTF and an OTF, subset by fontkit and by harfbuzzjs: size, selecting and searching text, PDF/A-2b by veraPDF. |
-| S3 | Can we read real SHX fonts? | Our reader over the SHX files that the real drawings name, compared with how DWG TrueView draws them. |
+| S3 | Can we read real SHX fonts? | Our reader over the 71 SHX files found beside the real drawings, compared with how DWG TrueView draws them. |
+| S4 | Can our builder make the block of a dimension as other programs do? | Build it again from the dimension and its style, for the 145 real drawings that have any, and compare with the stored block: the share that is the same within 0.1 mm on paper. Also whether AutoCAD's link to the shapes can be read and written. |
 
-## 6. Log
+S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines.
+
+## 6. Scenarios
+
+1. **From survey to plan.** Choose "New sheet", A3 and 1:250. The view, title block, north arrow and scale bar are there. Fill in the client, plot, and the PDF looks like the screen.
+2. **A long plan.** A road of 600 m at 1:250 goes on a sheet as high as A1 and 2.6 m long.
+3. **A boundary plan.** One command writes the length of every segment and the name of every corner. The table of coordinates is placed. The check says that the north arrow is missing.
+4. **A correction.** A corner moves 4 cm. Its dimensions, its label and the table change with it.
+5. **A drawing from AutoCAD.** Its dimensions, title block and fonts look as they did. Change one dimension, send it back, and AutoCAD shows it.
+
+## 7. Plan
+
+**Part 1: text**
+
+- [ ] S1, S2, S3, S4.
+- [ ] **M1** One place that decides who may read and edit: D18.
+- [ ] **M2** Fonts and text styles: D1, D2.
+- [ ] **M3** Formatted text: D3.
+
+**Part 2: dimensions, leaders and tables**
+
+- [ ] **M4** The builder, linear and aligned dimensions, their styles, and the link to the shapes: D4, D5, D6.
+- [ ] **M5** The other dimensions, and leaders: D5.
+- [ ] **M6** Labels on a boundary, and the table of coordinates: D7, D8.
+
+**Part 3: the sheet**
+
+- [ ] **M7** Sheets and views: D9, D10.
+- [ ] **M8** Blocks with attributes, title block, north arrow, scale bar and legend: D8, D9, D11.
+- [ ] **M9** Images: D17.
+
+**Part 4: the plot**
+
+- [ ] **M10** The PDF: D13, D14.
+- [ ] **M11** Pens, SVG, PNG, and all sheets at once: D14, D15, D16.
+- [ ] **M12** The check of a boundary plan: D12.
+
+**Tests:** S4's comparison becomes a test over invented drawings with the same patterns, since real ones can't enter the repository. The check over the real drawings stays a
+local script that prints counts only.
+
+## 8. Out of scope
+
+- Sharing, external references and PDF underlays, if Q1 and Q4 are answered with yes.
+- ECW and MrSID images (F6), DWF and DGN underlays, OLE objects, PDF/A, and changing dynamic blocks. A file that has them keeps them.
+- Making annotative shapes (D1).
+- WMS and WMTS backgrounds, and the import of a vector PDF (Stage 5).
+
+## 9. Risks
+
+- **A wrong number on a plan has legal weight.** A dimension, a label and a table are computed from the drawing and follow it (D6, D8).
+- **The builder (D4) is the largest piece and everything in part 2 waits for it.** S4 says beforehand how close it comes.
+- **One office is our evidence** (F2). Another may use what this one hardly does.
+- **An export to another version drops what Mercator doesn't model** (F1). What this stage models for the first time, such as a dimension's link, is no longer lost.
+
+## 10. Log
 
 - 2026-12-14: the owner agreed to the investigation. Five investigators: what Mercator has, what real drawings use, Pythagoras and Belgian plans, PDF and
   fonts, and sharing.
 - 2026-12-14: PDF and fonts (F4 to F7) and sharing (F8) are in. F9 was found while checking F8.
 - 2026-12-14: what Mercator has (F1) and Pythagoras with the Belgian rules (F3) are in. The two decrees were read in full afterwards, because the investigator hadn't found the text.
+- 2026-12-14: what real drawings use (F2) is in. The investigator's averages called dimensions rare and said that 80 % of the drawings use a sheet. Split by what is on the paper, 61 % have an empty
+  sheet with one view, and of the 19 % with a real sheet 56 % have dimensions. The PDFs were counted afterwards: they brought the long sheets (D10) and the sizes for S1.
+- 2026-12-14: decisions D1–D19, the plan, and the questions Q1–Q5 for the owner.
