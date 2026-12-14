@@ -5,6 +5,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 # Spark__DataProtection__KeysPath at it). Created as root and handed to `app` because a fresh named volume copies the
 # mount point's ownership from the image: without this the non-root app could not write its first key.
 RUN mkdir -p /var/lib/mercator/dataprotection-keys && chown app:app /var/lib/mercator/dataprotection-keys
+# The tiles of large scans (annotation PRD D27): regenerable, so a volume of their own, kept off the backups. Set
+# Mercator__Tiles__Root to this folder in the deployment.
+RUN mkdir -p /var/lib/mercator/tiles && chown app:app /var/lib/mercator/tiles
 USER app
 WORKDIR /app
 # 8080 only: Traefik's port detection picks the single exposed port (see apps/CodeCoverage/CodeCoverage/Dockerfile).
@@ -35,6 +38,7 @@ COPY ["libs/authorization/MintPlayer.Spark.Authorization.Abstractions/MintPlayer
 COPY ["libs/editor_hosting/MintPlayer.Spark.EditorHosting/MintPlayer.Spark.EditorHosting.csproj", "libs/editor_hosting/MintPlayer.Spark.EditorHosting/"]
 COPY ["libs/files/MintPlayer.Spark.Files/MintPlayer.Spark.Files.csproj", "libs/files/MintPlayer.Spark.Files/"]
 COPY ["libs/files/MintPlayer.Spark.Files.FileSystem/MintPlayer.Spark.Files.FileSystem.csproj", "libs/files/MintPlayer.Spark.Files.FileSystem/"]
+COPY ["libs/files/MintPlayer.Spark.Files.Images.Tiles/MintPlayer.Spark.Files.Images.Tiles.csproj", "libs/files/MintPlayer.Spark.Files.Images.Tiles/"]
 COPY ["libs/history/MintPlayer.Spark.History/MintPlayer.Spark.History.csproj", "libs/history/MintPlayer.Spark.History/"]
 COPY ["libs/history/MintPlayer.Spark.History.Abstractions/MintPlayer.Spark.History.Abstractions.csproj", "libs/history/MintPlayer.Spark.History.Abstractions/"]
 COPY ["libs/mail/MintPlayer.Spark.MailManager/MintPlayer.Spark.MailManager.csproj", "libs/mail/MintPlayer.Spark.MailManager/"]

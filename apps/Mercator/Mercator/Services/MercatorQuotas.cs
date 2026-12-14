@@ -49,6 +49,21 @@ public sealed class MercatorQuotas
     public long ChunkSplitBytes { get; set; } = 256 * 1024;
 
     /// <summary>
+    /// The pixels a picture's header may claim (D27). A header that claims more is refused when the file is added: it is a
+    /// decompression bomb for the viewer, and no scan has more (the corpus's largest has 313 megapixels).
+    /// </summary>
+    public long MaxFilePixels { get; set; } = 1_000_000_000;
+
+    /// <summary>A TrueType or OpenType font (a CJK font is 10 to 20 MB).</summary>
+    public long MaxFontBytes { get; set; } = 32L * 1024 * 1024;
+
+    /// <summary>An SHX font (a big font is a few MB).</summary>
+    public long MaxShxBytes { get; set; } = 16L * 1024 * 1024;
+
+    /// <summary>A CTB or STB pen table (a few KB, 255 styles).</summary>
+    public long MaxPenTableBytes { get; set; } = 2L * 1024 * 1024;
+
+    /// <summary>
     /// Saves per user per minute. An import goes through Spark.Files' session routes (D34), which Spark's per-IP budget and
     /// the open-session limit per user bound instead.
     /// </summary>

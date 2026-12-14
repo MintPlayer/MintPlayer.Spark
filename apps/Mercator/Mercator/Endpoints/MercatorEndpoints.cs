@@ -273,6 +273,197 @@ internal sealed partial class LiveDrawingEndpoint : IEndpoint
     }
 }
 
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/files</c>: the drawing's pictures and PDFs (annotation PRD D17), for whoever may read it:
+/// <c>{ files: [{ id, name, kind, contentType, bytes, sha256, width, height, createdAt, download }], storageBytes, maxStorageBytes }</c>. Nothing caps the number of files (D33).
+/// Adding one is an upload session of kind <c>mercator.file</c> (<see cref="DrawingFileUploadHandler"/>).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class ListDrawingFilesEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/files";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingFileService files;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => files.ListAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/files/{fileId}</c>: the file as it was sent, with <c>Range</c> and an ETag (D25). Never runs as a page.
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class DownloadDrawingFileEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/files/{fileId}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string FileId { get; set; } = "";
+    [Inject] private readonly DrawingFileService files;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => files.DownloadAsync(Key, FileId, httpContext.RequestAborted);
+}
+
+/// <summary><c>DELETE /api/mercator/drawings/{key}/files/{fileId}</c>: the file and its tiles, for whoever may edit the drawing.</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class DeleteDrawingFileEndpoint : IDeleteEndpoint
+{
+    public static string Path => "/{key}/files/{fileId}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string FileId { get; set; } = "";
+    [Inject] private readonly DrawingFileService files;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => files.DeleteAsync(Key, FileId, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/drawings/{key}/files/copy</c> with <c>{ fromDrawing, fileId }</c>: copies a file of another drawing the caller
+/// may read into this one (D24, a sheet template's logo). Answers <c>{ file }</c>.
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class CopyDrawingFileEndpoint : IPostEndpoint<CopyFileRequest>
+{
+    public static string Path => "/{key}/files/copy";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingFileService files;
+
+    public override Task<IResult> HandleAsync(CopyFileRequest request, CancellationToken cancellationToken)
+        => files.CopyAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page}</c>: the state of the tiles of a picture (page 1) or a PDF page, with
+/// their levels and progress (D27). Starts nothing.
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetTilesEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/files/{fileId}/tiles/{page}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string FileId { get; set; } = "";
+    [RouteParam] public string Page { get; set; } = "";
+    [Inject] private readonly TileService tiles;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => PutRasterEndpoint.Number(Page) is { } page and <= int.MaxValue
+            ? tiles.GetManifestAsync(Key, FileId, (int)page, httpContext.RequestAborted)
+            : Task.FromResult<IResult>(TypedResults.NotFound());
+}
+
+/// <summary>
+/// <c>POST /api/mercator/drawings/{key}/files/{fileId}/tiles/{page}</c>: makes the tiles if they are not made or on their way, and answers
+/// their state. 503 <c>tiles.disk</c> when the server's disk is low (D27).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class MakeTilesEndpoint : IEndpoint
+{
+    public static string Path => "/{key}/files/{fileId}/tiles/{page}";
+    public static IEnumerable<string> Methods => ["POST"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(MercatorEndpoint.Mutation(builder));
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string FileId { get; set; } = "";
+    [RouteParam] public string Page { get; set; } = "";
+    [Inject] private readonly TileService tiles;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+        => PutRasterEndpoint.Number(Page) is { } page and <= int.MaxValue
+            ? tiles.EnsureAsync(Key, FileId, (int)page, httpContext.RequestAborted)
+            : Task.FromResult<IResult>(TypedResults.NotFound());
+}
+
+/// <summary>
+/// <c>GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page}/{level}/{x}/{y}</c>: a WebP tile of 512 pixels at most. 202 with the state
+/// while it is not made yet, which also starts the job when none is on its way (D27).
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetTileEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/files/{fileId}/tiles/{page}/{level}/{x}/{y}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [RouteParam] public string FileId { get; set; } = "";
+    [RouteParam] public string Page { get; set; } = "";
+    [RouteParam] public string Level { get; set; } = "";
+    [RouteParam] public string X { get; set; } = "";
+    [RouteParam] public string Y { get; set; } = "";
+    [Inject] private readonly TileService tiles;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        var numbers = new[] { Page, Level, X, Y }.Select(PutRasterEndpoint.Number).ToArray();
+        // A name that is no number, or one past what a picture can have, is no tile.
+        return numbers.Any(n => n is null or > 99_999)
+            ? Task.FromResult<IResult>(TypedResults.NotFound())
+            : tiles.GetTileAsync(Key, FileId, (int)numbers[0]!, (int)numbers[1]!, (int)numbers[2]!, (int)numbers[3]!, httpContext);
+    }
+}
+
+/// <summary>The account's own fonts and pen tables (annotation PRD D2, D15).</summary>
+internal sealed class MercatorAssetsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/assets";
+}
+
+/// <summary>
+/// <c>GET /api/mercator/assets</c>: <c>{ assets: [{ id, name, kind: font|shx|ctb|stb, bytes, sha256, createdAt, download }], storageBytes,
+/// maxStorageBytes }</c>, the caller's only.
+/// </summary>
+[MemberOf<MercatorAssetsGroup>]
+internal sealed partial class ListAssetsEndpoint : IGetEndpoint
+{
+    public static string Path => "";
+    [Inject] private readonly MercatorAssetService assets;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => assets.ListAsync(httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/assets?name=</c>: the body is the font or pen table (<c>application/octet-stream</c>). Answers <c>{ asset }</c>;
+/// 415 <c>asset.type</c>, 413 <c>asset.size</c> or <c>quota.storage</c>, 409 <c>asset.exists</c>.
+/// </summary>
+[MemberOf<MercatorAssetsGroup>]
+internal sealed partial class UploadAssetEndpoint : IEndpoint
+{
+    public static string Path => "";
+    public static IEnumerable<string> Methods => ["POST"];
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services)
+    {
+        var max = services.GetRequiredService<IOptions<MercatorQuotas>>().Value;
+        MercatorEndpoint.Save(builder).WithMetadata(new RequestSizeLimitAttribute(Math.Max(max.MaxFontBytes, Math.Max(max.MaxShxBytes, max.MaxPenTableBytes)) + 1));
+    }
+    [QueryParam("name")] public string? Name { get; set; }
+    [Inject] private readonly MercatorAssetService assets;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => assets.UploadAsync(Name, httpContext.Request.Body, httpContext.RequestAborted);
+}
+
+/// <summary><c>GET /api/mercator/assets/{id}</c>: the file as it was sent, an attachment.</summary>
+[MemberOf<MercatorAssetsGroup>]
+internal sealed partial class DownloadAssetEndpoint : IGetEndpoint
+{
+    public static string Path => "/{id}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Id { get; set; } = "";
+    [Inject] private readonly MercatorAssetService assets;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => assets.DownloadAsync(Id, httpContext.RequestAborted);
+}
+
+/// <summary><c>DELETE /api/mercator/assets/{id}</c>.</summary>
+[MemberOf<MercatorAssetsGroup>]
+internal sealed partial class DeleteAssetEndpoint : IDeleteEndpoint
+{
+    public static string Path => "/{id}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Id { get; set; } = "";
+    [Inject] private readonly MercatorAssetService assets;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => assets.DeleteAsync(Id, httpContext.RequestAborted);
+}
+
 /// <summary>The caller's drawing library: its folders and where each drawing is filed (docs/mercator_drawing_folders_PRD.md).</summary>
 internal sealed class MercatorLibraryGroup : IEndpointGroup
 {

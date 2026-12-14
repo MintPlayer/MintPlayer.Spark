@@ -77,6 +77,7 @@ public sealed partial class DrawingService
     [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly DrawingLeases leases;
+    [Inject] private readonly TileStore tiles;
 
     private MercatorQuotas Q => quotas.Value;
 
@@ -254,7 +255,7 @@ public sealed partial class DrawingService
     public async Task<MercatorRefusal?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
     {
         // Not stale: a drawing made a moment ago must count, or quick creates pass the quota (seen: 6 of 5).
-        var count = await session.CountAsync(session.Query<Drawing>(IndexWait).Where(d => d.CreatedBy == userId), ct);
+        var count = await session.CountAsync(session.Query<Drawing>(IndexWait).Where(MercatorAccess.StoredFor(userId)), ct);
         return count >= Q.MaxDrawings
             ? new MercatorRefusal(409, "quota.drawings", $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first.", count, Q.MaxDrawings)
             : null;
@@ -297,7 +298,7 @@ public sealed partial class DrawingService
         }
         // With a drawing made just before: the editor asks once, and takes a library that isn't listed for gone (library update PRD D21).
         var drawings = await session.ToListAsync(session.Query<Drawing>(IndexWait)
-            .Where(d => d.CreatedBy == userId)
+            .Where(MercatorAccess.StoredFor(userId))
             .OrderByDescending(d => d.ModifiedAt)
             .Take(Q.MaxDrawings), ct);
         var folderIds = drawings.Select(d => d.FolderId).OfType<string>().Distinct().ToList();
@@ -392,6 +393,10 @@ public sealed partial class DrawingService
         // The snapshots (§5.44): their frozen generations went with the prefixes above; these are their heads and their documents.
         await DeletePrefixAsync<DrawingContent>($"DrawingContents/{key}/", ct);
         await DeletePrefixAsync<EditorSnapshot>($"EditorSnapshots/{key}/", ct);
+        // The drawing's files (D17); on RavenDB their bytes go with the documents, and elsewhere Files' reconcile removes them.
+        await DeletePrefixAsync<DrawingFile>(DrawingFile.PrefixOf(key), ct);
+        // And their tiles (D27).
+        tiles.DeleteDrawing(key);
     }
 
     /// <summary>Every import document of the drawing: a new import replaces whatever import was open before it.</summary>
@@ -431,7 +436,7 @@ public sealed partial class DrawingService
     /// deleted <see cref="DeleteBatch"/> to a save. An id prefix matches as each store compares ids (RavenDB and InMemory
     /// ignore case, a relational store holds them in lower case), where a field compared in a query would not.
     /// </summary>
-    private async Task DeletePrefixAsync<T>(string prefix, CancellationToken ct) where T : class
+    internal async Task DeletePrefixAsync<T>(string prefix, CancellationToken ct) where T : class
     {
         var ids = new List<string>();
         // Apart from the request: a drawing's prefix has no bound on its documents, so every batch is a save of its own,
@@ -463,7 +468,9 @@ public sealed partial class DrawingService
         if (drawing is null) return error!;
         var content = await session.LoadAsync<DrawingContent>(ContentId(key), ct) ?? EmptyContent(drawing, key);
         // The starter is the system's: it counts against nobody, and an anonymous visitor reads it without a meter.
-        var storage = MercatorStarter.IsStarter(key) ? 0 : await StorageBytesAsync(drawing.CreatedBy!, ct);
+        var storage = MercatorStarter.IsStarter(key) ? 0 : await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct);
+        // Opening a drawing keeps the tiles of its files (D27): they are deleted after 30 days of it not being opened.
+        tiles.Touch(key);
         return new DrawingContentResult(store, key, drawing, content, Usage(drawing, storage));
     }
 
@@ -530,7 +537,7 @@ public sealed partial class DrawingService
         if (leases.HeldByAnother(key, request.Origin))
             return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = leases.Expiry(key) }, statusCode: 409);
 
-        var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
+        var otherDrawings = await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct) - drawing.ContentBytes;
         var streams = new List<Stream>();
         try
         {
@@ -625,7 +632,7 @@ public sealed partial class DrawingService
         if (!DrawingUploadHandler.IsImage(colour, type) || !DrawingUploadHandler.IsImage(layer, type))
             return Problem(400, "raster.image", $"A raster's images are {type}, as it says.");
 
-        var otherDrawings = await StorageBytesAsync(drawing.CreatedBy!, ct) - drawing.ContentBytes;
+        var otherDrawings = await StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, ct) - drawing.ContentBytes;
         // The raster commits apart, before the drawing's save, as the content's operations do (ApplyAsync).
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
@@ -1036,28 +1043,16 @@ public sealed partial class DrawingService
 
     // ---------------------------------------------------------------- helpers
 
-    internal async Task<(Drawing? Drawing, IResult? Error)> LoadOwnedAsync(string key, CancellationToken ct)
-    {
-        if (access.UserId is not { } userId) return (null, TypedResults.Unauthorized());
-        if (!DrawingKey().IsMatch(key)) return (null, TypedResults.NotFound());
-        var drawing = await session.LoadAsync<Drawing>(DrawingId(key), ct);
-        // Someone else's drawing answers 404, not 403, so ids of other users' drawings don't leak (D26).
-        if (drawing is null || drawing.CreatedBy != userId) return (null, TypedResults.NotFound());
-        return (drawing, null);
-    }
-
     /// <summary>
-    /// A drawing the caller may READ: their own, or the starter (styles PRD D46), which anyone reads, anonymous visitors
-    /// included. This is the one exception to D26, and only the read paths (open, cells, rasters) take it. Every write path
-    /// keeps <see cref="LoadOwnedAsync"/>: the starter's owner is no user's id, so nobody can save, rename, delete, lease,
-    /// import into or snapshot it.
+    /// A drawing the caller may EDIT (every write path: save, rename, delete, lease, import, snapshot, files). The rule is
+    /// <see cref="MercatorAccess"/>'s (D18); the name stays for the callers that ask "is it theirs".
     /// </summary>
-    internal async Task<(Drawing? Drawing, IResult? Error)> LoadReadableAsync(string key, CancellationToken ct)
-    {
-        if (!MercatorStarter.IsStarter(key)) return await LoadOwnedAsync(key, ct);
-        var starter = await session.LoadAsync<Drawing>(MercatorStarter.DrawingId, ct);
-        return starter is null ? (null, TypedResults.NotFound()) : (starter, null);
-    }
+    internal Task<(Drawing? Drawing, IResult? Error)> LoadOwnedAsync(string key, CancellationToken ct)
+        => access.LoadEditableAsync(key, ct);
+
+    /// <summary>A drawing the caller may READ (open, cells, rasters, files, tiles): <see cref="MercatorAccess.LoadReadableAsync"/>.</summary>
+    internal Task<(Drawing? Drawing, IResult? Error)> LoadReadableAsync(string key, CancellationToken ct)
+        => access.LoadReadableAsync(key, ct);
 
     private async Task<long> CurrentVersionAsync(string key, CancellationToken ct)
     {

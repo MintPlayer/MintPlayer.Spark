@@ -7673,6 +7673,21 @@
       "fr": "La valeur à laquelle la propriété est comparée",
       "nl": "De waarde waarmee de eigenschap vergeleken wordt"
     },
+    "refusalAssetExists": {
+      "en": "You have a file named \"{0}\" already. Delete it first.",
+      "fr": "Vous avez déjà un fichier nommé « {0} ». Supprimez-le d'abord.",
+      "nl": "Je hebt al een bestand met de naam \"{0}\". Verwijder het eerst."
+    },
+    "refusalAssetSize": {
+      "en": "This kind of file is at most {0} MB.",
+      "fr": "Ce type de fichier fait {0} Mo au maximum.",
+      "nl": "Dit soort bestand is hoogstens {0} MB."
+    },
+    "refusalAssetType": {
+      "en": "Mercator keeps TrueType and OpenType fonts, SHX fonts, and CTB and STB pen tables.",
+      "fr": "Mercator conserve les polices TrueType et OpenType, les polices SHX et les tables de plumes CTB et STB.",
+      "nl": "Mercator bewaart TrueType- en OpenType-lettertypen, SHX-lettertypen en CTB- en STB-pentabellen."
+    },
     "refusalCodeLibraryCodeColour": {
       "en": "The colour of the code \"{0}\" is written as #rrggbb.",
       "fr": "La couleur du code « {0} » s'écrit #rrggbb.",
@@ -7758,6 +7773,46 @@
       "fr": "Le datum vertical est un code EPSG, par exemple EPSG:5710.",
       "nl": "Het verticale referentievlak is een EPSG-code, bijvoorbeeld EPSG:5710."
     },
+    "refusalFileBytes": {
+      "en": "The parts that arrived do not add up to the size of the file. Send it again.",
+      "fr": "Les parties reçues ne correspondent pas à la taille du fichier. Envoyez-le à nouveau.",
+      "nl": "De ontvangen delen komen niet overeen met de grootte van het bestand. Verstuur het opnieuw."
+    },
+    "refusalFileCopy": {
+      "en": "A copy names the drawing and the file to copy.",
+      "fr": "Une copie nomme le dessin et le fichier à copier.",
+      "nl": "Een kopie noemt de tekening en het bestand dat gekopieerd wordt."
+    },
+    "refusalFileDrawing": {
+      "en": "The drawing is not there, or it is not yours to change.",
+      "fr": "Le dessin n'existe pas, ou vous ne pouvez pas le modifier.",
+      "nl": "De tekening bestaat niet, of je mag ze niet wijzigen."
+    },
+    "refusalFileGone": {
+      "en": "The file is gone: it was sent, given up or deleted.",
+      "fr": "Le fichier n'existe plus : il a été envoyé, abandonné ou supprimé.",
+      "nl": "Het bestand bestaat niet meer: het is verzonden, opgegeven of verwijderd."
+    },
+    "refusalFileInvalid": {
+      "en": "This file cannot be sent as it is described.",
+      "fr": "Ce fichier ne peut pas être envoyé tel qu'il est décrit.",
+      "nl": "Dit bestand kan niet verzonden worden zoals het beschreven is."
+    },
+    "refusalFileParts": {
+      "en": "Not all parts of the file arrived. Send it again.",
+      "fr": "Toutes les parties du fichier ne sont pas arrivées. Envoyez-le à nouveau.",
+      "nl": "Niet alle delen van het bestand zijn aangekomen. Verstuur het opnieuw."
+    },
+    "refusalFilePixels": {
+      "en": "This picture is larger than Mercator can keep.",
+      "fr": "Cette image est plus grande que ce que Mercator peut conserver.",
+      "nl": "Deze afbeelding is groter dan Mercator kan bewaren."
+    },
+    "refusalFileType": {
+      "en": "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP) and PDF files.",
+      "fr": "Mercator conserve les images (JPEG, PNG, TIFF, WebP, GIF, BMP) et les fichiers PDF.",
+      "nl": "Mercator bewaart afbeeldingen (JPEG, PNG, TIFF, WebP, GIF, BMP) en pdf-bestanden."
+    },
     "refusalFolderCycle": {
       "en": "\"{0}\" can't be moved into itself or a folder inside it.",
       "fr": "« {0} » ne peut pas être déplacé dans lui-même ni dans un dossier qu'il contient.",
@@ -7822,6 +7877,11 @@
       "en": "The report is gone: it was sent, given up or deleted.",
       "fr": "Le rapport n'existe plus : il a été envoyé, abandonné ou supprimé.",
       "nl": "Het rapport bestaat niet meer: het is verzonden, opgegeven of verwijderd."
+    },
+    "refusalTilesDisk": {
+      "en": "The server has too little disk space to prepare this picture, so it is shown at a reduced size.",
+      "fr": "Le serveur manque d'espace disque pour préparer cette image, elle est donc affichée en taille réduite.",
+      "nl": "De server heeft te weinig schijfruimte om deze afbeelding voor te bereiden, dus ze wordt verkleind getoond."
     },
     "renumberApply": {
       "en": "Renumber",

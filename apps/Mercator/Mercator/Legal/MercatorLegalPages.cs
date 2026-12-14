@@ -235,6 +235,12 @@ public static class MercatorLegalPages
               "Les hauteurs au-dessus de l'ellipsoïde d'un job GPS sont converties en altitudes d'Ostende avec le quasi-géoïde hybride belge hBG18 (be_ign_hBG18) : C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services, doi 10.5880/isg.2018.003, publié par l'IGN, sous licence {cc-by}, obtenu sans modification de {proj-data}.",
               "Hoogten boven de ellipsoïde van een GPS-job worden omgezet naar Oostendse hoogten met de Belgische hybride quasi-geoïde hBG18 (be_ign_hBG18): C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services, doi 10.5880/isg.2018.003, uitgegeven door het NGI, onder licentie {cc-by}, ongewijzigd verkregen van {proj-data}."));
 
+        w.H2(T("Fonts and libraries of the editor", "Polices et bibliothèques de l'éditeur", "Lettertypen en bibliotheken van de editor"));
+        w.P(T("Mercator serves these fonts and libraries itself. A drawing's text uses a font with the same widths as the one the drawing names, where there is one: Liberation for Arial, Times New Roman and Courier New, Carlito for Calibri, and the Newstroke stroke font when none is loaded.",
+              "Mercator fournit lui-même ces polices et bibliothèques. Le texte d'un dessin utilise une police de mêmes largeurs que celle que le dessin nomme, s'il y en a une : Liberation pour Arial, Times New Roman et Courier New, Carlito pour Calibri, et la police à traits Newstroke quand aucune n'est chargée.",
+              "Mercator levert deze lettertypen en bibliotheken zelf. De tekst van een tekening gebruikt een lettertype met dezelfde breedtes als dat de tekening noemt, als dat bestaat: Liberation voor Arial, Times New Roman en Courier New, Carlito voor Calibri, en het streeplettertype Newstroke wanneer er geen geladen is."));
+        w.Packages(MercatorBundledLicences.All);
+
         w.H2(T("Server software", "Logiciels du serveur", "Serversoftware"));
         w.P(T("Mercator's server runs on the .NET runtime and ASP.NET Core, and on these packages.",
               "Le serveur de Mercator repose sur le runtime .NET, ASP.NET Core et ces paquets.",

@@ -509,7 +509,17 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] `annotate`, 95 tests, with a golden file for each of 20 arrows and 8 kinds of dimension. Radius, diameter, angle, ordinate and arc length follow AutoCAD's description only: no real drawing has them.
    - [ ] `cad`, first part in `e1f03d41d`, 66 tests: sheets, views, images, PDF definitions, plot styles, dimension overrides. The link of a dimension to its shapes is being worked out from the bits of about
      3,000 real ones, because ACadSharp reads only the start of it.
-   - [ ] The server: files of a drawing, tiles, the account's fonts and pen tables, one place for access. Mercator.Tests pass (294). Being finished: more tests, and the cap of 200 files per drawing goes (D33).
+   - [x] The server: files of a drawing, tiles, the account's fonts and pen tables, and one place that decides who may read or edit a drawing (D18). In the last full run of Mercator.Tests 321 passed and one
+     failed on a mistake in the test itself; that class passes since.
+     - No cap on the number of files of a drawing (D33); only the account's storage counts.
+     - **A JPEG or G4 picture is read row by row,** also inside a PDF page. A progressive JPEG needs its whole picture in memory, so it is cut up to 64 MB (about 22 megapixels); above that the client shows
+       it at a reduced size. Not cut either: Flate, JPEG 2000 and JBIG2 pictures inside a PDF, and interlaced PNG.
+     - Tiles are files on a volume of their own (`Mercator__Tiles__Root`), outside RavenDB and its backups, because they can always be made again.
+     - **A deleted file is gone for older versions of the drawing too.** Finding out which versions use a file means reading all of them, so the app says this before it deletes.
+     - The generic part is a library, `MintPlayer.Spark.Files.Images.Tiles`. It isn't published: a package on nuget.org can't be taken back, so the owner decides (asked 2026-12-14).
+     - Open: the solution file `MintPlayer.Spark.slnx` doesn't list that library yet. The permission check refused the edit, so it waits for the owner's word.
+     - **The legal texts need a change before this goes live** (found 2026-12-14): version 2 says "Your original file itself is not kept", which is no longer true for pictures and PDFs, and the sentences on
+       exporting and deleting the account don't name files and fonts. A draft goes to the owner with the pull request.
    - [ ] `render`, first version in `ccdd7c072`, now 404 tests. Its WebGL code ran in headless Chromium: texts, images, sheets and views without an error, after three corrections. A character costs 36 bytes
      on the GPU, it was 32.
      - **The direction in which a view turns was wrong and is proven now.** A positive angle (group 51) turns the plan counter-clockwise on paper, and the centre of the view (12, 22) is counted in the turned

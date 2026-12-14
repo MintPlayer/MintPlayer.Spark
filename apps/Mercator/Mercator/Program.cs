@@ -66,7 +66,9 @@ builder.Services.AddSpark(builder.Configuration, spark =>
     // §5.28: a "didn't open right" report's file arrives the same way, into the report's attachments.
     spark.AddUploadSessions(sessions => sessions
         .AddHandler<DrawingUploadHandler>()
-        .AddHandler<ImportReportUploadHandler>());
+        .AddHandler<ImportReportUploadHandler>()
+        // A drawing's pictures and PDFs (annotation PRD D17), the same way.
+        .AddHandler<DrawingFileUploadHandler>());
 
     // A cell's records, a raster's images and a report's parts are objects of Files' store (#756 M7, PRD D13): RavenDB's
     // attachments, as before, or the folder Mercator:Files:Root names. The model has no file attribute, so Files takes
@@ -97,6 +99,9 @@ builder.Services.AddEditorSnapshots(options =>
 // The editing lease's clock.
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
+// The tiles of large scans (annotation PRD D27): where they are kept, when none are made, and the one job at a time.
+builder.Services.Configure<MercatorTileOptions>(builder.Configuration.GetSection("Mercator:Tiles"));
+builder.Services.AddHostedService<TileWorker>();
 builder.Services.AddMercatorRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
 
@@ -104,16 +109,9 @@ builder.Services.ConfigureApplicationCookie(options => options.Cookie.Name = ".S
 
 builder.Services.AddSpaStaticFilesImproved(configuration => configuration.RootPath = "ClientApp/dist/ClientApp/browser");
 
-builder.Services.AddResponseCompression(options =>
-{
-    options.EnableForHttps = true;
-    options.Providers.Add<BrotliCompressionProvider>();
-    options.Providers.Add<GzipCompressionProvider>();
-    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["image/svg+xml", "application/manifest+json"]);
-});
+// Compression and the static files' content types are MercatorStaticFiles', so a test asks the same settings.
 // A drawing's content is large JSON (S3): the fastest level keeps the CPU per load low.
-builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
-builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
+MercatorStaticFiles.AddCompression(builder.Services);
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
 
 var app = builder.Build();
@@ -139,11 +137,13 @@ app.UseResponseCompression();
 
 if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
     app.UseHttpsRedirection();
-app.UseStaticFiles();
 // The new-drawing template, /templates/new-drawing.dxf (PRD §5.49). The default map has no .dxf, so the static files
 // skipped it and the SPA answered its index.html, which the viewer then failed to read as a drawing.
-var spaContentTypes = new FileExtensionContentTypeProvider();
-spaContentTypes.Mappings[".dxf"] = "image/vnd.dxf";
+// Stage 4 adds what pdf.js loads from its own folder: its modules (.mjs, text/javascript: a module script with another type
+// is refused), its WebAssembly decoders (.wasm), the CJK character maps (.bcmap), the standard fonts (.pfb, .ttf) and the
+// colour profiles (.icc). The default map has none of .bcmap, .pfb and .icc, which would answer 404 (or the SPA's index.html).
+var spaContentTypes = MercatorStaticFiles.ContentTypes();
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = spaContentTypes });
 app.UseSpaStaticFiles(new StaticFileOptions
 {
     ContentTypeProvider = spaContentTypes,

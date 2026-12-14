@@ -277,7 +277,7 @@ public sealed partial class MercatorSnapshotAccess : IEditorSnapshotAccess
         if (drawing is null) return EditorSnapshotDecision.NotFound;
         if (operation is EditorSnapshotOperation.Take or EditorSnapshotOperation.Restore && leases.HeldByAnother(documentKey, origin))
             return EditorSnapshotDecision.Locked;
-        return EditorSnapshotDecision.Allow(drawing.CreatedBy!, userId);
+        return EditorSnapshotDecision.Allow(MercatorAccess.StorageOwnerOf(drawing)!, userId);
     }
 }
 
