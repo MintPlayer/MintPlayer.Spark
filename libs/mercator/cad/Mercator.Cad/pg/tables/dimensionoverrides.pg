@@ -1,0 +1,768 @@
+// A dimension's own style variables: the ACAD / DSTYLE extended data AutoCAD keeps on a dimension that differs from
+// its style in some DIMxxx variable (Mercator annotation PRD F10, D4; no counterpart in ACadSharp).
+//
+// Why it is here: ACadSharp's own reading of the overrides (GetActiveDimensionStyle) threw for 29 % of the 16,641 real
+// dimensions of the S4 corpus, and 67 % of them carry an override. The codec is the spike's decoder (the group code of
+// the style's DXF record, then the value) for every variable the library's DimensionStyle has.
+//
+// Format. In the extended data of the application ACAD: the string "DSTYLE", "{", then for each variable a 1070 with its
+// DXF group code and a record with its value, and "}". The value is a 1070 (a short: a flag, an enum, a count, a colour
+// index, a lineweight, a character code), a 1040 (a real), a 1000 (a string) or a 1005 (the handle of a text style,
+// line type or block record). A reader takes a 1071 or any real for a number too.
+//
+// Not covered: DIMALTMZF, DIMALTMZS, DIMMZF and DIMMZS have no DXF group code, so no DSTYLE entry is known for them; a
+// colour override keeps the colour's nearest index (a DSTYLE holds no true colour).
+import "std.strings"
+import { List } from "std.collections"
+import { CadDocument } from "../document"
+import { Color } from "../color"
+import { LineWeightType } from "../lineweight"
+import { AngularUnitFormat, LinearUnitFormat } from "../units"
+import { AppId, CadObject, ExtendedData, ExtendedDataRecord } from "../cadobject"
+import { Dimension } from "../entities/dimension"
+import { BlockRecord } from "../blocks/blockrecord"
+import { DimensionStyle, dimensionStyleDefaultName, dimensionStyleOverrideEntryName } from "./dimensionstyle"
+import { LineType } from "./linetype"
+import { TextStyle } from "./textstyle"
+import {
+  AngularZeroHandling, ArcLengthSymbolPosition, DimensionTextBackgroundFillMode, DimensionTextHorizontalAlignment,
+  DimensionTextVerticalAlignment, FractionFormat, TextArrowFitType, TextDirection, TextMovement, ToleranceAlignment,
+  ZeroHandling
+} from "./dimensionenums"
+
+// The application the overrides are kept under.
+let dimensionOverridesApplication: string = "ACAD"
+
+// The kinds of value a variable has in the extended data.
+enum DimensionVariableKind {
+  Text = 0,
+  Real = 1,
+  Angle = 2,
+  Short = 3,
+  Color = 4,
+  Handle = 5
+}
+
+// A copy of a dimension style with every variable, for the effective style of a dimension (no handle, no owner).
+fn copyDimensionStyle(style: DimensionStyle): DimensionStyle {
+  let copy = DimensionStyle(style.name)
+  copy.flags = style.flags
+  copy.alternateDimensioningSuffix = style.alternateDimensioningSuffix
+  copy.alternateUnitDecimalPlaces = style.alternateUnitDecimalPlaces
+  copy.alternateUnitDimensioning = style.alternateUnitDimensioning
+  copy.alternateUnitFormat = style.alternateUnitFormat
+  copy.alternateUnitRounding = style.alternateUnitRounding
+  copy.alternateUnitScaleFactor = style.alternateUnitScaleFactor
+  copy.alternateUnitToleranceDecimalPlaces = style.alternateUnitToleranceDecimalPlaces
+  copy.alternateUnitToleranceZeroHandling = style.alternateUnitToleranceZeroHandling
+  copy.alternateUnitZeroHandling = style.alternateUnitZeroHandling
+  copy.angularDecimalPlaces = style.angularDecimalPlaces
+  copy.angularUnit = style.angularUnit
+  copy.angularZeroHandling = style.angularZeroHandling
+  copy.arcLengthSymbolPosition = style.arcLengthSymbolPosition
+  copy.arrowBlock = style.arrowBlock
+  copy.arrowSize = style.arrowSize
+  copy.centerMarkSize = style.centerMarkSize
+  copy.cursorUpdate = style.cursorUpdate
+  copy.decimalPlaces = style.decimalPlaces
+  copy.decimalSeparator = style.decimalSeparator
+  copy.dimArrow1 = style.dimArrow1
+  copy.dimArrow2 = style.dimArrow2
+  copy.dimensionFit = style.dimensionFit
+  copy.dimensionLineColor = style.dimensionLineColor
+  copy.dimensionLineExtension = style.dimensionLineExtension
+  copy.dimensionLineGap = style.dimensionLineGap
+  copy.dimensionLineIncrement = style.dimensionLineIncrement
+  copy.dimensionLineWeight = style.dimensionLineWeight
+  copy.dimensionTextArrowFit = style.dimensionTextArrowFit
+  copy.dimensionUnit = style.dimensionUnit
+  copy.extensionLineColor = style.extensionLineColor
+  copy.extensionLineExtension = style.extensionLineExtension
+  copy.extensionLineOffset = style.extensionLineOffset
+  copy.extensionLineWeight = style.extensionLineWeight
+  copy.fixedExtensionLineLength = style.fixedExtensionLineLength
+  copy.fractionFormat = style.fractionFormat
+  copy.generateTolerances = style.generateTolerances
+  copy.isExtensionLineLengthFixed = style.isExtensionLineLengthFixed
+  copy.joggedRadiusDimensionTransverseSegmentAngle = style.joggedRadiusDimensionTransverseSegmentAngle
+  copy.leaderArrow = style.leaderArrow
+  copy.limitsGeneration = style.limitsGeneration
+  copy.linearScaleFactor = style.linearScaleFactor
+  copy.linearUnitFormat = style.linearUnitFormat
+  copy.lineType = style.lineType
+  copy.lineTypeExt1 = style.lineTypeExt1
+  copy.lineTypeExt2 = style.lineTypeExt2
+  copy.minusTolerance = style.minusTolerance
+  copy.plusTolerance = style.plusTolerance
+  copy.postFix = style.postFix
+  copy.rounding = style.rounding
+  copy.scaleFactor = style.scaleFactor
+  copy.separateArrowBlocks = style.separateArrowBlocks
+  copy.style = style.style
+  copy.suppressFirstDimensionLine = style.suppressFirstDimensionLine
+  copy.suppressFirstExtensionLine = style.suppressFirstExtensionLine
+  copy.suppressOutsideExtensions = style.suppressOutsideExtensions
+  copy.suppressSecondDimensionLine = style.suppressSecondDimensionLine
+  copy.suppressSecondExtensionLine = style.suppressSecondExtensionLine
+  copy.textBackgroundColor = style.textBackgroundColor
+  copy.textBackgroundFillMode = style.textBackgroundFillMode
+  copy.textColor = style.textColor
+  copy.textDirection = style.textDirection
+  copy.textHeight = style.textHeight
+  copy.textHorizontalAlignment = style.textHorizontalAlignment
+  copy.textInsideExtensions = style.textInsideExtensions
+  copy.textInsideHorizontal = style.textInsideHorizontal
+  copy.textMovement = style.textMovement
+  copy.textOutsideExtensions = style.textOutsideExtensions
+  copy.textOutsideHorizontal = style.textOutsideHorizontal
+  copy.textVerticalAlignment = style.textVerticalAlignment
+  copy.textVerticalPosition = style.textVerticalPosition
+  copy.tickSize = style.tickSize
+  copy.toleranceAlignment = style.toleranceAlignment
+  copy.toleranceDecimalPlaces = style.toleranceDecimalPlaces
+  copy.toleranceScaleFactor = style.toleranceScaleFactor
+  copy.toleranceZeroHandling = style.toleranceZeroHandling
+  copy.zeroHandling = style.zeroHandling
+  copy.altMzf = style.altMzf
+  copy.altMzs = style.altMzs
+  copy.mzf = style.mzf
+  copy.mzs = style.mzs
+  return copy
+}
+
+// The DXF group codes of the variables a DSTYLE can hold, which are the ones DimensionStyle has.
+fn dimensionVariableCodes(): List<i32> {
+  let codes: List<i32> = [
+    3, 4, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 90, 140, 141, 142,
+    143, 144, 145, 146, 147, 148, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 270, 271, 272, 273, 274, 275, 276,
+    277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 295, 340, 341, 342, 343, 344, 345, 346, 347,
+    371, 372
+  ]
+  return codes
+}
+
+// The kind of value the variable has, by its DXF group code; null for a code that is not a variable.
+fn dimensionVariableKind(code: i32): DimensionVariableKind? {
+  if code == 3 || code == 4 {
+    return DimensionVariableKind.Text
+  }
+  if code >= 40 && code <= 49 && code != 50 {
+    return DimensionVariableKind.Real
+  }
+  if code == 50 {
+    return DimensionVariableKind.Angle
+  }
+  if code >= 140 && code <= 148 {
+    return DimensionVariableKind.Real
+  }
+  if code == 70 || code == 176 || code == 177 || code == 178 {
+    return DimensionVariableKind.Color
+  }
+  if code >= 340 && code <= 347 {
+    return DimensionVariableKind.Handle
+  }
+  if code == 69 || (code >= 71 && code <= 79) || code == 90 || (code >= 170 && code <= 175) || code == 179
+    || (code >= 270 && code <= 290) || code == 295 || code == 371 || code == 372 {
+    return DimensionVariableKind.Short
+  }
+  return null
+}
+
+// The system variable the code stands for (DIMSCALE for 40), "" for a code that is not a variable.
+fn dimensionVariableName(code: i32): string {
+  if code == 3 { return "DIMPOST" }
+  if code == 4 { return "DIMAPOST" }
+  if code == 40 { return "DIMSCALE" }
+  if code == 41 { return "DIMASZ" }
+  if code == 42 { return "DIMEXO" }
+  if code == 43 { return "DIMDLI" }
+  if code == 44 { return "DIMEXE" }
+  if code == 45 { return "DIMRND" }
+  if code == 46 { return "DIMDLE" }
+  if code == 47 { return "DIMTP" }
+  if code == 48 { return "DIMTM" }
+  if code == 49 { return "DIMFXL" }
+  if code == 50 { return "DIMJOGANG" }
+  if code == 69 { return "DIMTFILL" }
+  if code == 70 { return "DIMTFILLCLR" }
+  if code == 71 { return "DIMTOL" }
+  if code == 72 { return "DIMLIM" }
+  if code == 73 { return "DIMTIH" }
+  if code == 74 { return "DIMTOH" }
+  if code == 75 { return "DIMSE1" }
+  if code == 76 { return "DIMSE2" }
+  if code == 77 { return "DIMTAD" }
+  if code == 78 { return "DIMZIN" }
+  if code == 79 { return "DIMAZIN" }
+  if code == 90 { return "DIMARCSYM" }
+  if code == 140 { return "DIMTXT" }
+  if code == 141 { return "DIMCEN" }
+  if code == 142 { return "DIMTSZ" }
+  if code == 143 { return "DIMALTF" }
+  if code == 144 { return "DIMLFAC" }
+  if code == 145 { return "DIMTVP" }
+  if code == 146 { return "DIMTFAC" }
+  if code == 147 { return "DIMGAP" }
+  if code == 148 { return "DIMALTRND" }
+  if code == 170 { return "DIMALT" }
+  if code == 171 { return "DIMALTD" }
+  if code == 172 { return "DIMTOFL" }
+  if code == 173 { return "DIMSAH" }
+  if code == 174 { return "DIMTIX" }
+  if code == 175 { return "DIMSOXD" }
+  if code == 176 { return "DIMCLRD" }
+  if code == 177 { return "DIMCLRE" }
+  if code == 178 { return "DIMCLRT" }
+  if code == 179 { return "DIMADEC" }
+  if code == 270 { return "DIMUNIT" }
+  if code == 271 { return "DIMDEC" }
+  if code == 272 { return "DIMTDEC" }
+  if code == 273 { return "DIMALTU" }
+  if code == 274 { return "DIMALTTD" }
+  if code == 275 { return "DIMAUNIT" }
+  if code == 276 { return "DIMFRAC" }
+  if code == 277 { return "DIMLUNIT" }
+  if code == 278 { return "DIMDSEP" }
+  if code == 279 { return "DIMTMOVE" }
+  if code == 280 { return "DIMJUST" }
+  if code == 281 { return "DIMSD1" }
+  if code == 282 { return "DIMSD2" }
+  if code == 283 { return "DIMTOLJ" }
+  if code == 284 { return "DIMTZIN" }
+  if code == 285 { return "DIMALTZ" }
+  if code == 286 { return "DIMALTTZ" }
+  if code == 287 { return "DIMFIT" }
+  if code == 288 { return "DIMUPT" }
+  if code == 289 { return "DIMATFIT" }
+  if code == 290 { return "DIMFXLON" }
+  if code == 295 { return "DIMTXTDIRECTION" }
+  if code == 340 { return "DIMTXSTY" }
+  if code == 341 { return "DIMLDRBLK" }
+  if code == 342 { return "DIMBLK" }
+  if code == 343 { return "DIMBLK1" }
+  if code == 344 { return "DIMBLK2" }
+  if code == 345 { return "DIMLTYPE" }
+  if code == 346 { return "DIMLTEX1" }
+  if code == 347 { return "DIMLTEX2" }
+  if code == 371 { return "DIMLWD" }
+  if code == 372 { return "DIMLWE" }
+  return ""
+}
+
+// The own variables of one dimension: which ones differ from its style, and their values.
+class DimensionOverrides {
+  // The overridden variables' DXF group codes, in the order the extended data has them; each once.
+  let codes: List<i32> = List<i32>()
+  // The values of the overridden variables; every other field is a new style's default and means nothing.
+  let values: DimensionStyle = DimensionStyle("")
+
+  fn has(code: i32): bool {
+    for known in this.codes {
+      if known == code {
+        return true
+      }
+    }
+    return false
+  }
+
+  // Marks the variable as overridden, at the end when it is new.
+  fn mark(code: i32) {
+    if !this.has(code) {
+      this.codes.add(code)
+    }
+  }
+
+  // Takes the variable back to the style's own.
+  fn remove(code: i32) {
+    let kept = List<i32>()
+    for known in this.codes {
+      if known != code {
+        kept.add(known)
+      }
+    }
+    this.codes.clear()
+    for known in kept {
+      this.codes.add(known)
+    }
+  }
+
+  fn isEmpty(): bool => this.codes.count == 0
+}
+
+// A entry's number; false in `found` for a record that holds none. A flag, a count and a character code are shorts
+// in the extended data, a real is a 1040, and a reader takes any of them.
+fn recordNumber(item: ExtendedDataRecord): f64? {
+  return match item {
+    ExtendedDataReal(value) => value,
+    ExtendedDataDistance(value) => value,
+    ExtendedDataScale(value) => value,
+    ExtendedDataInteger16(value) => (f64)value,
+    ExtendedDataInteger32(value) => (f64)value,
+    _ => null
+  }
+}
+
+fn recordText(item: ExtendedDataRecord): string? {
+  return match item {
+    ExtendedDataString(value) => value,
+    _ => null
+  }
+}
+
+fn recordHandle(item: ExtendedDataRecord): i53? {
+  return match item {
+    ExtendedDataHandle(handle) => handle,
+    ExtendedDataLayer(handle) => handle,
+    _ => null
+  }
+}
+
+fn textStyleByHandle(document: CadDocument, handle: i53): TextStyle? {
+  if handle == 0 {
+    return null
+  }
+  for i in 0..document.textStyles.count {
+    let found = document.textStyles.at(i)
+    if found.handle == handle {
+      return found
+    }
+  }
+  return null
+}
+
+fn lineTypeByHandle(document: CadDocument, handle: i53): LineType? {
+  if handle == 0 {
+    return null
+  }
+  for i in 0..document.lineTypes.count {
+    let found = document.lineTypes.at(i)
+    if found.handle == handle {
+      return found
+    }
+  }
+  return null
+}
+
+fn blockRecordByHandle(document: CadDocument, handle: i53): BlockRecord? {
+  if handle == 0 {
+    return null
+  }
+  for i in 0..document.blockRecords.count {
+    let found = document.blockRecords.at(i)
+    if found.handle == handle {
+      return found
+    }
+  }
+  return null
+}
+
+fn handleOfObject(item: CadObject?): i53 {
+  if item == null {
+    return 0
+  }
+  return item.handle
+}
+
+fn flagOf(value: f64): bool => value != 0.0
+
+// Sets the variable `code` of `style` from the record; false when the record is not of the variable's kind. A handle
+// (340 to 347) is looked up in the document's text styles, line types and block records; one the drawing lacks leaves
+// the variable empty.
+fn setDimensionVariable(style: DimensionStyle, code: i32, item: ExtendedDataRecord, document: CadDocument): bool {
+  let kind = dimensionVariableKind(code)
+  if kind == null {
+    return false
+  }
+  if kind == DimensionVariableKind.Text {
+    let text = recordText(item)
+    if text == null {
+      return false
+    }
+    if code == 3 {
+      style.postFix = text
+    } else {
+      style.alternateDimensioningSuffix = text
+    }
+    return true
+  }
+  if kind == DimensionVariableKind.Handle {
+    let handle = recordHandle(item)
+    if handle == null {
+      return false
+    }
+    if code == 340 {
+      style.style = textStyleByHandle(document, handle)
+    } else if code == 341 {
+      style.leaderArrow = blockRecordByHandle(document, handle)
+    } else if code == 342 {
+      style.arrowBlock = blockRecordByHandle(document, handle)
+    } else if code == 343 {
+      style.dimArrow1 = blockRecordByHandle(document, handle)
+    } else if code == 344 {
+      style.dimArrow2 = blockRecordByHandle(document, handle)
+    } else if code == 345 {
+      style.lineType = lineTypeByHandle(document, handle)
+    } else if code == 346 {
+      style.lineTypeExt1 = lineTypeByHandle(document, handle)
+    } else {
+      style.lineTypeExt2 = lineTypeByHandle(document, handle)
+    }
+    return true
+  }
+  let number = recordNumber(item)
+  if number == null {
+    return false
+  }
+  let n = (i32)number
+  if kind == DimensionVariableKind.Real || kind == DimensionVariableKind.Angle {
+    if code == 40 { style.scaleFactor = number }
+    else if code == 41 { style.arrowSize = number }
+    else if code == 42 { style.extensionLineOffset = number }
+    else if code == 43 { style.dimensionLineIncrement = number }
+    else if code == 44 { style.extensionLineExtension = number }
+    else if code == 45 { style.rounding = number }
+    else if code == 46 { style.dimensionLineExtension = number }
+    else if code == 47 { style.plusTolerance = number }
+    else if code == 48 { style.minusTolerance = number }
+    else if code == 49 { style.fixedExtensionLineLength = number }
+    else if code == 50 { style.joggedRadiusDimensionTransverseSegmentAngle = number }
+    else if code == 140 { style.textHeight = number }
+    else if code == 141 { style.centerMarkSize = number }
+    else if code == 142 { style.tickSize = number }
+    else if code == 143 { style.alternateUnitScaleFactor = number }
+    else if code == 144 { style.linearScaleFactor = number }
+    else if code == 145 { style.textVerticalPosition = number }
+    else if code == 146 { style.toleranceScaleFactor = number }
+    else if code == 147 { style.dimensionLineGap = number }
+    else { style.alternateUnitRounding = number }
+    return true
+  }
+  if kind == DimensionVariableKind.Color {
+    let color = Color.fromIndex((i16)n)
+    if code == 70 { style.textBackgroundColor = color }
+    else if code == 176 { style.dimensionLineColor = color }
+    else if code == 177 { style.extensionLineColor = color }
+    else { style.textColor = color }
+    return true
+  }
+  let flag = flagOf(number)
+  let short = (i16)n
+  if code == 69 { style.textBackgroundFillMode = (DimensionTextBackgroundFillMode)n }
+  else if code == 71 { style.generateTolerances = flag }
+  else if code == 72 { style.limitsGeneration = flag }
+  else if code == 73 { style.textInsideHorizontal = flag }
+  else if code == 74 { style.textOutsideHorizontal = flag }
+  else if code == 75 { style.suppressFirstExtensionLine = flag }
+  else if code == 76 { style.suppressSecondExtensionLine = flag }
+  else if code == 77 { style.textVerticalAlignment = (DimensionTextVerticalAlignment)n }
+  else if code == 78 { style.zeroHandling = (ZeroHandling)n }
+  else if code == 79 { style.angularZeroHandling = (AngularZeroHandling)n }
+  else if code == 90 { style.arcLengthSymbolPosition = (ArcLengthSymbolPosition)n }
+  else if code == 170 { style.alternateUnitDimensioning = flag }
+  else if code == 171 { style.alternateUnitDecimalPlaces = short }
+  else if code == 172 { style.textOutsideExtensions = flag }
+  else if code == 173 { style.separateArrowBlocks = flag }
+  else if code == 174 { style.textInsideExtensions = flag }
+  else if code == 175 { style.suppressOutsideExtensions = flag }
+  else if code == 179 { style.angularDecimalPlaces = short }
+  else if code == 270 { style.dimensionUnit = short }
+  else if code == 271 { style.decimalPlaces = short }
+  else if code == 272 { style.toleranceDecimalPlaces = short }
+  else if code == 273 { style.alternateUnitFormat = (LinearUnitFormat)n }
+  else if code == 274 { style.alternateUnitToleranceDecimalPlaces = short }
+  else if code == 275 { style.angularUnit = (AngularUnitFormat)n }
+  else if code == 276 { style.fractionFormat = (FractionFormat)n }
+  else if code == 277 { style.linearUnitFormat = (LinearUnitFormat)n }
+  else if code == 278 { style.decimalSeparator = n }
+  else if code == 279 { style.textMovement = (TextMovement)n }
+  else if code == 280 { style.textHorizontalAlignment = (DimensionTextHorizontalAlignment)n }
+  else if code == 281 { style.suppressFirstDimensionLine = flag }
+  else if code == 282 { style.suppressSecondDimensionLine = flag }
+  else if code == 283 { style.toleranceAlignment = (ToleranceAlignment)n }
+  else if code == 284 { style.toleranceZeroHandling = (ZeroHandling)n }
+  else if code == 285 { style.alternateUnitZeroHandling = (ZeroHandling)n }
+  else if code == 286 { style.alternateUnitToleranceZeroHandling = (ZeroHandling)n }
+  else if code == 287 { style.dimensionFit = short }
+  else if code == 288 { style.cursorUpdate = flag }
+  else if code == 289 { style.dimensionTextArrowFit = (TextArrowFitType)n }
+  else if code == 290 { style.isExtensionLineLengthFixed = flag }
+  else if code == 295 { style.textDirection = (TextDirection)n }
+  else if code == 371 { style.dimensionLineWeight = (LineWeightType)n }
+  else if code == 372 { style.extensionLineWeight = (LineWeightType)n }
+  else { return false }
+  return true
+}
+
+fn shortRecord(value: i32): ExtendedDataRecord => ExtendedDataInteger16((i16)value)
+
+fn flagRecord(value: bool): ExtendedDataRecord => ExtendedDataInteger16(if value { 1i16 } else { 0i16 })
+
+// The record that holds the variable `code` of `style`; null for a code that is not a variable.
+fn dimensionVariableRecord(style: DimensionStyle, code: i32): ExtendedDataRecord? {
+  let kind = dimensionVariableKind(code)
+  if kind == null {
+    return null
+  }
+  if kind == DimensionVariableKind.Text {
+    return ExtendedDataString(if code == 3 { style.postFix } else { style.alternateDimensioningSuffix })
+  }
+  if kind == DimensionVariableKind.Handle {
+    if code == 340 { return ExtendedDataHandle(handleOfObject(style.style)) }
+    if code == 341 { return ExtendedDataHandle(handleOfObject(style.leaderArrow)) }
+    if code == 342 { return ExtendedDataHandle(handleOfObject(style.arrowBlock)) }
+    if code == 343 { return ExtendedDataHandle(handleOfObject(style.dimArrow1)) }
+    if code == 344 { return ExtendedDataHandle(handleOfObject(style.dimArrow2)) }
+    if code == 345 { return ExtendedDataHandle(handleOfObject(style.lineType)) }
+    if code == 346 { return ExtendedDataHandle(handleOfObject(style.lineTypeExt1)) }
+    return ExtendedDataHandle(handleOfObject(style.lineTypeExt2))
+  }
+  if kind == DimensionVariableKind.Real || kind == DimensionVariableKind.Angle {
+    var value = 0.0
+    if code == 40 { value = style.scaleFactor }
+    else if code == 41 { value = style.arrowSize }
+    else if code == 42 { value = style.extensionLineOffset }
+    else if code == 43 { value = style.dimensionLineIncrement }
+    else if code == 44 { value = style.extensionLineExtension }
+    else if code == 45 { value = style.rounding }
+    else if code == 46 { value = style.dimensionLineExtension }
+    else if code == 47 { value = style.plusTolerance }
+    else if code == 48 { value = style.minusTolerance }
+    else if code == 49 { value = style.fixedExtensionLineLength }
+    else if code == 50 { value = style.joggedRadiusDimensionTransverseSegmentAngle }
+    else if code == 140 { value = style.textHeight }
+    else if code == 141 { value = style.centerMarkSize }
+    else if code == 142 { value = style.tickSize }
+    else if code == 143 { value = style.alternateUnitScaleFactor }
+    else if code == 144 { value = style.linearScaleFactor }
+    else if code == 145 { value = style.textVerticalPosition }
+    else if code == 146 { value = style.toleranceScaleFactor }
+    else if code == 147 { value = style.dimensionLineGap }
+    else { value = style.alternateUnitRounding }
+    return ExtendedDataReal(value)
+  }
+  if kind == DimensionVariableKind.Color {
+    var color = style.textColor
+    if code == 70 { color = style.textBackgroundColor }
+    else if code == 176 { color = style.dimensionLineColor }
+    else if code == 177 { color = style.extensionLineColor }
+    return shortRecord((i32)color.getApproxIndex())
+  }
+  if code == 69 { return shortRecord((i32)style.textBackgroundFillMode) }
+  if code == 71 { return flagRecord(style.generateTolerances) }
+  if code == 72 { return flagRecord(style.limitsGeneration) }
+  if code == 73 { return flagRecord(style.textInsideHorizontal) }
+  if code == 74 { return flagRecord(style.textOutsideHorizontal) }
+  if code == 75 { return flagRecord(style.suppressFirstExtensionLine) }
+  if code == 76 { return flagRecord(style.suppressSecondExtensionLine) }
+  if code == 77 { return shortRecord((i32)style.textVerticalAlignment) }
+  if code == 78 { return shortRecord((i32)style.zeroHandling) }
+  if code == 79 { return shortRecord((i32)style.angularZeroHandling) }
+  if code == 90 { return shortRecord((i32)style.arcLengthSymbolPosition) }
+  if code == 170 { return flagRecord(style.alternateUnitDimensioning) }
+  if code == 171 { return shortRecord((i32)style.alternateUnitDecimalPlaces) }
+  if code == 172 { return flagRecord(style.textOutsideExtensions) }
+  if code == 173 { return flagRecord(style.separateArrowBlocks) }
+  if code == 174 { return flagRecord(style.textInsideExtensions) }
+  if code == 175 { return flagRecord(style.suppressOutsideExtensions) }
+  if code == 179 { return shortRecord((i32)style.angularDecimalPlaces) }
+  if code == 270 { return shortRecord((i32)style.dimensionUnit) }
+  if code == 271 { return shortRecord((i32)style.decimalPlaces) }
+  if code == 272 { return shortRecord((i32)style.toleranceDecimalPlaces) }
+  if code == 273 { return shortRecord((i32)style.alternateUnitFormat) }
+  if code == 274 { return shortRecord((i32)style.alternateUnitToleranceDecimalPlaces) }
+  if code == 275 { return shortRecord((i32)style.angularUnit) }
+  if code == 276 { return shortRecord((i32)style.fractionFormat) }
+  if code == 277 { return shortRecord((i32)style.linearUnitFormat) }
+  if code == 278 { return shortRecord(style.decimalSeparator) }
+  if code == 279 { return shortRecord((i32)style.textMovement) }
+  if code == 280 { return shortRecord((i32)style.textHorizontalAlignment) }
+  if code == 281 { return flagRecord(style.suppressFirstDimensionLine) }
+  if code == 282 { return flagRecord(style.suppressSecondDimensionLine) }
+  if code == 283 { return shortRecord((i32)style.toleranceAlignment) }
+  if code == 284 { return shortRecord((i32)style.toleranceZeroHandling) }
+  if code == 285 { return shortRecord((i32)style.alternateUnitZeroHandling) }
+  if code == 286 { return shortRecord((i32)style.alternateUnitToleranceZeroHandling) }
+  if code == 287 { return shortRecord((i32)style.dimensionFit) }
+  if code == 288 { return flagRecord(style.cursorUpdate) }
+  if code == 289 { return shortRecord((i32)style.dimensionTextArrowFit) }
+  if code == 290 { return flagRecord(style.isExtensionLineLengthFixed) }
+  if code == 295 { return shortRecord((i32)style.textDirection) }
+  if code == 371 { return shortRecord((i32)style.dimensionLineWeight) }
+  if code == 372 { return shortRecord((i32)style.extensionLineWeight) }
+  return null
+}
+
+// Whether a record is the string `text`.
+fn isRecordText(item: ExtendedDataRecord, text: string): bool {
+  let found = recordText(item)
+  return found != null && found == text
+}
+
+fn isControl(item: ExtendedDataRecord, closing: bool): bool {
+  return match item {
+    ExtendedDataControlString(isClosing) => isClosing == closing,
+    _ => false
+  }
+}
+
+// The extended data of the application ACAD, or null.
+fn dimensionOverridesData(item: CadObject): ExtendedData? {
+  let all = item.extendedData
+  if all == null {
+    return null
+  }
+  for data in all {
+    if data.appId.name.toUpper() == dimensionOverridesApplication {
+      return data
+    }
+  }
+  return null
+}
+
+// Where the DSTYLE block starts in the records: the index of the string "DSTYLE"; -1 when there is none. `end` is the
+// index just past its closing "}".
+fn findDimensionOverridesBlock(records: List<ExtendedDataRecord>): i32 {
+  for i in 0..records.count {
+    if isRecordText(records[i], dimensionStyleOverrideEntryName) && i + 1 < records.count
+      && isControl(records[i + 1], false) {
+      return i
+    }
+  }
+  return -1
+}
+
+// The index just past the block that starts at `start` (its "{" is the next record): after the "}" that closes it.
+fn dimensionOverridesBlockEnd(records: List<ExtendedDataRecord>, start: i32): i32 {
+  var depth = 0
+  var i = start + 1
+  while i < records.count {
+    if isControl(records[i], false) {
+      depth += 1
+    } else if isControl(records[i], true) {
+      depth -= 1
+      if depth == 0 {
+        return i + 1
+      }
+    }
+    i += 1
+  }
+  return records.count
+}
+
+// The overrides a dimension carries (an empty set when it has none). A variable whose record is of the wrong kind is
+// left out; one the drawing names twice keeps its last value.
+fn dimensionOverridesOf(dimension: Dimension, document: CadDocument): DimensionOverrides {
+  let result = DimensionOverrides()
+  let data = dimensionOverridesData(dimension)
+  if data == null {
+    return result
+  }
+  let records = data.records
+  let start = findDimensionOverridesBlock(records)
+  if start < 0 {
+    return result
+  }
+  let end = dimensionOverridesBlockEnd(records, start)
+  var i = start + 2
+  while i + 1 < end {
+    let key = recordNumber(records[i])
+    if key == null || isControl(records[i], true) {
+      i += 1
+      continue
+    }
+    let code = (i32)key
+    if setDimensionVariable(result.values, code, records[i + 1], document) {
+      result.mark(code)
+    }
+    i += 2
+  }
+  return result
+}
+
+// Writes the overrides into the dimension's extended data, in place of the DSTYLE it has; with none, the DSTYLE goes.
+// The application ACAD is added to the drawing's table when it is not in it.
+fn setDimensionOverrides(dimension: Dimension, document: CadDocument, overrides: DimensionOverrides) {
+  let block = List<ExtendedDataRecord>()
+  if !overrides.isEmpty() {
+    block.add(ExtendedDataString(dimensionStyleOverrideEntryName))
+    block.add(ExtendedDataControlString(false))
+    for code in overrides.codes {
+      let entry = dimensionVariableRecord(overrides.values, code)
+      if entry != null {
+        block.add(ExtendedDataInteger16((i16)code))
+        block.add(entry)
+      }
+    }
+    block.add(ExtendedDataControlString(true))
+  }
+  let data = dimensionOverridesData(dimension)
+  if data != null {
+    let records = data.records
+    let start = findDimensionOverridesBlock(records)
+    if start >= 0 {
+      let end = dimensionOverridesBlockEnd(records, start)
+      let kept = List<ExtendedDataRecord>()
+      for i in 0..records.count {
+        if i == start {
+          for entry in block {
+            kept.add(entry)
+          }
+        }
+        if i < start || i >= end {
+          kept.add(records[i])
+        }
+      }
+      records.clear()
+      for entry in kept {
+        records.add(entry)
+      }
+      return
+    }
+    for entry in block {
+      records.add(entry)
+    }
+    return
+  }
+  if block.count == 0 {
+    return
+  }
+  let found = document.appIds.get(dimensionOverridesApplication)
+  if found == null {
+    let created = AppId(dimensionOverridesApplication)
+    document.appIds.add(created)
+    dimension.addExtendedData(ExtendedData(created, block))
+    return
+  }
+  dimension.addExtendedData(ExtendedData(found, block))
+}
+
+fn copyHandleVariable(target: DimensionStyle, source: DimensionStyle, code: i32) {
+  if code == 340 { target.style = source.style }
+  else if code == 341 { target.leaderArrow = source.leaderArrow }
+  else if code == 342 { target.arrowBlock = source.arrowBlock }
+  else if code == 343 { target.dimArrow1 = source.dimArrow1 }
+  else if code == 344 { target.dimArrow2 = source.dimArrow2 }
+  else if code == 345 { target.lineType = source.lineType }
+  else if code == 346 { target.lineTypeExt1 = source.lineTypeExt1 }
+  else { target.lineTypeExt2 = source.lineTypeExt2 }
+}
+
+// The style a dimension is drawn with: a copy of its style, with its own variables over it. A dimension without a style
+// gets a new style's defaults. The copy has no handle and no owner, and is not in any table.
+fn effectiveDimensionStyle(dimension: Dimension, document: CadDocument): DimensionStyle {
+  let base = dimension.style
+  let effective = if base != null { copyDimensionStyle(base) } else { DimensionStyle(dimensionStyleDefaultName) }
+  let overrides = dimensionOverridesOf(dimension, document)
+  for code in overrides.codes {
+    // A handle variable is copied as the object it names, which a made override may have no handle for yet.
+    if dimensionVariableKind(code) == DimensionVariableKind.Handle {
+      copyHandleVariable(effective, overrides.values, code)
+    } else {
+      let entry = dimensionVariableRecord(overrides.values, code)
+      if entry != null {
+        setDimensionVariable(effective, code, entry, document)
+      }
+    }
+  }
+  return effective
+}

@@ -236,6 +236,19 @@ open class CadDictionary : NonGraphicalObject {
 
   fn containsKey(key: string): bool => this.byName.has(key.toUpper())
 
+  // Takes the entry under `key` out (Mercator; ACadSharp's dictionary has no removal); false when there is none. The
+  // entry keeps its handle and loses its owner.
+  fn remove(key: string): bool {
+    let upper = key.toUpper()
+    let found = this.byName.get(upper)
+    if found == null {
+      return false
+    }
+    found.value.owner = null
+    this.byName.remove(upper)
+    return true
+  }
+
   // The entries, in the order added.
   fn entries(): List<NonGraphicalObject> {
     let values = List<NonGraphicalObject>()

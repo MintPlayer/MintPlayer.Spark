@@ -68,6 +68,7 @@ import { List } from "std.collections"
 import { Encoding } from "std.encoding"
 import "std.strings"
 import { ACadVersion } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { CadObject, NonGraphicalObject, TableEntry } from "../../cadobject"
 import { UnknownEntity } from "../../entities/unknownentity"
 import { opaqueDxfFor } from "../opaquewriting"
@@ -351,6 +352,12 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     }
     if this.versionFrom(ACadVersion.AC1021) {
       this.writeLink(347, entity.material)
+      if entity.plotStyleType != EntityPlotStyleType.ByLayer {
+        this.writer.writeShort(380, (i16)(i32)entity.plotStyleType)
+        if entity.plotStyleType == EntityPlotStyleType.ByObjectId {
+          this.writeLink(390, entity.plotStyle)
+        }
+      }
     }
     let color = entity.color
     if color.isTrueColor {
@@ -1021,6 +1028,13 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     writer.writeInt(98, hatch.seedPoints.count)
     for seed in hatch.seedPoints {
       writer.writeXY(10, seed)
+    }
+    let background = hatch.backgroundColor
+    if background != null {
+      writer.writeShort(63, colorIndexOf(background))
+      if background.isTrueColor {
+        writer.writeTrueColor(421, background)
+      }
     }
     let gradient = hatch.gradientColor
     if this.versionFrom(ACadVersion.AC1018) && (gradient.enabled || gradient.colors.count > 0) {

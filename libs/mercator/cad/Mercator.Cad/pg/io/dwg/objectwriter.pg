@@ -556,8 +556,16 @@ class DwgObjectWriter {
       }
       w.writeByte(0u8)
     }
-    // The plot style ByLayer.
-    w.write2Bits(0)
+    // The plot style: a named one is written only when this file holds it (links.pg), else the entity is ByLayer.
+    var plotStyleBits = (i32)entity.plotStyleType
+    let plotStyle = entity.plotStyle
+    if plotStyleBits == 3 && (plotStyle == null || !this.isWritten(plotStyle)) {
+      plotStyleBits = 0
+    }
+    w.write2Bits(plotStyleBits)
+    if plotStyleBits == 3 {
+      this.linkReference(DwgReferenceType.HardPointer, plotStyle)
+    }
     if this.r2010Plus {
       // No full, face or edge visual style.
       w.writeBit(false)

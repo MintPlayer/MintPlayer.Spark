@@ -76,6 +76,7 @@ import { Bytes } from "std.binary"
 import { Encoding } from "std.encoding"
 import { List, Map, Set } from "std.collections"
 import { ACadVersion, ObjectType } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { NotificationType } from "../notification"
 import { XY, XYZ } from "../../math/points"
 import { Color, Transparency, colorDefault } from "../../color"
@@ -1070,8 +1071,11 @@ class DwgObjectReader {
       // The shadow flags.
       this.objectReader.readByte()
     }
-    if this.objectReader.read2Bits() == 3u8 {
-      this.handleReference()
+    // The plot style: ByLayer, ByBlock, the dictionary's default, or the named style by handle (links.pg).
+    let plotStyleBits = this.objectReader.read2Bits()
+    entity.plotStyleType = (EntityPlotStyleType)((i32)plotStyleBits)
+    if plotStyleBits == 3u8 {
+      template.link(this.handleReference(), LinkKind.PlotStyle)
     }
     if this.r2010Plus {
       if this.objectReader.readBit() {

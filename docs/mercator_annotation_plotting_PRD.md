@@ -497,8 +497,12 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] `underlay`, commit `bcff02c5c`, 57 tests. In headless Chromium: a tile of a page with 95,000 lines takes 0.9 s the first time and 0.23 s on average, its lines for snapping 0.75 s. Not tried yet: a real
      scan, a PDF with a password, a phone.
    - [x] `text`, the same commit, 58 tests. Arial's, Times New Roman's and Courier New's advances come out equal. SHX is only tried on files made in the tests: no real SHX file was at hand.
+   - [x] `pdf`, commit `ec1a89c99`, 61 tests, checked with pdf.js and seen in Chromium. Content streams are cut at 1 MiB (S1: a viewer took 10 to 40 s on one of 16 MB). Not opened in Acrobat yet.
+   - [ ] `render`, first version in `ccdd7c072`, 402 tests. Its WebGL code has not run yet; it is being tried in headless Chromium. A character costs 36 bytes on the GPU, it was 32.
+   - [ ] `snap`, blocks, attributes and text styles in `ccdd7c072`. One test fails until the app's model (`MercatorShape.json`) has an attribute for each new property row; that comes when the rows of
+     dimensions and sheets are known too.
      - [ ] The letter widths of `txt` and `italic` are being measured (S2/S3's rest); until then the factor is 0.83 and the slant 15 degrees.
-2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot`.
+2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot` (started 2026-12-14).
 3. [ ] The app: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 

@@ -60,6 +60,7 @@ import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { ACadVersion } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
 import { directionOfDegrees } from "../../math/trig"
 import { Color, Transparency } from "../../color"
@@ -800,6 +801,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       this.readByteEntries(310)
     } else if code == 347 {
       template.link(this.reader.valueAsHandle(), LinkKind.Material)
+    } else if code == 380 {
+      entity.plotStyleType = (EntityPlotStyleType)(i32)this.reader.valueAsShort()
+    } else if code == 390 {
+      template.link(this.reader.valueAsHandle(), LinkKind.PlotStyle)
     } else if code == 310 || code == 430 {
       // Proxy graphics and the book color, which the model does not keep.
     } else if !this.tryAssignCurrentValue(entity, this.classMapOf(map, entityMarker)) {
@@ -1134,6 +1139,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       let count = gradient.colors.count
       if count > 0 {
         gradient.colors[count - 1].color = Color.fromIndex((i16)this.reader.valueAsUShort())
+      } else {
+        // Before any gradient colour: the pattern's background.
+        hatch.backgroundColor = Color.fromIndex((i16)this.reader.valueAsUShort())
       }
       return true
     }
@@ -1144,6 +1152,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       if count > 0 {
         let value = this.reader.valueAsInt()
         gradient.colors[count - 1].color =
+          Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
+      } else {
+        let value = this.reader.valueAsInt()
+        hatch.backgroundColor =
           Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
       }
       return true

@@ -23,7 +23,8 @@ enum LinkKind {
   VisualStyle = 2,
   ShadePlot = 3,
   Sun = 4,
-  History = 5
+  History = 5,
+  PlotStyle = 6
 }
 
 // A handle a reader met, of a link the builder sets.
@@ -77,6 +78,10 @@ fn applyLink(item: CadObject, kind: LinkKind, target: NonGraphicalObject) {
     if item is Solid3D solid {
       solid.history = target
     }
+  } else if kind == LinkKind.PlotStyle {
+    if item is Entity entity {
+      entity.plotStyle = target
+    }
   }
 }
 
@@ -103,6 +108,7 @@ fn linksOf(item: CadObject): List<NonGraphicalObject> {
   let found = List<NonGraphicalObject?>()
   if item is Entity entity {
     found.add(entity.material)
+    found.add(entity.plotStyle)
     if item is Viewport viewport {
       found.add(viewport.background)
       found.add(viewport.shadePlot)

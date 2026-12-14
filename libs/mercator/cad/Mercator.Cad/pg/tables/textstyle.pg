@@ -1,7 +1,9 @@
 // ACadSharp's TextStyle and StyleFlags (Tables/TextStyle.cs, Tables/StyleFlags.cs @4ef6c6a, MIT; see
 // libs/mercator/cad/NOTICE.md).
 import { ObjectType } from "../types"
-import { StandardFlags, TableEntry } from "../cadobject"
+import "std.strings"
+import { List } from "std.collections"
+import { AppId, ExtendedData, ExtendedDataRecord, StandardFlags, TableEntry } from "../cadobject"
 import { TextMirrorFlag } from "../entities/entityenums"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
@@ -54,3 +56,98 @@ class TextStyle : TableEntry {
 }
 
 let textStyleDefaultName: string = "Standard"
+
+// The application whose extended data holds a style's typeface.
+let textStyleTypefaceApplication: string = "ACAD"
+// The bits of the typeface flags (the 1071).
+let typefaceItalicFlag: i32 = 0x1000000
+let typefaceBoldFlag: i32 = 0x2000000
+// The character set (ANSI, 0) with the pitch and family AutoCAD gives a new TrueType style (variable pitch, Swiss: 0x22).
+let typefaceDefaultFlags: i32 = 0x2200
+
+// The extended data of a style under ACAD, or null.
+fn typefaceData(style: TextStyle): ExtendedData? {
+  let all = style.extendedData
+  if all == null {
+    return null
+  }
+  for data in all {
+    if data.appId.name.toUpper() == textStyleTypefaceApplication {
+      return data
+    }
+  }
+  return null
+}
+
+// The typeface of a style (ACAD extended data, DXF 1000): "Arial" for a TrueType style; "" when the style has none
+// (an SHX style names its font file in `filename`).
+fn textStyleTypeface(style: TextStyle): string {
+  let data = typefaceData(style)
+  if data == null {
+    return ""
+  }
+  for entry in data.records {
+    let found = match entry {
+      ExtendedDataString(value) => value,
+      _ => ""
+    }
+    if found != "" {
+      return found
+    }
+  }
+  return ""
+}
+
+// The typeface flags of a style (DXF 1071): the character set, the pitch and family, and the bold and italic bits.
+fn textStyleTypefaceFlags(style: TextStyle): i32 {
+  let data = typefaceData(style)
+  if data == null {
+    return typefaceDefaultFlags
+  }
+  for entry in data.records {
+    let found = match entry {
+      ExtendedDataInteger32(value) => value,
+      _ => -1
+    }
+    if found != -1 {
+      return found
+    }
+  }
+  return typefaceDefaultFlags
+}
+
+fn textStyleIsBold(style: TextStyle): bool => (textStyleTypefaceFlags(style) & typefaceBoldFlag) != 0
+
+fn textStyleIsItalic(style: TextStyle): bool => (textStyleTypefaceFlags(style) & typefaceItalicFlag) != 0
+
+// Sets the typeface of a style, replacing what the ACAD extended data held; an empty name takes the typeface away.
+// `app` is the drawing's ACAD application (its appIds table has one).
+fn setTextStyleTypeface(style: TextStyle, app: AppId, name: string, bold: bool, italic: bool) {
+  let all = style.extendedData
+  if all != null {
+    let kept = List<ExtendedData>()
+    for data in all {
+      if data.appId.name.toUpper() != textStyleTypefaceApplication {
+        kept.add(data)
+      }
+    }
+    all.clear()
+    for data in kept {
+      all.add(data)
+    }
+  }
+  if name.isEmpty() {
+    return
+  }
+  var flags = typefaceDefaultFlags
+  if bold {
+    flags = flags | typefaceBoldFlag
+  }
+  if italic {
+    flags = flags | typefaceItalicFlag
+  }
+  let records = List<ExtendedDataRecord>()
+  records.add(ExtendedDataString(name))
+  records.add(ExtendedDataInteger32(flags))
+  style.addExtendedData(ExtendedData(app, records))
+}

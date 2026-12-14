@@ -245,6 +245,9 @@ class HatchGradientPattern {
 // A hatch: a fill of the area its boundary paths enclose.
 [DxfSubClass("AcDbHatch")]
 class Hatch : Entity {
+  // The pattern's background colour (DXF 63 with its true colour 421, after the seed points; Mercator, ACadSharp has no
+  // field for it): null for none. The DWG hatch has no field for it, so it lives in DXF only.
+  var backgroundColor: Color? = null
   // The z of the hatch's plane (DXF 30).
   [DxfCodeValue([30])]
   var elevation: f64 = 0.0
