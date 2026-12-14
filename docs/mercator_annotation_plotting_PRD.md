@@ -486,11 +486,18 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
   sheet" copies it back, the way the clipboard copies between drawings. So templates need nothing new on the server but copying a file (a logo).
 - **What follows the drawing** (dimensions, labels, the table of coordinates, the legend) is made again in the step that already lets hatches follow their boundary (`withAssociates`, `view.worker.ts`), in the same undo
   step.
-- **The server takes the picture out of a scanned PDF itself,** because it must be able to make the tiles again after 30 days (D27).
+- **The server takes the picture out of a scanned PDF itself,** because it must be able to make the tiles again after 30 days (D27). It also decides by itself whether a page is a scan: pdf.js starts decoding the
+  whole picture as soon as it reads such a page, also when only the kind of page is asked.
+- **The app serves pdf.js' own files:** its worker (378 KB compressed), and `wasm`, `cmaps` and `standard_fonts`, which are read only when a page needs them.
+- **A glyph id says which font was asked for.** A stand-in scaled by another capital height gets `@<height>` behind its id, so the atlas and the PDF keep them apart.
 
 **The order of the work:**
 
 1. [ ] The libraries `text`, `render`, `pdf`, `cad`, `annotate`, `underlay`, the server, and in `snap` the blocks, attributes and text styles. Eight agents, each in its own folder of this branch, since 2026-12-14.
+   - [x] `underlay`, commit `bcff02c5c`, 57 tests. In headless Chromium: a tile of a page with 95,000 lines takes 0.9 s the first time and 0.23 s on average, its lines for snapping 0.75 s. Not tried yet: a real
+     scan, a PDF with a password, a phone.
+   - [x] `text`, the same commit, 58 tests. Arial's, Times New Roman's and Courier New's advances come out equal. SHX is only tried on files made in the tests: no real SHX file was at hand.
+     - [ ] The letter widths of `txt` and `italic` are being measured (S2/S3's rest); until then the factor is 0.83 and the slant 15 degrees.
 2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot`.
 3. [ ] The app: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
