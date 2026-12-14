@@ -84,7 +84,23 @@ describe('GeoTIFF tags', () => {
     close(placePoint(m, [3, 20 - 5]), [95, 197]);
   });
 
-  it('gives null without tags, and reads a geotiff.js image', () => {
+  it('reads the model tags the way geotiff.js 3 keeps them: loaded later, when the file has them', async () => {
+    const values: Record<string, number[]> = { ModelPixelScale: [2, 2, 0], ModelTiepoint: [0, 0, 0, 5, 6, 0] };
+    const loaded: string[] = [];
+    const directory = {
+      hasTag: (name: string): boolean => name in values,
+      loadValue: async (name: string): Promise<unknown> => {
+        loaded.push(name);
+        return values[name];
+      },
+    };
+    const tags = await geoTiffTagsOf({ getWidth: () => 4, getHeight: () => 3, getFileDirectory: () => directory, getGeoKeys: () => null });
+    expect(loaded).toEqual(['ModelPixelScale', 'ModelTiepoint']);
+    expect(tags.modelTransformation).toBeNull();
+    close(placePoint(matrixOfGeoTiff(tags)!, [0, 3]), [5, 6]);
+  });
+
+  it('gives null without tags, and reads a geotiff.js image', async () => {
     expect(matrixOfGeoTiff({ width: 1, height: 1 })).toBeNull();
     const image = {
       getWidth: () => 4,
@@ -92,7 +108,7 @@ describe('GeoTIFF tags', () => {
       getFileDirectory: () => ({ ModelPixelScale: [1, 1, 0], ModelTiepoint: new Float64Array([0, 0, 0, 7, 8, 0]) }),
       getGeoKeys: () => ({ GTRasterTypeGeoKey: 1, ProjectedCSTypeGeoKey: 31370 }),
     };
-    const tags = geoTiffTagsOf(image);
+    const tags = await geoTiffTagsOf(image);
     expect(tags).toMatchObject({ width: 4, height: 3, rasterType: 1 });
     close(placePoint(matrixOfGeoTiff(tags)!, [0, 3]), [7, 8]);
     expect(epsgOfGeoKeys(image.getGeoKeys())).toBe(31370);

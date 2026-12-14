@@ -1,5 +1,5 @@
 import { planView, TiledView, VIEW_BUDGETS, viewIndexOf, type Tile, type TiledViewFrame, type ViewEvictor, type ViewRect } from '@mintplayer/mercator-render';
-import type { OpenedLayout } from '../view.protocol';
+import type { OpenedLayout, ViewRequest } from '../view.protocol';
 import { lightTiles } from './light-tiles';
 
 // Model space seen through the views of a sheet (annotation PRD D9, M5). A sheet is white paper, so model space is drawn through its
@@ -29,7 +29,13 @@ export class LightModel {
   // Model space's edit layer as the worker last sent it, by owner: a light copy is made of it when a sheet needs one.
   private readonly edits = new Map<string, readonly Tile[]>();
 
-  constructor(private readonly renderer: () => TileSets | null) {}
+  // The same cells drawn for a view with a correction factor (D22), one copy per factor: the worker draws them again with it, on request.
+  private readonly corrected = new Map<number, { tiled: TiledView; asked: Set<number> }>();
+
+  constructor(
+    private readonly renderer: () => TileSets | null,
+    private readonly send: (request: ViewRequest) => void,
+  ) {}
 
   /** The light copy's tiles for the layout, made when the first sheet shows it. */
   private tilesOf(model: OpenedLayout): TiledView | null {
@@ -50,26 +56,79 @@ export class LightModel {
     this.tiled?.release();
     this.tiled = null;
     this.wanted.clear();
+    for (const group of this.corrected.values()) group.tiled.release();
+    this.corrected.clear();
     const renderer = this.renderer();
     if (renderer !== null) for (const owner of this.edits.keys()) renderer.deleteTileSet(lightEditKey(owner));
   }
 
+  private groupOf(model: OpenedLayout, correction: number): { tiled: TiledView; asked: Set<number> } | null {
+    const renderer = this.renderer();
+    if (renderer === null) return null;
+    let group = this.corrected.get(correction);
+    if (group === undefined) {
+      group = { tiled: new TiledView(viewIndexOf(model.cells, []), renderer, { vertexBytes: VIEW_BUDGETS.vertexBytes / 4, rasterBytes: 0 }, `light/${model.owner}/x${correction}/`), asked: new Set() };
+      this.corrected.set(correction, group);
+    }
+    return group;
+  }
+
   /**
-   * The frames of what a layout's views show, one per rectangle of model space, with the cells they lack in `missingCells`. They are
-   * planned over the light copy's own index, which has no rasters, so every tile is drawn from its cells.
+   * The frames of what a layout's views show, one per view, with the cells they lack in `missingCells`. They are planned over the light
+   * copy's own index, which has no rasters, so every tile is drawn from its cells. A view with a correction factor (D22) draws cells made
+   * with it: those the worker is asked for by `correctedCells`, so their lack is not the page's `want` list's.
    */
-  frames(model: OpenedLayout, rects: readonly ViewRect[], margin: number): TiledViewFrame[] {
+  frames(model: OpenedLayout, views: readonly { rect: ViewRect; correction: number }[], margin: number): TiledViewFrame[] {
     const tiled = this.tilesOf(model);
-    if (tiled === null || rects.length === 0) return rects.map(() => ({ frame: { rasters: [], vectors: { squares: [], sets: [] } }, drawnCells: [], missingCells: [], missingRasters: [] }));
-    const frames = tiled.frames(rects.map((rect) => planView(tiled.index, rect, margin)));
-    for (const frame of frames) for (const cell of frame.missingCells) this.wanted.add(cell);
-    return frames.map((frame) => ({ ...frame, frame: { ...frame.frame, background: 'light' as const } }));
+    const none = (): TiledViewFrame => ({ frame: { rasters: [], vectors: { squares: [], sets: [] } }, drawnCells: [], missingCells: [], missingRasters: [] });
+    if (tiled === null || views.length === 0) return views.map(none);
+    const out: TiledViewFrame[] = views.map(none);
+    const byFactor = new Map<number, number[]>();
+    views.forEach((view, i) => byFactor.set(view.correction, [...(byFactor.get(view.correction) ?? []), i]));
+    for (const [correction, indices] of byFactor) {
+      const group = correction === 1 ? null : this.groupOf(model, correction);
+      const own = group?.tiled ?? tiled;
+      const frames = own.frames(indices.map((i) => planView(own.index, views[i].rect, margin)));
+      const lacking = new Set<number>();
+      frames.forEach((frame, k) => {
+        for (const cell of frame.missingCells) {
+          if (group === null) this.wanted.add(cell);
+          else if (!group.asked.has(cell)) lacking.add(cell);
+        }
+        out[indices[k]] = { ...frame, missingCells: group === null ? frame.missingCells : [], frame: { ...frame.frame, background: 'light' as const } };
+      });
+      if (group !== null && lacking.size > 0) {
+        for (const cell of lacking) group.asked.add(cell);
+        this.send({ type: 'correctedCells', correction, cells: [...lacking] });
+      }
+    }
+    return out;
+  }
+
+  /** Cells the worker drew with a correction factor: held beside the others, for the views that have it. */
+  correctedCells(correction: number, cells: readonly { cell: number; tiles: readonly Tile[] }[]): void {
+    const renderer = this.renderer();
+    const group = this.corrected.get(correction);
+    if (renderer === null || group === undefined) return;
+    for (const { cell, tiles } of cells) {
+      const key = group.tiled.setKey(cell);
+      renderer.setTileSet(key, lightTiles(tiles));
+      group.tiled.cellLoaded(cell, renderer.tileSetBytes(key));
+      group.asked.delete(cell);
+    }
   }
 
   /** A model cell arrived: its light copy is made when a view shows it, or already held it (the cell was drawn again). */
   modelCell(local: number, tiles: readonly Tile[]): void {
     const renderer = this.renderer();
-    if (renderer === null || this.tiled === null) return;
+    if (renderer === null) return;
+    // A cell drawn again (an edit, a font that arrived) is drawn again for the views that correct it too.
+    for (const [correction, group] of this.corrected) {
+      if (!group.tiled.hasCell(local) || group.asked.has(local)) continue;
+      group.asked.add(local);
+      this.send({ type: 'correctedCells', correction, cells: [local] });
+    }
+    if (this.tiled === null) return;
     if (!this.wanted.has(local) && !this.tiled.hasCell(local)) return;
     const key = this.tiled.setKey(local);
     renderer.setTileSet(key, lightTiles(tiles));

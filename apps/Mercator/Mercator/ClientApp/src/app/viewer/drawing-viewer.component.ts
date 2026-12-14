@@ -1469,7 +1469,10 @@ export class DrawingViewerComponent {
   private worker?: Worker;
   private renderer?: Renderer;
   /** Annotation PRD D9 (M5): model space for a sheet's white paper, kept as a light copy beside the dark one. */
-  private readonly light = new LightModel(() => this.renderer ?? null);
+  private readonly light = new LightModel(
+    () => this.renderer ?? null,
+    (request) => this.send(request),
+  );
   /** The views of a sheet by hand: select, move, resize, turn, scale, lock, and work inside one (annotation PRD D9, D10). */
   protected readonly sheetViews = new SheetViews({
     isActive: (sketch) => sketch === this.sketch,
@@ -4847,6 +4850,11 @@ export class DrawingViewerComponent {
         if (sketch.fitting) this.fitSketch(sketch);
         return;
       }
+      case 'correctedCells':
+        // Annotation PRD D22: cells drawn again for the views that correct their texts and line weights.
+        this.light.correctedCells(message.correction, message.cells);
+        this.schedule();
+        return;
       case 'textTwins':
         // Annotation PRD D2: the vector texts of the tiles whose letters are too large for the atlas; the answer to the last question counts.
         if (message.seq !== this.twinSeq) return;
@@ -5270,9 +5278,11 @@ export class DrawingViewerComponent {
       return { sketch, view, passes, plans: passes.map(({ plan }) => plan) };
     });
     // Annotation PRD D9 (M5): model space's own pane is drawn from the dark cells, a sheet's views from the light copy.
-    const plansOf = (wanted: boolean) => planned.filter(({ sketch }) => sketch.model === wanted).flatMap(({ plans }) => plans);
-    const darkFrames = model.frames(plansOf(true).map((plan) => planView(model.index, plan, this.margin)));
-    const lightFrames = this.model.layout === null ? [] : this.light.frames(this.model.layout, plansOf(false), this.margin);
+    const darkPlans = planned.filter(({ sketch }) => sketch.model).flatMap(({ plans }) => plans);
+    const darkFrames = model.frames(darkPlans.map((plan) => planView(model.index, plan, this.margin)));
+    // Each view, with the correction factor of its texts and line weights (D22).
+    const views = planned.filter(({ sketch }) => !sketch.model).flatMap(({ passes }) => passes.map(({ plan, viewport }) => ({ rect: plan, correction: viewport.correction })));
+    const lightFrames = this.model.layout === null ? [] : this.light.frames(this.model.layout, views, this.margin);
     let [darkAt, lightAt] = [0, 0];
     return planned.map(({ sketch, view, passes, plans }) => {
       const own = sketch.model ? darkFrames.slice(darkAt, (darkAt += plans.length)) : lightFrames.slice(lightAt, (lightAt += plans.length));

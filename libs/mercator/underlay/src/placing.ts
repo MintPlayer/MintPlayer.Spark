@@ -162,27 +162,42 @@ export interface GeoTiffTags {
   readonly rasterType?: number | null;
 }
 
+/**
+ * The file directory of a geotiff.js 3 image (`ImageFileDirectory`): a tag with many numbers is not read with the directory but when
+ * asked for (`hasTag`, then `loadValue`), so the three model tags are loaded here. A plain record of the tags is read as it is.
+ */
+export type GeoTiffDirectoryLike = object;
+
 /** The part of a geotiff.js image that `geoTiffTagsOf` reads. */
 export interface GeoTiffImageLike {
   getWidth(): number;
   getHeight(): number;
-  getFileDirectory(): Record<string, unknown>;
+  getFileDirectory(): GeoTiffDirectoryLike;
   getGeoKeys(): Record<string, unknown> | null;
 }
 
 const numbersOf = (value: unknown): ArrayLike<number> | null =>
   value && typeof (value as ArrayLike<number>).length === 'number' ? (value as ArrayLike<number>) : null;
 
-export function geoTiffTagsOf(image: GeoTiffImageLike): GeoTiffTags {
+/** One tag of the directory, loaded when the directory keeps it for later (geotiff.js 3.0.5); null when the file has none. */
+async function tagOf(directory: GeoTiffDirectoryLike, name: string): Promise<ArrayLike<number> | null> {
+  const lazy = directory as { hasTag?(name: string): boolean; loadValue?(name: string): Promise<unknown> };
+  if (typeof lazy.hasTag === 'function' && typeof lazy.loadValue === 'function') {
+    return lazy.hasTag(name) ? numbersOf(await lazy.loadValue(name)) : null;
+  }
+  return numbersOf((directory as Record<string, unknown>)[name]);
+}
+
+export async function geoTiffTagsOf(image: GeoTiffImageLike): Promise<GeoTiffTags> {
   const directory = image.getFileDirectory();
   const keys = image.getGeoKeys();
   const raster = keys?.['GTRasterTypeGeoKey'];
   return {
     width: image.getWidth(),
     height: image.getHeight(),
-    modelPixelScale: numbersOf(directory['ModelPixelScale']),
-    modelTiepoint: numbersOf(directory['ModelTiepoint']),
-    modelTransformation: numbersOf(directory['ModelTransformation']),
+    modelPixelScale: await tagOf(directory, 'ModelPixelScale'),
+    modelTiepoint: await tagOf(directory, 'ModelTiepoint'),
+    modelTransformation: await tagOf(directory, 'ModelTransformation'),
     rasterType: typeof raster === 'number' ? raster : null,
   };
 }

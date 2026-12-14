@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { XYZ } from '@mintplayer/mercator-cad';
 import { routeTiles, type ImagePlacement, type ImageTileSource, type LayerStateMode } from '@mintplayer/mercator-render';
 import type { ImageUse, SelectedEntity, UnderlaySnap } from '@mintplayer/mercator-snap';
 import { underlaySnaps } from '@mintplayer/mercator-snap';
@@ -438,12 +439,12 @@ export class PictureLayer {
 }
 
 /** The underlay as `underlaySnaps` reads it: where a page's origin is, how it is turned and scaled, from the matrix of its page units. */
-function pagePlace(item: PictureItem): { insertPoint: { x: number; y: number; z: number }; rotation: number; xScale: number; yScale: number } | null {
+function pagePlace(item: PictureItem): { insertPoint: XYZ; rotation: number; xScale: number; yScale: number } | null {
   const [a, b, c, d, e, f] = item.matrix;
   const xScale = Math.hypot(a, b);
   const yScale = Math.hypot(c, d);
   if (!(xScale > 0) || !(yScale > 0)) return null;
-  return { insertPoint: { x: e, y: f, z: 0 }, rotation: Math.atan2(b, a), xScale, yScale };
+  return { insertPoint: new XYZ(e, f, 0), rotation: Math.atan2(b, a), xScale, yScale };
 }
 
 /** Whether a world point is over the page (with the radius to spare): a page's lines are only made for a cursor that is there. */

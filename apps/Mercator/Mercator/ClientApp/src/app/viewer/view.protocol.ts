@@ -124,6 +124,8 @@ export type ViewRequest =
   | { type: 'sheetInfo'; owner: string }
   | { type: 'viewEdit'; owner: string; name: string; handle: string; edit: ViewEdit }
   | { type: 'textTwins'; seq: number; cells: number[]; tiles: string[] }
+  /** Annotation PRD D22: cells drawn again with a view's correction factor for texts and line weights. */
+  | { type: 'correctedCells'; correction: number; cells: number[] }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
   /**
@@ -319,6 +321,7 @@ export type ViewResponse =
   | { type: 'viewports'; owner: string; viewports: ViewportView[] }
   | { type: 'sheetInfo'; owner: string; info: SheetInfo }
   | { type: 'textTwins'; seq: number; tiles: Tile[] }
+  | { type: 'correctedCells'; correction: number; cells: { cell: number; tiles: Tile[] }[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**

@@ -3356,7 +3356,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     return;
   }
   // Annotation PRD D9, D2 (M5): a sheet's paper and views, a view edited by hand, the vector texts of large letters (./worker/sheet-scene.ts).
-  if (data.type === 'sheetInfo' || data.type === 'viewEdit' || data.type === 'textTwins') {
+  if (data.type === 'sheetInfo' || data.type === 'viewEdit' || data.type === 'textTwins' || data.type === 'correctedCells') {
     if (current === null) return;
     const view = current;
     // After the edits that came before it: the sheet is read as they left it.

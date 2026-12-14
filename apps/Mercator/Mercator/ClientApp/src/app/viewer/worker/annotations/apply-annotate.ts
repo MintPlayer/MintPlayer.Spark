@@ -10,7 +10,7 @@ import {
   type CoordinateRow,
   type LegendItem,
 } from '@mintplayer/mercator-annotate';
-import { addEntitiesCommand, currentLayer, eraseCommand, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, currentLayer, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
   inCurrentStyle,
@@ -43,6 +43,7 @@ import { appIdAdd } from '../../styles/styles-apply';
 import { emptyCommand, joined, type StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
 import { cadEntityOf, stamp } from './annotation-entities';
+import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './anonymous-blocks';
 
 // The worker's side of the labels, tables, legends, north arrows and scale bars (annotation PRD D7, D8): every op is one command, so
 // one undo takes back what it made, the labels of every line and the options kept on them together. What the drawing holds of them
@@ -323,29 +324,48 @@ async function tables(work: Work, op: TableOp): Promise<void> {
     if (sources === null) return;
     const wanted = have.filter(({ id }) => op.ids.length === 0 || op.ids.includes(id));
     const stored = wanted.flatMap(({ stored }) => (stored === null ? [] : [stored]));
-    for (const refresh of staleTables(stored, sources)) remake(work, have, refresh);
+    for (const refresh of staleTables(stored, sources)) await remake(work, have, refresh);
     return;
   }
-  put(work, have, madeTable(work.context, op));
+  await put(work, have, madeTable(work.context, op));
 }
 
 /** One table made again from what its record keeps, with the new rows, items or view. */
-function remake(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, refresh: TableRefresh): void {
+async function remake(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, refresh: TableRefresh): Promise<void> {
   const kept = have.find(({ id }) => id === refresh.id)?.kept;
   if (kept === undefined || kept === null) return;
-  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }));
-  else if (refresh.kind === 'legend' && kept.kind === 'legend') put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }));
-  else if (refresh.kind === 'north' && kept.kind === 'north') put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }));
-  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }));
+  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') await put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }));
+  else if (refresh.kind === 'legend' && kept.kind === 'legend') await put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }));
+  else if (refresh.kind === 'north' && kept.kind === 'north') await put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }));
+  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') await put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }));
 }
 
-/** A table replaces the one with its id: the old shapes go, the new ones come, in the one command. */
-function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made: Made): void {
-  work.erase(have.find(({ id }) => id === made.id)?.members ?? []);
-  work.add(made.entities, (_, i) => ({
-    [TABLE_ID]: made.id,
-    ...(i === 0 ? { [TABLE_KEY]: made.key ?? '', [TABLE_OPTIONS_KEY]: tableOptionsToXData(made.kept) } : {}),
-  }));
+/**
+ * A table, legend, north arrow or scale bar is one INSERT of a block of its own (`*U<n>`), with the kept options on the insert: one
+ * click selects it, it moves as a whole, and every program shows it the same. One with the same id keeps its insert (so a move by hand
+ * stays) and gets its block's shapes again.
+ */
+async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made: Made): Promise<void> {
+  const values = { [TABLE_ID]: made.id, [TABLE_KEY]: made.key ?? '', [TABLE_OPTIONS_KEY]: tableOptionsToXData(made.kept) };
+  const old = have.find(({ id }) => id === made.id)?.members[0];
+  work.register();
+  if (old !== undefined && old.entity instanceof Insert && old.entity.block !== null) {
+    await replaceBlockShapes(work, old.entity.block, made.entities);
+    stamp(old.entity, ANNOT_APP, values);
+    work.replace([old]);
+    return;
+  }
+  const name = freeBlockName(work, new Set(), 'U');
+  if (!newBlock(work, name, made.entities)) {
+    work.said.push('tableBlockRefused');
+    return;
+  }
+  const block = work.document.blockRecords.get(name);
+  if (block === null) return;
+  const insert = new Insert();
+  insert.block = block;
+  stamp(insert, ANNOT_APP, values);
+  work.addEntities([insert]);
 }
 
 // ---- The entry ----

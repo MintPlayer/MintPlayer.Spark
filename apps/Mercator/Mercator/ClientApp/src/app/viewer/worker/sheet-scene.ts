@@ -99,8 +99,30 @@ export async function textTwinTiles(host: StylesHost, cells: readonly number[], 
   return buildScene(document, { glyphs: view.atlas, text: view.fonts.engine, vectorText: true, layers: 'all' }, texts).tiles.filter((tile) => wanted.has(tile.key));
 }
 
-/** The page's three requests about a sheet (view.protocol.ts), answered in the order the edits come. */
-export async function sheetScene(host: StylesHost, data: Extract<ViewRequest, { type: 'sheetInfo' | 'viewEdit' | 'textTwins' }>): Promise<void> {
+/**
+ * Cells drawn again with a view's correction factor (annotation PRD D22): a text's height and a line's weight divided by it, as the library's
+ * `correction` option does. They are made from the cells as the worker has them now, apart from the dark ones the pane of model space draws.
+ */
+export async function correctedCells(host: StylesHost, correction: number, cells: readonly number[]): Promise<{ cell: number; tiles: Tile[] }[]> {
+  const { view } = host;
+  const made: { cell: number; tiles: Tile[] }[] = [];
+  for (const cell of cells) {
+    const name = view.cells[cell]?.name;
+    if (name === undefined) continue;
+    const { document, entities } = view.builder.entities([{ key: name, records: await host.cellRecords(name) }]);
+    const scene = buildScene(document, { glyphs: view.atlas, text: view.fonts.engine, layers: 'all', instanceSymbols: true, correction }, entities[0].map(([, entity]) => entity));
+    made.push({ cell, tiles: scene.tiles });
+  }
+  return made;
+}
+
+/** The page's requests about a sheet (view.protocol.ts), answered in the order the edits come. */
+export async function sheetScene(host: StylesHost, data: Extract<ViewRequest, { type: 'sheetInfo' | 'viewEdit' | 'textTwins' | 'correctedCells' }>): Promise<void> {
+  if (data.type === 'correctedCells') {
+    const cells = await correctedCells(host, data.correction, data.cells);
+    host.post({ type: 'correctedCells', correction: data.correction, cells }, cells.flatMap(({ tiles }) => tiles.flatMap(tileBuffers)));
+    return;
+  }
   if (data.type === 'textTwins') {
     const tiles = await textTwinTiles(host, data.cells, data.tiles);
     host.post({ type: 'textTwins', seq: data.seq, tiles }, tiles.flatMap(tileBuffers));
