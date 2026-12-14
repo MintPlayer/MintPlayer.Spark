@@ -71,6 +71,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...ANNOTATE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // Annotation PRD D2: which fonts stand in for others, read again.
   { id: 'replacedFonts', group: 'view', aliases: [], name: keyOf('cmd', 'replacedFonts') },
+  // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
+  { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
+  { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },
   { id: 'points', group: 'view', aliases: [], name: keyOf('cmd', 'points') },
   { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
   // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.

@@ -1,5 +1,6 @@
 import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
+import { ANNOTATE_COMMANDS } from '../viewer/dimensions/annotate-commands';
 import translations from '../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
@@ -31,6 +32,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'annotate/labels': 'boundaryLabels labelsRefresh',
   'annotate/tables': 'coordinateTable coordinatesCsv legend northArrow scaleBar tablesRefresh',
   'annotate/plotCheck': 'plotCheck',
+  'annotate/plot': 'plot penTables',
   'survey/main': 'points importPoints redrawCodes renumber arrangeLabels fitPoints',
   'survey/constructions': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
   'survey/parcels': 'divideParcel parcels',
@@ -77,8 +79,9 @@ describe('the tool sets', () => {
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
+  'plot', 'penTables',
     ];
-    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
+    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());
     // The size toggle and Import into live in the bars, not a window.
     expect(shown).not.toContain('cycleSize');

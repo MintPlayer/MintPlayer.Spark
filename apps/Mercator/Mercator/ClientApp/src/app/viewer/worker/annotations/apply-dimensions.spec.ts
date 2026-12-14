@@ -6,7 +6,7 @@ import { fakeContext, paperStyle } from '../../../../../../../../../libs/mercato
 import { MODEL_SPACE, surveyHost, type SurveyHost } from '../../points/survey-host.testing';
 import type { ViewRequest } from '../../view.protocol';
 import { contextOf } from './apply-annotate';
-import { applyDimension, applyLeader, followedBy, type DimensionContext } from './apply-dimensions';
+import { applyDimension, followedBy, type DimensionContext } from './apply-dimensions';
 import { scanDimensions, typedNumberPanel } from './dimension-scan';
 
 // A dimension made, changed, settled and followed, on an invented drawing, with the real builder. One command each, one undo each.
@@ -142,19 +142,6 @@ describe('following the shapes, in the same command', () => {
     await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(10), style: null, association: null }] }, context(host));
     const { command } = await followedBy(host, request('Move'), new Set(['ZZ']), context(host));
     expect(command.operations).toHaveLength(0);
-  });
-});
-
-describe('a leader as one command', () => {
-  it('makes the line, the arrow and the text with one id, and one undo takes them back', async () => {
-    const host = surveyHost();
-    const before = host.applied.length;
-    const input = { points: [[0, 0, 0], [5, 5, 0]], text: 'Pole', style: { arrowSize: 1, textHeight: 1.25, textGap: 0.5, landing: 1 } } as never;
-    expect(await applyLeader(host, request('Leader'), { op: 'create', input }, context(host))).toBe(true);
-    expect(host.applied.length).toBe(before + 1);
-    const made = host.view.builder.entities([]).document.blockRecords.entries().flatMap((block) => block.entities);
-    expect(made.some((entity) => entity instanceof MText && entity.value.includes('Pole'))).toBe(true);
-    expect(await applyLeader(host, request('Leader'), { op: 'text', text: 'x' }, context(host))).toBe(false);
   });
 });
 

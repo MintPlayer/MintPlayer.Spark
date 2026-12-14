@@ -42,6 +42,8 @@ import lucideMessageSquareText from 'lucide-static/icons/message-square-text.svg
 import lucideMove from 'lucide-static/icons/move.svg';
 import lucideMoveDiagonal from 'lucide-static/icons/move-diagonal.svg';
 import lucidePalette from 'lucide-static/icons/palette.svg';
+import lucidePencilRuler from 'lucide-static/icons/pencil-ruler.svg';
+import lucidePrinter from 'lucide-static/icons/printer.svg';
 import lucideRadius from 'lucide-static/icons/radius.svg';
 import lucideRefresh from 'lucide-static/icons/refresh-cw.svg';
 import lucideRuler from 'lucide-static/icons/ruler.svg';
@@ -366,6 +368,8 @@ const DIMENSION_ICONS: Readonly<Record<string, string>> = {
   scaleBar: lucide(lucideRuler),
   tablesRefresh: lucide(lucideRefresh),
   plotCheck: lucide(lucideClipboardCheck),
+  plot: lucide(lucidePrinter),
+  penTables: lucide(lucidePencilRuler),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */

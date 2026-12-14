@@ -1,8 +1,6 @@
 import {
   ANNOT_APP,
   buildDimension,
-  buildLeader,
-  buildMultiLeader,
   defaultDimStyle,
   dimensionData,
   dimStyleFromCad,
@@ -40,7 +38,6 @@ import {
   withMeasurement,
   writeDimension,
   type DimensionOp,
-  type LeaderOp,
 } from '@mintplayer/mercator-snap';
 import { currentBlocks } from '../../styles/block-records';
 import type { StylesHost } from '../../styles/styles-host';
@@ -280,19 +277,4 @@ export async function releaseShapes(host: StylesHost, request: ModifyRequest, co
     for (const shape of association === null ? [] : referencedShapes(association)) await reactors.remove(shape, operation.handle);
   }
   return reactors.command(request.name);
-}
-
-/**
- * A leader (LEADER, MLEADER) as the drawing's own shapes: its line, arrow and text, with the arrow blocks it needs, tied together by
- * one `leaderId` in Mercator's xdata. The other ops (text, arrows, style) are not here yet and return false.
- */
-export async function applyLeader(host: StylesHost, request: ModifyRequest, op: LeaderOp, context: DimensionContext): Promise<boolean> {
-  if (op.op !== 'create' && op.op !== 'createMulti') return false;
-  const work = new Work(host, request, context);
-  const built = op.op === 'create' ? buildLeader(op.input, context.annot) : buildMultiLeader(op.input, context.annot);
-  ensureBlocks(work, built.blocks);
-  const id = `leader:${host.view.seed.take().toString(16).toUpperCase()}`;
-  work.add(built.entities, () => ({ leaderId: id }));
-  await work.finish();
-  return true;
 }

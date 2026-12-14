@@ -89,6 +89,7 @@ const ALL: ToolTree = [
     ['labels', 'app.toolGroupLabels', LABEL_GROUP],
     ['tables', 'app.toolGroupTables', TABLE_GROUP],
     ['plotCheck', 'app.toolGroupPlotCheck', PLOT_CHECK_GROUP],
+    ['plot', 'app.toolGroupPlot', ['plot', 'penTables']],
   ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [

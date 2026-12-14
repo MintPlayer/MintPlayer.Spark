@@ -126,6 +126,7 @@ export * from './coded-lines';
 export * from './drawing-codes';
 export * from './line-plan';
 export * from './transform';
+export * from './transform-annotation';
 export * from './convert-system';
 export * from './convert-drawing';
 export * from './exchange-axes';
