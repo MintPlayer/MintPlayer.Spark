@@ -8,12 +8,14 @@ import {
   DimensionOrdinate,
   DimensionRadius,
   PdfUnderlay,
+  UnderlayDisplayFlags,
   RasterImage,
   Viewport,
   type Entity,
   type XYZ,
 } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
+import { pageSizeOf } from './underlay-plans';
 
 // The frames of what has one on the drawing (annotation PRD F1, D17): a viewport's rectangle on the sheet, an image, and an
 // underlay's clip. Their corners and centre are what the grips show and what snaps find; a dimension's definition points are
@@ -46,21 +48,28 @@ export function imageFrame(image: RasterImage): Frame | null {
 }
 
 /**
- * The box of a PDF underlay's clip, in the drawing: the clip's vertices turned and scaled as the underlay is. An underlay without a
- * clip has no frame here: the size of its page is in the PDF, which this library does not read (a page size on the definition would give one).
+ * The frame of a PDF underlay on the drawing (D26): its clip's box in the page when it is clipped, else the whole page, whose size the
+ * definition's Mercator data keeps (`pageSizeOf`). The corners are the page's, turned and scaled as the underlay is, so they follow its
+ * turn. Null for an underlay with no clip and no known page size (another program's: nothing to take the size from).
  */
 export function underlayFrame(underlay: PdfUnderlay): Frame | null {
   const vertices = underlay.clipBoundaryVertices;
-  if (vertices.length < 2) return null;
+  let box: [number, number, number, number] | null = null;
+  if ((underlay.flags & UnderlayDisplayFlags.ClippingOn) !== 0 && vertices.length >= 2) {
+    const [xs, ys] = [vertices.map((v) => v.x), vertices.map((v) => v.y)];
+    box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  } else {
+    const size = pageSizeOf(underlay);
+    if (size !== null) box = [0, 0, size[0], size[1]];
+  }
+  if (box === null) return null;
   const [c, s] = [Math.cos(underlay.rotation), Math.sin(underlay.rotation)];
-  const world = vertices.map((v): Vec2 => {
-    const [x, y] = [v.x * underlay.xScale, v.y * underlay.yScale];
-    return [underlay.insertPoint.x + x * c - y * s, underlay.insertPoint.y + x * s + y * c];
-  });
-  const xs = world.map((p) => p[0]);
-  const ys = world.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return { corners: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], center: [(x0 + x1) / 2, (y0 + y1) / 2] };
+  const world = (x: number, y: number): Vec2 => {
+    const [px, py] = [x * underlay.xScale, y * underlay.yScale];
+    return [underlay.insertPoint.x + px * c - py * s, underlay.insertPoint.y + px * s + py * c];
+  };
+  const corners: [Vec2, Vec2, Vec2, Vec2] = [world(box[0], box[1]), world(box[2], box[1]), world(box[2], box[3]), world(box[0], box[3])];
+  return { corners, center: world((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) };
 }
 
 /** The frame of an entity that has one; null for any other. */

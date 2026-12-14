@@ -9,6 +9,8 @@ import type { NodeOp, SnappedPlace } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PlaneDraft, PlaneSource } from './plane-region';
 import type { AnnotationChange } from './annotation-ops';
+import type { SheetChange } from './sheet-ops';
+import type { AnnotateChange, AnnotationHost } from './dimension-ops';
 import type { FieldContext } from './attribute-fields';
 import type { BlockInfo } from './block-plans';
 import type { TextStyleInfo } from './text-styles';
@@ -351,6 +353,10 @@ export type Modification =
   | { readonly kind: 'symbol'; readonly op: SymbolOp }
   // Blocks, attributes and text styles (annotation PRD D17, M2, M6): the worker applies each as one command.
   | AnnotationChange
+  // Sheets, views, images and PDF underlays (annotation PRD D9, D17, D26): the worker applies each op as one command.
+  | SheetChange
+  // Dimensions, leaders, labels and tables (annotation PRD D4 to D8): the worker applies each op as one command.
+  | AnnotateChange
   // Survey points (surveying PRD D7): their labels where they cover each other the least.
   | { readonly kind: 'labels' }
   // Survey points (surveying PRD D5): other numbers, in an order; `along` a shape, which is then the entity.
@@ -510,8 +516,12 @@ export interface CommandIo {
   currentTextStyle?(): string | null;
   /** The drawing's scale n of 1:n (styles PRD D29): what a size on paper is measured at; null without a page. */
   drawingScale?(): number | null;
+  /** Drawing units in a metre (`unitsPerMetreOf` of the header's `$INSUNITS`, drawing-units.ts); 1 when the page gives none. */
+  unitsPerMetre?(): number;
   /** What a sheet's fields fill themselves in with (annotation PRD D11); null without a page. */
   fieldContext?(): FieldContext | null;
+  /** What the dimension, leader and table commands read of the drawing (annotation PRD D4 to D8); none without a page. */
+  annotation?(): AnnotationHost | null;
   /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
@@ -600,7 +610,9 @@ export interface CommandHost {
   textStyles?(): readonly TextStyleInfo[];
   currentTextStyle?(): string | null;
   drawingScale?(): number | null;
+  unitsPerMetre?(): number;
   fieldContext?(): FieldContext | null;
+  annotation?(): AnnotationHost | null;
   /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
   /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
@@ -841,7 +853,9 @@ export class CommandSession {
       textStyles: () => host.textStyles?.() ?? [],
       currentTextStyle: () => host.currentTextStyle?.() ?? null,
       drawingScale: () => host.drawingScale?.() ?? null,
+      unitsPerMetre: () => host.unitsPerMetre?.() ?? 1,
       fieldContext: () => host.fieldContext?.() ?? null,
+      annotation: () => host.annotation?.() ?? null,
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       apply: (op) => host.apply?.(op),

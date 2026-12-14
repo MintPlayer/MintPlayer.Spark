@@ -2,6 +2,7 @@ import {
   Arc,
   AttributeFlags,
   Circle,
+  Dimension,
   Ellipse,
   Insert,
   isSurveyPoint,
@@ -31,7 +32,9 @@ import {
   type Entity,
 } from '@mintplayer/mercator-cad';
 import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
+import { dimensionGripEdit, dimensionGrips } from './dimension-edit';
 import { frameOf, imageFrame, viewportFrame } from './frames';
+import { resizeView } from './view-plans';
 
 // Grips (docs/mercator_PRD.md §5.38, M6): the handles a selected entity shows, as AutoCAD's per type, and what
 // dragging one does (STRETCH). The worker holds the entities, so it answers from them; this is the pure part.
@@ -117,10 +120,12 @@ export function entityGrips(entity: Entity): Grip[] {
     return (fit ? entity.fitPoints : entity.controlPoints).map((p, i) => grip(fit ? 'fit' : 'control', i, [p.x, p.y]));
   }
   if (entity instanceof MText) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y])];
+  // A dimension: its text, its line and its definition points (annotation PRD D5); the worker builds its block again after.
+  if (entity instanceof Dimension) return dimensionGrips(entity);
   // A viewport, an image and an underlay's clip: the corners and the centre (annotation PRD F1).
   if (entity instanceof Viewport || entity instanceof RasterImage || entity instanceof PdfUnderlay) {
     const frame = frameOf(entity);
-    if (entity instanceof PdfUnderlay) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y])];
+    if (entity instanceof PdfUnderlay) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y]), ...(frame === null ? [] : [...frame.corners.map((corner, i) => grip('corner', i, corner)), grip('center', 0, frame.center)])];
     return frame === null ? [] : [...frame.corners.map((corner, i) => grip('corner', i, corner)), grip('center', 0, frame.center)];
   }
   if (entity instanceof Polyline3D) return entity.vertices.map((v, i) => grip('vertex', i, [v.location.x, v.location.y]));
@@ -218,13 +223,10 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
     return true;
   }
   if (entity instanceof MText) return g.kind === 'insert' && moveBy(entity, dx, dy);
+  if (entity instanceof Dimension) return dimensionGripEdit(entity, g, to);
   if (entity instanceof Viewport) return viewportGrip(entity, g, to, dx, dy);
   if (entity instanceof RasterImage) return imageGrip(entity, g, to, dx, dy);
-  if (entity instanceof PdfUnderlay) {
-    if (g.kind !== 'insert') return false;
-    entity.insertPoint = new XYZ(entity.insertPoint.x + dx, entity.insertPoint.y + dy, entity.insertPoint.z);
-    return true;
-  }
+  if (entity instanceof PdfUnderlay) return underlayGrip(entity, g, to, dx, dy);
   if (entity instanceof Polyline3D) {
     const vertex = g.kind === 'vertex' ? entity.vertices[g.index] : undefined;
     if (vertex === undefined) return false;
@@ -273,10 +275,24 @@ function viewportGrip(viewport: Viewport, g: Grip, to: Vec2, dx: number, dy: num
   const opposite = frame.corners[(g.index + 2) % 4];
   const [width, height] = [Math.abs(to[0] - opposite[0]), Math.abs(to[1] - opposite[1])];
   if (!(width > GEOMETRY_TOLERANCE) || !(height > GEOMETRY_TOLERANCE)) return false;
-  viewport.viewHeight *= height / viewport.height;
-  viewport.width = width;
-  viewport.height = height;
-  viewport.center = new XYZ((to[0] + opposite[0]) / 2, (to[1] + opposite[1]) / 2, viewport.center.z);
+  // The scale stays and the model under the opposite corner stays: the frame shows more or less, never another scale (D9).
+  return resizeView(viewport, [Math.min(to[0], opposite[0]), Math.min(to[1], opposite[1]), Math.max(to[0], opposite[0]), Math.max(to[1], opposite[1])], opposite);
+}
+
+// An underlay: the insertion point and the centre move it; a corner scales it about the opposite corner, its turn staying.
+function underlayGrip(underlay: PdfUnderlay, g: Grip, to: Vec2, dx: number, dy: number): boolean {
+  if (g.kind === 'insert' || g.kind === 'center') {
+    underlay.insertPoint = new XYZ(underlay.insertPoint.x + dx, underlay.insertPoint.y + dy, underlay.insertPoint.z);
+    return true;
+  }
+  const frame = frameOf(underlay);
+  if (g.kind !== 'corner' || frame === null) return false;
+  const opposite = frame.corners[(g.index + 2) % 4];
+  const before = distance(frame.corners[g.index], opposite);
+  const k = before > 0 ? distance(to, opposite) / before : 0;
+  if (!(k > GEOMETRY_TOLERANCE)) return false;
+  [underlay.xScale, underlay.yScale, underlay.zScale] = [underlay.xScale * k, underlay.yScale * k, underlay.zScale * k];
+  underlay.insertPoint = new XYZ(opposite[0] + k * (underlay.insertPoint.x - opposite[0]), opposite[1] + k * (underlay.insertPoint.y - opposite[1]), underlay.insertPoint.z);
   return true;
 }
 

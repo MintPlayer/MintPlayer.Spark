@@ -98,6 +98,8 @@ export interface PropertyTables {
   readonly printScale?: number;
   /** Model units that 1 mm of paper stands for at 1:1 (a viewport's scale): 0.001 for a drawing in metres, which is the default. */
   readonly paperUnit?: number;
+  /** Drawing units in a metre (drawing-units.ts); 1 when the drawing has no unit. A paper height in mm is multiplied by it. */
+  readonly unitsPerMetre?: number;
 }
 
 type Def = PropertyDef;
@@ -342,7 +344,7 @@ const paperHeightRow = (): Def => ({
       return true;
     }
     if (!positive(v) || tables.printScale === undefined) return false;
-    setPaperHeight(e, v, tables.printScale);
+    setPaperHeight(e, v, tables.printScale, tables.unitsPerMetre ?? 1);
     return true;
   },
 });

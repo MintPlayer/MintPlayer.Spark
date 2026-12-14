@@ -574,7 +574,7 @@ async function askHeight(io: CommandIo, from: Vec2): Promise<{ height: number; p
   const scale = io.drawingScale?.() ?? null;
   if (scale !== null) {
     const mm = await io.length({ prompt: 'textHeightPaper', options: [WORLD], default: DEFAULT_PAPER_MM });
-    if (typeof mm === 'number') return mm > GEOMETRY_TOLERANCE ? { height: paperToWorld(mm, scale), paper: { mm, scale } } : null;
+    if (typeof mm === 'number') return mm > GEOMETRY_TOLERANCE ? { height: paperToWorld(mm, scale, io.unitsPerMetre?.() ?? 1), paper: { mm, scale } } : null;
     if (!isOption(mm, 'world')) return null;
   }
   const size = await io.distance({ prompt: 'textHeight', from, preview: rubber(from) });

@@ -530,7 +530,12 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      dimensions and sheets are known too.
      - [x] The letter widths of `txt` and `italic` are measured (F5).
 2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot` (started 2026-12-14).
-3. [ ] The app: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
+   - [x] Sheets, views, pictures and PDF underlays. **Sizes on paper follow the drawing's unit** (`drawing-units.ts`): at first every drawing was taken for metres, which would have made a view of 1:200 wrong in
+     a drawing in millimetres. A template holds none of the ticked texts, nor a scale or a date; a test looks for them in all its records.
+   - [x] Dimensions, leaders, labels, tables and the check of a boundary plan. Being finished: labels remember how they were made, and the check reads the title block's fields.
+   - [ ] `plot`.
+3. [ ] In the app, in rounds. Done (`a4aacc4c5`, not seen in a browser yet): fonts, formatted text, blocks, attributes, text styles. Now: sheets, views, pictures, PDFs, the account's fonts. Then: dimensions,
+   leaders, tables, labels, the plot. In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 
 A milestone above is ticked when its app side works too, not when its library does.

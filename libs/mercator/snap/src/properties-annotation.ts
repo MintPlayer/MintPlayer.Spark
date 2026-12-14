@@ -29,9 +29,13 @@ import {
   ImageDisplayFlags,
   type Entity,
 } from '@mintplayer/mercator-cad';
+import { changeKeyValues } from '@mintplayer/mercator-cad';
+import { VIEW_APP, viewportCorrection } from '@mintplayer/mercator-render';
 import { fieldOf } from './attribute-fields';
 import { attributeTagRefusal } from './attributes';
+import { DIMENSION_EDIT_ROWS } from './dimension-edit';
 import { METRES_PER_MM, setViewportScale, viewportScaleOf } from './viewport-scale';
+import { layersOffOf } from './underlay-plans';
 import type { PropertyKind, PropertyTables, PropertyValue } from './properties';
 
 // The property rows of what the panel did not know (annotation PRD F1, D17): attribute definitions, an insert's attributes and
@@ -236,6 +240,8 @@ const UNDERLAY: RowGeometry = {
   test: (e) => e instanceof PdfUnderlay,
   defs: [
     text('underlayFile', (e: PdfUnderlay) => e.definition?.file ?? ''),
+    // The PDF layers switched off (the pdfLayers command changes them).
+    text('underlayLayersOff', (e: PdfUnderlay) => layersOffOf(e).join(', ')),
     // The page is the definition's, which every underlay of the same page shares: it is changed by placing another underlay.
     text('underlayPage', (e: PdfUnderlay) => (e.definition as { page?: string } | null)?.page ?? ''),
     number(
@@ -299,7 +305,9 @@ const VIEWPORT: RowGeometry = {
     angle('rotation', (e: Viewport) => e.twistAngle, (e: Viewport, v) => (e.twistAngle = v)),
     statusFlag('viewportLocked', ViewportStatusFlags.ViewportZoomLocking),
     statusFlag('viewportOn', ViewportStatusFlags.ViewportOff, true),
-    // The layers frozen in this view only; changing them comes with the sheet's own panel.
+    // The factor that corrects texts and line weights in this view (D22); 1 is none. The export registers VIEW_APP.
+    number('viewportCorrection', (e: Viewport) => viewportCorrection(e), (e: Viewport, v) => changeKeyValues(e, VIEW_APP, { correction: v === 1 ? null : v }), positive),
+    // The layers frozen in this view only (changed by the viewFreeze command).
     text('viewportFrozenLayers', (e: Viewport) => e.frozenLayers.map((layer) => layer.name).join(', ')),
     flag('viewportClipped', (e: Viewport) => e.boundary !== null || (e.status & ViewportStatusFlags.NonRectangularClipping) !== 0),
   ],
@@ -326,11 +334,9 @@ const DIMENSION: RowGeometry = {
     text('dimensionKind', dimensionKind),
     text('dimensionStyle', (e: Dimension) => e.style?.name ?? ''),
     number('dimensionMeasurement', (e: Dimension) => e.measurement),
-    // What was typed in place of the measured length; '<>' stands for it, and empty is the measured length (D23).
-    text('dimensionText', (e: Dimension) => e.text),
-    number('dimensionTextX', (e: Dimension) => e.textMiddlePoint.x),
-    number('dimensionTextY', (e: Dimension) => e.textMiddlePoint.y),
-    flag('dimensionTextMoved', (e: Dimension) => e.isTextUserDefinedLocation),
+    // The typed text ('<>' stands for the measured length, empty is the measured length: D23), the text's place, whether it was
+    // moved by hand, and the arrows' flips: editable (`dimension-edit.ts`); the worker builds the block again after an edit.
+    ...DIMENSION_EDIT_ROWS,
   ],
 };
 

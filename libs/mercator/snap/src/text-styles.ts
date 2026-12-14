@@ -225,11 +225,14 @@ export interface PaperHeight {
   readonly scale: number;
 }
 
-/** The height in drawing units of `mm` on paper at 1:`scale`, as a print-size symbol's size is (styles PRD D4, D29: n/1000). */
-export const paperToWorld = (mm: number, scale: number): number => (mm * scale) / 1000;
+/**
+ * The height in drawing units of `mm` on paper at 1:`scale`, as a print-size symbol's size is (styles PRD D4, D29: n/1000 metres). `unitsPerMetre`
+ * is the drawing's own (`unitsPerMetreOf`, drawing-units.ts): 1 for metres and for a drawing without a unit, 1000 for millimetres.
+ */
+export const paperToWorld = (mm: number, scale: number, unitsPerMetre = 1): number => (mm * scale * unitsPerMetre) / 1000;
 
 /** The size on paper of a drawing-unit height at 1:`scale`. */
-export const worldToPaper = (height: number, scale: number): number => (height * 1000) / scale;
+export const worldToPaper = (height: number, scale: number, unitsPerMetre = 1): number => (height * 1000) / (scale * unitsPerMetre);
 
 type PaperText = TextEntity | MText;
 
@@ -244,8 +247,8 @@ export function paperHeightOf(text: TextEntity | MText): PaperHeight | null {
  * Gives a text a height of `mm` on paper at 1:`scale`, kept as such: its height becomes the drawing-unit height, and its marks say
  * it follows the scale when that changes (`rescalePaperText`). The drawing has to register STYLE_APP.
  */
-export function setPaperHeight(text: TextEntity | MText, mm: number, scale: number): void {
-  text.height = paperToWorld(mm, scale);
+export function setPaperHeight(text: TextEntity | MText, mm: number, scale: number, unitsPerMetre = 1): void {
+  text.height = paperToWorld(mm, scale, unitsPerMetre);
   const marks = readKeyValues(text, STYLE_APP);
   marks.set('size', 'print');
   marks.set('printScale', scale);
@@ -265,11 +268,11 @@ export function clearPaperHeight(text: TextEntity | MText): void {
  * The drawing's scale became 1:`scale` (D1): a text kept on paper takes the height `mm` has there; an MTEXT's box widens by the
  * same ratio, so its lines break where they did. Returns whether it changed the text. Pass a detached copy.
  */
-export function rescalePaperText(text: TextEntity | MText, scale: number): boolean {
+export function rescalePaperText(text: TextEntity | MText, scale: number, unitsPerMetre = 1): boolean {
   const paper = paperHeightOf(text);
   if (paper === null || paper.scale === scale) return false;
   const ratio = scale / paper.scale;
-  text.height = paperToWorld(paper.mm, scale);
+  text.height = paperToWorld(paper.mm, scale, unitsPerMetre);
   if (text instanceof MText) text.rectangleWidth *= ratio;
   const marks = readKeyValues(text, STYLE_APP);
   marks.set('printScale', scale);
