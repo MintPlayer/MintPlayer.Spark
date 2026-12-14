@@ -223,6 +223,8 @@
           }
           <div class="inline-actions">
             <button type="button" [color]="colors.secondary" [title]="'app.penEditorTitle' | t" (click)="penEditorOpen.set(true)" data-plot-pen-editor>{{ 'app.plotPenEdit' | t }}</button>
+            <!-- The account's fonts and pen tables page (annotation PRD D2, D15); a new tab keeps this plot as it is. -->
+            <a [color]="colors.secondary" routerLink="/account/fonts" target="_blank" [title]="'app.plotPenPageTitle' | t" data-plot-pen-page>{{ 'app.plotPenPage' | t }}</a>
           </div>
 
           <!-- Fonts -->
@@ -307,6 +309,8 @@
     @if (open() && controller().run().state === 'running') {
       <button type="button" [color]="colors.secondary" [title]="'app.plotStopTitle' | t" (click)="controller().cancel()" data-plot-cancel>{{ 'common.cancel' | t }}</button>
     } @else {
+      <!-- Annotation PRD D12: the check of the plan, when the user asks for it; it never stands in the way of a plot. -->
+      <button type="button" [color]="colors.secondary" [title]="'app.cmdPlotCheckTitle' | t" (click)="checkAsked.emit()" data-plot-check>{{ 'app.cmdPlotCheck' | t }}</button>
       <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-plot-close>{{ 'app.plotClose' | t }}</button>
       <button type="button" [color]="colors.primary" [disabled]="open() && !controller().canPlot()" [title]="'app.plotStartTitle' | t" (click)="controller().start()" data-plot-start>
         {{ 'app.plotStart' | t }}

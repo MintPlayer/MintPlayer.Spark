@@ -34,6 +34,7 @@ import { VIEW_APP, viewportCorrection } from '@mintplayer/mercator-render';
 import { fieldOf } from './attribute-fields';
 import { attributeTagRefusal } from './attributes';
 import { DIMENSION_EDIT_ROWS } from './dimension-edit';
+import { LEADER_EDIT_ROWS, MULTILEADER_EDIT_ROWS } from './leader-edit';
 import { METRES_PER_MM, setViewportScale, viewportScaleOf } from './viewport-scale';
 import { layersOffOf } from './underlay-plans';
 import type { PropertyKind, PropertyTables, PropertyValue } from './properties';
@@ -350,8 +351,8 @@ const LEADER: RowGeometry = {
   defs: [
     text('leaderStyle', (e: Leader) => e.style?.name ?? ''),
     number('leaderVertices', (e: Leader) => e.vertices.length),
-    flag('leaderArrow', (e: Leader) => e.arrowHeadEnabled),
-    number('leaderTextHeight', (e: Leader) => e.textHeight),
+    // Editable (`leader-edit.ts`): an old LEADER stays a LEADER when it is changed.
+    ...LEADER_EDIT_ROWS,
   ],
 };
 
@@ -360,9 +361,9 @@ const MULTILEADER: RowGeometry = {
   test: (e) => e instanceof MultiLeader,
   defs: [
     text('leaderStyle', (e: MultiLeader) => e.style?.name ?? ''),
-    text('leaderText', (e: MultiLeader) => e.contextData.textLabel),
+    // The rows that have an operation (annotation PRD D29, M12): the text, the arrow size, the landing, the gap, the height, the frame, the curve.
+    ...MULTILEADER_EDIT_ROWS,
     number('leaderLines', (e: MultiLeader) => e.contextData.leaderRoots.reduce((sum, root) => sum + root.lines.length, 0)),
-    number('leaderArrowSize', (e: MultiLeader) => e.arrowheadSize),
     number('leaderScale', (e: MultiLeader) => e.scaleFactor),
   ],
 };

@@ -26,6 +26,7 @@ import { mainPointerIsFinger } from '../finger';
 import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
+import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import {
@@ -63,6 +64,7 @@ import {
   snapshotOf,
   STATUS_PANE,
   POINTS_PANE,
+  TYPED_NUMBERS_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -121,6 +123,7 @@ const SIZE_TOOL = 'cycleSize';
     NgTemplateOutlet,
     OverCornerDirective,
     PointsPanelComponent,
+    TypedNumbersPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -148,6 +151,7 @@ export default class EditorComponent {
   protected readonly aidsPane = AIDS_PANE;
   protected readonly stylesPane = STYLES_PANE;
   protected readonly pointsPane = POINTS_PANE;
+  protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
@@ -256,6 +260,11 @@ export default class EditorComponent {
       const status = this.tools.status();
       if (!this.measured() || status === 'loading') return;
       untracked(() => this.arrange(status === 'loaded'));
+    });
+    // Annotation PRD D23: the viewer reads the typed numbers while their window is open, and keeps the marks on the screen always.
+    effect(() => {
+      const open = this.open().has(TYPED_NUMBERS_PANE);
+      this.viewer()?.annotate.panel(open);
     });
     // Styles PRD D23: a style drawing shows its Styles window once, when it opens; closing it keeps it closed.
     effect(() => {

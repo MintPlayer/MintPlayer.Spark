@@ -6,7 +6,7 @@ import type { StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
 import { annotationContext } from './annotation-context';
 import { applyAnnotate, contextOf } from './apply-annotate';
-import { applyDimension, applyLeader, dimStyleOfDocument, followedBy, type DimensionContext } from './apply-dimensions';
+import { applyDimension, applyLeader, dimStyleOfDocument, followedBy, releaseShapes, type DimensionContext } from './apply-dimensions';
 import { LooksDifferentOnce } from './looks-different';
 
 // What `view.worker.ts` calls for the annotation of dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23, D28).
@@ -14,9 +14,10 @@ import { LooksDifferentOnce } from './looks-different';
 
 type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
 
-export { applyAnnotate, applyDimension, followedBy, LooksDifferentOnce };
-export { readAssociation, writeAssociation } from './association-link';
-export { FollowIndex, scanDimensions, typedNumberPanel } from './dimension-scan';
+export { applyAnnotate, applyDimension, followedBy, releaseShapes, LooksDifferentOnce };
+export { dimStyleUses } from './dim-style-ops';
+export { associationOfRecord, associationOfRecords, trustSegments } from './association-link';
+export { EDIT_LAYER, FollowIndex, scanDimensions, typedNumberPanel } from './dimension-scan';
 export { labelOptionsOfLine } from './apply-annotate';
 export { planSources } from './plot-sources';
 export { planDataOf, planParcelsOf } from './plan-data';

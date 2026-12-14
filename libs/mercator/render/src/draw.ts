@@ -8,6 +8,7 @@ import {
   geometryOfMultiLeader, isTickArrow, layoutLeader, layoutMultiLeader, type LeaderPart,
 } from '@mintplayer/mercator-cad';
 import type { Font, RunColor, TextEngine, TextLayout, TextStyleInfo } from '@mintplayer/mercator-text';
+import { BlockOrders } from './draw-order';
 import { dashedFamily, hatchLines } from './hatch';
 import { DEFAULT_DRAWING_SCALE, LinetypeTable, type DisplayMode, type LinetypeRecord } from './linetypes';
 import { FIXED_GLYPHS, FixedTextEngine, flattenShape, fontOf, glyphHeightOf, mtextLines, plainContent, plainText, type GlyphSource } from './text';
@@ -245,6 +246,8 @@ export class DrawContext {
   readonly engine: TextEngine;
   /** The view's correction factor for texts and weights (D22), 1 for none. */
   readonly correction: number;
+  /** The draw order of block definitions that have a SORTENTSTABLE, sorted once per block (annotation PRD D13). */
+  readonly blockOrder = new BlockOrders();
   private readonly layerIndex = new Map<Layer, number>();
   private readonly layer0: Layer | null;
 
@@ -833,7 +836,7 @@ function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: Dra
     blocks: [...parent.blocks, record],
   };
   if (sink.block?.(record, inner.matrix)) return;
-  for (const entity of record.entities) draw(entity, sink, context, inner);
+  for (const entity of context.blockOrder.of(record)) draw(entity, sink, context, inner);
 }
 
 /** The counter-clockwise sweep from one angle to another, in (0, 2π]. */

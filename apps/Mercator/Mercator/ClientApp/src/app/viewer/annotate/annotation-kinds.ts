@@ -9,6 +9,8 @@ export const isAnnotationChange = (change: Modification): change is AnnotationCh
 /** A change that works where no shape is selected: the page does not drop it for lacking entities. */
 export function addsWithoutShapes(change: Modification): boolean {
   if (change.kind === 'textStyle') return true;
+  // Dimensions, leaders, labels and tables are made from a definition and a style, and a refresh finds its tables itself (annotation PRD D4 to D8).
+  if (change.kind === 'annotate') return true;
   if (change.kind === 'block') return ['insert', 'base', 'rename', 'remove'].includes(change.op.op);
   if (change.kind === 'attribute') return ['define', 'sync', 'updateFields'].includes(change.op.op);
   return false;

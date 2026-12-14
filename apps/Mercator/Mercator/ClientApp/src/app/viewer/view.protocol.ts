@@ -63,6 +63,8 @@ import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
 import type { AtlasUpdate } from './fonts/atlas-pages';
 import type { AnnotationRequest, AnnotationResponse } from './annotate/annotation.protocol';
+import type { AnnotateRequest, AnnotateResponse } from './worker/annotations/annotate.protocol';
+import type { PlotRequest, PlotResponse } from './plot/plot-types';
 import type { StyleUses } from './styles/style-uses';
 import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
 import type { PicturesResponse } from './pictures/picture-types';
@@ -145,6 +147,8 @@ export type ViewRequest =
   | { type: 'findPoints'; seq: number; number: string }
   /** How many survey points of a sketch carry a mark that says to look at them (survey upload PRD D11): reads the drawing's points first. */
   | { type: 'countDoubts'; owner: string }
+  /** Every cell's pictures and pages, for the image manager's counts over the whole drawing (annotation PRD D17); answered by `pictures` messages. */
+  | { type: 'scanPictures' }
   /** The heights of the survey points at these places of a layout, for the distance on the ground (surveying PRD D28). */
   | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
   // Surveying PRD D8, D12: the import of survey points.
@@ -154,6 +158,9 @@ export type ViewRequest =
   | FitViewRequest
   // Annotation PRD M2, M6: the questions of the blocks, attributes and text styles dialogs.
   | AnnotationRequest
+  // Annotation PRD D4 to D8, D23 (M4, M10, M11, M14): the questions of the dimension, leader, label and table commands, and of the typed numbers' panel.
+  | AnnotateRequest
+  | PlotRequest
   // Surveying PRD D23, D24: the parcels form.
   | ParcelsViewRequest
   // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
@@ -364,6 +371,8 @@ export type ViewResponse =
   | SurveyCodesViewResponse
   | FitViewResponse
   | AnnotationResponse
+  | AnnotateResponse
+  | PlotResponse
   /** The layout tabs changed (annotation PRD D9): a sheet was made, copied, renamed, moved or deleted, by a command, an undo or a redo. */
   | { type: 'layouts'; tabs: LayoutTab[] }
   /** A sheet kept as a template (D24), for the page to put in the style library. */

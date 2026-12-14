@@ -14,6 +14,7 @@ import {
 import {
   blockCreateCommand,
   Dimension,
+  dimensionAssociationOf,
   DimensionAligned,
   DimensionAngular2Line,
   DimensionAngular3Pt,
@@ -33,6 +34,7 @@ import {
 import {
   applyDimensionChange,
   applyTypedMode,
+  isStyleChange,
   rebuildAfterChange,
   referencedShapes,
   withMeasurement,
@@ -46,8 +48,11 @@ import type { ViewRequest } from '../../view.protocol';
 import { cadEntityOf, stamp } from './annotation-entities';
 import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './anonymous-blocks';
 import { Work, hex, type AnnotateContext } from './apply-annotate';
-import { writeAssociation } from './association-link';
-import { followPlans, scanDimensions, TYPED_SETTLED, type FoundDimension } from './dimension-scan';
+import { associationOfRecord, linkedShapes, movePoints, trustSegments } from './association-link';
+import { applyDimStyles, restyle } from './dim-style-ops';
+import { linkNew, reactorsOf, relink } from './dimension-links';
+import { ShapeReactors } from './shape-reactors';
+import { followPlans, scanDimensions, TYPED_SETTLED, type FollowIndex, type FoundDimension } from './dimension-scan';
 import { shapeLookupOf } from './shape-lookup';
 
 // The dimensions of the drawing as one command each (annotation PRD D4 to D6, D23, D28): a new dimension comes with its block (`*D<n>`)
@@ -62,6 +67,8 @@ export interface DimensionContext extends AnnotateContext {
   readonly dimStyle?: (name: string | null) => DimStyle;
   /** Called when a block was built by our rules because its old look could not be read back (D28): the worker says so once per drawing. */
   readonly onLooksDifferent?: () => void;
+  /** What each cell follows (D6), kept up with the cells and the commands: it narrows the scan of a follow to the cells that need it. */
+  readonly followIndex?: FollowIndex;
 }
 
 /** The dimension style of the drawing by name, from its table; the drawing's current one for null. */
@@ -110,6 +117,7 @@ const finished = (data: DimensionData, text: DimensionData['textMiddlePoint'], m
 async function create(work: Work, context: DimensionContext, items: Extract<DimensionOp, { op: 'create' }>['items']): Promise<void> {
   const taken = new Set<string>();
   const entities: Entity[] = [];
+  const reactors = reactorsOf(work);
   for (const item of items) {
     const style = context.dimStyle?.(item.style) ?? dimStyleOfDocument(work.document, item.style);
     const data = withMeasurement(dimensionData({ ...item.draft, style }));
@@ -122,14 +130,15 @@ async function create(work: Work, context: DimensionContext, items: Extract<Dime
     }
     const entity = dimensionEntity(finished(data, built.textMiddlePoint, built.measurement), work.document, item.style);
     entity.block = work.document.blockRecords.get(blockName) ?? null;
-    if (item.association !== null) writeAssociation(entity, item.association);
+    if (item.association !== null) await linkNew(work, reactors, entity, item.association);
     entities.push(entity);
   }
-  work.addEntities(entities);
+  // The shapes' reactors go in only when the dimensions did (no Edit layer: nothing was added).
+  if (work.addEntities(entities).length > 0) work.join(reactors.command(work.request.name));
 }
 
 /** Writes a rebuilt dimension: its fields, its block's shapes replaced, the arrow blocks it needs. */
-async function rewrite(work: Work, found: FoundDimension, data: DimensionData, built: ReturnType<typeof buildDimension>): Promise<void> {
+export async function rewrite(work: Work, found: FoundDimension, data: DimensionData, built: ReturnType<typeof buildDimension>): Promise<void> {
   const entity = found.copy.entity as Dimension;
   ensureBlocks(work, built.blocks);
   writeDimension(entity, finished(data, built.textMiddlePoint, built.measurement));
@@ -145,6 +154,10 @@ async function selected(host: StylesHost, request: ModifyRequest): Promise<Found
 
 async function change(work: Work, context: DimensionContext, op: Extract<DimensionOp, { op: 'change' }>): Promise<void> {
   for (const found of await selected(work.host, work.request)) {
+    if (isStyleChange(op.change)) {
+      await restyle(work, context, found, op.change);
+      continue;
+    }
     const before = found.data;
     const after = applyDimensionChange(before, op.change);
     if (after === before) continue;
@@ -169,16 +182,18 @@ async function typed(work: Work, context: DimensionContext, mode: Extract<Dimens
 }
 
 async function associate(work: Work, association: Association | null): Promise<void> {
+  const reactors = reactorsOf(work);
   for (const found of await selected(work.host, work.request)) {
     work.register();
-    writeAssociation(found.copy.entity as Dimension, association);
+    await relink(work, reactors, found, association);
     work.replace([found.copy]);
   }
+  work.join(reactors.command(work.request.name));
 }
 
 /** Applies a dimension op as one command. False for the ones that are not here (the dimension styles' table: `styles`). */
 export async function applyDimension(host: StylesHost, request: ModifyRequest, op: DimensionOp, context: DimensionContext): Promise<boolean> {
-  if (op.op === 'styles') return false;
+  if (op.op === 'styles') return applyDimStyles(host, request, op.ops, context);
   const work = new Work(host, request, context);
   if (op.op === 'create') await create(work, context, op.items);
   else if (op.op === 'change') await change(work, context, op);
@@ -207,27 +222,64 @@ export async function applyDimension(host: StylesHost, request: ModifyRequest, o
  * dimension class), the shapes given in `moved` need no search, and only the dimensions that follow one of them are built again.
  * So N = 1,000 is one scan, not 1,000, and as many rebuilds as there are dimensions on those shapes.
  */
-export async function followedBy(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>): Promise<{ command: Command; looksDifferent: boolean }> {
+export async function followedBy(
+  host: StylesHost,
+  request: ModifyRequest,
+  changed: ReadonlySet<string>,
+  context: DimensionContext,
+  moved: ReadonlyMap<string, Entity> = new Map(),
+  cells?: ReadonlySet<number>,
+  removed: ReadonlySet<string> = new Set(),
+): Promise<{ command: Command; looksDifferent: boolean }> {
   const work = new Work(host, request, context);
-  const found = (await scanDimensions(host, cells)).filter(({ association }) => association !== null && referencedShapes(association).some((id) => changed.has(id)));
+  // A changed shape with no entity in `moved` is one the command removes: the dimension stays and its link goes (as AutoCAD).
+  const gone = new Set([...removed, ...[...changed].filter((id) => !moved.has(id))]);
+  const only = cells ?? context.followIndex?.cellsToScan(changed, host.view.cells.length);
+  const found = (await scanDimensions(host, only)).filter(({ association }) => association !== null && referencedShapes(association).some((id) => changed.has(id)));
   if (found.length === 0) return { command: work.command, looksDifferent: false };
-  const ids = found.flatMap(({ association }) => referencedShapes(association as Association));
+  const ids = found.flatMap(({ association }) => referencedShapes(association as Association)).filter((id) => !gone.has(id));
   const lookup = await shapeLookupOf(host, ids, moved);
+  // The segment of a polyline is found by the point: the marker in a file cannot be trusted.
+  const trusted = found.map((one) => ({ ...one, association: trustSegments(one.association as Association, lookup) }));
+  // The shapes the command changes or removes keep their own records: their reactors are not touched here.
+  const reactors = reactorsOf(work, changed);
   let looksDifferent = false;
-  for (const plan of followPlans(found, changed, lookup, context.annot)) {
-    const one = found.find(({ handle }) => handle === plan.handle);
+  for (const plan of followPlans(trusted, changed, lookup, context.annot)) {
+    const one = trusted.find(({ handle }) => handle === plan.handle);
     if (one === undefined) continue;
+    const entity = one.copy.entity as Dimension;
     work.register();
     if (plan.dissociate) {
-      writeAssociation(one.copy.entity as Dimension, null);
+      await relink(work, reactors, one, null);
       work.replace([one.copy]);
       continue;
     }
-    writeAssociation(one.copy.entity as Dimension, plan.association);
+    const before = linkedShapes(entity);
+    movePoints(entity, plan.association);
+    const after = new Set(linkedShapes(entity));
+    const assoc = dimensionAssociationOf(entity);
+    if (assoc !== null) for (const shape of before) if (!after.has(shape)) await reactors.remove(shape, hex(assoc.handle));
     await rewrite(work, one, plan.dimension, plan.block);
     looksDifferent ||= plan.looksDifferent;
   }
+  work.join(reactors.command(request.name));
   return { command: work.command, looksDifferent };
+}
+
+/**
+ * The reactors of the shapes a command's removed dimensions followed: a shape that stays no longer tells a dimension that is gone (D6).
+ * Read from the command itself (a removed DIMASSOC record and what its inverse puts back), so no cell is read for the dimensions; the
+ * shapes the command removes too are left. The result is the command to join to the erase.
+ */
+export async function releaseShapes(host: StylesHost, request: ModifyRequest, command: Command): Promise<Command> {
+  const removedHandles = new Set(command.operations.flatMap((operation) => (operation.op === 'remove' ? [operation.handle] : [])));
+  const reactors = new ShapeReactors(host, removedHandles);
+  for (const operation of command.inverses) {
+    if (operation.op !== 'put' || operation.record.$t !== 'DimAssoc' || !removedHandles.has(operation.handle)) continue;
+    const association = associationOfRecord(operation.record);
+    for (const shape of association === null ? [] : referencedShapes(association)) await reactors.remove(shape, operation.handle);
+  }
+  return reactors.command(request.name);
 }
 
 /**

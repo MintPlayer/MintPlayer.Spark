@@ -561,7 +561,9 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] pictures and PDFs: uploading, placing, drawing in tiles, inside blocks and on sheets, missing files, copying between drawings;
    - [x] the plot window with its preview, and the editor for pen tables;
    - [x] the dialogs for dimensions, leaders, labels and tables, and the panel of typed numbers;
-   - [ ] connecting dimensions and the plot window to the viewer; real leaders (D29); changing a dimension style; the stored link (D6); the exact order of shapes in a plot across the parts of a drawing (D13).
+   - [x] dimensions, labels, tables, the panel of typed numbers and the plot window connected to the viewer (specs only; nothing seen in a browser);
+   - [ ] moving, copying, turning and mirroring a dimension or a leader: refused today, because the code that moves shapes has no rules for them (found 2026-12-15);
+   - [ ] real leaders (D29); changing a dimension style; the stored link (D6); the exact order of shapes in a plot across the parts of a drawing (D13).
    In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 

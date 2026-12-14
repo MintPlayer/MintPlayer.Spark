@@ -67,58 +67,144 @@ export interface CadDimStyleLike {
   readonly style?: Named | null;
 }
 
+type FieldKind = 'num' | 'bool' | 'str' | 'color' | 'char' | 'block' | 'textStyle';
+
+/** One DIMxxx variable and the fields of the CAD library's `DimensionStyle` that hold it (the first is the one read; every one is written). */
+export interface DimStyleCadField {
+  readonly key: keyof DimStyle;
+  readonly fields: readonly string[];
+  readonly kind: FieldKind;
+}
+
+const f = (key: keyof DimStyle, kind: FieldKind, ...fields: string[]): DimStyleCadField => ({ key, fields, kind });
+
+/**
+ * Every variable of {@link DimStyle} against the CAD library's field (annotation PRD D4, M10): the reader and the writer of a style's
+ * record both go through it, so they cannot disagree. DIMLUNIT and DIMATFIT have two fields in the library (the old and the new code);
+ * the old one is read, as before, and both are written.
+ */
+export const DIM_STYLE_CAD: readonly DimStyleCadField[] = [
+  f('dimpost', 'str', 'postFix'),
+  f('dimapost', 'str', 'alternateDimensioningSuffix'),
+  f('dimscale', 'num', 'scaleFactor'),
+  f('dimasz', 'num', 'arrowSize'),
+  f('dimexo', 'num', 'extensionLineOffset'),
+  f('dimdli', 'num', 'dimensionLineIncrement'),
+  f('dimexe', 'num', 'extensionLineExtension'),
+  f('dimrnd', 'num', 'rounding'),
+  f('dimdle', 'num', 'dimensionLineExtension'),
+  f('dimtp', 'num', 'plusTolerance'),
+  f('dimtm', 'num', 'minusTolerance'),
+  f('dimfxl', 'num', 'fixedExtensionLineLength'),
+  f('dimtxt', 'num', 'textHeight'),
+  f('dimcen', 'num', 'centerMarkSize'),
+  f('dimtsz', 'num', 'tickSize'),
+  f('dimaltf', 'num', 'alternateUnitScaleFactor'),
+  f('dimlfac', 'num', 'linearScaleFactor'),
+  f('dimtvp', 'num', 'textVerticalPosition'),
+  f('dimtfac', 'num', 'toleranceScaleFactor'),
+  f('dimgap', 'num', 'dimensionLineGap'),
+  f('dimaltrnd', 'num', 'alternateUnitRounding'),
+  f('dimtol', 'bool', 'generateTolerances'),
+  f('dimlim', 'bool', 'limitsGeneration'),
+  f('dimtih', 'bool', 'textInsideHorizontal'),
+  f('dimtoh', 'bool', 'textOutsideHorizontal'),
+  f('dimse1', 'bool', 'suppressFirstExtensionLine'),
+  f('dimse2', 'bool', 'suppressSecondExtensionLine'),
+  f('dimsd1', 'bool', 'suppressFirstDimensionLine'),
+  f('dimsd2', 'bool', 'suppressSecondDimensionLine'),
+  f('dimalt', 'bool', 'alternateUnitDimensioning'),
+  f('dimtofl', 'bool', 'textOutsideExtensions'),
+  f('dimtix', 'bool', 'textInsideExtensions'),
+  f('dimsoxd', 'bool', 'suppressOutsideExtensions'),
+  f('dimsah', 'bool', 'separateArrowBlocks'),
+  f('dimfxlon', 'bool', 'isExtensionLineLengthFixed'),
+  f('dimtad', 'num', 'textVerticalAlignment'),
+  f('dimzin', 'num', 'zeroHandling'),
+  f('dimazin', 'num', 'angularZeroHandling'),
+  f('dimaltd', 'num', 'alternateUnitDecimalPlaces'),
+  f('dimadec', 'num', 'angularDecimalPlaces'),
+  f('dimdec', 'num', 'decimalPlaces'),
+  f('dimtdec', 'num', 'toleranceDecimalPlaces'),
+  f('dimaltu', 'num', 'alternateUnitFormat'),
+  f('dimalttd', 'num', 'alternateUnitToleranceDecimalPlaces'),
+  f('dimaunit', 'num', 'angularUnit'),
+  f('dimfrac', 'num', 'fractionFormat'),
+  f('dimlunit', 'num', 'dimensionUnit', 'linearUnitFormat'),
+  f('dimtmove', 'num', 'textMovement'),
+  f('dimjust', 'num', 'textHorizontalAlignment'),
+  f('dimtolj', 'num', 'toleranceAlignment'),
+  f('dimtzin', 'num', 'toleranceZeroHandling'),
+  f('dimaltz', 'num', 'alternateUnitZeroHandling'),
+  f('dimalttz', 'num', 'alternateUnitToleranceZeroHandling'),
+  f('dimatfit', 'num', 'dimensionFit', 'dimensionTextArrowFit'),
+  f('dimtfill', 'num', 'textBackgroundFillMode'),
+  f('dimlwd', 'num', 'dimensionLineWeight'),
+  f('dimlwe', 'num', 'extensionLineWeight'),
+  f('dimarcsym', 'num', 'arcLengthSymbolPosition'),
+  f('dimclrd', 'color', 'dimensionLineColor'),
+  f('dimclre', 'color', 'extensionLineColor'),
+  f('dimclrt', 'color', 'textColor'),
+  f('dimdsep', 'char', 'decimalSeparator'),
+  f('dimtxsty', 'textStyle', 'style'),
+  f('dimblk', 'block', 'arrowBlock'),
+  f('dimblk1', 'block', 'dimArrow1'),
+  f('dimblk2', 'block', 'dimArrow2'),
+  f('dimldrblk', 'block', 'leaderArrow'),
+];
+
 /** The style of a CAD `DimensionStyle` record; a variable the record lacks keeps the default. */
 export function dimStyleFromCad(s: CadDimStyleLike): DimStyle {
-  const pick = <T,>(v: T | undefined, d: T): T => (v === undefined ? d : v);
-  const d = defaultDimStyle;
-  return {
-    ...d,
-    name: s.name,
-    dimpost: pick(s.postFix, d.dimpost),
-    dimscale: pick(s.scaleFactor, d.dimscale),
-    dimasz: pick(s.arrowSize, d.dimasz),
-    dimexo: pick(s.extensionLineOffset, d.dimexo),
-    dimexe: pick(s.extensionLineExtension, d.dimexe),
-    dimdli: pick(s.dimensionLineIncrement, d.dimdli),
-    dimrnd: pick(s.rounding, d.dimrnd),
-    dimdle: pick(s.dimensionLineExtension, d.dimdle),
-    dimtxt: pick(s.textHeight, d.dimtxt),
-    dimcen: pick(s.centerMarkSize, d.dimcen),
-    dimtsz: pick(s.tickSize, d.dimtsz),
-    dimlfac: pick(s.linearScaleFactor, d.dimlfac),
-    dimgap: pick(s.dimensionLineGap, d.dimgap),
-    dimtp: pick(s.plusTolerance, d.dimtp),
-    dimtm: pick(s.minusTolerance, d.dimtm),
-    dimtol: pick(s.generateTolerances, d.dimtol),
-    dimlim: pick(s.limitsGeneration, d.dimlim),
-    dimtih: pick(s.textInsideHorizontal, d.dimtih),
-    dimtoh: pick(s.textOutsideHorizontal, d.dimtoh),
-    dimse1: pick(s.suppressFirstExtensionLine, d.dimse1),
-    dimse2: pick(s.suppressSecondExtensionLine, d.dimse2),
-    dimsd1: pick(s.suppressFirstDimensionLine, d.dimsd1),
-    dimsd2: pick(s.suppressSecondDimensionLine, d.dimsd2),
-    dimtad: pick(s.textVerticalAlignment, d.dimtad),
-    dimzin: pick(s.zeroHandling, d.dimzin),
-    dimalt: pick(s.alternateUnitDimensioning, d.dimalt),
-    dimaltf: pick(s.alternateUnitScaleFactor, d.dimaltf),
-    dimtofl: pick(s.textOutsideExtensions, d.dimtofl),
-    dimtix: pick(s.textInsideExtensions, d.dimtix),
-    dimsoxd: pick(s.suppressOutsideExtensions, d.dimsoxd),
-    dimsah: pick(s.separateArrowBlocks, d.dimsah),
-    dimtmove: pick(s.textMovement, d.dimtmove),
-    dimdec: pick(s.decimalPlaces, d.dimdec),
-    dimdsep: s.decimalSeparator === undefined ? d.dimdsep : String.fromCharCode(s.decimalSeparator),
-    dimatfit: pick(s.dimensionFit, d.dimatfit),
-    dimfxlon: pick(s.isExtensionLineLengthFixed, d.dimfxlon),
-    dimfxl: pick(s.fixedExtensionLineLength, d.dimfxl),
-    dimlunit: pick(s.dimensionUnit, d.dimlunit),
-    dimaunit: pick(s.angularUnit, d.dimaunit),
-    dimadec: pick(s.angularDecimalPlaces, d.dimadec),
-    dimblk: s.arrowBlock?.name ?? '',
-    dimblk1: s.dimArrow1?.name ?? '',
-    dimblk2: s.dimArrow2?.name ?? '',
-    dimtxsty: s.style?.name ?? d.dimtxsty,
-  };
+  const out: Record<string, string | number | boolean> = { ...defaultDimStyle, name: s.name };
+  for (const { key, fields, kind } of DIM_STYLE_CAD) {
+    const value = (s as unknown as Record<string, unknown>)[fields[0]];
+    if (kind === 'block') out[key] = (value as Named | null | undefined)?.name ?? '';
+    else if (kind === 'textStyle') out[key] = (value as Named | null | undefined)?.name ?? defaultDimStyle.dimtxsty;
+    else if (value === undefined || value === null) continue;
+    else if (kind === 'color') {
+      // A true colour has no index: the default stands (the record keeps its own).
+      const index = (value as { index?: number }).index;
+      if (typeof index === 'number' && index >= 0) out[key] = index;
+    } else if (kind === 'char') out[key] = String.fromCharCode(value as number);
+    else out[key] = value as number | boolean | string;
+  }
+  return out as unknown as DimStyle;
+}
+
+type RecordJson = null | boolean | number | string | { [member: string]: RecordJson };
+
+/** How a style's names turn into the handles of the records they stand for. */
+export interface DimStyleNames {
+  /** The handle (as the records write it) of the text style of this name, or null when the drawing has none. */
+  textStyle(name: string): string | null;
+  /** The same for a block (an arrow). */
+  block(name: string): string | null;
+}
+
+/**
+ * The members of a DIMSTYLE record to set so that it holds `after`: only those that differ from `before` (all of them when `before`
+ * is null). A member whose value is null is taken away (a name with nothing: no arrow block). A name the drawing has no record for is
+ * left as it is, and a colour of a true colour stays (the style only knows indexes). Written the way the records hold the class.
+ */
+export function dimStyleRecordPatch(before: DimStyle | null, after: DimStyle, names: DimStyleNames): Record<string, RecordJson> {
+  const patch: Record<string, RecordJson> = {};
+  for (const { key, fields, kind } of DIM_STYLE_CAD) {
+    const value = after[key];
+    if (before !== null && before[key] === value) continue;
+    let member: RecordJson;
+    if (kind === 'color') member = { $t: 'Color', value: value as number };
+    else if (kind === 'char') member = String(value).charCodeAt(0);
+    else if (kind === 'block' || kind === 'textStyle') {
+      if (value === '') member = null;
+      else {
+        const handle = kind === 'block' ? names.block(value as string) : names.textStyle(value as string);
+        if (handle === null) continue;
+        member = { $h: handle };
+      }
+    } else member = value as RecordJson;
+    for (const field of fields) patch[field] = member;
+  }
+  return patch;
 }
 
 /** A CAD dimension entity, as its classes have it. */
@@ -208,66 +294,22 @@ export function overridesFromCad(overrides: CadOverridesLike): Partial<DimStyle>
   return out as Partial<DimStyle>;
 }
 
-/** The DIMxxx variable to the field of the CAD library's style that holds it, for the ones that are plain values. */
-const CAD_FIELD: Readonly<Partial<Record<keyof DimStyle, keyof CadDimStyleLike>>> = {
-  dimpost: 'postFix',
-  dimscale: 'scaleFactor',
-  dimasz: 'arrowSize',
-  dimexo: 'extensionLineOffset',
-  dimexe: 'extensionLineExtension',
-  dimdli: 'dimensionLineIncrement',
-  dimrnd: 'rounding',
-  dimdle: 'dimensionLineExtension',
-  dimtxt: 'textHeight',
-  dimcen: 'centerMarkSize',
-  dimtsz: 'tickSize',
-  dimlfac: 'linearScaleFactor',
-  dimgap: 'dimensionLineGap',
-  dimtp: 'plusTolerance',
-  dimtm: 'minusTolerance',
-  dimtol: 'generateTolerances',
-  dimlim: 'limitsGeneration',
-  dimtih: 'textInsideHorizontal',
-  dimtoh: 'textOutsideHorizontal',
-  dimse1: 'suppressFirstExtensionLine',
-  dimse2: 'suppressSecondExtensionLine',
-  dimsd1: 'suppressFirstDimensionLine',
-  dimsd2: 'suppressSecondDimensionLine',
-  dimtad: 'textVerticalAlignment',
-  dimzin: 'zeroHandling',
-  dimalt: 'alternateUnitDimensioning',
-  dimaltf: 'alternateUnitScaleFactor',
-  dimtofl: 'textOutsideExtensions',
-  dimtix: 'textInsideExtensions',
-  dimsoxd: 'suppressOutsideExtensions',
-  dimsah: 'separateArrowBlocks',
-  dimtmove: 'textMovement',
-  dimdec: 'decimalPlaces',
-  dimatfit: 'dimensionFit',
-  dimfxlon: 'isExtensionLineLengthFixed',
-  dimfxl: 'fixedExtensionLineLength',
-  dimlunit: 'dimensionUnit',
-  dimaunit: 'angularUnit',
-  dimadec: 'angularDecimalPlaces',
-};
-
 /**
  * A patch of this library's style as what to write into the CAD library's overrides: the group codes to mark (`DimensionOverrides.mark`)
- * and the values to set on its style. Names (arrow blocks, the text style) are not here: the caller has the tables to find them by.
+ * and the values to set on its style, by the CAD fields (every field of a variable that has two). Names (arrow blocks, the text style) are not here: the caller has the tables to find them by.
  */
 export function overridesToCad(patch: Partial<DimStyle>): { codes: number[]; values: Record<string, string | number | boolean> } {
   const codes: number[] = [];
   const values: Record<string, string | number | boolean> = {};
+  const fieldsOf = new Map(DIM_STYLE_CAD.map((entry) => [entry.key, entry]));
   for (const [code, [key]] of Object.entries(CODES)) {
     const value = patch[key];
     if (value === undefined) continue;
     codes.push(Number(code));
-    if (key === 'dimdsep') {
-      values['decimalSeparator'] = String(value).charCodeAt(0);
-      continue;
-    }
-    const field = CAD_FIELD[key];
-    if (field !== undefined) values[field] = value as string | number | boolean;
+    const entry = fieldsOf.get(key);
+    // A name is the caller's to find (a record in a table); a colour is a number for it to turn into one.
+    if (entry === undefined || entry.kind === 'block' || entry.kind === 'textStyle') continue;
+    for (const field of entry.fields) values[field] = entry.kind === 'char' ? String(value).charCodeAt(0) : (value as string | number | boolean);
   }
   return { codes, values };
 }

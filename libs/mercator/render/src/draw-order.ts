@@ -29,3 +29,25 @@ function tableOf(block: BlockRecord): SortEntitiesTable | null {
   const own = block.xDictionary?.get(sortEntitiesTableEntryName);
   return own instanceof SortEntitiesTable && (own.blockOwner === null || own.blockOwner === block || own.blockOwner.handle === block.handle) ? own : null;
 }
+
+/**
+ * The entities of block definitions in draw order, for drawing inserts (annotation PRD D13): sorted once per block and kept, but only
+ * for a block that has a SORTENTSTABLE; any other block gives its own list. What an edit changes is what the cache is keyed on: the
+ * list and the table's sorters are replaced when entities join, leave or are sorted again, so a changed block is sorted again.
+ * A context holds one, so a document opened again starts empty.
+ */
+export class BlockOrders {
+  private readonly held = new Map<BlockRecord, { entities: Entity[]; count: number; sorters: unknown; sorterCount: number; ordered: Entity[] }>();
+
+  of(block: BlockRecord): readonly Entity[] {
+    const table = tableOf(block);
+    if (table === null) return block.entities;
+    const found = this.held.get(block);
+    if (found !== undefined && found.entities === block.entities && found.count === block.entities.length && found.sorters === table.sorters && found.sorterCount === table.sorters.length) {
+      return found.ordered;
+    }
+    const ordered = entitiesInOrder(block);
+    this.held.set(block, { entities: block.entities, count: block.entities.length, sorters: table.sorters, sorterCount: table.sorters.length, ordered });
+    return ordered;
+  }
+}

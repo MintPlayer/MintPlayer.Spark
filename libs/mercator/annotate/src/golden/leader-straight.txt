@@ -1,4 +1,4 @@
 SOLID (1.4731, 2.0624, 0) (2.0624, 1.4731, 0) (0, 0, 0) (0, 0, 0) [arrow]
 LINE (1.7678, 1.7678, 0) (10, 10, 0) [leader]
 LINE (10, 10, 0) (13, 10, 0) [landing]
-MTEXT "Fence" (14, 10, 0) h=2.5 rot=0 att=4 [text]
+MTEXT "Fence" (14, 11.25, 0) h=2.5 rot=0 att=1 [text]

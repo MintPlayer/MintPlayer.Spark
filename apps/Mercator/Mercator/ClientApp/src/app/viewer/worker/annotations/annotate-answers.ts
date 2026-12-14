@@ -6,6 +6,7 @@ import type { ParcelRead } from '../../parcels/parcels.protocol';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateRequest, AnnotateSnapshot } from './annotate.protocol';
 import { labelOptionsOfLine, locate } from './apply-annotate';
 import { dimStyleOfDocument } from './apply-dimensions';
+import { legendItemsOf } from './legend-items';
 import { planDataOf } from './plan-data';
 import { scanDimensions, typedNumberPanel } from './dimension-scan';
 
@@ -32,7 +33,7 @@ export async function annotateSnapshot(host: StylesHost): Promise<AnnotateSnapsh
 }
 
 /** A polyline as the boundary the labels follow: the vertices with the bulges, closed or not. Null for a shape that is none. */
-async function boundaryOf(host: StylesHost, handle: string): Promise<BoundaryLine | null> {
+export async function boundaryOf(host: StylesHost, handle: string): Promise<BoundaryLine | null> {
   const [found] = await host.readShapes(await locate(host, handle), false);
   const entity = found?.entity;
   if (!(entity instanceof LwPolyline)) return null;
@@ -54,13 +55,20 @@ async function describe(host: StylesHost, handles: readonly string[]): Promise<A
     const line = await boundaryOf(host, handle);
     if (line !== null) boundaries.push({ handle, line, labelOptions: await labelOptionsOfLine(host, handle) });
   }
-  return { dimensions, boundaries };
+  // The survey points among them, for the table of coordinates: their number, place, height and code, as the points' index has them.
+  await host.view.points.read();
+  const points = handles.flatMap((handle) => {
+    const point = host.view.points.index.get(handle);
+    return point === undefined ? [] : [{ handle, row: { name: point.number, x: point.x, y: point.y, ...(point.height === null ? {} : { z: point.height }), ...(point.code === '' ? {} : { code: point.code }) } }];
+  });
+  return { dimensions, boundaries, points };
 }
 
 /** Answers one question. `parcels` of a plan query are read by the parcels' own code; the worker passes what it read. */
 export async function answerAnnotate(host: StylesHost, request: AnnotateRequest, parcels: readonly ParcelRead[] = []): Promise<AnnotateAnswer> {
   const { query } = request;
   if (query.kind === 'describe') return { kind: 'describe', description: await describe(host, query.handles) };
+  if (query.kind === 'legend') return { kind: 'legend', items: await legendItemsOf(host) };
   const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
   if (query.kind === 'typedNumbers') {
     const panel = await typedNumberPanel(host, 1 / unitsPerMetre);

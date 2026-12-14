@@ -27,11 +27,11 @@ async function fromMemory(d: Invented): Promise<number[]> {
   return handlesOf(found);
 }
 
-async function fromCells(host: PlotHost, bucket?: number): Promise<number[]> {
+async function fromCells(host: PlotHost, bucket?: number, window?: readonly [number, number, number, number]): Promise<number[]> {
   const opened = openForPlot(host, bucket);
   const model = opened.document.blockRecords.entries().find((r) => /^\*model_space$/i.test(r.name))!;
   const found: Entity[] = [];
-  for await (const entity of opened.source().entities(model)) found.push(entity);
+  for await (const entity of opened.source().entities(model, undefined, window)) found.push(entity);
   return handlesOf(found);
 }
 
@@ -97,6 +97,58 @@ describe('the draw order across cells', () => {
     await fromCells(small, 12);
     // The light pass (10 cells) and, per bucket of 12 entities in cell order, two cells.
     expect(small.opened).toHaveLength(10 + 5 * 2);
+  });
+
+  it('counts DRAWORDER in a block with a draw order table: the moved entity takes a new sorter', async () => {
+    const d = drawing(30);
+    const other = new BlockRecord('Other');
+    d.document.blockRecords.add(other);
+    d.add(line(0, 0, 1, 1), other);
+    giveHandles(d.document);
+    d.document.header.handleSeed = 1000;
+    addDrawOrder(d.document, false);
+    const host = hostOf(d, 6);
+    const expected = await fromMemory(d);
+    // The first drawn entity is brought to the front: the fresh key 5000000 stands above every sort handle, and it takes the last place.
+    const first = expected[0].toString(16).toUpperCase();
+    let record: RecordObject | undefined;
+    const edited: PlotHost = {
+      ...host,
+      cell: async (name) => {
+        const records = await host.cell(name);
+        for (const [handle, found] of records) if (handle === first) record = found;
+        return records.filter(([handle]) => handle !== first);
+      },
+      unsaved: () => [[first, { ...record!, $k: 99, $d: [1e9, 5000000] }]],
+    };
+    for (const name of [...host.layouts().values()].flat()) await host.cell(name);
+    expect(await fromCells(edited)).toEqual([...expected.slice(1), expected[0]]);
+    expect(await fromCells(edited, 4)).toEqual([...expected.slice(1), expected[0]]);
+  });
+
+  it('reads only the cells that meet a window, in the same relative order, and makes the light pass once', async () => {
+    const d = drawing(60);
+    const host = hostOf(d, 6);
+    const boxes: PlotHost = {
+      ...host,
+      cellBox: (name) => {
+        const place = Number(name.split(':')[2]);
+        return [place * 6, 0, place * 6 + 5 + 5, 40];
+      },
+    };
+    const expected = await fromMemory(d);
+    // x from 12 to 20 meets the boxes of the cells 1 to 3 (x 6 to 28), not the cell 0 (up to x = 10).
+    const wanted = new Set(expected.filter((_, i) => Math.floor(i / 6) >= 1 && Math.floor(i / 6) <= 3));
+    const opened = openForPlot(boxes);
+    const model = opened.document.blockRecords.entries().find((r) => /^\*model_space$/i.test(r.name))!;
+    const source = opened.source();
+    const seen: number[] = [];
+    for await (const entity of source.entities(model, undefined, [12, -1, 20, 50])) seen.push(entity.handle);
+    expect(seen).toEqual(expected.filter((h) => wanted.has(h)));
+    // 10 cells for the light pass, 3 for the window.
+    expect(host.opened).toHaveLength(13);
+    for await (const _ of source.entities(model, undefined, [12, -1, 20, 50])) void _;
+    expect(host.opened).toHaveLength(16);
   });
 
   it('keeps a block definition in its own sorter order', async () => {

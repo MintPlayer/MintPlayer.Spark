@@ -769,6 +769,15 @@ export class PartEncoder {
     return records;
   }
 
+  /**
+   * The record of one object that is no entity (a style a dictionary holds), with what it refers to by handle: the objects it refers to are
+   * not encoded, the document holds them already (annotation PRD D29, a new multileader style).
+   */
+  object(object: CadObject): RecordObject {
+    const context = new Encoding(true, this.shapes, { admits: () => false, placeOf: () => undefined, sorterOf: () => undefined, travelled: () => nothingTravelled, outside: () => undefined });
+    return context.encodeObject(object, true);
+  }
+
   /** The head: the document's own members, and every record of the head that they or the entities reach. */
   head(document: CadDocument): EncodedRecords {
     const context = new Encoding(true, this.shapes, {

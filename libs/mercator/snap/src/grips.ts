@@ -6,12 +6,14 @@ import {
   Ellipse,
   Insert,
   isSurveyPoint,
+  Leader,
   labelAnchor,
   LayerFlags,
   Line,
   LwPolyline,
   moveLabel,
   MText,
+  MultiLeader,
   Point,
   pointLabelOf,
   Polyline2D,
@@ -33,6 +35,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import { arcThrough, bulgeOf, ccwSweep, distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
 import { dimensionGripEdit, dimensionGrips } from './dimension-edit';
+import { leaderGripEdit, leaderGrips } from './leader-edit';
 import { frameOf, imageFrame, viewportFrame } from './frames';
 import { resizeView } from './view-plans';
 
@@ -122,6 +125,8 @@ export function entityGrips(entity: Entity): Grip[] {
   if (entity instanceof MText) return [grip('insert', 0, [entity.insertPoint.x, entity.insertPoint.y])];
   // A dimension: its text, its line and its definition points (annotation PRD D5); the worker builds its block again after.
   if (entity instanceof Dimension) return dimensionGrips(entity);
+  // A leader: the tip of each line and the content (annotation PRD D29, M12); drawn from its own geometry, so nothing is built again.
+  if (entity instanceof MultiLeader || entity instanceof Leader) return leaderGrips(entity);
   // A viewport, an image and an underlay's clip: the corners and the centre (annotation PRD F1).
   if (entity instanceof Viewport || entity instanceof RasterImage || entity instanceof PdfUnderlay) {
     const frame = frameOf(entity);
@@ -224,6 +229,7 @@ export function gripEdit(entity: Entity, g: Grip, to: Vec2): boolean {
   }
   if (entity instanceof MText) return g.kind === 'insert' && moveBy(entity, dx, dy);
   if (entity instanceof Dimension) return dimensionGripEdit(entity, g, to);
+  if (entity instanceof MultiLeader || entity instanceof Leader) return leaderGripEdit(entity, g, to);
   if (entity instanceof Viewport) return viewportGrip(entity, g, to, dx, dy);
   if (entity instanceof RasterImage) return imageGrip(entity, g, to, dx, dy);
   if (entity instanceof PdfUnderlay) return underlayGrip(entity, g, to, dx, dy);

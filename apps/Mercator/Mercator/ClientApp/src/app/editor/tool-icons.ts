@@ -23,6 +23,37 @@ import zoomIn from 'bootstrap-icons/icons/zoom-in.svg';
 import zoomOut from 'bootstrap-icons/icons/zoom-out.svg';
 import lucideHand from 'lucide-static/icons/hand.svg';
 import lucideLasso from 'lucide-static/icons/lasso.svg';
+import lucideAngle from 'lucide-static/icons/angle.svg';
+import lucideArrowUpRight from 'lucide-static/icons/arrow-up-right.svg';
+import lucideBetweenEnd from 'lucide-static/icons/between-horizontal-end.svg';
+import lucideBetweenStart from 'lucide-static/icons/between-horizontal-start.svg';
+import lucideChartGantt from 'lucide-static/icons/chart-no-axes-gantt.svg';
+import lucideClipboardCheck from 'lucide-static/icons/clipboard-check.svg';
+import lucideCompass from 'lucide-static/icons/compass.svg';
+import lucideCornerRightUp from 'lucide-static/icons/corner-right-up.svg';
+import lucideDiameter from 'lucide-static/icons/diameter.svg';
+import lucideEqualApproximatelyNot from 'lucide-static/icons/equal-approximately-not.svg';
+import lucideFileSpreadsheet from 'lucide-static/icons/file-spreadsheet.svg';
+import lucideFlipHorizontal from 'lucide-static/icons/flip-horizontal.svg';
+import lucideGitBranchPlus from 'lucide-static/icons/git-branch-plus.svg';
+import lucideLink from 'lucide-static/icons/link.svg';
+import lucideListOrdered from 'lucide-static/icons/list-ordered.svg';
+import lucideMessageSquareText from 'lucide-static/icons/message-square-text.svg';
+import lucideMove from 'lucide-static/icons/move.svg';
+import lucideMoveDiagonal from 'lucide-static/icons/move-diagonal.svg';
+import lucidePalette from 'lucide-static/icons/palette.svg';
+import lucideRadius from 'lucide-static/icons/radius.svg';
+import lucideRefresh from 'lucide-static/icons/refresh-cw.svg';
+import lucideRuler from 'lucide-static/icons/ruler.svg';
+import lucideRulerDimensionLine from 'lucide-static/icons/ruler-dimension-line.svg';
+import lucideSettings2 from 'lucide-static/icons/settings-2.svg';
+import lucideSlidersHorizontal from 'lucide-static/icons/sliders-horizontal.svg';
+import lucideSpline from 'lucide-static/icons/spline.svg';
+import lucideTable from 'lucide-static/icons/table.svg';
+import lucideTags from 'lucide-static/icons/tags.svg';
+import lucideTextCursorInput from 'lucide-static/icons/text-cursor-input.svg';
+import lucideUnlink from 'lucide-static/icons/unlink.svg';
+import lucideWaypoints from 'lucide-static/icons/waypoints.svg';
 
 /*
  * The tool windows' icons (§5.50), one per command, by its id. The drawing tools' are our own, in the manner of a
@@ -300,6 +331,43 @@ const SHEET_ICONS: Readonly<Record<string, string>> = {
   pdfReplace: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 8H10.5M8.8 6.3L10.5 8L8.8 9.7')),
 };
 
+/** Annotation PRD D4 to D8, D12, D23: dimensions, leaders, labels, tables and the check (stage4 dims-tools.md); the typed numbers' icon is their window's too. */
+const DIMENSION_ICONS: Readonly<Record<string, string>> = {
+  dimLinear: lucide(lucideRulerDimensionLine),
+  dimAligned: lucide(lucideMoveDiagonal),
+  dimBaseline: lucide(lucideBetweenStart),
+  dimContinue: lucide(lucideBetweenEnd),
+  dimRadius: lucide(lucideRadius),
+  dimDiameter: lucide(lucideDiameter),
+  dimAngular: lucide(lucideAngle),
+  dimOrdinate: lucide(lucideCornerRightUp),
+  dimArc: lucide(lucideSpline),
+  quickDim: lucide(lucideChartGantt),
+  dimText: lucide(lucideTextCursorInput),
+  dimTextEdit: lucide(lucideMove),
+  dimFlip: lucide(lucideFlipHorizontal),
+  dimStyle: lucide(lucideSettings2),
+  dimApplyStyle: lucide(lucidePalette),
+  dimOverride: lucide(lucideSlidersHorizontal),
+  dimDissociate: lucide(lucideUnlink),
+  dimReassociate: lucide(lucideLink),
+  typedNumbers: lucide(lucideEqualApproximatelyNot),
+  leader: lucide(lucideArrowUpRight),
+  multileader: lucide(lucideWaypoints),
+  leaderText: lucide(lucideMessageSquareText),
+  multileaderEdit: lucide(lucideGitBranchPlus),
+  leaderStyle: lucide(lucideSettings2),
+  boundaryLabels: lucide(lucideTags),
+  labelsRefresh: lucide(lucideRefresh),
+  coordinateTable: lucide(lucideTable),
+  coordinatesCsv: lucide(lucideFileSpreadsheet),
+  legend: lucide(lucideListOrdered),
+  northArrow: lucide(lucideCompass),
+  scaleBar: lucide(lucideRuler),
+  tablesRefresh: lucide(lucideRefresh),
+  plotCheck: lucide(lucideClipboardCheck),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -313,4 +381,5 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...STYLE_ICONS,
   ...ANNOTATION_ICONS,
   ...SHEET_ICONS,
+  ...DIMENSION_ICONS,
 };

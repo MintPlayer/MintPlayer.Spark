@@ -17,6 +17,9 @@ import type { CellRecords } from '@mintplayer/mercator-render';
 // The alternative, a cursor over every cell with a heap, would keep a whole cell per cell in memory. Buckets bound the memory by
 // `bucket` entities, whatever the drawing.
 //
+// A plot reads one block more than once (six views of a sheet read model space six times), so the light pass is kept (CellOrder) and a
+// view reads only the cells whose box meets its window, which keeps the relative order of what it gives.
+//
 // The edit layer is the last "cell" (index = number of cells): an entity it changed stands at its own place and sorter, and a new one
 // comes at its own place (a new entity's place is beyond the others'). A DRAWORDER that is not saved yet moves `$k` in the edit
 // layer's record, so it counts as far as a saved one does: `entitiesInOrder` too orders by sort handle first when a block has a draw
@@ -53,87 +56,107 @@ function stayedSorters(block: BlockRecord): { table: boolean; named: boolean } {
   return { table: true, named: own.sorters.some((sorter) => (sorter.entity?.handle ?? 0) !== 0) };
 }
 
-/** What is read of one cell: a name, or null for the edit layer's unsaved records. */
+/** What is read of one cell: its records, by its index (the last index is the edit layer). */
 export type CellReader = (index: number) => Promise<CellRecords>;
+
+/** A rectangle of the block's world: minX, minY, maxX, maxY. */
+export type WorldWindow = readonly [number, number, number, number];
 
 const throwIfAborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new DOMException('The plot was cancelled.', 'AbortError');
 };
 
 /**
- * The entities of a layout's block in the drawing's draw order, across `cells` cells. `read(i)` gives the records of cell `i`
- * (the last index is the edit layer). The generator loads a cell into `partial` while it reads it and removes it again.
+ * The draw order of one layout's entities, found once per plot by the light pass and used by every view of it. `entities` then reads
+ * the cells (not the whole drawing) of a window, in the same relative order as the whole: the order of a part of a sorted list.
  */
-export async function* entitiesAcrossCells(
-  block: BlockRecord,
-  partial: PartialDocument,
-  cells: number,
-  read: CellReader,
-  signal?: AbortSignal,
-  bucket = ORDER_BUCKET,
-): AsyncGenerator<Entity> {
-  const { table, named } = stayedSorters(block);
-  let sorted = named;
-  const handles = new Column();
-  const places = new Column();
-  const sortHandles = new Column();
-  const where = new Column();
-  for (let i = 0; i < cells; i++) {
-    throwIfAborted(signal);
-    for (const [handle, record] of await read(i)) {
-      const place = record['$k'];
-      if (typeof place !== 'number') continue;
-      const order = record['$d'];
-      const sortHandle = Array.isArray(order) && typeof order[1] === 'number' ? order[1] : NaN;
-      if (!Number.isNaN(sortHandle)) sorted = true;
-      handles.push(parseInt(handle, 16));
-      places.push(place);
-      sortHandles.push(sortHandle);
-      where.push(i);
-    }
-  }
-  const count = handles.length;
-  // A key is the sort handle, else the handle, when the block has a table that names anything; else every key is equal and the place decides.
-  const keyOf = (n: number): number => {
-    if (!table || !sorted) return 0;
-    const sortHandle = sortHandles.at(n);
-    return Number.isNaN(sortHandle) ? handles.at(n) : sortHandle;
-  };
-  const keys = new Float64Array(count);
-  for (let n = 0; n < count; n++) keys[n] = keyOf(n);
-  const order = new Uint32Array(count);
-  for (let n = 0; n < count; n++) order[n] = n;
-  order.sort((a, b) => keys[a] - keys[b] || places.at(a) - places.at(b) || a - b);
+export class CellOrder {
+  private constructor(
+    private readonly block: BlockRecord,
+    private readonly partial: PartialDocument,
+    private readonly cells: number,
+    private readonly read: CellReader,
+    private readonly handles: Column,
+    private readonly where: Column,
+    /** The entities' numbers (indices of the columns) in draw order. */
+    private readonly order: Uint32Array,
+  ) {}
 
-  for (let start = 0; start < count; start += bucket) {
-    const end = Math.min(count, start + bucket);
-    const wanted = new Map<number, Set<string>>();
-    for (let n = start; n < end; n++) {
-      const entry = order[n];
-      const cell = where.at(entry);
-      let set = wanted.get(cell);
-      if (set === undefined) wanted.set(cell, (set = new Set()));
-      set.add(handles.at(entry).toString(16).toUpperCase());
-    }
-    const held = new Map<number, Entity>();
-    for (const cell of [...wanted.keys()].sort((a, b) => a - b)) {
+  /** The light pass: every cell once, four numbers per entity. `cells` counts the edit layer too. */
+  static async build(block: BlockRecord, partial: PartialDocument, cells: number, read: CellReader, signal?: AbortSignal): Promise<CellOrder> {
+    const { table, named } = stayedSorters(block);
+    let sorted = named;
+    const handles = new Column();
+    const places = new Column();
+    const sortHandles = new Column();
+    const where = new Column();
+    for (let i = 0; i < cells; i++) {
       throwIfAborted(signal);
-      const records: CellRecords = await read(cell);
-      if (records.length === 0) continue;
-      partial.load(records);
-      try {
-        for (const handle of wanted.get(cell)!) {
-          const object = partial.object(handle);
-          if (object instanceof Entity && partial.isLoaded(handle)) held.set(parseInt(handle, 16), object);
-        }
-      } finally {
-        partial.remove(records.map(([handle]: [string, RecordObject]) => handle));
+      for (const [handle, record] of await read(i)) {
+        const place = record['$k'];
+        if (typeof place !== 'number') continue;
+        const order = record['$d'];
+        const sortHandle = Array.isArray(order) && typeof order[1] === 'number' ? order[1] : NaN;
+        if (!Number.isNaN(sortHandle)) sorted = true;
+        handles.push(parseInt(handle, 16));
+        places.push(place);
+        sortHandles.push(sortHandle);
+        where.push(i);
       }
     }
-    for (let n = start; n < end; n++) {
-      const entity = held.get(handles.at(order[n]));
-      if (entity !== undefined) yield entity;
+    const count = handles.length;
+    // A key is the sort handle, else the handle, when the block has a table that names anything; else every key is equal and the place decides.
+    const keys = new Float64Array(count);
+    if (table && sorted) for (let n = 0; n < count; n++) keys[n] = Number.isNaN(sortHandles.at(n)) ? handles.at(n) : sortHandles.at(n);
+    const order = new Uint32Array(count);
+    for (let n = 0; n < count; n++) order[n] = n;
+    order.sort((a, b) => keys[a] - keys[b] || places.at(a) - places.at(b) || a - b);
+    return new CellOrder(block, partial, cells, read, handles, where, order);
+  }
+
+  /**
+   * The entities in draw order, a bucket at a time. `wanted(cell)` leaves out the cells that lie outside a window; an entity of a
+   * cell that is left out is not given, the others keep their order.
+   */
+  async *entities(wanted: (cell: number) => boolean, signal?: AbortSignal, bucket = ORDER_BUCKET): AsyncGenerator<Entity> {
+    const { order, where, handles, partial, read } = this;
+    const inside = new Uint8Array(this.cells);
+    for (let i = 0; i < this.cells; i++) inside[i] = wanted(i) ? 1 : 0;
+    const list = inside.every((v) => v === 1) ? order : order.filter((entry) => inside[where.at(entry)] === 1);
+    for (let start = 0; start < list.length; start += bucket) {
+      const end = Math.min(list.length, start + bucket);
+      const cellsOf = new Map<number, Set<string>>();
+      for (let n = start; n < end; n++) {
+        const entry = list[n];
+        const cell = where.at(entry);
+        let set = cellsOf.get(cell);
+        if (set === undefined) cellsOf.set(cell, (set = new Set()));
+        set.add(handles.at(entry).toString(16).toUpperCase());
+      }
+      const held = new Map<number, Entity>();
+      for (const cell of [...cellsOf.keys()].sort((a, b) => a - b)) {
+        throwIfAborted(signal);
+        const records: CellRecords = await read(cell);
+        if (records.length === 0) continue;
+        partial.load(records);
+        try {
+          for (const handle of cellsOf.get(cell)!) {
+            const object = partial.object(handle);
+            if (object instanceof Entity && partial.isLoaded(handle)) held.set(parseInt(handle, 16), object);
+          }
+        } finally {
+          partial.remove(records.map(([handle]: [string, RecordObject]) => handle));
+        }
+      }
+      for (let n = start; n < end; n++) {
+        const entity = held.get(handles.at(list[n]));
+        if (entity !== undefined) yield entity;
+      }
+      throwIfAborted(signal);
     }
-    throwIfAborted(signal);
   }
 }
+
+/** Whether a cell's box meets a window (a cell without a known box always does). */
+export const meets = (box: WorldWindow | null, window: WorldWindow): boolean =>
+  box === null || !(box[2] < window[0] || box[0] > window[2] || box[3] < window[1] || box[1] > window[3]);

@@ -13,16 +13,16 @@ describe('leaders', () => {
     const lines = r.entities.filter((e): e is LineEntity => e.kind === 'line');
     expect(lines.map((l) => l.part)).toEqual(['leader', 'landing']);
     const t = r.entities.find((e): e is MTextEntity => e.kind === 'mtext') as MTextEntity;
-    expect(t.attachment).toBe(4);
+    expect(t.attachment).toBe(1);
     expect(t.at[0]).toBeGreaterThan(13);
     await expect(dump(r.entities, r.blocks)).toMatchFileSnapshot('golden/leader-straight.txt');
   });
 
   it('puts the text on the left, above, or takes block content', () => {
     const left = buildLeader({ points: [[0, 0, 0], [-10, 10, 0]], text: 'Hedge' }, ctx);
-    expect((left.entities.find((e) => e.kind === 'mtext') as MTextEntity).attachment).toBe(6);
+    expect((left.entities.find((e) => e.kind === 'mtext') as MTextEntity).attachment).toBe(3);
     const above = buildLeader({ points: [[0, 0, 0], [10, 10, 0]], text: 'Wall', side: 'above' }, ctx);
-    expect((above.entities.find((e) => e.kind === 'mtext') as MTextEntity).attachment).toBe(8);
+    expect((above.entities.find((e) => e.kind === 'mtext') as MTextEntity).attachment).toBe(1);
     const block = buildLeader({ points: [[0, 0, 0], [10, 10, 0]], block: { name: 'Marker', scale: 2, rotation: 0 } }, ctx);
     expect(block.entities.some((e) => e.kind === 'insert' && e.block === 'Marker')).toBe(true);
   });

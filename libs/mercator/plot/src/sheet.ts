@@ -20,6 +20,9 @@ import { createTextEngine } from '@mintplayer/mercator-text';
 import type { PlotSink } from './plot-sink';
 import type { ModelArea, ModelScale, PlotNotes, PlotOptions, PlotSource } from './types';
 
+/** A rectangle of the world: minX, minY, maxX, maxY. */
+export type WorldBox = readonly [number, number, number, number];
+
 /** The entities of a block in draw order, from memory: the default `PlotSource.entities`. */
 export async function* orderedEntities(block: BlockRecord): AsyncGenerator<Entity> {
   for (const entity of entitiesInOrder(block)) yield entity;
@@ -159,10 +162,18 @@ function imagesOf(entity: Entity, depth = 0, seen = new Set<BlockRecord>()): (Ra
 // ---------------------------------------------------------------------------------------------- drawing a stream
 
 /** Draws the entities of `block` through `sink` with `context`; stops on cancel. `pick` selects which ones (paper space is read twice). */
-async function drawStream(env: DrawEnv, block: BlockRecord, sink: PlotSink, context: DrawContext, pick: (entity: Entity) => boolean, onEntity?: (n: number) => void): Promise<void> {
+async function drawStream(
+  env: DrawEnv,
+  block: BlockRecord,
+  sink: PlotSink,
+  context: DrawContext,
+  pick: (entity: Entity) => boolean,
+  onEntity?: (n: number) => void,
+  window?: WorldBox,
+): Promise<void> {
   const signal = env.options.signal;
   let n = 0;
-  for await (const entity of env.source.entities(block, signal)) {
+  for await (const entity of env.source.entities(block, signal, window)) {
     if (!pick(entity)) continue;
     if (entity.isInvisible) {
       env.notes.skipped.invisible++;
@@ -193,10 +204,11 @@ const boxes = new WeakMap<PlotSource, WeakMap<Entity, [number, number, number, n
  * a bounds pass); every later viewport only compares four numbers, so a drawing of a million entities in ten views costs
  * one bounds pass plus ten cheap passes, not ten full draws.
  */
-export function cullTo(env: DrawEnv, context: DrawContext, toPaper: Matrix, clipPaper: readonly number[]): (entity: Entity) => boolean {
+/** The part of the world a clip on the page (paper coordinates) can show, a little larger; null when the matrix cannot be turned back. */
+export function worldBoxOf(toPaper: Matrix, clipPaper: readonly number[]): WorldBox | null {
   const [a, b, c, d, e, f] = toPaper;
   const det = a * d - b * c;
-  if (!(Math.abs(det) > 1e-18)) return () => true;
+  if (!(Math.abs(det) > 1e-18)) return null;
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -211,12 +223,15 @@ export function cullTo(env: DrawEnv, context: DrawContext, toPaper: Matrix, clip
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  if (!Number.isFinite(minX + minY + maxX + maxY)) return () => true;
+  if (!Number.isFinite(minX + minY + maxX + maxY)) return null;
   const pad = 0.02 * Math.max(maxX - minX, maxY - minY);
-  minX -= pad;
-  minY -= pad;
-  maxX += pad;
-  maxY += pad;
+  return [minX - pad, minY - pad, maxX + pad, maxY + pad];
+}
+
+export function cullTo(env: DrawEnv, context: DrawContext, toPaper: Matrix, clipPaper: readonly number[]): (entity: Entity) => boolean {
+  const world = worldBoxOf(toPaper, clipPaper);
+  if (world === null) return () => true;
+  const [minX, minY, maxX, maxY] = world;
   let cache = boxes.get(env.source);
   if (cache === undefined) boxes.set(env.source, (cache = new WeakMap()));
   const known = cache;
@@ -288,7 +303,15 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
     const edge = mapPoints(geometry.toPage, view.clip ?? [view.box[0], view.box[1], view.box[2], view.box[1], view.box[2], view.box[3], view.box[0], view.box[3]]);
     sink.beginClip(edge);
     try {
-      await drawStream(env, model, sink, context, cullTo(env, context, toPaper, edge0), (n) => env.progress('viewports', Math.min(0.99, n / Math.max(n, countOf(env, model)))));
+      await drawStream(
+        env,
+        model,
+        sink,
+        context,
+        cullTo(env, context, toPaper, edge0),
+        (n) => env.progress('viewports', Math.min(0.99, n / Math.max(n, countOf(env, model)))),
+        worldBoxOf(toPaper, edge0) ?? undefined,
+      );
     } finally {
       sink.endClip();
     }
@@ -402,7 +425,12 @@ export async function drawModel(env: DrawEnv, sink: PlotSink, geometry: ModelGeo
   sink.beginClip([m, m, page.widthMm - m, m, page.widthMm - m, page.heightMm - m, m, page.heightMm - m]);
   const total = Math.max(1, countOf(env, model));
   try {
-    await drawStream(env, model, sink, context, () => true, (n) => env.progress('model', Math.min(0.99, n / total)));
+    // The source may leave out what lies outside the page (annotation PRD D13): the page's corners, turned back into the world.
+    const [, , , , tx, ty] = geometry.matrix;
+    const k = geometry.mmPerWorld;
+    const pad = 0.02 * Math.max(page.widthMm, page.heightMm);
+    const area: WorldBox | undefined = k > 0 ? [(m - pad - tx) / k, (m - pad - ty) / k, (page.widthMm - m + pad - tx) / k, (page.heightMm - m + pad - ty) / k] : undefined;
+    await drawStream(env, model, sink, context, () => true, (n) => env.progress('model', Math.min(0.99, n / total)), area);
   } finally {
     sink.endClip();
   }

@@ -16,9 +16,10 @@ export interface PlotSource {
   /**
    * The entities of a block record (model space, a layout, a block definition) in the order they are drawn (SORTENTSTABLE's, see
    * {@link orderedEntities}). A plot reads a block's stream once per sheet, and a paper space's twice when its viewports come
-   * first. Stop when `signal` aborts.
+   * first. Stop when `signal` aborts. With a `window` (minX, minY, maxX, maxY of the block's own coordinates, what a view shows) a source may leave out entities that
+   * lie outside it, but the ones it gives are in the same order; a source that does not know where its entities lie gives them all.
    */
-  entities(block: BlockRecord, signal?: AbortSignal): AsyncIterable<Entity>;
+  entities(block: BlockRecord, signal?: AbortSignal, window?: readonly [number, number, number, number]): AsyncIterable<Entity>;
   /** The drawing's scale `1:n` (annotation PRD D29): what its print-size things (weights, dashes) are drawn at. Default 500. */
   readonly drawingScale?: number;
   /** The file of a raster image, as the PDF writer takes it; null when it is not there (a plot says so). */

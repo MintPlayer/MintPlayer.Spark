@@ -1,11 +1,27 @@
 /**
- * Leaders and multileaders (annotation PRD D4, M12): the entities a renderer can draw and a file can hold, from a style, an
- * arrow, a landing, and a text or block content, with straight or spline lines.
+ * Leaders and multileaders (annotation PRD D4, D29, M12): a leader is one MULTILEADER, so the builder makes its geometry (roots, lines, the landing,
+ * the place of the text) and lets the shared layout of the CAD library say what that draws. The same layout draws it on the screen and on paper
+ * (`libs/mercator/cad/src/leader-layout.ts`), so what a preview shows is what the drawing holds. A file's leader changes through the same
+ * geometry: `changeLeader` takes the geometry of any leader and gives the changed one.
  */
-import { makeEnv, measureText, placeArrow, arrowOf } from './dim-env';
+import {
+  geometryOfMultiLeader,
+  layoutMultiLeader,
+  splinePoints,
+  type LeaderBlockGeometry,
+  type LeaderPart,
+  type LeaderPoint,
+  type LeaderRootGeometry,
+  type LeaderTextGeometry,
+  type MultiLeaderGeometry,
+} from '@mintplayer/mercator-cad';
+import { arrowOf, makeEnv, placeArrow } from './dim-env';
 import { defaultDimStyle } from './dim-style';
 import type { AnnotColor, AnnotContext, AnnotEntity, Pt, Pt3 } from './types';
-import { add, angleOf, lift, mul, sub, unit, xy } from './vec';
+import { lift, xy } from './vec';
+
+export { splinePoints, geometryOfMultiLeader, layoutMultiLeader };
+export type { MultiLeaderGeometry };
 
 export interface LeaderStyle {
   /** The arrow block's name, '' for the closed filled one. */
@@ -21,6 +37,12 @@ export interface LeaderStyle {
   lineColor: AnnotColor;
   lineWeight: number;
   textColor: AnnotColor;
+  /** A frame round the text. */
+  frame?: boolean;
+  /** A mask behind the text. */
+  mask?: boolean;
+  /** Where the leader meets the text (AutoCAD's text attachment type): 1 is the middle of the top line, the default. */
+  attachment?: number;
 }
 
 export const defaultLeaderStyle: LeaderStyle = {
@@ -56,99 +78,9 @@ export interface LeaderInput {
 export interface LeaderResult {
   entities: AnnotEntity[];
   blocks: Map<string, AnnotEntity[]>;
-}
-
-/** A Catmull-Rom curve through the points, as a polyline: what a spline leader is drawn as. */
-export function splinePoints(points: readonly Pt[], perSegment = 8): Pt[] {
-  if (points.length < 3) return [...points];
-  const out: Pt[] = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-    for (let s = 0; s < perSegment; s++) {
-      const t = s / perSegment;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const f = (a: number, b: number, c: number, d: number): number => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
-    }
-  }
-  out.push(points[points.length - 1]);
-  return out;
-}
-
-function polyline(entities: AnnotEntity[], pts: readonly Pt[], z: number, style: LeaderStyle, part: string): void {
-  for (let i = 0; i + 1 < pts.length; i++) {
-    entities.push({ kind: 'line', a: lift(pts[i], z), b: lift(pts[i + 1], z), part, color: style.lineColor, weight: style.lineWeight });
-  }
-}
-
-function content(
-  entities: AnnotEntity[],
-  ctx: AnnotContext,
-  style: LeaderStyle,
-  anchor: Pt,
-  z: number,
-  side: 'left' | 'right' | 'above',
-  text: string | undefined,
-  block: BlockContent | undefined,
-): void {
-  if (block) {
-    entities.push({ kind: 'insert', block: block.name, at: lift(anchor, z), rotation: block.rotation, scale: block.scale, part: 'content', color: style.textColor });
-    return;
-  }
-  if (!text) return;
-  if (side === 'above') {
-    entities.push({ kind: 'mtext', value: text, at: lift([anchor[0], anchor[1] + style.textGap], z), height: style.textHeight, rotation: 0, attachment: 8, width: 0, style: style.textStyle, part: 'text', color: style.textColor });
-    return;
-  }
-  const dx = (side === 'right' ? 1 : -1) * style.textGap;
-  entities.push({
-    kind: 'mtext',
-    value: text,
-    at: lift([anchor[0] + dx, anchor[1]], z),
-    height: style.textHeight,
-    rotation: 0,
-    attachment: side === 'right' ? 4 : 6,
-    width: 0,
-    style: style.textStyle,
-    part: 'text',
-    color: style.textColor,
-  });
-}
-
-/** The entities of a LEADER: the line (straight or spline), the arrow, the landing and the text or block. */
-export function buildLeader(input: LeaderInput, ctx: AnnotContext): LeaderResult {
-  const style: LeaderStyle = { ...defaultLeaderStyle, ...input.style };
-  const pts = input.points.map(xy);
-  const z = input.points[0]?.[2] ?? 0;
-  const entities: AnnotEntity[] = [];
-  const blocks = new Map<string, AnnotEntity[]>();
-  if (pts.length < 2) return { entities, blocks };
-  // The arrow at the first point, pointing along the first segment's way back.
-  const env = makeEnv({ ...defaultDimStyle, dimasz: style.arrowSize, dimclrd: typeof style.lineColor === 'number' ? style.lineColor : 0, dimlwd: style.lineWeight, dimblk: style.arrow }, ctx, z);
-  const body = unit(sub(pts[1], pts[0]));
-  const arrow = placeArrow(env, arrowOf(env, style.arrow), pts[0], body);
-  const line = [...pts];
-  line[0] = add(pts[0], mul(body, Math.min(arrow.trim, Math.hypot(...sub(pts[1], pts[0])))));
-  polyline(entities, style.spline ? splinePoints(line) : line, z, style, 'leader');
-  const last = pts[pts.length - 1];
-  const before = pts[pts.length - 2];
-  const side: 'left' | 'right' | 'above' = input.side === 'left' || input.side === 'right' || input.side === 'above' ? input.side : last[0] >= before[0] ? 'right' : 'left';
-  let anchor = last;
-  if (style.landing > 0 && side !== 'above') {
-    anchor = [last[0] + (side === 'right' ? style.landing : -style.landing), last[1]];
-    polyline(entities, [last, anchor], z, style, 'landing');
-  } else if (side === 'above') {
-    const w = input.text ? measureText(env, input.text).width : style.landing;
-    anchor = [last[0] + (angleOf(sub(last, before)) > Math.PI / 2 || angleOf(sub(last, before)) < -Math.PI / 2 ? -w / 2 : w / 2), last[1]];
-    polyline(entities, [last, [last[0] + (anchor[0] > last[0] ? w : -w), last[1]]], z, style, 'landing');
-  }
-  content(entities, ctx, style, anchor, z, side, input.text, input.block);
-  for (const [k, v] of env.blocks) blocks.set(k, v);
-  return { entities: [...env.entities, ...entities], blocks };
+  /** What the drawing stores: the leader as geometry, the style it was made from. Empty for input that makes no leader. */
+  geometry: MultiLeaderGeometry | null;
+  style: LeaderStyle;
 }
 
 export interface MultiLeaderLine {
@@ -167,30 +99,309 @@ export interface MultiLeaderInput {
   style?: Partial<LeaderStyle>;
 }
 
-/** A MULTILEADER: several leader lines to one content, each with its arrow, joined to the content by the landing. */
-export function buildMultiLeader(input: MultiLeaderInput, ctx: AnnotContext): LeaderResult {
+const NO_STYLE = { font: { name: '' }, width: 1, oblique: 0, backward: false, upsideDown: false } as const;
+
+/** The width and height a text takes in its style, by the host's text engine. */
+export function measureLeaderText(ctx: AnnotContext, value: string, height: number, styleName: string): { width: number; height: number } {
+  if (value === '') return { width: 0, height: 0 };
+  const spec = ctx.textStyle(styleName) ?? (ctx.defaultTextStyle ? ctx.textStyle(ctx.defaultTextStyle) : undefined);
+  const layout = ctx.text.rich({ value, height, boxWidth: 0, attachment: 1, lineSpacing: 1, exactSpacing: false, style: spec?.info ?? NO_STYLE });
+  // The height is AutoCAD's own: a first line of 4/3 of the text height, 5/3 for each line after it (real MULTILEADERs: attachments at the bottom line sit 1.33, 3.0 and 4.5 heights above their connection point for one, two and three lines).
+  const lines = (value.match(/\\P|\n/g) ?? []).length + 1;
+  return { width: layout.width, height: height * (4 / 3 + ((lines - 1) * 5) / 3) };
+}
+
+interface Content {
+  readonly landing: number;
+  readonly text: LeaderTextGeometry | null;
+  readonly block: LeaderBlockGeometry | null;
+}
+
+/**
+ * How far the top of the text lies above the connection point, for the way the leader meets the text (real MULTILEADERs of the corpus: the
+ * top of the text lies half a line above for the middle of the top line, half the text for the middle of the text, and so on).
+ */
+export function attachmentRise(attachment: number, textHeight: number, firstLine: number): number {
+  switch (attachment) {
+    case 0:
+      return 0;
+    case 1:
+      return firstLine / 2;
+    case 3:
+      return textHeight - firstLine / 2;
+    case 4:
+    case 5:
+      return textHeight;
+    case 6:
+    case 7:
+    case 8:
+      return firstLine;
+    default:
+      return textHeight / 2;
+  }
+}
+
+/**
+ * Where the content goes for a connection point: the landing runs from it in the side's direction, then the gap, then the text's attachment
+ * point. A text is attached at the middle of its top line, as AutoCAD's default style does; 'above' lets the text sit on the landing.
+ */
+function placeContent(connection: LeaderPoint, side: 'left' | 'right' | 'above', sign: 1 | -1, style: LeaderStyle, text: string | undefined, block: BlockContent | undefined, ctx: AnnotContext): Content {
+  const gap = style.textGap;
+  if (block) {
+    const distance = style.landing + gap;
+    return { landing: style.landing, text: null, block: { name: block.name, at: [connection[0] + sign * distance, connection[1]], rotation: block.rotation, scale: [block.scale, block.scale] } };
+  }
+  if (text === undefined || text === '') return { landing: style.landing, text: null, block: null };
+  const box = measureLeaderText(ctx, text, style.textHeight, style.textStyle);
+  const common = {
+    value: text,
+    direction: [1, 0] as const,
+    height: style.textHeight,
+    boxWidth: 0,
+    boxHeight: box.height,
+    attachment: (sign > 0 ? 1 : 3) as 1 | 3,
+    styleName: style.textStyle,
+    frame: style.frame === true,
+    lineSpacing: 1,
+    mask: style.mask === true,
+  };
+  if (side === 'above') {
+    return { landing: box.width + gap, text: { ...common, at: [connection[0], connection[1] + gap + box.height] }, block: null };
+  }
+  const at: LeaderPoint = [connection[0] + sign * (style.landing + gap), connection[1] + attachmentRise(style.attachment ?? 1, box.height, measureLeaderText(ctx, 'X', style.textHeight, style.textStyle).height)];
+  return { landing: style.landing, text: { ...common, at }, block: null };
+}
+
+/** The geometry of a leader: lines from the tips to one connection point, and the content past its landing. */
+function geometryOf(lines: readonly (readonly Pt[])[], connection: Pt, z: number, side: 'left' | 'right' | 'above', sign: 1 | -1, style: LeaderStyle, text: string | undefined, block: BlockContent | undefined, ctx: AnnotContext): MultiLeaderGeometry {
+  const content = placeContent(connection, side, sign, style, text, block, ctx);
+  const root: LeaderRootGeometry = { lines: lines.map((points) => ({ points })), connection, direction: [sign, 0], landing: content.landing };
+  return {
+    z,
+    scale: 1,
+    arrow: style.arrow,
+    arrowSize: style.arrowSize,
+    landingOn: content.landing > 0,
+    gap: style.textGap,
+    path: style.spline ? 'spline' : 'straight',
+    roots: [root],
+    text: content.text,
+    block: content.block,
+  };
+}
+
+/** A LEADER, as the geometry of one multileader: its last vertex is the connection point. */
+export function leaderGeometry(input: LeaderInput, ctx: AnnotContext): { geometry: MultiLeaderGeometry | null; style: LeaderStyle } {
+  const style: LeaderStyle = { ...defaultLeaderStyle, ...input.style };
+  const pts = input.points.map(xy);
+  const z = input.points[0]?.[2] ?? 0;
+  if (pts.length < 2) return { geometry: null, style };
+  const last = pts[pts.length - 1];
+  const before = pts[pts.length - 2];
+  const side: 'left' | 'right' | 'above' = input.side === 'left' || input.side === 'right' || input.side === 'above' ? input.side : last[0] >= before[0] ? 'right' : 'left';
+  const sign = side === 'left' || (side === 'above' && last[0] < before[0]) ? -1 : 1;
+  return { geometry: geometryOf([pts.slice(0, -1)], last, z, side, sign, style, input.text, input.block, ctx), style };
+}
+
+/** A MULTILEADER: several lines to one content. The connection point lies the landing and the gap short of `contentAt`. */
+export function multiLeaderGeometry(input: MultiLeaderInput, ctx: AnnotContext): { geometry: MultiLeaderGeometry | null; style: LeaderStyle } {
   const style: LeaderStyle = { ...defaultLeaderStyle, ...input.style };
   const z = input.contentAt[2];
   const at = xy(input.contentAt);
-  const entities: AnnotEntity[] = [];
-  const blocks = new Map<string, AnnotEntity[]>();
-  const firstLast = input.lines[0]?.points[input.lines[0].points.length - 1];
-  const side: 'left' | 'right' = input.side === 'left' || input.side === 'right' ? input.side : firstLast && firstLast[0] > at[0] ? 'right' : 'left';
-  for (const l of input.lines) {
-    const pts = l.points.map(xy);
-    if (pts.length < 2) continue;
-    const env = makeEnv({ ...defaultDimStyle, dimasz: style.arrowSize, dimclrd: typeof style.lineColor === 'number' ? style.lineColor : 0, dimlwd: style.lineWeight, dimblk: style.arrow }, ctx, z);
-    const body = unit(sub(pts[1], pts[0]));
-    const arrow = placeArrow(env, arrowOf(env, style.arrow), pts[0], body);
-    const line = [...pts];
-    line[0] = add(pts[0], mul(body, Math.min(arrow.trim, Math.hypot(...sub(pts[1], pts[0])))));
-    // The landing joins the last point to the content.
-    line.push(at);
-    polyline(env.entities, style.spline ? splinePoints(line) : line, z, style, 'leader');
-    entities.push(...env.entities);
-    for (const [k, v] of env.blocks) blocks.set(k, v);
+  const lines = input.lines.map((l) => l.points.map(xy)).filter((p) => p.length >= 1);
+  if (lines.length === 0) return { geometry: null, style };
+  // Lines that end together, away from the content, end at the connection point the caller chose.
+  const lastOf = (p: readonly Pt[]): Pt => p[p.length - 1];
+  const shared = lines.every((p) => p.length > 1 && dist(lastOf(p), lastOf(lines[0])) < 1e-9) && dist(lastOf(lines[0]), at) > 1e-9 ? lastOf(lines[0]) : null;
+  if (shared !== null) {
+    const toward: 1 | -1 = at[0] >= shared[0] ? 1 : -1;
+    return { geometry: geometryOf(lines.map((p) => p.slice(0, -1)), shared, z, 'left', toward, style, input.text, input.block, ctx), style };
   }
-  content(entities, ctx, style, at, z, side === 'right' ? 'right' : 'left', input.text, input.block);
-  return { entities, blocks };
+  const firstTip = lines[0][0];
+  const side = input.side === 'left' || input.side === 'right' ? input.side : firstTip[0] > at[0] ? 'right' : 'left';
+  // The line that ends at the content itself ends at the connection point instead.
+  const trimmed = lines.map((p) => (p.length > 1 && Math.hypot(p[p.length - 1][0] - at[0], p[p.length - 1][1] - at[1]) < 1e-9 ? p.slice(0, -1) : p));
+  // The text is on the side the leaders do not come from: the leaders arrive from the `side`, so the content lies the other way.
+  const sign: 1 | -1 = side === 'right' ? -1 : 1;
+  const reach = style.landing + style.textGap;
+  const connection: Pt = [at[0] - sign * reach, at[1] - (input.text !== undefined && input.text !== '' && !input.block ? attachmentRise(style.attachment ?? 1, measureLeaderText(ctx, input.text, style.textHeight, style.textStyle).height, measureLeaderText(ctx, 'X', style.textHeight, style.textStyle).height) : 0)];
+  return { geometry: geometryOf(trimmed, connection, z, 'left', sign, style, input.text, input.block, ctx), style };
 }
 
+const frameLines = (g: LeaderTextGeometry, z: number, box: { width: number; height: number }, style: LeaderStyle): AnnotEntity[] => {
+  const pad = g.height * 0.4;
+  const left = g.attachment === 1 ? g.at[0] : g.attachment === 3 ? g.at[0] - box.width : g.at[0] - box.width / 2;
+  const x0 = left - pad;
+  const x1 = left + box.width + pad;
+  const y1 = g.at[1] + pad;
+  const y0 = g.at[1] - box.height - pad;
+  const corners: Pt[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return corners.map((c, i) => ({ kind: 'line', a: lift(c, z), b: lift(corners[(i + 1) % 4], z), part: 'frame', color: style.lineColor, weight: style.lineWeight }));
+};
+
+/** The entities a geometry draws: what the layout says, as the builder's plain values (a preview, a table's block, a test). */
+export function leaderEntities(geometry: MultiLeaderGeometry, style: LeaderStyle, ctx: AnnotContext): { entities: AnnotEntity[]; blocks: Map<string, AnnotEntity[]> } {
+  const z = geometry.z;
+  const env = makeEnv({ ...defaultDimStyle, dimclrd: typeof style.lineColor === 'number' ? style.lineColor : 0, dimlwd: style.lineWeight }, ctx, z);
+  const entities: AnnotEntity[] = [];
+  const parts: LeaderPart[] = layoutMultiLeader(geometry);
+  for (const part of parts) {
+    if (part.kind === 'line') {
+      for (let i = 0; i + 1 < part.points.length; i++) entities.push({ kind: 'line', a: lift(part.points[i], z), b: lift(part.points[i + 1], z), part: part.part, color: style.lineColor, weight: style.lineWeight });
+    } else if (part.kind === 'arrow') {
+      const arrowEnv = { ...env, style: { ...env.style, dimblk: part.name }, entities: [] as AnnotEntity[] };
+      placeArrow(arrowEnv, arrowOf(arrowEnv, part.name), part.tip, part.body, part.size);
+      entities.push(...arrowEnv.entities);
+      for (const [k, v] of arrowEnv.blocks) env.blocks.set(k, v);
+    } else if (part.kind === 'text') {
+      entities.push({
+        kind: 'mtext',
+        value: part.value,
+        at: lift(part.at, z),
+        height: part.height,
+        rotation: Math.atan2(part.direction[1], part.direction[0]),
+        attachment: part.attachment,
+        width: part.boxWidth,
+        style: part.styleName ?? style.textStyle,
+        part: 'text',
+        color: style.textColor,
+        ...(part.mask ? { background: { rgb: -1 } } : {}),
+      });
+      if (part.frame) entities.push(...frameLines(part, z, measureLeaderText(ctx, part.value, part.height, part.styleName ?? style.textStyle), style));
+    } else {
+      entities.push({ kind: 'insert', block: part.name, at: lift(part.at, z), rotation: part.rotation, scale: part.scale[0], part: 'content', color: style.textColor });
+    }
+  }
+  return { entities, blocks: env.blocks };
+}
+
+function result(made: { geometry: MultiLeaderGeometry | null; style: LeaderStyle }, ctx: AnnotContext): LeaderResult {
+  if (made.geometry === null) return { entities: [], blocks: new Map(), geometry: null, style: made.style };
+  return { ...leaderEntities(made.geometry, made.style, ctx), geometry: made.geometry, style: made.style };
+}
+
+/** The entities of a LEADER and the geometry its MULTILEADER stores. */
+export function buildLeader(input: LeaderInput, ctx: AnnotContext): LeaderResult {
+  return result(leaderGeometry(input, ctx), ctx);
+}
+
+/** A MULTILEADER: several leader lines to one content, each with its arrow, joined to the content by the landing. */
+export function buildMultiLeader(input: MultiLeaderInput, ctx: AnnotContext): LeaderResult {
+  return result(multiLeaderGeometry(input, ctx), ctx);
+}
+
+/** What a user changes in a leader that is in the drawing (M12). */
+export type LeaderChange =
+  | { readonly kind: 'text'; readonly text: string }
+  /** A style's values: the arrow, the sizes, the landing, the curve. The text and the landing are placed again. */
+  | { readonly kind: 'style'; readonly style: Partial<LeaderStyle> }
+  | { readonly kind: 'landing'; readonly distance: number }
+  /** One more line from `to` to the nearest root. */
+  | { readonly kind: 'addLine'; readonly to: Pt }
+  /** The line with the tip nearest to the point goes; the last one stays. */
+  | { readonly kind: 'removeLine'; readonly near: Pt }
+  | { readonly kind: 'moveTip'; readonly root: number; readonly line: number; readonly to: Pt }
+  /** The content, with the landing's end, moves to a place; the lines follow. */
+  | { readonly kind: 'moveText'; readonly to: Pt };
+
+/** The style a leader's geometry stands for. */
+export function styleOfGeometry(g: MultiLeaderGeometry, base: LeaderStyle = defaultLeaderStyle): LeaderStyle {
+  return {
+    ...base,
+    arrow: g.arrow,
+    arrowSize: g.arrowSize,
+    textHeight: g.text?.height ?? base.textHeight,
+    textStyle: g.text?.styleName ?? base.textStyle,
+    textGap: g.gap,
+    landing: g.roots[0]?.landing ?? base.landing,
+    spline: g.path === 'spline',
+    frame: g.text?.frame ?? false,
+    mask: g.text?.mask ?? false,
+  };
+}
+
+const dist = (a: readonly [number, number], b: readonly [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** Places the content of a geometry again for its first root, with a style: after the landing, the gap or the text's size changed. */
+function replace(g: MultiLeaderGeometry, style: LeaderStyle, text: string | undefined, ctx: AnnotContext): MultiLeaderGeometry {
+  const root = g.roots[0];
+  if (root === undefined) return g;
+  const sign: 1 | -1 = root.direction[0] < 0 ? -1 : 1;
+  const block = g.block === null ? undefined : { name: g.block.name, scale: g.block.scale[0], rotation: g.block.rotation };
+  const content = placeContent(root.connection, 'left', sign, style, text, block, ctx);
+  const landing = content.landing;
+  return {
+    ...g,
+    arrow: style.arrow,
+    arrowSize: style.arrowSize,
+    gap: style.textGap,
+    path: style.spline ? 'spline' : 'straight',
+    landingOn: landing > 0,
+    roots: g.roots.map((r, i) => (i === 0 ? { ...r, landing } : { ...r, landing: style.landing })),
+    text: content.text,
+    block: content.block,
+  };
+}
+
+/** The leader's geometry after a change. The same geometry back for a change that does nothing. */
+export function changeLeader(g: MultiLeaderGeometry, change: LeaderChange, ctx: AnnotContext): MultiLeaderGeometry {
+  const style = styleOfGeometry(g);
+  switch (change.kind) {
+    case 'text': {
+      if (g.text !== null) {
+        if (change.text === '') return { ...g, text: null };
+        const box = measureLeaderText(ctx, change.text, g.text.height, g.text.styleName ?? style.textStyle);
+        return { ...g, text: { ...g.text, value: change.text, boxHeight: box.height } };
+      }
+      return replace(g, style, change.text, ctx);
+    }
+    case 'style': {
+      const next = { ...style, ...change.style };
+      return replace(g, next, g.text?.value, ctx);
+    }
+    case 'landing':
+      return replace(g, { ...style, landing: Math.max(0, change.distance) }, g.text?.value, ctx);
+    case 'addLine': {
+      if (g.roots.length === 0) return g;
+      let best = 0;
+      g.roots.forEach((r, i) => {
+        if (dist(r.connection, change.to) < dist(g.roots[best].connection, change.to)) best = i;
+      });
+      return { ...g, roots: g.roots.map((r, i) => (i === best ? { ...r, lines: [...r.lines, { points: [change.to] }] } : r)) };
+    }
+    case 'removeLine': {
+      const total = g.roots.reduce((n, r) => n + r.lines.length, 0);
+      if (total <= 1) return g;
+      let rr = -1;
+      let ll = -1;
+      let nearest = Infinity;
+      g.roots.forEach((r, ri) =>
+        r.lines.forEach((line, li) => {
+          const d = dist(line.points[0] ?? r.connection, change.near);
+          if (d < nearest) {
+            nearest = d;
+            rr = ri;
+            ll = li;
+          }
+        }),
+      );
+      if (rr < 0) return g;
+      return { ...g, roots: g.roots.map((r, ri) => (ri === rr ? { ...r, lines: r.lines.filter((_, li) => li !== ll) } : r)).filter((r) => r.lines.length > 0) };
+    }
+    case 'moveTip':
+      return { ...g, roots: g.roots.map((r, ri) => (ri !== change.root ? r : { ...r, lines: r.lines.map((line, li) => (li !== change.line ? line : { ...line, points: [change.to, ...line.points.slice(1)] })) })) };
+    case 'moveText': {
+      const anchor = g.text?.at ?? g.block?.at;
+      if (anchor === undefined) return g;
+      const dx = change.to[0] - anchor[0];
+      const dy = change.to[1] - anchor[1];
+      const shift = (p: LeaderPoint): LeaderPoint => [p[0] + dx, p[1] + dy];
+      return {
+        ...g,
+        roots: g.roots.map((r, i) => (i === 0 ? { ...r, connection: shift(r.connection) } : r)),
+        text: g.text === null ? null : { ...g.text, at: shift(g.text.at) },
+        block: g.block === null ? null : { ...g.block, at: shift(g.block.at) },
+      };
+    }
+  }
+}

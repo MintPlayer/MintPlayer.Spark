@@ -1,4 +1,4 @@
-import type { AnnotContext, ShapeLookup } from '@mintplayer/mercator-annotate';
+import type { AnnotContext, CoordinateRow, LegendItem, ShapeLookup } from '@mintplayer/mercator-annotate';
 import type { AnnotationHost, DimStyleInfo, SelectedEntity } from '@mintplayer/mercator-snap';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateQuery, AnnotateSnapshot } from '../worker/annotations/annotate.protocol';
 
@@ -12,6 +12,9 @@ export class AnnotatePageHost implements AnnotationHost {
   private snapshot: AnnotateSnapshot | null = null;
   private readonly described = new Map<string, AnnotateDescription['dimensions'][number]>();
   private readonly boundaries = new Map<string, AnnotateDescription['boundaries'][number]>();
+  private readonly points_ = new Map<string, CoordinateRow>();
+  private legend: readonly LegendItem[] | null = null;
+  private provider: (() => AnnotContext | null) | null = null;
   private builder: AnnotContext | null = null;
   private viewLookup: ((id: string | null) => { scale: number; north: number } | null) | null = null;
 
@@ -21,9 +24,18 @@ export class AnnotatePageHost implements AnnotationHost {
     readonly shapes: ShapeLookup,
   ) {}
 
-  /** The worker posted a new snapshot. */
+  /** The worker posted a new snapshot. What a selection is stays until it is asked again (`prefetch` overwrites it). */
   take(snapshot: AnnotateSnapshot): void {
     this.snapshot = snapshot;
+  }
+
+  /** A new drawing opens: the snapshot and what was read of its shapes go. */
+  reset(): void {
+    this.snapshot = null;
+    this.legend = null;
+    this.described.clear();
+    this.boundaries.clear();
+    this.points_.clear();
   }
 
   /** The text engine and styles of the builder, from the page's fonts; null while they are not loaded (a preview then shows lines only). */
@@ -31,21 +43,33 @@ export class AnnotatePageHost implements AnnotationHost {
     this.builder = context;
   }
 
+  /** The builder's context, made when it is asked for (the text styles and the blocks change as the drawing does). */
+  setContextProvider(provider: (() => AnnotContext | null) | null): void {
+    this.provider = provider;
+  }
+
   /** The drawing's views (scale and turn of north), by id. */
   setViews(view: (id: string | null) => { scale: number; north: number } | null): void {
     this.viewLookup = view;
   }
 
-  /** Asks the worker what these shapes are: the dimensions and boundaries among them, kept for the commands. */
+  /** What the drawing uses, as the worker read it when the legend command started. */
+  setLegend(items: readonly LegendItem[]): void {
+    this.legend = items;
+  }
+
+  /** Asks the worker what these shapes are: the dimensions, boundaries and survey points among them, kept for the commands. */
   async prefetch(handles: readonly string[]): Promise<void> {
+    if (handles.length === 0) return;
     const answer = await this.ask({ kind: 'describe', handles });
     if (answer.kind !== 'describe') return;
     for (const dimension of answer.description.dimensions) this.described.set(dimension.handle, dimension);
     for (const boundary of answer.description.boundaries) this.boundaries.set(boundary.handle, boundary);
+    for (const point of answer.description.points) this.points_.set(point.handle, point.row);
   }
 
   context(): AnnotContext | null {
-    return this.builder;
+    return this.provider?.() ?? this.builder;
   }
 
   // ---- AnnotationHost ----
@@ -84,8 +108,17 @@ export class AnnotatePageHost implements AnnotationHost {
     return this.boundaries.get(entity.handle)?.labelOptions ?? null;
   }
 
-  legendItems() {
-    return this.snapshot?.legendItems ?? [];
+  /** The survey points among the entities, by their rows. They are asked with `prefetch`, when the selection is made. */
+  points(entities: readonly SelectedEntity[]): readonly CoordinateRow[] {
+    return this.pointRows(entities.map((entity) => entity.handle));
+  }
+
+  pointRows(handles: readonly string[]): readonly CoordinateRow[] {
+    return handles.flatMap((handle) => this.points_.get(handle) ?? []);
+  }
+
+  legendItems(): readonly LegendItem[] {
+    return this.legend ?? this.snapshot?.legendItems ?? [];
   }
 
   view(id: string | null): { scale: number; north: number } | null {

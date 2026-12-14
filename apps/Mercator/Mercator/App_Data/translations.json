@@ -1341,6 +1341,11 @@
       "fr": "Style de repère",
       "nl": "Wijzerstijl"
     },
+    "cmdLeaderText": {
+      "en": "Change leader text",
+      "fr": "Modifier le texte du repère",
+      "nl": "Tekst van verwijslijn wijzigen"
+    },
     "cmdLegend": {
       "en": "Legend",
       "fr": "Légende",
@@ -1450,6 +1455,11 @@
       "en": "Multileader",
       "fr": "Repère multiple",
       "nl": "Meervoudige wijzer"
+    },
+    "cmdMultileaderEdit": {
+      "en": "Edit leader arrows",
+      "fr": "Modifier les flèches du repère",
+      "nl": "Pijlen van verwijslijn wijzigen"
     },
     "cmdNorthArrow": {
       "en": "North arrow",
@@ -1615,6 +1625,11 @@
       "en": "Check the plan",
       "fr": "Contrôler le plan",
       "nl": "Plan controleren"
+    },
+    "cmdPlotCheckTitle": {
+      "en": "Check whether the plan holds what the decree asks for, before plotting",
+      "fr": "Vérifier si le plan contient ce que l'arrêté demande, avant d'imprimer",
+      "nl": "Nakijken of het plan bevat wat het besluit vraagt, vóór het afdrukken"
     },
     "cmdPlotTitle": {
       "en": "Plot sheets or model space as PDF, SVG or PNG (Ctrl+P)",
@@ -3517,6 +3532,51 @@
       "en": "Below the line",
       "fr": "Sous la ligne",
       "nl": "Onder de lijn"
+    },
+    "dimensionKind_aligned": {
+      "en": "Aligned",
+      "fr": "Alignée",
+      "nl": "Uitgelijnd"
+    },
+    "dimensionKind_angular": {
+      "en": "Angle between two lines",
+      "fr": "Angle entre deux lignes",
+      "nl": "Hoek tussen twee lijnen"
+    },
+    "dimensionKind_angular3Point": {
+      "en": "Angle through three points",
+      "fr": "Angle par trois points",
+      "nl": "Hoek door drie punten"
+    },
+    "dimensionKind_arcLength": {
+      "en": "Arc length",
+      "fr": "Longueur d'arc",
+      "nl": "Booglengte"
+    },
+    "dimensionKind_diameter": {
+      "en": "Diameter",
+      "fr": "Diamètre",
+      "nl": "Diameter"
+    },
+    "dimensionKind_dimension": {
+      "en": "Dimension",
+      "fr": "Cote",
+      "nl": "Maat"
+    },
+    "dimensionKind_linear": {
+      "en": "Linear",
+      "fr": "Linéaire",
+      "nl": "Lineair"
+    },
+    "dimensionKind_ordinate": {
+      "en": "Coordinate",
+      "fr": "Coordonnée",
+      "nl": "Coördinaat"
+    },
+    "dimensionKind_radius": {
+      "en": "Radius",
+      "fr": "Rayon",
+      "nl": "Straal"
     },
     "displayLead": {
       "en": "How your drawings look on this screen, on every device you sign in on. It changes nothing in the drawings themselves.",
@@ -6163,6 +6223,11 @@
       "fr": "Afficher les coordonnées d'un point",
       "nl": "De coördinaten van een punt tonen"
     },
+    "messageAnnotationUnavailable": {
+      "en": "Dimensions are not ready yet. Try again in a moment.",
+      "fr": "Les cotes ne sont pas encore prêtes. Réessayez dans un instant.",
+      "nl": "De maten zijn nog niet klaar. Probeer het zo meteen opnieuw."
+    },
     "messageArrayNothing": {
       "en": "One row and one column make no copies.",
       "fr": "Une ligne et une colonne ne font aucune copie.",
@@ -6408,6 +6473,11 @@
       "fr": "Choisissez un autre objet.",
       "nl": "Kies een ander object."
     },
+    "messageCoordinatesNoPoints": {
+      "en": "There are no points to list.",
+      "fr": "Il n'y a pas de points à lister.",
+      "nl": "Er zijn geen punten om op te sommen."
+    },
     "messageDimDissociated": {
       "en": "The shapes it followed are gone: the dimension no longer follows them.",
       "fr": "Les formes qu'elle suivait ont disparu : la cote ne les suit plus.",
@@ -6417,6 +6487,46 @@
       "en": "This dimension will look a little different from before. Its numbers and places stay the same.",
       "fr": "Cette cote aura un aspect un peu différent. Ses nombres et ses positions restent les mêmes.",
       "nl": "Deze maat ziet er iets anders uit dan voorheen. De getallen en plaatsen blijven dezelfde."
+    },
+    "messageDimNeedsArc": {
+      "en": "Choose an arc or a curved polyline segment.",
+      "fr": "Choisissez un arc ou un segment courbe de polyligne.",
+      "nl": "Kies een boog of een gebogen segment van een polylijn."
+    },
+    "messageDimNeedsLine": {
+      "en": "Choose a line or a polyline segment.",
+      "fr": "Choisissez une ligne ou un segment de polyligne.",
+      "nl": "Kies een lijn of een segment van een polylijn."
+    },
+    "messageDimNeedsRound": {
+      "en": "Choose an arc or a circle.",
+      "fr": "Choisissez un arc ou un cercle.",
+      "nl": "Kies een boog of een cirkel."
+    },
+    "messageDimNoShapes": {
+      "en": "Choose at least one shape.",
+      "fr": "Choisissez au moins une forme.",
+      "nl": "Kies minstens één vorm."
+    },
+    "messageDimNotDimension": {
+      "en": "That is not a dimension.",
+      "fr": "Ce n'est pas une cote.",
+      "nl": "Dat is geen maat."
+    },
+    "messageDimNotLinear": {
+      "en": "Choose a linear or aligned dimension.",
+      "fr": "Choisissez une cote linéaire ou alignée.",
+      "nl": "Kies een lineaire of uitgelijnde maat."
+    },
+    "messageDimNothingToDimension": {
+      "en": "There is nothing to dimension in these shapes.",
+      "fr": "Il n'y a rien à coter dans ces formes.",
+      "nl": "Er valt niets te bematen in deze vormen."
+    },
+    "messageDimSamePoints": {
+      "en": "The two points are the same.",
+      "fr": "Les deux points sont identiques.",
+      "nl": "De twee punten zijn dezelfde."
     },
     "messageDivideAreaTooLarge": {
       "en": "The area is not less than the whole parcel.",
@@ -6687,6 +6797,11 @@
       "en": "No survey points were selected.",
       "fr": "Aucun point de levé n'a été sélectionné.",
       "nl": "Er zijn geen meetpunten geselecteerd."
+    },
+    "messageLegendNothingUsed": {
+      "en": "Nothing in this drawing needs a legend.",
+      "fr": "Rien dans ce dessin ne demande de légende.",
+      "nl": "Niets in deze tekening vraagt een legende."
     },
     "messageLengthenClosed": {
       "en": "A closed object has no end to lengthen.",
@@ -7288,6 +7403,11 @@
       "fr": "Réseau",
       "nl": "Reeks"
     },
+    "optionArrow": {
+      "en": "Arrow",
+      "fr": "Flèche",
+      "nl": "Pijl"
+    },
     "optionBack": {
       "en": "Back",
       "fr": "Arrière-plan",
@@ -7328,6 +7448,11 @@
       "fr": "Centre",
       "nl": "Middelpunt"
     },
+    "optionCircle": {
+      "en": "Circle",
+      "fr": "Cercle",
+      "nl": "Cirkel"
+    },
     "optionCircumscribed": {
       "en": "Circumscribed about circle",
       "fr": "Circonscrit au cercle",
@@ -7337,6 +7462,11 @@
       "en": "Close",
       "fr": "Clore",
       "nl": "Sluiten"
+    },
+    "optionCompass": {
+      "en": "Compass",
+      "fr": "Rose des vents",
+      "nl": "Kompasroos"
     },
     "optionConvert": {
       "en": "Convert to block",
@@ -7452,6 +7582,21 @@
       "en": "Front",
       "fr": "Premier plan",
       "nl": "Voorgrond"
+    },
+    "optionHalf": {
+      "en": "Half",
+      "fr": "Moitié",
+      "nl": "Half"
+    },
+    "optionHome": {
+      "en": "Home",
+      "fr": "Position d'origine",
+      "nl": "Terugzetten"
+    },
+    "optionHorizontal": {
+      "en": "Horizontal",
+      "fr": "Horizontal",
+      "nl": "Horizontaal"
     },
     "optionInscribed": {
       "en": "Inscribed in circle",
@@ -7653,6 +7798,11 @@
       "fr": "Rotation",
       "nl": "Roteren"
     },
+    "optionRotated": {
+      "en": "Rotated",
+      "fr": "Pivoté",
+      "nl": "Gedraaid"
+    },
     "optionSave": {
       "en": "Save",
       "fr": "Enregistrer",
@@ -7662,6 +7812,11 @@
       "en": "Scale",
       "fr": "Échelle",
       "nl": "Schaal"
+    },
+    "optionSecond": {
+      "en": "Second",
+      "fr": "Deuxième",
+      "nl": "Tweede"
     },
     "optionSelect": {
       "en": "Select",
@@ -7793,6 +7948,11 @@
       "fr": "Déverrouiller",
       "nl": "Ontgrendelen"
     },
+    "optionVertical": {
+      "en": "Vertical",
+      "fr": "Vertical",
+      "nl": "Verticaal"
+    },
     "optionWindow": {
       "en": "Window",
       "fr": "Fenêtre",
@@ -7802,6 +7962,16 @@
       "en": "World",
       "fr": "Monde",
       "nl": "Wereld"
+    },
+    "optionXdatum": {
+      "en": "X (east)",
+      "fr": "X (est)",
+      "nl": "X (oost)"
+    },
+    "optionYdatum": {
+      "en": "Y (north)",
+      "fr": "Y (nord)",
+      "nl": "Y (noord)"
     },
     "optionYes": {
       "en": "Yes",
@@ -9058,20 +9228,40 @@
       "fr": "Une nouvelle parcelle n'indique pas de superficie",
       "nl": "Een nieuw perceel toont geen oppervlakte"
     },
+    "plotCheckNoAuthorName": {
+      "en": "The surveyor's name is empty",
+      "fr": "Le nom du géomètre est vide",
+      "nl": "De naam van de landmeter is leeg"
+    },
     "plotCheckNoAuthorNameLook": {
       "en": "Surveyor's name: look whether the plan shows it",
       "fr": "Nom du géomètre : vérifiez si le plan l'indique",
       "nl": "Naam van de landmeter: kijk na of het plan ze toont"
+    },
+    "plotCheckNoAuthorNumber": {
+      "en": "The surveyor's number is empty",
+      "fr": "Le numéro du géomètre est vide",
+      "nl": "Het nummer van de landmeter is leeg"
     },
     "plotCheckNoAuthorNumberLook": {
       "en": "Surveyor's number: look whether the plan shows it",
       "fr": "Numéro du géomètre : vérifiez si le plan l'indique",
       "nl": "Nummer van de landmeter: kijk na of het plan het toont"
     },
+    "plotCheckNoAuthorSignature": {
+      "en": "The surveyor's signature is empty",
+      "fr": "La signature du géomètre est vide",
+      "nl": "De handtekening van de landmeter is leeg"
+    },
     "plotCheckNoAuthorSignatureLook": {
       "en": "Signature: look whether the plan has it",
       "fr": "Signature : vérifiez si le plan la contient",
       "nl": "Handtekening: kijk na of het plan ze bevat"
+    },
+    "plotCheckNoCadastralDescription": {
+      "en": "The cadastral description is empty",
+      "fr": "La description cadastrale est vide",
+      "nl": "De kadastrale omschrijving is leeg"
     },
     "plotCheckNoCadastralDescriptionLook": {
       "en": "Cadastral description: look whether the plan has it",
@@ -9103,6 +9293,11 @@
       "fr": "Date : vérifiez si le plan l'indique",
       "nl": "Datum: kijk na of het plan ze toont"
     },
+    "plotCheckNoMunicipality": {
+      "en": "The municipality is empty",
+      "fr": "La commune est vide",
+      "nl": "De gemeente is leeg"
+    },
     "plotCheckNoMunicipalityLook": {
       "en": "Municipality: look whether the plan names it",
       "fr": "Commune : vérifiez si le plan la nomme",
@@ -9112,6 +9307,11 @@
       "en": "There is no north arrow",
       "fr": "Il n'y a pas de flèche du nord",
       "nl": "Er is geen noordpijl"
+    },
+    "plotCheckNoNorthLook": {
+      "en": "North arrow: look whether the plan shows it",
+      "fr": "Flèche du nord : vérifiez si le plan l'indique",
+      "nl": "Noordpijl: kijk na of het plan ze toont"
     },
     "plotCheckNoScale": {
       "en": "The scale is not on the plan",
@@ -9527,6 +9727,16 @@
       "en": "None: colours and weights as on the screen",
       "fr": "Aucune : couleurs et épaisseurs comme à l'écran",
       "nl": "Geen: kleuren en diktes zoals op het scherm"
+    },
+    "plotPenPage": {
+      "en": "Fonts and pen tables page",
+      "fr": "Page des polices et tables de plumes",
+      "nl": "Pagina met lettertypen en pentabellen"
+    },
+    "plotPenPageTitle": {
+      "en": "Opens the page of your fonts and pen tables in a new tab",
+      "fr": "Ouvre la page de vos polices et tables de plumes dans un nouvel onglet",
+      "nl": "Opent de pagina met uw lettertypen en pentabellen in een nieuw tabblad"
     },
     "plotPenTable": {
       "en": "Pen table",
@@ -10238,6 +10448,11 @@
       "fr": "Échelle",
       "nl": "Schaal"
     },
+    "promptBoundaryLabels": {
+      "en": "Labels on the boundary",
+      "fr": "Étiquettes sur la limite",
+      "nl": "Labels op de grens"
+    },
     "promptBreakFirst": {
       "en": "First break point",
       "fr": "Premier point de coupure",
@@ -10328,6 +10543,16 @@
       "fr": "Cliquez sur l'autre objet : le coin prend sa hauteur (un double-clic l'y amène aussi, Maj garde la pente de chaque ligne)",
       "nl": "Klik op het andere object: de hoek krijgt zijn hoogte (dubbelklik brengt ook dit object daarheen, Shift houdt de helling van elke lijn)"
     },
+    "promptCoordinateTable": {
+      "en": "Coordinate table",
+      "fr": "Tableau de coordonnées",
+      "nl": "Coördinatentabel"
+    },
+    "promptCoordinatesCsv": {
+      "en": "Coordinates as a file",
+      "fr": "Coordonnées en fichier",
+      "nl": "Coördinaten als bestand"
+    },
     "promptDetachAllDrawing": {
       "en": "Detach every linked vertex in the whole drawing?",
       "fr": "Détacher tous les sommets liés de tout le dessin ?",
@@ -10353,6 +10578,76 @@
       "fr": "Seconde extrémité du diamètre",
       "nl": "Tweede eindpunt van de diameter"
     },
+    "promptDimAngleArc": {
+      "en": "Where does the angle's arc go",
+      "fr": "Où placer l'arc de l'angle",
+      "nl": "Waar komt de boog van de hoek"
+    },
+    "promptDimAngleFirstLine": {
+      "en": "Choose the first line (Enter picks three points)",
+      "fr": "Choisissez la première ligne (Entrée pour trois points)",
+      "nl": "Kies de eerste lijn (Enter voor drie punten)"
+    },
+    "promptDimAngleFirstPoint": {
+      "en": "First point of the angle",
+      "fr": "Premier point de l'angle",
+      "nl": "Eerste punt van de hoek"
+    },
+    "promptDimAngleSecondLine": {
+      "en": "Choose the second line",
+      "fr": "Choisissez la deuxième ligne",
+      "nl": "Kies de tweede lijn"
+    },
+    "promptDimAngleSecondPoint": {
+      "en": "Second point of the angle",
+      "fr": "Deuxième point de l'angle",
+      "nl": "Tweede punt van de hoek"
+    },
+    "promptDimAngleVertex": {
+      "en": "Corner of the angle",
+      "fr": "Sommet de l'angle",
+      "nl": "Hoekpunt van de hoek"
+    },
+    "promptDimArcPlace": {
+      "en": "Where does the dimension go",
+      "fr": "Où placer la cote",
+      "nl": "Waar komt de maat"
+    },
+    "promptDimFirstPoint": {
+      "en": "First point (Enter chooses a shape)",
+      "fr": "Premier point (Entrée choisit une forme)",
+      "nl": "Eerste punt (Enter kiest een vorm)"
+    },
+    "promptDimFlipWhich": {
+      "en": "Which arrow",
+      "fr": "Quelle flèche",
+      "nl": "Welke pijl"
+    },
+    "promptDimOrdinateEnd": {
+      "en": "End of the leader (H: east or X, V: north or Y)",
+      "fr": "Fin du trait (H : est ou X, V : nord ou Y)",
+      "nl": "Einde van de lijn (H: oost of X, V: noord of Y)"
+    },
+    "promptDimOrdinateFeature": {
+      "en": "Point to measure",
+      "fr": "Point à coter",
+      "nl": "Te bematen punt"
+    },
+    "promptDimOverrideClear": {
+      "en": "Remove the changes of these dimensions first",
+      "fr": "Supprimer d'abord les modifications de ces cotes",
+      "nl": "Eerst de wijzigingen van deze maten wissen"
+    },
+    "promptDimOverrides": {
+      "en": "Changes to these dimensions only",
+      "fr": "Modifications pour ces cotes seulement",
+      "nl": "Wijzigingen voor alleen deze maten"
+    },
+    "promptDimQuickOffset": {
+      "en": "Distance from the shape to the dimension line",
+      "fr": "Distance entre la forme et la ligne de cote",
+      "nl": "Afstand van de vorm tot de maatlijn"
+    },
     "promptDimReassociate_angleVertex": {
       "en": "Corner of the angle or centre: choose a shape (Enter keeps it)",
       "fr": "Sommet de l'angle ou centre : choisissez une forme (Entrée le garde)",
@@ -10363,6 +10658,11 @@
       "fr": "Point sur la ligne : choisissez une forme (Entrée le garde)",
       "nl": "Punt op de lijn: kies een vorm (Enter behoudt het)"
     },
+    "promptDimReassociate_featureLocation": {
+      "en": "Point to measure: choose a shape (Enter keeps it)",
+      "fr": "Point à coter : choisissez une forme (Entrée le garde)",
+      "nl": "Te bematen punt: kies een vorm (Enter behoudt het)"
+    },
     "promptDimReassociate_firstPoint": {
       "en": "First point: choose a shape (Enter keeps it)",
       "fr": "Premier point : choisissez une forme (Entrée le garde)",
@@ -10372,6 +10672,61 @@
       "en": "Second point: choose a shape (Enter keeps it)",
       "fr": "Deuxième point : choisissez une forme (Entrée le garde)",
       "nl": "Tweede punt: kies een vorm (Enter behoudt het)"
+    },
+    "promptDimRotation": {
+      "en": "Angle of the dimension line",
+      "fr": "Angle de la ligne de cote",
+      "nl": "Hoek van de maatlijn"
+    },
+    "promptDimSecondPoint": {
+      "en": "Second point",
+      "fr": "Deuxième point",
+      "nl": "Tweede punt"
+    },
+    "promptDimSelectArc": {
+      "en": "Choose an arc or a curved polyline",
+      "fr": "Choisissez un arc ou une polyligne courbe",
+      "nl": "Kies een boog of een gebogen polylijn"
+    },
+    "promptDimSelectBase": {
+      "en": "Choose the dimension to continue from",
+      "fr": "Choisissez la cote de départ",
+      "nl": "Kies de maat om vanaf verder te gaan"
+    },
+    "promptDimSelectObject": {
+      "en": "Choose a shape to measure",
+      "fr": "Choisissez la forme à coter",
+      "nl": "Kies de vorm om te bematen"
+    },
+    "promptDimSelectRound": {
+      "en": "Choose an arc or a circle",
+      "fr": "Choisissez un arc ou un cercle",
+      "nl": "Kies een boog of een cirkel"
+    },
+    "promptDimStyleName": {
+      "en": "Name of the dimension style",
+      "fr": "Nom du style de cotation",
+      "nl": "Naam van de maatvoeringsstijl"
+    },
+    "promptDimStyles": {
+      "en": "Dimension styles",
+      "fr": "Styles de cotation",
+      "nl": "Maatvoeringsstijlen"
+    },
+    "promptDimText": {
+      "en": "Dimension text (<> is the measured length)",
+      "fr": "Texte de la cote (<> est la longueur mesurée)",
+      "nl": "Tekst van de maat (<> is de gemeten lengte)"
+    },
+    "promptDimTextPlace": {
+      "en": "Where does the text go (H puts it back)",
+      "fr": "Où placer le texte (H le remet en place)",
+      "nl": "Waar komt de tekst (H zet hem terug)"
+    },
+    "promptDimTextTyped": {
+      "en": "New text (<> is the measured length)",
+      "fr": "Nouveau texte (<> est la longueur mesurée)",
+      "nl": "Nieuwe tekst (<> is de gemeten lengte)"
     },
     "promptDisplacement": {
       "en": "Displacement",
@@ -10523,6 +10878,11 @@
       "fr": "Point sur lequel il doit tomber",
       "nl": "Punt waar het op moet vallen"
     },
+    "promptFollowView": {
+      "en": "Follow the view's scale and turn",
+      "fr": "Suivre l'échelle et la rotation de la vue",
+      "nl": "De schaal en draaiing van het venster volgen"
+    },
     "promptGripBase": {
       "en": "Specify base point",
       "fr": "Spécifiez le point de base",
@@ -10628,6 +10988,21 @@
       "fr": "Où est ce point dans le dessin ?",
       "nl": "Waar ligt dat punt in de tekening?"
     },
+    "promptLeaderStyle": {
+      "en": "Leader style",
+      "fr": "Style de repère",
+      "nl": "Stijl van verwijslijn"
+    },
+    "promptLeaderText": {
+      "en": "Text of the leader",
+      "fr": "Texte du repère",
+      "nl": "Tekst van de verwijslijn"
+    },
+    "promptLegend": {
+      "en": "Legend",
+      "fr": "Légende",
+      "nl": "Legende"
+    },
     "promptLengthenDelta": {
       "en": "Delta length (negative shortens) or [Angle]",
       "fr": "Variation de longueur (négatif raccourcit) ou [Angle]",
@@ -10728,6 +11103,16 @@
       "fr": "Texte (\\P : nouveau paragraphe)",
       "nl": "Tekst (\\P: nieuwe alinea)"
     },
+    "promptMultileaderArrow": {
+      "en": "Next arrow (Enter to finish)",
+      "fr": "Flèche suivante (Entrée pour terminer)",
+      "nl": "Volgende pijl (Enter om te stoppen)"
+    },
+    "promptMultileaderEditWhat": {
+      "en": "Add or remove an arrow",
+      "fr": "Ajouter ou supprimer une flèche",
+      "nl": "Een pijl toevoegen of verwijderen"
+    },
     "promptNewAngle": {
       "en": "New angle",
       "fr": "Nouvel angle",
@@ -10747,6 +11132,16 @@
       "en": "Next point",
       "fr": "Point suivant",
       "nl": "Volgend punt"
+    },
+    "promptNorthForm": {
+      "en": "Form of the north arrow",
+      "fr": "Forme de la flèche du nord",
+      "nl": "Vorm van de noordpijl"
+    },
+    "promptNorthPlace": {
+      "en": "Where does the north arrow go",
+      "fr": "Où placer la flèche du nord",
+      "nl": "Waar komt de noordpijl"
     },
     "promptOffsetDistance": {
       "en": "Offset distance (or two points)",
@@ -10848,6 +11243,11 @@
       "fr": "Choisissez la ligne ou l'arc suivant, ou le premier pour fermer [Annuler/Fermer]",
       "nl": "Kies de volgende lijn of boog, of de eerste om te sluiten [Ongedaan/Sluiten]"
     },
+    "promptPlotCheck": {
+      "en": "Check the plan",
+      "fr": "Contrôler le plan",
+      "nl": "Plan controleren"
+    },
     "promptPoint": {
       "en": "Point",
       "fr": "Point",
@@ -10948,6 +11348,16 @@
       "fr": "Angle de rotation",
       "nl": "Rotatiehoek"
     },
+    "promptScaleBarPaperLength": {
+      "en": "Length of the bar on paper, in millimetres",
+      "fr": "Longueur de la barre sur papier, en millimètres",
+      "nl": "Lengte van de balk op papier, in millimeter"
+    },
+    "promptScaleBarPlace": {
+      "en": "Where does the scale bar start",
+      "fr": "Où commence l'échelle graphique",
+      "nl": "Waar begint de schaalbalk"
+    },
     "promptScaleFactor": {
       "en": "Scale factor",
       "fr": "Facteur d'échelle",
@@ -10973,6 +11383,11 @@
       "fr": "Sélectionnez une définition d'attribut",
       "nl": "Selecteer een attribuutdefinitie"
     },
+    "promptSelectBoundaries": {
+      "en": "Choose boundaries, parcels or polylines",
+      "fr": "Choisissez des limites, des parcelles ou des polylignes",
+      "nl": "Kies grenzen, percelen of polylijnen"
+    },
     "promptSelectBoundaryShape": {
       "en": "Select the closed shape that is the boundary",
       "fr": "Sélectionnez la forme fermée qui sert de limite",
@@ -10987,6 +11402,11 @@
       "en": "Choose a dimension",
       "fr": "Choisissez une cote",
       "nl": "Kies een maat"
+    },
+    "promptSelectDimensions": {
+      "en": "Choose dimensions",
+      "fr": "Choisissez des cotes",
+      "nl": "Kies maten"
     },
     "promptSelectFitShapes": {
       "en": "Select the shapes to fit",
@@ -11018,10 +11438,20 @@
       "fr": "Sélectionnez des insertions, ou Entrée pour toutes",
       "nl": "Selecteer invoegingen, of Enter voor alle"
     },
+    "promptSelectLeaders": {
+      "en": "Choose leaders",
+      "fr": "Choisissez des repères",
+      "nl": "Kies verwijslijnen"
+    },
     "promptSelectLine": {
       "en": "Select a line",
       "fr": "Sélectionnez une ligne",
       "nl": "Selecteer een lijn"
+    },
+    "promptSelectMultileader": {
+      "en": "Choose a leader",
+      "fr": "Choisissez un repère",
+      "nl": "Kies een verwijslijn"
     },
     "promptSelectObject": {
       "en": "Select a line or curve",
@@ -11052,6 +11482,11 @@
       "en": "Select points",
       "fr": "Choix des points",
       "nl": "Selecteer punten"
+    },
+    "promptSelectPointsOrBoundary": {
+      "en": "Choose points, or a boundary or parcel",
+      "fr": "Choisissez des points, une limite ou une parcelle",
+      "nl": "Kies punten, een grens of een perceel"
     },
     "promptSelectReference": {
       "en": "Select reference objects",
@@ -11288,6 +11723,11 @@
       "fr": "Indiquer le facteur d'échelle",
       "nl": "Geef de schaalfactor op"
     },
+    "promptTableCorner": {
+      "en": "Top left corner of the table",
+      "fr": "Coin supérieur gauche du tableau",
+      "nl": "Linkerbovenhoek van de tabel"
+    },
     "promptTangentFirst": {
       "en": "Object for the first tangent",
       "fr": "Objet de la première tangente",
@@ -11372,6 +11812,11 @@
       "en": "Object to trim (Shift extends) or <exit>",
       "fr": "Objet à ajuster (Maj prolonge) ou <quitter>",
       "nl": "Bij te snijden object (Shift verlengt) of <stoppen>"
+    },
+    "promptTypedNumbers": {
+      "en": "Typed numbers",
+      "fr": "Nombres saisis",
+      "nl": "Getypte getallen"
     },
     "promptUcsName": {
       "en": "Name of the system",

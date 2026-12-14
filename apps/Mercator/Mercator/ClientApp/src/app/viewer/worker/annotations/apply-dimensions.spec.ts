@@ -80,10 +80,18 @@ describe('a dimension as one command', () => {
 
   it('keeps and takes away what a dimension follows', async () => {
     const host = surveyHost();
-    const association: Association = { transSpace: false, refs: [{ osnap: OsnapType.Endpoint, shape: 'S1', subPart: 0, parameter: 0, point: [0, 0, 0], end: 0 }, null] };
+    const document = host.view.builder.entities([]).document;
+    const line = new Line();
+    line.endPoint = new XYZ(10, 0, 0);
+    const owner = document.blockRecords.entries().find((record) => record.handle.toString(16).toUpperCase() === MODEL_SPACE)!;
+    const drawn = addEntitiesCommand('Line', [line], owner, document.layers.get('0'), host.view.seed);
+    host.placeNew(MODEL_SPACE, document, [line], drawn.operations);
+    await host.applyEdit(drawn.operations, [MODEL_SPACE], 0);
+    const id = line.handle.toString(16).toUpperCase();
+    const association: Association = { transSpace: false, refs: [{ osnap: OsnapType.Endpoint, shape: id, subPart: 0, parameter: 0, point: [0, 0, 0], end: 0 }, null] };
     await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(10), style: null, association }] }, context(host));
     const [found] = await scanDimensions(host);
-    expect(found.association?.refs[0]?.shape).toBe('S1');
+    expect(found.association?.refs[0]?.shape).toBe(id);
     await applyDimension(host, request('Dissociate', [found.handle]), { op: 'dissociate' }, context(host));
     expect((await scanDimensions(host))[0].association).toBeNull();
   });

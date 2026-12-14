@@ -1,4 +1,4 @@
-import type { BoundaryLine, DimStyle, LabelOptions, LegendItem } from '@mintplayer/mercator-annotate';
+import type { BoundaryLine, CoordinateRow, DimStyle, LabelOptions, LegendItem } from '@mintplayer/mercator-annotate';
 import type { DimensionDraft, PlanData } from '@mintplayer/mercator-snap';
 import type { TypedNumberRow } from '@mintplayer/mercator-snap';
 
@@ -21,6 +21,8 @@ export interface AnnotateSnapshot {
 export interface AnnotateDescription {
   readonly dimensions: readonly { readonly handle: string; readonly draft: DimensionDraft; readonly styleName: string; readonly style: DimStyle; readonly overrides: Partial<DimStyle> }[];
   readonly boundaries: readonly { readonly handle: string; readonly line: BoundaryLine; readonly labelOptions: (LabelOptions & { readonly lengths?: boolean }) | null }[];
+  /** The survey points among the shapes, as the table of coordinates takes them (annotation PRD D8): the point's handle with its row. */
+  readonly points: readonly { readonly handle: string; readonly row: CoordinateRow }[];
 }
 
 export type AnnotateQuery =
@@ -28,12 +30,15 @@ export type AnnotateQuery =
   | { readonly kind: 'describe'; readonly handles: readonly string[] }
   /** The rows of the typed numbers' panel (D23) and the marks on the screen. */
   | { readonly kind: 'typedNumbers' }
+  /** What the drawing uses, for a legend (symbols, line styles, hatch patterns): read when the legend command starts. */
+  | { readonly kind: 'legend' }
   /** The check before plotting (D12): the data the worker read from the drawing. */
   | { readonly kind: 'plan'; readonly parcels: readonly string[]; readonly coordinateSystem: string | null };
 
 export type AnnotateAnswer =
   | { readonly kind: 'describe'; readonly description: AnnotateDescription }
   | { readonly kind: 'typedNumbers'; readonly rows: readonly TypedNumberRow[]; readonly marks: readonly { readonly id: string; readonly at: readonly [number, number] }[] }
+  | { readonly kind: 'legend'; readonly items: readonly LegendItem[] }
   | { readonly kind: 'plan'; readonly data: PlanData };
 
 /** The page asks (the answer has the same `seq`). */

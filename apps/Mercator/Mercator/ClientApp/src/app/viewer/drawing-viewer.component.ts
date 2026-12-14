@@ -135,8 +135,12 @@ import {
   type KindRows,
   type ShapeKind,
   type SnapKind,
+  type PlanFinding,
+  type TypedNumberRow,
+  typedNumbersChange,
   unitsPerMetreOf,
 } from '@mintplayer/mercator-snap';
+import type { AnnotContext, ShapeGeometry } from '@mintplayer/mercator-annotate';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonGroupComponent } from '@mintplayer/ng-bootstrap/button-group';
@@ -178,6 +182,10 @@ import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
+import { attachBoxPick, visibleBoxOf } from './plot/pick-box';
+import { PlotController } from './plot/plot-controller';
+import { PlotDialogComponent } from './plot/plot-dialog.component';
+import type { PlotResponse } from './plot/plot-types';
 import { AxisIndicatorComponent } from './axis-indicator.component';
 import { ImportDialogComponent, type ImportChoice } from './import-dialog.component';
 import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from './text-editor.component';
@@ -230,6 +238,19 @@ import { AttributeDefinitionDialogComponent } from './annotate/attribute-definit
 import { AttributeTableDialogComponent } from './annotate/attribute-table-dialog.component';
 import { AttributeValuesDialogComponent } from './annotate/attribute-values-dialog.component';
 import { TextStylesDialogComponent } from './annotate/text-styles-dialog.component';
+// Annotation PRD D4 to D8, D12, D23 (M4, M10, M11, M14): dimensions, leaders, labels, tables, the typed numbers and the check of a plan.
+import { AnnotateViewer } from './dimensions/annotate-viewer';
+import { BoundaryLabelsDialogComponent } from './dimensions/boundary-labels-dialog.component';
+import { CoordinateTableDialogComponent } from './dimensions/coordinate-table-dialog.component';
+import { CoordinatesCsvDialogComponent } from './dimensions/coordinates-csv-dialog.component';
+import { DimOverridesDialogComponent } from './dimensions/dim-overrides-dialog.component';
+import { DimStylesDialogComponent } from './dimensions/dim-styles-dialog.component';
+import { LeaderStyleDialogComponent } from './dimensions/leader-style-dialog.component';
+import { LegendDialogComponent } from './dimensions/legend-dialog.component';
+import { PlotCheckDialogComponent } from './dimensions/plot-check-dialog.component';
+import { geometryOfPrimitives } from './dimensions/shape-geometry';
+import type { TypedNumbersAction } from './dimensions/typed-numbers-panel.component';
+import { ANNOTATE_COMMAND_IDS, ANNOTATE_FORMS, LEGEND_COMMAND_IDS } from './dimensions/annotate-commands';
 import { SheetDialogsComponent } from './annotate/sheet-dialogs.component';
 // Annotation PRD D17, D26, M8, M9: pictures and PDF underlays in the drawing, their forms and their notices.
 import { DrawingFilesService } from './files/drawing-files.service';
@@ -455,6 +476,8 @@ interface MeasureOverlay {
   selectedDots: [number, number][];
   /** The linked vertices (§5.42): a small filled circle each, while a command or grips are active. */
   linkDots: [number, number][];
+  /** Annotation PRD D23: a typed number that differs from the measured length and nobody settled, marked where its text stands. Never plotted. */
+  typedMarks: [number, number][];
   /** The selection's grips (§5.38), in CSS pixels: cold (blue), under the cursor (green) or hot (red). */
   grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
@@ -492,6 +515,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   selected: [],
   selectedDots: [],
   linkDots: [],
+  typedMarks: [],
   grips: [],
   window: null,
   lasso: null,
@@ -539,6 +563,14 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   selector: 'app-drawing-viewer',
   imports: [
     AttributeDefinitionDialogComponent,
+    BoundaryLabelsDialogComponent,
+    CoordinateTableDialogComponent,
+    CoordinatesCsvDialogComponent,
+    DimOverridesDialogComponent,
+    DimStylesDialogComponent,
+    LeaderStyleDialogComponent,
+    LegendDialogComponent,
+    PlotCheckDialogComponent,
     SheetDialogsComponent,
     FileDialogsComponent,
     PictureNotesComponent,
@@ -565,6 +597,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     HeightChoiceComponent,
     AxisIndicatorComponent,
     ExportDialogComponent,
+    PlotDialogComponent,
     ImportDialogComponent,
     ImportPointsDialogComponent,
     LayersPanelComponent,
@@ -656,6 +689,19 @@ export class DrawingViewerComponent {
   protected readonly exportError = signal<string | null>(null);
   protected readonly exportUnsaved = computed(() => this.editSession.save() !== 'saved');
   private exportName = '';
+  protected readonly plotOpen = signal(false);
+  /** The check of the plan was asked from the plot dialog (annotation PRD D12): its window goes back to the plot when it closes. */
+  protected readonly plotCheckFromPlot = signal(false);
+  /** Annotation PRD M7, M13: the plot dialog's state; its requests go to the worker, its answers come back through `receive`. */
+  protected readonly plot = new PlotController({
+    post: (request) => this.send(request),
+    drawingKey: () => this.key(),
+    drawingName: () => this.name(),
+    openSheet: () => {
+      const tab = this.layouts()[this.activeLayout()];
+      return tab === undefined || tab.model ? null : tab.name;
+    },
+  });
 
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
   protected async openSnapshots(): Promise<void> {
@@ -860,6 +906,33 @@ export class DrawingViewerComponent {
     blockOwner: () => null,
     now: () => new Date(),
   });
+  /**
+   * Annotation PRD D4 to D8, D12, D23 (M4, M10, M11, M14): what the worker says of dimensions, leaders, labels and tables, the rows
+   * of the typed numbers' panel and the marks on the screen, and the check of a boundary plan (./dimensions/annotate-viewer.ts).
+   */
+  readonly annotate: AnnotateViewer = new AnnotateViewer({
+    send: (request) => this.send(request),
+    shapes: { shape: (id) => this.shapeGeometry(id) },
+    textStyles: this.annotation.textStyles,
+    blocks: this.annotation.blocks,
+    currentTextStyle: this.annotation.currentTextStyle,
+    view: (id) => this.viewOfSheet(id),
+    marksChanged: () => this.scheduleMeasure(),
+    notice: (key) => this.log(this.lang.t(`app.${key}`)),
+  });
+  /** The builder's context the open form draws its sample with (dimension styles, overrides, leader style). */
+  protected readonly annotContext = signal<AnnotContext | null>(null);
+  protected readonly dimStylesDialog = 'dimStyles';
+  protected readonly dimOverridesDialog = 'dimOverrides';
+  protected readonly leaderStyleDialog = 'leaderStyle';
+  protected readonly boundaryLabelsDialog = 'boundaryLabels';
+  protected readonly coordinateTableDialog = 'coordinateTable';
+  protected readonly coordinatesCsvDialog = 'coordinatesCsv';
+  protected readonly legendDialog = 'legend';
+  /** The window of the check before plotting (D12): what it found, and whether the form shows. */
+  protected readonly plotCheck = signal<{ readonly findings: readonly PlanFinding[]; readonly present: readonly string[] } | null>(null);
+  /** The Typed numbers command asks the host for its window, as the Points command asks for the points' (D23). */
+  readonly typedNumbersRequested = output<void>();
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1422,11 +1495,16 @@ export class DrawingViewerComponent {
     {
       drawingKey: () => this.key(),
       layerMode: (index) => this.layers()[index]?.mode,
+      layerName: (index) => this.layers()[index]?.name,
       repaint: () => this.schedule(),
       forget: (id) => this.renderer?.forgetImage(id),
     },
     inject(DrawingFilesService),
   );
+  /** The image manager's counts cover the whole drawing: its cells are read for pictures when it opens. */
+  private readonly scanPicturesOnOpen = effect(() => {
+    if (this.dialog() === 'imageManager') untracked(() => this.send({ type: 'scanPictures' }));
+  });
   /** What the image manager lists, made when the form opens. */
   protected readonly pictureUses = computed(() => (this.dialog() === 'imageManager' ? this.pictures.uses() : { images: [], pdfUses: {} }));
   /** A notice of a missing file links the file it gets to the shapes: the same change a command makes. */
@@ -2413,6 +2491,7 @@ export class DrawingViewerComponent {
     this.points.selectionChanged();
     this.pendingHot = [];
     this.refreshSelectionData();
+    this.prefetchForAnnotate();
   }
 
   /** Asks the worker for the grips and the properties of the selection as it stands now (§5.38). */
@@ -2700,8 +2779,113 @@ export class DrawingViewerComponent {
     });
   }
 
+  /** The geometry of a shape a dimension can follow, from the snaps the page holds (annotation PRD D6); undefined where it has none. */
+  private shapeGeometry(id: string): ShapeGeometry | undefined {
+    const context = this.measureContext();
+    return geometryOfPrimitives(this.snaps.primitivesByEntity(new Set([id]), context.drawn, context.edits).get(id) ?? []);
+  }
+
+  /**
+   * The sheet's view the north arrow and the scale bar follow (D8): its scale n of 1:n and the turn of north, from the view's twist.
+   * Model space has none. `viewport.scale` is model units per paper unit (mm).
+   */
+  private viewOfSheet(_id: string | null): { scale: number; north: number } | null {
+    const viewport = this.sketch.viewports?.[0];
+    if (viewport === undefined) return null;
+    return { scale: (viewport.scale * 1000) / unitsPerMetreOf(this.stylesPage.insUnits()), north: viewport.twist };
+  }
+
+  /** The typed numbers panel's buttons (D23): a command of its own, so each action is one undo step. */
+  typedAct(action: TypedNumbersAction): void {
+    const change = typedNumbersChange(action);
+    if (change !== null) this.modify(change.name, change.entities, change.change);
+  }
+
+  /** A row of the typed numbers' panel was clicked: the view goes to the dimension's text. */
+  typedZoom(row: TypedNumberRow): void {
+    this.showAt(row.at);
+  }
+
+  /** Goes to a place of the drawing, as near as the view is already, and no farther than its text can be read. */
+  private showAt(at: readonly [number, number]): void {
+    const view = this.sketch.getView();
+    this.setView({ ...view, x: at[0], y: at[1], pixel: Math.min(view.pixel, Math.max(MIN_PIXEL, this.stylesPage.scale() / (400 * devicePixelRatio))) });
+  }
+
+  /** Annotation PRD M7: what the screen shows in model space is a plot's area; the dialog opens on the drawing's sheets. */
+  private openPlot(): void {
+    const canvas = this.sketch.elements?.canvas;
+    const onSheet = this.layouts()[this.activeLayout()]?.model === false;
+    this.plot.setScreenBox(canvas === undefined || onSheet || this.renderer === undefined ? null : visibleBoxOf(this.sketch.getView(), canvas));
+    this.plotOpen.set(true);
+  }
+
+  /** "Choose on the drawing" (D13): the dialog hides, two corners are asked, and the dialog comes back with the window. */
+  protected pickPlotWindow(): void {
+    const sketch = this.sketch;
+    const elements = sketch.elements;
+    if (!this.renderer || this.cancelWindow || elements === null) return;
+    this.plotOpen.set(false);
+    sketch.detachGestures?.();
+    sketch.detachGestures = undefined;
+    this.windowArmed.set(true);
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
+    };
+    document.addEventListener('keydown', escape);
+    this.cancelWindow = attachBoxPick(elements.canvas, () => sketch.getView(), {
+      rectangle: (rectangle) => this.windowRectangle.set(rectangle),
+      done: (box) => {
+        document.removeEventListener('keydown', escape);
+        this.cancelWindow = undefined;
+        this.windowArmed.set(false);
+        if (box !== null) this.plot.setWindowBox([...box]);
+        if (sketch.elements === elements) this.attachGestures(sketch, elements);
+        this.schedule(sketch);
+        this.plotOpen.set(true);
+      },
+    });
+  }
+
+  /** The user asked, in the plot dialog, for the check of the plan (D12): its window shows over the viewer and the plot waits. */
+  protected askPlotCheck(): void {
+    this.plotOpen.set(false);
+    this.plotCheckFromPlot.set(true);
+    void this.runPlotCheck();
+  }
+
+  /** The check's window closed: a command's form answers null, and the check asked from the plot dialog gives the plot back. */
+  protected closePlotCheck(): void {
+    if (!this.plotCheckFromPlot()) {
+      this.answerDialog(null);
+      return;
+    }
+    this.plotCheckFromPlot.set(false);
+    this.plotCheck.set(null);
+    this.plotOpen.set(true);
+  }
+
+  /** The check before plotting (D12, M14): the parcels among the selected shapes, what the drawing says of itself, and the decree's list. */
+  private async runPlotCheck(): Promise<void> {
+    const found = await this.annotate.check([...this.selection.handles], this.crs() || null);
+    this.plotCheck.set(found);
+  }
+
+  /** A finding was clicked: the shapes it is about are selected and the view goes to where it is. */
+  protected plotCheckZoom(finding: PlanFinding): void {
+    if (finding.shapes.length > 0) this.selection.apply(this.selection.entities().filter((entity) => finding.shapes.includes(entity.handle)), 'replace');
+    if (finding.at !== null) this.showAt(finding.at);
+  }
+
+  /** The dimension, leader, label and table commands read what the selection is (annotation PRD D4): asked of the worker as it changes. */
+  private prefetchForAnnotate(id: string | null = this.drafting()): void {
+    if (id === null || !ANNOTATE_COMMAND_IDS.has(id)) return;
+    void this.annotate.host.prefetch([...this.selection.handles]);
+  }
+
   /** The form of a command answered, or dismissed with null (§5.38). */
   protected answerDialog(answer: unknown): void {
+    this.plotCheck.set(null);
     const tool = this.tool;
     if (tool instanceof CommandSession) tool.submit(answer);
   }
@@ -3036,6 +3220,11 @@ export class DrawingViewerComponent {
       case 'replacedFonts':
         this.sayReplacedFonts();
         return;
+      case 'plot':
+      case 'penTables':
+        // Annotation PRD M7, M13: the dialog holds the pen tables' editor too.
+        this.openPlot();
+        return;
       case 'importInto':
         this.importMessage.set(null);
         this.importFile.set(null);
@@ -3139,7 +3328,22 @@ export class DrawingViewerComponent {
     return bearing === null ? null : angleFromBearing(bearing);
   };
 
+  /** The legend's items were read for the command that starts now (annotation PRD D8). */
+  private legendFresh = false;
+
   private startDrafting(id: string, run: CommandRun): void {
+    // A legend lists what the drawing uses now: the worker reads that first, then the command starts.
+    if (LEGEND_COMMAND_IDS.has(id) && !this.legendFresh) {
+      void this.annotate.legend().then(() => {
+        this.legendFresh = true;
+        try {
+          this.startDrafting(id, run);
+        } finally {
+          this.legendFresh = false;
+        }
+      });
+      return;
+    }
     this.cancelWindow?.();
     this.endMeasure();
     // The last drawn end outlives the command: ARC and LINE continue from it (§5.35).
@@ -3186,7 +3390,11 @@ export class DrawingViewerComponent {
       drawingScale: this.annotation.drawingScale,
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       fieldContext: this.annotation.fieldContext,
+      // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
+      annotation: () => this.annotate.host,
     });
+    // What the shapes selected before the command are, for the commands that start from them.
+    this.prefetchForAnnotate(id);
     // The first point needs the drawing's next number: its points are read while the user picks where it goes.
     if (NUMBERING_COMMAND_IDS.has(id) && this.surveyPoints()) this.send({ type: 'readPoints' });
     session.ucs = this.ucs.active();
@@ -3275,6 +3483,19 @@ export class DrawingViewerComponent {
     // A point, a distance or an angle may be typed with spaces ("N 45 E"); a count, a choice or an object may not.
     // A hot grip's prompts take Space as Enter, which cycles its modes (§5.38). A form is shown, not typed at (QSELECT).
     this.typingValue.set((request.kind === 'point' || request.kind === 'distance' || request.kind === 'angle') && this.drafting() !== 'grip');
+    // Annotation PRD D23: the panel of typed numbers is a window of the dock, which the command shows and leaves open; the command ends.
+    if (request.kind === 'dialog' && request.dialog === 'typedNumbers') {
+      this.typedNumbersRequested.emit();
+      queueMicrotask(() => this.answerDialog(null));
+      return;
+    }
+    // Annotation PRD D12: the check before plotting reads the parcels among the selection, and its form shows what it found.
+    if (request.kind === 'dialog' && request.dialog === 'plotCheck') {
+      this.plotCheck.set(null);
+      void this.runPlotCheck();
+    }
+    // The forms that show a dimension or a leader draw it as the builder does: the context is made once as a form opens.
+    if (request.kind === 'dialog' && ANNOTATE_FORMS.has(request.dialog ?? '')) this.annotContext.set(this.annotate.host.context());
     this.dialogData.set(request.kind === 'dialog' ? request.data : undefined);
     // Annotation PRD D24: the texts a template can empty are the sheet's, which only the worker can read.
     if (request.kind === 'dialog' && request.dialog === 'sheetSaveTemplate' && this.activeOwner() !== null) {
@@ -3436,7 +3657,7 @@ export class DrawingViewerComponent {
     const view = sketch.getView();
     const ucs = this.ucs.active();
     sketch.axes.set(this.ucs.axesShown() ? axesOverlay(view, canvas, ucs) : null);
-    if (sketch !== this.sketch) return;
+    if ((sketch as unknown) !== this.sketch) return;
     const rotations = arrowRotations(view, canvas, ucs);
     const known = this.axisRotations();
     if (known.x !== rotations.x || known.y !== rotations.y) this.axisRotations.set(rotations);
@@ -3935,7 +4156,7 @@ export class DrawingViewerComponent {
     }
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
-    const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.setCrsOpen() || this.convertCrsOpen() || this.commandHelpOpen() || this.dialog() !== null;
+    const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.setCrsOpen() || this.convertCrsOpen() || this.commandHelpOpen() || this.plotOpen() || this.plotCheckFromPlot() || this.dialog() !== null;
     const keymap = this.keymap();
     const emptyLine = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-viewer-command-input') && e.target.value === '';
     const command = commandOfKey(keymap, e, { typing, emptyLine, prompting, modal });
@@ -4073,7 +4294,7 @@ export class DrawingViewerComponent {
     const planned = this.plannedLines();
     if (planned !== null) this.plannedPlace.set(plannedTransform(planned.origin, cssMapper(view, canvas)));
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.typedMarks.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -4270,11 +4491,29 @@ export class DrawingViewerComponent {
   }
 
   /**
+   * The marks of the typed numbers that differ and nobody settled (annotation PRD D23), in CSS pixels, in view. They are the overlay's
+   * alone: never written into the drawing and never plotted. Only model space shows them: the rows know no sheet.
+   */
+  private typedMarksOnScreen(view: View, canvas: HTMLCanvasElement): [number, number][] {
+    if (this.sketch.layout?.model !== true) return [];
+    const marks = this.annotate.marks();
+    if (marks.length === 0) return [];
+    const css = cssMapper(view, canvas);
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    const found: [number, number][] = [];
+    for (const mark of marks) {
+      const at = css([mark.at[0], mark.at[1]]);
+      if (at[0] >= 0 && at[1] >= 0 && at[0] <= width && at[1] <= height) found.push([at[0], at[1]]);
+    }
+    return found;
+  }
+
+  /**
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
    * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
    * nodes.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'grips' | 'window' | 'lasso'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'typedMarks' | 'grips' | 'window' | 'lasso'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -4385,7 +4624,7 @@ export class DrawingViewerComponent {
         controls: this.lassoControls(points[points.length - 1], canvas, points.length >= 3),
       };
     }
-    return { selected, selectedDots, linkDots, grips, window, lasso };
+    return { selected, selectedDots, linkDots, typedMarks: this.typedMarksOnScreen(view, canvas), grips, window, lasso };
   }
 
   /**
@@ -4718,6 +4957,7 @@ export class DrawingViewerComponent {
   }
 
   private receive(message: ViewResponse): void {
+    if (message.type.startsWith('plot') && this.plot.handle(message as PlotResponse)) return;
     switch (message.type) {
       case 'progress':
         this.progress.set({ done: message.done, total: message.total });
@@ -4731,6 +4971,7 @@ export class DrawingViewerComponent {
         this.secondCrs.set(secondCrsChoices(message.crs)[0] ?? null);
         this.atlas = new AtlasMirror(message.capPx);
         this.annotation.reset();
+        this.annotate.reset();
         const renderer = new Renderer(this.stage().nativeElement, this.atlas, { pointSize: this.pointSize });
         renderer.setLineWeights(this.displayPreferences.lineWeights());
         renderer.setLinetypes({ data: message.linetypes });
@@ -4789,6 +5030,12 @@ export class DrawingViewerComponent {
         return;
       case 'annotationFacts':
         this.annotation.factsArrived(message.facts);
+        return;
+      case 'annotateSnapshot':
+      case 'annotateAnswer':
+      case 'annotateNotice':
+        // Annotation PRD D4 to D8, D23: dimension styles, what a selection is, the typed numbers, the check before plotting.
+        this.annotate.receive(message);
         return;
       case 'annotationAnswer':
         this.annotation.answerArrived(message.seq, message.answer);
@@ -4945,7 +5192,8 @@ export class DrawingViewerComponent {
           return;
         }
         if (message.seq === this.propertySeq) {
-          this.propertyRows.set(message.rows);
+          // Annotation PRD D5: a dimension's kind comes as a code ('linear'); the panel shows it in the user's language.
+          this.propertyRows.set(message.rows.map((row) => (row.key === 'dimensionKind' && typeof row.value === 'string' ? { ...row, value: this.lang.t(`app.dimensionKind_${row.value}`, row.value) } : row)));
           this.propertySelected.set(message.selected);
           this.propertyKinds.set(message.kinds);
           this.propertyKind.set(message.kind);
@@ -5347,8 +5595,23 @@ export class DrawingViewerComponent {
     return stats;
   }
 
+  /** The names of the files a picture's frame asks for, in CSS pixels of the active pane (D17): small, as the drawing's own notes are. */
+  protected readonly pictureLabels = signal<readonly { key: string; x: number; y: number; text: string }[]>([], {
+    equal: (a, b) => a.length === b.length && a.every((label, i) => label.key === b[i].key && label.x === b[i].x && label.y === b[i].y && label.text === b[i].text),
+  });
+
+  /** Writes the name of each missing file on its frame, for the sketch the user looks at; the frames of the others are not shown. */
+  private writeMissingNames(sketch: ShownSketch, owner: string): void {
+    if ((sketch as unknown) !== this.sketch) return;
+    const missing = this.pictures.missingOf(owner);
+    if (missing.length === 0 && this.pictureLabels().length === 0) return;
+    const css = cssMapper(sketch.getView(), sketch.elements.canvas);
+    this.pictureLabels.set(missing.map((entry) => ({ key: entry.key, x: Math.round(css(entry.at)[0]), y: Math.round(css(entry.at)[1]), text: entry.name })));
+  }
+
   /** Model space's frame, with its edit layer over it (§5.33). */
   private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
+    this.writeMissingNames(sketch, sketch.layout.owner);
     return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner)] });
   }
 
@@ -5364,6 +5627,7 @@ export class DrawingViewerComponent {
     const light = lightLayers(this.layers());
     renderer.clearFrame();
     renderer.setLayers(light);
+    const modelPictures = this.model.layout === null ? [] : this.pictures.placementsOf(this.model.layout.owner);
     const paper = sketch.sheet?.sheet;
     if (paper != null) renderer.drawSheet(paper, sketch.getView());
     // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
@@ -5375,10 +5639,13 @@ export class DrawingViewerComponent {
         layersChanged = frozen.length > 0;
       }
       // Model space's edit layer shows through each viewport too (§5.33).
-      addStats(stats, renderer.renderTiles({ ...frame.frame, overlay }, pass));
+      // The pictures and pages of model space show through the viewport too, as the viewport's own layers allow (annotation PRD D17).
+      addStats(stats, renderer.renderTiles({ ...frame.frame, overlay, images: frozen.length === 0 || this.model.layout === null ? modelPictures : this.pictures.placementsOf(this.model.layout.owner, frozen) }, pass));
     });
     if (layersChanged) renderer.setLayers(light);
-    const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const };
+    // The paper's own pictures (a logo), over the views, and the names of the files that are missing from them.
+    this.writeMissingNames(sketch, sketch.layout.owner);
+    const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const, images: this.pictures.placementsOf(sketch.layout.owner) };
     addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height] }));
     // The dark screen's layer colours again, for the panes that draw model space.
     renderer.setLayers(this.layers());

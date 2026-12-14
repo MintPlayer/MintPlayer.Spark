@@ -137,18 +137,48 @@ export interface LeaderStyleAnswer {
   readonly sizes: LeaderPaperSizes;
   readonly arrow: string;
   readonly spline: boolean;
+  /**
+   * What the form does with them (annotation PRD D29, M12). Without it (or 'apply') the selected leaders take them; 'new' makes a style of that
+   * name (from another one, `from`), 'change' gives the style of that name these values, 'current' makes it the style new leaders take.
+   */
+  readonly action?: 'apply' | 'new' | 'change' | 'current';
+  readonly name?: string;
+  readonly from?: string | null;
+}
+
+/** What the leader style form is given: the sizes, the scale, and the drawing's styles with the current one. */
+export interface LeaderStyleFormData {
+  readonly sizes: LeaderPaperSizes;
+  readonly scale: number | null;
+  readonly unitsPerMetre: number;
+  readonly styles?: readonly string[];
+  readonly current?: string | null;
 }
 
 async function leaderStyle(io: CommandIo): Promise<void> {
-  const entities = await io.select({ prompt: 'selectLeaders' });
-  const answer = await io.dialog<LeaderStyleAnswer>({
-    prompt: 'leaderStyle',
-    dialog: 'leaderStyle',
-    data: { sizes: defaultLeaderPaperSizes, scale: io.drawingScale?.() ?? null, unitsPerMetre: io.annotation?.()?.unitsPerMetre?.() ?? 1 },
-  });
+  const host = io.annotation?.() ?? null;
+  const data: LeaderStyleFormData = {
+    sizes: defaultLeaderPaperSizes,
+    scale: io.drawingScale?.() ?? null,
+    unitsPerMetre: host?.unitsPerMetre?.() ?? 1,
+    styles: host?.leaderStyles?.().map((s) => s.name) ?? [],
+    current: host?.currentLeaderStyle?.() ?? null,
+  };
+  const answer = await io.dialog<LeaderStyleAnswer>({ prompt: 'leaderStyle', dialog: 'leaderStyle', data });
   if (answer === null) return;
-  const style = leaderStyleAtScale(answer.sizes, io.drawingScale?.() ?? 1, { arrow: answer.arrow, spline: answer.spline }, io.annotation?.()?.unitsPerMetre?.() ?? 1);
-  run(io, 'leaderStyle', { op: 'style', style }, entities);
+  const values = leaderStyleAtScale(answer.sizes, io.drawingScale?.() ?? 1, { arrow: answer.arrow, spline: answer.spline }, host?.unitsPerMetre?.() ?? 1);
+  const action = answer.action ?? 'apply';
+  if (action !== 'apply') {
+    const name = (answer.name ?? '').trim();
+    if (name === '') return;
+    if (action === 'new') run(io, 'leaderStyle', { op: 'styles', ops: [{ op: 'create', name, from: answer.from ?? null, values }, { op: 'current', name }] });
+    else if (action === 'change') run(io, 'leaderStyle', { op: 'styles', ops: [{ op: 'change', name, values }] });
+    else run(io, 'leaderStyle', { op: 'styles', ops: [{ op: 'current', name }] });
+    return;
+  }
+  const entities = await io.select({ prompt: 'selectLeaders' });
+  if (entities.length === 0) return;
+  run(io, 'leaderStyle', { op: 'style', style: values }, entities);
 }
 
 export const LEADER_COMMANDS: readonly ModifyCommand[] = [

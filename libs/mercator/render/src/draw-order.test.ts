@@ -1,6 +1,6 @@
 import { BlockRecord, CadDictionary, Line, SortEntitiesTable, sortEntitiesTableEntryName, type Entity } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { entitiesInOrder } from './draw-order';
+import { BlockOrders, entitiesInOrder } from './draw-order';
 
 function entities(block: BlockRecord, handles: number[]): Line[] {
   return handles.map((handle) => {
@@ -53,5 +53,22 @@ describe('entitiesInOrder', () => {
     table.blockOwner = other;
     expect(entitiesInOrder(block)).toEqual([a, b]);
     expect(block.entities).toEqual([a, b]);
+  });
+
+  it('keeps a block definition sorted once, gives the block\'s own list without a table, and sorts again when the block changes', () => {
+    const orders = new BlockOrders();
+    const plain = new BlockRecord('Plain');
+    entities(plain, [1, 2]);
+    expect(orders.of(plain)).toBe(plain.entities);
+    const block = new BlockRecord('Marker');
+    const [a, b] = entities(block, [10, 20]);
+    const table = withTable(block, [[a, 100], [b, 1]]);
+    const first = orders.of(block);
+    expect(first).toEqual([b, a]);
+    expect(orders.of(block)).toBe(first);
+    const [c] = entities(block, [30]);
+    table.sorters = [...table.sorters];
+    table.add(c, 0);
+    expect(orders.of(block)).toEqual([c, b, a]);
   });
 });

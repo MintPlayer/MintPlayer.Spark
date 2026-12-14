@@ -10,7 +10,7 @@ import {
   type CoordinateRow,
   type LegendItem,
 } from '@mintplayer/mercator-annotate';
-import { addEntitiesCommand, currentLayer, eraseCommand, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, currentLayer, entityRecordHandles, eraseCommand, Insert, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
   inCurrentStyle,
@@ -181,7 +181,20 @@ export class Work {
   }
 
   replace(pairs: readonly PlacedCopy[]): void {
-    if (pairs.length > 0) this.join(replaceCommand(this.request.name, pairs));
+    if (pairs.length === 0) return;
+    const made = replaceCommand(this.request.name, pairs);
+    this.join(made);
+    // A record that travels with the shape and is new (a dimension's DIMASSOC and its dictionary) is saved in the shape's cell.
+    const { saves } = this.host.view;
+    for (const { records, entity } of pairs) {
+      const [parent] = records[0];
+      const cell = saves.cellOf(parent);
+      if (cell === undefined) continue;
+      const own = new Set(entityRecordHandles(entity));
+      for (const operation of made.operations) {
+        if (operation.op === 'put' && own.has(operation.handle) && saves.cellOf(operation.handle) === undefined) saves.placed(operation.handle, { cell, entity: false, primitives: 0, box: null, with: parent });
+      }
+    }
   }
 
   async finish(): Promise<void> {

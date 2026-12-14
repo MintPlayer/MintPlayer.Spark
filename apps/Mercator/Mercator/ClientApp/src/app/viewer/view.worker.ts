@@ -50,8 +50,10 @@ import {
   PartEncoder,
   PartialDocument,
   Point,
+  hasDrawOrder,
   referenceKey,
   reorderCommand,
+  reorderSorters,
   replaceCommand,
   storedClassName,
   transformEntity,
@@ -250,7 +252,12 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { isAnnotateChange } from './worker/annotations';
+import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, postAnnotateSnapshot } from './worker/annotations/worker-glue';
 import type { RelaidCell } from './annotate/annotation.protocol';
+import { isPlotRequest } from './plot/plot-types';
+import { PlotWorker } from './worker/plot/plot-worker';
+import type { PlotHost } from './worker/plot/plot-source';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -648,6 +655,18 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   openUcs(head, ucsTable, { post });
   postFacts(current);
   postExternalReferences(document);
+  scheduleAnnotateSnapshot(current);
+}
+
+let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The page's dimension, leader, label and table commands read a snapshot of the drawing (annotation PRD D4): sent again after the edits settle. */
+function scheduleAnnotateSnapshot(view: Opened): void {
+  clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(() => {
+    if (current !== view) return;
+    view.edits = view.edits.then(() => postAnnotateSnapshot(stylesHost(view))).catch(() => undefined);
+  }, 500);
 }
 
 async function loadRaster(view: Opened, key: string): Promise<void> {
@@ -1009,6 +1028,13 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     await annotationModify(stylesHost(view), request, request.change);
     return;
   }
+  // Annotation PRD D4 to D8, D23: dimensions, leaders, labels, tables (./worker/annotations/worker-glue.ts); each op is one command.
+  if (isAnnotateChange(request.change)) {
+    await annotateChange(stylesHost(view), request, request.change);
+    return;
+  }
+  // Annotation PRD D5, D28: a grip or a panel row of dimensions builds their blocks again.
+  if ((request.change.kind === 'grip' || request.change.kind === 'properties') && (await dimensionEditModify(stylesHost(view), request))) return;
   // Annotation PRD D9, D10, D26: sheets, views, pictures and PDF underlays (./worker/sheet-modify.ts).
   if (isSheetChange(request.change)) {
     await sheetModify(stylesHost(view), request, request.change);
@@ -1157,6 +1183,8 @@ async function withAssociates(view: Opened, owner: string, command: Command): Pr
     return object instanceof Entity ? object : null;
   };
   const change = boundaryChange(command, decode);
+  // Annotation PRD D6, D28: the dimensions that follow the changed shapes move in the same command.
+  command = await followInCommand(stylesHost(view), owner, command, change.changed, change.removed);
   const inCommand = new Map<string, { records: [string, RecordObject][]; entity: Hatch }>();
   for (const operation of command.operations) {
     if (operation.op !== 'put' || operation.record.$t !== 'Hatch') continue;
@@ -1698,9 +1726,25 @@ async function reorder(
     post({ type: 'said', message: 'orderImpossible' });
     return;
   }
+  // A block with a SORTENTSTABLE draws by sort handle first: the moved entities get a sorter too (D13 follow-up, groups.ts).
+  let sorters: ReturnType<typeof reorderSorters> | undefined;
+  if (hasDrawOrder(view.builder.currentRecords().head.records, request.owner)) {
+    const ref = reference === undefined ? null : ((await takeRecords(view, [reference]))[0] ?? null);
+    sorters = reorderSorters(
+      found.map(({ records }) => ({ handle: records[0][0], record: records[0][1] })),
+      mode,
+      ref === null ? null : { handle: ref.records[0][0], record: ref.records[0][1] },
+      mode === 'front' ? view.seed.take() : 0,
+    );
+  }
   const command = reorderCommand(
     request.name,
-    found.map(({ records }) => ({ handle: records[0][0], record: records[0][1], place: places.get(records[0][0]) ?? Number(records[0][1]['$k']) })),
+    found.map(({ records }) => ({
+      handle: records[0][0],
+      record: records[0][1],
+      place: places.get(records[0][0]) ?? Number(records[0][1]['$k']),
+      sorter: sorters?.get(records[0][0]),
+    })),
   );
   view.history.record(command);
   await applyEdit(view, command.operations, ownersOf(command), started);
@@ -2857,6 +2901,21 @@ async function editedCellOf(view: Opened, name: string): Promise<CellRecords> {
   return records;
 }
 
+/**
+ * The pictures and pages of every cell, a few cells at a time, for the image manager's counts over the whole drawing: the cells the view
+ * asked for tell theirs as they load, a scan of the others costs a read of each, so it is made only when the manager opens.
+ */
+async function scanPictures(view: Opened): Promise<void> {
+  const all = view.cells.map((_, index) => index);
+  for (let from = 0; from < all.length; from += 16) {
+    if (current !== view) return;
+    const cells = all.slice(from, from + 16);
+    const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await editedCellOf(view, view.cells[cell].name) })));
+    const { document, entities } = view.builder.entities(keyed);
+    postCellPictures(view, cells, document, entities, post);
+  }
+}
+
 /** A cell's text, for the survey points; empty for a cell that is gone, as everything in it was erased. */
 async function cellTextOf(view: Opened, name: string): Promise<string> {
   try {
@@ -3064,6 +3123,46 @@ async function storeDrawing(view: Opened, directory: string): Promise<void> {
 }
 
 /**
+ * What a plot reads of the open drawing (annotation PRD M7): the saved head and blocks with this session's edits, each layout's saved cells
+ * minus the records the session edited, and the session's edited and new records of a layout as its last "cell" (the screen is what is plotted).
+ */
+function plotHost(view: Opened): PlotHost {
+  return {
+    key: view.key,
+    drawingScale: () => (view.styles.scale > 0 ? view.styles.scale : 500),
+    head: () => savedHead(view),
+    layouts: () => {
+      const layouts = new Map<string, string[]>();
+      for (const owner of view.layoutOwners) layouts.set(owner, view.saves.cellsOf(owner).map(({ cell }) => cell));
+      return layouts;
+    },
+    // The box of a saved cell, so that a view on a sheet reads only the cells it shows.
+    cellBox: (name) => view.saves.cellsOf(name.split(':')[0]).find((numbers) => numbers.cell === name)?.box ?? null,
+    cell: async (name) => {
+      try {
+        return (await editedCellOf(view, name)).filter(([handle]) => !view.builder.isEdited(handle));
+      } catch (error) {
+        // A cell the server does not have yet holds unsaved records only.
+        if (error instanceof HttpStatusError && error.status === 404) return [];
+        throw error;
+      }
+    },
+    unsaved: (owner) => {
+      const saved = savedHead(view).head.records;
+      const records: CellRecords = [];
+      for (const [handle, record] of view.builder.currentRecords().head.records) {
+        if (saved.has(handle) || !view.builder.isEdited(handle)) continue;
+        const cell = view.saves.cellOf(handle);
+        if (typeof cell === 'string' && cell.split(':')[0] === owner) records.push([handle, record]);
+      }
+      return records;
+    },
+  };
+}
+
+const plotWorker = new PlotWorker();
+
+/**
  * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
  * Unsaved edits are not in it. With a file handle the parts go to the file as they are written; without one they are
  * kept as the parts of a Blob, which holds the file in memory.
@@ -3109,6 +3208,10 @@ async function exportFile(view: Opened, options: ExportOptions, handle: FileSyst
 }
 
 addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
+  if (isPlotRequest(data)) {
+    plotWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
+    return;
+  }
   if (data.type === 'exportCancel') {
     exporting?.abort();
     return;
@@ -3216,6 +3319,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       });
     return;
   }
+  if (data.type === 'scanPictures') {
+    if (current === null) return;
+    const view = current;
+    view.edits.then(() => scanPictures(view)).catch(() => undefined);
+    return;
+  }
   if (data.type === 'heightsAt') {
     if (current === null) return;
     const view = current;
@@ -3300,6 +3409,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       )
       .catch(commandFailed)
       .finally(() => view.editCells.clear());
+    // What the dimension commands know (the dimension made last, the styles): told again a little after the edits, not after each.
+    if (data.type !== 'draw') scheduleAnnotateSnapshot(view);
     return;
   }
   if (data.type === 'rasterStored') {
@@ -3323,6 +3434,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'commentOf' ||
     data.type === 'styleOf' ||
     data.type === 'annotation' ||
+    data.type === 'annotate' ||
     // Styles PRD D5, D23, M14: a style drawing's request.
     data.type === 'styles'
   ) {
@@ -3345,7 +3457,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                     ? styles(view, data)
                     : data.type === 'annotation'
                       ? answerAnnotation(stylesHost(view), data)
-                      : answerQuickSelect(view, data),
+                      : data.type === 'annotate'
+                        ? answerAnnotateQuery(stylesHost(view), data)
+                        : answerQuickSelect(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;

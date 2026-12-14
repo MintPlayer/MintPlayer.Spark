@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -53,6 +54,7 @@ import type { Box, PlotColorMode, PlotFormat, PlotSheetInfo } from './plot-types
     BsSelectOption,
     FormsModule,
     PenTableEditorComponent,
+    RouterLink,
     SparkIconComponent,
     TranslateKeyPipe,
   ],
@@ -70,6 +72,8 @@ export class PlotDialogComponent {
   readonly unsaved = input(false);
   /** The viewer lets the user drag a window in model space; the dialog asks for it and the page gives the box back to the controller. */
   readonly pickWindow = output<void>();
+  /** The user asked for the check of the plan (D12) before plotting. */
+  readonly checkAsked = output<void>();
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;

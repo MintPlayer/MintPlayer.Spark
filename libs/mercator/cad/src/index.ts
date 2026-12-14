@@ -135,3 +135,6 @@ export * from './explode-linestyle';
 export * from './export';
 export * from './synthetic';
 export * from './pythagoras/pyt';
+export * from './leader-layout';
+export * from './leader-write';
+export * from './leader-style-records';

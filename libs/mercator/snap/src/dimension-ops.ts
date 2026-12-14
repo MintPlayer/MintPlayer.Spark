@@ -36,6 +36,9 @@ export interface AnnotationHost {
   unitsPerMetre?(): number;
   /** The current leader style's values (D1: sizes in mm on paper); defaults without it. */
   leaderStyle?(): Partial<LeaderStyle> | null;
+  /** The drawing's multileader styles with their values in drawing units, and the current one's name (annotation PRD D29, M12). */
+  leaderStyles?(): readonly LeaderStyleInfo[];
+  currentLeaderStyle?(): string | null;
   /** The definition of a dimension of the drawing, for BASELINE, CONTINUE and the changes; null for an entity that is none. */
   dimension?(entity: SelectedEntity): DimensionDraft | null;
   /** The style a dimension has now (its name and values) and its own overrides; null for an entity that is none. */
@@ -52,6 +55,14 @@ export interface AnnotationHost {
   legendItems?(): readonly LegendItem[];
   /** The drawing's own view the north arrow and the scale bar follow: its scale n of 1:n and the turn of north from +y, in radians. */
   view?(id: string | null): { readonly scale: number; readonly north: number } | null;
+}
+
+/** One multileader style as the commands and the dialog see it. */
+export interface LeaderStyleInfo {
+  readonly name: string;
+  /** Its values in drawing units. */
+  readonly style: Partial<LeaderStyle>;
+  readonly uses: number | null;
 }
 
 /** One dimension style as the commands and the dialog see it. */
@@ -127,7 +138,21 @@ export type LeaderOp =
   | { readonly op: 'addArrow'; readonly to: Vec2 }
   /** The arrow nearest to a point goes. A multileader keeps one at least. */
   | { readonly op: 'removeArrow'; readonly near: Vec2 }
-  | { readonly op: 'style'; readonly style: Partial<LeaderStyle> };
+  | { readonly op: 'style'; readonly style: Partial<LeaderStyle> }
+  /** The landing's length; the text moves with its end. */
+  | { readonly op: 'landing'; readonly distance: number }
+  /** The tip of one line moves to a point (a grip does the same in place). */
+  | { readonly op: 'moveTip'; readonly line: number; readonly to: Vec2 }
+  /** The text, with its landing, moves to a place. */
+  | { readonly op: 'moveText'; readonly to: Vec2 }
+  /** The multileader styles of the drawing (the leader style dialog): one command for all the ops of a dialog. */
+  | { readonly op: 'styles'; readonly ops: readonly LeaderStyleOp[] };
+
+/** One change of the multileader styles. Values are in drawing units. */
+export type LeaderStyleOp =
+  | { readonly op: 'create'; readonly name: string; readonly from: string | null; readonly values: Partial<LeaderStyle> }
+  | { readonly op: 'change'; readonly name: string; readonly values: Partial<LeaderStyle> }
+  | { readonly op: 'current'; readonly name: string };
 
 /** Labels on a boundary (D7). `line` is the boundary as the worker reads it. */
 export type LabelOp =

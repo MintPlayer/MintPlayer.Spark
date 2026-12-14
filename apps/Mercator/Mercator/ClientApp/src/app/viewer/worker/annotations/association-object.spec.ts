@@ -5,6 +5,9 @@ import { associationOfObject, segmentAt, writeObject, type ShapeObjects } from '
 
 // The association as AutoCAD's own DIMASSOC object: written, read back, and read from a dimension that has one.
 
+let next = 0x100;
+const take = (): number => next++;
+
 function drawing() {
   const document = new CadDocument();
   const a = new Line();
@@ -32,7 +35,7 @@ const refs: Association = {
 describe('DIMASSOC', () => {
   it('writes the references into the object in the dimension\'s extension dictionary and reads them back', () => {
     const { document, dimension, shapes } = drawing();
-    const written = writeObject(document, dimension, refs, shapes);
+    const written = writeObject(take, dimension, refs, shapes);
     expect(written.associativityFlags()).toBe(3);
     expect(written.firstPointRef?.main.geometry?.handle).toBe(0x40);
     expect(associationOfObject(dimension, shapes)).toEqual({
@@ -48,10 +51,10 @@ describe('DIMASSOC', () => {
 
   it('leaves out a reference whose shape is not in the drawing, and takes them all away with null', () => {
     const { document, dimension, shapes } = drawing();
-    writeObject(document, dimension, { transSpace: false, refs: [{ osnap: 1, shape: '99', subPart: 0, parameter: 0, point: [0, 0, 0] }, null] }, shapes);
+    writeObject(take, dimension, { transSpace: false, refs: [{ osnap: 1, shape: '99', subPart: 0, parameter: 0, point: [0, 0, 0] }, null] }, shapes);
     expect(associationOfObject(dimension, shapes)).toBeNull();
-    writeObject(document, dimension, refs, shapes);
-    writeObject(document, dimension, null, shapes);
+    writeObject(take, dimension, refs, shapes);
+    writeObject(take, dimension, null, shapes);
     expect(associationOfObject(dimension, shapes)).toBeNull();
   });
 
@@ -72,7 +75,7 @@ describe('the segment of a polyline', () => {
     dimension.handle = 0x61;
     const shapes: ShapeObjects = { object: (handle) => (handle === '60' ? polyline : null), handleOf: () => '60' };
     // The marker says 2 but the point is on the third segment (10,10 to 0,10).
-    writeObject(document, dimension, { transSpace: false, refs: [{ osnap: 1, shape: '60', subPart: 2, parameter: 0, point: [4, 10, 0] }, null] }, shapes);
+    writeObject(take, dimension, { transSpace: false, refs: [{ osnap: 1, shape: '60', subPart: 2, parameter: 0, point: [4, 10, 0] }, null] }, shapes);
     expect(associationOfObject(dimension, shapes)?.refs[0]?.subPart).toBe(3);
     expect(segmentAt(polyline, [10, 4, 0], 2)).toBe(2);
     expect(segmentAt(polyline, [0, 4, 0], 2)).toBe(4);

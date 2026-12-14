@@ -16,6 +16,9 @@ import {
   Line,
   PartialDocument,
   reorderCommand,
+  reorderSorters,
+  hasDrawOrder,
+  drawKeyOf,
   toRecords,
   ungroupCommand,
   uniqueGroupName,
@@ -214,5 +217,31 @@ describe('reordering records (§5.41)', () => {
     expect(model.entities.map((e) => e.handle)).toEqual([0x21, 0x20, 0x22]);
     applyOperations(partial, command.inverses);
     expect(model.entities.map((e) => e.handle)).toEqual([0x20, 0x21, 0x22]);
+  });
+});
+
+describe('DRAWORDER in a block with a draw order (§5.41, annotation PRD D13)', () => {
+  const entity = (key: number | null): RecordObject => (key === null ? { $t: 'Line', $k: 1 } : { $t: 'Line', $k: 1, $d: [3, key] });
+  it('knows a block that has a SORTENTSTABLE, and the key an entity is drawn by', () => {
+    const records: [string, RecordObject][] = [['9', { $t: 'SortEntitiesTable', blockOwner: { $h: '1F' } }]];
+    expect(hasDrawOrder(records, '1F')).toBe(true);
+    expect(hasDrawOrder(records, '20')).toBe(false);
+    expect(drawKeyOf('2A', entity(null))).toBe(0x2a);
+    expect(drawKeyOf('2A', entity(77))).toBe(77);
+  });
+  it('gives the front a fresh key, the back 0, and above or under the reference\'s own key', () => {
+    const moving = [{ handle: '10', record: entity(null) }];
+    const reference = { handle: '20', record: entity(500) };
+    expect(reorderSorters(moving, 'front', null, 9000).get('10')).toEqual([1e9, 9000]);
+    expect(reorderSorters(moving, 'back', null, 9000).get('10')).toEqual([1e9, 0]);
+    expect(reorderSorters(moving, 'above', reference, 9000).get('10')).toEqual([1e9, 500]);
+    expect(reorderSorters(moving, 'under', { handle: '20', record: entity(null) }, 9000).get('10')).toEqual([1e9, 0x20]);
+    expect(reorderSorters(moving, 'above', null, 9000).size).toBe(0);
+  });
+  it('puts the sorter in the new record, and the old record back on undo', () => {
+    const record = entity(null);
+    const command = reorderCommand('draworder', [{ handle: '10', record, place: 2, sorter: [1e9, 500] }]);
+    expect(command.operations[0]).toMatchObject({ op: 'put', record: { $k: 2, $d: [1e9, 500] } });
+    expect(command.inverses[0]).toEqual({ op: 'put', handle: '10', record });
   });
 });
