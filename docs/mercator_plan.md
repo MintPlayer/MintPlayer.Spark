@@ -1533,11 +1533,18 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   [mercator_old_pythagoras_PRD.md](mercator_old_pythagoras_PRD.md). Built: all 1,428 older drawings of the office are read. Comparing them with
   Pythagoras' own conversion also showed mistakes in how the newer ones were read (paths drawn as filled areas, dashed lines drawn solid); they are
   corrected with it. After it comes Stage 4, below.
+- **2026-12-14, the leftovers before Stage 4,** on `feat/mercator-leftovers`: [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md), PRD and plan in
+  one; its §4 holds the owner's answers. Built:
+  - **Heights.** Every tool keeps them (#842), and takes 3D polylines. A corner takes the height of the point it is drawn on and follows it, and
+    heights are shown and typed for every shape, corner by corner for a polyline. The lines of a `.pyt` have the heights that are in the file.
+  - **Picking** by the kind of shape, and a symbol anywhere inside its box.
+  - **Surveys:** the messages after an upload name only what matters (#840).
+  - **The editor:** what is calculated can't be typed, refusals are in the user's language, the legal texts are at version 2, and the notification
+    bell announces them.
+  - **Spark:** #803, #755, #723 and #825, and more evidence for #839, #808 and #745.
+  - **Coverage** of what runs in the browser.
 - **NEXT:**
-  - **The leftovers, before Stage 4** (the owner, 2026-12-14): [mercator_leftovers_PRD.md](mercator_leftovers_PRD.md), on
-    `feat/mercator-leftovers`. Heights that tools and the `.pyt` import lose (#842), wrong upload messages (#840), fields that should be
-    read-only, and Spark's small defects that Mercator meets. Its §4 holds the owner's answers. After it is merged: the Spark issues
-    #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
+  - The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.

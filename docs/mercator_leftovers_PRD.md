@@ -142,6 +142,12 @@ They are Claude's, from the evidence, unless one says otherwise.
   - A double-click closes the corner at one height. Mercator makes no point there: both lines end at the same X, Y and Z. With Shift they end at the same X and Y with two heights.
   - Past the other line's end, its slope is carried on, as the plan does with its direction. Pythagoras does the same (S1).
   - A touch screen has no Shift, so both commands get an option for it, as "Both" is one.
+- **D40 — A double-click in Connect brings both lines** (Claude's, 2026-12-14). The owner asked for it in #804 and the prompt promises it, but in the browser it never worked: the last check found it.
+  - A mouse's double-click arrives as two clicks and then a marked one. The first click connected A alone, the second took B for the next first object, and the marked one then heard "Pick a different object".
+    The unit test handed the command one marked pick, and the browser test typed the option B, so neither saw it. Now both tests do what a mouse does.
+  - The marked click on the B of the last connection does that connection again with both. The worker takes the single one back first, so the user has one undo step.
+  - It only takes back that very step, by identity. When the first click connected nothing, the double-click does nothing more, so it can never undo another edit.
+  - Rejected: waiting after each click to see whether a second one follows (every Connect would feel slow), and connecting B to A afterwards (two undo steps, and with a polyline another crossing could be taken).
 - **D3 — One height function, not ten repairs.** `heightsOf(...entities)` answers the height at a place in the plan: along a line its slope, along a 3D polyline that of the segment, for
   an arc or a flat polyline its one height. With more than one entity, the nearest answers. `polylineEntities` asks it for every corner it makes. Rejected: carrying a third coordinate
   through the kernel, because every crossing and offset is a thing of the plan.
@@ -149,7 +155,7 @@ They are Claude's, from the evidence, unless one says otherwise.
 - **D5 — The tools take 3D polylines** (owner, G3):
   - What comes out of one is a 3D polyline again.
   - Join makes one when the lines are at different heights. With an arc among them it refuses, and says why.
-  - Their corners can be linked to a point, because G2 needs it. Being a parcel stays for flat ones (§7).
+  - Their corners can be linked to a point, because G2 needs it, and they can be a parcel (D32).
 - **D6 — Lines from a `.pyt` take the heights of their points,** in both formats. One end without a height gets 0, unless S1 shows that Pythagoras does otherwise.
 - **D7 — Mercator chooses the kind of polyline** (owner, G3), for one that is drawn and for one from a `.pyt`. Level corners make a flat one at their height, other corners a 3D one, as in
   Pythagoras' export. One with an arc can't be 3D: it stays flat at its first corner's height, and the command line says so. The user only sees "polyline".
@@ -166,9 +172,37 @@ They are Claude's, from the evidence, unless one says otherwise.
 - **D29 — On an empty place the popover has a Z field,** with the previous corner's height in it (owner, G4). It can be typed over or cleared. `x,y,z` on the command line does the same.
 - **D30 — A corner's height is changed at its handle, or in a list of all corners** in the Properties window (owner, G6). What happens to a linked corner is what happens with its X and Y.
 
+- **D33 — What the tools do where D1 to D5 don't say** (Claude's, while building, 2026-12-14):
+  - Trim on a selected line keeps the slope of what stays. Overkill counts lines at different heights as different. Join reads 0 as "no height": a line without heights takes those of its
+    neighbour, and only two real heights that differ make a 3D polyline.
+  - A polyline with an arc whose corners would get different heights keeps one, and the command line says so (`heightFlat`).
+  - A 3D polyline that a program drew as a smooth curve is refused by the tools, because its corners don't lie on the curve.
+  - Where a polyline crosses itself, the height at the crossing is that of the piece the corner belongs to (`heightsOf`' `beside`).
+  - Offset cuts a very sharp corner off at four times the distance (`SHARP_LIMIT`). A hairpin otherwise put a corner kilometres away, at a height far off the line.
+  - The option for touch in Connect and Extend (D2) is "Own slopes" (`O`).
+- **D34 — Which points of a tool have a height** (Claude's, while building, 2026-12-14):
+  - The corners of a line and a polyline, the start and the end of a parallel and a perpendicular, and a survey point.
+  - A circle, an arc, an ellipse, a rectangle and a polygon have one height, so their first point asks for it and the others don't.
+  - A text, a symbol, a spline, a ray and a construction line get none. A spline has heights in the file, but nothing in Mercator shows or uses them.
+  - A survey point doesn't get the height of the point before it: a height is one point's. On another shape it gets that shape's, and the Z can be typed for it too.
+  - On a sheet and in a style drawing nothing is measured, so there is no Z.
+- **D35 — When a height moves along** (Claude's, while building, 2026-12-14):
+  - A corner follows its point in height only when it was at the point's height. One that was given no height, or another one on purpose, keeps what it has. In the plan every corner follows, as before.
+  - A survey point that is corrected in the Properties window or in the points window takes its linked corners along, in X, Y and height. Before this, a typed X or Y left them behind. Reason: a
+    correction is the case the owner named in G2.
+  - A height typed for a line or a corner in the Properties window frees that corner from its point, as a typed X or Y does (G6). The Height of a whole shape frees nothing.
+  - A corner that is dragged keeps its own height on an empty place and takes that of the shape it is put on. One without a height takes none, so a flat drawing stays flat.
+  - A new corner is linked to the point at the height that was chosen, and not to the one above or below it.
+- **D36 — The polyline in the place of the old one.** When one corner of a flat polyline gets another height, it becomes a 3D one under the same handle, so its links, its comment and the planes it
+  bounds stay. One that becomes level again stays a 3D polyline: the user sees no difference, and changing it back would gain nothing.
+  - The corners of a 3D polyline are records of their own, so a changed polyline can have records that it had not before. They are saved in its cell, with it (`EditSaves.joinOwner`). The browser test
+    of the list of corners found this: the save refused a record without a known place, and the drawing stayed "Not saved yet".
+
 ### What can't be typed
 
 - **D9 — A circle's Area is read-only** (owner, 2026-12-14). This takes back the exception in `docs/mercator_PRD.md` §5.38. Rejected: making Circumference editable too, as AutoCAD does.
+- **D39 — A height of 0 shows as empty** (Claude's, while building D27, 2026-12-14), and an empty field sets 0, because in DXF and DWG a shape has no other way to say "no height". A survey point does: there 0.00
+  is a height. The slope is in percent of the plan length, calculated, and empty when an end has no height. The size of a text is now called "Text height", so it can't be taken for its place's height.
 - **D10 — A drawing's Kind is read-only in the model,** which the server also holds saves to. New makes a drawing, and New style drawing a style drawing, as today.
 - **D11 — While the drawing can't be edited, every field of the Properties window is read-only.**
 
@@ -187,8 +221,32 @@ They are Claude's, from the evidence, unless one says otherwise.
 - **D18 — A library that doesn't fit the quota is refused before anything is made,** and the message says how many drawings it needs and how many are free.
 - **D19 — Every refusal the user can see comes in their language:** the server sends a code, and the page has the text.
 - **D20 — A symbol is picked inside its box, and the kind of shape decides who wins** (owner, G7): points, lines, point symbols and texts, symbols along a line, planes. Within a kind the nearest.
-- **D21 — The legal texts name what is there today,** as version 2. The owner approves the words.
+- **D37 — How picking is done** (Claude's, while building D20, 2026-12-14):
+  - A symbol with a fixed or a smallest size is picked at the size it has on paper, because that is the size one sees. Its box turns with it.
+  - A window takes a symbol by its whole drawn box. A lasso takes it when its box or only its place lies inside, so a corner of the box that sticks out doesn't matter.
+  - The packed snaps hold the heights (S7). Of an array of symbols only the first has the height of its place, and the ends of an ellipse have none.
+  - The cost: 0.006 ms for a click among 100,000 symbols (the middle of many clicks, measured on Claude's machine).
+- **D38 — What a refusal says** (Claude's, while building D19, 2026-12-14). `MercatorRefusal` holds the code, the numbers and an English text for a log. The texts stand once, in the translations: the page reads
+  them for what it shows itself, and the server for what Spark shows. For that, Spark's `SparkValidationException` takes a text in every language. A test holds that every code has a text in the three
+  languages, with no more places for numbers than the server fills. The refusals a user can't cause (`ops.*`, `raster.*`, `settings.*`) stay English: they mean a defect in our own page.
+- **D21 — The legal texts name what is there today,** as version 2. The owner approved the words and the date on 2026-12-14.
+  - New in it: folders, code libraries, the settings, snapshots, symbol libraries, what the browser keeps on the device, the notices in the bell, and all that "Download my data" holds.
+  - It takes effect on 2026-12-21. The date must not lie before the day the text goes live (D31), so it is a week ahead.
 - **D31 — A new version of them is announced in Spark's notification bell** (owner, G8), which Mercator gets with this. One notification per account and version, whoever signs in when.
+  - The page asks for it when the app opens with someone signed in, and right after a sign-in. Rejected: on the server at the sign-in, because most people stay signed in.
+  - An account made on or after the day the version takes effect read it at sign-up, so it gets none.
+  - A marker per account and version is saved together with the notification, and only when there is none yet, so two tabs give one notice. It goes with the account.
+  - Only in the bell: no e-mail and no push. The pages for those, which Spark's library adds to the menu, are taken out: Mercator has no push keys, and one kind of notice needs no preferences.
+  - Spark's client asked the server for a push key at every start, and the 404 stood as an error in the browser's console. `withNotifications({ push: false })` is new and never asks.
+- **D32 — The places that only knew flat polylines take 3D ones.** A boundary that is drawn over measured points is a 3D polyline from now on (D7), and the user only sees "polyline". Three
+  things that worked for a flat one would stop working, so they take both kinds:
+  - **Parcels.** The table of areas and Divide take a closed 3D polyline as well. Areas are plan areas, as for a flat one. Divide gives 3D polylines: a corner that stays keeps its
+    height, and a corner that the dividing line makes lies on the slope of the side it cuts (D1). The links of corners that stay are kept.
+  - **Planes that follow their boundary.** A 3D polyline works as a boundary of a plane: the plane follows when a corner moves, and it goes when the polyline is deleted. The plane itself stays
+    flat. A flat polyline that becomes a 3D one under the same handle (and back, by undo) stays a boundary. A style change works on it, and it counts as a line.
+  - **Lines drawn from field codes.** They take the heights of their points by D28 and D7: all at one height gives a flat one at that height, different heights a 3D one, one with an arc stays
+    flat at its first corner's height, and a point without a height counts as 0. A line beside another one takes the heights of the line it follows, corner by corner. A redraw changes the
+    line it drew before under the same handle, also from flat to 3D and back, and leaves alone a line that the user changed by hand.
 
 ### Spark
 
@@ -218,7 +276,9 @@ They are Claude's, from the evidence, unless one says otherwise.
 
 ## 5. Spikes
 
-- [ ] **S1 — Pythagoras, about a quarter of an hour** (needs the owner's PC and key). With drawings of known coordinates:
+- [ ] **S1 — Pythagoras, about a quarter of an hour** (needs the owner's PC and key). With drawings of known coordinates. **The first three are still open** (2026-12-14), so D5, D6 and D7 rest on
+  less than a test. A line's heights are those of the two points the file names for its ends, and drawings beside an export of the same name have about as many sloped lines there (F2). That fits, but it doesn't
+  prove that Pythagoras writes the same heights, or what it does with a height at one end only.
   - the DXF export of a sloped line, a level line at 5 m and a line with a height at one end, with "Objecten in 2D" on and off (D6);
   - the export of a sloped polyline (D7);
   - joining two lines of different slopes (D5).
@@ -237,14 +297,21 @@ They are Claude's, from the evidence, unless one says otherwise.
     So the height of a crossing is always calculated, never asked, and the line clicked last decides. Shift is one way in which points come to lie on top of each other (G3).
   - [x] **Drawing a line in Pythagoras** (same day). After a click on an empty place it asks for X, Y and Z, and Z already holds the height of the line's start (100.000). Accepted, the new
     end has that height. This is with "Puntbevestiging" on, its switch for that question; with it off was not tried. A click on two points at the same place takes one of them without asking.
-- [ ] **S2 — 3D polylines in the kernel** (code): do Trim, Connect, Offset and Join give the right corners through D3's function? What does a spline-fitted one do? **Gate:** if one tool needs more than
+- [x] **S2 — 3D polylines in the kernel** (code, 2026-12-14): do Trim, Connect, Offset and Join give the right corners through D3's function? What does a spline-fitted one do? **Gate:** if one tool needs more than
   that function, it keeps refusing 3D polylines, and the message says so.
-- [ ] **S3 — Coverage from the browser:**
-  - the production bundle with source maps beside it, not served;
-  - a function that is never called must count as not covered (F8's trap);
+  - **Yes, every tool does,** so none keeps refusing them. Two things came up: Offset needed a limit for very sharp corners, and a line that crosses itself needed to say which piece is meant (D33). Spline-fitted ones
+    are refused. Tests: `heights.test.ts`, `more-modify.test.ts`, `modify-commands.test.ts`.
+- [x] **S3 — Coverage from the browser** (2026-12-14):
+  - the production bundle with source maps beside it, not served: **yes**;
+  - a function that is never called must count as not covered (F8's trap): **yes** (`tools/browser-coverage.test.mjs`). Seven tests gave 34.5 % of 60,796 lines, with 1,102 of the 2,307 lines of `view.worker.ts`;
   - the extra time of one test class. **Gate:** at most 10 % longer, else it runs in one E2E job only.
-- [ ] **S7 — The heights at a place** (D28): the snaps on the page know only X and Y, and the worker has the shapes (`entitiesAt`). Can it answer between the click and the dropdown? **Gate:** within 100 ms
+    - **The gate was missed, so one job measures** (`E2E 2/2`, half of Mercator's browser classes). Seven tests took 57.9 s without and 66.0 s with it (+13.9 %), and in a second pair 59.9 and 69.5 s (+16.0 %).
+    - Reading the workers every 5 s instead of every second was tried in that second pair. It didn't help, so the cost is per test and not per reading, and the interval stayed at a second.
+    - The report is therefore too low: what only the other job's tests run counts as not covered.
+- [x] **S7 — The heights at a place** (D28): the snaps on the page know only X and Y, and the worker has the shapes (`entitiesAt`). Can it answer between the click and the dropdown? **Gate:** within 100 ms
   in the largest test drawing, else the packed snaps carry the heights.
+  - **The packed snaps carry them** (Claude, 2026-12-14), without measuring the worker. The Z box shows the height under the cursor while it moves, which is many questions a second, and a worker that is loading or
+    saving answers late. A drawing without heights pays nothing: a line packs to the same 7 numbers as before, which a test holds (`cell-heights.test.ts`).
 - [x] **S4 — Which base station is the network's** (2026-12-14): F5's table. It changed the plan: one investigator advised the login alone.
 - [x] **S5 — Can a test read a worker's coverage** (2026-12-14): yes (F8).
 - [x] **S6 — What announces a new version of the legal texts** (2026-12-14): nothing.
@@ -253,38 +320,44 @@ They are Claude's, from the evidence, unless one says otherwise.
 
 All code and tests first, then build and test once. The pull request's checks are the sweep.
 
-- [ ] **M1 — Heights in the tools** (D1, D3, D4). `heightsOf` in `kernel-edits.ts`, used by `polylineEntities`, Chamfer, Fillet, DIVIDE, MEASURE and Overkill.
+- [x] **M1 — Heights in the tools** (D1, D3, D4). `heightsOf` in `kernel-edits.ts`, used by `polylineEntities`, Chamfer, Fillet, DIVIDE, MEASURE and Overkill.
   - Tests: every tool on the line (0, 0, 100) to (10, 0, 105), with the numbers of #842's table.
-- [ ] **M2 — 3D polylines in the tools** (D5, D7; after S2). `entityPolyline`, `polylineEntity`, `vertexSlots`, Join's message.
-- [ ] **M3 — Connect and Extend onto another line** (D2). The height of the line clicked last, Shift, the option for touch, the prompts in three languages. Extend's operation gets the boundary's heights as
+- [x] **M2 — 3D polylines in the tools** (D5, D7; after S2). `entityPolyline`, `polylineEntity`, `vertexSlots`, Join's message.
+- [x] **M3 — Connect and Extend onto another line** (D2). The height of the line clicked last, Shift, the option for touch, the prompts in three languages. Extend's operation gets the boundary's heights as
   data, because it goes to the worker. Tests: the table of S1.
-- [ ] **M4 — Heights shown and typed** (D27, D30). The rows per shape, the list of corners, Z at a handle, the model through the synchronizer.
-- [ ] **M5 — Heights while drawing** (D28, D29; after S7). `linkNew` and `moveNode` carry the height, the dropdown at the click, the popover's Z field.
+- [x] **M4 — Heights shown and typed** (D27, D30). The rows per shape, the list of corners, Z at a handle, the model through the synchronizer.
+- [x] **M5 — Heights while drawing** (D28, D29; after S7). `linkNew` and `moveNode` carry the height, the dropdown at the click, the popover's Z field.
   - A browser test: draw over a point, over two points at one place (pick the second), and on an empty place; then correct the point's height and see the line follow.
-- [ ] **M6 — Heights from a `.pyt`** (D6, D7, D8). Both readers keep the numbers of a line's points, and the document fills in the heights once everything is read.
+- [x] **M6 — Heights from a `.pyt`** (D6, D7, D8). Both readers keep the numbers of a line's points, and the document fills in the heights once everything is read.
   - Tests with synthetic files: a line before its points, a point without a height, a level and a sloped polyline.
   - On all real files: counts only, before and after. No other difference may appear.
-- [ ] **M7 — What can't be typed** (D9, D10, D11). `properties.ts`, the two models through the synchronizer, the panel's input. `docs/mercator_PRD.md` §5.38 changes with it.
-- [ ] **M8 — Surveys** (D12–D17).
+- [x] **M7 — What can't be typed** (D9, D10, D11). `properties.ts`, the two models through the synchronizer, the panel's input. `docs/mercator_PRD.md` §5.38 changes with it.
+- [x] **M8 — Surveys** (D12–D17).
   - The builder's sample job gets a free station that is stored twice.
   - On the 246 real jobs: 80 names fewer, and the same points.
-- [ ] **M9 — The editor and its pages** (D18–D21, D31). The count before a library upload, the quota texts, picking by box and kind, the 14 descriptions without our numbers in them, the legal texts, the bell.
-- [ ] **M10 — Spark** (D22–D25). A delete-many test that reads the answer through a compressed response. A page that is destroyed while it loads. The messages in the failing tests' reports. `NX_DAEMON=false` in
+- [x] **M9 — The editor and its pages** (D18–D21, D31). The count before a library upload, the quota texts, picking by box and kind, the 14 descriptions without our numbers in them, the legal texts, the bell.
+- [x] **M10 — Spark** (D22–D25). A delete-many test that reads the answer through a compressed response. A page that is destroyed while it loads. The messages in the failing tests' reports. `NX_DAEMON=false` in
   four images, with one test over all of them.
-- [ ] **M11 — Coverage from the browser** (D26; after S3).
-- [ ] **M12 — Documents and the last check.**
-  - The goldens and route snapshots that these changes move.
-  - By hand in the browser: an old `.pyt` with a slope, Trim and Connect with Shift, a line over points at one place, a survey upload, a delete in My drawings, the Properties window in a second tab.
+- [x] **M11 — Coverage from the browser** (D26; after S3). In one E2E job.
+- [x] **M12 — Documents and the last check** (2026-12-14).
+  - The route snapshot of Mercator moved; no golden did.
+  - By hand in the browser, on a drawing with known numbers and on copies of a real one:
+    - An old `.pyt` opens with its heights. Typing an end height of 9.34 beside 8.34 over 20.04 m gave a slope of 4.99 %, and undo took it back.
+    - Connect gave S1's table: 48.5 at the corner for both lines, and 103 and 48.5 with Shift. Trim ended a line with a slope of 20 % at 12.
+    - A symbol is picked by its turned box, a line and a small symbol inside it go first, and a window takes the symbols without the line that sticks out.
+    - When another tab takes the drawing over, nothing in the open Properties window can be typed any more.
+    - Delete in My drawings answers 200, and the row goes without a reload. The bell leads to the terms.
+    - Not by hand: the survey upload, because the dev server had lost its worker file after a rebuild. `MercatorSurveyingTests` does it on the production bundle. A line over points at one place is in
+      `MercatorHeightsTests`.
 
 **Order:** M1 to M6 in this order. M6 must not go out without M1: it would give two thirds of the imported lines a height that the tools then destroy. M7 to M11 stand on their own, so agents can
 build them side by side.
 
 ## 7. Not in this pull request
 
-**To file as its own issue:**
-- **A 3D polyline can't be a parcel.** A parcel's shape is worked out in the plan, from flat polylines.
-- **The text files of older Trimble controllers** (`.dc`, SDR33). D29 of the surveying PRD waited for a real file, and 15 have turned up. For most Survey Controller jobs this is the easier way in than #837.
-- **The pattern of a Pythagoras plane** is filled evenly, and its groups are not carried over.
+**Filed as its own issue:**
+- **#843: the text files of older Trimble controllers** (`.dc`, SDR33). D29 of the surveying PRD waited for a real file, and 15 have turned up. For most Survey Controller jobs this is the easier way in than #837.
+- **#844: the pattern of a Pythagoras plane** is filled evenly, and its groups are not carried over.
 
 **Open issues that stay open:**
 - #837: the Survey Controller's own `.job` is built differently, and 19 files are little to learn it from.
@@ -314,3 +387,10 @@ build them side by side.
 - 2026-12-14: #841 merged, branch made from master. Five investigators and the main session; S4, S5 and S6 done. This file written.
 - 2026-12-14, later: the owner asked to be grilled (§4). Heights became the largest part: shown and typed for every shape, taken from what is clicked, and one height at a connected corner. Two
   answers rest on tests in Pythagoras that day (S1). Three of Claude's own proposals were turned round: the default in Connect, the empty Z field, and the bar instead of the bell.
+- 2026-12-14, evening: M1 to M12 built, partly by agents. The last checks found five defects that no unit test had seen:
+  - a polyline that got heights through the list of corners could not be saved (D36);
+  - a double-click in Connect never brought the second line (D40);
+  - the test project of Spark did not compile, so a green run had used an old build;
+  - the height field in the list of corners had no form control, so a wrong height got no red border;
+  - the console error of the push key (D31).
+  S3 missed its gate, so one browser job measures instead of two.
