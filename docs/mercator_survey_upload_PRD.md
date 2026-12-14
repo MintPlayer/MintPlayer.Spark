@@ -1,7 +1,8 @@
 # PRD and plan: Survey files in Upload, and the `.job` files Mercator refuses
 
-**Status (2026-12-14):** designed, every spike done, the build comes next. Issue #836, branch `feat/mercator-survey-upload`, one pull request.
-- **The finished probe reads all 246 jobs.** Of 31,187 points compared with a JobXML, one is more than 5 mm off (6.8 mm).
+**Status (2026-12-14):** built, M2 to M8. Issue #836, branch `feat/mercator-survey-upload`, one pull request.
+- **Mercator's own reader reads all 246 jobs:** 54,437 points. Of 33,122 compared with a JobXML, one is more than 5 mm off (6.8 mm), and no name
+  differs. Of 24,015 points without a mark compared with the office's drawings, none is at another place.
 - §2 holds the findings of four investigators. What a decision rests on was checked again by hand, with the result beside it.
 - §3 holds the decisions (D1–D17). They are Claude's, from the evidence, unless one says otherwise.
 - §4 holds the owner's answers (Q1–Q4), and no question is open. **Every file is imported, no exclusions.**
@@ -172,7 +173,18 @@ the direction of the station it was measured from.
 | 1 | **Three GPS points of a kind that occurs nowhere else** | Read and name them. They lie 17 to 18 m from their neighbours, inside the survey. *Not proven:* there is no JobXML |
 | 1 | **An old name that was used again after a renaming** | Solved by F7 |
 
-**All 246 open.** 50,641 points of total stations have a place, and 540 have none.
+**All 246 open, with the reader as it was built** (M2):
+
+| | |
+|---|---|
+| Jobs with points | 225. The other 21 hold none at all: Upload says so and makes no drawing |
+| Points with a place | 54,437, and 115 base stations |
+| Points without a position, each named | 343 |
+| Compared with a JobXML, by the record's number | 33,122 points: the worst is 6.8 mm off in plan, 1 is over 5 mm. 33,121 heights: the worst is 3.5 mm off, outside the job with the older height model. No name differs |
+| Slowest job | 46 ms |
+
+Where the two disagree about a point: Trimble's JobXML gives a place to 35 points on objects (remote object, 2 jobs), which Mercator names as "without a
+position". Mercator counts 4 points that the JobXML leaves out.
 
 ### F11 — The nails are a network that checks itself
 
@@ -196,6 +208,10 @@ Tried on all 246 jobs: the network first, station by station in the order they w
 
 *These are the numbers with F7 and F8 in it. Before that, 13 of the points without a shot were wrong, and seven stations had to be placed by the network.*
 
+- **As built, 163 stations with points are named in a summary:** 63 whose nails lie 5 mm to 10 cm off (5,442 points), 80 that nothing confirms (3,787),
+  14 on one of two nails (52), 4 whose nails lie more than 10 cm off (24) and 2 that stood nowhere (145).
+- **A station's turn is the first time it was stored.** Trimble stores it again when its height is typed in later. Taking the last time left 21 points of
+  one job, and 24 stations in all, without a place.
 - **The network must not move what fits.** When every station was moved to the place that fitted best, 761 points were wrong instead of 222: the same
   nail measured twice gives two places some millimetres apart, and the instrument used the latest one.
 - **Why 5 mm to 10 cm isn't wrong:** probably nails measured with GPS, which is good to a centimetre or two. Not proven (S1).
@@ -221,22 +237,40 @@ points, and not one of those compared was wrong.
 the file says on which of the two it stood. Mercator takes the one measured last. In a survey of 2019, two nails 33.755 m apart have one name, and a
 list of the office has everything from that station 33.752 m further.
 
-So the mark was tried on exactly that: a station on a name with two places more than 10 cm apart, without a shot that decides, and every station that
-stands on a point measured from it. Against the office's drawings and lists:
+So the mark stands on exactly that: a station on a name with two places more than 10 cm apart, without a shot that decides, and every station that
+stands on a point measured from it. The finished reader, against the office's drawings and lists:
 
-| | Stations | Points that could be compared | On the spot | Same number at another place |
-|---|---|---|---|---|
-| Known version, not marked | 328 | 18,330 | 13,866 | **0** |
-| Version of 2019, not marked | 136 | 5,219 | 4,528 | **0** |
-| Known version, marked | 7 | 70 | 70 | 0 |
-| Version of 2019, marked | 26 | 897 | 514 | **327** |
+| | Points that could be compared | On the spot | Same number at another place |
+|---|---|---|---|
+| Known version, not marked | 18,472 | 13,939 | **0** |
+| Version of 2019, not marked | 5,543 | 5,018 | **0** |
+| Known version, marked | 116 | 116 | 0 |
+| Version of 2019, marked | 897 | 516 | **327** |
 
-- **Every point that lies elsewhere has the mark.** It stands on 978 points, in 10 of the 246 jobs.
+- **Every point that lies elsewhere has the mark.** It stands on 1,024 points, in 10 of the 246 jobs.
+- **A guess is never its own proof.** The first version of the reader missed 174 points (58 in each of the three files of one survey): they lay 34 m off
+  without a mark. A station guessed on the wrong nail had shot a second nail, and a later station on that nail shot back and "confirmed" the guess. Found
+  while a test was written, on the day itself. Now nothing that hangs on a guess can confirm it.
 - **The 327 points are one survey, which the files hold three times** (109 points each). So this cause is seen once, not often. What the mark rests on is
   that the file can't say which nail it was, and that the points without it show no such difference at all.
 - "Not on the spot" only means that the drawing doesn't show that point: nobody draws every point. "At another place" is what would be an error.
 - **It also proves the version of 2019,** as far as it can be: 19 of the 35 jobs have a drawing in the same coordinates.
 - Where a shot does decide between the two places (44 stations), none of the 504 points compared is wrong.
+
+### F13 — A code is only in doubt when the file says so twice, or not whole
+
+A code that was changed in the field stands in the `.job` as it was first typed. Counted on all points with a JobXML, by how the file holds them:
+
+| What the file has | Marked | Code differs from the JobXML |
+|---|---|---|
+| A reading or GPS point as every other: one feature record for a reading, at most two for GPS | no | 0 of 31,840 |
+| A feature record too many | 1,427 | 775 of 799 |
+| A name and code that aren't stored in the usual way, so only the first word of the code is known | 793 | 128 of 428 |
+| A point without a reading (typed in, or where a free station stood), without a feature record | no | 0 of 48 |
+
+- **The last row had a mark until the end-to-end test's survey showed it on a free station.** 103 marks for nothing were dropped: such a point never has
+  a feature record of its own.
+- The mark stands on 2,221 points for this reason (one of them is a reading without any feature record), and on 3 for a kind of GPS point that no other file has (F10).
 
 ## 3. Decisions
 
@@ -260,7 +294,7 @@ stands on a point measured from it. Against the office's drawings and lists:
 | D8 | **A free station is read:** its place from the stored result, its directions as they are (owner: these jobs can't be left out) | F5. This brings back what D34 first said, "free stations included", and drops its amendment |
 | D9 | **A station is confirmed when the nails it shot lie where the network has them, within 5 mm** (the owner's number). For a free station: the distances to its nails and the angles between them, since its circle had no direction yet, and at least two shots (S3) | F11: of 21,098 points that could be compared, one is wrong, by 6.8 mm. This replaces today's two checks. *Dropped:* comparing with the instrument's stored differences, which the probe couldn't read properly |
 | D10 | **Nothing that concerns one point or one station refuses the job** (owner, Q1). A point that can't be computed, or whose place isn't a possible coordinate, is named as "without a position". **Points get a mark only for the one reason that has led to wrong places:** their station stands on a name that was given to two nails, more than 10 cm apart, and no shot says which, or it stands on a point measured from such a station. Other stations that aren't confirmed are named in the summary, with the reason and the size, and their points carry no mark | F6, F10, F11, F12. This replaces D34's "a file Mercator doesn't fully understand is refused … never a part of the points". What it protected against stays: nothing is left out or doubtful without being said. *Rejected on 2026-12-14:* a mark for every station that isn't confirmed (139 jobs, and none of those points was wrong); and a mark for a station without a shot in a job with a renamed point, whose cause F7 took away |
-| D11 | **The mark stands on the point itself** (extended data, beside its precision), with the reason: which nail its station stood on isn't certain, or the code was changed in the field. The points window shows it, can list only the marked ones, and has "Checked" to remove it. A drawing that holds marked points says so when it is opened | F3. It survives a reload, a copy, and an export to DWG or DXF. The import window sets the same marks, so a `.job` imported by hand no longer loses them. *Rejected:* a message only, which is gone after one click |
+| D11 | **The mark stands on the point itself** (extended data, beside its precision), with the reason: which nail its station stood on isn't certain, the code was changed in the field, or the point was measured in a way no checked file has. The points window shows it, can list only the marked ones, and has "Checked" to remove it. A drawing that holds marked points says so when it is opened | F3. It survives a reload, a copy, and an export to DWG or DXF. The import window sets the same marks, so a `.job` imported by hand no longer loses them. *Rejected:* a message only, which is gone after one click |
 | D12 | **A station whose nails lie more than 10 cm off, and that the network can't place, gets no position,** and neither do its points. They are named | A point that can be metres off has no business in a drawing, marked or not. It concerns 24 points, all in the version of 2019 (F11) |
 | D17 | **The new names of a renaming count** (F7), and a point is looked up under its old and its new names. **The version of 2019 is read with its own table of record numbers** (F8); any other version is still refused. A prism height that wasn't filled in gives a point without a height, not a refusal | F7, F8. *Rejected:* passing over unknown kinds of record in general. F8 shows what that does: deleted points come back |
 
@@ -269,8 +303,18 @@ stands on a point measured from it. Against the office's drawings and lists:
 | # | Decision | Why |
 |---|---|---|
 | D13 | **The refusal texts name the copy in `InternalData`,** and Upload shows them on the file's row | F4: the copy is there for 55 of 126 |
-| D14 | **"Redraw lines from codes" starts with the library that fits best,** as the import window does, and an uploaded survey counts as one survey | Today it starts with none. It is the next step after an upload (Q3) |
+| D14 | **"Redraw lines from codes" starts with the library that fits best,** as the import window does, and an uploaded survey counts as one survey | It started with none. It is the next step after an upload (Q3). *As built:* only once the codes are shown. Before that nobody asked for lines, and a drawing whose points were never read with codes must not report problems |
 | D15 | **The tooltips and the privacy page name survey files** | The tooltip of Import points leaves `.job` out, and the privacy page says "the DWG or DXF files you upload" |
+
+### Decided during the build (Claude, 2026-12-14)
+
+| # | Decision | Why |
+|---|---|---|
+| D18 | **What a file says wins over its name, with one exception: `.lib`.** A DWG, DXF or PYT by its first bytes, then a job or JobXML by its first bytes, then a drawing by its name as before. Anything else is refused before a drawing is made: text with the advice to open a drawing and choose Import points, the rest with what Upload takes | D3. A library has nothing at its start to tell it by. A DXF that begins with comments, and a binary one, are known now too |
+| D19 | **The summary is an alert above the list, one per file, until it is closed.** It names stations and points by the reason, at most twelve of each, with how far a station's nails are off. The base stations are mentioned only when there is something else to tell | D7. It stood under the list, where it was out of sight with many drawings, and a second file replaced the first one's. Every survey with GPS has a base station, so that alone would keep every one of them on My drawings |
+| D20 | **The window and Upload say the same sentences** (`surveyNotes`) | D2. The window showed "check the code" and "stations not confirmed" in words of its own |
+| D21 | **Opening a drawing with marked points says so once,** in the tab that may edit it. "Later" closes the message until the next time. Marks on points of locked layers stay until the layer is unlocked. "Checked" is undone like any other change | D11. A tab that only looks can't remove a mark. The count reads every cell once when the drawing opens |
+| D22 | **Correcting a code in the points window removes that mark;** doing so in the Properties window doesn't | The points window is where the marks are shown. *Open:* the Properties window would have to know of marks for it |
 
 ## 4. The owner's answers
 
@@ -302,18 +346,18 @@ repository, and only counts and sizes of errors are written down.
 
 ## 6. Plan
 
-One pull request. All code and tests are written first; then the tests of what changed run once, and CI runs the rest.
+One pull request. M3 was built by an investigator beside M2, and the rest after it. All code and tests are written first; then the tests of what changed run once, and CI runs the rest.
 
 | # | Milestone | Needs | Tests | State |
 |---|---|---|---|---|
 | M1 | Spikes S1 to S8, with their results in §5 | – | – | Done 2026-12-14 |
-| M2 | The reader: the network first, then the points (D16), free stations, the confirmation, doubt (D8, D9, D10, D12), renamed points, the version of 2019 and the last seven (D17) | S1, S3, S6–S8 | `job-total-station.test.ts`, `job-gps.test.ts` and `job-points.test.ts` with made-up jobs (`job-builder.testing.ts`): a network of nails, a nail measured twice, two nails with one name with and without a shot that decides, a station that hangs on such a one, a renamed nail, a free station confirmed and not, a station without a known nail, an impossible place, the numbers of 2019. Then all 246 real jobs once, by hand: the same numbers as the probe | |
-| M3 | The mark on a point (D11): stored, in the points window, "Checked", the message on opening, set by the import window too | Q1 | `survey-points.test.ts`, `point-table.spec.ts`, `import-points.spec.ts`; undo and redo; through DWG and DXF | |
-| M4 | One function for a survey file (D2, D3), and the window on top of it | – | The window's own specs stay green; a new spec for recognising each kind, by content and without an extension | |
-| M5 | Upload (D1, D4, D5, D6, D7) | S2, S4, M2–M4, Q2 | `drawing-upload.service.spec.ts`: a job, a JobXML, a refusal that makes no drawing, Cancel, several files, the system sent. `library-view.component.spec.ts`: the summary, opening when there is nothing to tell | |
-| M6 | Texts in three languages, pickers, "Redraw lines from codes", the privacy page (D4, D13, D14, D15) | S5, Q3 | `import-points-dialog.component.spec.ts`, `survey-codes-host.spec.ts`; the translation goldens | |
+| M2 | The reader: the network first, then the points (D16), free stations, the confirmation, doubt (D8, D9, D10, D12), renamed points, the version of 2019 and the last seven (D17) | S1, S3, S6–S8 | `job-total-station.test.ts`, `job-gps.test.ts` and `job-points.test.ts` with made-up jobs (`job-builder.testing.ts`): a network of nails, a nail measured twice, two nails with one name with and without a shot that decides, a station that hangs on such a one, a renamed nail, a free station confirmed and not, a station without a known nail, an impossible place, the numbers of 2019. Then all 246 real jobs, by hand | Built 2026-12-14. The real jobs: F10, F12 and F13 |
+| M3 | The mark on a point (D11): stored, in the points window, "Checked", the message on opening, set by the import window too | Q1 | `survey-points.test.ts`, `point-table.spec.ts`, `import-points.spec.ts`; undo and redo; through DWG and DXF | Built 2026-12-14 (D21, D22) |
+| M4 | One function for a survey file (D2, D3), and the window on top of it | – | The window's own specs stay green; a new spec for recognising each kind, by content and without an extension: `survey-file.spec.ts` | Built 2026-12-14 (D18, D20). One spec changed on purpose: a shot back that misses is a note now, not a refusal |
+| M5 | Upload (D1, D4, D5, D6, D7) | S2, S4, M2–M4, Q2 | `drawing-upload.service.spec.ts`: a job, a JobXML, a refusal that makes no drawing, Cancel, several files, the system sent. `library-view.component.spec.ts`: the summary, opening when there is nothing to tell. `survey-drawing.test.ts`: the drawing, through DXF and DWG | Built 2026-12-14 (D19) |
+| M6 | Texts in three languages, pickers, "Redraw lines from codes", the privacy page (D4, D13, D14, D15) | S5, Q3 | `import-points-dialog.component.spec.ts`, `survey-codes-host.spec.ts`; the translation goldens | Built 2026-12-14 |
 | M7 | *Joined with M2 on 2026-12-14:* S6 to S8 turned out to be small changes in the same files | – | – | – |
-| M8 | E2E of §1's "When is it done?", and the documents | M2–M6 | `MercatorSurveyingTests.cs`: a made-up `.job` with a free station through Upload, the marks after a reload, a refused file, a JobXML without an extension | |
+| M8 | E2E of §1's "When is it done?", and the documents | M2–M6 | `MercatorSurveyingTests.cs`: a made-up `.job` with a free station through Upload, the marks after a reload, a refused file, a JobXML without an extension. The job is made by `sampleSurvey()` and kept as `Fixtures/survey.job.txt`; `job-sample.test.ts` fails when the two differ | Written 2026-12-14; CI runs it |
 
 M2, M3 and M4 touch different files and can be built side by side.
 
@@ -325,7 +369,7 @@ M2, M3 and M4 touch different files and can be built side by side.
 - **A drawing without a coordinate system** (Q2).
 - **Showing or correcting measurements** (the surveying PRD's D33).
 - **The 19 `.job` files that aren't of Trimble Access.** They start with "Trimble Survey Controller", its predecessor. 17 look like a relative of the known
-  format, and none is read with it. They don't count among the 246. An issue of their own.
+  format, and none is read with it. They don't count among the 246. An issue of their own: #837.
 
 ## 8. Risks
 
@@ -334,7 +378,7 @@ M2, M3 and M4 touch different files and can be built side by side.
 - **A free station whose circle was not turned to the grid.** One of 37 was not; it has no points. Nothing in the file would show it, except a later
   shot to a known point. Such a shot is checked when there is one.
 - **Marks nobody looks at.** If most drawings have them, they mean nothing. They stand in 10 of the 246 jobs (F12). The cost: a wrong point with another
-  cause is only named with its station. None was found among 23,549 points compared with the office's drawings.
+  cause is only named with its station. None was found among 24,015 points compared with the office's drawings.
 - **A picker that shows everything** (D4) lets someone choose a wrong file. The refusal then has to be quick and clear.
 - **A larger page.** The readers and NGI's grids (1 MB) must not load with My drawings (S4).
 
@@ -354,3 +398,6 @@ M2, M3 and M4 touch different files and can be built side by side.
   apart from theirs. F7 and F8 were wrong before: a renaming record does say which point it means, and the version of 2019 only numbers its records
   otherwise. Everything together was run on all 246 jobs: all are read. The marks changed twice on the same day, the second time because F12 showed
   the one cause of points at another place (D10).
+- 2026-12-14: built. The reader in the repository was run on all 246 jobs again, against the JobXMLs and the office's drawings. That and the tests showed
+  four mistakes, all corrected: a guess that confirmed itself (F12), a station's turn taken from the last time it was stored (F11), a target record read at
+  the wrong place when it has a text before its name, and marks on codes that were never wrong (F13).
