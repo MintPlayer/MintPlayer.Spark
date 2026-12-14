@@ -185,8 +185,13 @@ ask about it often.
     compared with KiCad's own table, all widths are the same and 312 have the same strokes.
   - **`txt` and `italic` become the stroke font, never Arial.** Pythagoras draws them as strokes too: of the `txt` texts of 5 drawings, none of 198 is text in its PDFs, where an Arial text is (strokes
     inferred from that and from the number of lines, not seen).
-  - **The exact letter widths are not known.** The drawings don't give them: only 284 usable texts in `txt`, none in `italic`. At 0.83 times its own width, Newstroke leaves an error of 13 % at the
-    median. The strokes in Pythagoras' PDFs can give the widths and the slant of `italic`; that is measured in M2.
+  - **The letter widths are measured now** (M2, 2026-12-14), as a factor on Newstroke's own widths. `txt`: letters 1.03, digits, point and comma 0.90. `italic`: letters 1.03, digits 0.66, leaning
+    25.3 degrees (280 strokes; 80 % of them between 24.0 and 25.7).
+    - From the drawings: 104 `txt` texts of two or more digits in 6 files, 54 texts of letters in 10 files. A digit takes 0.83 of the text height.
+    - From the strokes in Pythagoras' PDFs: 5 drawings fitted to 27 PDFs. A `txt` digit takes 0.86 there (63 texts), so a user of Pythagoras sees less than 3 % difference.
+    - The spike's 0.83 for all characters was wrong: it counted texts of one digit, whose two points say nothing about the width.
+    - **Weak spots:** `italic` rests on 225 texts of digits, nearly all from one drawing, and 15 of letters. Its real letters are rounder than Newstroke's, so the look differs a little. The line distance
+      could be measured on 5 texts only and stays at AutoCAD's.
   - *Rejected:* Hershey, whose own letters are ASCII only; the EMS fonts (OFL, 154 of the 175); Relief SingleLine (OFL, 170, a good second); LibreCAD's fonts (GPL, or no licence named).
 - **SHX:** Autodesk documents the source (`.shp`), not the compiled file. Our own reader is realistic, about 300 lines. Autodesk's own SHX
   files are never shipped (D16).
@@ -505,10 +510,11 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [ ] `cad`, first part in `e1f03d41d`, 66 tests: sheets, views, images, PDF definitions, plot styles, dimension overrides. The link of a dimension to its shapes is being worked out from the bits of about
      3,000 real ones, because ACadSharp reads only the start of it.
    - [ ] The server: files of a drawing, tiles, the account's fonts and pen tables, one place for access. Mercator.Tests pass (294). Being finished: more tests, and the cap of 200 files per drawing goes (D33).
-   - [ ] `render`, first version in `ccdd7c072`, 402 tests. Its WebGL code has not run yet; it is being tried in headless Chromium. A character costs 36 bytes on the GPU, it was 32.
+   - [ ] `render`, first version in `ccdd7c072`, now 404 tests. Its WebGL code ran in headless Chromium: texts, images, sheets and views without an error, after three corrections. A character costs 36 bytes
+     on the GPU, it was 32. Still open: the direction in which a view turns is being proven with the 72 turned views in the real drawings, and very large letters are not sharp yet.
    - [ ] `snap`, blocks, attributes and text styles in `ccdd7c072`. One test fails until the app's model (`MercatorShape.json`) has an attribute for each new property row; that comes when the rows of
      dimensions and sheets are known too.
-     - [ ] The letter widths of `txt` and `italic` are being measured (S2/S3's rest); until then the factor is 0.83 and the slant 15 degrees.
+     - [x] The letter widths of `txt` and `italic` are measured (F5).
 2. [ ] In `snap` the commands for sheets, views, dimensions, leaders, tables, labels and images. The library `plot` (started 2026-12-14).
 3. [ ] The app: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.

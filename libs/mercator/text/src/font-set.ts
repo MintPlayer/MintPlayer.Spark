@@ -159,7 +159,7 @@ export function createFontSet(loader: FontLoader, userFonts: readonly UserFont[]
     let f = strokeFonts.get(kind);
     if (f === undefined) {
       const look = STROKE_TEXT[kind];
-      f = createStrokeFont({ id: `newstroke-${kind}`, name: 'Newstroke', widthFactor: look.widthFactor, oblique: look.oblique });
+      f = createStrokeFont({ id: `newstroke-${kind}`, name: 'Newstroke', widthFactor: look.widthFactor, numberFactor: look.numberFactor, oblique: look.oblique });
       strokeFonts.set(kind, f);
     }
     return f;

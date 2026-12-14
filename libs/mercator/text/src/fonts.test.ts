@@ -154,4 +154,19 @@ describe('Newstroke', () => {
     const txt = createStrokeFont({ id: 't', name: 'Newstroke', widthFactor: STROKE_TEXT.txt.widthFactor, oblique: 0 });
     expect(txt.advance('m')).toBeCloseTo(font.advance('m') * STROKE_TEXT.txt.widthFactor, 9);
   });
+
+  it('gives numbers their own width factor, in the advance and in the shape (annotation PRD D2)', () => {
+    const fonts = createFontSet(diskLoader);
+    for (const kind of ['txt', 'italic'] as const) {
+      const look = STROKE_TEXT[kind];
+      const f = fonts.font({ name: kind });
+      for (const c of '0123456789.,') expect(f.advance(c), `${kind} ${c}`).toBeCloseTo(font.advance(c) * look.numberFactor, 9);
+      for (const c of 'AHmw-') expect(f.advance(c), `${kind} ${c}`).toBeCloseTo(font.advance(c) * look.widthFactor, 9);
+      const xs = (g: typeof font, c: string): number[] => (g.shape(c)?.commands ?? []).map((cm) => cm[1] as number);
+      expect(Math.max(...xs(f, '8'))).toBeCloseTo(Math.max(...xs(font, '8')) * look.numberFactor, 9);
+      expect(Math.max(...xs(f, 'H'))).toBeCloseTo(Math.max(...xs(font, 'H')) * look.widthFactor, 9);
+    }
+    expect(STROKE_TEXT.italic.numberFactor).toBeLessThan(STROKE_TEXT.italic.widthFactor);
+    expect(createStrokeFont({ id: 'x', name: 'x', widthFactor: 1, numberFactor: 0.5, oblique: 0 }).advance('1')).toBeCloseTo(font.advance('1') * 0.5, 9);
+  });
 });
