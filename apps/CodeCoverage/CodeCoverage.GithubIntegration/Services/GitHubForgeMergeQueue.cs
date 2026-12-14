@@ -1013,7 +1013,7 @@ public partial class GitHubForgeMergeQueue : IForgeMergeQueue
     /// The <c>merge-async</c> envelope, <c>{ status, details: { message, uuid?, sha? } }</c>, by status code
     /// (D13, D17): 202 pending, 200 merged (a repeat of a merged request, so retries are safe), 400 failed
     /// synchronously ("head branch was modified" is its own state), 409 a request already pending (its uuid
-    /// is in the body).
+    /// is in the body, and nothing that says whose it is: #726).
     /// </summary>
     private static ForgeMergeRequest ReadMergeReply(Reply reply)
     {
@@ -1028,7 +1028,7 @@ public partial class GitHubForgeMergeQueue : IForgeMergeQueue
         var status = Str(root, "status");
 
         if (reply.Status == HttpStatusCode.Conflict)
-            return new ForgeMergeRequest(EForgeMergeState.Pending, uuid, null, message);
+            return new ForgeMergeRequest(EForgeMergeState.Pending, uuid, null, message, AlreadyPending: true);
 
         if (reply.Status == HttpStatusCode.BadRequest && message is not null
             && message.Contains("head branch was modified", StringComparison.OrdinalIgnoreCase))

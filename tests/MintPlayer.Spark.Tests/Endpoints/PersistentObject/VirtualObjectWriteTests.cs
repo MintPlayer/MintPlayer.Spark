@@ -31,8 +31,10 @@ public class VirtualObjectWriteTests(SparkSharedDatabase database)
         }
     };
 
+    private static readonly Guid ConfirmTypeId = Guid.Parse("88888888-bbbb-bbbb-bbbb-888888888888");
+
     private SparkEndpointFactory Factory(VirtualNoteBook book, IPermissionService? permissions = null)
-        => new(Database, [Model(NoteTypeId, "VirtualNote"), Model(PageTypeId, "VirtualStartPage")], services =>
+        => new(Database, [Model(NoteTypeId, "VirtualNote"), Model(PageTypeId, "VirtualStartPage"), Model(ConfirmTypeId, "VirtualConfirm")], services =>
         {
             services.AddSingleton(book);
             if (permissions is not null)
@@ -63,6 +65,39 @@ public class VirtualObjectWriteTests(SparkSharedDatabase database)
         saved.Id.Should().Be("notes/1");
         book.Notes.Should().ContainKey("notes/1");
         book.Notes["notes/1"].Should().Be("Groceries");
+    }
+
+    /// <summary>#734: the save of a class-less type asks the disabled-action rule, as a stored type's save does.</summary>
+    [Fact]
+    public async Task A_save_while_New_is_withheld_is_refused_before_the_hook_runs()
+    {
+        var book = new VirtualNoteBook { RefuseNew = true };
+        await using var factory = Factory(book);
+        await using var scope = factory.GetService<IServiceScopeFactory>().CreateAsyncScope();
+        var databaseAccess = scope.ServiceProvider.GetRequiredService<IDatabaseAccess>();
+
+        var save = await Record.ExceptionAsync(
+            async () => await databaseAccess.SavePersistentObjectAsync(await NoteAsync(scope.ServiceProvider, "Groceries")));
+
+        save.Should().BeOfType<MintPlayer.Spark.Exceptions.SparkActionDisabledException>()
+            .Which.ActionName.Should().Be("New");
+        book.Notes.Should().BeEmpty("the class-less OnSaveAsync never ran");
+    }
+
+    /// <summary>#734: the check before a confirmation (a picker's Add new for a type that is never stored) asks the rule too.</summary>
+    [Fact]
+    public async Task A_confirmation_while_New_is_withheld_is_refused()
+    {
+        await using var factory = Factory(new VirtualNoteBook { RefuseNew = true });
+        await using var scope = factory.GetService<IServiceScopeFactory>().CreateAsyncScope();
+        var savePath = scope.ServiceProvider.GetRequiredService<MintPlayer.Spark.Services.IPersistentObjectSavePath>();
+        var entityType = scope.ServiceProvider.GetRequiredService<MintPlayer.Spark.Services.IModelLoader>().GetEntityType(ConfirmTypeId)!;
+        var draft = await scope.ServiceProvider.GetRequiredService<IManager>().GetPersistentObjectAsync("VirtualConfirm");
+
+        savePath.IsConfirmedNotStored(entityType).Should().BeTrue();
+        var confirm = await Record.ExceptionAsync(() => savePath.ConfirmAsync(entityType, draft));
+
+        confirm.Should().BeOfType<MintPlayer.Spark.Exceptions.SparkActionDisabledException>();
     }
 
     [Fact]
@@ -122,7 +157,29 @@ public sealed class VirtualNoteBook
 {
     public ConcurrentDictionary<string, string?> Notes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public string? LastDeleteEtag { get; set; }
+    public bool RefuseNew { get; set; }
     public int NextId;
+}
+
+/// <summary>A class-less type with no save hook, so a create of it is confirmed, never stored; only its rule is here.</summary>
+public sealed class VirtualConfirmActions : ISparkOwnsRowSecurity
+{
+    private readonly VirtualNoteBook book;
+
+    public VirtualConfirmActions(VirtualNoteBook book) => this.book = book;
+
+    public string RowSecurityRationale => "Test fixture: no rows.";
+
+    public Task OnDisableActionsAsync(IReadOnlyList<MintPlayer.Spark.Actions.DisableActionsItem> items)
+    {
+        if (book.RefuseNew)
+        {
+            foreach (var item in items)
+                item.Target.DisableActions("New");
+        }
+
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Found by name, like <see cref="VirtualStartPageActions"/>; it owns the type's storage.</summary>
@@ -145,5 +202,17 @@ public sealed class VirtualNoteActions : ISparkOwnsRowSecurity
     {
         book.LastDeleteEtag = etag;
         return Task.FromResult(book.Notes.TryRemove(id, out _));
+    }
+
+    /// <summary>The disabled-action rule of a class-less type, found by its signature (#734).</summary>
+    public Task OnDisableActionsAsync(IReadOnlyList<MintPlayer.Spark.Actions.DisableActionsItem> items)
+    {
+        if (book.RefuseNew)
+        {
+            foreach (var item in items)
+                item.Target.DisableActions("New");
+        }
+
+        return Task.CompletedTask;
     }
 }

@@ -638,8 +638,9 @@ public class GitHubEventsRecipientTests : CoverageTest
 
         await recipient.HandleAsync(Message("pull_request", MergedPr()));
 
-        bus.Messages.OfType<ForgeWebhookMessage<PullRequestMerged>>().Should().ContainSingle()
-            .Which.Event.MergeCommitSha.Should().Be(BaseSha, "the fixture's merge_commit_sha");
+        var merged = bus.Messages.OfType<ForgeWebhookMessage<PullRequestMerged>>().Should().ContainSingle().Which.Event;
+        merged.MergeCommitSha.Should().Be(BaseSha, "the fixture's merge_commit_sha");
+        merged.BaseRef.Should().Be("master");
     }
 
     /// <summary>Labels as Octokit requires them, which is every field a delivery carries.</summary>
@@ -786,6 +787,81 @@ public class GitHubEventsRecipientTests : CoverageTest
         await recipient.HandleAsync(Message("pull_request", MergedPr(headFromFork: true)));
 
         (await DeliverForgeEventsAsync(session, bus)).DeletedBranches.Should().BeEmpty();
+    }
+
+    /// <summary>Runs the neutral half on one merged pull request, in a repository that deletes merged branches.</summary>
+    private async Task<CodeCoverage.Tests.Services.ScriptedDiffService> DeliverMergeAsync(
+        CodeCoverage.Tests.Services.ScriptedDiffService forge, string headRef = "feature/thing", string? baseRef = "master", string? defaultBranch = "master")
+    {
+        using var session = Store.OpenSession();
+        await SeedRepositoryAsync(session, EDeleteBranchPolicy.Enabled);
+        var id = Repository.DocumentId(EForgeProvider.GitHub, RepoId);
+        (await session.LoadAsync<Repository>(id))!.DefaultBranch = defaultBranch;
+        await session.SaveChangesAsync();
+
+        var bus = new RecordingMessageBus();
+        bus.Messages.Add(new ForgeWebhookMessage<PullRequestMerged>(EForgeProvider.GitHub,
+            new PullRequestMerged(id, 42, headRef, HeadIsFromSameRepository: true, MergeCommitSha: null, BaseRef: baseRef)));
+        return await DeliverForgeEventsAsync(session, bus, forge);
+    }
+
+    /// <summary>
+    /// #742: deleting the branch of #725 through the API closed #732, which was based on it. What is based on the branch moves to
+    /// the merged pull request's base first, and is told so.
+    /// </summary>
+    [Fact]
+    public async Task Issue742_what_is_based_on_a_merged_branch_moves_to_its_base_before_the_branch_goes()
+    {
+        var forge = await DeliverMergeAsync(new());
+
+        var (from, to, comment, deletedBefore) = forge.Retargets.Should().ContainSingle().Which;
+        from.Should().Be("feature/thing");
+        to.Should().Be("master");
+        deletedBefore.Should().Be(0, "GitHub closes them when the branch goes first");
+        comment.Should().Contain("now `master`").And.Contain("the branch of #42").And.Contain("git rebase --onto");
+        forge.DeletedBranches.Should().Equal("feature/thing");
+    }
+
+    [Fact]
+    public async Task Issue742_a_branch_that_something_is_still_based_on_stays()
+        => (await DeliverMergeAsync(new() { RetargetSucceeds = false })).DeletedBranches.Should().BeEmpty();
+
+    /// <summary>Merging master into a release branch must not move every pull request that is based on master.</summary>
+    [Fact]
+    public async Task Issue742_the_default_branch_stays_with_everything_based_on_it()
+    {
+        var forge = await DeliverMergeAsync(new(), headRef: "master", baseRef: "release/1.x");
+
+        forge.Retargets.Should().BeEmpty();
+        forge.DeletedBranches.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Issue742_a_protected_branch_stays_with_everything_based_on_it()
+    {
+        var forge = await DeliverMergeAsync(new() { ProtectedBranches = { "release/1.x" } }, headRef: "release/1.x");
+
+        forge.Retargets.Should().BeEmpty();
+        forge.DeletedBranches.Should().BeEmpty();
+    }
+
+    /// <summary>The App's own ruleset protects these against everybody else, so that says nothing here.</summary>
+    [Fact]
+    public async Task Issue742_the_apps_own_backport_branch_goes_although_it_is_protected()
+    {
+        const string branch = "backport/7-dotnet-10.x";
+        var forge = await DeliverMergeAsync(new() { ProtectedBranches = { branch } }, headRef: branch, baseRef: "release/dotnet-10.x");
+
+        forge.DeletedBranches.Should().Equal(branch);
+    }
+
+    [Fact]
+    public async Task Issue742_without_the_merged_base_the_branch_stays()
+    {
+        var forge = await DeliverMergeAsync(new(), baseRef: null);
+
+        forge.Retargets.Should().BeEmpty();
+        forge.DeletedBranches.Should().BeEmpty();
     }
 
     /// <summary>

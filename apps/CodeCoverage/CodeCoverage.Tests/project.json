@@ -1,6 +1,14 @@
 {
   "name": "CodeCoverage.Tests",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/apps/CodeCoverage/CodeCoverage.GitWriter.Tests/_Infrastructure/GitHttpServer.cs",
+      "{workspaceRoot}/apps/CodeCoverage/CodeCoverage.GitWriter.Tests/_Infrastructure/Fixture.cs"
+    ]
+  },
   "targets": {
     "test": {
       "inputs": [

@@ -40,6 +40,8 @@ internal sealed partial class OrganizationRowPolicy : IRowFilterPolicy
     /// <summary>An organization id no document holds: random per process, never written anywhere.</summary>
     internal static readonly string[] NoOrganization = ["Organizations/none/" + Guid.NewGuid().ToString("N")];
 
+    // The analyzer of SPARK070 cannot read this from the package, and holds the same two types by name
+    // (SparkContextFilterAnalyzer.RowRules.cs, ShippedPolicyCoverage).
     public bool AppliesTo(Type entityType)
         => typeof(IOrganizationOwned).IsAssignableFrom(entityType) || typeof(Organization).IsAssignableFrom(entityType);
 

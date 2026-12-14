@@ -46,7 +46,12 @@ public enum DisableActionsTargetKind
 /// <para>
 /// A decision about <c>New</c> sees no entity (there is none yet), and a create request names no
 /// query, so a hook that withholds <c>New</c> only for a particular query hides the button but cannot
-/// be enforced at submit. Decide <c>New</c> on the user and stored state alone.
+/// be enforced at submit. Decide <c>New</c> on the user, stored state and the parent
+/// (<see cref="Parent"/>, which a create from a sub-query carries at both moments). A caller can leave the parent
+/// out of a create, so what must hold for every save belongs in a save hook or a row rule that looks at the
+/// reference itself. It is asked at three
+/// moments: for a query (the list's New button), for the new object itself
+/// (<see cref="IsNewObject"/>: the create page), and at the save.
 /// </para>
 /// </remarks>
 public sealed class DisableActionsContext
@@ -78,12 +83,28 @@ public sealed class DisableActionsContext
     /// </summary>
     public object? Entity { get; init; }
 
+    /// <summary>
+    /// True when the target is a new, unsaved object being built for a form (<c>POST /spark/po/new</c>, #734): the
+    /// <see cref="Phase"/> is Load, the target an object, and it has no <see cref="Id"/>. A rule that withholds
+    /// <c>New</c> answers it here, with <see cref="Parent"/> and <see cref="ParentType"/> when the New started from one
+    /// (a sub-query's, a reference picker's owner), and adds a notification that says why: the create page then shows
+    /// the notification and no form. At a save the same rule is asked at <see cref="DisableActionsPhase.Submit"/> with
+    /// <see cref="ActionName"/> <c>New</c>, and refuses it with a 403.
+    /// </summary>
+    public bool IsNewObject
+        => Phase == DisableActionsPhase.Load && TargetKind == DisableActionsTargetKind.PersistentObject && string.IsNullOrEmpty(Id);
+
     /// <summary>The query, for a <see cref="DisableActionsTargetKind.Query"/> target.</summary>
     public SparkQueryInfo? Query { get; init; }
 
     /// <summary>
     /// For a <see cref="DisableActionsTargetKind.Query"/> target running as a sub-query: the object
     /// whose detail page it is rendered on (a different type). Null for a top-level query.
+    /// <para>
+    /// For a new object (<see cref="IsNewObject"/>) and for a create at <see cref="DisableActionsPhase.Submit"/>
+    /// (#734): the parent the New started from, as <c>/po/new</c> and <c>/po/create</c> each resolved it, or null for a
+    /// standalone New. A reference picker's confirmation sees none.
+    /// </para>
     /// </summary>
     public PersistentObject? Parent { get; init; }
 

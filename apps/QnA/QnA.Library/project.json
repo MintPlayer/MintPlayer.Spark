@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/contributions/MintPlayer.Spark.Contributions/Targets/spark-contributions.targets"
+    ]
+  }
+}

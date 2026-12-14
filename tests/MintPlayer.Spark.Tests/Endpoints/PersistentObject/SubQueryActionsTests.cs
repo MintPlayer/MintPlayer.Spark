@@ -300,6 +300,62 @@ public class SubQueryActionsTests : SparkTestDriver
         host.Recorder.NewCalls.Select(c => c.ToLowerInvariant()).Should().Equal("bqparents/1|bqparent|bq-children");
     }
 
+    private static object ChildCreate(string title, bool fromSubQuery) => fromSubQuery
+        ? new
+        {
+            persistentObject = ChildObject(title),
+            parentId = "BqParents/1",
+            parentType = "BqParent",
+            queryId = "bq-children",
+        }
+        : new { persistentObject = ChildObject(title) };
+
+    private static object ChildObject(string title) => new
+    {
+        name = "BqChild",
+        objectTypeId = ChildTypeId.ToString(),
+        attributes = new[] { new { name = "Title", value = title, isValueChanged = true } },
+    };
+
+    /// <summary>#734: a rule that looks at the parent holds the page (/po/new) and the save (/po/create) alike.</summary>
+    [Fact]
+    public async Task A_rule_that_looks_at_the_parent_withholds_New_on_the_page_and_refuses_the_save()
+    {
+        var host = await StartAsync();
+        await SeedChildrenAsync();
+        host.Recorder.RefuseNewUnder = "BqParents/1";
+
+        var (newStatus, newBody) = await host.SendAsync("/spark/po/new",
+            Wire.Typed(ChildTypeId, new { parentId = "BqParents/1", parentType = "BqParent", queryId = "bq-children" }));
+        var (createStatus, createBody) = await host.SendAsync("/spark/po/create", Wire.Typed(ChildTypeId, ChildCreate("under-closed", fromSubQuery: true)));
+
+        newStatus.Should().Be(HttpStatusCode.OK);
+        var result = newBody.GetProperty("result");
+        result.GetProperty("disabledActions").EnumerateArray().Select(e => e.GetString()).Should().Equal("New");
+        result.GetProperty("notifications").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("message").GetProperty("en").GetString().Should().Be("The parent is closed.");
+
+        createStatus.Should().Be(HttpStatusCode.Forbidden);
+        createBody.GetProperty("result").GetProperty("action").GetString().Should().Be("New");
+
+        // The save saw the parent the create resolved, as the page load saw the one /po/new resolved.
+        host.Recorder.NewTargets.Select(t => t.ToLowerInvariant()).Should()
+            .Contain("load||bqparents/1|bqparent").And.Contain("submit|new|bqparents/1|bqparent");
+    }
+
+    [Fact]
+    public async Task The_same_rule_lets_a_create_without_that_parent_through()
+    {
+        var host = await StartAsync();
+        await SeedChildrenAsync();
+        host.Recorder.RefuseNewUnder = "BqParents/1";
+
+        var (status, _) = await host.SendAsync("/spark/po/create", Wire.Typed(ChildTypeId, ChildCreate("standalone", fromSubQuery: false)));
+
+        status.Should().Be(HttpStatusCode.Created);
+        host.Recorder.NewTargets.Select(t => t.ToLowerInvariant()).Should().Contain("submit|new||");
+    }
+
     [Fact]
     public async Task The_base_fills_the_single_reference_to_the_parent()
     {
@@ -481,6 +537,10 @@ public sealed class BqRecorder
 {
     public List<string> NewCalls { get; } = [];
     public List<string> QueryTargets { get; } = [];
+    public List<string> NewTargets { get; } = [];
+
+    /// <summary>The id of a parent under which the child's New is withheld (#734).</summary>
+    public string? RefuseNewUnder { get; set; }
 }
 
 public class BqParent
@@ -555,6 +615,18 @@ public class BqChildActions(IEntityMapper entityMapper, BqRecorder recorder, ISp
 
         if (context.Entity is BqChild { Title: "frozen" })
             target.DisableActions("Delete");
+
+        // #734: a rule about the parent, for a new object (no entity): the page load and the save must agree.
+        if (context.TargetKind == DisableActionsTargetKind.PersistentObject && context.Entity is null)
+        {
+            recorder.NewTargets.Add($"{context.Phase}|{context.ActionName}|{context.Parent?.Id}|{context.ParentType}");
+            if (recorder.RefuseNewUnder is { } closed && string.Equals(context.Parent?.Id, closed, StringComparison.OrdinalIgnoreCase))
+            {
+                target.DisableActions("New");
+                target.AddNotification("The parent is closed.", MintPlayer.Spark.Abstractions.ClientOperations.NotificationKind.Warning);
+            }
+        }
+
         return Task.CompletedTask;
     }
 

@@ -1,6 +1,7 @@
 using CodeCoverage.Entities;
 using CodeCoverage.Forge;
 using CodeCoverage.LookupReferences;
+using CodeCoverage.PackageVersioning;
 using Microsoft.Extensions.Logging;
 using MintPlayer.SourceGenerators.Attributes;
 using CodeCoverage.Indexes;
@@ -121,13 +122,19 @@ public partial class ForgeEventsRecipient :
     }
 
     /// <summary>
-    /// Deletes a merged pull request's head branch, when the repository opted in.
+    /// Deletes a merged pull request's head branch, when the repository opted in. The open pull requests that are based on it
+    /// move to the merged one's base first (#742).
     /// </summary>
     /// <remarks>
     /// <b>Policy lives here; the ref delete lives in the forge.</b> Resolving the opt-in and
     /// refusing to touch a fork's branch are decisions the app makes identically for every forge —
     /// only the delete itself is forge work, and it went behind
     /// <see cref="IForgeIntegration.DeleteBranchAsync"/>.
+    /// <para>
+    /// <b>The branch goes only when nothing is based on it any more.</b> A forge closes the pull requests on a branch that is
+    /// deleted through its API, and a branch too many costs nothing. The default branch and a protected one always stay, and
+    /// keep what is based on them: merging <c>master</c> into a release branch must not move every open pull request.
+    /// </para>
     /// <para>
     /// Deliberately not on the project-automation path. A board and a repository are siblings, so
     /// gating this on a board would make it unreachable for an owner with no board, inert for a
@@ -152,8 +159,37 @@ public partial class ForgeEventsRecipient :
 
         if (!Repository.ResolveDeleteBranchOnPrClose(repository, account)) return;
 
-        await forges.For(repository).DeleteBranchAsync(repository, headRef, cancellationToken);
+        if (evt.BaseRef is not { Length: > 0 } baseRef || headRef == baseRef || headRef == repository.DefaultBranch) return;
+
+        var forge = forges.For(repository);
+        // The App's own ruleset protects its backport branches against everybody else, and lets the App delete them.
+        if (!headRef.StartsWith(BackportRecipient.HeadPrefix, StringComparison.Ordinal)
+            && await forge.IsBranchProtectedAsync(repository, headRef, cancellationToken))
+        {
+            logger.LogInformation("Kept {Branch} of {Repository} after #{Number} was merged: it is protected.", headRef, repository.FullName, evt.Number);
+            return;
+        }
+
+        if (!await forge.RetargetPullRequestsAsync(repository, headRef, baseRef, RetargetComment(evt.Number, headRef, baseRef), cancellationToken))
+        {
+            logger.LogWarning("Kept {Branch} of {Repository} after #{Number} was merged: an open pull request is still based on it.",
+                headRef, repository.FullName, evt.Number);
+            return;
+        }
+
+        await forge.DeleteBranchAsync(repository, headRef, cancellationToken);
     }
+
+    /// <summary>What a pull request is told when its base is changed (#742). A squash leaves it holding the merged commits.</summary>
+    internal static string RetargetComment(int mergedNumber, string fromBranch, string toBranch) => $"""
+        The base of this pull request is now `{toBranch}`. It was `{fromBranch}`, the branch of #{mergedNumber}, and that pull request is merged.
+
+        If #{mergedNumber} was squashed, this pull request still shows its commits. A rebase onto the new base drops them:
+
+        ```
+        git rebase --onto <the new base> <the last commit of #{mergedNumber} in this branch>
+        ```
+        """;
 
     /// <summary>
     /// An owner renamed itself, so every full name beneath it is now wrong.

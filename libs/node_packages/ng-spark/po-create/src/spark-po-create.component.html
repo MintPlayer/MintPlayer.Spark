@@ -10,20 +10,28 @@
 
     <spark-page-notifications [notifications]="notifications()" />
 
-    <spark-po-form
-      [entityType]="et"
-      [(formData)]="formData"
-      [(refreshOverlay)]="refreshOverlay"
-      [objectTypeId]="type()"
-      [parentType]="type()"
-      [referenceParentId]="subQueryParent()?.parentId"
-      [referenceParentType]="subQueryParent()?.parentType"
-      [validationErrors]="validationErrors()"
-      [showButtons]="true"
-      [isSaving]="isSaving()"
-      (save)="onSave()"
-      (cancel)="onCancel()">
-    </spark-po-form>
+    <!-- A New that is not possible now (#734) has nothing to fill in: the reason above, a way back, and no form. -->
+    @if (newRefused()) {
+      @if (!notifications().length && !generalErrors().length) {
+        <bs-alert [color]="'warning'" class="mb-3">{{ 'common.notPossibleNow' | t }}</bs-alert>
+      }
+      <button type="button" [color]="colors.secondary" (click)="onCancel()">{{ 'common.back' | t }}</button>
+    } @else {
+      <spark-po-form
+        [entityType]="et"
+        [(formData)]="formData"
+        [(refreshOverlay)]="refreshOverlay"
+        [objectTypeId]="type()"
+        [parentType]="type()"
+        [referenceParentId]="subQueryParent()?.parentId"
+        [referenceParentType]="subQueryParent()?.parentType"
+        [validationErrors]="validationErrors()"
+        [showButtons]="true"
+        [isSaving]="isSaving()"
+        (save)="onSave()"
+        (cancel)="onCancel()">
+      </spark-po-form>
+    }
   } @else {
     <div class="text-center p-5">
       <bs-spinner />

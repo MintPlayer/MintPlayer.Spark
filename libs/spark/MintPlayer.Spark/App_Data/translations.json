@@ -16,6 +16,7 @@
     "details":     { "en": "Details",    "fr": "Détails",        "nl": "Details" },
     "properties":  { "en": "Properties", "fr": "Propriétés",     "nl": "Eigenschappen" },
     "addNewReference":   { "en": "Add new",          "fr": "Ajouter un nouveau", "nl": "Nieuw toevoegen" },
+    "notPossibleNow":    { "en": "This is not possible at the moment.", "fr": "Ce n'est pas possible pour le moment.", "nl": "Dit is op dit moment niet mogelijk." },
     "createCancelled":   { "en": "Nothing was created.", "fr": "Rien n'a été créé.", "nl": "Er werd niets aangemaakt." },
     "selectPlaceholder": { "en": "-- Select --",     "fr": "-- Sélectionner --", "nl": "-- Selecteer --" },
     "noItemsFound":      { "en": "No items found",   "fr": "Aucun élément trouvé", "nl": "Geen items gevonden" },

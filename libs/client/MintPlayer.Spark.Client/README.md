@@ -7,14 +7,29 @@ so a test can drive a real application end-to-end without a browser.
 using var client = new SparkClient(httpClient);
 await client.LoginAsync("alice@example.com", "hunter2");
 
-var car = await client.CreatePersistentObjectAsync(new PersistentObject
-{
-    Name = "Car",
-    Attributes = [new() { Name = "LicensePlate", Value = "1-ABC-123" }],
-});
+var draft = await client.NewPersistentObjectAsync("car");   // the server's own blank object: rights, defaults, hooks
+draft["LicensePlate"].SetValue("1-ABC-123");
+var car = await client.CreatePersistentObjectAsync(draft);
 
 var results = await client.ExecuteQueryAsync("cars", take: 10, search: "ABC");
 ```
+
+### Setting a value: use `SetValue`
+
+`attribute.SetValue(x)` is the way to set a value you mean as an edit: it also marks the attribute as changed.
+**Assigning `attribute.Value = x` does not.** `Value` is deliberately a plain property, because the server
+uses the same class and sets it on every load; marking there would make every loaded value come back as
+changed. The difference matters for an attribute that a per-row rule hides from the caller: the save drops
+such a value unless it is marked changed, and the history keeps only changed attributes. Use
+`SetOriginalValue` for a default that should not make the object dirty.
+
+Build the object with `NewPersistentObjectAsync` (not `new PersistentObject { … }`) unless the point of
+your test is a forged object: the server then applies the caller's rights and the type's `OnNewAsync`
+defaults to it, as it does for a browser. A New that started somewhere takes a `SparkNewOptions`
+(an `AsDetail` row, a sub-query, a reference picker's Add new). A New from a sub-query must pass the same
+parent to the create (`SparkSubQueryParent`), or the saved object loses its parent. When the type's New is
+disabled for the caller, the blank object still comes back (200), with `disabledActions` holding `New` and the
+reason in `notifications` on the wire (this client does not read those two fields); the create is refused (403).
 
 ---
 
@@ -88,7 +103,7 @@ anti-forgery gate and no useful message.
 | Method | Endpoint |
 |---|---|
 | `GetPersistentObjectAsync(type, id)` | `POST /spark/po/load` |
-| `CreatePersistentObjectAsync(obj)` | `POST /spark/po/create` |
+| `CreatePersistentObjectAsync(obj, subQueryParent)` | `POST /spark/po/create` (`subQueryParent`: the parent a sub-query's New started from) |
 | `UpdatePersistentObjectAsync(obj)` — `obj.Etag` from the load is required | `POST /spark/po/update` |
 | `DeletePersistentObjectAsync(type, id, etag)`, or `DeletePersistentObjectAsync(obj)` for a loaded object | `POST /spark/po/delete` |
 | `DeletePersistentObjectsAsync(type, rows, queryId, parentId, parentType, reason)` — `rows` are `SparkRowVersion(id, etag)`, e.g. `SparkRowVersion.Of(queryRow)` | `POST /spark/po/delete-many` |
@@ -98,8 +113,7 @@ anti-forgery gate and no useful message.
 | `ExecuteActionAsync(type, name, parent, selectedItemIds, parentId, parentType, queryId, …)` | `POST /spark/actions/execute` |
 | `ContinueAsync(result, option, persistentObject)` | the same endpoint, one answer further |
 | `RefreshPersistentObjectAsync(obj, triggeredBy)` | `POST /spark/po/refresh` |
-| `NewPersistentObjectAsync(type, asDetailAttribute, parentType, parentId, parameters)` | `POST /spark/po/new` |
-| `NewPersistentObjectFromSubQueryAsync(type, parentType, parentId, queryId, parameters)` | `POST /spark/po/new` (sub-query context: the base `OnNewAsync` fills the reference to the parent) |
+| `NewPersistentObjectAsync(type, options)` | `POST /spark/po/new`. `SparkNewOptions`: `AsDetailAttribute`, `ParentType`, `ParentId`, `QueryId` (sub-query: the base `OnNewAsync` fills the reference to the parent; `SparkNewOptions.FromSubQuery`), `ReferenceAttribute` + `Parent` (a reference picker's Add new), `Parameters` |
 | `DeleteRowAsync(type, asDetailAttribute, parentType, parentId, rowKey)` | `POST /spark/po/delete-row` |
 | `ListEntityTypesAsync()` / `GetEntityTypeAsync(type)` | `GET /spark/types`, `GET /spark/types/{id}` |
 | `ListAliasesAsync()` | `GET /spark/aliases` |

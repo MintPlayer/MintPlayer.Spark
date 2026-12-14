@@ -1,4 +1,12 @@
 {
   "name": "CodeCoverage",
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json"
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/apps/CodeCoverage/contracts/dependency-update/*.schema.json",
+      "{workspaceRoot}/apps/CodeCoverage/dependency-action/templates/*.yml"
+    ]
+  }
 }

@@ -35,21 +35,29 @@
     @if (item()) {
     <h2 class="mb-4">{{ 'common.edit' | t }} {{ (et.label | resolveTranslation) || et.name }}</h2>
 
-    <spark-po-form
-      [entityType]="formEntityType() ?? et"
-      [(formData)]="formData"
-      [(refreshOverlay)]="refreshOverlay"
-      [objectTypeId]="type"
-      [objectId]="id"
-      [loadedObject]="item()"
-      [validationErrors]="validationErrors()"
-      [showButtons]="true"
-      [isSaving]="isSaving()"
-      [parentId]="id"
-      [parentType]="type"
-      (save)="onSave()"
-      (cancel)="onCancel()">
-    </spark-po-form>
+    <!-- An Edit that is disabled (#734) is refused at the save too: the notifications above say why, and no form. -->
+    @if (editDisabled()) {
+      @if (!item()?.notifications?.length) {
+        <bs-alert [color]="'warning'" class="mb-3">{{ 'common.notPossibleNow' | t }}</bs-alert>
+      }
+      <button type="button" [color]="colors.secondary" (click)="onCancel()">{{ 'common.back' | t }}</button>
+    } @else {
+      <spark-po-form
+        [entityType]="formEntityType() ?? et"
+        [(formData)]="formData"
+        [(refreshOverlay)]="refreshOverlay"
+        [objectTypeId]="type"
+        [objectId]="id"
+        [loadedObject]="item()"
+        [validationErrors]="validationErrors()"
+        [showButtons]="true"
+        [isSaving]="isSaving()"
+        [parentId]="id"
+        [parentType]="type"
+        (save)="onSave()"
+        (cancel)="onCancel()">
+      </spark-po-form>
+    }
     }
   } @else {
     <div class="text-center p-5">

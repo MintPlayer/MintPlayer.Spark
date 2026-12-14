@@ -144,6 +144,15 @@ export class SparkPoNewModalComponent implements OnInit {
         }),
       ]);
       this.allEntityTypes = types;
+      // New is not possible now (#734): the object says so, with the rule's notifications. As the create page does,
+      // the popup shows why and no form (loadFailed leaves the form out and Save disabled).
+      if (po?.disabledActions?.some(name => ['new', 'save'].includes(name.toLowerCase()))) {
+        this.loadFailed.set(true);
+        this.validationErrors.set(po.notifications?.length
+          ? po.notifications.map(n => ({ attributeName: '', errorMessage: n.message, ruleType: 'error' }) as ValidationError)
+          : [{ attributeName: '', errorMessage: { en: 'The new item could not be prepared.' }, ruleType: 'error' } as ValidationError]);
+        return;
+      }
       // What OnNewAsync decided (hidden, read-only, required) applies from the first render.
       this.refreshOverlay.set(overlayFromResponse(po));
       this.formData.set(nestedPoToDict(po));
@@ -277,5 +286,7 @@ function errorsOf(e: unknown, fallback: string): ValidationError[] {
   const error = e as HttpErrorResponse;
   const errors = error?.error?.result?.errors ?? error?.error?.errors;
   if (error?.status === 400 && errors) return errors;
-  return [{ attributeName: '', errorMessage: { en: error?.message || fallback }, ruleType: 'error' } as ValidationError];
+  // A refusal of any status says why in its own text when it has one (#734); Angular's generic message is the last resort.
+  const text = error?.error?.result?.error ?? error?.error?.error;
+  return [{ attributeName: '', errorMessage: { en: (typeof text === 'string' && text) || error?.message || fallback }, ruleType: 'error' } as ValidationError];
 }

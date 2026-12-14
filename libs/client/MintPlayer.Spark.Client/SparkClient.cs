@@ -307,11 +307,18 @@ public partial class SparkClient : IDisposable
     /// <c>StatusCode = HttpStatusCode.NoContent</c>.
     /// </para>
     /// </remarks>
+    /// <param name="obj">The object, best made by <see cref="NewPersistentObjectAsync(Guid,SparkNewOptions?,CancellationToken,SparkRetryHandler?,SparkOperationHandler?)"/> and <see cref="PersistentObjectAttribute.SetValue{T}"/>.</param>
+    /// <param name="subQueryParent">
+    /// The parent of a New that started from a sub-query: the same three fields the New was given. The server
+    /// resolves it again and hands it to the save hooks as <see cref="PersistentObject.Parent"/>; without it the
+    /// saved object loses its parent.
+    /// </param>
     public Task<PersistentObject> CreatePersistentObjectAsync(
-        PersistentObject obj, CancellationToken cancellationToken = default, SparkRetryHandler? onRetry = null, SparkOperationHandler? onOperation = null)
+        PersistentObject obj, SparkSubQueryParent? subQueryParent = null, CancellationToken cancellationToken = default,
+        SparkRetryHandler? onRetry = null, SparkOperationHandler? onOperation = null)
     {
         ArgumentNullException.ThrowIfNull(obj);
-        return SendPersistentObjectAsync("/spark/po/create", obj.Name, id: null, obj, onRetry, onOperation, cancellationToken);
+        return SendPersistentObjectAsync("/spark/po/create", obj.Name, id: null, obj, subQueryParent, onRetry, onOperation, cancellationToken);
     }
 
     /// <summary>
@@ -328,7 +335,7 @@ public partial class SparkClient : IDisposable
             throw new ArgumentException("PersistentObject must have an Id for update.", nameof(obj));
         if (string.IsNullOrEmpty(obj.Etag))
             throw new ArgumentException("PersistentObject must have the Etag it was loaded with for update.", nameof(obj));
-        return SendPersistentObjectAsync("/spark/po/update", obj.ObjectTypeId.ToString(), obj.Id, obj, onRetry, onOperation, cancellationToken);
+        return SendPersistentObjectAsync("/spark/po/update", obj.ObjectTypeId.ToString(), obj.Id, obj, subQueryParent: null, onRetry, onOperation, cancellationToken);
     }
 
     /// <summary>Deletes an object as it was loaded: its id, at the version its <see cref="PersistentObject.Etag"/> names.</summary>
@@ -959,13 +966,22 @@ public partial class SparkClient : IDisposable
     // --------------------------------------------------------------------------------
 
     private Task<PersistentObject> SendPersistentObjectAsync(
-        string url, string? objectTypeId, string? id, PersistentObject obj, SparkRetryHandler? onRetry, SparkOperationHandler? onOperation, CancellationToken cancellationToken)
+        string url, string? objectTypeId, string? id, PersistentObject obj, SparkSubQueryParent? subQueryParent,
+        SparkRetryHandler? onRetry, SparkOperationHandler? onOperation, CancellationToken cancellationToken)
         // objectTypeId is the request parameter; obj.ObjectTypeId travels inside the document and is
         // overwritten server-side with whatever this one resolves to. They are separate fields on
         // purpose — see SparkRequestType.
         => PostConversationAsync(
             url,
-            new Dictionary<string, object?> { ["objectTypeId"] = objectTypeId, ["id"] = id, ["persistentObject"] = obj },
+            new Dictionary<string, object?>
+            {
+                ["objectTypeId"] = objectTypeId,
+                ["id"] = id,
+                ["persistentObject"] = obj,
+                ["parentType"] = subQueryParent?.ParentType,
+                ["parentId"] = subQueryParent?.ParentId,
+                ["queryId"] = subQueryParent?.QueryId,
+            },
             requiresAntiforgery: true,
             async (response, ct) =>
             {

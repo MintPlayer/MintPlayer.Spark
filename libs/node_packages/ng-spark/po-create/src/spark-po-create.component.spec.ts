@@ -324,17 +324,102 @@ describe('SparkPoCreateComponent', () => {
       expect(newObject).toHaveBeenCalledWith('person', undefined);
     });
 
-    it('shows a refused New and keeps the blank form usable', async () => {
+    // #734: without the server's blank object there is nothing to fill in, and a save would be refused the same way.
+    it('shows a refused New with a Back button and no form', async () => {
       const newObject = vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404, statusText: 'Not Found' }));
       const { harness } = await setup({ newObject } as any);
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
 
       const c = await harness.navigateByUrl(
         '/po/person/new?parentId=companies%2Fgone&parentType=Company&queryId=company-people', SparkPoCreateComponent);
       await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
 
-      expect(c.entityType()?.name).toBe('Person');
-      expect(c.formData()['FirstName']).toBe('');
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(c.newRefused()).toBe(true);
       expect(c.generalErrors()).toHaveLength(1);
+      expect(page.querySelector('spark-po-form')).toBeNull();
+      const buttons = Array.from(page.querySelectorAll('button'));
+      expect(buttons.map(b => b.textContent?.trim())).toEqual(['common.back']);
+      buttons[0].click();
+      expect(back).toHaveBeenCalled();
+      back.mockRestore();
+    });
+
+    it('shows the server\'s own text when /po/new is refused with a 403', async () => {
+      const newObject = vi.fn().mockRejectedValue(new HttpErrorResponse({
+        status: 403, error: { result: { error: 'You have 5 drawings, the most allowed is 5.' } },
+      }));
+      const { harness } = await setup({ newObject } as any);
+
+      await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(page.querySelector('bs-alert')?.textContent).toContain('You have 5 drawings, the most allowed is 5.');
+      expect(page.querySelector('spark-po-form')).toBeNull();
+    });
+
+    it('shows the notifications and a Back button, and no form, when the object says New is disabled', async () => {
+      const newObject = vi.fn().mockResolvedValue({
+        name: 'Person',
+        attributes: [],
+        disabledActions: ['New'],
+        notifications: [{ message: { en: 'You have 5 drawings, the most allowed is 5.' }, kind: 2 }],
+      });
+      const { harness } = await setup({ newObject } as any);
+
+      const c = await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      const page = harness.routeNativeElement as HTMLElement;
+      expect(c.newRefused()).toBe(true);
+      expect(page.querySelector('spark-page-notifications bs-alert')?.textContent).toContain('the most allowed is 5');
+      expect(page.querySelector('spark-po-form')).toBeNull();
+      expect(Array.from(page.querySelectorAll('button')).map(b => b.textContent?.trim())).toEqual(['common.back']);
+    });
+
+    it('says that it is not possible when the rule gives no reason', async () => {
+      const newObject = vi.fn().mockResolvedValue({ name: 'Person', attributes: [], disabledActions: ['New'] });
+      const { harness } = await setup({ newObject } as any);
+
+      await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      expect((harness.routeNativeElement as HTMLElement).querySelector('bs-alert')?.textContent).toContain('common.notPossibleNow');
+    });
+
+    it('shows the form when other actions are disabled but New is not', async () => {
+      const newObject = vi.fn().mockResolvedValue({ name: 'Person', attributes: [], disabledActions: ['Delete'] });
+      const { harness } = await setup({ newObject } as any);
+
+      const c = await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      harness.fixture.detectChanges();
+      await harness.fixture.whenStable();
+
+      expect(c.newRefused()).toBe(false);
+      expect((harness.routeNativeElement as HTMLElement).querySelector('spark-po-form')).not.toBeNull();
+    });
+
+    it('shows the server\'s own text when the save is refused with a 403', async () => {
+      const create = vi.fn().mockRejectedValue(new HttpErrorResponse({
+        status: 403, error: { result: { error: 'The action \'New\' is disabled.', action: 'New' } },
+      }));
+      const { harness } = await setup({ create } as any);
+
+      const c = await harness.navigateByUrl('/po/person/new', SparkPoCreateComponent);
+      await harness.fixture.whenStable();
+      await c.onSave();
+
+      expect(c.generalErrors()[0].errorMessage.en).toBe('The action \'New\' is disabled.');
     });
   });
 });
