@@ -1,0 +1,18 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdDimOverride' | t }}</ng-container>
+  @if (open() && data()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-dim-overrides>
+      <p class="lead" data-dim-overrides-lead>{{ 'app.dimOverridesLead' | t }}</p>
+      <p class="hint" data-dim-overrides-count>{{ 'app.dimOverridesOwn' | t }}: {{ own() }}</p>
+      <div class="sample">
+        <app-annot-picture [picture]="picture()" [label]="'app.dimStyleSample' | t" />
+      </div>
+      <app-dim-fields prefix="dimoverride" [fields]="fields()" [style]="values()" [base]="base()" [unitsPerMetre]="unitsPerMetre()" (changed)="change($event)" (reset)="reset($event)" />
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-dim-overrides-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-overrides-ok>{{ 'common.ok' | t }}</button>
+  </ng-container>
+</bs-modal>

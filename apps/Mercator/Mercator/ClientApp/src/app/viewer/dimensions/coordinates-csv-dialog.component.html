@@ -1,0 +1,17 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdCoordinatesCsv' | t }}</ng-container>
+  @if (open() && data(); as d) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-coordinates-csv>
+      <p data-coordinates-csv-rows>{{ 'app.coordRows' | t }}: {{ d.rows }}</p>
+      @if (separator(); as sep) {
+        <p class="hint" data-coordinates-csv-separator>{{ (sep === ';' ? 'app.coordCsvSemicolon' : 'app.coordCsvComma') | t }}</p>
+      }
+      <pre class="file" tabindex="0" [attr.aria-label]="'app.coordCsvFirstLines' | t" data-coordinates-csv-head>{{ head().join('\n') }}</pre>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-coordinates-csv-close>{{ 'app.dimClose' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.coordCsvSaveTitle' | t" (click)="save()" data-coordinates-csv-save>{{ 'app.coordCsvSave' | t }}</button>
+  </ng-container>
+</bs-modal>

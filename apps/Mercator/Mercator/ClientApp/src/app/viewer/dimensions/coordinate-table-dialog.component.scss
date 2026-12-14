@@ -1,0 +1,25 @@
+@use './dims-form';
+
+.columns {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+  }
+
+  .moves {
+    display: inline-flex;
+    gap: 0.25rem;
+  }
+
+  button {
+    min-height: 2.25rem;
+  }
+}

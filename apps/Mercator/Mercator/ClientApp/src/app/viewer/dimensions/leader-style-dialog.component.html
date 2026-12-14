@@ -1,0 +1,53 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdLeaderStyle' | t }}</ng-container>
+  @if (open() && data()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-leader-style>
+      <div class="sample">
+        <app-annot-picture [picture]="picture()" [label]="'app.leaderSample' | t" />
+      </div>
+      <bs-grid stopFullWidthAt="never">
+        @for (key of sizeKeys; track key) {
+          <div bsRow class="field" [attr.data-leader-field]="key">
+            <label [xxs]="12" [sm]="5" [attr.for]="'leader-' + key">{{ labelKey(key) | t }}</label>
+            <div [xxs]="8" [sm]="4">
+              <input
+                [id]="'leader-' + key"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                [value]="sizes()[key]"
+                [attr.aria-invalid]="invalid().has(key) ? 'true' : null"
+                (input)="size(key, $any($event.target).value)"
+                [attr.data-leader-input]="key"
+              />
+              @if (invalid().has(key)) {
+                <small class="problem" [attr.data-leader-invalid]="key">{{ 'app.dimFieldInvalid' | t }}</small>
+              }
+            </div>
+            <div [xxs]="4" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+          </div>
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="leader-arrow">{{ 'app.leaderArrow' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="leader-arrow" [ngModel]="arrow()" (ngModelChange)="arrow.set($event)" data-leader-arrow>
+              @for (choice of arrows; track choice.kind) {
+                <option [ngValue]="choice.block">{{ arrowLabelKey(choice.kind) | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        <div bsRow class="field">
+          <div [xxs]="12" [sm]="12">
+            <bs-checkbox [checked]="spline()" (checkedChange)="spline.set($event)" [title]="'app.leaderSplineTitle' | t" data-leader-spline>{{ 'app.leaderSpline' | t }}</bs-checkbox>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-leader-style-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-leader-style-ok>{{ 'common.ok' | t }}</button>
+  </ng-container>
+</bs-modal>

@@ -1,0 +1,15 @@
+@if (picture(); as p) {
+  <svg class="picture" [attr.viewBox]="p.viewBox" role="img" [attr.aria-label]="label()" preserveAspectRatio="xMidYMid meet" data-annot-picture>
+    @for (part of p.parts; track $index) {
+      @if (part.k === 'line') {
+        <line [attr.x1]="part.x1" [attr.y1]="part.y1" [attr.x2]="part.x2" [attr.y2]="part.y2" />
+      } @else if (part.k === 'path') {
+        <path [attr.d]="part.d" [class.filled]="part.fill" />
+      } @else if (part.k === 'circle') {
+        <circle [attr.cx]="part.cx" [attr.cy]="part.cy" [attr.r]="part.r" />
+      } @else {
+        <text [attr.x]="part.x" [attr.y]="part.y" [attr.font-size]="part.size" [attr.text-anchor]="part.anchor" [attr.dominant-baseline]="part.baseline" [attr.transform]="'rotate(' + part.turn + ' ' + part.x + ' ' + part.y + ')'">{{ part.value }}</text>
+      }
+    }
+  </svg>
+}

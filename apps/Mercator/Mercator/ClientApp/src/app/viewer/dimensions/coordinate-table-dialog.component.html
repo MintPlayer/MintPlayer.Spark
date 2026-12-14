@@ -1,0 +1,113 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ (data()?.csv ? 'app.cmdCoordinatesCsv' : 'app.cmdCoordinateTable') | t }}</ng-container>
+  @if (open() && form(); as f) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-coordinate-table>
+      <p class="hint" data-coordinate-rows>{{ 'app.coordRows' | t }}: {{ rowCount() }}</p>
+
+      <h3 class="section">{{ 'app.coordColumns' | t }}</h3>
+      <ul class="columns" data-coordinate-columns>
+        @for (choice of columns(); track choice.column; let i = $index; let first = $first; let last = $last) {
+          <li [attr.data-coordinate-column]="choice.column">
+            <bs-checkbox [checked]="choice.on" (checkedChange)="tick(choice.column, $event)" [attr.data-coordinate-tick]="choice.column">{{ columnKey(choice.column) | t }}</bs-checkbox>
+            <span class="moves">
+              <button type="button" [color]="colors.secondary" [disabled]="first" (click)="move(choice.column, -1)" [attr.aria-label]="'app.coordMoveUp' | t" [title]="'app.coordMoveUp' | t" [attr.data-coordinate-up]="choice.column">{{ 'app.coordUp' | t }}</button>
+              <button type="button" [color]="colors.secondary" [disabled]="last" (click)="move(choice.column, 1)" [attr.aria-label]="'app.coordMoveDown' | t" [title]="'app.coordMoveDown' | t" [attr.data-coordinate-down]="choice.column">{{ 'app.coordDown' | t }}</button>
+            </span>
+          </li>
+        }
+      </ul>
+      @if (!canApply() && invalid().size === 0) {
+        <small class="problem" data-coordinate-no-column>{{ 'app.coordNoColumn' | t }}</small>
+      }
+
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="coord-decimals-xy">{{ 'app.coordDecimalsXy' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="coord-decimals-xy" type="text" inputmode="numeric" autocomplete="off" [value]="f.decimalsXy" [attr.aria-invalid]="invalid().has('decimalsXy') ? 'true' : null" (input)="setDecimals('decimalsXy', $any($event.target).value)" data-coordinate-decimals-xy />
+            @if (invalid().has('decimalsXy')) {
+              <small class="problem">{{ 'app.dimFieldInvalid' | t }}</small>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="coord-decimals-z">{{ 'app.coordDecimalsZ' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="coord-decimals-z" type="text" inputmode="numeric" autocomplete="off" [value]="f.decimalsZ" [attr.aria-invalid]="invalid().has('decimalsZ') ? 'true' : null" (input)="setDecimals('decimalsZ', $any($event.target).value)" data-coordinate-decimals-z />
+            @if (invalid().has('decimalsZ')) {
+              <small class="problem">{{ 'app.dimFieldInvalid' | t }}</small>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="coord-separator">{{ 'app.labelsSeparator' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="coord-separator" [ngModel]="f.decimalSeparator" (ngModelChange)="set('decimalSeparator', $event)" data-coordinate-separator>
+              <option ngValue=".">{{ 'app.separatorPoint' | t }}</option>
+              <option ngValue=",">{{ 'app.separatorComma' | t }}</option>
+            </bs-select>
+            @if (data()?.csv) {
+              <small class="hint" data-coordinate-csv-note>{{ (f.decimalSeparator === ',' ? 'app.coordCsvSemicolon' : 'app.coordCsvComma') | t }}</small>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="coord-order">{{ 'app.coordOrder' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="coord-order" [ngModel]="f.order" (ngModelChange)="set('order', $event)" data-coordinate-order>
+              <option ngValue="input">{{ 'app.coordOrderInput' | t }}</option>
+              <option ngValue="name">{{ 'app.coordOrderName' | t }}</option>
+              <option ngValue="x">{{ 'app.coordOrderX' | t }}</option>
+              <option ngValue="y">{{ 'app.coordOrderY' | t }}</option>
+            </bs-select>
+          </div>
+        </div>
+        @if (!data()?.csv) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="coord-title">{{ 'app.coordTitle' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="coord-title" type="text" autocomplete="off" [value]="f.title" (input)="set('title', $any($event.target).value)" data-coordinate-title />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="coord-height">{{ 'app.labelsHeight' | t }}</label>
+            <div [xxs]="8" [sm]="4">
+              <input id="coord-height" type="text" inputmode="decimal" autocomplete="off" [value]="f.textHeightMm" [attr.aria-invalid]="invalid().has('height') ? 'true' : null" (input)="setHeight($any($event.target).value)" data-coordinate-height />
+              @if (invalid().has('height')) {
+                <small class="problem">{{ 'app.dimFieldInvalid' | t }}</small>
+              }
+            </div>
+            <div [xxs]="4" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+          </div>
+        }
+      </bs-grid>
+
+      <h3 class="section">{{ 'app.coordPreview' | t }}</h3>
+      <div class="scroll" data-coordinate-preview>
+        <bs-table>
+          <thead>
+            <tr>
+              @for (name of header(); track $index) {
+                <th scope="col">{{ name }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (cells of preview(); track $index) {
+              <tr data-coordinate-preview-row>
+                @for (cell of cells; track $index) {
+                  <td>{{ cell }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      </div>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-coordinate-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-coordinate-ok>{{ 'common.ok' | t }}</button>
+  </ng-container>
+</bs-modal>

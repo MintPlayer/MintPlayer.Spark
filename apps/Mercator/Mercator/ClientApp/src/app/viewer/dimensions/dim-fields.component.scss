@@ -1,0 +1,14 @@
+@use './dims-form';
+
+/* A field that differs from the style has a bar beside it, and the words say so as well. */
+.differs {
+  padding-inline-start: 0.5rem;
+  border-inline-start: 3px solid var(--bs-warning);
+}
+
+.differs-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

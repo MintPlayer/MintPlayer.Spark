@@ -1,0 +1,88 @@
+/*
+ * The typed numbers window's list takes what its window leaves and scrolls inside, so the buttons stay in view. A window narrower
+ * than the columns scrolls the list sideways.
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.typed {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  // bs-form's own <form>, which holds the rows below.
+  > ::ng-deep form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem;
+  }
+}
+
+.none {
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.tools,
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  button {
+    min-height: 2.25rem;
+  }
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 6rem;
+  overflow: auto;
+
+  th,
+  td {
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tick {
+    width: 2rem;
+  }
+
+  .zoom {
+    text-align: right;
+  }
+}
+
+// A number that differs has a bar and bold words, not a colour alone.
+.marked {
+  .status,
+  [data-typed-difference] {
+    color: var(--bs-danger-text-emphasis);
+    font-weight: 600;
+  }
+}
+
+.meant {
+  opacity: 0.65;
+}

@@ -1,0 +1,49 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdLegend' | t }}</ng-container>
+  @if (open() && form(); as f) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-legend>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="legend-title">{{ 'app.coordTitle' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="legend-title" type="text" autocomplete="off" [value]="f.title" (input)="setTitle($any($event.target).value)" data-legend-title />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="legend-height">{{ 'app.labelsHeight' | t }}</label>
+          <div [xxs]="8" [sm]="4">
+            <input id="legend-height" type="text" inputmode="decimal" autocomplete="off" [value]="f.textHeightMm" [attr.aria-invalid]="heightInvalid() ? 'true' : null" (input)="setHeight($any($event.target).value)" data-legend-height />
+            @if (heightInvalid()) {
+              <small class="problem" data-legend-invalid>{{ 'app.dimFieldInvalid' | t }}</small>
+            }
+          </div>
+          <div [xxs]="4" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+        </div>
+      </bs-grid>
+
+      <h3 class="section">{{ 'app.legendItems' | t }}</h3>
+      <p class="hint">{{ 'app.legendItemsHint' | t }}</p>
+      <div class="all">
+        <button type="button" [color]="colors.secondary" (click)="tickAll(true)" data-legend-all>{{ 'app.legendAll' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="tickAll(false)" data-legend-none>{{ 'app.legendNone' | t }}</button>
+      </div>
+      <ul class="items" data-legend-items>
+        @for (choice of f.choices; track $index; let i = $index) {
+          <li [attr.data-legend-item]="i">
+            <bs-checkbox [checked]="choice.on" (checkedChange)="tick(i, $event)" [attr.aria-label]="choice.item.name" [attr.data-legend-tick]="i"></bs-checkbox>
+            <span class="kind">{{ kindKey(choice.item.kind) | t }}</span>
+            <input type="text" autocomplete="off" [value]="choice.name" [disabled]="!choice.on" [attr.aria-label]="'app.legendName' | t" [placeholder]="choice.item.name" (input)="rename(i, $any($event.target).value)" [attr.data-legend-name]="i" />
+          </li>
+        }
+      </ul>
+      @if (ticked() === 0) {
+        <small class="problem" data-legend-nothing>{{ 'app.legendNothing' | t }}</small>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-legend-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-legend-ok>{{ 'common.ok' | t }}</button>
+  </ng-container>
+</bs-modal>

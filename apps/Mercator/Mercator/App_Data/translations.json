@@ -2968,6 +2968,136 @@
       "fr": "Les dernières modifications n'ont pas pu être enregistrées, donc rien n'a été fait. Réessayez quand elles le seront.",
       "nl": "De laatste wijzigingen konden niet bewaard worden, dus er is niets gedaan. Probeer het opnieuw zodra dat wel lukt."
     },
+    "coordColumn_code": {
+      "en": "Code",
+      "fr": "Code",
+      "nl": "Code"
+    },
+    "coordColumn_name": {
+      "en": "Point number or name",
+      "fr": "Numéro ou nom du point",
+      "nl": "Puntnummer of naam"
+    },
+    "coordColumn_x": {
+      "en": "X",
+      "fr": "X",
+      "nl": "X"
+    },
+    "coordColumn_y": {
+      "en": "Y",
+      "fr": "Y",
+      "nl": "Y"
+    },
+    "coordColumn_z": {
+      "en": "Height (Z)",
+      "fr": "Hauteur (Z)",
+      "nl": "Hoogte (Z)"
+    },
+    "coordColumns": {
+      "en": "Columns",
+      "fr": "Colonnes",
+      "nl": "Kolommen"
+    },
+    "coordCsvComma": {
+      "en": "Columns are separated by a comma.",
+      "fr": "Les colonnes sont séparées par une virgule.",
+      "nl": "De kolommen worden gescheiden door een komma."
+    },
+    "coordCsvFirstLines": {
+      "en": "The first lines of the file",
+      "fr": "Les premières lignes du fichier",
+      "nl": "De eerste regels van het bestand"
+    },
+    "coordCsvSave": {
+      "en": "Save the file",
+      "fr": "Enregistrer le fichier",
+      "nl": "Het bestand bewaren"
+    },
+    "coordCsvSaveTitle": {
+      "en": "Save the coordinates as a CSV file that Excel opens",
+      "fr": "Enregistrer les coordonnées dans un fichier CSV qu'Excel ouvre",
+      "nl": "De coördinaten bewaren als CSV-bestand dat Excel opent"
+    },
+    "coordCsvSemicolon": {
+      "en": "Columns are separated by a semicolon, because the decimal sign is a comma.",
+      "fr": "Les colonnes sont séparées par un point-virgule, car le signe décimal est une virgule.",
+      "nl": "De kolommen worden gescheiden door een puntkomma, omdat het decimaalteken een komma is."
+    },
+    "coordDecimalsXy": {
+      "en": "Decimals of X and Y",
+      "fr": "Décimales de X et Y",
+      "nl": "Decimalen van X en Y"
+    },
+    "coordDecimalsZ": {
+      "en": "Decimals of the height",
+      "fr": "Décimales de la hauteur",
+      "nl": "Decimalen van de hoogte"
+    },
+    "coordDown": {
+      "en": "Down",
+      "fr": "Descendre",
+      "nl": "Omlaag"
+    },
+    "coordMoveDown": {
+      "en": "Put this column after the one below",
+      "fr": "Mettre cette colonne après celle du dessous",
+      "nl": "Deze kolom na de onderste zetten"
+    },
+    "coordMoveUp": {
+      "en": "Put this column before the one above",
+      "fr": "Mettre cette colonne avant celle du dessus",
+      "nl": "Deze kolom voor de bovenste zetten"
+    },
+    "coordNoColumn": {
+      "en": "Choose at least one column.",
+      "fr": "Choisissez au moins une colonne.",
+      "nl": "Kies minstens één kolom."
+    },
+    "coordOrder": {
+      "en": "Order of the rows",
+      "fr": "Ordre des lignes",
+      "nl": "Volgorde van de rijen"
+    },
+    "coordOrderInput": {
+      "en": "As they come",
+      "fr": "Comme elles viennent",
+      "nl": "Zoals ze komen"
+    },
+    "coordOrderName": {
+      "en": "By number or name",
+      "fr": "Par numéro ou nom",
+      "nl": "Op nummer of naam"
+    },
+    "coordOrderX": {
+      "en": "By X",
+      "fr": "Par X",
+      "nl": "Op X"
+    },
+    "coordOrderY": {
+      "en": "By Y",
+      "fr": "Par Y",
+      "nl": "Op Y"
+    },
+    "coordPreview": {
+      "en": "The first rows",
+      "fr": "Les premières lignes",
+      "nl": "De eerste rijen"
+    },
+    "coordRows": {
+      "en": "Rows",
+      "fr": "Lignes",
+      "nl": "Rijen"
+    },
+    "coordTitle": {
+      "en": "Title",
+      "fr": "Titre",
+      "nl": "Titel"
+    },
+    "coordUp": {
+      "en": "Up",
+      "fr": "Monter",
+      "nl": "Omhoog"
+    },
     "coordinateApproximate": {
       "en": "Approximate: without NGI's grid, Lambert 72 is 10 to 30 cm off",
       "fr": "Approximatif : sans la grille de l'IGN, Lambert 72 s'écarte de 10 à 30 cm",
@@ -3017,6 +3147,356 @@
       "en": "unverified",
       "fr": "non vérifié",
       "nl": "niet geverifieerd"
+    },
+    "dimArrow_arch-tick": {
+      "en": "Architect's stroke",
+      "fr": "Trait d'architecte",
+      "nl": "Architectenstreepje"
+    },
+    "dimArrow_closed": {
+      "en": "Closed",
+      "fr": "Fermée",
+      "nl": "Gesloten"
+    },
+    "dimArrow_closed-blank": {
+      "en": "Closed, empty",
+      "fr": "Fermée, vide",
+      "nl": "Gesloten, leeg"
+    },
+    "dimArrow_closed-filled": {
+      "en": "Closed, filled",
+      "fr": "Fermée, pleine",
+      "nl": "Gesloten, gevuld"
+    },
+    "dimArrow_dot": {
+      "en": "Dot",
+      "fr": "Point",
+      "nl": "Punt"
+    },
+    "dimArrow_dot-small": {
+      "en": "Small dot",
+      "fr": "Petit point",
+      "nl": "Klein punt"
+    },
+    "dimArrow_none": {
+      "en": "None",
+      "fr": "Aucune",
+      "nl": "Geen"
+    },
+    "dimArrow_oblique": {
+      "en": "Oblique stroke",
+      "fr": "Trait oblique",
+      "nl": "Schuin streepje"
+    },
+    "dimArrow_open": {
+      "en": "Open",
+      "fr": "Ouverte",
+      "nl": "Open"
+    },
+    "dimArrow_open30": {
+      "en": "Open, 30 degrees",
+      "fr": "Ouverte, 30 degrés",
+      "nl": "Open, 30 graden"
+    },
+    "dimAsInStyle": {
+      "en": "As in the style",
+      "fr": "Comme dans le style",
+      "nl": "Zoals in de stijl"
+    },
+    "dimClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "dimDiffersFromStyle": {
+      "en": "Differs from the style.",
+      "fr": "Diffère du style.",
+      "nl": "Wijkt af van de stijl."
+    },
+    "dimFieldInvalid": {
+      "en": "This is not a valid number.",
+      "fr": "Ce n'est pas un nombre valable.",
+      "nl": "Dit is geen geldig getal."
+    },
+    "dimField_dimasz": {
+      "en": "Arrow size",
+      "fr": "Taille des flèches",
+      "nl": "Pijlgrootte"
+    },
+    "dimField_dimblk": {
+      "en": "Arrow shape",
+      "fr": "Forme des flèches",
+      "nl": "Pijlvorm"
+    },
+    "dimField_dimdec": {
+      "en": "Decimals",
+      "fr": "Décimales",
+      "nl": "Decimalen"
+    },
+    "dimField_dimdli": {
+      "en": "Spacing of stacked dimensions",
+      "fr": "Espacement des cotes en parallèle",
+      "nl": "Afstand tussen gestapelde maten"
+    },
+    "dimField_dimdsep": {
+      "en": "Decimal sign",
+      "fr": "Signe décimal",
+      "nl": "Decimaalteken"
+    },
+    "dimField_dimexe": {
+      "en": "Extension line beyond the dimension line",
+      "fr": "Ligne d'attache au-delà de la ligne de cote",
+      "nl": "Hulplijn voorbij de maatlijn"
+    },
+    "dimField_dimexo": {
+      "en": "Gap between the point and the extension line",
+      "fr": "Écart entre le point et la ligne d'attache",
+      "nl": "Afstand tussen het punt en de hulplijn"
+    },
+    "dimField_dimfxl": {
+      "en": "Length of the fixed extension lines",
+      "fr": "Longueur des lignes d'attache fixes",
+      "nl": "Lengte van de vaste hulplijnen"
+    },
+    "dimField_dimfxlon": {
+      "en": "Extension lines of a fixed length",
+      "fr": "Lignes d'attache de longueur fixe",
+      "nl": "Hulplijnen met een vaste lengte"
+    },
+    "dimField_dimgap": {
+      "en": "Space around the text",
+      "fr": "Espace autour du texte",
+      "nl": "Ruimte rond de tekst"
+    },
+    "dimField_dimlfac": {
+      "en": "Multiply lengths by",
+      "fr": "Multiplier les longueurs par",
+      "nl": "Lengtes vermenigvuldigen met"
+    },
+    "dimField_dimpost": {
+      "en": "Text around the number (<> is the number)",
+      "fr": "Texte autour du nombre (<> est le nombre)",
+      "nl": "Tekst rond het getal (<> is het getal)"
+    },
+    "dimField_dimrnd": {
+      "en": "Round to (0 = no rounding)",
+      "fr": "Arrondir à (0 = pas d'arrondi)",
+      "nl": "Afronden op (0 = niet afronden)"
+    },
+    "dimField_dimscale": {
+      "en": "Scale of the dimensions (1:n)",
+      "fr": "Échelle des cotes (1:n)",
+      "nl": "Schaal van de maatvoering (1:n)"
+    },
+    "dimField_dimsd1": {
+      "en": "Hide the first half of the dimension line",
+      "fr": "Masquer la première moitié de la ligne de cote",
+      "nl": "Eerste helft van de maatlijn verbergen"
+    },
+    "dimField_dimsd2": {
+      "en": "Hide the second half of the dimension line",
+      "fr": "Masquer la deuxième moitié de la ligne de cote",
+      "nl": "Tweede helft van de maatlijn verbergen"
+    },
+    "dimField_dimse1": {
+      "en": "Hide the first extension line",
+      "fr": "Masquer la première ligne d'attache",
+      "nl": "Eerste hulplijn verbergen"
+    },
+    "dimField_dimse2": {
+      "en": "Hide the second extension line",
+      "fr": "Masquer la deuxième ligne d'attache",
+      "nl": "Tweede hulplijn verbergen"
+    },
+    "dimField_dimtad": {
+      "en": "Place of the text",
+      "fr": "Position du texte",
+      "nl": "Plaats van de tekst"
+    },
+    "dimField_dimtih": {
+      "en": "Text between the lines is horizontal",
+      "fr": "Texte entre les lignes toujours horizontal",
+      "nl": "Tekst tussen de lijnen is horizontaal"
+    },
+    "dimField_dimtoh": {
+      "en": "Text outside the lines is horizontal",
+      "fr": "Texte à l'extérieur toujours horizontal",
+      "nl": "Tekst buiten de lijnen is horizontaal"
+    },
+    "dimField_dimtsz": {
+      "en": "Size of the strokes (0 = arrows)",
+      "fr": "Taille des traits obliques (0 = flèches)",
+      "nl": "Grootte van de streepjes (0 = pijlen)"
+    },
+    "dimField_dimtxt": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "dimField_dimzin": {
+      "en": "Leave out zeros (0 to 15)",
+      "fr": "Supprimer les zéros (0 à 15)",
+      "nl": "Nullen weglaten (0 tot 15)"
+    },
+    "dimGroup_arrows": {
+      "en": "Arrows",
+      "fr": "Flèches",
+      "nl": "Pijlen"
+    },
+    "dimGroup_fit": {
+      "en": "Fit",
+      "fr": "Ajustement",
+      "nl": "Plaatsing"
+    },
+    "dimGroup_lines": {
+      "en": "Lines",
+      "fr": "Lignes",
+      "nl": "Lijnen"
+    },
+    "dimGroup_numbers": {
+      "en": "Numbers",
+      "fr": "Nombres",
+      "nl": "Getallen"
+    },
+    "dimGroup_text": {
+      "en": "Text",
+      "fr": "Texte",
+      "nl": "Tekst"
+    },
+    "dimGroup_units": {
+      "en": "Units",
+      "fr": "Unités",
+      "nl": "Eenheden"
+    },
+    "dimOverridesLead": {
+      "en": "Values of these dimensions only. The style stays as it is.",
+      "fr": "Valeurs de ces cotes uniquement. Le style reste tel quel.",
+      "nl": "Waarden van deze maten alleen. De stijl blijft zoals hij is."
+    },
+    "dimOverridesOwn": {
+      "en": "Values of their own",
+      "fr": "Valeurs propres",
+      "nl": "Eigen waarden"
+    },
+    "dimStyleCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "dimStyleCopyTitle": {
+      "en": "A new style that starts as a copy of this one",
+      "fr": "Un nouveau style qui commence comme copie de celui-ci",
+      "nl": "Een nieuwe stijl die begint als kopie van deze"
+    },
+    "dimStyleCurrent": {
+      "en": "In use",
+      "fr": "Utilisé",
+      "nl": "In gebruik"
+    },
+    "dimStyleDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "dimStyleDeleteTitle": {
+      "en": "Delete the style. Not possible while a dimension uses it.",
+      "fr": "Supprimer le style. Impossible tant qu'une cote l'utilise.",
+      "nl": "De stijl verwijderen. Kan niet zolang een maat hem gebruikt."
+    },
+    "dimStyleFields": {
+      "en": "Settings of the style",
+      "fr": "Réglages du style",
+      "nl": "Instellingen van de stijl"
+    },
+    "dimStyleName": {
+      "en": "Name of the style",
+      "fr": "Nom du style",
+      "nl": "Naam van de stijl"
+    },
+    "dimStyleNameEmpty": {
+      "en": "Give the style a name.",
+      "fr": "Donnez un nom au style.",
+      "nl": "Geef de stijl een naam."
+    },
+    "dimStyleNameTaken": {
+      "en": "Another style has this name.",
+      "fr": "Un autre style porte ce nom.",
+      "nl": "Een andere stijl heeft deze naam."
+    },
+    "dimStyleNew": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "dimStyleNewTitle": {
+      "en": "A new style with the standard settings",
+      "fr": "Un nouveau style avec les réglages standard",
+      "nl": "Een nieuwe stijl met de standaardinstellingen"
+    },
+    "dimStyleSample": {
+      "en": "A sample dimension in this style",
+      "fr": "Une cote d'exemple dans ce style",
+      "nl": "Een voorbeeldmaat in deze stijl"
+    },
+    "dimStyleSampleHint": {
+      "en": "The sample is 60 mm long on paper, drawn as the drawing will draw it.",
+      "fr": "L'exemple mesure 60 mm sur papier, dessiné comme le dessin le fera.",
+      "nl": "Het voorbeeld is 60 mm lang op papier, getekend zoals de tekening het zal tekenen."
+    },
+    "dimStyleSetCurrent": {
+      "en": "Use for new dimensions",
+      "fr": "Utiliser pour les nouvelles cotes",
+      "nl": "Gebruiken voor nieuwe maten"
+    },
+    "dimStyleSetCurrentTitle": {
+      "en": "New dimensions take this style",
+      "fr": "Les nouvelles cotes prennent ce style",
+      "nl": "Nieuwe maten nemen deze stijl"
+    },
+    "dimStyleUsed": {
+      "en": "A dimension uses this style, so it cannot be deleted. Give those dimensions another style first.",
+      "fr": "Une cote utilise ce style: il ne peut pas être supprimé. Donnez d'abord un autre style à ces cotes.",
+      "nl": "Een maat gebruikt deze stijl, dus hij kan niet worden verwijderd. Geef die maten eerst een andere stijl."
+    },
+    "dimStyleUsesTitle": {
+      "en": "The number of dimensions that use this style",
+      "fr": "Le nombre de cotes qui utilisent ce style",
+      "nl": "Het aantal maten dat deze stijl gebruikt"
+    },
+    "dimStylesList": {
+      "en": "Dimension styles",
+      "fr": "Styles de cote",
+      "nl": "Maatstijlen"
+    },
+    "dimUnitMm": {
+      "en": "mm on paper",
+      "fr": "mm sur papier",
+      "nl": "mm op papier"
+    },
+    "dim_dimtad_0": {
+      "en": "Centred in the line",
+      "fr": "Centré dans la ligne",
+      "nl": "Gecentreerd in de lijn"
+    },
+    "dim_dimtad_1": {
+      "en": "Above the line",
+      "fr": "Au-dessus de la ligne",
+      "nl": "Boven de lijn"
+    },
+    "dim_dimtad_2": {
+      "en": "Outside, away from the points",
+      "fr": "À l'extérieur, loin des points",
+      "nl": "Buiten, weg van de punten"
+    },
+    "dim_dimtad_3": {
+      "en": "As in the Japanese standard (JIS)",
+      "fr": "Selon la norme japonaise (JIS)",
+      "nl": "Volgens de Japanse norm (JIS)"
+    },
+    "dim_dimtad_4": {
+      "en": "Below the line",
+      "fr": "Sous la ligne",
+      "nl": "Onder de lijn"
     },
     "displayLead": {
       "en": "How your drawings look on this screen, on every device you sign in on. It changes nothing in the drawings themselves.",
@@ -5133,6 +5613,76 @@
       "fr": "Construire l'index d'accrochage et mesurer les requêtes d'accrochage",
       "nl": "De snapindex opbouwen en de snapqueries timen"
     },
+    "labelsCorners": {
+      "en": "The name of every corner",
+      "fr": "Le nom de chaque sommet",
+      "nl": "De naam van elke hoek"
+    },
+    "labelsCornersTitle": {
+      "en": "Write the name or the number at each corner",
+      "fr": "Écrire le nom ou le numéro à chaque sommet",
+      "nl": "De naam of het nummer bij elke hoek schrijven"
+    },
+    "labelsDecimals": {
+      "en": "Decimals of a length",
+      "fr": "Décimales d'une longueur",
+      "nl": "Decimalen van een lengte"
+    },
+    "labelsHeight": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "labelsInside": {
+      "en": "Inside the line",
+      "fr": "À l'intérieur de la ligne",
+      "nl": "Binnen de lijn"
+    },
+    "labelsLengths": {
+      "en": "The length of every side",
+      "fr": "La longueur de chaque côté",
+      "nl": "De lengte van elke zijde"
+    },
+    "labelsLengthsTitle": {
+      "en": "Write the length along each side",
+      "fr": "Écrire la longueur le long de chaque côté",
+      "nl": "De lengte langs elke zijde schrijven"
+    },
+    "labelsLines": {
+      "en": "Lines",
+      "fr": "Lignes",
+      "nl": "Lijnen"
+    },
+    "labelsNothing": {
+      "en": "Choose at least the lengths or the corners.",
+      "fr": "Choisissez au moins les longueurs ou les sommets.",
+      "nl": "Kies minstens de lengtes of de hoeken."
+    },
+    "labelsOutside": {
+      "en": "Outside the line",
+      "fr": "À l'extérieur de la ligne",
+      "nl": "Buiten de lijn"
+    },
+    "labelsSample": {
+      "en": "A sample parcel with these labels",
+      "fr": "Une parcelle d'exemple avec ces étiquettes",
+      "nl": "Een voorbeeldperceel met deze labels"
+    },
+    "labelsSeparator": {
+      "en": "Decimal sign",
+      "fr": "Signe décimal",
+      "nl": "Decimaalteken"
+    },
+    "labelsSide": {
+      "en": "Lengths stand",
+      "fr": "Les longueurs se trouvent",
+      "nl": "De lengtes staan"
+    },
+    "labelsSideTitle": {
+      "en": "Outside or inside the line",
+      "fr": "À l'extérieur ou à l'intérieur de la ligne",
+      "nl": "Buiten of binnen de lijn"
+    },
     "lassoCancel": {
       "en": "Cancel the polygon",
       "fr": "Annuler le polygone",
@@ -5228,6 +5778,46 @@
       "fr": "La DAO pour géomètres, dans le navigateur. Mercator est en construction : les dessins s'ouvrent dans l'éditeur à partir de l'étape 1.",
       "nl": "CAD voor landmeters, in de browser. Mercator wordt gebouwd: tekeningen openen in de editor vanaf fase 1."
     },
+    "leaderArrow": {
+      "en": "Arrow shape",
+      "fr": "Forme de la flèche",
+      "nl": "Pijlvorm"
+    },
+    "leaderSample": {
+      "en": "A sample leader",
+      "fr": "Une ligne de repère d'exemple",
+      "nl": "Een voorbeeld van een aanwijslijn"
+    },
+    "leaderSize_arrowMm": {
+      "en": "Arrow size",
+      "fr": "Taille de la flèche",
+      "nl": "Pijlgrootte"
+    },
+    "leaderSize_landingMm": {
+      "en": "Length of the horizontal part",
+      "fr": "Longueur de la partie horizontale",
+      "nl": "Lengte van het horizontale stuk"
+    },
+    "leaderSize_textGapMm": {
+      "en": "Space between line and text",
+      "fr": "Espace entre la ligne et le texte",
+      "nl": "Ruimte tussen lijn en tekst"
+    },
+    "leaderSize_textMm": {
+      "en": "Text height",
+      "fr": "Hauteur du texte",
+      "nl": "Teksthoogte"
+    },
+    "leaderSpline": {
+      "en": "The line is a curve",
+      "fr": "La ligne est une courbe",
+      "nl": "De lijn is een kromme"
+    },
+    "leaderSplineTitle": {
+      "en": "A curve through the points instead of straight pieces",
+      "fr": "Une courbe par les points au lieu de segments droits",
+      "nl": "Een kromme door de punten in plaats van rechte stukken"
+    },
     "legalNoticeBody": {
       "en": "Mercator changed its terms of use and its privacy policy (version {0}, from {1}). They now say more clearly what Mercator keeps and which files it opens. Please read them. If you do not agree, you can delete your account.",
       "fr": "Mercator a modifié ses conditions d'utilisation et sa politique de confidentialité (version {0}, du {1}). Elles disent maintenant plus clairement ce que Mercator conserve et quels fichiers il ouvre. Merci de les lire. Si vous n'êtes pas d'accord, vous pouvez supprimer votre compte.",
@@ -5237,6 +5827,51 @@
       "en": "New terms of use and privacy policy",
       "fr": "Nouvelles conditions d'utilisation et politique de confidentialité",
       "nl": "Nieuwe gebruiksvoorwaarden en privacyverklaring"
+    },
+    "legendAll": {
+      "en": "Tick all",
+      "fr": "Tout cocher",
+      "nl": "Alles aanvinken"
+    },
+    "legendItems": {
+      "en": "What goes in the legend",
+      "fr": "Ce qui figure dans la légende",
+      "nl": "Wat in de legende komt"
+    },
+    "legendItemsHint": {
+      "en": "These are the symbols, line styles and hatches the drawing uses. Untick what does not belong, and change a name where you want another.",
+      "fr": "Ce sont les symboles, types de ligne et hachures que le dessin utilise. Décochez ce qui n'y a pas sa place, et changez un nom si vous le souhaitez.",
+      "nl": "Dit zijn de symbolen, lijnstijlen en arceringen die de tekening gebruikt. Vink uit wat er niet bij hoort en wijzig een naam waar u een andere wilt."
+    },
+    "legendKind_hatch": {
+      "en": "Hatch",
+      "fr": "Hachure",
+      "nl": "Arcering"
+    },
+    "legendKind_line": {
+      "en": "Line style",
+      "fr": "Type de ligne",
+      "nl": "Lijnstijl"
+    },
+    "legendKind_symbol": {
+      "en": "Symbol",
+      "fr": "Symbole",
+      "nl": "Symbool"
+    },
+    "legendName": {
+      "en": "Name in the legend",
+      "fr": "Nom dans la légende",
+      "nl": "Naam in de legende"
+    },
+    "legendNone": {
+      "en": "Untick all",
+      "fr": "Tout décocher",
+      "nl": "Alles uitvinken"
+    },
+    "legendNothing": {
+      "en": "Tick at least one item.",
+      "fr": "Cochez au moins un élément.",
+      "nl": "Vink minstens één item aan."
     },
     "libDeleteInside": {
       "en": "This also deletes what is inside: {0} and {1}.",
@@ -8018,6 +8653,11 @@
       "fr": "Passer au tracé avec ce qui reste",
       "nl": "Naar het plotten met wat overblijft"
     },
+    "plotCheckPresent": {
+      "en": "In order",
+      "fr": "En ordre",
+      "nl": "In orde"
+    },
     "plotCheckRemaining": {
       "en": "Still to look at",
       "fr": "Reste à vérifier",
@@ -10658,6 +11298,16 @@
       "fr": "Retirer de la sélection",
       "nl": "Uit de selectie halen"
     },
+    "separatorComma": {
+      "en": "Comma (12,34)",
+      "fr": "Virgule (12,34)",
+      "nl": "Komma (12,34)"
+    },
+    "separatorPoint": {
+      "en": "Point (12.34)",
+      "fr": "Point (12.34)",
+      "nl": "Punt (12.34)"
+    },
     "shapeMenu": {
       "en": "Shape",
       "fr": "Forme",
@@ -12353,10 +13003,30 @@
       "fr": "Constructions",
       "nl": "Constructies"
     },
+    "toolGroupDimensionEdit": {
+      "en": "Change dimensions",
+      "fr": "Modifier les cotes",
+      "nl": "Maten wijzigen"
+    },
+    "toolGroupDimensions": {
+      "en": "Dimensions",
+      "fr": "Cotation",
+      "nl": "Maatvoering"
+    },
     "toolGroupEdges": {
       "en": "Edit lines",
       "fr": "Modifier des lignes",
       "nl": "Lijnen bewerken"
+    },
+    "toolGroupLabels": {
+      "en": "Labels on a boundary",
+      "fr": "Étiquettes sur une limite",
+      "nl": "Labels op een grens"
+    },
+    "toolGroupLeaders": {
+      "en": "Leaders",
+      "fr": "Lignes de repère",
+      "nl": "Aanwijslijnen"
     },
     "toolGroupLines": {
       "en": "Lines",
@@ -12372,6 +13042,11 @@
       "en": "Pictures and PDFs",
       "fr": "Images et PDF",
       "nl": "Afbeeldingen en PDF"
+    },
+    "toolGroupPlotCheck": {
+      "en": "Check before plotting",
+      "fr": "Vérification avant le tracé",
+      "nl": "Controle voor het afdrukken"
     },
     "toolGroupPoints": {
       "en": "Points and symbols",
@@ -12392,6 +13067,11 @@
       "en": "Survey points",
       "fr": "Points de levé",
       "nl": "Meetpunten"
+    },
+    "toolGroupTables": {
+      "en": "Tables and legend",
+      "fr": "Tableaux et légende",
+      "nl": "Tabellen en legende"
     },
     "toolGroupTextStyles": {
       "en": "Text styles",
@@ -12577,6 +13257,121 @@
       "en": "Pick the colour by dragging in the picker",
       "fr": "Choisir la couleur en faisant glisser dans le sélecteur",
       "nl": "De kleur kiezen door in de kiezer te slepen"
+    },
+    "typedDifference": {
+      "en": "Difference",
+      "fr": "Différence",
+      "nl": "Verschil"
+    },
+    "typedMarkAgain": {
+      "en": "Mark again",
+      "fr": "Marquer à nouveau",
+      "nl": "Opnieuw markeren"
+    },
+    "typedMarkAgainTitle": {
+      "en": "The ticked numbers that were meant this way are checked again",
+      "fr": "Les nombres cochés qui étaient voulus sont de nouveau vérifiés",
+      "nl": "De aangevinkte getallen die zo bedoeld waren, worden weer gecontroleerd"
+    },
+    "typedMarked": {
+      "en": "to check",
+      "fr": "à vérifier",
+      "nl": "na te kijken"
+    },
+    "typedMeant": {
+      "en": "It is meant this way",
+      "fr": "C'est voulu ainsi",
+      "nl": "Het is zo bedoeld"
+    },
+    "typedMeantTitle": {
+      "en": "Keep the typed numbers of the ticked dimensions and take the mark away",
+      "fr": "Garder les nombres saisis des cotes cochées et retirer la marque",
+      "nl": "De getypte getallen van de aangevinkte maten houden en de markering weghalen"
+    },
+    "typedMeasured": {
+      "en": "Use the measured length",
+      "fr": "Utiliser la longueur mesurée",
+      "nl": "Gemeten lengte gebruiken"
+    },
+    "typedMeasuredLength": {
+      "en": "Measured",
+      "fr": "Mesuré",
+      "nl": "Gemeten"
+    },
+    "typedMeasuredTitle": {
+      "en": "The ticked dimensions show their measured length again",
+      "fr": "Les cotes cochées affichent à nouveau leur longueur mesurée",
+      "nl": "De aangevinkte maten tonen weer hun gemeten lengte"
+    },
+    "typedNone": {
+      "en": "No dimension has a typed number.",
+      "fr": "Aucune cote n'a de nombre saisi.",
+      "nl": "Geen enkele maat heeft een getypt getal."
+    },
+    "typedNoneDiffer": {
+      "en": "No typed number differs from its measured length.",
+      "fr": "Aucun nombre saisi ne diffère de sa longueur mesurée.",
+      "nl": "Geen enkel getypt getal wijkt af van zijn gemeten lengte."
+    },
+    "typedNumber": {
+      "en": "Typed",
+      "fr": "Saisi",
+      "nl": "Getypt"
+    },
+    "typedOnlyDiffer": {
+      "en": "Only those that differ",
+      "fr": "Seulement ceux qui diffèrent",
+      "nl": "Alleen wie afwijkt"
+    },
+    "typedOnlyDifferTitle": {
+      "en": "Show only the numbers that differ from the measured length by more than their rounding",
+      "fr": "Afficher seulement les nombres qui diffèrent de la longueur mesurée de plus que leur arrondi",
+      "nl": "Alleen de getallen tonen die meer afwijken van de gemeten lengte dan hun afronding"
+    },
+    "typedReading": {
+      "en": "Reading the dimensions...",
+      "fr": "Lecture des cotes...",
+      "nl": "De maten worden gelezen..."
+    },
+    "typedStatus": {
+      "en": "Status",
+      "fr": "État",
+      "nl": "Status"
+    },
+    "typedStatusDiffers": {
+      "en": "Differs",
+      "fr": "Diffère",
+      "nl": "Wijkt af"
+    },
+    "typedStatusMeant": {
+      "en": "Meant this way",
+      "fr": "Voulu ainsi",
+      "nl": "Zo bedoeld"
+    },
+    "typedStatusSame": {
+      "en": "Same",
+      "fr": "Identique",
+      "nl": "Gelijk"
+    },
+    "typedStyleDrawing": {
+      "en": "A style drawing has no dimensions.",
+      "fr": "Un dessin de styles n'a pas de cotes.",
+      "nl": "Een stijltekening heeft geen maten."
+    },
+    "typedTickAllTitle": {
+      "en": "Tick all the dimensions in the list",
+      "fr": "Cocher toutes les cotes de la liste",
+      "nl": "Alle maten in de lijst aanvinken"
+    },
+    "typedTickTitle": {
+      "en": "Tick this dimension",
+      "fr": "Cocher cette cote",
+      "nl": "Deze maat aanvinken"
+    },
+    "typedZoomTitle": {
+      "en": "Go to this dimension in the drawing",
+      "fr": "Aller à cette cote dans le dessin",
+      "nl": "Naar deze maat in de tekening gaan"
     },
     "ucsDelete": {
       "en": "Delete",
@@ -13229,6 +14024,11 @@
       "en": "Toolbar",
       "fr": "Barre d'outils",
       "nl": "Werkbalk"
+    },
+    "windowTypedNumbers": {
+      "en": "Typed numbers",
+      "fr": "Nombres saisis",
+      "nl": "Getypte getallen"
     },
     "windowView": {
       "en": "View",
