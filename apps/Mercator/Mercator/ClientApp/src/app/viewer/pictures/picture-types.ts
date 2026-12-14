@@ -24,6 +24,10 @@ export interface PictureItem {
   readonly brightness: number;
   readonly contrast: number;
   readonly fade: number;
+  /** An image whose paper colour is see-through; a page in one grey scale; a page that adapts to a dark background (the display flags). */
+  readonly seeThrough?: boolean;
+  readonly monochrome?: boolean;
+  readonly adaptToBackground?: boolean;
   /** The drawing's own name for the file: the definition's path (an image) or its file (an underlay). */
   readonly fileName: string;
   /** The file's id in the drawing's files, when Mercator wrote one (`MERCATOR_FILE`); a drawing imported from a DWG has none. */

@@ -96,6 +96,16 @@ describe('the pictures of a drawing on the page', () => {
     expect(note.entities).toEqual([{ handle: 'A1', cell: 0 }, { handle: 'A2', cell: 4 }]);
   });
 
+  it('gives the frame of a missing file its name, in the middle of the frame', async () => {
+    const { layer: pictures } = layer([file('f1', 'other.png')]);
+    pictures.receive(message('c0', [item({ handle: 'A1', fileName: 'C:\\plans\\lost.tif', matrix: [10, 0, 0, 4, 100, 200] })]));
+    await settle();
+    const [label] = pictures.missingOf('M1');
+    expect(label.name).toBe('lost.tif');
+    expect(label.at).toEqual([105, 202]);
+    expect(pictures.missingOf('other-owner')).toEqual([]);
+  });
+
   it('calls no file missing while it does not know the files (a server that did not answer)', async () => {
     const { layer: pictures } = layer(new Error('offline'));
     pictures.receive(message('c0', [item({})]));

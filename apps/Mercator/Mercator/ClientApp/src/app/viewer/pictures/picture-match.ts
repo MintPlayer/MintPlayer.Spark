@@ -64,8 +64,22 @@ export function placementOf(item: PictureItem, key: string, size: PictureSize, o
     brightness: item.brightness,
     contrast: item.contrast,
     fade: item.fade,
+    seeThrough: item.seeThrough,
+    monochrome: item.monochrome,
+    adaptToBackground: item.adaptToBackground,
     order,
   };
+}
+
+/** Whether a point is inside a clip polygon (flat world x, y pairs); no clip holds everything. */
+export function insideClip(clip: readonly number[] | null, at: readonly [number, number]): boolean {
+  if (clip === null || clip.length < 6) return true;
+  let inside = false;
+  for (let i = 0, j = clip.length - 2; i < clip.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [clip[i], clip[i + 1], clip[j], clip[j + 1]];
+    if (yi > at[1] !== yj > at[1] && at[0] < ((xj - xi) * (at[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 /** The order of the shapes across cells: a cell's pictures by the cell, then the edit layer's (drawn last, as it is over the cells). */

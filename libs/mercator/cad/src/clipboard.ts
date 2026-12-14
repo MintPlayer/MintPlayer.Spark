@@ -65,6 +65,20 @@ export interface ClipboardHeads {
 }
 
 /** What a copy leaves on the clipboard. */
+/**
+ * A picture or a PDF page that travels with a copy. Their definitions live outside the records (D32), so a picture is carried as what it
+ * shows (the file, by the id it has in the source drawing) and where it lies: the paste copies the file and places it anew, in the
+ * same undo step as the shapes.
+ */
+export interface ClipboardPicture {
+  readonly kind: 'image' | 'underlay';
+  readonly file: { readonly id: string; readonly name: string; readonly pixelsWide: number; readonly pixelsHigh: number };
+  /** The place: an image's unit square, or a page's scale, turn and insertion, as [a, b, c, d, e, f]. */
+  readonly matrix: readonly [number, number, number, number, number, number];
+  /** A page: its 1-based number, size and the layers off. */
+  readonly page?: { readonly number: number; readonly width: number; readonly height: number; readonly layersOff: readonly string[] };
+}
+
 export interface ClipboardPayload {
   readonly version: typeof CLIPBOARD_VERSION;
   readonly id: string;
@@ -73,6 +87,8 @@ export interface ClipboardPayload {
   readonly extents: ClipboardExtents | null;
   readonly shapes: readonly ClipboardShape[];
   readonly heads: ClipboardHeads;
+  /** The pictures and pages copied with the shapes; absent in a payload of an older copy. */
+  readonly pictures?: readonly ClipboardPicture[];
 }
 
 /** The head kinds, as the keys of `ClipboardHeads`. */

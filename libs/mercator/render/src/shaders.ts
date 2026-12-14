@@ -764,6 +764,8 @@ void main() {
 export const IMAGE_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D u_image;
+// x: near-white is see-through, y: one grey scale, z: light and dark turned about (set by the pass for a dark background).
+uniform vec3 u_mode;
 uniform vec3 u_adjust;
 uniform vec3 u_fadeTo;
 in vec2 v_uv;
@@ -773,6 +775,10 @@ void main() {
   vec4 t = texture(u_image, v_uv);
   if (t.a <= 0.0) discard;
   vec3 c = t.rgb / t.a;
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (u_mode.x > 0.5 && luma > 0.92) discard;
+  if (u_mode.y > 0.5) c = vec3(luma);
+  if (u_mode.z > 0.5) c = vec3(1.0) - c;
   c = (c - 0.5) * u_adjust.y + 0.5 + u_adjust.x;
   c = mix(clamp(c, 0.0, 1.0), u_fadeTo, u_adjust.z);
   o_color = vec4(c * t.a, t.a);

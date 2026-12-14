@@ -99,6 +99,9 @@ export class ImagePass {
       gl.useProgram(this.program.program);
       const adjust = imageAdjust(placement.brightness, placement.contrast, placement.fade);
       gl.uniform3f(this.program.uniform('u_adjust'), adjust.shift, adjust.slope, adjust.fade);
+      // The page turns its light and dark about only on a dark background (the fade target is the background).
+      const dark = 0.2126 * fadeTo[0] + 0.7152 * fadeTo[1] + 0.0722 * fadeTo[2] < 0.5;
+      gl.uniform3f(this.program.uniform('u_mode'), placement.seeThrough === true ? 1 : 0, placement.monochrome === true ? 1 : 0, placement.adaptToBackground === true && dark ? 1 : 0);
       const need = (clipped ? IMAGE_CLIP_BIT : 0) | stencilBits;
       if (need !== 0) {
         gl.enable(gl.STENCIL_TEST);

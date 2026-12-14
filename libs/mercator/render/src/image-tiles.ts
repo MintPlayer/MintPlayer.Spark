@@ -42,6 +42,12 @@ export interface ImagePlacement {
   brightness: number;
   contrast: number;
   fade: number;
+  /** A black-and-white scan whose paper colour is see-through (an image's TransparencyIsOn): near-white pixels are not drawn. */
+  seeThrough?: boolean;
+  /** A page in one grey scale (an underlay's Monochrome). */
+  monochrome?: boolean;
+  /** A page that turns its light and dark about on a dark background (an underlay's AdjustForBackground), so black lines show. */
+  adaptToBackground?: boolean;
   /** The place among the drawing's entities: pictures draw in this order, under the lines. */
   order: number;
 }

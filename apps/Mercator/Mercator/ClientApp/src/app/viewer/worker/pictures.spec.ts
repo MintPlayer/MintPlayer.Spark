@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fromRecords, PdfUnderlay, RasterImage, readDxf, toRecords, UnderlayDisplayFlags, type CadDocument, type Command, type Entity } from '@mintplayer/mercator-cad';
+import { BlockRecord, fromRecords, ImageDisplayFlags, Insert, PdfUnderlay, XYZ, RasterImage, readDxf, toRecords, UnderlayDisplayFlags, type CadDocument, type Command, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { placeByInsertion, placeImagePlan, placeUnderlayPlan, type UploadedFile, type UploadedPdf } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
@@ -57,6 +57,50 @@ describe('the pictures among a cell\'s entities', () => {
     const plain = fresh();
     expect(collectPictureItems(entitiesOf(plain), plain, null)).toEqual([]);
     expect(document.modelSpace()!.entities.some((entity) => entity instanceof RasterImage)).toBe(true);
+  });
+});
+
+describe('the settings the GPU draws', () => {
+  it('an image says it is see-through, a page that it is grey or adapts to the background', () => {
+    const document = drawing();
+    for (const entity of document.modelSpace()!.entities) {
+      if (entity instanceof RasterImage) entity.flags |= ImageDisplayFlags.TransparencyIsOn;
+      if (entity instanceof PdfUnderlay) entity.flags |= UnderlayDisplayFlags.Monochrome | UnderlayDisplayFlags.AdjustForBackground;
+    }
+    const [image, underlay] = collectPictureItems(entitiesOf(document), document, null, new DrawContext(document));
+    expect(image).toMatchObject({ seeThrough: true });
+    expect(underlay).toMatchObject({ monochrome: true, adaptToBackground: true });
+  });
+});
+
+describe('a picture inside a block', () => {
+  it('is found through the insert with the insert\'s place, scale and turn, and a block without one costs nothing', () => {
+    let document = fresh();
+    const logo = new BlockRecord('LOGO');
+    logo.handle = document.header.handleSeed++;
+    logo.blockEntity.handle = document.header.handleSeed++;
+    logo.blockEnd.handle = document.header.handleSeed++;
+    document.blockRecords.add(logo);
+    document = fromRecords(toRecords(document));
+    const work = copy(document);
+    const block = work.blockRecords.entries().find((record) => record.name === 'LOGO')!;
+    document = stored(document, placeImagePlan(work, FILE, placeByInsertion([1, 2], 1)!, block));
+    const inLogo = document.blockRecords.entries().find((record) => record.name === 'LOGO')!;
+    const insert = new Insert();
+    insert.block = inLogo;
+    insert.insertPoint = new XYZ(1000, 2000, 0);
+    insert.xScale = 2;
+    insert.yScale = 2;
+    insert.zScale = 2;
+    insert.owner = document.modelSpace()!;
+    document.modelSpace()!.entities.push(insert);
+    const items = collectPictureItems(entitiesOf(document), document, null, new DrawContext(document));
+    expect(items.map((item) => item.kind)).toEqual(['image']);
+    // The image's own matrix [400, 0, 0, 200, 1, 2] under the insert's scale 2 and place.
+    expect(items[0].matrix[0]).toBeCloseTo(800, 6);
+    expect(items[0].matrix[3]).toBeCloseTo(400, 6);
+    expect(items[0].matrix[4]).toBeCloseTo(1002, 6);
+    expect(items[0].matrix[5]).toBeCloseTo(2004, 6);
   });
 });
 

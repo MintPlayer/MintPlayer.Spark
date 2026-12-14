@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DrawingFileInfo } from '../files/file-types';
-import { baseName, displayName, fileFor, hiddenByLayers, orderOf, placementOf, provisionalSize, sourceKey, usesOf } from './picture-match';
+import { baseName, displayName, fileFor, hiddenByLayers, insideClip, orderOf, placementOf, provisionalSize, sourceKey, usesOf } from './picture-match';
 import type { PictureItem } from './picture-types';
 
 // Which file a picture is, and where it is placed (annotation PRD D17, D26). The files are invented.
@@ -120,5 +120,15 @@ describe('what the image manager lists', () => {
     expect(images[0]).toMatchObject({ fileId: 'f1', uses: 2, pixelsWide: 400 });
     expect(images[1]).toMatchObject({ fileId: null, name: 'lost.tif', uses: 1, pixelsWide: 10 });
     expect(pdfUses).toEqual({ f2: 1 });
+  });
+});
+
+describe('what a clip holds', () => {
+  const square = [0, 0, 10, 0, 10, 10, 0, 10];
+  it('a point inside the polygon is held, one outside is not, and no clip holds everything', () => {
+    expect(insideClip(square, [5, 5])).toBe(true);
+    expect(insideClip(square, [15, 5])).toBe(false);
+    expect(insideClip(square, [5, -1])).toBe(false);
+    expect(insideClip(null, [1e9, 1e9])).toBe(true);
   });
 });

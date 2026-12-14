@@ -1,4 +1,4 @@
-import { ImageDisplayFlags, PdfUnderlay, RasterImage, readKeyValues, UnderlayDisplayFlags, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
+import { ImageDisplayFlags, Insert, PdfUnderlay, RasterImage, readKeyValues, UnderlayDisplayFlags, type BlockRecord, type CadDocument, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext, drawEntity, type DrawSink, type DrawStyle } from '@mintplayer/mercator-render';
 import { FILE_APP, fileOf, layersOffOf, pageSizeOf } from '@mintplayer/mercator-snap';
 import { textOptions } from '../fonts/drawing-fonts';
@@ -7,12 +7,16 @@ import type { PictureItem, PicturesResponse } from '../pictures/picture-types';
 // The worker's side of pictures (annotation PRD D17, D26, M8, M9): it finds the IMAGEs and PDFUNDERLAYs among the entities of a cell or of an
 // edit layer, and tells the page where each lies and how it looks. The page owns the files and the GPU (`pictures/picture-layer.ts`).
 // Only the entities that are pictures go through the drawing code, so a cell of a million lines costs one `instanceof` each.
-// A picture inside an INSERT's block is not found: the block's own entities are not the cell's.
+// A picture inside an INSERT's block (a logo in a title block) is found through the insert: the drawing code leads the block's place, scale and
+// turn into the picture's matrix, up to its own depth limit; an insert of a block without any picture costs a lookup, remembered per call.
 
 /** The pictures among `entities`, in their order, as the drawing code places them (every layer: the page applies the layers' state). */
 export function collectPictureItems(entities: Iterable<readonly [string, Entity]>, document: CadDocument, cell: number | null, context?: DrawContext): PictureItem[] {
-  const found: [string, RasterImage | PdfUnderlay][] = [];
-  for (const [handle, entity] of entities) if (entity instanceof RasterImage || entity instanceof PdfUnderlay) found.push([handle, entity]);
+  const found: [string, Entity][] = [];
+  const holds = new Map<BlockRecord, boolean>();
+  for (const [handle, entity] of entities) {
+    if (entity instanceof RasterImage || entity instanceof PdfUnderlay || (entity instanceof Insert && entity.block !== null && blockHoldsPicture(entity.block, holds, 0))) found.push([handle, entity]);
+  }
   if (found.length === 0) return [];
   const drawing = context ?? new DrawContext(document, textOptions());
   const items: PictureItem[] = [];
@@ -37,6 +41,21 @@ export function collectPictureItems(entities: Iterable<readonly [string, Entity]
   return items;
 }
 
+/** The deepest nest of blocks looked through for a picture; the drawing code has its own limit for what it draws. */
+const NEST_LIMIT = 8;
+
+/** Whether a block has a picture or a page, itself or in the blocks it inserts. */
+function blockHoldsPicture(block: BlockRecord, known: Map<BlockRecord, boolean>, depth: number): boolean {
+  const seen = known.get(block);
+  if (seen !== undefined) return seen;
+  if (depth >= NEST_LIMIT) return false;
+  // A cycle meets itself as "no" first, which is what it holds apart from itself.
+  known.set(block, false);
+  const holds = block.entities.some((entity) => entity instanceof RasterImage || entity instanceof PdfUnderlay || (entity instanceof Insert && entity.block !== null && blockHoldsPicture(entity.block, known, depth + 1)));
+  known.set(block, holds);
+  return holds;
+}
+
 function imageItem(handle: string, cell: number | null, order: number, matrix: PictureItem['matrix'], image: RasterImage, clip: number[] | null, style: DrawStyle): PictureItem | null {
   const definition = image.definition;
   if (definition === null) return null;
@@ -54,6 +73,7 @@ function imageItem(handle: string, cell: number | null, order: number, matrix: P
     brightness: image.brightness,
     contrast: image.contrast,
     fade: image.fade,
+    seeThrough: (image.flags & ImageDisplayFlags.TransparencyIsOn) !== 0,
     fileName: definition.fileName,
     fileId: fileOf(definition)?.id ?? null,
     page: 1,
@@ -85,6 +105,8 @@ function underlayItem(handle: string, cell: number | null, order: number, matrix
     brightness: 50,
     contrast: underlay.contrast,
     fade: underlay.fade,
+    monochrome: (underlay.flags & UnderlayDisplayFlags.Monochrome) !== 0,
+    adaptToBackground: (underlay.flags & UnderlayDisplayFlags.AdjustForBackground) !== 0,
     fileName: (definition as { file?: string }).file ?? '',
     fileId: idOf(readKeyValues(definition, FILE_APP).get('fileId')),
     page: Number.isInteger(page) && page >= 1 ? page : 1,

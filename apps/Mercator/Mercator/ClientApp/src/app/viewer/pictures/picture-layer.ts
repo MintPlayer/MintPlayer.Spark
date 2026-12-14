@@ -8,7 +8,7 @@ import type { DrawingFileInfo } from '../files/file-types';
 import { decodeTiffToBitmap } from '../files/image-prepare';
 import { openPdfUnderlay, type PageLines, type PdfUnderlay } from '../files/pdf-underlay';
 import { openPicture, type PictureNote, type PictureTiles, type TileFn } from '../files/tile-sources';
-import { displayName, fileFor, hiddenByLayers, orderOf, placementOf, provisionalSize, sourceKey, usesOf, type PictureSize } from './picture-match';
+import { displayName, fileFor, hiddenByLayers, insideClip, orderOf, placementOf, provisionalSize, sourceKey, usesOf, type PictureSize } from './picture-match';
 import type { PictureItem, PicturesResponse } from './picture-types';
 
 // The pictures of the open drawing on the page (annotation PRD D17, D25, D26, D27; M8, M9). The worker tells where each IMAGE and PDFUNDERLAY
@@ -88,6 +88,8 @@ export class PictureLayer {
   readonly password = signal<PasswordAsk | null>(null);
   /** The drawing's files, null while they are not known (a file is then never called missing). */
   readonly files = signal<readonly DrawingFileInfo[] | null>(null);
+  /** Bumped when the worker tells of pictures, so what is computed from them (the image manager's counts) follows. */
+  private readonly revision = signal(0);
 
   private readonly scopes = new Map<string, { owner: string; items: readonly PictureItem[] }>();
   private readonly sources = new Map<string, Source>();
@@ -122,6 +124,7 @@ export class PictureLayer {
 
   /** The worker's pictures of a cell or of an edit layer. */
   receive(message: PicturesResponse): void {
+    this.revision.update((n) => n + 1);
     if (message.items.length === 0) this.scopes.delete(message.scope);
     else this.scopes.set(message.scope, { owner: message.owner, items: message.items });
     if (this.files() === null) void this.loadFiles();
@@ -161,6 +164,27 @@ export class PictureLayer {
     return placements;
   }
 
+  /**
+   * The frames of the pictures of an owner whose file the drawing lacks, with the name each asks for: the page writes it on the frame (D17).
+   * `at` is the frame's middle in the drawing. Nothing until the files are known.
+   */
+  missingOf(owner: string): { key: string; at: [number, number]; name: string }[] {
+    const files = this.files();
+    if (files === null) return [];
+    const found: { key: string; at: [number, number]; name: string }[] = [];
+    for (const [scope, entry] of this.scopes) {
+      if (entry.owner !== owner) continue;
+      for (const item of entry.items) {
+        if (fileFor(item, files) !== null || hiddenByLayers(item, (index) => this.host.layerMode(index))) continue;
+        // An image's matrix takes the unit square; a page's takes the page's own units.
+        const [u, v] = item.kind === 'image' ? [0.5, 0.5] : [(item.pageWidth ?? 0) / 2, (item.pageHeight ?? 0) / 2];
+        const m = item.matrix;
+        found.push({ key: scope + ':' + item.handle + ':' + item.order, at: [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]], name: displayName(item) });
+      }
+    }
+    return found;
+  }
+
   /** The layers of the PDF of the underlays with these handles (the first that is open), and the names that are off now. */
   layersOf(handles: readonly string[]): { layers: string[]; off: string[] } {
     const files = this.files();
@@ -177,6 +201,7 @@ export class PictureLayer {
 
   /** The image manager's list: the drawing's pictures with how often each is used, so far as the cells were seen. */
   uses(): { images: ImageUse[]; pdfUses: Record<string, number> } {
+    this.revision();
     return usesOf([...this.scopes.values()].flatMap((entry) => entry.items), this.files() ?? []);
   }
 
@@ -204,7 +229,8 @@ export class PictureLayer {
           this.askLines(source);
           continue;
         }
-        found.push(...underlaySnaps(place, source.lines, [world[0], world[1]], radius));
+        // What the clip hides is not there to snap to.
+        found.push(...underlaySnaps(place, source.lines, [world[0], world[1]], radius).filter((snap) => insideClip(item.clip, snap.at)));
       }
     }
     return found;
