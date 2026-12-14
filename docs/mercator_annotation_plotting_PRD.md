@@ -143,8 +143,22 @@ ask about it often.
 - **Our own writer is estimated at 1,500 to 2,500 lines.** It needs: objects and cross-reference table, a content stream in chunks, resources,
   layers (optional content groups), fonts and images. An A0 sheet and the longest real plan (3.05 m, F2) fit within PDF's own limit of 14,400 units (5.08 m), and the law doesn't ask for PDF/A (F3), so neither
   `UserUnit` nor PDF/A is needed for a plan.
-- **Compression needs no package:** the browser's `CompressionStream('deflate')` writes the format PDF uses. [U] until the spike.
-- `@cantoo/pdf-lib` and PDFKit are the fallbacks when the spike shows that our own writer is not worth it.
+- **Compression needs no package:** the browser's `CompressionStream('deflate')` writes the format PDF uses (S1).
+- **S1 is done (2026-12-14): our own writer is worth it.** One A0 page with 1.1 million separate lines, in a worker of headless Chromium, where an empty page takes about 70 MB:
+
+  | | Time | File | Memory at its peak |
+  |---|---|---|---|
+  | Our trial writer (244 lines of code) | 2.6 s | 16 MB | 174 MB |
+  | PDFKit | 8.1 s | 27 MB | 860 MB |
+  | `@cantoo/pdf-lib` | 9.5 s | 43 MB | 910 MB |
+
+  - On the main thread, slowed down four times as a stand-in for a phone: 10 s, 31 s and 52 s. No real phone was tried.
+  - pdf.js, Chromium's viewer and pypdf open the files. Layers switch, and the sizes of A0 and of 3.05 m × 0.594 m are right. Acrobat was not tried.
+  - One content stream of 16 MB takes Chromium's viewer 10 to 40 s to show, so a page is split into several.
+  - **A PDF underlay stays sharp in our PDF:** `@cantoo/pdf-lib` reads the other file, and our writer takes its page over as lines and characters. Encrypted files work with their password.
+    Damaged files, turned pages and the other file's layers were not tried.
+  - `DrawSink` needs: the end of a shape, dashes as a pattern, arcs, characters instead of places in the atlas, hatch patterns, clipping, images and pens.
+  - **The estimate is now 1,900 to 2,400 lines,** of which fonts are 400 to 700.
 
 ### F5 — Fonts: good free replacements exist, but their licence is the owner's choice
 
@@ -156,8 +170,19 @@ ask about it often.
 
 - **The OFL is not on the repository's list of permissive licences** (MIT, Apache, BSD). It covers the font file, not the program that uses it.
 - **Outlines:** opentype.js 2.0.2 (MIT, released 2026-12-12). **Subsets for the PDF:** fontkit 3.0.0 or harfbuzzjs 1.6.4, both MIT.
-- **Hershey stroke fonts** are free to use when their notice is shipped with them and the data is not turned into the NTIS format. That is a
-  licence of its own, not a standard one.
+- **S2 is done (2026-12-14).** Both licences were read in the files themselves: SIL OFL 1.1, with the family's name reserved.
+  - A subset inside a PDF is allowed without more. A changed file for the browser, WOFF2 included, is a "modified version" and may not carry the name Liberation or Carlito. So the original TTF files
+    are served, compressed on the way (Brotli, within 15 % of WOFF2).
+  - The widths are the same as those of Arial, Times New Roman, Courier New and Calibri. The height of the capitals is not: 4 % lower in Sans, 15 % higher in Mono. So a text is scaled by the capitals
+    of the font it names.
+  - The characters of a plan take 6 to 8 KB per font in the PDF, with a subsetter of our own of about 100 lines. The text can be selected and searched in pdf.js and in Chromium's engine.
+- **S3 is done (2026-12-14): the 71 SHX files are no text fonts.** 13 are index files of another program, and the other 58 (34 different) hold symbols for line types. Our reader of 170 lines reads all 34.
+  A real text font has not been read yet, so text in a loaded SHX font is not promised.
+- **Newstroke is the stroke font** (the owner asked for "an open font that carries all important characters", 2026-12-14). KiCad draws with it. Its glyph files in KiCad's repository
+  (`tools/newstroke`) are CC0. KiCad's commit `4b85adb7` of 2015-11-19 names the author's permission for that; before, it was CC-BY.
+  - It has all 175 characters tried: Latin letters with accents, ², ³, °, ±, Ø, €, ‰, ≤ and others. Seen beside the rest in one picture.
+  - The C++ file that KiCad generates from them has a GPL header. Mercator's table is made from the glyph files, never from that one.
+  - *Rejected:* Hershey, whose own letters are ASCII only; the EMS fonts (OFL, 154 of the 175); Relief SingleLine (OFL, 170, a good second); LibreCAD's fonts (GPL, or no licence named).
 - **SHX:** Autodesk documents the source (`.shp`), not the compiled file. Our own reader is realistic, about 300 lines. Autodesk's own SHX
   files are never shipped (D16).
 
@@ -212,8 +237,10 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Rejected:* growing only (the texts of a detail would have to be written again on the paper), and always the same size (every DWG would differ from its PDF without anyone having chosen it).
 - **D2 — A font is found in three steps:** one the user loaded, then a free font with the same widths (F5), then a stroke font. The drawing says which fonts were
   replaced. The file keeps the name it had. SHX files are read by our own reader (S3); Autodesk's are never shipped (main PRD D16).
-  - **Mercator ships Liberation (Arial, Times New Roman, Courier New), Carlito (Calibri) and the Hershey stroke font** (owner, grill 4, 2026-12-14). The first two are under the SIL OFL,
-    the last under a notice of its own. Their texts come with the app and stand on its licences page. The rule of permissive licences is about Spark's packages; none of these fonts goes into one.
+  - **Mercator ships Liberation (Arial, Times New Roman, Courier New), Carlito (Calibri) and a stroke font** (owner, grill 4, 2026-12-14). The first two are under the SIL OFL, whose
+    text stands on the app's licences page. The rule of permissive licences is about Spark's packages; none of these fonts goes into one.
+  - **The stroke font is Newstroke (CC0),** upright for `txt` and the like, slanted for `italic` (F5). It was Hershey in the owner's answer. That has no é, ë, ² or °, and 80 % of the texts in the
+    office's own DWGs name `txt` or `italic` (F2).
   - They are downloaded only when a drawing needs them.
   - *Rejected:* one font for everything (texts would run out of their title block), and the Arial installed on the user's computer (only Chrome and Edge on a computer can
     read it, and a drawing would look different per device). The last can be added later.
@@ -252,7 +279,8 @@ own (#848, owner, 2026-12-14), because it is live today.
 
 ### Plotting
 
-- **D13 — Our own PDF writer, fed by the code that draws the screen.** It is a library of its own that knows nothing of Mercator. PDFKit or `@cantoo/pdf-lib` is the fallback (S1).
+- **D13 — Our own PDF writer, fed by the code that draws the screen** (S1, F4). It is a library of its own that knows nothing of Mercator. Only a PDF underlay needs `@cantoo/pdf-lib` (MIT), to read the
+  other file, and it is loaded only then.
 - **D14 — The PDF has characters that can be searched and layers that can be switched,** one file per sheet or one for all. It is not PDF/A: the law doesn't ask for it (F3), and no real plan is (F2).
 - **D15 — Pens:** without a pen table, a plot has the colours and weights of the screen, or all in black. A CTB or STB file can be loaded.
 - **D16 — SVG and PNG** come from the same code.
@@ -323,7 +351,8 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 **Part 1: text**
 
-- [ ] S1, S2, S3, S4.
+- [x] S1, S2, S3 (2026-12-14).
+- [ ] S4.
 - [ ] **M1** One place that decides who may read and edit: D18. The notice for what isn't shown: D21.
 - [ ] **M2** Fonts and text styles: D1, D2.
 - [ ] **M3** Formatted text: D3.
@@ -382,3 +411,4 @@ local script that prints counts only.
   free to launch a new team to further investigate"). Five members: what the office's own plans contain, S1, S2 with S3, S4, and S5 with S6.
 - 2026-12-14: F2 rewritten after the first report. Of the 178 real sheets, 72 are one manufacturer's catalogue, and 76 are the office's. I counted both again from the raw records: 650 drawings with
   the office's layer, 77 of them sheets, and 72 sheets of one year with 30 shared layers. The report advised to move dimensions back; half of the delivered plans have them, so that is not followed.
+- 2026-12-14: S1, S2 and S3 are done (F4, F5). The owner asked for an open font with every important character; Newstroke replaces Hershey.
