@@ -67,7 +67,18 @@ counts stay outside the repository.
 | External references | 0 % | **3 %** | 2 % |
 
 - The first group looks like what a program writes by itself at an export. That it is Pythagoras is likely, since it documents no dimensions (F3), but [U].
-- **The second group is what this stage must be able to make.** Judged by the average, dimensions are rare (15 %). In a finished plan they are not.
+- ~~**The second group is what this stage must be able to make.** Judged by the average, dimensions are rare (15 %). In a finished plan they are not.~~
+  **Corrected the same day:** that group is itself two kinds. 82 of its 178 drawings are in millimetres, and they hold nearly all of its dimensions and pen tables. That points to drawings
+  received from architects and other firms: the pen tables are 19 different ones, and the two used most were last seen in 2016 [U].
+
+  | Real sheets | in millimetres (82) | in another unit (96) |
+  |---|---|---|
+  | Dimensions | 79 (96 %) | **20 (21 %)** |
+  | A pen table of their own | 78 (95 %) | **12 (13 %)** |
+  | A title block with attributes on the paper | 77 (94 %) | **4 (4 %)** |
+  | Images | 4 (5 %) | **55 (57 %)** |
+
+  What the office's own plans contain is being looked into again ("own plans", §10). Until then, no order of work rests on the table above this one.
 - **Dimensions** are linear or aligned in 143 of the 145 drawings that have any. Of all 16,641 dimensions, those in blocks included, 857 have a typed text:
   - 493 keep the measured value and add something to it, and 124 are words;
   - **240 have a typed number in its place,** in 37 drawings. 78 of those are the measured value, 110 are within 2 % of it, and 52, in 21 drawings, are further off. The comparison allows for
@@ -362,3 +373,5 @@ local script that prints counts only.
   are marked and listed in a panel (D23). The count of typed texts was split for it: most of them keep the measured value.
   Grill 6: a new sheet starts from a template in the library (D24). Grill 7: images without loss (D25). Grill 8: PDF underlays back in this stage (D26), after the PDFs showed that
   the office's scans are PDF files.
+- 2026-12-14: the pen tables that the drawings name showed that F2 mixed the office's own plans with drawings from others. F2 is corrected. The owner allowed a team for further investigation ("Feel
+  free to launch a new team to further investigate"). Five members: what the office's own plans contain, S1, S2 with S3, S4, and S5 with S6.
