@@ -189,7 +189,37 @@ ask about it often.
 ### F6 — Backgrounds: GeoTIFF and PDF yes, ECW and MrSID no
 
 - **GeoTIFF** is read already (`geotiff` 3.0.5, MIT, in `libs/mercator/core`), with windows and overviews. A **world file** is six numbers.
-- **PDF underlay:** pdf.js 6.5 (Apache-2.0), loaded only when a drawing needs it. Whether its lines can be used for snapping is [U].
+- **PDF underlay:** pdf.js 6.5 (Apache-2.0), about 505 KB compressed, loaded only when a drawing needs it.
+- **S6 is done (2026-12-14): pdf.js is good for drawn plans, not for large scans.** Headless Chromium on a laptop; no phone was tried.
+
+  | Page | First picture | One zoom step | Memory at its peak (page process / graphics process) |
+  |---|---|---|---|
+  | 11,000 lines | 0.16 s | 0.02 s | 228 / 140 MB |
+  | 95,000 lines | 1.0 s | 0.2 to 0.4 s | 886 / 1,179 MB |
+  | 562,000 lines | 2.3 s | 0.4 to 0.9 s | 1,396 / 378 MB |
+  | 1.13 million lines | 1.2 s | 0.1 to 0.4 s | 748 / 512 MB |
+  | A scan of 147 megapixels (JPEG) | 0.8 s | 0.1 to 0.25 s | 1,672 / 6,371 MB |
+  | A scan of 127 megapixels (black and white) | 2.1 s | under 0.01 s | 2,668 / 7,193 MB |
+
+  - A redraw for every zoom step is too slow, so tiles of the page are kept and reused while the user moves.
+  - With the browser held to a quarter of one core, the plan of 95,000 lines took 21 s to its first picture, and the black and white scan failed.
+  - **Its lines come out,** with their places: 91,857 segments of the 95,000-line plan in 0.9 s. So drawing tools can snap to them. Clipping is reported but not applied, so we do that ourselves.
+  - Its layers are listed and can be switched, at the cost of a redraw.
+  - Mercator's model has the underlay and its definition, but the drawing's list of PDF definitions (`ACAD_PDFDEFINITIONS`) is only a name so far: nothing reads or writes it.
+- **S5 is done for a computer (2026-12-14): a phone can't show the largest scans from the stored file.** The largest JPEG has 267 megapixels (10.8 MB); the largest file (23 MB) has 215.
+
+  | JPEG | Time | Memory of the page process |
+  |---|---|---|
+  | 9 megapixels | 0.05 s | 173 MB |
+  | 70 megapixels | 0.4 s | 905 MB |
+  | 267 megapixels | 1.3 s | 1,150 MB |
+
+  - Asking the browser for a cut-out or a smaller copy doesn't help: it decodes the whole picture first (267 megapixels: 1,157 MB for a cut-out).
+  - 215 and 267 megapixels can't be one texture on this laptop either (16,384 pixels per side at most). 4,096 is taken as safe for a phone [U].
+  - So above about 10 megapixels a picture is shown in tiles. The smaller levels take 35 to 38 % of the JPEG as WebP with loss. Not settled: the tiles of the full size, and how a phone gets
+    tiles without decoding the whole picture itself. The investigator is looking at that.
+  - **Without loss,** an aerial photo (public domain, 22.5 MB raw) takes 14 % as WebP, 18 to 20 % as PNG and 21 to 31 % as Deflate. Every browser can write PNG; only Chromium writes WebP without loss [U
+    for Safari]. A black and white scan is smallest in the format it has already (G4).
 - **ECW and MrSID** can't be read in the browser: their SDKs are proprietary. Mercator says so and asks for a GeoTIFF.
 - **JPEG 2000** would need OpenJPEG as WebAssembly.
 
@@ -292,7 +322,8 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D25 — Images are stored without any loss** (owner, grill 7, 2026-12-14: "Can we do a form of lossless compression"). What is compressed already, such as a JPEG, is kept byte for byte, so it
   can be downloaded again as it was. What isn't, such as most TIFF files, is compressed without loss.
   - *Evidence:* the 1,419 large images in the real PDFs are compressed already, all but one. A JPEG scan takes 0.46 MB at the median and 23 MB at most. Compressing a JPEG again without loss makes it
-    larger. What an aerial photo takes without loss was not measured; there is none among the files.
+    larger. An aerial photo without loss takes 18 to 20 % of its raw size as PNG (S5), which every browser can write and read.
+  - *Mine:* what isn't compressed yet is stored as PNG. The tiles for the screen are made from the original, with loss. They can be made again at any time, and the plot and the download use the original.
   - A download as DWG or DXF is a ZIP with the images beside the drawing, since a drawing holds only their names. An upload that names an image asks for the file, and it can be skipped. None of
     the 94 real drawings with an image has its file beside it.
   - *Rejected:* the uploaded file plus pieces of it (stored twice), compressing photos with loss (my proposal), and only what the plot needs (tracing an old plan needs more than the paper shows).
@@ -300,8 +331,10 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Why it came back:* I had said that a scanned plan can go in as an image. The real scans are PDF files: 216 of the 1,004 hold exactly one large picture. *Rejected:* taking only the picture out
     of a scanned PDF (my advice), and images only.
   - The PDF is kept as it is, and counts in the storage. A page is chosen, placed as an image is (D17), and written into the DWG as AutoCAD's own underlay, with the file in the ZIP.
-  - It is drawn by pdf.js (Apache-2.0), in a library of its own that is loaded only when a drawing has one.
-  - *Mine, if S6 allows it:* drawing tools snap to its lines, and the plot keeps them as lines.
+  - A page with drawn lines is drawn by pdf.js (Apache-2.0), in a library of its own that is loaded only when a drawing has one. Its tiles are kept (S6).
+  - *Mine, after S6:* a page that is one large picture is still an underlay, and its PDF is kept whole. Only the drawing on the screen differs: Mercator takes the picture out of the page and shows it in
+    tiles as it does an image (S5), because pdf.js takes gigabytes for it.
+  - *Mine, S6 allows it:* drawing tools snap to its lines, and the plot keeps them as lines (S1).
 
 ### How it is built
 
@@ -324,7 +357,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | Q2 | *Answered on 2026-12-14 (grill 4): yes, in the app (D2).* | |
 | Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
 | Q4 | *Answered on 2026-12-14: external references come along with sharing (grill 2, D21). PDF underlays are in this stage (grill 8, D26).* | |
-| Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
+| Q5 | *Not needed any more (2026-12-14): none of the office's own sheets names a pen table, and its title block is on plans that can be read here (F2).* | |
 
 ## 5. Spikes
 
@@ -334,7 +367,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | S2 | Text as text or as outlines? | A Liberation TTF and an OTF, subset by fontkit and by harfbuzzjs: size, selecting and searching text, PDF/A-2b by veraPDF. |
 | S3 | Can we read real SHX fonts? | Our reader over the 71 SHX files found beside the real drawings, compared with how DWG TrueView draws them. |
 | S4 | Can our builder make the block of a dimension as other programs do? | Build it again from the dimension and its style, for the 145 real drawings that have any, and compare with the stored block: the share that is the same within 0.1 mm on paper. Also whether AutoCAD's link to the shapes can be read and written. |
-| S5 | Can a phone show the largest real scans? | A JPEG of 267 megapixels (23 MB), the largest found, and one of 70: memory, time to the first picture, and zooming in. If not: which smaller pieces are needed, and whether the browser can keep them instead of the server. |
+| S5 | Can a phone show the largest real scans? | A JPEG of 267 megapixels (10.8 MB), one of 215 (23 MB) and one of 70: memory, time to the first picture, and zooming in. If not: which smaller pieces are needed, and whether the browser can keep them instead of the server. |
 | S6 | How good is a PDF underlay through pdf.js? | The scans and the plans with up to 1.1 million lines among the real PDFs: time and memory per zoom step, whether its lines come out for snapping, and whether a page can go into our own PDF as lines. |
 
 S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 500,000 and 1.1 million lines. S5 and S6 come before M9.
@@ -367,8 +400,9 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 - [ ] **M7** Sheets and views: D9, D10, D22.
 - [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
-- [ ] S5, S6.
-- [ ] **M9** Images and PDF underlays: D17, D25, D26.
+- [x] S6, and S5 on a computer (2026-12-14). Left of S5: tiles for a phone.
+- [ ] **M9a** Images, in tiles: D17, D25.
+- [ ] **M9b** PDF underlays: drawn plans first, then scans, then their layers: D26.
 
 **Part 4: the plot**
 
@@ -412,3 +446,5 @@ local script that prints counts only.
 - 2026-12-14: F2 rewritten after the first report. Of the 178 real sheets, 72 are one manufacturer's catalogue, and 76 are the office's. I counted both again from the raw records: 650 drawings with
   the office's layer, 77 of them sheets, and 72 sheets of one year with 30 shared layers. The report advised to move dimensions back; half of the delivered plans have them, so that is not followed.
 - 2026-12-14: S1, S2 and S3 are done (F4, F5). The owner asked for an open font with every important character; Newstroke replaces Hershey.
+- 2026-12-14: S5 and S6 are done on a laptop (F6). The report's sizes of the tiles leave out the full size, which it wanted to cut from the stored file. Its own measurement shows that such a cut decodes
+  the whole picture, so that part went back to the investigator. Q5 is dropped.
