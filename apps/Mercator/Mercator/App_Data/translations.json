@@ -1566,6 +1566,16 @@
       "fr": "Échelle du plan du PDF",
       "nl": "Plan-schaal van de PDF"
     },
+    "cmdPenTables": {
+      "en": "Pen tables",
+      "fr": "Tables de plumes",
+      "nl": "Pentabellen"
+    },
+    "cmdPenTablesTitle": {
+      "en": "Edit the pen tables that decide how a plot looks",
+      "fr": "Modifier les tables de plumes qui déterminent l'aspect d'un tracé",
+      "nl": "De pentabellen bewerken die bepalen hoe een afdruk eruitziet"
+    },
     "cmdPerpendicular": {
       "en": "Perpendicular",
       "fr": "Perpendiculaire",
@@ -1596,10 +1606,20 @@
       "fr": "Créer un plan rempli à partir des lignes et arcs qui le délimitent",
       "nl": "Een gevuld vlak maken van de lijnen en bogen eromheen"
     },
+    "cmdPlot": {
+      "en": "Plot",
+      "fr": "Imprimer",
+      "nl": "Afdrukken"
+    },
     "cmdPlotCheck": {
       "en": "Check the plan",
       "fr": "Contrôler le plan",
       "nl": "Plan controleren"
+    },
+    "cmdPlotTitle": {
+      "en": "Plot sheets or model space as PDF, SVG or PNG (Ctrl+P)",
+      "fr": "Imprimer des feuilles ou l'espace objet en PDF, SVG ou PNG (Ctrl+P)",
+      "nl": "Bladen of modelruimte afdrukken als PDF, SVG of PNG (Ctrl+P)"
     },
     "cmdPoint": {
       "en": "Point",
@@ -6813,6 +6833,11 @@
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
     },
+    "messagePictureNotPasted": {
+      "en": "Some pictures could not be pasted: their file could not be copied.",
+      "fr": "Certaines images n'ont pas pu être collées : leur fichier n'a pas pu être copié.",
+      "nl": "Sommige afbeeldingen konden niet worden geplakt: hun bestand kon niet worden gekopieerd."
+    },
     "messagePlaceNoCrossing": {
       "en": "That object never crosses the one being cut, not even extended.",
       "fr": "Cet objet ne croise jamais celui que l'on coupe, même prolongé.",
@@ -8518,6 +8543,351 @@
       "fr": "Calques du PDF",
       "nl": "Lagen van de PDF"
     },
+    "penAddStyle": {
+      "en": "Add a style",
+      "fr": "Ajouter un style",
+      "nl": "Een stijl toevoegen"
+    },
+    "penAsObject": {
+      "en": "as the shape",
+      "fr": "comme la forme",
+      "nl": "zoals de vorm"
+    },
+    "penChange": {
+      "en": "Change the selected styles",
+      "fr": "Modifier les styles sélectionnés",
+      "nl": "De geselecteerde stijlen wijzigen"
+    },
+    "penChangeHint": {
+      "en": "A change goes to every selected style. A field that says it is mixed is left alone until you set it.",
+      "fr": "Une modification s'applique à chaque style sélectionné. Un champ indiqué comme mixte reste inchangé jusqu'à ce que vous le réglez.",
+      "nl": "Een wijziging geldt voor elke geselecteerde stijl. Een veld dat als gemengd staat, blijft ongewijzigd tot u het instelt."
+    },
+    "penColourNumber": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "penColourPickerTitle": {
+      "en": "The colour that is plotted",
+      "fr": "La couleur qui est imprimée",
+      "nl": "De kleur die wordt afgedrukt"
+    },
+    "penDescription": {
+      "en": "Description",
+      "fr": "Description",
+      "nl": "Beschrijving"
+    },
+    "penDownload": {
+      "en": "Download",
+      "fr": "Télécharger",
+      "nl": "Downloaden"
+    },
+    "penDownloadTitle": {
+      "en": "Download the table as a .ctb or .stb file",
+      "fr": "Télécharger la table sous forme de fichier .ctb ou .stb",
+      "nl": "De tabel downloaden als .ctb- of .stb-bestand"
+    },
+    "penEditorTitle": {
+      "en": "Pen tables",
+      "fr": "Tables de plumes",
+      "nl": "Pentabellen"
+    },
+    "penEnd": {
+      "en": "Line end",
+      "fr": "Extrémité de ligne",
+      "nl": "Lijneinde"
+    },
+    "penEndTitle": {
+      "en": "How a line ends",
+      "fr": "La façon dont une ligne se termine",
+      "nl": "Hoe een lijn eindigt"
+    },
+    "penEnd_butt": {
+      "en": "flat",
+      "fr": "plate",
+      "nl": "plat"
+    },
+    "penEnd_diamond": {
+      "en": "diamond",
+      "fr": "en losange",
+      "nl": "ruit"
+    },
+    "penEnd_object": {
+      "en": "as the shape",
+      "fr": "comme la forme",
+      "nl": "zoals de vorm"
+    },
+    "penEnd_round": {
+      "en": "round",
+      "fr": "arrondie",
+      "nl": "rond"
+    },
+    "penEnd_square": {
+      "en": "square",
+      "fr": "carrée",
+      "nl": "vierkant"
+    },
+    "penFileUnreadable": {
+      "en": "This is not a pen table file that can be read.",
+      "fr": "Ce n'est pas un fichier de table de plumes lisible.",
+      "nl": "Dit is geen leesbaar pentabelbestand."
+    },
+    "penFill": {
+      "en": "Fill",
+      "fr": "Remplissage",
+      "nl": "Vulling"
+    },
+    "penFillTitle": {
+      "en": "Whether filled shapes are filled in the plot",
+      "fr": "Si les formes remplies sont remplies dans l'impression",
+      "nl": "Of gevulde vormen in de afdruk gevuld zijn"
+    },
+    "penFill_object": {
+      "en": "as the shape",
+      "fr": "comme la forme",
+      "nl": "zoals de vorm"
+    },
+    "penFill_solid": {
+      "en": "solid",
+      "fr": "plein",
+      "nl": "effen"
+    },
+    "penGrey": {
+      "en": "Grey",
+      "fr": "Gris",
+      "nl": "Grijs"
+    },
+    "penGreyLabel": {
+      "en": "Plot in grey",
+      "fr": "Imprimer en gris",
+      "nl": "In grijs afdrukken"
+    },
+    "penHintCtb": {
+      "en": "A table by colour has a style for each of the 255 colours of a drawing. Every line of that colour is plotted as its style says.",
+      "fr": "Une table par couleur a un style pour chacune des 255 couleurs d'un dessin. Chaque ligne de cette couleur est imprimée selon son style.",
+      "nl": "Een tabel per kleur heeft een stijl voor elk van de 255 kleuren van een tekening. Elke lijn van die kleur wordt afgedrukt zoals haar stijl zegt."
+    },
+    "penHintStb": {
+      "en": "A table by style has named styles. A shape plots with the style that its own plot style names; Normal is for all others.",
+      "fr": "Une table par style a des styles nommés. Une forme s'imprime avec le style que nomme son propre style d'impression ; Normal sert pour toutes les autres.",
+      "nl": "Een tabel per stijl heeft benoemde stijlen. Een vorm wordt afgedrukt met de stijl die zijn eigen afdrukstijl noemt; Normal geldt voor alle andere."
+    },
+    "penJoin": {
+      "en": "Line join",
+      "fr": "Jonction de lignes",
+      "nl": "Lijnverbinding"
+    },
+    "penJoinTitle": {
+      "en": "How two lines meet at a corner",
+      "fr": "La façon dont deux lignes se rejoignent dans un angle",
+      "nl": "Hoe twee lijnen in een hoek samenkomen"
+    },
+    "penJoin_bevel": {
+      "en": "bevelled",
+      "fr": "biseautée",
+      "nl": "afgeschuind"
+    },
+    "penJoin_diamond": {
+      "en": "diamond",
+      "fr": "en losange",
+      "nl": "ruit"
+    },
+    "penJoin_miter": {
+      "en": "pointed",
+      "fr": "pointue",
+      "nl": "puntig"
+    },
+    "penJoin_object": {
+      "en": "as the shape",
+      "fr": "comme la forme",
+      "nl": "zoals de vorm"
+    },
+    "penJoin_round": {
+      "en": "round",
+      "fr": "arrondie",
+      "nl": "rond"
+    },
+    "penKeepBoth": {
+      "en": "Keep both",
+      "fr": "Garder les deux",
+      "nl": "Beide houden"
+    },
+    "penKindCtb": {
+      "en": "By colour (.ctb)",
+      "fr": "Par couleur (.ctb)",
+      "nl": "Per kleur (.ctb)"
+    },
+    "penKindStb": {
+      "en": "By style (.stb)",
+      "fr": "Par style (.stb)",
+      "nl": "Per stijl (.stb)"
+    },
+    "penMixed": {
+      "en": "mixed",
+      "fr": "mixte",
+      "nl": "gemengd"
+    },
+    "penName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "penNameTaken": {
+      "en": "Your account already has a table with this name.",
+      "fr": "Votre compte a déjà une table de ce nom.",
+      "nl": "Uw account heeft al een tabel met deze naam."
+    },
+    "penNameTitle": {
+      "en": "The name it is kept under in your account, and the name of the file you download",
+      "fr": "Le nom sous lequel elle est conservée dans votre compte, et le nom du fichier téléchargé",
+      "nl": "De naam waaronder ze in uw account wordt bewaard, en de naam van het gedownloade bestand"
+    },
+    "penNewStyle": {
+      "en": "Style",
+      "fr": "Style",
+      "nl": "Stijl"
+    },
+    "penNothingSelected": {
+      "en": "Select one or more styles in the list to change them.",
+      "fr": "Sélectionnez un ou plusieurs styles dans la liste pour les modifier.",
+      "nl": "Selecteer een of meer stijlen in de lijst om ze te wijzigen."
+    },
+    "penObjectColour": {
+      "en": "The shape's own colour",
+      "fr": "La couleur propre de la forme",
+      "nl": "De eigen kleur van de vorm"
+    },
+    "penOnlyChanged": {
+      "en": "Only styles that change something",
+      "fr": "Seulement les styles qui changent quelque chose",
+      "nl": "Alleen stijlen die iets veranderen"
+    },
+    "penOpen": {
+      "en": "Open",
+      "fr": "Ouvrir",
+      "nl": "Openen"
+    },
+    "penOpenChoose": {
+      "en": "Choose a table...",
+      "fr": "Choisir une table...",
+      "nl": "Een tabel kiezen..."
+    },
+    "penOpenFile": {
+      "en": "From a file...",
+      "fr": "D'un fichier...",
+      "nl": "Uit een bestand..."
+    },
+    "penOpenFileTitle": {
+      "en": "Open a .ctb or .stb file from your computer",
+      "fr": "Ouvrir un fichier .ctb ou .stb de votre ordinateur",
+      "nl": "Een .ctb- of .stb-bestand van uw computer openen"
+    },
+    "penOpenTitle": {
+      "en": "Start from a ready-made table or one of yours",
+      "fr": "Partir d'une table prête à l'emploi ou d'une des vôtres",
+      "nl": "Beginnen met een kant-en-klare tabel of een van uzelf"
+    },
+    "penOtherName": {
+      "en": "Choose another name",
+      "fr": "Choisir un autre nom",
+      "nl": "Een andere naam kiezen"
+    },
+    "penPlotted": {
+      "en": "Plotted colour",
+      "fr": "Couleur imprimée",
+      "nl": "Afgedrukte kleur"
+    },
+    "penReady_black": {
+      "en": "Ready-made: everything in black",
+      "fr": "Prête à l'emploi : tout en noir",
+      "nl": "Kant-en-klaar: alles in zwart"
+    },
+    "penReady_colors": {
+      "en": "Ready-made: colours as they are",
+      "fr": "Prête à l'emploi : couleurs telles quelles",
+      "nl": "Kant-en-klaar: kleuren zoals ze zijn"
+    },
+    "penReady_grey": {
+      "en": "Ready-made: everything in grey",
+      "fr": "Prête à l'emploi : tout en gris",
+      "nl": "Kant-en-klaar: alles in grijs"
+    },
+    "penReady_stb": {
+      "en": "Ready-made: a new table with named styles",
+      "fr": "Prête à l'emploi : une nouvelle table à styles nommés",
+      "nl": "Kant-en-klaar: een nieuwe tabel met benoemde stijlen"
+    },
+    "penRemoveStyle": {
+      "en": "Remove",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "penReplace": {
+      "en": "Replace it",
+      "fr": "La remplacer",
+      "nl": "Vervangen"
+    },
+    "penSave": {
+      "en": "Save in my account",
+      "fr": "Enregistrer dans mon compte",
+      "nl": "In mijn account bewaren"
+    },
+    "penSaveTitle": {
+      "en": "Keep the table in your account, so that every drawing can plot with it",
+      "fr": "Conserver la table dans votre compte, pour que chaque dessin puisse imprimer avec elle",
+      "nl": "De tabel in uw account bewaren, zodat elke tekening ermee kan afdrukken"
+    },
+    "penSaved": {
+      "en": "The table is saved in your account.",
+      "fr": "La table est enregistrée dans votre compte.",
+      "nl": "De tabel is in uw account bewaard."
+    },
+    "penScreening": {
+      "en": "Screening",
+      "fr": "Trame",
+      "nl": "Rasterdichtheid"
+    },
+    "penScreeningTitle": {
+      "en": "100 is the full colour; a lower number prints a lighter tint",
+      "fr": "100 est la couleur pleine ; un nombre plus bas imprime une teinte plus claire",
+      "nl": "100 is de volle kleur; een lager getal drukt een lichtere tint af"
+    },
+    "penSelectAll": {
+      "en": "Select all",
+      "fr": "Tout sélectionner",
+      "nl": "Alles selecteren"
+    },
+    "penSelectNone": {
+      "en": "Select none",
+      "fr": "Ne rien sélectionner",
+      "nl": "Niets selecteren"
+    },
+    "penSelectStyle": {
+      "en": "Select",
+      "fr": "Sélectionner",
+      "nl": "Selecteren"
+    },
+    "penStyleName": {
+      "en": "Style",
+      "fr": "Style",
+      "nl": "Stijl"
+    },
+    "penStyles": {
+      "en": "Styles",
+      "fr": "Styles",
+      "nl": "Stijlen"
+    },
+    "penWeight": {
+      "en": "Line weight",
+      "fr": "Épaisseur",
+      "nl": "Lijndikte"
+    },
+    "penWeightTitle": {
+      "en": "In millimetres on the paper. Empty is the shape's own weight.",
+      "fr": "En millimètres sur le papier. Vide : l'épaisseur propre de la forme.",
+      "nl": "In millimeter op het papier. Leeg is de eigen dikte van de vorm."
+    },
     "perimeter": {
       "en": "Perimeter",
       "fr": "Périmètre",
@@ -8607,6 +8977,26 @@
       "en": "This picture cannot be shown on this device.",
       "fr": "Cette image ne peut pas être affichée sur cet appareil.",
       "nl": "Deze afbeelding kan op dit toestel niet worden getoond."
+    },
+    "plotArea": {
+      "en": "Area",
+      "fr": "Zone",
+      "nl": "Gebied"
+    },
+    "plotAreaExtents": {
+      "en": "Everything",
+      "fr": "Tout le dessin",
+      "nl": "Alles"
+    },
+    "plotAreaScreen": {
+      "en": "What is on the screen",
+      "fr": "Ce qui est à l'écran",
+      "nl": "Wat op het scherm staat"
+    },
+    "plotAreaWindow": {
+      "en": "A window",
+      "fr": "Une fenêtre",
+      "nl": "Een venster"
     },
     "plotCheckAreaDiffers": {
       "en": "The area shown is not the area of the corners",
@@ -8807,6 +9197,596 @@
       "en": "Zoom to this on the drawing",
       "fr": "Zoomer sur ceci dans le dessin",
       "nl": "Naar dit inzoomen op de tekening"
+    },
+    "plotClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "plotColor": {
+      "en": "Colours",
+      "fr": "Couleurs",
+      "nl": "Kleuren"
+    },
+    "plotColorBlack": {
+      "en": "Black",
+      "fr": "Noir",
+      "nl": "Zwart"
+    },
+    "plotColorColor": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "plotColorGrey": {
+      "en": "Grey",
+      "fr": "Gris",
+      "nl": "Grijs"
+    },
+    "plotDone": {
+      "en": "The plot is ready and was downloaded.",
+      "fr": "L'impression est prête et a été téléchargée.",
+      "nl": "De afdruk is klaar en is gedownload."
+    },
+    "plotDpi": {
+      "en": "Resolution",
+      "fr": "Résolution",
+      "nl": "Resolutie"
+    },
+    "plotDpiTitle": {
+      "en": "Dots per inch. A larger sheet at a high resolution can be too large for a picture.",
+      "fr": "Points par pouce. Une grande feuille à haute résolution peut être trop grande pour une image.",
+      "nl": "Punten per inch. Een groot blad met een hoge resolutie kan te groot zijn voor een afbeelding."
+    },
+    "plotFailNoPaper": {
+      "en": "A sheet has no paper size, so it cannot be plotted. Set its page setup.",
+      "fr": "Une feuille n'a pas de format de papier ; elle ne peut pas être imprimée. Réglez sa mise en page.",
+      "nl": "Een blad heeft geen papierformaat en kan niet worden afgedrukt. Stel de pagina-instelling in."
+    },
+    "plotFailNoSheet": {
+      "en": "A sheet that was chosen is no longer in the drawing.",
+      "fr": "Une feuille choisie n'est plus dans le dessin.",
+      "nl": "Een gekozen blad staat niet meer in de tekening."
+    },
+    "plotFailOther": {
+      "en": "The plot did not succeed.",
+      "fr": "L'impression n'a pas réussi.",
+      "nl": "De afdruk is niet gelukt."
+    },
+    "plotFailPenTable": {
+      "en": "The pen table is not a pen table file that can be read.",
+      "fr": "La table de plumes n'est pas un fichier de table de plumes lisible.",
+      "nl": "De pentabel is geen leesbaar pentabelbestand."
+    },
+    "plotFailTooLarge": {
+      "en": "The picture is too large to make. Choose a lower resolution.",
+      "fr": "L'image est trop grande. Choisissez une résolution plus basse.",
+      "nl": "De afbeelding is te groot om te maken. Kies een lagere resolutie."
+    },
+    "plotFile": {
+      "en": "File",
+      "fr": "Fichier",
+      "nl": "Bestand"
+    },
+    "plotFileName": {
+      "en": "File name",
+      "fr": "Nom du fichier",
+      "nl": "Bestandsnaam"
+    },
+    "plotFileNameTitle": {
+      "en": "Leave it empty to use the name of the drawing and of the sheet",
+      "fr": "Laissez vide pour utiliser le nom du dessin et de la feuille",
+      "nl": "Laat leeg om de naam van de tekening en van het blad te gebruiken"
+    },
+    "plotFit": {
+      "en": "Fit to the page",
+      "fr": "Ajuster à la page",
+      "nl": "Aanpassen aan de pagina"
+    },
+    "plotFontOutline": {
+      "en": "drawn as outlines, not searchable",
+      "fr": "dessinée en contours, non consultable",
+      "nl": "getekend als omtrek, niet doorzoekbaar"
+    },
+    "plotFonts": {
+      "en": "Fonts",
+      "fr": "Polices",
+      "nl": "Lettertypen"
+    },
+    "plotFontsAllEmbedded": {
+      "en": "Every font of the drawing is embedded in the file.",
+      "fr": "Chaque police du dessin est incluse dans le fichier.",
+      "nl": "Elk lettertype van de tekening zit in het bestand."
+    },
+    "plotFontsUnknown": {
+      "en": "Which fonts are used is shown after the first preview.",
+      "fr": "Les polices utilisées s'affichent après le premier aperçu.",
+      "nl": "Welke lettertypen worden gebruikt, staat er na het eerste voorbeeld."
+    },
+    "plotFormat": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "plotFormatPdfTitle": {
+      "en": "A PDF with searchable text and layers that can be switched, one page for each sheet",
+      "fr": "Un PDF avec texte consultable et calques activables, une page par feuille",
+      "nl": "Een PDF met doorzoekbare tekst en lagen die aan en uit kunnen, één pagina per blad"
+    },
+    "plotFormatPngTitle": {
+      "en": "One picture for each sheet, at the resolution you choose",
+      "fr": "Une image par feuille, à la résolution choisie",
+      "nl": "Eén afbeelding per blad, met de resolutie die u kiest"
+    },
+    "plotFormatSvgTitle": {
+      "en": "One SVG drawing for each sheet",
+      "fr": "Un dessin SVG par feuille",
+      "nl": "Eén SVG-tekening per blad"
+    },
+    "plotLandscape": {
+      "en": "landscape",
+      "fr": "paysage",
+      "nl": "liggend"
+    },
+    "plotLook": {
+      "en": "Look",
+      "fr": "Aspect",
+      "nl": "Uiterlijk"
+    },
+    "plotMargin": {
+      "en": "Margin",
+      "fr": "Marge",
+      "nl": "Marge"
+    },
+    "plotNextPage": {
+      "en": "Next",
+      "fr": "Suivant",
+      "nl": "Volgende"
+    },
+    "plotNoSheets": {
+      "en": "This drawing has no sheets. Make one, or plot model space.",
+      "fr": "Ce dessin n'a pas de feuille. Créez-en une, ou imprimez l'espace objet.",
+      "nl": "Deze tekening heeft geen bladen. Maak er een, of druk de modelruimte af."
+    },
+    "plotNoteFontNotEmbedded": {
+      "en": "The licence of the font {0} does not allow it in a file. Its texts are drawn as outlines and cannot be searched.",
+      "fr": "La licence de la police {0} ne permet pas de l'inclure dans un fichier. Ses textes sont dessinés en contours et ne sont pas consultables.",
+      "nl": "De licentie van het lettertype {0} staat niet toe het in een bestand op te nemen. De teksten zijn getekend als omtrek en niet doorzoekbaar."
+    },
+    "plotNoteFontReplaced": {
+      "en": "The font {0} is not available. {1} stands in for it, with the same letter widths.",
+      "fr": "La police {0} n'est pas disponible. {1} la remplace, avec les mêmes largeurs de lettres.",
+      "nl": "Het lettertype {0} is niet beschikbaar. {1} neemt zijn plaats in, met dezelfde letterbreedtes."
+    },
+    "plotNoteFontReplacedWidths": {
+      "en": "The font {0} is not available. {1} stands in for it, and its texts can be longer or shorter than on the original.",
+      "fr": "La police {0} n'est pas disponible. {1} la remplace, et ses textes peuvent être plus longs ou plus courts que l'original.",
+      "nl": "Het lettertype {0} is niet beschikbaar. {1} neemt zijn plaats in, en de teksten kunnen langer of korter zijn dan in het origineel."
+    },
+    "plotNoteImageMissing": {
+      "en": "The picture {0} is not among the files of this drawing. It is not in the plot.",
+      "fr": "L'image {0} ne fait pas partie des fichiers de ce dessin. Elle n'est pas dans l'impression.",
+      "nl": "De afbeelding {0} staat niet bij de bestanden van deze tekening. Ze staat niet in de afdruk."
+    },
+    "plotNoteInvisible": {
+      "en": "{0} shapes are invisible. They are not in the plot.",
+      "fr": "{0} formes sont invisibles. Elles ne sont pas dans l'impression.",
+      "nl": "{0} vormen zijn onzichtbaar. Ze staan niet in de afdruk."
+    },
+    "plotNoteNotPlotted": {
+      "en": "{0} shapes are on layers that are not plotted. They are not in the plot.",
+      "fr": "{0} formes sont sur des calques non imprimés. Elles ne sont pas dans l'impression.",
+      "nl": "{0} vormen staan op lagen die niet worden afgedrukt. Ze staan niet in de afdruk."
+    },
+    "plotNoteReferenceMissing": {
+      "en": "The external reference {0} is not shown. External references come with sharing.",
+      "fr": "La référence externe {0} n'est pas affichée. Les références externes viennent avec le partage.",
+      "nl": "De externe verwijzing {0} wordt niet getoond. Externe verwijzingen komen met het delen."
+    },
+    "plotNoteUnderlayMissing": {
+      "en": "The PDF {0} is not among the files of this drawing. It is not in the plot.",
+      "fr": "Le PDF {0} ne fait pas partie des fichiers de ce dessin. Il n'est pas dans l'impression.",
+      "nl": "De PDF {0} staat niet bij de bestanden van deze tekening. Hij staat niet in de afdruk."
+    },
+    "plotNoteUnsupportedGradient": {
+      "en": "A gradient fill is plotted in its average colour.",
+      "fr": "Un remplissage en dégradé est imprimé dans sa couleur moyenne.",
+      "nl": "Een kleurverloop wordt afgedrukt in zijn gemiddelde kleur."
+    },
+    "plotNoteUnsupportedImageAdjust": {
+      "en": "The brightness, contrast or fade of a picture could not be applied.",
+      "fr": "La luminosité, le contraste ou l'atténuation d'une image n'a pas pu être appliqué.",
+      "nl": "De helderheid, het contrast of de vervaging van een afbeelding kon niet worden toegepast."
+    },
+    "plotNoteUnsupportedImageFormat": {
+      "en": "A picture in the drawing is of a kind that this file cannot hold. It is not in the plot.",
+      "fr": "Une image du dessin est d'un type que ce fichier ne peut pas contenir. Elle n'est pas dans l'impression.",
+      "nl": "Een afbeelding in de tekening is van een soort die dit bestand niet kan bevatten. Ze staat niet in de afdruk."
+    },
+    "plotNoteUnsupportedNamedStyles": {
+      "en": "Named plot styles of single shapes are not applied.",
+      "fr": "Les styles d'impression nommés de formes isolées ne sont pas appliqués.",
+      "nl": "Benoemde afdrukstijlen van afzonderlijke vormen worden niet toegepast."
+    },
+    "plotNoteUnsupportedOther": {
+      "en": "The plot could not do this: {0}.",
+      "fr": "L'impression n'a pas pu faire ceci : {0}.",
+      "nl": "De afdruk kon dit niet: {0}."
+    },
+    "plotNoteUnsupportedUnderlay": {
+      "en": "A PDF in the drawing is not in this plot.",
+      "fr": "Un PDF du dessin n'est pas dans cette impression.",
+      "nl": "Een PDF in de tekening staat niet in deze afdruk."
+    },
+    "plotNoteUnsupportedUnderlayContrast": {
+      "en": "The contrast of a PDF in the drawing is not applied.",
+      "fr": "Le contraste d'un PDF du dessin n'est pas appliqué.",
+      "nl": "Het contrast van een PDF in de tekening wordt niet toegepast."
+    },
+    "plotNoteUnsupportedUnderlayMonochrome": {
+      "en": "A PDF in the drawing is set to black and white. It is plotted in its own colours.",
+      "fr": "Un PDF du dessin est réglé en noir et blanc. Il est imprimé dans ses propres couleurs.",
+      "nl": "Een PDF in de tekening staat op zwart-wit. Hij wordt afgedrukt in zijn eigen kleuren."
+    },
+    "plotNoteUnsupportedUnderlayPng": {
+      "en": "PDFs in the drawing are not in a PNG. Plot a PDF to have them.",
+      "fr": "Les PDF du dessin ne sont pas dans un PNG. Imprimez en PDF pour les avoir.",
+      "nl": "PDF's in de tekening staan niet in een PNG. Druk af als PDF om ze te hebben."
+    },
+    "plotNoteUnsupportedUnderlaySvg": {
+      "en": "PDFs in the drawing are not in an SVG. Plot a PDF or a PNG to have them.",
+      "fr": "Les PDF du dessin ne sont pas dans un SVG. Imprimez en PDF ou en PNG pour les avoir.",
+      "nl": "PDF's in de tekening staan niet in een SVG. Druk af als PDF of PNG om ze te hebben."
+    },
+    "plotNoteViewFrames": {
+      "en": "{0} view frames are not drawn, because their layer is not plotted.",
+      "fr": "{0} cadres de vue ne sont pas dessinés, car leur calque n'est pas imprimé.",
+      "nl": "{0} kaders van weergaven worden niet getekend, omdat hun laag niet wordt afgedrukt."
+    },
+    "plotNoteViewNoScale": {
+      "en": "{0} views on the sheet {1} have no scale. They are not in the plot.",
+      "fr": "{0} vues de la feuille {1} n'ont pas d'échelle. Elles ne sont pas dans l'impression.",
+      "nl": "{0} weergaven op het blad {1} hebben geen schaal. Ze staan niet in de afdruk."
+    },
+    "plotNoteViewsOff": {
+      "en": "{0} views are switched off. They are not in the plot.",
+      "fr": "{0} vues sont désactivées. Elles ne sont pas dans l'impression.",
+      "nl": "{0} weergaven staan uit. Ze staan niet in de afdruk."
+    },
+    "plotNotes": {
+      "en": "What the plot left out or changed",
+      "fr": "Ce que l'impression a omis ou modifié",
+      "nl": "Wat de afdruk heeft weggelaten of gewijzigd"
+    },
+    "plotNotesNone": {
+      "en": "The plot left nothing out and replaced nothing.",
+      "fr": "L'impression n'a rien omis ni remplacé.",
+      "nl": "De afdruk heeft niets weggelaten of vervangen."
+    },
+    "plotOrientation": {
+      "en": "Orientation",
+      "fr": "Orientation",
+      "nl": "Oriëntatie"
+    },
+    "plotOrientationTitle": {
+      "en": "Landscape or portrait",
+      "fr": "Paysage ou portrait",
+      "nl": "Liggend of staand"
+    },
+    "plotPageSetup": {
+      "en": "Each sheet is plotted on the paper of its own page setup.",
+      "fr": "Chaque feuille est imprimée sur le papier de sa propre mise en page.",
+      "nl": "Elk blad wordt afgedrukt op het papier van zijn eigen pagina-instelling."
+    },
+    "plotPaper": {
+      "en": "Paper",
+      "fr": "Papier",
+      "nl": "Papier"
+    },
+    "plotPaperTitle": {
+      "en": "The size of the page",
+      "fr": "Le format de la page",
+      "nl": "Het formaat van de pagina"
+    },
+    "plotPenAdd": {
+      "en": "Add the table",
+      "fr": "Ajouter la table",
+      "nl": "De tabel toevoegen"
+    },
+    "plotPenAddTitle": {
+      "en": "Choose the .ctb or .stb file from your computer; it is kept in your account",
+      "fr": "Choisissez le fichier .ctb ou .stb sur votre ordinateur ; il est conservé dans votre compte",
+      "nl": "Kies het .ctb- of .stb-bestand op uw computer; het wordt in uw account bewaard"
+    },
+    "plotPenEdit": {
+      "en": "Edit pen tables...",
+      "fr": "Modifier les tables de plumes...",
+      "nl": "Pentabellen bewerken..."
+    },
+    "plotPenFailed": {
+      "en": "The pen table could not be read. This plot is made without it.",
+      "fr": "La table de plumes n'a pas pu être lue. Cette impression se fait sans elle.",
+      "nl": "De pentabel kon niet worden gelezen. Deze afdruk wordt zonder gemaakt."
+    },
+    "plotPenLoading": {
+      "en": "Fetching the pen table...",
+      "fr": "Récupération de la table de plumes...",
+      "nl": "De pentabel wordt opgehaald..."
+    },
+    "plotPenMissing": {
+      "en": "The drawing names a pen table that is not in your account. This plot is made without it.",
+      "fr": "Le dessin nomme une table de plumes qui n'est pas dans votre compte. Cette impression se fait sans elle.",
+      "nl": "De tekening noemt een pentabel die niet in uw account staat. Deze afdruk wordt zonder gemaakt."
+    },
+    "plotPenNamed": {
+      "en": "The one the drawing names",
+      "fr": "Celle que nomme le dessin",
+      "nl": "Die van de tekening"
+    },
+    "plotPenNone": {
+      "en": "None: colours and weights as on the screen",
+      "fr": "Aucune : couleurs et épaisseurs comme à l'écran",
+      "nl": "Geen: kleuren en diktes zoals op het scherm"
+    },
+    "plotPenTable": {
+      "en": "Pen table",
+      "fr": "Table de plumes",
+      "nl": "Pentabel"
+    },
+    "plotPenTableTitle": {
+      "en": "A pen table decides the colour, grey, screening and weight of every line",
+      "fr": "Une table de plumes détermine la couleur, le gris, la trame et l'épaisseur de chaque ligne",
+      "nl": "Een pentabel bepaalt de kleur, het grijs, de rasterdichtheid en de dikte van elke lijn"
+    },
+    "plotPhase_fonts": {
+      "en": "Fetching the fonts",
+      "fr": "Récupération des polices",
+      "nl": "Lettertypen ophalen"
+    },
+    "plotPhase_images": {
+      "en": "Preparing the pictures",
+      "fr": "Préparation des images",
+      "nl": "Afbeeldingen voorbereiden"
+    },
+    "plotPhase_model": {
+      "en": "Drawing model space",
+      "fr": "Dessin de l'espace objet",
+      "nl": "Modelruimte tekenen"
+    },
+    "plotPhase_paper": {
+      "en": "Drawing the sheet",
+      "fr": "Dessin de la feuille",
+      "nl": "Blad tekenen"
+    },
+    "plotPhase_viewports": {
+      "en": "Drawing the views",
+      "fr": "Dessin des vues",
+      "nl": "Weergaven tekenen"
+    },
+    "plotPhase_writing": {
+      "en": "Writing the file",
+      "fr": "Écriture du fichier",
+      "nl": "Bestand schrijven"
+    },
+    "plotPickWindow": {
+      "en": "Choose on the drawing",
+      "fr": "Choisir sur le dessin",
+      "nl": "Op de tekening kiezen"
+    },
+    "plotPickWindowTitle": {
+      "en": "Close this window and drag a rectangle on the drawing",
+      "fr": "Fermer cette fenêtre et tracer un rectangle sur le dessin",
+      "nl": "Dit venster sluiten en een rechthoek op de tekening trekken"
+    },
+    "plotPngEmpty": {
+      "en": "The page has no pixels at this resolution. It cannot be plotted.",
+      "fr": "La page n'a aucun pixel à cette résolution. L'impression est impossible.",
+      "nl": "De pagina heeft geen pixels met deze resolutie. Afdrukken is niet mogelijk."
+    },
+    "plotPngSize": {
+      "en": "{0} × {1} pixels ({2} megapixels).",
+      "fr": "{0} × {1} pixels ({2} mégapixels).",
+      "nl": "{0} × {1} pixels ({2} megapixels)."
+    },
+    "plotPngTooTall": {
+      "en": "{0} × {1} pixels is taller than a picture may be ({2} pixels). It cannot be plotted.",
+      "fr": "{0} × {1} pixels dépasse la hauteur permise pour une image ({2} pixels). L'impression est impossible.",
+      "nl": "{0} × {1} pixels is hoger dan een afbeelding mag zijn ({2} pixels). Afdrukken is niet mogelijk."
+    },
+    "plotPngTooWide": {
+      "en": "{0} × {1} pixels is wider than a picture may be ({2} pixels). It cannot be plotted.",
+      "fr": "{0} × {1} pixels dépasse la largeur permise pour une image ({2} pixels). L'impression est impossible.",
+      "nl": "{0} × {1} pixels is breder dan een afbeelding mag zijn ({2} pixels). Afdrukken is niet mogelijk."
+    },
+    "plotPngTryDpi": {
+      "en": "The most this page can have is {0} dpi.",
+      "fr": "Le maximum pour cette page est {0} dpi.",
+      "nl": "Het meeste voor deze pagina is {0} dpi."
+    },
+    "plotPortrait": {
+      "en": "portrait",
+      "fr": "portrait",
+      "nl": "staand"
+    },
+    "plotPrevPage": {
+      "en": "Previous",
+      "fr": "Précédent",
+      "nl": "Vorige"
+    },
+    "plotPreview": {
+      "en": "Preview",
+      "fr": "Aperçu",
+      "nl": "Voorbeeld"
+    },
+    "plotPreviewAlt": {
+      "en": "The page as it will be plotted",
+      "fr": "La page telle qu'elle sera imprimée",
+      "nl": "De pagina zoals ze wordt afgedrukt"
+    },
+    "plotPreviewKeys": {
+      "en": "Arrow keys, Page Up and Page Down turn the pages. The preview is small; the plot has all the detail.",
+      "fr": "Les flèches, Page précédente et Page suivante tournent les pages. L'aperçu est réduit ; l'impression contient tous les détails.",
+      "nl": "Pijltjestoetsen, Page Up en Page Down slaan de pagina's om. Het voorbeeld is klein; de afdruk bevat alle details."
+    },
+    "plotPreviewLabel": {
+      "en": "Preview of the plot. Use the arrow keys to turn the pages.",
+      "fr": "Aperçu de l'impression. Utilisez les flèches pour tourner les pages.",
+      "nl": "Voorbeeld van de afdruk. Gebruik de pijltjestoetsen om de pagina's om te slaan."
+    },
+    "plotPreviewMaking": {
+      "en": "Making the preview...",
+      "fr": "Création de l'aperçu...",
+      "nl": "Het voorbeeld wordt gemaakt..."
+    },
+    "plotPreviewNone": {
+      "en": "There is nothing to show yet.",
+      "fr": "Il n'y a encore rien à montrer.",
+      "nl": "Er is nog niets te tonen."
+    },
+    "plotPreviewTitle": {
+      "en": "Click the left or right half to turn the page",
+      "fr": "Cliquez sur la moitié gauche ou droite pour tourner la page",
+      "nl": "Klik op de linker- of rechterhelft om de pagina om te slaan"
+    },
+    "plotProblem_badMargin": {
+      "en": "The margins are wider than the page.",
+      "fr": "Les marges sont plus larges que la page.",
+      "nl": "De marges zijn breder dan de pagina."
+    },
+    "plotProblem_badScale": {
+      "en": "The scale must be 1 or more, as in 1 : 500.",
+      "fr": "L'échelle doit être 1 ou plus, comme dans 1 : 500.",
+      "nl": "De schaal moet 1 of meer zijn, zoals in 1 : 500."
+    },
+    "plotProblem_noScreen": {
+      "en": "The screen's area is not known yet. Close this window, look at the drawing and plot again.",
+      "fr": "La zone de l'écran n'est pas encore connue. Fermez cette fenêtre, regardez le dessin et imprimez à nouveau.",
+      "nl": "Het gebied van het scherm is nog niet bekend. Sluit dit venster, kijk naar de tekening en druk opnieuw af."
+    },
+    "plotProblem_noSheet": {
+      "en": "Choose at least one sheet.",
+      "fr": "Choisissez au moins une feuille.",
+      "nl": "Kies minstens één blad."
+    },
+    "plotProblem_noWindow": {
+      "en": "Give the window: its four sides, or choose it on the drawing.",
+      "fr": "Donnez la fenêtre : ses quatre côtés, ou choisissez-la sur le dessin.",
+      "nl": "Geef het venster: de vier zijden, of kies het op de tekening."
+    },
+    "plotScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "plotScopeAll": {
+      "en": "All sheets",
+      "fr": "Toutes les feuilles",
+      "nl": "Alle bladen"
+    },
+    "plotScopeOpen": {
+      "en": "The open sheet",
+      "fr": "La feuille ouverte",
+      "nl": "Het geopende blad"
+    },
+    "plotScopeSome": {
+      "en": "Some sheets",
+      "fr": "Quelques feuilles",
+      "nl": "Enkele bladen"
+    },
+    "plotSeveralFiles": {
+      "en": "Each sheet becomes a file of its own. Your browser may ask to allow several downloads.",
+      "fr": "Chaque feuille devient un fichier. Votre navigateur peut demander d'autoriser plusieurs téléchargements.",
+      "nl": "Elk blad wordt een eigen bestand. Uw browser vraagt misschien om meerdere downloads toe te staan."
+    },
+    "plotSheets": {
+      "en": "Sheets",
+      "fr": "Feuilles",
+      "nl": "Bladen"
+    },
+    "plotStart": {
+      "en": "Plot",
+      "fr": "Imprimer",
+      "nl": "Afdrukken"
+    },
+    "plotStartTitle": {
+      "en": "Make the file and download it. Nothing is sent to a server.",
+      "fr": "Créer le fichier et le télécharger. Rien n'est envoyé à un serveur.",
+      "nl": "Het bestand maken en downloaden. Er wordt niets naar een server gestuurd."
+    },
+    "plotStopTitle": {
+      "en": "Stop the plot",
+      "fr": "Arrêter l'impression",
+      "nl": "De afdruk stoppen"
+    },
+    "plotTarget": {
+      "en": "Plot",
+      "fr": "Imprimer",
+      "nl": "Afdrukken"
+    },
+    "plotTargetModel": {
+      "en": "Model space",
+      "fr": "Espace objet",
+      "nl": "Modelruimte"
+    },
+    "plotTargetSheets": {
+      "en": "Sheets",
+      "fr": "Feuilles",
+      "nl": "Bladen"
+    },
+    "plotUnsaved": {
+      "en": "This drawing has changes that are not saved yet. The plot shows what is on the screen.",
+      "fr": "Ce dessin a des modifications non enregistrées. L'impression montre ce qui est à l'écran.",
+      "nl": "Deze tekening heeft wijzigingen die nog niet zijn opgeslagen. De afdruk toont wat op het scherm staat."
+    },
+    "plotWeights": {
+      "en": "Line weights",
+      "fr": "Épaisseurs de ligne",
+      "nl": "Lijndiktes"
+    },
+    "plotWeightsOn": {
+      "en": "Plot the line weights",
+      "fr": "Imprimer les épaisseurs de ligne",
+      "nl": "De lijndiktes afdrukken"
+    },
+    "plotWeightsTitle": {
+      "en": "Off: every line is as thin as the pen draws",
+      "fr": "Désactivé : chaque ligne est aussi fine que la plume la trace",
+      "nl": "Uit: elke lijn is zo dun als de pen tekent"
+    },
+    "plotWhat": {
+      "en": "What to plot",
+      "fr": "Que faut-il imprimer",
+      "nl": "Wat afdrukken"
+    },
+    "plotWindow": {
+      "en": "Window",
+      "fr": "Fenêtre",
+      "nl": "Venster"
+    },
+    "plotWindowMaxX": {
+      "en": "Right (x)",
+      "fr": "Droite (x)",
+      "nl": "Rechts (x)"
+    },
+    "plotWindowMaxY": {
+      "en": "Top (y)",
+      "fr": "Haut (y)",
+      "nl": "Boven (y)"
+    },
+    "plotWindowMinX": {
+      "en": "Left (x)",
+      "fr": "Gauche (x)",
+      "nl": "Links (x)"
+    },
+    "plotWindowMinY": {
+      "en": "Bottom (y)",
+      "fr": "Bas (y)",
+      "nl": "Onder (y)"
+    },
+    "plotYes": {
+      "en": "Yes",
+      "fr": "Oui",
+      "nl": "Ja"
     },
     "pointLayerCode": {
       "en": "Point codes",
@@ -13147,6 +14127,11 @@
       "en": "Pictures and PDFs",
       "fr": "Images et PDF",
       "nl": "Afbeeldingen en PDF"
+    },
+    "toolGroupPlot": {
+      "en": "Plot",
+      "fr": "Impression",
+      "nl": "Afdrukken"
     },
     "toolGroupPlotCheck": {
       "en": "Check before plotting",

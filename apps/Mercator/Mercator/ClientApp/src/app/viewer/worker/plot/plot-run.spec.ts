@@ -1,4 +1,4 @@
-import { toRecords, travelsWith, type BlockRecord, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
+import { CadDictionary, Color, toRecords, travelsWith, type BlockRecord, type CadRecords, type RecordObject } from '@mintplayer/mercator-cad';
 import { documentSource, plotPdf, writePenTable, allBlackPen } from '@mintplayer/mercator-plot';
 import { createFontSet } from '@mintplayer/mercator-text';
 import { describe, expect, it } from 'vitest';
@@ -89,7 +89,12 @@ function hostOf(d: Invented, perCell: number, leaveUnsaved = false): PlotHost & 
 
 function drawing(lines: number): Invented {
   const d = invented();
-  for (let i = 0; i < lines; i++) d.add(line(i * 10, 0, i * 10, 50 + i));
+  // Red lines, so that a pen table that prints everything black changes the file.
+  for (let i = 0; i < lines; i++) {
+    const l = line(i * 10, 0, i * 10, 50 + i);
+    l.color = Color.fromIndex(1);
+    d.add(l);
+  }
   return d;
 }
 
@@ -197,9 +202,16 @@ describe('a plot of the open drawing', () => {
 
   it('lists the paper layouts with their page setup', () => {
     const d = drawing(1);
-    paperLayout(d, 'Sheet 1', 841, 594);
+    const { layout } = paperLayout(d, 'Sheet 1', 841, 594);
+    layout.styleSheet = ' office.ctb ';
+    const layouts = new CadDictionary();
+    layouts.add('Sheet 1', layout);
+    const root = new CadDictionary();
+    root.add('ACAD_LAYOUT', layouts);
+    d.document.rootDictionary = root;
     const info = drawingInfoOf(d.document, 500);
     expect(info.drawingScale).toBe(500);
     expect(info.sheets.map((s) => ({ name: s.name, w: s.widthMm, h: s.heightMm }))).toEqual([{ name: 'Sheet 1', w: 841, h: 594 }]);
+    expect(info.sheets[0].penTableName).toBe('office.ctb');
   });
 });
