@@ -54,6 +54,7 @@ function layer(files: DrawingFileInfo[] | Error) {
   const host: PictureLayerHost = {
     drawingKey: () => 'drawing-1',
     layerMode: (index) => modes[index],
+    layerName: (index) => (index === 3 ? 'Plans' : '0'),
     repaint: () => void repaints++,
     forget: (id) => void forgotten.push(id),
   };
@@ -128,6 +129,15 @@ describe('the pictures of a drawing on the page', () => {
     expect(repaints()).toBeGreaterThan(before);
     expect(pictures.notes()).toEqual([]);
     expect(pictures.placementsOf('M1')).toHaveLength(1);
+  });
+
+  it('leaves out, in a viewport that freezes its layer, the pictures on that layer, and only there', async () => {
+    const { layer: pictures } = layer([file('f1', 'photo.png')]);
+    pictures.receive(message('c0', [item({ layer: 3, top: -1 }), item({ handle: 'A2', layer: 1, top: -1 })]));
+    await settle();
+    expect(pictures.placementsOf('M1')).toHaveLength(2);
+    expect(pictures.placementsOf('M1', ['Plans']).map((p) => p.id)).toEqual(['A2']);
+    expect(pictures.placementsOf('M1')).toHaveLength(2);
   });
 
   it('leaves out a picture whose layer is hidden, and draws it again when the layer shows', async () => {

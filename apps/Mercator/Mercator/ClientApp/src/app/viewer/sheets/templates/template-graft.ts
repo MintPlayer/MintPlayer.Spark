@@ -28,6 +28,7 @@ import {
   pageSetupOf,
   paperSides,
   placeImagePlan,
+  lookOf,
   renameSheetPlan,
   sheetByName,
   sheetFromTemplatePlan,
@@ -117,7 +118,7 @@ export function templateIntoDocument(document: CadDocument, template: SheetTempl
   const paper = sheetByName(document, name)?.associatedBlock;
   if (paper === null || paper === undefined) return { refused: 'unknown' };
   for (const image of template.images ?? []) {
-    const placed = placeImagePlan(document, image.file, { matrix: image.matrix }, paper);
+    const placed = placeImagePlan(document, image.file, { matrix: image.matrix }, paper, (made) => lookOf(document, made, image));
     if (!isRefusal(placed)) command = after(command, placed);
   }
   if (template.payload !== null) command = after(command, pastePayloadRecords(document, template.payload, keyOf(paper), name));

@@ -12,7 +12,7 @@ export type { PenTable, PenStyle, PenEnd, PenJoin } from './pen-table';
 export { resolvePen, penStyleOf, colorIndexOf } from './pen';
 export type { ObjectLook, ResolvedPen } from './pen';
 export { emptyNotes } from './types';
-export type { ModelArea, ModelScale, PlotNotes, PlotOptions, PlotProgress, PlotResult, PlotSource } from './types';
+export type { DecodedPixels, ModelArea, ModelScale, PlotNotes, PlotOptions, PlotProgress, PlotResult, PlotSource } from './types';
 export { PlotSink, PathBuf } from './plot-sink';
 export { PdfSink } from './pdf-sink';
 export { SvgSink } from './svg-sink';

@@ -75,6 +75,19 @@ export interface ClipboardPicture {
   readonly file: { readonly id: string; readonly name: string; readonly pixelsWide: number; readonly pixelsHigh: number };
   /** The place: an image's unit square, or a page's scale, turn and insertion, as [a, b, c, d, e, f]. */
   readonly matrix: readonly [number, number, number, number, number, number];
+  /** How it looks, as the drawing has it: what a paste gives the new picture back (brightness, contrast, fade, display flags, clip, layer). */
+  readonly look?: {
+    readonly brightness?: number;
+    readonly contrast: number;
+    readonly fade: number;
+    readonly flags: number;
+    /** The clip boundary in the picture's own units (pixels, or page units), and whether it is on. */
+    readonly clip: readonly (readonly [number, number])[];
+    readonly clipping?: boolean;
+    readonly clipMode?: number;
+    /** The name of its layer; null for the default one. */
+    readonly layer: string | null;
+  };
   /** A page: its 1-based number, size and the layers off. */
   readonly page?: { readonly number: number; readonly width: number; readonly height: number; readonly layersOff: readonly string[] };
 }

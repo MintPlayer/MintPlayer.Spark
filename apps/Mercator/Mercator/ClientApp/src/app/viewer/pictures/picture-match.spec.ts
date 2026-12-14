@@ -132,3 +132,12 @@ describe('what a clip holds', () => {
     expect(insideClip(null, [1e9, 1e9])).toBe(true);
   });
 });
+
+describe('a see-through white', () => {
+  const base = { handle: 'A', cell: 0, kind: 'image', order: 0, layer: 0, top: -1, matrix: [1, 0, 0, 1, 0, 0], clip: null, brightness: 50, contrast: 50, fade: 0, fileName: 'a.png', fileId: 'f', page: 1, pixelsWide: 1, pixelsHigh: 1, pageWidth: null, pageHeight: null, layersOff: [], seeThrough: true } as unknown as PictureItem;
+  it('is for a black and white scan only: a colour picture with the flag keeps its own alpha', () => {
+    expect(placementOf(base, 'k', { pixelsWide: 1, pixelsHigh: 1 }, 0, true).seeThrough).toBe(true);
+    expect(placementOf(base, 'k', { pixelsWide: 1, pixelsHigh: 1 }, 0, false).seeThrough).toBe(false);
+    expect(placementOf(base, 'k', { pixelsWide: 1, pixelsHigh: 1 }, 0).seeThrough).toBe(false);
+  });
+});

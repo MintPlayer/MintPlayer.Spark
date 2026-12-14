@@ -5,6 +5,7 @@ import {
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
   type CadObject, type Transparency, type XDataValue,
+  geometryOfMultiLeader, isTickArrow, layoutLeader, layoutMultiLeader, type LeaderPart,
 } from '@mintplayer/mercator-cad';
 import type { Font, RunColor, TextEngine, TextLayout, TextStyleInfo } from '@mintplayer/mercator-text';
 import { dashedFamily, hatchLines } from './hatch';
@@ -653,7 +654,7 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     const c = [entity.firstCorner, entity.secondCorner, entity.thirdCorner, entity.fourthCorner];
     for (let i = 0; i < 4; i++) sink.segment(apply(m, c[i].x, c[i].y), apply(m, c[(i + 1) % 4].x, c[(i + 1) % 4].y), 0, style);
   } else if (entity instanceof Leader) {
-    leader(entity, sink, m, style);
+    leader(entity, sink, context, parent, layer, style, linetypeOf);
   } else if (entity instanceof MultiLeader) {
     multiLeader(entity, sink, context, parent, layer, style, linetypeOf);
   } else if (entity instanceof CadWipeoutBase) {
@@ -1351,12 +1352,50 @@ function chordsOfBulge(ax: number, ay: number, bx: number, by: number, bulge: nu
   }
 }
 
-function leader(entity: Leader, sink: DrawSink, m: Matrix, style: DrawStyle): void {
-  const vs = entity.vertices;
-  polyline(sink, m, vs.map((v) => [v.x, v.y, 0] as const), false, style);
-  if (!entity.arrowHeadEnabled || vs.length < 2) return;
-  const size = (entity.style?.arrowSize ?? 0.18) * (entity.style?.scaleFactor || 1);
-  arrowhead(sink, m, vs[0].x, vs[0].y, vs[1].x, vs[1].y, size, style);
+// A leader is drawn by its own geometry (annotation PRD D29, M12): the parts the shared layout gives (`layoutLeader`, `layoutMultiLeader`, in the
+// CAD library, so the builder and the plot see the same ones): the lines cut by their arrow, the arrow by its block or the closed filled one,
+// the landing, the text with its frame and mask, and a block as content.
+function leaderParts(parts: readonly LeaderPart[], sink: DrawSink, context: DrawContext, parent: Parent, layer: Layer | null,
+  style: DrawStyle, linetype: LineType | null, textStyle: TextStyle | null, textColor: Color | undefined, contentBlock: BlockRecord | null): void {
+  const m = parent.matrix;
+  for (const part of parts) {
+    if (part.kind === 'line') {
+      polyline(sink, m, part.points.map((p) => [p[0], p[1], 0] as const), false, style);
+    } else if (part.kind === 'arrow') {
+      const record = part.name === '' ? null : context.document.blockRecords.get(part.name);
+      if (record !== null && record !== undefined) {
+        // The arrow's block holds a unit arrow with its tip at the origin and its body towards -x.
+        const placement = multiply(translate(part.tip[0], part.tip[1]), multiply(rotate(Math.atan2(part.body[1], part.body[0]) + Math.PI), scale(part.size, part.size)));
+        block(record, placement, sink, context, parent, layer, style, linetype);
+      } else if (!isTickArrow(part.name)) {
+        arrowhead(sink, m, part.tip[0], part.tip[1], part.tip[0] + part.body[0], part.tip[1] + part.body[1], part.size, style);
+      }
+    } else if (part.kind === 'text') {
+      mtext(sink, context, m, {
+        insertPoint: new XYZ(part.at[0], part.at[1], 0),
+        direction: new XYZ(part.direction[0], part.direction[1], 0),
+        value: part.value,
+        height: part.height,
+        rectangleWidth: part.boxWidth,
+        attachment: part.attachment,
+        lineSpacing: part.lineSpacing,
+        exactSpacing: false,
+        textStyle,
+        color: textColor,
+        background: part.mask || part.frame
+          ? { scale: 1, color: Color.fromIndex(256), useWindow: part.mask, fill: part.mask, frame: part.frame, transparency: undefined } : undefined,
+      }, style);
+    } else if (contentBlock !== null) {
+      const base = contentBlock.begin.basePoint;
+      const placement = multiply(translate(part.at[0], part.at[1]),
+        multiply(rotate(part.rotation), multiply(scale(part.scale[0], part.scale[1]), translate(-base.x, -base.y))));
+      block(contentBlock, placement, sink, context, parent, layer, style, linetype);
+    }
+  }
+}
+
+function leader(entity: Leader, sink: DrawSink, context: DrawContext, parent: Parent, layer: Layer | null, style: DrawStyle, linetype: LineType | null): void {
+  leaderParts(layoutLeader(entity), sink, context, parent, layer, style, linetype, null, undefined, null);
 }
 
 // A closed, filled arrowhead with its tip at (tx, ty), pointing away from (fx, fy).
@@ -1374,38 +1413,9 @@ function arrowhead(sink: DrawSink, m: Matrix, tx: number, ty: number, fx: number
 
 function multiLeader(entity: MultiLeader, sink: DrawSink, context: DrawContext, parent: Parent, layer: Layer | null,
   style: DrawStyle, linetype: LineType | null): void {
-  const m = parent.matrix;
   const data = entity.contextData;
-  for (const root of data.leaderRoots) {
-    for (const line of root.lines) {
-      const points = [...line.points.map((p) => [p.x, p.y, 0] as const), [root.connectionPoint.x, root.connectionPoint.y, 0] as const];
-      polyline(sink, m, points, false, style);
-      if (points.length >= 2) arrowhead(sink, m, points[0][0], points[0][1], points[1][0], points[1][1], data.arrowheadSize * (data.scaleFactor || 1), style);
-    }
-  }
-  if (data.hasTextContents && data.textLabel !== '') {
-    mtext(sink, context, m, {
-      insertPoint: data.textLocation,
-      direction: data.direction.x === 0 && data.direction.y === 0 ? new XYZ(1, 0, 0) : data.direction,
-      value: data.textLabel,
-      height: data.textHeight,
-      rectangleWidth: data.boundaryWidth,
-      attachment: data.textAttachmentPoint || 1,
-      lineSpacing: data.lineSpacingFactor || 1,
-      exactSpacing: false,
-      textStyle: data.textStyle,
-      color: data.textColor,
-      background: data.backgroundFillEnabled
-        ? { scale: 1, color: data.backgroundFillColor, useWindow: false, fill: true, frame: false, transparency: undefined } : undefined,
-    }, style);
-  }
-  if (data.hasContentsBlock && data.blockContent !== null) {
-    const base = data.blockContent.begin.basePoint;
-    const s = data.blockContentScale;
-    const placement = multiply(translate(data.blockContentLocation.x, data.blockContentLocation.y),
-      multiply(rotate(data.blockContentRotation), multiply(scale(s.x || 1, s.y || 1), translate(-base.x, -base.y))));
-    block(data.blockContent, placement, sink, context, parent, layer, style, linetype);
-  }
+  leaderParts(layoutMultiLeader(geometryOfMultiLeader(entity)), sink, context, parent, layer, style, linetype,
+    data.textStyle ?? entity.textStyle, data.textColor, data.blockContent);
 }
 
 // An image's frame, or a wipeout filled with the background. ezdxf's formula: the clip boundary is in pixels from the

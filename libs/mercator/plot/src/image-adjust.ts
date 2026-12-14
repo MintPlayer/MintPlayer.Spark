@@ -10,7 +10,7 @@ export interface ImageAdjust {
   brightness: number;
   /** 0 to 100, 50 is as the file is. */
   contrast: number;
-  /** The picture's white is see-through (the "transparency is on" flag, which AutoCAD offers for bitonal pictures). */
+  /** The picture's white is see-through (the "transparency is on" flag, which AutoCAD offers for bitonal pictures only: a colour picture keeps its own alpha). */
   transparentWhite: boolean;
 }
 
@@ -46,6 +46,8 @@ export async function adjustImage(input: ImageInput, adjust: ImageAdjust, pixels
   const decoded = await pixels(input);
   if (decoded === null || decoded.rgba.length < decoded.width * decoded.height * 4) return null;
   const table = levels(adjust);
+  // A black and white scan is two-toned: only then is its white see-through (the file's header says one bit per pixel for a PNG, as readImageHeader reads it).
+  const seeThrough = adjust.transparentWhite && isTwoToned(decoded.rgba);
   const out = new Uint8Array(decoded.width * decoded.height * 4);
   for (let i = 0; i < out.length; i += 4) {
     const r = decoded.rgba[i];
@@ -54,9 +56,18 @@ export async function adjustImage(input: ImageInput, adjust: ImageAdjust, pixels
     out[i] = table[r];
     out[i + 1] = table[g];
     out[i + 2] = table[b];
-    out[i + 3] = adjust.transparentWhite && r > 250 && g > 250 && b > 250 ? 0 : decoded.rgba[i + 3];
+    out[i + 3] = seeThrough && r > 250 && g > 250 && b > 250 ? 0 : decoded.rgba[i + 3];
   }
   return { kind: 'raw', width: decoded.width, height: decoded.height, format: 'rgba', data: out };
+}
+
+/** Whether every pixel is black or white: a bitonal scan that a decoder gave as colour. */
+export function isTwoToned(rgba: Uint8Array): boolean {
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]];
+    if (r !== g || g !== b || (r > 5 && r < 250)) return false;
+  }
+  return true;
 }
 
 async function adjustPng(d: Uint8Array, adjust: ImageAdjust): Promise<ImageInput | null> {
@@ -144,7 +155,7 @@ async function adjustPng(d: Uint8Array, adjust: ImageAdjust): Promise<ImageInput
           if (type === 6) a = rows[i + 3];
         }
       }
-      if (adjust.transparentWhite && r > 250 && g > 250 && b > 250) a = 0;
+      if (adjust.transparentWhite && depth === 1 && r > 250 && g > 250 && b > 250) a = 0;
       out[o] = table[r];
       out[o + 1] = table[g];
       out[o + 2] = table[b];

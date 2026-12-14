@@ -126,7 +126,8 @@ function setMatrix(image: RasterImage, m: Matrix): void {
 export const matrixOfImage = (image: RasterImage): Matrix => [image.uVector.x, image.uVector.y, image.vVector.x, image.vVector.y, image.insertPoint.x, image.insertPoint.y];
 
 /** Places an image (a new definition, its file referred to) in a block, by default model space. */
-export function placeImagePlan(document: CadDocument, file: UploadedFile, place: ImagePlace, block: BlockRecord | null = document.modelSpace()): Command | PlanRefusal {
+/** `after` is given the new picture before the command is made, to set what the place does not say (a pasted picture's look). */
+export function placeImagePlan(document: CadDocument, file: UploadedFile, place: ImagePlace, block: BlockRecord | null = document.modelSpace(), after?: (image: RasterImage) => void): Command | PlanRefusal {
   if (block === null) return refuse('noBlock');
   if (!(file.pixelsWide > 0) || !(file.pixelsHigh > 0)) return refuse('size');
   return editDocument('PlaceImage', document, () => {
@@ -134,6 +135,7 @@ export function placeImagePlan(document: CadDocument, file: UploadedFile, place:
     if (image === null || image.definition === null) return refuse('noImageDictionary');
     referToFile(document, image.definition, file);
     setMatrix(image, place.matrix);
+    after?.(image);
     return null;
   });
 }

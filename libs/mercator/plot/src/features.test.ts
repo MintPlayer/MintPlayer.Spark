@@ -295,7 +295,15 @@ describe('images', () => {
     expect(raw.format).toBe('rgba');
     // 100 moves up by a quarter of the range (64), the white pixel is see-through.
     expect([...raw.data.subarray(0, 4)]).toEqual([164, 164, 164, 255]);
-    expect(raw.data[7]).toBe(0);
+    // A colour picture keeps its own alpha: only a black and white scan (one bit, or two-toned) has a see-through white.
+    expect(raw.data[7]).toBe(255);
+    const scan = await adjustImage({ kind: 'png', data: encodePng({ width: 2, height: 1, depth: 1, colourType: 0, sample: (x) => [0, 1][x] }) }, { brightness: 50, contrast: 50, transparentWhite: true });
+    expect(scan).not.toBeNull();
+    expect([(scan as { data: Uint8Array }).data[3], (scan as { data: Uint8Array }).data[7]]).toEqual([255, 0]);
+    const decodedScan = await adjustImage({ kind: 'jpeg', data: new Uint8Array(0) } as never, { brightness: 50, contrast: 50, transparentWhite: true }, async () => ({ width: 2, height: 1, rgba: new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]) }));
+    expect((decodedScan as { data: Uint8Array }).data[7]).toBe(0);
+    const photo = await adjustImage({ kind: 'jpeg', data: new Uint8Array(0) } as never, { brightness: 50, contrast: 50, transparentWhite: true }, async () => ({ width: 2, height: 1, rgba: new Uint8Array([100, 90, 80, 255, 255, 255, 255, 255]) }));
+    expect((photo as { data: Uint8Array }).data[7]).toBe(255);
     const harder = levels({ brightness: 50, contrast: 100, transparentWhite: false });
     expect(harder[100]).toBeLessThan(100);
     const jpeg = { kind: 'jpeg' as const, data: new Uint8Array(4) };

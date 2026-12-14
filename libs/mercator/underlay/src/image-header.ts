@@ -444,8 +444,8 @@ async function gifHeader(reader: ByteReader): Promise<ImageHeader> {
 }
 
 /** Reads the header of an image file; throws `ImageHeaderError` for a file that is none of the kinds. */
-export async function readImageHeader(source: Uint8Array | Blob): Promise<ImageHeader> {
-  const reader = readerOf(source);
+export async function readImageHeader(source: Uint8Array | Blob | ByteReader): Promise<ImageHeader> {
+  const reader = source instanceof Uint8Array || (typeof Blob !== 'undefined' && source instanceof Blob) ? readerOf(source) : source;
   const magic = await reader.read(0, 12);
   if (magic[0] === 0xff && magic[1] === 0xd8) return jpegHeader(reader);
   if (magic[0] === 0x89 && ascii(magic, 1, 3) === 'PNG') return pngHeader(reader);

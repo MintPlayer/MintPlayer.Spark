@@ -14,6 +14,7 @@ import {
   pageSetupPlan,
   placeImagePlan,
   placePicturesPlan,
+  lookOf,
   placeUnderlayPlan,
   renameSheetPlan,
   sheetByName,
@@ -143,7 +144,7 @@ async function afterPaste(context: Context, paperBlock: string, images: readonly
     let command: Command = emptyCommand(context.request.name);
     if (block !== null) {
       for (const image of images) {
-        const plan = placeImagePlan(document, image.file, { matrix: image.matrix }, block);
+        const plan = placeImagePlan(document, image.file, { matrix: image.matrix }, block, (made) => lookOf(document, made, image));
         if (!refused(plan)) command = joined(command, plan);
       }
     }

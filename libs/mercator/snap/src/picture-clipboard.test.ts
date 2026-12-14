@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRecords, PdfUnderlay, RasterImage, readDxf, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { fromRecords, PdfUnderlay, RasterImage, readDxf, toRecords, XY, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { isRefusal } from './document-edit';
 import { placeByInsertion, placeImagePlan, type UploadedFile } from './image-plans';
@@ -73,5 +73,26 @@ describe('pictures in the shape clipboard', () => {
     expect(page.page).toEqual({ number: 2, width: 842, height: 595, layersOff: ['Water'] });
     const [original] = pictures.filter((p) => p.kind === 'underlay');
     original.matrix.forEach((value, i) => expect(page.matrix[i]).toBeCloseTo(value, 9));
+  });
+});
+
+describe('how a pasted picture looks', () => {
+  it('keeps brightness, contrast, fade, the display flags and the clip of an image, and the page\'s contrast, fade, flags and clip', () => {
+    let document = fresh();
+    document = stored(document, placeImagePlan(copy(document), FILE, placeByInsertion([0, 0], 1)!));
+    document = stored(document, placeUnderlayPlan(copy(document), PDF, { kind: 'scale', denominator: 500, at: [0, 0] }));
+    for (const e of document.modelSpace()!.entities) {
+      if (e instanceof RasterImage) Object.assign(e, { brightness: 70, contrast: 30, fade: 20, flags: 13, clippingState: true, clipBoundaryVertices: [new XY(1, 2), new XY(30, 40)] });
+      if (e instanceof PdfUnderlay) Object.assign(e, { contrast: 80, fade: 10, flags: 6, clipBoundaryVertices: [new XY(5, 5), new XY(50, 60)] });
+    }
+    const pictures = picturesOf(document.modelSpace()!.entities);
+    const target = fresh();
+    const work = copy(target);
+    const files = new Map([[FILE.id, { id: 'c1' }], [PDF.id, { id: 'c2' }]]);
+    const { command, left } = placePicturesPlan(work, pictures, files, work.modelSpace(), [0, 0]);
+    expect(left).toBe(0);
+    const pasted = picturesOf(stored(target, command).modelSpace()!.entities);
+    expect(pasted[0].look).toMatchObject({ brightness: 70, contrast: 30, fade: 20, flags: 13, clipping: true, clip: [[1, 2], [30, 40]] });
+    expect(pasted[1].look).toMatchObject({ contrast: 80, fade: 10, flags: 6, clip: [[5, 5], [50, 60]] });
   });
 });

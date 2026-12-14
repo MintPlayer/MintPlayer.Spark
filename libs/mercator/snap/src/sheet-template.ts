@@ -11,6 +11,7 @@ import {
   type BlockDefinition,
   type CadDocument,
   type ClipboardPayload,
+  type ClipboardPicture,
   type ClipboardShape,
   type Command,
   type Entity,
@@ -21,6 +22,7 @@ import { FIELD_APP, fieldOf, type FieldKind } from './attribute-fields';
 import type { Matrix } from '@mintplayer/mercator-underlay';
 import { paperUnitOfDocument } from './drawing-units';
 import { fileOf, matrixOfImage, type UploadedFile } from './image-plans';
+import { pictureOf } from './picture-clipboard';
 import { keyOf, setKeyValues, type PlanRefusal } from './document-edit';
 import { mtextPlain } from '@mintplayer/mercator-text';
 import { copySheetPlan, pageSetupOf, sheetByName, type PageSetup } from './sheet-plans';
@@ -69,6 +71,8 @@ export interface SheetTemplate {
 export interface TemplateImage {
   readonly file: UploadedFile;
   readonly matrix: Matrix;
+  /** How it looks (brightness, contrast, fade, flags, clip, layer), given back when the template is used. */
+  readonly look?: ClipboardPicture['look'];
 }
 
 /** The pictures on a sheet's paper that show a file of the drawing; a picture of another program's drawing has none and is left out. */
@@ -80,7 +84,7 @@ export function sheetImagesOf(document: CadDocument, name: string): TemplateImag
     const file = fileOf(entity.definition);
     if (file === null) continue;
     const pixels = readPixelSize(entity);
-    images.push({ file: { id: file.id, name: file.name, pixelsWide: pixels[0], pixelsHigh: pixels[1] }, matrix: matrixOfImage(entity) });
+    images.push({ file: { id: file.id, name: file.name, pixelsWide: pixels[0], pixelsHigh: pixels[1] }, matrix: matrixOfImage(entity), look: pictureOf(entity)?.look });
   }
   return images;
 }

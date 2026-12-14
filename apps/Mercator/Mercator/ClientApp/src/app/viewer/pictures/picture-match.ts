@@ -52,7 +52,8 @@ export function provisionalSize(item: PictureItem, file: DrawingFileInfo): Pictu
 }
 
 /** The picture as the GPU draws it (`ImagePlacement`): its matrix takes the unit square to the world. A page's takes page units, so its size comes in. */
-export function placementOf(item: PictureItem, key: string, size: PictureSize, order: number): ImagePlacement {
+/** `bitonal`: the file is a black and white scan, the only kind whose white the drawing can make see-through. */
+export function placementOf(item: PictureItem, key: string, size: PictureSize, order: number, bitonal = false): ImagePlacement {
   const matrix: Matrix = item.kind === 'underlay' ? multiply(item.matrix, [size.pageWidth ?? 1, 0, 0, size.pageHeight ?? 1, 0, 0]) : item.matrix;
   return {
     id: item.handle,
@@ -64,7 +65,7 @@ export function placementOf(item: PictureItem, key: string, size: PictureSize, o
     brightness: item.brightness,
     contrast: item.contrast,
     fade: item.fade,
-    seeThrough: item.seeThrough,
+    seeThrough: item.seeThrough === true && bitonal,
     monochrome: item.monochrome,
     adaptToBackground: item.adaptToBackground,
     order,

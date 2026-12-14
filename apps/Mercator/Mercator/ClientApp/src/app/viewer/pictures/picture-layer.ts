@@ -8,6 +8,7 @@ import type { DrawingFileInfo } from '../files/file-types';
 import { decodeTiffToBitmap } from '../files/image-prepare';
 import { openPdfUnderlay, type PageLines, type PdfUnderlay } from '../files/pdf-underlay';
 import { openPicture, type PictureNote, type PictureTiles, type TileFn } from '../files/tile-sources';
+import { isBitonalFile } from '../files/file-bitonal';
 import { displayName, fileFor, hiddenByLayers, insideClip, orderOf, placementOf, provisionalSize, sourceKey, usesOf, type PictureSize } from './picture-match';
 import type { PictureItem, PicturesResponse } from './picture-types';
 
@@ -21,6 +22,8 @@ export interface PictureLayerHost {
   drawingKey(): string;
   /** A layer's state by its index in the drawing's list. */
   layerMode(index: number): LayerStateMode | undefined;
+  /** A layer's name by its index; a viewport's frozen layers are named. */
+  layerName?(index: number): string | undefined;
   /** A frame is needed: something arrived. */
   repaint(): void;
   /** The renderer lets go of a picture's tiles (it asked for them at another size, or the file changed). */
@@ -73,6 +76,8 @@ interface Source {
   readonly ready: Promise<boolean>;
   lastUsed: number;
   size: PictureSize | null;
+  /** A one-bit scan (the header says so); null while it is not known. Only a bitonal picture's white can be see-through. */
+  bitonal: boolean | null;
   picture: PictureTiles | null;
   underlay: PdfUnderlay | null;
   layersOff: string;
@@ -141,8 +146,10 @@ export class PictureLayer {
    * of model space asks for the model block's owner; a sheet's viewport that shows model space asks for the same one, and the sheet's own
    * pictures for its paper block. Hidden layers' pictures are left out; a file that is not there is left out and told of.
    */
-  placementsOf(owner: string): readonly ImagePlacement[] {
-    const known = this.cache.get(owner);
+  placementsOf(owner: string, frozen: readonly string[] = []): readonly ImagePlacement[] {
+    // A viewport that freezes layers (VPFREEZE) hides what is on them, pictures too, in that view only.
+    const cacheKey = frozen.length === 0 ? owner : owner + '\u0000' + frozen.join('\u0001');
+    const known = this.cache.get(cacheKey);
     if (known !== undefined) return known;
     const placements: ImagePlacement[] = [];
     const files = this.files();
@@ -154,12 +161,13 @@ export class PictureLayer {
         const key = sourceKey(item, file);
         this.wanted.set(key, { key, item, file });
         if (hiddenByLayers(item, (index) => this.host.layerMode(index))) continue;
+        if (frozen.length > 0 && [item.layer, item.top].some((index) => index >= 0 && frozen.includes(this.host.layerName?.(index) ?? '\u0000'))) continue;
         const source = this.sources.get(key);
-        placements.push(placementOf(item, key, source?.size ?? provisionalSize(item, file), orderOf(scope, item.order)));
+        placements.push(placementOf(item, key, source?.size ?? provisionalSize(item, file), orderOf(scope, item.order), source?.bitonal === true));
         if (source !== undefined) this.applyLayers(key, source, item);
       }
     }
-    this.cache.set(owner, placements);
+    this.cache.set(cacheKey, placements);
     this.trim();
     return placements;
   }
@@ -343,6 +351,7 @@ export class PictureLayer {
       layersOff: '',
       lines: null,
       linesAsked: false,
+      bitonal: null,
       disposed: false,
     };
     (made as { ready: Promise<boolean> }).ready = this.open(entry, made).catch(() => {
@@ -383,6 +392,13 @@ export class PictureLayer {
       if (picture === null) return false;
       source.picture = picture;
       source.size = { pixelsWide: picture.width, pixelsHigh: picture.height };
+      // Only a picture the drawing wants see-through needs to know: its header is read apart from the pixels.
+      if (item.seeThrough === true) {
+        void isBitonalFile(file, source.controller.signal).then((bitonal) => {
+          source.bitonal = bitonal;
+          if (!source.disposed) this.changed();
+        });
+      }
       return true;
     }
     const underlay = await openPdfUnderlay({ drawingKey, file, page: item.page }, source.controller.signal, {

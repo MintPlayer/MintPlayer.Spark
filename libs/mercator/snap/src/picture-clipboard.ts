@@ -1,4 +1,4 @@
-import { PdfUnderlay, RasterImage, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity } from '@mintplayer/mercator-cad';
+import { ClipMode, PdfUnderlay, RasterImage, XY, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity } from '@mintplayer/mercator-cad';
 import { matrixOfUnderlayPlacement } from '@mintplayer/mercator-underlay';
 import { fileOf, matrixOfImage, placeImagePlan, type UploadedFile } from './image-plans';
 import { isRefusal } from './document-edit';
@@ -18,7 +18,12 @@ export function pictureOf(entity: Entity): ClipboardPicture | null {
   if (entity instanceof RasterImage) {
     const file = entity.definition === null ? null : fileOf(entity.definition);
     if (file === null) return null;
-    return { kind: 'image', file: { id: file.id, name: file.name, pixelsWide: entity.size.x, pixelsHigh: entity.size.y }, matrix: matrixOfImage(entity) };
+    return {
+      kind: 'image',
+      file: { id: file.id, name: file.name, pixelsWide: entity.size.x, pixelsHigh: entity.size.y },
+      matrix: matrixOfImage(entity),
+      look: { brightness: entity.brightness, contrast: entity.contrast, fade: entity.fade, flags: entity.flags, clip: entity.clipBoundaryVertices.map((v) => [v.x, v.y] as [number, number]), clipping: entity.clippingState, clipMode: entity.clipMode, layer: entity.layer?.name ?? null },
+    };
   }
   if (entity instanceof PdfUnderlay) {
     const size = pageSizeOf(entity);
@@ -29,6 +34,7 @@ export function pictureOf(entity: Entity): ClipboardPicture | null {
       kind: 'underlay',
       file: { id: file.id, name: file.name, pixelsWide: 0, pixelsHigh: 0 },
       matrix: matrixOfUnderlayPlacement({ insertion: [entity.insertPoint.x, entity.insertPoint.y], scale: entity.xScale, rotation: entity.rotation }),
+      look: { contrast: entity.contrast, fade: entity.fade, flags: entity.flags, clip: entity.clipBoundaryVertices.map((v) => [v.x, v.y] as [number, number]), layer: entity.layer?.name ?? null },
       page: { number: Number.isInteger(page) && page > 0 ? page : 1, width: size[0], height: size[1], layersOff: layersOffOf(entity) },
     };
   }
@@ -37,6 +43,24 @@ export function pictureOf(entity: Entity): ClipboardPicture | null {
 
 /** The pictures and pages among the entities, in their order. */
 export const picturesOf = (entities: readonly Entity[]): ClipboardPicture[] => entities.flatMap((entity) => pictureOf(entity) ?? []);
+
+/** Gives a pasted picture the look it had: what the place does not say. The clip is in the picture's own units, so it moves with it. */
+export function lookOf(document: CadDocument, entity: RasterImage | PdfUnderlay, picture: Pick<ClipboardPicture, 'look'>): void {
+  const look = picture.look;
+  if (look === undefined) return;
+  entity.contrast = look.contrast;
+  entity.fade = look.fade;
+  entity.flags = look.flags;
+  entity.clipBoundaryVertices = look.clip.map(([x, y]) => new XY(x, y));
+  if (entity instanceof RasterImage) {
+    if (look.brightness !== undefined) entity.brightness = look.brightness;
+    entity.clippingState = look.clipping ?? false;
+    entity.clipMode = look.clipMode ?? ClipMode.Outside;
+  }
+  // The layer of the same name in this drawing; the picture keeps the default one when it has none.
+  const layer = look.layer === null ? null : document.layers.get(look.layer);
+  if (layer !== null) entity.layer = layer;
+}
 
 /**
  * The command that puts the pictures into `block`, moved by `by`. `files` says which file of this drawing each source id is now (the copies the
@@ -61,12 +85,13 @@ export function placePicturesPlan(
     const moved: [number, number, number, number, number, number] = [m[0], m[1], m[2], m[3], m[4] + by[0], m[5] + by[1]];
     const plan =
       picture.kind === 'image'
-        ? placeImagePlan(document, { ...picture.file, id: file.id } satisfies UploadedFile, { matrix: moved }, block)
+        ? placeImagePlan(document, { ...picture.file, id: file.id } satisfies UploadedFile, { matrix: moved }, block, (image) => lookOf(document, image, picture))
         : placeUnderlayPlan(
             document,
             { id: file.id, name: picture.file.name, page: picture.page?.number ?? 1, pageWidth: picture.page?.width ?? 0, pageHeight: picture.page?.height ?? 0, layersOff: picture.page?.layersOff },
             { kind: 'matrix', matrix: moved },
             block,
+            (underlay) => lookOf(document, underlay, picture),
           );
     if (isRefusal(plan)) {
       left++;

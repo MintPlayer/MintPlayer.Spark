@@ -73,7 +73,8 @@ export function pageSizeOf(underlay: PdfUnderlay): [number, number] | null {
 }
 
 /** Places a page as AutoCAD's own underlay, in a block (model space by default); the PDF itself goes into the DWG's ZIP at export. */
-export function placeUnderlayPlan(document: CadDocument, pdf: UploadedPdf, place: UnderlayPlace, block: BlockRecord | null = document.modelSpace()): Command | PlanRefusal {
+/** `after` is given the new underlay before the command is made, to set what the place does not say (a pasted page's look). */
+export function placeUnderlayPlan(document: CadDocument, pdf: UploadedPdf, place: UnderlayPlace, block: BlockRecord | null = document.modelSpace(), after?: (underlay: PdfUnderlay) => void): Command | PlanRefusal {
   if (block === null) return refuse('noBlock');
   if (!Number.isInteger(pdf.page) || pdf.page < 1 || !(pdf.pageWidth > 0) || !(pdf.pageHeight > 0)) return refuse('page');
   // A plan at 1:n is n metres of ground for a metre of paper; the drawing's unit says how many drawing units that is.
@@ -86,6 +87,7 @@ export function placeUnderlayPlan(document: CadDocument, pdf: UploadedPdf, place
     underlay.rotation = placed.rotation;
     referToPdf(document, underlay.definition as PdfUnderlayDefinition, pdf);
     if (pdf.layersOff !== undefined && pdf.layersOff.length > 0) setKeyValues(document, underlay.definition, UNDERLAY_APP, { layersOff: pdf.layersOff.join('\n') });
+    after?.(underlay);
     return null;
   });
 }
