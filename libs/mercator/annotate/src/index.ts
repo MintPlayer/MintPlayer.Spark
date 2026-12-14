@@ -7,6 +7,7 @@ export * from './dim-linear';
 export * from './build-dimension';
 export * from './match';
 export * from './infer';
+export * from './rebuild';
 export * from './association';
 export * from './typed-numbers';
 export * from './leader';

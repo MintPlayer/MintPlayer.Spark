@@ -184,7 +184,7 @@ export interface OverrideCodec {
 
 type Kind = 'str' | 'num' | 'bool' | 'int' | 'char' | 'name';
 /** DSTYLE group code -> variable and kind. The DIMxxx codes are the ones of the DXF reference's DIMSTYLE table. */
-const CODES: Readonly<Record<number, readonly [keyof DimStyle, Kind]>> = {
+export const CODES: Readonly<Record<number, readonly [keyof DimStyle, Kind]>> = {
   3: ['dimpost', 'str'],
   4: ['dimapost', 'str'],
   40: ['dimscale', 'num'],

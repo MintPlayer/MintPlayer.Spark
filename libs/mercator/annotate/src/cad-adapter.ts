@@ -3,7 +3,7 @@
  * written after the CAD library's classes (`DimensionLinear`, `DimensionStyle`, ...), so a class instance fits and the CAD
  * library may change its classes without this library noticing, as long as these few names stay.
  */
-import { defaultDimStyle, type DimensionData, type DimensionKind, type DimStyle, type OverrideRecord } from './dim-style';
+import { CODES, defaultDimStyle, type DimensionData, type DimensionKind, type DimStyle, type OverrideRecord } from './dim-style';
 import type { AnnotEntity, Pt3 } from './types';
 
 interface XYZLike {
@@ -189,4 +189,85 @@ export function dimensionFromCad(
     storedBlock: extras.storedBlock,
     typedSettled: extras.typedSettled,
   };
+}
+
+/** The CAD library's `DimensionOverrides` (`dimensionOverridesOf`): the group codes the dimension overrides and a style that holds their values. */
+export interface CadOverridesLike {
+  readonly codes: readonly number[];
+  readonly values: CadDimStyleLike;
+}
+
+/** The variables a dimension overrides, as a patch of this library's style: only the codes the set names, with their values. */
+export function overridesFromCad(overrides: CadOverridesLike): Partial<DimStyle> {
+  const full = dimStyleFromCad(overrides.values);
+  const out: Record<string, unknown> = {};
+  for (const code of overrides.codes) {
+    const entry = CODES[code];
+    if (entry !== undefined) out[entry[0]] = full[entry[0]];
+  }
+  return out as Partial<DimStyle>;
+}
+
+/** The DIMxxx variable to the field of the CAD library's style that holds it, for the ones that are plain values. */
+const CAD_FIELD: Readonly<Partial<Record<keyof DimStyle, keyof CadDimStyleLike>>> = {
+  dimpost: 'postFix',
+  dimscale: 'scaleFactor',
+  dimasz: 'arrowSize',
+  dimexo: 'extensionLineOffset',
+  dimexe: 'extensionLineExtension',
+  dimdli: 'dimensionLineIncrement',
+  dimrnd: 'rounding',
+  dimdle: 'dimensionLineExtension',
+  dimtxt: 'textHeight',
+  dimcen: 'centerMarkSize',
+  dimtsz: 'tickSize',
+  dimlfac: 'linearScaleFactor',
+  dimgap: 'dimensionLineGap',
+  dimtp: 'plusTolerance',
+  dimtm: 'minusTolerance',
+  dimtol: 'generateTolerances',
+  dimlim: 'limitsGeneration',
+  dimtih: 'textInsideHorizontal',
+  dimtoh: 'textOutsideHorizontal',
+  dimse1: 'suppressFirstExtensionLine',
+  dimse2: 'suppressSecondExtensionLine',
+  dimsd1: 'suppressFirstDimensionLine',
+  dimsd2: 'suppressSecondDimensionLine',
+  dimtad: 'textVerticalAlignment',
+  dimzin: 'zeroHandling',
+  dimalt: 'alternateUnitDimensioning',
+  dimaltf: 'alternateUnitScaleFactor',
+  dimtofl: 'textOutsideExtensions',
+  dimtix: 'textInsideExtensions',
+  dimsoxd: 'suppressOutsideExtensions',
+  dimsah: 'separateArrowBlocks',
+  dimtmove: 'textMovement',
+  dimdec: 'decimalPlaces',
+  dimatfit: 'dimensionFit',
+  dimfxlon: 'isExtensionLineLengthFixed',
+  dimfxl: 'fixedExtensionLineLength',
+  dimlunit: 'dimensionUnit',
+  dimaunit: 'angularUnit',
+  dimadec: 'angularDecimalPlaces',
+};
+
+/**
+ * A patch of this library's style as what to write into the CAD library's overrides: the group codes to mark (`DimensionOverrides.mark`)
+ * and the values to set on its style. Names (arrow blocks, the text style) are not here: the caller has the tables to find them by.
+ */
+export function overridesToCad(patch: Partial<DimStyle>): { codes: number[]; values: Record<string, string | number | boolean> } {
+  const codes: number[] = [];
+  const values: Record<string, string | number | boolean> = {};
+  for (const [code, [key]] of Object.entries(CODES)) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    codes.push(Number(code));
+    if (key === 'dimdsep') {
+      values['decimalSeparator'] = String(value).charCodeAt(0);
+      continue;
+    }
+    const field = CAD_FIELD[key];
+    if (field !== undefined) values[field] = value as string | number | boolean;
+  }
+  return { codes, values };
 }
