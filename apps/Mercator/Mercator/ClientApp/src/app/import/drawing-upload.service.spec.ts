@@ -1,12 +1,13 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, Layer, readCadFile, writeDxf } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDictionary, CadDocument, isSurveyPoint, Layer, readCadFile, surveyPointOf, writeDxf } from '@mintplayer/mercator-cad';
 import { addStyleItems, type StyleItemSeed } from '@mintplayer/mercator-snap';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingImportService } from './drawing-import.service';
 import { drawingNameOf, DrawingUploadService, freeName, type LibraryGroup, type UploadOptions } from './drawing-upload.service';
+import { emptyJob, jobXml, totalStationJob } from '../viewer/points/survey-file.testing';
 
 /** What the new-drawing template has that a style drawing needs: the tables, layer 0 and the model space. */
 function emptyDocument(): CadDocument {
@@ -107,6 +108,97 @@ describe('DrawingUploadService', () => {
 
     await expect(service.upload(new File(['0'], 'Gent 1.dxf'), 'folders/gone', options())).rejects.toThrow('That folder does not exist.');
     expect(imports.import).not.toHaveBeenCalled();
+  });
+
+  // docs/mercator_survey_upload_PRD.md: a file is told by its content, and a survey becomes a drawing with its points.
+  describe('a survey', () => {
+    const texts: Record<string, string> = {
+      'app.uploadSurveyAdded': '{0}: {1} points',
+      'app.surveyStations_near': 'near {0}: {1}',
+      'app.surveyStations_far': 'far {0}: {1}',
+      'app.surveyDoubts_station': 'check {0}: {1}',
+      'app.importPointsWithout': 'without {0}: {1}',
+      'app.importPointsJobRefused_version': 'version {0}',
+      'app.uploadSurveyWithout': 'no position {0}: {1}',
+    };
+    const survey = (content: Uint8Array | string, name: string): File => new File([content as BlobPart], name);
+    /** The points of the drawing that was imported: number, east, north, height. */
+    const imported = async () => {
+      const { document } = readCadFile(new Uint8Array(await (imports.import.mock.calls[0][2] as Blob).arrayBuffer()));
+      return document
+        .modelSpace()!
+        .entities.filter(isSurveyPoint)
+        .map((insert) => [surveyPointOf(insert)?.number, Math.round(insert.insertPoint.x * 1000) / 1000, Math.round(insert.insertPoint.y * 1000) / 1000]);
+    };
+
+    beforeEach(() => {
+      const template = writeDxf(emptyDocument()).data;
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(template as BodyInit)));
+      (TestBed.inject(SparkLanguageService) as unknown as { t: (key: string) => string }).t = (key) => texts[key] ?? key;
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('becomes a drawing of its points in the system they are in, with nothing to tell when all is well', async () => {
+      const outcome = await service.upload(survey(totalStationJob(), 'Street 1.job'), 'folders/f1', options());
+
+      expect(bodies()).toEqual([{ name: 'Street 1', crs: 'EPSG:31370', folderId: 'folders/f1' }]);
+      expect(outcome).toEqual({ keys: ['k1'], folderId: null, notes: [] });
+      expect(await imported()).toEqual([
+        ['S1', 150000, 170000],
+        ['B1', 150100, 170100],
+        ['P1', 150050, 170000],
+      ]);
+    });
+
+    it('says what the surveyor has to check, with the number of points first', async () => {
+      const outcome = await service.upload(survey(totalStationJob(0.0001), 'a.job'), null, options());
+      expect(outcome.notes).toEqual(['a.job: 3 points', 'near 1: S1 (14 mm)']);
+    });
+
+    it('reads a JobXML without an extension, as Trimble Business Center keeps it', async () => {
+      const outcome = await service.upload(survey(jobXml(['1', 650000, 670000], ['2', 650010, 670000]), 'survey'), null, options());
+      expect(bodies()).toEqual([{ name: 'survey', crs: 'EPSG:3812', folderId: null }]);
+      expect(outcome.notes).toEqual([]);
+      expect(await imported()).toEqual([
+        ['1', 650000, 670000],
+        ['2', 650010, 670000],
+      ]);
+    });
+
+    it("keeps a survey's own coordinates, and says that they are in no Belgian system (Q2)", async () => {
+      const outcome = await service.upload(survey(totalStationJob(0, [1000, 5000]), 'a.job'), null, options());
+      expect(bodies()).toEqual([{ name: 'a', crs: 'EPSG:31370', folderId: null }]);
+      expect(outcome.notes).toEqual(['a.job: 3 points', 'app.uploadSurveyOwnSystem']);
+      expect((await imported())[0]).toEqual(['S1', 1000, 5000]);
+    });
+
+    it.each([
+      ['a version nobody checked', () => { const job = totalStationJob(); job.set([4, 0, 21, 0, 7], 43); return survey(job, 'a.job'); }, 'version 4.21.7'],
+      ['a job without points', () => survey(emptyJob(), 'a.job'), 'app.uploadSurveyEmpty'],
+      ['a coordinate list', () => survey('1,150000,170000', 'a.csv'), 'app.uploadIsList'],
+      ['a photo', () => survey(new Uint8Array([0xff, 0xd8, 0, 0, 0, 0x10, 0, 0]), 'a.jpg'), 'app.uploadUnknown'],
+      ['a .job that is something else', () => survey(new Uint8Array([1, 2, 0, 0, 0, 0x10, 0, 0]), 'a.job'), 'app.importPointsJobFile'],
+      ['an empty file', () => survey('', 'a.job'), 'app.importPointsNothing'],
+    ])('refuses %s before it makes a drawing', async (_what, file, reason) => {
+      await expect(service.upload(file(), null, options())).rejects.toThrow(reason);
+      expect(bodies()).toEqual([]);
+      expect(imports.import).not.toHaveBeenCalled();
+    });
+
+    it('makes no drawing of a survey that was cancelled while it was read', async () => {
+      const controller = new AbortController();
+      const uploading = service.upload(survey(totalStationJob(), 'a.job'), null, options({ signal: controller.signal }));
+      controller.abort();
+      await expect(uploading).rejects.toThrow();
+      expect(bodies()).toEqual([]);
+    });
+
+    it('is a drawing when its first bytes say so, whatever its name', async () => {
+      const file = survey('  0\r\nSECTION\r\n  2\r\nHEADER', 'plan.txt');
+      await service.upload(file, null, options());
+      expect(bodies()).toEqual([{ name: 'plan', folderId: null }]);
+      expect(imports.import.mock.calls[0][2]).toBe(file);
+    });
   });
 
   describe('a style drawing of items', () => {

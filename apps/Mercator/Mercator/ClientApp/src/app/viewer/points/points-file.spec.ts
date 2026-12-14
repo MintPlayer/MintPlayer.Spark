@@ -1,7 +1,7 @@
 import { METRIC_SCALE, WORLD_UCS, type LengthScale, type Ucs } from '@mintplayer/mercator-core';
 import type { FilePoint } from '@mintplayer/mercator-formats';
 import { describe, expect, it } from 'vitest';
-import { isDrawingFile, placementFor, placementNote, placementsIn, placePoints, strayed, systemOf } from './points-file';
+import { placementFor, placementNote, placementsIn, placePoints, strayed, systemOf } from './points-file';
 
 // What an import of survey points asks of a file (docs/mercator_surveying_PRD.md D8 to D10).
 
@@ -11,16 +11,6 @@ const METRES = METRIC_SCALE;
 const MILLIMETRES: LengthScale = { unit: 'mm', metresPerDrawingUnit: 0.001 };
 const point = (x: number, y: number, more: Partial<FilePoint> = {}): FilePoint => ({ line: 1, number: '1', x, y, z: null, code: '', quality: null, ...more });
 const facade: Ucs = { name: 'Facade', origin: [100, 200], angle: 0 };
-
-describe('isDrawingFile', () => {
-  it('goes by the name, or by the first bytes of a file without one that says it', () => {
-    expect(isDrawingFile('Plan.DWG', '')).toBe(true);
-    expect(isDrawingFile('plan', 'AC1032\0\0')).toBe(true);
-    expect(isDrawingFile('plan', '  0\r\nSECTION\r\n  2\r\nHEADER')).toBe(true);
-    expect(isDrawingFile('points.csv', '1,2,3')).toBe(false);
-    expect(isDrawingFile('points', '1001\t150000.1\t170000.2')).toBe(false);
-  });
-});
 
 describe('the system of a file', () => {
   it('is the one the job names, else the one its points lie in', () => {

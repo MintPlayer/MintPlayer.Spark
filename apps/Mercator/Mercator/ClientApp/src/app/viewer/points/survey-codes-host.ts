@@ -11,7 +11,7 @@ import type { ViewRequest, ViewResponse } from '../view.protocol';
 import type { PointLabelNames } from './point-label-names';
 import type { PointsHost } from './points-host';
 import type { CodesDrawn, CodesToDraw, FeatureCodes } from './survey-codes.protocol';
-import { codesOfLibrary, readSurvey, tableOf, withRows, type CodeCorrection, type SurveyPoint, type SurveyReading } from './survey-reading';
+import { bestLibrary, codesOfLibrary, readSurvey, tableOf, withRows, type CodeCorrection, type SurveyPoint, type SurveyReading } from './survey-reading';
 
 // The page's side of the lines that are drawn from a survey's codes (docs/mercator_surveying_PRD.md D13, D15 to D18): which codes
 // each survey of the drawing is read with, what they leave open, and the redraw that is looked at before it is done.
@@ -258,10 +258,21 @@ export class SurveyCodesHost {
   private surveyOf(kept: FeatureCodes | null, runs: FeatureCodes['runs'], points: readonly SurveyPoint[]): Survey {
     const key = runs.join();
     const choice = this.choices().get(key);
-    const chosen = choice?.library === undefined ? (kept === null ? null : KEPT) : choice.library;
+    const chosen = choice?.library === undefined ? (kept === null ? this.bestFor(points) : KEPT) : choice.library;
     const codes = this.chosenCodes(kept, runs, points, chosen, choice?.writing);
     const others = this.libraries.libraries().filter(({ id }) => id !== codes?.library);
     return { key, runs, points, kept, chosen, codes, reading: codes === null ? null : readSurvey(points, codes, others) };
+  }
+
+  /**
+   * The library a survey that has no lines yet starts with: the one that fits it best, as in the import window (the survey upload's
+   * D14). Only where the codes are shown: until then nobody asked for lines, and the points have no problems.
+   */
+  private bestFor(points: readonly SurveyPoint[]): string | null {
+    if (!this.shown()) return null;
+    const written = points.flatMap(({ code }) => (code === '' ? [] : [code]));
+    const libraries = [...this.libraries.libraries()].sort((a, b) => Number(this.keeps(b.id)) - Number(this.keeps(a.id)));
+    return bestLibrary(written, libraries)?.library.id ?? null;
   }
 
   private chosenCodes(kept: FeatureCodes | null, runs: FeatureCodes['runs'], points: readonly SurveyPoint[], chosen: string | null, writing: CodeWriting | undefined): FeatureCodes | null {

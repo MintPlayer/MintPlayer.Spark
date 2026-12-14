@@ -7,20 +7,20 @@ import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
+import { pointLabelNames } from '../viewer/points/point-label-names';
+import { headOf, isDrawingContent, isDrawingFile, latin1 } from './file-kind';
 import { drawingNamed, sumSummaries, type LibraryChoice, type LibraryQuestion, type LibrarySummary, type ListedStyleDrawing, type ReplacedLibrary } from './library-replace';
-
-/** What Upload takes: a drawing, or a Pythagoras library. */
-export const UPLOAD_ACCEPT = '.dwg,.dxf,.pyt,.lib';
 
 /**
  * What one file's upload made: its drawings' keys, and the folder a library of several groups made (D7), else null. A library
  * also says what it did to the items (`library`), also when it replaced style drawings (library update PRD D8): their keys are
- * among `keys`.
+ * among `keys`. A survey says what the surveyor has to know of it (survey upload PRD D7), a line each: none when all is well.
  */
 export interface UploadOutcome {
   keys: string[];
   folderId: string | null;
   library?: LibrarySummary;
+  notes?: readonly string[];
 }
 
 /** Makes a folder named `name`, or the first free " (n)" after it, in `parentId`, and answers its id (D7). */
@@ -88,12 +88,13 @@ export function apiRefusal(error: unknown): string {
   return answer?.message ?? (error instanceof Error ? error.message : String(error));
 }
 
-/** Whether a file is a Pythagoras symbol library: by its name, as Upload's `accept` offers it. */
+/** Whether a file is a Pythagoras symbol library: by its name, because its content has nothing to tell it by. */
 export const isLibrary = (fileName: string): boolean => /\.lib$/i.test(fileName);
 
 /**
  * Upload on My drawings (docs/mercator_drawing_folders_PRD.md D16; it was a dialog, docs/mercator_PRD.md §5.26). A DWG,
- * DXF or PYT becomes a drawing named after the file; a Pythagoras library a style drawing per group (styles PRD D48). The
+ * DXF or PYT becomes a drawing named after the file, and so does a survey, a `.job` or a JobXML, with its points
+ * (docs/mercator_survey_upload_PRD.md); a Pythagoras library becomes a style drawing per group (styles PRD D48). The
  * browser does the work: the API's create makes each drawing under the quotas, in the open folder, then the import fills
  * it. A failed or cancelled import deletes its drawing again. The import needs workers and OPFS.
  */
@@ -108,10 +109,22 @@ export class DrawingUploadService {
     return typeof Worker !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory;
   }
 
-  /** Uploads `file` into `folderId`, or at the top level when it is null. */
-  upload(file: File, folderId: string | null, options: UploadOptions): Promise<UploadOutcome> {
-    return isLibrary(file.name) ? this.uploadLibrary(file, folderId, options) : this.uploadDrawing(file, folderId, options);
+  /**
+   * Uploads `file` into `folderId`, or at the top level when it is null. What it is, its content says before its name does (survey
+   * upload PRD D3), and a file Mercator doesn't read is refused before a drawing is made for it.
+   */
+  async upload(file: File, folderId: string | null, options: UploadOptions): Promise<UploadOutcome> {
+    if (isLibrary(file.name)) return this.uploadLibrary(file, folderId, options);
+    const head = await headOf(file);
+    if (isDrawingContent(latin1(head))) return this.uploadDrawing(file, folderId, options);
+    // Loaded on demand: the readers of surveys are not in the app's first bundle.
+    const [{ isSurveyFile }, surveys] = await Promise.all([import('../viewer/points/survey-file'), import('./survey-upload')]);
+    if (isSurveyFile(head)) return this.uploadSurvey(file, folderId, options, surveys);
+    if (isDrawingFile(file.name, '')) return this.uploadDrawing(file, folderId, options);
+    throw new Error(await surveys.whyNoUpload(file.name, head, this.say));
   }
+
+  private readonly say = (key: string, ...values: (string | number)[]): string => fillText(this.lang.t(key), ...values);
 
   /**
    * The groups of a Pythagoras library, items without a group under the file's name: each the new-drawing template with
@@ -306,6 +319,15 @@ export class DrawingUploadService {
     return { keys: [created.key], folderId: null };
   }
 
+  /** A survey: its points are read here and put into a new drawing, so one that can't be read leaves no drawing behind (D1). */
+  private async uploadSurvey(file: File, folderId: string | null, { signal, progress }: UploadOptions, { surveyDrawing }: typeof import('./survey-upload')): Promise<UploadOutcome> {
+    const { blob, crs, notes } = await surveyDrawing(file, pointLabelNames((key) => this.lang.t(key)), this.say);
+    signal.throwIfAborted();
+    const created = await this.createDrawing({ name: drawingNameOf(file.name), crs, folderId });
+    await this.importOrDelete(created, blob, { signal, progress });
+    return { keys: [created.key], folderId: null, notes };
+  }
+
   private async importOrDelete(created: { key: string; version: number }, content: Blob, options: ImportOptions): Promise<void> {
     try {
       await this.imports.import(created.key, created.version, content, options);
@@ -316,7 +338,7 @@ export class DrawingUploadService {
   }
 
   /** A new drawing of the caller's, or the API's refusal (a quota, a folder that is gone) as the error's message. */
-  private async createDrawing(body: { name: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
+  private async createDrawing(body: { name: string; crs?: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {

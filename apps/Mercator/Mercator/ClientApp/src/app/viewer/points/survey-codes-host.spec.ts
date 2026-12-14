@@ -51,6 +51,27 @@ describe('SurveyCodesHost (surveying PRD D13, D16, D18)', () => {
     expect(host.drawable()).toBe(true);
   });
 
+  it('starts a survey that never had lines with the library that fits it best, once the codes are shown (survey upload PRD D14)', () => {
+    const { host, show } = codesHost([codeLibrary('Other', 'xx'), OFFICE, STARTER]);
+    show(codedRows('gbs, gbe', {}));
+    // Nobody asked for lines yet, so the points have no problems.
+    expect(host.surveys()[0].chosen).toBeNull();
+    expect(host.problems() + host.changed()).toBe(0);
+    host.shown.set(true);
+    expect(host.surveys()[0]).toMatchObject({ chosen: OFFICE.id, reading: { lines: 1, known: 2 } });
+    expect(host.drawable()).toBe(true);
+    // What the user chooses wins, also when that is none.
+    host.choose(host.surveys()[0], { library: null });
+    expect(host.surveys()[0].chosen).toBeNull();
+  });
+
+  it('leaves a survey alone whose codes are remarks, which no library knows', () => {
+    const { host, show } = codesHost([OFFICE, STARTER]);
+    show(codedRows('gate, see photo, old wall', {}));
+    host.shown.set(true);
+    expect(host.surveys()[0].chosen).toBeNull();
+  });
+
   it('adds a code to a library of theirs, and beside a starter for this drawing', async () => {
     const { host, source, show } = codesHost([OFFICE, STARTER]);
     show(codedRows('hgs, hge', {}));

@@ -2,16 +2,8 @@ import type { ImportedPoint } from '@mintplayer/mercator-cad';
 import { crsKnown, crsOfOrigin, crsOfPoints, fromUcs, isWorldUcs, PROJECTED_CRS, transformPoint, type LengthScale, type Ucs, type Vec2 } from '@mintplayer/mercator-core';
 import type { FilePoint, JobXml } from '@mintplayer/mercator-formats';
 
-// What the import of survey points asks of a file (docs/mercator_surveying_PRD.md D8 to D10): whether it has points at all, which
-// system they are in, and where they are in the drawing. Pure functions; the dialog holds the choices.
-
-/** The bytes a file is told by. */
-export const HEAD_BYTES = 4096;
-
-/** Whether a file is a drawing (DWG, DXF or Pythagoras) by its name, or by its first bytes as Latin-1; another may hold points. */
-export function isDrawingFile(name: string, head: string): boolean {
-  return /\.(?:dwg|dxf|pyt)$/iu.test(name) || /^AC\d{4}|^SFS_ADW|^\s*0\s*\r?\n\s*SECTION\b/u.test(head);
-}
+// What the import of survey points asks of a file (docs/mercator_surveying_PRD.md D8 to D10): which system its points are in, and
+// where they are in the drawing. Pure functions; the dialog holds the choices.
 
 /**
  * Where a file's coordinates go: they are the drawing's own (`drawing`), those of the active coordinate system (`ucs`), or
@@ -69,9 +61,9 @@ export function placePoints(points: readonly FilePoint[], placement: PointPlacem
     if (converted.approximate) approximate++;
     return [converted.point[0] * factor, converted.point[1] * factor];
   };
-  const placed = points.map(({ number, x, y, z, code, quality }): ImportedPoint => {
+  const placed = points.map(({ number, x, y, z, code, quality, doubts }): ImportedPoint => {
     const [px, py] = at(x, y);
-    return { number, code, height: z === null ? null : z * factor, x: px, y: py, ...(quality === null ? {} : { quality }) };
+    return { number, code, height: z === null ? null : z * factor, x: px, y: py, ...(quality === null ? {} : { quality }), ...(doubts === undefined || doubts.length === 0 ? {} : { doubts }) };
   });
   return { points: placed, approximate };
 }

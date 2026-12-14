@@ -32,7 +32,7 @@ import type { SparkQueryViewContext } from '@mintplayer/ng-spark/panels';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom, map } from 'rxjs';
-import { drawingNameOf, DrawingUploadService, isLibrary, UPLOAD_ACCEPT } from '../import/drawing-upload.service';
+import { drawingNameOf, DrawingUploadService, isLibrary } from '../import/drawing-upload.service';
 import { fillText } from '../fill-text';
 import type { LibraryChoice, LibraryQuestion, LibrarySummary } from '../import/library-replace';
 import { LibraryReplaceDialogComponent } from './library-replace-dialog.component';
@@ -63,6 +63,15 @@ const MY_FOLDERS = 'my-folders';
 const TAKE = 1000;
 /** `/spark/po/delete-many` deletes at most this many rows in one request. */
 const DELETE_BATCH = 200;
+
+/** What there is to say of a file that was uploaded, a line each, until the user closes it. */
+interface UploadResult {
+  readonly lines: readonly string[];
+  /** Whether the user has to look at something. */
+  readonly warns: boolean;
+  /** The drawing it can be opened from here; null for a library. */
+  readonly drawingId: string | null;
+}
 
 /** The prompt or confirmation the file manager asked for, in a `bs-modal`. */
 interface LibraryDialog {
@@ -135,8 +144,8 @@ export class LibraryViewComponent {
   /** The question of a library upload that finds its library already there (D8), and what answers it. */
   private readonly replacing = signal<{ question: LibraryQuestion; resolve(choice: LibraryChoice): void } | null>(null);
   protected readonly replaceQuestion = computed(() => this.replacing()?.question ?? null);
-  /** What the last library upload did to the items, a line each: renewed, added, kept, removed, and what was refused. */
-  protected readonly libraryResult = signal<readonly string[]>([]);
+  /** What the libraries did to the items (renewed, added, kept, removed, refused), and what there is to know of the surveys. */
+  protected readonly uploadResults = signal<readonly UploadResult[]>([]);
   /** The file manager's upload panel: it adds each requested file, pending; the view reports how each goes. */
   protected readonly uploads = signal<readonly UploadEntry[]>([]);
   private readonly storage = signal<{ used: number; max: number } | null>(null);
@@ -182,7 +191,6 @@ export class LibraryViewComponent {
 
   // ─── Upload (D16) ────────────────────────────────────────────────────────────
 
-  protected readonly accept = UPLOAD_ACCEPT;
   protected readonly uploadName: UploadNameResolver = (file) => drawingNameOf(file.name);
   private readonly canImport = this.uploader.supported();
   /** Upload makes drawings as New does, so it follows New: the right, unless the list withholds it past a quota. */
@@ -394,7 +402,8 @@ export class LibraryViewComponent {
 
   /**
    * The file manager's Upload, or files dropped from the OS, into a folder (D16). The file manager has added them to the
-   * upload panel, pending; they go one at a time, behind any still under way. Afterwards (D7) a single drawing opens, the
+   * upload panel, pending; they go one at a time, behind any still under way. Afterwards (D7) a single drawing opens, unless
+   * it is a survey with something to tell, which the user could not read there (survey upload PRD D7); the
    * folder a library made opens with its style drawings selected, and otherwise the new drawings are selected.
    */
   protected upload(event: UploadRequestEventDetail): Promise<void> {
@@ -409,7 +418,7 @@ export class LibraryViewComponent {
   }
 
   private async uploadAll(event: UploadRequestEventDetail): Promise<void> {
-    const made: { file: File; keys: string[]; folderId: string | null }[] = [];
+    const made: { file: File; keys: string[]; folderId: string | null; notes?: readonly string[] }[] = [];
     for (const entry of event.uploads) {
       // Cancelled before its turn.
       if ((this.uploads().find((u) => u.id === entry.id) ?? entry).status !== 'pending') continue;
@@ -424,7 +433,8 @@ export class LibraryViewComponent {
           ask: (question) => this.askLibrary(question),
         });
         made.push({ file: entry.file, ...outcome });
-        if (outcome.library) this.libraryResult.set(this.resultLines(entry.file.name, outcome.library));
+        if (outcome.library) this.tell({ lines: this.resultLines(entry.file.name, outcome.library), warns: false, drawingId: null });
+        if (outcome.notes?.length) this.tell({ lines: outcome.notes, warns: true, drawingId: drawingIdOf(outcome.keys[0]) });
         this.patchUpload(entry.id, { status: 'done', progress: 100, phase: null });
       } catch (error) {
         // The upload service fails with the reason as the message: the API's refusal, the import's own. Cancel in the library question ends it as cancelled.
@@ -446,7 +456,7 @@ export class LibraryViewComponent {
     if (made.length === 0) return;
     const only = event.uploads.length === 1 ? made[0] : undefined;
     const ids = made.flatMap((m) => m.keys.map(drawingIdOf));
-    if (only && !isLibrary(only.file.name) && ids.length === 1) {
+    if (only && !isLibrary(only.file.name) && !only.notes?.length && ids.length === 1) {
       const row = this.rowsById().get(ids[0]);
       if (row) this.context().openRow(row);
       return;
@@ -497,8 +507,18 @@ export class LibraryViewComponent {
     return lines;
   }
 
-  protected closeResult(): void {
-    this.libraryResult.set([]);
+  /** Files can follow each other fast, so each result stays until it is closed. */
+  private tell(result: UploadResult): void {
+    this.uploadResults.update((results) => [...results, result]);
+  }
+
+  protected closeResult(result: UploadResult): void {
+    this.uploadResults.update((results) => results.filter((other) => other !== result));
+  }
+
+  protected openResult({ drawingId }: UploadResult): void {
+    const row = drawingId === null ? undefined : this.rowsById().get(drawingId);
+    if (row) this.context().openRow(row);
   }
 
   private patchUpload(id: string, update: UploadUpdate): void {

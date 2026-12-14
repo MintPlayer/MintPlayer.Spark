@@ -5,24 +5,18 @@ import { formatLength } from '@mintplayer/mercator-core';
 import { codeFit, type CodeWriting } from '@mintplayer/mercator-survey';
 import {
   decodeText,
-  detectEncoding,
   detectListFormat,
   fieldsOf,
-  isBinary,
-  isJobFile,
-  isJobXml,
   linesOf,
   LIST_COLUMNS,
   LIST_SEPARATORS,
   listFormatFor,
   readCoordinateList,
-  openJob,
-  readJobXml,
   TEXT_ENCODINGS,
   withColumn,
   type BadLine,
   type FilePoint,
-  type JobXml,
+  type JobPoints,
   type LineProblem,
   type ListColumn,
   type ListFormat,
@@ -48,18 +42,15 @@ import { CodeLibraryChoiceComponent } from './code-library-choice.component';
 import { CodeProblemsComponent } from './code-problems.component';
 import type { ImportPointsHost, PointsImported } from './import-points-host';
 import { qualityText } from './quality-text';
-import { lambert72 } from './job-points';
 import { boxOfPoints, crsName, placementFor, placementNote, placementsIn, strayed, systemOf, type PlacedPoints, type PointPlacement } from './points-file';
 import type { SurveyCodesHost } from './survey-codes-host';
+import { named, readSurveyFile, surveyNotes } from './survey-file';
 import { bestLibrary, readSurvey, tableOf, type CodeCorrection, type SurveyPoint } from './survey-reading';
 
 /** The lines the preview shows. */
 const PREVIEW = 8;
 /** The bad lines that are listed at once: a list read with the wrong separator has nothing else. */
 const BAD_LINES = 50;
-/** The numbers a sentence names. */
-const NUMBERS = 12;
-
 const SEPARATOR_NAMES: Readonly<Record<ListSeparator, string>> = { '\t': 'Tab', ';': 'Semicolon', ',': 'Comma', ' ': 'Space' };
 const ENCODING_NAMES: Readonly<Record<TextEncoding, string>> = { 'utf-8': 'UTF-8', 'windows-1252': 'Windows-1252', 'utf-16le': 'UTF-16 LE', 'utf-16be': 'UTF-16 BE' };
 
@@ -84,7 +75,7 @@ interface PreviewLine {
 }
 
 /**
- * The import of survey points (docs/mercator_surveying_PRD.md D8 to D12, D29, D30): a coordinate list or a JobXML. What a list
+ * The import of survey points (docs/mercator_surveying_PRD.md D8 to D12, D29, D30): a coordinate list, a `.job` or a JobXML. What a list
  * looks like is told from its lines, shown in a table, and can be changed. Every line that can't be read is there to be
  * corrected, and the numbers the drawing has already are named, before anything is imported. So are the codes, which the
  * lines are drawn from (D15, D18): what they leave open can be solved here, or later in the points window.
@@ -139,15 +130,17 @@ export class ImportPointsDialogComponent {
   protected readonly encoding = signal<TextEncoding>('utf-8');
   protected readonly format = signal<ListFormat | null>(null);
   private readonly corrections = signal<ReadonlyMap<number, string>>(new Map());
-  /** The instrument's job, when the file is a JobXML. */
-  protected readonly job = signal<JobXml | null>(null);
+  /** The instrument's job, when the file is one or its JobXML. */
+  protected readonly job = signal<JobPoints | null>(null);
+  /** What the surveyor has to know of it, as Upload says it (the survey upload's D2). */
+  protected readonly notes = computed(() => {
+    const job = this.job();
+    return job === null ? [] : surveyNotes(job, (key, ...values) => this.say(key, ...values));
+  });
   /** The file can't be read at all: the key of the reason. */
   protected readonly unreadable = signal<string | null>(null);
   /** What a refused .job was found to be, to fill into the reason (D34). */
   private readonly unreadableFound = signal('');
-  /** The points of a .job whose code may differ from the JobXML's: it was changed in the field. */
-  protected readonly uncertainCodes = signal<readonly string[]>([]);
-  protected readonly uncheckedStations = signal<readonly string[]>([]);
   protected readonly references = signal(false);
   /** A height of exactly 0 is none (D2): Pythagoras takes no empty one, so a list that was made for it has 0 there. */
   protected readonly zeroIsNone = signal(true);
@@ -161,6 +154,7 @@ export class ImportPointsDialogComponent {
   protected readonly checking = signal(false);
   protected readonly trouble = signal<'grid' | 'numbers' | null>(null);
   private working = 0;
+  private taking = 0;
 
   private readonly text = computed(() => {
     const file = this.file();
@@ -429,7 +423,7 @@ export class ImportPointsDialogComponent {
 
   /** The first numbers, and that there are more. */
   protected named(key: string, numbers: readonly string[]): string {
-    return this.say(key, numbers.length, numbers.slice(0, NUMBERS).join(', ') + (numbers.length > NUMBERS ? ' …' : ''));
+    return named((text, ...values) => this.say(text, ...values), key, numbers);
   }
 
   protected qualityText(quality: PointQuality | null): string {
@@ -455,54 +449,21 @@ export class ImportPointsDialogComponent {
 
   private async take(file: File): Promise<void> {
     this.clear();
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (isJobFile(bytes)) {
-      this.file.set({ name: file.name, bytes });
-      await this.takeJob(bytes);
-      return;
-    }
-    const encoding = detectEncoding(bytes);
-    const text = decodeText(bytes, encoding);
-    this.file.set({ name: file.name, bytes });
-    this.encoding.set(encoding);
-    if (isJobXml(text)) {
-      const job = readJobXml(text);
-      if (job === null) this.unreadable.set('app.importPointsBrokenXml');
-      else this.job.set(job);
-    } else if (isBinary(text)) this.unreadable.set(/\.job$/iu.test(file.name) ? 'app.importPointsJobFile' : 'app.importPointsNoText');
-    else if (text.trim() === '') this.unreadable.set('app.importPointsNothing');
-    else this.format.set(detectListFormat(text));
-  }
-
-  /**
-   * A Trimble `.job` (D34): its GPS points are computed from the base and the vectors, and go to the drawing through NGI's two grids;
-   * its total station's points are computed from the readings, from the station on. It needs no column choices and names its own
-   * system. A job that is not fully understood is refused whole, with what was found, and the refusals that need no grid come first.
-   */
-  private async takeJob(bytes: Uint8Array): Promise<void> {
-    const opened = openJob(bytes);
-    if (opened.refusal !== undefined) {
-      this.refuseJob(opened.refusal);
-      return;
-    }
+    const taking = this.taking;
     const { page } = this.host();
-    if (opened.job.needsGrid && (!(await page.grid()) || !(await page.heights()))) {
-      this.unreadable.set('app.importPointsJobNoGrids');
-      return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const read = await readSurveyFile(file.name, bytes, async () => (await page.grid()) && (await page.heights()));
+    // Another file was given meanwhile, or the dialog was closed.
+    if (taking !== this.taking) return;
+    this.file.set({ name: file.name, bytes });
+    if (read.kind === 'survey') this.job.set(read.survey);
+    else if (read.kind === 'refused') {
+      this.unreadableFound.set(read.found);
+      this.unreadable.set(read.reason);
+    } else {
+      this.encoding.set(read.encoding);
+      this.format.set(detectListFormat(read.text));
     }
-    const { job, refusal } = opened.job.read(lambert72);
-    if (refusal !== undefined) {
-      this.refuseJob(refusal);
-      return;
-    }
-    this.uncertainCodes.set(job.uncertainCodes);
-    this.uncheckedStations.set(job.uncheckedStations);
-    this.job.set(job);
-  }
-
-  private refuseJob(refusal: { readonly reason: string; readonly found: string }): void {
-    this.unreadableFound.set(refusal.found);
-    this.unreadable.set(refusal.reason === 'notJob' ? 'app.importPointsJobFile' : `app.importPointsJobRefused_${refusal.reason}`);
   }
 
   /** Why the file can't be read, with what was found in it. */
@@ -546,6 +507,7 @@ export class ImportPointsDialogComponent {
 
   private clear(): void {
     this.working++;
+    this.taking++;
     this.file.set(null);
     this.format.set(null);
     this.job.set(null);
@@ -557,8 +519,6 @@ export class ImportPointsDialogComponent {
     this.refused.set(null);
     this.unreadable.set(null);
     this.unreadableFound.set('');
-    this.uncertainCodes.set([]);
-    this.uncheckedStations.set([]);
     this.references.set(false);
     this.zeroIsNone.set(true);
     this.chosenPlacement.set(null);

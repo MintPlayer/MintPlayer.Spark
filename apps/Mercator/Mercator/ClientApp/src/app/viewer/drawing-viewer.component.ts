@@ -177,6 +177,7 @@ import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from '.
 import { UcsController } from './ucs-controller';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
+import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
 import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
@@ -187,7 +188,6 @@ import { PointsHost, typedPointNumber } from './points/points-host';
 import { ImportPointsDialogComponent } from './points/import-points-dialog.component';
 import { ImportPointsHost, type PointsImported } from './points/import-points-host';
 import { plannedPaths, plannedTransform } from './points/planned-lines';
-import { HEAD_BYTES, isDrawingFile } from './points/points-file';
 import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
@@ -1122,6 +1122,7 @@ export class DrawingViewerComponent {
     },
     selection: () => this.selection.handles,
     scale: () => this.lengthScale(),
+    pointLabels: () => this.pointLabelNames(),
   });
 
   /** The import of survey points (surveying PRD D8 to D12): always into the model, whichever sketch is in view. */
@@ -1832,6 +1833,19 @@ export class DrawingViewerComponent {
     if (count === 0) return null;
     return count === 1 ? this.lang.t('app.libraryChangedOne') : fillText(this.lang.t('app.libraryChanged'), count);
   });
+
+  /** Survey upload PRD D11: how many marked points the drawing had at its opening, in words; null for none, and for a tab that can't change points. */
+  protected readonly doubtNotice = computed(() => {
+    const count = this.toolState().editing ? this.points.doubtNotice() : 0;
+    if (count === 0) return null;
+    return count === 1 ? this.lang.t('app.pointsDoubtNoticeOne') : fillText(this.lang.t('app.pointsDoubtNotice'), count);
+  });
+
+  /** The notice's "Show": the points window, with the marked points alone. */
+  protected showDoubtful(): void {
+    this.points.showDoubtful();
+    this.pointsRequested.emit();
+  }
 
   /** Whether the open layout has cells the view does not draw as vectors. */
   private partlyDrawn(): boolean {
@@ -3307,7 +3321,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
-    if (!isDrawingFile(file.name, new TextDecoder('latin1').decode(await file.slice(0, HEAD_BYTES).arrayBuffer()))) {
+    if (!isDrawingFile(file.name, latin1(await headOf(file)))) {
       this.openPointsImport(file);
       return;
     }
@@ -4434,6 +4448,9 @@ export class DrawingViewerComponent {
         this.progress.set(null);
         this.state.set('ready');
         this.points.opened();
+        // Only a tab that can change points hears of the marked ones: the points window has no use for them otherwise (survey upload PRD D11).
+        const modelOwner = this.model.layout?.owner;
+        if (this.editable() && !this.styles.isStyleDrawing() && modelOwner !== undefined) this.points.countDoubts(modelOwner);
         this.importPoints.opened();
         this.surveyCodes.opened();
         this.sized(this.model);
@@ -4600,6 +4617,7 @@ export class DrawingViewerComponent {
         return;
       case 'points':
       case 'pointsFound':
+      case 'doubtsCounted':
         this.points.receive(message);
         return;
       case 'fitCandidates':
