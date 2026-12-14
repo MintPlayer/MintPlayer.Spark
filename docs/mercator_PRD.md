@@ -7181,11 +7181,11 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - **Text:** text styles with TTF/OTF/SHX fonts and multiline text formatting.
 - **Dimensions:** every type in §3, with dimension styles. Leaders and multileaders.
 - **Tables,** including a **coordinate table** of points on the plan.
-- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV) and external references.
-- **Rasters:** georeferenced raster images (world files, or by control points) and PDF underlays.
+- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV). *External references come with sharing, #849 (owner, 2026-12-14).*
+- **Rasters:** georeferenced raster images (world files, or by control points). *PDF underlays come with sharing, #849 (owner, 2026-12-14).*
 - **Plotting:** layouts and viewports at a scale, plot styles, title blocks with fields, north arrow, scale bar,
   legend, **PDF plot** (D21), batch plot, and SVG/PNG export.
-- **Sharing** (D26; a finished plan is what people share):
+- **Sharing** (D26; a finished plan is what people share). *In a pull request of its own after this stage, #849 (owner, 2026-12-14):*
   - organisations with roles (D15);
   - unlisted read-only share links, with Remix, report and takedown (the Editor blocks, D28);
   - live viewers (D4).

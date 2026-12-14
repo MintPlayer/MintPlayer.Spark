@@ -229,6 +229,11 @@ own (#848, owner, 2026-12-14), because it is live today.
   drawings users already have and needs new legal texts. D18 prepares it. This revises the main PRD's Stage 4 (D15, D26).
   - *Rejected:* both in one (plotting would wait for the legal texts), sharing first (a finished plan is what people share), and only a link now (it needs most of the same parts).
   - *Accepted:* until then, colleagues get a file. D18 is built before the rules of sharing are known, so a part of it may be redone.
+- **D21 — External references and PDF underlays come with sharing** (owner, grill 2, 2026-12-14: "Along with the sharing feature"), so in #849. 3 % of the real sheets have a
+  reference, and three of the 947 drawings a PDF underlay (F2). A reference points to a file on somebody's computer, so in Mercator it becomes another drawing of the account, and who may
+  read that one is a question of sharing.
+  - A file that has them keeps them, in the same format and version (F1). *Mine:* on opening, Mercator says that the drawing has one that it doesn't show.
+  - *Rejected:* both in this stage, and only the PDF underlay (a scanned plan can go in as an image, D17).
 
 ## 4. Questions for the owner
 
@@ -237,7 +242,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | Q1 | *Answered on 2026-12-14 (grill 1): yes, sharing gets a pull request of its own after this one, #849.* | |
 | Q2 | **May Mercator ship fonts under the SIL OFL?** It is not on the list of permissive licences (MIT, Apache, BSD). This is the app, not a Spark package. | **Yes.** The licence covers the font files only. Without them an Arial text gets other widths, and a title block no longer fits. |
 | Q3 | **A 1:250 detail on a 1:500 plan: do its texts print twice as large?** | **Yes,** because that is what the file says and what AutoCAD will show. At the same size, only Mercator would show it that way. A text that must not grow goes on the paper itself. |
-| Q4 | **May external references and PDF underlays be left out?** The main PRD lists both in this stage. | **Yes.** 3 % of the real sheets have a reference and three of the 947 drawings a PDF underlay (F2). A file that has them keeps them. |
+| Q4 | *Answered on 2026-12-14 (grill 2): external references and PDF underlays come along with sharing (#849).* | |
 | Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
 
 ## 5. Spikes
@@ -264,7 +269,7 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 **Part 1: text**
 
 - [ ] S1, S2, S3, S4.
-- [ ] **M1** One place that decides who may read and edit: D18.
+- [ ] **M1** One place that decides who may read and edit: D18. The notice for what isn't shown: D21.
 - [ ] **M2** Fonts and text styles: D1, D2.
 - [ ] **M3** Formatted text: D3.
 
@@ -291,7 +296,7 @@ local script that prints counts only.
 
 ## 8. Out of scope
 
-- Sharing (D20, #849). External references and PDF underlays, if Q4 is answered with yes.
+- Sharing, external references and PDF underlays (D20, D21, #849).
 - ECW and MrSID images (F6), DWF and DGN underlays, OLE objects, PDF/A, and changing dynamic blocks. A file that has them keeps them.
 - Making annotative shapes (D1).
 - WMS and WMTS backgrounds, and the import of a vector PDF (Stage 5).
@@ -312,4 +317,4 @@ local script that prints counts only.
 - 2026-12-14: what real drawings use (F2) is in. The investigator's averages called dimensions rare and said that 80 % of the drawings use a sheet. Split by what is on the paper, 61 % have an empty
   sheet with one view, and of the 19 % with a real sheet 56 % have dimensions. The PDFs were counted afterwards: they brought the long sheets (D10) and the sizes for S1.
 - 2026-12-14: decisions D1–D19, the plan, and the questions Q1–Q5 for the owner.
-- 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20).
+- 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21).
