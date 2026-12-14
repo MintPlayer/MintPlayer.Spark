@@ -78,6 +78,55 @@ async function setup(serviceOverrides: Partial<SparkService> = {}, config?: Spar
 }
 
 describe('SparkPoEditComponent', () => {
+  // #734: an Edit the rule withholds is refused at the save, so the page says why and draws no form.
+  it('shows the notifications and a Back button, and no form, when Edit is disabled', async () => {
+    const { harness } = await setup({
+      get: vi.fn().mockResolvedValue({
+        ...existingItem,
+        disabledActions: ['Edit'],
+        notifications: [{ message: { en: 'This person is locked.' }, kind: 2 }],
+      }),
+    } as any);
+
+    const c = await harness.navigateByUrl('/po/person/people%2F1/edit', SparkPoEditComponent);
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+    await harness.fixture.whenStable();
+
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(c.editDisabled()).toBe(true);
+    expect(page.querySelector('spark-page-notifications bs-alert')?.textContent).toContain('This person is locked.');
+    expect(page.querySelector('spark-po-form')).toBeNull();
+    expect(Array.from(page.querySelectorAll('button')).map(b => b.textContent?.trim())).toEqual(['common.back']);
+  });
+
+  it('says that it is not possible when the rule gives no reason', async () => {
+    const { harness } = await setup({
+      get: vi.fn().mockResolvedValue({ ...existingItem, disabledActions: ['Edit'] }),
+    } as any);
+
+    await harness.navigateByUrl('/po/person/people%2F1/edit', SparkPoEditComponent);
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect((harness.routeNativeElement as HTMLElement).querySelector('bs-alert')?.textContent).toContain('common.notPossibleNow');
+  });
+
+  it('draws the form when only other actions are disabled', async () => {
+    const { harness } = await setup({
+      get: vi.fn().mockResolvedValue({ ...existingItem, disabledActions: ['Delete'] }),
+    } as any);
+
+    const c = await harness.navigateByUrl('/po/person/people%2F1/edit', SparkPoEditComponent);
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(c.editDisabled()).toBe(false);
+    expect((harness.routeNativeElement as HTMLElement).querySelector('spark-po-form')).not.toBeNull();
+  });
+
   it('draws the notifications the object carries (#735)', async () => {
     const { harness } = await setup({
       get: vi.fn().mockResolvedValue({ ...existingItem, notifications: [{ message: { en: 'Changes need a second approval.' }, kind: 0 }] }),

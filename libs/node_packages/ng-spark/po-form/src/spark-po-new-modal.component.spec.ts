@@ -84,6 +84,30 @@ describe('SparkPoNewModalComponent', () => {
     expect(component.formData()).toMatchObject({ Name: 'Queen' });
   });
 
+  // #734: New withheld by the rule answers 200 with the object saying so; the popup shows why and offers no form.
+  it('shows the notifications and no form when the blank object says New is disabled', async () => {
+    const { component } = await open({
+      newObject: vi.fn().mockResolvedValue({
+        ...blank(),
+        disabledActions: ['New'],
+        notifications: [{ message: { en: 'No more artists today.' }, kind: 2 }],
+      }),
+    });
+
+    expect(component.entityType()).toBeNull();
+    expect(component.loadFailed()).toBe(true);
+    expect(component.generalErrors().map(e => e.errorMessage.en)).toEqual(['No more artists today.']);
+  });
+
+  it('shows the server\'s own text when /po/new is refused with a 403', async () => {
+    const { component } = await open({
+      newObject: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 403, error: { result: { error: 'Not today.' } } })),
+    });
+
+    expect(component.entityType()).toBeNull();
+    expect(component.generalErrors().map(e => e.errorMessage.en)).toEqual(['Not today.']);
+  });
+
   it('without a search term sends no parameters', async () => {
     const { service } = await open({}, { ...request, searchTerm: undefined });
     expect(service.newObject.mock.calls[0][1].parameters).toBeUndefined();

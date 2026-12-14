@@ -399,7 +399,7 @@ public sealed class DrawingServiceTests : MercatorTest
         public void AddNotification(string message, NotificationKind kind = NotificationKind.Info) => AddNotification(TranslatedString.Create(message), kind);
     }
 
-    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName)
+    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName, string? id = null)
     {
         using var scope = sp.CreateScope();
         var actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
@@ -409,6 +409,7 @@ public sealed class DrawingServiceTests : MercatorTest
             Phase = phase,
             TargetKind = kind,
             ActionName = actionName,
+            Id = id,
         });
         return target;
     }
@@ -434,8 +435,14 @@ public sealed class DrawingServiceTests : MercatorTest
         create.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing"]);
 
         // The quota is about making drawings alone: a drawing's own page and its other actions are not asked about it.
-        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null)).Disabled.Should().BeEmpty();
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null, id: "drawings/1")).Disabled.Should().BeEmpty();
         (await AskAsync(sp, DisableActionsPhase.Submit, DisableActionsTargetKind.PersistentObject, "Delete")).Disabled.Should().BeEmpty();
+
+        // The create page's new object (no id) is asked too, and says why once (#734).
+        var page = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.PersistentObject, null);
+        page.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing"]);
+        page.Notifications.Should().ContainSingle().Which.Message.GetValue("en")
+            .Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
     }
 
     [Fact]

@@ -55,6 +55,9 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
 - **Response shapes**:
   - `201 Created` — the created `PersistentObject` (server-assigned `id`, `etag`)
   - `400 Bad Request` — `{ "errors": [...] }` on validation failure
+  - `403 Forbidden` — `{ error, action: "New" }` when `OnDisableActionsAsync` withholds `New` (or `Save`) (#734). The
+    rule is asked with the sub-query parent (`parentType`, `parentId`, `queryId` in the body) as `Parent`/`ParentType`,
+    also for a type with no C# class, and before a picker's confirmation (which sees no parent)
   - `404 Not Found` — unknown type, denied type, or unreadable body (all identical by design — M-3)
   - `449` (retry) — see [Retry Action Protocol](#retry-action-protocol-449-status-code)
   - `401` / `403` on auth failure
@@ -110,6 +113,10 @@ Routes that declare `IMemberOf<SparkGroup>` directly append their Path to `/spar
   - The ng-spark create page calls this for every New.
 - **Response shapes**:
   - `200 OK` — the constructed, unsaved `PersistentObject`, enveloped; `notifications` carries what `OnNewAsync` added (#735)
+    and what `OnDisableActionsAsync` said. **When New is disabled for the caller the answer is still a 200** (#734): the
+    rule is asked for the new object (Phase `Load`, an object target with no id and no entity, and the `Parent` the New
+    started from), `disabledActions` holds `New` and `notifications` says why. A page shows the notifications and no
+    form; the create is refused with a 403. Not asked for an `AsDetail` row (the owner's Edit rule holds its save).
   - `400 Bad Request` — `{ "errors": [...] }` when `OnNewAsync` refuses
   - `404 Not Found` — unknown type, or an `asDetailAttribute` the parent does not have
   - `449` on retry

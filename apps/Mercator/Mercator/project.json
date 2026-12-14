@@ -1,4 +1,11 @@
 {
   "name": "Mercator",
-  "$schema": "../../../node_modules/nx/schemas/project-schema.json"
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/libs/mercator/cad/templates/new-drawing.dxf"
+    ]
+  }
 }

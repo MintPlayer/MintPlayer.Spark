@@ -638,6 +638,7 @@ at runtime.
 | SPARK005–006 | sort companions |
 | SPARK007–009 | index / projection / query-index declarations |
 | SPARK010 | `MapControllers()` outside Spark's pipeline |
+| SPARK070 | a `SparkContext` property that filters (`Where`, `Take`, …) for a type with no row rule (an actions override of `GetRowFilterAsync`/`IsAllowedAsync`, or a row policy that decides visibility; soft delete does not count) — the property scopes the grid only, by-id read/save/delete bypass it (warning; suppress a convenience view with the reason) |
 | SPARK020 | `[Authorize]` or `.RequireAuthorization(…)` with a policy name or roles (error) — use `[SparkAuthorize("Action", nameof(Target))]` / `.RequireAuthorization(new SparkAuthorizeAttribute("Action", nameof(Target)))` |
 
 ---

@@ -1139,8 +1139,8 @@ kebab-cased by the writer.
 | `approval-withdrawn` | Right before the merge, the approval floor no longer held: an approval was dismissed or withdrawn, or a writer requested changes (D61). | Get the approval back; queue again. |
 | `bypass-revoked` | The bypass role let a `.github/**` change through the regenerate workflow, and the person who queued it no longer has that role (O22). | Queue it again; it is evicted `touches-workflows` unless the queuer has the role. |
 | `head-modified` | GitHub says the head is no longer the final commit, after one retry (D17). | Queue it again. |
-| `merge-refused` | GitHub refused the merge; its message is shown. | Usually ruleset 2's review settings (§3.1). |
-| `merge-timeout` | The merge request stayed pending for 40 polls (about 75 minutes). | Look at the pull request on GitHub; queue again. |
+| `merge-refused` | GitHub refused the queue's own merge request; its message is shown. A request that was already pending, which can be another App's or a person's, is followed first; when that one fails, the queue makes its own (#726). | Usually ruleset 2's review settings (§3.1). |
+| `merge-timeout` | The merge request stayed pending for 40 polls (about 75 minutes), those of a request that was already pending included; the message says when it was one (#726). | Look at the pull request on GitHub; queue again. |
 | `permission` | A call was refused for a permission; while something is pending, the check run and the comment link the acceptance page (O17, D96). | Accept the new permissions. |
 | `app-permissions` | A call was refused for a permission the App itself does not request, such as `workflows` for a push that changes a workflow file (D95). | The App's owner adds it on the App's settings page (linked); then each installation accepts it. |
 | `error` | The seventh transient failure in a row since the entry last changed state (the first and 6 retries, D58): GitHub 5xx or rate limit, or the writer busy, failed or unreachable. | Operator: §7.4. |

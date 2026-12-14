@@ -235,6 +235,12 @@ public partial class MergeQueueEntry
     /// <summary>The forge's merge request id (D13, D17).</summary>
     public string? MergeRequestId { get; set; }
 
+    /// <summary>
+    /// <see cref="MergeRequestId"/> was pending before the queue asked, so it may be another App's or a person's (#726):
+    /// when it fails, the queue makes its own request instead of evicting.
+    /// </summary>
+    public bool FollowsPendingRequest { get; set; }
+
     public string? MergeCommitSha { get; set; }
 
     /// <summary>"Head branch was modified" retries spent (D17: one).</summary>

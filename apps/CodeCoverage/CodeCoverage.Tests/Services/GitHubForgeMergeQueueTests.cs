@@ -1085,16 +1085,17 @@ public class GitHubForgeMergeQueueTests
     }
 
     [Fact]
-    public async Task A_request_already_pending_returns_its_id()
+    public async Task A_request_already_pending_returns_its_id_and_says_it_is_not_certainly_ours()
     {
-        // 409 per the docs: "a merge request is already pending", with its uuid. Not reproduced live.
+        // Live, 2026-12-14 (#726, S1): the answer holds the pending request's own details, and nothing about who made it.
         var github = new StubGitHub().On(HttpMethod.Put, $"{Repo}/pulls/1/merge-async", HttpStatusCode.Conflict,
-            $$"""{"status":"pending","details":{"message":"A merge request is already pending.","uuid":"{{Uuid}}" } }""");
+            $$"""{"status":"pending","details":{"message":"A merge request already exists for this pull request.","uuid":"{{Uuid}}","merge_method":"squash","merge_action":"direct_merge","expected_head_sha":"{{Head}}","bypass_rules":false } }""");
 
         var request = await Queue(github).RequestMergeAsync(Target(), 1, Head, EForgeMergeMethod.Squash, null, null);
 
         request.State.Should().Be(EForgeMergeState.Pending);
         request.RequestId.Should().Be(Uuid);
+        request.AlreadyPending.Should().BeTrue();
     }
 
     [Theory]

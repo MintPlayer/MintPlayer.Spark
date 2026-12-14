@@ -257,6 +257,12 @@ public class PersistentObjectAttribute
     public string? Id { get; set; }
     public required string Name { get; set; }
     public TranslatedString? Label { get; set; }
+    /// <summary>
+    /// The attribute's value. Assigning it does <b>not</b> mark the attribute as changed: the server sets it on every
+    /// load, so a marking setter would report every loaded value as an edit. To set a value as an edit (a client
+    /// filling in a New object, a test), call <see cref="SetValue{T}"/>; for a default, <see cref="SetOriginalValue{T}"/>.
+    /// A value assigned here is dropped on save for an attribute that a per-row rule hides from the caller.
+    /// </summary>
     public object? Value { get; set; }
     public string DataType { get; set; } = "string";
     public bool IsArray { get; set; }

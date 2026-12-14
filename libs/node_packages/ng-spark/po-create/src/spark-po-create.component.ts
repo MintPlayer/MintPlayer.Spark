@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsGridComponent } from '@mintplayer/ng-bootstrap/grid';
 import { BsSpinnerComponent } from '@mintplayer/ng-bootstrap/spinner';
 import { SparkSeoService, SparkService } from '@mintplayer/ng-spark/services';
@@ -32,7 +33,7 @@ import {
 
 @Component({
   selector: 'spark-po-create',
-  imports: [CommonModule, BsAlertComponent, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
+  imports: [CommonModule, BsAlertComponent, BsButtonTypeDirective, BsGridComponent, BsSpinnerComponent, SparkPageNotificationsComponent, SparkPoFormComponent, ResolveTranslationPipe, TranslateKeyPipe],
   templateUrl: './spark-po-create.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -53,6 +54,12 @@ export class SparkPoCreateComponent {
   validationErrors = signal<ValidationError[]>([]);
   /** The notifications `/po/new`'s object carried (#735), drawn above the form. */
   notifications = signal<PageNotification[]>([]);
+  /**
+   * New is not possible now (#734): the object says it is disabled, or `/po/new` was refused. The page then shows the
+   * notifications and a Back button, and no form, because a save from a form drawn from the model alone would
+   * only be refused again.
+   */
+  newRefused = signal(false);
   isSaving = signal(false);
   private allEntityTypes = signal<EntityType[]>([]);
   /**
@@ -102,8 +109,9 @@ export class SparkPoCreateComponent {
    * base hook fills — reaches the form. The sub-query card passes the parent as query parameters
    * (`parentId`, `parentType`, `queryId`), so it survives the navigation and a reload of this page.
    *
-   * A refusal (the parent is gone, or not the caller's to see) is shown and the client-side blank
-   * form stays usable, exactly as it was before the round-trip existed.
+   * New may be disabled for the caller (#734): the answer is still a 200, whose object holds `New` in its
+   * `disabledActions` and the rule's notifications. A refusal (the hook threw, the parent is gone or not the
+   * caller's to see, no right to New) is shown with the server's own text. Both leave no form, and a Back button.
    */
   private async applyServerDefaults(entityType: EntityType): Promise<void> {
     const query = this.route.snapshot.queryParamMap;
@@ -113,11 +121,18 @@ export class SparkPoCreateComponent {
     const subQueryParent = parentId && parentType && queryId ? { parentId, parentType, queryId } : null;
     this.subQueryParent.set(subQueryParent);
     this.notifications.set([]);
+    this.newRefused.set(false);
+    this.validationErrors.set([]);
 
     try {
       const po = await this.sparkService.newObject(this.type(), subQueryParent ?? undefined);
-      // What OnNewAsync said about the blank object, for this page (#735).
+      // What OnNewAsync and the disable rule said about the blank object, for this page (#735).
       this.notifications.set(po?.notifications ?? []);
+      // A save is also refused when Save is withheld (the server's alias for New).
+      if (po?.disabledActions?.some(name => ['new', 'save'].includes(name.toLowerCase()))) {
+        this.newRefused.set(true);
+        return;
+      }
       // What OnNewAsync decided about the form — the runtime showedOn, isRequired, isReadOnly — applies from
       // the first render, exactly as a refresh's would (#264, G5/G7). Re-initialised, so an attribute the
       // hook revealed gets its slot.
@@ -138,9 +153,10 @@ export class SparkPoCreateComponent {
     } catch (e) {
       const error = e as HttpErrorResponse;
       const errors = error.error?.result?.errors ?? error.error?.errors;
+      this.newRefused.set(true);
       this.validationErrors.set(errors ?? [{
         attributeName: '',
-        errorMessage: { en: error.message || 'The new item could not be prepared.' },
+        errorMessage: { en: this.serverText(error) || error.message || 'The new item could not be prepared.' },
         ruleType: 'error'
       }]);
     }
@@ -257,11 +273,19 @@ export class SparkPoCreateComponent {
       } else {
         this.validationErrors.set([{
           attributeName: '',
-          errorMessage: { en: error.message || 'An unexpected error occurred' },
+          // A refusal of any status (a disabled New is a 403, a quota a 429) says why in its own text, as
+          // the edit page shows it; Angular's generic "Http failure response" is the last resort (#734).
+          errorMessage: { en: this.serverText(error) || error.message || 'An unexpected error occurred' },
           ruleType: 'error'
         }]);
       }
     }
+  }
+
+  /** The text the server put in a refusal's body (`{ result: { error } }` in the envelope), when it has one. */
+  private serverText(error: HttpErrorResponse): string | null {
+    const text = error.error?.result?.error ?? error.error?.error;
+    return typeof text === 'string' && text ? text : null;
   }
 
   onCancel(): void {

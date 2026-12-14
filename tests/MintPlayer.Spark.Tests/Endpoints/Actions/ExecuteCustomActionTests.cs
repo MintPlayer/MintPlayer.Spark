@@ -780,7 +780,17 @@ public class ExecuteCustomActionTests
         public Task<IReadOnlySet<string>> EvaluateAsync(object? actions, IReadOnlyList<MintPlayer.Spark.Actions.DisableActionsItem> items)
             => Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
 
-        public Task EnsureEnabledAsync(Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity)
+        public Task ApplyOnNewAsync(MintPlayer.Spark.Abstractions.PersistentObject obj, MintPlayer.Spark.Abstractions.PersistentObject? parent)
+            => Task.CompletedTask;
+
+        public Task EnsureEnabledAsync(
+            Type entityType, string actionName, IReadOnlyList<string> refusedBy, string? id, object? entity,
+            MintPlayer.Spark.Abstractions.PersistentObject? parent = null)
+            => Task.CompletedTask;
+
+        public Task EnsureEnabledByNameAsync(
+            Type? entityType, string entityName, string actionName, IReadOnlyList<string> refusedBy,
+            MintPlayer.Spark.Abstractions.PersistentObject? parent = null)
             => Task.CompletedTask;
 
         public Task<IReadOnlyDictionary<string, object>> LoadEntitiesAsync(Type entityType, IReadOnlyCollection<string> ids)

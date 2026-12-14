@@ -72,71 +72,49 @@ public partial class SparkClient
     /// Scaffolds an unsaved object of <paramref name="objectTypeId"/> — the server fills in
     /// defaults, rules and metadata so a caller edits a shaped object instead of inventing one.
     /// </summary>
-    /// <param name="asDetailAttribute">
-    /// When the new object is a row of a detail grid, the attribute it belongs to;
-    /// <paramref name="parentType"/> and <paramref name="parentId"/> name the owner.
+    /// <param name="options">
+    /// Where the New started from (a detail grid's row, a sub-query, a reference picker's Add new);
+    /// none for a standalone New. See <see cref="SparkNewOptions"/>.
     /// </param>
+    /// <remarks>
+    /// Set values on the returned object with <see cref="PersistentObjectAttribute.SetValue{T}"/>, which marks
+    /// the attribute as changed, then send it to <see cref="CreatePersistentObjectAsync"/>.
+    /// When New is disabled for the caller, the object still comes back (200): its <c>disabledActions</c> holds <c>New</c>
+    /// and its <c>notifications</c> say why, and the create is refused (403). This client does not read those two fields
+    /// into <see cref="PersistentObject"/>; a test that asserts them reads the raw response.
+    /// </remarks>
     public Task<PersistentObject> NewPersistentObjectAsync(
         Guid objectTypeId,
-        string? asDetailAttribute = null,
-        string? parentType = null,
-        string? parentId = null,
-        IReadOnlyDictionary<string, string>? parameters = null,
+        SparkNewOptions? options = null,
         CancellationToken cancellationToken = default,
         SparkRetryHandler? onRetry = null,
         SparkOperationHandler? onOperation = null)
-        => NewPersistentObjectCoreAsync(
-            objectTypeId.ToString(), asDetailAttribute, parentType, parentId, parameters, onRetry, onOperation, cancellationToken);
+        => NewPersistentObjectCoreAsync(objectTypeId.ToString(), options, onRetry, onOperation, cancellationToken);
 
-    /// <summary>Alias-based overload of <see cref="NewPersistentObjectAsync(Guid,string?,string?,string?,IReadOnlyDictionary{string,string}?,CancellationToken,SparkRetryHandler?,SparkOperationHandler?)"/>.</summary>
+    /// <summary>Alias-based overload of <see cref="NewPersistentObjectAsync(Guid,SparkNewOptions?,CancellationToken,SparkRetryHandler?,SparkOperationHandler?)"/>.</summary>
     public Task<PersistentObject> NewPersistentObjectAsync(
         string aliasOrName,
-        string? asDetailAttribute = null,
-        string? parentType = null,
-        string? parentId = null,
-        IReadOnlyDictionary<string, string>? parameters = null,
+        SparkNewOptions? options = null,
         CancellationToken cancellationToken = default,
         SparkRetryHandler? onRetry = null,
         SparkOperationHandler? onOperation = null)
-        => NewPersistentObjectCoreAsync(
-            aliasOrName, asDetailAttribute, parentType, parentId, parameters, onRetry, onOperation, cancellationToken);
-
-    /// <summary>
-    /// Scaffolds an unsaved object for a New started from a sub-query on a parent's detail page
-    /// (#460, D19): the server loads the parent through its gated read, runs <c>OnNewAsync</c> with it —
-    /// whose base fills the reference to the parent — and returns the object.
-    /// </summary>
-    /// <param name="aliasOrName">The type being created (the sub-query's row type).</param>
-    /// <param name="parentType">The parent's type.</param>
-    /// <param name="parentId">The parent's id.</param>
-    /// <param name="queryId">The sub-query, by id or alias; the parent's type must declare it.</param>
-    public Task<PersistentObject> NewPersistentObjectFromSubQueryAsync(
-        string aliasOrName,
-        string parentType,
-        string parentId,
-        string queryId,
-        IReadOnlyDictionary<string, string>? parameters = null,
-        CancellationToken cancellationToken = default,
-        SparkRetryHandler? onRetry = null,
-        SparkOperationHandler? onOperation = null)
-        => NewPersistentObjectCoreAsync(
-            aliasOrName, asDetailAttribute: null, parentType, parentId, parameters, onRetry, onOperation, cancellationToken, queryId);
+        => NewPersistentObjectCoreAsync(aliasOrName, options, onRetry, onOperation, cancellationToken);
 
     private Task<PersistentObject> NewPersistentObjectCoreAsync(
-        string objectTypeId, string? asDetailAttribute, string? parentType, string? parentId,
-        IReadOnlyDictionary<string, string>? parameters,
-        SparkRetryHandler? onRetry, SparkOperationHandler? onOperation, CancellationToken cancellationToken,
-        string? queryId = null)
+        string objectTypeId, SparkNewOptions? options,
+        SparkRetryHandler? onRetry, SparkOperationHandler? onOperation, CancellationToken cancellationToken)
         => PostConversationAsync(
             "/spark/po/new",
             new Dictionary<string, object?>
             {
                 ["objectTypeId"] = objectTypeId,
-                ["asDetailAttribute"] = asDetailAttribute,
-                ["parentType"] = parentType,
-                ["parentId"] = parentId,
-                ["queryId"] = queryId,
-                ["parameters"] = parameters,
+                ["asDetailAttribute"] = options?.AsDetailAttribute,
+                ["parentType"] = options?.ParentType,
+                ["parentId"] = options?.ParentId,
+                ["queryId"] = options?.QueryId,
+                ["referenceAttribute"] = options?.ReferenceAttribute,
+                ["parent"] = options?.Parent,
+                ["parameters"] = options?.Parameters,
             },
             requiresAntiforgery: true,
             async (response, ct) =>

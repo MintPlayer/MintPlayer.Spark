@@ -186,6 +186,24 @@ public sealed class ScriptedDiffService(CommitComparison? comparison = null)
         return Task.CompletedTask;
     }
 
+    /// <summary>Branches the scripted forge calls protected.</summary>
+    public HashSet<string> ProtectedBranches { get; } = new(StringComparer.Ordinal);
+
+    public Task<bool> IsBranchProtectedAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
+        => Task.FromResult(ProtectedBranches.Contains(branch));
+
+    /// <summary>Every retarget this forge was asked for, in order, with how many branches were deleted before it.</summary>
+    public List<(string From, string To, string Comment, int DeletedBefore)> Retargets { get; } = [];
+
+    /// <summary>False when an open pull request stays on the old base.</summary>
+    public bool RetargetSucceeds { get; set; } = true;
+
+    public Task<bool> RetargetPullRequestsAsync(Repository repository, string fromBranch, string toBranch, string comment, CancellationToken cancellationToken = default)
+    {
+        Retargets.Add((fromBranch, toBranch, comment, DeletedBranches.Count));
+        return Task.FromResult(RetargetSucceeds);
+    }
+
     public Task<long> PublishStatusAsync(Repository repository, string sha, string name, ForgeVerdict verdict, long? existingId, CancellationToken cancellationToken = default)
     {
         Statuses.Add((sha, name, verdict));

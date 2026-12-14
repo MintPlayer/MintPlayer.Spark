@@ -100,6 +100,12 @@ public partial class GitHubForgeIntegration : IForgeIntegration
     public Task DeleteBranchAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
         => client.DeleteBranchAsync(repository, branch, cancellationToken);
 
+    public Task<bool> IsBranchProtectedAsync(Repository repository, string branch, CancellationToken cancellationToken = default)
+        => client.IsBranchProtectedAsync(repository, branch, cancellationToken);
+
+    public Task<bool> RetargetPullRequestsAsync(Repository repository, string fromBranch, string toBranch, string comment, CancellationToken cancellationToken = default)
+        => client.RetargetPullRequestsAsync(repository, fromBranch, toBranch, comment, cancellationToken);
+
     public Task PublishCommentAsync(Repository repository, int pullRequestNumber, string sha, string body, CancellationToken cancellationToken = default)
         => feedback.PublishCommentAsync(repository, pullRequestNumber, sha, body, cancellationToken);
 }
