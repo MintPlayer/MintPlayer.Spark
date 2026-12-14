@@ -216,8 +216,12 @@ ask about it often.
 
   - Asking the browser for a cut-out or a smaller copy doesn't help: it decodes the whole picture first (267 megapixels: 1,157 MB for a cut-out).
   - 215 and 267 megapixels can't be one texture on this laptop either (16,384 pixels per side at most). 4,096 is taken as safe for a phone [U].
-  - So above about 10 megapixels a picture is shown in tiles. The smaller levels take 35 to 38 % of the JPEG as WebP with loss. Not settled: the tiles of the full size, and how a phone gets
-    tiles without decoding the whole picture itself. The investigator is looking at that.
+  - So above about 10 megapixels a picture is shown in tiles. As WebP with loss, the tiles of the full size and the smaller levels together take 1.13 to 1.2 times the JPEG; without the full size
+    0.35 to 0.38 times. At half size an old plan can be read, but tracing needs the full size (two scans looked at).
+  - **Reading row by row solves the memory.** All 582 JPEG scans allow it (baseline, none progressive). A .NET port of libjpeg (LibJpeg.NET, BSD-3) reads 267 megapixels in 4.0 s with 57 MB, and
+    LibTiff.NET (BSD-3) a black and white scan of 70 megapixels in 0.2 s with 30 MB. Neither is in the repository yet. SkiaSharp (MIT), which the repository uses already, writes the WebP tiles.
+  - *Not measured:* a row-by-row reader in the browser (none could be built here), and the time the server needs to write the tiles.
+  - Spark's own image processing (`IImageProcessor`) doesn't fit: it writes every image anew, which D25 forbids, and decodes it whole.
   - **Without loss,** an aerial photo (public domain, 22.5 MB raw) takes 14 % as WebP, 18 to 20 % as PNG and 21 to 31 % as Deflate. Every browser can write PNG; only Chromium writes WebP without loss [U
     for Safari]. A black and white scan is smallest in the format it has already (G4).
 - **ECW and MrSID** can't be read in the browser: their SDKs are proprietary. Mercator says so and asks for a GeoTIFF.
@@ -357,6 +361,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | Q2 | *Answered on 2026-12-14 (grill 4): yes, in the app (D2).* | |
 | Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
 | Q4 | *Answered on 2026-12-14: external references come along with sharing (grill 2, D21). PDF underlays are in this stage (grill 8, D26).* | |
+| Q6 | **May the server keep tiles of a large scan beside the file itself?** A phone needs them (S5), and they take about as much room as the scan. Grill 7 didn't choose "the uploaded file plus pieces of it" (D25). | Yes, as a temporary copy: made after the upload, not counted in the account's 500 MB, deleted when the drawing hasn't been opened for 30 days, and made again when it is opened. The file itself stays as it is. Without tiles, a phone shows a large scan at a reduced size only, if at all. |
 | Q5 | *Not needed any more (2026-12-14): none of the office's own sheets names a pen table, and its title block is on plans that can be read here (F2).* | |
 
 ## 5. Spikes
@@ -400,8 +405,8 @@ S1 to S4 come before any building. S1 uses the real sizes (F2): 11,000, 95,000, 
 
 - [ ] **M7** Sheets and views: D9, D10, D22.
 - [ ] **M8** Blocks with attributes, title block, north arrow, scale bar, legend, and templates of sheets: D8, D9, D11, D24.
-- [x] S6, and S5 on a computer (2026-12-14). Left of S5: tiles for a phone.
-- [ ] **M9a** Images, in tiles: D17, D25.
+- [x] S5, S6 on a computer (2026-12-14). A real phone is tried in M9a.
+- [ ] **M9a** Images, in tiles: D17, D25, Q6.
 - [ ] **M9b** PDF underlays: drawn plans first, then scans, then their layers: D26.
 
 **Part 4: the plot**
@@ -448,3 +453,4 @@ local script that prints counts only.
 - 2026-12-14: S1, S2 and S3 are done (F4, F5). The owner asked for an open font with every important character; Newstroke replaces Hershey.
 - 2026-12-14: S5 and S6 are done on a laptop (F6). The report's sizes of the tiles leave out the full size, which it wanted to cut from the stored file. Its own measurement shows that such a cut decodes
   the whole picture, so that part went back to the investigator. Q5 is dropped.
+- 2026-12-14: the answer on the tiles is in (F6): the server can make them row by row, with little memory. Storing them is for the owner to decide (Q6), because it comes close to what grill 7 didn't choose.
