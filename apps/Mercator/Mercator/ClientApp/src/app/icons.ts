@@ -35,6 +35,7 @@ import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
 import check2Square from 'bootstrap-icons/icons/check2-square.svg';
 import checkLg from 'bootstrap-icons/icons/check-lg.svg';
+import exclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg';
 import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
@@ -105,6 +106,8 @@ const APP_ICONS: Record<string, string> = {
   // The finger's lasso polygon: close, and cancel (lasso PRD D19).
   'check-lg': checkLg,
   'x-lg': xLg,
+  // A survey point with a mark that says to look at it (survey upload PRD D11).
+  'exclamation-triangle': exclamationTriangle,
 };
 
 /**

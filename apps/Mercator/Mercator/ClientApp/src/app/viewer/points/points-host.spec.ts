@@ -15,6 +15,7 @@ function setup(selection: string[] = []) {
     selection: () => new Set(selection),
     // A drawing in metres, a user who reads millimetres.
     scale: () => lengthScaleOf('mm', 6),
+    pointLabels: () => ({ number: 'n', height: 'h', code: 'c' }),
   };
   return { page, host: new PointsHost(page), selection };
 }
@@ -116,6 +117,53 @@ describe('PointsHost (surveying PRD D4)', () => {
     host.change(point, 'number', '9');
     host.receive(points([row('1', '9'), row('2', '3')]));
     expect(host.order()).toBe(before + 2);
+  });
+
+  describe('the marks (survey upload PRD D11)', () => {
+    const labels = { number: 'n', height: 'h', code: 'c' };
+
+    it('"Checked" takes the marks off the marked points among those given, as one change', () => {
+      const { page, host } = setup();
+      host.check([row('1', '1', { doubts: ['station'] }), row('2', '2'), row('3', '3', { doubts: ['kind', 'code'] })]);
+      expect(page.send).toHaveBeenCalledOnce();
+      expect(page.send).toHaveBeenCalledWith({ type: 'changeCodes', name: 'checkPoints', pointLabels: labels, changes: [{ handle: '1', doubts: [] }, { handle: '3', doubts: [] }] });
+    });
+
+    it('"Checked" does nothing without a marked point, or when no layer of them can be changed', () => {
+      const { page, host } = setup();
+      host.check([row('1', '1')]);
+      page.mayEdit.mockReturnValue(false);
+      host.check([row('2', '2', { doubts: ['kind'] })]);
+      expect(page.send).not.toHaveBeenCalled();
+    });
+
+    it('a new code takes the doubt about the code away, in the same step, and the others stay', () => {
+      const { page, host } = setup();
+      host.change(row('1', '1', { doubts: ['station', 'code'] }), 'code', 'ml');
+      expect(page.change).not.toHaveBeenCalled();
+      expect(page.send).toHaveBeenCalledWith({ type: 'changeCodes', name: 'changeCode', pointLabels: labels, changes: [{ handle: '1', code: 'ml', doubts: ['station'] }] });
+    });
+
+    it('a code on a point without a doubt about it is an ordinary change', () => {
+      const { page, host } = setup();
+      host.change(row('1', '1', { doubts: ['station'] }), 'code', 'ml');
+      host.change(row('2', '2', { doubts: ['code'] }), 'number', '9');
+      expect(page.send).not.toHaveBeenCalled();
+      expect(page.change.mock.calls.map(([, change]) => change)).toEqual([{ key: 'comment', value: 'ml' }, { key: 'pointNumber', value: '9' }]);
+    });
+
+    it('lists the marked points alone, once the notice sends the user here, and starts anew with a drawing', () => {
+      const { page, host } = setup();
+      host.countDoubts('A');
+      expect(page.send).toHaveBeenLastCalledWith({ type: 'countDoubts', owner: 'A' });
+      host.receive({ type: 'doubtsCounted', owner: 'A', count: 3 });
+      expect(host.doubtNotice()).toBe(3);
+      host.showDoubtful();
+      expect([host.onlyDoubtful(), host.doubtNotice()]).toEqual([true, 0]);
+      host.receive({ type: 'doubtsCounted', owner: 'A', count: 2 });
+      host.opened();
+      expect([host.onlyDoubtful(), host.doubtNotice()]).toEqual([false, 0]);
+    });
   });
 
   it('changes the number and the code, and nothing when the text is the same', () => {

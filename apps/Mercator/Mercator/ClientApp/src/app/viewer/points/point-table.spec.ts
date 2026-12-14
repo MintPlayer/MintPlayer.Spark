@@ -53,15 +53,27 @@ describe('PointTable (surveying PRD D4)', () => {
     const table = tableOf(row('1', '1'), row('2', '2', { owner: 'B' }));
     expect(handles(table, { owner: 'B' })).toBe('2');
     table.clear();
-    expect(table.counts('B')).toEqual({ points: 0, twice: 0, measured: 0, notFixed: 0 });
+    expect(table.counts('B')).toEqual({ points: 0, twice: 0, measured: 0, notFixed: 0, doubtful: 0 });
   });
 
   it('finds the points without a fixed solution, and sorts by the precision, those nobody knows last (D30)', () => {
     const quality = (fixed: boolean, horizontal: number) => ({ quality: { fixed, horizontal, vertical: null } });
     const table = tableOf(row('1', '1', quality(false, 0.01)), row('2', '2'), row('3', '3', quality(true, 0.03)), row('4', '4', quality(true, 0.02)));
-    expect(table.counts('A')).toEqual({ points: 4, twice: 0, measured: 3, notFixed: 1 });
+    expect(table.counts('A')).toEqual({ points: 4, twice: 0, measured: 3, notFixed: 1, doubtful: 0 });
     expect(handles(table, { notFixed: true })).toBe('1');
     expect(handles(table, { sort: { column: 'quality', descending: false } })).toBe('4 3 1 2');
     expect(handles(table, { sort: { column: 'quality', descending: true } })).toBe('1 3 4 2');
+  });
+
+  it('counts the points with a mark, and lists only those when asked (survey upload PRD D11)', () => {
+    const table = tableOf(row('1', '1', { doubts: ['station'] }), row('2', '2'), row('3', '3', { doubts: ['code', 'kind'] }), row('4', '4', { owner: 'B', doubts: ['kind'] }), row('5', '5', { doubts: [] }));
+    expect(table.counts('A')).toMatchObject({ points: 4, doubtful: 2 });
+    expect(handles(table, { doubtful: true })).toBe('1 3');
+    expect(handles(table, { doubtful: true, text: '3' })).toBe('3');
+    expect(handles(table)).toBe('1 2 3 5');
+    // "Checked": the worker tells of the points without their marks.
+    table.apply([row('1', '1'), row('3', '3')], []);
+    expect(table.counts('A').doubtful).toBe(0);
+    expect(handles(table, { doubtful: true })).toBe('');
   });
 });

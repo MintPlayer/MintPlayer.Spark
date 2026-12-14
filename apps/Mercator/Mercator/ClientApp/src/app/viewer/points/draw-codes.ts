@@ -414,7 +414,7 @@ export async function changeCodes(host: StylesHost, { name, changes, pointLabels
   const command = await inOneGo(host, name, async (add) => {
     const setup = surveySetup(host, name, pointLabels);
     add(setup.command);
-    const registered = changes.some((change) => change.checked !== undefined) ? appIdAdd(host, name, SURVEY_APP) : null;
+    const registered = changes.some((change) => change.checked !== undefined || change.doubts !== undefined) ? appIdAdd(host, name, SURVEY_APP) : null;
     if (registered !== null) {
       host.prepare(registered.command);
       add(registered.command);
@@ -422,10 +422,11 @@ export async function changeCodes(host: StylesHost, { name, changes, pointLabels
     const found = await host.readShapes(changing.map((point) => selected(view, point)), true);
     add(replaceCommand(name, found.map(({ records }) => {
       const entity = view.builder.detached(records)[0] as Entity;
-      const { code, checked } = targets.get(records[0][0])!;
+      const { code, checked, doubts } = targets.get(records[0][0])!;
       if (isSurveyPoint(entity)) {
         if (code !== undefined) setSurveyPoint(entity, { code }, setup.style);
         if (checked !== undefined) setPointMarks(entity, { checked });
+        if (doubts !== undefined) setPointMarks(entity, { doubts });
       }
       return { records, entity };
     })));

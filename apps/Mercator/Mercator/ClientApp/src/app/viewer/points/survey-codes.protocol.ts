@@ -1,4 +1,4 @@
-import type { SurveyCodes } from '@mintplayer/mercator-cad';
+import type { PointDoubt, SurveyCodes } from '@mintplayer/mercator-cad';
 import type { PolylineVertex } from '@mintplayer/mercator-core';
 import type { PropertyChange, SelectedEntity } from '@mintplayer/mercator-snap';
 import type { CodeFeatureRow } from '../../codes/code-rows';
@@ -16,11 +16,12 @@ export interface CodesToDraw {
   readonly uses: StyleUses;
 }
 
-/** A change to what a point says: its code, or that the problem its code has is none. */
+/** A change to what a point says: its code, that the problem its code has is none, or what it is in doubt of (an empty list: nothing). */
 export interface CodeChange {
   readonly handle: string;
   readonly code?: string;
   readonly checked?: string;
+  readonly doubts?: readonly PointDoubt[];
 }
 
 /** What drawing the lines does, or did. */
