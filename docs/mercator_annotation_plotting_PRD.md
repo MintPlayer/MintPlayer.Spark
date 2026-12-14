@@ -191,8 +191,14 @@ own (#848, owner, 2026-12-14), because it is live today.
   doubles them).
   - The factor is kept in Mercator's own data in the file, because a DWG has no place for it. AutoCAD then shows that view otherwise than our PDF, and the view's settings say so.
   - *Rejected:* growing only (the texts of a detail would have to be written again on the paper), and always the same size (every DWG would differ from its PDF without anyone having chosen it).
-- **D2 — A font is found in three steps:** one the user loaded, then a free font with the same widths (F5, Q2), then a stroke font. The drawing says which fonts were
+- **D2 — A font is found in three steps:** one the user loaded, then a free font with the same widths (F5), then a stroke font. The drawing says which fonts were
   replaced. The file keeps the name it had. SHX files are read by our own reader (S3); Autodesk's are never shipped (main PRD D16).
+  - **Mercator ships Liberation (Arial, Times New Roman, Courier New), Carlito (Calibri) and the Hershey stroke font** (owner, grill 4, 2026-12-14). The first two are under the SIL OFL,
+    the last under a notice of its own. Their texts come with the app and stand on its licences page. The rule of permissive licences is about Spark's packages; none of these fonts goes into one.
+  - They are downloaded only when a drawing needs them.
+  - *Rejected:* one font for everything (texts would run out of their title block), and the Arial installed on the user's computer (only Chrome and Edge on a computer can
+    read it, and a drawing would look different per device). The last can be added later.
+  - *Accepted:* the letters are not identical to Arial's. Verdana (15 of the 947 drawings) and Tahoma (2) have no free font with the same widths.
 - **D3 — Formatted text is drawn and edited as it is:** font, height, colour, underline, paragraphs. The editor keeps what it can't show, where it now drops stacked text and columns (F1).
 
 ### Dimensions, leaders and tables
@@ -244,7 +250,7 @@ own (#848, owner, 2026-12-14), because it is live today.
 | # | Question | My advice |
 |---|---|---|
 | Q1 | *Answered on 2026-12-14 (grill 1): yes, sharing gets a pull request of its own after this one, #849.* | |
-| Q2 | **May Mercator ship fonts under the SIL OFL?** It is not on the list of permissive licences (MIT, Apache, BSD). This is the app, not a Spark package. | **Yes.** The licence covers the font files only. Without them an Arial text gets other widths, and a title block no longer fits. |
+| Q2 | *Answered on 2026-12-14 (grill 4): yes, in the app (D2).* | |
 | Q3 | *Answered on 2026-12-14 (grill 3): yes, unless the view has a correction, as in Pythagoras (D22).* | |
 | Q4 | *Answered on 2026-12-14 (grill 2): external references and PDF underlays come along with sharing (#849).* | |
 | Q5 | **Can you give me an empty sheet of the office, with its title block, and its pen tables (`.ctb`)?** | Half of the real sheets use a pen table of their own, and none of those files is among the surveys. Needed for M8 and M11, not to start. |
@@ -322,4 +328,4 @@ local script that prints counts only.
   sheet with one view, and of the 19 % with a real sheet 56 % have dimensions. The PDFs were counted afterwards: they brought the long sheets (D10) and the sizes for S1.
 - 2026-12-14: decisions D1–D19, the plan, and the questions Q1–Q5 for the owner.
 - 2026-12-14: the owner asked to be grilled. Grill 1: sharing apart (D20). Grill 2: external references and PDF underlays with it (D21). Grill 3: a view's own
-  correction for texts and line weights (D22).
+  correction for texts and line weights (D22). Grill 4: the fonts that Mercator ships (D2).
