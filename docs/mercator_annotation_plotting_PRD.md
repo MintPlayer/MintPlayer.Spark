@@ -550,8 +550,14 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
        takes from its layer get in the way. Left for later.
      - **A view whose frame is on a layer that isn't plotted still plots its content.** Our first version dropped it. Over 110 real drawings, 156 of 158 views show shapes now; the other 2 look at an empty place.
      - Many real sheets are drawn in metres, so one unit of the paper is not always 1 mm. `sheetOf` gives `mmPerUnit` for that.
-3. [ ] In the app, in rounds. Done (`a4aacc4c5`, not seen in a browser yet): fonts, formatted text, blocks, attributes, text styles. Now: sheets, views, pictures, PDFs, the account's fonts. Then: dimensions,
-   leaders, tables, labels, the plot. In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
+3. [ ] In the app, in rounds. Written, and not seen in a browser yet (2026-12-14):
+   - [x] fonts, formatted text, blocks, attributes, text styles; the account's own fonts and pen tables (`account/fonts`);
+   - [x] sheets as white paper, tabs that change without reopening, views edited by hand, templates in the user's own style drawing;
+   - [x] pictures and PDFs: uploading, placing, drawing in tiles, inside blocks and on sheets, missing files, copying between drawings;
+   - [x] the plot window with its preview, and the editor for pen tables;
+   - [x] the dialogs for dimensions, leaders, labels and tables, and the panel of typed numbers;
+   - [ ] connecting dimensions and the plot window to the viewer; real leaders (D29); changing a dimension style; the stored link (D6); the exact order of shapes in a plot across the parts of a drawing (D13).
+   In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
 
 A milestone above is ticked when its app side works too, not when its library does.
