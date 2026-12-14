@@ -33,6 +33,8 @@ export interface Font {
   readonly file?: { readonly bytes: Uint8Array; readonly unitsPerHeight: number; glyphId(char: string): number };
   /** The distance between two baselines, in text heights, for a single-spaced multiline text. */
   readonly lineSpacing: number;
+  /** How far below the baseline the letters with tails reach, in text heights (added by the text library; 0.3 when unset). */
+  readonly descent?: number;
 }
 
 /** What a text asks for: a STYLE record's font file or typeface, or an MTEXT's `\f` or `\F` code. */
@@ -84,6 +86,13 @@ export interface PlacedGlyph {
   /** The advance to the next character, in drawing units. */
   advance: number;
   color: RunColor;
+  /**
+   * Added by the text library. True when the shape is mirrored left to right about the pen position (TEXT's backward flag):
+   * x is the pen position, the glyph runs to the left of it and `advance` is negative.
+   */
+  backward?: boolean;
+  /** Added by the text library. True when the shape is mirrored about the baseline (TEXT's upside-down flag). */
+  upsideDown?: boolean;
 }
 
 /** A line of a text: under, over or through it, a fraction's bar, a frame. Text coordinates. */
