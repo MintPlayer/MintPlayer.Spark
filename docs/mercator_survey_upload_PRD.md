@@ -181,10 +181,9 @@ other. That is opening, not being right: 230 points of the 203 get no position, 
 
 ### F11 — The nails are a network that checks itself
 
-The owner, 2026-12-14, on how these surveys are made:
-
-> Normally my dad always first drums the nails into the ground, measures each position with the total-station => So we have the entire maze with
-> all positions. Then makes a scan from each position. So the distance inbetween the positions should be millimeter accuracy (let's say at max 5 mm)
+The owner explained on 2026-12-14 how these surveys are made. The surveyor first drives the nails into the ground and measures each of them with
+the total station, so that the whole network is known, and then scans from each nail. The distances between the nails are good to a few
+millimetres, 5 mm at most.
 
 **All of that is in the file, as measurements:** a station's record holds only the name of its nail and the height of the instrument. The nail's
 place follows from the shots to it. Today's reader looks up one place by name, and checks one shot.
@@ -204,7 +203,7 @@ Tried on all 246 jobs: the network first, station by station in the order they w
 - **Six stations stand on a nail that has another name by now.** The network finds it by its place, so a renaming no longer matters there.
 - **239 of the 246 jobs open.** 631 points have no place, against 50,417 that do.
 - **The 13 wrong points** are measured from two stations that shot no known nail, in jobs with a renamed point. They get a mark.
-- **The network must not move what fits.** When every station was moved to the place that fitted best, 741 points were wrong instead of 222: the same
+- **The network must not move what fits.** When every station was moved to the place that fitted best, 761 points were wrong instead of 222: the same
   nail measured twice gives two places some millimetres apart, and the instrument used the latest one.
 - **Why 5 mm to 10 cm isn't wrong:** probably nails measured with GPS, which is good to a centimetre or two. Not proven (S1).
 
