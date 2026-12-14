@@ -38,6 +38,8 @@ export interface AnnotationHost {
   leaderStyle?(): Partial<LeaderStyle> | null;
   /** The definition of a dimension of the drawing, for BASELINE, CONTINUE and the changes; null for an entity that is none. */
   dimension?(entity: SelectedEntity): DimensionDraft | null;
+  /** The style a dimension has now (its name and values) and its own overrides; null for an entity that is none. */
+  dimensionStyleOf?(entity: SelectedEntity): { readonly name: string; readonly style: DimStyle; readonly overrides: Partial<DimStyle> } | null;
   /** The dimension made last in this drawing, which BASELINE and CONTINUE go on from; null when there is none. */
   lastDimension?(): { readonly entity: SelectedEntity; readonly draft: DimensionDraft } | null;
   /** The options the labels of a line were made with (xdata `labelOptions`); null where it kept none. */

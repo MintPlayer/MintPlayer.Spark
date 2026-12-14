@@ -241,6 +241,34 @@ export interface DimStyleField {
   readonly choices?: readonly (string | number)[];
 }
 
+/** What the overrides form starts from: the selection's style, what the dimensions hold now, and which values differ between them. */
+export interface OverridesDialogData {
+  readonly fields: readonly DimStyleField[];
+  readonly scale: number | null;
+  readonly unitsPerMetre: number;
+  /** The style of the first dimension: the form's starting values. Null where the host cannot tell (the form then starts from the default). */
+  readonly style: DimStyle | null;
+  readonly styleName: string | null;
+  /** The overrides every selected dimension holds the same; a variable some hold and others do not, or hold differently, is in `varying`. */
+  readonly overrides: Partial<DimStyle>;
+  readonly varying: readonly (keyof DimStyle)[];
+  readonly count: number;
+}
+
+/** The overrides of several dimensions as one: a variable all hold with one value is an override, any other is `varying`. */
+export function mergeOverrides(list: readonly Partial<DimStyle>[]): { overrides: Partial<DimStyle>; varying: (keyof DimStyle)[] } {
+  const keys = new Set(list.flatMap((own) => Object.keys(own) as (keyof DimStyle)[]));
+  const overrides: Record<string, unknown> = {};
+  const varying: (keyof DimStyle)[] = [];
+  for (const key of keys) {
+    const first = list[0]?.[key];
+    const same = list.every((own) => key in own && own[key] === first);
+    if (same) overrides[key] = first;
+    else varying.push(key);
+  }
+  return { overrides: overrides as Partial<DimStyle>, varying };
+}
+
 export const DIM_STYLE_FIELDS: readonly DimStyleField[] = [
   { key: 'dimscale', kind: 'number', group: 'fit' },
   { key: 'dimtxt', kind: 'paperMm', group: 'text' },

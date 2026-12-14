@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { annotateOf, driveAnnotation } from './annotation-drive.testing';
 import { BLOCK_COMMANDS } from './block-commands';
 import { cell, cellOf, typed } from './command-drive.testing';
-import { DIMENSION_COMMANDS, type DimStyleDialogAnswer } from './dimension-commands';
+import { DIMENSION_COMMANDS, typedNumbersChange, type DimStyleDialogAnswer } from './dimension-commands';
+import { mergeOverrides, type OverridesDialogData } from './dimension-plans';
+import { paperStyle } from '../../annotate/src/test-support';
 import type { DimensionDraft, DimensionOp } from './dimension-ops';
 import { DRAFTING_COMMANDS } from './drafting-commands';
 import { LEADER_COMMANDS } from './leader-commands';
@@ -301,5 +303,38 @@ describe('DIMREASSOCIATE for every kind (round 3)', () => {
     const { asked, modified } = await driveAnnotation(run('dimReassociate'), [(s) => s.pick([5, 0], c), (s) => s.pick([4.99, 0], c)], { host: { dimension: () => draft, shapes } });
     expect(asked.slice(1)).toEqual(['dimReassociate_angleVertex']);
     expect(modified).toHaveLength(1);
+  });
+});
+
+describe('the overrides form and the typed numbers panel (round 4)', () => {
+  const style = (extra: object) => ({ ...paperStyle(500), ...extra }) as ReturnType<typeof paperStyle>;
+
+  it('DIMOVERRIDE gives the dialog the selection\'s style, what the dimensions hold and what differs between them', async () => {
+    const c = cell([[0, 0, 10, 0], [0, 5, 10, 5]]);
+    const held = [
+      { name: 'Survey', style: style({}), overrides: { dimdec: 3, dimtxt: 1.25 } },
+      { name: 'Survey', style: style({}), overrides: { dimdec: 3, dimtxt: 2 } },
+    ];
+    let at = 0;
+    const { dialogs } = await driveAnnotation(run('dimOverride'), [(s) => s.enter(), (s) => s.submit({})], { select: [[[5, 0], c], [[5, 5], c]], host: { dimensionStyleOf: () => held[at++ % 2] } });
+    const data = dialogs[0].data as OverridesDialogData;
+    expect(data).toMatchObject({ styleName: 'Survey', count: 2, overrides: { dimdec: 3 }, varying: ['dimtxt'] });
+    expect(data.style).not.toBeNull();
+  });
+
+  it('mergeOverrides: a variable only some dimensions hold is varying, none held gives none', () => {
+    expect(mergeOverrides([{ dimdec: 2 }, {}])).toEqual({ overrides: {}, varying: ['dimdec'] });
+    expect(mergeOverrides([])).toEqual({ overrides: {}, varying: [] });
+    expect(mergeOverrides([{ dimdec: 2 }])).toEqual({ overrides: { dimdec: 2 }, varying: [] });
+  });
+
+  it('TYPEDNUMBERS opens the panel and asks nothing of it; an action is a modification of its own', async () => {
+    const { modified, dialogs } = await driveAnnotation(run('typedNumbers'), [(s) => s.submit(null)], { host: {} });
+    expect(modified).toHaveLength(0);
+    expect(dialogs[0]).toMatchObject({ dialog: 'typedNumbers' });
+    const action = typedNumbersChange({ mode: 'settle', ids: ['1A', '1B'] });
+    expect(action?.entities.map((e) => e.handle)).toEqual(['1A', '1B']);
+    expect(action?.change).toEqual({ kind: 'annotate', annotate: { kind: 'dimension', op: { op: 'typed', mode: 'settle' } } });
+    expect(typedNumbersChange({ mode: 'measured', ids: [] })).toBeNull();
   });
 });

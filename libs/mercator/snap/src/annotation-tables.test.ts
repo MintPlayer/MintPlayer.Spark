@@ -393,3 +393,17 @@ describe('a drawing in millimetres (D1, D8)', () => {
     expect(lop.op.options.unitsPerMetre).toBe(1000);
   });
 });
+
+describe('the headers of a table of coordinates (round 4)', () => {
+  it('come with the answer into the options, and are kept with the table so a refresh keeps them', async () => {
+    const c = ringContext();
+    const headers = { name: 'Punt', x: 'X (m)', y: 'Y (m)' };
+    const answer = { columns: ['name', 'x', 'y'], decimals: { x: 2, y: 2 }, decimalSeparator: ',', order: 'input', title: 'Hoekpunten', textHeightMm: 2.5, headers };
+    const { modified } = await driveAnnotation(table('coordinateTable'), [(s) => s.submit(answer), typed('50,50')], { select: [[[10, 0], c]], host: { boundary: () => square } });
+    const op = annotateOf(modified[0].change);
+    if (op.kind !== 'table' || op.op.op !== 'coordinates') throw new Error('not a table');
+    expect(op.op.options.headers).toEqual(headers);
+    const kept = tableOptionsFromXData(tableOptionsToXData({ kind: 'coordinates', options: op.op.options, source: { kind: 'boundary', handle: 'p1' } }));
+    expect(kept?.kind === 'coordinates' ? kept.options.headers : null).toEqual(headers);
+  });
+});

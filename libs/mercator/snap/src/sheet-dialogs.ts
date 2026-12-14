@@ -139,10 +139,19 @@ export interface ImageFileData {
   readonly replacing?: string;
 }
 
+/** One point of a fit by points: how far the fit leaves it from where it was picked, along x and y and in all (drawing units). */
+export interface ImageResidual {
+  readonly name: string;
+  readonly dx: number;
+  readonly dy: number;
+  readonly length: number;
+}
+
 export interface ImageResidualsData {
-  /** The fit's residual of each point, in drawing units. */
-  readonly residuals: readonly number[];
-  readonly sigma0: number;
+  /** The fit's residual of each point. */
+  readonly residuals: readonly ImageResidual[];
+  /** The unit weight's standard deviation; null for two points, which fit exactly. */
+  readonly sigma0: number | null;
   readonly suggestion: string | null;
 }
 /** `accept` takes the fit; anything else drops it. */

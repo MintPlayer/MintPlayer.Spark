@@ -1,0 +1,136 @@
+import { addEntitiesCommand, LwPolyline, LwPolylineVertex, MText, readKeyValues, XY, type Command } from '@mintplayer/mercator-cad';
+import type { BoundaryLine } from '@mintplayer/mercator-annotate';
+import { describe, expect, it } from 'vitest';
+import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
+import { MODEL_SPACE, surveyHost, type SurveyHost } from '../../points/survey-host.testing';
+import { applyAnnotate, contextOf, labelOptionsOfLine, LABEL_KEY, TABLE_ID, type AnnotateContext } from './apply-annotate';
+import type { ViewRequest } from '../../view.protocol';
+
+// The labels and tables as one command each, on an invented drawing built as the worker builds one. Nothing here is a real survey.
+
+type Modify = Extract<ViewRequest, { type: 'modify' }>;
+const request = (name: string): Modify => ({ type: 'modify', name, owner: MODEL_SPACE, entities: [], current: [] }) as unknown as Modify;
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** A closed polyline of 20 by 15, drawn into the model space as the user would. Returns its handle. */
+async function boundary(host: SurveyHost): Promise<string> {
+  const document = host.view.builder.entities([]).document;
+  const polyline = new LwPolyline();
+  polyline.vertices = [[0, 0], [20, 0], [20, 15], [0, 15]].map(([x, y]) => {
+    const vertex = new LwPolylineVertex(new XY(x, y));
+    return vertex;
+  });
+  polyline.flags |= 1;
+  const owner = document.blockRecords.entries().find((record) => hex(record.handle) === MODEL_SPACE)!;
+  const made: Command = addEntitiesCommand('Draw', [polyline], owner, document.layers.get('0') ?? null, host.view.seed);
+  host.placeNew(MODEL_SPACE, document, [polyline], made.operations);
+  await host.applyEdit(made.operations, [MODEL_SPACE], 0);
+  return hex(polyline.handle);
+}
+
+const line = (key: string): BoundaryLine => ({
+  key,
+  closed: true,
+  vertices: [
+    { at: [0, 0], name: 'A' },
+    { at: [20, 0], name: 'B' },
+    { at: [20, 15], name: 'C' },
+    { at: [0, 15], name: 'D' },
+  ],
+});
+
+const options = { scale: 500, unitsPerMetre: 1, textHeightMm: 2.5, decimals: 2, decimalSeparator: '.', side: 'outside' as const, corners: true, lengths: true };
+
+/** What the drawing holds now that carries this key of Mercator's xdata. */
+const holding = (host: SurveyHost, key: string) =>
+  [...host.view.builder.entities([]).document.blockRecords.entries().flatMap((block) => block.entities)].filter((entity) => readKeyValues(entity, 'MERCATOR_ANNOT').has(key));
+
+const context = (host: SurveyHost, extra: Partial<AnnotateContext> = {}): AnnotateContext => ({ ...contextOf(host, fakeContext(), null), scale: 500, ...extra });
+
+describe('labels on a boundary (D7), as one command', () => {
+  it('makes the labels of a line with their keys, and keeps the options on the line', async () => {
+    const host = surveyHost();
+    const handle = await boundary(host);
+    const before = host.applied.length;
+    await applyAnnotate(host, request('Labels'), { kind: 'label', op: { op: 'make', line: line(handle), options } }, context(host));
+    expect(host.applied.length).toBe(before + 1);
+    const labels = holding(host, LABEL_KEY);
+    // Four sides and four corners.
+    expect(labels).toHaveLength(8);
+    expect(labels.every((entity) => entity instanceof MText)).toBe(true);
+    expect(new Set(labels.map((entity) => readKeyValues(entity, 'MERCATOR_ANNOT').get('labelOf')))).toEqual(new Set([handle]));
+    expect(await labelOptionsOfLine(host, handle)).toMatchObject({ scale: 500, decimals: 2, side: 'outside' });
+  });
+
+  it('a refresh with the kept options gives the same labels, with no new ones', async () => {
+    const host = surveyHost();
+    const handle = await boundary(host);
+    await applyAnnotate(host, request('Labels'), { kind: 'label', op: { op: 'make', line: line(handle), options } }, context(host));
+    const kept = (await labelOptionsOfLine(host, handle))!;
+    await applyAnnotate(host, request('Refresh'), { kind: 'label', op: { op: 'refresh', lines: [{ line: line(handle), options: kept }] } }, context(host));
+    expect(holding(host, LABEL_KEY)).toHaveLength(8);
+  });
+
+  it('removes the labels of a side that is gone, and a remove takes them by key', async () => {
+    const host = surveyHost();
+    const handle = await boundary(host);
+    await applyAnnotate(host, request('Labels'), { kind: 'label', op: { op: 'make', line: line(handle), options } }, context(host));
+    const triangle: BoundaryLine = { key: handle, closed: true, vertices: line(handle).vertices.slice(0, 3) };
+    await applyAnnotate(host, request('Refresh'), { kind: 'label', op: { op: 'refresh', lines: [{ line: triangle, options }] } }, context(host));
+    expect(holding(host, LABEL_KEY)).toHaveLength(6);
+    await applyAnnotate(host, request('Remove'), { kind: 'label', op: { op: 'remove', keys: [`${handle}:corner:0`] } }, context(host));
+    expect(holding(host, LABEL_KEY)).toHaveLength(5);
+  });
+
+  it('undo takes back what one op made, with the registration of the application id', async () => {
+    const host = surveyHost();
+    const handle = await boundary(host);
+    await applyAnnotate(host, request('Labels'), { kind: 'label', op: { op: 'make', line: line(handle), options } }, context(host));
+    const command = host.applied.at(-1)!;
+    host.view.builder.apply(command.inverses);
+    expect(holding(host, LABEL_KEY)).toHaveLength(0);
+  });
+});
+
+describe('tables, north arrow, scale bar and legend (D8), as one command', () => {
+  const rows = [
+    { name: '1', x: 100.5, y: 200.25 },
+    { name: '2', x: 110.5, y: 210.25 },
+  ];
+  const tableOptions = { columns: ['name', 'x', 'y'] as const, decimals: { x: 2, y: 2 }, order: 'input' as const, origin: [30, 0, 0] as [number, number, number], minRowHeight: 2, id: 't1' };
+
+  it('makes a table of coordinates, and makes it again in place when a refresh finds other rows', async () => {
+    const host = surveyHost();
+    await applyAnnotate(host, request('Table'), { kind: 'table', op: { op: 'coordinates', rows, options: { ...tableOptions, columns: ['name', 'x', 'y'] }, source: { kind: 'points', handles: [] } } }, context(host));
+    const first = holding(host, TABLE_ID);
+    expect(first.length).toBeGreaterThan(3);
+    const sources = { rows: () => [...rows, { name: '3', x: 1, y: 2 }], legend: [], view: () => null };
+    await applyAnnotate(host, request('Refresh'), { kind: 'table', op: { op: 'refresh', ids: [] } }, context(host, { sources }));
+    const second = holding(host, TABLE_ID);
+    expect(second.length).toBeGreaterThan(first.length);
+    // The old shapes are gone, not stacked under the new ones.
+    expect(second.every((entity) => readKeyValues(entity, 'MERCATOR_ANNOT').get(TABLE_ID) === 't1')).toBe(true);
+  });
+
+  it('makes a north arrow and a scale bar in a drawing in millimetres, the scale bar still saying metres', async () => {
+    const host = surveyHost();
+    host.view.styles.insUnits = 4;
+    const ctx = context(host);
+    await applyAnnotate(host, request('North'), { kind: 'table', op: { op: 'north', options: { at: [0, 0, 0], sizeMm: 20, scale: 500, unitsPerMetre: ctx.unitsPerMetre }, followView: null } }, ctx);
+    await applyAnnotate(host, request('Bar'), { kind: 'table', op: { op: 'scaleBar', options: { at: [0, -5000, 0], scale: 500, unitsPerMetre: ctx.unitsPerMetre, paperLengthMm: 40 }, followView: null } }, ctx);
+    const texts = holding(host, TABLE_ID).filter((entity): entity is MText => entity instanceof MText).map((entity) => entity.value);
+    expect(ctx.unitsPerMetre).toBe(1000);
+    expect(texts).toContain('20 m');
+    expect(texts).toContain('N');
+  });
+
+  it('makes a legend, and a second one with the same id replaces the first', async () => {
+    const host = surveyHost();
+    const op = (title: string) => ({ kind: 'table' as const, op: { op: 'legend' as const, items: [{ kind: 'symbol' as const, name: 'Pole', ref: 'POLE' }], at: [0, 0] as [number, number], id: 'legend', textHeightMm: 2.5, title } });
+    await applyAnnotate(host, request('Legend'), op('One'), context(host));
+    const count = holding(host, TABLE_ID).length;
+    await applyAnnotate(host, request('Legend'), op('Two'), context(host));
+    expect(holding(host, TABLE_ID)).toHaveLength(count);
+  });
+});

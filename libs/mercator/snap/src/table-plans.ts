@@ -157,6 +157,8 @@ export function scaleBarForView(options: ScaleBarOptions, view: { readonly scale
 
 /** What the table of coordinates dialog gives back: the columns, decimals and order of the table. */
 export interface CoordinateDialogAnswer {
+  /** The column names, translated by the page. Kept with the table in its options, so a refresh keeps them. */
+  readonly headers?: Partial<Record<CoordinateColumn, string>>;
   readonly columns: readonly CoordinateColumn[];
   readonly decimals: { readonly x: number; readonly y: number; readonly z?: number };
   readonly decimalSeparator: string;

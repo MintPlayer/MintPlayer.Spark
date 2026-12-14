@@ -1,0 +1,364 @@
+import {
+  ANNOT_APP,
+  buildCoordinateTable,
+  buildLegend,
+  northArrow,
+  scaleBar,
+  type AnnotContext,
+  type AnnotEntity,
+  type BoundaryLine,
+  type CoordinateRow,
+  type LegendItem,
+} from '@mintplayer/mercator-annotate';
+import { addEntitiesCommand, currentLayer, eraseCommand, MText, ownersOf, readKeyValues, recordKeyValues, replaceCommand, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { DrawContext } from '@mintplayer/mercator-render';
+import {
+  inCurrentStyle,
+  LABEL_AT_KEY,
+  LABEL_OPTIONS_KEY,
+  labelOptionsFromXData,
+  labelOptionsToXData,
+  paperToDrawing,
+  planLabels,
+  staleTables,
+  TABLE_OPTIONS_KEY,
+  tableOptionsFromXData,
+  tableOptionsToXData,
+  unitsPerMetreOf,
+  type AnnotateOp,
+  type ExistingLabel,
+  type KeptTable,
+  type LabelOp,
+  type LabelPlanOptions,
+  type PropertyTables,
+  type SelectedEntity,
+  type StoredTable,
+  type TableOp,
+  type TableRefresh,
+  type TableSources,
+} from '@mintplayer/mercator-snap';
+import { editLayerFor } from '../../layer-mode-edit';
+import { placedCopies, type PlacedCopy } from '../../styles/placed-copies';
+import { appIdAdd } from '../../styles/styles-apply';
+import { emptyCommand, joined, type StylesHost } from '../../styles/styles-host';
+import type { ViewRequest } from '../../view.protocol';
+import { cadEntityOf, stamp } from './annotation-entities';
+
+// The worker's side of the labels, tables, legends, north arrows and scale bars (annotation PRD D7, D8): every op is one command, so
+// one undo takes back what it made, the labels of every line and the options kept on them together. What the drawing holds of them
+// is found by Mercator's xdata (`MERCATOR_ANNOT`): `labelOf`/`labelKey` on a label, `tableId`/`tableKey` on a table's entities and
+// `tableOptions` on the first of them. Nothing here guesses from the look of a shape.
+
+export const LABEL_OF = 'labelOf';
+export const LABEL_KEY = 'labelKey';
+export const TABLE_ID = 'tableId';
+export const TABLE_KEY = 'tableKey';
+
+type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
+
+/** What an op needs besides the host: the builder's context, the drawing's scale and what the drawing holds for a refresh. */
+export interface AnnotateContext {
+  readonly annot: AnnotContext;
+  /** The drawing's scale n of 1:n and its unit (drawing units in a metre). */
+  readonly scale: number;
+  readonly unitsPerMetre: number;
+  /** What the drawing holds now (the rows of a table's source, the legend's items, the views): for `refresh`. */
+  readonly sources: TableSources | null;
+}
+
+export const hex = (handle: number): string => handle.toString(16).toUpperCase();
+const documentOf = (host: StylesHost) => host.view.builder.entities([]).document;
+
+/** The context from the drawing's own scale and unit. */
+export const contextOf = (host: StylesHost, annot: AnnotContext, sources: TableSources | null): AnnotateContext => ({
+  annot,
+  scale: host.view.styles.scale,
+  unitsPerMetre: unitsPerMetreOf(host.view.styles.insUnits),
+  sources,
+});
+
+/** The handle of the application id `MERCATOR_ANNOT` in the drawing, or null while it holds none: then nothing is Mercator's. */
+const appHandle = (host: StylesHost): string | null => [...host.view.styles.appIds].find(([, name]) => name === ANNOT_APP)?.[0] ?? null;
+
+/** Every shape that carries a value under this key of Mercator's xdata, in every cell and in what the session changed. */
+export async function carrying(host: StylesHost, key: string): Promise<{ copy: PlacedCopy; values: Map<string, string | number | boolean> }[]> {
+  const app = appHandle(host);
+  if (app === null) return [];
+  const appIds = host.view.styles.appIds;
+  const found = await placedCopies(host, [`"${app}"`], (record) => keyed(record, key, appIds));
+  return found.map((copy) => ({ copy, values: readKeyValues(copy.entity, ANNOT_APP) }));
+}
+
+const keyed = (record: RecordObject, key: string, appIds: ReadonlyMap<string, string>): boolean => recordKeyValues(record, ANNOT_APP, appIds).has(key);
+
+/** The place of a handle the page only knows by name: where this session saved it, else the cell whose lines hold it. */
+export async function locate(host: StylesHost, handle: string): Promise<SelectedEntity[]> {
+  const { view } = host;
+  const saved = view.saves.cellOf(handle);
+  const known = saved === undefined || saved === null ? undefined : view.cellNumbers.get(saved);
+  if (known !== undefined) return [{ handle, cell: known }];
+  for (const [cell, { name }] of view.cells.entries()) if ((await host.cellText(name)).includes(`["${handle}"`)) return [{ handle, cell }];
+  return view.builder.record(handle) === undefined ? [] : [{ handle, cell: null }];
+}
+
+/** The layer new shapes take: the current one, or the first Edit layer (D40 of the layers' PRD). Null with a message when there is none. */
+function targetLayer(host: StylesHost, request: ModifyRequest): Layer | null | undefined {
+  const document = documentOf(host);
+  const tables: PropertyTables = { layer: (layer) => document.layers.get(layer), lineType: (lineType) => document.lineTypes.get(lineType) };
+  return editLayerFor(inCurrentStyle([], request.current ?? [], tables, currentLayer(document)), new DrawContext(document).layers);
+}
+
+export class Work {
+  command: Command;
+  readonly said: string[] = [];
+  readonly added: Entity[] = [];
+  private readonly started = performance.now();
+
+  constructor(
+    readonly host: StylesHost,
+    readonly request: ModifyRequest,
+    readonly context: AnnotateContext,
+  ) {
+    this.command = emptyCommand(request.name);
+  }
+
+  get document() {
+    return documentOf(this.host);
+  }
+
+  join(command: Command): void {
+    this.command = joined(this.command, command);
+  }
+
+  /** The drawing registers Mercator's application id in the same command, or a file drops the xdata. */
+  register(): void {
+    const registered = appIdAdd(this.host, this.request.name, ANNOT_APP);
+    if (registered === null) return;
+    this.host.prepare(registered.command);
+    this.join(registered.command);
+  }
+
+  /** New shapes from specs, each with its xdata, in the layout of the request. Returns them. */
+  add(specs: readonly AnnotEntity[], values: (spec: AnnotEntity, index: number) => Record<string, string | number | boolean>): Entity[] {
+    const layer = targetLayer(this.host, this.request);
+    if (layer === undefined) {
+      this.said.push('noEditLayer');
+      return [];
+    }
+    const owner = this.document.blockRecords.entries().find((record) => hex(record.handle) === this.request.owner);
+    if (owner === undefined) throw new Error(`The drawing has no block record ${this.request.owner}.`);
+    const entities: Entity[] = [];
+    specs.forEach((spec, i) => {
+      const entity = cadEntityOf(spec, this.document);
+      if (entity === null) return;
+      stamp(entity, ANNOT_APP, values(spec, i));
+      entities.push(entity);
+    });
+    return this.addEntities(entities);
+  }
+
+  /** Shapes that are made already, added with their handles and the layer, in the layout of the request. */
+  addEntities(entities: Entity[]): Entity[] {
+    const layer = targetLayer(this.host, this.request);
+    if (layer === undefined) {
+      this.said.push('noEditLayer');
+      return [];
+    }
+    const owner = this.document.blockRecords.entries().find((record) => hex(record.handle) === this.request.owner);
+    if (owner === undefined) throw new Error(`The drawing has no block record ${this.request.owner}.`);
+    if (entities.length === 0) return [];
+    this.register();
+    const made = addEntitiesCommand(this.request.name, entities, owner, layer, this.host.view.seed);
+    this.host.placeNew(this.request.owner, this.document, entities, made.operations);
+    this.join(made);
+    this.added.push(...entities);
+    return entities;
+  }
+
+  erase(copies: readonly PlacedCopy[]): void {
+    if (copies.length > 0) this.join(eraseCommand(this.request.name, copies.map((copy) => copy.records)));
+  }
+
+  replace(pairs: readonly PlacedCopy[]): void {
+    if (pairs.length > 0) this.join(replaceCommand(this.request.name, pairs));
+  }
+
+  async finish(): Promise<void> {
+    const { host } = this;
+    if (this.command.operations.length === 0) return host.applyEdit([], [], this.started, [], this.said);
+    const recorded = host.recorded(await host.associated(this.request.owner, this.command));
+    await host.applyEdit(recorded.operations, ownersOf(recorded), this.started, [], this.said);
+  }
+}
+
+// ---- Labels ----
+
+const place = (x: number, y: number): string => `${x},${y}`;
+const placeOf = (text: unknown): [number, number] | null => {
+  if (typeof text !== 'string') return null;
+  const [x, y] = text.split(',').map(Number);
+  return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null;
+};
+
+async function labelsOf(host: StylesHost): Promise<{ copy: PlacedCopy; label: ExistingLabel; of: string }[]> {
+  const found = await carrying(host, LABEL_KEY);
+  return found.map(({ copy, values }) => {
+    const text = copy.entity as MText;
+    return {
+      copy,
+      of: String(values.get(LABEL_OF) ?? ''),
+      label: { key: String(values.get(LABEL_KEY)), text: text.value, at: [text.insertPoint.x, text.insertPoint.y], madeAt: placeOf(values.get(LABEL_AT_KEY)) },
+    };
+  });
+}
+
+async function labels(work: Work, op: LabelOp): Promise<void> {
+  const { host } = work;
+  const have = await labelsOf(host);
+  if (op.op === 'remove') {
+    work.erase(have.filter(({ label }) => op.keys.includes(label.key)).map(({ copy }) => copy));
+    return;
+  }
+  const items = op.op === 'make' ? [{ line: op.line, options: op.options }] : op.lines;
+  for (const { line, options } of items) {
+    const mine = have.filter(({ label }) => label.key.startsWith(`${line.key}:`));
+    const plan = planLabels(
+      mine.map(({ label }) => label),
+      line,
+      options as LabelPlanOptions,
+    );
+    work.add(
+      plan.add.map((spec) => spec.entity),
+      (_, i) => ({ [LABEL_OF]: line.key, [LABEL_KEY]: plan.add[i].key, [LABEL_AT_KEY]: place(plan.add[i].entity.at[0], plan.add[i].entity.at[1]) }),
+    );
+    const changed: PlacedCopy[] = [];
+    for (const { key, spec, keepPlace } of plan.update) {
+      const found = mine.find(({ label }) => label.key === key);
+      if (found === undefined) continue;
+      const text = found.copy.entity as MText;
+      text.value = spec.entity.value;
+      if (!keepPlace) {
+        text.insertPoint = new XYZ(spec.entity.at[0], spec.entity.at[1], spec.entity.at[2]);
+        text.alignmentPoint = new XYZ(Math.cos(spec.entity.rotation), Math.sin(spec.entity.rotation), 0);
+        text.height = spec.entity.height;
+        stamp(found.copy.entity, ANNOT_APP, { [LABEL_AT_KEY]: place(spec.entity.at[0], spec.entity.at[1]) });
+      }
+      changed.push(found.copy);
+    }
+    work.replace(changed);
+    work.erase(mine.filter(({ label }) => plan.remove.includes(label.key)).map(({ copy }) => copy));
+    await keepLabelOptions(work, line, options as LabelPlanOptions);
+  }
+}
+
+/** The line keeps the options its labels were made with, so that a refresh gives the same kind of labels (round 3). */
+async function keepLabelOptions(work: Work, line: BoundaryLine, options: LabelPlanOptions): Promise<void> {
+  const { host } = work;
+  const [found] = await host.readShapes(await locate(host, line.key), true);
+  if (found === undefined) return;
+  const text = labelOptionsToXData(options);
+  if (labelOptionsFromXData(readKeyValues(found.entity, ANNOT_APP).get(LABEL_OPTIONS_KEY) as string | undefined) !== null && readKeyValues(found.entity, ANNOT_APP).get(LABEL_OPTIONS_KEY) === text) return;
+  work.register();
+  stamp(found.entity, ANNOT_APP, { [LABEL_OPTIONS_KEY]: text });
+  work.replace([{ records: found.records, entity: found.entity }]);
+}
+
+/** The options a line kept for its labels, or null. */
+export async function labelOptionsOfLine(host: StylesHost, handle: string): Promise<LabelPlanOptions | null> {
+  const [found] = await host.readShapes(await locate(host, handle), false);
+  if (found === undefined) return null;
+  const value = readKeyValues(found.entity, ANNOT_APP).get(LABEL_OPTIONS_KEY);
+  return labelOptionsFromXData(typeof value === 'string' ? value : undefined);
+}
+
+// ---- Tables ----
+
+interface Made {
+  readonly id: string;
+  readonly key: string | null;
+  readonly entities: readonly AnnotEntity[];
+  readonly kept: KeptTable;
+}
+
+function madeTable(context: AnnotateContext, op: Exclude<TableOp, { op: 'refresh' }>): Made {
+  if (op.op === 'coordinates') {
+    const result = buildCoordinateTable(op.rows, op.options, context.annot);
+    const handles = op.source.kind === 'points' ? { kind: 'points' as const, handles: op.source.handles } : op.source;
+    return { id: op.options.id ?? result.key, key: result.key, entities: result.built.entities, kept: { kind: 'coordinates', options: op.options, source: handles } };
+  }
+  if (op.op === 'legend') {
+    const textHeight = paperToDrawing(op.textHeightMm, context.scale, context.unitsPerMetre);
+    const built = buildLegend(op.items, { origin: [op.at[0], op.at[1], 0], swatch: textHeight, rowGap: textHeight * 0.5, textHeight, title: op.title, id: op.id });
+    return { id: op.id, key: built.key, entities: built.entities, kept: { kind: 'legend', id: op.id, at: [op.at[0], op.at[1]], textHeightMm: op.textHeightMm, title: op.title } };
+  }
+  if (op.op === 'north') return { id: `north:${op.followView ?? ''}`, key: null, entities: northArrow(op.options), kept: { kind: 'north', options: op.options, followView: op.followView } };
+  return { id: `scaleBar:${op.followView ?? ''}`, key: null, entities: scaleBar(op.options).entities, kept: { kind: 'scaleBar', options: op.options, followView: op.followView } };
+}
+
+/** The tables of the drawing as they stand: the anchor shape of each (the one that keeps the options) and what is stored of it. */
+async function tablesOf(host: StylesHost): Promise<{ id: string; stored: StoredTable | null; kept: KeptTable | null; members: PlacedCopy[] }[]> {
+  const ids = await carrying(host, TABLE_ID);
+  const byId = new Map<string, { copy: PlacedCopy; values: Map<string, string | number | boolean> }[]>();
+  for (const found of ids) byId.set(String(found.values.get(TABLE_ID)), [...(byId.get(String(found.values.get(TABLE_ID))) ?? []), found]);
+  return [...byId].map(([id, members]) => {
+    const anchor = members.find(({ values }) => values.has(TABLE_OPTIONS_KEY));
+    const kept = tableOptionsFromXData(anchor === undefined ? undefined : (anchor.values.get(TABLE_OPTIONS_KEY) as string));
+    const key = String(anchor?.values.get(TABLE_KEY) ?? '');
+    return { id, members: members.map(({ copy }) => copy), stored: storedOf(id, key, kept), kept };
+  });
+}
+
+function storedOf(id: string, key: string, kept: KeptTable | null): StoredTable | null {
+  if (kept === null) return null;
+  if (kept.kind === 'coordinates') return { kind: 'coordinates', id, key, options: kept.options, rows: [] };
+  if (kept.kind === 'legend') return { kind: 'legend', id, key, items: [] };
+  return { kind: kind(kept), id, options: kept.options, followView: kept.followView } as StoredTable;
+}
+const kind = (kept: Extract<KeptTable, { kind: 'north' | 'scaleBar' }>): 'north' | 'scaleBar' => kept.kind;
+
+async function tables(work: Work, op: TableOp): Promise<void> {
+  const have = await tablesOf(work.host);
+  if (op.op === 'refresh') {
+    const sources = work.context.sources;
+    if (sources === null) return;
+    const wanted = have.filter(({ id }) => op.ids.length === 0 || op.ids.includes(id));
+    const stored = wanted.flatMap(({ stored }) => (stored === null ? [] : [stored]));
+    for (const refresh of staleTables(stored, sources)) remake(work, have, refresh);
+    return;
+  }
+  put(work, have, madeTable(work.context, op));
+}
+
+/** One table made again from what its record keeps, with the new rows, items or view. */
+function remake(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, refresh: TableRefresh): void {
+  const kept = have.find(({ id }) => id === refresh.id)?.kept;
+  if (kept === undefined || kept === null) return;
+  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }));
+  else if (refresh.kind === 'legend' && kept.kind === 'legend') put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }));
+  else if (refresh.kind === 'north' && kept.kind === 'north') put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }));
+  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }));
+}
+
+/** A table replaces the one with its id: the old shapes go, the new ones come, in the one command. */
+function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made: Made): void {
+  work.erase(have.find(({ id }) => id === made.id)?.members ?? []);
+  work.add(made.entities, (_, i) => ({
+    [TABLE_ID]: made.id,
+    ...(i === 0 ? { [TABLE_KEY]: made.key ?? '', [TABLE_OPTIONS_KEY]: tableOptionsToXData(made.kept) } : {}),
+  }));
+}
+
+// ---- The entry ----
+
+/**
+ * Applies one `annotate` op as one command (undo, the live channel and the save get it as any other). Dimensions and leaders are
+ * handled in `apply-dimensions.ts`; this takes the labels and the tables.
+ */
+export async function applyAnnotate(host: StylesHost, request: ModifyRequest, op: AnnotateOp, context: AnnotateContext): Promise<boolean> {
+  if (op.kind !== 'label' && op.kind !== 'table') return false;
+  const work = new Work(host, request, context);
+  if (op.kind === 'label') await labels(work, op.op);
+  else await tables(work, op.op);
+  await work.finish();
+  return true;
+}

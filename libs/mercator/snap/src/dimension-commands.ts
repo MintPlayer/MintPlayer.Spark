@@ -12,6 +12,8 @@ import {
   continueDraft,
   DIM_STYLE_FIELDS,
   linearDraft,
+  mergeOverrides,
+  type OverridesDialogData,
   linearRotationFor,
   ordinateDraft,
   quickDimensions,
@@ -20,7 +22,7 @@ import {
 } from './dimension-plans';
 import { associationOfPoints, type PickedPoint } from './dimension-follow';
 import { paperToDrawing } from './drawing-units';
-import type { AnnotationHost, DimensionChange, DimensionDraft, DimensionOp, DimStyleOp, NewDimension } from './dimension-ops';
+import type { AnnotateChange, AnnotationHost, DimensionChange, DimensionDraft, DimensionOp, DimStyleOp, NewDimension } from './dimension-ops';
 import type { ModifyCommand } from './modify-commands';
 import type { SelectedEntity } from './selection';
 
@@ -440,7 +442,20 @@ async function overrides(io: CommandIo): Promise<void> {
   const clear = await io.choice({ prompt: 'dimOverrideClear', options: [YES, NO], default: 'no' });
   if (clear === null) return;
   if (clear === 'yes') return run(io, 'dimOverride', { op: 'change', change: { kind: 'overrides', overrides: null } }, entities);
-  const values = await io.dialog<Partial<DimStyle>>({ prompt: 'dimOverrides', dialog: 'dimOverrides', data: { fields: DIM_STYLE_FIELDS, scale: io.drawingScale?.() ?? null, unitsPerMetre: io.annotation?.()?.unitsPerMetre?.() ?? 1 } });
+  const host = io.annotation?.() ?? null;
+  const known = entities.flatMap((entity) => host?.dimensionStyleOf?.(entity) ?? []);
+  const merged = mergeOverrides(known.map(({ overrides }) => overrides));
+  const data: OverridesDialogData = {
+    fields: DIM_STYLE_FIELDS,
+    scale: io.drawingScale?.() ?? null,
+    unitsPerMetre: host?.unitsPerMetre?.() ?? 1,
+    style: known[0]?.style ?? null,
+    styleName: known[0]?.name ?? null,
+    overrides: merged.overrides,
+    varying: merged.varying,
+    count: entities.length,
+  };
+  const values = await io.dialog<Partial<DimStyle>>({ prompt: 'dimOverrides', dialog: 'dimOverrides', data });
   if (values !== null && Object.keys(values).length > 0) run(io, 'dimOverride', { op: 'change', change: { kind: 'overrides', overrides: values } }, entities);
 }
 
@@ -481,9 +496,25 @@ async function reassociate(io: CommandIo): Promise<void> {
 async function typedNumbersPanel(io: CommandIo): Promise<void> {
   const host = io.annotation?.() ?? null;
   if (host === null) return io.say('annotationUnavailable');
-  const answer = await io.dialog<{ readonly mode: 'settle' | 'unsettle' | 'measured'; readonly handles: readonly string[] }>({ prompt: 'typedNumbers', dialog: 'typedNumbers', data: {} });
-  if (answer === null || answer.handles.length === 0) return;
-  run(io, 'typedNumbers', { op: 'typed', mode: answer.mode }, answer.handles.map((handle) => ({ handle, cell: null })));
+  // The page opens a dockable window and keeps it: it does not answer. What the user does in it is `typedNumbersChange`, run by the
+  // page as a command of its own (so each action is one undo step), not an answer to this one.
+  await io.dialog<null>({ prompt: 'typedNumbers', dialog: 'typedNumbers', data: {} });
+}
+
+/** What the panel sends: `{ mode, ids }`. */
+export interface TypedNumbersAction {
+  readonly mode: 'settle' | 'unsettle' | 'measured';
+  readonly ids: readonly string[];
+}
+
+/** The modification of one panel action: `{op: 'typed', mode}` on those dimensions, to run as a command of its own. Null for no dimension. */
+export function typedNumbersChange(action: TypedNumbersAction): { readonly name: string; readonly entities: readonly SelectedEntity[]; readonly change: AnnotateChange } | null {
+  if (action.ids.length === 0) return null;
+  return {
+    name: 'typedNumbers',
+    entities: action.ids.map((handle) => ({ handle, cell: null })),
+    change: { kind: 'annotate', annotate: { kind: 'dimension', op: { op: 'typed', mode: action.mode } } },
+  };
 }
 
 /** The commands of dimensions, with AutoCAD's aliases where it has them. */

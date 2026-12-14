@@ -323,6 +323,10 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Rejected:* building all of them again on opening (a plan would look different without anyone having changed it), and copying every program's own marks.
 - **D5 — Linear and aligned dimensions come first,** one by one, in a chain and from a base line. Radius, diameter, angle, ordinate and arc length follow. Tolerances, limits and second units are kept
   and can't be edited: no real dimension has them (F10).
+- **D29 — A leader is a real MULTILEADER in the file; a table, a legend, a north arrow and a scale bar are one block** (*mine*, 2026-12-14, while building). AutoCAD's users can then edit a leader as one object,
+  and a table moves as a whole and looks the same in every program.
+  - *Rejected:* loose shapes that only Mercator knows belong together (the first version: in another program they fall apart), and a real ACAD_TABLE (Mercator refreshes these tables from the drawing, so nobody
+    edits their cells by hand elsewhere; it would be much work for that).
 - **D6 — A dimension follows its shapes.** The link is written as AutoCAD writes it, which today is dropped (F1).
 - **D23 — A typed number is kept, and a panel lists them all** (owner, grill 5, 2026-12-14: "A - maybe we can provide a panel that lists all typed numbers").
   - A typed number that differs from the measured length by more than its own rounding gets a mark on the screen, never on the plot: 12.35 for 12.347 gets none.

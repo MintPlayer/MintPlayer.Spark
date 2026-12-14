@@ -4,6 +4,7 @@ import {
   fromRecords,
   Insert,
   MText,
+  RasterImage,
   TextEntity,
   toRecords,
   travelsWith,
@@ -17,7 +18,9 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { FIELD_APP, fieldOf, type FieldKind } from './attribute-fields';
+import type { Matrix } from '@mintplayer/mercator-underlay';
 import { paperUnitOfDocument } from './drawing-units';
+import { fileOf, matrixOfImage, type UploadedFile } from './image-plans';
 import { keyOf, setKeyValues, type PlanRefusal } from './document-edit';
 import { mtextPlain } from './mtext-codes';
 import { copySheetPlan, pageSetupOf, sheetByName, type PageSetup } from './sheet-plans';
@@ -53,7 +56,36 @@ export interface SheetTemplate {
   readonly setup: PageSetup;
   readonly views: readonly TemplateView[];
   readonly payload: ClipboardPayload | null;
+  /**
+   * The pictures on the paper (a logo), apart from `payload`, whose paste leaves pictures out: the file each one shows and where it lies.
+   * `file.id` is the id of the file in the drawing the template was read from; whoever uses the template copies the file to its own
+   * drawing and puts the new id here (D24).
+   */
+  readonly images?: readonly TemplateImage[];
 }
+
+/** A picture of a sheet: the file it shows (the server's id, its name and pixel size) and the matrix of its place on the paper. */
+export interface TemplateImage {
+  readonly file: UploadedFile;
+  readonly matrix: Matrix;
+}
+
+/** The pictures on a sheet's paper that show a file of the drawing; a picture of another program's drawing has none and is left out. */
+export function sheetImagesOf(document: CadDocument, name: string): TemplateImage[] {
+  const paper = paperOf(sheetByName(document, name) ?? ({ associatedBlock: null } as unknown as Layout));
+  const images: TemplateImage[] = [];
+  for (const entity of paper?.entities ?? []) {
+    if (!(entity instanceof RasterImage) || entity.definition === null) continue;
+    const file = fileOf(entity.definition);
+    if (file === null) continue;
+    const pixels = readPixelSize(entity);
+    images.push({ file: { id: file.id, name: file.name, pixelsWide: pixels[0], pixelsHigh: pixels[1] }, matrix: matrixOfImage(entity) });
+  }
+  return images;
+}
+
+/** The pixel size of a picture: its own size, which `addImage` writes from the file's. */
+const readPixelSize = (image: RasterImage): [number, number] => [image.size.x, image.size.y];
 
 /** One line of the list the user ticks from when a sheet is saved as a template (D11, D24). */
 export interface TemplateText {
@@ -186,8 +218,10 @@ export function sheetTemplateOf(document: CadDocument, name: string, label: stri
     // The block's definitions keep no default of a tag that was emptied.
     for (const definition of entity.block?.entities ?? []) if (definition instanceof AttributeDefinition && clearedTags.has(definition.tagName.toUpperCase())) definition.value = '';
   }
-  const payload = paperPayload(work, layout, label, crs, (record) => record.$t !== 'Viewport' && record.$t !== 'PdfUnderlay');
-  return { name: layout.name, setup, views, payload };
+  // The pictures travel apart from the payload (D24): the paste leaves them out, and a picture's file is copied by the page.
+  const images = sheetImagesOf(work, name);
+  const payload = paperPayload(work, layout, label, crs, (record) => record.$t !== 'Viewport' && record.$t !== 'PdfUnderlay' && record.$t !== 'RasterImage');
+  return { name: layout.name, setup, views, payload, images };
 }
 
 /** A sheet copied with everything on it: the command makes the layout with its setup and views; the payload is pasted into `paperBlock`. */
@@ -197,6 +231,8 @@ export interface SheetCopy {
   readonly paperBlock: string;
   /** Every shape of the paper except the views (the command made those); null when there is none. */
   readonly payload: ClipboardPayload | null;
+  /** The pictures of the paper, which the paste leaves out: placed again on the new paper, showing the same files. */
+  readonly images: readonly TemplateImage[];
 }
 
 /**
@@ -206,9 +242,10 @@ export interface SheetCopy {
 export function copySheetWithContents(document: CadDocument, name: string, to: string, label: string, crs: string): SheetCopy | PlanRefusal {
   const layout = sheetByName(document, name);
   if (layout === null) return { refused: 'unknown' };
-  const payload = paperPayload(document, layout, label, crs, (record) => record.$t !== 'Viewport');
+  const images = sheetImagesOf(document, name);
+  const payload = paperPayload(document, layout, label, crs, (record) => record.$t !== 'Viewport' && record.$t !== 'RasterImage');
   const command = copySheetPlan(document, name, to);
   if ('refused' in command) return command;
   const made = sheetByName(document, to)!;
-  return { command, paperBlock: keyOf(paperOf(made)!), payload };
+  return { command, paperBlock: keyOf(paperOf(made)!), payload, images };
 }

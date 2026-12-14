@@ -97,6 +97,7 @@ async function coordinateTable(io: CommandIo): Promise<void> {
       decimalSeparator: answer.decimalSeparator,
       order: answer.order,
       title: answer.title,
+      headers: answer.headers,
       origin: [at[0], at[1], 0],
       minRowHeight: textHeight * 2,
       id: `coordinates-${got.source.kind === 'boundary' ? got.source.handle : got.source.handles.join('-')}`,
