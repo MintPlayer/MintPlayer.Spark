@@ -35,6 +35,17 @@ type CellRecords = [string, RecordObject][];
 
 const ROOT = '1E';
 
+/**
+ * The host over a document that is already made (a template, say), for the specs that write the drawing to a file and read it back.
+ * Its model space and root dictionary are the document's own; `model` is the handle to name as the owner of new shapes.
+ */
+export function surveyHostOver(document: CadDocument): { host: SurveyHost; model: string } {
+  const model = hexOf(document.modelSpace()!.handle);
+  const all = toRecords(document);
+  const root = hexOf(document.rootDictionary!.handle);
+  return { host: hostOf({ schema: all.schema, document: all.document, records: all.records }, new Map(), document.header.handleSeed, model, root), model };
+}
+
 /** A drawing with the layer 0, the ones named, and nothing in its model space; the host as the worker builds it. */
 export function surveyHost(...layers: string[]): SurveyHost {
   const document = new CadDocument();
@@ -84,15 +95,15 @@ export function reopened(host: SurveyHost): SurveyHost {
 }
 
 /** The host of a drawing with this head and these cells. */
-function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed: number): SurveyHost {
-  const isLayout = (cell: string): boolean => cell.startsWith(`${MODEL_SPACE}:`);
+function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed: number, model: string = MODEL_SPACE, root: string = ROOT): SurveyHost {
+  const isLayout = (cell: string): boolean => cell.startsWith(`${model}:`);
   const layoutCells = [...cells.keys()].filter(isLayout);
   const document = fromRecords(head);
   const layersHandle = hexOf(document.layers.handle);
   const appIdsHandle = hexOf(document.appIds.handle);
   const lineTypesHandle = hexOf(document.lineTypes.handle);
   const pick = (keep: (handle: string, record: RecordObject) => boolean) => new Map([...head.records].filter(([handle, record]) => keep(handle, record)));
-  const styles = initStyles(head, document, ROOT);
+  const styles = initStyles(head, document, root);
   const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
     builder: new CellSceneBuilder(head, [...cells].flatMap(([cell, records]) => (isLayout(cell) ? [] : records))),
@@ -103,13 +114,13 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     layerRecords: pick((handle, record) => handle === layersHandle || record.$t === 'Layer'),
     appIdsHandle,
     linkRecords: pick((handle, record) => handle === appIdsHandle || record.$t === 'XRecord'),
-    groupRecords: pick((handle) => handle === ROOT),
-    rootHandle: ROOT,
+    groupRecords: pick((handle) => handle === root),
+    rootHandle: root,
     lineTypesHandle,
     textStylesHandle: hexOf(document.textStyles.handle),
     styleRecords: pick((handle, record) => handle === lineTypesHandle || record.$t === 'LineType'),
-    layoutOwners: [MODEL_SPACE],
-    cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: MODEL_SPACE, box: null })),
+    layoutOwners: [model],
+    cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: model, box: null })),
     cellVersions: new Map([...cells.keys()].map((name) => [name, 1])),
     cellNumbers: new Map(layoutCells.map((name, i) => [name, i])),
     drawnCells: new Set(layoutCells.keys()),
@@ -126,7 +137,7 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
       if (operation.op !== 'put') continue;
       const { handle, record } = operation;
       if (handle === appIdsHandle || record.$t === 'XRecord') view.linkRecords.set(handle, record);
-      if (handle === ROOT) view.groupRecords.set(handle, record);
+      if (handle === root) view.groupRecords.set(handle, record);
     }
   };
   return {

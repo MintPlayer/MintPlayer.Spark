@@ -5,6 +5,7 @@ import {
   defaultDimStyle,
   overrideRecordsOf,
   overridesFromCad,
+  rebuildDimension,
   overridesToCad,
   type DimensionData,
   type DimStyle,
@@ -93,6 +94,8 @@ export async function applyDimStyles(host: StylesHost, request: ModifyRequest, o
       return found === null ? null : hexOf(found.handle);
     },
   };
+  /** The header record as the edits so far leave it (read from the builder, which the host shares with the session). */
+  const headerOf = (): RecordObject | undefined => view.builder.currentRecords().head.document['header'] as RecordObject | undefined;
   const table = (): [string, RecordObject] => [tableHandle, local.get(tableHandle) as RecordObject];
   let current = document.header.currentDimensionStyleName;
   const changed = new Set<string>();
@@ -161,7 +164,7 @@ export async function applyDimStyles(host: StylesHost, request: ModifyRequest, o
       // The header names the current style: it follows the rename.
       if (current.toUpperCase() === op.name.toUpperCase()) {
         current = op.to;
-        take(currentDimStyleCommand(name, view.contentHead.document['header'] as RecordObject | undefined, op.to));
+        take(currentDimStyleCommand(name, headerOf(), op.to));
       }
     } else if (op.op === 'remove') {
       const entry = entries.get(op.name.toUpperCase());
@@ -183,7 +186,7 @@ export async function applyDimStyles(host: StylesHost, request: ModifyRequest, o
         refuse('unknown');
         continue;
       }
-      take(currentDimStyleCommand(name, view.contentHead.document['header'] as RecordObject | undefined, entry.style.name));
+      take(currentDimStyleCommand(name, headerOf(), entry.style.name));
       current = entry.style.name;
     }
   }
@@ -195,8 +198,8 @@ export async function applyDimStyles(host: StylesHost, request: ModifyRequest, o
       const entry = [...entries.values()].find((candidate) => candidate.handle === handle);
       if (handle === undefined || entry === undefined || !changed.has(handle)) continue;
       const next = { ...found.data, style: entry.style };
-      const result = rebuildAfterChange(found.data, next, { kind: 'style', name: entry.style.name }, found.data.storedBlock, context.annot);
-      if (result.looksDifferent) context.onLooksDifferent?.();
+      const result = rebuildAfterChange(next, next, { kind: 'style', name: entry.style.name }, undefined, context.annot);
+      if (looksDifferentAfter(found, context)) context.onLooksDifferent?.();
       await rewrite(work, found, withMeasurement(next), result.result);
     }
   }
@@ -207,6 +210,16 @@ export async function applyDimStyles(host: StylesHost, request: ModifyRequest, o
   await work.finish();
   return true;
 }
+
+/**
+ * Whether building the dimension again by our rules changes how it looks (D28): the old block, read back against the dimension as it is,
+ * is not what our rules make of it. A style change builds the block from the new style (the user asks for that), but the notice is for
+ * the drawing's old blocks that our rules do not reproduce, said once per drawing by the worker.
+ */
+const looksDifferentAfter = (found: FoundDimension, context: DimensionContext): boolean => {
+  const stored = found.data.storedBlock;
+  return stored !== undefined && stored.length > 0 && rebuildDimension(found.data, stored, context.annot).looksDifferent;
+};
 
 const OVERRIDE_NAMES = { dimtxsty: 'style', dimblk: 'arrowBlock', dimblk1: 'dimArrow1', dimblk2: 'dimArrow2', dimldrblk: 'leaderArrow' } as const;
 
@@ -247,7 +260,7 @@ export async function restyle(work: Work, context: DimensionContext, found: Foun
     overridesAfter = codes.length === 0 ? undefined : overrideRecordsOf(merged);
   }
   const next = { ...found.data, style, ...(change.kind === 'overrides' ? { styleOverrides: overridesAfter } : {}) };
-  const result = rebuildAfterChange(found.data, next, change, found.data.storedBlock, context.annot);
-  if (result.looksDifferent) context.onLooksDifferent?.();
+  const result = rebuildAfterChange(next, next, change, undefined, context.annot);
+  if (looksDifferentAfter(found, context)) context.onLooksDifferent?.();
   await rewrite(work, found, withMeasurement(next), result.result);
 }

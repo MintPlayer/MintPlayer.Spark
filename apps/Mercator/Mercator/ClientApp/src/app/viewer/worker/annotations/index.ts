@@ -62,8 +62,8 @@ export async function annotateModify(host: StylesHost, request: ModifyRequest, c
  * The step where hatches follow their boundary (`withAssociates`): the dimensions that follow the changed shapes, as a command to
  * join to the one that changed them, so one undo takes back both. `moved`: the shapes as that command leaves them.
  */
-export async function followDimensions(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>): Promise<{ command: Command; looksDifferent: boolean }> {
-  return followedBy(host, request, changed, context, moved, cells);
+export async function followDimensions(host: StylesHost, request: ModifyRequest, changed: ReadonlySet<string>, context: DimensionContext, moved: ReadonlyMap<string, Entity> = new Map(), cells?: ReadonlySet<number>, removed: ReadonlySet<string> = new Set(), own: ReadonlySet<string> = new Set(), main?: Command): Promise<{ command: Command; looksDifferent: boolean }> {
+  return followedBy(host, request, changed, context, moved, cells, removed, own, main);
 }
 
 /*
@@ -101,19 +101,6 @@ export async function followDimensions(host: StylesHost, request: ModifyRequest,
  *   const annotateHost = new AnnotatePageHost((query) => this.askAnnotate(query), shapeLookup);   // askAnnotate posts { type: 'annotate', seq, query }
  *   Call `annotateHost.prefetch(handles)` when a selection is made; hand `annotateHost` to the command session as `annotation()`.
  *   The typed numbers panel runs `typedNumbersChange({ mode, ids })` (snap) as a command of its own: io.modify(change.name, change.entities, change.change).
- *
- * M10 (styles and the stored link, annotation PRD D6, D28):
- *   7. The `styles` op needs no line: `annotateModify` reaches `applyDimension`, which runs `applyDimStyles`. Fill the dialog's `uses`
- *      (by style name) from `dimStyleUses(host)` (handle -> count) in `annotateSnapshot`, so the dialog can grey out Delete.
- *   8. The FollowIndex: one per open drawing, in `DimensionContext.followIndex` (the context of step 3 and 4). Feed it:
- *        when a cell's text is read:   index.noteCellText(cellNumber, text)            (parses only the lines with "DimAssoc")
- *        after every command, undo, redo, another person's change:   index.noteOperations(operations, (handle) => view.saves.cellOf(handle))
- *      (undo and redo: pass the inverses or the operations as the editor applies them.) `followDimensions` without `cells` then asks the
- *      index; a cell that was never noted is always scanned.
- *   9. `followDimensions` is told the shapes a command REMOVES too: put their handles in `changed`, leave them out of `moved`. The
- *      dimension stays and its link goes. For an erase of dimensions call `releaseShapes(host, request, eraseCommand)` and join it.
- *  10. Copying shapes together with their dimensions: after the copies are made (`detached`) and before `newEntitiesCommand`,
- *      call `relinkCopies(copies)` (dimension-links.ts) with `{ old: originalHandle, entity: copy }` for every copied entity.
  *
  * M12 (leaders are MULTILEADERs, annotation PRD D29): `applyLeader` now lives in apply-leaders.ts. Lines to add:
  *  11. The page's `AnnotationHost` gets `leaderStyles(): LeaderStyleInfo[]` and `currentLeaderStyle(): string | null` (snap, dimension-ops.ts);

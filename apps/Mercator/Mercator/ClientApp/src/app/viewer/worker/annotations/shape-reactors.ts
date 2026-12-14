@@ -5,7 +5,8 @@ import type { ShapeObjects } from './association-link';
 
 // The reactors on the shapes a dimension follows (annotation PRD D6): AutoCAD keeps the DIMASSOC's handle in each shape's record, so that a
 // shape knows which dimensions to tell. They are edits of the shapes' own records, collected here and made one command with the rest.
-// A shape the same command moves or removes is left alone: its record is the command's.
+// A shape the same command moves is edited on top of the record that command puts (`outcome`), after it: the undo of both ends with the
+// command's own inverse. A shape the same command removes is left alone: its record goes with it.
 
 interface Held {
   readonly before: RecordObject;
@@ -22,12 +23,19 @@ export class ShapeReactors {
   constructor(
     private readonly host: StylesHost,
     private readonly leave: ReadonlySet<string> = new Set(),
+    /** The record each handle holds after the command being made (null: removed there). */
+    private readonly outcome: ReadonlyMap<string, RecordObject | null> = new Map(),
   ) {}
 
   private async load(handle: string): Promise<Held | null> {
-    if (this.leave.has(handle)) return null;
     const known = this.held.get(handle);
     if (known !== undefined) return known;
+    if (this.leave.has(handle)) {
+      const record = this.outcome.get(handle) ?? null;
+      const held = record === null ? null : { before: record, now: record, className: String(record.$t) };
+      this.held.set(handle, held);
+      return held;
+    }
     const [found] = await this.host.readShapes(await locate(this.host, handle), true);
     const own = found?.records[0];
     const held = own === undefined || own[0] !== handle ? null : { before: own[1], now: own[1], className: storedClassName(found.entity) };

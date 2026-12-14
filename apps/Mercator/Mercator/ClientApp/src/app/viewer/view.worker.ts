@@ -37,6 +37,7 @@ import {
   groupsOf,
   HandleSeed,
   headWithSeed,
+  Dimension,
   isSurveyPoint,
   layerAddCommand,
   leaveSurvey,
@@ -253,7 +254,8 @@ import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/she
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
 import { isAnnotateChange } from './worker/annotations';
-import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, postAnnotateSnapshot } from './worker/annotations/worker-glue';
+import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures } from './worker/annotations/worker-glue';
+import type { TransformedDimension } from './worker/annotations/transform-pictures';
 import type { RelaidCell } from './annotate/annotation.protocol';
 import { isPlotRequest } from './plot/plot-types';
 import { PlotWorker } from './worker/plot/plot-worker';
@@ -805,6 +807,8 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     stats.fetchMs = performance.now() - at;
     at = performance.now();
     const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    // What each cell's dimensions follow (annotation PRD D6): the edit then scans only the cells that need it.
+    records.forEach((cellRecords, i) => noteCellRecords(view, batch[i], cellRecords));
     stats.parseMs = performance.now() - at;
     at = performance.now();
     const keyed = records.map((cellRecords, i) => ({ key: view.cells[batch[i]].name, records: cellRecords }));
@@ -1063,7 +1067,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // An array's copies are a transform's, under new handles (§5.40); its path is the first entity, and not copied.
   const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
   if (change.kind === 'erase') {
-    if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
+    if (found.length > 0) command = await releaseInCommand(stylesHost(view), request.owner, eraseCommand(request.name, found.map((f) => f.records)));
   } else if (change.kind === 'kernel' && plan === null) {
     command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
     // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
@@ -1110,6 +1114,16 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     // Styles PRD D35: a copied plane names the copies of its boundary, or is not associative.
     if (copy) remapCopies(changed.map((c) => ({ old: c.records[0][0], entity: c.entity })));
     else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
+    // Annotation PRD D4, D6, D28: a dimension has its picture built again from its new points, a copy in a block of its own, and a copy
+    // follows the copy of its shape. A dimension moved without its shapes follows nothing from now on.
+    const pictures = await transformPictures(
+      stylesHost(view),
+      request.owner,
+      request.name,
+      changed.flatMap((c) => (c.entity instanceof Dimension ? [{ before: view.builder.detached(c.records)[0] as Entity, entity: c.entity, fresh: copy } satisfies TransformedDimension] : [])),
+      copy ? changed.map((c) => ({ old: c.records[0][0], entity: c.entity })) : null,
+      new Set(changed.map((c) => c.records[0][0])),
+    );
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
       command = newEntitiesCommand(request.name, copies);
@@ -1119,8 +1133,10 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         const handles = new Set(own.flatMap((copy) => entityRecordHandles(copy)));
         placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle ?? '')));
       }
+      if (pictures !== null) command = joined(pictures, command);
     } else if (changed.length > 0) {
       command = replaceCommand(request.name, changed);
+      if (pictures !== null) command = joined(pictures, command);
     }
   }
   if (command === null) {
@@ -1290,6 +1306,17 @@ async function kernelCommand(
     const moved = outcome.replaced.filter((r) => r.pieces.length === 1).map((r) => ({ records: copies.find((c) => c.entity === r.original)!.records, entity: r.pieces[0] }));
     await moveSharedNodes(view, owner, moved, moves, neighbours);
     if (neighbours.size > 0) commands.push(replaceCommand(name, [...neighbours.values()]));
+  }
+  // Annotation PRD D4, D6: a stretched dimension has its picture built again from its new points (it keeps its block).
+  const stretched: TransformedDimension[] = outcome.replaced.flatMap(({ original, pieces }) => {
+    const records = copies.find((c) => c.entity === original)?.records;
+    return pieces.length > 0 && pieces[0] instanceof Dimension && records !== undefined ? [{ before: view.builder.detached(records)[0] as Entity, entity: pieces[0], fresh: false } satisfies TransformedDimension] : [];
+  });
+  // An EXPLODEd block's dimensions are new ones: each gets a block of its own.
+  for (const entity of outcome.added) if (entity instanceof Dimension) stretched.push({ before: entity, entity, fresh: true });
+  if (stretched.length > 0) {
+    const pictures = await transformPictures(stylesHost(view), owner, name, stretched, null, new Set(found.map((f) => f.records[0][0])));
+    if (pictures !== null) commands.push(pictures);
   }
   const added: Entity[] = [...outcome.added];
   for (const { original, pieces } of outcome.replaced) {
@@ -2421,6 +2448,7 @@ async function pastePayload(
   let linked = false;
   let added: Command | null = null;
   let outlines: Draft[] = [];
+  const pasted = new Map<Entity, { old: string; was: Entity | null }>();
   // From another drawing, the shapes take their new handles as their references are led here: the two drawings' handles are
   // never looked up side by side.
   const remap = same ? null : shapeRemapper(payload.heads, targets as HeadTargets, (key) => hexKey(handles.get(key)!));
@@ -2428,6 +2456,8 @@ async function pastePayload(
     for (const shape of shapes) {
       let entity = (remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity;
       entity.owner = ownerRecord;
+      // Annotation PRD D6, D28: a pasted dimension is made a picture of its own, from the dimension as it was.
+      const was = entity instanceof Dimension ? ((remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity) : null;
       try {
         if (special !== null) {
           // D31: seen from the front or the side; what has no height, or no rule, is left out and counted.
@@ -2443,6 +2473,7 @@ async function pastePayload(
           transformEntity(entity, placement);
         } else if (moved) transformEntity(entity, translation(dx, dy));
         copies.push(entity);
+        pasted.set(entity, { old: shape[0]?.[0] ?? '', was });
       } catch (error) {
         if (!(error instanceof TransformRefused)) throw error;
         refused.push(error.typeName);
@@ -2456,8 +2487,19 @@ async function pastePayload(
       const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
       linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
       copies.forEach(leaveSurvey);
+      const pictures = await transformPictures(
+        stylesHost(view),
+        owner,
+        name,
+        copies.flatMap((copy) => {
+          const was = pasted.get(copy)?.was;
+          return copy instanceof Dimension && was !== null && was !== undefined ? [{ before: was, entity: copy, fresh: true } satisfies TransformedDimension] : [];
+        }),
+        copies.map((copy) => ({ old: pasted.get(copy)?.old ?? '', entity: copy })),
+      );
       added = newEntitiesCommand(name, copies);
       placeNew(view, owner, document, copies, added.operations);
+      if (pictures !== null) added = joined(pictures, added);
     }
   } catch (error) {
     // The drawing is left as it was, without the rows put above.
@@ -2666,6 +2708,11 @@ async function applyEdit(
   const replaced = replacedDefinitions(view, operations);
   const held = replaced === null ? null : view.builder.hold();
   view.builder.apply(operations);
+  // Annotation PRD D6: what each cell's dimensions follow, kept up with every command, undo and redo.
+  noteFollowOperations(view, operations, (handle) => {
+    const cell = view.saves.cellOf(handle);
+    return typeof cell === 'string' ? (view.cellNumbers.get(cell) ?? null) : null;
+  });
   // Styles PRD D37: a header operation has no record; the record notes below never see it, and the stored head follows it.
   const recordOps = operations.filter((operation): operation is RecordOperation => operation.op !== 'header');
   noteUcs(operations, { post });
@@ -2888,7 +2935,12 @@ async function cellBytesOf(view: Opened, name: string): Promise<ArrayBuffer> {
 }
 
 /** A cell's records as the server has them now. */
-const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => readCellRecords(await cellBytesOf(view, name));
+const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => {
+  const records = await readCellRecords(await cellBytesOf(view, name));
+  const number = view.cellNumbers.get(name);
+  if (number !== undefined) noteCellRecords(view, number, records);
+  return records;
+};
 
 /** A cell's records for an edit, which keeps those of a drawn cell until it ends: it draws that cell again. */
 async function editedCellOf(view: Opened, name: string): Promise<CellRecords> {

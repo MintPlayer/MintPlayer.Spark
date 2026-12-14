@@ -47,7 +47,7 @@ import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './ano
 import { Work, hex, type AnnotateContext } from './apply-annotate';
 import { associationOfRecord, linkedShapes, movePoints, trustSegments } from './association-link';
 import { applyDimStyles, restyle } from './dim-style-ops';
-import { linkNew, reactorsOf, relink } from './dimension-links';
+import { linkNew, outcomeOf, reactorsOf, relink } from './dimension-links';
 import { ShapeReactors } from './shape-reactors';
 import { followPlans, scanDimensions, TYPED_SETTLED, type FollowIndex, type FoundDimension } from './dimension-scan';
 import { shapeLookupOf } from './shape-lookup';
@@ -227,19 +227,23 @@ export async function followedBy(
   moved: ReadonlyMap<string, Entity> = new Map(),
   cells?: ReadonlySet<number>,
   removed: ReadonlySet<string> = new Set(),
+  /** Dimensions the same command moved itself (a dimension moved with its shapes): they are not planned again from the old records. */
+  own: ReadonlySet<string> = new Set(),
+  /** The command that moves or removes the shapes: a moved shape's reactors are edited on top of its record there. */
+  main?: Command,
 ): Promise<{ command: Command; looksDifferent: boolean }> {
   const work = new Work(host, request, context);
   // A changed shape with no entity in `moved` is one the command removes: the dimension stays and its link goes (as AutoCAD).
   const gone = new Set([...removed, ...[...changed].filter((id) => !moved.has(id))]);
   const only = cells ?? context.followIndex?.cellsToScan(changed, host.view.cells.length);
-  const found = (await scanDimensions(host, only)).filter(({ association }) => association !== null && referencedShapes(association).some((id) => changed.has(id)));
+  const found = (await scanDimensions(host, only)).filter(({ handle, association }) => !own.has(handle) && association !== null && referencedShapes(association).some((id) => changed.has(id)));
   if (found.length === 0) return { command: work.command, looksDifferent: false };
   const ids = found.flatMap(({ association }) => referencedShapes(association as Association)).filter((id) => !gone.has(id));
   const lookup = await shapeLookupOf(host, ids, moved);
   // The segment of a polyline is found by the point: the marker in a file cannot be trusted.
   const trusted = found.map((one) => ({ ...one, association: trustSegments(one.association as Association, lookup) }));
   // The shapes the command changes or removes keep their own records: their reactors are not touched here.
-  const reactors = reactorsOf(work, changed);
+  const reactors = reactorsOf(work, changed, outcomeOf(main));
   let looksDifferent = false;
   for (const plan of followPlans(trusted, changed, lookup, context.annot)) {
     const one = trusted.find(({ handle }) => handle === plan.handle);
@@ -270,7 +274,7 @@ export async function followedBy(
  */
 export async function releaseShapes(host: StylesHost, request: ModifyRequest, command: Command): Promise<Command> {
   const removedHandles = new Set(command.operations.flatMap((operation) => (operation.op === 'remove' ? [operation.handle] : [])));
-  const reactors = new ShapeReactors(host, removedHandles);
+  const reactors = new ShapeReactors(host, removedHandles, new Map([...removedHandles].map((handle): [string, null] => [handle, null])));
   for (const operation of command.inverses) {
     if (operation.op !== 'put' || operation.record.$t !== 'DimAssoc' || !removedHandles.has(operation.handle)) continue;
     const association = associationOfRecord(operation.record);

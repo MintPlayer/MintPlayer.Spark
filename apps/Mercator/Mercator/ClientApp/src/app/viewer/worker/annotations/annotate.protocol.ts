@@ -8,7 +8,7 @@ import type { TypedNumberRow } from '@mintplayer/mercator-snap';
 
 /** What every command may ask without a selection: the dimension styles and the unit. The worker posts it when it changes. */
 export interface AnnotateSnapshot {
-  readonly dimStyles: readonly { readonly name: string; readonly style: DimStyle }[];
+  readonly dimStyles: readonly { readonly name: string; readonly style: DimStyle; /** The dimensions that use it. */ readonly uses?: number }[];
   readonly currentDimStyle: string | null;
   readonly unitsPerMetre: number;
   /** What the drawing uses, for a legend. */
@@ -23,6 +23,8 @@ export interface AnnotateDescription {
   readonly boundaries: readonly { readonly handle: string; readonly line: BoundaryLine; readonly labelOptions: (LabelOptions & { readonly lengths?: boolean }) | null }[];
   /** The survey points among the shapes, as the table of coordinates takes them (annotation PRD D8): the point's handle with its row. */
   readonly points: readonly { readonly handle: string; readonly row: CoordinateRow }[];
+  /** The leaders among them (a LEADER or a MULTILEADER), for the shape menu's entries. */
+  readonly leaders: readonly string[];
 }
 
 export type AnnotateQuery =

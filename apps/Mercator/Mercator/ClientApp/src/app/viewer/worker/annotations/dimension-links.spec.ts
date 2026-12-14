@@ -32,67 +32,7 @@ import { EDIT_LAYER, FollowIndex, scanDimensions } from './dimension-scan';
 // happens to them when the dimension is dissociated or erased, a shape is erased, or shapes are copied with their dimensions.
 // Invented drawings only.
 
-type Modify = Extract<ViewRequest, { type: 'modify' }>;
-const request = (name: string, handles: string[] = []): Modify => ({ type: 'modify', name, owner: MODEL_SPACE, entities: handles.map((handle) => ({ handle, cell: null })), current: [] }) as unknown as Modify;
-const hex = (handle: number): string => handle.toString(16).toUpperCase();
-const style: DimStyle = paperStyle(500);
-const context = (host: SurveyHost, extra: Partial<DimensionContext> = {}): DimensionContext => ({ ...contextOf(host, fakeContext(), null), scale: 500, dimStyle: () => style, ...extra });
-
-const draft = (length: number): DimensionDraft =>
-  ({
-    kind: 'aligned',
-    definitionPoint: [length, 2, 0],
-    textMiddlePoint: [length / 2, 2, 0],
-    text: '',
-    textRotation: 0,
-    textUserDefined: false,
-    attachment: 5,
-    rotation: 0,
-    extLineRotation: 0,
-    firstPoint: [0, 0, 0],
-    secondPoint: [length, 0, 0],
-    angleVertex: [0, 0, 0],
-    dimensionArc: [0, 0, 0],
-    leaderLength: 0,
-    featureLocation: [0, 0, 0],
-    leaderEndpoint: [0, 0, 0],
-    ordinateX: false,
-    center: [0, 0, 0],
-    flipArrow1: false,
-    flipArrow2: false,
-    measurement: length,
-    normal: [0, 0, 1],
-  }) as unknown as DimensionDraft;
-
-async function drawLine(host: SurveyHost, length = 10): Promise<string> {
-  const document = host.view.builder.entities([]).document;
-  const line = new Line();
-  line.endPoint = new XYZ(length, 0, 0);
-  const owner = document.blockRecords.entries().find((record) => hex(record.handle) === MODEL_SPACE)!;
-  const made = addEntitiesCommand('Line', [line], owner, document.layers.get('0'), host.view.seed);
-  host.placeNew(MODEL_SPACE, document, [line], made.operations);
-  await host.applyEdit(made.operations, [MODEL_SPACE], 0);
-  return hex(line.handle);
-}
-
-const ends = (shape: string, length = 10): Association => ({
-  transSpace: false,
-  refs: [0, 1].map((end) => ({ osnap: OsnapType.Endpoint, shape, subPart: 0, parameter: end, point: [end * length, 0, 0] as [number, number, number], end: end as 0 | 1 })),
-});
-
-/** A line with a dimension that follows both its ends. */
-async function linked(host: SurveyHost) {
-  const line = await drawLine(host);
-  await applyDimension(host, request('Dimension'), { op: 'create', items: [{ draft: draft(10), style: null, association: ends(line) }] }, context(host));
-  const [found] = await scanDimensions(host);
-  return { line, found };
-}
-
-const reactorsOf = (host: SurveyHost, handle: string): string[] => {
-  const list = host.view.builder.record(handle)?.['reactors'];
-  return Array.isArray(list) ? list.map((reactor) => referenceKey(reactor) ?? '') : [];
-};
-const recordsOfDimension = (found: { copy: { records: [string, RecordObject][] } }) => new Map(found.copy.records);
+import { context, draft, drawLine, ends, hex, linked, reactorsOf, recordsOfDimension, request, style } from './dimension-test-kit';
 
 describe('the stored link, as AutoCAD writes it', () => {
   it('makes the DIMASSOC in the dimension\'s extension dictionary, the reactors on both sides, and the shape\'s reactor', async () => {

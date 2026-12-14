@@ -72,6 +72,37 @@ export function transformDimension(entity: Dimension, world: Mapping): void {
   }
 }
 
+const DIMENSION_POINTS = ['definitionPoint', 'textMiddlePoint', 'firstPoint', 'secondPoint', 'angleVertex', 'dimensionArc', 'center', 'leaderPoint1', 'leaderPoint2', 'featureLocation', 'leaderEndpoint'] as const;
+
+/**
+ * STRETCH of an annotation (annotation PRD D6): the defining points `inside` the window move by `by`, the others stay, and the dimension is
+ * built again from them. Returns whether a point moved. The text's place moves with a window that holds it.
+ */
+export function stretchAnnotation(entity: Dimension | Leader | MultiLeader, inside: (p: XYZ) => boolean, by: readonly [number, number]): boolean {
+  let moved = false;
+  const shift = (p: XYZ): XYZ => {
+    if (!inside(p)) return p;
+    moved = true;
+    return new XYZ(p.x + by[0], p.y + by[1], p.z);
+  };
+  if (entity instanceof Leader) {
+    entity.vertices = entity.vertices.map(shift);
+  } else if (entity instanceof MultiLeader) {
+    const data = entity.contextData;
+    for (const key of ['basePoint', 'contentBasePoint', 'textLocation', 'blockContentLocation'] as const) data[key] = shift(data[key]);
+    for (const root of data.leaderRoots) {
+      root.connectionPoint = shift(root.connectionPoint);
+      for (const line of root.lines) line.points = line.points.map(shift);
+    }
+  } else {
+    const record = entity as unknown as Record<string, unknown>;
+    for (const key of DIMENSION_POINTS) {
+      if (record[key] instanceof XYZ) record[key] = shift(record[key] as XYZ);
+    }
+  }
+  return moved;
+}
+
 /** A LEADER: its vertices, the text's offsets as vectors, the direction of its hook line, its text's size. */
 export function transformLeader(entity: Leader, world: Mapping): void {
   const s = world.parts.scale;

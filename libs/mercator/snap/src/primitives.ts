@@ -2,6 +2,8 @@ import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
 import {
   Circle,
   Dimension,
+  Leader,
+  MultiLeader,
   Ellipse,
   Insert,
   isSurveyPoint,
@@ -22,7 +24,7 @@ import {
   type Layer,
   type XYZ,
 } from '@mintplayer/mercator-cad';
-import { dimensionPoints, frameOf } from './frames';
+import { dimensionPoints, frameOf, leaderPoints } from './frames';
 import { elevationOf, turnedHeight } from './heights';
 import { blockBounds, BoundsSink, drawEntity, IDENTITY, type DrawContext, type DrawSink, type DrawStyle, type GlyphRef, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
 
@@ -155,6 +157,8 @@ export class EntityGeometry {
       const frame = frameOf(entity);
       if (frame !== null) for (const p of frame.corners) sink.primitives.push({ k: 'point', p, kind: 'endpoint', ...sink.topLayers() });
       if (entity instanceof Dimension) for (const p of dimensionPoints(entity)) sink.primitives.push({ k: 'point', p, kind: 'node', ...sink.topLayers() });
+      // A leader's tips and bends, and where its text hangs (annotation PRD D29), are nodes too.
+      if (entity instanceof Leader || entity instanceof MultiLeader) for (const p of leaderPoints(entity)) sink.primitives.push({ k: 'point', p, kind: 'node', ...sink.topLayers() });
     }
     return { primitives: sink.primitives, extra: sink.extra, frames: sink.frames };
   }

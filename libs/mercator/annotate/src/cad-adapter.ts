@@ -130,14 +130,14 @@ export const DIM_STYLE_CAD: readonly DimStyleCadField[] = [
   f('dimalttd', 'num', 'alternateUnitToleranceDecimalPlaces'),
   f('dimaunit', 'num', 'angularUnit'),
   f('dimfrac', 'num', 'fractionFormat'),
-  f('dimlunit', 'num', 'dimensionUnit', 'linearUnitFormat'),
+  f('dimlunit', 'num', 'linearUnitFormat', 'dimensionUnit'),
   f('dimtmove', 'num', 'textMovement'),
   f('dimjust', 'num', 'textHorizontalAlignment'),
   f('dimtolj', 'num', 'toleranceAlignment'),
   f('dimtzin', 'num', 'toleranceZeroHandling'),
   f('dimaltz', 'num', 'alternateUnitZeroHandling'),
   f('dimalttz', 'num', 'alternateUnitToleranceZeroHandling'),
-  f('dimatfit', 'num', 'dimensionFit', 'dimensionTextArrowFit'),
+  f('dimatfit', 'num', 'dimensionTextArrowFit', 'dimensionFit'),
   f('dimtfill', 'num', 'textBackgroundFillMode'),
   f('dimlwd', 'num', 'dimensionLineWeight'),
   f('dimlwe', 'num', 'extensionLineWeight'),
@@ -153,11 +153,26 @@ export const DIM_STYLE_CAD: readonly DimStyleCadField[] = [
   f('dimldrblk', 'block', 'leaderArrow'),
 ];
 
+/**
+ * The obsolete codes (DIMUNIT 270, DIMFIT 287, the second field of those two variables) are read only when the newer one (DIMLUNIT, DIMATFIT)
+ * is absent: it holds the class default and the obsolete one does not (a file of R14 or older has only the obsolete). The values are the
+ * CAD library's own defaults for the two fields of each. A DIMFIT above 3 has no DIMATFIT of its own: it reads as 3.
+ */
+const OBSOLETE_DEFAULTS: Readonly<Record<string, { newer: number; obsolete: number; most: number }>> = {
+  dimlunit: { newer: 2, obsolete: 2, most: 8 },
+  dimatfit: { newer: 3, obsolete: 0, most: 3 },
+};
+
 /** The style of a CAD `DimensionStyle` record; a variable the record lacks keeps the default. */
 export function dimStyleFromCad(s: CadDimStyleLike): DimStyle {
   const out: Record<string, string | number | boolean> = { ...defaultDimStyle, name: s.name };
   for (const { key, fields, kind } of DIM_STYLE_CAD) {
-    const value = (s as unknown as Record<string, unknown>)[fields[0]];
+    let value = (s as unknown as Record<string, unknown>)[fields[0]];
+    const old = OBSOLETE_DEFAULTS[key];
+    if (old !== undefined && fields.length > 1) {
+      const obsolete = (s as unknown as Record<string, unknown>)[fields[1]];
+      if (value === old.newer && typeof obsolete === 'number' && obsolete !== old.obsolete) value = Math.min(obsolete, old.most);
+    }
     if (kind === 'block') out[key] = (value as Named | null | undefined)?.name ?? '';
     else if (kind === 'textStyle') out[key] = (value as Named | null | undefined)?.name ?? defaultDimStyle.dimtxsty;
     else if (value === undefined || value === null) continue;

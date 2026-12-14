@@ -36,6 +36,16 @@
               {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
             </bs-dropdown-item>
           }
+          @if (menuAnnotation() === 'dimension') {
+            <!-- A dimension (annotation PRD D4, D5, D23): its text, its arrows, its style, its look, its link. -->
+            @for (entry of dimensionMenu; track entry) {
+              <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
+            }
+          } @else if (menuAnnotation() === 'leader') {
+            @for (entry of leaderMenu; track entry) {
+              <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
+            }
+          }
           <bs-dropdown-item value="comment" data-shape-menu="comment">{{ 'app.cmdComment' | t }}</bs-dropdown-item>
           <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
         </bs-dropdown-menu>

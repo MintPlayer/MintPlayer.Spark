@@ -5,7 +5,6 @@ import {
   DimAssoc,
   dimensionAssociationKey,
   dimensionAssociationOf,
-  DimensionLinear,
   OsnapGeometry,
   OsnapPointRef,
   readKeyValues,
@@ -151,13 +150,12 @@ export function linkObject(take: () => number, dimension: Dimension): DimAssoc {
   return made;
 }
 
-/** How AutoCAD's DIMASSOC states the kind of a linear dimension: 0 parallel (aligned), 1 horizontal, 2 vertical, 3 any other turn [U: from ObjectARX's names]. */
-function rotatedTypeOf(dimension: Dimension): number {
-  if (!(dimension instanceof DimensionLinear)) return 0;
-  const turn = ((dimension.rotation % Math.PI) + Math.PI) % Math.PI;
-  if (Math.abs(turn) < 1e-9 || Math.abs(turn - Math.PI) < 1e-9) return 1;
-  return Math.abs(turn - Math.PI / 2) < 1e-9 ? 2 : 3;
-}
+/**
+ * The rotated dimension type (group 71) of a new DIMASSOC. AutoCAD writes 0 (parallel) for every kind: in a sample of 262 real drawings,
+ * 549 linear dimensions with a link (24 horizontal, 47 vertical, 479 turned otherwise) all carry 0, and aligned ones carry 0 in 301 of
+ * 311 (10 carry 1). So no turn is told here (annotation PRD D6; counts only).
+ */
+const rotatedTypeOf = (_dimension: Dimension): number => 0;
 
 /**
  * Writes the association as the dimension's DIMASSOC object (in its extension dictionary, with the dimension's reactor), so AutoCAD keeps

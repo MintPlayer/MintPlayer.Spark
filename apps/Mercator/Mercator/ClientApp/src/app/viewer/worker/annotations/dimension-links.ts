@@ -1,6 +1,6 @@
 import { referencedShapes } from '@mintplayer/mercator-snap';
 import type { Association } from '@mintplayer/mercator-annotate';
-import { DimAssoc, Dimension, type CadObject, type Entity } from '@mintplayer/mercator-cad';
+import { DimAssoc, Dimension, type CadObject, type Command, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
 import { hex, type Work } from './apply-annotate';
 import { dimensionAssociationOf } from '@mintplayer/mercator-cad';
 import { linkedShapes, unlink, writeObject } from './association-link';
@@ -11,7 +11,17 @@ import type { FoundDimension } from './dimension-scan';
 // in the dimension's own records, and the reactors in the records of its shapes. Nothing is kept in xdata but the ends (`assocEnds`).
 
 /** The reactors this work puts on shapes, the shapes the same command changes or removes being left alone. */
-export const reactorsOf = (work: Work, leave: ReadonlySet<string> = new Set()): ShapeReactors => new ShapeReactors(work.host, leave);
+export const reactorsOf = (work: Work, leave: ReadonlySet<string> = new Set(), outcome: ReadonlyMap<string, RecordObject | null> = new Map()): ShapeReactors => new ShapeReactors(work.host, leave, outcome);
+
+/** The record each handle holds after a command (null: the command removes it); the last operation on a handle counts. */
+export function outcomeOf(command: Command | undefined): Map<string, RecordObject | null> {
+  const outcome = new Map<string, RecordObject | null>();
+  for (const operation of command?.operations ?? []) {
+    if (operation.op === 'put') outcome.set(operation.handle, operation.record);
+    else if (operation.op === 'remove') outcome.set(operation.handle, null);
+  }
+  return outcome;
+}
 
 /** A new dimension (no handle yet) follows these shapes: its DIMASSOC is made with handles from the drawing's seed. */
 export async function linkNew(work: Work, reactors: ShapeReactors, entity: Dimension, association: Association): Promise<void> {

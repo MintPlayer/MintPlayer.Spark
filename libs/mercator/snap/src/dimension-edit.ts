@@ -14,7 +14,7 @@ import {
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { Grip } from './grips';
 import type { DimensionChange } from './dimension-ops';
-import { applyDimensionChange } from './dimension-plans';
+import { applyDimensionChange, isStyleChange } from './dimension-plans';
 import type { PropertyDef } from './properties-annotation';
 
 // Changing a dimension that is in the drawing (annotation PRD D5, D23, D28): its grips, its panel rows, and the plain data it
@@ -64,6 +64,7 @@ export function writeDimension(entity: Dimension, data: DimensionData): boolean 
 
 /** The change applied to the entity's fields (not its style: `style` and `overrides` are the worker's, which has the tables). */
 export function changeDimension(entity: Dimension, change: DimensionChange, extras: Parameters<typeof dimensionFromCad>[2] = {}): boolean {
+  if (isStyleChange(change)) return false;
   const before = dimensionDataOf(entity, extras);
   if (before === null) return false;
   const after = applyDimensionChange(before, change);

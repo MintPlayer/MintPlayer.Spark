@@ -1,5 +1,7 @@
 import {
   Dimension,
+  Leader,
+  MultiLeader,
   DimensionAngular2Line,
   DimensionAngular3Pt,
   DimensionArc,
@@ -78,6 +80,21 @@ export function frameOf(entity: Entity): Frame | null {
   if (entity instanceof RasterImage) return imageFrame(entity);
   if (entity instanceof PdfUnderlay) return underlayFrame(entity);
   return null;
+}
+
+/** The points a LEADER or a MULTILEADER hangs on: its vertices, or the tips of its lines, their landings and the text's place. */
+export function leaderPoints(entity: Leader | MultiLeader): Vec2[] {
+  const points: XYZ[] = [];
+  if (entity instanceof Leader) points.push(...entity.vertices);
+  else {
+    const data = entity.contextData;
+    for (const root of data.leaderRoots) {
+      points.push(root.connectionPoint);
+      for (const line of root.lines) points.push(...line.points);
+    }
+    if (data.hasTextContents) points.push(data.textLocation);
+  }
+  return points.map(xy);
 }
 
 /**

@@ -339,9 +339,9 @@ export function applyDimensionChange(d: DimensionData, change: DimensionChange):
         flipArrow2: change.which === 1 ? d.flipArrow2 : !d.flipArrow2,
       };
     case 'style':
-      return d;
     case 'overrides':
-      return d;
+      // The style table decides these: one route, `restyle` in the worker (annotation PRD D4, M10).
+      throw new Error('A change of style or overrides goes through the worker (isStyleChange).');
   }
 }
 

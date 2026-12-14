@@ -106,9 +106,9 @@ export function measureLeaderText(ctx: AnnotContext, value: string, height: numb
   if (value === '') return { width: 0, height: 0 };
   const spec = ctx.textStyle(styleName) ?? (ctx.defaultTextStyle ? ctx.textStyle(ctx.defaultTextStyle) : undefined);
   const layout = ctx.text.rich({ value, height, boxWidth: 0, attachment: 1, lineSpacing: 1, exactSpacing: false, style: spec?.info ?? NO_STYLE });
-  // The height is AutoCAD's own: a first line of 4/3 of the text height, 5/3 for each line after it (real MULTILEADERs: attachments at the bottom line sit 1.33, 3.0 and 4.5 heights above their connection point for one, two and three lines).
+  // The height is the engine's own, which is AutoCAD's group 43: a line, then 5/3 of the text height for each line after it (real MULTILEADERs, 99 of them in the corpus).
   const lines = (value.match(/\\P|\n/g) ?? []).length + 1;
-  return { width: layout.width, height: height * (4 / 3 + ((lines - 1) * 5) / 3) };
+  return { width: layout.width, height: height * (1 + ((lines - 1) * 5) / 3) };
 }
 
 interface Content {
@@ -118,10 +118,13 @@ interface Content {
 }
 
 /**
- * How far the top of the text lies above the connection point, for the way the leader meets the text (real MULTILEADERs of the corpus: the
- * top of the text lies half a line above for the middle of the top line, half the text for the middle of the text, and so on).
+ * How far the top of the text lies above the connection point, for the way the leader meets the text. From the real MULTILEADERs of the corpus
+ * (annotation PRD D29, M12): the middle of the top line lies half a line below the top; the bottom of the text, and the underlines, lie a fifth
+ * of the text height below the text itself; the middle of a single line lies a third of the text height lower than its middle, which a text of
+ * more lines does not show. `textHeight` is the box of the text, `firstLine` the height of one line.
  */
 export function attachmentRise(attachment: number, textHeight: number, firstLine: number): number {
+  const lines = Math.max(1, Math.round(((textHeight / firstLine - 1) * 3) / 5) + 1);
   switch (attachment) {
     case 0:
       return 0;
@@ -131,13 +134,13 @@ export function attachmentRise(attachment: number, textHeight: number, firstLine
       return textHeight - firstLine / 2;
     case 4:
     case 5:
-      return textHeight;
+      return textHeight + firstLine / 5;
     case 6:
     case 7:
     case 8:
-      return firstLine;
+      return firstLine + firstLine / 5;
     default:
-      return textHeight / 2;
+      return (textHeight + (lines === 1 ? firstLine / 3 : 0)) / 2;
   }
 }
 

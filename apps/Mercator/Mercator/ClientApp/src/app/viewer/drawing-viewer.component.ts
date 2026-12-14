@@ -877,6 +877,11 @@ export class DrawingViewerComponent {
    * viewer opens and again when the caller signs in or out. While it loads or fails, the menu has its own items only.
    */
   protected readonly shapeMenuActions = signal<readonly CustomActionDefinition[]>([]);
+  /** The commands the shape menu offers on one dimension, and on one leader (annotation PRD D4, D5, D29). */
+  protected readonly dimensionMenu: readonly string[] = ['dimText', 'dimFlip', 'dimApplyStyle', 'dimOverride', 'dimReassociate', 'dimDissociate'];
+  protected readonly leaderMenu: readonly string[] = ['leaderText', 'multileaderEdit'];
+  /** What the shape the menu is on is, when it is an annotation (annotation PRD D4, D29): its own entries show. */
+  protected readonly menuAnnotation = signal<'dimension' | 'leader' | null>(null);
   private shapeMenuActionsSeq = 0;
   /** The last press's pointer: a finger's long press opens no browser menu (§5.54). */
   private lastPointerType = '';
@@ -2626,6 +2631,9 @@ export class DrawingViewerComponent {
   /** The shape the menu opens on: Copy style copies it, and it becomes the selection unless it is in it already. */
   private menuOn(shape: SelectedEntity): void {
     this.menuEntity = shape;
+    // Annotation PRD D4, D29: a dimension or a leader has its own entries; what the shape is, is asked of the worker as the menu opens.
+    this.menuAnnotation.set(null);
+    void this.annotate.host.prefetch([shape.handle]).then(() => this.menuAnnotation.set(this.menuEntity === shape ? this.annotate.host.annotationKind(shape.handle) : null));
     if (!this.selection.handles.has(shape.handle)) {
       this.selection.apply([shape], 'replace');
       this.updateMeasure();
@@ -2687,6 +2695,11 @@ export class DrawingViewerComponent {
         if (this.selection.size > 0) this.commentOpen.set(true);
         return;
       default:
+        // The dimension's and the leader's entries are commands of their own, on the selection the menu made.
+        if (typeof item === 'string' && item.startsWith('command:')) {
+          this.runCommand(item.slice('command:'.length));
+          return;
+        }
         if (typeof item === 'string' && this.menuEntity !== null) void this.runShapeAction(item, this.menuEntity, this.selection.entities());
     }
   }

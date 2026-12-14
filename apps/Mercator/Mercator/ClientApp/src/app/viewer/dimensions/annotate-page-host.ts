@@ -13,6 +13,7 @@ export class AnnotatePageHost implements AnnotationHost {
   private readonly described = new Map<string, AnnotateDescription['dimensions'][number]>();
   private readonly boundaries = new Map<string, AnnotateDescription['boundaries'][number]>();
   private readonly points_ = new Map<string, CoordinateRow>();
+  private readonly leaders = new Set<string>();
   private legend: readonly LegendItem[] | null = null;
   private provider: (() => AnnotContext | null) | null = null;
   private builder: AnnotContext | null = null;
@@ -36,6 +37,7 @@ export class AnnotatePageHost implements AnnotationHost {
     this.described.clear();
     this.boundaries.clear();
     this.points_.clear();
+    this.leaders.clear();
   }
 
   /** The text engine and styles of the builder, from the page's fonts; null while they are not loaded (a preview then shows lines only). */
@@ -66,6 +68,7 @@ export class AnnotatePageHost implements AnnotationHost {
     for (const dimension of answer.description.dimensions) this.described.set(dimension.handle, dimension);
     for (const boundary of answer.description.boundaries) this.boundaries.set(boundary.handle, boundary);
     for (const point of answer.description.points) this.points_.set(point.handle, point.row);
+    for (const handle of answer.description.leaders) this.leaders.add(handle);
   }
 
   context(): AnnotContext | null {
@@ -75,7 +78,7 @@ export class AnnotatePageHost implements AnnotationHost {
   // ---- AnnotationHost ----
 
   dimStyles(): readonly DimStyleInfo[] {
-    return (this.snapshot?.dimStyles ?? []).map(({ name, style }) => ({ name, style, uses: null }));
+    return (this.snapshot?.dimStyles ?? []).map(({ name, style, uses }) => ({ name, style, uses: uses ?? null }));
   }
 
   currentDimStyle(): string | null {
@@ -84,6 +87,11 @@ export class AnnotatePageHost implements AnnotationHost {
 
   unitsPerMetre(): number {
     return this.snapshot?.unitsPerMetre ?? 1;
+  }
+
+  /** What a prefetched shape is, for the shape menu: a dimension, a leader, or neither (or not asked yet). */
+  annotationKind(handle: string): 'dimension' | 'leader' | null {
+    return this.described.has(handle) ? 'dimension' : this.leaders.has(handle) ? 'leader' : null;
   }
 
   dimension(entity: SelectedEntity) {

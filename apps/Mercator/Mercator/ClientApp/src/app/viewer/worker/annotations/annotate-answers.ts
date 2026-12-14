@@ -1,5 +1,5 @@
 import { overridesFromCad, type BoundaryLine, type DimensionData } from '@mintplayer/mercator-annotate';
-import { dimensionOverridesOf, LwPolyline } from '@mintplayer/mercator-cad';
+import { dimensionOverridesOf, Leader, LwPolyline, MultiLeader, referenceKey } from '@mintplayer/mercator-cad';
 import { typedNumberMarks, unitsPerMetreOf, type DimensionDraft } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../../styles/styles-host';
 import type { ParcelRead } from '../../parcels/parcels.protocol';
@@ -23,8 +23,14 @@ export async function annotateSnapshot(host: StylesHost): Promise<AnnotateSnapsh
   const document = host.view.builder.entities([]).document;
   const dimensions = await scanDimensions(host);
   const last = dimensions.at(-1);
+  // How many dimensions use each style, for the form that must not delete a style that is in use (D4, D28).
+  const used = new Map<string, number>();
+  for (const { copy } of dimensions) {
+    const handle = referenceKey(copy.records[0][1]['style']);
+    if (handle !== undefined) used.set(handle, (used.get(handle) ?? 0) + 1);
+  }
   return {
-    dimStyles: document.dimensionStyles.entries().map((style) => ({ name: style.name, style: dimStyleOfDocument(document, style.name) })),
+    dimStyles: document.dimensionStyles.entries().map((style) => ({ name: style.name, style: dimStyleOfDocument(document, style.name), uses: used.get(style.handle.toString(16).toUpperCase()) ?? 0 })),
     currentDimStyle: document.header.currentDimensionStyleName || null,
     unitsPerMetre: unitsPerMetreOf(host.view.styles.insUnits),
     legendItems: [],
@@ -61,7 +67,14 @@ async function describe(host: StylesHost, handles: readonly string[]): Promise<A
     const point = host.view.points.index.get(handle);
     return point === undefined ? [] : [{ handle, row: { name: point.number, x: point.x, y: point.y, ...(point.height === null ? {} : { z: point.height }), ...(point.code === '' ? {} : { code: point.code }) } }];
   });
-  return { dimensions, boundaries, points };
+  // The leaders among them: the entities are read where the shapes are (D29).
+  const leaders: string[] = [];
+  for (const handle of handles) {
+    if (dimensions.some((d) => d.handle === handle) || boundaries.some((b) => b.handle === handle)) continue;
+    const [read] = await host.readShapes(await locate(host, handle), false);
+    if (read?.entity instanceof Leader || read?.entity instanceof MultiLeader) leaders.push(handle);
+  }
+  return { dimensions, boundaries, points, leaders };
 }
 
 /** Answers one question. `parcels` of a plan query are read by the parcels' own code; the worker passes what it read. */

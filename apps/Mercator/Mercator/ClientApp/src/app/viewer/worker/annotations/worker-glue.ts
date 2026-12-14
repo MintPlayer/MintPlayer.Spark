@@ -1,6 +1,9 @@
 import type { CoordinateRow } from '@mintplayer/mercator-annotate';
 import type { Command, Entity } from '@mintplayer/mercator-cad';
-import { rowsOfBoundary, tableOptionsFromXData, TABLE_OPTIONS_KEY, type AnnotateChange, type TableSources } from '@mintplayer/mercator-snap';
+import { rowsOfBoundary, tableOptionsFromXData, TABLE_OPTIONS_KEY, unitsPerMetreOf, type AnnotateChange, type TableSources } from '@mintplayer/mercator-snap';
+import { Viewport } from '@mintplayer/mercator-cad';
+import { viewportViewOf } from '@mintplayer/mercator-render';
+import { placedCopies } from '../../styles/placed-copies';
 import { parcelsOfShapes } from '../../parcels/parcels-worker';
 import { joined, type StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
@@ -9,7 +12,13 @@ import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, fo
 import type { AnnotateRequest } from './annotate.protocol';
 import { boundaryOf } from './annotate-answers';
 import { carrying, locate, TABLE_ID } from './apply-annotate';
-import type { DimensionContext } from './apply-dimensions';
+import { releaseShapes, type DimensionContext } from './apply-dimensions';
+import { dimensionOfRecord, associationOfRecord } from './association-link';
+import { FollowIndex } from './dimension-scan';
+import { dimensionPictures, type TransformedDimension } from './transform-pictures';
+import { relinkCopies as relinkDimensionCopies } from './dimension-links';
+import type { CellRecords } from '@mintplayer/mercator-render';
+import type { Operation } from '@mintplayer/mercator-cad';
 import { dimensionEditsOf } from './dimension-edits';
 import { legendItemsOf } from './legend-items';
 
@@ -53,22 +62,99 @@ async function coordinateSources(host: StylesHost): Promise<Map<string, readonly
   return rows;
 }
 
-/** What the drawing holds now, which the tables made from it are compared with (D8). A view is not known here: those tables are left as they are. */
+/**
+ * The view each sheet shows (D8): its scale n of 1:n and the turn of north, by the sheet's block handle, which is what a north arrow or a scale bar
+ * that follows a view keeps as its view (`followView`). A sheet with no view of model space has none, and its tables are left as they are.
+ */
+async function viewsOfSheets(host: StylesHost): Promise<Map<string, { scale: number; north: number }>> {
+  const views = new Map<string, { scale: number; north: number }>();
+  const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
+  const copies = await placedCopies(host, ['"Viewport"'], (record) => record.$t === 'Viewport');
+  for (const { records, entity } of copies) {
+    if (!(entity instanceof Viewport)) continue;
+    const cell = host.view.saves.cellOf(records[0][0]);
+    const owner = typeof cell === 'string' ? cell.split(':')[0] : undefined;
+    const shown = viewportViewOf(entity);
+    if (owner !== undefined && shown !== null && !views.has(owner)) views.set(owner, { scale: (shown.scale * 1000) / unitsPerMetre, north: shown.twist });
+  }
+  return views;
+}
+
+/** What the drawing holds now, which the tables made from it are compared with (D8). */
 async function tableSourcesOf(host: StylesHost): Promise<TableSources> {
   const rows = await coordinateSources(host);
-  return { rows: (id) => rows.get(id), legend: await legendItemsOf(host), view: () => null };
+  const views = await viewsOfSheets(host);
+  return { rows: (id) => rows.get(id), legend: await legendItemsOf(host), view: (id) => (id === null ? null : (views.get(id) ?? null)) };
+}
+
+// ---- What each cell follows (annotation PRD D6): one index per open drawing, filled as cells load and as commands apply ----
+
+const followIndexes = new WeakMap<object, FollowIndex>();
+
+/** The follow index of a drawing: the edit narrows its scan to the cells whose dimensions follow what changed. */
+export const followIndexOf = (view: object): FollowIndex => {
+  let index = followIndexes.get(view);
+  if (index === undefined) followIndexes.set(view, (index = new FollowIndex()));
+  return index;
+};
+
+/** A cell that was read: the DIMASSOC records in it say which dimensions follow which shapes. */
+export function noteCellRecords(view: object, cell: number, records: CellRecords): void {
+  const found: { handle: string; association: ReturnType<typeof associationOfRecord> }[] = [];
+  for (const [, record] of records) {
+    if (record.$t !== 'DimAssoc') continue;
+    const dimension = dimensionOfRecord(record);
+    if (dimension !== null) found.push({ handle: dimension, association: associationOfRecord(record) });
+  }
+  followIndexOf(view).noteCell(cell, found);
+}
+
+/** The operations a command, an undo or a redo applied. `cellOf` is the cell number a handle is saved in, null for the edit layer. */
+export function noteFollowOperations(view: object, operations: readonly Operation[], cellOf: (handle: string) => number | null): void {
+  followIndexOf(view).noteOperations(operations, cellOf);
+}
+
+/** An erase of dimensions: the shapes they followed no longer tell them (D6). Joined to the erase, so one undo brings both back. */
+export async function releaseInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
+  if (!command.inverses.some((operation) => operation.op === 'put' && operation.record.$t === 'DimAssoc')) return command;
+  try {
+    const request = { type: 'modify', name: command.name, owner, entities: [] } as unknown as ModifyRequest;
+    const released = await releaseShapes(host, request, command);
+    return released.operations.length === 0 ? command : joined(command, released);
+  } catch {
+    return command;
+  }
+}
+
+/**
+ * Dimensions that a transform, a copy or a paste made: the copies follow the copies of their shapes (D6), and each gets its picture again
+ * from its new points, a copy in a block of its own (D28, D29). Returns the command of the pictures, to join before the dimensions' own.
+ */
+export async function transformPictures(host: StylesHost, owner: string, name: string, items: readonly TransformedDimension[], copies: readonly { readonly old: string; readonly entity: Entity }[] | null, moved: ReadonlySet<string> = new Set()): Promise<Command | null> {
+  if (copies !== null) relinkDimensionCopies(copies);
+  if (items.length === 0) return null;
+  const request = { type: 'modify', name, owner, entities: [] } as unknown as ModifyRequest;
+  const made = await dimensionPictures(host, request, await annotateContext(host, false), items, moved);
+  return made.operations.length === 0 ? null : made;
 }
 
 /** The context the ops get: the worker's own text engine and the drawing's styles, and the sources of the tables for a refresh. */
 export async function annotateContext(host: StylesHost, withSources = true): Promise<DimensionContext> {
   const sources = withSources ? await tableSourcesOf(host) : null;
-  return { ...annotateContextOf(host, workerFonts().engine, sources), onLooksDifferent: () => sayLooksDifferent(host) };
+  return { ...annotateContextOf(host, workerFonts().engine, sources), followIndex: followIndexOf(host.view), onLooksDifferent: () => sayLooksDifferent(host) };
+}
+
+/** A north arrow or a scale bar that follows "the view" follows the view of the sheet it is made on: its view is that sheet's block (D8). */
+function followingThisSheet(request: ModifyRequest, change: AnnotateChange): AnnotateChange {
+  const op = change.annotate as unknown as { op?: string; followView?: string | null };
+  if ((op.op !== 'north' && op.op !== 'scaleBar') || op.followView !== 'yes') return change;
+  return { ...change, annotate: { ...change.annotate, followView: request.owner } } as unknown as AnnotateChange;
 }
 
 /** An `annotate` modification as one command, and the snapshot the page's commands read after it. */
 export async function annotateChange(host: StylesHost, request: ModifyRequest, change: AnnotateChange): Promise<void> {
   const context = await annotateContext(host);
-  await annotateModify(host, request, change, context);
+  await annotateModify(host, request, followingThisSheet(request, change), context);
   await postAnnotateSnapshot(host);
 }
 
@@ -101,7 +187,9 @@ export async function followInCommand(host: StylesHost, owner: string, command: 
   try {
     // Only the name and the layout of the request are read by the step.
     const request = { type: 'modify', name: command.name, owner, entities: [] } as unknown as ModifyRequest;
-    const followed = await followDimensions(host, request, handles, await annotateContext(host, false), changed);
+    // A dimension this command changes itself (moved with its shapes) is planned by the command, not from its old records.
+    const own = new Set(command.operations.flatMap((operation) => (operation.op === 'put' && String(operation.record.$t).startsWith('Dimension') ? [operation.handle] : [])));
+    const followed = await followDimensions(host, request, handles, await annotateContext(host, false), changed, undefined, new Set(), own);
     if (followed.looksDifferent) sayLooksDifferent(host);
     return followed.command.operations.length === 0 ? command : joined(command, followed.command);
   } catch {
