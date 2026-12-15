@@ -10708,6 +10708,11 @@
       "fr": "Seconde extrémité du diamètre",
       "nl": "Tweede eindpunt van de diameter"
     },
+    "promptDimAlignedPosition": {
+      "en": "Where does the dimension line go",
+      "fr": "Où placer la ligne de cote",
+      "nl": "Waar komt de maatlijn"
+    },
     "promptDimAngleArc": {
       "en": "Where does the angle's arc go",
       "fr": "Où placer l'arc de l'angle",
@@ -10743,6 +10748,21 @@
       "fr": "Où placer la cote",
       "nl": "Waar komt de maat"
     },
+    "promptDimBaselinePoint": {
+      "en": "Next point, measured from the first (Enter to finish)",
+      "fr": "Point suivant, mesuré depuis le premier (Entrée pour terminer)",
+      "nl": "Volgende punt, gemeten vanaf het eerste (Enter om te stoppen)"
+    },
+    "promptDimContinuePoint": {
+      "en": "Next point (Enter to finish)",
+      "fr": "Point suivant (Entrée pour terminer)",
+      "nl": "Volgende punt (Enter om te stoppen)"
+    },
+    "promptDimDiameterPlace": {
+      "en": "Where does the diameter go",
+      "fr": "Où placer la cote du diamètre",
+      "nl": "Waar komt de diameter"
+    },
     "promptDimFirstPoint": {
       "en": "First point (Enter chooses a shape)",
       "fr": "Premier point (Entrée choisit une forme)",
@@ -10752,6 +10772,11 @@
       "en": "Which arrow",
       "fr": "Quelle flèche",
       "nl": "Welke pijl"
+    },
+    "promptDimLinePosition": {
+      "en": "Where does the dimension line go",
+      "fr": "Où placer la ligne de cote",
+      "nl": "Waar komt de maatlijn"
     },
     "promptDimOrdinateEnd": {
       "en": "End of the leader (H: east or X, V: north or Y)",
@@ -10777,6 +10802,11 @@
       "en": "Distance from the shape to the dimension line",
       "fr": "Distance entre la forme et la ligne de cote",
       "nl": "Afstand van de vorm tot de maatlijn"
+    },
+    "promptDimRadiusPlace": {
+      "en": "Where does the radius go",
+      "fr": "Où placer la cote du rayon",
+      "nl": "Waar komt de straal"
     },
     "promptDimReassociate_angleVertex": {
       "en": "Corner of the angle or centre: choose a shape (Enter keeps it)",
@@ -11123,6 +11153,16 @@
       "fr": "Où est ce point dans le dessin ?",
       "nl": "Waar ligt dat punt in de tekening?"
     },
+    "promptLeaderFirstPoint": {
+      "en": "Point of the arrow",
+      "fr": "Pointe de la flèche",
+      "nl": "Punt van de pijl"
+    },
+    "promptLeaderNextPoint": {
+      "en": "Next point (Enter to finish)",
+      "fr": "Point suivant (Entrée pour terminer)",
+      "nl": "Volgende punt (Enter om te stoppen)"
+    },
     "promptLeaderStyle": {
       "en": "Leader style",
       "fr": "Style de repère",
@@ -11243,10 +11283,20 @@
       "fr": "Flèche suivante (Entrée pour terminer)",
       "nl": "Volgende pijl (Enter om te stoppen)"
     },
+    "promptMultileaderContent": {
+      "en": "Where does the text go",
+      "fr": "Où placer le texte",
+      "nl": "Waar komt de tekst"
+    },
     "promptMultileaderEditWhat": {
       "en": "Add or remove an arrow",
       "fr": "Ajouter ou supprimer une flèche",
       "nl": "Een pijl toevoegen of verwijderen"
+    },
+    "promptMultileaderRemoveNear": {
+      "en": "Arrow to remove",
+      "fr": "Flèche à supprimer",
+      "nl": "Pijl om te verwijderen"
     },
     "promptNewAngle": {
       "en": "New angle",
@@ -11347,6 +11397,11 @@
       "en": "Insertion point",
       "fr": "Point d'insertion",
       "nl": "Invoegpunt"
+    },
+    "promptPdfLayers": {
+      "en": "The PDF's layers to show",
+      "fr": "Les calques du PDF à afficher",
+      "nl": "De lagen van de PDF die je ziet"
     },
     "promptPdfLayersOff": {
       "en": "Layers that are off",
@@ -11887,6 +11942,11 @@
       "en": "Text height",
       "fr": "Hauteur du texte",
       "nl": "Teksthoogte"
+    },
+    "promptTextHeightPaper": {
+      "en": "Text height on paper, in mm",
+      "fr": "Hauteur du texte sur le papier, en mm",
+      "nl": "Teksthoogte op papier, in mm"
     },
     "promptTextJustify": {
       "en": "Justification",

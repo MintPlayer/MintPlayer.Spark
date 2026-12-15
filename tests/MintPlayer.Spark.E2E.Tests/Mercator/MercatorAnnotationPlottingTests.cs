@@ -347,8 +347,9 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await ClickAtAsync(page, screen(152001, 168005));
         await Pw.Expect(Prompt(page)).ToContainTextAsync("Second point", new() { Timeout = Timeout });
         await ClickAtAsync(page, screen(152005, 168005));
-        await Pw.Expect(Prompt(page)).Not.ToContainTextAsync("Second point", new() { Timeout = Timeout });
-        await ClickAtAsync(page, screen(152003, 168003));
+        await Pw.Expect(Prompt(page)).ToContainTextAsync("Where does the dimension line go", new() { Timeout = Timeout });
+        // Typed, as the table's corner is: a click this low on the drawing left the prompt waiting.
+        await CommandAsync(page, "152003,168003");
         await DoneAsync(page);
 
         var before = (await ExportDxfAsync(page)).Numbers();

@@ -687,7 +687,7 @@ local script that prints counts only.
   Symbols, hatches and line styles have the same mistake on a sheet and in a drawing in mm, from the styles stage; being corrected.
 - 2026-12-15: the owner allowed the restore of `layouts.ts`, which an agent's script had cut short. With it the page setup's rules came into `sheetOf` (M2), a sheet in metres reads as one, and
   a layout without a paper size gets one (D10). All milestones are built; what is left is one build, the test run, the browser checks and the pull request.
-- 2026-12-15: the first runs of this stage's E2E tests (all six failed at first) found three defects in the app, the rest were the tests' own mistakes.
+- 2026-12-15: the first runs of this stage's E2E tests (all six failed at first) found four defects in the app, the rest were the tests' own mistakes.
   - **A new sheet had no tab** until the drawing was opened again. The worker applies a command to the document it has open, and a command that adds a sheet puts the layout
     dictionary again. The open document made a new object for it, but the root dictionary still held the old one, which did not list the sheet. A table put again was already
     taken over (the layers); a dictionary and an entry of one now are too (`PartialDocument.load`, cad). The sheets' specs had read the records again each time, so only the
@@ -698,6 +698,10 @@ local script that prints counts only.
     user who selects and then clicks the button at once meets it too. A select prompt now gives its shapes once the page has the answer
     (`CommandHost.describe`, the session), and a question for the same shapes joins the one that is out. `command-session.test.ts` holds it, for a
     selection made before the command and one picked at the prompt.
+  - **Twelve prompts of this stage had no text** and showed their key (`app.promptDimLinePosition`): the dimension line's place, the next point of
+    a baseline or a chain, a radius's and a diameter's place, the leader's points, a multileader's text and the arrow to remove, the text height on
+    paper and the PDF's layers. They have their texts in the three languages now, and `command-prompts.spec.ts` reads every prompt from the code
+    and fails on one without them (it lists these twelve on the old file).
   - The tests' own: a selection draws an outline per piece, so they wait for the first rather than count one (attached: a level piece has a box of no
     height, which Playwright calls hidden); the export form stays in the page, hidden; the drawing has AutoCAD's `Layout1`, so a new sheet is opened by
     its name, not as the second tab; the title block is clicked on its row lines, from the printable area's corner, once the tool windows that a wide
