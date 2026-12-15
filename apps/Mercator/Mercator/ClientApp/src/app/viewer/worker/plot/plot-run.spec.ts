@@ -1,9 +1,9 @@
-import { CadDictionary, Color } from '@mintplayer/mercator-cad';
+import { CadDictionary, Color, PlotRotation } from '@mintplayer/mercator-cad';
 import { documentSource, plotPdf, writePenTable, allBlackPen } from '@mintplayer/mercator-plot';
 import { createFontSet } from '@mintplayer/mercator-text';
 import { describe, expect, it } from 'vitest';
 import { invented, line, paperLayout, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
-import { diskLoader } from '../../../../../../../../../libs/mercator/text/src/test-support';
+import { diskLoader } from '../../../repo-files-test-kit';
 import type { PlotJob } from '../../plot/plot-types';
 import { drawingInfoOf, failureOf, PlotJobError, requestsOf, runPlot } from './plot-run';
 import { hostOf } from './plot-test-kit';
@@ -88,7 +88,7 @@ describe('a plot of the open drawing', () => {
     expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe('%PDF-');
     const expected = new Uint8Array(await new Blob(direct.output as BlobPart[]).arrayBuffer());
     expect(bytes.length).toBe(expected.length);
-    expect(Buffer.from(bytes).equals(Buffer.from(expected))).toBe(true);
+    expect(bytes.findIndex((byte, i) => byte !== expected[i])).toBe(-1);
   });
 
   it('plots an SVG for each sheet, named by the sheet', async () => {
@@ -139,5 +139,25 @@ describe('a plot of the open drawing', () => {
     expect(info.drawingScale).toBe(500);
     expect(info.sheets.map((s) => ({ name: s.name, w: s.widthMm, h: s.heightMm }))).toEqual([{ name: 'Sheet 1', w: 841, h: 594 }]);
     expect(info.sheets[0].penTableName).toBe('office.ctb');
+  });
+
+  it('lists and plots a landscape sheet as the screen shows it: a landscape page, not the paper turned', async () => {
+    // As AutoCAD stores "landscape" on A3: the paper upright, 297 by 420 mm, and a quarter turn (found by hand 2026-12-15).
+    const d = drawing(2);
+    const { layout } = paperLayout(d, 'Sheet 1', 297, 420, PlotRotation.Degrees90);
+    const layouts = new CadDictionary();
+    layouts.add('Sheet 1', layout);
+    const root = new CadDictionary();
+    root.add('ACAD_LAYOUT', layouts);
+    d.document.rootDictionary = root;
+    expect(drawingInfoOf(d.document, 500).sheets.map((s) => [s.widthMm, s.heightMm])).toEqual([[420, 297]]);
+
+    const result = await runPlot(hostOf(d, 2), jobOf({ sheets: [{ kind: 'layout', name: 'Sheet 1' }] }), hooksOf());
+    const text = new TextDecoder('latin1').decode(new Uint8Array(await result.files[0].blob.arrayBuffer()));
+    const box = /\/MediaBox\s*\[([^\]]+)\]/.exec(text)![1].trim().split(/\s+/).map(Number);
+    // 420 by 297 mm in points, and no /Rotate that would turn it back.
+    expect((box[2] - box[0]) * (25.4 / 72)).toBeCloseTo(420, 1);
+    expect((box[3] - box[1]) * (25.4 / 72)).toBeCloseTo(297, 1);
+    expect(text).not.toMatch(/\/Rotate\s+[1-9]/);
   });
 });

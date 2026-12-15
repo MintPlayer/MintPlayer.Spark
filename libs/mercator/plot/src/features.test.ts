@@ -6,7 +6,8 @@ import { loadPdfJs } from '../../pdf/src/testing/pdfjs';
 import { encodePng } from '../../pdf/src/testing/fixtures';
 import { plotPdf } from './plot-pdf';
 import { documentSource } from './sheet';
-import { invented, line, paperLayout, paperViewport, plotOptionsWithFonts, polyline, sourceOf, text, viewport } from './testing/invented';
+import { plotOptionsWithFonts } from './testing/fonts';
+import { invented, line, paperLayout, paperViewport, polyline, sourceOf, text, viewport } from './testing/invented';
 import { read, strokedSegments, textsOf } from './testing/pdf-read';
 
 /** A sheet of A3 with one view at 1:200 over the model. */

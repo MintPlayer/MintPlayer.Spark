@@ -46,12 +46,20 @@ export interface PlotHooks {
   readonly now?: Date;
 }
 
+/**
+ * A sheet is plotted as the screen shows it, upright: a landscape sheet is a landscape page (annotation PRD D10). Its page setup stores the
+ * paper upright and a quarter turn (AutoCAD's "landscape" on 297 by 420 mm), and the page as it comes out of a printer was a portrait page
+ * with the drawing on its side, which the dialog called portrait (found by hand 2026-12-15). A PDF is read on a screen first, and a printer
+ * turns a page to its paper.
+ */
+const UPRIGHT = true;
+
 /** The sheets of the drawing in the order of its tabs, with the page setup the dialog shows. */
 export function drawingInfoOf(document: CadDocument, drawingScale: number): PlotDrawingInfo {
   const sheets: PlotSheetInfo[] = [];
   for (const layout of layoutsInTabOrder(document)) {
     if (!layout.isPaperSpace()) continue;
-    const geometry = sheetGeometry(layout, false);
+    const geometry = sheetGeometry(layout, UPRIGHT);
     if (geometry === null) continue;
     sheets.push({
       name: layout.name,
@@ -76,7 +84,7 @@ export function requestsOf(job: PlotJob, document: CadDocument): SheetRequest[] 
   return job.sheets.map((sheet: PlotJobSheet): SheetRequest => {
     if (sheet.kind === 'layout') {
       const layout = layoutNamed(document, sheet.name);
-      if (sheetGeometry(layout, false) === null) throw new PlotJobError('noPaper', `The sheet ${sheet.name} has no paper size.`);
+      if (sheetGeometry(layout, UPRIGHT) === null) throw new PlotJobError('noPaper', `The sheet ${sheet.name} has no paper size.`);
       return { kind: 'layout', layout, name: sheet.name };
     }
     return {
@@ -96,7 +104,7 @@ export function requestsOf(job: PlotJob, document: CadDocument): SheetRequest[] 
 /** The page of a request, in millimetres. */
 function pageOf(request: SheetRequest): { widthMm: number; heightMm: number } {
   if (request.kind === 'model') return { widthMm: request.sheet.widthMm, heightMm: request.sheet.heightMm };
-  const geometry = sheetGeometry(request.layout, false);
+  const geometry = sheetGeometry(request.layout, UPRIGHT);
   if (geometry === null) throw new PlotJobError('noPaper', `The sheet ${request.name ?? request.layout.name} has no paper size.`);
   return { widthMm: geometry.widthMm, heightMm: geometry.heightMm };
 }
@@ -118,6 +126,7 @@ async function optionsOf(job: PlotJob, hooks: PlotHooks, files: PlotFiles, repor
     title: job.title,
     creationDate: hooks.now ?? new Date(),
     pixels: files.pixels,
+    uprightPages: UPRIGHT,
   };
 }
 

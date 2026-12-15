@@ -19,7 +19,7 @@ const png = (depth: number): Uint8Array => {
 
 const served = (bytes: Uint8Array, ranges = true): typeof fetch =>
   (async (_url: unknown, init?: RequestInit) => {
-    const range = /bytes=(\d+)-(\d+)/.exec(String((init?.headers as Record<string, string>).Range));
+    const range = /bytes=(\d+)-(\d+)/.exec(String((init?.headers as Record<string, string>)['Range']));
     const slice = bytes.slice(Number(range![1]), Number(range![2]) + 1);
     return new Response(slice, { status: ranges ? 206 : 200 });
   }) as typeof fetch;

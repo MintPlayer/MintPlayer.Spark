@@ -41,8 +41,8 @@
           <!-- The toolbar in three groups (the re-group, D12): the drawing's (above), the windows', the input. -->
           <span class="bar-separator" role="separator"></span>
           <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
-               stood. A closed window is one click away. -->
-          @for (window of windows(); track window.pane) {
+               stood. A closed window is one click away. The typed numbers' list has none (`toggles`). -->
+          @for (window of toggles(); track window.pane) {
             <button
               type="button"
               class="tool"

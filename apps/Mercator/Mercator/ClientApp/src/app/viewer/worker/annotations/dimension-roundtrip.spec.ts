@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { overridesFromCad } from '@mintplayer/mercator-annotate';
 import {
   ACadVersion,
@@ -24,13 +22,13 @@ import { contextOf } from './apply-annotate';
 import { applyDimension, followedBy, releaseShapes, type DimensionContext } from './apply-dimensions';
 import { draft, drawLine, ends, reactorsOf, request } from './dimension-test-kit';
 import { scanDimensions } from './dimension-scan';
+import { newDrawingBytes } from '../../../repo-files-test-kit';
 
 // A drawing made through the worker's own code on the CAD library's new-drawing template (so every table the writers need is there),
 // written to DXF and DWG and read back (annotation PRD D6, M10); and what the loose ends of the links do (no reactor is left behind).
 // Invented drawings only.
 
-const TEMPLATE = join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf');
-const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(TEMPLATE))).document;
+const template = (): CadDocument => readDxf(newDrawingBytes()).document;
 
 interface Made {
   readonly host: SurveyHost;

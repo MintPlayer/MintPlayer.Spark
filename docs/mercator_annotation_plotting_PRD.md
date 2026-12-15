@@ -386,11 +386,24 @@ own (#848, owner, 2026-12-14), because it is live today.
 ### The sheet
 
 - **D9 — A sheet is the file's own layout,** so AutoCAD shows the same. A new one starts from a template (D24). Views can be added, turned, locked and given their own hidden layers.
+  - **Around the sheet is grey** (2026-12-15, *mine*, found by the E2E test of the panes side by side). A sheet is drawn for paper, so a colour 7 is black on it
+    and off it, as in AutoCAD. Around the sheet the frame kept the model's background (RGB 30): a line drawn there could not be seen, and a 40-pixel line added no
+    edge to the layout's copy. The frame is cleared to a middle grey now (`SHEET_SURROUND`, RGB 128), against which black lines, colours and the white sheet with
+    its shadow all show. Proof, by hand on the same layout: the line above the sheet adds 89 edge pixels to the copy, and 0 before; the E2E test holds it.
+    Evidence for AutoCAD: its users call it "the grey area outside the paper sheet", and one Autodesk forum reply gives its colour as 191,191,191.
+    *Rejected:* the model's dark background (what is drawn there can't be seen), AutoCAD's light grey (little contrast with the white sheet, in an app that is dark
+    around it), and a colour 7 that is white off the sheet and black on it (a line can cross the sheet's edge; AutoCAD draws one colour for the whole layout).
 - **D10 — Paper is an A size, or an A size's height with any length.** More than a third of the real plans are not an A size (F2). The length can follow from the drawing.
   - The forms of "New sheet" and "Page setup" have the length in mm: empty is the A size's own, a larger number makes a long sheet (`User_…`), less or no number is refused (2026-12-15, found by the E2E tests:
     the model had the length, the forms didn't). "Page setup" starts from the chosen sheet's own paper; before, it showed A3 whatever the sheet had, so OK on an A1 sheet made it A3.
     It sends no change when nothing changed. Proven by `paper-form.spec.ts`.
   - *Not yet:* the length doesn't follow the drawing by itself; the user types it.
+  - **A sheet is plotted as the screen shows it** (2026-12-15, *mine*, found by hand). A landscape sheet's page setup stores the paper upright and a quarter turn
+    (297 by 420 mm and 90 degrees), and the plot gave the paper as it comes out of a printer: a portrait PDF page with the drawing on its side, which the plot dialog
+    called "A3 portrait". The app now plots with the library's `uprightPages`: the page is 420 by 297 mm with no `/Rotate`, the dialog says "A3 landscape" and
+    the preview is landscape; a long sheet reads 2600 × 594 mm. `plot-run.spec.ts` holds it and fails with the old default.
+    *Rejected:* the paper as it comes out (a PDF is read on a screen first, and a printer turns a page to its paper), and a portrait page with `/Rotate 90` (a viewer
+    shows it upright, but a program that ignores `/Rotate` shows it on its side).
   - **A layout without a paper size gets one** (2026-12-15, *mine*). A drawing that never had a page setup has a width and height of 0: 11 of the 29 layouts the plot was compared on. It gets
     the size in its paper's name (`ISO_A0_(1189.00_x_841.00_MM)`, `A3`, `Letter`), or else A3, through `paperSizeOf`, which `sheetOf` calls. So the screen, the sheet commands and the plot see the
     same paper. Before, the screen showed no paper and the plot refused with "no paper size". *Rejected:* the fallback in the plot alone (the screen and the plot would disagree), and rounding the
@@ -472,6 +485,11 @@ own (#848, owner, 2026-12-14), because it is live today.
   - A layout kept from before opens no new window by itself: on a wide screen none, on a narrow one only a window that is in the dock's list. Typed numbers used to open on
     every kept layout. `tool-windows.spec.ts` holds both.
   - Proof: `MercatorUnitsTests`, which failed on CI, pass here, 3 of 3.
+  - **The typed numbers' list has no toggle in the toolbar** (2026-12-15, *mine*, from the phone tests on CI, run 49501440245). The toolbar has a toggle per window
+    (§5.53), and on a phone of 390 by 844 the toggles of Sheets, Insert and Typed numbers took it from three rows to four: the drawing kept 244 px of height, and 25 px
+    while the tools were customized. Without the list's toggle it is three rows again and the drawing 278 px. The list still opens from its command in Annotate, a
+    dimension's menu and the Windows menu (checked in the browser).
+    *Rejected:* leaving out the toggles of Sheets or Insert (tool windows as the others are), and a toolbar that scrolls in one row (the dock's own behaviour).
   - *Rejected:* a larger screen in the tests (users have screens of this size), and a scrolling Annotate window (a tool below the fold is a tool nobody finds).
 - **D31 — pdf.js and the PDF writer have entry points of their own** (2026-12-15, *mine*, from `production-build.test.mjs` on CI, reproduced here with the same names).
   A bundler emits the chunk of a dynamic import for every bundle that reaches it, even where the call is never made (Stage 3 met it with geotiff:
@@ -767,6 +785,23 @@ local script that prints counts only.
     one open (`dataFor`); the dialogs open with no error.
   - A new sheet from a template said "no coordinate system" and "3 shapes pasted", and selected its shapes on the sheet on screen. A sheet's own paste answers nothing now.
   - A browser test's comment gave the wrong reason for typing a point: the command line's list of options covers the lower part of the drawing.
+  - A landscape sheet was plotted as a portrait page with the drawing on its side (D10, "A sheet is plotted as the screen shows it").
+- 2026-12-15: the tests on CI (run 49501440245) found these, each corrected at its cause:
+  - The app's unit specs ran for the first time in this stage, and their build failed. Eleven of this stage's specs and test kits read the templates, a font and
+    the app's own sources with `node:fs` and `__dirname`, and the plot library's `invented.ts` brought in the text library's disk loader. The app's test target
+    bundles the specs for the browser, where `node:` does not resolve, and from a folder of its own. They read through `repo-files-test-kit.ts` now (Node's
+    modules taken at run time, paths from the repository's root), and the fonts of the plot tests are in `testing/fonts.ts`. One spec had a path of this machine.
+    The same build type-checks the specs, which a run of vitest alone does not: six of this stage's specs had type errors (a `must` that narrowed nothing, an
+    optional row setter called with two of its three arguments, Node's `Buffer`). They are corrected, and the 16 specs touched build and pass in the app's own
+    test target (`nx run @spark-apps/mercator:test`, 108 tests).
+  - Four phone tests: the toolbar took a fourth row (D30, "The typed numbers' list has no toggle in the toolbar").
+  - Two tests of the panes side by side counted the bright pixels of a layout's copy. A sheet is white paper now, and a line drawn on it is dark: the count fell. They
+    count edge pixels now, which a line adds on either background. One of them still failed, with the same count before and after its line: the line was drawn above
+    the sheet, black on the screen's near-black. That was a defect of the app, which the test had found (D9, "Around the sheet is grey").
+  - The grip test selected nothing at its second click on the parcel. The plot check's form had just closed: its content goes at once, but its modal covers the
+    canvas until it has faded out, and the click landed on the modal (`div.modal.fade` under the point, seen by hand). A user's click there is lost the same way in
+    any Bootstrap modal, so the test waits for the modal's footer to be hidden, as `ExportDxfAsync` already did.
+  - The coverage upload missed the app's report, because its unit specs did not run.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

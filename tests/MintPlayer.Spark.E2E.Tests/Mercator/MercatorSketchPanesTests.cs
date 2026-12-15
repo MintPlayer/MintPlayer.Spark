@@ -115,15 +115,25 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     }
 
     /// <summary>
-    /// The lit pixels of a pane's own canvas: the copy of the renderer's frame that a pane not active shows (D85). The
-    /// active pane's is empty, over the renderer's own canvas.
+    /// The edge pixels of a pane's own canvas: the copy of the renderer's frame that a pane not active shows (D85). The
+    /// active pane's is empty, over the renderer's own canvas. A pixel is an edge when it differs from the one left of it or
+    /// above it, so a line adds about twice its length whatever it is drawn on: light on model space's dark background, dark
+    /// on a sheet's white paper (annotation PRD). An empty canvas has none.
     /// </summary>
     private static Task<int> CopiedPixelsAsync(ILocator sketch) => sketch.Locator("canvas").First.EvaluateAsync<int>("""
         (canvas) => {
-          const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-          let lit = 0;
-          for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 3 * 30 + 90) lit++;
-          return lit;
+          const { width, height } = canvas;
+          const data = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+          const differs = (a, b) =>
+            Math.abs(data[a] - data[b]) + Math.abs(data[a + 1] - data[b + 1]) + Math.abs(data[a + 2] - data[b + 2]) + Math.abs(data[a + 3] - data[b + 3]) > 60;
+          let edges = 0;
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const i = (y * width + x) * 4;
+              if ((x > 0 && differs(i, i - 4)) || (y > 0 && differs(i, i - 4 * width))) edges++;
+            }
+          }
+          return edges;
         }
         """);
 
@@ -134,7 +144,7 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         {
             var lit = await CopiedPixelsAsync(sketch);
             if (condition(lit)) return lit;
-            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"{because}, but its copy has {lit} lit pixels");
+            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"{because}, but its copy has {lit} edge pixels");
             await Task.Delay(100);
         }
     }
@@ -172,7 +182,7 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await CommandAsync(page, "152001,168003");
         await CommandAsync(page, "152009,168022");
         await page.Keyboard.PressAsync("Escape");
-        await WaitForCopyAsync(paper, lit => lit > before + 100, $"the layout shows the line drawn in model space ({before} lit pixels before it)");
+        await WaitForCopyAsync(paper, lit => lit > before + 100, $"the layout shows the line drawn in model space ({before} edge pixels before it)");
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
         // The wheel acts on the pane under the pointer and changes nothing else; a press makes it the active one (D83).
@@ -386,6 +396,6 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
         await LayoutButton(page, Model).ClickAsync();
         await ExpectActiveAsync(page, "model");
-        await WaitForCopyAsync(paper, lit => lit > before + 20, $"the layout has the line of 40 pixels ({before} lit pixels before it)");
+        await WaitForCopyAsync(paper, lit => lit > before + 20, $"the layout has the line of 40 pixels ({before} edge pixels before it)");
     }
 }

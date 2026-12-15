@@ -4,10 +4,7 @@ import {
   BlockRecord, CadDocument, Layer, Layout, Line, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotPaperUnits, PlotRotation, PlotType, TextEntity, Viewport, XY, XYZ,
   blockModelSpaceName, type Entity,
 } from '@mintplayer/mercator-cad';
-import { createFontSet, createTextEngine } from '@mintplayer/mercator-text';
-import { diskLoader } from '../../../text/src/test-support';
 import { documentSource } from '../sheet';
-import type { PlotOptions } from '../types';
 
 export interface Invented {
   document: CadDocument;
@@ -106,12 +103,6 @@ export function paperViewport(d: Invented, block: BlockRecord): Viewport {
   const v = new Viewport();
   d.add(v, block);
   return v;
-}
-
-/** Plot options with the shipped fonts. */
-export async function plotOptionsWithFonts(extra: PlotOptions = {}): Promise<PlotOptions> {
-  const fonts = createFontSet(diskLoader);
-  return { fonts, draw: { text: createTextEngine(fonts) }, creationDate: new Date(Date.UTC(2026, 11, 14)), ...extra };
 }
 
 export const sourceOf = (d: Invented, scale = 1000): ReturnType<typeof documentSource> => documentSource(d.document, { drawingScale: scale });

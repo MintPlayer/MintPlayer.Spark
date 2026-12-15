@@ -77,15 +77,21 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await Pw.Expect(page.Locator(form)).ToHaveCountAsync(0, new() { Timeout = Timeout });
     }
 
-    /// <summary>The checking form, listed by PLOTCHECK, closed again.</summary>
+    /// <summary>
+    /// The checking form, listed by PLOTCHECK, closed again. Its content goes at once, but its modal covers the canvas until it
+    /// has faded out: a click on the drawing before then lands on the modal and selects nothing (seen by hand, 2026-12-15). Its
+    /// footer stays in the page, hidden, once it has.
+    /// </summary>
     private static async Task<string> PlotCheckTextAsync(IPage page)
     {
         await CommandAsync(page, "plotCheck");
         var form = page.Locator("[data-plot-check]");
         await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
         var text = await form.InnerTextAsync();
-        await page.Locator("[data-plot-check-close]").ClickAsync();
+        var close = page.Locator("[data-plot-check-close]");
+        await close.ClickAsync();
         await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await Pw.Expect(close).ToBeHiddenAsync(new() { Timeout = Timeout });
         return text;
     }
 

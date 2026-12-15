@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { fromRecords, Insert, LwPolyline, NORTH_TABLE, readDxf, readKeyValues, TABLE_ID, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { sheetOf } from '@mintplayer/mercator-render';
 import {
@@ -22,15 +20,17 @@ import { ANNOT_APP } from '@mintplayer/mercator-annotate';
 import { describe, expect, it } from 'vitest';
 import { addPlainTemplates, isPlainTemplate, LONG_LENGTH, PLAIN_SPECS, plainTitle, TITLE_ROWS, titleBlockName } from './plain-templates';
 import { pastePayloadRecords, templateListings, templatePicture } from './template-graft';
+import { newDrawingBytes } from '../../../repo-files-test-kit';
 
 // Mercator's own plain sheet templates (annotation PRD D24, D11): each is listed with the starter, and a sheet made from it at 1:250 has its
 // view at 1:250, a title block whose scale field says 1:250, and a north arrow that follows its view.
 
-const fresh = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
+const fresh = (): CadDocument => readDxf(newDrawingBytes()).document;
 
-const must = <T>(result: T | { refused: string }): T => {
+/** A plan's result, or the test fails with its refusal: what is left of the result once a refusal is taken out. */
+const must = <T>(result: T): Exclude<T, { readonly refused: string }> => {
   if (isRefusal(result)) throw new Error(`refused: ${result.refused}`);
-  return result as T;
+  return result as Exclude<T, { readonly refused: string }>;
 };
 
 function stored(before: CadDocument, command: Command): CadDocument {

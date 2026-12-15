@@ -271,6 +271,12 @@ export const BACKGROUND = {
 } as const;
 
 /**
+ * What lies around a layout's white sheet (annotation PRD D9): a grey, as AutoCAD shows it. What is drawn there is drawn for
+ * paper, so a colour 7 off the sheet is black, as on it; on the model's dark background it could not be seen.
+ */
+export const SHEET_SURROUND = [0.5, 0.5, 0.5] as const;
+
+/**
  * Mercator's WebGL2 renderer (S1, D10, D16). The scene's tiles hold Float32 offsets from Float64 tile origins; each
  * frame sets `u_origin` to the tile origin minus the view centre, subtracted in Float64 here, so the GPU never sees a
  * Lambert magnitude and a millimetre stays a millimetre at x = 250,000. Lines, arcs, points and glyphs are instanced
@@ -743,11 +749,10 @@ export class Renderer {
 
   /**
    * Clears the canvas to the background, for a frame drawn in passes (§5.23). All of it: a clear does not look at the
-   * viewport, which stays the one of the view being drawn (`setSize`).
+   * viewport, which stays the one of the view being drawn (`setSize`). A layout's frame gives `SHEET_SURROUND`.
    */
-  clearFrame(): void {
+  clearFrame(background: readonly [number, number, number] = BACKGROUND[this.options.background ?? 'dark']): void {
     const gl = this.gl;
-    const background = BACKGROUND[this.options.background ?? 'dark'];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
     else gl.clearColor(background[0], background[1], background[2], 1);

@@ -1,7 +1,8 @@
 import { PlotFlags, PlotRotation, TextStyle, XY, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { plotPdf } from './plot-pdf';
-import { invented, line, paperLayout, paperViewport, plotOptionsWithFonts, polyline, sourceOf, text, viewport } from './testing/invented';
+import { plotOptionsWithFonts } from './testing/fonts';
+import { invented, line, paperLayout, paperViewport, polyline, sourceOf, text, viewport } from './testing/invented';
 import { pageSizeMm, read, strokedSegments, textsOf } from './testing/pdf-read';
 
 /** The longest stroked piece, in mm, that is not the viewport's frame. */

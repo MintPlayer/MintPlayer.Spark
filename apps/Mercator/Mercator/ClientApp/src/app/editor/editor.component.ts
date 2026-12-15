@@ -161,6 +161,13 @@ export default class EditorComponent {
     this.lang.language();
     return toolWindows(this.tools.tree(), this.styleDrawing(), this.t);
   });
+
+  /**
+   * The toolbar's toggles: every window but the typed numbers' list (annotation PRD D23, D30). It opens from its command in Annotate, from a
+   * dimension's menu and from the Windows menu. With a toggle of its own, the toolbar took a fourth row on a phone, beside the Sheets and Insert
+   * windows' toggles, and the drawing kept 25 pixels of height while the tools were customized (found by the E2E tests on CI, 2026-12-15).
+   */
+  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE));
   protected readonly reset = RESET;
   protected readonly customize = CUSTOMIZE;
   protected readonly retry = RETRY;

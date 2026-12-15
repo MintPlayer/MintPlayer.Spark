@@ -1,25 +1,16 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import translations from '../../../App_Data/translations.json';
+import { APP_FOLDER, readRepoText, repoFiles } from './repo-files-test-kit';
 
 // Every prompt a command asks has its text in the three languages. The command line shows `app.prompt<Key>` (`keyOf`), and a
 // missing one shows as the key itself: twelve of Stage 4's prompts did (the dimension line's place, the leader's points, the
 // PDF's layers), found by a browser test that read "app.promptDimLinePosition". The prompts are read from the code: a literal
 // after `prompt:`, or each branch of a choice between two (`a ? 'x' : 'y'`), never the condition's own literals.
 
-const repo = join(__dirname, '..', '..', '..', '..', '..', '..');
-const roots = [join(repo, 'libs', 'mercator'), join(repo, 'apps', 'Mercator', 'Mercator', 'ClientApp', 'src', 'app')];
-const skipped = /node_modules|[\\/]dist[\\/]|[\\/]generated[\\/]|[\\/]testing[\\/]|\.test\.ts$|\.spec\.ts$|-test-kit\.ts$|\.testing\.ts$|test-support/;
+const roots = ['libs/mercator', APP_FOLDER];
+const skipped = /(^|\/)(node_modules|dist|generated|testing)(\/|$)|\.test\.ts$|\.spec\.ts$|-test-kit\.ts$|\.testing\.ts$|test-support/;
 
-function sourcesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (skipped.test(path)) return [];
-    if (statSync(path).isDirectory()) return sourcesUnder(path);
-    return name.endsWith('.ts') ? [path] : [];
-  });
-}
+const sourcesUnder = (folder: string): string[] => repoFiles(folder, skipped).filter((file) => file.endsWith('.ts'));
 
 /** The expression after each `prompt:`, up to the comma, brace or line end that closes it. */
 function promptExpressions(source: string): string[] {
@@ -47,8 +38,8 @@ describe('command prompts', () => {
   it('have their text in English, French and Dutch', () => {
     const used = new Map<string, string>();
     for (const file of roots.flatMap(sourcesUnder)) {
-      for (const expression of promptExpressions(readFileSync(file, 'utf8'))) {
-        for (const key of keysOf(expression)) used.set(`prompt${key.charAt(0).toUpperCase()}${key.slice(1)}`, relative(repo, file).replace(/\\/g, '/'));
+      for (const expression of promptExpressions(readRepoText(file))) {
+        for (const key of keysOf(expression)) used.set(`prompt${key.charAt(0).toUpperCase()}${key.slice(1)}`, file);
       }
     }
     expect(used.size).toBeGreaterThan(200);

@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { readDxf, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { isRefusal, newSheetPlan, pageSetup, pageSetupOf, pageSetupPlan, paperSides, paperSpec, sheetByName, type PaperSpec } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAPER_FORM, OWN_SIZE, ownPaperLabel, paperAnswer, paperFormOf, setupChanges } from './paper-form';
+import { newDrawingBytes } from '../../repo-files-test-kit';
 
 // The paper part of the sheet forms (annotation PRD D10): the long sheet, the refused length, and a page setup that starts from the sheet.
 
-const fresh = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
+const fresh = (): CadDocument => readDxf(newDrawingBytes()).document;
 
 const must = (result: Command | { refused: string }): Command => {
   if (isRefusal(result)) throw new Error(`refused: ${result.refused}`);

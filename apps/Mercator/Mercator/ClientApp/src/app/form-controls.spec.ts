@@ -1,6 +1,5 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { APP_FOLDER, readRepoText, repoFiles } from './repo-files-test-kit';
 
 // Every text field of the app has Bootstrap's look. A select and a checkbox bring their own styles; a plain <input> or
 // <textarea> has them only inside a <bs-form>, and only when its component imports `BsFormControlDirective`, which gives
@@ -8,15 +7,6 @@ import { describe, expect, it } from 'vitest';
 // the form, and their fields showed as the browser's own (the owner, 2026-12-15). A field marked `no-form-control` or
 // `hidden` keeps its own look, as do checkboxes, radios, ranges and colours.
 
-const app = __dirname;
-
-function templatesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return templatesUnder(path);
-    return name.endsWith('.component.html') ? [path] : [];
-  });
-}
 
 interface Template {
   readonly name: string;
@@ -25,10 +15,12 @@ interface Template {
   readonly selector: string | null;
 }
 
-const templates: Template[] = templatesUnder(app).map((html) => {
-  const code = readFileSync(html.replace(/\.html$/, '.ts'), 'utf8');
-  return { name: relative(app, html).replace(/\\/g, '/'), text: readFileSync(html, 'utf8'), code, selector: /selector:\s*'([^']+)'/.exec(code)?.[1] ?? null };
-});
+const templates: Template[] = repoFiles(APP_FOLDER)
+  .filter((file) => file.endsWith('.component.html'))
+  .map((html) => {
+    const code = readRepoText(html.replace(/\.html$/, '.ts'));
+    return { name: html.slice(APP_FOLDER.length + 1), text: readRepoText(html), code, selector: /selector:\s*'([^']+)'/.exec(code)?.[1] ?? null };
+  });
 
 /** Where each text field of a template starts. */
 const textFields = (template: string): number[] =>

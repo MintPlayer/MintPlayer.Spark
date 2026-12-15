@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DimensionLinear, Leader, MultiLeader, XYZ } from '@mintplayer/mercator-cad';
-import { LEADER_EDIT_ROWS, MULTILEADER_EDIT_ROWS, type Modification } from '@mintplayer/mercator-snap';
+import { LEADER_EDIT_ROWS, MULTILEADER_EDIT_ROWS, type Modification, type PropertyTables } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
 import { dimensionEditsOf } from './dimension-edits';
@@ -48,11 +48,14 @@ describe('the editable rows of a dimension', () => {
 });
 
 describe('the editable rows of a leader', () => {
+  // A leader's rows read no table: no layer, line type or text style of the drawing.
+  const tables: PropertyTables = { layer: () => null, lineType: () => null };
+
   it('sets each row of a MULTILEADER on the entity', () => {
     const leader = new MultiLeader();
     const values: Record<string, unknown> = { leaderText: 'A', leaderArrowSize: 3, leaderLanding: 2, leaderGap: 1, leaderTextHeight: 4, leaderFrame: true, leaderCurve: true };
     for (const row of MULTILEADER_EDIT_ROWS) {
-      expect(row.set(leader, values[row.key] as never), row.key).toBe(true);
+      expect(row.set!(leader, values[row.key] as never, tables), row.key).toBe(true);
       expect(row.get(leader), row.key).toEqual(values[row.key]);
     }
   });
@@ -61,12 +64,12 @@ describe('the editable rows of a leader', () => {
     const leader = new Leader();
     for (const [key, value] of [['leaderArrow', false], ['leaderTextHeight', 2.5]] as const) {
       const row = LEADER_EDIT_ROWS.find((r) => r.key === key)!;
-      expect(row.set(leader, value as never), key).toBe(true);
+      expect(row.set!(leader, value as never, tables), key).toBe(true);
       expect(row.get(leader), key).toBe(value);
     }
   });
 
   it('refuses a value of the wrong type', () => {
-    expect(LEADER_EDIT_ROWS[1].set(new Leader(), 'x' as never)).toBe(false);
+    expect(LEADER_EDIT_ROWS[1].set!(new Leader(), 'x' as never, tables)).toBe(false);
   });
 });

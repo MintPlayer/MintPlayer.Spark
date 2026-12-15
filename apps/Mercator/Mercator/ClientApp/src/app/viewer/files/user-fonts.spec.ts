@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { createFontSet } from '@mintplayer/mercator-text';
 import { describe, expect, it } from 'vitest';
 import type { AccountAssetList } from './file-types';
@@ -6,9 +5,9 @@ import { fetchPenTable, listPenTables } from './account-pen-tables';
 import { sampleOf } from './font-sample';
 import { forgetUserFontBytes, accountUserFonts } from './user-fonts';
 import { uploadParts } from './upload-parts';
+import { readRepoBytes } from '../../repo-files-test-kit';
 
-const FONT = new URL('../../../../public/fonts/liberation/LiberationSans-Regular.ttf', import.meta.url);
-const liberation = (): Uint8Array => new Uint8Array(readFileSync(FONT));
+const liberation = (): Uint8Array => readRepoBytes('apps', 'Mercator', 'Mercator', 'ClientApp', 'public', 'fonts', 'liberation', 'LiberationSans-Regular.ttf');
 
 const list = (assets: AccountAssetList['assets']): AccountAssetList => ({ assets, storageBytes: 1, maxStorageBytes: 100 });
 const asset = (id: string, name: string, kind: AccountAssetList['assets'][number]['kind'], sha: string) => ({

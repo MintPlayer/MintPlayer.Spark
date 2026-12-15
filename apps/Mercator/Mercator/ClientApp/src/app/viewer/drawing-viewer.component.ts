@@ -23,6 +23,7 @@ import {
   cssMapper,
   loupeBox,
   viewportPass,
+  SHEET_SURROUND,
   TEXT_TWIN_SET,
   viewWorldBox,
   worldAt,
@@ -5701,7 +5702,8 @@ export class DrawingViewerComponent {
     // the layers' colours here, the tiles' in the light copies (sheets/light-tiles.ts, light-model.ts).
     const overlay = this.model.layout === null ? [] : [lightEditKey(this.model.layout.owner)];
     const light = lightLayers(this.layers());
-    renderer.clearFrame();
+    // Around the sheet a grey, as AutoCAD shows it: what is drawn off the paper is drawn for paper too, and black on the dark screen was not seen.
+    renderer.clearFrame(SHEET_SURROUND);
     renderer.setLayers(light);
     const modelPictures = this.model.layout === null ? [] : this.pictures.placementsOf(this.model.layout.owner);
     const paper = sketch.sheet?.sheet;

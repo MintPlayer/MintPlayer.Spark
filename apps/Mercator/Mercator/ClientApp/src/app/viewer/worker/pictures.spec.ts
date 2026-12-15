@@ -1,16 +1,15 @@
-import { readFileSync } from 'node:fs';
 import { BlockRecord, fromRecords, ImageDisplayFlags, Insert, PdfUnderlay, XYZ, RasterImage, readDxf, toRecords, UnderlayDisplayFlags, type CadDocument, type Command, type Entity } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import { placeByInsertion, placeImagePlan, placeUnderlayPlan, type UploadedFile, type UploadedPdf } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import type { PicturesResponse } from '../pictures/picture-types';
 import { cellScope, collectPictureItems, editScope, postPictures } from './pictures';
+import { newDrawingBytes } from '../../repo-files-test-kit';
 
 // The pictures the worker tells the page about (annotation PRD D17, D26): found among a cell's entities, in their order, with the
 // file's identity and the look of each. The files are invented.
 
-const TEMPLATE = 'C:/Repos/MintPlayer.Spark/libs/mercator/cad/templates/new-drawing.dxf';
-const fresh = (): CadDocument => readDxf(new Uint8Array(readFileSync(TEMPLATE))).document;
+const fresh = (): CadDocument => readDxf(newDrawingBytes()).document;
 const copy = (document: CadDocument): CadDocument => fromRecords(toRecords(document));
 
 function stored(before: CadDocument, command: Command | { refused: string }): CadDocument {

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { PlotFlags, fromRecords, readDxf, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { addViewPlan, isRefusal, keyOf, newSheetPlan, pageSetup, sheetByName, viewsOf } from '@mintplayer/mercator-snap';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
@@ -7,13 +5,14 @@ import { surveyHostOver, type SurveyHost } from '../../points/survey-host.testin
 import type { ViewRequest } from '../../view.protocol';
 import { contextOf, type AnnotateContext } from './apply-annotate';
 import { sheetContextsOf } from './sheet-context';
+import { newDrawingBytes } from '../../../repo-files-test-kit';
 
 // Invented sheets for the specs of annotations on a sheet (sheets round). Nothing here is a real survey.
 
 export type Modify = Extract<ViewRequest, { type: 'modify' }>;
 
 export const hex = (handle: number): string => handle.toString(16).toUpperCase();
-export const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
+export const template = (): CadDocument => readDxf(newDrawingBytes()).document;
 export const copy = (document: CadDocument): CadDocument => fromRecords(toRecords(document));
 export const must = (result: Command | { refused: string }): Command => {
   if (isRefusal(result)) throw new Error('refused: ' + result.refused);

@@ -5,7 +5,8 @@ import { colorIndexOf, penStyleOf, resolvePen } from './pen';
 import { plotPdf } from './plot-pdf';
 import { PngEncoder, pngLimits, PlotImageTooLargeError } from './png';
 import { plotSvg } from './plot-image';
-import { invented, line, paperLayout, paperViewport, plotOptionsWithFonts, polyline, sourceOf, viewport } from './testing/invented';
+import { plotOptionsWithFonts } from './testing/fonts';
+import { invented, line, paperLayout, paperViewport, polyline, sourceOf, viewport } from './testing/invented';
 import { read, strokedSegments } from './testing/pdf-read';
 
 describe('plot style tables', () => {

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { EditHistory, fromRecords, readDxf, TextEntity, toRecords, XYZ, type CadDocument, type Command, type RecordObject } from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
@@ -20,15 +18,17 @@ import type { DrawingIndex } from '../../view.protocol';
 import { oneStep } from '../../worker/sheet-modify';
 import { templateIntoDocument, templateListings, templatePicture } from './template-graft';
 import { changeStyleDrawing, deleteStoredTemplate, readStored, renameStoredTemplate, resolveTemplate, saveTemplate, TransportError, type DrawingTransport } from './template-store';
+import { newDrawingBytes } from '../../../repo-files-test-kit';
 
 // The chain of annotation PRD D24 on invented drawings: a sheet is saved as a template into a style drawing, the style drawing is read again
 // as a page reload would, and a sheet is made from the template in another drawing. The server is a drawing kept in memory.
 
-const fresh = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
+const fresh = (): CadDocument => readDxf(newDrawingBytes()).document;
 
-const must = <T>(result: T | { refused: string }): T => {
+/** A plan's result, or the test fails with its refusal: what is left of the result once a refusal is taken out. */
+const must = <T>(result: T): Exclude<T, { readonly refused: string }> => {
   if (isRefusal(result)) throw new Error(`refused: ${result.refused}`);
-  return result as T;
+  return result as Exclude<T, { readonly refused: string }>;
 };
 
 function stored(before: CadDocument, command: Command): CadDocument {
@@ -67,7 +67,7 @@ function planDrawing(withLogo: boolean): CadDocument {
 
 /** The server: one drawing's records, in the head and in cells, with its version and its lease. */
 class MemoryServer implements DrawingTransport {
-  readonly drawings = new Map<string, { head: RecordObject; records: Map<string, { record: RecordObject; cell: string | null }>; version: number; lease: string | null; seed: number }>();
+  readonly drawings = new Map<string, { head: unknown; records: Map<string, { record: RecordObject; cell: string | null }>; version: number; lease: string | null; seed: number }>();
   readonly copies: string[] = [];
   readonly patches: { key: string; version: number }[] = [];
   /** A save that fails once with a version conflict: another tab saved first. */

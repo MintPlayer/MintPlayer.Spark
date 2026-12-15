@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Circle, fromRecords, LwPolyline, LwPolylineFlags, LwPolylineVertex, readDxf, toRecords, Viewport, XY, XYZ, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { viewportViewOf } from '@mintplayer/mercator-render';
 import { addViewPlan, changeViewPlan, editDocument, isRefusal, keyOf, newSheetPlan, pageSetup, sheetByName, viewsOf } from '@mintplayer/mercator-snap';
 import { applyViewEdit } from './view-edit';
+import { newDrawingBytes } from '../../repo-files-test-kit';
 
 /** A view 100 x 60 at (60, 50) on the paper, showing a window of the model 200 x 120 around (1000, 2000), turned by `twist`. */
 function viewport(twist = 0): Viewport {
@@ -92,7 +91,7 @@ describe('a view edited by hand', () => {
 
 // ---- On a document: each edit is one command, so one undo step (annotation PRD D9) ----
 
-const fresh = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
+const fresh = (): CadDocument => readDxf(newDrawingBytes()).document;
 const copy = (document: CadDocument): CadDocument => fromRecords(toRecords(document));
 const must = (result: Command | { refused: string }): Command => {
   if (isRefusal(result)) throw new Error('refused: ' + result.refused);
@@ -115,7 +114,7 @@ function sheetWith(clip: 'round' | 'polygon' | null): { document: CadDocument; h
   document = stored(document, must(addViewPlan(document, 'A', { kind: 'corners', a: [10, 10], b: [210, 130] }, { kind: 'window', min: [0, 0], max: [60, 60], scale: 500 }, { kind: 'angle', angle: (30 * Math.PI) / 180 })));
   let handle = keyOf(viewsOf(sheetByName(document, 'A')!)[0]);
   if (clip !== null) {
-    const points = clip === 'polygon' ? [[20, 20], [200, 20], [110, 120]] : [[20, 20], [200, 20], [200, 120], [20, 120]];
+    const points: [number, number][] = clip === 'polygon' ? [[20, 20], [200, 20], [110, 120]] : [[20, 20], [200, 20], [200, 120], [20, 120]];
     document = stored(document, must(changeViewPlan(copy(document), 'A', handle, { kind: 'boundary', boundary: { points } })));
     handle = keyOf(viewsOf(sheetByName(document, 'A')!)[0]);
   }
