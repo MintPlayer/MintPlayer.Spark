@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, input, output, si
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -15,7 +15,7 @@ import { legendAnswer, legendKindKey, setAll, setName, setOn, startLegend, type 
  */
 @Component({
   selector: 'app-legend-dialog',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, TranslateKeyPipe],
   templateUrl: './legend-dialog.component.html',
   styleUrl: './legend-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -58,11 +58,14 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await SavedAsync(page);
     }
 
-    /// <summary>The parcel (a closed polyline) is selected by a click on its top edge, away from the hatch inside it.</summary>
+    /// <summary>
+    /// The parcel (a closed polyline) is selected by a click on its top edge, away from the hatch inside it. The selection's outlines
+    /// are no count of shapes (a shape draws one per piece), so the test waits for the first.
+    /// </summary>
     private static async Task SelectParcelAsync(IPage page, Func<double, double, (double X, double Y)> screen)
     {
         await ClickAtAsync(page, screen(152003, 168009));
-        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
     /// <summary>A command that opens a form and, once the form's button is pressed, the form is gone again.</summary>
@@ -89,12 +92,12 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
     private static async Task NewSheetAsync(IPage page)
     {
         await CommandAsync(page, "sheetNew");
-        await AnswerFormAsync(page, "[data-sheet-dialog]", "[data-sheet-apply]");
-        var layouts = page.Locator("[data-viewer-layouts] [data-layout]");
-        await Pw.Expect(layouts).ToHaveCountAsync(2, new() { Timeout = Timeout });
-        await layouts.Nth(1).ClickAsync();
-        await Pw.Expect(layouts.Nth(1)).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
-        await SavedAsync(page);
+        var form = page.Locator("[data-sheet-dialog]");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        var name = await page.Locator("[data-sheet-name]").InputValueAsync();
+        await page.Locator("[data-sheet-apply]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await ShowSheetAsync(page, name);
     }
 
     /// <summary>A view over the whole sheet showing the whole drawing at 1:<paramref name="scale"/>, the way MVIEW asks.</summary>
@@ -113,8 +116,8 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await page.Locator("[data-export-format='dxf']").ClickAsync();
         var download = await page.RunAndWaitForDownloadAsync(() => page.Locator("[data-export-start]").ClickAsync(), new() { Timeout = Timeout });
         var bytes = await File.ReadAllBytesAsync(await download.PathAsync());
-        // The form closes itself; its modal covers the canvas until it has faded out.
-        await Pw.Expect(page.Locator("[data-export-start]")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        // The form closes itself; its modal covers the canvas until it has faded out (its footer stays in the page, hidden).
+        await Pw.Expect(page.Locator("[data-export-start]")).ToBeHiddenAsync(new() { Timeout = Timeout });
         return new DxfFile(Encoding.UTF8.GetString(bytes));
     }
 
@@ -154,13 +157,16 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         return await File.ReadAllBytesAsync(await download.PathAsync());
     }
 
-    /// <summary>The sheet that the form just made is opened as the active layout (the second button of the layouts).</summary>
-    private static async Task ShowSecondLayoutAsync(IPage page)
+    /// <summary>
+    /// The sheet that the form just made, opened as the active layout by its name: the line drawing has a sheet of its own already
+    /// (AutoCAD's Layout1), so the new one is not the second button.
+    /// </summary>
+    private static async Task ShowSheetAsync(IPage page, string name)
     {
-        var layouts = page.Locator("[data-viewer-layouts] [data-layout]");
-        await Pw.Expect(layouts).ToHaveCountAsync(2, new() { Timeout = Timeout });
-        await layouts.Nth(1).ClickAsync();
-        await Pw.Expect(layouts.Nth(1)).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        var sheet = page.Locator("[data-viewer-layouts] [data-layout]").Filter(new() { HasTextRegex = new Regex($"^\\s*{Regex.Escape(name)}\\s*$") });
+        await Pw.Expect(sheet).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await sheet.ClickAsync();
+        await Pw.Expect(sheet).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
         await SavedAsync(page);
     }
 
@@ -178,28 +184,29 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await page.Locator("[data-sheet-scale]").FillAsync(scale.ToString(CultureInfo.InvariantCulture));
         await page.Locator("[data-sheet-apply]").ClickAsync();
         await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
-        await ShowSecondLayoutAsync(page);
+        await ShowSheetAsync(page, "Plan 1");
     }
 
     /// <summary>
     /// Types <paramref name="value"/> into the title block's field <paramref name="tag"/> with ATTEDIT. The block is picked by a
-    /// click on its left edge: the paper is fitted in the canvas as the line drawing is (centred, 5 % room), and the plain
-    /// templates put a block of 80 mm by 7 rows of 16 mm in the bottom right corner of an A3 landscape, 10 mm from the edges.
-    /// Each row's middle is tried until a click picks an insert.
+    /// click on one of its row lines. The paper is fitted in the canvas whole (centred, 5 % room). On the plain A3 template the
+    /// paper space's origin is the printable area's lower left corner, 10 mm in, so the paper runs from (-10, -10) to (410, 287);
+    /// the title block is the strip of 80 mm at the printable area's right, x 320 to 400, with 7 rows of 16 mm from its top at
+    /// y 277. The line under each row is tried, at the strip's middle, until a click picks the insert.
     /// </summary>
     private static async Task FillTitleBlockAsync(IPage page, string tag, string value)
     {
         var box = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
         var unitsPerPixel = Math.Max(420.0 / box.Width, 297.0 / box.Height) * 1.05;
-        (double X, double Y) Paper(double x, double y) => (box.X + box.Width / 2.0 + (x - 210) / unitsPerPixel, box.Y + box.Height / 2.0 - (y - 148.5) / unitsPerPixel);
+        (double X, double Y) Paper(double x, double y) => (box.X + box.Width / 2.0 + (x - 200) / unitsPerPixel, box.Y + box.Height / 2.0 - (y - 138.5) / unitsPerPixel);
 
         var values = page.Locator("[data-attribute-values]");
-        for (var row = 0; row < 7; row++)
+        for (var row = 1; row <= 7; row++)
         {
             await CommandAsync(page, "attedit");
             await Pw.Expect(Prompt(page)).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
-            // The block's left edge, at the middle of a row.
-            await ClickAtAsync(page, Paper(330, 10 + 16 * row + 8));
+            // The line under a row, at the strip's middle.
+            await ClickAtAsync(page, Paper(360, 277 - 16 * row));
             try
             {
                 await Pw.Expect(values).ToBeVisibleAsync(new() { Timeout = 3000 });
@@ -217,7 +224,7 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
             await DoneAsync(page);
             return;
         }
-        throw new Xunit.Sdk.XunitException("No click on the title block's left edge picked an insert.");
+        throw new Xunit.Sdk.XunitException("No click on the title block's row lines picked an insert.");
     }
 
     [Fact]
@@ -251,9 +258,10 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await page.Locator("select[data-sheet-size], [data-sheet-size] select").First.SelectOptionAsync(new SelectOptionValue { Label = "A1" });
         await page.Locator("[data-sheet-length]").FillAsync("2600");
         await Pw.Expect(page.Locator("[data-sheet-length-refused]")).ToHaveCountAsync(0);
+        var name = await page.Locator("[data-sheet-name]").InputValueAsync();
         await page.Locator("[data-sheet-apply]").ClickAsync();
         await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
-        await ShowSecondLayoutAsync(page);
+        await ShowSheetAsync(page, name);
         await AddViewAsync(page, 500);
 
         // Page setup shows the length, and OK with no change keeps it.
@@ -369,7 +377,7 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
 
         // A click on the dimension line selects the dimension, which DIMTEXT then takes (noun, then verb).
         await ClickAtAsync(page, screen(152003, 168008));
-        await Pw.Expect(page.Locator("[data-viewer-selected]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
         await RunAsync(page, "dimText", "6.00 per deed");
         await DoneAsync(page);
 

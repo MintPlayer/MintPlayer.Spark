@@ -4,7 +4,7 @@ import { textStyleSpec, type TextStyleOp, type TextStyleSpec } from '@mintplayer
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
@@ -33,6 +33,7 @@ export const TYPEFACES: readonly string[] = ['Arial', 'Times New Roman', 'Courie
     BsButtonTypeDirective,
     BsCheckboxComponent,
     BsFormComponent,
+    BsFormControlDirective,
     BsGridColumnDirective,
     BsGridComponent,
     BsGridRowDirective,

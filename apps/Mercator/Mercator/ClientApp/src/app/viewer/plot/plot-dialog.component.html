@@ -200,7 +200,7 @@
                 {{ 'app.plotPenMissing' | t }} ({{ c.namedPenTable() }})
                 <div class="inline-actions">
                   <label class="file-button" [title]="'app.plotPenAddTitle' | t">
-                    <input type="file" accept=".ctb,.stb" [disabled]="addingPen()" (change)="addPenTable($event)" data-plot-pen-add />
+                    <input class="no-form-control" type="file" accept=".ctb,.stb" [disabled]="addingPen()" (change)="addPenTable($event)" data-plot-pen-add />
                     <span>{{ 'app.plotPenAdd' | t }}</span>
                   </label>
                 </div>

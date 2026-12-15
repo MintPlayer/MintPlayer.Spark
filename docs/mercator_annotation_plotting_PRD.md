@@ -387,6 +387,9 @@ own (#848, owner, 2026-12-14), because it is live today.
     coordinate system and sheet number fill themselves in. They were missing until 2026-12-15 (found by the E2E tests). They are made in the browser on the starter's document as it is read, with the same code that
     writes every sheet, so the server and the starter's file are unchanged (*mine*: a DXF written by hand in C# would duplicate that code, and only the browser reads it back). Proven by `plain-templates.spec.ts`.
   - A table on a block that another table shows too (a copied sheet, two sheets from one template) gets a block of its own when it is made again, so the other sheet stays as it was (2026-12-15; the spec fails without it).
+  - **A plain template's frame is the printable area** (2026-12-15, *mine*, found by the E2E test that clicks the title block). A sheet's paper space starts at the printable area's
+    lower left corner, the margins in from the paper's (`sheetOf`). The frame was drawn from the margin to the size less the margin, so it stood 10 mm too far right and up and ran
+    off the printable area. It now runs from 0 to the size less both margins; `plain-templates.spec.ts` checks it against `sheetOf(layout).printable`.
   - The coordinate system field writes the name with the code, `Lambert 72 (EPSG:31370)`, as a plan says it.
   - A template that changes later leaves the sheets made from it as they are. Mercator offers the update, as it does for placed symbols (library update PRD D5), and the user chooses.
   - *Rejected:* only the title block from the library (the rest would be placed by hand on every plan), and copying a sheet from another drawing (its client's data comes along).
@@ -684,6 +687,18 @@ local script that prints counts only.
   Symbols, hatches and line styles have the same mistake on a sheet and in a drawing in mm, from the styles stage; being corrected.
 - 2026-12-15: the owner allowed the restore of `layouts.ts`, which an agent's script had cut short. With it the page setup's rules came into `sheetOf` (M2), a sheet in metres reads as one, and
   a layout without a paper size gets one (D10). All milestones are built; what is left is one build, the test run, the browser checks and the pull request.
+- 2026-12-15: the first run of this stage's E2E tests (all six failed) found two defects in the app, the rest were the tests' own mistakes.
+  - **A new sheet had no tab** until the drawing was opened again. The worker applies a command to the document it has open, and a command that adds a sheet puts the layout
+    dictionary again. The open document made a new object for it, but the root dictionary still held the old one, which did not list the sheet. A table put again was already
+    taken over (the layers); a dictionary and an entry of one now are too (`PartialDocument.load`, cad). The sheets' specs had read the records again each time, so only the
+    browser showed it; `sheet-plans.test.ts` now applies a new sheet, a rename and their undo to an open document.
+  - The plain templates' frame (D24).
+  - The tests' own: a selection draws an outline per piece, so they wait for the first rather than count one; the export form stays in the page, hidden; the drawing has AutoCAD's
+    `Layout1`, so a new sheet is opened by its name, not as the second tab; the title block is clicked on its row lines, from the printable area's corner.
+  - The dev server did not build: `tsconfig.app.json` took in the specs' helpers that read files with Node. They are named `*-test-kit.ts` and left out of it.
+- 2026-12-15: the owner saw a field without Bootstrap's look in Page setup. A select and a checkbox bring their own styles, but a plain text or number field has them only inside a
+  `<bs-form>` and when its component imports `BsFormControlDirective`. Eighteen components (this stage's dialogs and some older ones) had no directive, and the properties
+  panel's corner list and the survey codes panel had no form. All corrected; `form-controls.spec.ts` checks every component, and fails on each of the old ones.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

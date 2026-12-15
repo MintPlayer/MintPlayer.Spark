@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Circle, fromRecords, Layer, PlotFlags, PlotType, readDxf, toRecords, Viewport, ViewportStatusFlags, XYZ, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { applyOperations, Circle, fromRecords, Layer, PartialDocument, PlotFlags, PlotType, readDxf, toRecords, Viewport, ViewportStatusFlags, XYZ, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { sheetOf } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { isRefusal, keyOf } from './document-edit';
@@ -132,6 +132,25 @@ describe('a new sheet (D9)', () => {
     const made = stored(document, command);
     expect(names(made)).toEqual([...was, 'A']);
     expect(names(stored(made, { name: 'undo', operations: command.inverses, inverses: [] }))).toEqual(was);
+  });
+
+  it('is there in the document the worker has open, renamed too, and gone again on undo', () => {
+    // The worker applies a command to its open document, not to records read again. The command puts the layout dictionary
+    // again; the root dictionary held the old one, so a new sheet had no tab (found by Stage 4's browser tests).
+    const document = fresh();
+    const partial = PartialDocument.open(toRecords(document));
+    const was = names(partial.document);
+    const made = must(newSheetPlan(copy(document), 'A', pageSetup()));
+    applyOperations(partial, made.operations);
+    expect(names(partial.document)).toEqual([...was, 'A']);
+    expect(sheetByName(partial.document, 'A')!.associatedBlock).not.toBeNull();
+
+    const renamed = must(renameSheetPlan(stored(document, made), 'A', 'Plan'));
+    applyOperations(partial, renamed.operations);
+    expect(names(partial.document)).toEqual([...was, 'Plan']);
+    applyOperations(partial, renamed.inverses);
+    applyOperations(partial, made.inverses);
+    expect(names(partial.document)).toEqual(was);
   });
 });
 

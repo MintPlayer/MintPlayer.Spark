@@ -4,7 +4,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -36,7 +36,7 @@ interface Row {
  */
 @Component({
   selector: 'app-fonts',
-  imports: [BsAlertComponent, BsBadgeComponent, BsButtonTypeDirective, BsFormComponent, BsTableComponent, RouterLink, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsBadgeComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsTableComponent, RouterLink, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './fonts.component.html',
   styleUrl: './fonts.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

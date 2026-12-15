@@ -5,6 +5,7 @@ import type { DimStyleField } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -30,7 +31,8 @@ import {
  */
 @Component({
   selector: 'app-dim-fields',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsSelectComponent, BsSelectOption, FormsModule, TranslateKeyPipe],
+  // The fields sit in the dialog's own <bs-form>; the directive styles this template's inputs.
+  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormControlDirective, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsSelectComponent, BsSelectOption, FormsModule, TranslateKeyPipe],
   templateUrl: './dim-fields.component.html',
   styleUrl: './dim-fields.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

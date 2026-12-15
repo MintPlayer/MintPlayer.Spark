@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal, untracked } from '@angular/core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -14,7 +14,7 @@ import type { AnnotationHost } from './annotation-host';
  */
 @Component({
   selector: 'app-attribute-values-dialog',
-  imports: [BsButtonTypeDirective, BsFormComponent, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsGridColumnDirective, BsGridComponent, BsGridRowDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, TranslateKeyPipe],
   templateUrl: './attribute-values-dialog.component.html',
   styleUrl: '../quick-select.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

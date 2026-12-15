@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -19,7 +20,8 @@ export const templateId = (listing: Pick<TemplateListing, 'drawingKey' | 'name'>
  */
 @Component({
   selector: 'app-template-list',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsTableComponent, NgTemplateOutlet, SparkIconComponent, TranslateKeyPipe],
+  // The list sits in the sheet dialog's own <bs-form>; the directive styles this template's input.
+  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormControlDirective, BsTableComponent, NgTemplateOutlet, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './template-list.component.html',
   styleUrl: './template-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -6,7 +6,7 @@ import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsColorPickerComponent } from '@mintplayer/ng-bootstrap/color-picker';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
@@ -60,6 +60,7 @@ type SourceId = `ready:${ReadyMadeId}` | `account:${string}`;
     BsCheckboxComponent,
     BsColorPickerComponent,
     BsFormComponent,
+    BsFormControlDirective,
     BsGridColumnDirective,
     BsGridComponent,
     BsGridRowDirective,

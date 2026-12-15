@@ -4,7 +4,7 @@ import type { SelectedEntity, TitleBlockAnswer, TitleBlockCandidate } from '@min
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -34,7 +34,7 @@ export function titleBlockAnswer(name: string, lines: readonly { readonly candid
  */
 @Component({
   selector: 'app-title-block-dialog',
-  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsTableComponent, FormsModule, TranslateKeyPipe],
+  imports: [BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, BsTableComponent, FormsModule, TranslateKeyPipe],
   templateUrl: './title-block-dialog.component.html',
   styleUrl: './title-block-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

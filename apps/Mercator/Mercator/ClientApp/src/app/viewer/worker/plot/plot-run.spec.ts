@@ -6,7 +6,7 @@ import { invented, line, paperLayout, type Invented } from '../../../../../../..
 import { diskLoader } from '../../../../../../../../../libs/mercator/text/src/test-support';
 import type { PlotJob } from '../../plot/plot-types';
 import { drawingInfoOf, failureOf, PlotJobError, requestsOf, runPlot } from './plot-run';
-import { hostOf } from './plot-testing';
+import { hostOf } from './plot-test-kit';
 import { openForPlot } from './plot-source';
 
 // The plot reads a drawing the way the worker holds it: the head and the blocks in memory, the layouts' entities in cells. These tests

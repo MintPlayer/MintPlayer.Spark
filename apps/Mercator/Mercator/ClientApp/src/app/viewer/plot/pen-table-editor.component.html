@@ -19,7 +19,7 @@
           </div>
           <div [xxs]="12" [sm]="3">
             <label class="file-button" [title]="'app.penOpenFileTitle' | t">
-              <input type="file" accept=".ctb,.stb" (change)="openFile($event)" data-pen-file />
+              <input class="no-form-control" type="file" accept=".ctb,.stb" (change)="openFile($event)" data-pen-file />
               <span>{{ 'app.penOpenFile' | t }}</span>
             </label>
           </div>

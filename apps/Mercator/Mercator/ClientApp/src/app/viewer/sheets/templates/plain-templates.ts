@@ -103,7 +103,8 @@ function addPlain(document: CadDocument, spec: PlainSpec, zero: Layer, text: (ke
   const { margin, titleWidth } = spec;
   const made = newSheetPlan(document, spec.name, pageSetup({ paper: spec.paper, margins: { left: margin, bottom: margin, right: margin, top: margin } }));
   if (isRefusal(made)) throw new Error(`The plain template ${spec.name} was refused: ${made.refused}.`);
-  const frame = { left: margin, bottom: margin, right: width - margin, top: height - margin };
+  // The frame is the printable area: the paper space's origin is its lower left corner, the margins in from the paper's (`sheetOf`).
+  const frame = { left: 0, bottom: 0, right: width - 2 * margin, top: height - 2 * margin };
   const view = addViewPlan(document, spec.name, { kind: 'corners', a: [frame.left, frame.bottom], b: [frame.right - titleWidth, frame.top] }, { kind: 'window', min: [0, 0], max: [1, 1], scale: PLAIN_SCALE });
   if (isRefusal(view)) throw new Error(`The view of ${spec.name} was refused: ${view.refused}.`);
   const layout = sheetByName(document, spec.name)!;

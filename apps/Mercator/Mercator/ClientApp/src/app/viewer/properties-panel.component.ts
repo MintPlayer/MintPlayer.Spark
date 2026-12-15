@@ -5,7 +5,7 @@ import { METRIC_SCALE, type LengthScale } from '@mintplayer/mercator-core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsDatatableCellDirective, BsDatatableComponent, type DatatableColumnDef } from '@mintplayer/ng-bootstrap/datatable';
-import { BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsOffcanvasComponent, BsOffcanvasHeaderDirective } from '@mintplayer/ng-bootstrap/offcanvas';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
 import { SparkClientObjectFormComponent } from '@mintplayer/ng-spark/client-objects';
@@ -75,6 +75,7 @@ const KIND_ORDER: readonly ShapeKind[] = ['point', 'line', 'plane', 'other'];
     BsButtonTypeDirective,
     BsDatatableCellDirective,
     BsDatatableComponent,
+    BsFormComponent,
     BsFormControlDirective,
     BsOffcanvasComponent,
     BsOffcanvasHeaderDirective,

@@ -3,7 +3,7 @@ import { documentSource } from '@mintplayer/mercator-plot';
 import { describe, expect, it } from 'vitest';
 import { invented, line, polyline, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
 import { addDrawOrder } from '../../../../../../../../../libs/mercator/cad/src/testing/draworder';
-import { giveHandles, hostOf } from './plot-testing';
+import { giveHandles, hostOf } from './plot-test-kit';
 import { openForPlot, type PlotHost } from './plot-source';
 
 // The plot draws in the drawing's order across cells (annotation PRD D13): what comes out of the cells is what documentSource gives from

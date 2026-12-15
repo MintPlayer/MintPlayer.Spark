@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, mo
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { SparkProgress, SparkProgressComponent } from '@mintplayer/ng-spark/files';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
@@ -29,6 +29,7 @@ const ACCEPT = '.png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif,.webp,.tfw,.jgw,.pgw,.bpw,.
     BsAlertComponent,
     BsButtonTypeDirective,
     BsFormComponent,
+    BsFormControlDirective,
     BsModalComponent,
     BsModalFooterDirective,
     BsModalHeaderDirective,

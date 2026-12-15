@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRecords, Insert, NORTH_TABLE, readDxf, readKeyValues, TABLE_ID, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { fromRecords, Insert, LwPolyline, NORTH_TABLE, readDxf, readKeyValues, TABLE_ID, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { sheetOf } from '@mintplayer/mercator-render';
 import {
   attributeDefinitionsOf,
   fieldOf,
@@ -119,6 +120,17 @@ describe.each(PLAIN_SPECS.map((spec) => [spec.name] as const))('a sheet made fro
     expect(viewsOf(layout)).toHaveLength(1);
     expect(read.views[0].scale).toBeCloseTo(500, 6);
     expect(sheetScaleOf(made, layout)).toBe(250);
+  });
+
+  it('has its frame on the edge of the printable area, and the title block inside it at the right', () => {
+    const spec = PLAIN_SPECS.find((own) => own.name === name)!;
+    const [x0, y0, x1, y1] = sheetOf(layout)!.printable;
+    const frame = paper.entities.find((entity): entity is LwPolyline => entity instanceof LwPolyline)!;
+    const xs = frame.vertices.map((vertex) => vertex.location.x);
+    const ys = frame.vertices.map((vertex) => vertex.location.y);
+    expect([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]).toEqual([x0, y0, x1, y1]);
+    const block = paper.entities.find((entity): entity is Insert => entity instanceof Insert && entity.attributes.length > 0)!;
+    expect([block.insertPoint.x, block.insertPoint.y]).toEqual([x1 - spec.titleWidth, y0]);
   });
 
   it('has a title block with the attributes of D11, empty, and the fields Mercator knows', () => {

@@ -3,7 +3,7 @@ import type { ImageFileAnswer, Modification, PdfFileAnswer, SelectedEntity } fro
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -21,7 +21,7 @@ export type PictureModify = (name: string, entities: readonly SelectedEntity[], 
  */
 @Component({
   selector: 'app-picture-notes',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, FileDialogsComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective, FileDialogsComponent, TranslateKeyPipe],
   templateUrl: './picture-notes.component.html',
   styleUrl: './picture-notes.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
