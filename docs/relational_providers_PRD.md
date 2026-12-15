@@ -889,6 +889,30 @@ it only invites passing the wrong one.
   provider" (`SparkAppTests`, `NotificationStartupTests`, `ValidateScopes` on). All green with the fixes: Spark.Tests
   13/13, `BackportRecipientTests` 42/42.
 
+**D51 (2026-12-15, #858): a delete by id without a version locks the row before it reads the version.** The contract
+(`ISparkSession.Delete`, D27) checks a version only when one is given, and RavenDB deletes a document the session does
+not track without one. The relational session attaches a key-only stub, reads the row's version in the save's
+transaction (`ResolveUnversionedDeletesAsync`, S4 finding 7: EF always puts the concurrency token in the `WHERE`), and
+sends `DELETE … WHERE Version = @v` several steps later. A plain `SELECT` under READ COMMITTED holds no lock, so a write
+that committed in between moved the version and the delete failed with `SparkStoreConcurrencyException`, where RavenDB
+would have deleted the document.
+- *Evidence:* #857, CI run 49601092816 (SQL Server 2/2). `SparkAppManager.DeleteAsync` removed an App's webhook by id
+  just as the webhook engine wrote the webhook's counters after a ping, and the App's delete answered 409. #857's retry
+  covers that caller (Apps PRD D42); every other delete by id kept the gap.
+- *Decision:* lock each row first, with the patches' lock (S6, `SparkRelationalDialect.LockRowSql`: `UPDLOCK, ROWLOCK` on
+  SQL Server, `FOR UPDATE` on PostgreSQL), then read its version. A concurrent write waits for the commit and finds the
+  row gone, as a write after a delete does. Tables and ids are locked in one order (ordinal), so two such saves take
+  their locks in the same order. `LockRowAsync` is now the one place both paths lock a row.
+- *Rejected:* (a) `ExecuteDeleteAsync` with no version predicate (S4 finding 7's alternative): the revision of a deleted
+  row needs its version, which only dialect SQL (`OUTPUT deleted`, `RETURNING`) would give back, and the tombstones and
+  the change feed read the tracked stub; (b) documenting the difference instead: callers would each need a retry the
+  contract says they do not.
+- *Left as it was:* a deadlock between two saves that lock rows in different orders is reported by the database as
+  is, not as `SparkStoreConcurrencyException`. The patches' lock has carried the same risk since S6.
+- *Test:* `SparkStoreConformanceTests.A_delete_by_id_wins_over_a_write_that_lands_during_its_save`, on every store. A
+  patch of another document, which every store runs inside the save (a relational store after it has read the versions
+  of what it deletes), starts another unit of work's write of the deleted row and gives it two seconds to land.
+
 **D3: the version is a `bigint` column on every table**, a concurrency token the provider increments. *(S4, §8.11:
 it is on every root table and covers the aggregate. A change to a child row (D25) or a join row (D26) moves the
 root's version, which EF alone does not do.)*

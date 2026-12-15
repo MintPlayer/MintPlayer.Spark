@@ -335,6 +335,60 @@ public abstract class SparkStoreConformanceTests : IAsyncLifetime
         (await verify.LoadAsync<ConfDoc>("ConfDocs/delete-loaded")).Should().BeNull();
     }
 
+    /// <summary>
+    /// #858: a delete by id without a version checks none (<see cref="ISparkSession.Delete(Type, string, string?)"/>), so a
+    /// write that lands while the delete's save runs cannot make it fail. A relational store read the row's version and sent
+    /// <c>DELETE … WHERE Version = @v</c> several steps later in the same save, and that write moved the version in between.
+    /// The write starts from a patch of another document, which every store runs inside the save, a relational store after
+    /// it has read the versions of what it deletes. A store that locks the row makes the write wait for the commit.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_delete_by_id_wins_over_a_write_that_lands_during_its_save()
+    {
+        await StoreAsync(Sample("ConfDocs/deleted-while-written"));
+        await StoreAsync(Sample("ConfDocs/delete-anchor"));
+        Task<bool>? write = null;
+
+        using (var session = Store.OpenSession())
+        {
+            session.Delete(typeof(ConfDoc), "ConfDocs/deleted-while-written");
+            session.Patch<ConfDoc>("ConfDocs/delete-anchor", _ =>
+            {
+                // Started once: RavenDB may run a patch again. Two seconds is the write's chance to land inside the save;
+                // where the row is locked it cannot, and the save goes on without it.
+                write ??= Task.Run(WriteTheDeletedDocumentAsync);
+                Task.WhenAny(write, Task.Delay(TimeSpan.FromSeconds(2))).GetAwaiter().GetResult();
+                return false;
+            });
+            await session.SaveChangesAsync();
+        }
+
+        write.Should().NotBeNull("the save ran the patch");
+        await write!.WaitAsync(TimeSpan.FromSeconds(30));
+        using var verify = Store.OpenSession();
+        (await verify.LoadAsync<ConfDoc>("ConfDocs/deleted-while-written")).Should().BeNull("the delete won");
+        (await verify.LoadAsync<ConfDoc>("ConfDocs/delete-anchor"))!.Name.Should().Be("Sample", "the patch changed nothing");
+
+        // Another unit of work's write, as the webhook engine's endpoint write is: true when it saved, false when it lost.
+        async Task<bool> WriteTheDeletedDocumentAsync()
+        {
+            using var other = Store.OpenSession();
+            other.OptimisticConcurrency = true;
+            if (await other.LoadAsync<ConfDoc>("ConfDocs/deleted-while-written") is not { } doc)
+                return false;
+            doc.Name = "written meanwhile";
+            try
+            {
+                await other.SaveChangesAsync();
+                return true;
+            }
+            catch (SparkStoreConcurrencyException)
+            {
+                return false;
+            }
+        }
+    }
+
     [SkippableFact]
     public async Task A_save_that_expects_absence_fails_when_the_document_exists_and_writes_nothing()
     {
