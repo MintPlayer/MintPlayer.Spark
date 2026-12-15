@@ -15,6 +15,7 @@ import {
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   repairedLayout,
+  snapshotOf,
   STATUS_PANE,
   STYLES_PANE,
   TOOLBAR_PANE,
@@ -387,5 +388,20 @@ describe('keptLayout', () => {
     expect(stacks(kept)).toEqual(stacks(defaultToolLayout(dockOf())));
     const shut = keptLayout(closeDockPane(layout, CUSTOMIZE_PANE, dock.options), dock.options);
     expect(closed(shut)).not.toContain(CUSTOMIZE_PANE);
+  });
+});
+
+describe('snapshotOf', () => {
+  it('keeps the windows a user auto-hid (ng-bootstrap#494)', () => {
+    const layout = defaultToolLayout(dockOf());
+    const [first] = stacks(layout);
+    const hidden: DockLayoutSnapshot = {
+      ...layout,
+      floating: layout.floating.slice(1),
+      autoHidden: [{ side: 'left', panes: first, activePane: first[0], at: [{ kind: 'floating', bounds: layout.floating[0].bounds }] }],
+    };
+    const snapshot = snapshotOf(hidden);
+    expect(snapshot.autoHidden).toEqual(hidden.autoHidden);
+    expect(dockOpenPanes(withToolPaneShown(snapshot, STYLES_PANE, dockOf()))).toEqual(expect.arrayContaining(first));
   });
 });

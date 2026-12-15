@@ -301,11 +301,15 @@ export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock
   return dockOpenPanes(layout).includes(pane) ? showDockPane(layout, pane, dock.options) : withToolPane(layout, pane, dock);
 }
 
-/** Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. */
+/**
+ * Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. The
+ * windows a user auto-hid stay hidden (ng-bootstrap#494): without them here, every change the editor made to the layout
+ * would lose those windows.
+ */
 export function snapshotOf(input: DockLayoutInput): DockLayoutSnapshot {
   if (input === null) return { root: null, floating: [] };
   if ('kind' in input) return { root: input, floating: [] };
-  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed };
+  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed, autoHidden: input.autoHidden };
 }
 
 /** The dock keeps a window without a width by its corner alone; its bar's and its tabs' is known here. */

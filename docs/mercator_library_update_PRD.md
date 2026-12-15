@@ -109,7 +109,8 @@ it would be worse: a copy could be moved to another library because its own was 
   script did. Each form has its own ETag now (`DrawingServiceTests.cs`).
 - **The Styles window of a large library was cut off.** Of a library with 27 items, the last five couldn't be reached: the window
   became taller than the editor, and the dock cut it off instead of letting it scroll. That is a fault of the dock
-  (MintPlayer/mintplayer-ng-bootstrap#492). One rule in `styles.scss` makes the window scroll until a version with the fix is used.
+  (MintPlayer/mintplayer-ng-bootstrap#492). A rule in `styles.scss` made the window scroll until `@mintplayer/ui-core` 1.18.0 fixed it in
+  the dock itself; that rule is gone.
 - **A library made just before could be missing from the list.** RavenDB answers a query from an index that runs a little behind the
   writes. The lists of folders, code libraries and reports wait for that index; the list of drawings didn't. An open drawing asks for the
   list once, when it opens or its tab is shown again. A library missing from that one answer counts as gone, so no message says that its
@@ -381,3 +382,5 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
   for a library made just before (F5, D21). The second one didn't come back in 13 local runs; the server test of D21 shows it every time.
 - 2026-12-14: with the windows in their right places, the Layers window covered the buttons of the message (F8, D22). Looked at in the
   browser with a font as wide as Linux': at 1520 px the message lies over that window, and at 390 px the readout stands below the message.
+- 2026-12-15: `@mintplayer/ui-core` 1.18.0 (with `@mintplayer/ng-bootstrap` 22.41.0 and `@mintplayer/web-components` 3.15.1) fixes
+  mintplayer-ng-bootstrap#492: a floating window sized by its content scrolls. The `styles.scss` rule that did this here is removed.
