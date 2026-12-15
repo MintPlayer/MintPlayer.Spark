@@ -373,7 +373,7 @@ function lineSplit(item: Pick<StyleItem, 'shapes'>, a: Vec2, b: Vec2): { element
   return { elements: elements.map(r12), off };
 }
 
-/** The factor from an item's own units to drawing units: millimetres on paper times the scale, or 1 (D4, D29). */
+/** The factor from an item's own units to the units of a space: millimetres on paper times `scale / 1000`, where `scale` is the space's print scale (`printScaleOf`), or 1 (D4, D29). */
 export const styleUnits = (size: StyleSize, scale: number): number => (size === 'print' ? scale / 1000 : 1);
 
 /** The block with what is off a line style's line. */
@@ -636,8 +636,8 @@ export interface SymbolChoice {
   readonly snapPoints: readonly Vec2[];
   /** What the symbol draws, for the preview. */
   readonly outline: readonly Draft[];
-  /** The drawing's scale n (1:n), which a print-size symbol's INSERT takes (D4, D29). */
-  readonly drawingScale: number;
+  /** The print scale of the space the symbol goes into (`printScaleOf`): the units of that space in one metre of paper (D4, D29). */
+  readonly printScale: number;
 }
 
 /** What a symbol command asks the worker to do (styles PRD D23, D27, D28), as `Modification`'s `symbol` kind. */
@@ -651,5 +651,5 @@ export type SymbolOp =
   /** Replaces the selected symbol INSERTs by POINTs, `$PDMODE` again (D28; `insertToPoint`). */
   | { readonly op: 'toPoint' };
 
-/** The scale of an INSERT of the symbol for the user's `factor`: a print-size block is in millimetres, so n/1000 times it (D4, D29). */
-export const insertScale = (choice: Pick<SymbolChoice, 'size' | 'drawingScale'>, factor = 1): number => (choice.size === 'print' ? (factor * choice.drawingScale) / 1000 : factor);
+/** The scale of an INSERT of the symbol for the user's `factor`: a print-size block is in millimetres, so `printScale / 1000` times it (D4, D29). */
+export const insertScale = (choice: Pick<SymbolChoice, 'size' | 'printScale'>, factor = 1): number => (choice.size === 'print' ? (factor * choice.printScale) / 1000 : factor);

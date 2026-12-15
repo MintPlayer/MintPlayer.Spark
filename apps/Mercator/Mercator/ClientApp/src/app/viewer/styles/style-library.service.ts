@@ -158,7 +158,7 @@ export class StyleLibraryService {
   }
 
   /** What Insert symbol needs of an item (D27): sizes and the outline in the block's own coordinates. */
-  symbolChoice(entry: LibraryEntry, drawingScale: number): SymbolChoice {
+  symbolChoice(entry: LibraryEntry, printScale: number): SymbolChoice {
     const { item } = entry;
     const base = item.hotspots[0];
     return {
@@ -169,7 +169,7 @@ export class StyleLibraryService {
       base,
       snapPoints: item.snapPoints,
       outline: item.shapes.map((shape) => shape.draft),
-      drawingScale,
+      printScale,
     };
   }
 

@@ -204,7 +204,7 @@ import {
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
-import { styleDrawingData } from '@mintplayer/mercator-snap';
+import { settleLineTypeScale, sheetLineTypeFactor, styleDrawingData } from '@mintplayer/mercator-snap';
 import { localCell, localIndex } from './local-source';
 import { runStyleOp, type StylePart } from './style-ops';
 import type { DrawingKind } from './style-protocol';
@@ -218,6 +218,7 @@ import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 // Styles PRD D21, D25, D27, D29, D31: the styles work lives in ./styles; this file calls it at a few places.
 import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
+import { modelPrintScaleOf, printScaleOfOwner } from './styles/print-scale';
 import { joined, type StylesHost, type StylesState } from './styles/styles-host';
 import { initStyles, notePrepared, noteStyles, postCopies, scanInstances } from './styles/styles-notes';
 import { drawingUnitChange } from './styles/drawing-unit-change';
@@ -936,6 +937,11 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     inCurrentStyle(entities, current, tables, layer);
+    // Print spaces round: a line on a sheet with a print-size line style gets the linetype scale that draws it at the sheet's size.
+    if (request.owner !== view.layoutOwners[0]) {
+      const sheetPrint = await printScaleOfOwner(stylesHost(view), request.owner);
+      for (const entity of entities) settleLineTypeScale(entity, sheetLineTypeFactor(sheetPrint, modelPrintScaleOf(view)));
+    }
     command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (setup !== null) command = joined(setup.command, command);
@@ -1014,7 +1020,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const started = performance.now();
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
-    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current, pointLabels: request.pointLabels });
+    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: modelPrintScaleOf(view), current: request.current, pointLabels: request.pointLabels });
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.
@@ -1453,7 +1459,10 @@ async function changeEntities(
     // Annotation PRD D9: a view's scale row sets its height on the paper in the sheet's own unit.
     paperMmPerUnit: sheetDocument === undefined ? 1 : paperMmPerUnitOf(sheetDocument, owner),
   };
-  const printScale = view.styles.scale;
+  // Print spaces round: a hatch takes the print scale of the layout it is in, and a line on a sheet with a print-size line style its linetype scale.
+  const printScale = await printScaleOfOwner(stylesHost(view), owner);
+  const onSheet = owner !== view.layoutOwners[0];
+  const lineFactor = sheetLineTypeFactor(printScale, modelPrintScaleOf(view));
   let matched: PropertyChange[] = [];
   if (change.kind === 'match') {
     const source = await liveEntity(view, change.source, new Map());
@@ -1529,6 +1538,7 @@ async function changeEntities(
         moves.push({ node: pointNode(entity), from: place.at, to: now.at, height: { was: place.height, now: now.height } });
       }
     }
+    if (done && onSheet) settleLineTypeScale(entity, lineFactor, lineFactor);
     items.push({ records, entity, done });
   }
   // The boundary entities not selected take the Border alone, in the same command; one it does not change stays out of

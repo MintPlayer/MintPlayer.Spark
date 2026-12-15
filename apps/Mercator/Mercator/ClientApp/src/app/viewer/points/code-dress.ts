@@ -2,6 +2,7 @@ import { Color, colorByLayer, currentLayer, layerNameFrom, readKeyValues, STYLE_
 import { layerModeOf } from '@mintplayer/mercator-render';
 import { insertScale, nearestLineWeight, parseColor, withSymbol } from '@mintplayer/mercator-snap';
 import type { CodeFeatureRow } from '../../codes/code-rows';
+import { modelPrintScaleOf } from '../styles/print-scale';
 import type { StyleUses } from '../styles/style-uses';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
@@ -93,7 +94,7 @@ export interface PlainPoint {
  */
 export function codeDresser(host: StylesHost, names: ReadonlyMap<string, string>, plain: PlainPoint): CodeDresser {
   const { layers, lineTypes, blockRecords } = host.view.builder.entities([]).document;
-  const { scale } = host.view.styles;
+  const printScale = modelPrintScaleOf(host.view);
   const placed = (entity: Entity, row: CodeFeatureRow): void => {
     const own = layerNameOf(row) === '' ? null : layers.get(layerNameOf(row));
     // A point whose layer takes nothing stays on the current one; a line isn't drawn then.
@@ -117,7 +118,7 @@ export function codeDresser(host: StylesHost, names: ReadonlyMap<string, string>
       }
       const block = row.symbol === null ? null : blockRecords.get(names.get(row.symbol) ?? row.symbol);
       if (block === null) withSymbol(insert, plain.block, 1);
-      else withSymbol(insert, block, insertScale({ size: readKeyValues(block, STYLE_APP).get('size') === 'print' ? 'print' : 'world', drawingScale: scale }, row.symbolSize ?? 1));
+      else withSymbol(insert, block, insertScale({ size: readKeyValues(block, STYLE_APP).get('size') === 'print' ? 'print' : 'world', printScale }, row.symbolSize ?? 1));
       placed(insert, row);
     },
   };

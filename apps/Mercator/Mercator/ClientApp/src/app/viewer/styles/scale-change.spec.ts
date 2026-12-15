@@ -20,7 +20,7 @@ function printInsert(scale: number): Insert {
 describe('rescaleEntity', () => {
   it('scales an INSERT of a print-size symbol about its insertion point, from 1:500 to 1:1000', () => {
     const insert = printInsert(0.5);
-    expect(rescaleEntity(insert, 1000 / 500, 1000)).toBe(true);
+    expect(rescaleEntity(insert, 1000 / 500)).toBe(true);
     expect(insert.xScale).toBeCloseTo(1, 9);
     expect(insert.yScale).toBeCloseTo(1, 9);
     expect([insert.insertPoint.x, insert.insertPoint.y]).toEqual([10, 20]);
@@ -28,15 +28,15 @@ describe('rescaleEntity', () => {
 
   it('puts the symbol back at its first size by the inverse ratio', () => {
     const insert = printInsert(0.5);
-    rescaleEntity(insert, 2, 1000);
-    rescaleEntity(insert, 0.5, 500);
+    rescaleEntity(insert, 2);
+    rescaleEntity(insert, 0.5);
     expect(insert.xScale).toBeCloseTo(0.5, 9);
   });
 
   it('leaves an INSERT of a world-size block alone', () => {
     const insert = printInsert(0.5);
     writeKeyValues(insert.block!, STYLE_APP, { kind: 'symbol', size: 'world' });
-    expect(rescaleEntity(insert, 2, 1000)).toBe(false);
+    expect(rescaleEntity(insert, 2)).toBe(false);
     expect(insert.xScale).toBe(0.5);
   });
 });
@@ -44,6 +44,6 @@ describe('rescaleEntity', () => {
 describe('rescaledLineType', () => {
   it('leaves a linetype of the drawing\'s own (no print size) alone', () => {
     const own = { $t: 'LineType', name: 'DASHED', segments: [{ length: 2 }] } as unknown as RecordObject;
-    expect(rescaledLineType(own, 2, 1000, new Map())).toBeNull();
+    expect(rescaledLineType(own, 2, new Map())).toBeNull();
   });
 });

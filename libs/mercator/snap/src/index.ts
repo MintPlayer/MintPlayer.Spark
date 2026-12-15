@@ -9,6 +9,7 @@ export * from './sheet-plans';
 export * from './sheet-template';
 export * from './drawing-units';
 export * from './annotation-space';
+export * from './print-scale';
 export * from './underlay-plans';
 export * from './underlay-snaps';
 export * from './view-plans';

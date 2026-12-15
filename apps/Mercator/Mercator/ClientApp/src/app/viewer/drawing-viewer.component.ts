@@ -138,6 +138,7 @@ import {
   type PlanFinding,
   type TypedNumberRow,
   typedNumbersChange,
+  printScaleOf,
   unitsPerMetreOf,
   type AnnotationSpace,
   type SheetViewFacts,
@@ -1234,6 +1235,7 @@ export class DrawingViewerComponent {
       translate: (key) => this.lang.t(key),
       drawing: () => this.key(),
       modify: (name, entities, change) => this.modify(name, entities, change),
+      printScale: () => this.printScaleHere(),
     },
     inject(StyleLibraryService),
   );
@@ -2004,7 +2006,7 @@ export class DrawingViewerComponent {
     // Styles PRD D34: a style drawing's pattern the drawing doesn't keep yet goes in the same command.
     const change = { kind: 'properties', changes: [{ key: 'pattern', value: fill.pattern }] };
     const styles = this.stylesPage.usesOf(change);
-    this.send({ type: 'plane', owner: layout.owner, name, draft, fill, printScale: this.stylesPage.scale(), current, ...(styles === undefined ? {} : { styles }) });
+    this.send({ type: 'plane', owner: layout.owner, name, draft, fill, printScale: this.printScaleHere(), current, ...(styles === undefined ? {} : { styles }) });
   }
 
   /**
@@ -2830,6 +2832,15 @@ export class DrawingViewerComponent {
       return { kind: 'sheet', mmPerUnit: paper === null ? 1 : mmPerUnitOf(paper), viewScale: null };
     }
     return { kind: 'model', scale, unitsPerMetre: unitsPerMetreOf(this.stylesPage.insUnits()) };
+  }
+
+  /**
+   * The print scale of the space the page draws in (print spaces round): the drawing units of that space in one metre of paper. A print-size
+   * symbol, hatch or dash goes in at it: the same rule as the annotations' `paperSizeIn`, so a drawing in millimetres and a sheet are sized right.
+   */
+  private printScaleHere(): number {
+    const space = this.annotationSpace();
+    return space === null ? this.stylesPage.modelPrintScale() : printScaleOf(space);
   }
 
   /** The typed numbers panel's buttons (D23): a command of its own, so each action is one undo step. */

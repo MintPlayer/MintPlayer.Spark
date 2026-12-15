@@ -33,6 +33,7 @@ import {
 } from '@mintplayer/mercator-snap';
 import { currentBlocks, placeShapes } from './block-records';
 import { placedCopies } from './placed-copies';
+import { modelPrintScaleOf, planePrintScale } from './print-scale';
 import { blockBase, keptPatterns, placeBlock, shapeSpec, symbolSpec, type BlockBase } from './styles-apply';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, type StylesHost } from './styles-host';
 import type { LibraryUse } from './style-uses';
@@ -104,7 +105,8 @@ class Updating {
     const spec = symbolSpec(plan, item.shapes.map((shape) => use.records[shape.handle]), this.base, view.styles.appIds);
     this.replaceBlock(current, spec, plan.data);
     const sizeBefore = recordKeyValues(current.record[1], STYLE_APP, view.styles.appIds).get('size') === 'print' ? 'print' : 'world';
-    const factor = styleUnits(item.size, view.styles.scale) / styleUnits(sizeBefore, view.styles.scale);
+    const printScale = modelPrintScaleOf(view);
+    const factor = styleUnits(item.size, printScale) / styleUnits(sizeBefore, printScale);
     if (factor !== 1) this.rescaled.set(current.record[0], factor);
     this.updated++;
   }
@@ -115,7 +117,8 @@ class Updating {
     const handle = lineType === null ? '' : hexOf(lineType.handle);
     const record = view.styleRecords.get(handle);
     if (record === undefined) return;
-    const { scale, appIds } = view.styles;
+    const { appIds } = view.styles;
+    const scale = modelPrintScaleOf(view);
     const plan = lineTypePlan(item, use.drawing, scale, copy);
     const shape = shapeOf(this.document, record, appIds);
     const old = shape === null ? undefined : this.blocks.get(shape);
@@ -208,7 +211,7 @@ async function updatedPatterns(host: StylesHost, name: string, planned: readonly
   const planes = await placedCopies(host, [PLANE], (record) => made.has(patternNameOf(record) ?? ''));
   for (const { entity } of planes) {
     const pattern = entity instanceof Hatch ? made.get(entity.pattern.name) : undefined;
-    if (entity instanceof Hatch && pattern !== undefined) redrawPlane(entity, pattern, before.get(pattern.name) ?? null, view.styles.scale);
+    if (entity instanceof Hatch && pattern !== undefined) redrawPlane(entity, pattern, before.get(pattern.name) ?? null, planePrintScale(entity, modelPrintScaleOf(view)));
   }
   const patterns = [...kept.map((pattern) => made.get(pattern.name) ?? pattern), ...[...made.values()].filter((pattern) => !before.has(pattern.name))];
   const record = rootCommand(view, name, (records, root, handle) => drawingPatternsCommand(name, records, root, handle, patterns));

@@ -2,6 +2,7 @@ import {
   AppId,
   BlockRecord,
   blockModelSpaceName,
+  blockPaperSpaceName,
   CadDocument,
   fromRecords,
   HandleSeed,
@@ -46,8 +47,22 @@ export function surveyHostOver(document: CadDocument): { host: SurveyHost; model
   return { host: hostOf({ schema: all.schema, document: all.document, records: all.records }, new Map(), document.header.handleSeed, model, root), model };
 }
 
+/** The handle of the paper space of `surveyHostWithSheet`'s drawing: a sheet whose unit is a millimetre, as a sheet with no plot settings is. */
+export const PAPER_SPACE = '2F';
+
+/** The same drawing with a sheet beside the model space: a second layout, for the specs of what a command does on a sheet (print spaces round). */
+export function surveyHostWithSheet(...layers: string[]): SurveyHost {
+  const host = hostFor(layers, true);
+  host.view.layoutOwners = [MODEL_SPACE, PAPER_SPACE];
+  return { ...host, freshDocument: async () => host.view.builder.entities([]).document };
+}
+
 /** A drawing with the layer 0, the ones named, and nothing in its model space; the host as the worker builds it. */
 export function surveyHost(...layers: string[]): SurveyHost {
+  return hostFor(layers, false);
+}
+
+function hostFor(layers: string[], sheet: boolean): SurveyHost {
   const document = new CadDocument();
   const tables = [document.appIds, document.blockRecords, document.layers, document.lineTypes, document.textStyles, document.dimensionStyles, document.ucss, document.views, document.vports];
   tables.forEach((table, i) => (table.handle = 1 + i));
@@ -67,6 +82,11 @@ export function surveyHost(...layers: string[]): SurveyHost {
   const model = new BlockRecord(blockModelSpaceName);
   model.handle = Number.parseInt(MODEL_SPACE, 16);
   document.blockRecords.add(model);
+  if (sheet) {
+    const paper = new BlockRecord(blockPaperSpaceName);
+    paper.handle = Number.parseInt(PAPER_SPACE, 16);
+    document.blockRecords.add(paper);
+  }
 
   const all = toRecords(document);
   // The dictionary in which a drawing keeps what is of the whole drawing.
