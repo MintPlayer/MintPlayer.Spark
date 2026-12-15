@@ -1,6 +1,8 @@
 # PRD and plan: styles, annotation and plotting (Mercator's Stage 4)
 
-**Status (2026-12-14):** the investigation is done, on `feat/mercator-annotation-plotting`. Nothing is built. The decisions in §3 are Claude's
+**Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
+this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). Still to do (step 4): the check by hand in the browser, a try on
+a real phone (M8), and the samples opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
 This file is both the PRD and the plan of Stage 4 (`docs/mercator_PRD.md` §6). It details D16 (fonts), D21 (plotting), D4, D15, D26 and D28
