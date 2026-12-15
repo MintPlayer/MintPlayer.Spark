@@ -2806,7 +2806,7 @@ async function applyEdit(
   noteTables(view, recordOps);
   noteLayers(view, recordOps);
   noteStyles(view, operations, post);
-  if (view.points.index.note(recordOps) && view.watchingPoints) postPoints(view, post);
+  const pointsChanged = view.points.index.note(recordOps) && view.watchingPoints;
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let measurer: EntityMeasurer | null = null;
@@ -2825,6 +2825,9 @@ async function applyEdit(
   }
   const users = replaced === null || held === null ? null : await redefined(view, replaced, held, null, (name) => cellTextOf(view, name), FETCHES_AT_ONCE);
   await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null);
+  // After `edited`, which tells the page that edits wait: the list sent before it showed "Checked" done while the page still
+  // said "saved", for as long as the cells took to draw, and a reload then lost the change without asking (annotation PRD D46).
+  if (pointsChanged) postPoints(view, post);
 }
 
 /**

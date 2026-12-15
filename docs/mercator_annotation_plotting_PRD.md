@@ -2,7 +2,7 @@
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
-browser found more, corrected too (§10, D30 to D45). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+browser found more, corrected too (§10, D30 to D47). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
@@ -555,7 +555,7 @@ own (#848, owner, 2026-12-14), because it is live today.
   in the three languages.
   - *Rejected:* a command that adds the missing keys to `translations.json` (the owner asked, 2026-12-15). It can't write the texts, empty ones would hide the gap
     that a key shown as itself makes visible, and a scan of the source can't find a key built at run time, as these were. The framework could warn in development
-    when a key is unknown; that is an issue of its own.
+    when a key is unknown; that is an issue of its own (#854, filed 2026-12-15 on the owner's word).
 - **D36 — The check before plotting shows another sheet in a pane, and a sheet from a template has its arrow at its own scale** (2026-12-15, *mine*, found by hand
   in the browser with the check run on a sheet made from "A4 plain" at 1:250).
   - **What was seen:** the check called the new sheet's north arrow stale ("the view's turn changed, or the view is gone"), and "Show" on it changed nothing that
@@ -671,6 +671,28 @@ own (#848, owner, 2026-12-14), because it is live today.
   - **Not affected:** the screen builds a sheet's scene with the sheet's loaded cells in one document, and the sheet scene and `viewportsOf` read all of a
     sheet's cells first. A command never puts the paper's own viewport in the edit layer (page setup leaves it, D34 made it unpickable).
   - *Rejected:* the measured cell alone (on a sheet of several cells, a cell without the paper's viewport would take its first view for the paper).
+- **D46 — The points list shows an edit only once the page counts it as unsaved** (2026-12-15, *mine*, found by CI: run 49594322953, E2E 1/2,
+  `MercatorSurveyingTests.An_uploaded_job_says_what_to_check_…`, a Stage 3 test that had passed on every run before).
+  - **What was seen:** after "Checked" the list showed no doubtful point and the page said "saved"; after the reload the point was doubtful again
+    (`[data-points-doubtful]` 1 where 0 was expected). The same test passed in 14 s on the owner's PC.
+  - **Cause:** `applyEdit` posted the new points list first, then awaited the cells' redraw (`postEdited` → `redrawCells`), and only then posted `edited`,
+    the message that turns the page's save state to "unsaved". In between, the list showed the change and the page still said "saved", so the test's wait
+    for "saved" passed at once and its reload ended the worker before the edit was saved. A user who reloaded in that moment lost the change too, without
+    the question before leaving: that question asks only when the state is not "saved".
+  - **The fix:** the points list is posted after `edited`.
+  - *Rejected:* a test that waits for the save state to change first (it would hide what a user could meet, and "unsaved" can pass faster than a poll).
+- **D47 — AROUND: a sheet shows what lies around its page, on white** (2026-12-15, the owner: "in the drawing phase, the shapes around the page should
+  probably also be shown. Pythagoras just renders all background white, renders the page, and all shapes. Maybe you can add a toggle button somewhere to
+  let the user choose"). The grey around the sheet stays the default (the owner: "probably fine").
+  - **What it does:** a toggle in the status bar, AROUND (fr AUTOUR, nl RONDOM), kept in the browser with the drafting aids, and a command
+    (`toggleAround`, no key of its own, which the keyboard settings can give one). On, a sheet is drawn on white. Its largest view draws the model on the
+    whole canvas, around its frame and the page too. The other views stay in their frames, each on white over it, so a detail at another scale does not
+    spread over the sheet. The page is drawn as its edge, a dark frame with the printable area's edges, over the views. The sheet's own shapes were
+    already drawn off the paper too. A plot is the same either way.
+  - **How:** `viewportPass(…, whole)`, `mainViewport`, `sheetQuads(…, framed)` and `TiledPass.clear` in the render library; the viewer's `planFrames` and
+    `drawPaper`.
+  - *Rejected:* every view drawn whole (two views at different scales cover each other everywhere); a toggle per sheet stored in the drawing (it is how
+    the user likes to look, as the other aids, not part of the plan); the model's own content dimmed outside the page (Pythagoras doesn't).
 
 ## 4. Questions for the owner
 
@@ -788,10 +810,10 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
        it at a reduced size. Not cut either: Flate, JPEG 2000 and JBIG2 pictures inside a PDF, and interlaced PNG.
      - Tiles are files on a volume of their own (`Mercator__Tiles__Root`), outside RavenDB and its backups, because they can always be made again.
      - **A deleted file is gone for older versions of the drawing too.** Finding out which versions use a file means reading all of them, so the app says this before it deletes.
-     - The generic part is a library, `MintPlayer.Spark.Files.Images.Tiles`. It isn't published: a package on nuget.org can't be taken back, so the owner decides (asked 2026-12-14).
-     - Open: the solution file `MintPlayer.Spark.slnx` doesn't list that library yet. The permission check refused the edit, so it waits for the owner's word.
+     - The generic part is a library, `MintPlayer.Spark.Files.Images.Tiles`. It isn't published: a package on nuget.org can't be taken back. **The owner decided
+       (2026-12-15): it goes into `MintPlayer.Spark.slnx`, not packable** ("I think we'll just add it to the solution, non-packable"). Done.
      - **The legal texts need a change before this goes live** (found 2026-12-14): version 2 says "Your original file itself is not kept", which is no longer true for pictures and PDFs, and the sentences on
-       exporting and deleting the account don't name files and fonts. The draft is §11; nothing is changed in the code before the owner agrees.
+       exporting and deleting the account don't name files and fonts. The draft is §11; the owner asked for it to be written in (2026-12-15), and version 3 is in the app, in force from 2026-12-28.
      - **A template needs nothing on the server** (checked again 2026-12-14, after an agent had asked for a new kind of file): a template is a paper layout of the user's own style drawing.
    - [ ] `render`, first version in `ccdd7c072`, now 404 tests. Its WebGL code ran in headless Chromium: texts, images, sheets and views without an error, after three corrections. A character costs 36 bytes
      on the GPU, it was 32.
@@ -986,6 +1008,7 @@ local script that prints counts only.
   (its APPID by handle) followed the view after the reload, its numbers below the bar (D37). Not located yet: one run of the plot library's tests on the
   owner's PC timed out the first plot test of each of its three files at 5 s, all at once; the next run took 0.33 to 0.67 s for them and CI takes 0.94 to
   1.39 s. pdf.js and its native canvas (27.7 MB), read from fresh copies, load in under 0.4 s, so their first read is not the cause; nothing was changed.
+  Filed as #855 (the owner, 2026-12-15), with the build crash of the E2E host's app build (exit 0xC0000409, no output) as #856.
 - 2026-12-15, later: the check by hand went on in the browser and found D42 to D45 (the title block's scale and date, the paper's own viewport in a plot and
   in a save's measure), corrected. Also:
   - **Seen working:** a scale change of the drawing (1:250 to 1:500) made the new labels, the coordinate table and the dimension twice as big (D1), and
@@ -994,14 +1017,19 @@ local script that prints counts only.
   - **The plot dialog** listed Arial three times among the replaced fonts (as Liberation Sans, Bold and Italic) with the same `@for` key, and Angular warned
     (NG0955, 28 times in one session). The key is now the asked and the used font; the warning no longer shows.
   - **As decided, not changed:** Ctrl+V of a model shape onto a sheet pastes it at the same coordinates (shortcuts PRD D10), far off the paper; the user then
-    moves it. Labels, tables and bars made before D39 carry their APPID inline and follow nothing (D39). Two north arrows made before D36 are reported by the
+    moves it. The owner confirmed it (2026-12-15): "Yes, ctrl + V should paste it at the same coordinates as original". Labels, tables and bars made before D39 carry their APPID inline and follow nothing (D39). Two north arrows made before D36 are reported by the
     check before plotting as not matching their views; the message names only a turn or a lost view, though a scale that differs reports it too.
   - Two helpers stayed in the scratchpad: one reads a plotted PDF's dashes and texts, one draws its first page as a picture (pdf.js and `@napi-rs/canvas`).
 
-## 11. The legal texts, version 3 (a draft for the owner)
+## 11. The legal texts, version 3
 
 Written from what the code does (checked 2026-12-14 in `DrawingFile`, `MercatorUserAsset`, `TileStore`, `MercatorAccountHooks` and `DrawingService.DeleteContentAsync`), not legal advice. Version 2 is in force from
 2026-12-21. Version 3 needs a date on or after the day that Stage 4 goes live (`MercatorLegalPages`, leftovers PRD D31), and every account gets the notice in the bell.
+
+**In the app since 2026-12-15** (the owner: "Legal texts: Can you write them for me?"): `MercatorLegalPages` holds version 3, items 1 to 7 below, in force from
+**2026-12-28**. *Mine:* a week after version 2, so the queue and the deploy have room; the date must not lie before the day this pull request goes live, so a
+merge after 2026-12-28 moves it. An account that already got version 2's notice gets version 3's as well; one that opens the app for the first time after the
+deploy gets only version 3's. `MercatorLegalPagesTests.Version_3_names_…` holds the new items.
 
 **1. "Your drawings":** the last sentence, "Your original file itself is not kept", becomes:
 
@@ -1037,5 +1065,13 @@ et tables de plumes »; nl: "de lijst van de bestanden in je tekeningen, de lijs
 - en: "Only add fonts, pictures and PDFs that you may use this way. A font's licence must allow it to be embedded in the PDFs you make."
 - fr: « N'ajoutez que des polices, des images et des PDF que vous pouvez utiliser ainsi. La licence d'une police doit permettre son intégration dans les PDF que vous créez. »
 - nl: "Voeg enkel lettertypes, afbeeldingen en pdf's toe die je zo mag gebruiken. De licentie van een lettertype moet toelaten dat het wordt ingesloten in de pdf's die je maakt."
+
+**6. Terms, the quota** (found while writing them in, 2026-12-15): the storage quota counts the drawings, their snapshots, their files and the account's fonts
+and pen tables together (`Storage_ByOwner`), so "{storage} of drawing data" becomes "{storage} of data (the drawings, their snapshots, their pictures and PDFs,
+and your fonts and pen tables together)", in the three languages.
+
+**7. Privacy, the browser's storage** (found the same way): Stage 4 keeps each drawing's plot settings (`mercator.plot.<drawing>`) and the style drawing last
+used for a sheet template (`mercator.templateStyleDrawing`) in local storage, and the copied shapes in IndexedDB, which sign-out and another account's sign-in
+empty (`drawing-cache-scope.ts`). The paragraph names the three.
 
 **For the owner to know:** the files are kept exactly as they were sent (D25, the owner's choice), so a photo keeps its place and time. That matters more once drawings can be shared (#849).

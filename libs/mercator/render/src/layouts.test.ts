@@ -1,7 +1,7 @@
 import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotType, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { worldToDevice } from './view-math';
-import { VIEW_APP, layoutTabsOf, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
+import { VIEW_APP, layoutTabsOf, mainViewport, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
 
 function layout(name: string, tabOrder: number, handle: number | null): Layout {
   const result = new Layout();
@@ -105,6 +105,25 @@ describe('viewportViewOf', () => {
     expect(plan.x).toBeCloseTo(150085, 6);
     expect([plan.width, plan.height, plan.pixel]).toEqual([500, 600, 0.5]);
     expect(viewportPass(shown, { x: 1000, y: 50, pixel: 0.1 }, 1000, 800)).toBeNull();
+  });
+
+  it('draws the model on the whole canvas when drawn whole, also off screen and without its clip (annotation PRD D47)', () => {
+    const shown = viewportViewOf(viewport())!;
+    // The same model view as in its rectangle: only the part drawn grows to the canvas.
+    expect(viewportPass(shown, { x: 100, y: 50, pixel: 0.1 }, 1000, 800, true)).toEqual({
+      plan: { x: 150010, y: 200020, pixel: 0.5, width: 1000, height: 800 },
+      pass: { view: { x: 150010, y: 200020, pixel: 0.5 }, scissor: [0, 0, 1000, 800] },
+    });
+    expect(viewportPass(shown, { x: 1000, y: 50, pixel: 0.1 }, 1000, 800, true)?.pass.scissor).toEqual([0, 0, 1000, 800]);
+  });
+
+  it('takes the largest view as the one drawn whole, the first of equals, and none of none (D47)', () => {
+    const small = { box: [0, 0, 10, 10] as [number, number, number, number] };
+    const large = { box: [10, 10, 110, 60] as [number, number, number, number] };
+    const same = { box: [200, 0, 300, 50] as [number, number, number, number] };
+    expect(mainViewport([small, large, same])).toBe(large);
+    expect(mainViewport([small])).toBe(small);
+    expect(mainViewport([])).toBeNull();
   });
 
   it('leaves out the paper space\'s own viewport, one that is off, one without size, and one that looks another way', () => {
@@ -223,6 +242,13 @@ describe('a viewport\'s clip', () => {
     expect(pass.clip).toEqual([100, 100, 900, 100, 500, 700]);
     expect(pass.scissor).toEqual([100, 100, 800, 600]);
   });
+
+  it('has no clip when it is drawn whole (AROUND, annotation PRD D47)', () => {
+    const shown = viewportViewOf(viewport((v) => polygon(v, [[60, 20], [140, 20], [100, 80]])))!;
+    const { pass } = viewportPass(shown, { x: 100, y: 50, pixel: 0.1 }, 1000, 800, true)!;
+    expect(pass.clip).toBeUndefined();
+    expect(pass.scissor).toEqual([0, 0, 1000, 800]);
+  });
 });
 
 describe('a viewport\'s correction', () => {
@@ -284,5 +310,22 @@ describe('sheetOf', () => {
     expect(quads).toHaveLength(6);
     expect(quads[0][7]).toBeLessThan(1);
     expect(quads[1].slice(4)).toEqual([1, 1, 1, 1]);
+  });
+
+  it('is drawn as its edges on a white screen, with no shadow and no white sheet (AROUND, D47)', () => {
+    const l = layoutOf((x) => x);
+    if (!l.isPaperSpace()) return;
+    const sheet = sheetOf(l)!;
+    const quads = sheetQuads(sheet, 0.5, true);
+    expect(quads).toHaveLength(8);
+    expect(quads.every((quad) => quad[7] === 1 && quad[4] < 1)).toBe(true);
+    // The page's frame lies on the paper's own edges, one device pixel's width twice.
+    const [x0, y0, x1, y1] = sheet.paper;
+    expect(quads.slice(4).map((quad) => quad.slice(0, 4))).toEqual([
+      [x0, y0, x1, y0 + 1],
+      [x0, y1 - 1, x1, y1],
+      [x0, y0, x0 + 1, y1],
+      [x1 - 1, y0, x1, y1],
+    ]);
   });
 });

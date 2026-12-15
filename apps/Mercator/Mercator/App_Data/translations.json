@@ -126,6 +126,16 @@
       "fr": "À propos de Mercator",
       "nl": "Over Mercator"
     },
+    "aidAround": {
+      "en": "AROUND",
+      "fr": "AUTOUR",
+      "nl": "RONDOM"
+    },
+    "aidAroundTitle": {
+      "en": "On a sheet: the shapes around the page and its views too, on white, with the page as a frame",
+      "fr": "Sur une feuille : aussi les formes autour de la page et de ses vues, sur fond blanc, avec la page comme cadre",
+      "nl": "Op een blad: ook de vormen rond de pagina en haar weergaven, op wit, met de pagina als kader"
+    },
     "aidConfirm": {
       "en": "Confirm a point on a shape",
       "fr": "Confirmer un point sur une forme",
@@ -2395,6 +2405,11 @@
       "en": "Make a title block of the sheet's drawing; the texts you tick change per sheet",
       "fr": "Créer un cartouche du dessin de la feuille ; les textes cochés changent par feuille",
       "nl": "Een titelblok maken van de tekening van het blad; de aangevinkte teksten veranderen per blad"
+    },
+    "cmdToggleAround": {
+      "en": "Shapes around the page on/off",
+      "fr": "Formes autour de la page",
+      "nl": "Vormen rond de pagina aan/uit"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",

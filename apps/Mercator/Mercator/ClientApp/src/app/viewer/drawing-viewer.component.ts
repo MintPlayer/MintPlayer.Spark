@@ -24,6 +24,8 @@ import {
   cssMapper,
   loupeBox,
   viewportPass,
+  mainViewport,
+  BACKGROUND,
   SHEET_SURROUND,
   TEXT_TWIN_SET,
   viewWorldBox,
@@ -3257,6 +3259,7 @@ export class DrawingViewerComponent {
       case 'togglePolar':
       case 'toggleOtrack':
       case 'toggleDyn':
+      case 'toggleAround':
         this.toggleAid(command.id.slice('toggle'.length).toLowerCase() as AidToggle | 'link');
         return;
       case 'undo':
@@ -3674,12 +3677,15 @@ export class DrawingViewerComponent {
 
   /** The toggles or their settings changed: kept in the browser, and applied to the tool and the grid. */
   protected changeAids(next: DraftingAids): void {
+    const redraw = next.around !== this.aids().around;
     this.aids.set(next);
     saveAids(next);
     this.snapping.set(next.osnap);
     if (this.tool) this.tool.snapping = next.osnap;
     for (const sketch of this.sketches()) this.updateGrid(sketch);
     this.updateMeasure();
+    // AROUND (D47) changes how the sheets are drawn.
+    if (redraw) this.schedule();
   }
 
   /**
@@ -5645,6 +5651,7 @@ export class DrawingViewerComponent {
    * space's pane with each paper layout's viewports, so none lets go of what another shows.
    */
   private planFrames(model: TiledView, shown: readonly ShownSketch[]): SketchFrame[] {
+    const around = this.aids().around;
     const planned = shown.map((sketch) => {
       const { width, height } = sketch.elements.canvas;
       const view = { ...sketch.getView(), width, height };
@@ -5653,9 +5660,15 @@ export class DrawingViewerComponent {
         sketch.asked = true;
         this.sheetViews.request(sketch);
       }
-      const passes = (sketch.viewports ?? []).flatMap((viewport) => {
-        const pass = viewportPass(viewport, view, width, height);
-        return pass === null ? [] : [{ viewport, ...pass }];
+      // Annotation PRD D47, AROUND: the largest view draws the model on the whole canvas, first; the others over it, each on white.
+      const viewports = sketch.viewports ?? [];
+      const main = around ? mainViewport(viewports) : null;
+      const ordered = main === null ? viewports : [main, ...viewports.filter((viewport) => viewport !== main)];
+      const passes = ordered.flatMap((viewport) => {
+        const drawn = viewportPass(viewport, view, width, height, viewport === main);
+        if (drawn === null) return [];
+        if (main !== null && viewport !== main) drawn.pass.clear = BACKGROUND.light;
+        return [{ viewport, ...drawn }];
       });
       return { sketch, view, passes, plans: passes.map(({ plan }) => plan) };
     });
@@ -5743,11 +5756,13 @@ export class DrawingViewerComponent {
     const overlay = this.model.layout === null ? [] : [lightEditKey(this.model.layout.owner)];
     const light = lightLayers(this.layers());
     // Around the sheet a grey, as AutoCAD shows it: what is drawn off the paper is drawn for paper too, and black on the dark screen was not seen.
-    renderer.clearFrame(SHEET_SURROUND);
+    // AROUND (annotation PRD D47): white all over, as Pythagoras shows a page over its drawing, and the page is its edge, drawn over the views.
+    const around = this.aids().around;
+    renderer.clearFrame(around ? BACKGROUND.light : SHEET_SURROUND);
     renderer.setLayers(light);
     const modelPictures = this.model.layout === null ? [] : this.pictures.placementsOf(this.model.layout.owner);
     const paper = sketch.sheet?.sheet;
-    if (paper != null) renderer.drawSheet(paper, sketch.getView());
+    if (paper != null && !around) renderer.drawSheet(paper, sketch.getView());
     // A viewport that freezes layers (VPFREEZE) draws under its own layer state, one upload; the next goes back.
     let layersChanged = false;
     passes.forEach(({ viewport, pass, frame }) => {
@@ -5761,6 +5776,7 @@ export class DrawingViewerComponent {
       addStats(stats, renderer.renderTiles({ ...frame.frame, overlay, images: frozen.length === 0 || this.model.layout === null ? modelPictures : this.pictures.placementsOf(this.model.layout.owner, frozen) }, pass));
     });
     if (layersChanged) renderer.setLayers(light);
+    if (paper != null && around) renderer.drawSheet(paper, sketch.getView(), true);
     // The paper's own pictures (a logo), over the views, and the names of the files that are missing from them.
     this.writeMissingNames(sketch, sketch.layout.owner);
     const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const, images: this.pictures.placementsOf(sketch.layout.owner) };

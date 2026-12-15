@@ -206,6 +206,11 @@ export interface TiledPass {
    */
   clip?: readonly number[];
   /**
+   * A colour the pass clears its scissor to before it draws (annotation PRD D47): a sheet's view drawn over another view that
+   * AROUND draws whole shows only its own model. Without it the pass draws over what is there.
+   */
+  clear?: readonly [number, number, number];
+  /**
    * The print scale of what this pass draws (print spaces round): the units of its space in one metre of paper, which the display mode of
    * print-size dashes, hatches and weights turns millimetres on paper into. A sheet's own pass gives `1000 / mmPerUnit`; without it the pass
    * uses the model's (`setSizing`), which is right for a drawing's own space and for the views of a sheet (they draw the model).
@@ -551,7 +556,12 @@ export class Renderer {
       // A pass draws over what is there, within its scissor, on a stencil of its own (§5.23).
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(pass.scissor[0], pass.scissor[1], pass.scissor[2], pass.scissor[3]);
-      gl.clear(gl.STENCIL_BUFFER_BIT);
+      if (pass.clear === undefined) gl.clear(gl.STENCIL_BUFFER_BIT);
+      else {
+        // The scissor holds the clear to the pass's rectangle.
+        gl.clearColor(pass.clear[0], pass.clear[1], pass.clear[2], 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      }
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -693,9 +703,10 @@ export class Renderer {
 
   /**
    * Draws a layout's paper sheet (annotation PRD D9): the shadow, the white sheet and the printable area's edge, in paper
-   * units, through a paper view. Call it after `clearFrame` and before the viewports' passes, so they draw over it.
+   * units, through a paper view. Call it after `clearFrame` and before the viewports' passes, so they draw over it. `framed`
+   * (annotation PRD D47, AROUND) draws only the page's edges, for a white screen: after the passes, so the edge stays on top.
    */
-  drawSheet(sheet: Sheet, view: View): void {
+  drawSheet(sheet: Sheet, view: View, framed = false): void {
     const gl = this.gl;
     const [width, height] = this.drawnSize();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -707,7 +718,7 @@ export class Renderer {
     gl.uniformMatrix2fv(p.uniform('u_view'), false, viewMatrix(view, width, height));
     gl.uniform4f(p.uniform('u_crop'), 0, 0, 1, 1);
     gl.bindVertexArray(this.emptyVao);
-    for (const [x0, y0, x1, y1, r, g, b, a] of sheetQuads(sheet, view.pixel * 1.5)) {
+    for (const [x0, y0, x1, y1, r, g, b, a] of sheetQuads(sheet, view.pixel * 1.5, framed)) {
       gl.uniform2f(p.uniform('u_origin'), x0 - view.x, y0 - view.y);
       gl.uniform2f(p.uniform('u_size'), x1 - x0, y1 - y0);
       // Premultiplied, as everything drawn here.

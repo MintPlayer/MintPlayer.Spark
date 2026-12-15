@@ -4,7 +4,7 @@
 		<TargetFramework>net11.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<!-- Not packed yet: publishing a package cannot be undone, so the owner decides when. -->
+		<!-- Not packed: in the solution, not published (owner, 2026-12-15). Publishing a package cannot be undone. -->
 		<IsPackable>false</IsPackable>
 
 		<!-- NuGet Package Metadata -->

@@ -162,8 +162,11 @@ function isRectangle(p: readonly number[]): boolean {
  *
  * A twisted viewport turns the pass's view by its twist (D9), and the plan is the box of the turned part. A clip that is not
  * the rectangle comes as `pass.clip`, in device pixels from the bottom left, and the scissor is the clip's own box.
+ *
+ * `whole` (annotation PRD D47, AROUND): the viewport draws the model on the whole canvas, around its rectangle too, as
+ * Pythagoras shows a page over its drawing; the plan is the whole canvas, there is no clip, and one off screen still draws.
  */
-export function viewportPass(viewport: ViewportView, paper: View, width: number, height: number): { plan: ViewRect; pass: TiledPass } | null {
+export function viewportPass(viewport: ViewportView, paper: View, width: number, height: number, whole = false): { plan: ViewRect; pass: TiledPass } | null {
   const toDevice = (x: number, y: number): [number, number] => [(x - paper.x) / paper.pixel + width / 2, (y - paper.y) / paper.pixel + height / 2];
   // The rectangle in device pixels from the bottom left, as the scissor counts: the clip's box when it has one.
   let [left, bottom] = toDevice(viewport.box[0], viewport.box[1]);
@@ -179,10 +182,10 @@ export function viewportPass(viewport: ViewportView, paper: View, width: number,
     bottom = Math.min(...ys);
     top = Math.max(...ys);
   }
-  const x0 = Math.max(0, Math.floor(left));
-  const y0 = Math.max(0, Math.floor(bottom));
-  const x1 = Math.min(width, Math.ceil(right));
-  const y1 = Math.min(height, Math.ceil(top));
+  const x0 = whole ? 0 : Math.max(0, Math.floor(left));
+  const y0 = whole ? 0 : Math.max(0, Math.floor(bottom));
+  const x1 = whole ? width : Math.min(width, Math.ceil(right));
+  const y1 = whole ? height : Math.min(height, Math.ceil(top));
   if (x1 <= x0 || y1 <= y0) return null;
   const pixel = paper.pixel * viewport.scale;
   // The content turns counter-clockwise by the twist, so the view turns by minus the twist.
@@ -207,8 +210,26 @@ export function viewportPass(viewport: ViewportView, paper: View, width: number,
     height: rotation === 0 ? h : Math.ceil(w * Math.abs(s) + h * Math.abs(c)),
   };
   const pass: TiledPass = { view, scissor: [x0, y0, w, h] };
-  if (clip !== undefined) pass.clip = clip;
+  if (clip !== undefined && !whole) pass.clip = clip;
   return { plan, pass };
+}
+
+/**
+ * The view that AROUND draws whole (annotation PRD D47): the largest by its area on the paper, the first of equals. The others
+ * stay in their rectangles, on white, so a detail at another scale does not spread over the sheet. Null when there is none.
+ */
+export function mainViewport<T extends Pick<ViewportView, 'box'>>(viewports: readonly T[]): T | null {
+  let main: T | null = null;
+  let largest = -1;
+  for (const viewport of viewports) {
+    const [x0, y0, x1, y1] = viewport.box;
+    const area = (x1 - x0) * (y1 - y0);
+    if (area > largest) {
+      main = viewport;
+      largest = area;
+    }
+  }
+  return main;
 }
 
 /**
@@ -326,19 +347,21 @@ export function plottedArea(layout: Layout): [number, number, number, number] | 
  * The quads of a sheet, as [minX, minY, maxX, maxY, r, g, b, a] in paper units and premultiplied colours, in the order
  * they are drawn: the shadow, the white sheet, and the four edges of the printable area as thin grey bars `edge` wide (the
  * paper units of one device pixel). A renderer draws them as flat rectangles (`Renderer.drawSheet`).
+ *
+ * `framed` (annotation PRD D47, AROUND): on a white screen the sheet is its edge instead, a dark frame twice `edge` wide inside
+ * the paper, with the printable area's edges; no shadow and no white sheet, so what lies around the page shows.
  */
-export function sheetQuads(sheet: Sheet, edge: number): [number, number, number, number, number, number, number, number][] {
+export function sheetQuads(sheet: Sheet, edge: number, framed = false): [number, number, number, number, number, number, number, number][] {
   const [x0, y0, x1, y1] = sheet.paper;
   const [p0, q0, p1, q1] = sheet.printable;
   const d = sheet.shadow;
   const grey = 0.55;
-  const bar = (a: number, b: number, c: number, e: number): [number, number, number, number, number, number, number, number] => [a, b, c, e, grey, grey, grey, 1];
-  return [
-    [x0 + d, y0 - d, x1 + d, y1 - d, 0, 0, 0, 0.35],
-    [x0, y0, x1, y1, 1, 1, 1, 1],
-    bar(p0, q0, p1, q0 + edge),
-    bar(p0, q1 - edge, p1, q1),
-    bar(p0, q0, p0 + edge, q1),
-    bar(p1 - edge, q0, p1, q1),
-  ];
+  const bar = (a: number, b: number, c: number, e: number, g = grey): [number, number, number, number, number, number, number, number] => [a, b, c, e, g, g, g, 1];
+  const printable = [bar(p0, q0, p1, q0 + edge), bar(p0, q1 - edge, p1, q1), bar(p0, q0, p0 + edge, q1), bar(p1 - edge, q0, p1, q1)];
+  if (framed) {
+    const f = edge * 2;
+    const dark = 0.25;
+    return [...printable, bar(x0, y0, x1, y0 + f, dark), bar(x0, y1 - f, x1, y1, dark), bar(x0, y0, x0 + f, y1, dark), bar(x1 - f, y0, x1, y1, dark)];
+  }
+  return [[x0 + d, y0 - d, x1 + d, y1 - d, 0, 0, 0, 0.35], [x0, y0, x1, y1, 1, 1, 1, 1], ...printable];
 }
