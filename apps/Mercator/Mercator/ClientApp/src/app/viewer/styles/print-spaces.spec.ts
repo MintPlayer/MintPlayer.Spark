@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MODEL_SPACE, PAPER_SPACE, surveyHostWithSheet, type SurveyHost } from '../points/survey-host.testing';
 import { lineStyle, libraryOf, line, symbol } from './library.testing';
 import { modelPrintScaleOf } from './print-scale';
-import { retargetPrintSize } from './retarget';
+import { lineTypeAtPrintScale, retargetPrintSize } from './retarget';
 import { updateStyles } from './update-styles';
 import { scaleChange } from './scale-change';
 import { applyStyleUses } from './styles-apply';
@@ -117,6 +117,22 @@ describe('a print-size line style', () => {
     expect(settleLineTypeScale(own, factor)).toBe(true);
     // The record's dash (2,500 units) times the line's own factor, in units of the sheet: 5 mm.
     expect(Math.abs(dashesOf(host, 'Survey$Dash')[0] * own.lineTypeScale - 5)).toBeLessThan(0.01);
+  });
+
+  it('pasted from a drawing in metres into one in millimetres, is written at the print scale of the drawing it goes into', async () => {
+    const metres = hostIn(0);
+    await taken(metres, library());
+    const [, record] = [...metres.view.styleRecords].find(([, row]) => row.$t === 'LineType' && row['name'] === 'Survey$Dash')!;
+    const appIds = metres.view.styles.appIds;
+    // 1:500 in millimetres is 500,000 units in a metre of paper: the dash of 5 mm is 2,500 units there.
+    const pasted = lineTypeAtPrintScale(record, 500 * UNITS_IN_A_METRE.millimetres, appIds);
+    const lengths = (pasted['segments'] as RecordObject[]).map((segment) => segment['length']);
+    expect(lengths).toEqual([2500, -2500]);
+    expect(Math.abs((lengths[0] as number) / 500 - 5)).toBeLessThan(0.01);
+    // Into a drawing at its own scale, and a style that is not print-size, it comes back as it was.
+    expect(lineTypeAtPrintScale(record, 500, appIds)).toBe(record);
+    const plain = { ...record, extendedData: [] } as RecordObject;
+    expect(lineTypeAtPrintScale(plain, 500 * UNITS_IN_A_METRE.millimetres, appIds)).toBe(plain);
   });
 });
 

@@ -309,6 +309,14 @@ own (#848, owner, 2026-12-14), because it is live today.
     so AutoCAD shows the same number. With its points on the bare paper, the length in mm. The number follows a change of the view in the same undo step.
     - *Evidence:* real surveys hardly use it: 7 dimensions on paper in 700 of the files, in 2 of them. So a rule that AutoCAD reads the same way was chosen over a link to the drawing (DIMASSOC 2), which no real file used to measure through a view.
     - *Known:* the cursor doesn't snap to the drawing's shapes through a view; on a sheet the user clicks the points by eye or on the sheet's own shapes.
+  - **Print-size symbols, hatches and line styles take the print scale of the space they are in: the drawing units in one metre of paper** (2026-12-15, *mine*). That is n in a drawing in metres, n × 1000 in a
+    drawing in mm, and 1000 ÷ (mm per unit) on a sheet. A symbol's INSERT scale is its factor × that ÷ 1000.
+    - *Why:* the styles stage took every drawing for metres: a symbol of 3 mm came out 1,000 times too small in a drawing in mm (architects' plans, which surveyors receive) and 500 times too big on a sheet.
+      In a drawing in metres the number is the same as before, so no file needs a migration. Every reader of the mark (the renderer, copies, patterns, EXPLODE) already treated it this way.
+    - A line style is one record for the drawing and its sheets, so it stays written at the model's print scale. A line on a sheet gets its own linetype scale (group 48), the sheet's print scale ÷ the model's,
+      so AutoCAD draws it at the same size. A change of the drawing's scale leaves what is on a sheet as it is, and sets those factors again in the same command.
+    - A shape pasted into another space takes that space's print scale, and a line style pasted in from another drawing is written at this drawing's print scale.
+    - *Rejected:* a print scale per line style per space (a DWG has one record per name), and leaving sheets to the drawing's scale (wrong on every plan with a symbol on its sheet).
 - **D22 — In a view at another scale, texts and line weights grow with it, unless the view has a correction** (owner, grill 3, 2026-12-14). A text of 2 mm on a 1:500 plan is 4 mm in its 1:250
   detail, as the file says and AutoCAD shows. A view can have a factor that corrects it, as Pythagoras' "Scale Factor" does (its manual: a 1:500 drawing in a 1:250 view
   doubles them).
@@ -590,8 +598,9 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] **dimensions, leaders and tables on a sheet** (found 2026-12-15, D1): their sizes were calculated as if the sheet were the drawing, so a scale bar for 20 m at 1:500 was 20 mm long instead of 40 mm; an arrow or a
      scale bar never followed its view; the check before plotting warned about neither. Corrected and proven (`annotation-space.test.ts`, `sheet-annotation.spec.ts`, `sheet-dimension.spec.ts`). A sheet in metres waits for
      `layouts.ts`, whose spec is skipped until then;
-   - [ ] **print-size symbols, hatches and line styles in a drawing in mm and on a sheet** (found 2026-12-15, an older mistake of the styles stage): their size is "scale ÷ 1000", right only for a drawing in metres. A symbol of 3 mm
-     is 1,000 times too small in a drawing in mm and 500 times too big on a sheet at 1:500. Being corrected: their print scale becomes the drawing units in one metre of paper, which is the same number as before in a drawing in metres;
+   - [x] **print-size symbols, hatches and line styles in a drawing in mm and on a sheet** (found 2026-12-15, an older mistake of the styles stage): their size was "scale ÷ 1000", right only for a drawing in metres. A symbol of 3 mm
+     was 1,000 times too small in a drawing in mm and 500 times too big on a sheet at 1:500. Corrected (D1): proven by `print-scale.test.ts`, `print-spaces.spec.ts` and `export-print-hatch.test.ts`; the written DWG and DXF of a
+     drawing in metres are byte for byte the same (`s4-written.golden.txt`);
    - [x] the exact order of shapes in a plot across the parts of a drawing, and "bring to front" in the saved file (D13);
    - [x] the stored link (D6): a dimension keeps a real DIMASSOC record. An index knows which parts of a drawing hold dimensions, so moving 1,000 shapes in a drawing of a million lines reads half a percent of it;
    - [x] changing a dimension style: every dimension that uses it is built again, in one undo step. A dimension with its style, link and block comes back the same from DXF and DWG R2000 and R2018;

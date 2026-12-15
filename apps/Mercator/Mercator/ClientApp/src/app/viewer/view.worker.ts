@@ -219,7 +219,7 @@ import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
 import { modelPrintScaleOf, printScaleOfOwner } from './styles/print-scale';
-import { retargetPrintSize } from './styles/retarget';
+import { lineTypeAtPrintScale, retargetPrintSize } from './styles/retarget';
 import { joined, type StylesHost, type StylesState } from './styles/styles-host';
 import { initStyles, notePrepared, noteStyles, postCopies, scanInstances } from './styles/styles-notes';
 import { drawingUnitChange } from './styles/drawing-unit-change';
@@ -2433,7 +2433,11 @@ async function pastePayload(
       view.saves.placed(hexKey(handle), HEAD_PLACE);
       command = withReplaced(command, added);
     };
-    for (const row of missing.lineTypes) add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, source, handle));
+    // Print spaces round: a print-size line style of another drawing is written at this drawing's print scale, so other programs draw it at its size too.
+    const appIdNames = new Map([...targets.appIds].map(([appName, handle]): [string, string] => [handle, appName]));
+    for (const row of missing.lineTypes) {
+      add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, lineTypeAtPrintScale(source, modelPrintScaleOf(view), appIdNames), handle));
+    }
     for (const row of missing.textStyles) add('textStyles', view.textStylesHandle, row, (table, source, handle) => textStyleAddCommand(name, table, source, handle));
     for (const row of missing.layers) {
       const lineTypeName = payload.heads.lineTypes.find((lineType) => lineType.handle === referenceKey(row.record['lineType']))?.name;
