@@ -293,6 +293,22 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D1 — Texts, dimensions and tables have a size on paper.** A new one is given in mm and drawn at that size × the drawing's scale, as a print-size symbol is
   (styles PRD D4, D29). When the drawing's scale changes, they change with it. A text with a height in metres stays possible.
   - *Rejected:* making AutoCAD's "annotative" shapes. They disappear in a view at another scale (F3), and 1.1 % of the real drawings use them. A file that has them keeps them.
+  - **On a sheet, a size on paper is that size, whatever the scale** (2026-12-15, *mine*, found while proving the conversion). A unit of a sheet already is a piece of paper, so n mm are
+    n ÷ (the sheet's mm per unit) units. Many real sheets are drawn in metres, so a unit is never taken for a millimetre. One helper (`annotation-space.ts`) gives the size in each space, and
+    every command and the worker use it.
+    - *Why:* before, every size on a sheet was the drawing's: at 1:500 a text of 2.5 mm came out 1.25 mm, and a scale bar for 20 m was 20 mm long instead of 40 mm. A wrong scale bar on a legal
+      plan is the worst mistake this stage could make.
+    - *Proven:* `annotation-space.test.ts` (a 20 m bar is 40 mm on paper within 0.01 mm, on sheets in mm and in metres) and `sheet-annotation.spec.ts` (the same through the worker).
+  - **A north arrow or a scale bar on a sheet belongs to one view, by the view's own handle** (2026-12-15, *mine*). On a sheet with one view that one is taken. On a sheet with more, the command asks to click in the view it belongs to,
+    and says which one it took and at what scale. When a view's scale or turn changes, its arrow and bar are made again in the same undo step; a copied sheet's arrow and bar follow the copy's views.
+    The check before plotting says when one doesn't match its view, and a click on it opens its sheet and selects it.
+    - *Why:* a plan often has two views, the plan and an overview at 1:10,000; the first view was always taken. And nothing followed its view, because the command gave `current` where the worker looked for `yes`.
+      The check never received what the drawing holds, so it found no table out of date either.
+    - *Rejected:* the view of the sheet as a whole (wrong with two views), and asking always (needless with one).
+  - **A dimension on a sheet has paper sizes and shows the real length** (2026-12-15, *mine*): with its points inside one view, the length in the drawing, through a factor (DIMLFAC) kept on the dimension itself,
+    so AutoCAD shows the same number. With its points on the bare paper, the length in mm. The number follows a change of the view in the same undo step.
+    - *Evidence:* real surveys hardly use it: 7 dimensions on paper in 700 of the files, in 2 of them. So a rule that AutoCAD reads the same way was chosen over a link to the drawing (DIMASSOC 2), which no real file used to measure through a view.
+    - *Known:* the cursor doesn't snap to the drawing's shapes through a view; on a sheet the user clicks the points by eye or on the sheet's own shapes.
 - **D22 — In a view at another scale, texts and line weights grow with it, unless the view has a correction** (owner, grill 3, 2026-12-14). A text of 2 mm on a 1:500 plan is 4 mm in its 1:250
   detail, as the file says and AutoCAD shows. A view can have a factor that corrects it, as Pythagoras' "Scale Factor" does (its manual: a 1:500 drawing in a 1:250 view
   doubles them).
@@ -571,8 +587,11 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      conversion, and exploding a dimension inside a block went wrong;
    - [x] **The place of a table is its insertion point alone** (2026-12-15, *mine*): its shapes stand round zero in their block. Before, they stood at world coordinates and the options kept the place too, so after a
      conversion to another coordinate system the next refresh drew the table hundreds of kilometres away. A north arrow moves in a conversion but doesn't turn: it points at the north of the new grid;
-   - [ ] **dimensions, leaders and tables on a sheet** (found 2026-12-15): their sizes are calculated as if the sheet were the drawing, so a scale bar for 20 m at 1:500 is 20 mm long instead of 40 mm; and an arrow or a
-     scale bar never follows its view, because the command and the worker use another word for it. The check before plotting doesn't warn about either. Being corrected;
+   - [x] **dimensions, leaders and tables on a sheet** (found 2026-12-15, D1): their sizes were calculated as if the sheet were the drawing, so a scale bar for 20 m at 1:500 was 20 mm long instead of 40 mm; an arrow or a
+     scale bar never followed its view; the check before plotting warned about neither. Corrected and proven (`annotation-space.test.ts`, `sheet-annotation.spec.ts`, `sheet-dimension.spec.ts`). A sheet in metres waits for
+     `layouts.ts`, whose spec is skipped until then;
+   - [ ] **print-size symbols, hatches and line styles in a drawing in mm and on a sheet** (found 2026-12-15, an older mistake of the styles stage): their size is "scale ÷ 1000", right only for a drawing in metres. A symbol of 3 mm
+     is 1,000 times too small in a drawing in mm and 500 times too big on a sheet at 1:500. Being corrected: their print scale becomes the drawing units in one metre of paper, which is the same number as before in a drawing in metres;
    - [x] the exact order of shapes in a plot across the parts of a drawing, and "bring to front" in the saved file (D13);
    - [x] the stored link (D6): a dimension keeps a real DIMASSOC record. An index knows which parts of a drawing hold dimensions, so moving 1,000 shapes in a drawing of a million lines reads half a percent of it;
    - [x] changing a dimension style: every dimension that uses it is built again, in one undo step. A dimension with its style, link and block comes back the same from DXF and DWG R2000 and R2018;
@@ -633,6 +652,8 @@ local script that prints counts only.
 - 2026-12-14: the owner gave the word to build: "Yes, run all spikes, implement all milestones, create the pull-request". Five new libraries: `text`, `pdf`, `annotate`, `plot` and `underlay`, in
   `libs/mercator`. opentype.js is pinned at 1.3.4, because 2.0.2 was two days old.
 - 2026-12-14: the first plots of real drawings came out blank, because the scale in their page setup was ignored. The plot and the white paper on the screen both get AutoCAD's rules for it.
+- 2026-12-15: proving the conversion of tables showed that they were kept at world coordinates (a refresh after a conversion drew them far away) and that nothing on a sheet had its paper size. Both corrected (D1).
+  Symbols, hatches and line styles have the same mistake on a sheet and in a drawing in mm, from the styles stage; being corrected.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 
