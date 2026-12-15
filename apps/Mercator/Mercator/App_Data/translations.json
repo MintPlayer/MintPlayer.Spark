@@ -6676,12 +6676,12 @@
     "messageFollowViewChosen": {
       "en": "It belongs to the view at 1:{0}.",
       "fr": "Cela appartient à la vue à l'échelle 1:{0}.",
-      "nl": "Het hoort bij het venster op schaal 1:{0}."
+      "nl": "Het hoort bij de weergave op schaal 1:{0}."
     },
     "messageFollowViewNone": {
       "en": "There is no view at that point. Click inside a view.",
       "fr": "Il n'y a pas de vue à cet endroit. Cliquez dans une vue.",
-      "nl": "Op die plaats is er geen venster. Klik in een venster."
+      "nl": "Op die plaats is er geen weergave. Klik in een weergave."
     },
     "messageGripMirror": {
       "en": "** MIRROR **",
@@ -9391,7 +9391,7 @@
     "plotCheckNorthStale": {
       "en": "The north arrow does not match its view (the view's turn changed, or the view is gone)",
       "fr": "La flèche du nord ne correspond pas à sa vue (la rotation de la vue a changé, ou la vue n'existe plus)",
-      "nl": "De noordpijl komt niet overeen met zijn venster (de draaiing van het venster is veranderd, of het venster is weg)"
+      "nl": "De noordpijl komt niet overeen met zijn weergave (de draaiing van de weergave is veranderd, of de weergave is weg)"
     },
     "plotCheckNothing": {
       "en": "Nothing to look at.",
@@ -9436,7 +9436,7 @@
     "plotCheckScaleBarStale": {
       "en": "The scale bar does not match its view (the view's scale changed, or the view is gone)",
       "fr": "La barre d'échelle ne correspond pas à sa vue (l'échelle de la vue a changé, ou la vue n'existe plus)",
-      "nl": "De schaalbalk komt niet overeen met zijn venster (de schaal van het venster is veranderd, of het venster is weg)"
+      "nl": "De schaalbalk komt niet overeen met zijn weergave (de schaal van de weergave is veranderd, of de weergave is weg)"
     },
     "plotCheckSideWithoutLength": {
       "en": "A side shows no length",
@@ -10961,7 +10961,7 @@
     "promptFollowViewPoint": {
       "en": "Click in the view this belongs to",
       "fr": "Cliquez dans la vue à laquelle cela appartient",
-      "nl": "Klik in het venster waar dit bij hoort"
+      "nl": "Klik in de weergave waar dit bij hoort"
     },
     "promptGripBase": {
       "en": "Specify base point",
