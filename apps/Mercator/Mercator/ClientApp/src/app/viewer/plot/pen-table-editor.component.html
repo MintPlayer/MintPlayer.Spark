@@ -1,0 +1,238 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="xl" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.penEditorTitle' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pen-editor>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="3" for="pen-source">{{ 'app.penOpen' | t }}</label>
+          <div [xxs]="12" [sm]="6">
+            <bs-select id="pen-source" [title]="'app.penOpenTitle' | t" [ngModel]="null" (ngModelChange)="openSource($event)" data-pen-source>
+              <option [ngValue]="null" disabled>{{ 'app.penOpenChoose' | t }}</option>
+              @for (id of readyIds; track id) {
+                <option [ngValue]="'ready:' + id">{{ 'app.penReady_' + id | t }}</option>
+              }
+              @for (entry of tables(); track entry.id) {
+                <option [ngValue]="'account:' + entry.id">{{ entry.name }}</option>
+              }
+            </bs-select>
+          </div>
+          <div [xxs]="12" [sm]="3">
+            <label class="file-button" [title]="'app.penOpenFileTitle' | t">
+              <input class="no-form-control" type="file" accept=".ctb,.stb" (change)="openFile($event)" data-pen-file />
+              <span>{{ 'app.penOpenFile' | t }}</span>
+            </label>
+          </div>
+        </div>
+      </bs-grid>
+
+      @if (error(); as message) {
+        <bs-alert color="danger" data-pen-error>{{ message }}</bs-alert>
+      }
+
+      @if (table(); as t) {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="3" for="pen-name">{{ 'app.penName' | t }}</label>
+            <div [xxs]="8" [sm]="6">
+              <input id="pen-name" type="text" autocomplete="off" spellcheck="false" [title]="'app.penNameTitle' | t" [value]="name()" (input)="setName($event)" data-pen-name />
+            </div>
+            <div [xxs]="4" [sm]="3"><span class="unit" data-pen-kind>{{ (t.kind === 'ctb' ? 'app.penKindCtb' : 'app.penKindStb') | t }}</span></div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="3" for="pen-description">{{ 'app.penDescription' | t }}</label>
+            <div [xxs]="12" [sm]="9">
+              <input id="pen-description" type="text" autocomplete="off" [value]="t.description" (input)="setDescription($event)" data-pen-description />
+            </div>
+          </div>
+        </bs-grid>
+
+        <p class="hint">{{ (t.kind === 'ctb' ? 'app.penHintCtb' : 'app.penHintStb') | t }}</p>
+
+        <div class="editor">
+          <section class="styles" [attr.aria-label]="'app.penStyles' | t">
+            <div class="toolbar">
+              <button type="button" [color]="colors.secondary" (click)="selectShown(true)" data-pen-select-all>{{ 'app.penSelectAll' | t }}</button>
+              <button type="button" [color]="colors.secondary" (click)="selectShown(false)" data-pen-select-none>{{ 'app.penSelectNone' | t }}</button>
+              <bs-checkbox [checked]="onlyChanged()" (checkedChange)="onlyChanged.set($event)" data-pen-only-changed>{{ 'app.penOnlyChanged' | t }}</bs-checkbox>
+              @if (t.kind === 'stb') {
+                <button type="button" [color]="colors.secondary" (click)="addStyle()" data-pen-add>
+                  <spark-icon name="plus-square" /> {{ 'app.penAddStyle' | t }}
+                </button>
+                <button type="button" [color]="colors.secondary" [disabled]="selected().size === 0" (click)="removeSelected()" data-pen-remove>
+                  <spark-icon name="trash" /> {{ 'app.penRemoveStyle' | t }}
+                </button>
+              }
+            </div>
+            <div class="list" role="group" [attr.aria-label]="'app.penStyles' | t">
+              <bs-table [hover]="true">
+                <thead>
+                  <tr>
+                    <th scope="col" class="tick"></th>
+                    <th scope="col">{{ (t.kind === 'ctb' ? 'app.penColourNumber' : 'app.penStyleName') | t }}</th>
+                    <th scope="col">{{ 'app.penPlotted' | t }}</th>
+                    <th scope="col">{{ 'app.penGrey' | t }}</th>
+                    <th scope="col" class="number">{{ 'app.penScreening' | t }}</th>
+                    <th scope="col" class="number">{{ 'app.penWeight' | t }}</th>
+                    <th scope="col">{{ 'app.penEnd' | t }}</th>
+                    <th scope="col">{{ 'app.penJoin' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of rows(); track row.index) {
+                    <tr [class.selected]="selected().has(row.index)" [attr.data-pen-row]="row.index">
+                      <td class="tick">
+                        <bs-checkbox
+                          [checked]="selected().has(row.index)"
+                          (checkedChange)="pick(row.index, $event)"
+                          [attr.aria-label]="('app.penSelectStyle' | t) + ' ' + labelOf(row.index)"
+                          [attr.data-pen-tick]="row.index"
+                        ></bs-checkbox>
+                      </td>
+                      <td class="label" (click)="rowClick($event, row.index)">
+                        @if (t.kind === 'ctb') {
+                          <span class="swatch" [style.background-color]="swatch(row.index, null)" aria-hidden="true"></span>
+                          {{ labelOf(row.index) }}
+                        } @else if (row.index === 0) {
+                          {{ row.style.name }}
+                        } @else {
+                          <input type="text" autocomplete="off" [value]="row.style.name" [attr.aria-label]="'app.penStyleName' | t" (change)="rename(row.index, $event)" [attr.data-pen-rename]="row.index" />
+                        }
+                      </td>
+                      <td>
+                        @if (row.style.color === null) {
+                          <span class="own">{{ 'app.penObjectColour' | t }}</span>
+                        } @else {
+                          <span class="swatch" [style.background-color]="swatch(row.index, row.style.color)" aria-hidden="true"></span>
+                          {{ hexOf(row.style.color) }}
+                        }
+                      </td>
+                      <td>{{ row.style.grayscale ? ('app.plotYes' | t) : '' }}</td>
+                      <td class="number">{{ row.style.screening }}</td>
+                      <td class="number">{{ row.style.weightMm > 0 ? row.style.weightMm : ('app.penAsObject' | t) }}</td>
+                      <td>{{ 'app.penEnd_' + row.style.end | t }}</td>
+                      <td>{{ 'app.penJoin_' + row.style.join | t }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </bs-table>
+            </div>
+          </section>
+
+          <section class="change" [attr.aria-label]="'app.penChange' | t" data-pen-change>
+            <h3 class="section">{{ 'app.penChange' | t }} ({{ selected().size }})</h3>
+            @if (common(); as c) {
+              <p class="hint">{{ 'app.penChangeHint' | t }}</p>
+              <bs-grid stopFullWidthAt="never">
+                <div bsRow class="field">
+                  <span class="label" [xxs]="12" [sm]="4">{{ 'app.penPlotted' | t }}</span>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-checkbox [checked]="c.color === null" (checkedChange)="useObjectColor($event)" data-pen-own-colour>{{ 'app.penObjectColour' | t }}</bs-checkbox>
+                    @if (c.color !== null) {
+                      <bs-color-picker [title]="'app.penColourPickerTitle' | t" [value]="hexOf(c.color)" (valueChange)="setColor($event)" [size]="160" />
+                      @if (c.color === 'mixed') {
+                        <small class="hint">{{ 'app.penMixed' | t }}</small>
+                      }
+                    }
+                  </div>
+                </div>
+                <div bsRow class="field">
+                  <span class="label" [xxs]="12" [sm]="4">{{ 'app.penGrey' | t }}</span>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-checkbox [checked]="c.grayscale === true" (checkedChange)="change({ grayscale: $event })" data-pen-grey>{{ 'app.penGreyLabel' | t }}</bs-checkbox>
+                    @if (c.grayscale === 'mixed') {
+                      <small class="hint">{{ 'app.penMixed' | t }}</small>
+                    }
+                  </div>
+                </div>
+                <div bsRow class="field">
+                  <label [xxs]="12" [sm]="4" for="pen-screening">{{ 'app.penScreening' | t }}</label>
+                  <div [xxs]="8" [sm]="5">
+                    <input id="pen-screening" type="number" min="0" max="100" step="5" inputmode="numeric" [title]="'app.penScreeningTitle' | t" [placeholder]="c.screening === 'mixed' ? ('app.penMixed' | t) : ''" [value]="c.screening === 'mixed' ? '' : c.screening" (change)="setNumber('screening', $event)" data-pen-screening />
+                  </div>
+                  <div [xxs]="4" [sm]="3"><span class="unit">%</span></div>
+                </div>
+                <div bsRow class="field">
+                  <label [xxs]="12" [sm]="4" for="pen-weight">{{ 'app.penWeight' | t }}</label>
+                  <div [xxs]="8" [sm]="5">
+                    <input id="pen-weight" type="number" min="0" max="10" step="0.05" inputmode="decimal" [title]="'app.penWeightTitle' | t" [placeholder]="c.weightMm === 'mixed' ? ('app.penMixed' | t) : ('app.penAsObject' | t)" [value]="c.weightMm === 'mixed' || c.weightMm === 0 ? '' : c.weightMm" (change)="setNumber('weightMm', $event)" list="pen-weights" data-pen-weight />
+                    <datalist id="pen-weights">
+                      @for (w of t.lineweights; track $index) {
+                        <option [attr.value]="w"></option>
+                      }
+                    </datalist>
+                  </div>
+                  <div [xxs]="4" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+                </div>
+                <div bsRow class="field">
+                  <label [xxs]="12" [sm]="4" for="pen-end">{{ 'app.penEnd' | t }}</label>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-select id="pen-end" [title]="'app.penEndTitle' | t" [ngModel]="c.end" (ngModelChange)="setChoice('end', $event)" data-pen-end>
+                      @if (c.end === 'mixed') {
+                        <option ngValue="mixed">{{ 'app.penMixed' | t }}</option>
+                      }
+                      @for (end of ends; track end) {
+                        <option [ngValue]="end">{{ 'app.penEnd_' + end | t }}</option>
+                      }
+                    </bs-select>
+                  </div>
+                </div>
+                <div bsRow class="field">
+                  <label [xxs]="12" [sm]="4" for="pen-join">{{ 'app.penJoin' | t }}</label>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-select id="pen-join" [title]="'app.penJoinTitle' | t" [ngModel]="c.join" (ngModelChange)="setChoice('join', $event)" data-pen-join>
+                      @if (c.join === 'mixed') {
+                        <option ngValue="mixed">{{ 'app.penMixed' | t }}</option>
+                      }
+                      @for (join of joins; track join) {
+                        <option [ngValue]="join">{{ 'app.penJoin_' + join | t }}</option>
+                      }
+                    </bs-select>
+                  </div>
+                </div>
+                <div bsRow class="field">
+                  <label [xxs]="12" [sm]="4" for="pen-fill">{{ 'app.penFill' | t }}</label>
+                  <div [xxs]="12" [sm]="8">
+                    <bs-select id="pen-fill" [title]="'app.penFillTitle' | t" [ngModel]="c.fillStyle" (ngModelChange)="setChoice('fillStyle', $event)" data-pen-fill>
+                      @if (c.fillStyle === 'mixed') {
+                        <option ngValue="mixed">{{ 'app.penMixed' | t }}</option>
+                      }
+                      @for (fill of fills; track fill) {
+                        <option [ngValue]="fill">{{ (fill === 73 ? 'app.penFill_object' : 'app.penFill_solid') | t }}</option>
+                      }
+                    </bs-select>
+                  </div>
+                </div>
+              </bs-grid>
+            } @else {
+              <p class="hint" data-pen-nothing-selected>{{ 'app.penNothingSelected' | t }}</p>
+            }
+          </section>
+        </div>
+
+        @if (askReplace(); as old) {
+          <bs-alert color="warning" data-pen-replace>
+            {{ 'app.penNameTaken' | t }} ({{ old.name }})
+            <div class="replace-actions">
+              <button type="button" [color]="colors.danger" [disabled]="busy()" (click)="replace()" data-pen-replace-yes>{{ 'app.penReplace' | t }}</button>
+              <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="keepBoth()" data-pen-keep-both>{{ 'app.penKeepBoth' | t }}</button>
+              <button type="button" [color]="colors.secondary" (click)="askReplace.set(null)" data-pen-replace-no>{{ 'app.penOtherName' | t }}</button>
+            </div>
+          </bs-alert>
+        }
+        @if (savedName(); as saved) {
+          <bs-alert color="success" data-pen-saved>{{ 'app.penSaved' | t }} ({{ saved }})</bs-alert>
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-pen-close>{{ 'app.plotClose' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="table() === null" [title]="'app.penDownloadTitle' | t" (click)="download()" data-pen-download>
+      <spark-icon name="download" /> {{ 'app.penDownload' | t }}
+    </button>
+    <button type="button" [color]="colors.primary" [disabled]="table() === null || busy() || name().trim() === ''" [title]="'app.penSaveTitle' | t" (click)="save()" data-pen-save>
+      <spark-icon name="upload" /> {{ 'app.penSave' | t }}
+    </button>
+  </ng-container>
+</bs-modal>

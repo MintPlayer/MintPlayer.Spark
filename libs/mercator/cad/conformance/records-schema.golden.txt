@@ -28,6 +28,8 @@ Arc
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -48,6 +50,8 @@ AttributeBase
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -81,6 +85,8 @@ AttributeDefinition
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -115,6 +121,8 @@ AttributeEntity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -148,6 +156,8 @@ Block
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   basePoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   comments = ""
   flags = 0
@@ -168,6 +178,8 @@ BlockEnd
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
 BlockRecord
   handle = 0
   owner = null
@@ -198,6 +210,8 @@ Body
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -547,6 +561,8 @@ CadWipeoutBase
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -583,6 +599,8 @@ Circle
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -598,6 +616,20 @@ DictionaryVariable
   name = ""
   objectSchemaNumber = 0
   value = ""
+DimAssoc
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  name = ""
+  dimension = null
+  isTransSpace = false
+  rotatedDimensionType = 0
+  firstPointRef = null
+  secondPointRef = null
+  thirdPointRef = null
+  fourthPointRef = null
 Dimension
   handle = 0
   owner = null
@@ -612,6 +644,8 @@ Dimension
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -643,6 +677,8 @@ DimensionAligned
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -677,6 +713,8 @@ DimensionAngular2Line
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -712,6 +750,8 @@ DimensionAngular3Pt
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -746,6 +786,8 @@ DimensionArc
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -786,6 +828,8 @@ DimensionDiameter
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -819,6 +863,8 @@ DimensionLinear
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -854,6 +900,8 @@ DimensionOrdinate
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -887,6 +935,8 @@ DimensionRadius
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1026,6 +1076,8 @@ Ellipse
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   majorAxisEndPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1047,6 +1099,8 @@ Entity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
 ExtendedData
   appId = {"$u":true}
   records = {"$u":true}
@@ -1064,6 +1118,8 @@ Face3D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1108,6 +1164,9 @@ Hatch
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
+  backgroundColor = null
   elevation = 0
   gradientColor = {"$t":"HatchGradientPattern"}
   isAssociative = false
@@ -1208,6 +1267,8 @@ Insert
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attributes = []
   block = null
   columnCount = 1
@@ -1302,6 +1363,8 @@ Leader
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   annotationOffset = {"$t":"XYZ","x":0,"y":0,"z":0}
   arrowHeadEnabled = false
   associatedAnnotation = null
@@ -1329,6 +1392,8 @@ Line
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   endPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1385,6 +1450,8 @@ LwPolyline
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   constantWidth = 0
   elevation = 0
   flags = 0
@@ -1412,6 +1479,8 @@ MLine
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   flags = 0
   justification = 0
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1458,6 +1527,8 @@ MText
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   alignmentPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   attachmentPoint = 1
   backgroundColor = {"$t":"Color","value":0}
@@ -1466,6 +1537,8 @@ MText
   backgroundTransparency = {"$t":"Transparency","value":-1}
   columnData = {"$t":"TextColumnData"}
   drawingDirection = 1
+  extentsHeight = 0
+  extentsWidth = 0
   height = 1
   insertPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   isAnnotative = false
@@ -1490,6 +1563,8 @@ Mesh
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   blendCrease = false
   edges = []
   faces = []
@@ -1514,6 +1589,8 @@ ModelerGeometry
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -1558,6 +1635,8 @@ MultiLeader
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   arrowhead = null
   arrowheadSize = 0
   blockAttributes = []
@@ -1748,6 +1827,19 @@ OpaqueDxfData
 OpaqueGroup
   code = {"$u":true}
   value = {"$u":true}
+OsnapGeometry
+  geometry = null
+  subEntityType = 0
+  gsMarker = 0
+  xrefSubEntityType = 0
+  xrefGsMarker = 0
+OsnapPointRef
+  osnapType = 0
+  main = {"$t":"OsnapGeometry"}
+  nearParameter = 0
+  point = {"$t":"XYZ","x":0,"y":0,"z":0}
+  intersection = null
+  lastPointRef = null
 PaperMargin
   left = 0
   bottom = 0
@@ -1767,6 +1859,8 @@ PdfUnderlay
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -1834,6 +1928,8 @@ Point
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   location = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   rotation = 0
@@ -1852,6 +1948,8 @@ PolyfaceMesh
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   elevation = 0
   endWidth = 0
   flags = 64
@@ -1876,6 +1974,8 @@ PolygonMesh
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   elevation = 0
   endWidth = 0
   flags = 16
@@ -1903,6 +2003,8 @@ PolygonMeshVertex
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -1924,6 +2026,8 @@ Polyline
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -1947,6 +2051,8 @@ Polyline2D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -1970,6 +2076,8 @@ Polyline3D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   elevation = 0
   endWidth = 0
   flags = 8
@@ -1993,6 +2101,8 @@ RasterImage
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -2032,6 +2142,8 @@ Ray
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 Region
@@ -2048,6 +2160,8 @@ Region
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2080,6 +2194,8 @@ Seqend
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
 Shape
   handle = 0
   owner = null
@@ -2094,6 +2210,8 @@ Shape
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   obliqueAngle = 0
@@ -2118,6 +2236,8 @@ Solid
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2138,6 +2258,8 @@ Solid3D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2173,6 +2295,8 @@ Spline
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   controlPoints = []
   controlPointTolerance = 1e-7
   degree = 3
@@ -2355,6 +2479,8 @@ TableEntity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   attributes = []
   block = null
   columnCount = 1
@@ -2450,6 +2576,8 @@ TextEntity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -2492,6 +2620,8 @@ Tolerance
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -2511,6 +2641,8 @@ Trace
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2555,6 +2687,8 @@ UnderlayEntity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -2580,6 +2714,8 @@ UnknownEntity
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   dxfClassName = {"$u":true}
   dwg = null
   dxf = null
@@ -2657,6 +2793,8 @@ Vertex
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2678,6 +2816,8 @@ Vertex2D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2699,6 +2839,8 @@ Vertex3D
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2720,6 +2862,8 @@ VertexFaceMesh
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2741,6 +2885,8 @@ VertexFaceRecord
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2795,6 +2941,8 @@ Viewport
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   activeStatus = 1
   ambientLightColor = {"$t":"Color","value":0}
   backClipPlane = 0
@@ -2859,6 +3007,8 @@ Wipeout
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -2887,6 +3037,8 @@ XLine
   lineWeight = -1
   transparency = {"$t":"Transparency","value":-1}
   material = null
+  plotStyleType = 0
+  plotStyle = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   firstPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 XRecord

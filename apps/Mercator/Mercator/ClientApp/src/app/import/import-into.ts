@@ -30,6 +30,7 @@ import {
   type RecordObject,
   type Similarity,
 } from '@mintplayer/mercator-cad';
+import { textOptions } from '../viewer/fonts/drawing-fonts';
 import { transformPoint } from '@mintplayer/mercator-core';
 import type { Ucs, Vec2 } from '@mintplayer/mercator-core';
 import { BlockBoxes, DrawContext, importMeasure } from '@mintplayer/mercator-render';
@@ -259,7 +260,7 @@ export function buildImportPayload(document: CadDocument, options: ImportIntoOpt
   }
   for (const record of document.blockRecords.entries()) heads.set(hex(record.handle), { $t: 'BlockRecord', name: record.name });
   // The extents place a CRS fit; they are measured as the import measures a cell's entities.
-  const context = new DrawContext(document);
+  const context = new DrawContext(document, textOptions());
   const blocks = new BlockBoxes();
   const extents = extentsOf(entities.map((entity) => importMeasure(entity, context, blocks, []).box));
   const payload = buildClipboardPayload(id, { drawingKey: fileName, crs: options.sourceCrs }, extents, shapes, heads, definitionsOf(document, encoder));

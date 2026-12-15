@@ -1,0 +1,29 @@
+{
+  "name": "@mintplayer/mercator-pdf",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "A PDF writer that streams: pages of any number of paths, layers, embedded fonts, images and pages of other PDF files. It knows nothing of Mercator.",
+  "keywords": [
+    "pdf",
+    "writer",
+    "vector",
+    "layers",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/pdf"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@cantoo/pdf-lib": "2.11.1"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}

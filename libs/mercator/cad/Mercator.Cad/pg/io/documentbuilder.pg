@@ -75,6 +75,7 @@ import { CadWipeoutBase } from "../entities/image"
 import { UnderlayEntity } from "../entities/underlay"
 import { ImageDefinition, ImageDefinitionReactor } from "../objects/imagedefinition"
 import { UnderlayDefinition } from "../objects/underlaydefinition"
+import { DimAssoc, OsnapGeometry } from "../objects/dimassoc"
 import { Block, BlockEnd, BlockRecord, blockAnonymousPrefix, blockModelSpaceName, blockPaperSpaceName } from "../blocks/blockrecord"
 import { CadDocument } from "../document"
 
@@ -1986,6 +1987,34 @@ class CadGroupTemplate : CadTemplate {
       let entity = template.entity
       this.group.entities.add(entity)
       entity.addReactor(this.group)
+    }
+  }
+}
+
+// A shape a point reference of a DIMASSOC names, by the handle the file gives it.
+record PendingGeometry(target: OsnapGeometry, handle: i53)
+
+// CadDimensionAssociationTemplate: a DIMASSOC, with the handles of its dimension and of the shapes its point references
+// follow; the build finds them (the DWG and the DXF reader both fill it).
+class CadDimensionAssociationTemplate : CadTemplate {
+  let association: DimAssoc
+  var dimensionHandle: i53? = null
+  private let geometries: List<PendingGeometry> = List<PendingGeometry>()
+
+  constructor(association: DimAssoc) {
+    super(association)
+    this.association = association
+  }
+
+  fn addGeometry(target: OsnapGeometry, handle: i53) {
+    this.geometries.add(PendingGeometry(target, handle))
+  }
+
+  override fn buildCore(builder: CadDocumentBuilder) {
+    super.buildCore(builder)
+    this.association.dimension = builder.cadObject(this.dimensionHandle)
+    for item in this.geometries {
+      item.target.geometry = builder.cadObject(item.handle)
     }
   }
 }

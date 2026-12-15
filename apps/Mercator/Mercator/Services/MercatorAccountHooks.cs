@@ -39,6 +39,17 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await notices.SaveChangesAsync(cancellationToken);
         }
 
+        // The account's own fonts and pen tables (annotation PRD D2, D15), with their bytes; a retry finds none. The loop takes a
+        // page at a time, so an account with many still ends.
+        while (true)
+        {
+            using var assets = store.OpenSession();
+            var page = await assets.LoadStartingWithAsync<MercatorUserAsset>(MercatorUserAsset.PrefixOf(account.Id), pageSize: 256, cancellationToken: cancellationToken);
+            if (page.Count == 0) break;
+            foreach (var asset in page) assets.Delete(asset);
+            await assets.SaveChangesAsync(cancellationToken);
+        }
+
         // And the user's folders (docs/mercator_drawing_folders_PRD.md D1), which hold no content of their own.
         using (var folders = store.OpenSession())
         {
@@ -99,6 +110,62 @@ public sealed partial class MercatorPersonalData : ISparkPersonalDataContributor
                 modifiedAt = d.ModifiedAt,
                 link = DrawingService.ViewerPath(d.Id!["Drawings/".Length..]),
             })
+            .ToList();
+    }
+}
+
+/// <summary>
+/// The account's drawings' files in "Download my data" (annotation PRD D17): what each is and where, not its bytes, as the
+/// drawings are listed without their content. The user downloads a file from its drawing.
+/// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorFilesPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "drawingFiles";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        var result = new List<object>();
+        foreach (var drawing in await MercatorAccountData.DrawingsAsync(store, account.Id, cancellationToken))
+        {
+            var key = drawing.Id!["Drawings/".Length..];
+            using var session = store.OpenSession();
+            foreach (var file in await session.LoadStartingWithAsync<DrawingFile>(DrawingFile.PrefixOf(key), pageSize: 1024, cancellationToken: cancellationToken))
+            {
+                if (!file.Complete) continue;
+                result.Add(new
+                {
+                    drawing = drawing.Name,
+                    name = file.Name,
+                    kind = file.Kind,
+                    contentType = file.ContentType,
+                    bytes = file.Bytes,
+                    sha256 = file.Sha256,
+                    addedAt = file.CreatedAt,
+                    link = DrawingService.ViewerPath(key),
+                });
+            }
+        }
+        return result;
+    }
+}
+
+/// <summary>The account's own fonts and pen tables in "Download my data" (annotation PRD D2, D15): each one's name, kind and size.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorAssetsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "fonts";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return (await session.LoadStartingWithAsync<MercatorUserAsset>(MercatorUserAsset.PrefixOf(account.Id), pageSize: 1024, cancellationToken: cancellationToken))
+            .OrderBy(a => a.CreatedAt)
+            .Select(a => new { name = a.Name, kind = a.Kind, bytes = a.Bytes, sha256 = a.Sha256, addedAt = a.CreatedAt })
             .ToList();
     }
 }
@@ -211,7 +278,7 @@ internal static class MercatorAccountData
         while (true)
         {
             var page = await session.ToListAsync(session.Query<Drawing>(DrawingService.IndexWait)
-                .Where(d => d.CreatedBy == ownerId)
+                .Where(MercatorAccess.StoredFor(ownerId))
                 .OrderBy(d => d.CreatedAt)
                 .Skip(all.Count)
                 .Take(Page), ct);

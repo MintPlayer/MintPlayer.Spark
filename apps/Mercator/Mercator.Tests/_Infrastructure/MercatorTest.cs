@@ -63,6 +63,23 @@ public abstract class MercatorTest : SparkTestDriver<MercatorContext>
         services.AddSingleton(Services.GetRequiredService<ISparkEntityFiles>());
     }
 
+    /// <summary>The tiles' store (D27) for a test's own container, in a folder of this test's own.</summary>
+    protected void AddTiles(IServiceCollection services, Action<Mercator.Services.MercatorTileOptions>? configure = null, Mercator.Services.ITileDisk? disk = null)
+    {
+        var options = new Mercator.Services.MercatorTileOptions
+        {
+            Root = System.IO.Path.Combine(filesRoot, "tiles"),
+            // Independent of the machine's disk, and every test picture is tiled, however small.
+            MinFreeBytes = 0,
+            MinTilePixels = 1,
+        };
+        configure?.Invoke(options);
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(options));
+        if (disk is null) services.AddSingleton<Mercator.Services.ITileDisk, Mercator.Services.DriveInfoTileDisk>();
+        else services.AddSingleton(disk);
+        services.AddSingleton<Mercator.Services.TileStore>();
+    }
+
     public override async Task DisposeAsync()
     {
         await base.DisposeAsync();

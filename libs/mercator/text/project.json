@@ -1,0 +1,23 @@
+{
+  "name": "@mintplayer/mercator-text",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/mercator/text/src",
+  "projectType": "library",
+  "tags": ["scope:mercator"],
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^generate"],
+      "options": {
+        "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts --coverage",
+        "cwd": "libs/mercator/text"
+      },
+      "configurations": {
+        "local": {
+          "command": "tsc -p tsconfig.json && vitest run --config vitest.config.ts"
+        }
+      },
+      "outputs": ["{projectRoot}/coverage"]
+    }
+  }
+}

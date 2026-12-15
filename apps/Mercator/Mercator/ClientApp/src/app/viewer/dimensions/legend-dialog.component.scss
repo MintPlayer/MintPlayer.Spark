@@ -1,0 +1,38 @@
+@use './dims-form';
+
+.all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+
+  button {
+    min-height: 2.25rem;
+  }
+}
+
+/* A row: the tick, what kind of item it is, and its name; on a phone the name takes the line below. */
+.items {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .kind {
+    min-width: 5rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+  }
+
+  input[type='text'] {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+}

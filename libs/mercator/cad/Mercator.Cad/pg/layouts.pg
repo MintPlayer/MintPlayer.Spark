@@ -1,0 +1,299 @@
+// Paper layouts made, renamed, reordered and deleted, and the viewports in them (Mercator annotation PRD D9; no
+// counterpart in ACadSharp, which reads layouts and leaves their making to the caller).
+//
+// What a paper layout is, in every version from R2000 to R2018 (the same objects, whatever the file format):
+// - a block record named *Paper_Space for the first one, then *Paper_Space0, *Paper_Space1 and so on, with its BLOCK and
+//   ENDBLK, whose layoutHandle (DXF 340) is the layout's handle;
+// - the LAYOUT object, in the root dictionary's ACAD_LAYOUT under the layout's name, with its plot settings (the paper
+//   size in millimetres, the margins, the scale, the rotation and the plot style table), its tab order (the model is 0,
+//   the paper layouts follow from 1), and associatedBlock, the block record;
+// - a first viewport in the block, which shows the sheet itself (Viewport.representsPaper), and last-active-viewport of
+//   the layout.
+// The layout's list of viewports (DXF 331 from R2004, the handles after the layout's data in DWG) is not kept: it is
+// the viewports of the block, in their order, which the DWG writer lists. Nothing is kept twice.
+import "std.strings"
+import { List } from "std.collections"
+import { CadDictionary, NonGraphicalObject } from "./cadobject"
+import { CadDocument } from "./document"
+import { XY, XYZ } from "./math/points"
+import { BlockRecord, blockPaperSpaceName } from "./blocks/blockrecord"
+import { Layout, PaperMargin, PlotRotation, PlotPaperUnits, PlotType, layoutModelName } from "./objects/layout"
+import { Viewport, ViewportStatusFlags } from "./entities/viewport"
+import { Entity } from "./entities/entity"
+import { ensureRootDictionary, numberedObject } from "./imaging"
+
+// The name of the root dictionary entry that holds the layouts.
+let layoutDictionaryName: string = "ACAD_LAYOUT"
+
+// What AutoCAD gives the viewport that shows the sheet: always enabled, fast zoom, and the UCS icon shown.
+let paperViewportStatus: i32 = 32928
+
+// The first of *Paper_Space, *Paper_Space0, *Paper_Space1, … that no block record has.
+fn freePaperSpaceName(document: CadDocument): string {
+  if !document.blockRecords.contains(blockPaperSpaceName) {
+    return blockPaperSpaceName
+  }
+  var n = 0
+  while document.blockRecords.contains("${blockPaperSpaceName}${n}") {
+    n += 1
+  }
+  return "${blockPaperSpaceName}${n}"
+}
+
+// The layouts in the order of their tabs (the model first).
+fn layoutsInTabOrder(document: CadDocument): List<Layout> {
+  var left = document.layouts()
+  let sorted = List<Layout>()
+  while left.count > 0 {
+    var first = 0
+    for i in 0..left.count {
+      if left[i].tabOrder < left[first].tabOrder {
+        first = i
+      }
+    }
+    sorted.add(left[first])
+    let kept = List<Layout>()
+    for i in 0..left.count {
+      if i != first {
+        kept.add(left[i])
+      }
+    }
+    left = kept
+  }
+  return sorted
+}
+
+// Gives the layouts the tab orders 0, 1, 2, … in the order of `ordered`.
+fn renumberTabs(ordered: List<Layout>) {
+  for i in 0..ordered.count {
+    ordered[i].tabOrder = i
+  }
+}
+
+// The layout named `name`, ignoring case; null when there is none.
+fn layoutByName(document: CadDocument, name: string): Layout? {
+  for layout in document.layouts() {
+    if layout.name.toUpper() == name.toUpper() {
+      return layout
+    }
+  }
+  return null
+}
+
+// A viewport in the block of a paper layout: its window of `width` by `height` paper units centred at `center`, showing
+// the model around `viewCenter` over `viewHeight` model units. Null when the layout has no block. The viewport is not
+// given a handle: the writer numbers it.
+fn addViewport(document: CadDocument, layout: Layout, center: XY, width: f64, height: f64, viewCenter: XY, viewHeight: f64): Viewport? {
+  let block = layout.associatedBlock
+  if block == null {
+    return null
+  }
+  let viewport = Viewport()
+  viewport.center = XYZ(center.x, center.y, 0.0)
+  viewport.width = width
+  viewport.height = height
+  viewport.viewCenter = viewCenter
+  viewport.viewHeight = viewHeight
+  viewport.layer = document.layers.get("0")
+  viewport.owner = block
+  block.entities.add(viewport)
+  return viewport
+}
+
+// Makes the viewport's window the entity (a closed polyline, circle, ellipse, region or spline in the paper block, as
+// AutoCAD takes) and switches non-rectangular clipping on; null takes the clip off. The entity joins the viewport's block
+// when it is not there yet.
+fn setViewportClip(viewport: Viewport, boundary: Entity?) {
+  let flags = (i32)viewport.status
+  if boundary == null {
+    viewport.boundary = null
+    viewport.status = (ViewportStatusFlags)(flags & ~(i32)ViewportStatusFlags.NonRectangularClipping)
+    return
+  }
+  let block = viewport.owner
+  if block is BlockRecord paper {
+    var present = false
+    for entity in paper.entities {
+      if entity == boundary {
+        present = true
+      }
+    }
+    if !present {
+      boundary.owner = paper
+      paper.entities.add(boundary)
+    }
+  }
+  viewport.boundary = boundary
+  viewport.status = (ViewportStatusFlags)(flags | (i32)ViewportStatusFlags.NonRectangularClipping)
+}
+
+// A paper layout named `name` at the end of the tabs. The sheet is `paperWidth` by `paperHeight` millimetres (named
+// `paperSize` in the plot settings, as AutoCAD names it, "ISO_A4_(210.00_x_297.00_MM)" for instance), rotated by
+// `rotation`, with the unprintable `margin`, at the scale `numerator` paper millimetres to `denominator` drawing units,
+// and plotted with the plot style table `styleSheet` ("" for none). It has one viewport that shows the sheet. Null when
+// the name is taken (or is the model's), or the drawing has no root dictionary.
+fn addPaperLayout(document: CadDocument, name: string, paperSize: string, paperWidth: f64, paperHeight: f64, rotation: PlotRotation, margin: PaperMargin, numerator: f64, denominator: f64, styleSheet: string): Layout? {
+  if name.isEmpty() || name.toUpper() == layoutModelName.toUpper() || layoutByName(document, name) != null {
+    return null
+  }
+  let dictionary = ensureRootDictionary(document, layoutDictionaryName)
+  if dictionary == null {
+    return null
+  }
+  let block = BlockRecord(freePaperSpaceName(document))
+  numberedObject(document, block)
+  block.blockEntity.handle = document.header.handleSeed
+  document.header.handleSeed = block.blockEntity.handle + 1
+  block.blockEnd.handle = document.header.handleSeed
+  document.header.handleSeed = block.blockEnd.handle + 1
+  document.blockRecords.add(block)
+
+  let layout = Layout()
+  numberedObject(document, layout)
+  layout.name = name
+  layout.associatedBlock = block
+  layout.tabOrder = document.layouts().count
+  layout.paperSize = paperSize
+  layout.paperWidth = paperWidth
+  layout.paperHeight = paperHeight
+  layout.paperUnits = PlotPaperUnits.Millimeters
+  layout.paperRotation = rotation
+  layout.unprintableMargin = margin
+  layout.numeratorScale = numerator
+  layout.denominatorScale = denominator
+  layout.styleSheet = styleSheet
+  layout.plotType = PlotType.LayoutInformation
+  layout.minLimits = XY(0.0, 0.0)
+  layout.maxLimits = XY(paperWidth, paperHeight)
+  layout.minExtents = XYZ(0.0, 0.0, 0.0)
+  layout.maxExtents = XYZ(paperWidth, paperHeight, 0.0)
+  dictionary.add(name, layout)
+  block.layoutHandle = layout.handle
+
+  let sheet = addViewport(document, layout, XY(paperWidth / 2.0, paperHeight / 2.0), paperWidth, paperHeight, XY(paperWidth / 2.0, paperHeight / 2.0), paperHeight)
+  if sheet != null {
+    sheet.status = (ViewportStatusFlags)paperViewportStatus
+    layout.lastActiveViewport = sheet
+  }
+  return layout
+}
+
+// Gives a paper layout another name, in its dictionary entry too; false (and nothing changed) when the layout is the
+// model, the name is empty or taken by another layout, or the layout is not in the drawing.
+fn renameLayout(document: CadDocument, layout: Layout, name: string): bool {
+  if !layout.isPaperSpace() || name.isEmpty() || name.toUpper() == layoutModelName.toUpper() {
+    return false
+  }
+  let known = layoutByName(document, name)
+  if known != null && known != layout {
+    return false
+  }
+  let dictionary = ensureRootDictionary(document, layoutDictionaryName)
+  if dictionary == null || !dictionary.remove(layout.name) {
+    return false
+  }
+  layout.name = name
+  dictionary.add(name, layout)
+  return true
+}
+
+// Takes a paper layout out of the drawing: its dictionary entry, its block record (with what is in it) and its tab,
+// closing the gap in the tab orders. False for the model, and for a layout the drawing does not have. Handles
+// elsewhere that point at the layout's entities are the caller's to clear.
+fn deleteLayout(document: CadDocument, layout: Layout): bool {
+  if !layout.isPaperSpace() {
+    return false
+  }
+  let dictionary = ensureRootDictionary(document, layoutDictionaryName)
+  if dictionary == null || !dictionary.remove(layout.name) {
+    return false
+  }
+  let block = layout.associatedBlock
+  if block != null {
+    document.blockRecords.remove(block.name)
+  }
+  renumberTabs(layoutsInTabOrder(document))
+  return true
+}
+
+// Moves a paper layout to tab `index` (the model is tab 0 and stays there; an index past the end means the last tab),
+// renumbering the tabs. False for the model.
+fn moveLayout(document: CadDocument, layout: Layout, index: i32): bool {
+  if !layout.isPaperSpace() {
+    return false
+  }
+  let ordered = layoutsInTabOrder(document)
+  let others = List<Layout>()
+  for other in ordered {
+    if other != layout {
+      others.add(other)
+    }
+  }
+  var at = index
+  if at < 1 {
+    at = 1
+  }
+  if at > others.count {
+    at = others.count
+  }
+  let rest = List<Layout>()
+  for i in 0..others.count {
+    if i == at {
+      rest.add(layout)
+    }
+    rest.add(others[i])
+  }
+  if at >= others.count {
+    rest.add(layout)
+  }
+  renumberTabs(rest)
+  return true
+}
+
+// A copy of a paper layout named `name`, at the end of the tabs: its plot settings and its viewports' windows and views
+// (the first one shows the sheet, as the original's does). What is in the layout besides viewports is not copied; the
+// caller copies it. Null when the layout is the model, or the name is taken.
+fn copyLayout(document: CadDocument, source: Layout, name: string): Layout? {
+  if !source.isPaperSpace() {
+    return null
+  }
+  let made = addPaperLayout(document, name, source.paperSize, source.paperWidth, source.paperHeight, source.paperRotation, source.unprintableMargin, source.numeratorScale, source.denominatorScale, source.styleSheet)
+  if made == null {
+    return null
+  }
+  made.plotType = source.plotType
+  made.flags = source.flags
+  made.layoutFlags = source.layoutFlags
+  made.minLimits = source.minLimits
+  made.maxLimits = source.maxLimits
+  made.minExtents = source.minExtents
+  made.maxExtents = source.maxExtents
+  made.insertionBasePoint = source.insertionBasePoint
+  made.pageName = source.pageName
+  made.systemPrinterName = source.systemPrinterName
+  made.paperImageOrigin = source.paperImageOrigin
+  made.standardScale = source.standardScale
+  let from = source.associatedBlock
+  if from != null {
+    var seen = 0
+    for entity in from.entities {
+      if entity is Viewport original {
+        seen += 1
+        if seen == 1 {
+          continue
+        }
+        let added = addViewport(document, made, XY(original.center.x, original.center.y), original.width, original.height, original.viewCenter, original.viewHeight)
+        if added != null {
+          added.viewDirection = original.viewDirection
+          added.viewTarget = original.viewTarget
+          added.twistAngle = original.twistAngle
+          added.lensLength = original.lensLength
+          added.status = original.status
+          added.boundary = null
+          added.status = (ViewportStatusFlags)((i32)original.status & ~(i32)ViewportStatusFlags.NonRectangularClipping)
+        }
+      }
+    }
+  }
+  return made
+}

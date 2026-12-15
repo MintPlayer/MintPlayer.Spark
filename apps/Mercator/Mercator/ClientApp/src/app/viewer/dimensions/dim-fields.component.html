@@ -1,0 +1,58 @@
+@for (g of groups(); track g.group) {
+  <h3 class="section" [attr.data-dim-group]="g.group">{{ g.label | t }}</h3>
+  <bs-grid stopFullWidthAt="never">
+    @for (field of g.fields; track field.key) {
+      <div bsRow class="field" [class.differs]="differs(field)" [attr.data-dim-field]="field.key">
+        @if (field.kind === 'bool') {
+          <div [xxs]="12" [sm]="7">
+            <bs-checkbox [checked]="flag(field)" (checkedChange)="set(field, $event)" [attr.data-dim-input]="field.key">{{ fieldLabelKey(field) | t }}</bs-checkbox>
+          </div>
+        } @else {
+          <label [xxs]="12" [sm]="5" [attr.for]="prefix() + '-' + field.key">{{ fieldLabelKey(field) | t }}</label>
+          <div [xxs]="12" [sm]="field.kind === 'paperMm' ? 4 : 7">
+            @if (field.kind === 'choice') {
+              <bs-select [id]="prefix() + '-' + field.key" [ngModel]="value(field)" (ngModelChange)="choice(field, $event)" [attr.data-dim-input]="field.key">
+                @for (choice of field.choices ?? []; track choice) {
+                  <option [ngValue]="choice">{{ choiceLabelKey(field, choice) | t }}</option>
+                }
+              </bs-select>
+            } @else if (field.kind === 'arrow') {
+              <bs-select [id]="prefix() + '-' + field.key" [ngModel]="text(field)" (ngModelChange)="choice(field, $event)" [attr.data-dim-input]="field.key">
+                @for (arrow of arrows; track arrow.kind) {
+                  <option [ngValue]="arrow.block">{{ arrowLabelKey(arrow.kind) | t }}</option>
+                }
+                @if (ownArrow(field); as own) {
+                  <option [ngValue]="own">{{ own }}</option>
+                }
+              </bs-select>
+            } @else {
+              <input
+                [id]="prefix() + '-' + field.key"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.inputmode]="field.kind === 'text' ? 'text' : field.kind === 'int' ? 'numeric' : 'decimal'"
+                [value]="text(field)"
+                [attr.aria-invalid]="invalid().has(field.key) ? 'true' : null"
+                (input)="typed(field, $any($event.target).value)"
+                [attr.data-dim-input]="field.key"
+              />
+              @if (invalid().has(field.key)) {
+                <small class="problem" [attr.data-dim-invalid]="field.key">{{ 'app.dimFieldInvalid' | t }}</small>
+              }
+            }
+          </div>
+          @if (field.kind === 'paperMm') {
+            <div [xxs]="12" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+          }
+        }
+        @if (base() !== null && differs(field)) {
+          <div [xxs]="12" [sm]="12" class="differs-row">
+            <small class="hint">{{ 'app.dimDiffersFromStyle' | t }}</small>
+            <button type="button" [color]="colors.secondary" (click)="reset.emit(field.key)" [attr.data-dim-reset]="field.key">{{ 'app.dimAsInStyle' | t }}</button>
+          </div>
+        }
+      </div>
+    }
+  </bs-grid>
+}

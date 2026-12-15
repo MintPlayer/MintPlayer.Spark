@@ -65,14 +65,45 @@ export interface ClipboardHeads {
 }
 
 /** What a copy leaves on the clipboard. */
+/**
+ * A picture or a PDF page that travels with a copy. Their definitions live outside the records (D32), so a picture is carried as what it
+ * shows (the file, by the id it has in the source drawing) and where it lies: the paste copies the file and places it anew, in the
+ * same undo step as the shapes.
+ */
+export interface ClipboardPicture {
+  readonly kind: 'image' | 'underlay';
+  readonly file: { readonly id: string; readonly name: string; readonly pixelsWide: number; readonly pixelsHigh: number };
+  /** The place: an image's unit square, or a page's scale, turn and insertion, as [a, b, c, d, e, f]. */
+  readonly matrix: readonly [number, number, number, number, number, number];
+  /** How it looks, as the drawing has it: what a paste gives the new picture back (brightness, contrast, fade, display flags, clip, layer). */
+  readonly look?: {
+    readonly brightness?: number;
+    readonly contrast: number;
+    readonly fade: number;
+    readonly flags: number;
+    /** The clip boundary in the picture's own units (pixels, or page units), and whether it is on. */
+    readonly clip: readonly (readonly [number, number])[];
+    readonly clipping?: boolean;
+    readonly clipMode?: number;
+    /** The name of its layer; null for the default one. */
+    readonly layer: string | null;
+  };
+  /** A page: its 1-based number, size and the layers off. */
+  readonly page?: { readonly number: number; readonly width: number; readonly height: number; readonly layersOff: readonly string[] };
+}
+
 export interface ClipboardPayload {
   readonly version: typeof CLIPBOARD_VERSION;
   readonly id: string;
+  /** The print scale of the space the shapes were copied from (print spaces round): a print-size shape takes the one of the space it is pasted into. Absent: they are placed as they are. */
+  readonly printScale?: number;
   readonly source: { readonly drawingKey: string; readonly crs: string };
   readonly count: number;
   readonly extents: ClipboardExtents | null;
   readonly shapes: readonly ClipboardShape[];
   readonly heads: ClipboardHeads;
+  /** The pictures and pages copied with the shapes; absent in a payload of an older copy. */
+  readonly pictures?: readonly ClipboardPicture[];
 }
 
 /** The head kinds, as the keys of `ClipboardHeads`. */

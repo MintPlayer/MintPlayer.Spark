@@ -159,7 +159,7 @@ public sealed class MercatorLegalNoticeTests : MercatorTest
     [Fact]
     public void The_version_and_its_day_are_the_ones_the_pages_show()
     {
-        MercatorLegalPages.Version.Should().Be("2");
+        MercatorLegalPages.Version.Should().Be("3");
         DateOnly.TryParseExact(MercatorLegalPages.EffectiveDate, "yyyy-MM-dd", out _).Should().BeTrue();
     }
 }

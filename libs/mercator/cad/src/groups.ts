@@ -68,16 +68,56 @@ export function uniqueGroupName(taken: Iterable<string>): string {
   for (let i = 1; ; i++) if (!names.has(`*A${i}`)) return `*A${i}`;
 }
 
+/** A sorter an entity holds (`$d`): its position in the draw order's list, and its sort handle. */
+export type EntitySorter = readonly [position: number, sortHandle: number];
+
+/** Whether a block record (its handle) has a draw order: a SORTENTSTABLE among the head's records whose block it is. */
+export function hasDrawOrder(headRecords: Iterable<[string, RecordObject]>, owner: string): boolean {
+  for (const [, record] of headRecords) if (record.$t === 'SortEntitiesTable' && referenceKey(record['blockOwner']) === owner) return true;
+  return false;
+}
+
+/** The key an entity is drawn by (render/draw-order.ts): the sort handle of its sorter, else its own handle. */
+export function drawKeyOf(handle: string, record: RecordObject): number {
+  const sorter = record['$d'];
+  return Array.isArray(sorter) && typeof sorter[1] === 'number' ? sorter[1] : parseInt(handle, 16);
+}
+
+/**
+ * The sorters DRAWORDER gives the moving entities of a block that has a draw order (§5.41; the places alone are not seen there, since
+ * an entity is drawn by its key first and its place only breaks a tie). Above or under the reference an entity takes the reference's
+ * key, and the place it was given (just after or just before the reference's, orderPlaces) decides the tie. The front takes
+ * `frontKey`, a fresh handle above every other, and the back takes 0, below every handle. An entity keeps its position in the list.
+ */
+export function reorderSorters(
+  moving: readonly { readonly handle: string; readonly record: RecordObject }[],
+  mode: 'front' | 'back' | 'above' | 'under',
+  reference: { readonly handle: string; readonly record: RecordObject } | null,
+  frontKey: number,
+): Map<string, EntitySorter> {
+  const key = mode === 'front' ? frontKey : mode === 'back' ? 0 : reference === null ? null : drawKeyOf(reference.handle, reference.record);
+  const sorters = new Map<string, EntitySorter>();
+  if (key === null) return sorters;
+  for (const { handle, record } of moving) {
+    const own = record['$d'];
+    sorters.set(handle, [Array.isArray(own) && typeof own[0] === 'number' ? own[0] : 1e9, key]);
+  }
+  return sorters;
+}
+
 /**
  * The command that gives entities new places (DRAWORDER, §5.41): each move is an entity's own record as it stands and
- * the place it takes in its block. Its inverses put the old records back.
+ * the place it takes in its block, and with a `sorter`, the sorter it holds from now on. Its inverses put the old records back.
  */
-export function reorderCommand(name: string, moves: readonly { readonly handle: string; readonly record: RecordObject; readonly place: number }[]): Command {
+export function reorderCommand(
+  name: string,
+  moves: readonly { readonly handle: string; readonly record: RecordObject; readonly place: number; readonly sorter?: EntitySorter }[],
+): Command {
   const operations: Operation[] = [];
   const inverses: Operation[] = [];
-  for (const { handle, record, place } of moves) {
+  for (const { handle, record, place, sorter } of moves) {
     if (typeof record['$k'] !== 'number') throw new Error(`The record ${handle} is no entity at a place.`);
-    operations.push({ op: 'put', handle, record: { ...record, $k: place } });
+    operations.push({ op: 'put', handle, record: sorter === undefined ? { ...record, $k: place } : { ...record, $k: place, $d: [...sorter] } });
     inverses.push({ op: 'put', handle, record });
   }
   return { name, operations, inverses };

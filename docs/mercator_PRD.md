@@ -3567,6 +3567,8 @@ What production lacks:
   - The page records whose cache it is: a SHA-256 of the user name, never the name itself.
   - When the signed-in account differs (a sign-out, another account), it empties the viewer's cache and any import's
     leftover directory before it records the new one.
+  - *Since 2026-12-14* it empties the shape clipboard too (shortcuts PRD D29). The clipboard came later and had been
+    left out, so on a shared browser the next user could paste what the previous one copied last.
   - It acts only once the sign-in state is known: `/me` has answered.
   - A deleted drawing's files stay until the budget evicts them; only its own account could have reached them.
 
@@ -4796,8 +4798,10 @@ that open, and M4c comes in the same PR.
     - Leaving with unsaved edits asks first (`beforeunload`).
   - **A touched cell's state:**
     - The entities and primitives are counted from the index's numbers plus and minus the save's own.
-    - The box is the old box joined with the new entities' boxes. A removal doesn't shrink it, since the worker may not
-      hold the whole cell. A box too large only costs a cell load.
+    - The box is the old box joined with the new entities' boxes.
+    - A removal, or a move, of an entity near a side of the box makes the worker read the cell and measure it as the save
+      leaves it, and that box goes with the save (`docs/mercator_annotation_plotting_PRD.md` D32, owner 2026-12-15). Until
+      then a removal never shrank the box, and zoom extents kept the place of an erased shape for good.
   - **The worker keeps the index's numbers per cell:** entities, primitives, box and version, and the content's
     version. A save's answer raises the version.
   - **A conflict (409, version)** cannot come from this user's other tab while the lease holds. If one comes anyway,
@@ -7171,17 +7175,19 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 
 ### Stage 4: styles, annotation and plotting (PR 5)
 
+**Its PRD and plan are [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md)** (2026-12-14), which details this list.
+
 - **Linetypes:** dashes, embedded symbols and text, e.g. fence, hedge, watercourse, railway. Plus `.lin` import and
   export.
 - **Hatch patterns:** `.pat` import and export, solid and gradient fills, islands.
 - **Text:** text styles with TTF/OTF/SHX fonts and multiline text formatting.
 - **Dimensions:** every type in §3, with dimension styles. Leaders and multileaders.
 - **Tables,** including a **coordinate table** of points on the plan.
-- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV) and external references.
+- **Blocks:** blocks with attributes (define, insert, edit, extract to CSV). *External references come with sharing, #849 (owner, 2026-12-14).*
 - **Rasters:** georeferenced raster images (world files, or by control points) and PDF underlays.
 - **Plotting:** layouts and viewports at a scale, plot styles, title blocks with fields, north arrow, scale bar,
   legend, **PDF plot** (D21), batch plot, and SVG/PNG export.
-- **Sharing** (D26; a finished plan is what people share):
+- **Sharing** (D26; a finished plan is what people share). *In a pull request of its own after this stage, #849 (owner, 2026-12-14):*
   - organisations with roles (D15);
   - unlisted read-only share links, with Remix, report and takedown (the Editor blocks, D28);
   - live viewers (D4).

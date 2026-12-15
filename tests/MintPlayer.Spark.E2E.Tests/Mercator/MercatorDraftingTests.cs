@@ -301,7 +301,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
     [Fact]
     public async Task Lines_picked_or_crossed_are_erased_saved_and_undone()
     {
-        var (page, _, screen) = await OpenLineDrawingAsync("erasing");
+        var (page, canvas, screen) = await OpenLineDrawingAsync("erasing");
         var key = (await page.Locator("[data-drawing]").GetAttributeAsync("data-drawing"))!;
         var save = page.Locator("[data-viewer-save]");
         var selected = page.Locator("[data-viewer-selected]");
@@ -358,12 +358,44 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 2);
 
-        // Opened again, the drawing is as saved.
+        // The save measured the lines' cell again (annotation PRD D32): the erased lines made its lower side, and its box is
+        // the top line's now. Zoom extents fits that line alone (found by the owner, 2026-12-15: a shape erased far away kept
+        // the extents for good). On the top line once it fits; under the three lines' fit, nothing is drawn there.
+        var extents = CellsBox(await IndexAsync(page, key));
+        extents.Zip(new[] { 152000.0, 168020, 152010, 168025 }, (got, line) => Math.Abs(got - line)).Max()
+            .Should().BeLessThan(1e-6, $"the cells' box is the top line's, not {string.Join(", ", extents)}");
+        var fitted = FittedToTopLine(canvas);
+        var onTop = Around(fitted, 152006, 168023);
+        (await LitPixelsAsync(page, onTop)).Should().Be(0, "the view still fits the three lines");
+        await CommandAsync(page, "ZE");
+        await WaitForPixelsAsync(page, onTop, lit => lit > 0, "zoom extents fits the top line alone");
+
+        // Opened again, the drawing is as saved, and opens fitted to the top line.
         await page.ReloadAsync();
         await WaitForViewerAsync(page);
-        await WaitForPixelsAsync(page, top, lit => lit > 0, "the top line is drawn after the reload");
-        (await LitPixelsAsync(page, bottom)).Should().Be(0, "the bottom line stays erased");
-        (await LitPixelsAsync(page, middle)).Should().Be(0, "the middle line stays erased");
+        await WaitForPixelsAsync(page, onTop, lit => lit > 0, "the top line is drawn after the reload, fitted to the view");
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(entities - 2, "the two lines stay erased");
+    }
+
+    /// <summary>The drawing's cells' boxes together (minX, minY, maxX, maxY): the extents a view opens on.</summary>
+    private static double[] CellsBox(JsonElement index)
+    {
+        var boxes = index.GetProperty("cells").EnumerateArray()
+            .Select(cell => cell.GetProperty("box"))
+            .Where(box => box.ValueKind == JsonValueKind.Array)
+            .Select(box => box.EnumerateArray().Select(value => value.GetDouble()).ToArray())
+            .ToArray();
+        return [boxes.Min(box => box[0]), boxes.Min(box => box[1]), boxes.Max(box => box[2]), boxes.Max(box => box[3])];
+    }
+
+    /// <summary>
+    /// Where a drawing point is on the screen once zoom extents fits line.dxf's top line alone, from (152000, 168020) to
+    /// (152010, 168025), as <see cref="OpenLineDrawingAsync"/> works it out for the three lines.
+    /// </summary>
+    private static Func<double, double, (double X, double Y)> FittedToTopLine(LocatorBoundingBoxResult canvas)
+    {
+        var unitsPerPixel = Math.Max(10.0 / canvas.Width, 5.0 / canvas.Height) * 1.05;
+        return (x, y) => (canvas.X + canvas.Width / 2.0 + (x - 152005) / unitsPerPixel, canvas.Y + canvas.Height / 2.0 - (y - 168022.5) / unitsPerPixel);
     }
 
     /// <summary>

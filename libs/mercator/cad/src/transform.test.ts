@@ -11,7 +11,6 @@ import {
   HatchLineEdge,
   HatchPatternLine,
   Insert,
-  Leader,
   Line,
   LwPolyline,
   LwPolylineVertex,
@@ -23,6 +22,7 @@ import {
   TextEntity,
   TextHorizontalAlignment,
   TextVerticalAlignmentType,
+  Tolerance,
   transformDraft,
   transformEntity,
   TransformRefused,
@@ -255,7 +255,7 @@ describe('transformEntity (§5.37)', () => {
   });
 
   it('refuses a type it has no rules for, by its name', () => {
-    const leader = new Leader();
+    const leader = new Tolerance();
     let refused: unknown = null;
     try {
       transformEntity(leader, translation(1, 0));

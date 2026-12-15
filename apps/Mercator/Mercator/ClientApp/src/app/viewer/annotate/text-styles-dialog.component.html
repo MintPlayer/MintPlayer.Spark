@@ -1,0 +1,80 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.textStylesTitle' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-text-styles>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="text-style-list">{{ 'app.textStylesStyle' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="text-style-list" [title]="'app.textStylesStyleTitle' | t" [ngModel]="chosen()" (ngModelChange)="chosen.set($event)" data-text-style-list>
+              @for (own of shown(); track own.id) {
+                <option [ngValue]="own.id">{{ own.spec.name }}{{ own.spec.name === current() ? ' *' : '' }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (entry(); as e) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="text-style-name">{{ 'app.textStylesName' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input id="text-style-name" type="text" autocomplete="off" spellcheck="false" [disabled]="e.spec.name.toUpperCase() === 'STANDARD'" [value]="e.spec.name" (input)="edit({ name: $any($event.target).value })" data-text-style-name />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="text-style-font">{{ 'app.textStylesFont' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input id="text-style-font" type="text" list="text-style-typefaces" autocomplete="off" spellcheck="false" [title]="'app.textStylesFontTitle' | t" [value]="e.spec.typeface ?? e.spec.font" (input)="editFont($any($event.target).value)" data-text-style-font />
+              <datalist id="text-style-typefaces">
+                @for (face of typefaces; track face) {
+                  <option [value]="face"></option>
+                }
+              </datalist>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="4">{{ 'app.textStylesLook' | t }}</div>
+            <div [xxs]="12" [sm]="8">
+              <bs-checkbox [checked]="e.spec.bold" (checkedChange)="edit({ bold: $event })" data-text-style-bold>{{ 'app.textStylesBold' | t }}</bs-checkbox>
+              <bs-checkbox [checked]="e.spec.italic" (checkedChange)="edit({ italic: $event })" data-text-style-italic>{{ 'app.textStylesItalic' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="text-style-height">{{ 'app.textStylesHeight' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input id="text-style-height" type="text" inputmode="decimal" autocomplete="off" [title]="'app.textStylesHeightTitle' | t" [value]="text('fixedHeight', e.spec)" (input)="editNumber('fixedHeight', $any($event.target).value)" data-text-style-height />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="text-style-width">{{ 'app.textStylesWidth' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input id="text-style-width" type="text" inputmode="decimal" autocomplete="off" [value]="text('widthFactor', e.spec)" (input)="editNumber('widthFactor', $any($event.target).value)" data-text-style-width />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="text-style-oblique">{{ 'app.textStylesOblique' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <input id="text-style-oblique" type="text" inputmode="decimal" autocomplete="off" [value]="text('oblique', e.spec)" (input)="editNumber('oblique', $any($event.target).value)" data-text-style-oblique />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="4"></div>
+            <div [xxs]="12" [sm]="8">
+              <button type="button" [color]="colors.secondary" [disabled]="e.spec.name === current()" (click)="current.set(e.spec.name)" data-text-style-current>{{ 'app.textStylesMakeCurrent' | t }}</button>
+              <button type="button" [color]="colors.secondary" [disabled]="!canRemove(e)" [title]="'app.textStylesRemoveTitle' | t" (click)="remove()" data-text-style-remove>{{ 'app.textStylesRemove' | t }}</button>
+            </div>
+          </div>
+        }
+        <div bsRow class="field">
+          <div [xxs]="12" [sm]="4"></div>
+          <div [xxs]="12" [sm]="8">
+            <button type="button" [color]="colors.secondary" (click)="add()" data-text-style-add>{{ 'app.textStylesAdd' | t }}</button>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-text-styles-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="problem() || ops().length === 0" (click)="apply()" data-text-styles-apply>{{ 'app.textStylesApply' | t }}</button>
+  </ng-container>
+</bs-modal>

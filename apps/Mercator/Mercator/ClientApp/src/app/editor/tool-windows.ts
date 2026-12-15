@@ -48,6 +48,9 @@ export const STYLES_PANE = 'styles';
 /** The survey points' window (docs/mercator_surveying_PRD.md D4): a list, so no tool set has it. */
 export const POINTS_PANE = 'points';
 
+/** The typed numbers' window (annotation PRD D23): a list of the dimensions with a typed number, so no tool set has it. */
+export const TYPED_NUMBERS_PANE = 'typedNumbers';
+
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
 export const CUSTOMIZE_PANE = 'customize';
 
@@ -64,6 +67,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate)
   return [
     ...tree.map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
     { pane: POINTS_PANE, title: t('app.windowPoints'), icon: 'tool-points' },
+    { pane: TYPED_NUMBERS_PANE, title: t('app.windowTypedNumbers'), icon: 'tool-typedNumbers' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
 }
@@ -84,7 +88,7 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
     [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
     [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
-    ...Object.fromEntries(windows.map((window) => [window.pane, window.pane === POINTS_PANE ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
+    ...Object.fromEntries(windows.map((window) => [window.pane, window.pane === POINTS_PANE || window.pane === TYPED_NUMBERS_PANE ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
     ...(customizing ? { [CUSTOMIZE_PANE]: tool(t('app.windowCustomize')) } : {}),
   };
 }
@@ -266,7 +270,7 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
   const home = defaults.find((window) => panesIn(window.root).includes(pane));
   if (home !== undefined) return { kind: 'floating', bounds: home.bounds };
   const columns = Math.min(width, ...defaults.map((window) => window.bounds.left));
-  if (pane === POINTS_PANE) {
+  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: TOP, ...size } };
   }
@@ -390,7 +394,18 @@ export function arrangedLayout(kept: unknown, dock: ToolDock, repair = true): Ar
   const lost = dropped.filter(isOwn);
   if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
   // The Styles window is opened by its drawing, the points window by its command, and a sketch by its layout's button (§5.56).
-  return { layout: withWindows(inside(repair ? repairedLayout(layout, dock) : layout, dock), added.filter((pane) => pane !== STYLES_PANE && pane !== POINTS_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
+  return { layout: withWindows(inside(repair ? repairedLayout(layout, dock) : layout, dock), added.filter((pane) => !isSketchPane(pane) && !(pane in BAR_PLACES) && opensByItself(pane, dock)), dock), lost };
+}
+
+/**
+ * Whether a window that a kept arrangement does not know opens by itself: only where a new arrangement has it (annotation PRD D30).
+ * On a wide screen those are the default windows, the user's own and the Customize window; on a narrow one every window of the set.
+ * The lists (the points, the typed numbers), the Styles window and the windows no default stack has (Sheets, Insert) open by hand:
+ * otherwise every arrangement kept from before them would open them over the drawing.
+ */
+function opensByItself(pane: string, dock: ToolDock): boolean {
+  if (isOwn(pane) || pane === CUSTOMIZE_PANE) return true;
+  return dock.width < WIDE_DOCK ? dock.tree.some((window) => window.id === pane) : DEFAULT_WINDOWS.some((panes) => panes.includes(pane));
 }
 
 /**

@@ -1,0 +1,42 @@
+.heading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.number {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  text-align: right;
+}
+
+.storage {
+  margin: 0.5rem 0 0;
+  opacity: 0.8;
+}
+
+.ask-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: 0.75rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1,0 +1,48 @@
+<bs-table [hover]="true" data-file-list>
+  <thead>
+    <tr>
+      <th>{{ 'app.fileListName' | t }}</th>
+      <th>{{ 'app.fileListSize' | t }}</th>
+      @if (uses() !== null) {
+        <th>{{ 'app.fileListUses' | t }}</th>
+      }
+      <th><span class="visually-hidden">{{ 'app.fileListActions' | t }}</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.file.id) {
+      <tr [attr.data-file-id]="row.file.id">
+        <td class="name">
+          <spark-icon name="file-earmark" />
+          {{ row.file.name }}
+        </td>
+        <td class="size">
+          {{ row.size }}
+          @if (row.pixels; as pixels) {
+            <small class="pixels">{{ pixels }}</small>
+          }
+        </td>
+        @if (uses() !== null) {
+          <td class="uses" [attr.data-file-uses]="row.uses">{{ row.uses }}</td>
+        }
+        <td class="actions">
+          @if (canUse()) {
+            <button type="button" [color]="colors.primary" [disabled]="disabled()" [title]="'app.fileListUseTitle' | t" (click)="use.emit(row.file)" data-file-use>
+              <spark-icon name="check-lg" />
+              {{ 'app.fileListUse' | t }}
+            </button>
+          }
+          @if (canDelete()) {
+            <button type="button" [color]="colors.danger" [disabled]="disabled()" [title]="'app.fileListDeleteTitle' | t" [attr.aria-label]="'app.fileListDelete' | t" (click)="remove.emit(row.file)" data-file-delete>
+              <spark-icon name="trash" />
+            </button>
+          }
+        </td>
+      </tr>
+    } @empty {
+      <tr>
+        <td [attr.colspan]="uses() !== null ? 4 : 3" class="empty" data-file-list-empty>{{ 'app.fileListEmpty' | t }}</td>
+      </tr>
+    }
+  </tbody>
+</bs-table>

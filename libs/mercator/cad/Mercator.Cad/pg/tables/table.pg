@@ -67,6 +67,31 @@ class Table<T: TableEntry> : CadObject {
 
   fn contains(name: string): bool => this.byName.has(name.toUpper())
 
+  // Takes the entry named `name` out (Mercator; ACadSharp's table has no removal); false when there is none. The entry
+  // keeps its handle and loses its owner.
+  fn remove(name: string): bool {
+    let upper = name.toUpper()
+    let index = this.byName.get(upper)
+    if index == null {
+      return false
+    }
+    this.items[index].owner = null
+    this.items.removeAt(index)
+    this.byName.remove(upper)
+    this.madeNames.remove(upper)
+    let names = List<string>()
+    for other in this.byName.keys() {
+      names.add(other)
+    }
+    for other in names {
+      let at = this.byName.get(other)
+      if at != null && at > index {
+        this.byName.set(other, at - 1)
+      }
+    }
+    return true
+  }
+
   // The entry named `name`, ignoring case; null when there is none (TryGetValue).
   fn get(name: string): T? {
     let index = this.byName.get(name.toUpper())

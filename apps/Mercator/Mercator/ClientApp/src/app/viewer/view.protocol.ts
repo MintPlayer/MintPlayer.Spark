@@ -1,3 +1,4 @@
+import type { SheetTemplate } from '@mintplayer/mercator-snap';
 import type { ClipboardExtents, Draft, DrawingContent, ExportOptions, GroupInfo, SkippedShapes } from '@mintplayer/mercator-cad';
 import type { LayerState, LayerStateMode, LayoutTab, NamedView, PointSymbol, RasterCell, RemoteSave, SaveBatch, Tile, ViewportView } from '@mintplayer/mercator-render';
 import type {
@@ -60,8 +61,14 @@ import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.
 import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
+import type { AtlasUpdate } from './fonts/atlas-pages';
+import type { AnnotationRequest, AnnotationResponse } from './annotate/annotation.protocol';
+import type { AnnotateRequest, AnnotateResponse } from './worker/annotations/annotate.protocol';
+import type { PlotRequest, PlotResponse } from './plot/plot-types';
 import type { StyleUses } from './styles/style-uses';
 import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
+import type { PicturesResponse } from './pictures/picture-types';
+import type { SheetInfo, ViewEdit } from './sheets/sheet-info';
 
 import type { DrawingKind, StyleOp, StyleResult } from './style-protocol';
 
@@ -115,6 +122,12 @@ export type ViewRequest =
   | { type: 'want'; cells: number[]; rasters: string[] }
   /** A layout's viewports, from all of its cells (§5.23). */
   | { type: 'viewports'; owner: string }
+  // Annotation PRD D9, D2 (M5): a sheet's paper and views; a view edited by hand (one command); the vector texts of large-letter tiles.
+  | { type: 'sheetInfo'; owner: string }
+  | { type: 'viewEdit'; owner: string; name: string; handle: string; edit: ViewEdit }
+  | { type: 'textTwins'; seq: number; cells: number[]; tiles: string[] }
+  /** Annotation PRD D22: cells drawn again with a view's correction factor for texts and line weights. */
+  | { type: 'correctedCells'; correction: number; cells: number[] }
   /** The object snaps of cells the view draws as vectors, while a measuring tool is armed (§5.24). */
   | { type: 'snaps'; cells: number[] }
   /**
@@ -134,6 +147,8 @@ export type ViewRequest =
   | { type: 'findPoints'; seq: number; number: string }
   /** How many survey points of a sketch carry a mark that says to look at them (survey upload PRD D11): reads the drawing's points first. */
   | { type: 'countDoubts'; owner: string }
+  /** Every cell's pictures and pages, for the image manager's counts over the whole drawing (annotation PRD D17); answered by `pictures` messages. */
+  | { type: 'scanPictures' }
   /** The heights of the survey points at these places of a layout, for the distance on the ground (surveying PRD D28). */
   | { type: 'heightsAt'; seq: number; owner: string; places: readonly (readonly [number, number])[] }
   // Surveying PRD D8, D12: the import of survey points.
@@ -141,6 +156,11 @@ export type ViewRequest =
   | SurveyCodesViewRequest
   // Surveying PRD D21, D31: fitting onto points, and paste special.
   | FitViewRequest
+  // Annotation PRD M2, M6: the questions of the blocks, attributes and text styles dialogs.
+  | AnnotationRequest
+  // Annotation PRD D4 to D8, D23 (M4, M10, M11, M14): the questions of the dimension, leader, label and table commands, and of the typed numbers' panel.
+  | AnnotateRequest
+  | PlotRequest
   // Surveying PRD D23, D24: the parcels form.
   | ParcelsViewRequest
   // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
@@ -203,7 +223,7 @@ export type ViewRequest =
    * decides it, D10), 'original' pastes at the source's coordinates. At a point it is `pasteSpecial` with a plan that changes
    * nothing. Answered by `edited` and `shapesPasted`.
    */
-  | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number] }
+  | { type: 'pasteShapes'; seq: number; owner: string; name: string; mode: ClipboardPasteMode; offset: [number, number]; /** The files of the copy's pictures in this drawing, by their id in the drawing it came from (copied by the page). */ files?: Record<string, string> }
   /** Copy and paste in one command, without touching IndexedDB (DUPLICATE). Answered like `pasteShapes`. */
   | { type: 'duplicateShapes'; seq: number; owner: string; name: string; entities: SelectedEntity[]; offset: [number, number] }
   /** Undoes the last command, or does the last one undone again (D12). */
@@ -299,12 +319,16 @@ export type ViewResponse =
     }
   // Styles PRD D5, D23, M3, M14: the answer to a `styles` request (style-protocol.ts).
   | { type: 'styles'; seq: number; result: StyleResult }
-  | { type: 'atlas'; pixels: Uint8Array; version: number }
+  // Annotation PRD D2: the atlas in pages; only the pages that changed.
+  | ({ type: 'atlas' } & AtlasUpdate)
   | { type: 'cells'; cells: { cell: number; tiles: Tile[] }[]; stats: ViewBatchStats }
   /** A raster's images, by `owner/cellKey`: its colours, and its layer ids (§5.21). */
   | { type: 'raster'; key: string; image: ImageBitmap; layer: ImageBitmap; cached: boolean; ms: number }
   /** A layout's viewports that show model space (§5.23). */
   | { type: 'viewports'; owner: string; viewports: ViewportView[] }
+  | { type: 'sheetInfo'; owner: string; info: SheetInfo }
+  | { type: 'textTwins'; seq: number; tiles: Tile[] }
+  | { type: 'correctedCells'; correction: number; cells: { cell: number; tiles: Tile[] }[] }
   /** Cells' object snaps, packed in doubles (§5.24), and what drawing them took. */
   | { type: 'snaps'; cells: { cell: number; snaps: PackedSnaps }[]; ms: number }
   /**
@@ -346,6 +370,13 @@ export type ViewResponse =
   | ImportPointsViewResponse
   | SurveyCodesViewResponse
   | FitViewResponse
+  | AnnotationResponse
+  | AnnotateResponse
+  | PlotResponse
+  /** The layout tabs changed (annotation PRD D9): a sheet was made, copied, renamed, moved or deleted, by a command, an undo or a redo. */
+  | { type: 'layouts'; tabs: LayoutTab[] }
+  /** A sheet kept as a template (D24), for the page to put in the style library. */
+  | { type: 'sheetTemplate'; template: SheetTemplate }
   | ParcelsViewResponse
   /** The answer to an `addLayer`: why the name was refused, or null when the layer was added. */
   | { type: 'layerAdded'; seq: number; refused: 'empty' | 'invalid' | 'duplicate' | null }
@@ -388,6 +419,8 @@ export type ViewResponse =
    * those removed, whose cells it draws instead; `error` when the redraw stopped early.
    */
   | { type: 'rasters'; owner: string; stored: string[]; removed: string[]; error: string | null }
+  /** A save went through that measured these cells again (annotation PRD D32): each has this box now, null for none. */
+  | { type: 'cellBoxes'; cells: { cell: string; box: [number, number, number, number] | null }[] }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure. `command` when it was a command the user gave: the
@@ -410,6 +443,8 @@ export type ViewResponse =
   | { type: 'stored'; version: number; error: string | null }
   // Styles PRD D29, D31: the drawing's scale, the print-size symbols' instances, the stale copies.
   | StylesResponse
+  // Annotation PRD D17, D26: where the pictures and PDF underlays of a cell or an edit layer lie (the page draws them).
+  | PicturesResponse
   // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.
   | UcsStateResponse
   | UcsAckResponse

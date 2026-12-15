@@ -1,0 +1,8 @@
+MTEXT "Legend" (0, 0, 0) h=3 rot=0 att=1 [legend-title]
+INSERT TREE (2.5, -7.5, 0) rot=0 scale=5 [legend-swatch]
+MTEXT "Tree" (7.5, -7.5, 0) h=2.5 rot=0 att=4 [legend-text]
+LINE (0, -14.5, 0) (5, -14.5, 0) [legend-swatch]
+MTEXT "Fence" (7.5, -14.5, 0) h=2.5 rot=0 att=4 [legend-text]
+POLYLINE closed (0, -19, 0) (5, -19, 0) (5, -24, 0) (0, -24, 0) [legend-swatch]
+FILL (0, -19, 0) (5, -19, 0) (5, -24, 0) (0, -24, 0) [legend-hatch]
+MTEXT "Garden" (7.5, -21.5, 0) h=2.5 rot=0 att=4 [legend-text]

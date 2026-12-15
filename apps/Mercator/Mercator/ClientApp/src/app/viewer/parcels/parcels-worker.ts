@@ -21,10 +21,16 @@ const isClosedParcel = (entity: LwPolyline | Polyline3D): boolean => (entity ins
 
 /** The parcels among the shapes the user chose: closed polylines of some area. A circle is none, nor is anything else. */
 export async function readParcels(host: StylesHost, request: Extract<ParcelsViewRequest, { type: 'readParcels' }>): Promise<void> {
+  const { parcels, leftOut } = await parcelsOfShapes(host, request.entities);
+  host.post({ type: 'parcelsRead', seq: request.seq, parcels, leftOut });
+}
+
+/** The same, for another reader than the parcels' form: the check before plotting reads the parcels of the plan (annotation PRD D12). */
+export async function parcelsOfShapes(host: StylesHost, entities: readonly SelectedEntity[]): Promise<{ parcels: ParcelRead[]; leftOut: ParcelsLeftOut }> {
   const { view } = host;
   await view.points.read();
-  const found = await host.readShapes(request.entities, false);
-  const wanted = new Set(request.entities.map((entity) => entity.handle));
+  const found = await host.readShapes(entities, false);
+  const wanted = new Set(entities.map((entity) => entity.handle));
   let open = 0;
   let circles = 0;
   let other = Math.max(0, wanted.size - found.length);
@@ -60,7 +66,7 @@ export async function readParcels(host: StylesHost, request: Extract<ParcelsView
   );
   const parcels: ParcelRead[] = shapes.map((shape, i) => ({ handle: shape.handle, corners: shape.corners.map((c, k) => ({ ...c, name: names[i][k] })) }));
   const leftOut: ParcelsLeftOut = { open, circles, other };
-  host.post({ type: 'parcelsRead', seq: request.seq, parcels, leftOut });
+  return { parcels, leftOut };
 }
 
 /**

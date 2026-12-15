@@ -1,0 +1,38 @@
+<bs-modal [open]="open()" (openChange)="$event || choose('cancel')">
+  <ng-container *bsModalHeader>{{ 'app.imageResidualsTitle' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-image-residuals>
+      <p class="note">{{ 'app.imageResidualsLead' | t }}</p>
+      <bs-table [hover]="true">
+        <thead>
+          <tr>
+            <th>{{ 'app.imageResidualsPoint' | t }}</th>
+            <th class="number">dx</th>
+            <th class="number">dy</th>
+            <th class="number">{{ 'app.imageResidualsLength' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of lines(); track line.name) {
+            <tr [class.worst]="line.worst" [attr.data-residual-point]="line.name">
+              <td>{{ line.name }}</td>
+              <td class="number">{{ line.dx }}</td>
+              <td class="number">{{ line.dy }}</td>
+              <td class="number">{{ line.length }}</td>
+            </tr>
+          }
+        </tbody>
+      </bs-table>
+      @if (sigmaText(); as text) {
+        <p data-image-residuals-sigma>{{ text }}</p>
+      }
+      @if (suggestionText(); as text) {
+        <p class="suggestion" data-image-residuals-suggestion>{{ text }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.imageResidualsCancelTitle' | t" (click)="choose('cancel')" data-image-residuals-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.imageResidualsAcceptTitle' | t" (click)="choose('accept')" data-image-residuals-accept>{{ 'app.imageResidualsAccept' | t }}</button>
+  </ng-container>
+</bs-modal>

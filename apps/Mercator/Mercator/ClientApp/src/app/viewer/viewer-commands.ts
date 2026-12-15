@@ -1,5 +1,9 @@
 import type { CommandInfo } from '@mintplayer/mercator-core';
 import {
+  BLOCK_COMMANDS,
+  IMAGE_COMMANDS,
+  SHEET_COMMANDS,
+  UNDERLAY_COMMANDS,
   DRAFTING_COMMANDS,
   MODIFY_COMMANDS,
   NODE_COMMANDS,
@@ -8,9 +12,11 @@ import {
   POINT_COMMANDS,
   SELECTION_COMMANDS,
   SURVEY_COMMANDS,
+  TEXT_STYLE_COMMANDS,
   UCS_COMMANDS,
   type CommandRun,
 } from '@mintplayer/mercator-snap';
+import { ANNOTATE_COMMANDS, READING_ANNOTATE_IDS } from './dimensions/annotate-commands';
 
 // The viewer's command catalogue, apart from the viewer so that the shortcuts page and the keymap service
 // (docs/mercator_shortcuts_PRD.md §4.7) can list the commands without loading the viewer.
@@ -30,7 +36,7 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels']);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', ...READING_ANNOTATE_IDS]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -54,6 +60,20 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...POINT_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SURVEY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...PARCEL_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Annotation PRD D17, M2, M6: blocks with attributes, and text styles.
+  ...BLOCK_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...TEXT_STYLE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Annotation PRD D9, D10, D26: sheets and views, pictures and PDF underlays.
+  ...SHEET_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...IMAGE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  ...UNDERLAY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Annotation PRD D4 to D8, D12, D23: dimensions, leaders, labels, tables, the typed numbers and the check of a plan.
+  ...ANNOTATE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Annotation PRD D2: which fonts stand in for others, read again.
+  { id: 'replacedFonts', group: 'view', aliases: [], name: keyOf('cmd', 'replacedFonts') },
+  // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
+  { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
+  { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },
   { id: 'points', group: 'view', aliases: [], name: keyOf('cmd', 'points') },
   { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
   // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.
@@ -118,6 +138,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'togglePolar', group: 'view', aliases: [], name: keyOf('cmd', 'togglePolar') },
   { id: 'toggleOtrack', group: 'view', aliases: [], name: keyOf('cmd', 'toggleOtrack') },
   { id: 'toggleDyn', group: 'view', aliases: [], name: keyOf('cmd', 'toggleDyn') },
+  // Annotation PRD D47: a sheet's surroundings, on white, as Pythagoras shows a page over its drawing. No key of its own.
+  { id: 'toggleAround', group: 'view', aliases: [], name: keyOf('cmd', 'toggleAround') },
 ];
 
 /** The page's own toggle commands, by the status bar's toggle they flip (§4.3). */
@@ -130,4 +152,5 @@ export const AID_COMMANDS = {
   polar: 'togglePolar',
   otrack: 'toggleOtrack',
   dyn: 'toggleDyn',
+  around: 'toggleAround',
 } as const;

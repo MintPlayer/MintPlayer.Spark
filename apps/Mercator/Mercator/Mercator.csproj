@@ -12,10 +12,18 @@
 	<ItemGroup>
 		<PackageReference Include="MintPlayer.AspNetCore.Endpoints" Version="11.4.1" />
 		<PackageReference Include="MintPlayer.AspNetCore.SpaServices" Version="11.0.0" />
+		<!-- Apache-2.0: reads the one picture of a scanned PDF page (annotation PRD D26, D27). -->
+		<PackageReference Include="PdfPig" Version="0.1.16" />
 		<PackageReference Include="MintPlayer.SourceGenerators" Version="14.1.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The licence texts of the fonts and browser libraries that Mercator serves itself (Legal/MercatorBundledLicences.cs): their
+		     licences require the text to travel with them, and the licences page shows it. -->
+		<EmbeddedResource Include="Legal\Licences\*.txt" LogicalName="Mercator.Licences.%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -36,6 +44,8 @@
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files\MintPlayer.Spark.Files.csproj" />
 		<!-- #756 M7: the content's files off RavenDB, when Mercator:Files:Root names a folder. -->
 		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.FileSystem\MintPlayer.Spark.Files.FileSystem.csproj" />
+		<!-- D27: the tiles of a large scan, cut row by row. -->
+		<ProjectReference Include="..\..\..\libs\files\MintPlayer.Spark.Files.Images.Tiles\MintPlayer.Spark.Files.Images.Tiles.csproj" />
 		<ProjectReference Include="..\..\..\libs\history\MintPlayer.Spark.History\MintPlayer.Spark.History.csproj" />
 		<!-- D35: named snapshots with restore, shared with the icon editor to come. -->
 		<ProjectReference Include="..\..\..\libs\editor_hosting\MintPlayer.Spark.EditorHosting\MintPlayer.Spark.EditorHosting.csproj" />

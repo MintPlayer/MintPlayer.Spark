@@ -38,6 +38,7 @@ import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
 import { CellStyleMap, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { DimAssoc } from "../../objects/dimassoc"
 import { XRecord } from "../../objects/xrecord"
 import { DimensionStyle } from "../../tables/dimensionstyle"
 import { Layer } from "../../tables/layer"
@@ -159,6 +160,9 @@ let bookColorDxfMap: DxfMap<BookColor> = dxfMap(Meta.memberGroups<BookColor, Dxf
 let sortEntitiesTableDxfMap: DxfMap<SortEntitiesTable> =
   dxfMap(Meta.memberGroups<SortEntitiesTable, DxfCodeValue, DxfValue, DxfSubClass>())
 let tableStyleDxfMap: DxfMap<TableStyle> = dxfMap(Meta.memberGroups<TableStyle, DxfCodeValue, DxfValue, DxfSubClass>())
+let dimensionAssociationDxfMap: DxfMap<DimAssoc> =
+  dxfMap(Meta.memberGroups<DimAssoc, DxfCodeValue, DxfValue, DxfSubClass>())
+
 let pdfUnderlayDefinitionDxfMap: DxfMap<PdfUnderlayDefinition> =
   dxfMap(Meta.memberGroups<PdfUnderlayDefinition, DxfCodeValue, DxfValue, DxfSubClass>())
 let xRecordDxfMap: DxfMap<XRecord> = dxfMap(Meta.memberGroups<XRecord, DxfCodeValue, DxfValue, DxfSubClass>())

@@ -35,7 +35,7 @@ const choice = (over: Partial<SymbolChoice> = {}): SymbolChoice => ({
   base: [1, 0],
   snapPoints: [],
   outline: [{ kind: 'line', from: [0, 0], to: [2, 0] }],
-  drawingScale: 500,
+  printScale: 500,
   ...over,
 });
 
@@ -129,7 +129,7 @@ describe('Insert symbol (D27)', () => {
 
   it('Ctrl cycles the insertion point through the hotspot and the snap points', async () => {
     // At 1:1000 a print-size symbol's INSERT has scale 1, so the offsets are the block's own.
-    const withSnaps = choice({ size: 'print', drawingScale: 1000, snapPoints: [[3, 0], [1, 2]] });
+    const withSnaps = choice({ size: 'print', printScale: 1000, snapPoints: [[3, 0], [1, 2]] });
     const cycle = (s: CommandSession) => expect(s.cycle()).toBe(true);
     const { ops, asked } = await drive('insertSymbol', [cycle, click(10, 20), cycle, click(10, 20), cycle, click(10, 20)], withSnaps);
     // The first pick was with the first snap point (2 along +X of the hotspot) on the cursor: the INSERT is 2 behind it.
@@ -168,6 +168,6 @@ describe('Insert symbol (D27)', () => {
 describe('the scale of an INSERT', () => {
   it('is the user’s factor for a real-world symbol and n/1000 times it for a print-size one', () => {
     expect(insertScale(choice(), 2)).toBe(2);
-    expect(insertScale(choice({ size: 'print', drawingScale: 250 }), 2)).toBe(0.5);
+    expect(insertScale(choice({ size: 'print', printScale: 250 }), 2)).toBe(0.5);
   });
 });

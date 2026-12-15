@@ -35,7 +35,7 @@
 //   defaults and every variant stored, and the test fails on a change that comes without both.
 import * as library from './index';
 import { Block, BlockEnd, BlockRecord } from './generated/blocks/blockrecord';
-import { CadObject, type TableEntry } from './generated/cadobject';
+import { CadDictionary, CadObject, NonGraphicalObject, type TableEntry } from './generated/cadobject';
 import { Table } from './generated/tables/table';
 import { CadDocument } from './generated/document';
 import { CadHeader } from './generated/header/cadheader';
@@ -371,6 +371,15 @@ export class PartialDocument {
       const table = object.owner;
       if (!(object instanceof Table) && table instanceof Table && !tables.has(table)) this.replaceEntry(object as TableEntry, table);
     }
+    // The same for a dictionary's entry, and a dictionary, put again: a new sheet puts ACAD_LAYOUT again, and with the root
+    // dictionary still holding the old one the sheet had no tab (annotation PRD, Stage 4's browser tests).
+    const batch = new Set(loaded.map(([object]) => object));
+    for (const [object] of loaded) {
+      if (!(object instanceof NonGraphicalObject)) continue;
+      const dictionary = object.owner;
+      if (dictionary instanceof CadDictionary && !batch.has(dictionary)) this.replaceDictionaryEntry(object, dictionary);
+      if (object instanceof CadDictionary) this.replaceRoot(object);
+    }
     this.place(loaded);
     this.order(loaded);
   }
@@ -398,6 +407,19 @@ export class PartialDocument {
     if (old.name.toUpperCase() === entry.name.toUpperCase()) return;
     table.byName.delete(old.name.toUpperCase());
     table.byName.set(entry.name.toUpperCase(), index);
+  }
+
+  // An object put again in a dictionary that was not: the dictionary's entry holds the new object, under the same key.
+  private replaceDictionaryEntry(object: NonGraphicalObject, dictionary: CadDictionary): void {
+    for (const entry of dictionary.byName.values()) if (entry.value !== object && entry.value.handle === object.handle) entry.value = object;
+  }
+
+  // The root dictionary put again: the document holds the new one.
+  private replaceRoot(dictionary: CadDictionary): void {
+    const document = this.loadedDocument;
+    if (document !== null && document.rootDictionary !== null && document.rootDictionary !== dictionary && document.rootDictionary.handle === dictionary.handle) {
+      document.rootDictionary = dictionary;
+    }
   }
 
   // Adds each loaded entity to its block record's list, at its place, merging with what is there.
@@ -767,6 +789,15 @@ export class PartEncoder {
       records.push([handleKey(object.handle), context.encodeObject(object, true)]);
     }
     return records;
+  }
+
+  /**
+   * The record of one object that is no entity (a style a dictionary holds), with what it refers to by handle: the objects it refers to are
+   * not encoded, the document holds them already (annotation PRD D29, a new multileader style).
+   */
+  object(object: CadObject): RecordObject {
+    const context = new Encoding(true, this.shapes, { admits: () => false, placeOf: () => undefined, sorterOf: () => undefined, travelled: () => nothingTravelled, outside: () => undefined });
+    return context.encodeObject(object, true);
   }
 
   /** The head: the document's own members, and every record of the head that they or the entities reach. */

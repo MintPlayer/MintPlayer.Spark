@@ -23,6 +23,7 @@ import {
   setSurveyPoint,
   STYLE_APP,
   surveyPointOf,
+  TableEntity,
   TextEntity,
   TextHorizontalAlignment,
   TextVerticalAlignmentType,
@@ -35,6 +36,7 @@ import {
   type Entity,
   type HatchPatternLine,
   type LineWeightType,
+  type TextStyle,
   type PointLabelStyle,
 } from '@mintplayer/mercator-cad';
 import { ccwSweep, GEOMETRY_TOLERANCE, polylineArea, polylineLength, toRadians, type PolylineVertex } from '@mintplayer/mercator-core';
@@ -42,7 +44,9 @@ import { commentOf, setComment } from './comments';
 import { elevationOf, turnedHeight } from './heights';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
+import { ANNOTATION_GEOMETRY, INSERT_GRID_ROWS, insertAttributeRows, textStyleRow, type PropertyDef, type RowGeometry } from './properties-annotation';
 import type { StyleDisplay, StyleSize } from './styles-library';
+import { clearPaperHeight, paperHeightOf, setPaperHeight } from './text-styles';
 
 // The properties panel's rows, their edits, quick select's query and match properties (docs/mercator_PRD.md §5.38,
 // M6). The worker holds the entities and answers from them; the page shows the rows. Angles are radians here.
@@ -51,7 +55,7 @@ import type { StyleDisplay, StyleSize } from './styles-library';
 export type PropertyValue = string | number | boolean;
 
 /** How the panel shows and edits a row. */
-export type PropertyKind = 'type' | 'text' | 'number' | 'angle' | 'bool' | 'layer' | 'color' | 'linetype' | 'lineweight' | 'transparency';
+export type PropertyKind = 'type' | 'text' | 'number' | 'angle' | 'bool' | 'layer' | 'color' | 'linetype' | 'lineweight' | 'transparency' | 'textStyle';
 
 /** A row of the panel: one value, or `varies` when the selection differs (`value` is null then). */
 export interface PropertyRow {
@@ -88,24 +92,26 @@ export interface PropertyTables {
   pattern?(name: string, printScale: number, scale: number, angle: number): PlanePattern | null;
   /** How a survey point's new label looks (surveying PRD D7); without it, as the labels the point has. */
   readonly labels?: PointLabelStyle;
+  /** A text style of the drawing by name (annotation PRD D2): what the style row's choice sets; without it the row refuses. */
+  textStyle?(name: string): TextStyle | null;
+  /** The drawing's scale n of 1:n: what a height on paper (annotation PRD D1) is set at; without it that row refuses. */
+  readonly printScale?: number;
+  /** Model units that 1 mm of paper stands for at 1:1 (a viewport's scale): 0.001 for a drawing in metres, which is the default. */
+  readonly paperUnit?: number;
+  /** The sheet's millimetres per paper unit (`mmPerUnitOf`, view-geometry.ts); 1 when the sheet is drawn in mm. */
+  readonly paperMmPerUnit?: number;
+  /** Drawing units in a metre (drawing-units.ts); 1 when the drawing has no unit. A paper height in mm is multiplied by it. */
+  readonly unitsPerMetre?: number;
 }
 
-interface Def {
-  readonly key: string;
-  readonly kind: PropertyKind;
-  readonly readOnly?: boolean;
-  /** Whether the entity has the row at all (thickness). */
-  readonly applies?: (entity: any) => boolean;
-  get(entity: any): PropertyValue;
-  set?(entity: any, value: PropertyValue, tables: PropertyTables): boolean;
-}
+type Def = PropertyDef;
 
 const finite = (v: PropertyValue): v is number => typeof v === 'number' && Number.isFinite(v);
 /**
  * The rows an empty value is an answer for, not a missing one: a point without a number, a height or a code, and a shape
  * without a height (leftovers PRD D27: 0 shows as empty, and an empty value is no height).
  */
-export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment', 'heightZ', 'startHeight', 'endHeight', 'elevation']);
+export const EMPTY_ROWS: ReadonlySet<string> = new Set(['pointNumber', 'pointHeight', 'comment', 'heightZ', 'startHeight', 'endHeight', 'elevation', 'paperHeight', 'viewportScale']);
 /** The row that makes a POINT a survey point (surveying PRD D1): whoever sets it replaces the POINT first (`becomesSurveyPoint`). */
 export const POINT_NUMBER_ROW = 'pointNumber';
 /** The rows of a survey point, which the shapes of a style drawing don't have: its points mark places in a style. */
@@ -325,7 +331,27 @@ export function becomesSurveyPoint(entity: Entity, changes: readonly PropertyCha
   return symbolInsert(entity) && !isSurveyPoint(entity) && [...SURVEY_ROWS].some(given);
 }
 
-const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity) => boolean; readonly defs: readonly Def[] }[] = [
+/**
+ * A text's height on paper in mm (annotation PRD D1): empty for a text whose height is in drawing units. A number makes it one
+ * kept on paper at the drawing's scale (`tables.printScale`), which follows the scale when that changes; empty gives it back its
+ * height in drawing units as it is.
+ */
+const paperHeightRow = (): Def => ({
+  key: 'paperHeight',
+  kind: 'number',
+  get: (e: TextEntity | MText) => paperHeightOf(e)?.mm ?? '',
+  set: (e: TextEntity | MText, v, tables) => {
+    if (v === '') {
+      clearPaperHeight(e);
+      return true;
+    }
+    if (!positive(v) || tables.printScale === undefined) return false;
+    setPaperHeight(e, v, tables.printScale, tables.unitsPerMetre ?? 1);
+    return true;
+  },
+});
+
+const GEOMETRY: readonly RowGeometry[] = [
   {
     name: 'LINE',
     test: (e) => e instanceof Line,
@@ -439,9 +465,11 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     test: (e) => e instanceof TextEntity && e.objectName() === 'TEXT',
     defs: [
       { key: 'contents', kind: 'text', get: (e: TextEntity) => e.value, set: (e: TextEntity, v) => (typeof v === 'string' ? ((e.value = v), true) : false) },
-      numberRow('height', (e: TextEntity) => e.height, (e: TextEntity, v) => (e.height = v), positive),
+      // A height by hand is in drawing units: the text no longer follows the scale (annotation PRD D1).
+      numberRow('height', (e: TextEntity) => e.height, (e: TextEntity, v) => ((e.height = v), clearPaperHeight(e)), positive),
+      paperHeightRow(),
       angleRow('rotation', (e: TextEntity) => e.rotation, (e: TextEntity, v) => (e.rotation = v)),
-      { key: 'style', kind: 'text', readOnly: true, get: (e: TextEntity) => e.style?.name ?? 'Standard' },
+      textStyleRow(),
       {
         key: 'justification',
         kind: 'text',
@@ -460,8 +488,9 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
     test: (e) => e instanceof MText,
     defs: [
       { key: 'contents', kind: 'text', get: (e: MText) => e.value, set: (e: MText, v) => (typeof v === 'string' ? ((e.value = v), true) : false) },
-      numberRow('height', (e: MText) => e.height, (e: MText, v) => (e.height = v), positive),
-      { key: 'style', kind: 'text', readOnly: true, get: (e: MText) => e.style?.name ?? 'Standard' },
+      numberRow('height', (e: MText) => e.height, (e: MText, v) => ((e.height = v), clearPaperHeight(e)), positive),
+      paperHeightRow(),
+      textStyleRow(),
       positionRow('positionX', 0, (e: MText) => e.insertPoint),
       positionRow('positionY', 1, (e: MText) => e.insertPoint),
       planeHeightRow('heightZ', (e: MText, z) => (e.insertPoint = withHeight(e.insertPoint, turnedHeight(e, z)))),
@@ -469,8 +498,11 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
   },
   {
     name: 'INSERT',
-    test: (e) => e instanceof Insert,
+    // A table is an insert of its block too, with rows of its own (annotation PRD F1).
+    test: (e) => e instanceof Insert && !(e instanceof TableEntity),
+    dynamic: insertAttributeRows,
     defs: [
+      ...INSERT_GRID_ROWS,
       surveyRow('pointNumber', (e) => (isSurveyPoint(e) ? surveyPointOf(e).number : ''), (v) => (typeof v === 'string' ? { number: v.trim() } : null)),
       surveyRow('pointHeight', (e) => surveyPointOf(e).height ?? '', (v) => (v === '' ? { height: null } : finite(v) ? { height: v } : null)),
       { key: 'block', kind: 'text', readOnly: true, get: (e: Insert) => e.block?.name ?? '' },
@@ -513,13 +545,24 @@ const GEOMETRY: readonly { readonly name: string; readonly test: (entity: Entity
       { ...angleRow('patternAngle', (e: Hatch) => e.patternAngle, setPatternAngle), applies: isPatternHatch },
     ],
   },
+  // Attribute definitions, images, underlays, viewports, dimensions, leaders, tables and MLINE (annotation PRD F1).
+  ...ANNOTATION_GEOMETRY,
 ];
 
 const geometryOf = (entity: Entity) => GEOMETRY.find((g) => g.test(entity));
 
+/** A type's rows for these entities: its fixed ones, then the ones the entities have of their own (an insert's attributes), each key once. */
+function geometryDefs(geometry: RowGeometry, entities: readonly Entity[]): readonly Def[] {
+  if (geometry.dynamic === undefined) return geometry.defs;
+  const own = new Map<string, Def>();
+  for (const entity of entities) for (const def of geometry.dynamic(entity)) if (!own.has(def.key)) own.set(def.key, def);
+  return [...geometry.defs, ...own.values()];
+}
+
 // The definition of a row of this entity: general, or its type's.
 const definitionOf = (entity: Entity, key: string): Def | undefined => {
-  const def = GENERAL.find((d) => d.key === key) ?? geometryOf(entity)?.defs.find((d) => d.key === key);
+  const geometry = geometryOf(entity);
+  const def = GENERAL.find((d) => d.key === key) ?? (geometry === undefined ? undefined : geometryDefs(geometry, [entity]).find((d) => d.key === key));
   return def !== undefined && (def.applies?.(entity) ?? true) ? def : undefined;
 };
 
@@ -545,7 +588,7 @@ export function selectionProperties(entities: readonly Entity[]): PropertyRow[] 
   if (entities.length === 0) return [];
   const rows = rowsOf(GENERAL, 'general', entities);
   const geometry = geometryOf(entities[0]);
-  if (geometry !== undefined && entities.every((e) => geometry.test(e))) rows.push(...rowsOf(geometry.defs, 'geometry', entities));
+  if (geometry !== undefined && entities.every((e) => geometry.test(e))) rows.push(...rowsOf(geometryDefs(geometry, entities), 'geometry', entities));
   return rows;
 }
 

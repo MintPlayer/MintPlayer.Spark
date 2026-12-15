@@ -15,6 +15,8 @@ import {
   type RasterImages,
   type RasterPlan,
 } from '@mintplayer/mercator-render';
+import { workerFonts } from '../viewer/fonts/drawing-fonts';
+import { setEntitiesWithFonts } from '../viewer/fonts/raster-fonts';
 import type { ImportManifestCell, ImportManifestRaster, RasterLimits, RasterStats } from './import.protocol';
 
 // The raster pass of the import (docs/mercator_PRD.md D33, §5.16, S16). After the cells, each layout's tree is planned
@@ -139,7 +141,7 @@ export class RasterPass {
     stats.blockCells = blocks.length;
     stats.loadMs += performance.now() - at;
 
-    const drawer = new RasterDrawer();
+    const drawer = new RasterDrawer({}, workerFonts().engine);
     try {
       for (const { layout, plan } of plans) {
         const owner = parseInt(layout.handle, 16);
@@ -160,7 +162,7 @@ export class RasterPass {
             if (!(record instanceof BlockRecord)) throw new Error(`The layout ${layout.handle} is not in the head.`);
             stats.loadMs += performance.now() - at;
             at = performance.now();
-            const scene = drawer.setEntities(partial.document, record.entities);
+            const scene = await setEntitiesWithFonts(drawer, workerFonts(), partial.document, record.entities);
             stats.sceneMs += performance.now() - at;
             // The scene's own counts: a frame draws whole 512 m tiles, so its count for a small square is not its own.
             const drawn = scene.segments + scene.arcs + scene.points + scene.glyphs + scene.hatchTriangles;

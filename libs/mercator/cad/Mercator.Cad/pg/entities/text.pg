@@ -96,6 +96,13 @@ class MText : Entity {
   let columnData: TextColumnData = TextColumnData()
   [DxfCodeValue([72])]
   var drawingDirection: DrawingDirectionType = DrawingDirectionType.LeftToRight
+  // The height of what the text covers, as AutoCAD last laid it out (DXF 43; 0 when not known). The text's renderer
+  // lays the text out itself; these are kept so a file keeps what AutoCAD computed.
+  [DxfCodeValue([43])]
+  var extentsHeight: f64 = 0.0
+  // The width of what the text covers (DXF 42; 0 when not known).
+  [DxfCodeValue([42])]
+  var extentsWidth: f64 = 0.0
   [DxfCodeValue([40])]
   var height: f64 = 1.0
   [DxfCodeValue([10, 20, 30])]

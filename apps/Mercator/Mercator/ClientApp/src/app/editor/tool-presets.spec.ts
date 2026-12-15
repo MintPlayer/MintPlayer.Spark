@@ -1,5 +1,6 @@
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
+import { ANNOTATE_COMMANDS } from '../viewer/dimensions/annotate-commands';
 import translations from '../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
@@ -19,7 +20,17 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/constructions': 'parallel perpendicular drawParallel bisector',
   'draw/shapes': 'rectangle polygon plane',
   'draw/points': 'point insertSymbol hotspot snapPoint',
-  'annotate/main': 'text mtext',
+  'annotate/main': 'text mtext textStyle textStyleCurrent',
+  'annotate/dimensions': 'dimLinear dimAligned dimBaseline dimContinue dimRadius dimDiameter dimAngular dimOrdinate dimArc quickDim',
+  'annotate/dimensionEdit': 'dimText dimTextEdit dimFlip dimStyle dimApplyStyle dimOverride dimDissociate dimReassociate typedNumbers',
+  'annotate/leaders': 'leader multileader leaderText multileaderEdit leaderStyle',
+  'annotate/labels': 'boundaryLabels labelsRefresh',
+  'annotate/tables': 'coordinateTable coordinatesCsv legend northArrow scaleBar tablesRefresh',
+  'sheets/sheets': 'sheetNew sheetFromTemplate sheetRename sheetCopy sheetMove sheetDelete sheetSetup sheetSaveTemplate',
+  'sheets/views': 'viewAdd viewScale viewTurn viewLock viewOnOff viewFreeze viewClip viewCorrection viewShow',
+  'sheets/plot': 'plotCheck plot penTables',
+  'insert/blocks': 'makeBlock insertBlock blockBase blockRename blockPurge attdef attdefEdit attedit attsync attributeTable titleBlock updateField replacedFonts',
+  'insert/pictures': 'imagePlace imageClip imageAdjust imageFrame imageToBack imageReplace imageManager pdfPlace pdfClip pdfAdjust pdfScale pdfLayers pdfReplace',
   'survey/main': 'points importPoints redrawCodes renumber arrangeLabels fitPoints',
   'survey/constructions': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
   'survey/parcels': 'divideParcel parcels',
@@ -65,9 +76,10 @@ describe('the tool sets', () => {
     const own = [
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
-      'measureDistance', 'measureArea', 'measureAngle', 'measurePoint',
+      'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
+  'plot', 'penTables',
     ];
-    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
+    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());
     // The size toggle and Import into live in the bars, not a window.
     expect(shown).not.toContain('cycleSize');
@@ -103,5 +115,15 @@ describe('the tool sets', () => {
       const text = texts[title.replace(/^app\./, '')];
       for (const language of ['en', 'fr', 'nl']) expect(text?.[language], `${title} ${language}`).toBeTruthy();
     }
+  });
+
+  it('has every tool’s name and tooltip in English, French and Dutch', () => {
+    // A tool's tooltip is its name's key with "Title" (`toolCommands`). Without that text the tooltip showed the key itself, as
+    // it did for 77 of Stage 4's tools (found by hand in the browser, 2026-12-15).
+    const texts = translations.app as unknown as Record<string, Record<string, string> | undefined>;
+    const tools = VIEWER_COMMANDS.filter((command) => TOOL_ICONS[command.id] !== undefined);
+    expect(tools.length).toBeGreaterThan(100);
+    const keys = tools.flatMap((command) => [command.name, `${command.name}Title`]);
+    expect(keys.filter((key) => ['en', 'fr', 'nl'].some((language) => !texts[key.replace(/^app\./, '')]?.[language]))).toEqual([]);
   });
 });

@@ -102,6 +102,7 @@ export const drawingOf = ({ drawing, records }: LibraryUse): LibraryDrawing => (
   records: records as LibraryDrawing['records'],
   starter: false,
   folder: null,
+  templates: [],
   items: usableItems(styleItems(drawing)),
 });
 

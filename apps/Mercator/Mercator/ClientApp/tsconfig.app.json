@@ -11,6 +11,7 @@
   ],
   "exclude": [
     "src/**/*.spec.ts",
+    "src/**/*-test-kit.ts",
     "src/**/*.worker.ts"
   ]
 }

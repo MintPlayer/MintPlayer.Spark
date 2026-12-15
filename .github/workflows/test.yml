@@ -27,6 +27,9 @@ env:
   NX_SELF_HOSTED_REMOTE_CACHE_ACCESS_TOKEN: ${{ ((github.event_name == 'push' && github.ref_name == github.event.repository.default_branch) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'mintplayer/dependencies'))) && secrets.NX_CACHE_RW_TOKEN || '' }}
   # Runs the E2E suite's Fleet host under dotnet-coverage (FleetTestHost.HostCoverageEnabled).
   SPARK_E2E_HOST_COVERAGE: 'true'
+  # From mcr.microsoft.com, so through .github/actions/cached-image. SQL Server's tag is also the Nx cache key's ("Databases").
+  SQLSERVER_IMAGE: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
+  AZURITE_IMAGE: mcr.microsoft.com/azure-storage/azurite:3.35.0
 
 jobs:
   test:
@@ -96,17 +99,22 @@ jobs:
     # suites create a database per class or case.
     # The E2E shards (matrix.postgres) get PostgreSQL 18 alone, for SqlDemo's host.
     # tools/ci/pull-image.sh downloads each image first, with a time limit and a retry: `docker run` has neither.
+    # SQL Server's image comes from GitHub's cache: Microsoft's registry stalls now and then, retries and all.
+    - name: SQL Server image
+      if: matrix.database == 'SqlServer'
+      uses: ./.github/actions/cached-image
+      with:
+        image: ${{ env.SQLSERVER_IMAGE }}
+
     - name: Databases
       if: matrix.database || matrix.postgres
       run: |
         password="Sp1-$(openssl rand -hex 16)"
         echo "::add-mask::$password"
         if [ "${{ matrix.database }}" = SqlServer ]; then
-          image=2025-CU11-ubuntu-24.04
-          bash tools/ci/pull-image.sh "mcr.microsoft.com/mssql/server:$image"
-          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" "mcr.microsoft.com/mssql/server:$image"
+          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" "$SQLSERVER_IMAGE"
           echo "SPARK_TEST_SQLSERVER=Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=true;Encrypt=false" >> "$GITHUB_ENV"
-          echo "SPARK_TEST_SQLSERVER_IMAGE=$image" >> "$GITHUB_ENV"
+          echo "SPARK_TEST_SQLSERVER_IMAGE=${SQLSERVER_IMAGE##*:}" >> "$GITHUB_ENV"
         else
           image=18.7
           postgres() {
@@ -151,11 +159,16 @@ jobs:
     # #700 M5: the Azure Blob and S3 file stores' conformance tests (Files/Stores) need a server; without
     # SPARK_AZURITE_CONNECTION_STRING / SPARK_S3_* they skip. Azurite starts in a second; Garage is set up here
     # (layout, bucket, a key generated per run) by tools/ci/start-garage.sh, the version spike SP9 ran.
+    - name: Azurite image
+      if: matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database
+      uses: ./.github/actions/cached-image
+      with:
+        image: ${{ env.AZURITE_IMAGE }}
+
     - name: File stores
       if: matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database
       run: |
-        bash tools/ci/pull-image.sh mcr.microsoft.com/azure-storage/azurite:3.35.0
-        docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite:3.35.0 \
+        docker run -d --name azurite -p 10000:10000 "$AZURITE_IMAGE" \
           azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
         echo "SPARK_AZURITE_CONNECTION_STRING=UseDevelopmentStorage=true" >> "$GITHUB_ENV"
         bash tools/ci/start-garage.sh > "$RUNNER_TEMP/garage.env"

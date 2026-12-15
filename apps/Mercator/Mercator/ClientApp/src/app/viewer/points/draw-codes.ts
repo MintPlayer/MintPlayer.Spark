@@ -43,6 +43,7 @@ import { editLayerFor } from '../layer-mode-edit';
 import { appIdAdd, applyStyleUses } from '../styles/styles-apply';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, rootRecords, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
+import { modelPrintScaleOf } from '../styles/print-scale';
 import { codeDresser, CodeLayers, codeLayers, usesOfRows, type CodeDresser, type PlainPoint } from './code-dress';
 import type { CodesDrawn, CodesToDraw, FeatureCodes, LineOutline, SurveyCodesViewRequest } from './survey-codes.protocol';
 import { surveySetup } from './survey-setup';
@@ -220,7 +221,7 @@ export function codeDrawer(host: StylesHost, name: string, owner: BlockRecord, w
   };
   const rows = rowsOf(work);
   const uses = usesOfRows(work.draw.uses, rows);
-  const styles = uses.builtIn.length + uses.library.length === 0 ? null : applyStyleUses(host, name, uses, view.styles.scale);
+  const styles = uses.builtIn.length + uses.library.length === 0 ? null : applyStyleUses(host, name, uses, modelPrintScaleOf(view));
   prepared(styles?.command);
   add(codeLayers(host, name, rows));
   if (work.points.size > 0 || work.add.length > 0 || work.change.length > 0) prepared(appIdAdd(host, name, SURVEY_APP)?.command);

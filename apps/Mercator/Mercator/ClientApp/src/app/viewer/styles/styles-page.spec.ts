@@ -39,7 +39,7 @@ function setup(selected: string[] = []) {
     library: signal({ drawings: [] as LibraryDrawing[], complete: true }),
     refresh,
     remember: vi.fn(),
-    symbolChoice: (entry: LibraryEntry, scale: number) => ({ item: entry.id, drawingScale: scale }),
+    symbolChoice: (entry: LibraryEntry, printScale: number) => ({ item: entry.id, printScale }),
     insertScaleOf: () => 0.5,
     usesOf: (keys: readonly string[], builtIn: readonly string[] = []) => ({ builtIn, library: keys.length === 0 ? [] : [{ items: keys }] }),
   } as unknown as StyleLibraryService;
@@ -53,6 +53,7 @@ function setup(selected: string[] = []) {
     translate: (key) => key,
     drawing: () => 'drawings/1',
     modify: (...args) => modified.push(args),
+    printScale: () => 500,
   };
   return { page: new StylesPage(host, library), renderer, sent, said, modified, chosen, library, lineStyles, patterns, refresh, noEdit: () => (editing = false) };
 }
@@ -205,7 +206,7 @@ describe('Insert symbol and the Point tab\'s Symbol (D27, D28)', () => {
     page.choose(chosen);
     expect(start).toHaveBeenCalledTimes(1);
     expect(page.pickerOpen()).toBe(false);
-    expect(page.choice()).toEqual({ item: chosen.id, drawingScale: 500 });
+    expect(page.choice()).toEqual({ item: chosen.id, printScale: 500 });
     expect(library.remember).toHaveBeenCalledWith('Survey$Pole');
   });
 

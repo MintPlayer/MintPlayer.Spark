@@ -1,63 +1,256 @@
-import type { GlyphInfo, GlyphSource } from './text';
+import type { Font, FontSet, GlyphShape } from '@mintplayer/mercator-text';
+import { SourceFont, type GlyphInfo, type GlyphSource } from './text';
 
-/** Cell size and layout of the atlas, in pixels: the shader maps a glyph's cell back to its baseline with these. */
+/** Cell size and layout of one atlas page, in pixels: the shader maps a glyph's cell back to its baseline with these. */
 export const CELL = 64;
 export const CELLS_PER_ROW = 16;
 export const ATLAS_SIZE = CELL * CELLS_PER_ROW;
+/** The cells of one page. A cell's index counts across pages: page = index / PAGE_CELLS. */
+export const PAGE_CELLS = CELLS_PER_ROW * CELLS_PER_ROW;
+/**
+ * The most pages: a texture array of this many layers is within what every WebGL2 device has (MAX_ARRAY_TEXTURE_LAYERS is
+ * at least 256), and each layer is 1024 pixels square, under a mobile GPU's MAX_TEXTURE_SIZE of 4096. 65,536 glyphs.
+ */
+export const MAX_PAGES = 256;
 /** The pen position in a cell: 8 px from the left, the baseline 16 px above the bottom (room for descenders). */
 export const CELL_ORIGIN: readonly [number, number] = [8, 16];
 const FONT_PX = 44;
 /** How far, in atlas pixels, the signed distance reaches on either side of an outline. */
 const RADIUS = 8;
+/** The cap height in atlas pixels when no canvas has measured one: what Arial at 44 px measures. */
+const DEFAULT_CAP_PX = 32;
+/** A stroke font's pen in the atlas, in text heights (annotation PRD D2, S3): thin, as a CAD plotter's pen. */
+export const STROKE_PEN = 0.085;
 
-/**
- * A signed-distance atlas of glyphs (S7), rasterised on demand from a canvas font and turned into distances with an
- * exact Euclidean distance transform (Felzenszwalb and Huttenlocher). One atlas cell per glyph; the shader draws any
- * text height from it, sharp at the sizes CAD text is read at. TTF and SHX fonts from text styles rasterise into the
- * same atlas later (opentype.js paths drawn on the same canvas, Stage 1).
- */
-export class GlyphAtlas implements GlyphSource {
-  /** One byte per pixel: 0.5 (128) on the outline, more inside. */
-  readonly pixels = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE);
+/** What tracing a glyph's commands needs of a 2D canvas context, so it can be tested without a canvas. */
+export interface PathTarget {
+  beginPath(): void;
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  closePath(): void;
+}
+
+/** Traces a glyph's shape into a cell: text heights to atlas pixels (`capPx` per height), y up from the baseline. */
+export function traceShape(target: PathTarget, shape: GlyphShape, capPx: number): void {
+  const px = (x: number): number => CELL_ORIGIN[0] + x * capPx;
+  const py = (y: number): number => CELL - CELL_ORIGIN[1] - y * capPx;
+  target.beginPath();
+  for (const c of shape.commands) {
+    if (c[0] === 'M') target.moveTo(px(c[1]), py(c[2]));
+    else if (c[0] === 'L') target.lineTo(px(c[1]), py(c[2]));
+    else if (c[0] === 'Q') target.quadraticCurveTo(px(c[1]), py(c[2]), px(c[3]), py(c[4]));
+    else if (c[0] === 'C') target.bezierCurveTo(px(c[1]), py(c[2]), px(c[3]), py(c[4]), px(c[5]), py(c[6]));
+    else target.closePath();
+  }
+}
+
+/** Turns a character of a font into the alpha of one cell: RGBA bytes, CELL x CELL. */
+export interface GlyphRasteriser {
+  /** The cap height in atlas pixels. */
   readonly capPx: number;
-  /** Moves with every glyph added: each renderer drawing from the atlas uploads it again when it has moved. */
-  version = 1;
-  private readonly glyphs = new Map<string, GlyphInfo>();
-  private readonly context: OffscreenCanvasRenderingContext2D;
-  private readonly fallback: GlyphInfo;
+  /** The default font's advance for a character, in text heights. */
+  advance(char: string): number;
+  rasterise(font: Font, char: string): Uint8ClampedArray | Uint8Array;
+}
 
-  constructor(private readonly family = 'Arial, Helvetica, sans-serif') {
+/** The canvas's own font, drawn with `fillText`: the stand-in for a drawing without real fonts (today's Arial atlas). */
+export class CanvasFont implements Font {
+  readonly kind = 'outline';
+  readonly oblique = 0;
+  readonly lineSpacing = 5 / 3;
+  readonly name: string;
+  readonly id: string;
+
+  constructor(readonly family: string, private readonly measure: (char: string) => number) {
+    this.name = family;
+    this.id = `canvas:${family}`;
+  }
+
+  has(): boolean {
+    return true;
+  }
+
+  advance(char: string): number {
+    return this.measure(char);
+  }
+
+  shape(): GlyphShape | null {
+    return null;
+  }
+}
+
+/** The rasteriser over an OffscreenCanvas: canvas text for a {@link CanvasFont}, the font's outlines and strokes for the rest. */
+export class CanvasRasteriser implements GlyphRasteriser {
+  readonly capPx: number;
+  readonly font: CanvasFont;
+  private readonly context: OffscreenCanvasRenderingContext2D;
+
+  constructor(family: string) {
     const canvas = new OffscreenCanvas(CELL, CELL);
     this.context = canvas.getContext('2d', { willReadFrequently: true })!;
     this.context.font = `${FONT_PX}px ${family}`;
-    this.capPx = this.context.measureText('H').actualBoundingBoxAscent || FONT_PX * 0.72;
-    this.fallback = this.rasterise('?', 0);
-    this.glyphs.set('?', this.fallback);
+    this.capPx = this.context.measureText('H').actualBoundingBoxAscent || DEFAULT_CAP_PX;
+    this.font = new CanvasFont(family, (char) => this.advance(char));
   }
 
-  glyph(char: string): GlyphInfo {
-    const known = this.glyphs.get(char);
-    if (known) return known;
-    if (this.glyphs.size >= CELLS_PER_ROW * CELLS_PER_ROW) return this.fallback;
-    const info = this.rasterise(char, this.glyphs.size);
-    this.glyphs.set(char, info);
-    return info;
+  advance(char: string): number {
+    this.context.font = `${FONT_PX}px ${this.font.family}`;
+    return this.context.measureText(char).width / this.capPx;
   }
 
-  private rasterise(char: string, index: number): GlyphInfo {
+  rasterise(font: Font, char: string): Uint8ClampedArray {
     const ctx = this.context;
     ctx.clearRect(0, 0, CELL, CELL);
     ctx.fillStyle = '#000';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(char, CELL_ORIGIN[0], CELL - CELL_ORIGIN[1]);
-    const alpha = ctx.getImageData(0, 0, CELL, CELL).data;
-    const sdf = signedDistance(alpha, CELL, CELL, RADIUS);
-    const cx = (index % CELLS_PER_ROW) * CELL;
-    const cy = Math.floor(index / CELLS_PER_ROW) * CELL;
-    for (let y = 0; y < CELL; y++) this.pixels.set(sdf.subarray(y * CELL, (y + 1) * CELL), (cy + y) * ATLAS_SIZE + cx);
-    this.version++;
-    return { index, advance: ctx.measureText(char).width / this.capPx };
+    ctx.strokeStyle = '#000';
+    if (font instanceof CanvasFont) {
+      ctx.font = `${FONT_PX}px ${font.family}`;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(char, CELL_ORIGIN[0], CELL - CELL_ORIGIN[1]);
+    } else {
+      const shape = font.shape(char);
+      if (shape !== null) {
+        traceShape(ctx, shape, this.capPx);
+        if (shape.kind === 'outline') {
+          ctx.fill('nonzero');
+        } else {
+          ctx.lineWidth = Math.max(1.5, STROKE_PEN * this.capPx);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
+      }
+    }
+    return ctx.getImageData(0, 0, CELL, CELL).data;
   }
+}
+
+export interface AtlasOptions {
+  /** The canvas font family of the default font. */
+  family?: string;
+  /** Replaces the canvas: a test's, or a worker's own. The default font is then a fixed-width one. */
+  rasteriser?: GlyphRasteriser;
+  maxPages?: number;
+}
+
+/**
+ * A signed-distance atlas of glyphs (S7, annotation PRD D2), rasterised on demand and turned into distances with an exact
+ * Euclidean distance transform (Felzenszwalb and Huttenlocher). One cell per glyph of a (font, character), across as many
+ * pages as the drawing needs: a page is 1024 pixels square (1 MB at one byte a pixel) of 256 cells, and the renderer holds
+ * the pages as the layers of a texture array. The shader draws any text height from a cell, sharp at the sizes CAD text is
+ * read at. A font's outline is filled and a stroke font's strokes are drawn with a thin pen ({@link STROKE_PEN}); the
+ * canvas's own font stands in for text without a font of its own.
+ *
+ * Stroke fonts are better drawn as segments where the sink can (a plot: `DrawSink.textMode`): a distance field rounds a
+ * line's ends and corners a little, and a segment is exact at every size. The atlas keeps them cheap on screen: a text of
+ * 1000 characters is 1000 instances of 36 bytes, where its strokes would be about 10,000 segments of 36 bytes.
+ */
+export class GlyphAtlas implements GlyphSource {
+  /** Page 0, one byte per pixel: 0.5 (128) on the outline, more inside. Later pages are in {@link pages}. */
+  readonly pixels: Uint8Array;
+  readonly pages: Uint8Array[] = [];
+  /** Moves each time a page of its own changes: a renderer re-uploads the pages whose number moved. */
+  readonly pageVersions: number[] = [];
+  readonly capPx: number;
+  /** Moves with every glyph added: each renderer drawing from the atlas uploads it again when it has moved. */
+  version = 1;
+  readonly defaultFont: Font;
+  private readonly cells = new Map<string, number>();
+  private readonly rasteriser: GlyphRasteriser;
+  private readonly maxPages: number;
+  private readonly fallback: number;
+
+  constructor(options: AtlasOptions | string = {}) {
+    const given: AtlasOptions = typeof options === 'string' ? { family: options } : options;
+    this.maxPages = Math.min(MAX_PAGES, given.maxPages ?? MAX_PAGES);
+    this.addPage();
+    this.pixels = this.pages[0];
+    if (given.rasteriser) {
+      this.rasteriser = given.rasteriser;
+      this.defaultFont = new SourceFont({ glyph: (char) => ({ index: 0, advance: given.rasteriser!.advance(char) }) }, 'atlas:default', 'default');
+    } else {
+      const canvas = new CanvasRasteriser(given.family ?? 'Arial, Helvetica, sans-serif');
+      this.rasteriser = canvas;
+      this.defaultFont = canvas.font;
+    }
+    this.capPx = this.rasteriser.capPx;
+    this.fallback = this.cell(this.defaultFont, '?');
+  }
+
+  /** The number of pages in use, and the bytes they hold. */
+  get pageCount(): number {
+    return this.pages.length;
+  }
+
+  get bytes(): number {
+    return this.pages.length * ATLAS_SIZE * ATLAS_SIZE;
+  }
+
+  /** The default font's glyph: what a drawing without text fonts is laid out with. */
+  glyph(char: string): GlyphInfo {
+    return { index: this.cell(this.defaultFont, char), advance: this.defaultFont.advance(char) };
+  }
+
+  /**
+   * The cell of a font's character, rasterised when first asked: its index across pages, from which the renderer takes the
+   * layer and the place on it. When the atlas is full, the cell of a question mark.
+   */
+  cell(font: Font, char: string): number {
+    const key = `${font.id}\u0000${char}`;
+    const known = this.cells.get(key);
+    if (known !== undefined) return known;
+    if (this.cells.size >= this.maxPages * PAGE_CELLS) return this.fallback;
+    const index = this.cells.size;
+    this.cells.set(key, index);
+    this.paint(index, font, char);
+    return index;
+  }
+
+  /** Whether a (font, character) has a cell already. */
+  has(font: Font, char: string): boolean {
+    return this.cells.has(`${font.id}\u0000${char}`);
+  }
+
+  get size(): number {
+    return this.cells.size;
+  }
+
+  private addPage(): void {
+    this.pages.push(new Uint8Array(ATLAS_SIZE * ATLAS_SIZE));
+    this.pageVersions.push(1);
+  }
+
+  private paint(index: number, font: Font, char: string): void {
+    const page = Math.floor(index / PAGE_CELLS);
+    while (this.pages.length <= page) this.addPage();
+    const alpha = this.rasteriser.rasterise(font, char);
+    const sdf = signedDistance(alpha, CELL, CELL, RADIUS);
+    const local = index % PAGE_CELLS;
+    const cx = (local % CELLS_PER_ROW) * CELL;
+    const cy = Math.floor(local / CELLS_PER_ROW) * CELL;
+    for (let y = 0; y < CELL; y++) this.pages[page].set(sdf.subarray(y * CELL, (y + 1) * CELL), (cy + y) * ATLAS_SIZE + cx);
+    this.pageVersions[page]++;
+    this.version++;
+  }
+}
+
+/**
+ * Lays texts out again when fonts arrive (annotation PRD D2: asking a font set never waits, a stand-in is used and the font
+ * loads): `relayout` is called once after the changes of one tick. The atlas needs nothing: the loaded font has its own id,
+ * so its cells are new ones, and the stand-in's stay for the texts not laid out again yet.
+ */
+export function relayoutOnFonts(fonts: Pick<FontSet, 'onChange'>, relayout: () => void): () => void {
+  let pending = false;
+  return fonts.onChange(() => {
+    if (pending) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      relayout();
+    });
+  });
 }
 
 /** The signed distance of an RGBA image's alpha as bytes: 128 on the edge, 255 at `radius` inside, 0 at `radius` out. */

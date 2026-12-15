@@ -31,6 +31,11 @@
             "@mintplayer/mercator-render",
             "@mintplayer/mercator-snap",
             "@mintplayer/mercator-survey",
+            "@mintplayer/mercator-underlay",
+            "@mintplayer/mercator-text",
+            "@mintplayer/mercator-pdf",
+            "@mintplayer/mercator-annotate",
+            "@mintplayer/mercator-plot",
             "@mintplayer/preset-diff",
             "@mintplayer/keymap"
           ]

@@ -23,6 +23,39 @@ import zoomIn from 'bootstrap-icons/icons/zoom-in.svg';
 import zoomOut from 'bootstrap-icons/icons/zoom-out.svg';
 import lucideHand from 'lucide-static/icons/hand.svg';
 import lucideLasso from 'lucide-static/icons/lasso.svg';
+import lucideAngle from 'lucide-static/icons/angle.svg';
+import lucideArrowUpRight from 'lucide-static/icons/arrow-up-right.svg';
+import lucideBetweenEnd from 'lucide-static/icons/between-horizontal-end.svg';
+import lucideBetweenStart from 'lucide-static/icons/between-horizontal-start.svg';
+import lucideChartGantt from 'lucide-static/icons/chart-no-axes-gantt.svg';
+import lucideClipboardCheck from 'lucide-static/icons/clipboard-check.svg';
+import lucideCompass from 'lucide-static/icons/compass.svg';
+import lucideCornerRightUp from 'lucide-static/icons/corner-right-up.svg';
+import lucideDiameter from 'lucide-static/icons/diameter.svg';
+import lucideEqualApproximatelyNot from 'lucide-static/icons/equal-approximately-not.svg';
+import lucideFileSpreadsheet from 'lucide-static/icons/file-spreadsheet.svg';
+import lucideFlipHorizontal from 'lucide-static/icons/flip-horizontal.svg';
+import lucideGitBranchPlus from 'lucide-static/icons/git-branch-plus.svg';
+import lucideLink from 'lucide-static/icons/link.svg';
+import lucideListOrdered from 'lucide-static/icons/list-ordered.svg';
+import lucideMessageSquareText from 'lucide-static/icons/message-square-text.svg';
+import lucideMove from 'lucide-static/icons/move.svg';
+import lucideMoveDiagonal from 'lucide-static/icons/move-diagonal.svg';
+import lucidePalette from 'lucide-static/icons/palette.svg';
+import lucidePencilRuler from 'lucide-static/icons/pencil-ruler.svg';
+import lucidePrinter from 'lucide-static/icons/printer.svg';
+import lucideRadius from 'lucide-static/icons/radius.svg';
+import lucideRefresh from 'lucide-static/icons/refresh-cw.svg';
+import lucideRuler from 'lucide-static/icons/ruler.svg';
+import lucideRulerDimensionLine from 'lucide-static/icons/ruler-dimension-line.svg';
+import lucideSettings2 from 'lucide-static/icons/settings-2.svg';
+import lucideSlidersHorizontal from 'lucide-static/icons/sliders-horizontal.svg';
+import lucideSpline from 'lucide-static/icons/spline.svg';
+import lucideTable from 'lucide-static/icons/table.svg';
+import lucideTags from 'lucide-static/icons/tags.svg';
+import lucideTextCursorInput from 'lucide-static/icons/text-cursor-input.svg';
+import lucideUnlink from 'lucide-static/icons/unlink.svg';
+import lucideWaypoints from 'lucide-static/icons/waypoints.svg';
 
 /*
  * The tool windows' icons (§5.50), one per command, by its id. The drawing tools' are our own, in the manner of a
@@ -247,6 +280,98 @@ const STYLE_ICONS: Readonly<Record<string, string>> = {
   updateFromLibrary: arrowRepeat,
 };
 
+/** Annotation PRD M2, M6: blocks with attributes, fields, and text styles. */
+const ANNOTATION_ICONS: Readonly<Record<string, string>> = {
+  makeBlock: icon(path('M2.5 5.5H9.5V12.5H2.5Z') + ref('M9.5 8H13.5M11.8 6.3L13.5 8L11.8 9.7')),
+  insertBlock: icon(path('M5 5.5H12V12.5H5Z') + ref('M2 3V8M2 8H4.5M3.2 6.8L4.5 8L3.2 9.2')),
+  blockBase: icon(path('M3 5H13V13H3Z') + dot(3, 13)),
+  blockRename: icon(path('M3 5H13V13H3Z') + ref('M5.5 9H10.5')),
+  blockPurge: icon(path('M3 5H13V13H3Z') + ref('M5.5 7.5L10.5 10.5M10.5 7.5L5.5 10.5')),
+  attdef: icon(path('M3 3.5H13V12.5H3Z') + ref('M5.5 10.5L8 5.5L10.5 10.5M6.3 9H9.7')),
+  attdefEdit: icon(path('M3 3.5H11V12.5H3Z') + ref('M5 10L7 6L9 10M11.5 11.5L14 9')),
+  attedit: icon(path('M3 3.5H13V12.5H3Z') + ref('M5.5 8H10.5M8 5.5V10.5')),
+  attsync: icon(path('M3 3.5H11V12.5H3Z') + ref('M10.5 8H14M12.3 6.3L14 8L12.3 9.7')),
+  attributeTable: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M2.5 6.5H13.5M2.5 9.5H13.5M7 3.5V12.5')),
+  titleBlock: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 9.5H13.5M8 9.5V12.5M9.5 11H12')),
+  updateField: icon(path('M2.5 5H13.5V11H2.5Z') + ref('M5 8H11M9.3 6.5L11 8L9.3 9.5')),
+  textStyle: icon(path('M3 3.5H10M6.5 3.5V12.5M9 8.5H13M11 8.5V12.5')),
+  textStyleCurrent: icon(path('M3 3.5H10M6.5 3.5V12.5') + ref('M9.5 11L11.3 12.8L14 9.5')),
+  replacedFonts: icon(path('M3 12.5L6.5 3.5L10 12.5M4.3 9.5H8.7') + ref('M11 6H14M12.5 4.5L14 6L12.5 7.5')),
+};
+
+/** Annotation PRD D9, D10, D26: sheets, views, pictures and PDFs. */
+const SHEET_ICONS: Readonly<Record<string, string>> = {
+  sheetNew: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M8 8V12M6 10H10')),
+  sheetFromTemplate: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 7H10.5M5.5 9.5H10.5M5.5 12H8')),
+  sheetRename: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 10H10.5')),
+  sheetCopy: icon(path('M2.5 2.5H8.5V10.5H2.5Z') + ref('M6 5.5H12V13.5H6Z')),
+  sheetMove: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 8H10.5M8.8 6.3L10.5 8L8.8 9.7')),
+  sheetDelete: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M6 7.5L10 11.5M10 7.5L6 11.5')),
+  sheetSetup: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + ref('M5.5 6H10.5M5.5 8.5H10.5M5.5 11H10.5')),
+  sheetSaveTemplate: icon(path('M3 2.5H10L13 5.5V13.5H3Z') + dot(8, 9)),
+  viewAdd: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 6V10M6 8H10')),
+  viewScale: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 10L11 6M5 10V8M11 6V8')),
+  viewTurn: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M6 9A2.5 2.5 0 1 0 8 5.5M8 4L9.5 5.5L8 7')),
+  viewLock: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M6.5 9H9.5V11.5H6.5ZM7 9V8A1 1 0 0 1 9 8V9')),
+  viewOnOff: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + '<circle cx="8" cy="8" r="2" stroke="' + ACCENT + '"/>'),
+  viewFreeze: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M8 5.5V10.5M5.8 6.8L10.2 9.2M5.8 9.2L10.2 6.8')),
+  viewClip: icon(dashed('M2.5 3.5H13.5V12.5H2.5Z', ACCENT) + path('M5 6H11V10H5Z')),
+  viewCorrection: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 8H11M8 5V11')),
+  viewShow: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M4.5 8C6 5.5 10 5.5 11.5 8C10 10.5 6 10.5 4.5 8Z')),
+  imagePlace: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M3.5 11L7 7.5L9.5 10L11 8.5L12.5 10.5') + dot(10.5, 6)),
+  imageClip: icon(dashed('M2.5 3.5H13.5V12.5H2.5Z', ACCENT) + ref('M4 11L7 8L9 10')),
+  imageAdjust: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 6.5H11M5 9.5H11') + dot(7, 6.5) + dot(9.5, 9.5)),
+  imageFrame: icon(path('M2.5 2.5H13.5V13.5H2.5Z') + ref('M5 5H11V11H5Z')),
+  imageToBack: icon(path('M5.5 5.5H13V12.5H5.5Z') + ref('M3 3H10.5V10')),
+  imageReplace: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 8H11M9.3 6.3L11 8L9.3 9.7')),
+  imageManager: icon(path('M2.5 3.5H13.5V12.5H2.5Z') + ref('M5 6H11M5 8.5H11M5 11H8')),
+  pdfPlace: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 9.5H10.5M5.5 11.5H9')),
+  pdfClip: icon(dashed('M3.5 2.5H12.5V13.5H3.5Z', ACCENT) + ref('M5.5 8H10.5')),
+  pdfAdjust: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + dot(7, 7) + dot(9.5, 10.5)),
+  pdfScale: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 11L10.5 7')),
+  pdfLayers: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 7.5H10.5M5.5 10H10.5')),
+  pdfReplace: icon(path('M3.5 2.5H10L12.5 5V13.5H3.5Z') + ref('M5.5 8H10.5M8.8 6.3L10.5 8L8.8 9.7')),
+};
+
+/** Annotation PRD D4 to D8, D12, D23: dimensions, leaders, labels, tables and the check (stage4 dims-tools.md); the typed numbers' icon is their window's too. */
+const DIMENSION_ICONS: Readonly<Record<string, string>> = {
+  dimLinear: lucide(lucideRulerDimensionLine),
+  dimAligned: lucide(lucideMoveDiagonal),
+  dimBaseline: lucide(lucideBetweenStart),
+  dimContinue: lucide(lucideBetweenEnd),
+  dimRadius: lucide(lucideRadius),
+  dimDiameter: lucide(lucideDiameter),
+  dimAngular: lucide(lucideAngle),
+  dimOrdinate: lucide(lucideCornerRightUp),
+  dimArc: lucide(lucideSpline),
+  quickDim: lucide(lucideChartGantt),
+  dimText: lucide(lucideTextCursorInput),
+  dimTextEdit: lucide(lucideMove),
+  dimFlip: lucide(lucideFlipHorizontal),
+  dimStyle: lucide(lucideSettings2),
+  dimApplyStyle: lucide(lucidePalette),
+  dimOverride: lucide(lucideSlidersHorizontal),
+  dimDissociate: lucide(lucideUnlink),
+  dimReassociate: lucide(lucideLink),
+  typedNumbers: lucide(lucideEqualApproximatelyNot),
+  leader: lucide(lucideArrowUpRight),
+  multileader: lucide(lucideWaypoints),
+  leaderText: lucide(lucideMessageSquareText),
+  multileaderEdit: lucide(lucideGitBranchPlus),
+  leaderStyle: lucide(lucideSettings2),
+  boundaryLabels: lucide(lucideTags),
+  labelsRefresh: lucide(lucideRefresh),
+  coordinateTable: lucide(lucideTable),
+  coordinatesCsv: lucide(lucideFileSpreadsheet),
+  legend: lucide(lucideListOrdered),
+  northArrow: lucide(lucideCompass),
+  scaleBar: lucide(lucideRuler),
+  tablesRefresh: lucide(lucideRefresh),
+  plotCheck: lucide(lucideClipboardCheck),
+  plot: lucide(lucidePrinter),
+  penTables: lucide(lucidePencilRuler),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...DRAW_ICONS,
@@ -258,4 +383,7 @@ export const TOOL_ICONS: Readonly<Record<string, string>> = {
   ...MEASURE_ICONS,
   ...TEXT_UCS_ICONS,
   ...STYLE_ICONS,
+  ...ANNOTATION_ICONS,
+  ...SHEET_ICONS,
+  ...DIMENSION_ICONS,
 };
