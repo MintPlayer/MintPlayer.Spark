@@ -1,8 +1,9 @@
 # PRD and plan: styles, annotation and plotting (Mercator's Stage 4)
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
-this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). Still to do (step 4): the check by hand in the browser, a try on
-a real phone (M8), and the samples opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
+this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
+browser found more, corrected too (§10, D30, D31). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
 This file is both the PRD and the plan of Stage 4 (`docs/mercator_PRD.md` §6). It details D16 (fonts), D21 (plotting), D4, D15, D26 and D28
@@ -298,6 +299,18 @@ own (#848, owner, 2026-12-14), because it is live today.
   - **On a sheet, a size on paper is that size, whatever the scale** (2026-12-15, *mine*, found while proving the conversion). A unit of a sheet already is a piece of paper, so n mm are
     n ÷ (the sheet's mm per unit) units. Many real sheets are drawn in metres, so a unit is never taken for a millimetre. One helper (`annotation-space.ts`) gives the size in each space, and
     every command and the worker use it.
+  - **What follows a change of the scale** (2026-12-15, *mine*, found by hand: from 1:500 to 1:1000, every dimension, label and table kept its old size in the drawing,
+    so it was half as large on paper). In the same undo step as the scale:
+    - every dimension style's DIMSCALE times (new n ÷ old n), which builds its dimensions again (D28). The style dialog then reads the same millimetres;
+    - the model's boundary labels, from the options their line keeps, at the new scale. One moved by hand keeps its place and takes the new height;
+    - the model's legends, from their size on paper, and its north arrows and scale bars, at the new scale;
+    - the model's tables of coordinates, times the same factor: they keep their unit, not a size in mm.
+    - A dimension on a sheet always keeps its own DIMSCALE (`sheetDimOverrides`), so it stays. It used to keep one only where it differed from its style's, and then the
+      style's new DIMSCALE doubled it: `scale-follow.spec.ts` sees 5 → 10 without that line, and passes with it.
+    - *Not followed:* a model dimension with a DIMSCALE of its own (an override written by another program) keeps it; a table of coordinates whose points are gone stays.
+    - *Rejected:* scaling a table's INSERT (a refresh would make its block at the old size again, and the insert would scale it twice), and following only the styles Mercator
+      made. A drawing from another program with no scale is read at 1:500 (`DEFAULT_DRAWING_SCALE`), and the dialog shows its sizes at that scale, so following every style
+      keeps what the dialog shows.
     - *Why:* before, every size on a sheet was the drawing's: at 1:500 a text of 2.5 mm came out 1.25 mm, and a scale bar for 20 m was 20 mm long instead of 40 mm. A wrong scale bar on a legal
       plan is the worst mistake this stage could make.
     - *Proven:* `annotation-space.test.ts` (a 20 m bar is 40 mm on paper within 0.01 mm, on sheets in mm and in metres) and `sheet-annotation.spec.ts` (the same through the worker).
@@ -446,6 +459,26 @@ own (#848, owner, 2026-12-14), because it is live today.
   file on somebody's computer, so in Mercator it becomes another drawing of the account, and who may read that one is a question of sharing.
   - A file that has them keeps them, in the same format and version (F1). *Mine:* on opening, Mercator says that the drawing has one that it doesn't show.
   - PDF underlays were part of this answer, and came back with grill 8 (D26).
+- **D30 — Three tool windows where Annotate was one** (2026-12-15, *mine*, from the browser tests on CI, run 49489918332). Annotate held texts, dimensions, leaders,
+  labels, tables, sheets, views, plotting, blocks and pictures, and was 820 px high. On the tests' screen (1520 × 860, a dock of about 1280 × 750) the floating windows then
+  took three columns over the drawing, and about 22 tests of earlier stages clicked on a window instead of the drawing.
+  - Annotate keeps texts, dimensions, leaders, labels and tables (319 px). **Sheets** has sheets, views and plotting; **Insert** has blocks and pictures. Both start closed,
+    right after Annotate, and open from the tool windows menu. A probe of the placement gave two columns at 1280 × 750: [select, navigate, measure], [draw, annotate,
+    survey], [modify, organise], [properties, UCS]. `tool-windows.spec.ts` holds it.
+  - A layout kept from before opens no new window by itself: on a wide screen none, on a narrow one only a window that is in the dock's list. Typed numbers used to open on
+    every kept layout. `tool-windows.spec.ts` holds both.
+  - Proof: `MercatorUnitsTests`, which failed on CI, pass here, 3 of 3.
+  - *Rejected:* a larger screen in the tests (users have screens of this size), and a scrolling Annotate window (a tool below the fold is a tool nobody finds).
+- **D31 — pdf.js and the PDF writer have entry points of their own** (2026-12-15, *mine*, from `production-build.test.mjs` on CI, reproduced here with the same names).
+  A bundler emits the chunk of a dynamic import for every bundle that reaches it, even where the call is never made (Stage 3 met it with geotiff:
+  `@mintplayer/mercator-core/bd72-grid`, `docs/mercator_PRD.md` §5.31).
+  - The workers reached `import('pdfjs-dist')` through mercator-underlay's index (mercator-snap imports it), and the page reached `import('@cantoo/pdf-lib')` through
+    mercator-plot's index (the PDF writer's `addPdfPage`). The build emitted pdf.js twice (447 kB each) and pdf-lib (600 kB) with nothing to load them, and Angular's
+    chunk optimizer removed two scripts that pdf-lib's chunk imports, because a page chunk had their names.
+  - `@mintplayer/mercator-underlay/pdf` now reads a PDF (the page only), and `@mintplayer/mercator-plot/settings` has what the page needs of plotting: pen tables, the PNG
+    limits and the notes. Neither index reaches them. The production build test passes 4 of 4 here; it failed 2 of 4 before.
+  - *Rejected:* loading pdf-lib in the worker alone through a message (more code for the same result), and leaving the chunks (a script that nothing loads is 1.5 MB
+    of download for the service worker, and a missing one fails at run time).
 
 ## 4. Questions for the owner
 
@@ -712,6 +745,21 @@ local script that prints counts only.
 - 2026-12-15: the owner saw a field without Bootstrap's look in Page setup. A select and a checkbox bring their own styles, but a plain text or number field has them only inside a
   `<bs-form>` and when its component imports `BsFormControlDirective`. Eighteen components (this stage's dialogs and some older ones) had no directive, and the properties
   panel's corner list and the survey codes panel had no form. All corrected; `form-controls.spec.ts` checks every component, and fails on each of the old ones.
+- 2026-12-15: the tests on CI (run 49489918332) found four defects, each corrected at its cause:
+  - `EndpointConventionsTests` (Spark.Tests): the endpoint that stores a picture's files read the request body by hand. It is an `IPostEndpoint<Stream>` now, which binds it.
+  - About 22 browser tests of earlier stages: the floating tool windows covered the drawing (D30).
+  - `production-build.test.mjs`: scripts that nothing loads, and two missing ones (D31).
+  - The app's unit specs did not run at all: their target depends on that production build test.
+- 2026-12-15: the check by hand in the browser (the app on its own host) found six defects, corrected:
+  - The OK button of six dialogs showed its key (`common.ok`); they use `app.panelOk`. `text-keys.spec.ts` reads every key in the templates and the code against
+    the three languages, and fails on the old templates.
+  - The dimension style dialog read the sizes of another program's style without the drawing's scale. ISO-25 (DIMSCALE 1, text 2.5, a drawing in metres) is 5 mm at
+    1:500: the dialog, its sample and a dimension on a sheet now say so. A size on paper takes DIMSCALE and the drawing's scale (`paperMmOf`, `storedOfPaperMm`).
+  - A change of the scale left the model's dimensions, labels and tables at their old size (D1, "What follows a change of the scale").
+  - Each dialog was given the data of whichever dialog was open, and threw 26 errors in the console while another one opened. Now a dialog gets data only when it is the
+    one open (`dataFor`); the dialogs open with no error.
+  - A new sheet from a template said "no coordinate system" and "3 shapes pasted", and selected its shapes on the sheet on screen. A sheet's own paste answers nothing now.
+  - A browser test's comment gave the wrong reason for typing a point: the command line's list of options covers the lower part of the drawing.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 
