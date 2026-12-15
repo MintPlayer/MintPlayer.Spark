@@ -2,7 +2,7 @@
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
-browser found more, corrected too (§10, D30 to D32). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+browser found more, corrected too (§10, D30 to D33). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
@@ -522,6 +522,19 @@ own (#848, owner, 2026-12-14), because it is live today.
     would show no more until drawn again), the server measuring the cells (it never parses a record, §5.14), and zoom extents measuring what it has loaded (a view
     of the whole drawing shows rasters, not cells). The first idea, that a table's lines in its block's own units grew the model's cell, was wrong: those lines
     are in their block's cell, and the test passed with and without that change.
+- **D33 — The command line's lines let a tap through to the drawing** (2026-12-15, *mine*, from the phone test of Point on CI, runs 49501440245 and 49522439762).
+  - **Cause:** the first point's label is the drawing's first text in `txt`, and the notice of the replaced fonts (D2) goes to the command line then: "1 fonts of this
+    drawing are not available here and are replaced: txt is shown as Newstroke. The letter widths differ a little." On a phone of 390 px it wraps to three lines
+    over the drawing, and the command box took the pointer, so Point's next tap on the drawing was lost. With Windows' letters the lines stayed below the tap,
+    which is why the test passed here. With a wide font (Verdana) forced on the page it failed here too, and the element under the tap was the command line's
+    text: its lines took 102 of the drawing's 285 px.
+  - **The fix:** only what is pressed takes the pointer, the suggestions and the field. A tap or a click on the lines goes to the drawing below. The lines still
+    wrap, as the owner asked for a long message (§5.56, D92).
+  - The notice said "1 fonts … are". One font has a line of its own now, in the three languages.
+  - **Proof:** `MercatorPointOnShapeTests.On_a_phone_a_tap_previews_…` now checks that the element under the middle of the lines is the canvas, so it fails
+    with any font while the lines take the pointer. Here it passes with the app's own letters and with Verdana forced on the page, which failed before the change.
+  - *Rejected:* fewer lines, or cut ones, on a phone (D92), the notice after the command ends (Point repeats, so it never ends between points), and leaving `txt`
+    out of the notice (D2: the drawing says which fonts are replaced).
 
 ## 4. Questions for the owner
 
@@ -815,7 +828,8 @@ local script that prints counts only.
     The same build type-checks the specs, which a run of vitest alone does not: six of this stage's specs had type errors (a `must` that narrowed nothing, an
     optional row setter called with two of its three arguments, Node's `Buffer`). They are corrected, and the 16 specs touched build and pass in the app's own
     test target (`nx run @spark-apps/mercator:test`, 108 tests).
-  - Four phone tests: the toolbar took a fourth row (D30, "The typed numbers' list has no toggle in the toolbar").
+  - Three phone tests: the toolbar took a fourth row (D30, "The typed numbers' list has no toggle in the toolbar"). A fourth, Point's tap on a phone, failed
+    for another cause, which run 49522439762 showed when it failed at the same step again: the command line's lines took the tap (D33).
   - Two tests of the panes side by side counted the bright pixels of a layout's copy. A sheet is white paper now, and a line drawn on it is dark: the count fell. They
     count edge pixels now, which a line adds on either background. One of them still failed, with the same count before and after its line: the line was drawn above
     the sheet, black on the screen's near-black. That was a defect of the app, which the test had found (D9, "Around the sheet is grey").
@@ -825,6 +839,7 @@ local script that prints counts only.
   - The coverage upload missed the app's report, because its unit specs did not run.
 - 2026-12-15: the owner asked why a drawing's model was a dot in the browser. Its cell's box still held a test polyline of an earlier check by hand, drawn in the
   model and undone: a cell's box never shrank. The owner chose to fix it in this pull request: D32.
+- 2026-12-15: the tests on CI (run 49522439762) found one more: on a phone, the command line's lines took Point's next tap (D33).
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

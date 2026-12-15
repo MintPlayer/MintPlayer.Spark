@@ -3614,7 +3614,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.fontsReplacedNone'));
       return;
     }
-    this.log(fillText(this.lang.t('app.fontsReplaced'), lines.length));
+    this.log(lines.length === 1 ? this.lang.t('app.fontsReplacedOne') : fillText(this.lang.t('app.fontsReplaced'), lines.length));
     for (const line of lines) this.log(fillText(this.lang.t(line.key), ...line.values));
   }
 

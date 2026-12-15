@@ -4623,6 +4623,11 @@
       "fr": "{0} polices de ce dessin ne sont pas disponibles ici et sont remplacées :",
       "nl": "{0} lettertypen van deze tekening zijn hier niet beschikbaar en worden vervangen:"
     },
+    "fontsReplacedOne": {
+      "en": "1 font of this drawing is not available here and is replaced:",
+      "fr": "1 police de ce dessin n'est pas disponible ici et est remplacée :",
+      "nl": "1 lettertype van deze tekening is hier niet beschikbaar en wordt vervangen:"
+    },
     "fontsReplacedNone": {
       "en": "No fonts are replaced.",
       "fr": "Aucune police n'est remplacée.",

@@ -1545,8 +1545,34 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Spark:** #803, #755, #723, #825 and #808, and more evidence for #839 and #745.
   - **Coverage** of what runs in the browser, in one of the two browser test jobs.
   - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
+- **2026-12-14, Stage 4: styles, annotation and plotting,** on `feat/mercator-annotation-plotting`:
+  [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md), PRD and plan in one (its §7). Sharing is #849. The owner's
+  grill settled D2 and D20 to D26, and six spikes (S1 to S6) came first. The owner's go-ahead (2026-12-14): every milestone, in one pull
+  request (#852).
+  - **Built (M1 to M14):**
+    - one place that decides who may read and edit a drawing;
+    - fonts and text styles, with Newstroke for the stroke fonts, and formatted text;
+    - labels on a boundary;
+    - sheets and views;
+    - blocks with attributes, the title block, the north arrow, the scale bar, the legend and templates of sheets;
+    - our own PDF writer;
+    - images in tiles, and PDF underlays;
+    - dimensions with their styles, and the panel of typed numbers;
+    - the table of coordinates, and leaders;
+    - pens, SVG, PNG, and all sheets at once;
+    - the check of a boundary plan.
+  - **Found and corrected since,** by the tests here and on CI and by the check by hand in the browser: the PRD's §10, D30 to D33. D32 came
+    from the owner: a shape erased far away kept zoom extents for good, so a save now measures its cell again. D33: on a phone, the command
+    line's lines took a tap meant for the drawing.
+  - **Left:**
+    - the rest of the check by hand, and a try on a real phone (M8);
+    - the samples opened in Pythagoras, AutoCAD and Acrobat;
+    - the owner's answers on the Tiles project in the solution, on publishing `MintPlayer.Spark.Files.Images.Tiles`, and on version 3
+      of the legal texts (the PRD's §11).
+    - Queueing the pull request needs the owner's word.
 - **NEXT:**
-  - The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
+  - ~~The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.~~
+    Merged (#846). Stage 4 is being built: see above.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.
