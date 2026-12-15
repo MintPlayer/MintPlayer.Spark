@@ -73,23 +73,27 @@ const ALL: ToolTree = [
     ['shapes', 'app.toolGroupShapes', ['rectangle', 'polygon', 'plane']],
     ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
   ]),
-  // Annotation PRD M2, M6: the texts keep the window's first group (its id stays); blocks with attributes and text styles join it.
+  // Annotation PRD D4 to D8, D23 (and M2): what is written on the plan. The texts keep the window's first group (its id stays), with
+  // the text styles beside them; dimensions, leaders, labels and tables follow. The sheets and the inserted things have windows of
+  // their own (D30): in this one they made a bar of 820 px, taller than a screen.
   grouped('annotate', 'app.windowAnnotate', 'tool-text', [
-    ['main', 'app.windowAnnotate', DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id)],
-    ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
-    ['textStyles', 'app.toolGroupTextStyles', TEXT_STYLE_COMMANDS.map((c) => c.id)],
-    // Annotation PRD D9, D10, D26: sheets and their views, pictures and PDFs.
-    ['sheets', 'app.toolGroupSheets', SHEET_COMMANDS.filter((c) => c.id.startsWith('sheet')).map((c) => c.id)],
-    ['views', 'app.toolGroupViews', SHEET_COMMANDS.filter((c) => c.id.startsWith('view')).map((c) => c.id)],
-    ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
-    // Annotation PRD D4 to D8, D12, D23: dimensions, leaders, labels, tables and the check of a boundary plan.
+    ['main', 'app.windowAnnotate', [...DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id), ...TEXT_STYLE_COMMANDS.map((c) => c.id)]],
     ['dimensions', 'app.toolGroupDimensions', DIMENSION_GROUP],
     ['dimensionEdit', 'app.toolGroupDimensionEdit', DIMENSION_EDIT_GROUP],
     ['leaders', 'app.toolGroupLeaders', LEADER_COMMANDS.map((c) => c.id)],
     ['labels', 'app.toolGroupLabels', LABEL_GROUP],
     ['tables', 'app.toolGroupTables', TABLE_GROUP],
-    ['plotCheck', 'app.toolGroupPlotCheck', PLOT_CHECK_GROUP],
-    ['plot', 'app.toolGroupPlot', ['plot', 'penTables']],
+  ]),
+  // Annotation PRD D9, D10, D12, D24 and the plot (D13 to D16): the sheets, their views, the check of a boundary plan and the plot.
+  grouped('sheets', 'app.windowSheets', 'tool-sheetNew', [
+    ['sheets', 'app.toolGroupSheets', SHEET_COMMANDS.filter((c) => c.id.startsWith('sheet')).map((c) => c.id)],
+    ['views', 'app.toolGroupViews', SHEET_COMMANDS.filter((c) => c.id.startsWith('view')).map((c) => c.id)],
+    ['plot', 'app.toolGroupPlot', [...PLOT_CHECK_GROUP, 'plot', 'penTables']],
+  ]),
+  // Annotation PRD M6, D17, D26: blocks with attributes (and the fonts their texts replace), pictures and PDFs.
+  grouped('insert', 'app.windowInsert', 'tool-insertBlock', [
+    ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
+    ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
   ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [

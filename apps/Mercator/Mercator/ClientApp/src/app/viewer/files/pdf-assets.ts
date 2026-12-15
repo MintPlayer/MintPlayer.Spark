@@ -1,4 +1,4 @@
-import type { PdfAssets } from '@mintplayer/mercator-underlay';
+import type { PdfAssets } from '@mintplayer/mercator-underlay/pdf';
 
 // The files pdf.js loads by itself (annotation PRD D26, "How it is built": the app serves them). They are copied from
 // `node_modules/pdfjs-dist` into the build under `/pdfjs/` by the assets of `project.json`, and the service worker keeps them lazily

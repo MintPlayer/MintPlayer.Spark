@@ -394,7 +394,18 @@ export function arrangedLayout(kept: unknown, dock: ToolDock, repair = true): Ar
   const lost = dropped.filter(isOwn);
   if (added.includes(DRAWING_PANE) && !dockOpenPanes(layout).some((pane) => pane !== DRAWING_PANE && isSketchPane(pane))) return { layout: defaultToolLayout(dock), lost };
   // The Styles window is opened by its drawing, the points window by its command, and a sketch by its layout's button (§5.56).
-  return { layout: withWindows(inside(repair ? repairedLayout(layout, dock) : layout, dock), added.filter((pane) => pane !== STYLES_PANE && pane !== POINTS_PANE && !isSketchPane(pane) && !(pane in BAR_PLACES)), dock), lost };
+  return { layout: withWindows(inside(repair ? repairedLayout(layout, dock) : layout, dock), added.filter((pane) => !isSketchPane(pane) && !(pane in BAR_PLACES) && opensByItself(pane, dock)), dock), lost };
+}
+
+/**
+ * Whether a window that a kept arrangement does not know opens by itself: only where a new arrangement has it (annotation PRD D30).
+ * On a wide screen those are the default windows, the user's own and the Customize window; on a narrow one every window of the set.
+ * The lists (the points, the typed numbers), the Styles window and the windows no default stack has (Sheets, Insert) open by hand:
+ * otherwise every arrangement kept from before them would open them over the drawing.
+ */
+function opensByItself(pane: string, dock: ToolDock): boolean {
+  if (isOwn(pane) || pane === CUSTOMIZE_PANE) return true;
+  return dock.width < WIDE_DOCK ? dock.tree.some((window) => window.id === pane) : DEFAULT_WINDOWS.some((panes) => panes.includes(pane));
 }
 
 /**

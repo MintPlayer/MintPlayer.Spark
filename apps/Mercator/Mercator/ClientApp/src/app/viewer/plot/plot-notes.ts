@@ -1,4 +1,4 @@
-import type { PlotNotes } from '@mintplayer/mercator-plot';
+import type { PlotNotes } from '@mintplayer/mercator-plot/settings';
 
 // What a plot says after it ran (annotation PRD D12, D21, D23): every note of the plot library, as a text key and what goes into its `{0}`
 // and `{1}`. The page words them from the translations; nothing here knows a language. A note that is empty gives no line, and the

@@ -1,12 +1,5 @@
-import {
-  openPdf,
-  PdfPasswordError,
-  type PdfFile,
-  type PdfLayer,
-  type PdfPage,
-  type TileBackground,
-  type TileService,
-} from '@mintplayer/mercator-underlay';
+import type { TileBackground, TileService } from '@mintplayer/mercator-underlay';
+import { openPdf, PdfPasswordError, type PdfFile, type PdfLayer, type PdfPage } from '@mintplayer/mercator-underlay/pdf';
 import type { DrawingFileInfo, PdfPicturePlacement } from './file-types';
 import { PDF_ASSETS } from './pdf-assets';
 import { openServerPicture, probeTileState, type PictureOptions, type PictureTiles, type TileFn } from './tile-sources';

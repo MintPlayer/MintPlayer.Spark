@@ -1,4 +1,4 @@
-import type { PlotNotes } from '@mintplayer/mercator-plot';
+import type { PlotNotes } from '@mintplayer/mercator-plot/settings';
 
 // What the plot dialog, the page and the drawing's worker say to each other (annotation PRD D13 to D16, M7, M13). Nothing here knows
 // Angular or the DOM, so the page and the worker share it. The worker reads the whole drawing itself (`worker/plot/`): the page sends

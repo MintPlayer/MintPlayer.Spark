@@ -1,5 +1,5 @@
 import { Color } from '@mintplayer/mercator-cad';
-import { allBlackPen, colorsAsTheyArePen, greyscalePen, newPenTable, ownPenStyle, type PenEnd, type PenJoin, type PenStyle, type PenTable } from '@mintplayer/mercator-plot';
+import { allBlackPen, colorsAsTheyArePen, greyscalePen, newPenTable, ownPenStyle, type PenEnd, type PenJoin, type PenStyle, type PenTable } from '@mintplayer/mercator-plot/settings';
 import type { Rgb } from '@mintplayer/mercator-render';
 
 // The pen table editor's model (annotation PRD D15, M13): the changes it makes to a table, with no Angular. A table is edited as a copy:

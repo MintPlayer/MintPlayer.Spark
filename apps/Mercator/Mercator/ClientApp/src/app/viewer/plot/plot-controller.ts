@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import type { PlotNotes } from '@mintplayer/mercator-plot';
+import type { PlotNotes } from '@mintplayer/mercator-plot/settings';
 import { fetchPenTable, listPenTables, type PenTableEntry } from '../files/account-pen-tables';
 import {
   buildJob,

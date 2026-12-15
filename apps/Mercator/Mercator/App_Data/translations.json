@@ -15800,6 +15800,16 @@
       "fr": "Annoter",
       "nl": "Annoteren"
     },
+    "windowSheets": {
+      "en": "Sheets",
+      "fr": "Feuilles",
+      "nl": "Bladen"
+    },
+    "windowInsert": {
+      "en": "Insert",
+      "fr": "Insérer",
+      "nl": "Invoegen"
+    },
     "windowClose": {
       "en": "Close {titles}",
       "fr": "Fermer {titles}",

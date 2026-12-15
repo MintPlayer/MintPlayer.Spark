@@ -1,4 +1,5 @@
-import { PdfPasswordError, type PdfFile, type PdfPage, type TileService } from '@mintplayer/mercator-underlay';
+import type { TileService } from '@mintplayer/mercator-underlay';
+import { PdfPasswordError, type PdfFile, type PdfPage } from '@mintplayer/mercator-underlay/pdf';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PdfPicturePlacement, TileManifest } from './file-types';
 import { forgetPdfPasswords, openPdfUnderlay, placementCoversPage, type PdfUnderlayTarget } from './pdf-underlay';

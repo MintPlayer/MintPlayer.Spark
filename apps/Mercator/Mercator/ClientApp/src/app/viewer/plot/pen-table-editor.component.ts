@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PenTableError, readPenTable, writePenTable, type PenTable } from '@mintplayer/mercator-plot';
+import { PenTableError, readPenTable, writePenTable, type PenTable } from '@mintplayer/mercator-plot/settings';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';

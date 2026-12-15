@@ -246,8 +246,33 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     };
     const { layout } = arrangedLayout(old, dockOf());
     expect(tray(layout).sort()).toEqual([...BARS].sort());
-    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE].sort()).toEqual(Object.keys(dockOf().options).sort());
+    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
     expect(windowOf(layout, 'navigate')!.bounds).toMatchObject({ left: 100, top: 60 });
+  });
+
+  it('leaves the windows no default stack has closed in an arrangement kept from before them (annotation PRD D30)', () => {
+    const before = ['sheets', 'insert'].reduce(withoutWindow, ALL);
+    const wide = arrangedLayout(defaultToolLayout(dockOf(before)), dockOf()).layout;
+    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
+    expect(dockOpenPanes(wide)).toEqual(dockOpenPanes(defaultToolLayout(dockOf())));
+    // A narrow screen has every window of the set among its tabs, so there they join them; the lists still open by hand.
+    const phone = { width: 390, height: 700 };
+    const narrow = arrangedLayout(defaultToolLayout(dockOf(before, phone)), dockOf(ALL, phone)).layout;
+    expect(dockOpenPanes(narrow)).toEqual(expect.arrayContaining(['sheets', 'insert']));
+    expect(dockOpenPanes(narrow)).not.toContain(TYPED_NUMBERS_PANE);
+  });
+
+  it('opens the windows in two columns on the end-to-end tests’ screen, as before the stage’s tools (annotation PRD D30)', () => {
+    // 1520 × 860 less the side menu and the header. The Annotate window with every tool of the stage was 820 px high, and pushed
+    // the windows into three columns over the drawing.
+    const windows = defaultToolLayout(dockOf(ALL, { width: 1280, height: 750 })).floating;
+    expect(new Set(windows.map((window) => window.bounds.left)).size).toBe(2);
+    expect(stacks(defaultToolLayout(dockOf(ALL, { width: 1280, height: 750 })))).toEqual([
+      ['select', 'navigate', 'measure'],
+      ['draw', 'annotate', 'survey'],
+      ['modify', 'organise'],
+      ['properties', 'ucs'],
+    ]);
   });
 
   it('moves the windows inside a smaller screen, as far as their bars are wide', () => {

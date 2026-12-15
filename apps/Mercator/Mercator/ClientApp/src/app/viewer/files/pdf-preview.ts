@@ -1,4 +1,5 @@
-import { openPdf, paperSizeOf, PdfPasswordError, type PdfFile, type PdfLayer } from '@mintplayer/mercator-underlay';
+import { paperSizeOf } from '@mintplayer/mercator-underlay';
+import { openPdf, PdfPasswordError, type PdfFile, type PdfLayer } from '@mintplayer/mercator-underlay/pdf';
 import { PDF_ASSETS } from './pdf-assets';
 
 // What the PDF dialog shows of a file before a page is chosen (annotation PRD D26, M9): its pages with their size, its layers, and a small

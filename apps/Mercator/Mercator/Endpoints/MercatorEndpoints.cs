@@ -425,10 +425,9 @@ internal sealed partial class ListAssetsEndpoint : IGetEndpoint
 /// 415 <c>asset.type</c>, 413 <c>asset.size</c> or <c>quota.storage</c>, 409 <c>asset.exists</c>.
 /// </summary>
 [MemberOf<MercatorAssetsGroup>]
-internal sealed partial class UploadAssetEndpoint : IEndpoint
+internal sealed partial class UploadAssetEndpoint : IPostEndpoint<Stream>
 {
     public static string Path => "";
-    public static IEnumerable<string> Methods => ["POST"];
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services)
     {
         var max = services.GetRequiredService<IOptions<MercatorQuotas>>().Value;
@@ -437,7 +436,10 @@ internal sealed partial class UploadAssetEndpoint : IEndpoint
     [QueryParam("name")] public string? Name { get; set; }
     [Inject] private readonly MercatorAssetService assets;
 
-    public Task<IResult> HandleAsync(HttpContext httpContext) => assets.UploadAsync(Name, httpContext.Request.Body, httpContext.RequestAborted);
+    // The body is the file itself, not JSON: it is handed on as the stream it is, and the service reads it under its own cap.
+    protected override ValueTask<Stream?> BindRequestAsync(HttpContext context) => new(context.Request.Body);
+
+    public override Task<IResult> HandleAsync(Stream request, CancellationToken cancellationToken) => assets.UploadAsync(Name, request, cancellationToken);
 }
 
 /// <summary><c>GET /api/mercator/assets/{id}</c>: the file as it was sent, an attachment.</summary>

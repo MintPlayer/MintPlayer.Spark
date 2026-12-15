@@ -13,10 +13,12 @@
       "@mintplayer/mercator-snap": ["./libs/mercator/snap/src/index.ts"],
       "@mintplayer/mercator-survey": ["./libs/mercator/survey/src/index.ts"],
       "@mintplayer/mercator-underlay": ["./libs/mercator/underlay/src/index.ts"],
+      "@mintplayer/mercator-underlay/pdf": ["./libs/mercator/underlay/src/pdf.ts"],
       "@mintplayer/mercator-text": ["./libs/mercator/text/src/index.ts"],
       "@mintplayer/mercator-pdf": ["./libs/mercator/pdf/src/index.ts"],
       "@mintplayer/mercator-annotate": ["./libs/mercator/annotate/src/index.ts"],
       "@mintplayer/mercator-plot": ["./libs/mercator/plot/src/index.ts"],
+      "@mintplayer/mercator-plot/settings": ["./libs/mercator/plot/src/settings.ts"],
       "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"],
       "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"]
     }

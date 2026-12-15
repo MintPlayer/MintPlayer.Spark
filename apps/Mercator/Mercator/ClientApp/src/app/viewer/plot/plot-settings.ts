@@ -1,4 +1,4 @@
-import { PlotImageTooLargeError, pngLimits } from '@mintplayer/mercator-plot';
+import { PlotImageTooLargeError, pngLimits } from '@mintplayer/mercator-plot/settings';
 import type { Box, ModelAreaChoice, PlotColorMode, PlotFormat, PlotJob, PlotJobSheet, PlotSheetInfo } from './plot-types';
 
 // The choices of the plot dialog and what follows from them (annotation PRD D13 to D16, M7, M13): the paper sizes, the names of the files,
