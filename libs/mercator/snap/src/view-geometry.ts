@@ -6,8 +6,8 @@ import { sheetOf } from '@mintplayer/mercator-render';
 // at the middle of the frame is `target + R(-twist) * centre`. A positive twist turns the content counter-clockwise on paper, so a vector
 // on the paper `d` is the model vector `R(-twist) * d * scale`. Every plan that pans, zooms, resizes or turns a view goes through here.
 
-/** The sheet's millimetres per paper unit (1 when the sheet has no size); a view's scale counts paper in millimetres. */
-export const mmPerUnitOf = (layout: Layout): number => (sheetOf(layout) as { readonly mmPerUnit?: number } | null)?.mmPerUnit ?? 1;
+/** The sheet's millimetres per paper unit (1 for model space); a view's scale counts paper in millimetres. */
+export const mmPerUnitOf = (layout: Layout): number => sheetOf(layout)?.mmPerUnit ?? 1;
 
 /** The model point at the middle of the view's frame. */
 export function viewCentreOf(view: Pick<Viewport, 'viewCenter' | 'viewTarget' | 'twistAngle'>): [number, number] {

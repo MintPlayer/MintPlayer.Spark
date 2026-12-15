@@ -1,4 +1,4 @@
-import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
+import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotType, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { worldToDevice } from './view-math';
 import { VIEW_APP, layoutTabsOf, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
@@ -248,6 +248,9 @@ describe('sheetOf', () => {
     l.unprintableMargin.bottom = 6;
     l.unprintableMargin.right = 7;
     l.unprintableMargin.top = 8;
+    // As AutoCAD and Mercator write a sheet: plot the layout at 1:1 (a bare Layout says "fit the extents to the paper").
+    l.plotType = PlotType.LayoutInformation;
+    l.scaledFit = 16;
     change(l);
     return l;
   };

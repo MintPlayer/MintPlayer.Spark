@@ -23,11 +23,10 @@ describe('sheets: a scale bar and a north arrow follow their view', () => {
   });
 
   for (const [label, mmPerUnit, insUnits] of [['mm sheet, drawing in metres', 1, 6], ['metre sheet, drawing in millimetres', 1000, 4]] as const) {
-    it(`makes a 20 m scale bar 40 mm long at 1:500 and texts 2 mm high, on a ${label}`, async ({ skip }) => {
+    it(`makes a 20 m scale bar 40 mm long at 1:500 and texts 2 mm high, on a ${label}`, async () => {
       const { host, owner } = sheetWithViews(mmPerUnit, insUnits);
       const sheet = (await sheetContextsOf(host, owner, false)).get(owner)!;
-      // WAITS FOR the sheet's mm per unit from libs/mercator/render/src/layouts.ts (Sheet.mmPerUnit, now being reworked): until the sheet reads a page in metres, this case stays skipped.
-      if (sheet.mmPerUnit !== mmPerUnit) skip();
+      expect(sheet.mmPerUnit).toBe(mmPerUnit);
       // The view at 1:250 holds 1:500 only by its own scale: this checks the bar of the view it follows, whose scale is read, not given.
       const view = sheet.views[0];
       const ctx = await context(host, owner);

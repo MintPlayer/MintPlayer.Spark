@@ -1,7 +1,8 @@
 // The size of a sheet whose layout has no usable paper size (width or height 0, as a drawing that was never given a page setup has).
 // The order: the size the layout holds; the size in the paper's name ("ISO_A0_(1189.00_x_841.00_MM)", "ANSI_D_(34.00_x_22.00_Inches)");
-// a standard paper by its name (A3, Letter); the extents of the paper's own shapes rounded up to the next standard paper; A3, with a
-// note (annotation PRD D15). A pure function: the shapes' extents come in as a number, so `sheetOf` and the plot can both use it.
+// a standard paper by its name (A3, Letter); the extents of the paper's own shapes rounded up to the next standard paper; A3
+// (annotation PRD D15). A pure function: the shapes' extents come in as a number. `sheetOf` uses it without them, so the screen,
+// the sheet commands and the plot all see the same paper.
 
 import type { Layout } from '@mintplayer/mercator-cad';
 

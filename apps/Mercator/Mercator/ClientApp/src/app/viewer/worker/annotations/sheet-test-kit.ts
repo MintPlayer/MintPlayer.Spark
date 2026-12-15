@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRecords, readDxf, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { PlotFlags, fromRecords, readDxf, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { addViewPlan, isRefusal, keyOf, newSheetPlan, pageSetup, sheetByName, viewsOf } from '@mintplayer/mercator-snap';
 import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
 import { surveyHostOver, type SurveyHost } from '../../points/survey-host.testing';
@@ -39,7 +39,8 @@ export interface SheetKit {
 
 /**
  * A sheet 'A' with two views: a plan at 1:250 turned by 0.5 (frame 10..150 x 10..130) and an overview at 1:10000 (frame 160..200 x 10..60).
- * `mmPerUnit` other than 1 sets the page in metres first (it is read only once the sheet type of `layouts.ts` has `mmPerUnit`).
+ * `mmPerUnit` other than 1 sets the page in metres first, as the real files have it: a custom scale (numerator through denominator)
+ * with the flag "use the standard scale" off.
  */
 export function sheetWithViews(mmPerUnit: number, insUnits: number, second = false): SheetKit {
   let document = template();
@@ -49,6 +50,7 @@ export function sheetWithViews(mmPerUnit: number, insUnits: number, second = fal
     const layout = sheetByName(document, 'A')!;
     layout.numeratorScale = mmPerUnit;
     layout.denominatorScale = 1;
+    layout.flags &= ~PlotFlags.UseStandardScale;
     document = copy(document);
   }
   document = stored(document, must(addViewPlan(document, 'A', { kind: 'corners', a: [10, 10], b: [150, 130] }, { kind: 'window', min: [0, 0], max: [60, 60], scale: 250 }, { kind: 'angle', angle: 0.5 })));

@@ -1,4 +1,5 @@
-import { Circle, LwPolyline, LwPolylineFlags, ViewportStatusFlags, readKeyValues, type BlockRecord, type Entity, type Layout, type Viewport } from '@mintplayer/mercator-cad';
+import { Circle, LwPolyline, LwPolylineFlags, PlotFlags, PlotType, VIEW_APP, ViewportStatusFlags, readKeyValues, type BlockRecord, type Entity, type Layout, type Viewport } from '@mintplayer/mercator-cad';
+import { paperSizeOf } from './paper-size';
 import type { TiledPass, View } from './renderer';
 import type { ViewRect } from './view-tiles';
 
@@ -50,10 +51,10 @@ export interface ViewportView {
 }
 
 /**
- * The application id of Mercator's own data on a viewport (annotation PRD D22), as the other concerns have one of their own
- * (mercator-xdata.ts): key/value pairs, today `correction`, a real above 0.
+ * The application id of Mercator's own data on a viewport (annotation PRD D22): key/value pairs, today `correction`, a real
+ * above 0. It is the CAD library's (mercator-xdata.ts), where the export registers it.
  */
-export const VIEW_APP = 'MERCATOR_VIEW';
+export { VIEW_APP };
 
 /**
  * A viewport's correction factor for texts and line weights (D22), kept as the real `correction` under {@link VIEW_APP} in
@@ -223,6 +224,8 @@ export interface Sheet {
   shadow: number;
   /** The plot rotation the sheet was made with, in quarter turns of the paper (0 to 3). */
   rotation: number;
+  /** Millimetres on the paper in one drawing unit: the plot scale (1 for a layout drawn in millimetres). */
+  mmPerUnit: number;
 }
 
 /** The margins of a sheet, in millimetres, from the lower left, as `Layout.unprintableMargin` has them. */
@@ -239,9 +242,11 @@ function unitsPerMillimetre(paperUnits: number): number {
 }
 
 /**
- * The paper sheet of a layout (annotation PRD D9, D10), from its paper size, its unprintable margins and its plot
- * rotation; null for model space or a layout whose size is not a positive number. The paper space's origin is the printable
- * area's lower left corner, as AutoCAD has it, so the sheet starts at minus the left and bottom margins.
+ * The paper sheet of a layout (annotation PRD D9, D10, D15), from its paper size, its unprintable margins, its plot rotation,
+ * its scale and its plot origin, as AutoCAD plots a page setup; null for model space. A layout that holds no paper size (a
+ * drawing that never had a page setup) gets the one {@link paperSizeOf} finds in its names, or A3, so the screen, the sheet
+ * commands and the plot all see the same paper. With the plot origin at 0, the paper space's origin is the printable area's
+ * lower left corner, so the sheet starts at minus the left and bottom margins.
  *
  * The plot rotation turns the drawing on the paper (90 degrees counter-clockwise for 1), so on the layout the paper turns
  * the other way: its width and height change places for 90 and 270 degrees, and its margins go round with it. (The side
@@ -250,9 +255,8 @@ function unitsPerMillimetre(paperUnits: number): number {
 export function sheetOf(layout: Layout): Sheet | null {
   if (!layout.isPaperSpace()) return null;
   const k = layout.unprintableMargin;
-  const unit = unitsPerMillimetre(layout.paperUnits);
-  let [width, height] = [layout.paperWidth, layout.paperHeight];
-  if (!(width > 0 && height > 0)) return null;
+  const size = paperSizeOf(layout, null);
+  let [width, height] = [size.widthMm, size.heightMm];
   let m: Margins = { left: k.left, bottom: k.bottom, right: k.right, top: k.top };
   const rotation = layout.paperRotation;
   if (rotation === 1) {
@@ -264,12 +268,58 @@ export function sheetOf(layout: Layout): Sheet | null {
     [width, height] = [height, width];
     m = { left: m.top, bottom: m.left, right: m.bottom, top: m.right };
   }
-  const x0 = -m.left * unit;
-  const y0 = -m.bottom * unit;
-  const paper: [number, number, number, number] = [x0, y0, x0 + width * unit, y0 + height * unit];
-  const printable: [number, number, number, number] = [0, 0, (width - m.left - m.right) * unit, (height - m.bottom - m.top) * unit];
+  const printW = width - m.left - m.right;
+  const printH = height - m.bottom - m.top;
+  const pu = 1 / unitsPerMillimetre(layout.paperUnits);
+  // The plotted area, in drawing units, by the plot type (PLOTSETTINGS 74).
+  const area = plottedArea(layout);
+  // The scale (D15, page setup as AutoCAD plots it): paper units per drawing unit, from the standard scale, the custom one, or fit.
+  let mmPerUnit: number;
+  if (area !== null && layout.scaledFit === 0) {
+    mmPerUnit = Math.min(printW / (area[2] - area[0]), printH / (area[3] - area[1]));
+  } else {
+    const ratio = (layout.flags & PlotFlags.UseStandardScale) !== 0 && layout.standardScale > 0 ? layout.standardScale : layout.numeratorScale / layout.denominatorScale;
+    mmPerUnit = (ratio > 0 && Number.isFinite(ratio) ? ratio : 1) * pu;
+  }
+  if (!(mmPerUnit > 0 && Number.isFinite(mmPerUnit))) mmPerUnit = pu;
+  const perMm = 1 / mmPerUnit;
+  const [ax, ay] = area === null ? [0, 0] : [area[0], area[1]];
+  // Where the printable area's lower left falls in drawing units: the area's own corner, moved by the plot origin, or centred.
+  let ox = layout.plotOriginX;
+  let oy = layout.plotOriginY;
+  if (area !== null && (layout.flags & PlotFlags.PlotCentered) !== 0) {
+    ox = (printW - (area[2] - area[0]) * mmPerUnit) / 2;
+    oy = (printH - (area[3] - area[1]) * mmPerUnit) / 2;
+  }
+  const px = ax - ox * perMm;
+  const py = ay - oy * perMm;
+  const x0 = px - m.left * perMm;
+  const y0 = py - m.bottom * perMm;
+  const paper: [number, number, number, number] = [x0, y0, x0 + width * perMm, y0 + height * perMm];
+  const printable: [number, number, number, number] = [px, py, px + printW * perMm, py + printH * perMm];
   // The shadow is about 1.2 % of the sheet's short side, so it reads the same on an A4 and an A0.
-  return { paper, printable, shadow: Math.min(width, height) * unit * 0.012, rotation };
+  return { paper, printable, shadow: Math.min(width, height) * perMm * 0.012, rotation, mmPerUnit };
+}
+
+/** The area a layout plots, in drawing units [minX, minY, maxX, maxY]; null for "layout" (paper origin at the printable corner). */
+export function plottedArea(layout: Layout): [number, number, number, number] | null {
+  const ok = (a: [number, number, number, number]): [number, number, number, number] | null => (a[2] > a[0] && a[3] > a[1] && a.every(Number.isFinite) ? a : null);
+  switch (layout.plotType) {
+    case PlotType.DrawingExtents:
+    case PlotType.LastScreenDisplay:
+      return ok([layout.minExtents.x, layout.minExtents.y, layout.maxExtents.x, layout.maxExtents.y]);
+    case PlotType.DrawingLimits:
+      return ok([layout.minLimits.x, layout.minLimits.y, layout.maxLimits.x, layout.maxLimits.y]);
+    case PlotType.Window:
+      return ok([
+        Math.min(layout.windowLowerLeftX, layout.windowUpperLeftX),
+        Math.min(layout.windowLowerLeftY, layout.windowUpperLeftY),
+        Math.max(layout.windowLowerLeftX, layout.windowUpperLeftX),
+        Math.max(layout.windowLowerLeftY, layout.windowUpperLeftY),
+      ]);
+    default:
+      return null;
+  }
 }
 
 /**

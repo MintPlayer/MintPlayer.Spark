@@ -6,6 +6,8 @@ import { lineStyle, libraryOf, line, symbol } from './library.testing';
 import { modelPrintScaleOf } from './print-scale';
 import { lineTypeAtPrintScale, retargetPrintSize } from './retarget';
 import { updateStyles } from './update-styles';
+import { sheetWithViews } from '../worker/annotations/sheet-test-kit';
+import { paperMmPerUnitOf } from '../worker/sheet-scene';
 import { scaleChange } from './scale-change';
 import { applyStyleUses } from './styles-apply';
 import { symbolModify } from './symbol-ops';
@@ -252,12 +254,13 @@ describe('a print-size shape that goes into another space', () => {
   });
 });
 
-// A sheet drawn in metres cannot be read until libs/mercator/render/src/layouts.ts is repaired: `sheetOf` gives its `mmPerUnit` (1000).
-// The case is written and skipped.
-describe.skip('a sheet in metres, read from a file', () => {
+// A sheet drawn in metres, as a file has it: its page setup plots 1 mm of paper per 0.001 unit.
+describe('a sheet in metres, read from a file', () => {
   it('has a symbol of 3 mm that is 0.003 units long', () => {
-    const space: AnnotationSpace = { kind: 'sheet', mmPerUnit: 1000, viewScale: null };
+    const { host, owner } = sheetWithViews(1000, 6);
+    const mmPerUnit = paperMmPerUnitOf(documentOf(host), owner);
+    expect(mmPerUnit).toBe(1000);
+    const space: AnnotationSpace = { kind: 'sheet', mmPerUnit, viewScale: null };
     expect(insertScale({ size: 'print', printScale: printScaleOf(space) }) * 3).toBeCloseTo(0.003, 12);
-    // TODO(layouts.ts): read the sheet's `mmPerUnit` with `paperMmPerUnitOf` from a document whose layout is plotted in metres.
   });
 });

@@ -17,5 +17,3 @@ export { PlotSink, PathBuf } from './plot-sink';
 export { PdfSink } from './pdf-sink';
 export { SvgSink } from './svg-sink';
 export { CanvasSink } from './canvas-sink';
-export { paperSizeOf, sizeInPaperName } from './paper-size';
-export type { PaperSize, PaperSizeSource } from './paper-size';

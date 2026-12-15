@@ -4,13 +4,9 @@ import type { Box } from './sheet-geometry';
 // What the page and the worker say to each other about a sheet (annotation PRD D9, D10, D22; M5): the paper and its views as the
 // worker read them from the sheet's cells, and the one edit the user makes by hand on a view.
 
-/**
- * The millimetres one paper unit is, from the render library's sheet. The field is the library's own (`sheetOf`); read here, so a library
- * without it gives 1 and the code is right either way (annotation PRD D9).
- */
+/** The millimetres one paper unit is, from the render library's sheet (`sheetOf`, annotation PRD D9): 1 for a sheet drawn in millimetres. */
 export function mmPerUnitOf(sheet: Sheet): number {
-  const { mmPerUnit } = sheet as Sheet & { mmPerUnit?: number };
-  return mmPerUnit !== undefined && mmPerUnit > 0 ? mmPerUnit : 1;
+  return sheet.mmPerUnit;
 }
 
 /** One view of a sheet. */

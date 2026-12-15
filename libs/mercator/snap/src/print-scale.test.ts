@@ -1,10 +1,11 @@
-import { Hatch, Layer, Line, LineType, readKeyValues, STYLE_APP, writeKeyValues, XYZ, type Draft } from '@mintplayer/mercator-cad';
+import { Hatch, Layer, Layout, Line, LineType, PlotFlags, PlotType, readKeyValues, STYLE_APP, writeKeyValues, XYZ, type Draft } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import type { AnnotationSpace } from './annotation-space';
 import { paperSizeIn } from './annotation-space';
 import { BUILT_IN_PATTERNS, DEFAULT_PLANE_FILL } from './fill-patterns';
 import { hasPrintLineType, modelPrintScale, printScaleOf, settleLineTypeScale, sheetLineTypeFactor } from './print-scale';
 import { applyPlaneFill } from './styles';
+import { mmPerUnitOf } from './view-geometry';
 import { insertScale, lineTypePlan, styleItems, type StyleDrawingData, type StyleShapeData } from './styles-library';
 
 // Print spaces round (2026-12-15): a print-size symbol, hatch and line style is `printScale / 1000` units of its space per millimetre of
@@ -184,15 +185,23 @@ describe('the linetype scale of a line on a sheet (group 48)', () => {
   });
 });
 
-// A sheet drawn in metres reads only through `sheetOf`, whose `mmPerUnit` is lost with the broken layouts.ts. The case is written and
-// skipped; run it when libs/mercator/render/src/layouts.ts is repaired.
-describe.skip('a sheet in metres, read from the file', () => {
+// A sheet drawn in metres, as the real A0 files have it: page setup "layout" with a custom scale of 1 mm per 0.001 unit and the flag
+// "use the standard scale" off. `sheetOf` reads it, so its millimetres per unit are 1000.
+describe('a sheet in metres, read from the file', () => {
   it('has a print scale of 1 and a 3 mm symbol of 0.003 units', () => {
-    // The sheet's `mmPerUnit` comes from its layout (`sheetOf(layout).mmPerUnit`, 1000 for a sheet drawn in metres).
-    const space: AnnotationSpace = { kind: 'sheet', mmPerUnit: 1000, viewScale: null };
+    const layout = new Layout();
+    layout.name = 'Blad';
+    layout.paperWidth = 1189;
+    layout.paperHeight = 841;
+    layout.plotType = PlotType.LayoutInformation;
+    layout.scaledFit = 16;
+    layout.flags &= ~PlotFlags.UseStandardScale;
+    layout.numeratorScale = 1;
+    layout.denominatorScale = 0.001;
+    expect(mmPerUnitOf(layout)).toBeCloseTo(1000, 9);
+    const space: AnnotationSpace = { kind: 'sheet', mmPerUnit: mmPerUnitOf(layout), viewScale: null };
     expect(printScaleOf(space)).toBeCloseTo(1, 12);
     expect(insertScale({ size: 'print', printScale: printScaleOf(space) }) * 3).toBeCloseTo(0.003, 12);
-    // TODO(layouts.ts): build a CadDocument with a layout plotted in metres, read `paperMmPerUnitOf` and compare.
   });
 });
 

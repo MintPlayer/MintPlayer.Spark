@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Circle, fromRecords, Layer, readDxf, toRecords, Viewport, ViewportStatusFlags, XYZ, type CadDocument, type Command } from '@mintplayer/mercator-cad';
+import { Circle, fromRecords, Layer, PlotFlags, PlotType, readDxf, toRecords, Viewport, ViewportStatusFlags, XYZ, type CadDocument, type Command } from '@mintplayer/mercator-cad';
 import { sheetOf } from '@mintplayer/mercator-render';
 import { describe, expect, it } from 'vitest';
 import { isRefusal, keyOf } from './document-edit';
@@ -83,7 +83,9 @@ describe('paper (D10)', () => {
       const stored = storedMargins(margins, rotation);
       // The renderer turns them back: what it shows is what was given.
       const document = fresh();
-      const layout = sheetOf({ isPaperSpace: () => true, unprintableMargin: stored, paperUnits: 1, paperWidth: 210, paperHeight: 297, paperRotation: rotation } as never);
+      // A sheet as Mercator writes it: the layout plotted at 1:1 from the printable area's corner.
+      const plot = { plotType: PlotType.LayoutInformation, scaledFit: 16, flags: PlotFlags.UseStandardScale, standardScale: 1, numeratorScale: 1, denominatorScale: 1, plotOriginX: 0, plotOriginY: 0 };
+      const layout = sheetOf({ isPaperSpace: () => true, unprintableMargin: stored, paperUnits: 1, paperWidth: 210, paperHeight: 297, paperRotation: rotation, ...plot } as never);
       const seen = rotation % 2 === 1 ? [297, 210] : [210, 297];
       expect(layout?.printable[2]).toBeCloseTo(seen[0] - margins.left - margins.right, 9);
       expect(layout?.printable[3]).toBeCloseTo(seen[1] - margins.bottom - margins.top, 9);

@@ -137,7 +137,8 @@ describe.each(PLAIN_SPECS.map((spec) => [spec.name] as const))('a sheet made fro
     );
     expect(values.get('SCALE')).toBe('1:250');
     expect(values.get('DATE')).toBe('15/12/2026');
-    expect(values.get('COORDINATESYSTEM')).toBe('EPSG:31370');
+    // The field names the system as a surveyor reads it, with its code (annotation PRD D10).
+    expect(values.get('COORDINATESYSTEM')).toBe('Lambert 72 (EPSG:31370)');
     expect(values.get('SHEETNUMBER')).toBe('1');
     // The label texts are in the block, in the language asked for (here the keys in brackets).
     expect(insert.block!.entities.some((entity) => 'value' in entity && (entity as { value: string }).value === `[${TITLE_ROWS[0].key}]`)).toBe(true);

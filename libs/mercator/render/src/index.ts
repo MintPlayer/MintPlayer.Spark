@@ -17,6 +17,8 @@ export * from './layers';
 export * from './layouts';
 export * from './linetypes';
 export * from './navigation';
+export { paperSizeOf, sizeInPaperName } from './paper-size';
+export type { PaperSize as SheetPaperSize, PaperSizeSource } from './paper-size';
 export * from './points';
 export * from './raster-drawer';
 export * from './rasters';
