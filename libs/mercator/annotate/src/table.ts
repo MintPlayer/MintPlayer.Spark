@@ -57,6 +57,12 @@ export const defaultTableStyle: TableStyleSpec = {
   suppressHeader: false,
 };
 
+/** A table style with every length (text height, margins) multiplied by `unit`: the style of a table whose millimetres on paper are `unit` units. */
+export function scaledTableStyle(style: TableStyleSpec, unit: number): TableStyleSpec {
+  const cell = (c: CellStyleSpec): CellStyleSpec => ({ ...c, textHeight: c.textHeight * unit, marginHorizontal: c.marginHorizontal * unit, marginVertical: c.marginVertical * unit });
+  return { ...style, title: cell(style.title), header: cell(style.header), data: cell(style.data) };
+}
+
 export interface TableCellInput {
   text: string;
   /** Columns the cell covers, to the right. */

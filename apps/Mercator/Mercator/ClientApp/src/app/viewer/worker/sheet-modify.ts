@@ -27,6 +27,7 @@ import {
   type TemplateImage,
 } from '@mintplayer/mercator-snap';
 import { sheetFieldsCommand, sheetPlaces } from './sheet-fields';
+import { remapCopiedFollowers } from './annotations/copied-sheet';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 
@@ -221,6 +222,8 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
       await store(context, document, seed, await withSheetFields(context, document, made.command));
       if (made.payload !== null) await host.pasteInto?.(made.payload, made.paperBlock, request.name);
       await afterPaste(context, made.paperBlock, made.images);
+      // The copy's north arrow and scale bar follow the copy's views, not the original's (sheets round).
+      if (owner !== null) await remapCopiedFollowers(host, request, owner, made.paperBlock);
       oneStep(host, mark);
       return;
     }

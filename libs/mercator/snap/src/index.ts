@@ -8,6 +8,7 @@ export * from './sheet-ops';
 export * from './sheet-plans';
 export * from './sheet-template';
 export * from './drawing-units';
+export * from './annotation-space';
 export * from './underlay-plans';
 export * from './underlay-snaps';
 export * from './view-plans';

@@ -104,7 +104,8 @@ export interface TableSources {
   /** The rows of a coordinates table's source, by the table's id; undefined where the source is gone. */
   readonly rows: (id: string) => readonly CoordinateRow[] | undefined;
   readonly legend: readonly LegendItem[];
-  readonly view: (id: string | null) => { readonly scale: number; readonly north: number } | null;
+  /** The view by its handle: its scale n, the turn of north and, on a sheet, the units per metre of its paper units (null for a view that is gone). */
+  readonly view: (id: string | null) => { readonly scale: number; readonly north: number; readonly unitsPerMetre?: number } | null;
 }
 
 export type TableRefresh =
@@ -112,6 +113,17 @@ export type TableRefresh =
   | { readonly kind: 'legend'; readonly id: string; readonly items: readonly LegendItem[] }
   | { readonly kind: 'north'; readonly id: string; readonly options: NorthArrowOptions }
   | { readonly kind: 'scaleBar'; readonly id: string; readonly options: ScaleBarOptions };
+
+/** What a view says of itself to the arrow and the bar that belong to it: its scale, and on a sheet the units per metre its paper units make. */
+type ViewSizes = { readonly scale: number; readonly unitsPerMetre?: number };
+
+const sizesOfView = (view: ViewSizes): ViewSizes => ({ scale: view.scale, ...(view.unitsPerMetre === undefined ? {} : { unitsPerMetre: view.unitsPerMetre }) });
+
+/** Whether an arrow's or a bar's own sizes are not the view's any more (a view that changed its scale, or a sheet whose paper unit changed). */
+function differsFromView(options: { readonly scale: number; readonly unitsPerMetre?: number }, view: ViewSizes): boolean {
+  if (Math.abs(options.scale - view.scale) > 1e-9 * Math.max(1, view.scale)) return true;
+  return view.unitsPerMetre !== undefined && Math.abs((options.unitsPerMetre ?? 1) - view.unitsPerMetre) > 1e-9 * Math.max(1, view.unitsPerMetre);
+}
 
 /**
  * The tables that no longer match their source, to be made again where they stand (D8): a table of coordinates whose rows or
@@ -132,12 +144,12 @@ export function staleTables(stored: readonly StoredTable[], sources: TableSource
         break;
       case 'north': {
         const view = sources.view(table.followView);
-        if (view !== null && Math.abs((table.options.rotation ?? 0) - view.north) > 1e-9) out.push({ kind: 'north', id: table.id, options: { ...table.options, rotation: view.north, scale: view.scale } });
+        if (view !== null && (Math.abs((table.options.rotation ?? 0) - view.north) > 1e-9 || differsFromView(table.options, view))) out.push({ kind: 'north', id: table.id, options: { ...table.options, rotation: view.north, ...sizesOfView(view) } });
         break;
       }
       case 'scaleBar': {
         const view = sources.view(table.followView);
-        if (view !== null && table.options.scale !== view.scale) out.push({ kind: 'scaleBar', id: table.id, options: { ...table.options, scale: view.scale } });
+        if (view !== null && differsFromView(table.options, view)) out.push({ kind: 'scaleBar', id: table.id, options: { ...table.options, ...sizesOfView(view) } });
         break;
       }
     }

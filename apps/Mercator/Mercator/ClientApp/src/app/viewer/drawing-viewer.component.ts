@@ -139,6 +139,8 @@ import {
   type TypedNumberRow,
   typedNumbersChange,
   unitsPerMetreOf,
+  type AnnotationSpace,
+  type SheetViewFacts,
 } from '@mintplayer/mercator-snap';
 import type { AnnotContext, ShapeGeometry } from '@mintplayer/mercator-annotate';
 import { Color } from '@mintplayer/ng-bootstrap';
@@ -276,6 +278,7 @@ import { LightModel, lightEditKey } from './sheets/light-model';
 import { lightLayers, lightTiles } from './sheets/light-tiles';
 import { SheetOverlayComponent } from './sheets/sheet-overlay.component';
 import { SheetViews } from './sheets/sheet-views';
+import { mmPerUnitOf } from './sheets/sheet-info';
 import type { LayoutTab } from '@mintplayer/mercator-render';
 import type { EditHistoryState, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewOpenStats, ViewRequest, ViewResponse } from './view.protocol';
 
@@ -923,7 +926,7 @@ export class DrawingViewerComponent {
     textStyles: this.annotation.textStyles,
     blocks: this.annotation.blocks,
     currentTextStyle: this.annotation.currentTextStyle,
-    view: (id) => this.viewOfSheet(id),
+    views: () => this.viewsOfSheet(),
     marksChanged: () => this.scheduleMeasure(),
     notice: (key) => this.log(this.lang.t(`app.${key}`)),
   });
@@ -2809,13 +2812,24 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * The sheet's view the north arrow and the scale bar follow (D8): its scale n of 1:n and the turn of north, from the view's twist.
-   * Model space has none. `viewport.scale` is model units per paper unit (mm).
+   * The views of the sheet a north arrow or a scale bar can belong to (D8; sheets round): each with its own handle, its scale n of 1:n (the
+   * worker's, which counts the sheet's millimetres per unit), the turn of north from its twist and its frame. Model space has none.
    */
-  private viewOfSheet(_id: string | null): { scale: number; north: number } | null {
-    const viewport = this.sketch.viewports?.[0];
-    if (viewport === undefined) return null;
-    return { scale: (viewport.scale * 1000) / unitsPerMetreOf(this.stylesPage.insUnits()), north: viewport.twist };
+  private viewsOfSheet(): readonly SheetViewFacts[] {
+    const sheet = this.inPaper() ? this.sketch.sheet : null;
+    if (sheet === null) return [];
+    return sheet.views.flatMap((view) => (view.view === null || view.scale === null ? [] : [{ handle: view.handle, scale: view.scale, north: view.view.twist, box: view.box }]));
+  }
+
+  /** Where the active layout is drawn: a sheet counts in its own paper units, model space at the drawing's scale (sheets round). */
+  private annotationSpace(): AnnotationSpace | null {
+    const scale = this.annotation.drawingScale();
+    if (scale === null) return null;
+    if (this.inPaper()) {
+      const paper = this.sketch.sheet?.sheet ?? null;
+      return { kind: 'sheet', mmPerUnit: paper === null ? 1 : mmPerUnitOf(paper), viewScale: null };
+    }
+    return { kind: 'model', scale, unitsPerMetre: unitsPerMetreOf(this.stylesPage.insUnits()) };
   }
 
   /** The typed numbers panel's buttons (D23): a command of its own, so each action is one undo step. */
@@ -2896,7 +2910,17 @@ export class DrawingViewerComponent {
 
   /** A finding was clicked: the shapes it is about are selected and the view goes to where it is. */
   protected plotCheckZoom(finding: PlanFinding): void {
-    if (finding.shapes.length > 0) this.selection.apply(this.selection.entities().filter((entity) => finding.shapes.includes(entity.handle)), 'replace');
+    // On the sheet the shape is on (sheets round): the tab changes first, then the shape is selected and the view goes to it.
+    if (finding.sheet !== null && finding.sheet !== undefined) {
+      const index = this.layouts().findIndex((tab) => tab.owner === finding.sheet);
+      if (index >= 0 && index !== this.activeLayout()) this.activate(index);
+    }
+    if (finding.shapes.length > 0) {
+      // The shapes a finding names are asked of the worker, which knows where each is saved: the selection is not the check's source any more.
+      void this.annotate.locate(finding.shapes).then((found) => {
+        if (found.length > 0) this.selection.apply([...found], 'replace');
+      });
+    }
     if (finding.at !== null) this.showAt(finding.at);
   }
 
@@ -3412,6 +3436,7 @@ export class DrawingViewerComponent {
       currentTextStyle: this.annotation.currentTextStyle,
       drawingScale: this.annotation.drawingScale,
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
+      annotationSpace: () => this.annotationSpace(),
       fieldContext: this.annotation.fieldContext,
       // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
       annotation: () => this.annotate.host,
@@ -3451,7 +3476,10 @@ export class DrawingViewerComponent {
       queueMicrotask(() => this.answerDialog(answer));
       return true;
     }
-    const aboutModel = request.kind === 'point' && (request.prompt === 'viewWindowFirst' || request.prompt === 'viewWindowSecond');
+    // The table of coordinates from a sheet (sheets round): its points and boundary are the drawing's, so they are picked in model space,
+    // and the form and the corner of the table come back on the sheet.
+    const aboutModel =
+      (request.kind === 'point' && (request.prompt === 'viewWindowFirst' || request.prompt === 'viewWindowSecond')) || (request.kind === 'select' && request.prompt === 'selectPointsOrBoundary');
     if (aboutModel && this.inPaper()) {
       const model = this.layouts().findIndex((layout) => layout.model);
       if (model >= 0) {

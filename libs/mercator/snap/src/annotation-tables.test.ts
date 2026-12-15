@@ -167,8 +167,8 @@ describe('the table of coordinates, its CSV and what follows the drawing (D8)', 
   it('makes the legend, the north arrow and the scale bar again from the drawing and its view', () => {
     const items: LegendItem[] = [{ kind: 'symbol', name: 'Boundary stone', ref: 'STONE' }];
     const legend = { kind: 'legend' as const, id: 'legend', key: legendKey(items, { id: 'legend' }), items };
-    const north = { kind: 'north' as const, id: 'n', options: { at: [0, 0, 0] as [number, number, number], sizeMm: 20, scale: 500, rotation: 0 }, followView: 'current' };
-    const bar = { kind: 'scaleBar' as const, id: 'b', options: { at: [0, 0, 0] as [number, number, number], scale: 500 }, followView: 'current' };
+    const north = { kind: 'north' as const, id: 'n', options: { at: [0, 0, 0] as [number, number, number], sizeMm: 20, scale: 500, rotation: 0 }, followView: 'v1' };
+    const bar = { kind: 'scaleBar' as const, id: 'b', options: { at: [0, 0, 0] as [number, number, number], scale: 500 }, followView: 'v1' };
     const same = { rows: () => undefined, legend: items, view: () => ({ scale: 500, north: 0 }) };
     expect(staleTables([legend, north, bar], same)).toEqual([]);
     const turned = { rows: () => undefined, legend: [...items, { kind: 'line' as const, name: 'Fence', ref: 'FENCE' }], view: () => ({ scale: 250, north: 0.3 }) };
@@ -179,16 +179,16 @@ describe('the table of coordinates, its CSV and what follows the drawing (D8)', 
   });
 
   it('NORTHARROW and SCALEBAR take the view\'s turn and scale when asked to follow it', async () => {
-    const view = { scale: 250, north: 0.5 };
-    const north = await driveAnnotation(table('northArrow'), [typed('A'), typed('Y'), typed('10,10')], { host: { view: () => view } });
+    const view = { handle: 'v1', scale: 250, north: 0.5, box: [0, 0, 100, 100] as const };
+    const north = await driveAnnotation(table('northArrow'), [typed('A'), typed('Y'), typed('10,10')], { host: { views: () => [view] }, space: { kind: 'sheet', mmPerUnit: 1, viewScale: null } });
     const nop = annotateOf(north.modified[0].change);
     if (nop.kind !== 'table' || nop.op.op !== 'north') throw new Error('not a north arrow');
     expect(nop.op.options).toMatchObject({ scale: 250, rotation: 0.5, form: 'arrow' });
-    expect(nop.op.followView).toBe('current');
-    const bar = await driveAnnotation(table('scaleBar'), [typed('N'), typed('0,0'), typed('40')], { host: { view: () => view } });
+    expect(nop.op.followView).toBe('v1');
+    const bar = await driveAnnotation(table('scaleBar'), [typed('N'), typed('0,0'), typed('40')], { host: { views: () => [view] }, space: { kind: 'sheet', mmPerUnit: 1, viewScale: null } });
     const bop = annotateOf(bar.modified[0].change);
     if (bop.kind !== 'table' || bop.op.op !== 'scaleBar') throw new Error('not a scale bar');
-    expect(bop.op.options).toMatchObject({ scale: 500, paperLengthMm: 40 });
+    expect(bop.op.options).toMatchObject({ paperLengthMm: 40 });
     expect(bop.op.followView).toBeNull();
   });
 
@@ -273,7 +273,7 @@ describe('the check of a boundary plan (D12)', () => {
     ]);
     expect(found.find((f) => f.code === 'cornerWithoutName')).toMatchObject({ code: 'cornerWithoutName', shapes: ['p1'], at: [20, 15], textKey: 'app.plotCheckCornerWithoutName' });
     expect(found.find((f) => f.code === 'typedNumberUnsettled')?.shapes).toEqual(['d7']);
-    expect(Object.keys(found[0]).sort()).toEqual(['at', 'code', 'shapes', 'status', 'textKey']);
+    expect(Object.keys(found[0]).sort()).toEqual(['at', 'code', 'shapes', 'sheet', 'status', 'textKey']);
     // The signature cannot be seen by the check: it is "look yourself", with the title block to zoom to.
     expect(found.find((f) => f.code === 'noAuthorSignature')).toMatchObject({ status: 'look', textKey: 'app.plotCheckNoAuthorSignatureLook', shapes: ['tb'] });
     expect(found.find((f) => f.code === 'noNorth')).toMatchObject({ status: 'missing', textKey: 'app.plotCheckNoNorth' });

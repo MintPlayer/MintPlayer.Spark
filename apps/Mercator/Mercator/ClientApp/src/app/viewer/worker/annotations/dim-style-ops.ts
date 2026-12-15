@@ -224,6 +224,29 @@ const looksDifferentAfter = (found: FoundDimension, context: DimensionContext): 
 const OVERRIDE_NAMES = { dimtxsty: 'style', dimblk: 'arrowBlock', dimblk1: 'dimArrow1', dimblk2: 'dimArrow2', dimldrblk: 'leaderArrow' } as const;
 
 /**
+ * Gives a dimension its own overrides: `merged` is the whole set it keeps (the DSTYLE xdata). Returns the records the builder reads them from,
+ * or undefined for none. A dimension on a sheet is made this way (paper sizes, DIMLFAC), so a rebuild reads the same and AutoCAD shows the same.
+ */
+export function writeOverrides(work: Work, entity: Dimension, merged: Partial<DimStyle>): DimensionData['styleOverrides'] {
+  const { document } = work;
+  const { codes, values } = overridesToCad(merged);
+  const overrides = new DimensionOverrides();
+  for (const code of codes) overrides.mark(code);
+  for (const [field, value] of Object.entries(values)) {
+    const target = overrides.values as unknown as Record<string, unknown>;
+    target[field] = field.endsWith('Color') ? Color.fromIndex(Number(value)) : value;
+  }
+  for (const [key, field] of Object.entries(OVERRIDE_NAMES)) {
+    const wanted = merged[key as keyof DimStyle];
+    if (typeof wanted !== 'string' || wanted === '') continue;
+    (overrides.values as unknown as Record<string, unknown>)[field] = field === 'style' ? document.textStyles.get(wanted) : document.blockRecords.get(wanted);
+  }
+  work.register();
+  setDimensionOverrides(entity, document, overrides);
+  return codes.length === 0 ? undefined : overrideRecordsOf(merged);
+}
+
+/**
  * DIMSTYLE's "apply" and a dimension's own overrides: the dimension names another style, or has its overrides (the DSTYLE xdata) set;
  * its block is built again from the style (the user asks for our rules, so the old block is not read).
  */
@@ -243,21 +266,7 @@ export async function restyle(work: Work, context: DimensionContext, found: Foun
   } else {
     const kept = overridesFromCad(dimensionOverridesOf(entity, document));
     const merged: Partial<DimStyle> = change.overrides === null ? {} : { ...kept, ...change.overrides };
-    const { codes, values } = overridesToCad(merged);
-    const overrides = new DimensionOverrides();
-    for (const code of codes) overrides.mark(code);
-    for (const [field, value] of Object.entries(values)) {
-      const target = overrides.values as unknown as Record<string, unknown>;
-      target[field] = field.endsWith('Color') ? Color.fromIndex(Number(value)) : value;
-    }
-    for (const [key, field] of Object.entries(OVERRIDE_NAMES)) {
-      const wanted = merged[key as keyof DimStyle];
-      if (typeof wanted !== 'string' || wanted === '') continue;
-      (overrides.values as unknown as Record<string, unknown>)[field] = field === 'style' ? document.textStyles.get(wanted) : document.blockRecords.get(wanted);
-    }
-    work.register();
-    setDimensionOverrides(entity, document, overrides);
-    overridesAfter = codes.length === 0 ? undefined : overrideRecordsOf(merged);
+    overridesAfter = writeOverrides(work, entity, merged);
   }
   const next = { ...found.data, style, ...(change.kind === 'overrides' ? { styleOverrides: overridesAfter } : {}) };
   const result = rebuildAfterChange(next, next, change, undefined, context.annot);

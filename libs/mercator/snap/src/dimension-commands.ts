@@ -22,6 +22,7 @@ import {
 } from './dimension-plans';
 import { associationOfPoints, type PickedPoint } from './dimension-follow';
 import { paperToDrawing } from './drawing-units';
+import { annotationSpaceOf, paperSizeIn, sheetDimStyle } from './annotation-space';
 import type { AnnotateChange, AnnotationHost, DimensionChange, DimensionDraft, DimensionOp, DimStyleOp, NewDimension } from './dimension-ops';
 import type { ModifyCommand } from './modify-commands';
 import type { SelectedEntity } from './selection';
@@ -52,11 +53,14 @@ interface Setup {
 
 function setup(io: CommandIo): Setup | null {
   const host = io.annotation?.() ?? null;
-  const style = currentDimStyle(host);
-  if (host === null || style === null) {
+  const drawn = currentDimStyle(host);
+  if (host === null || drawn === null) {
     io.say('annotationUnavailable');
     return null;
   }
+  // On a sheet the style is the one a dimension there is drawn with: paper sizes, number in millimetres (the worker settles the number by the view).
+  const space = annotationSpaceOf(io);
+  const style = space?.kind === 'sheet' ? sheetDimStyle(drawn, host.unitsPerMetre?.() ?? 1, space.mmPerUnit, space.mmPerUnit) : drawn;
   return { host, style, styleName: host.currentDimStyle() };
 }
 
@@ -345,7 +349,9 @@ async function quickDim(io: CommandIo): Promise<void> {
   if (s === null) return;
   const entities = await io.select({ prompt: 'selectBoundaries' });
   if (entities.length === 0) return;
-  const offset = await io.length({ prompt: 'dimQuickOffset', default: paperToDrawing(10, s.style.dimscale, s.host.unitsPerMetre?.() ?? 1) });
+  const space = annotationSpaceOf(io);
+  const defaultOffset = space?.kind === 'sheet' ? paperSizeIn(space, 10) : paperToDrawing(10, s.style.dimscale, s.host.unitsPerMetre?.() ?? 1);
+  const offset = await io.length({ prompt: 'dimQuickOffset', default: defaultOffset });
   if (typeof offset !== 'number' || offset === 0) return;
   const items: NewDimension[] = [];
   for (const entity of entities) {

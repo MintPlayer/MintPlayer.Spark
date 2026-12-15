@@ -13,7 +13,7 @@ import type { ViewRequest } from '../view.protocol';
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /** The layout a paper block belongs to: the sheet whose block it is, or for a DXF the layout the block record names. */
-function layoutOfOwner(document: CadDocument, owner: string): Layout | null {
+export function layoutOfOwner(document: CadDocument, owner: string): Layout | null {
   const own = sheetsOf(document).find((layout) => layout.associatedBlock !== null && hex(layout.associatedBlock.handle) === owner);
   if (own !== undefined) return own;
   const block = document.blockRecords.entries().find((record) => hex(record.handle) === owner);
@@ -28,7 +28,7 @@ export function paperMmPerUnitOf(document: CadDocument, owner: string): number {
 }
 
 /** A sheet's views: the viewports of its paper block but the first, which is the paper space's own (`viewsOf` of the snap library). */
-function viewportsOf(document: CadDocument, owner: string): Viewport[] {
+export function viewportsOf(document: CadDocument, owner: string): Viewport[] {
   const block = document.blockRecords.entries().find((record) => hex(record.handle) === owner);
   return (block?.entities ?? []).filter((entity): entity is Viewport => entity instanceof Viewport).slice(1);
 }

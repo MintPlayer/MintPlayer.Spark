@@ -11,6 +11,7 @@ import type { PlaneDraft, PlaneSource } from './plane-region';
 import type { AnnotationChange } from './annotation-ops';
 import type { SheetChange } from './sheet-ops';
 import type { AnnotateChange, AnnotationHost } from './dimension-ops';
+import type { AnnotationSpace } from './annotation-space';
 import type { FieldContext } from './attribute-fields';
 import type { BlockInfo } from './block-plans';
 import type { TextStyleInfo } from './text-styles';
@@ -522,6 +523,8 @@ export interface CommandIo {
   fieldContext?(): FieldContext | null;
   /** What the dimension, leader and table commands read of the drawing (annotation PRD D4 to D8); none without a page. */
   annotation?(): AnnotationHost | null;
+  /** Where the active layout is drawn: model space (scale, unit) or a sheet (millimetres per unit). Sizes on paper are made through it (`sizingOf`); null without a page. */
+  annotationSpace?(): AnnotationSpace | null;
   /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
@@ -613,6 +616,7 @@ export interface CommandHost {
   unitsPerMetre?(): number;
   fieldContext?(): FieldContext | null;
   annotation?(): AnnotationHost | null;
+  annotationSpace?(): AnnotationSpace | null;
   /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
   /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
@@ -856,6 +860,7 @@ export class CommandSession {
       unitsPerMetre: () => host.unitsPerMetre?.() ?? 1,
       fieldContext: () => host.fieldContext?.() ?? null,
       annotation: () => host.annotation?.() ?? null,
+      annotationSpace: () => host.annotationSpace?.() ?? null,
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       apply: (op) => host.apply?.(op),

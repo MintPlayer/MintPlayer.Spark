@@ -49,6 +49,7 @@ import {
 import { plane } from './plane';
 import { heldLine } from './stations';
 import { paperToWorld } from './text-styles';
+import { annotationSpaceOf, paperSizeIn } from './annotation-space';
 import { insertScale } from './styles-library';
 
 // The drafting commands (D30, PRD §5.34, §5.35): each awaits its input through the session and draws drafts, one
@@ -572,8 +573,11 @@ const fixedHeightOf = (io: CommandIo, style: string | null): number =>
  */
 async function askHeight(io: CommandIo, from: Vec2): Promise<{ height: number; paper?: { mm: number; scale: number } } | null> {
   const scale = io.drawingScale?.() ?? null;
+  const space = annotationSpaceOf(io);
   if (scale !== null) {
     const mm = await io.length({ prompt: 'textHeightPaper', options: [WORLD], default: DEFAULT_PAPER_MM });
+    // On a sheet n mm are n / mmPerUnit units whatever the scale, and a text there does not follow the drawing's scale (it is not marked).
+    if (typeof mm === 'number' && space?.kind === 'sheet') return mm > GEOMETRY_TOLERANCE ? { height: paperSizeIn(space, mm) } : null;
     if (typeof mm === 'number') return mm > GEOMETRY_TOLERANCE ? { height: paperToWorld(mm, scale, io.unitsPerMetre?.() ?? 1), paper: { mm, scale } } : null;
     if (!isOption(mm, 'world')) return null;
   }

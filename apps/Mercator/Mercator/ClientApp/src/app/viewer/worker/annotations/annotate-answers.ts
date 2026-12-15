@@ -1,6 +1,6 @@
 import { overridesFromCad, type BoundaryLine, type DimensionData } from '@mintplayer/mercator-annotate';
 import { dimensionOverridesOf, Leader, LwPolyline, MultiLeader, referenceKey } from '@mintplayer/mercator-cad';
-import { typedNumberMarks, unitsPerMetreOf, type DimensionDraft } from '@mintplayer/mercator-snap';
+import { typedNumberMarks, unitsPerMetreOf, type DimensionDraft, type TableSources } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../../styles/styles-host';
 import type { ParcelRead } from '../../parcels/parcels.protocol';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateRequest, AnnotateSnapshot } from './annotate.protocol';
@@ -81,14 +81,15 @@ async function describe(host: StylesHost, handles: readonly string[]): Promise<A
 }
 
 /** Answers one question. `parcels` of a plan query are read by the parcels' own code; the worker passes what it read. */
-export async function answerAnnotate(host: StylesHost, request: AnnotateRequest, parcels: readonly ParcelRead[] = []): Promise<AnnotateAnswer> {
+export async function answerAnnotate(host: StylesHost, request: AnnotateRequest, parcels: readonly ParcelRead[] = [], sources: TableSources | null = null): Promise<AnnotateAnswer> {
   const { query } = request;
   if (query.kind === 'describe') return { kind: 'describe', description: await describe(host, query.handles) };
   if (query.kind === 'legend') return { kind: 'legend', items: await legendItemsOf(host) };
+  if (query.kind === 'locate') return { kind: 'locate', entities: (await Promise.all(query.handles.map((handle) => locate(host, handle)))).flat() };
   const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
   if (query.kind === 'typedNumbers') {
     const panel = await typedNumberPanel(host, 1 / unitsPerMetre);
     return { kind: 'typedNumbers', rows: panel.rows, marks: typedNumberMarks(panel.rows) };
   }
-  return { kind: 'plan', data: await planDataOf(host, { parcels, coordinateSystem: query.coordinateSystem, sources: null, drawingUnitMeters: 1 / unitsPerMetre }) };
+  return { kind: 'plan', data: await planDataOf(host, { parcels, coordinateSystem: query.coordinateSystem, sources, drawingUnitMeters: 1 / unitsPerMetre }) };
 }

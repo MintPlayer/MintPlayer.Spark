@@ -1,9 +1,8 @@
 import type { CoordinateRow } from '@mintplayer/mercator-annotate';
 import type { Command, Entity } from '@mintplayer/mercator-cad';
-import { rowsOfBoundary, tableOptionsFromXData, TABLE_OPTIONS_KEY, unitsPerMetreOf, type AnnotateChange, type TableSources } from '@mintplayer/mercator-snap';
 import { Viewport } from '@mintplayer/mercator-cad';
-import { viewportViewOf } from '@mintplayer/mercator-render';
-import { placedCopies } from '../../styles/placed-copies';
+import { rowsOfBoundary, sheetUnitsPerMetre, tableOptionsFromXData, TABLE_OPTIONS_KEY, unitsPerMetreOf, type AnnotateChange, type TableSources } from '@mintplayer/mercator-snap';
+import { sheetContextsOf, sheetViewOf, viewsByHandle, type SheetContext } from './sheet-context';
 import { parcelsOfShapes } from '../../parcels/parcels-worker';
 import { joined, type StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
@@ -11,7 +10,7 @@ import { workerFonts } from '../../fonts/drawing-fonts';
 import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, followDimensions, LooksDifferentOnce } from './index';
 import type { AnnotateRequest } from './annotate.protocol';
 import { boundaryOf } from './annotate-answers';
-import { carrying, locate, TABLE_ID } from './apply-annotate';
+import { carrying, locate, refreshTables, TABLE_ID } from './apply-annotate';
 import { releaseShapes, type DimensionContext } from './apply-dimensions';
 import { dimensionOfRecord, associationOfRecord } from './association-link';
 import { FollowIndex } from './dimension-scan';
@@ -62,29 +61,17 @@ async function coordinateSources(host: StylesHost): Promise<Map<string, readonly
   return rows;
 }
 
-/**
- * The view each sheet shows (D8): its scale n of 1:n and the turn of north, by the sheet's block handle, which is what a north arrow or a scale bar
- * that follows a view keeps as its view (`followView`). A sheet with no view of model space has none, and its tables are left as they are.
- */
-async function viewsOfSheets(host: StylesHost): Promise<Map<string, { scale: number; north: number }>> {
-  const views = new Map<string, { scale: number; north: number }>();
-  const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
-  const copies = await placedCopies(host, ['"Viewport"'], (record) => record.$t === 'Viewport');
-  for (const { records, entity } of copies) {
-    if (!(entity instanceof Viewport)) continue;
-    const cell = host.view.saves.cellOf(records[0][0]);
-    const owner = typeof cell === 'string' ? cell.split(':')[0] : undefined;
-    const shown = viewportViewOf(entity);
-    if (owner !== undefined && shown !== null && !views.has(owner)) views.set(owner, { scale: (shown.scale * 1000) / unitsPerMetre, north: shown.twist });
-  }
-  return views;
+/** What a view says of itself to its arrow and bar: its scale, its turn, and the units per metre of its sheet's paper units; null for a view that is gone. */
+function viewSourcesOf(sheets: ReadonlyMap<string, SheetContext>, id: string | null): { scale: number; north: number; unitsPerMetre: number } | null {
+  const view = id === null ? undefined : viewsByHandle(sheets).get(id);
+  const sheet = view === undefined ? undefined : sheets.get(view.owner);
+  return view === undefined || sheet === undefined ? null : { scale: view.scale, north: view.north, unitsPerMetre: sheetUnitsPerMetre(view.scale, sheet.mmPerUnit) };
 }
 
-/** What the drawing holds now, which the tables made from it are compared with (D8). */
-async function tableSourcesOf(host: StylesHost): Promise<TableSources> {
+/** What the drawing holds now, which the tables made from it are compared with (D8): by the view's own handle, from every sheet. */
+async function tableSourcesOf(host: StylesHost, sheets: ReadonlyMap<string, SheetContext>): Promise<TableSources> {
   const rows = await coordinateSources(host);
-  const views = await viewsOfSheets(host);
-  return { rows: (id) => rows.get(id), legend: await legendItemsOf(host), view: (id) => (id === null ? null : (views.get(id) ?? null)) };
+  return { rows: (id) => rows.get(id), legend: await legendItemsOf(host), view: (id) => viewSourcesOf(sheets, id) };
 }
 
 // ---- What each cell follows (annotation PRD D6): one index per open drawing, filled as cells load and as commands apply ----
@@ -134,27 +121,22 @@ export async function transformPictures(host: StylesHost, owner: string, name: s
   if (copies !== null) relinkDimensionCopies(copies);
   if (items.length === 0) return null;
   const request = { type: 'modify', name, owner, entities: [] } as unknown as ModifyRequest;
-  const made = await dimensionPictures(host, request, await annotateContext(host, false), items, moved);
+  const made = await dimensionPictures(host, request, await annotateContext(host, false, owner), items, moved);
   return made.operations.length === 0 ? null : made;
 }
 
 /** The context the ops get: the worker's own text engine and the drawing's styles, and the sources of the tables for a refresh. */
-export async function annotateContext(host: StylesHost, withSources = true): Promise<DimensionContext> {
-  const sources = withSources ? await tableSourcesOf(host) : null;
-  return { ...annotateContextOf(host, workerFonts().engine, sources), followIndex: followIndexOf(host.view), onLooksDifferent: () => sayLooksDifferent(host) };
-}
-
-/** A north arrow or a scale bar that follows "the view" follows the view of the sheet it is made on: its view is that sheet's block (D8). */
-function followingThisSheet(request: ModifyRequest, change: AnnotateChange): AnnotateChange {
-  const op = change.annotate as unknown as { op?: string; followView?: string | null };
-  if ((op.op !== 'north' && op.op !== 'scaleBar') || op.followView !== 'yes') return change;
-  return { ...change, annotate: { ...change.annotate, followView: request.owner } } as unknown as AnnotateChange;
+export async function annotateContext(host: StylesHost, withSources = true, owner: string | null = null): Promise<DimensionContext> {
+  // Where the layout is a sheet, its paper units and its views come with the context (sheets round); a refresh reaches every sheet.
+  const sheets = await sheetContextsOf(host, owner, withSources);
+  const sources = withSources ? await tableSourcesOf(host, sheets) : null;
+  return { ...annotateContextOf(host, workerFonts().engine, sources, owner ?? '', sheets), followIndex: followIndexOf(host.view), onLooksDifferent: () => sayLooksDifferent(host) };
 }
 
 /** An `annotate` modification as one command, and the snapshot the page's commands read after it. */
 export async function annotateChange(host: StylesHost, request: ModifyRequest, change: AnnotateChange): Promise<void> {
-  const context = await annotateContext(host);
-  await annotateModify(host, request, followingThisSheet(request, change), context);
+  const context = await annotateContext(host, true, request.owner);
+  await annotateModify(host, request, change, context);
   await postAnnotateSnapshot(host);
 }
 
@@ -165,7 +147,7 @@ export async function annotateChange(host: StylesHost, request: ModifyRequest, c
 export async function dimensionEditModify(host: StylesHost, request: ModifyRequest): Promise<boolean> {
   const edits = await dimensionEditsOf(host, request, request.change);
   if (edits === null) return false;
-  const context = await annotateContext(host, false);
+  const context = await annotateContext(host, false, request.owner);
   for (const { handle, changes } of edits) {
     const entity = request.entities.find((e) => e.handle === handle);
     if (entity === undefined) continue;
@@ -189,12 +171,56 @@ export async function followInCommand(host: StylesHost, owner: string, command: 
     const request = { type: 'modify', name: command.name, owner, entities: [] } as unknown as ModifyRequest;
     // A dimension this command changes itself (moved with its shapes) is planned by the command, not from its old records.
     const own = new Set(command.operations.flatMap((operation) => (operation.op === 'put' && String(operation.record.$t).startsWith('Dimension') ? [operation.handle] : [])));
-    const followed = await followDimensions(host, request, handles, await annotateContext(host, false), changed, undefined, new Set(), own);
+    const followed = await followDimensions(host, request, handles, await annotateContext(host, false, owner), changed, undefined, new Set(), own);
     if (followed.looksDifferent) sayLooksDifferent(host);
     return followed.command.operations.length === 0 ? command : joined(command, followed.command);
   } catch {
     return command;
   }
+}
+
+/**
+ * A view's scale or turn changed in this command (a form, a gesture on the sheet, the properties, a conversion): the north arrow and the scale bar
+ * that belong to it are made again in the same command, so one undo takes back both (sheets round). A failure here never loses the edit itself;
+ * the check before plotting is the safety net (`northStale`, `scaleBarStale`).
+ */
+export async function viewFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
+  const changed = command.operations.flatMap((operation) => (operation.op === 'put' && operation.record.$t === 'Viewport' ? [operation] : []));
+  if (changed.length === 0) return command;
+  try {
+    const sheets = await sheetContextsOf(host, owner, false);
+    const sheet = sheets.get(owner);
+    if (sheet === undefined) return command;
+    // The views as they will be: the sheet's own, with the ones this command puts.
+    const views = new Map(sheet.views.map((view) => [view.handle, view]));
+    const unitsPerMetre = unitsPerMetreOf(host.view.styles.insUnits);
+    for (const { handle, record } of changed) {
+      const entity = host.view.builder.detached([[handle, record]])[0];
+      const made = entity instanceof Viewport ? sheetViewOf(entity, owner, sheet.mmPerUnit, unitsPerMetre) : null;
+      if (made === null) views.delete(handle);
+      else views.set(handle, made);
+    }
+    const after: SheetContext = { ...sheet, views: [...views.values()] };
+    const ids = (await followersOf(host, new Set(changed.map(({ handle }) => handle)))).map(({ id }) => id);
+    if (ids.length === 0) return command;
+    const world = new Map(sheets).set(owner, after);
+    const context: DimensionContext = { ...(await annotateContext(host, false, owner)), sheets: world, sources: { rows: () => undefined, legend: [], view: (id) => viewSourcesOf(world, id) } };
+    const request = { type: 'modify', name: command.name, owner, entities: [], current: [] } as unknown as ModifyRequest;
+    const made = await refreshTables(host, request, context, ids);
+    return made.operations.length === 0 ? command : joined(command, made);
+  } catch {
+    return command;
+  }
+}
+
+/** The arrows and bars (their table ids) that belong to one of these views. */
+async function followersOf(host: StylesHost, views: ReadonlySet<string>): Promise<{ id: string }[]> {
+  const found = await carrying(host, TABLE_ID);
+  return found.flatMap(({ values }) => {
+    const text = values.get(TABLE_OPTIONS_KEY);
+    const kept = tableOptionsFromXData(typeof text === 'string' ? text : undefined);
+    return (kept?.kind === 'north' || kept?.kind === 'scaleBar') && kept.followView !== null && views.has(kept.followView) ? [{ id: String(values.get(TABLE_ID)) }] : [];
+  });
 }
 
 /** Tells the page what its commands ask without a selection. */
@@ -206,5 +232,7 @@ export async function postAnnotateSnapshot(host: StylesHost): Promise<void> {
 export async function answerAnnotateQuery(host: StylesHost, data: AnnotateRequest): Promise<void> {
   const { query } = data;
   const parcels = query.kind === 'plan' ? (await parcelsOfShapes(host, (await Promise.all(query.parcels.map((handle) => locate(host, handle)))).flat())).parcels : [];
-  host.post({ type: 'annotateAnswer', seq: data.seq, answer: await answerAnnotate(host, data, parcels) });
+  // The check compares the tables, arrows and bars with what the drawing holds now, so it needs the sources a refresh has.
+  const sources = query.kind === 'plan' ? (await annotateContext(host, true)).sources : null;
+  host.post({ type: 'annotateAnswer', seq: data.seq, answer: await answerAnnotate(host, data, parcels, sources) });
 }

@@ -1,6 +1,7 @@
 import type { RichTextInput, TextEngine, TextLayout } from '@mintplayer/mercator-text';
 import { defaultDimStyle, type AnnotContext, type DimStyle } from '@mintplayer/mercator-annotate';
 import { expect } from 'vitest';
+import type { AnnotationSpace } from './annotation-space';
 import { settle } from './command-drive.testing';
 import { CommandSession, type CommandHost, type CommandRun, type Modification } from './command-session';
 import type { AnnotationHost, AnnotateOp } from './dimension-ops';
@@ -57,6 +58,8 @@ export interface Driven {
 export interface DriveSetup {
   readonly host?: Partial<AnnotationHost>;
   readonly scale?: number | null;
+  /** Where the command is drawn: a sheet or model space (model space where not given). */
+  readonly space?: AnnotationSpace | null;
   /** Clicks the selection makes before the command runs: the world point and the context to click in. */
   readonly select?: readonly [readonly [number, number], MeasureContext][];
 }
@@ -93,6 +96,7 @@ export async function driveAnnotation(run: CommandRun, steps: ((s: CommandSessio
     apply: () => undefined,
     drawingScale: () => (setup.scale === undefined ? 500 : setup.scale),
     annotation: () => annotation,
+    ...(setup.space === undefined ? {} : { annotationSpace: () => setup.space ?? null }),
   };
   const session = new CommandSession('test', run, host);
   for (const step of steps) {

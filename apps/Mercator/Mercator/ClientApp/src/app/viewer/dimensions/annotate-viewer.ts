@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { annotationContext } from '../worker/annotations/annotation-context';
 import type { AnnotContext, CoordinateRow, LegendItem, ShapeLookup } from '@mintplayer/mercator-annotate';
-import { checkBoundaryPlan, type BlockInfo, type PlanFinding, type TextStyleSpec, type TypedNumberRow } from '@mintplayer/mercator-snap';
+import { checkBoundaryPlan, type BlockInfo, type PlanFinding, type SelectedEntity, type SheetViewFacts, type TextStyleSpec, type TypedNumberRow } from '@mintplayer/mercator-snap';
 import { workerFonts } from '../fonts/drawing-fonts';
 import type { ViewRequest } from '../view.protocol';
 import type { AnnotateAnswer, AnnotateQuery, AnnotateResponse } from '../worker/annotations/annotate.protocol';
@@ -18,8 +18,8 @@ export interface AnnotateViewerOptions {
   textStyles(): readonly TextStyleSpec[];
   blocks(): readonly BlockInfo[];
   currentTextStyle(): string | null;
-  /** The drawing's view for the north arrow and the scale bar: its scale n of 1:n and the turn of north, by the id of the view; null without one. */
-  view(id: string | null): { scale: number; north: number } | null;
+  /** The views of the active sheet for the north arrow and the scale bar: each with its handle, its scale n of 1:n, the turn of north and its frame. None in model space. */
+  views(): readonly SheetViewFacts[];
   /** The marks on the screen changed: the overlay is drawn again. */
   marksChanged(): void;
   /** The notice the worker asked for, by its message key (said once per drawing). */
@@ -54,7 +54,7 @@ export class AnnotateViewer {
   constructor(private readonly options: AnnotateViewerOptions) {
     this.host = new AnnotatePageHost((query) => this.ask(query), options.shapes);
     this.host.setContextProvider(() => this.context());
-    this.host.setViews((id) => options.view(id));
+    this.host.setViews(() => options.views());
   }
 
   /** The builder's context: the page's own text engine and the drawing's text styles, for the preview while a dimension is placed. */
@@ -131,6 +131,12 @@ export class AnnotateViewer {
   async legend(): Promise<void> {
     const answer = await this.ask({ kind: 'legend' });
     if (answer.kind === 'legend') this.host.setLegend(answer.items as readonly LegendItem[]);
+  }
+
+  /** The shapes with these handles as the selection takes them (with their cells): what a click on a finding of the check selects. */
+  async locate(handles: readonly string[]): Promise<readonly SelectedEntity[]> {
+    const answer = await this.ask({ kind: 'locate', handles });
+    return answer.kind === 'locate' ? answer.entities : [];
   }
 
   /** The check before plotting, for the parcels among these shapes. */

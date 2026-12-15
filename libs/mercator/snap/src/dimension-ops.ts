@@ -16,6 +16,7 @@ import type {
   ShapeLookup,
 } from '@mintplayer/mercator-annotate';
 import type { Vec2 } from '@mintplayer/mercator-core';
+import type { SheetViewFacts } from './annotation-space';
 import type { SelectedEntity } from './selection';
 
 // What the dimension, leader, label and table commands ask the worker to do (annotation PRD D4 to D8, D23, D28), as
@@ -53,8 +54,8 @@ export interface AnnotationHost {
   points?(entities: readonly SelectedEntity[]): readonly CoordinateRow[];
   /** What the drawing uses, for a legend (symbols, line styles, hatch patterns, each with its name). */
   legendItems?(): readonly LegendItem[];
-  /** The drawing's own view the north arrow and the scale bar follow: its scale n of 1:n and the turn of north from +y, in radians. */
-  view?(id: string | null): { readonly scale: number; readonly north: number } | null;
+  /** The views of the active sheet (its handle, scale n of 1:n, turn of north, frame): what a north arrow or a scale bar can belong to. None in model space. */
+  views?(): readonly SheetViewFacts[];
 }
 
 /** One multileader style as the commands and the dialog see it. */
@@ -166,6 +167,7 @@ export type LabelOp =
 export type TableOp =
   | { readonly op: 'coordinates'; readonly rows: readonly CoordinateRow[]; readonly options: CoordinateTableOptions; readonly source: TableSource }
   | { readonly op: 'legend'; readonly items: readonly LegendItem[]; readonly at: Vec2; readonly id: string; readonly textHeightMm: number; readonly title: string }
+  /** `followView` is the handle of the view of the sheet it belongs to, or null. The worker takes the scale and the turn from that view itself (sheets round). */
   | { readonly op: 'north'; readonly options: NorthArrowOptions; readonly followView: string | null }
   | { readonly op: 'scaleBar'; readonly options: ScaleBarOptions; readonly followView: string | null }
   /** The tables and legends given (all when none) are made again when their keys no longer match what the drawing holds. */

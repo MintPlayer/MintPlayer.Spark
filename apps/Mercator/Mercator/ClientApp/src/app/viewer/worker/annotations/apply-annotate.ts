@@ -20,6 +20,7 @@ import {
   labelOptionsToXData,
   paperToDrawing,
   planLabels,
+  sizingOf,
   staleTables,
   TABLE_OPTIONS_KEY,
   tableOptionsFromXData,
@@ -32,6 +33,7 @@ import {
   type LabelPlanOptions,
   type PropertyTables,
   type SelectedEntity,
+  type Sizing,
   type StoredTable,
   type TableOp,
   type TableRefresh,
@@ -44,6 +46,7 @@ import { emptyCommand, joined, type StylesHost } from '../../styles/styles-host'
 import type { ViewRequest } from '../../view.protocol';
 import { cadEntityOf, stamp } from './annotation-entities';
 import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './anonymous-blocks';
+import { viewsByHandle, type SheetContext } from './sheet-context';
 
 // The worker's side of the labels, tables, legends, north arrows and scale bars (annotation PRD D7, D8): every op is one command, so
 // one undo takes back what it made, the labels of every line and the options kept on them together. What the drawing holds of them
@@ -65,18 +68,30 @@ export interface AnnotateContext {
   readonly unitsPerMetre: number;
   /** What the drawing holds now (the rows of a table's source, the legend's items, the views): for `refresh`. */
   readonly sources: TableSources | null;
+  /** The layout the request is made on (the handle of its block). */
+  readonly owner: string;
+  /** The sheets by their owner: the request's own, and all of them for a refresh. A layout that is no sheet is not in it (sheets round). */
+  readonly sheets: ReadonlyMap<string, SheetContext>;
 }
 
 export const hex = (handle: number): string => handle.toString(16).toUpperCase();
 const documentOf = (host: StylesHost) => host.view.builder.entities([]).document;
 
 /** The context from the drawing's own scale and unit. */
-export const contextOf = (host: StylesHost, annot: AnnotContext, sources: TableSources | null): AnnotateContext => ({
+export const contextOf = (host: StylesHost, annot: AnnotContext, sources: TableSources | null, owner = '', sheets: ReadonlyMap<string, SheetContext> = new Map()): AnnotateContext => ({
   annot,
   scale: host.view.styles.scale,
   unitsPerMetre: unitsPerMetreOf(host.view.styles.insUnits),
   sources,
+  owner,
+  sheets,
 });
+
+/** The pair (scale, unitsPerMetre) that sizes on paper are made with on the layout `owner`: the sheet's own paper units, or the drawing's scale and unit (sheets round). */
+export const sizingIn = (context: AnnotateContext, owner: string, viewScale: number | null = null): Sizing => {
+  const sheet = context.sheets.get(owner);
+  return sheet === undefined ? { scale: context.scale, unitsPerMetre: context.unitsPerMetre } : sizingOf({ kind: 'sheet', mmPerUnit: sheet.mmPerUnit, viewScale });
+};
 
 /** The handle of the application id `MERCATOR_ANNOT` in the drawing, or null while it holds none: then nothing is Mercator's. */
 const appHandle = (host: StylesHost): string | null => [...host.view.styles.appIds].find(([, name]) => name === ANNOT_APP)?.[0] ?? null;
@@ -302,25 +317,41 @@ interface Made {
  */
 const ZERO: [number, number, number] = [0, 0, 0];
 
-function madeTable(context: AnnotateContext, op: Exclude<TableOp, { op: 'refresh' }>): Made {
+/** A table's id on a sheet: its own id and the sheet, so two sheets can each have a legend or a table of coordinates (sheets round). */
+const idOnSheet = (id: string, owner: string): string => `${id.replace(/@[0-9A-Fa-f]+$/, '')}@${owner}`;
+
+/** `existingId`: the id a table that is made again already has, which it keeps (a copied sheet's table has its original's id until it is made again). */
+function madeTable(context: AnnotateContext, op: Exclude<TableOp, { op: 'refresh' }>, owner: string, existingId?: string): Made {
+  const sheet = context.sheets.get(owner);
   if (op.op === 'coordinates') {
     const options = { ...op.options, origin: ZERO };
     const result = buildCoordinateTable(op.rows, options, context.annot);
     const handles = op.source.kind === 'points' ? { kind: 'points' as const, handles: op.source.handles } : op.source;
-    return { id: op.options.id ?? result.key, key: result.key, at: op.options.origin, entities: result.built.entities, kept: { kind: 'coordinates', options, source: handles } };
+    const id = existingId ?? (sheet === undefined ? (op.options.id ?? result.key) : idOnSheet(op.options.id ?? result.key, owner));
+    return { id, key: result.key, at: op.options.origin, entities: result.built.entities, kept: { kind: 'coordinates', options, source: handles } };
   }
   if (op.op === 'legend') {
-    const textHeight = paperToDrawing(op.textHeightMm, context.scale, context.unitsPerMetre);
-    const built = buildLegend(op.items, { origin: ZERO, swatch: textHeight, rowGap: textHeight * 0.5, textHeight, title: op.title, id: op.id });
-    return { id: op.id, key: built.key, at: [op.at[0], op.at[1], 0], entities: built.entities, kept: { kind: 'legend', id: op.id, at: [0, 0], textHeightMm: op.textHeightMm, title: op.title } };
+    const sizing = sizingIn(context, owner);
+    const textHeight = paperToDrawing(op.textHeightMm, sizing.scale, sizing.unitsPerMetre);
+    const id = existingId ?? (sheet === undefined ? op.id : idOnSheet(op.id, owner));
+    const built = buildLegend(op.items, { origin: ZERO, swatch: textHeight, rowGap: textHeight * 0.5, textHeight, title: op.title, id });
+    return { id, key: built.key, at: [op.at[0], op.at[1], 0], entities: built.entities, kept: { kind: 'legend', id, at: [0, 0], textHeightMm: op.textHeightMm, title: op.title } };
   }
   const at = op.options.at;
+  // A north arrow and a scale bar belong to ONE view, by its handle: its scale and its turn are read from the view itself, never taken from
+  // what the page sent. On a sheet a size on paper is a size in paper units, so the unit is made from the view's n and the sheet's millimetres
+  // per unit (`sizingOf`). One arrow and one bar per view; one without a view is one per sheet (sheets round).
+  const view = op.followView === null ? undefined : viewsByHandle(context.sheets).get(op.followView);
+  const onSheet = view === undefined ? sheet : (context.sheets.get(view.owner) ?? sheet);
+  const scale = view?.scale ?? op.options.scale;
+  const sized = onSheet === undefined ? { scale: op.options.scale, unitsPerMetre: op.options.unitsPerMetre } : sizingOf({ kind: 'sheet', mmPerUnit: onSheet.mmPerUnit, viewScale: scale });
+  const unique = op.followView ?? (onSheet === undefined ? '' : `@${owner}`);
   if (op.op === 'north') {
-    const options = { ...op.options, at: ZERO };
-    return { id: `${NORTH_TABLE}${op.followView ?? ''}`, key: null, at, entities: northArrow(options), kept: { kind: 'north', options, followView: op.followView } };
+    const options = { ...op.options, at: ZERO, ...sized, ...(view === undefined ? {} : { rotation: view.north }) };
+    return { id: existingId ?? `${NORTH_TABLE}${unique}`, key: null, at, entities: northArrow(options), kept: { kind: 'north', options, followView: op.followView } };
   }
-  const options = { ...op.options, at: ZERO };
-  return { id: `scaleBar:${op.followView ?? ''}`, key: null, at, entities: scaleBar(options).entities, kept: { kind: 'scaleBar', options, followView: op.followView } };
+  const options = { ...op.options, at: ZERO, ...sized };
+  return { id: existingId ?? `scaleBar:${unique}`, key: null, at, entities: scaleBar(options).entities, kept: { kind: 'scaleBar', options, followView: op.followView } };
 }
 
 /** The tables of the drawing as they stand: the anchor shape of each (the one that keeps the options) and what is stored of it. */
@@ -354,17 +385,26 @@ async function tables(work: Work, op: TableOp): Promise<void> {
     for (const refresh of staleTables(stored, sources)) await remake(work, have, refresh);
     return;
   }
-  await put(work, have, madeTable(work.context, op), true);
+  await put(work, have, madeTable(work.context, op, work.request.owner), true);
 }
 
-/** One table made again from what its record keeps, with the new rows, items or view. */
+/** The layout a table stands on: the one whose cell holds its insert (its first record); the request's own where this session has not saved it. */
+function ownerOfTable(work: Work, copy: PlacedCopy | undefined): string {
+  const cell = copy === undefined ? undefined : work.host.view.saves.cellOf(copy.records[0][0]);
+  return typeof cell === 'string' ? cell.split(':')[0] : work.request.owner;
+}
+
+/** One table made again from what its record keeps, with the new rows, items or view. It stays on the layout it is on. */
 async function remake(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, refresh: TableRefresh): Promise<void> {
-  const kept = have.find(({ id }) => id === refresh.id)?.kept;
+  const found = have.find(({ id }) => id === refresh.id);
+  const kept = found?.kept;
   if (kept === undefined || kept === null) return;
-  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') await put(work, have, madeTable(work.context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }), false);
-  else if (refresh.kind === 'legend' && kept.kind === 'legend') await put(work, have, madeTable(work.context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }), false);
-  else if (refresh.kind === 'north' && kept.kind === 'north') await put(work, have, madeTable(work.context, { op: 'north', options: refresh.options, followView: kept.followView }), false);
-  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') await put(work, have, madeTable(work.context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }), false);
+  const owner = ownerOfTable(work, found?.members[0]);
+  const { context } = work;
+  if (refresh.kind === 'coordinates' && kept.kind === 'coordinates') await put(work, have, madeTable(context, { op: 'coordinates', rows: refresh.rows, options: kept.options, source: kept.source }, owner, refresh.id), false);
+  else if (refresh.kind === 'legend' && kept.kind === 'legend') await put(work, have, madeTable(context, { op: 'legend', items: refresh.items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }, owner, refresh.id), false);
+  else if (refresh.kind === 'north' && kept.kind === 'north') await put(work, have, madeTable(context, { op: 'north', options: refresh.options, followView: kept.followView }, owner, refresh.id), false);
+  else if (refresh.kind === 'scaleBar' && kept.kind === 'scaleBar') await put(work, have, madeTable(context, { op: 'scaleBar', options: refresh.options, followView: kept.followView }, owner, refresh.id), false);
 }
 
 /**
@@ -398,6 +438,16 @@ async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made:
   insert.insertPoint = new XYZ(...made.at);
   stamp(insert, ANNOT_APP, values);
   work.addEntities([insert]);
+}
+
+/**
+ * The command that makes the tables with these ids again, without applying it: a view's arrow and bar after the view changed, joined into
+ * the command that changed it (sheets round, so one undo takes both back). `context.sources` says what each view is now.
+ */
+export async function refreshTables(host: StylesHost, request: ModifyRequest, context: AnnotateContext, ids: readonly string[]): Promise<Command> {
+  const work = new Work(host, request, context);
+  await tables(work, { op: 'refresh', ids });
+  return work.command;
 }
 
 // ---- The entry ----

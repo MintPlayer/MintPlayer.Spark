@@ -57,11 +57,26 @@ export interface PlanFacts {
   readonly titleBlock: readonly string[];
 }
 
+/** Where a shape of the plan stands: its handle (what a click selects), its place and the sheet it is on (null: model space or unknown). */
+export interface PlanPlace {
+  readonly handle: string;
+  readonly at: Vec2 | null;
+  readonly sheet: string | null;
+}
+
+/** A north arrow or a scale bar that belongs to a view (sheets round): stale when its view is gone, or has another scale or turn than the arrow or the bar was made with. */
+export interface PlanArrow extends PlanPlace {
+  readonly kind: 'north' | 'scaleBar';
+  readonly stale: boolean;
+}
+
 export interface PlanData {
   readonly facts: PlanFacts;
   readonly parcels: readonly PlanParcel[];
-  /** The table of coordinates: null when there is none; `matches` is false when it differs from the corners (D8). */
-  readonly coordinateTable: { readonly id: string; readonly matches: boolean } | null;
+  /** The table of coordinates: null when there is none; `matches` is false when it differs from the corners (D8). `place` is its insert, for a click on the finding. */
+  readonly coordinateTable: { readonly id: string; readonly matches: boolean; readonly place?: PlanPlace } | null;
+  /** The north arrows and scale bars that belong to a view. */
+  readonly arrows?: readonly PlanArrow[];
   /** The typed numbers that differ from their measured length and nobody settled (D23). */
   readonly unsettledTyped: readonly string[];
 }
@@ -86,6 +101,8 @@ export type PlanFindingCode =
   | 'sideWithoutLength'
   | 'noCoordinateTable'
   | 'coordinateTableStale'
+  | 'northStale'
+  | 'scaleBarStale'
   | 'sourceNotNamed'
   | 'typedNumberUnsettled'
   // Points of the list that only a person can check (F3): never found missing, always listed as "look yourself".
@@ -101,8 +118,11 @@ export interface PlanFinding {
   readonly status: 'missing' | 'look';
   /** The key of the text that says it, under `app.`: `plotCheck<Code>`, with `Look` after it for a `look`. The page owns the words. */
   readonly textKey: string;
+  /** The handles of the shapes it is about (what a click selects), except for the findings that name a parcel's id. */
   readonly shapes: readonly string[];
   readonly at: Vec2 | null;
+  /** The sheet (its block's handle) the shape is on, so that a click goes there; null for model space. */
+  readonly sheet?: string | null;
 }
 
 /** The area of a ring with bulges, in the unit squared: the shoelace sum and the circle segment of every arc side. */
@@ -139,8 +159,8 @@ export const AREA_TOLERANCE = 0.5;
  */
 export function checkBoundaryPlan(plan: PlanData): PlanFinding[] {
   const out: PlanFinding[] = [];
-  const flag = (code: PlanFindingCode, shapes: readonly string[] = [], at: Vec2 | null = null, status: PlanFinding['status'] = 'missing'): void => {
-    out.push({ code, status, textKey: findingTextKey(code, status), shapes, at });
+  const flag = (code: PlanFindingCode, shapes: readonly string[] = [], at: Vec2 | null = null, status: PlanFinding['status'] = 'missing', sheet: string | null = null): void => {
+    out.push({ code, status, textKey: findingTextKey(code, status), shapes, at, sheet });
   };
   const fact = (state: FactState, code: PlanFindingCode, shapes: readonly string[] = []): void => {
     if (state !== 'present') flag(code, shapes, null, state);
@@ -181,7 +201,12 @@ export function checkBoundaryPlan(plan: PlanData): PlanFinding[] {
   }
 
   if (plan.coordinateTable === null) flag('noCoordinateTable');
-  else if (!plan.coordinateTable.matches) flag('coordinateTableStale', [plan.coordinateTable.id]);
+  else if (!plan.coordinateTable.matches) {
+    const place = plan.coordinateTable.place;
+    flag('coordinateTableStale', [place?.handle ?? plan.coordinateTable.id], place?.at ?? null, 'missing', place?.sheet ?? null);
+  }
+  // An arrow or a bar of a view that has changed or is gone shows another scale or north than its view (sheets round).
+  for (const arrow of plan.arrows ?? []) if (arrow.stale) flag(arrow.kind === 'north' ? 'northStale' : 'scaleBarStale', [arrow.handle], arrow.at, 'missing', arrow.sheet);
   for (const id of plan.unsettledTyped) flag('typedNumberUnsettled', [id]);
   // What only a person can see: the neighbours' names, roads and watercourses, buildings, easements (F3).
   for (const code of LOOK_YOURSELF) flag(code, [], null, 'look');

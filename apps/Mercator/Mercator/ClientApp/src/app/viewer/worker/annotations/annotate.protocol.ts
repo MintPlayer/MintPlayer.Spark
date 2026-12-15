@@ -1,5 +1,5 @@
 import type { BoundaryLine, CoordinateRow, DimStyle, LabelOptions, LeaderStyle, LegendItem } from '@mintplayer/mercator-annotate';
-import type { DimensionDraft, PlanData } from '@mintplayer/mercator-snap';
+import type { DimensionDraft, PlanData, SelectedEntity } from '@mintplayer/mercator-snap';
 import type { TypedNumberRow } from '@mintplayer/mercator-snap';
 
 // What the page and the worker say to each other about dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23). The
@@ -38,9 +38,12 @@ export type AnnotateQuery =
   /** What the drawing uses, for a legend (symbols, line styles, hatch patterns): read when the legend command starts. */
   | { readonly kind: 'legend' }
   /** The check before plotting (D12): the data the worker read from the drawing. */
-  | { readonly kind: 'plan'; readonly parcels: readonly string[]; readonly coordinateSystem: string | null };
+  | { readonly kind: 'plan'; readonly parcels: readonly string[]; readonly coordinateSystem: string | null }
+  /** Where shapes are, by their handles: what a click on a finding of the check selects (the cell of each, so the page can select it). */
+  | { readonly kind: 'locate'; readonly handles: readonly string[] };
 
 export type AnnotateAnswer =
+  | { readonly kind: 'locate'; readonly entities: readonly SelectedEntity[] }
   | { readonly kind: 'describe'; readonly description: AnnotateDescription }
   | { readonly kind: 'typedNumbers'; readonly rows: readonly TypedNumberRow[]; readonly marks: readonly { readonly id: string; readonly at: readonly [number, number] }[] }
   | { readonly kind: 'legend'; readonly items: readonly LegendItem[] }

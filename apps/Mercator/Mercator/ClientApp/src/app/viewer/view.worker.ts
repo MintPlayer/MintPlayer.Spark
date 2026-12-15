@@ -254,7 +254,7 @@ import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/she
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
 import { isAnnotateChange } from './worker/annotations';
-import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures } from './worker/annotations/worker-glue';
+import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures, viewFollowersInCommand } from './worker/annotations/worker-glue';
 import type { TransformedDimension } from './worker/annotations/transform-pictures';
 import type { RelaidCell } from './annotate/annotation.protocol';
 import { isPlotRequest } from './plot/plot-types';
@@ -1201,6 +1201,8 @@ async function withAssociates(view: Opened, owner: string, command: Command): Pr
   const change = boundaryChange(command, decode);
   // Annotation PRD D6, D28: the dimensions that follow the changed shapes move in the same command.
   command = await followInCommand(stylesHost(view), owner, command, change.changed, change.removed);
+  // Sheets round: a view whose scale or turn changed gets its north arrow and scale bar made again in this command.
+  command = await viewFollowersInCommand(stylesHost(view), owner, command);
   const inCommand = new Map<string, { records: [string, RecordObject][]; entity: Hatch }>();
   for (const operation of command.operations) {
     if (operation.op !== 'put' || operation.record.$t !== 'Hatch') continue;

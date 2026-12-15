@@ -9,6 +9,7 @@ import { applyAnnotate, contextOf } from './apply-annotate';
 import { applyDimension, dimStyleOfDocument, followedBy, releaseShapes, type DimensionContext } from './apply-dimensions';
 import { applyLeader } from './apply-leaders';
 import { LooksDifferentOnce } from './looks-different';
+import type { SheetContext } from './sheet-context';
 
 // The worker's side of dimensions, leaders, labels and tables (annotation PRD D4 to D8, D23, D28): what `worker-glue.ts` and
 // `view.worker.ts` call.
@@ -35,7 +36,7 @@ export const isAnnotateChange = (change: { readonly kind: string }): change is A
  * The context of the ops: the builder's `AnnotContext` from the worker's own text engine (`workerFonts().engine`) and the
  * drawing's text styles and blocks, the drawing's scale and unit, and the dimension styles by name.
  */
-export function annotateContextOf(host: StylesHost, engine: TextEngine, sources: TableSources | null = null): DimensionContext {
+export function annotateContextOf(host: StylesHost, engine: TextEngine, sources: TableSources | null = null, owner = '', sheets: ReadonlyMap<string, SheetContext> = new Map()): DimensionContext {
   const document = host.view.builder.entities([]).document;
   const annot: AnnotContext = annotationContext(
     engine,
@@ -43,7 +44,7 @@ export function annotateContextOf(host: StylesHost, engine: TextEngine, sources:
     new Set(document.blockRecords.entries().map((block) => block.name)),
     document.header.currentTextStyleName || 'Standard',
   );
-  return { ...contextOf(host, annot, sources), dimStyle: (name) => dimStyleOfDocument(host.view.builder.entities([]).document, name) };
+  return { ...contextOf(host, annot, sources, owner, sheets), dimStyle: (name) => dimStyleOfDocument(host.view.builder.entities([]).document, name) };
 }
 
 /**

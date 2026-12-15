@@ -6,6 +6,7 @@ import { isOption, isPoint, type CommandIo, type CommandOption } from './command
 import type { AnnotationHost, LeaderOp } from './dimension-ops';
 import type { ModifyCommand } from './modify-commands';
 import { paperToDrawing } from './drawing-units';
+import { sizingOfIo } from './annotation-space';
 
 // The leader commands (annotation PRD D4, D5, milestone M12): a leader with a text, a multileader with several arrows, and what
 // changes in one. Sizes are mm on paper at the drawing's scale (D1), as the other texts are.
@@ -42,8 +43,9 @@ const p3 = (p: Vec2): Pt3 => [p[0], p[1], 0];
 /** What a leader command works with: the host, and the style at the drawing's scale. */
 function setup(io: CommandIo): { host: AnnotationHost | null; style: LeaderStyle } {
   const host = io.annotation?.() ?? null;
-  const scale = io.drawingScale?.() ?? 1;
-  return { host, style: leaderStyleAtScale(defaultLeaderPaperSizes, scale, host?.leaderStyle?.() ?? {}, host?.unitsPerMetre?.() ?? 1) };
+  // On a sheet the sizes are paper sizes (sheets round): `sizingOfIo` gives the pair for the space the command runs in.
+  const sizing = sizingOfIo(io) ?? { scale: 1, unitsPerMetre: host?.unitsPerMetre?.() ?? 1 };
+  return { host, style: leaderStyleAtScale(defaultLeaderPaperSizes, sizing.scale, host?.leaderStyle?.() ?? {}, sizing.unitsPerMetre) };
 }
 
 const run = (io: CommandIo, name: string, op: LeaderOp, entities: Awaited<ReturnType<CommandIo['select']>> = []): void =>

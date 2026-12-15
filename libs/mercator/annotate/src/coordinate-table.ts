@@ -5,7 +5,7 @@
  */
 import { formatLength } from './number-format';
 import { defaultDimStyle } from './dim-style';
-import { buildTable, type TableInput, type TableResult, type TableStyleSpec } from './table';
+import { buildTable, defaultTableStyle, scaledTableStyle, type TableInput, type TableResult, type TableStyleSpec } from './table';
 import type { AnnotColor, AnnotContext, AnnotEntity, Pt3 } from './types';
 
 /** A stable hash of a string (FNV-1a, 32 bit), in hex: the key of a table made from its rows and options. */
@@ -40,6 +40,11 @@ export interface CoordinateTableOptions {
   origin: Pt3;
   columnWidths?: Partial<Record<CoordinateColumn, number>>;
   minRowHeight: number;
+  /**
+   * How many drawing units a millimetre of the table's default sizes (text 2.5, column widths 14 to 28) is: the table is drawn at its size on paper
+   * (annotation PRD D1; sheets round). Without it the sizes are in drawing units, as tables first were.
+   */
+  unit?: number;
   style?: TableStyleSpec;
   /** The id of the table in the drawing, the first part of its key. */
   id: string;
@@ -68,6 +73,7 @@ export function coordinateTableSource(rows: readonly CoordinateRow[], options: C
     order: options.order,
     headers: options.headers ?? null,
     title: options.title ?? null,
+    ...(options.unit === undefined ? {} : { unit: options.unit }),
     rows: orderedRows(rows, options.order).map((r) => [r.name, r.x, r.y, r.z ?? null, r.code ?? null]),
   });
 }
@@ -107,12 +113,12 @@ export function buildCoordinateTable(rows: readonly CoordinateRow[], options: Co
   const headers = { ...defaultHeaders, ...options.headers };
   const table: TableInput = {
     origin: options.origin,
-    columnWidths: options.columns.map((c) => options.columnWidths?.[c] ?? defaultWidths[c]),
+    columnWidths: options.columns.map((c) => (options.columnWidths?.[c] ?? defaultWidths[c]) * (options.unit ?? 1)),
     minRowHeight: options.minRowHeight,
     title: options.title,
     header: options.columns.map((c) => headers[c]),
     rows: orderedRows(rows, options.order).map((r) => options.columns.map((c) => ({ text: cell(r, c), alignment: c === 'x' || c === 'y' || c === 'z' ? 6 : 4 }))),
-    style: options.style,
+    style: options.style ?? (options.unit === undefined ? undefined : scaledTableStyle(defaultTableStyle, options.unit)),
     key: coordinateTableKey(rows, options),
   };
   return { key: table.key as string, table, built: buildTable(table, ctx) };

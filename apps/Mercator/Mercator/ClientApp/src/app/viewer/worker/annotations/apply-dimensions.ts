@@ -30,6 +30,10 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import {
+  dimensionFactorOnSheet,
+  sheetDimOverrides,
+  sheetDimStyle,
+  viewHolding,
   applyDimensionChange,
   applyTypedMode,
   isStyleChange,
@@ -46,7 +50,8 @@ import { cadEntityOf, stamp } from './annotation-entities';
 import { ensureBlocks, freeBlockName, newBlock, replaceBlockShapes } from './anonymous-blocks';
 import { Work, hex, type AnnotateContext } from './apply-annotate';
 import { associationOfRecord, linkedShapes, movePoints, trustSegments } from './association-link';
-import { applyDimStyles, restyle } from './dim-style-ops';
+import { applyDimStyles, restyle, writeOverrides } from './dim-style-ops';
+import type { SheetContext } from './sheet-context';
 import { linkNew, outcomeOf, reactorsOf, relink } from './dimension-links';
 import { ShapeReactors } from './shape-reactors';
 import { followPlans, scanDimensions, TYPED_SETTLED, type FollowIndex, type FoundDimension } from './dimension-scan';
@@ -111,12 +116,26 @@ export function dimensionEntity(data: DimensionData, document: CadDocument, styl
 /** The dimension with the text and measurement the builder found. */
 const finished = (data: DimensionData, text: DimensionData['textMiddlePoint'], measurement: number): DimensionData => ({ ...data, textMiddlePoint: data.textUserDefined ? data.textMiddlePoint : text, measurement });
 
+/**
+ * The style a dimension on a sheet is drawn with: paper sizes in the sheet's units, and DIMLFAC so that the number is the real length. Its
+ * points inside one view: the distance in the drawing (the view's scale, whatever its turn and its place); on the bare paper: millimetres.
+ */
+function onSheet(style: DimStyle, context: DimensionContext, sheet: SheetContext, draft: Extract<DimensionOp, { op: 'create' }>['items'][number]['draft']): DimStyle {
+  const points = (draft.kind === 'linear' || draft.kind === 'aligned' ? [draft.firstPoint, draft.secondPoint] : [draft.definitionPoint]).map((p): [number, number] => [p[0], p[1]]);
+  const view = viewHolding(sheet.views, points);
+  return sheetDimStyle(style, context.unitsPerMetre, sheet.mmPerUnit, dimensionFactorOnSheet(style.dimlfac, sheet.mmPerUnit, view));
+}
+
 async function create(work: Work, context: DimensionContext, items: Extract<DimensionOp, { op: 'create' }>['items']): Promise<void> {
   const taken = new Set<string>();
   const entities: Entity[] = [];
   const reactors = reactorsOf(work);
   for (const item of items) {
-    const style = context.dimStyle?.(item.style) ?? dimStyleOfDocument(work.document, item.style);
+    const drawn = context.dimStyle?.(item.style) ?? dimStyleOfDocument(work.document, item.style);
+    // On a sheet the sizes are paper sizes and the number is the real length (sheets round): the dimension keeps the changed variables as its
+    // own overrides, so every later rebuild, and AutoCAD, read the same.
+    const sheet = context.sheets.get(work.request.owner);
+    const style = sheet === undefined ? drawn : onSheet(drawn, context, sheet, item.draft);
     const data = withMeasurement(dimensionData({ ...item.draft, style }));
     const built = buildDimension(data, context.annot);
     ensureBlocks(work, built.blocks);
@@ -127,6 +146,7 @@ async function create(work: Work, context: DimensionContext, items: Extract<Dime
     }
     const entity = dimensionEntity(finished(data, built.textMiddlePoint, built.measurement), work.document, item.style);
     entity.block = work.document.blockRecords.get(blockName) ?? null;
+    if (style !== drawn) writeOverrides(work, entity, sheetDimOverrides(drawn, style));
     if (item.association !== null) await linkNew(work, reactors, entity, item.association);
     entities.push(entity);
   }

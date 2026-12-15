@@ -1,5 +1,5 @@
 import type { AnnotContext, CoordinateRow, LegendItem, ShapeLookup } from '@mintplayer/mercator-annotate';
-import type { AnnotationHost, DimStyleInfo, LeaderStyleInfo, SelectedEntity } from '@mintplayer/mercator-snap';
+import type { AnnotationHost, DimStyleInfo, LeaderStyleInfo, SelectedEntity, SheetViewFacts } from '@mintplayer/mercator-snap';
 import type { AnnotateAnswer, AnnotateDescription, AnnotateQuery, AnnotateSnapshot } from '../worker/annotations/annotate.protocol';
 
 /**
@@ -17,7 +17,7 @@ export class AnnotatePageHost implements AnnotationHost {
   private legend: readonly LegendItem[] | null = null;
   private provider: (() => AnnotContext | null) | null = null;
   private builder: AnnotContext | null = null;
-  private viewLookup: ((id: string | null) => { scale: number; north: number } | null) | null = null;
+  private viewLookup: (() => readonly SheetViewFacts[]) | null = null;
 
   /** `ask` sends the query to the worker. `shapes` is the lookup of the shapes a reference can name (the page's selection layer). */
   constructor(
@@ -50,9 +50,9 @@ export class AnnotatePageHost implements AnnotationHost {
     this.provider = provider;
   }
 
-  /** The drawing's views (scale and turn of north), by id. */
-  setViews(view: (id: string | null) => { scale: number; north: number } | null): void {
-    this.viewLookup = view;
+  /** The views of the active sheet (scale, turn of north, frame, by handle); none in model space. */
+  setViews(views: () => readonly SheetViewFacts[]): void {
+    this.viewLookup = views;
   }
 
   /** What the drawing uses, as the worker read it when the legend command started. */
@@ -143,7 +143,7 @@ export class AnnotatePageHost implements AnnotationHost {
     return this.legend ?? this.snapshot?.legendItems ?? [];
   }
 
-  view(id: string | null): { scale: number; north: number } | null {
-    return this.viewLookup?.(id) ?? null;
+  views(): readonly SheetViewFacts[] {
+    return this.viewLookup?.() ?? [];
   }
 }
