@@ -1545,7 +1545,7 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Spark:** #803, #755, #723, #825 and #808, and more evidence for #839 and #745.
   - **Coverage** of what runs in the browser, in one of the two browser test jobs.
   - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
-- **2026-12-14, Stage 4: styles, annotation and plotting,** on `feat/mercator-annotation-plotting`:
+- **2026-12-14, Stage 4: styles, annotation and plotting,** on `feat/mercator-annotation-plotting`, merged (#852) and deployed on 2026-12-15:
   [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md), PRD and plan in one (its §7). Sharing is #849. The owner's
   grill settled D2 and D20 to D26, and six spikes (S1 to S6) came first. The owner's go-ahead (2026-12-14): every milestone, in one pull
   request (#852).
@@ -1573,13 +1573,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     sheet in landscape drew the paper's own viewport, a frame up past the page and the model at 1:1 inside it. D45: a save that measured a sheet's cell
     again counted that viewport too, and zoom extents fitted it. D46: the points list showed "Checked" done before the page counted the edit as
     unsaved, so a reload in that moment lost it. D47 came from the owner: AROUND, a toggle that shows a sheet on white with what lies around its page.
-  - **Left:**
+  - **Left after the merge:**
     - the rest of the check by hand, and a try on a real phone (M8);
     - the samples opened in Pythagoras, AutoCAD and Acrobat;
     - the owner's answers (2026-12-15): the Tiles project is in the solution and not packed; version 3 of the legal texts is in the
-      app, in force from 2026-12-28 (the PRD's §11); Ctrl+V keeps the coordinates.
-    - Queueing the pull request needs the owner's word.
+      app, in force from 2026-12-28 (the PRD's §11; live since the deploy of 2026-12-15, so the date stands); Ctrl+V keeps the coordinates.
 - **NEXT:**
+  - **#857**, found by #852's CI: an App or a webhook changed right after a delivery answered 409 "changed meanwhile". The change is
+    now done again on what is stored (`docs/apps_webhooks_PRD.md` D42), pull request #859. Then **#858**, the relational stores' delete
+    by id that can still conflict, in a pull request of its own (owner, 2026-12-15).
   - ~~The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.~~
     Merged (#846). Stage 4 is being built: see above.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
