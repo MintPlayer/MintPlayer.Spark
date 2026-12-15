@@ -95,6 +95,8 @@ export interface ClipboardPicture {
 export interface ClipboardPayload {
   readonly version: typeof CLIPBOARD_VERSION;
   readonly id: string;
+  /** The print scale of the space the shapes were copied from (print spaces round): a print-size shape takes the one of the space it is pasted into. Absent: they are placed as they are. */
+  readonly printScale?: number;
   readonly source: { readonly drawingKey: string; readonly crs: string };
   readonly count: number;
   readonly extents: ClipboardExtents | null;

@@ -219,6 +219,7 @@ import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
 import { modelPrintScaleOf, printScaleOfOwner } from './styles/print-scale';
+import { retargetPrintSize } from './styles/retarget';
 import { joined, type StylesHost, type StylesState } from './styles/styles-host';
 import { initStyles, notePrepared, noteStyles, postCopies, scanInstances } from './styles/styles-notes';
 import { drawingUnitChange } from './styles/drawing-unit-change';
@@ -2254,7 +2255,10 @@ async function copiedPayload(
   const measurer = measurerOf(document);
   const extents = extentsOf(kept.map((f) => measurer.measure(f.entity).box));
   const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
-  return { payload: { ...payload, extents, base, count: payload.count + pictures.length, ...(pictures.length === 0 ? {} : { pictures }) }, skipped, kept: [...kept, ...carried] };
+  // The print scale of the space they stand in: a paste into another space sizes the print-size ones for it (print spaces round).
+  const from = referenceKey(found[0]?.records[0][1]['owner']);
+  const printScale = from === undefined ? undefined : await printScaleOfOwner(stylesHost(view), from);
+  return { payload: { ...payload, ...(printScale === undefined ? {} : { printScale }), extents, base, count: payload.count + pictures.length, ...(pictures.length === 0 ? {} : { pictures }) }, skipped, kept: [...kept, ...carried] };
 }
 
 /** A command the user gave stopped on an error: the page says so, where an answer would have been. */
@@ -2460,6 +2464,7 @@ async function pastePayload(
   // The decoding below resolves its references against the document, so the new rows go in first.
   if (command.operations.length > 0) view.builder.apply(command.operations);
 
+  const targetPrintScale = await printScaleOfOwner(stylesHost(view), owner);
   const handles = new Map<string, number>();
   for (const shape of shapes) for (const [key] of shape) handles.set(key, view.seed.take());
   const copies: Entity[] = [];
@@ -2476,6 +2481,8 @@ async function pastePayload(
     for (const shape of shapes) {
       let entity = (remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity;
       entity.owner = ownerRecord;
+      // Print spaces round: a print-size symbol, hatch or line takes the print scale of the space it lands in (before any move).
+      if (payload.printScale !== undefined) retargetPrintSize(entity, payload.printScale, targetPrintScale, modelPrintScaleOf(view));
       // Annotation PRD D6, D28: a pasted dimension is made a picture of its own, from the dimension as it was.
       const was = entity instanceof Dimension ? ((remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity) : null;
       try {

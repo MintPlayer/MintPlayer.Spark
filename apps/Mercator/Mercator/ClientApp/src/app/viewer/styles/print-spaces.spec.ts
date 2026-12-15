@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { MODEL_SPACE, PAPER_SPACE, surveyHostWithSheet, type SurveyHost } from '../points/survey-host.testing';
 import { lineStyle, libraryOf, line, symbol } from './library.testing';
 import { modelPrintScaleOf } from './print-scale';
+import { retargetPrintSize } from './retarget';
+import { updateStyles } from './update-styles';
 import { scaleChange } from './scale-change';
 import { applyStyleUses } from './styles-apply';
 import { symbolModify } from './symbol-ops';
@@ -180,6 +182,57 @@ describe('a change of the scale with a symbol in the model and one on a sheet', 
     expect(undone.sheet[0]).toBeCloseTo(3, 9);
     expect(undone.dash).toEqual([2500, -2500]);
     expect(undone.factor).toBeCloseTo(0.002, 12);
+  });
+});
+
+describe('update from library, a symbol that goes from real size to print size', () => {
+  it('takes the print scale of its own space in each copy: the model\'s in the model, the sheet\'s on a sheet', async () => {
+    const host = hostIn(MILLIMETRES);
+    const old = libraryOf({}, { Pole: symbol([line(0, 0, 3, 0)]) });
+    // Placed at real size (an INSERT scale of 1) in the model and on the sheet.
+    for (const owner of [MODEL_SPACE, PAPER_SPACE]) {
+      await symbolModify(host, { name: 'Insert', owner, entities: [], op: { op: 'insert', item: idOf(old, 'Pole'), at: [0, 0], rotation: 0, scale: 1 }, uses: { builtIn: [], library: [old] }, scale: modelPrintScaleOf(host.view), pointLabels });
+    }
+    const now = libraryOf({ version: '3' }, { Pole: symbol([line(0, 0, 3, 0)], { size: 'print' }) });
+    await updateStyles(host, { name: 'Update', updates: [{ copy: 'Survey$Pole', kind: 'symbol', drawing: now.drawing.id, layer: styleItems(now.drawing)[0].layer }], library: [now] });
+    const [inModel] = await insertsIn(host, MODEL_SPACE);
+    const [onSheet] = await insertsIn(host, PAPER_SPACE);
+    // 3 mm on the paper in each: 1,500 units at 1:500 in millimetres, and 3 units on a sheet in millimetres.
+    expect(Math.abs(lengthOf(inModel) / 500 - 3)).toBeLessThan(0.01);
+    expect(Math.abs(lengthOf(onSheet) - 3)).toBeLessThan(0.01);
+  });
+});
+
+describe('a print-size shape that goes into another space', () => {
+  it('a symbol takes the print scale of the space it lands in, there and back', async () => {
+    const host = hostIn(MILLIMETRES);
+    await place(host, library(), MODEL_SPACE, model(host), [0, 0]);
+    const [insert] = await insertsIn(host, MODEL_SPACE);
+    const [modelP, sheetP] = [printScaleOf(model(host)), printScaleOf(sheet)];
+    expect(retargetPrintSize(insert, modelP, sheetP, modelP)).toBe(true);
+    expect(Math.abs(lengthOf(insert) - 3)).toBeLessThan(0.01);
+    retargetPrintSize(insert, sheetP, modelP, modelP);
+    expect(Math.abs(lengthOf(insert) / 500 - 3)).toBeLessThan(0.01);
+  });
+
+  it('a line with a print-size line style gets the linetype scale of the sheet, and 1 back in the model', async () => {
+    const host = hostIn(MILLIMETRES);
+    const use = library();
+    const { command } = applyStyleUses(host, 'Copy', { builtIn: [], library: [use] }, modelPrintScaleOf(host.view));
+    await host.applyEdit(command.operations, [], 0);
+    const own = new Line();
+    own.lineType = documentOf(host).lineTypes.get('Survey$Dash')!;
+    const [modelP, sheetP] = [printScaleOf(model(host)), printScaleOf(sheet)];
+    expect(retargetPrintSize(own, modelP, sheetP, modelP)).toBe(true);
+    expect(Math.abs(2500 * own.lineTypeScale - 5)).toBeLessThan(0.01);
+    expect(retargetPrintSize(own, sheetP, modelP, modelP)).toBe(true);
+    expect(own.lineTypeScale).toBe(1);
+  });
+
+  it('leaves a shape that is not print-size as it is', () => {
+    const own = new Line();
+    expect(retargetPrintSize(own, 500_000, 1000, 500_000)).toBe(false);
+    expect(own.lineTypeScale).toBe(1);
   });
 });
 

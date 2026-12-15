@@ -205,6 +205,12 @@ export interface TiledPass {
    * from the bottom left. Rasters, pictures and vectors show only inside it.
    */
   clip?: readonly number[];
+  /**
+   * The print scale of what this pass draws (print spaces round): the units of its space in one metre of paper, which the display mode of
+   * print-size dashes, hatches and weights turns millimetres on paper into. A sheet's own pass gives `1000 / mmPerUnit`; without it the pass
+   * uses the model's (`setSizing`), which is right for a drawing's own space and for the views of a sheet (they draw the model).
+   */
+  printScale?: number;
 }
 
 interface Batch {
@@ -297,6 +303,8 @@ export class Renderer {
   private dashTexture: WebGLTexture | null = null;
   /** `setSizing`'s: they win over the options', which are the renderer's first. */
   private drawingScale?: number;
+  /** The print scale a tiled pass gave for itself (`TiledPass.printScale`); null for the model's. */
+  private passPrintScale: number | null = null;
   private displayMode?: DisplayOverride;
   private lineWeights?: LineWeightDisplay;
   private readonly sets = new Map<string, TileSet>();
@@ -523,6 +531,7 @@ export class Renderer {
     const started = performance.now();
     const gl = this.gl;
     const view = pass?.view ?? this.view;
+    this.passPrintScale = pass?.printScale ?? null;
     const { x, y, pixel } = view;
     const rotation = viewRotation(view);
     const [width, height] = this.drawnSize();
@@ -1024,7 +1033,7 @@ export class Renderer {
     };
     // Print-size patterns (D31): the drawing's scale and the view's display mode, for the dashes and the hatch spacing.
     const sizing = (p: Pass): void => {
-      gl.uniform1f(p.uniform('u_printUnit'), (this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE) / 1000);
+      gl.uniform1f(p.uniform('u_printUnit'), this.printScaleNow / 1000);
       gl.uniform1i(p.uniform('u_display'), OVERRIDE_CODES[this.displayMode ?? this.options.displayMode ?? 'item']);
     };
     const dashes = (p: Pass): void => {
@@ -1033,7 +1042,7 @@ export class Renderer {
       gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
       // Each line's own width (styles PRD D55), as the user shows weights.
       gl.uniform1i(p.uniform('u_weights'), LINE_WEIGHT_CODES[this.lineWeightDisplay]);
-      gl.uniform1f(p.uniform('u_weightUnit'), this.scaleN / 1000);
+      gl.uniform1f(p.uniform('u_weightUnit'), this.printScaleNow / 1000);
     };
     // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
     const origin = (p: Pass, t: GpuTile): void => gl.uniform2f(p.uniform('u_origin'), t.tile.ox - x, t.tile.oy - y);
@@ -1208,6 +1217,11 @@ export class Renderer {
 
   private get lineWeightDisplay(): LineWeightDisplay {
     return this.lineWeights ?? this.options.lineWeights ?? 'off';
+  }
+
+  /** The print scale of the pass being drawn: a sheet's own, else the model's (print spaces round). */
+  private get printScaleNow(): number {
+    return this.passPrintScale ?? this.scaleN;
   }
 
   private get scaleN(): number {

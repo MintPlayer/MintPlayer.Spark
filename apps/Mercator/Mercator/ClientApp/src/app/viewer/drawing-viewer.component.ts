@@ -5708,7 +5708,7 @@ export class DrawingViewerComponent {
     // The paper's own pictures (a logo), over the views, and the names of the files that are missing from them.
     this.writeMissingNames(sketch, sketch.layout.owner);
     const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const, images: this.pictures.placementsOf(sketch.layout.owner) };
-    addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height] }));
+    addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height], ...(paper == null ? {} : { printScale: printScaleOf({ kind: 'sheet', mmPerUnit: mmPerUnitOf(paper), viewScale: null }) }) }));
     // The dark screen's layer colours again, for the panes that draw model space.
     renderer.setLayers(this.layers());
     return stats;
