@@ -626,6 +626,10 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
      library reads all 8 test files without a warning. An independent program (AutoCAD, Pythagoras) hasn't opened one yet.
    In full: the worker, the dialogs and panels (sheets, plot, images, underlays, blocks, fonts, typed numbers, replaced fonts, the check of a boundary plan), the templates, texts in three languages.
 4. [ ] One build and one test run, the E2E tests of this stage, a check by hand in the browser, the pull request.
+   - The app's build (2026-12-15) found two `<option [value]>` bindings with a number, where the page wants a string (the plot window's scales, the pen editor's weights), and the viewer's
+     stylesheet 400 bytes over the 8 kB a component's styles may have. The two marks this stage adds over the canvas (a picture's missing file, a typed number) went into a stylesheet of their own
+     beside it, `drawing-viewer-marks.scss` (*mine*). *Rejected:* raising the budget (no app in this repository has), the global stylesheet (it holds only what crosses components), and splitting the
+     viewer into smaller components now (right, but far beyond this stage). The heavy code of this stage (CAD, render, fonts, PDF) is not in the first download; that is still 1.62 MB, a warning.
 
 A milestone above is ticked when its app side works too, not when its library does.
 

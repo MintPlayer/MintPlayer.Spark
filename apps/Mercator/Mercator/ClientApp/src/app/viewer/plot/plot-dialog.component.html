@@ -84,7 +84,7 @@
                     <input type="number" min="1" step="any" inputmode="numeric" list="plot-scales" [value]="s.denominator" [attr.aria-label]="'app.plotScale' | t" (change)="setNumber('denominator', $event)" data-plot-denominator />
                     <datalist id="plot-scales">
                       @for (n of scaleChoices; track n) {
-                        <option [value]="n"></option>
+                        <option [attr.value]="n"></option>
                       }
                     </datalist>
                   }

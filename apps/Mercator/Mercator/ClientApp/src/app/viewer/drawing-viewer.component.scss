@@ -192,19 +192,6 @@ canvas.loupe {
 
 /* Measuring (§5.24): drawn over the canvas, never in the way of its pointer. */
 /* A large selection's outlines (styles PRD S7), drawn as the overlay's `.selected` below look. */
-// The name of the file a picture's frame asks for (D17), at the size of the drawing's own small notes.
-.picture-label {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.75rem;
-  pointer-events: none;
-  opacity: 0.85;
-}
-
 .selection-layer {
   position: absolute;
   inset: 0;
@@ -329,24 +316,6 @@ canvas.loupe {
     stroke: rgb(0 0 0 / 0.6);
     stroke-width: 0.75;
     pointer-events: none;
-  }
-
-  /* A typed number that differs from its measured length (annotation PRD D23): a red ring, never plotted. */
-  .typed-mark {
-    pointer-events: none;
-
-    circle {
-      fill: rgb(224 49 49 / 0.12);
-      stroke: #e03131;
-      stroke-width: 2;
-    }
-
-    path {
-      fill: none;
-      stroke: #e03131;
-      stroke-width: 2;
-      stroke-linecap: round;
-    }
   }
 
   /* A selection window: blue and solid left to right, green and dashed as a crossing, as AutoCAD draws them. */

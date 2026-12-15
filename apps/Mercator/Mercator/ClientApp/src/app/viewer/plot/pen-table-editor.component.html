@@ -158,7 +158,7 @@
                     <input id="pen-weight" type="number" min="0" max="10" step="0.05" inputmode="decimal" [title]="'app.penWeightTitle' | t" [placeholder]="c.weightMm === 'mixed' ? ('app.penMixed' | t) : ('app.penAsObject' | t)" [value]="c.weightMm === 'mixed' || c.weightMm === 0 ? '' : c.weightMm" (change)="setNumber('weightMm', $event)" list="pen-weights" data-pen-weight />
                     <datalist id="pen-weights">
                       @for (w of t.lineweights; track $index) {
-                        <option [value]="w"></option>
+                        <option [attr.value]="w"></option>
                       }
                     </datalist>
                   </div>

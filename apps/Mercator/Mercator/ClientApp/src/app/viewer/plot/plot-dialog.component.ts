@@ -12,7 +12,6 @@ import { BsProgressBarComponent } from '@mintplayer/ng-bootstrap/progress-bar';
 import { BsRadioComponent } from '@mintplayer/ng-bootstrap/radio';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { AccountAssetsService } from '../files/account-assets.service';
 import { PenTableEditorComponent } from './pen-table-editor.component';
@@ -55,7 +54,6 @@ import type { Box, PlotColorMode, PlotFormat, PlotSheetInfo } from './plot-types
     FormsModule,
     PenTableEditorComponent,
     RouterLink,
-    SparkIconComponent,
     TranslateKeyPipe,
   ],
   templateUrl: './plot-dialog.component.html',
