@@ -135,6 +135,11 @@ export interface LegendItem {
   /** A symbol's block, a line style's name, a hatch's pattern name. */
   ref: string;
   color?: AnnotColor;
+  /**
+   * A symbol's drawn box in its block's units, around its insertion point: the swatch fits it in its square. Without it the block is taken as
+   * one unit across, centred on its point.
+   */
+  box?: readonly [number, number, number, number];
 }
 
 export interface LegendOptions {
@@ -169,6 +174,18 @@ export const legendKey = (items: readonly LegendItem[], options: Pick<LegendOpti
 export const legendMatches = (storedKey: string | undefined, items: readonly LegendItem[], options: Pick<LegendOptions, 'id'>): boolean =>
   storedKey === legendKey(items, options);
 
+/**
+ * How a symbol fits its swatch: the scale that makes its larger side the swatch's, and the shift that puts the middle of its box on the
+ * swatch's middle. A symbol of a sheet's paper (a north arrow in mm) or one drawn off its point is as large as the others then (found by hand
+ * 2026-12-15: a north arrow of 30 mm drew 24 times the swatch).
+ */
+function symbolFit(box: LegendItem['box'], swatch: number): { scale: number; dx: number; dy: number } {
+  const size = box === undefined ? 0 : Math.max(box[2] - box[0], box[3] - box[1]);
+  if (box === undefined || !(size > 0)) return { scale: swatch, dx: 0, dy: 0 };
+  const scale = swatch / size;
+  return { scale, dx: ((box[0] + box[2]) / 2) * scale, dy: ((box[1] + box[3]) / 2) * scale };
+}
+
 /** The legend as entities: a swatch per row (the symbol, a line in its style, a hatched square) and its name beside it. */
 export function buildLegend(items: readonly LegendItem[], options: LegendOptions): { key: string; entities: AnnotEntity[]; height: number } {
   const entities: AnnotEntity[] = [];
@@ -184,7 +201,8 @@ export function buildLegend(items: readonly LegendItem[], options: LegendOptions
     const cy = y - s / 2;
     const rowKey = `${key}:${i}`;
     if (item.kind === 'symbol') {
-      entities.push({ kind: 'insert', block: item.ref, at: [ox + s / 2, cy, z], rotation: 0, scale: s, part: 'legend-swatch', key: rowKey, color: item.color });
+      const fit = symbolFit(item.box, s);
+      entities.push({ kind: 'insert', block: item.ref, at: [ox + s / 2 - fit.dx, cy - fit.dy, z], rotation: 0, scale: fit.scale, part: 'legend-swatch', key: rowKey, color: item.color });
     } else if (item.kind === 'line') {
       entities.push({ kind: 'line', a: [ox, cy, z], b: [ox + s, cy, z], part: 'legend-swatch', key: rowKey, linetype: item.ref, color: item.color });
     } else {

@@ -126,6 +126,20 @@ describe('the table of coordinates and the legend (D8)', () => {
     expect(legendMatches(legend.key, items.slice(1), { id: 'LG' })).toBe(false);
     await expect(dump(legend.entities)).toMatchFileSnapshot('golden/legend.txt');
   });
+
+  it('fits a symbol of any size in its swatch, its middle on the swatch\'s middle', () => {
+    // A north arrow of a sheet: 30 by 60 mm, drawn up and right of its point. The swatch is 5 units.
+    const items = [{ kind: 'symbol' as const, name: 'North', ref: 'NORTH', box: [0, 0, 30, 60] as const }];
+    const legend = buildLegend(items, { id: 'LG', origin: [0, 0, 0], swatch: 5, rowGap: 2, textHeight: 2.5 });
+    const swatch = legend.entities.find((e) => e.part === 'legend-swatch') as Extract<AnnotEntity, { kind: 'insert' }>;
+    // Its larger side is the swatch's: 60 x scale = 5.
+    expect(swatch.scale).toBeCloseTo(5 / 60, 12);
+    // The middle of its box, (15, 30) through the insert, is the swatch's middle: (2.5, -2.5).
+    expect(swatch.at[0] + 15 * swatch.scale).toBeCloseTo(2.5, 12);
+    expect(swatch.at[1] + 30 * swatch.scale).toBeCloseTo(-2.5, 12);
+    // The key is what the legend shows, not how large a symbol is: a legend made before keeps matching.
+    expect(legendMatches(legend.key, items.map((item) => ({ kind: item.kind, name: item.name, ref: item.ref })), { id: 'LG' })).toBe(true);
+  });
 });
 
 describe('north arrow and scale bar', () => {

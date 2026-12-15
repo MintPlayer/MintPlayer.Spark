@@ -378,6 +378,10 @@ own (#848, owner, 2026-12-14), because it is live today.
   - *Rejected:* keeping it silently, as AutoCAD does, and not allowing it (people would write a loose text instead, which nothing can check).
 - **D7 — One command labels a boundary:** the length of every segment, and the name of every corner. The law asks for both (F3), and Pythagoras works this way instead of with dimensions.
 - **D8 — The table of coordinates and the legend follow the drawing.** In Pythagoras they stay as they were when made (F3). A plan whose table differs from its drawing is wrong.
+  - **A legend explains what the model holds** (2026-12-15, *mine*, found by hand: a legend listed a template's "North arrow A3" and "Title block A3", which stand on the
+    sheets). A symbol or a hatch on a sheet's own paper (its title block, north arrow, a logo) belongs to the sheet, and is left out. Each symbol is drawn to fit its swatch,
+    its middle on the swatch's middle: the template's north arrow (30 mm in a drawing in metres) drew 24 times the swatch before. `legend-items.spec.ts` and
+    `labels-tables.test.ts` hold both; the first lists the sheet's symbol too without the change.
 
 ### The sheet
 
@@ -750,12 +754,15 @@ local script that prints counts only.
   - About 22 browser tests of earlier stages: the floating tool windows covered the drawing (D30).
   - `production-build.test.mjs`: scripts that nothing loads, and two missing ones (D31).
   - The app's unit specs did not run at all: their target depends on that production build test.
-- 2026-12-15: the check by hand in the browser (the app on its own host) found six defects, corrected:
+- 2026-12-15: the check by hand in the browser (the app on its own host) found seven defects, corrected:
   - The OK button of six dialogs showed its key (`common.ok`); they use `app.panelOk`. `text-keys.spec.ts` reads every key in the templates and the code against
     the three languages, and fails on the old templates.
   - The dimension style dialog read the sizes of another program's style without the drawing's scale. ISO-25 (DIMSCALE 1, text 2.5, a drawing in metres) is 5 mm at
     1:500: the dialog, its sample and a dimension on a sheet now say so. A size on paper takes DIMSCALE and the drawing's scale (`paperMmOf`, `storedOfPaperMm`).
-  - A change of the scale left the model's dimensions, labels and tables at their old size (D1, "What follows a change of the scale").
+  - A change of the scale left the model's dimensions, labels and tables at their old size (D1, "What follows a change of the scale"). Once they followed, the style
+    dialog still read the old sizes: a scale change is no edit request, after which the worker sends the page its snapshot of the styles. It sends it now;
+    `scale-follow.spec.ts` checks the message and fails without it. In the browser the dialog reads 5 mm at 1:1000 and again at 1:500.
+  - A legend listed the sheets' title block and north arrow, each at its own size (D8, "A legend explains what the model holds").
   - Each dialog was given the data of whichever dialog was open, and threw 26 errors in the console while another one opened. Now a dialog gets data only when it is the
     one open (`dataFor`); the dialogs open with no error.
   - A new sheet from a template said "no coordinate system" and "3 shapes pasted", and selected its shapes on the sheet on screen. A sheet's own paste answers nothing now.

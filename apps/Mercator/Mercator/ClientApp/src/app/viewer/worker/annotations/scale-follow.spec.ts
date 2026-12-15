@@ -116,6 +116,9 @@ describe('a change of the drawing\'s scale (annotation PRD D1)', () => {
 
     // The style's DIMSCALE follows, so the model's dimension text is twice as high in metres: the same millimetres on paper.
     expect(dimscaleOf(style())).toBeCloseTo(before.dimscale * 2, 12);
+    // The page is told: its style dialog reads the styles from the snapshot, and a scale change is no edit request that would send it.
+    const told = host.posted.filter((message) => message.type === 'annotateSnapshot').at(-1);
+    expect(told?.type === 'annotateSnapshot' ? dimscaleOf(told.snapshot.dimStyles.find((one) => one.name === style().name)!.style) : null).toBeCloseTo(before.dimscale * 2, 12);
     const dimensions = await dimensionHeights(host);
     expect(dimensions.get(model)).toBeCloseTo(before.dimensions.get(model)! * 2, 9);
     // A dimension on a sheet is sized on the sheet's paper: it keeps its own DIMSCALE, and its height.

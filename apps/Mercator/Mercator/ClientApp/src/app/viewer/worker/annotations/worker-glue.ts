@@ -257,6 +257,9 @@ export async function annotationsAtScale(host: StylesHost, name: string, scale: 
   const { document } = host.view.builder.entities([]);
   const ops: DimStyleOp[] = document.dimensionStyles.entries().map((style) => ({ op: 'change', name: style.name, changes: { dimscale: dimscaleOf(dimStyleOfDocument(document, style.name)) * ratio } }));
   if (ops.length > 0) await applyDimStyles(host, request, ops, context);
+  // The page's dimension commands and the style dialog read the styles from the snapshot. A scale change is no edit request, which would send
+  // it after the edits (found by hand 2026-12-15: the dialog read 2.5 mm at 1:1000 for a style the worker had made 5 mm).
+  await postAnnotateSnapshot(host);
 }
 
 /** The arrows and bars (their table ids) that belong to one of these views. */
