@@ -15,8 +15,7 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 /// (D1). Invented data only. Written without a run.
 /// <para>
 /// What the drawing holds is read from the DXF the app exports (<see cref="ExportDxfAsync"/>), as a user's other program would.
-/// Left out: scenario 1's template, title block and field, and scenario 2's long sheet. The starter library ships no sheet
-/// template yet, and the New sheet form (<c>data-sheet-dialog</c>) has no field for a paper length, so neither can be driven.
+/// Scenario 1 uses Mercator's plain "A3 plain" template, and scenario 2 the Length field of the New sheet form.
 /// </para>
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
@@ -155,16 +154,84 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         return await File.ReadAllBytesAsync(await download.PathAsync());
     }
 
+    /// <summary>The sheet that the form just made is opened as the active layout (the second button of the layouts).</summary>
+    private static async Task ShowSecondLayoutAsync(IPage page)
+    {
+        var layouts = page.Locator("[data-viewer-layouts] [data-layout]");
+        await Pw.Expect(layouts).ToHaveCountAsync(2, new() { Timeout = Timeout });
+        await layouts.Nth(1).ClickAsync();
+        await Pw.Expect(layouts.Nth(1)).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        await SavedAsync(page);
+    }
+
+    /// <summary>
+    /// A sheet from one of Mercator's plain templates (D24), at 1:<paramref name="scale"/>. The list is made in the browser from
+    /// the starter, so its row appears a moment after the form opens.
+    /// </summary>
+    private static async Task SheetFromTemplateAsync(IPage page, string template, int scale)
+    {
+        await CommandAsync(page, "sheetFromTemplate");
+        var form = page.Locator("[data-sheet-dialog]");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator($"[data-template='{template}'] [data-template-pick]").ClickAsync(new() { Timeout = Timeout });
+        await page.Locator("[data-sheet-name]").FillAsync("Plan 1");
+        await page.Locator("[data-sheet-scale]").FillAsync(scale.ToString(CultureInfo.InvariantCulture));
+        await page.Locator("[data-sheet-apply]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await ShowSecondLayoutAsync(page);
+    }
+
+    /// <summary>
+    /// Types <paramref name="value"/> into the title block's field <paramref name="tag"/> with ATTEDIT. The block is picked by a
+    /// click on its left edge: the paper is fitted in the canvas as the line drawing is (centred, 5 % room), and the plain
+    /// templates put a block of 80 mm by 7 rows of 16 mm in the bottom right corner of an A3 landscape, 10 mm from the edges.
+    /// Each row's middle is tried until a click picks an insert.
+    /// </summary>
+    private static async Task FillTitleBlockAsync(IPage page, string tag, string value)
+    {
+        var box = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        var unitsPerPixel = Math.Max(420.0 / box.Width, 297.0 / box.Height) * 1.05;
+        (double X, double Y) Paper(double x, double y) => (box.X + box.Width / 2.0 + (x - 210) / unitsPerPixel, box.Y + box.Height / 2.0 - (y - 148.5) / unitsPerPixel);
+
+        var values = page.Locator("[data-attribute-values]");
+        for (var row = 0; row < 7; row++)
+        {
+            await CommandAsync(page, "attedit");
+            await Pw.Expect(Prompt(page)).Not.ToHaveTextAsync("›", new() { Timeout = Timeout });
+            // The block's left edge, at the middle of a row.
+            await ClickAtAsync(page, Paper(330, 10 + 16 * row + 8));
+            try
+            {
+                await Pw.Expect(values).ToBeVisibleAsync(new() { Timeout = 3000 });
+            }
+            catch (PlaywrightException)
+            {
+                await page.Keyboard.PressAsync("Escape");
+                continue;
+            }
+            var field = page.Locator($"[data-attvalue='{tag}']");
+            await Pw.Expect(field).ToBeVisibleAsync(new() { Timeout = Timeout });
+            await field.FillAsync(value);
+            await page.Locator("[data-attvalues-apply]").ClickAsync();
+            await Pw.Expect(values).ToHaveCountAsync(0, new() { Timeout = Timeout });
+            await DoneAsync(page);
+            return;
+        }
+        throw new Xunit.Sdk.XunitException("No click on the title block's left edge picked an insert.");
+    }
+
     [Fact]
-    public async Task A_sheet_with_a_view_and_a_north_arrow_plots_to_a_PDF_page_of_its_paper()
+    public async Task A_sheet_from_the_plain_A3_template_has_its_scale_in_the_title_block_and_plots_to_an_A3_page()
     {
         var (page, _) = await OpenAsync("sheet-plot", LineFile());
-        await NewSheetAsync(page);
-        await AddViewAsync(page, 250);
+        await SheetFromTemplateAsync(page, "Plain A3", 250);
+        await FillTitleBlockAsync(page, "CLIENT", "Test client");
 
-        // The north arrow follows the one view of the sheet: Enter keeps the form (arrow) and "follow the view" (yes).
-        await RunAsync(page, "northArrow", "", "", "380,40");
-        await DoneAsync(page);
+        // The PDF's text is in subset fonts inside compressed streams, so what the title block holds is read from the DXF.
+        var dxf = await ExportDxfAsync(page);
+        var attributes = dxf.Records.Where(r => r.Type == "ATTRIB").ToList();
+        attributes.Should().Contain(r => r.Values(2).Contains("CLIENT") && r.Values(1).Contains("Test client"), "the client field holds what was typed");
+        attributes.Should().Contain(r => r.Values(2).Contains("SCALE") && r.Values(1).Contains("1:250"), "the scale field fills itself from the view");
 
         var pdf = await PlotOpenSheetAsync(page);
 
@@ -172,6 +239,41 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         var (shortSide, longSide) = FirstPageOf(pdf);
         Math.Abs(shortSide - 841.89).Should().BeLessThan(1.5);
         Math.Abs(longSide - 1190.55).Should().BeLessThan(1.5);
+    }
+
+    [Fact]
+    public async Task A_long_sheet_of_A1_by_2600_mm_plots_to_that_page_and_keeps_its_length_in_the_page_setup()
+    {
+        var (page, _) = await OpenAsync("long-sheet", LineFile());
+        await CommandAsync(page, "sheetNew");
+        var form = page.Locator("[data-sheet-dialog]");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator("select[data-sheet-size], [data-sheet-size] select").First.SelectOptionAsync(new SelectOptionValue { Label = "A1" });
+        await page.Locator("[data-sheet-length]").FillAsync("2600");
+        await Pw.Expect(page.Locator("[data-sheet-length-refused]")).ToHaveCountAsync(0);
+        await page.Locator("[data-sheet-apply]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await ShowSecondLayoutAsync(page);
+        await AddViewAsync(page, 500);
+
+        // Page setup shows the length, and OK with no change keeps it.
+        await CommandAsync(page, "sheetSetup");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-sheet-length]")).ToHaveValueAsync("2600", new() { Timeout = Timeout });
+        await page.Locator("[data-sheet-apply]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await DoneAsync(page);
+
+        await CommandAsync(page, "sheetSetup");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-sheet-length]")).ToHaveValueAsync("2600", new() { Timeout = Timeout });
+        await page.Locator("[data-sheet-cancel]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+
+        // A1 is 594 mm high: 1683.78 points by 2600 mm: 7370.08 points.
+        var (shortSide, longSide) = FirstPageOf(await PlotOpenSheetAsync(page));
+        Math.Abs(shortSide - 1683.78).Should().BeLessThan(1.5);
+        Math.Abs(longSide - 7370.08).Should().BeLessThan(1.5);
     }
 
     [Fact]
