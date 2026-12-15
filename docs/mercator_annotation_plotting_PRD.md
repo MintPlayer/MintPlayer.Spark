@@ -2,7 +2,7 @@
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
-browser found more, corrected too (§10, D30, D31). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+browser found more, corrected too (§10, D30 to D32). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
@@ -501,6 +501,27 @@ own (#848, owner, 2026-12-14), because it is live today.
     limits and the notes. Neither index reaches them. The production build test passes 4 of 4 here; it failed 2 of 4 before.
   - *Rejected:* loading pdf-lib in the worker alone through a message (more code for the same result), and leaving the chunks (a script that nothing loads is 1.5 MB
     of download for the service worker, and a missing one fails at run time).
+- **D32 — A save that takes a shape out of a cell measures the cell again** (2026-12-15, the owner: "Fix in this pull-request"; the design is *mine*).
+  - **What the owner saw:** a drawing whose model was a dot, in the browser. The model's cell had the box (1000, 1000)–(152036, 168025), about 151 km across, while
+    every shape lay near (152000, 168000). A test polyline of an earlier check by hand, at (1000, 1000), had been drawn in the model and undone. A cell's box grew with
+    what a save added and never shrank (`docs/mercator_PRD.md` §5.36: "a box too large only costs a cell load"), and zoom extents fits the cells' boxes
+    (`sketch-view.ts`, `extent`), so an erased shape kept the extents for good, also after a reload. This was so since the editing stage, not from Stage 4.
+  - **The fix:** a save that erases an entity of the server's, or moves one, that came within a hundredth of the box's size of one of the cell's sides names the cell
+    loose (`EditSaves.loose`). Before the save goes, the worker reads the cell as the server has it, applies the save's operations to it, measures every entity
+    left as a new shape's box is measured, and that box goes with the same save (`tightened`). The server takes a save's cell numbers as they come, so it needed no
+    change, and the cell's version moves only as the save moved it anyway. When the save goes through, the page gives the cell its new box and its view the extent
+    anew (`cellBoxes`), so zoom extents fits at once, and the worker picks a selection's cells by the new box.
+  - A shape well inside the box cannot shrink it, so a grip edit in the middle of a large cell measures nothing. A cell that cannot be read keeps the box the save
+    gave it, which still holds all its shapes.
+  - **Proof:** `saves.test.ts` (an erase at a side measures the cell and saves its box, one inside does not; a move away from a side, and after a failed save), and
+    `MercatorDraftingTests.Lines_picked_or_crossed_are_erased_saved_and_undone`: the crossing erases the two lines that made the cell's lower side, the index then
+    has the top line's box, zoom extents fits that line, and the reload opens fitted to it.
+  - A drawing whose box grew before keeps it until a save takes out a shape at its side. Mercator's data keeps no backward compatibility, and the box only costs
+    a wider zoom extents.
+  - *Rejected:* a save of the cells' numbers alone after the save (a second save, and the server moves a cell's version with its numbers, so the rasters over it
+    would show no more until drawn again), the server measuring the cells (it never parses a record, §5.14), and zoom extents measuring what it has loaded (a view
+    of the whole drawing shows rasters, not cells). The first idea, that a table's lines in its block's own units grew the model's cell, was wrong: those lines
+    are in their block's cell, and the test passed with and without that change.
 
 ## 4. Questions for the owner
 
@@ -802,6 +823,8 @@ local script that prints counts only.
     canvas until it has faded out, and the click landed on the modal (`div.modal.fade` under the point, seen by hand). A user's click there is lost the same way in
     any Bootstrap modal, so the test waits for the modal's footer to be hidden, as `ExportDxfAsync` already did.
   - The coverage upload missed the app's report, because its unit specs did not run.
+- 2026-12-15: the owner asked why a drawing's model was a dot in the browser. Its cell's box still held a test polyline of an earlier check by hand, drawn in the
+  model and undone: a cell's box never shrank. The owner chose to fix it in this pull request: D32.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

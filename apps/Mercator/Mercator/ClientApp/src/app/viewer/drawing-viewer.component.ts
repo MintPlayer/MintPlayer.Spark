@@ -9,6 +9,7 @@ import {
   attachViewGestures,
   attachZoomWindow,
   boxInView,
+  extentOfCells,
   fitView,
   joinedBox,
   layerAcceptsShapes,
@@ -33,6 +34,7 @@ import {
   type NamedView,
   type PickedPoint,
   type PressKind,
+  type RasterCell,
   type Tile,
   type TiledPass,
   type TiledView,
@@ -5033,6 +5035,24 @@ export class DrawingViewerComponent {
     return this.sketches()[this.layouts().findIndex((layout) => layout.owner === owner)];
   }
 
+  /**
+   * A cell's box as a save measured it (annotation PRD D32), by its server name (`owner:level:ix:iy`): the layout's cell takes
+   * it, and its view's index the extent of its cells anew. A cell the page doesn't know (a block's, or one this session made)
+   * changes nothing.
+   */
+  private cellBoxChanged(name: string, box: [number, number, number, number] | null): void {
+    const [owner, level, ix, iy] = name.split(':');
+    const node = { level: Number(level), ix: Number(ix), iy: Number(iy) };
+    const sameNode = (cell: RasterCell) => cell.node.level === node.level && cell.node.ix === node.ix && cell.node.iy === node.iy;
+    const index = this.sketchOf(owner)?.tiled?.index;
+    const lists: (readonly RasterCell[])[] = [this.layouts().find((layout) => layout.owner === owner)?.cells ?? [], index?.cells ?? []];
+    for (const cells of lists) {
+      const cell = cells.find(sameNode);
+      if (cell !== undefined) cell.box = box;
+    }
+    if (index !== undefined) index.extent = extentOfCells(index.cells);
+  }
+
   private receive(message: ViewResponse): void {
     if (message.type.startsWith('plot') && this.plot.handle(message as PlotResponse)) return;
     switch (message.type) {
@@ -5448,6 +5468,10 @@ export class DrawingViewerComponent {
         this.schedule();
         return;
       }
+      case 'cellBoxes':
+        // A save measured cells again (annotation PRD D32): what it took out no longer counts, and zoom extents fits what is left.
+        for (const { cell, box } of message.cells) this.cellBoxChanged(cell, box);
+        return;
       case 'exportProgress':
         this.exportProgress.set({ done: message.done, total: message.total });
         return;

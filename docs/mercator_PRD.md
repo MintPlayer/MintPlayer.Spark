@@ -4798,8 +4798,10 @@ that open, and M4c comes in the same PR.
     - Leaving with unsaved edits asks first (`beforeunload`).
   - **A touched cell's state:**
     - The entities and primitives are counted from the index's numbers plus and minus the save's own.
-    - The box is the old box joined with the new entities' boxes. A removal doesn't shrink it, since the worker may not
-      hold the whole cell. A box too large only costs a cell load.
+    - The box is the old box joined with the new entities' boxes.
+    - A removal, or a move, of an entity near a side of the box makes the worker read the cell and measure it as the save
+      leaves it, and that box goes with the save (`docs/mercator_annotation_plotting_PRD.md` D32, owner 2026-12-15). Until
+      then a removal never shrank the box, and zoom extents kept the place of an erased shape for good.
   - **The worker keeps the index's numbers per cell:** entities, primitives, box and version, and the content's
     version. A save's answer raises the version.
   - **A conflict (409, version)** cannot come from this user's other tab while the lease holds. If one comes anyway,

@@ -419,6 +419,8 @@ export type ViewResponse =
    * those removed, whose cells it draws instead; `error` when the redraw stopped early.
    */
   | { type: 'rasters'; owner: string; stored: string[]; removed: string[]; error: string | null }
+  /** A save went through that measured these cells again (annotation PRD D32): each has this box now, null for none. */
+  | { type: 'cellBoxes'; cells: { cell: string; box: [number, number, number, number] | null }[] }
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure. `command` when it was a command the user gave: the

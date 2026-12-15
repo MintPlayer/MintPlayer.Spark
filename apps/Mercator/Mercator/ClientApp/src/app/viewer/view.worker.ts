@@ -116,6 +116,8 @@ import {
   type RasterImages,
   type RemoteSave,
   type SavedChange,
+  type SaveBatch,
+  type SaveOp,
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
@@ -327,6 +329,8 @@ export interface Opened {
   redraws: Promise<void>;
   undrawn: SavedChange | null;
   redrawWaits: boolean;
+  /** The boxes of the cells the save on its way measured again (annotation PRD D32): the page hears of them when it goes through. */
+  tightened: { cell: string; box: [number, number, number, number] | null }[];
   /** The layouts' cells' numbers in `cells`, by server name. */
   cellNumbers: Map<string, number>;
   /** The cells whose tiles the page was given, by number. An edit draws those again; the others are drawn when they are wanted. */
@@ -580,6 +584,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     redraws: Promise.resolve(),
     undrawn: null,
     redrawWaits: false,
+    tightened: [],
     cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
     drawnCells: new Set(),
     editCells: new Map(),
@@ -2870,9 +2875,62 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 }
 
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
-function takeSave(view: Opened): void {
+async function takeSave(view: Opened): Promise<void> {
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
+  view.tightened = batch === null ? [] : await tightenCells(view, batch);
   post({ type: 'save', batch, unsaved: view.saves.unsaved });
+}
+
+/**
+ * The cells a save takes an entity out of, or moves one in, that came near a side of the cell's box (`EditSaves.loose`):
+ * each is measured as the save leaves it, its records as the server has them with the save's operations on them, and that
+ * box goes with the save. So a cell's box shrinks to what is left in it, and zoom extents fits the drawing, also when it is
+ * opened again (annotation PRD D32; found by the owner, 2026-12-15: a shape erased far away kept the extents for good). A
+ * cell that cannot be read or measured keeps the box the save gave it, which still holds everything in it.
+ */
+async function tightenCells(view: Opened, batch: SaveBatch): Promise<{ cell: string; box: [number, number, number, number] | null }[]> {
+  const loose = new Set(view.saves.loose);
+  if (loose.size === 0) return [];
+  const changes = new Map<string, Exclude<SaveOp, { op: 'head' }>[]>();
+  for (const op of batch.ops) {
+    if (op.op === 'head' || op.cell === null || !loose.has(op.cell)) continue;
+    const list = changes.get(op.cell);
+    if (list === undefined) changes.set(op.cell, [op]);
+    else list.push(op);
+  }
+  const tightened: { cell: string; box: [number, number, number, number] | null }[] = [];
+  await inBatches([...loose], FETCHES_AT_ONCE, async (cell) => {
+    try {
+      const after = new Map<string, RecordObject>(await readCellRecords(await cellBytesOf(view, cell)));
+      for (const op of changes.get(cell) ?? []) {
+        if (op.op === 'upsert') after.set(op.handle, op.value as RecordObject);
+        else after.delete(op.handle);
+      }
+      const box = measuredBox(view, [...after]);
+      view.saves.tightened(cell, box);
+      tightened.push({ cell, box });
+    } catch {
+      // Not read, or not measured: the box stays as the save gave it.
+    }
+  });
+  return tightened;
+}
+
+/** The box of the entities among records, measured as a save measures a new entity's (`measurerOf`); null when none has one. */
+function measuredBox(view: Opened, records: readonly (readonly [string, RecordObject])[]): [number, number, number, number] | null {
+  if (records.length === 0) return null;
+  const measurer = measurerOf(view.builder.entities([]).document);
+  let box: [number, number, number, number] | null = null;
+  // Together, so that an INSERT finds its attributes and a polyline its corners among them.
+  for (const object of view.builder.detached(records)) {
+    if (!(object instanceof Entity)) continue;
+    const measured = measurer.measure(object).box;
+    if (measured === null) continue;
+    box = box === null
+      ? [measured[0], measured[1], measured[2], measured[3]]
+      : [Math.min(box[0], measured[0]), Math.min(box[1], measured[1]), Math.max(box[2], measured[2]), Math.max(box[3], measured[3])];
+  }
+  return box;
 }
 
 /**
@@ -2944,6 +3002,16 @@ function savedHead(view: Opened): { head: CadRecords; blocks: CellRecords } {
 function savedChange(view: Opened, version: number, token: string | null): void {
   const change = view.saves.saved(version);
   if (change === null) return;
+  // The cells it measured again (annotation PRD D32): the worker picks a selection's cells by these boxes, and the page
+  // fits zoom extents to them.
+  if (view.tightened.length > 0) {
+    for (const { cell, box } of view.tightened) {
+      const number = view.cellNumbers.get(cell);
+      if (number !== undefined) view.cells[number].box = box === null ? null : [box[0], box[1], box[2], box[3]];
+    }
+    post({ type: 'cellBoxes', cells: view.tightened });
+    view.tightened = [];
+  }
   for (const cell of change.cells) view.cellVersions.set(cell, change.version);
   for (const cell of change.cells) view.points.index.saved(cell, change.version);
   view.undrawn = joinedChange(view.undrawn, change);
@@ -3557,10 +3625,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     const view = current;
     // After the edits that came before it: a save takes what they noted.
     view.edits = view.edits
-      .then(() => {
+      .then(async () => {
         if (data.type === 'saved') savedChange(view, data.version, data.token);
-        else if (data.type === 'saveFailed') view.saves.failed();
-        else takeSave(view);
+        else if (data.type === 'saveFailed') {
+          view.saves.failed();
+          view.tightened = [];
+        } else await takeSave(view);
       })
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
