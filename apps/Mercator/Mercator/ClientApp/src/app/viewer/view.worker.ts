@@ -62,6 +62,8 @@ import {
   ungroupCommand,
   uniqueGroupName,
   Viewport,
+  SheetViewports,
+  withSheetViewports,
   recordsFromContent,
   isEmptyContent,
   exportDrawing,
@@ -2948,7 +2950,7 @@ async function tightenCells(view: Opened, batch: SaveBatch): Promise<{ cell: str
         if (op.op === 'upsert') after.set(op.handle, op.value as RecordObject);
         else after.delete(op.handle);
       }
-      const box = measuredBox(view, [...after]);
+      const box = measuredBox(view, [...after], await sheetViewportsOf(view, cell, after, batch));
       view.saves.tightened(cell, box);
       tightened.push({ cell, box });
     } catch {
@@ -2958,21 +2960,52 @@ async function tightenCells(view: Opened, batch: SaveBatch): Promise<{ cell: str
   return tightened;
 }
 
-/** The box of the entities among records, measured as a save measures a new entity's (`measurerOf`); null when none has one. */
-function measuredBox(view: Opened, records: readonly (readonly [string, RecordObject])[]): [number, number, number, number] | null {
+/**
+ * A sheet's viewports by their places, the order `Viewport.id()` counts them in: 1 is the paper's own, which is not measured. Null
+ * for a cell that holds no viewport. The sheet's other cells (a cell holds 4,096 entities) are read for theirs, with the save's
+ * operations on them, only when it has them.
+ */
+async function sheetViewportsOf(view: Opened, cell: string, after: ReadonlyMap<string, RecordObject>, batch: SaveBatch): Promise<SheetViewports | null> {
+  const found = new SheetViewports();
+  found.noteAll(after);
+  if (found.size === 0) return null;
+  const owner = cell.slice(0, cell.indexOf(':') + 1);
+  for (const other of view.cellNumbers.keys()) {
+    if (other === cell || !other.startsWith(owner)) continue;
+    const records = new Map<string, RecordObject>(await readCellRecords(await cellBytesOf(view, other)));
+    for (const op of batch.ops) {
+      if (op.op === 'head' || op.cell !== other) continue;
+      if (op.op === 'upsert') records.set(op.handle, op.value as RecordObject);
+      else records.delete(op.handle);
+    }
+    found.noteAll(records);
+  }
+  return found;
+}
+
+/**
+ * The box of the entities among records, measured as a save measures a new entity's (`measurerOf`); null when none has one.
+ * The records are measured detached, outside their block's list: a sheet's viewports are put in it meanwhile (`viewports`), or
+ * every id is 0, the paper's own viewport counts, and a sheet in landscape gets a box as high as its paper stood upright, which
+ * zoom extents then fits (annotation PRD D45).
+ */
+function measuredBox(view: Opened, records: readonly (readonly [string, RecordObject])[], viewports: SheetViewports | null = null): [number, number, number, number] | null {
   if (records.length === 0) return null;
   const measurer = measurerOf(view.builder.entities([]).document);
-  let box: [number, number, number, number] | null = null;
   // Together, so that an INSERT finds its attributes and a polyline its corners among them.
-  for (const object of view.builder.detached(records)) {
-    if (!(object instanceof Entity)) continue;
-    const measured = measurer.measure(object).box;
-    if (measured === null) continue;
-    box = box === null
-      ? [measured[0], measured[1], measured[2], measured[3]]
-      : [Math.min(box[0], measured[0]), Math.min(box[1], measured[1]), Math.max(box[2], measured[2]), Math.max(box[3], measured[3])];
-  }
-  return box;
+  const objects = view.builder.detached(records);
+  return withSheetViewports(objects, viewports, () => {
+    let box: [number, number, number, number] | null = null;
+    for (const object of objects) {
+      if (!(object instanceof Entity)) continue;
+      const measured = measurer.measure(object).box;
+      if (measured === null) continue;
+      box = box === null
+        ? [measured[0], measured[1], measured[2], measured[3]]
+        : [Math.min(box[0], measured[0]), Math.min(box[1], measured[1]), Math.max(box[2], measured[2]), Math.max(box[3], measured[3])];
+    }
+    return box;
+  });
 }
 
 /**

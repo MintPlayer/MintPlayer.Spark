@@ -1,7 +1,7 @@
-import { BlockRecord, CadDictionary, Color, SortEntitiesTable, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
+import { BlockRecord, CadDictionary, Color, SortEntitiesTable, Viewport, type Entity, type RecordObject } from '@mintplayer/mercator-cad';
 import { documentSource } from '@mintplayer/mercator-plot';
 import { describe, expect, it } from 'vitest';
-import { invented, line, polyline, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
+import { invented, line, paperLayout, polyline, viewport, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
 import { addDrawOrder } from '../../../../../../../../../libs/mercator/cad/src/testing/draworder';
 import { giveHandles, hostOf } from './plot-test-kit';
 import { openForPlot, type PlotHost } from './plot-source';
@@ -149,6 +149,28 @@ describe('the draw order across cells', () => {
     expect(host.opened).toHaveLength(13);
     for await (const _ of source.entities(model, undefined, [12, -1, 20, 50])) void _;
     expect(host.opened).toHaveLength(16);
+  });
+
+  it("gives a sheet's viewports their ids, so the paper's own is known, in buckets of one and after the stream (annotation PRD D44)", async () => {
+    const d = drawing(2);
+    const { layout, block } = paperLayout(d, 'Sheet 1', 297, 420);
+    const layouts = new CadDictionary();
+    layouts.add('Sheet 1', layout);
+    const root = new CadDictionary();
+    root.add('ACAD_LAYOUT', layouts);
+    d.document.rootDictionary = root;
+    // As Mercator writes a sheet: the paper's own viewport first, as high as the paper stood upright, then two views.
+    viewport(d, block, [0, 0, 297, 420], [148.5, 210], 1);
+    d.add(line(0, 0, 10, 0), block);
+    viewport(d, block, [20, 20, 120, 90], [30, 25], 1);
+    viewport(d, block, [150, 20, 250, 90], [30, 25], 2);
+    const opened = openForPlot(hostOf(d, 1), 1);
+    const sheet = opened.document.blockRecords.entries().find((r) => r.name === block.name)!;
+    const before = sheet.entities;
+    const seen: [number, boolean][] = [];
+    for await (const entity of opened.source().entities(sheet)) if (entity instanceof Viewport) seen.push([entity.id(), entity.representsPaper()]);
+    expect(seen).toEqual([[1, true], [2, false], [3, false]]);
+    expect(sheet.entities).toBe(before);
   });
 
   it('keeps a block definition in its own sorter order', async () => {

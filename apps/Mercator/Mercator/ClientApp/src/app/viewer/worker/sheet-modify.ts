@@ -220,12 +220,13 @@ async function afterPaste(context: Context, paperBlock: string, images: readonly
     }
     if (command.operations.length > 0) await store(context, document, seed, command);
   }
-  // The new sheet's own view says the scale, and the drawing the coordinate system, for the title block's fields (annotation PRD D11, D24).
+  // The new sheet's own view says the scale, and the drawing the coordinate system, for the title block's fields (annotation PRD D11, D24). The
+  // date fills in now, and only now: a later change of the sheets leaves it (D43).
   const { document, seed } = await documentFor(context, paperBlock, []);
   const places = sheetPlaces(document);
   const place = places.get(paperBlock);
   const layout = sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === paperBlock);
-  if (place !== undefined && layout !== undefined) places.set(paperBlock, { ...place, scale: sheetScaleOf(document, layout), coordinateSystem: host.view.crs === '' ? null : host.view.crs });
+  if (place !== undefined && layout !== undefined) places.set(paperBlock, { ...place, scale: sheetScaleOf(document, layout), coordinateSystem: host.view.crs === '' ? null : host.view.crs, date: new Date() });
   const fields = await sheetFieldsCommand(host, context.request.name, places);
   if (fields.operations.length > 0) await store(context, document, seed, fields);
 }

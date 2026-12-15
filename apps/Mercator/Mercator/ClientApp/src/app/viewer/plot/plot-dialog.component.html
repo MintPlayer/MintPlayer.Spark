@@ -234,7 +234,7 @@
               <p class="hint" data-plot-fonts-ok>{{ 'app.plotFontsAllEmbedded' | t }}</p>
             } @else {
               <ul class="fonts" data-plot-fonts>
-                @for (font of notes.replacedFonts; track font.asked) {
+                @for (font of notes.replacedFonts; track font.asked + '→' + font.used) {
                   <li>{{ font.asked }} → {{ font.used }}</li>
                 }
                 @for (name of notes.fontsNotEmbedded; track name) {

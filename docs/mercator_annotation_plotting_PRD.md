@@ -2,7 +2,7 @@
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
-browser found more, corrected too (§10, D30 to D41). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+browser found more, corrected too (§10, D30 to D45). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
@@ -540,7 +540,8 @@ own (#848, owner, 2026-12-14), because it is live today.
   - **What was seen:** two lines ran from the sheet's frame up past the top of the paper, on every sheet in landscape that Mercator made (new, and from a template).
     A click on them picked a "view" of 297 × 420 mm, whose scale and place could be changed in the properties.
   - **Cause:** that is the paper's own viewport (ID 1), which every sheet has. A new sheet writes it with the paper's sides as stored, upright, beside the turn
-    (`addPaperLayout`). The plot leaves it out (`representsPaper`), but the screen drew every viewport's frame (`draw.ts`), so it stood above a sheet in landscape.
+    (`addPaperLayout`). The plot leaves it out (`representsPaper`; from a drawing in memory, and from the app's cells only since D44), but the screen drew every
+    viewport's frame (`draw.ts`), so it stood above a sheet in landscape.
   - **The fix:** `draw.ts` draws no frame for the paper's own viewport, as AutoCAD doesn't. As boxes and picking go through the same drawing, it no longer counts for
     zoom extents and can't be picked. The views keep their frames. `draw.test.ts` checks both.
   - **And:** a view of a sheet from a template showed the model's origin, the template's place being no help (D24). For a drawing in a national grid it was empty.
@@ -628,6 +629,48 @@ own (#848, owner, 2026-12-14), because it is live today.
     saved, the emptied cell left the index, and the drawing opened again. An older sheet of the test drawing, counted the old way, was deleted and saved too.
   - *Rejected:* the floor alone (the counts would keep drifting from what the cells hold), and a count of 0 for a removal the session did not place (a cell
     that loses its title block would keep its count).
+- **D42 — A title block's scale is its sheet's: the first view's** (2026-12-15, *mine*, found by hand in the browser). Plan 1 of the test drawing, whose
+  first view is at 1:250, showed "1:250" in its title block; UPDATEFIELD wrote "1:500", the drawing's scale. And a view set to another scale (VIEWSCALE, the
+  properties) left the title block as it was. The check before plotting sees neither: a plan went out saying the wrong scale.
+  - **The rule:** a sheet's scale field takes the scale of the sheet's first view, as it does when the sheet is made (`sheetScaleOf`, the views in block order).
+    UPDATEFIELD gives each title block its own sheet's (`sheetScaleOfOwner` in `annotation-modify.ts`); the page knows only the drawing's. A view whose scale
+    changes makes the sheet's scale fields follow in the same command, with its north arrow and scale bars (`sheetScaleCommand`, called from
+    `viewFollowersInCommand`): one undo puts both back.
+  - **Seen in the browser:** UPDATEFIELD on Plan 1 left "1:250". VIEWSCALE on its first view to 1:200 wrote "1:200" in the title block and made the north
+    arrow again, in one command; one Ctrl+Z gave back 1:250, "1:250" and the arrow at 1:500. `sheet-fields.spec.ts` checks both, and the undo.
+  - *Rejected:* the drawing's scale (wrong for every detail sheet), and leaving it to UPDATEFIELD (a plot would go out with the wrong scale, unseen).
+- **D43 — A title block's date is filled in once: when its sheet is made, or by UPDATEFIELD** (2026-12-15, *mine*, found by reading the code during D42).
+  `sheetFieldsCommand` passed today's date every time, against its own comment, so making, renaming, moving or deleting any sheet set the date of every title
+  block in the drawing to today: a plan dated when it was drawn lost that date at the next new sheet.
+  - **The fix:** the field context's `date` may be null, and a null leaves the date fields as they are (`fieldValue` in snap). Only a sheet just made
+    (`afterPaste`) passes today, and UPDATEFIELD passes the page's date as before. `sheet-fields.spec.ts` renames a sheet dated 01/12/2026: the date stays and
+    the sheet number follows. `attributes.test.ts` checks that a context without a date leaves it.
+  - *Rejected:* never filling it (a new sheet would have no date), and a date field that always shows today (AutoCAD's DATE field does, and a printed plan
+    must keep the day it was made).
+- **D44 — A plot leaves a sheet's own viewport out, also when the sheet is read from its cells** (2026-12-15, *mine*, found by hand: a plotted PDF looked at
+  as a picture). Every plot of a sheet in landscape had a frame from the bottom of the sheet up past the top of the page, about 300 mm from its left side: the
+  paper's own viewport, 297 by 420 mm upright. D34 had taken it off the screen and said the plot left it out; the plot library does, from a drawing in memory.
+  - **Cause:** a VIEWPORT's id is its place among its sheet's viewports, and 1 is the paper's own (`representsPaper`). Both count the sheet's
+    `block.entities`. The app's plot reads a sheet a bucket at a time (`CellOrder`, D13) and takes each bucket's records out of the document before it gives
+    the entities, so every id was 0. The plot then drew the paper's own viewport as a view: its frame, and the model at 1:1 inside it. In a drawing in national
+    coordinates that model part was empty; a drawing near its origin (an architect's plan in mm) would have had its model printed across the whole sheet.
+  - **The fix:** the cad library's `SheetViewports` notes a sheet's viewports by their places (`$k`) from its records, and while the sheet's entities are used
+    its list holds all of them: the ones at hand and a stand-in for each other one. `CellOrder`'s light pass notes them; each bucket is given with them in the
+    list, and the list is put back after. The export's D40 code uses the same class now. `plot-order.spec.ts` checks the ids in buckets of one,
+    `plot-run.spec.ts` that a sheet plotted from its cells is byte for byte the plot from memory, `sheet-viewports.test.ts` the class.
+  - **Seen in the browser:** the sheet "Dash check" plotted again without the frame, one painting operation fewer.
+  - *Rejected:* keeping a bucket's records loaded while it is given (a view in a later bucket would be taken for the paper), and a page-setup rule for the
+    paper's viewport (a DWG from elsewhere says which it is only by its place).
+- **D45 — A save that measures a sheet's cell again leaves the paper's own viewport out** (2026-12-15, *mine*, found by hand while checking D44). After a view
+  was undone on a landscape sheet, its cell's box was 420 mm high, as high as the paper stood upright, and zoom extents fitted that.
+  - **Cause:** the same as D44. D32's measure (`tightenCells`, `measuredBox`) measures the cell's records as detached copies, outside their sheet's list, so
+    every id was 0.
+  - **The fix:** `measuredBox` measures with the sheet's viewports in its list (`withSheetViewports`). `sheetViewportsOf` notes them from the cell as the save
+    leaves it, and from the sheet's other cells (with the save's operations on them) only when the cell holds a viewport and the sheet has more than one cell.
+  - **Seen in the browser:** a view added and undone on "Dash check": the cell's box was [0, 0, 410, 287] after the undo, where it had been [0, 0, 410, 420].
+  - **Not affected:** the screen builds a sheet's scene with the sheet's loaded cells in one document, and the sheet scene and `viewportsOf` read all of a
+    sheet's cells first. A command never puts the paper's own viewport in the edit layer (page setup leaves it, D34 made it unpickable).
+  - *Rejected:* the measured cell alone (on a sheet of several cells, a cell without the paper's viewport would take its first view for the paper).
 
 ## 4. Questions for the owner
 
@@ -943,6 +986,17 @@ local script that prints counts only.
   (its APPID by handle) followed the view after the reload, its numbers below the bar (D37). Not located yet: one run of the plot library's tests on the
   owner's PC timed out the first plot test of each of its three files at 5 s, all at once; the next run took 0.33 to 0.67 s for them and CI takes 0.94 to
   1.39 s. pdf.js and its native canvas (27.7 MB), read from fresh copies, load in under 0.4 s, so their first read is not the cause; nothing was changed.
+- 2026-12-15, later: the check by hand went on in the browser and found D42 to D45 (the title block's scale and date, the paper's own viewport in a plot and
+  in a save's measure), corrected. Also:
+  - **Seen working:** a scale change of the drawing (1:250 to 1:500) made the new labels, the coordinate table and the dimension twice as big (D1), and
+    changed no sheet. PLANE filled a closed polyline with the diagonal hatch. A line given the ISO02W100 style plotted with dashes of 12 mm and gaps of 3 mm
+    in a view at the drawing's 1:500, and twice that in a 1:250 view, as D22 says of texts. A symbol placed on a sheet went in at scale 1, its size on paper.
+  - **The plot dialog** listed Arial three times among the replaced fonts (as Liberation Sans, Bold and Italic) with the same `@for` key, and Angular warned
+    (NG0955, 28 times in one session). The key is now the asked and the used font; the warning no longer shows.
+  - **As decided, not changed:** Ctrl+V of a model shape onto a sheet pastes it at the same coordinates (shortcuts PRD D10), far off the paper; the user then
+    moves it. Labels, tables and bars made before D39 carry their APPID inline and follow nothing (D39). Two north arrows made before D36 are reported by the
+    check before plotting as not matching their views; the message names only a turn or a lost view, though a scale that differs reports it too.
+  - Two helpers stayed in the scratchpad: one reads a plotted PDF's dashes and texts, one draws its first page as a picture (pdf.js and `@napi-rs/canvas`).
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

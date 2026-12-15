@@ -16,7 +16,8 @@ import {
   type TableSources,
 } from '@mintplayer/mercator-snap';
 import { inModelSpace } from '../annotation-modify';
-import { sheetContextsOf, sheetViewOf, viewsByHandle, type SheetContext } from './sheet-context';
+import { sheetScaleCommand } from '../sheet-fields';
+import { sheetContextsOf, sheetViewOf, viewsByHandle, type SheetContext, type SheetView } from './sheet-context';
 import { parcelsOfShapes } from '../../parcels/parcels-worker';
 import { joined, type StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
@@ -194,10 +195,14 @@ export async function followInCommand(host: StylesHost, owner: string, command: 
   }
 }
 
+/** The scale a sheet's title block shows for its first view, rounded as `sheetScaleOf` rounds it; null without a view. */
+const sheetScaleOfView = (view: SheetView | undefined): number | null => (view === undefined ? null : Math.round(view.scale * 1000) / 1000);
+
 /**
  * A view's scale or turn changed in this command (a form, a gesture on the sheet, the properties, a conversion): the north arrow and the scale bar
- * that belong to it are made again in the same command, so one undo takes back both (sheets round). A failure here never loses the edit itself;
- * the check before plotting is the safety net (`northStale`, `scaleBarStale`).
+ * that belong to it are made again in the same command, so one undo takes back both (sheets round), and so are the scale fields of the sheet's
+ * title blocks when its first view changed scale (annotation PRD D42). A failure here never loses the edit itself; the check before plotting is
+ * the safety net (`northStale`, `scaleBarStale`).
  */
 export async function viewFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
   const changed = command.operations.flatMap((operation) => (operation.op === 'put' && operation.record.$t === 'Viewport' ? [operation] : []));
@@ -224,6 +229,12 @@ export async function viewFollowersInCommand(host: StylesHost, owner: string, co
     if (ids.length > 0) {
       const made = await refreshTables(host, request, context, ids);
       if (made.operations.length > 0) result = joined(result, made);
+    }
+    // Annotation PRD D42: the sheet's scale is its first view's, so the title block's scale field follows that view, as the arrow and the bar do.
+    const scale = sheetScaleOfView(after.views[0]);
+    if (scale !== null && scale !== sheetScaleOfView(sheet.views[0])) {
+      const fields = await sheetScaleCommand(host, command.name, owner, scale);
+      if (fields.operations.length > 0) result = joined(result, fields);
     }
     // The dimensions whose number comes from a view show the real length again (round 2), in the same command.
     const numbers = await refreshDimensionsOnSheet(host, request, context);

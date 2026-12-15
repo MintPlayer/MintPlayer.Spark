@@ -11,6 +11,7 @@ import { writeDwg } from './generated/io/dwg/dwgwriter';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 import { permutedSortHandles, type OrderEntry } from './draw-order-export';
 import { CadRecords, PartialDocument, RecordObject, stubOf } from './records';
+import { SheetViewports } from './sheet-viewports';
 
 // DWG and DXF export (docs/mercator_PRD.md §5.43, D9, D33): the drawing's records, the head, the block cells and the
 // layouts' cells, written by our own writers. A DXF is written in parts, so that only one layout cell is in memory at a
@@ -175,18 +176,15 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   // A VIEWPORT's id (group 69) is its place among its layout's viewports, and 1 is the paper's own: a reader takes a view with id 1
   // for the paper. The writer counts them in `block.entities`, which held only the cell being written, and nothing at all while it was
   // written, so every view went out with id 1 (annotation PRD D40). A sheet's viewports are listed first, by their places in the sheet
-  // ("$k"), as stand-ins: the sheet's cells are read twice, the model's (which holds no viewport) once.
-  const viewportsOf = async (block: BlockRecord): Promise<Entity[]> => {
-    if (/^\*model_space$/i.test(block.name)) return [];
-    const found: { handle: number; place: number }[] = [];
+  // ("$k", `SheetViewports`): the sheet's cells are read twice, the model's (which holds no viewport) once.
+  const viewportsOf = async (block: BlockRecord): Promise<SheetViewports> => {
+    const found = new SheetViewports();
+    if (/^\*model_space$/i.test(block.name)) return found;
     for (const name of source.layouts.get(keyOf(block.handle)) ?? []) {
       check();
-      for (const [handle, record] of await source.cell(name)) {
-        const place = record['$k'];
-        if (record.$t === 'Viewport') found.push({ handle: parseInt(handle, 16), place: typeof place === 'number' ? place : Number.MAX_SAFE_INTEGER });
-      }
+      found.noteAll(await source.cell(name));
     }
-    return found.sort((a, b) => a.place - b.place).map(({ handle }) => stubOf('Viewport', handle) as Entity);
+    return found;
   };
 
   // One layout's cells, an entity at a time written by `write` and forgotten with its cell.
@@ -199,8 +197,8 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
       partial.load(records);
       const entities = block.entities;
       // While the cell is written, the list holds the sheet's viewports in their places: the cell's own, and stand-ins for the others.
-      const loaded = viewports.length === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
-      block.entities = loaded === null ? [] : viewports.map((stand) => loaded.get(stand.handle) ?? stand);
+      const loaded = viewports.size === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
+      block.entities = loaded === null ? [] : viewports.list(loaded);
       await emit(write([...entities, ...explode(entities)]));
       block.entities = [];
       if (ownTable(block) !== null) {

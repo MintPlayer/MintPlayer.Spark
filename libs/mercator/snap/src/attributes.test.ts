@@ -243,8 +243,10 @@ describe('fields: attributes that fill themselves in (D11)', () => {
         { tag: 'SCALE', field: { kind: 'scale', format: null } },
         { tag: 'PLAIN', field: null },
         { tag: 'CRS', field: { kind: 'coordinateSystem', format: null } },
+        { tag: 'DATE', field: { kind: 'date', format: null } },
       ],
-      { ...context, coordinateSystem: null },
+      // Annotation PRD D43: without a date the date field keeps its text, as when another sheet is renamed.
+      { ...context, coordinateSystem: null, date: null },
     );
     expect([...values]).toEqual([['SCALE', '1:500']]);
   });

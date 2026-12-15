@@ -1,4 +1,4 @@
-import { Entity, SortEntitiesTable, sortEntitiesTableEntryName, type BlockRecord, type PartialDocument, type RecordObject } from '@mintplayer/mercator-cad';
+import { Entity, SheetViewports, SortEntitiesTable, sortEntitiesTableEntryName, type BlockRecord, type PartialDocument, type RecordObject } from '@mintplayer/mercator-cad';
 import type { CellRecords } from '@mintplayer/mercator-render';
 
 // The draw order of a layout's entities across its cells (annotation PRD D13, F4). A plot must draw in the drawing's order, but the
@@ -24,6 +24,12 @@ import type { CellRecords } from '@mintplayer/mercator-render';
 // comes at its own place (a new entity's place is beyond the others'). A DRAWORDER that is not saved yet moves `$k` in the edit
 // layer's record, so it counts as far as a saved one does: `entitiesInOrder` too orders by sort handle first when a block has a draw
 // order table.
+//
+// A sheet's viewports: a VIEWPORT's id is its place among its block's viewports, and 1 is the paper's own (`representsPaper`), which
+// the plot leaves out. Both count `block.entities`, which held only the bucket while it was read and nothing while it was yielded, so
+// the paper's own was plotted as a view: its frame (as high as the paper stood upright, up past the page of a sheet in landscape) and
+// the model at 1:1 inside it (annotation PRD D44). The light pass therefore notes the viewports by their places (`SheetViewports`),
+// and while a sheet's entities are yielded its list holds them all: the bucket's own, and stand-ins for the others.
 
 /** The number of entities one bucket holds. About 100 MB at most for a typical entity. */
 export const ORDER_BUCKET = 100_000;
@@ -80,6 +86,8 @@ export class CellOrder {
     private readonly where: Column,
     /** The entities' numbers (indices of the columns) in draw order. */
     private readonly order: Uint32Array,
+    /** The block's viewports by their places: what `block.entities` holds while its entities are yielded. */
+    private readonly viewports: SheetViewports,
   ) {}
 
   /** The light pass: every cell once, four numbers per entity. `cells` counts the edit layer too. */
@@ -90,11 +98,14 @@ export class CellOrder {
     const places = new Column();
     const sortHandles = new Column();
     const where = new Column();
+    // The edit layer, read last, has the session's places.
+    const viewports = new SheetViewports();
     for (let i = 0; i < cells; i++) {
       throwIfAborted(signal);
       for (const [handle, record] of await read(i)) {
         const place = record['$k'];
         if (typeof place !== 'number') continue;
+        viewports.note(handle, record);
         const order = record['$d'];
         const sortHandle = Array.isArray(order) && typeof order[1] === 'number' ? order[1] : NaN;
         if (!Number.isNaN(sortHandle)) sorted = true;
@@ -111,7 +122,7 @@ export class CellOrder {
     const order = new Uint32Array(count);
     for (let n = 0; n < count; n++) order[n] = n;
     order.sort((a, b) => keys[a] - keys[b] || places.at(a) - places.at(b) || a - b);
-    return new CellOrder(block, partial, cells, read, handles, where, order);
+    return new CellOrder(block, partial, cells, read, handles, where, order, viewports);
   }
 
   /**
@@ -119,40 +130,49 @@ export class CellOrder {
    * cell that is left out is not given, the others keep their order.
    */
   async *entities(wanted: (cell: number) => boolean, signal?: AbortSignal, bucket = ORDER_BUCKET): AsyncGenerator<Entity> {
-    const { order, where, handles, partial, read } = this;
+    const { order, where, handles, partial, read, block, viewports } = this;
     const inside = new Uint8Array(this.cells);
     for (let i = 0; i < this.cells; i++) inside[i] = wanted(i) ? 1 : 0;
     const list = inside.every((v) => v === 1) ? order : order.filter((entry) => inside[where.at(entry)] === 1);
-    for (let start = 0; start < list.length; start += bucket) {
-      const end = Math.min(list.length, start + bucket);
-      const cellsOf = new Map<number, Set<string>>();
-      for (let n = start; n < end; n++) {
-        const entry = list[n];
-        const cell = where.at(entry);
-        let set = cellsOf.get(cell);
-        if (set === undefined) cellsOf.set(cell, (set = new Set()));
-        set.add(handles.at(entry).toString(16).toUpperCase());
-      }
-      const held = new Map<number, Entity>();
-      for (const cell of [...cellsOf.keys()].sort((a, b) => a - b)) {
-        throwIfAborted(signal);
-        const records: CellRecords = await read(cell);
-        if (records.length === 0) continue;
-        partial.load(records);
-        try {
-          for (const handle of cellsOf.get(cell)!) {
-            const object = partial.object(handle);
-            if (object instanceof Entity && partial.isLoaded(handle)) held.set(parseInt(handle, 16), object);
-          }
-        } finally {
-          partial.remove(records.map(([handle]: [string, RecordObject]) => handle));
+    // The block's own list: put back before each bucket is read (a load merges into it) and when the stream ends (D44).
+    const before = block.entities;
+    try {
+      for (let start = 0; start < list.length; start += bucket) {
+        block.entities = before;
+        const end = Math.min(list.length, start + bucket);
+        const cellsOf = new Map<number, Set<string>>();
+        for (let n = start; n < end; n++) {
+          const entry = list[n];
+          const cell = where.at(entry);
+          let set = cellsOf.get(cell);
+          if (set === undefined) cellsOf.set(cell, (set = new Set()));
+          set.add(handles.at(entry).toString(16).toUpperCase());
         }
+        const held = new Map<number, Entity>();
+        for (const cell of [...cellsOf.keys()].sort((a, b) => a - b)) {
+          throwIfAborted(signal);
+          const records: CellRecords = await read(cell);
+          if (records.length === 0) continue;
+          partial.load(records);
+          try {
+            for (const handle of cellsOf.get(cell)!) {
+              const object = partial.object(handle);
+              if (object instanceof Entity && partial.isLoaded(handle)) held.set(parseInt(handle, 16), object);
+            }
+          } finally {
+            partial.remove(records.map(([handle]: [string, RecordObject]) => handle));
+          }
+        }
+        // A sheet's viewports in their places while the bucket is drawn: the bucket's own, and stand-ins for the others.
+        if (viewports.size > 0) block.entities = viewports.list(held);
+        for (let n = start; n < end; n++) {
+          const entity = held.get(handles.at(list[n]));
+          if (entity !== undefined) yield entity;
+        }
+        throwIfAborted(signal);
       }
-      for (let n = start; n < end; n++) {
-        const entity = held.get(handles.at(list[n]));
-        if (entity !== undefined) yield entity;
-      }
-      throwIfAborted(signal);
+    } finally {
+      block.entities = before;
     }
   }
 }

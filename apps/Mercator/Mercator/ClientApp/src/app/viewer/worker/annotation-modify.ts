@@ -10,6 +10,7 @@ import {
   replaceCommand,
   STYLE_APP,
   type BlockRecord,
+  type CadDocument,
   type Command,
   type Entity,
   type RecordObject,
@@ -39,6 +40,7 @@ import {
   rescalePaperText,
   shiftShapes,
   pageSetupOf,
+  sheetScaleOf,
   sheetsOf,
   sheetTemplateTexts,
   sheetTexts,
@@ -539,6 +541,14 @@ async function attributeModify(context: Context, op: Extract<AnnotationChange, {
     // Without a selection, the fields of every insert on the sheet.
     inserts = (await allInserts(host)).filter((copy) => hex((copy.entity.owner?.handle ?? 0) as number) === request.owner);
   }
+  // Annotation PRD D42: on a sheet the scale is the sheet's own, its first view's, as when the sheet was made; the page knows only the drawing's.
+  const sheetScales = new Map<string, number | null>();
+  if (op.op === 'updateFields') {
+    for (const copy of inserts) {
+      const owner = hex((copy.entity.owner?.handle ?? 0) as number);
+      if (!sheetScales.has(owner)) sheetScales.set(owner, await sheetScaleOfOwner(host, owner));
+    }
+  }
   const pairs: PlacedCopy[] = [];
   for (const copy of inserts) {
     const insert = copy.entity as Insert;
@@ -547,7 +557,8 @@ async function attributeModify(context: Context, op: Extract<AnnotationChange, {
     else if (op.op === 'fill') fillValues(insert, op.values);
     else {
       const fields = attributeDefinitionsOf(insert.block).map((definition) => ({ tag: definition.tagName, field: fieldOf(definition) }));
-      fillValues(insert, fieldValues(fields, op.context));
+      const scale = sheetScales.get(hex((insert.owner?.handle ?? 0) as number)) ?? null;
+      fillValues(insert, fieldValues(fields, scale === null ? op.context : { ...op.context, scale }));
     }
     numberInsert(insert, () => view.seed.take());
     pairs.push(copy);
@@ -572,6 +583,16 @@ export async function rescaledTexts(host: StylesHost, scale: number): Promise<Pl
   // Sheets round: a text on a sheet already has its size on paper (mm / mmPerUnit, whatever the drawing's scale): only the model's texts follow.
   const onModel = inModelSpace(host);
   return copies.filter((copy) => onModel(copy) && rescalePaperText(copy.entity as Parameters<typeof rescalePaperText>[0], scale, unitsPerMetre));
+}
+
+/**
+ * The scale of the sheet whose paper block is `owner`: its first view's (`sheetScaleOf`), which a sheet made from a template writes in its title
+ * block (annotation PRD D42). Null for model space, a block, or a sheet without a view. Read as `sheetContextsOf` reads a sheet.
+ */
+async function sheetScaleOfOwner(host: StylesHost, owner: string): Promise<number | null> {
+  const document = ((await host.freshDocument?.(owner, [])) as CadDocument | undefined) ?? host.view.builder.entities([]).document;
+  const layout = sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === owner);
+  return layout === undefined ? null : sheetScaleOf(document, layout);
 }
 
 /**

@@ -2,7 +2,7 @@ import { CadDictionary, Color, PlotRotation } from '@mintplayer/mercator-cad';
 import { documentSource, plotPdf, writePenTable, allBlackPen } from '@mintplayer/mercator-plot';
 import { createFontSet } from '@mintplayer/mercator-text';
 import { describe, expect, it } from 'vitest';
-import { invented, line, paperLayout, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
+import { invented, line, paperLayout, viewport, type Invented } from '../../../../../../../../../libs/mercator/plot/src/testing/invented';
 import { diskLoader } from '../../../repo-files-test-kit';
 import type { PlotJob } from '../../plot/plot-types';
 import { drawingInfoOf, failureOf, PlotJobError, requestsOf, runPlot } from './plot-run';
@@ -159,5 +159,32 @@ describe('a plot of the open drawing', () => {
     expect((box[2] - box[0]) * (25.4 / 72)).toBeCloseTo(420, 1);
     expect((box[3] - box[1]) * (25.4 / 72)).toBeCloseTo(297, 1);
     expect(text).not.toMatch(/\/Rotate\s+[1-9]/);
+  });
+
+  it("plots a sheet from the cells as from memory: the paper's own viewport is left out, its frame and the model inside it (annotation PRD D44)", async () => {
+    // Found by hand 2026-12-15: a frame stood up past the page of every sheet in landscape. The model's lines lie in the paper
+    // viewport's 1:1 view, so plotting it would add them as well.
+    const d = drawing(3);
+    const { layout, block } = paperLayout(d, 'Sheet 1', 297, 420, PlotRotation.Degrees90);
+    const layouts = new CadDictionary();
+    layouts.add('Sheet 1', layout);
+    const root = new CadDictionary();
+    root.add('ACAD_LAYOUT', layouts);
+    d.document.rootDictionary = root;
+    viewport(d, block, [0, 0, 297, 420], [148.5, 210], 1);
+    viewport(d, block, [20, 20, 120, 90], [30, 25], 1);
+    const job = jobOf({ sheets: [{ kind: 'layout', name: 'Sheet 1' }] });
+    const fromCells = await runPlot(hostOf(d, 1), job, hooksOf());
+    // From memory as the app plots a sheet: upright, as the screen shows it (H9).
+    const direct = await plotPdf(documentSource(d.document, { drawingScale: 500 }), requestsOf(job, d.document), {
+      fonts: createFontSet(diskLoader),
+      creationDate: new Date(Date.UTC(2026, 11, 14)),
+      title: 'Test',
+      uprightPages: true,
+    });
+    const bytes = new Uint8Array(await fromCells.files[0].blob.arrayBuffer());
+    const expected = new Uint8Array(await new Blob(direct.output as BlobPart[]).arrayBuffer());
+    expect(bytes.length).toBe(expected.length);
+    expect(bytes.findIndex((byte, i) => byte !== expected[i])).toBe(-1);
   });
 });

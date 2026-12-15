@@ -96,6 +96,7 @@ export * from './generated/io/writerconfiguration';
 export * from './generated/io/dxf/dxfstreamwriter';
 export * from './generated/io/dxf/dxfwriter';
 export * from './records';
+export * from './sheet-viewports';
 export * from './edits';
 export * from './groups';
 export * from './layer-add';

@@ -1561,14 +1561,17 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - the table of coordinates, and leaders;
     - pens, SVG, PNG, and all sheets at once;
     - the check of a boundary plan.
-  - **Found and corrected since,** by the tests here and on CI and by the check by hand in the browser: the PRD's §10, D30 to D41. D32 came
+  - **Found and corrected since,** by the tests here and on CI and by the check by hand in the browser: the PRD's §10, D30 to D45. D32 came
     from the owner: a shape erased far away kept zoom extents for good, so a save now measures its cell again. D33: on a phone, the command
     line's lines took a tap meant for the drawing. D34: a sheet's own viewport stood above every sheet in landscape, and a sheet
     from a template looked at the model's origin. D35: 77 tools had no tooltip. D36: a sheet from a
     template kept the template's 1:500 north arrow, and the plot check's "Show" could not bring another sheet into a pane. D37: a scale bar's numbers crossed the bar. D38: a
     view changed after a reload was saved in the head too, and the drawing no longer opened. D39: tables and labels named their APPID by a copy, and were
     not found again after a reload. D40: a DXF gave every view of a sheet id 1, the paper's own (older than Stage 4). D41: a sheet
-    deleted after a reload was not saved, its cell's count of primitives below 0.
+    deleted after a reload was not saved, its cell's count of primitives below 0. D42: UPDATEFIELD wrote the drawing's scale in a title block, and a view's
+    new scale left it; both now take the sheet's first view. D43: any new, renamed or deleted sheet set every title block's date to today. D44: a plot of a
+    sheet in landscape drew the paper's own viewport, a frame up past the page and the model at 1:1 inside it. D45: a save that measured a sheet's cell
+    again counted that viewport too, and zoom extents fitted it.
   - **Left:**
     - the rest of the check by hand, and a try on a real phone (M8);
     - the samples opened in Pythagoras, AutoCAD and Acrobat;

@@ -24,7 +24,8 @@ export interface AttributeField {
 export interface FieldContext {
   /** The sheet's scale as `n` of 1:n. */
   readonly scale: number | null;
-  readonly date: Date;
+  /** The day the date fields take; null where they keep their text, as when another sheet is renamed (annotation PRD D43). */
+  readonly date: Date | null;
   /** The drawing's coordinate system as the page names it (an EPSG name). */
   readonly coordinateSystem: string | null;
   /** The sheet's place among the sheets, from 1. */
@@ -60,7 +61,7 @@ export function fieldText(field: AttributeField, context: FieldContext): string 
     case 'scale':
       return context.scale === null ? null : (format ?? '1:{n}').replace('{n}', String(context.scale));
     case 'date':
-      return formatDate(context.date, format ?? 'dd/MM/yyyy');
+      return context.date === null ? null : formatDate(context.date, format ?? 'dd/MM/yyyy');
     case 'coordinateSystem':
       return context.coordinateSystem === null ? null : systemText(context.coordinateSystem);
     case 'sheetNumber':
