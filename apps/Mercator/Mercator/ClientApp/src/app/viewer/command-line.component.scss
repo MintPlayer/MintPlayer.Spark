@@ -6,8 +6,13 @@
   container-type: inline-size;
 }
 
+/*
+ * Only what is pressed takes the pointer: the suggestions and the field. The lines above them are only read, and a tap or a
+ * click on them goes to the drawing below. On a phone the notice of replaced fonts took three lines over the drawing, where
+ * Point's next tap went, and the tap was lost (annotation PRD D33).
+ */
 .command-box {
-  pointer-events: auto;
+  pointer-events: none;
   width: min(40rem, 100%);
   padding: 0.25rem;
   font-size: 0.8125rem;
@@ -49,6 +54,11 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.suggestions,
+bs-form {
+  pointer-events: auto;
 }
 
 /* The suggestions (§5.54), between the lines and the field: the field stays where it was. */

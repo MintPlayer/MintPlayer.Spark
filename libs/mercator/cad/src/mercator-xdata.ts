@@ -7,9 +7,14 @@ import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './
 // - MERCATOR_STYLE: key/value pairs. A style drawing's item settings on its LAYER (D23: kind, size, display, rotatable,
 //   north), a hotspot's or snap point's role on its POINT (D23), and a copied item's source on its BLOCK or LTYPE (D25).
 // - MERCATOR_LAYER: key/value pairs on a LAYER record: `noSnap` for the Frozen state (D43).
+// - MERCATOR_VIEW: key/value pairs on a VIEWPORT: `correction`, the factor for texts and line weights, a real above 0 (annotation
+//   and plotting PRD D22).
+// - MERCATOR_FIELD: key/value pairs on an ATTDEF and its ATTRIBs: the field a value was made from (annotation PRD D21).
 // - MERCATOR_COMMENT: a shape's comment (D42), as strings of at most 255 bytes of UTF-8, joined when read.
 // - MERCATOR_SURVEY: key/value pairs on a survey point: how well it was measured, the survey it belongs to and the code its
 //   lines were drawn with; and on a line drawn from codes: its code and its form then (docs/mercator_surveying_PRD.md D17, D30).
+// - MERCATOR_ANNOT: key/value pairs of the annotation (annotation PRD D7, D8, D23): which line a label belongs to, what a table, a
+//   legend, a north arrow or a scale bar was made with (on its INSERT), and that a typed number is meant.
 //
 // A key is a string record; its value is the next record: a string, a real for a number, or a 16-bit integer for a
 // boolean. The export registers each application id (§5.43 of docs/mercator_PRD.md).
@@ -18,6 +23,16 @@ import { AppId, ExtendedData, type CadObject, type ExtendedDataRecord } from './
 export const STYLE_APP = 'MERCATOR_STYLE';
 /** Key/value pairs on a LAYER record: `noSnap` (styles PRD D43). */
 export const LAYER_APP = 'MERCATOR_LAYER';
+/** Key/value pairs on a viewport: `correction` (annotation and plotting PRD D22). */
+export const VIEW_APP = 'MERCATOR_VIEW';
+/** Key/value pairs on an ATTDEF and its ATTRIBs: the field of a value (annotation and plotting PRD D21). */
+export const FIELD_APP = 'MERCATOR_FIELD';
+/** Key/value pairs of labels, tables and dimensions (annotation and plotting PRD D7, D8, D23). */
+export const ANNOT_APP = 'MERCATOR_ANNOT';
+/** On the INSERT of a table, a legend, a north arrow or a scale bar: which one it is. */
+export const TABLE_ID = 'tableId';
+/** What the `tableId` of a north arrow starts with; the view it follows comes after it. */
+export const NORTH_TABLE = 'north:';
 /** A shape's comment (styles PRD D42). */
 export const COMMENT_APP = 'MERCATOR_COMMENT';
 /** Key/value pairs on a survey point and on a line drawn from codes (docs/mercator_surveying_PRD.md D17, D30). */
@@ -52,6 +67,12 @@ export function readKeyValues(object: CadObject, app: string): Map<string, XData
     else if (value.tag === 'ExtendedDataInteger16') values.set(key.value, value.value !== 0);
   }
   return values;
+}
+
+/** Whether an insert is one of Mercator's north arrows. */
+export function isNorthArrow(insert: CadObject): boolean {
+  const id = readKeyValues(insert, ANNOT_APP).get(TABLE_ID);
+  return typeof id === 'string' && id.startsWith(NORTH_TABLE);
 }
 
 /** Sets these pairs among those of the object's group of `app`; null takes a pair away. */

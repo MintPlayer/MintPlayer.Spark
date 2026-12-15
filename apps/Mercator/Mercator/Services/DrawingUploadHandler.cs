@@ -28,6 +28,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     [Inject] private readonly ISparkStore store;
     [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly DrawingService drawings;
+    [Inject] private readonly MercatorAccess access;
     [Inject] private readonly DrawingChannels channels;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
 
@@ -64,8 +65,8 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     {
         var key = upload.Target;
         if (!DrawingService.DrawingKey().IsMatch(key)) return Missing();
-        var drawing = await session.LoadAsync<Drawing>(DrawingService.DrawingId(key), cancellationToken);
-        if (drawing is null || drawing.CreatedBy != upload.UserId) return Missing();
+        var drawing = await access.LoadEditableAsync(key, upload.UserId, cancellationToken);
+        if (drawing is null) return Missing();
         var request = data.ValueKind == JsonValueKind.Object ? data.Deserialize<OpenData>(JsonSerializerOptions.Web) : null;
         if (request?.BaseVersion is not { } baseVersion) return SparkUploadResult.Refused(400, "import.baseVersion", "An import names the version it replaces.");
 
@@ -218,7 +219,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
                 + rasters.Sum(r => (long)r.Colour.Length + r.Layer.Length) - existingRasters.Values.Sum(r => r is null ? 0 : r.ColourBytes + r.LayerBytes);
 
             // Approximate while batches are in flight (each sees the others' totals only once stored); the commit is exact.
-            var storage = await drawings.StorageBytesAsync(drawing.CreatedBy!, cancellationToken);
+            var storage = await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken);
             if (delta > 0 && storage + import.Bytes + delta > Q.MaxStorageBytes) return StorageQuota();
 
             for (var i = 0; i < cells.Count; i++)
@@ -292,14 +293,14 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
     {
         var key = upload.Target;
         var generation = upload.State!;
-        var drawing = await session.LoadAsync<Drawing>(DrawingService.DrawingId(key), cancellationToken);
-        if (drawing is null || drawing.CreatedBy != upload.UserId) return Missing();
+        var drawing = await access.LoadEditableAsync(key, upload.UserId, cancellationToken);
+        if (drawing is null) return Missing();
 
         // The content commits apart, before the drawing's save, as the editor's operations do (DrawingService.ApplyAsync).
         using var s = store.OpenSession();
         s.OptimisticConcurrency = true;
         var content = await s.LoadAsync<DrawingContent>(DrawingService.ContentId(key), cancellationToken);
-        if (content?.Generation == generation) return Committed(drawing, content, await drawings.StorageBytesAsync(drawing.CreatedBy!, cancellationToken));
+        if (content?.Generation == generation) return Committed(drawing, content, await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken));
         var import = await s.LoadAsync<DrawingImport>(DrawingService.ImportId(key, generation), cancellationToken);
         if (import is null) return Gone();
         content ??= await DrawingService.StoreEmptyContentAsync(s, drawing, key, cancellationToken);
@@ -338,7 +339,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
 
         var headJson = head.GetRawText();
         var bytes = headJson.Length + chunkBytes + cellBytes + rasterBytes;
-        var others = await drawings.StorageBytesAsync(drawing.CreatedBy!, cancellationToken) - drawing.ContentBytes;
+        var others = await drawings.StorageBytesAsync(MercatorAccess.StorageOwnerOf(drawing)!, cancellationToken) - drawing.ContentBytes;
         if (others + bytes > Q.MaxStorageBytes) return StorageQuota();
 
         var old = content.Generation;

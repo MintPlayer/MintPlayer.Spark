@@ -1,0 +1,104 @@
+@use '../dimensions/dims-form';
+
+/* The styles on the left, the change of the selected ones on the right; on a phone one above the other. */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 52rem) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+
+  button {
+    min-height: 2.25rem;
+  }
+}
+
+.list {
+  overflow: auto;
+  max-height: 24rem;
+  font-size: 0.875rem;
+
+  th,
+  td {
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .tick {
+    width: 2rem;
+  }
+
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .label {
+    cursor: pointer;
+  }
+
+  .selected {
+    background: var(--bs-primary-bg-subtle);
+  }
+
+  .own {
+    color: var(--bs-secondary-color);
+  }
+
+  input[type='text'] {
+    min-height: 2rem;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-end: 0.375rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.2rem;
+  vertical-align: text-bottom;
+}
+
+/* The file input is a real input, hidden from the eye but not from the keyboard; its label is the button. */
+.file-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.375rem;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 2px;
+  }
+}
+
+.replace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}

@@ -1,0 +1,77 @@
+.note {
+  margin: 0 0 0.75rem;
+  opacity: 0.8;
+}
+
+.password {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.chosen {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  gap: 1rem;
+  margin: 0.75rem 0;
+}
+
+/* A phone: the picture above its settings. */
+@media (max-width: 575.98px) {
+  .chosen {
+    grid-template-columns: 1fr;
+  }
+}
+
+.preview {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid currentcolor;
+  background: #fff;
+}
+
+.no-preview {
+  margin: 0;
+  opacity: 0.7;
+}
+
+.settings {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hint {
+  opacity: 0.7;
+}
+
+.layers {
+  margin: 0.75rem 0;
+  padding: 0;
+  border: 0;
+  max-height: 10rem;
+  overflow: auto;
+
+  legend {
+    font-weight: 600;
+  }
+}
+
+.over {
+  color: var(--bs-danger, #dc3545);
+  font-weight: 600;
+}
+
+.heading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}

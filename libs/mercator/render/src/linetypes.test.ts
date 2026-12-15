@@ -39,6 +39,14 @@ describe('the built-in set (styles PRD D20, S9)', () => {
     expect(new Set(BUILT_IN_LINETYPES.map((t) => t.labelKey)).size).toBe(BUILT_IN_LINETYPES.length);
   });
 
+  it('turns a millimetre on paper into the units of the space it is drawn in: a sheet\'s print scale is 1000 / mmPerUnit (print spaces round)', () => {
+    // The sheet's own pass gives `TiledPass.printScale`, which is the `scale` here: 1 unit a millimetre on a sheet in mm, 0.001 on one in metres.
+    expect(worldPerMm('printed', 'item', 1000 / 1, 1, 2)).toBe(1);
+    expect(worldPerMm('printed', 'item', 1000 / 1000, 1, 2)).toBeCloseTo(0.001, 12);
+    // The model of a drawing in millimetres at 1:500 is 500 units a millimetre.
+    expect(worldPerMm('printed', 'item', 500 * 1000, 1, 2)).toBe(500);
+  });
+
   it('gives the LTYPE record its elements in drawing units at the drawing’s scale', () => {
     const dashed = BUILT_IN_LINETYPES.find((t) => t.name === 'ISO02W100')!;
     // 12 mm on paper at 1:500 is 6 m.

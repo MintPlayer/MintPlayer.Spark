@@ -1,0 +1,114 @@
+<section class="py-4" data-fonts-page>
+  <h1>{{ 'app.fontsTitle' | t }}</h1>
+  <p class="lead">{{ 'app.fontsLead' | t }}</p>
+
+  <div class="toolbar">
+    <bs-form>
+      <input type="file" multiple [accept]="accept" [disabled]="working()" [title]="'app.fontsChooseTitle' | t" [attr.aria-label]="'app.fontsChoose' | t" (change)="upload($event)" data-fonts-input />
+    </bs-form>
+    <a [color]="colors.secondary" routerLink="/account" [title]="'app.fontsBackTitle' | t" data-fonts-back>{{ 'app.fontsBack' | t }}</a>
+  </div>
+  <p class="right" data-fonts-right>{{ 'app.fontsRight' | t }}</p>
+
+  @if (working()) {
+    <p class="working" data-fonts-working>{{ 'app.fontsWorking' | t }}</p>
+  }
+  @for (message of errors(); track message) {
+    <bs-alert color="danger" data-fonts-error>{{ message }}</bs-alert>
+  }
+  @if (added() > 0 && errors().length === 0 && !working()) {
+    <bs-alert color="success" data-fonts-added>{{ 'app.fontsAdded' | t }}</bs-alert>
+  }
+
+  @if (askText(); as text) {
+    <bs-alert color="warning" data-fonts-ask>
+      {{ text }}
+      <span class="actions">
+        <button type="button" [color]="colors.danger" [title]="'app.fontsDeleteConfirmTitle' | t" [disabled]="working()" (click)="confirmDelete()" data-fonts-delete-confirm>{{ 'app.fontsDeleteConfirm' | t }}</button>
+        <button type="button" [color]="colors.secondary" [title]="'app.fontsDeleteKeepTitle' | t" [disabled]="working()" (click)="asking.set(null)" data-fonts-delete-keep>{{ 'app.fontsDeleteKeep' | t }}</button>
+      </span>
+    </bs-alert>
+  }
+
+  @switch (loading()) {
+    @case ('failed') {
+      <bs-alert color="danger" data-fonts-load-failed>
+        {{ 'app.fontsLoadFailed' | t }}
+        <span class="actions">
+          <button type="button" [color]="colors.secondary" [title]="'app.toolsRetryTitle' | t" (click)="load()" data-fonts-retry>{{ 'app.toolsRetry' | t }}</button>
+        </span>
+      </bs-alert>
+    }
+    @case ('loaded') {
+      <bs-table [hover]="true">
+        <thead>
+          <tr>
+            <th>{{ 'app.fontsColumnName' | t }}</th>
+            <th>{{ 'app.fontsColumnKind' | t }}</th>
+            <th>{{ 'app.fontsColumnSize' | t }}</th>
+            <th>{{ 'app.fontsColumnSample' | t }}</th>
+            <th><span class="visually-hidden">{{ 'app.fileListActions' | t }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.asset.id) {
+            <tr [attr.data-fonts-row]="row.asset.id" [attr.data-kind]="row.asset.kind">
+              <td class="name">{{ row.asset.name }}</td>
+              <td>
+                <bs-badge color="secondary" data-fonts-kind>{{ row.kindKey | t }}</bs-badge>
+              </td>
+              <td class="size">{{ row.size }}</td>
+              <td class="sample">
+                @if (row.isFont) {
+                  @if (sampleOf(row.asset); as sample) {
+                    @if (isSample(sample)) {
+                      <svg
+                        class="glyphs"
+                        [attr.viewBox]="'0 0 ' + sample.width + ' ' + sample.height"
+                        [attr.width]="sample.width * 0.25"
+                        [attr.height]="sample.height * 0.25"
+                        role="img"
+                        [attr.aria-label]="'app.fontsSample' | t"
+                        data-fonts-sample
+                      >
+                        @if (sample.kind === 'stroke') {
+                          <path [attr.d]="sample.path" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+                        } @else {
+                          <path [attr.d]="sample.path" fill="currentColor" fill-rule="nonzero" />
+                        }
+                      </svg>
+                    } @else if (sample === 'loading') {
+                      <small class="hint">{{ 'app.fontsSampleLoading' | t }}</small>
+                    } @else {
+                      <small class="hint" data-fonts-sample-none>{{ 'app.fontsSampleNone' | t }}</small>
+                    }
+                  } @else {
+                    <button type="button" [color]="colors.secondary" [title]="'app.fontsSampleShowTitle' | t" (click)="showSample(row.asset)" data-fonts-sample-show>{{ 'app.fontsSampleShow' | t }}</button>
+                  }
+                }
+              </td>
+              <td class="actions-cell">
+                <a [color]="colors.secondary" [href]="row.asset.download" [title]="'app.fontsDownloadTitle' | t" [attr.aria-label]="'app.fontsDownload' | t" data-fonts-download>
+                  <spark-icon name="download" />
+                </a>
+                <button type="button" [color]="colors.danger" [title]="'app.fontsDeleteTitle' | t" [attr.aria-label]="'app.fontsDelete' | t" [disabled]="working()" (click)="asking.set(row.asset)" data-fonts-delete>
+                  <spark-icon name="trash" />
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="empty" data-fonts-empty>{{ 'app.fontsEmpty' | t }}</td>
+            </tr>
+          }
+        </tbody>
+      </bs-table>
+      @if (storageText(); as text) {
+        <p class="storage" data-fonts-storage>{{ text }}</p>
+      }
+    }
+    @default {
+      <p class="working">{{ 'app.fontsLoading' | t }}</p>
+    }
+  }
+</section>

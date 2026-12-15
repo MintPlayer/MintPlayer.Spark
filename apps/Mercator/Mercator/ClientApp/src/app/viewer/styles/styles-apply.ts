@@ -151,8 +151,8 @@ export function placeBlock(view: StylesHost['view'], made: Command): void {
 }
 
 /**
- * Adds what `uses` names and the drawing lacks, as one command. `scale` is the drawing's 1:n; a print-size line style and
- * built-in linetype are written in drawing units at it, with `printScale` (D4, D29).
+ * Adds what `uses` names and the drawing lacks, as one command. `scale` is the model's print scale (`modelPrintScaleOf`: its drawing units
+ * in one metre of paper); a print-size line style and built-in linetype are written in drawing units at it, with `printScale` (D4, D29).
  */
 export function applyStyleUses(host: StylesHost, name: string, uses: StyleUses, scale: number): Applied {
   const view = host.view;

@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { textOptions } from '../viewer/fonts/drawing-fonts';
 import {
   BlockRecord,
   CadDocument,
@@ -485,7 +486,7 @@ class StreamingImport {
     const blocks = await stored.blocks();
     partial.load(blocks);
     const document = partial.document;
-    this.context = new DrawContext(document);
+    this.context = new DrawContext(document, textOptions());
     const records = new Map(document.blockRecords.entries().map((record) => [record.handle.toString(16).toUpperCase(), record]));
     const model = document.blockRecords.entries().find((record) => /^\*model_space$/i.test(record.name));
     const map = new SystemMap(job);
@@ -553,7 +554,7 @@ class StreamingImport {
     const stream = new ImportStream({
       begin: (document) => {
         this.headPassEnded = performance.now();
-        this.context = new DrawContext(document);
+        this.context = new DrawContext(document, textOptions());
         if (!dwg) this.reporter.report('head', file.size, file.size, true);
         pass = 'entities';
         source.furthest = 0;

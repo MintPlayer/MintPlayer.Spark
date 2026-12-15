@@ -81,6 +81,22 @@ public partial class MercatorLegalPagesTests
     }
 
     [Fact]
+    public void Version_3_names_the_pictures_PDFs_fonts_and_pen_tables_a_user_adds()
+    {
+        // docs/mercator_annotation_plotting_PRD.md §11: since Stage 4 a picture or PDF is kept as it was sent.
+        var privacy = MercatorLegalPages.RenderPrivacy("en", Legal, Facts);
+        privacy.Should().NotContain("Your original file itself is not kept");
+        privacy.Should().Contain("The drawing file itself (DWG, DXF or Pythagoras) is not kept");
+        privacy.Should().Contain("The pictures and PDFs you place in a drawing").And.Contain("not been opened for 30 days");
+        privacy.Should().Contain("pen tables (CTB, STB)").And.Contain("the list of your fonts and pen tables");
+        privacy.Should().Contain("the shapes you copied");
+
+        var terms = MercatorLegalPages.RenderTerms("en", Legal, Facts);
+        terms.Should().Contain("allow it to be embedded in the PDFs you make");
+        terms.Should().Contain("500 MB of data (the drawings, their snapshots, their pictures and PDFs, and your fonts and pen tables together)");
+    }
+
+    [Fact]
     public void Missing_operator_details_show_as_to_be_completed()
     {
         MercatorLegalPages.RenderPrivacy("nl", new SparkLegalOptions(), Facts).Should().Contain("[nog in te vullen]");

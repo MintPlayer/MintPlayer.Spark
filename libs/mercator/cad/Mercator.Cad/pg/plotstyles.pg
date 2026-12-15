@@ -1,0 +1,174 @@
+// Named plot styles (STB): the plot style of an entity or a layer by its name (Mercator annotation PRD F7; no
+// counterpart in ACadSharp, which reads an entity's plot style handle and drops it).
+//
+// A drawing with named plot styles lists the styles it knows in the root dictionary's ACAD_PLOTSTYLENAME, a dictionary
+// with a default whose entries are placeholders keyed by the style's name (Normal and the styles of the STB file). An
+// entity or a layer names one of those placeholders by its handle; an entity also says whether it takes the style of
+// its layer, its block, the dictionary's default or the placeholder (Entity.plotStyleType). What a name stands for
+// (colour, lineweight, screening) is in the STB file, which is no part of the drawing.
+import "std.strings"
+import { List } from "std.collections"
+import { CadDictionary, CadDictionaryWithDefault, NonGraphicalObject } from "./cadobject"
+import { CadDocument } from "./document"
+import { EntityPlotStyleType } from "./header/headerenums"
+import { Entity } from "./entities/entity"
+import { Layer } from "./tables/layer"
+import { AcdbPlaceHolder } from "./objects/smallobjects"
+
+// The name of the dictionary of the plot styles.
+let plotStyleDictionaryName: string = "ACAD_PLOTSTYLENAME"
+
+// The name of the style a drawing's dictionary has by default.
+let plotStyleNormalName: string = "Normal"
+
+// The root dictionary's plot style dictionary; null when the drawing has none.
+fn plotStyleDictionary(document: CadDocument): CadDictionary? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let found = root.get(plotStyleDictionaryName)
+  if found is CadDictionary dictionary {
+    return dictionary
+  }
+  return null
+}
+
+// The names of the plot styles the drawing knows, in the dictionary's order.
+fn plotStyleNames(document: CadDocument): List<string> {
+  let dictionary = plotStyleDictionary(document)
+  if dictionary == null {
+    return List<string>()
+  }
+  return dictionary.entryNames()
+}
+
+// The plot style named `name`, ignoring case; null when the drawing has none of that name.
+fn plotStyleByName(document: CadDocument, name: string): NonGraphicalObject? {
+  let dictionary = plotStyleDictionary(document)
+  if dictionary == null {
+    return null
+  }
+  return dictionary.get(name)
+}
+
+// The name of a plot style (its key in the dictionary); "" for none, and for an object that is not one of the
+// dictionary's entries. The dictionary's default entry, which may be outside its entries, is called Normal.
+fn plotStyleNameOf(document: CadDocument, style: NonGraphicalObject?): string {
+  if style == null {
+    return ""
+  }
+  let dictionary = plotStyleDictionary(document)
+  if dictionary == null {
+    return ""
+  }
+  let entries = dictionary.entries()
+  let names = dictionary.entryNames()
+  for i in 0..entries.count {
+    if entries[i] == style {
+      return names[i]
+    }
+  }
+  if dictionary is CadDictionaryWithDefault withDefault {
+    let fallback = withDefault.defaultEntry
+    if fallback != null && fallback == style {
+      return plotStyleNormalName
+    }
+  }
+  return ""
+}
+
+// The placeholder of the plot style `name`, made and added to the dictionary when the drawing lacks it (and the
+// dictionary, with the default Normal, when the drawing has none). A made object takes the header's next handle.
+fn ensurePlotStyle(document: CadDocument, name: string): NonGraphicalObject? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let known = plotStyleDictionary(document)
+  var dictionary: CadDictionary = CadDictionaryWithDefault()
+  if known != null {
+    dictionary = known
+  } else {
+    dictionary.handle = document.header.handleSeed
+    document.header.handleSeed = dictionary.handle + 1
+    root.add(plotStyleDictionaryName, dictionary)
+  }
+  let found = dictionary.get(name)
+  if found != null {
+    return found
+  }
+  let placeholder = AcdbPlaceHolder()
+  placeholder.handle = document.header.handleSeed
+  document.header.handleSeed = placeholder.handle + 1
+  dictionary.add(name, placeholder)
+  return placeholder
+}
+
+// The plot style an entity takes: its own name, or "" for the style of its layer (ByLayer), its block (ByBlock) or the
+// dictionary's default (Normal).
+fn entityPlotStyleName(document: CadDocument, entity: Entity): string {
+  if entity.plotStyleType == EntityPlotStyleType.ByObjectId {
+    return plotStyleNameOf(document, entity.plotStyle)
+  }
+  if entity.plotStyleType == EntityPlotStyleType.ByDictionaryDefault {
+    return plotStyleNormalName
+  }
+  return ""
+}
+
+// Gives the entity the plot style `name`; an empty name takes it back to its layer's. The style is made when the
+// drawing lacks it. False when the drawing has no root dictionary to hold it.
+fn setEntityPlotStyle(document: CadDocument, entity: Entity, name: string): bool {
+  if name.isEmpty() {
+    entity.plotStyleType = EntityPlotStyleType.ByLayer
+    entity.plotStyle = null
+    return true
+  }
+  let style = ensurePlotStyle(document, name)
+  if style == null {
+    return false
+  }
+  entity.plotStyleType = EntityPlotStyleType.ByObjectId
+  entity.plotStyle = style
+  return true
+}
+
+// The plot style of a layer: its name, "" for none.
+fn layerPlotStyleName(document: CadDocument, layer: Layer): string {
+  if layer.plotStyleName == 0 {
+    return ""
+  }
+  let dictionary = plotStyleDictionary(document)
+  if dictionary == null {
+    return ""
+  }
+  let entries = dictionary.entries()
+  let names = dictionary.entryNames()
+  for i in 0..entries.count {
+    if entries[i].handle == layer.plotStyleName {
+      return names[i]
+    }
+  }
+  if dictionary is CadDictionaryWithDefault withDefault {
+    let fallback = withDefault.defaultEntry
+    if fallback != null && fallback.handle == layer.plotStyleName {
+      return plotStyleNormalName
+    }
+  }
+  return ""
+}
+
+// Gives the layer the plot style `name` (made when the drawing lacks it); an empty name clears it.
+fn setLayerPlotStyle(document: CadDocument, layer: Layer, name: string): bool {
+  if name.isEmpty() {
+    layer.plotStyleName = 0
+    return true
+  }
+  let style = ensurePlotStyle(document, name)
+  if style == null {
+    return false
+  }
+  layer.plotStyleName = style.handle
+  return true
+}

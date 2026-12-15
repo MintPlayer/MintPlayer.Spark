@@ -1,0 +1,68 @@
+<bs-table [hover]="true" data-template-list>
+  <tbody>
+    @for (row of rows(); track row.id) {
+      <tr [attr.data-template]="row.listing.name" [class.chosen]="row.id === selected()">
+        <td class="picture">
+          <svg [attr.viewBox]="row.picture.viewBox" role="img" [attr.aria-label]="row.title" preserveAspectRatio="xMidYMid meet">
+            @for (rect of row.picture.rects; track $index) {
+              <rect [attr.x]="rect.x" [attr.y]="rect.y" [attr.width]="rect.width" [attr.height]="rect.height" [attr.class]="'shape-' + rect.kind" />
+            }
+          </svg>
+        </td>
+        <td class="name">
+          @if (renaming(); as own) {
+            @if (own.id === row.id) {
+              <input
+                type="text"
+                autocomplete="off"
+                [value]="own.text"
+                (input)="renaming.set({ id: own.id, text: $any($event.target).value })"
+                (keydown.enter)="$event.preventDefault(); finishRename(row.listing)"
+                (keydown.escape)="renaming.set(null)"
+                data-template-rename-input
+              />
+            } @else {
+              <ng-container *ngTemplateOutlet="plain; context: { row }" />
+            }
+          } @else {
+            <ng-container *ngTemplateOutlet="plain; context: { row }" />
+          }
+          <small class="detail">{{ row.sides }} - {{ row.listing.starter ? ('app.tplStarter' | t) : row.listing.drawingName }}</small>
+          @if (asking() === row.id) {
+            <bs-alert color="warning" data-template-ask>
+              {{ 'app.tplDeleteAsk' | t }}
+              <span class="ask-actions">
+                <button type="button" [color]="colors.danger" [title]="'app.tplDeleteTitle' | t" [disabled]="disabled()" (click)="confirm(row.listing)" data-template-delete-confirm>{{ 'app.tplDelete' | t }}</button>
+                <button type="button" [color]="colors.secondary" (click)="asking.set(null)" data-template-delete-keep>{{ 'app.tplKeep' | t }}</button>
+              </span>
+            </bs-alert>
+          }
+        </td>
+        <td class="actions">
+          @if (!row.listing.starter) {
+            @if (renaming()?.id === row.id) {
+              <button type="button" [color]="colors.primary" [disabled]="disabled()" [title]="'app.tplRenameApply' | t" [attr.aria-label]="'app.tplRenameApply' | t" (click)="finishRename(row.listing)" data-template-rename-apply>
+                <spark-icon name="check-lg" />
+              </button>
+            } @else {
+              <button type="button" [color]="colors.secondary" [disabled]="disabled()" [title]="'app.tplRename' | t" [attr.aria-label]="'app.tplRename' | t" (click)="startRename(row.listing)" data-template-rename>
+                <spark-icon name="pencil" />
+              </button>
+            }
+            <button type="button" [color]="colors.danger" [disabled]="disabled()" [title]="'app.tplDelete' | t" [attr.aria-label]="'app.tplDelete' | t" (click)="ask(row.listing)" data-template-delete>
+              <spark-icon name="trash" />
+            </button>
+          }
+        </td>
+      </tr>
+    } @empty {
+      <tr>
+        <td colspan="3" class="empty" data-template-empty>{{ 'app.sheetNoTemplates' | t }}</td>
+      </tr>
+    }
+  </tbody>
+</bs-table>
+
+<ng-template #plain let-row="row">
+  <button type="button" class="pick" [disabled]="disabled()" [attr.aria-pressed]="row.id === selected()" (click)="chosen.emit(row.listing)" data-template-pick>{{ row.title }}</button>
+</ng-template>

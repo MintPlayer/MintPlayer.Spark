@@ -1,5 +1,6 @@
 import { referenceKey, type CadObject, type Entity, type Operation, type PartialDocument, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext, EntityMeasurer, ROW_FLOATS } from '@mintplayer/mercator-render';
+import { textOptions } from '../fonts/drawing-fonts';
 import type { Opened } from '../view.worker';
 
 // A command that replaces a definition (docs/mercator_library_update_PRD.md S4): the block of a symbol, or a linetype. No
@@ -156,8 +157,8 @@ export async function redefined(
   cellText: (name: string) => Promise<string>,
   atOnce: number,
 ): Promise<Redefined> {
-  const before = new DrawContext(held.document);
-  const after = new DrawContext(view.builder.entities([]).document);
+  const before = new DrawContext(held.document, textOptions());
+  const after = new DrawContext(view.builder.entities([]).document, textOptions());
   const changed = changedBy(view, replaced, before, after);
   const handles = [...changed.blocks, ...changed.lineTypes, ...changed.layers];
   if (handles.length === 0) return NOTHING;

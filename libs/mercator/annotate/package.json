@@ -1,0 +1,26 @@
+{
+  "name": "@mintplayer/mercator-annotate",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Mercator's builder of annotation: the blocks of dimensions, leaders and tables, from their styles.",
+  "keywords": [
+    "cad",
+    "dimension",
+    "leader",
+    "table",
+    "mintplayer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/annotate"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

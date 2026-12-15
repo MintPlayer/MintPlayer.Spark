@@ -1,0 +1,97 @@
+<bs-modal [open]="open()" (openChange)="closeRequested($event)" [closeOnBackdrop]="!busy()" [closeOnEscape]="!busy()">
+  <ng-container *bsModalHeader>{{ (replacing() ? 'app.pdfFileReplaceTitle' : 'app.pdfFileTitle') | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-pdf-file>
+      <p class="note">{{ 'app.pdfFileLead' | t }}</p>
+      <input type="file" accept=".pdf,application/pdf" [disabled]="busy()" [title]="'app.pdfFileChooseTitle' | t" [attr.aria-label]="'app.pdfFileChoose' | t" (change)="pick($event)" data-pdf-file-input />
+
+      @if (loading()) {
+        <p class="note" data-pdf-file-loading>{{ 'app.pdfFileLoading' | t }}</p>
+      }
+
+      @if (needsPassword(); as reason) {
+        <div class="password" data-pdf-file-password>
+          <label for="pdf-file-password">{{ (reason === 'wrong' ? 'app.pdfFilePasswordWrong' : 'app.pdfFilePasswordNeeded') | t }}</label>
+          <input
+            id="pdf-file-password"
+            type="password"
+            autocomplete="off"
+            [value]="password()"
+            [title]="'app.pdfFilePasswordTitle' | t"
+            (input)="password.set($any($event.target).value)"
+            (keydown.enter)="tryPassword()"
+            data-pdf-file-password-input
+          />
+          <button type="button" [color]="colors.secondary" [title]="'app.pdfFilePasswordOpenTitle' | t" [disabled]="loading()" (click)="tryPassword()" data-pdf-file-password-open>{{ 'app.pdfFilePasswordOpen' | t }}</button>
+        </div>
+      }
+
+      @if (summary(); as s) {
+        <div class="chosen" data-pdf-file-chosen>
+          <div class="picture">
+            @if (preview() !== null) {
+              <canvas #previewCanvas class="preview" [attr.aria-label]="'app.pdfFilePreview' | t" data-pdf-file-preview></canvas>
+            } @else {
+              <p class="no-preview" data-pdf-file-no-preview>{{ (previewSkipped() ? 'app.pdfFileNoPreviewLarge' : 'app.pdfFileNoPreview') | t }}</p>
+            }
+          </div>
+          <div class="settings">
+            <label for="pdf-file-page">{{ 'app.pdfFilePage' | t }}</label>
+            <input id="pdf-file-page" type="number" min="1" [max]="s.pageCount" step="1" [value]="page()" [disabled]="s.pageCount < 2 || busy()" [title]="'app.pdfFilePageTitle' | t" (change)="goToPage($any($event.target).value)" data-pdf-file-page />
+            <small class="hint">{{ 'app.pdfFilePageOf' | t }} {{ s.pageCount }}</small>
+            @if (pageText(); as text) {
+              <small class="hint" data-pdf-file-page-size>{{ text }}</small>
+            }
+
+            <label for="pdf-file-scale">{{ 'app.pdfFileScale' | t }}</label>
+            <span class="scale">
+              1 :
+              <input id="pdf-file-scale" type="number" min="1" step="any" [value]="scale()" [disabled]="busy()" [title]="'app.pdfFileScaleTitle' | t" (input)="scale.set($any($event.target).value)" data-pdf-file-scale />
+            </span>
+            <small class="hint">{{ 'app.pdfFileScaleHint' | t }}</small>
+          </div>
+        </div>
+
+        @if (s.layers.length > 0) {
+          <fieldset class="layers" data-pdf-file-layers>
+            <legend>{{ 'app.pdfFileLayers' | t }}</legend>
+            @for (layer of s.layers; track layer.id) {
+              <bs-checkbox [checked]="!off().has(layer.name)" [disabled]="busy()" [title]="'app.pdfFileLayerTitle' | t" (checkedChange)="toggleLayer(layer.name, $event)" data-pdf-file-layer>{{ layer.name }}</bs-checkbox>
+            }
+          </fieldset>
+        }
+        @if (storage(); as st) {
+          <p [class.over]="st.over" data-pdf-file-storage>{{ st.text }}</p>
+        }
+        @if (storage()?.over === true) {
+          <bs-alert color="danger" data-pdf-file-over>{{ 'app.imageFileOver' | t }}</bs-alert>
+        }
+      }
+
+      @if (progress(); as phases) {
+        <spark-progress [progress]="phases" data-pdf-file-progress />
+      }
+      @if (error(); as text) {
+        <bs-alert color="danger" data-pdf-file-error>{{ text }}</bs-alert>
+      }
+
+      @if (pdfs().length > 0) {
+        <h3 class="heading">{{ 'app.pdfFileOwn' | t }}</h3>
+        <app-drawing-file-list [files]="pdfs()" [canUse]="true" [disabled]="busy() || loading()" (use)="useExisting($event)" />
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="(busy() ? 'app.imageFileStopTitle' : 'app.pdfFileCancelTitle') | t" (click)="cancel()" data-pdf-file-cancel>{{ 'common.cancel' | t }}</button>
+    <button
+      type="button"
+      [color]="colors.primary"
+      [title]="'app.pdfFileAddTitle' | t"
+      [disabled]="busy() || loading() || summary() === null || scaleNumber() === null || storage()?.over === true"
+      (click)="add()"
+      data-pdf-file-add
+    >
+      {{ (error() ? 'app.imageFileRetry' : 'app.pdfFileAdd') | t }}
+    </button>
+  </ng-container>
+</bs-modal>

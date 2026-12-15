@@ -1,0 +1,65 @@
+@if (styleDrawing()) {
+  <p class="none" data-typed-style-drawing>{{ 'app.typedStyleDrawing' | t }}</p>
+} @else {
+  <bs-form class="typed" data-typed-panel>
+    <div class="tools">
+      <bs-checkbox [checked]="onlyDiffering()" (checkedChange)="onlyDiffering.set($event)" [title]="'app.typedOnlyDifferTitle' | t" data-typed-only-differing>{{ 'app.typedOnlyDiffer' | t }}</bs-checkbox>
+      @if (summary().marked > 0) {
+        <bs-badge color="warning" [unit]="'app.typedMarked' | t" data-typed-marked>{{ summary().marked }}</bs-badge>
+      }
+    </div>
+
+    <div class="actions">
+      <button type="button" [color]="colors.primary" [disabled]="measuredIds().length === 0" [title]="'app.typedMeasuredTitle' | t" (click)="press('measured')" data-typed-measured>
+        {{ 'app.typedMeasured' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="settleIds().length === 0" [title]="'app.typedMeantTitle' | t" (click)="press('settle')" data-typed-settle>{{ 'app.typedMeant' | t }}</button>
+      @if (unsettleIds().length > 0) {
+        <button type="button" [color]="colors.secondary" [title]="'app.typedMarkAgainTitle' | t" (click)="press('unsettle')" data-typed-unsettle>{{ 'app.typedMarkAgain' | t }}</button>
+      }
+    </div>
+
+    @if (reading()) {
+      <p class="none" data-typed-reading>{{ 'app.typedReading' | t }}</p>
+    } @else if (shown().length === 0) {
+      <p class="none" data-typed-empty>{{ (rows().length === 0 ? 'app.typedNone' : 'app.typedNoneDiffer') | t }}</p>
+    } @else {
+      <div class="list" data-typed-list>
+        <bs-table [hover]="true">
+          <thead>
+            <tr>
+              <th scope="col" class="tick">
+                <bs-checkbox [checked]="allOn()" (checkedChange)="tickAll($event)" [title]="'app.typedTickAllTitle' | t" data-typed-all></bs-checkbox>
+              </th>
+              <th scope="col" class="number">{{ 'app.typedNumber' | t }}</th>
+              <th scope="col" class="number">{{ 'app.typedMeasuredLength' | t }}</th>
+              <th scope="col" class="number">{{ 'app.typedDifference' | t }}</th>
+              <th scope="col">{{ 'app.typedStatus' | t }}</th>
+              <th scope="col" class="zoom"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of shown(); track row.id) {
+              <tr [class.marked]="row.marked" [class.meant]="row.settled" [attr.data-typed-row]="row.id" [attr.data-typed-status]="row.marked ? 'marked' : row.settled ? 'meant' : 'same'">
+                <td class="tick">
+                  <bs-checkbox [checked]="ticked().has(row.id)" (checkedChange)="tick(row, $event)" [title]="'app.typedTickTitle' | t" [attr.data-typed-tick]="row.id"></bs-checkbox>
+                </td>
+                <td class="number" data-typed-text>{{ row.typed }}</td>
+                <td class="number" data-typed-measured-text>{{ row.measured }}</td>
+                <td class="number" data-typed-difference>{{ difference(row) }}</td>
+                <td>
+                  <span class="status">{{ statusKey(row) | t }}</span>
+                </td>
+                <td class="zoom">
+                  <button type="button" [color]="colors.secondary" [title]="'app.typedZoomTitle' | t" (click)="zoom.emit(row)" [attr.aria-label]="'app.typedZoomTitle' | t" [attr.data-typed-zoom]="row.id">
+                    <spark-icon name="tool-zoomWindow" />
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      </div>
+    }
+  </bs-form>
+}

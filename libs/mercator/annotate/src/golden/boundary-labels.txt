@@ -1,0 +1,8 @@
+MTEXT "20.00" (10, -0.225, 0) h=0.25 rot=0 att=5 [label]
+MTEXT "15.00" (20.225, 7.5, 0) h=0.25 rot=1.5708 att=5 [label]
+MTEXT "20.00" (10, 15.225, 0) h=0.25 rot=0 att=5 [label]
+MTEXT "15.00" (-0.225, 7.5, 0) h=0.25 rot=1.5708 att=5 [label]
+MTEXT "A" (-0.3475, -0.3475, 0) h=0.25 rot=0 att=5 [label]
+MTEXT "B" (20.3475, -0.3475, 0) h=0.25 rot=0 att=5 [label]
+MTEXT "C" (20.3475, 15.3475, 0) h=0.25 rot=0 att=5 [label]
+MTEXT "D" (-0.3475, 15.3475, 0) h=0.25 rot=0 att=5 [label]

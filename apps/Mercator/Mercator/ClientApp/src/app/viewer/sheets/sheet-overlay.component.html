@@ -1,0 +1,78 @@
+@if (sketch().sheetOverlay(); as overlay) {
+  <svg class="frames" data-viewer-sheet-overlay aria-hidden="true">
+    @for (frame of overlay.frames; track frame.handle) {
+      <path
+        class="frame"
+        [class.plotted]="frame.plotted"
+        [class.selected]="frame.selected"
+        [class.inside]="frame.inside"
+        [class.locked]="frame.locked"
+        [class.off]="!frame.on"
+        [attr.d]="frame.path"
+        [attr.data-sheet-view]="frame.handle"
+      />
+    }
+    @for (grip of overlay.grips; track grip.id) {
+      <rect class="grip" [class.move]="grip.id === 'move'" [attr.x]="grip.x - 5" [attr.y]="grip.y - 5" width="10" height="10" [attr.data-sheet-grip]="grip.id" />
+    }
+  </svg>
+  @if (overlay.bar; as bar) {
+    <div class="bar" role="toolbar" [attr.aria-label]="'app.paperViewBar' | t" [style.left.px]="bar.x" [style.top.px]="bar.y" data-viewer-sheet-bar>
+      @if (bar.on) {
+        <button
+          type="button"
+          class="tool"
+          [attr.aria-pressed]="bar.inside"
+          [title]="(bar.inside ? 'app.paperViewLeave' : 'app.paperViewEnter') | t"
+          [attr.aria-label]="(bar.inside ? 'app.paperViewLeave' : 'app.paperViewEnter') | t"
+          (click)="views().toggleInside(sketch(), bar.handle)"
+          data-sheet-enter
+        >
+          <spark-icon [name]="bar.inside ? 'x-lg' : 'bounding-box'" />
+        </button>
+      }
+      @if (bar.inside) {
+        <button type="button" class="tool" [disabled]="bar.locked" [title]="'app.paperViewZoomIn' | t" [attr.aria-label]="'app.paperViewZoomIn' | t" (click)="views().step(sketch(), bar.handle, 1)" data-sheet-zoom-in>
+          <spark-icon name="plus-square" />
+        </button>
+        <button type="button" class="tool" [disabled]="bar.locked" [title]="'app.paperViewZoomOut' | t" [attr.aria-label]="'app.paperViewZoomOut' | t" (click)="views().step(sketch(), bar.handle, -1)" data-sheet-zoom-out>
+          <spark-icon name="dash-square" />
+        </button>
+      }
+      <button
+        type="button"
+        class="tool"
+        [attr.aria-pressed]="bar.locked"
+        [title]="(bar.locked ? 'app.paperViewUnlock' : 'app.paperViewLock') | t"
+        [attr.aria-label]="(bar.locked ? 'app.paperViewUnlock' : 'app.paperViewLock') | t"
+        (click)="views().toggleLock(sketch(), bar.handle)"
+        data-sheet-lock
+      >
+        <spark-icon [name]="bar.locked ? 'lock' : 'unlock'" />
+      </button>
+      @if (bar.on) {
+        <button type="button" class="tool" [disabled]="bar.locked" [title]="'app.paperViewTurnLeft' | t" [attr.aria-label]="'app.paperViewTurnLeft' | t" (click)="views().turn(sketch(), bar.handle, 1)" data-sheet-turn-left>
+          <spark-icon name="arrow-counterclockwise" />
+        </button>
+        <button type="button" class="tool" [disabled]="bar.locked" [title]="'app.paperViewTurnRight' | t" [attr.aria-label]="'app.paperViewTurnRight' | t" (click)="views().turn(sketch(), bar.handle, -1)" data-sheet-turn-right>
+          <spark-icon name="arrow-clockwise" />
+        </button>
+        <bs-select
+          class="scale"
+          [disabled]="bar.locked"
+          [attr.aria-label]="'app.paperViewScale' | t"
+          [ngModel]="bar.scale === null ? '' : '' + bar.scale"
+          (ngModelChange)="views().setScale(sketch(), bar.handle, +$event)"
+          data-sheet-scale
+        >
+          @if (bar.scale === null) {
+            <option ngValue="">-</option>
+          }
+          @for (n of bar.scales; track n) {
+            <option [ngValue]="'' + n">1:{{ n }}</option>
+          }
+        </bs-select>
+      }
+    </div>
+  }
+}

@@ -60,6 +60,7 @@ import { List, Set } from "std.collections"
 import { Math } from "std.math"
 import "std.strings"
 import { ACadVersion } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { XY, XYZ, xyZero, xyzZero } from "../../math/points"
 import { directionOfDegrees } from "../../math/trig"
 import { Color, Transparency } from "../../color"
@@ -247,6 +248,9 @@ fn guidText(value: string): string {
 abstract class DxfEntityReaderBase : DxfSectionReaderBase {
   // Before R13: whether the dimension being read has its class yet (see readDimensionCodes).
   private var dimensionClassFound: bool = false
+  private var underlayClipX: f64 = 0.0
+  // Whether an MTEXT's group 50 after 75 has given the count of the column heights.
+  private var columnHeightCountSeen: bool = false
 
   constructor(reader: DxfStreamReader, builder: DxfDocumentBuilder) {
     super(reader, builder)
@@ -800,6 +804,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       this.readByteEntries(310)
     } else if code == 347 {
       template.link(this.reader.valueAsHandle(), LinkKind.Material)
+    } else if code == 380 {
+      entity.plotStyleType = (EntityPlotStyleType)(i32)this.reader.valueAsShort()
+    } else if code == 390 {
+      template.link(this.reader.valueAsHandle(), LinkKind.PlotStyle)
     } else if code == 310 || code == 430 {
       // Proxy graphics and the book color, which the model does not keep.
     } else if !this.tryAssignCurrentValue(entity, this.classMapOf(map, entityMarker)) {
@@ -1134,6 +1142,9 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       let count = gradient.colors.count
       if count > 0 {
         gradient.colors[count - 1].color = Color.fromIndex((i16)this.reader.valueAsUShort())
+      } else {
+        // Before any gradient colour: the pattern's background.
+        hatch.backgroundColor = Color.fromIndex((i16)this.reader.valueAsUShort())
       }
       return true
     }
@@ -1144,6 +1155,10 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
       if count > 0 {
         let value = this.reader.valueAsInt()
         gradient.colors[count - 1].color =
+          Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
+      } else {
+        let value = this.reader.valueAsInt()
+        hatch.backgroundColor =
           Color.fromRgb((u8)((value >> 16) & 0xFF), (u8)((value >> 8) & 0xFF), (u8)(value & 0xFF))
       }
       return true
@@ -2056,6 +2071,40 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
         mText.value = mText.value + this.reader.valueAsString()
         return true
       }
+      // The columns before R2018 (75, 76, 78, 79, 48, 49 and the heights in 50, after their count). Without 75 a 50 is
+      // the rotation, as before.
+      if code == 75 {
+        mText.columnData.columnType = (ColumnType)(i32)this.reader.valueAsShort()
+        this.columnHeightCountSeen = false
+        return true
+      }
+      if code == 76 {
+        return true
+      }
+      if code == 78 {
+        mText.columnData.flowReversed = this.reader.valueAsBool()
+        return true
+      }
+      if code == 79 {
+        mText.columnData.autoHeight = this.reader.valueAsBool()
+        return true
+      }
+      if code == 48 {
+        mText.columnData.width = this.reader.valueAsDouble()
+        return true
+      }
+      if code == 49 {
+        mText.columnData.gutter = this.reader.valueAsDouble()
+        return true
+      }
+      if code == 50 && mText.columnData.columnType != ColumnType.NoColumns {
+        if !this.columnHeightCountSeen {
+          this.columnHeightCountSeen = true
+        } else {
+          mText.columnData.heights.add(this.reader.valueAsDouble())
+        }
+        return true
+      }
       if code == 50 {
         // The library's own cosine and sine of the degrees, so that both builds give the same bits (math/trig.pg).
         let direction = directionOfDegrees(this.reader.valueAsDouble())
@@ -2098,6 +2147,15 @@ abstract class DxfEntityReaderBase : DxfSectionReaderBase {
   private fn readUnderlayCodes(template: CadUnderlayTemplate, underlay: PdfUnderlay): bool {
     if this.reader.code == 340 {
       template.definitionHandle = this.reader.valueAsHandle()
+      return true
+    }
+    // A clip vertex: its X in 11, then its Y in 21.
+    if this.reader.code == 11 {
+      this.underlayClipX = this.reader.valueAsDouble()
+      return true
+    }
+    if this.reader.code == 21 {
+      underlay.clipBoundaryVertices.add(XY(this.underlayClipX, this.reader.valueAsDouble()))
       return true
     }
     return this.tryAssign(underlay, pdfUnderlayDxfMap)

@@ -10,7 +10,7 @@ import {
   type Entity,
   type TextStyle,
 } from '@mintplayer/mercator-cad';
-import type { CommandOp, TextJustify } from '@mintplayer/mercator-snap';
+import { setPaperHeight, unitsPerMetreOfDocument, type CommandOp, type TextJustify } from '@mintplayer/mercator-snap';
 import { printedHeight } from '../text-defaults';
 
 // The entities TEXT and MTEXT make (styles PRD D11, D39): each command ends in an op, and the worker puts its entity in the
@@ -74,6 +74,8 @@ function textEntity(document: CadDocument, op: Extract<TextOp, { kind: 'text' }>
     // Every other justification is anchored at its second alignment point (DXF 11): the point the user gave.
     text.alignmentPoint = new XYZ(op.at[0], op.at[1], 0);
   }
+  // Annotation PRD D1: a height given in mm on paper is kept so, and follows the drawing's scale.
+  if (op.paper !== undefined) setPaperHeight(text, op.paper.mm, op.paper.scale, unitsPerMetreOfDocument(document));
   return text;
 }
 
@@ -82,7 +84,8 @@ function mtextEntity(document: CadDocument, op: Extract<TextOp, { kind: 'mtext' 
   const mtext = new MText();
   mtext.value = op.value;
   mtext.style = style;
-  mtext.height = defaultTextHeight(style, scale);
+  mtext.height = op.height ?? defaultTextHeight(style, scale);
+  if (op.paper !== undefined) setPaperHeight(mtext, op.paper.mm, op.paper.scale, unitsPerMetreOfDocument(document));
   mtext.attachmentPoint = AttachmentPointType.TopLeft;
   mtext.insertPoint = new XYZ(op.at[0], op.at[1], 0);
   // The box's width, and the direction its lines run (DXF 11) for the rotation.

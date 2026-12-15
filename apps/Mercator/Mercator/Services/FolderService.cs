@@ -145,7 +145,7 @@ public sealed partial class FolderService
             foreach (var id in drawingIds)
             {
                 if (loaded.GetValueOrDefault(id) is not { } drawing
-                    || drawing.CreatedBy != userId
+                    || !MercatorAccess.CanEdit(drawing, userId)
                     || session.GetStoredCollectionName(drawing) != collection)
                     return TypedResults.NotFound();
                 drawings.Add(drawing);
@@ -192,7 +192,7 @@ public sealed partial class FolderService
     {
         if (libraries.TryGetValue(ownerId, out var library)) return library;
         var folders = await FoldersOfAsync(ownerId, ct);
-        var drawings = await session.ToListAsync(session.Query<Drawing>(DrawingService.IndexWait).Where(d => d.CreatedBy == ownerId), ct);
+        var drawings = await session.ToListAsync(session.Query<Drawing>(DrawingService.IndexWait).Where(MercatorAccess.StoredFor(ownerId)), ct);
         return libraries[ownerId] = (folders, drawings);
     }
 }

@@ -4,6 +4,7 @@ import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { CodeFeatureRow } from '../../codes/code-rows';
@@ -23,7 +24,7 @@ interface PlanLine {
  */
 @Component({
   selector: 'app-survey-codes-panel',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsCheckboxComponent, CodeLibraryChoiceComponent, CodeProblemsComponent, TranslateKeyPipe],
+  imports: [BsAlertComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, CodeLibraryChoiceComponent, CodeProblemsComponent, TranslateKeyPipe],
   templateUrl: './survey-codes-panel.component.html',
   styleUrl: './survey-codes-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

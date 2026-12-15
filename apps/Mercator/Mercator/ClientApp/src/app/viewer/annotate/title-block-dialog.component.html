@@ -1,0 +1,36 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.titleBlockTitle' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-title-block>
+      <label class="block-name" for="title-block-name">{{ 'app.titleBlockName' | t }}</label>
+      <input id="title-block-name" type="text" autocomplete="off" [value]="blockName()" (input)="blockName.set($any($event.target).value)" data-title-block-name />
+      <p class="lead">{{ 'app.titleBlockLead' | t }}</p>
+      @if (lines(); as list) {
+        <bs-table [hover]="true">
+          <tbody>
+            @for (line of list; track line.candidate.handle; let i = $index) {
+              <tr>
+                <td><bs-checkbox [checked]="line.ticked" (checkedChange)="tick(i, $event)" [title]="'app.titleBlockTickTitle' | t" [attr.data-title-block-tick]="i"></bs-checkbox></td>
+                <td>{{ line.candidate.text }}</td>
+                <td>
+                  <input type="text" spellcheck="false" autocomplete="off" [disabled]="!line.ticked" [value]="line.name" (input)="rename(i, $any($event.target).value)" [attr.data-title-block-tag]="i" />
+                </td>
+                <td>@if (line.candidate.field !== null) { {{ 'app.attributeField_' + line.candidate.field | t }} }</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td>{{ 'app.titleBlockNoTexts' | t }}</td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      } @else {
+        <p>{{ 'app.titleBlockReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-title-block-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="answer() === null" [title]="'app.titleBlockApplyTitle' | t" (click)="apply()" data-title-block-apply>{{ 'app.titleBlockApply' | t }}</button>
+  </ng-container>
+</bs-modal>

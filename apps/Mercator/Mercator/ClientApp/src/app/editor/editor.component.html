@@ -13,7 +13,8 @@
     (reopen)="reopened.update((n) => n + 1)"
     (layersRequested)="showWindow(stylesPane)"
     (pointsRequested)="showWindow(pointsPane)"
-    (layoutAsked)="sketchAsked($event.owner, $event.beside)"
+    (typedNumbersRequested)="showWindow(typedNumbersPane)"
+    (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
 }
 <!-- The drawing's sketches, its toolbar and its status bar in the dock's trays (§5.52), and its tool windows over it or
@@ -40,8 +41,8 @@
           <!-- The toolbar in three groups (the re-group, D12): the drawing's (above), the windows', the input. -->
           <span class="bar-separator" role="separator"></span>
           <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
-               stood. A closed window is one click away. -->
-          @for (window of windows(); track window.pane) {
+               stood. A closed window is one click away. The typed numbers' list has none (`toggles`). -->
+          @for (window of toggles(); track window.pane) {
             <button
               type="button"
               class="tool"
@@ -131,6 +132,11 @@
       <!-- The dock keeps what a closed window held: the list is there, and told of the points, only while it is open. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-points-panel [host]="v.points" [codes]="v.surveyCodes" [owner]="v.activeOwner()" [styleDrawing]="styleDrawing()" (run)="v.runTool($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === typedNumbersPane) {
+      <!-- Annotation PRD D23: the dimensions with a typed number; the viewer reads them while the window is open. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-typed-numbers-panel [rows]="v.annotate.rows()" [reading]="v.annotate.reading()" [styleDrawing]="styleDrawing()" (zoom)="v.typedZoom($event)" (act)="v.typedAct($event)" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === customizePane) {
       <!-- The dock keeps what a closed pane held; a question left open here would still be there the next time. -->

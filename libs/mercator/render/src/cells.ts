@@ -1,5 +1,5 @@
 import type { BlockRecord, Entity } from '@mintplayer/mercator-cad';
-import { BoundsSink, type DrawContext, type Matrix, type Vec2, entityBounds } from './draw';
+import { BoundsSink, type DrawContext, type GlyphRef, type Matrix, type Vec2, entityBounds } from './draw';
 
 // D33's cells (docs/mercator_PRD.md §5.11): the entities of each block record live in the cells of a loose quadtree
 // over a fixed grid in drawing units. A node at level ℓ covers 2^ℓ units from a multiple of 2^ℓ, so a cell's key needs
@@ -444,9 +444,9 @@ class BlockBoundsSink extends BoundsSink {
     super.point(at);
   }
 
-  override glyph(at: Vec2, height: number): void {
+  override glyph(matrix: Matrix, glyph: GlyphRef): void {
     this.primitives++;
-    super.glyph(at, height);
+    super.glyph(matrix, glyph);
   }
 
   override fill(loops: number[][]): void {

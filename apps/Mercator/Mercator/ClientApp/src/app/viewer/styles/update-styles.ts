@@ -25,6 +25,7 @@ import {
   shapeBlockName,
   styleItems,
   styleUnits,
+  type StyleSize,
   symbolPlan,
   type DrawingPattern,
   type StyleCopy,
@@ -33,6 +34,7 @@ import {
 } from '@mintplayer/mercator-snap';
 import { currentBlocks, placeShapes } from './block-records';
 import { placedCopies } from './placed-copies';
+import { modelPrintScaleOf, planePrintScale, printScaleOfOwner } from './print-scale';
 import { blockBase, keptPatterns, placeBlock, shapeSpec, symbolSpec, type BlockBase } from './styles-apply';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, rootCommand, type StylesHost } from './styles-host';
 import type { LibraryUse } from './style-uses';
@@ -74,8 +76,8 @@ const shapeOf = (document: CadDocument, record: RecordObject, appIds: ReadonlyMa
 class Updating {
   command: Command;
   updated = 0;
-  /** The blocks whose item went from real size to print size or back, and the factor their INSERTs' scale takes (D6). */
-  readonly rescaled = new Map<string, number>();
+  /** The blocks whose item went from real size to print size or back, with the two sizes: each INSERT's scale takes the factor of its own space (D6; print spaces round). */
+  readonly rescaled = new Map<string, { readonly before: StyleSize; readonly now: StyleSize }>();
   private readonly document: CadDocument;
   private blockTable: [string, RecordObject];
 
@@ -104,8 +106,7 @@ class Updating {
     const spec = symbolSpec(plan, item.shapes.map((shape) => use.records[shape.handle]), this.base, view.styles.appIds);
     this.replaceBlock(current, spec, plan.data);
     const sizeBefore = recordKeyValues(current.record[1], STYLE_APP, view.styles.appIds).get('size') === 'print' ? 'print' : 'world';
-    const factor = styleUnits(item.size, view.styles.scale) / styleUnits(sizeBefore, view.styles.scale);
-    if (factor !== 1) this.rescaled.set(current.record[0], factor);
+    if (item.size !== sizeBefore) this.rescaled.set(current.record[0], { before: sizeBefore, now: item.size });
     this.updated++;
   }
 
@@ -115,7 +116,8 @@ class Updating {
     const handle = lineType === null ? '' : hexOf(lineType.handle);
     const record = view.styleRecords.get(handle);
     if (record === undefined) return;
-    const { scale, appIds } = view.styles;
+    const { appIds } = view.styles;
+    const scale = modelPrintScaleOf(view);
     const plan = lineTypePlan(item, use.drawing, scale, copy);
     const shape = shapeOf(this.document, record, appIds);
     const old = shape === null ? undefined : this.blocks.get(shape);
@@ -176,13 +178,19 @@ class Updating {
 }
 
 /** The INSERTs of symbols that changed their size keep the size they were placed at: only their scale follows (D6). */
-async function rescaledInserts(host: StylesHost, name: string, factors: ReadonlyMap<string, number>): Promise<Command> {
-  if (factors.size === 0) return emptyCommand(name);
+async function rescaledInserts(host: StylesHost, name: string, sizes: ReadonlyMap<string, { readonly before: StyleSize; readonly now: StyleSize }>): Promise<Command> {
+  if (sizes.size === 0) return emptyCommand(name);
+  const factors = new Map([...sizes.keys()].map((handle) => [handle, 1]));
   const factorOf = (record: RecordObject): number | undefined => (record.$t === 'Insert' ? factors.get(referenceKey(record['block']) ?? '') : undefined);
   const placed = await placedCopies(host, [...factors.keys()].map((handle) => `"${handle}"`), (record) => factorOf(record) !== undefined);
+  const printScales = new Map<string, number>();
   for (const { records, entity } of placed) {
-    const factor = factorOf(records[0][1]);
-    if (!(entity instanceof Insert) || factor === undefined) continue;
+    if (!(entity instanceof Insert) || factorOf(records[0][1]) === undefined) continue;
+    // Each copy takes the print scale of the space it stands in: a symbol on a sheet is sized on that sheet's paper, not the model's.
+    const size = sizes.get(referenceKey(records[0][1]['block']) ?? '')!;
+    const owner = referenceKey(records[0][1]['owner']) ?? '';
+    if (!printScales.has(owner)) printScales.set(owner, await printScaleOfOwner(host, owner));
+    const factor = styleUnits(size.now, printScales.get(owner)!) / styleUnits(size.before, printScales.get(owner)!);
     entity.xScale *= factor;
     entity.yScale *= factor;
     entity.zScale *= factor;
@@ -208,7 +216,7 @@ async function updatedPatterns(host: StylesHost, name: string, planned: readonly
   const planes = await placedCopies(host, [PLANE], (record) => made.has(patternNameOf(record) ?? ''));
   for (const { entity } of planes) {
     const pattern = entity instanceof Hatch ? made.get(entity.pattern.name) : undefined;
-    if (entity instanceof Hatch && pattern !== undefined) redrawPlane(entity, pattern, before.get(pattern.name) ?? null, view.styles.scale);
+    if (entity instanceof Hatch && pattern !== undefined) redrawPlane(entity, pattern, before.get(pattern.name) ?? null, planePrintScale(entity, modelPrintScaleOf(view)));
   }
   const patterns = [...kept.map((pattern) => made.get(pattern.name) ?? pattern), ...[...made.values()].filter((pattern) => !before.has(pattern.name))];
   const record = rootCommand(view, name, (records, root, handle) => drawingPatternsCommand(name, records, root, handle, patterns));

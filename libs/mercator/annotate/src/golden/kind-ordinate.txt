@@ -1,0 +1,5 @@
+LINE (14, 6, 0) (14, 12, 0) [dimension-line]
+MTEXT "14.00" (14, 16.75, 0) h=2.5 rot=1.5708 att=5 [text]
+POINT (0, 0, 0) layer=Defpoints [definition-point]
+POINT (14, 5, 0) layer=Defpoints [definition-point]
+POINT (14, 12, 0) layer=Defpoints [definition-point]

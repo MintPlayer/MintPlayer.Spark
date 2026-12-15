@@ -1545,8 +1545,43 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - **Spark:** #803, #755, #723, #825 and #808, and more evidence for #839 and #745.
   - **Coverage** of what runs in the browser, in one of the two browser test jobs.
   - **Open:** three tests in Pythagoras itself, on the heights its DXF export writes and on joining different slopes (S1).
+- **2026-12-14, Stage 4: styles, annotation and plotting,** on `feat/mercator-annotation-plotting`:
+  [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md), PRD and plan in one (its §7). Sharing is #849. The owner's
+  grill settled D2 and D20 to D26, and six spikes (S1 to S6) came first. The owner's go-ahead (2026-12-14): every milestone, in one pull
+  request (#852).
+  - **Built (M1 to M14):**
+    - one place that decides who may read and edit a drawing;
+    - fonts and text styles, with Newstroke for the stroke fonts, and formatted text;
+    - labels on a boundary;
+    - sheets and views;
+    - blocks with attributes, the title block, the north arrow, the scale bar, the legend and templates of sheets;
+    - our own PDF writer;
+    - images in tiles, and PDF underlays;
+    - dimensions with their styles, and the panel of typed numbers;
+    - the table of coordinates, and leaders;
+    - pens, SVG, PNG, and all sheets at once;
+    - the check of a boundary plan.
+  - **Found and corrected since,** by the tests here and on CI and by the check by hand in the browser: the PRD's §10, D30 to D47. D32 came
+    from the owner: a shape erased far away kept zoom extents for good, so a save now measures its cell again. D33: on a phone, the command
+    line's lines took a tap meant for the drawing. D34: a sheet's own viewport stood above every sheet in landscape, and a sheet
+    from a template looked at the model's origin. D35: 77 tools had no tooltip. D36: a sheet from a
+    template kept the template's 1:500 north arrow, and the plot check's "Show" could not bring another sheet into a pane. D37: a scale bar's numbers crossed the bar. D38: a
+    view changed after a reload was saved in the head too, and the drawing no longer opened. D39: tables and labels named their APPID by a copy, and were
+    not found again after a reload. D40: a DXF gave every view of a sheet id 1, the paper's own (older than Stage 4). D41: a sheet
+    deleted after a reload was not saved, its cell's count of primitives below 0. D42: UPDATEFIELD wrote the drawing's scale in a title block, and a view's
+    new scale left it; both now take the sheet's first view. D43: any new, renamed or deleted sheet set every title block's date to today. D44: a plot of a
+    sheet in landscape drew the paper's own viewport, a frame up past the page and the model at 1:1 inside it. D45: a save that measured a sheet's cell
+    again counted that viewport too, and zoom extents fitted it. D46: the points list showed "Checked" done before the page counted the edit as
+    unsaved, so a reload in that moment lost it. D47 came from the owner: AROUND, a toggle that shows a sheet on white with what lies around its page.
+  - **Left:**
+    - the rest of the check by hand, and a try on a real phone (M8);
+    - the samples opened in Pythagoras, AutoCAD and Acrobat;
+    - the owner's answers (2026-12-15): the Tiles project is in the solution and not packed; version 3 of the legal texts is in the
+      app, in force from 2026-12-28 (the PRD's §11); Ctrl+V keeps the coordinates.
+    - Queueing the pull request needs the owner's word.
 - **NEXT:**
-  - The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.
+  - ~~The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.~~
+    Merged (#846). Stage 4 is being built: see above.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):
     [mercator_survey_upload_PRD.md](mercator_survey_upload_PRD.md), on `feat/mercator-survey-upload`. Built on 2026-12-14,
     M2 to M8: all 246 real jobs are read. Left for later: the 19 `.job` files of Trimble's older Survey Controller.
@@ -2113,6 +2148,9 @@ here. Not built: the parametric constraints (S11, D19).
 
 ## Stage 4: styles, annotation and plotting (PR 5)
 
+**Its PRD and plan are [mercator_annotation_plotting_PRD.md](mercator_annotation_plotting_PRD.md)** (2026-12-14). The list below is the main PRD's;
+that file says what is done in which order, and which parts the owner is asked about.
+
 - [x] Linetypes with symbols (`.lin`), hatch patterns (`.pat`): pulled into #801 (styles PRD M1, M6, M7, M14): the
       ISO 128 set, complex line styles drawn, every hatch family drawn, `.lin` and `.pat` imported into a style drawing.
 - [ ] S7 carry-over: SHX/Hershey stroke text, TTF outlines (opentype.js), linetypes with shapes and text, hatch
@@ -2121,11 +2159,12 @@ here. Not built: the parametric constraints (S11, D19).
 - [ ] Text styles (TTF/OTF/SHX), multiline text, dimensions and dimension styles, leaders.
       - [x] Drafting TEXT and MTEXT (#801, styles PRD D11, D39). Text styles, dimensions and leaders stay here.
 - [ ] Tables and the coordinate table.
-- [ ] Blocks with attributes, external references.
+- [ ] Blocks with attributes. External references: with sharing (#849).
 - [ ] Raster images and PDF underlays.
 - [ ] Layouts, viewports, plot styles, title blocks, north arrow, scale bar, legend.
 - [ ] PDF plot (D21), batch plot, SVG/PNG export.
-- [ ] Sharing (D26): organisations with roles, share links with Remix, report and takedown, live viewers.
+- [ ] Sharing (D26): organisations with roles, share links with Remix, report and takedown, live viewers. In a pull request of its own, #849 (owner,
+      2026-12-14), with S3's carry-over above.
 
 ## Stage 5: Belgian deliverables and GIS (PR 6)
 

@@ -1,0 +1,26 @@
+// The notices of the pictures stand over the drawing at its lower left, out of the way of the command line, and narrow enough for a phone.
+.notes {
+  position: fixed;
+  left: 0.5rem;
+  bottom: 3.5rem;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: min(30rem, calc(100vw - 1rem));
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.5rem;
+}

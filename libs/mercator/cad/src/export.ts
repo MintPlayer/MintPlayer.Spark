@@ -9,7 +9,9 @@ import { readKeyValues, STYLE_APP } from './mercator-xdata';
 import { DxfPartWriter } from './generated/io/dxf/dxfwriter';
 import { writeDwg } from './generated/io/dwg/dwgwriter';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
+import { permutedSortHandles, type OrderEntry } from './draw-order-export';
 import { CadRecords, PartialDocument, RecordObject, stubOf } from './records';
+import { SheetViewports } from './sheet-viewports';
 
 // DWG and DXF export (docs/mercator_PRD.md §5.43, D9, D33): the drawing's records, the head, the block cells and the
 // layouts' cells, written by our own writers. A DXF is written in parts, so that only one layout cell is in memory at a
@@ -91,6 +93,13 @@ const abortError = (): Error => {
 };
 
 const isModelOrPaper = (record: BlockRecord): boolean => /^\*(model|paper)_space$/i.test(record.name);
+/** An entity of a block that has a draw order, as the cells give it to the DXF writer. */
+interface DrawnEntity extends OrderEntry {
+  readonly className: string;
+  /** Its sorter's position in the table's list, null when it holds none. */
+  readonly position: number | null;
+}
+
 const keyOf = (handle: number): string => handle.toString(16).toUpperCase();
 
 // Slices a big buffer so that a sink sees parts, not one allocation.
@@ -152,6 +161,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     const missing = partial.stubbed();
     if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
     check();
+    for (const record of document.blockRecords.entries()) permuteInMemory(record);
     for (const record of document.blockRecords.entries()) record.entities.push(...explode([...record.entities]));
     const written = writeDwg(document, new DwgWriterConfiguration());
     await emit(written.data);
@@ -161,24 +171,45 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   const writer = new DxfPartWriter(document, options.format === 'dxf-binary', mercatorDxfConfiguration());
   // The draw order of the layouts' entities, which leave memory with their cells: kept as (position, handle, class, sort
   // handle) and put back in the table before OBJECTS.
-  const drawn = new Map<BlockRecord, [position: number, handle: string, className: string, sortHandle: number][]>();
+  const drawn = new Map<BlockRecord, DrawnEntity[]>();
+
+  // A VIEWPORT's id (group 69) is its place among its layout's viewports, and 1 is the paper's own: a reader takes a view with id 1
+  // for the paper. The writer counts them in `block.entities`, which held only the cell being written, and nothing at all while it was
+  // written, so every view went out with id 1 (annotation PRD D40). A sheet's viewports are listed first, by their places in the sheet
+  // ("$k", `SheetViewports`): the sheet's cells are read twice, the model's (which holds no viewport) once.
+  const viewportsOf = async (block: BlockRecord): Promise<SheetViewports> => {
+    const found = new SheetViewports();
+    if (/^\*model_space$/i.test(block.name)) return found;
+    for (const name of source.layouts.get(keyOf(block.handle)) ?? []) {
+      check();
+      found.noteAll(await source.cell(name));
+    }
+    return found;
+  };
 
   // One layout's cells, an entity at a time written by `write` and forgotten with its cell.
   const stream = async (block: BlockRecord, write: (entities: Entity[]) => Uint8Array): Promise<void> => {
+    const viewports = await viewportsOf(block);
     for (const name of source.layouts.get(keyOf(block.handle)) ?? []) {
       check();
       const records = [...(await source.cell(name))];
       check();
       partial.load(records);
       const entities = block.entities;
-      block.entities = [];
+      // While the cell is written, the list holds the sheet's viewports in their places: the cell's own, and stand-ins for the others.
+      const loaded = viewports.size === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
+      block.entities = loaded === null ? [] : viewports.list(loaded);
       await emit(write([...entities, ...explode(entities)]));
-      for (const [handle, record] of records) {
-        const order = record['$d'];
-        if (Array.isArray(order) && typeof order[0] === 'number' && typeof order[1] === 'number') {
+      block.entities = [];
+      if (ownTable(block) !== null) {
+        for (const [handle, record] of records) {
+          const place = record['$k'];
+          if (typeof place !== 'number') continue;
+          const order = record['$d'];
+          const sorted = Array.isArray(order) && typeof order[0] === 'number' && typeof order[1] === 'number';
           let list = drawn.get(block);
           if (list === undefined) drawn.set(block, (list = []));
-          list.push([order[0], handle, record.$t, order[1]]);
+          list.push({ handle: parseInt(handle, 16), className: record.$t, place, position: sorted ? (order[0] as number) : null, sortHandle: sorted ? (order[1] as number) : null });
         }
       }
       partial.remove(records.map(([handle]) => handle));
@@ -186,6 +217,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     }
   };
 
+  for (const record of document.blockRecords.entries()) if (!isModelOrPaper(record) && !source.layouts.has(keyOf(record.handle))) permuteInMemory(record);
   await emit(writer.start());
   const records = document.blockRecords.entries();
   for (const record of records) {
@@ -209,11 +241,40 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   for (const [block, list] of drawn) {
     const table = block.xDictionary?.get(sortEntitiesTableEntryName);
     if (!(table instanceof SortEntitiesTable)) continue;
-    list.sort((a, b) => a[0] - b[0]);
-    table.sorters = [...list.map(([, handle, className, sortHandle]) => new Sorter(stubOf(className, parseInt(handle, 16)) as Entity, sortHandle)), ...table.sorters];
+    const handles = permutedSortHandles(list);
+    if (handles !== null) {
+      table.sorters = list.map((entity, index) => new Sorter(stubOf(entity.className, entity.handle) as Entity, handles.get(index)!));
+      continue;
+    }
+    const held = list.filter((entity) => entity.sortHandle !== null).sort((a, b) => a.position! - b.position!);
+    table.sorters = [...held.map((entity) => new Sorter(stubOf(entity.className, entity.handle) as Entity, entity.sortHandle!)), ...table.sorters];
   }
   await emit(writer.finish());
   return { bytes, notifications: [...writer.notifications, ...reports] };
+}
+
+/** A block record's own draw order table, if it has one. */
+const ownTable = (block: BlockRecord): SortEntitiesTable | null => {
+  const table = block.xDictionary?.get(sortEntitiesTableEntryName);
+  return table instanceof SortEntitiesTable && (table.blockOwner === null || table.blockOwner === block || table.blockOwner.handle === block.handle) ? table : null;
+};
+
+/**
+ * A block whose entities are in memory: its table is rewritten in the form AutoCAD writes when it holds a zero, a tie or a foreign key
+ * (draw-order-export.ts); otherwise it is left as it is.
+ */
+function permuteInMemory(block: BlockRecord): void {
+  const table = ownTable(block);
+  if (table === null || block.entities.length === 0) return;
+  const first = new Map<number, number>();
+  for (const sorter of table.sorters) {
+    const handle = sorter.entity?.handle ?? 0;
+    if (handle !== 0 && !first.has(handle)) first.set(handle, sorter.sortHandle);
+  }
+  const entries: OrderEntry[] = block.entities.map((entity, place) => ({ handle: entity.handle, place, sortHandle: first.get(entity.handle) ?? null }));
+  const handles = permutedSortHandles(entries);
+  if (handles === null) return;
+  table.sorters = block.entities.map((entity, index) => new Sorter(entity, handles.get(index)!));
 }
 
 /** The handles an export reserves for exploded line styles: the cap, rounded up to a power of two. */

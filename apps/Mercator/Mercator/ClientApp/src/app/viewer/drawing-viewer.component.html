@@ -36,6 +36,19 @@
               {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
             </bs-dropdown-item>
           }
+          @if (menuAnnotation() === 'dimension') {
+            <!-- A dimension (annotation PRD D4, D5, D23): its text, its arrows, its style, its look, its link. -->
+            @for (entry of dimensionMenu; track entry) {
+              <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
+            }
+            @if (menuTyped()) {
+              <bs-dropdown-item value="typedAway" data-shape-menu="typedAway">{{ 'app.cmdDimTypedAway' | t }}</bs-dropdown-item>
+            }
+          } @else if (menuAnnotation() === 'leader') {
+            @for (entry of leaderMenu; track entry) {
+              <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
+            }
+          }
           <bs-dropdown-item value="comment" data-shape-menu="comment">{{ 'app.cmdComment' | t }}</bs-dropdown-item>
           <bs-dropdown-item value="properties" data-shape-menu="properties">{{ 'app.properties' | t }}</bs-dropdown-item>
         </bs-dropdown-menu>
@@ -55,6 +68,10 @@
       <svg class="grid-overlay" data-viewer-grid>
         <path [attr.d]="sketch.grid()" />
       </svg>
+    }
+    @if (!sketch.model) {
+      <!-- A sheet's views (annotation PRD D9, M5): frames, grips and the bar to select, move, resize, turn, scale, lock and enter them. -->
+      <app-sheet-overlay [sketch]="sketch" [views]="sheetViews" />
     }
   </div>
 </ng-template>
@@ -82,6 +99,9 @@
       </g>
     </svg>
   }
+  @for (label of pictureLabels(); track label.key) {
+    <span class="picture-label" [style.left.px]="label.x" [style.top.px]="label.y">{{ label.text }}</span>
+  }
   @if (overlay(); as o) {
     <!-- Measuring (§5.24): the rubber band, the points picked, and the object snap's marker with its name. A drafting
          command's preview too (§5.34). -->
@@ -101,6 +121,13 @@
       <!-- The linked vertices (§5.42): a small filled circle each while a command or grips are active. -->
       @for (d of o.linkDots; track $index) {
         <circle class="link-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-link-dot />
+      }
+      <!-- A typed number that differs from the measured length (annotation PRD D23): a ring with an exclamation mark, on the screen only. -->
+      @for (m of o.typedMarks; track $index) {
+        <g class="typed-mark" [attr.transform]="'translate(' + m[0] + ' ' + m[1] + ')'" data-viewer-typed-mark>
+          <circle r="11" />
+          <path d="M0 -5.5V1M0 4V5" />
+        </g>
       }
       <!-- The grips (§5.38): squares, cold blue, green under the cursor, red when hot. -->
       @for (g of o.grips; track $index) {
@@ -312,7 +339,7 @@
       />
     </div>
   }
-  <app-text-editor [target]="textTarget()" [view]="editorView()" [canvas]="editorCanvas()" (committed)="textCommitted($event)" (cancelled)="textCancelled()" />
+  <app-text-editor [target]="textTarget()" [fonts]="editorFonts()" [view]="editorView()" [canvas]="editorCanvas()" (committed)="textCommitted($event)" (cancelled)="textCancelled()" />
 </div>
 <!-- What the user must see, and often answer: in the drawing, or over the editor's dock, whose windows would cover it there. -->
 <ng-template #messages>
@@ -774,6 +801,7 @@
   />
 }
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
+<app-plot-dialog [open]="plotOpen()" [controller]="plot" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
 <app-export-dialog
   [(open)]="exportOpen"
   [unsaved]="exportUnsaved()"
@@ -815,4 +843,22 @@
 <app-renumber-dialog [open]="dialog() === renumberDialog" [chosen]="hasSelection()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-parcels-dialog [open]="dialog() === parcelsDialog" [data]="dialogData()" [host]="parcels" (dismissed)="answerDialog(null)" />
 <app-fit-dialog [open]="dialog() === fitDialog" [data]="dialogData()" [candidates]="fitting.candidates()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- Annotation PRD F1, D1, D11, D17: the forms of the blocks, attributes and text styles commands. -->
+<app-attribute-definition-dialog [open]="dialog() === attributeDefinitionDialog" [data]="$any(dataFor(attributeDefinitionDialog))" [host]="annotation" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-attribute-values-dialog [open]="dialog() === attributeValuesDialog" [data]="$any(dataFor(attributeValuesDialog))" [host]="annotation" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-attribute-table-dialog [open]="dialog() === attributeTableDialog" [data]="$any(dataFor(attributeTableDialog))" [host]="annotation" (dismissed)="answerDialog(null)" />
+<app-title-block-dialog [open]="dialog() === titleBlockDialog" [data]="$any(dataFor(titleBlockDialog))" [host]="annotation" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-sheet-dialogs [dialog]="dialog()" [data]="dialogData()" [sheets]="sheetNames()" [current]="activeSheet()" [drawing]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-text-styles-dialog [open]="dialog() === textStylesDialog" [data]="$any(dataFor(textStylesDialog))" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- Annotation PRD D4 to D8, D12 (M4, M10, M11, M14): the forms of the dimension, leader, label and table commands, and the check before plotting. -->
+<app-dim-styles-dialog [open]="dialog() === dimStylesDialog" [data]="$any(dataFor(dimStylesDialog))" [context]="annotContext()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-dim-overrides-dialog [open]="dialog() === dimOverridesDialog" [data]="$any(dataFor(dimOverridesDialog))" [context]="annotContext()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-leader-style-dialog [open]="dialog() === leaderStyleDialog" [data]="$any(dataFor(leaderStyleDialog))" [context]="annotContext()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-boundary-labels-dialog [open]="dialog() === boundaryLabelsDialog" [data]="$any(dataFor(boundaryLabelsDialog))" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-coordinate-table-dialog [open]="dialog() === coordinateTableDialog" [data]="$any(dataFor(coordinateTableDialog))" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-coordinates-csv-dialog [open]="dialog() === coordinatesCsvDialog" [data]="$any(dataFor(coordinatesCsvDialog))" (saved)="answerDialog(null)" (dismissed)="answerDialog(null)" />
+<app-legend-dialog [open]="dialog() === legendDialog" [data]="$any(dataFor(legendDialog))" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-plot-check-dialog [open]="(dialog() === 'plotCheck' || plotCheckFromPlot()) && plotCheck() !== null" [findings]="plotCheck()?.findings ?? []" [present]="plotCheck()?.present ?? []" (zoom)="plotCheckZoom($event)" (plotAnyway)="closePlotCheck()" (dismissed)="closePlotCheck()" />
+<app-file-dialogs [dialog]="dialog()" [data]="dialogData()" [drawingKey]="key()" [uses]="pictureUses()" [layersOf]="layersOfPdf" (submitted)="answerDialog($event)" (filesChanged)="pictures.filesChanged()" />
+<app-picture-notes [layer]="pictures" [drawingKey]="key()" [editable]="editable()" [modify]="modifyPicture" />
 <app-paste-special-dialog [open]="pasteSpecialOpen()" [info]="fitting.clipboard()" [ucs]="ucs.active()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="pasteSpecialAnswered($event)" (dismissed)="pasteSpecialAnswered(null)" />

@@ -1,0 +1,38 @@
+@if (lines().length > 0) {
+  <div class="notes" data-picture-notes>
+    @for (entry of lines(); track entry.line.key) {
+      <bs-alert [color]="entry.color" [dismissible]="true" [visible]="true" (visibleChange)="$event || dismiss(entry.line.key)" [attr.data-picture-note]="entry.line.kind">
+        <span class="name">{{ entry.line.name }}</span>
+        {{ entry.text }}
+        @if (entry.line.kind === 'missing' && editable()) {
+          <button type="button" [color]="colors.secondary" [title]="'app.pictureNoteAddTitle' | t" (click)="add(entry.line)" data-picture-note-add>{{ 'app.pictureNoteAdd' | t }}</button>
+        }
+      </bs-alert>
+    }
+  </div>
+}
+
+<app-file-dialogs [dialog]="dialog()" [data]="dialogData()" [drawingKey]="drawingKey()" (submitted)="answered($event)" (filesChanged)="layer().filesChanged()" />
+
+<bs-modal [open]="asked() !== null" (openChange)="$event || answerPassword(null)">
+  <ng-container *bsModalHeader>{{ 'app.pdfFilePasswordTitle' | t }}</ng-container>
+  @if (asked() !== null) {
+    <bs-form data-picture-password>
+      <label for="picture-password">{{ askText() }}</label>
+      <input
+        id="picture-password"
+        type="password"
+        autocomplete="off"
+        [value]="password()"
+        [title]="'app.pdfFilePasswordTitle' | t"
+        (input)="password.set($any($event.target).value)"
+        (keydown.enter)="answerPassword(password())"
+        data-picture-password-input
+      />
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.primary" [title]="'app.pdfFilePasswordOpenTitle' | t" (click)="answerPassword(password())" data-picture-password-open>{{ 'app.pdfFilePasswordOpen' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.pictureNotePasswordSkipTitle' | t" (click)="answerPassword(null)" data-picture-password-skip>{{ 'app.pictureNotePasswordSkip' | t }}</button>
+  </ng-container>
+</bs-modal>

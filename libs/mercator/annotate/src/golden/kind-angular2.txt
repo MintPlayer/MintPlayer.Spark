@@ -1,0 +1,8 @@
+SOLID (9.4828, 2.5, 0) (10.3162, 2.5, 0) (9.8995, 0, 0) (9.8995, 0, 0) [arrow]
+SOLID (2.5, 10.3162, 0) (2.5, 9.4828, 0) (0, 9.8995, 0) (0, 9.8995, 0) [arrow]
+ARC (0, 0, 0) r=9.8995 0.2525..1.3183 [dimension-line]
+MTEXT "90.0°" (8.591, 8.591, 0) h=2.5 rot=5.4978 att=5 [text]
+POINT (0, 0, 0) layer=Defpoints [definition-point]
+POINT (10, 0, 0) layer=Defpoints [definition-point]
+POINT (0, 10, 0) layer=Defpoints [definition-point]
+POINT (0, 0, 0) layer=Defpoints [definition-point]

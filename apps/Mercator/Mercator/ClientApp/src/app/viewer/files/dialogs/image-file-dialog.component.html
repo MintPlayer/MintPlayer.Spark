@@ -1,0 +1,66 @@
+<bs-modal [open]="open()" (openChange)="closeRequested($event)" [closeOnBackdrop]="!busy()" [closeOnEscape]="!busy()">
+  <ng-container *bsModalHeader>{{ (replacing() ? 'app.imageFileReplaceTitle' : 'app.imageFileTitle') | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the controls need their own <bs-form> for their styles. -->
+    <bs-form data-image-file>
+      <p class="note">{{ 'app.imageFileLead' | t }}</p>
+      <input type="file" multiple [accept]="accept" [disabled]="busy()" [title]="'app.imageFileChooseTitle' | t" [attr.aria-label]="'app.imageFileChoose' | t" (change)="pick($event)" data-image-file-input />
+
+      @if (problem(); as text) {
+        <bs-alert color="warning" data-image-file-problem>{{ text }}</bs-alert>
+      }
+
+      @if (facts(); as f) {
+        <dl class="facts" data-image-file-facts>
+          <dt>{{ 'app.imageFileSizeLabel' | t }}</dt>
+          <dd data-image-file-size>{{ f.size }}</dd>
+          <dt>{{ 'app.imageFileCutLabel' | t }}</dt>
+          <dd>{{ f.cut }}</dd>
+          @if (storage(); as s) {
+            <dt>{{ 'app.imageFileStorageLabel' | t }}</dt>
+            <dd [class.over]="s.over" data-image-file-storage>{{ s.text }}</dd>
+          }
+          @if (f.convert; as text) {
+            <dt>{{ 'app.imageFileConvertLabel' | t }}</dt>
+            <dd data-image-file-convert>{{ text }}</dd>
+          }
+          @if (f.place; as text) {
+            <dt>{{ 'app.imageFilePlaceLabel' | t }}</dt>
+            <dd data-image-file-place>{{ text }}</dd>
+          }
+        </dl>
+        @for (warning of f.warnings; track warning) {
+          <bs-alert color="warning" data-image-file-warning>{{ warning }}</bs-alert>
+        }
+        @if (storage()?.over === true) {
+          <bs-alert color="danger" data-image-file-over>{{ 'app.imageFileOver' | t }}</bs-alert>
+        }
+      }
+
+      @if (progress(); as phases) {
+        <spark-progress [progress]="phases" data-image-file-progress />
+      }
+      @if (error(); as text) {
+        <bs-alert color="danger" data-image-file-error>{{ text }}</bs-alert>
+      }
+
+      @if (pictures().length > 0) {
+        <h3 class="heading">{{ 'app.imageFileOwn' | t }}</h3>
+        <app-drawing-file-list [files]="pictures()" [canUse]="true" [disabled]="busy()" (use)="useExisting($event)" />
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="(busy() ? 'app.imageFileStopTitle' : 'app.imageFileCancelTitle') | t" (click)="cancel()" data-image-file-cancel>{{ 'common.cancel' | t }}</button>
+    <button
+      type="button"
+      [color]="colors.primary"
+      [title]="'app.imageFileAddTitle' | t"
+      [disabled]="busy() || inspected()?.acceptable !== true || storage()?.over === true"
+      (click)="add()"
+      data-image-file-add
+    >
+      {{ (error() ? 'app.imageFileRetry' : 'app.imageFileAdd') | t }}
+    </button>
+  </ng-container>
+</bs-modal>

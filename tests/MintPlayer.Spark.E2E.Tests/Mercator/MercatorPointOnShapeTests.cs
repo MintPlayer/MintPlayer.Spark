@@ -257,6 +257,17 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await Pw.Expect(Panel(page, "held")).ToHaveCountAsync(0);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
 
+        // The command line's lines are only read: a tap on them goes to the drawing below (annotation PRD D33). After this first
+        // point the notice of the replaced fonts stands there, and on CI's phone its three lines took the next tap.
+        var under = await page.EvaluateAsync<string>("""
+            () => {
+              const lines = document.querySelector('[data-viewer-command-lines]').getBoundingClientRect();
+              const at = document.elementFromPoint(lines.x + lines.width / 2, lines.y + lines.height / 2);
+              return at?.hasAttribute('data-viewer-canvas') ? 'canvas' : (at?.className ?? 'nothing');
+            }
+            """);
+        under.Should().Be("canvas", "the command line's lines hand a tap to the drawing below");
+
         // A preview that is left alone goes after 3 seconds.
         await page.Touchscreen.TapAsync((float)screen(152008, 168014).X, (float)screen(152008, 168014).Y);
         await Pw.Expect(marker).ToHaveCountAsync(1);

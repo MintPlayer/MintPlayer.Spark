@@ -1,3 +1,8 @@
+import { pass, type Pass } from './gl-pass';
+import { triangulateFill } from './hatch';
+import { ImagePass, type ImagePassOptions } from './image-pass';
+import type { ImagePlacement, ImageTileSource } from './image-tiles';
+import { sheetQuads, type Sheet } from './layouts';
 import { ATLAS_SIZE, CELL, CELL_ORIGIN, CELLS_PER_ROW, type GlyphAtlas } from './glyph-atlas';
 import { LAYER_TEXTURE_WIDTH, layerStatePixels, type LayerState } from './layers';
 import {
@@ -27,7 +32,7 @@ import {
 } from './symbols';
 import { boxTouchesView, viewMatrix, viewRotation } from './view-math';
 import { ARC_FLOATS, GLYPH_FLOATS, HATCH_FLOATS, POINT_FLOATS, PRIMITIVE_BYTES, SEGMENT_FLOATS, type Scene, type Tile } from './scene';
-import { ARC_FS, ARC_VS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, RASTER_FS, SEGMENT_FS, SEGMENT_VS, SYMBOL_FS, SYMBOL_VS } from './shaders';
+import { ARC_FS, ARC_VS, CLIP_FS, CLIP_VS, FLAT_FS, GLYPH_FS, GLYPH_VS, HATCH_FS, HATCH_VS, IMPOSTOR_FS, IMPOSTOR_VS, POINT_FS, POINT_VS, RASTER_FS, SEGMENT_FS, SEGMENT_VS, SYMBOL_FS, SYMBOL_VS } from './shaders';
 
 /**
  * What the view shows: its centre in drawing metres (Float64), the metres per device pixel, and its rotation
@@ -111,6 +116,22 @@ const LAYER_STATE_UNIT = 3;
 /** The texture unit of the linetype table (D22). */
 const DASH_UNIT = 4;
 
+/**
+ * The key of the tile set that holds the text of large tiles as vectors (annotation PRD D2, Stage 4): a tile whose tallest text is
+ * more than {@link LARGE_TEXT_PIXELS} device pixels high is drawn from this set's tile of the same key, when it has one.
+ */
+export const TEXT_TWIN_SET = '~text';
+
+/**
+ * The text height in device pixels above which the glyph atlas (cells of 64 pixels, a distance field) is not sharp enough: its
+ * corners round and its curves facet from about 120 pixels a text height, clearly at 200. A tile with text that tall is drawn
+ * from vectors instead (outline fonts as filled shapes, stroke fonts as lines, as AutoCAD draws shape fonts at any size).
+ */
+export const LARGE_TEXT_PIXELS = 120;
+
+/** The stencil bit a viewport's clip polygon is written on (the vectors' squares use bit 1, a picture's own clip bit 3). */
+const CLIP_BIT = 0x2;
+
 const IMPOSTOR_PIXEL = 1;
 /**
  * The rasters rendered in one frame, in instances drawn: the GPU does that work after the calls return, so a CPU clock
@@ -143,7 +164,12 @@ export interface GpuInfo {
  * What the renderer reads of a glyph atlas: a worker's atlas mirrored on the page (D33, §5.17) serves as well as the
  * atlas itself.
  */
-export type GlyphPixels = Pick<GlyphAtlas, 'pixels' | 'version' | 'capPx'>;
+export type GlyphPixels = Pick<GlyphAtlas, 'pixels' | 'version' | 'capPx'> & {
+  /** All pages, the texture array's layers; absent for an atlas of one page, `pixels`. */
+  readonly pages?: readonly Uint8Array[];
+  /** Per page, a number that moves when the page changes; absent, `version` stands for the one page. */
+  readonly pageVersions?: readonly number[];
+};
 
 /**
  * A frame of a tiled view (D33, PRD §5.17): squares drawn from stored rasters, and squares drawn from the vectors of
@@ -161,6 +187,10 @@ export interface TiledFrame {
    * Tile sets drawn last, everywhere, over the rasters too: the edit layer (PRD §5.33), which no raster holds yet.
    */
   overlay?: readonly string[];
+  /** The pictures (images, underlay pages) of this frame, drawn under the vectors in the order of their `order` (D17, D26). */
+  images?: readonly ImagePlacement[];
+  /** What lies under a faded picture, which fades towards it: `'light'` on a layout's white sheet. The default is the renderer's own. */
+  background?: 'dark' | 'light';
 }
 
 /**
@@ -170,6 +200,22 @@ export interface TiledFrame {
 export interface TiledPass {
   view: View;
   scissor: readonly [x: number, y: number, width: number, height: number];
+  /**
+   * A clip that is not the scissor's rectangle (a viewport's boundary, annotation PRD D9): flat x, y pairs in device pixels
+   * from the bottom left. Rasters, pictures and vectors show only inside it.
+   */
+  clip?: readonly number[];
+  /**
+   * A colour the pass clears its scissor to before it draws (annotation PRD D47): a sheet's view drawn over another view that
+   * AROUND draws whole shows only its own model. Without it the pass draws over what is there.
+   */
+  clear?: readonly [number, number, number];
+  /**
+   * The print scale of what this pass draws (print spaces round): the units of its space in one metre of paper, which the display mode of
+   * print-size dashes, hatches and weights turns millimetres on paper into. A sheet's own pass gives `1000 / mmPerUnit`; without it the pass
+   * uses the model's (`setSizing`), which is right for a drawing's own space and for the views of a sheet (they draw the model).
+   */
+  printScale?: number;
 }
 
 interface Batch {
@@ -220,11 +266,6 @@ interface GpuTile {
   hatch?: Batch;
 }
 
-interface Pass {
-  program: WebGLProgram;
-  uniform(name: string): WebGLUniformLocation | null;
-}
-
 /** A selected symbol's colour, as GL colour: the viewer's selection blue. */
 const SELECTION_COLOR = [0.2, 0.6, 1] as const;
 
@@ -233,6 +274,12 @@ export const BACKGROUND = {
   dark: [0.118, 0.118, 0.118],
   light: [1, 1, 1],
 } as const;
+
+/**
+ * What lies around a layout's white sheet (annotation PRD D9): a grey, as AutoCAD shows it. What is drawn there is drawn for
+ * paper, so a colour 7 off the sheet is black, as on it; on the model's dark background it could not be seen.
+ */
+export const SHEET_SURROUND = [0.5, 0.5, 0.5] as const;
 
 /**
  * Mercator's WebGL2 renderer (S1, D10, D16). The scene's tiles hold Float32 offsets from Float64 tile origins; each
@@ -251,7 +298,10 @@ export class Renderer {
   private readonly symbols = new Map<string, GpuSymbol>();
   private symbolBytes = 0;
   private symbolOverride: SymbolDisplayOverride = 'item';
-  private readonly atlasTexture: WebGLTexture;
+  private atlasTexture: WebGLTexture;
+  /** The layers the atlas texture has, and the version of each page it holds. */
+  private atlasLayers = 0;
+  private atlasPageVersions: number[] = [];
   private readonly sceneAccount: GpuAccount = { buffers: [], bytes: 0 };
   /** Where `buffer` records what it uploads: the scene's account, or a tile set's while it is uploaded. */
   private account = this.sceneAccount;
@@ -264,6 +314,8 @@ export class Renderer {
   private dashTexture: WebGLTexture | null = null;
   /** `setSizing`'s: they win over the options', which are the renderer's first. */
   private drawingScale?: number;
+  /** The print scale a tiled pass gave for itself (`TiledPass.printScale`); null for the model's. */
+  private passPrintScale: number | null = null;
   private displayMode?: DisplayOverride;
   private lineWeights?: LineWeightDisplay;
   private readonly sets = new Map<string, TileSet>();
@@ -275,6 +327,11 @@ export class Renderer {
   private atlasVersion = 0;
   private readonly impostorPass: Pass;
   private readonly rasterPass: Pass;
+  private readonly sheetPass: Pass;
+  private readonly clipPass: Pass;
+  private clipBuffer: WebGLBuffer | null = null;
+  /** Images and underlay pages (D17, D26): made by `setImages`. */
+  private images: ImagePass | undefined;
   private readonly framebuffer: WebGLFramebuffer;
   private readonly emptyVao: WebGLVertexArrayObject;
   private readonly impostors = new Map<string, Impostor>();
@@ -322,14 +379,16 @@ export class Renderer {
     this.symbolPass = pass(gl, SYMBOL_VS, SYMBOL_FS);
     this.impostorPass = pass(gl, IMPOSTOR_VS, IMPOSTOR_FS);
     this.rasterPass = pass(gl, IMPOSTOR_VS, RASTER_FS);
+    this.sheetPass = pass(gl, IMPOSTOR_VS, FLAT_FS);
+    this.clipPass = pass(gl, CLIP_VS, CLIP_FS);
     this.framebuffer = gl.createFramebuffer()!;
     this.emptyVao = gl.createVertexArray()!;
     this.atlasTexture = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlasTexture);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     // The built-in linetypes, until a scene or a tiled view brings its own.
     this.setLinetypes(this.linetypes);
   }
@@ -483,6 +542,7 @@ export class Renderer {
     const started = performance.now();
     const gl = this.gl;
     const view = pass?.view ?? this.view;
+    this.passPrintScale = pass?.printScale ?? null;
     const { x, y, pixel } = view;
     const rotation = viewRotation(view);
     const [width, height] = this.drawnSize();
@@ -496,10 +556,26 @@ export class Renderer {
       // A pass draws over what is there, within its scissor, on a stencil of its own (§5.23).
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(pass.scissor[0], pass.scissor[1], pass.scissor[2], pass.scissor[3]);
-      gl.clear(gl.STENCIL_BUFFER_BIT);
+      if (pass.clear === undefined) gl.clear(gl.STENCIL_BUFFER_BIT);
+      else {
+        // The scissor holds the clear to the pass's rectangle.
+        gl.clearColor(pass.clear[0], pass.clear[1], pass.clear[2], 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      }
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // A viewport whose boundary is not its rectangle (D9): the boundary on the stencil's bit 2, which what is drawn below
+    // tests, with the vectors' own squares on bit 1.
+    const clipped = pass?.clip !== undefined && pass.clip.length >= 6;
+    if (clipped) this.stencilPolygon(pass!.clip!, width, height);
+    const background = BACKGROUND[frame.background ?? this.options.background ?? 'dark'];
+    // The pictures go under everything else in the pass, in the order of their entities (D17, D26).
+    if (frame.images !== undefined && frame.images.length > 0 && this.images !== undefined) {
+      this.images.draw(view, width, height, background, frame.images, clipped ? CLIP_BIT : 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
 
     const p = this.impostorPass;
     const quad = (square: readonly number[], crop: readonly number[]): void => {
@@ -520,14 +596,21 @@ export class Renderer {
     const { squares, sets } = frame.vectors;
     if (squares.length > 0 && sets.length > 0) {
       gl.enable(gl.STENCIL_TEST);
-      gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+      if (clipped) {
+        // The squares count only inside the clip: bit 1 is written where bit 2 is set, bit 2 itself stays.
+        gl.stencilMask(0x1);
+        gl.stencilFunc(gl.EQUAL, 3, CLIP_BIT);
+      } else {
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+      }
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
       gl.colorMask(false, false, false, false);
       quads();
       for (const square of squares) quad(square, [0, 0, 1, 1]);
       gl.activeTexture(gl.TEXTURE0);
       gl.colorMask(true, true, true, true);
-      gl.stencilFunc(gl.EQUAL, 1, 0xff);
+      gl.stencilMask(0xff);
+      gl.stencilFunc(gl.EQUAL, clipped ? 3 : 1, clipped ? 3 : 0xff);
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       const visible = this.visibleTiles(sets, view, width, height);
       stats.tiles = visible.length;
@@ -539,6 +622,12 @@ export class Renderer {
       // The stored rasters' own pass: the impostor's quad, and a fragment shader that applies the layer state (§5.21).
       const r = this.rasterPass;
       const layered = this.applyLayers && this.layerTexture !== null;
+      if (clipped) {
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilMask(0);
+        gl.stencilFunc(gl.EQUAL, CLIP_BIT, CLIP_BIT);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      }
       gl.useProgram(r.program);
       gl.uniformMatrix2fv(r.uniform('u_view'), false, viewMatrix(view, width, height));
       gl.uniform1i(r.uniform('u_image'), 1);
@@ -557,6 +646,7 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE2);
         gl.bindTexture(gl.TEXTURE_2D, texture.layer);
         gl.uniform1i(r.uniform('u_layerState'), layered && texture.layer !== null ? 1 : 0);
+        gl.uniform1i(r.uniform('u_light'), frame.background === 'light' ? 1 : 0);
         // The image's rows run from the top, so v runs down: y up becomes 1 - v.
         const c = raster.crop ?? [0, 0, 1, 1];
         gl.uniform2f(r.uniform('u_origin'), raster.square[0] - x, raster.square[1] - y);
@@ -567,6 +657,10 @@ export class Renderer {
         stats.impostorsDrawn++;
       }
       gl.activeTexture(gl.TEXTURE0);
+      if (clipped) {
+        gl.stencilMask(0xff);
+        gl.disable(gl.STENCIL_TEST);
+      }
     }
 
     // The edit layer over everything, with no stencil: a raster drawn before the edit does not hold it (§5.33).
@@ -584,12 +678,92 @@ export class Renderer {
   }
 
   /**
-   * Clears the canvas to the background, for a frame drawn in passes (§5.23). All of it: a clear does not look at the
-   * viewport, which stays the one of the view being drawn (`setSize`).
+   * Sets the pictures' source (annotation PRD D17, D26, D27): the bitmaps of tiles of 512 pixels, asked for as a view needs
+   * them, in textures held within `options.budget`. Replaces an earlier source and drops its textures.
    */
-  clearFrame(): void {
+  setImages(source: ImageTileSource, options?: ImagePassOptions): void {
+    this.images?.dispose();
+    this.images = new ImagePass(this.gl, source, options);
+  }
+
+  /** The pictures `render` draws under the scene's tiles; a tiled frame brings its own (`TiledFrame.images`). */
+  setImagePlacements(placements: readonly ImagePlacement[]): void {
+    this.images?.setPlacements(placements);
+  }
+
+  /** Forgets a picture's textures, when its file changed or it went. */
+  forgetImage(imageId: string): void {
+    this.images?.forget(imageId);
+  }
+
+  /** The bytes of picture tiles on the GPU, and the tiles still on their way. */
+  imageStats(): { bytes: number; pending: number } {
+    return { bytes: this.images?.textureBytes ?? 0, pending: this.images?.pending ?? 0 };
+  }
+
+  /**
+   * Draws a layout's paper sheet (annotation PRD D9): the shadow, the white sheet and the printable area's edge, in paper
+   * units, through a paper view. Call it after `clearFrame` and before the viewports' passes, so they draw over it. `framed`
+   * (annotation PRD D47, AROUND) draws only the page's edges, for a white screen: after the passes, so the edge stays on top.
+   */
+  drawSheet(sheet: Sheet, view: View, framed = false): void {
     const gl = this.gl;
-    const background = BACKGROUND[this.options.background ?? 'dark'];
+    const [width, height] = this.drawnSize();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const p = this.sheetPass;
+    gl.useProgram(p.program);
+    gl.uniformMatrix2fv(p.uniform('u_view'), false, viewMatrix(view, width, height));
+    gl.uniform4f(p.uniform('u_crop'), 0, 0, 1, 1);
+    gl.bindVertexArray(this.emptyVao);
+    for (const [x0, y0, x1, y1, r, g, b, a] of sheetQuads(sheet, view.pixel * 1.5, framed)) {
+      gl.uniform2f(p.uniform('u_origin'), x0 - view.x, y0 - view.y);
+      gl.uniform2f(p.uniform('u_size'), x1 - x0, y1 - y0);
+      // Premultiplied, as everything drawn here.
+      gl.uniform4f(p.uniform('u_flat'), r * a, g * a, b * a, a);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  /** A polygon's triangles on the stencil's bit 2, in device pixels from the bottom left (a viewport's clip). */
+  private stencilPolygon(clip: readonly number[], width: number, height: number): void {
+    const gl = this.gl;
+    const { coords, triangles } = triangulateFill([clip], [0, 0]);
+    const vertices = new Float32Array(triangles.length * 2);
+    triangles.forEach((t, i) => {
+      vertices[i * 2] = coords[t * 2];
+      vertices[i * 2 + 1] = coords[t * 2 + 1];
+    });
+    this.clipBuffer ??= gl.createBuffer()!;
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilMask(CLIP_BIT);
+    gl.stencilFunc(gl.ALWAYS, CLIP_BIT, CLIP_BIT);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.colorMask(false, false, false, false);
+    gl.useProgram(this.clipPass.program);
+    // Device pixels from the bottom left to clip space.
+    gl.uniformMatrix2fv(this.clipPass.uniform('u_view'), false, new Float32Array([2 / width, 0, 0, 2 / height]));
+    gl.uniform2f(this.clipPass.uniform('u_origin'), -width / 2, -height / 2);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.clipBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, triangles.length);
+    gl.colorMask(true, true, true, true);
+    gl.stencilMask(0xff);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  /**
+   * Clears the canvas to the background, for a frame drawn in passes (§5.23). All of it: a clear does not look at the
+   * viewport, which stays the one of the view being drawn (`setSize`). A layout's frame gives `SHEET_SURROUND`.
+   */
+  clearFrame(background: readonly [number, number, number] = BACKGROUND[this.options.background ?? 'dark']): void {
+    const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (this.options.transparent) gl.clearColor(0, 0, 0, 0);
     else gl.clearColor(background[0], background[1], background[2], 1);
@@ -657,6 +831,12 @@ export class Renderer {
     const margin = (this.widestLine(pixel) + this.pointSize) * pixel;
     const visible = this.tiles.filter((t) => boxTouchesView(this.view, width, height, t.tile.bounds, margin));
     stats.tiles = visible.length;
+    // The pictures under the scene (D17, D26), for the whole canvas, then the vectors over them.
+    if (this.images !== undefined) {
+      this.images.draw(this.view, width, height, background);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
     if (visible.length && this.scene) {
       this.frame++;
       if (this.impostorsEnabled && pixel >= IMPOSTOR_PIXEL) {
@@ -816,7 +996,36 @@ export class Renderer {
    * Draws tiles as vectors into the bound framebuffer, `width` × `height` pixels, centred on (x, y) and turned by
    * `rotation` (styles PRD D9).
    */
+  /**
+   * The keys of the tiles, of the given sets (the scene's own for null), that are in view with a text taller than
+   * {@link LARGE_TEXT_PIXELS} on screen: the caller builds their vector text (`buildScene` with `vectorText: true`, over the
+   * texts of those tiles) and gives it to `setTileSet(TEXT_TWIN_SET, ...)`.
+   */
+  largeTextTiles(sets: readonly string[] | null = null): string[] {
+    const [width, height] = this.drawnSize();
+    const list = sets === null ? this.tiles : this.visibleTiles(sets, this.view, width, height);
+    return list.filter((t) => t.tile.maxTextHeight / this.view.pixel > LARGE_TEXT_PIXELS).map((t) => t.tile.key);
+  }
+
+  /** A large tile that has a vector twin is drawn from the twin, without its atlas glyphs; the twin's tiles join the list. */
+  private withTextTwins(visible: GpuTile[], pixel: number): GpuTile[] {
+    const twin = this.sets.get(TEXT_TWIN_SET);
+    if (twin === undefined || twin.tiles.length === 0) return visible;
+    const twins = new Map(twin.tiles.map((t) => [t.tile.key, t]));
+    const out: GpuTile[] = [];
+    for (const t of visible) {
+      const own = t.glyphs && t.tile.maxTextHeight / pixel > LARGE_TEXT_PIXELS ? twins.get(t.tile.key) : undefined;
+      if (own === undefined) {
+        out.push(t);
+      } else {
+        out.push({ ...t, glyphs: undefined }, own);
+      }
+    }
+    return out;
+  }
+
   private drawTiles(visible: GpuTile[], x: number, y: number, pixel: number, rotation: number, width: number, height: number, stats: FrameStats): void {
+    visible = this.withTextTwins(visible, pixel);
     const gl = this.gl;
     const lineWidth = this.options.lineWidth ?? 1;
     // The one matrix every pass transforms with, and a device pixel in clip space for what stays upright on screen.
@@ -840,7 +1049,7 @@ export class Renderer {
     };
     // Print-size patterns (D31): the drawing's scale and the view's display mode, for the dashes and the hatch spacing.
     const sizing = (p: Pass): void => {
-      gl.uniform1f(p.uniform('u_printUnit'), (this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE) / 1000);
+      gl.uniform1f(p.uniform('u_printUnit'), this.printScaleNow / 1000);
       gl.uniform1i(p.uniform('u_display'), OVERRIDE_CODES[this.displayMode ?? this.options.displayMode ?? 'item']);
     };
     const dashes = (p: Pass): void => {
@@ -849,7 +1058,7 @@ export class Renderer {
       gl.uniform1f(p.uniform('u_ltscale'), this.options.linetypeScale ?? 1);
       // Each line's own width (styles PRD D55), as the user shows weights.
       gl.uniform1i(p.uniform('u_weights'), LINE_WEIGHT_CODES[this.lineWeightDisplay]);
-      gl.uniform1f(p.uniform('u_weightUnit'), this.scaleN / 1000);
+      gl.uniform1f(p.uniform('u_weightUnit'), this.printScaleNow / 1000);
     };
     // The tile origin minus the view centre, in Float64: the one subtraction that must not happen on the GPU (D10).
     const origin = (p: Pass, t: GpuTile): void => gl.uniform2f(p.uniform('u_origin'), t.tile.ox - x, t.tile.oy - y);
@@ -1026,6 +1235,11 @@ export class Renderer {
     return this.lineWeights ?? this.options.lineWeights ?? 'off';
   }
 
+  /** The print scale of the pass being drawn: a sheet's own, else the model's (print spaces round). */
+  private get printScaleNow(): number {
+    return this.passPrintScale ?? this.scaleN;
+  }
+
   private get scaleN(): number {
     return this.drawingScale ?? this.options.drawingScale ?? DEFAULT_DRAWING_SCALE;
   }
@@ -1150,19 +1364,42 @@ export class Renderer {
     if (this.dashTexture) gl.deleteTexture(this.dashTexture);
     gl.deleteFramebuffer(this.framebuffer);
     gl.deleteVertexArray(this.emptyVao);
-    for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass, this.symbolPass]) gl.deleteProgram(p.program);
+    for (const p of [this.segmentPass, this.arcPass, this.pointPass, this.glyphPass, this.hatchPass, this.impostorPass, this.symbolPass, this.sheetPass, this.clipPass]) gl.deleteProgram(p.program);
+    if (this.clipBuffer) gl.deleteBuffer(this.clipBuffer);
+    this.images?.dispose();
   }
 
   private bindAtlas(): void {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.atlasTexture);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlasTexture);
     // The atlas may be shared (a raster's colour and layer renderers): each uploads the version it has not seen.
     if (this.atlas.version !== this.atlasVersion) {
+      const pages = this.atlas.pages ?? [this.atlas.pixels];
+      const versions = this.atlas.pageVersions ?? [this.atlas.version];
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, ATLAS_SIZE, ATLAS_SIZE, 0, gl.RED, gl.UNSIGNED_BYTE, this.atlas.pixels);
+      if (pages.length > this.atlasLayers) {
+        // The texture is immutable storage: it grows by doubling the layers (1, 2, 4 ... 256) and takes every page again.
+        let layers = Math.max(1, this.atlasLayers);
+        while (layers < pages.length) layers *= 2;
+        gl.deleteTexture(this.atlasTexture);
+        this.atlasTexture = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.atlasTexture);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, ATLAS_SIZE, ATLAS_SIZE, layers);
+        this.atlasLayers = layers;
+        this.atlasPageVersions = [];
+      }
+      pages.forEach((page, i) => {
+        if (this.atlasPageVersions[i] === versions[i]) return;
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, ATLAS_SIZE, ATLAS_SIZE, 1, gl.RED, gl.UNSIGNED_BYTE, page);
+        this.atlasPageVersions[i] = versions[i];
+      });
       this.atlasVersion = this.atlas.version;
-      this.atlasBytes = this.atlas.pixels.byteLength;
+      this.atlasBytes = this.atlasLayers * ATLAS_SIZE * ATLAS_SIZE;
     }
   }
 
@@ -1243,7 +1480,8 @@ export class Renderer {
       segments: this.instanced(tile.segments, tile.segmentBytes, SEGMENT_FLOATS, [[0, 2], [1, 2], [2, 1], [5, 2]], 3)[0],
       arcs: arcs.map((batch, i) => ({ ...batch, maxRadius: tile.arcClasses[i].maxRadius })),
       points: this.instanced(tile.points, tile.pointBytes, POINT_FLOATS, [[0, 2]], 1)[0],
-      glyphs: this.instanced(tile.glyphs, tile.glyphBytes, GLYPH_FLOATS, [[0, 2], [1, 1], [2, 1], [3, 1], [4, 1]], 5)[0],
+      // A glyph: its place, the linear part of its matrix, its cell; then the colour and the layers at 3 and 4.
+      glyphs: this.instanced(tile.glyphs, tile.glyphBytes, GLYPH_FLOATS, [[0, 2], [1, 4], [2, 1]], 3)[0],
     };
     if (tile.hatchIndices.length) {
       const vao = gl.createVertexArray()!;
@@ -1284,29 +1522,3 @@ export function arcSteps(radiusPx: number): number {
 /** A hexagon: the fewest steps whose circumscribed strip still hugs a circle a few pixels across. */
 const MIN_ARC_STEPS = 6;
 
-function pass(gl: WebGL2RenderingContext, vertex: string, fragment: string): Pass {
-  const program = gl.createProgram()!;
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
-    const shader = gl.createShader(type)!;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      throw new Error(`Shader did not compile: ${gl.getShaderInfoLog(shader)}`);
-    }
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`Program did not link: ${gl.getProgramInfoLog(program)}`);
-  const locations = new Map<string, WebGLUniformLocation | null>();
-  return {
-    program,
-    uniform(name: string): WebGLUniformLocation | null {
-      if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name));
-      return locations.get(name)!;
-    },
-  };
-}

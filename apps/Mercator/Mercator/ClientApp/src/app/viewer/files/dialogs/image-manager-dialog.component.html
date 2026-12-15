@@ -1,0 +1,59 @@
+<bs-modal [open]="open()" (openChange)="$event || close()" [closeOnBackdrop]="!working()" [closeOnEscape]="!working()">
+  <ng-container *bsModalHeader>{{ 'app.imageManagerTitle' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-image-manager>
+      @if (images().length > 0) {
+        <h3 class="heading">{{ 'app.imageManagerPictures' | t }}</h3>
+        <bs-table [hover]="true">
+          <thead>
+            <tr>
+              <th>{{ 'app.fileListName' | t }}</th>
+              <th>{{ 'app.imageManagerPixels' | t }}</th>
+              <th>{{ 'app.fileListUses' | t }}</th>
+              <th><span class="visually-hidden">{{ 'app.fileListActions' | t }}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (image of images(); track image.name) {
+              <tr [attr.data-image-name]="image.name">
+                <td class="name">{{ image.name }}</td>
+                <td class="number">{{ image.pixelsWide }} x {{ image.pixelsHigh }}</td>
+                <td class="number">{{ image.uses }}</td>
+                <td class="actions">
+                  <button type="button" [color]="colors.secondary" [title]="'app.imageManagerReplaceTitle' | t" [disabled]="working()" (click)="replace(image)" data-image-replace>
+                    <spark-icon name="upload" />
+                    {{ 'app.imageManagerReplace' | t }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      }
+
+      <h3 class="heading">{{ 'app.imageManagerFiles' | t }}</h3>
+      @if (list(); as l) {
+        <app-drawing-file-list [files]="l.files" [uses]="uses()" [canDelete]="true" [disabled]="working() || asking() !== null" (remove)="ask($event)" />
+        @if (storageText(); as text) {
+          <p class="storage" data-image-manager-storage>{{ text }}</p>
+        }
+      }
+
+      @if (warning(); as text) {
+        <bs-alert color="warning" data-image-manager-ask>
+          {{ text }}
+          <span class="ask-actions">
+            <button type="button" [color]="colors.danger" [title]="'app.imageManagerDeleteTitle' | t" [disabled]="working()" (click)="confirmDelete()" data-image-manager-delete-confirm>{{ 'app.imageManagerDelete' | t }}</button>
+            <button type="button" [color]="colors.secondary" [title]="'app.imageManagerKeepTitle' | t" [disabled]="working()" (click)="asking.set(null)" data-image-manager-delete-keep>{{ 'app.imageManagerKeep' | t }}</button>
+          </span>
+        </bs-alert>
+      }
+      @if (error(); as text) {
+        <bs-alert color="danger" data-image-manager-error>{{ text }}</bs-alert>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.primary" [title]="'app.imageManagerCloseTitle' | t" [disabled]="working()" (click)="close()" data-image-manager-close>{{ 'app.imageManagerClose' | t }}</button>
+  </ng-container>
+</bs-modal>

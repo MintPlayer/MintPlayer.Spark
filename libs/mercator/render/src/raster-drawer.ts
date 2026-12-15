@@ -1,4 +1,5 @@
 import type { CadDocument, Entity } from '@mintplayer/mercator-cad';
+import type { TextEngine } from '@mintplayer/mercator-text';
 import { cellBounds, type CellNode } from './cells';
 import { GlyphAtlas } from './glyph-atlas';
 import { DEFAULT_POINT_SIZE } from './points';
@@ -29,7 +30,11 @@ export class RasterDrawer {
   private readonly colour: Renderer;
   private readonly layer: Renderer;
 
-  constructor(private readonly options: RendererOptions = {}) {
+  /** `text`: lays texts out in their real fonts (annotation PRD D2). Wait for its fonts before `setEntities`: a raster is kept. */
+  constructor(
+    private readonly options: RendererOptions = {},
+    private readonly text?: TextEngine,
+  ) {
     this.colour = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), this.atlas, { ...options, transparent: true });
     this.layer = new Renderer(new OffscreenCanvas(RASTER_SIZE, RASTER_SIZE), this.atlas, { ...options, transparent: false });
     this.layer.layerPass = true;
@@ -45,9 +50,9 @@ export class RasterDrawer {
     const list = [...entities];
     const background = this.options.background;
     // Every layer, the hidden ones first in each pass: where they overlap, a shown layer wins the pixel (§5.21).
-    const colour = buildScene(document, { glyphs: this.atlas, background, layers: 'hidden-first' }, list);
+    const colour = buildScene(document, { glyphs: this.atlas, text: this.text, background, layers: 'hidden-first' }, list);
     this.colour.setScene(colour);
-    this.layer.setScene(buildScene(document, { glyphs: this.atlas, background, colours: 'layer', layers: 'hidden-first' }, list));
+    this.layer.setScene(buildScene(document, { glyphs: this.atlas, text: this.text, background, colours: 'layer', layers: 'hidden-first' }, list));
     return colour.stats;
   }
 

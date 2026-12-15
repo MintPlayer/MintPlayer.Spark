@@ -78,8 +78,10 @@ export function namedViewsOf(document: CadDocument, space: 'model' | 'paper' = '
     const { x, y, z } = view.direction;
     // Straight down is along +Z; a direction left at zero was never set, and is a plan view too.
     if (x !== 0 || y !== 0 || z < 0) continue;
-    const cx = view.target.x + view.center.x;
-    const cy = view.target.y + view.center.y;
+    // The center is in the view's turned system (DXF display coordinates): the target plus the center turned back by the twist.
+    const [c, s] = view.angle === 0 ? [1, 0] : [Math.cos(view.angle), Math.sin(view.angle)];
+    const cx = view.target.x + c * view.center.x + s * view.center.y;
+    const cy = view.target.y - s * view.center.x + c * view.center.y;
     views.push({
       name: view.name,
       box: [cx - view.width / 2, cy - view.height / 2, cx + view.width / 2, cy + view.height / 2],

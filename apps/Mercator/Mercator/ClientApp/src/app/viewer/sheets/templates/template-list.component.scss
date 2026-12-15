@@ -1,0 +1,74 @@
+:host {
+  display: block;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.picture {
+  width: 5.5rem;
+
+  svg {
+    width: 5rem;
+    height: 3.5rem;
+    display: block;
+  }
+}
+
+.shape-paper {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.shape-view {
+  fill: rgba(13, 110, 253, 0.12);
+  stroke: #0d6efd;
+  stroke-width: 1.2;
+}
+
+.shape-title {
+  fill: rgba(108, 117, 125, 0.25);
+  stroke: #6c757d;
+  stroke-width: 1.2;
+}
+
+.chosen {
+  font-weight: 600;
+}
+
+.pick {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  font: inherit;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+  min-height: 2.75rem;
+
+  &:focus-visible {
+    outline: 2px solid #0d6efd;
+    outline-offset: 2px;
+  }
+}
+
+.detail {
+  display: block;
+  font-weight: normal;
+  opacity: 0.7;
+}
+
+.actions {
+  white-space: nowrap;
+  text-align: end;
+}
+
+.ask-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-inline-start: 0.5rem;
+}
+
+.empty {
+  text-align: center;
+}

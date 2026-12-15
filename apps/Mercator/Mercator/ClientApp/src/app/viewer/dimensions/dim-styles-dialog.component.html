@@ -1,0 +1,80 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="xl" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdDimStyle' | t }}</ng-container>
+  @if (open() && state(); as s) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-dim-styles>
+      <div class="styles-layout">
+        <section class="list" [attr.aria-label]="'app.dimStylesList' | t">
+          <div class="scroll">
+            <bs-table [hover]="true">
+              <tbody>
+                @for (entry of s.entries; track entry.id; let i = $index) {
+                  <tr [class.chosen]="entry.id === s.selected" [attr.data-dim-style-row]="i">
+                    <td>
+                      <button type="button" class="pick" [attr.aria-pressed]="entry.id === s.selected" (click)="choose(entry)" [attr.data-dim-style-pick]="i">{{ entry.name }}</button>
+                    </td>
+                    <td class="state">
+                      @if (isCurrent(entry)) {
+                        <bs-badge color="primary" data-dim-style-current>{{ 'app.dimStyleCurrent' | t }}</bs-badge>
+                      }
+                      @if (entry.uses !== null && entry.uses > 0) {
+                        <small class="hint" [title]="'app.dimStyleUsesTitle' | t">{{ usesText(entry) }}</small>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </bs-table>
+          </div>
+          <div class="buttons">
+            <button type="button" [color]="colors.secondary" (click)="newStyle()" [title]="'app.dimStyleNewTitle' | t" data-dim-style-new>{{ 'app.dimStyleNew' | t }}</button>
+            <button type="button" [color]="colors.secondary" (click)="copyStyle()" [title]="'app.dimStyleCopyTitle' | t" data-dim-style-copy>{{ 'app.dimStyleCopy' | t }}</button>
+            <button type="button" [color]="colors.secondary" (click)="makeCurrent()" [title]="'app.dimStyleSetCurrentTitle' | t" data-dim-style-set-current>{{ 'app.dimStyleSetCurrent' | t }}</button>
+            <button type="button" [color]="colors.danger" [disabled]="!canDelete()" (click)="deleteStyle()" [title]="'app.dimStyleDeleteTitle' | t" data-dim-style-delete>{{ 'app.dimStyleDelete' | t }}</button>
+          </div>
+          @if (selected(); as entry) {
+            @if (!canDelete() && entry.uses !== null && entry.uses > 0) {
+              <p class="hint" data-dim-style-used>{{ 'app.dimStyleUsed' | t }}</p>
+            }
+          }
+        </section>
+
+        @if (selected(); as entry) {
+          <section class="editor" [attr.aria-label]="'app.dimStyleFields' | t">
+            <bs-grid stopFullWidthAt="never">
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="5" for="dim-style-name">{{ 'app.dimStyleName' | t }}</label>
+                <div [xxs]="12" [sm]="7">
+                  <input
+                    id="dim-style-name"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [value]="typedName() ?? entry.name"
+                    [attr.aria-invalid]="problem() !== null ? 'true' : null"
+                    (input)="typeName($any($event.target).value)"
+                    data-dim-style-name
+                  />
+                  @if (problem(); as why) {
+                    <small class="problem" data-dim-style-problem>{{ (why === 'empty' ? 'app.dimStyleNameEmpty' : 'app.dimStyleNameTaken') | t }}</small>
+                  }
+                </div>
+              </div>
+            </bs-grid>
+
+            <div class="sample">
+              <app-annot-picture [picture]="picture()" [label]="'app.dimStyleSample' | t" />
+              <small class="hint">{{ 'app.dimStyleSampleHint' | t }}</small>
+            </div>
+
+            <app-dim-fields prefix="dimstyle" [fields]="fields()" [style]="entry.style" [unitsPerMetre]="unitsPerMetre()" [scale]="scale()" (changed)="change($event)" />
+          </section>
+        }
+      </div>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-dim-styles-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-styles-ok>{{ 'app.panelOk' | t }}</button>
+  </ng-container>
+</bs-modal>

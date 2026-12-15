@@ -1,6 +1,9 @@
 import { ccwSweep, type Vec2 } from '@mintplayer/mercator-core';
 import {
   Circle,
+  Dimension,
+  Leader,
+  MultiLeader,
   Ellipse,
   Insert,
   isSurveyPoint,
@@ -21,8 +24,9 @@ import {
   type Layer,
   type XYZ,
 } from '@mintplayer/mercator-cad';
+import { dimensionPoints, frameOf, leaderPoints } from './frames';
 import { elevationOf, turnedHeight } from './heights';
-import { blockBounds, BoundsSink, drawEntity, IDENTITY, type DrawContext, type DrawSink, type DrawStyle, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
+import { blockBounds, BoundsSink, drawEntity, IDENTITY, type DrawContext, type DrawSink, type DrawStyle, type GlyphRef, type LayerMode, type Matrix } from '@mintplayer/mercator-render';
 
 /**
  * Whether a block is a placed symbol's definition: its STYLE_APP `kind` is `symbol` (styles PRD D24). An INSERT of one
@@ -146,6 +150,15 @@ export class EntityGeometry {
     if (at !== null && sink.drew) {
       const z = plan.insertion;
       sink.primitives.push(z === undefined ? { k: 'point', p: [at.x, at.y], kind: 'insertion', ...sink.topLayers() } : { k: 'point', p: [at.x, at.y], kind: 'insertion', z, ...sink.topLayers() });
+    }
+    // The corners of a viewport, an image and an underlay's clip are endpoints, and a dimension's definition points are nodes, as
+    // AutoCAD's Endpoint and Node snaps find them (annotation PRD F1). Left out where nothing is drawn, as the insertion point is.
+    if (sink.drew) {
+      const frame = frameOf(entity);
+      if (frame !== null) for (const p of frame.corners) sink.primitives.push({ k: 'point', p, kind: 'endpoint', ...sink.topLayers() });
+      if (entity instanceof Dimension) for (const p of dimensionPoints(entity)) sink.primitives.push({ k: 'point', p, kind: 'node', ...sink.topLayers() });
+      // A leader's tips and bends, and where its text hangs (annotation PRD D29), are nodes too.
+      if (entity instanceof Leader || entity instanceof MultiLeader) for (const p of leaderPoints(entity)) sink.primitives.push({ k: 'point', p, kind: 'node', ...sink.topLayers() });
     }
     return { primitives: sink.primitives, extra: sink.extra, frames: sink.frames };
   }
@@ -347,10 +360,10 @@ class PrimitiveSink implements DrawSink {
     this.primitives.push(node);
   }
 
-  glyph(at: Vec2, height: number, _rotation: number, _width: number, _index: number, style: DrawStyle): void {
+  glyph(matrix: Matrix, glyph: GlyphRef, style: DrawStyle): void {
     this.drew = true;
     this.layersOf(style);
-    this.extra.glyph(at, height);
+    this.extra.glyph(matrix, glyph);
   }
 
   fill(loops: number[][], style: DrawStyle): void {

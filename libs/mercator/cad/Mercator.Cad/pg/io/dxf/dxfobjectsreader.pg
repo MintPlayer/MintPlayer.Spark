@@ -54,6 +54,7 @@ import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
 import { CellAlignmentType, CellStyleMap, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { DimAssoc, OsnapGeometry, OsnapPointRef } from "../../objects/dimassoc"
 import {
   GroupCodeValueType, XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32,
   XRecordInt64,
@@ -64,12 +65,12 @@ import { TableContent, TableGeometry } from "../../entities/tableentity"
 import {
   CadCellStyleMapTemplate, CadDictionaryTemplate, CadDictionaryWithDefaultTemplate, CadGroupTemplate, CadLayoutTemplate,
   CadMLeaderStyleTemplate, CadMLineStyleTemplate, CadSortEntitiesTableTemplate, CadTableContentTemplate,
-  CadTableStyleTemplate, CadTemplate, CadXRecordTemplate, MLineStyleElementTemplate, SortEntryTemplate
+  CadDimensionAssociationTemplate, CadTableStyleTemplate, CadTemplate, CadXRecordTemplate, MLineStyleElementTemplate, SortEntryTemplate
 } from "../documentbuilder"
 import { DxfMap } from "./dxfmap"
 import {
   acdbPlaceHolderDxfMap, bookColorDxfMap, cadDictionaryDxfMap, cadDictionaryWithDefaultDxfMap, cellStyleMapDxfMap,
-  dictionaryVariableDxfMap,
+  dictionaryVariableDxfMap, dimensionAssociationDxfMap,
   groupDxfMap, imageDefinitionDxfMap, imageDefinitionReactorDxfMap, layoutDxfMap, mLineStyleDxfMap,
   multiLeaderStyleDxfMap, pdfUnderlayDefinitionDxfMap, plotSettingsDxfMap, rasterVariablesDxfMap, scaleDxfMap,
   tableContentDxfMap, tableGeometryDxfMap, tableStyleDxfMap, unknownNonGraphicalObjectDxfMap, xRecordDxfMap
@@ -139,6 +140,98 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
     return template
   }
 
+  // DIMASSOC (objects/dimassoc.pg): its subclass's groups. Each 1 starts a point reference, which is the next one the flags
+  // 90 name, or the last point reference of the one before when that said 75 = 1.
+  private fn readDimensionAssociation(): CadTemplate {
+    let item = DimAssoc()
+    let template = CadDimensionAssociationTemplate(item)
+    var flags = 0
+    var nextBit = 0
+    var current: OsnapPointRef? = null
+    var waiting: OsnapPointRef? = null
+    return this.readObjectCodes(template, dimensionAssociationDxfMap, () => {
+      let code = this.reader.code
+      if this.currentSubclass != "AcDbDimAssoc" && code != 1 {
+        return false
+      }
+      if code == 330 {
+        template.dimensionHandle = this.reader.valueAsHandle()
+      } else if code == 90 {
+        flags = this.reader.valueAsInt()
+      } else if code == 70 {
+        item.isTransSpace = this.reader.valueAsShort() != 0i16
+      } else if code == 71 {
+        item.rotatedDimensionType = (u8)this.reader.valueAsShort()
+      } else if code == 1 {
+        let ref = OsnapPointRef()
+        let before = waiting
+        if before != null {
+          before.lastPointRef = ref
+        } else {
+          while nextBit < 4 && ((flags >> nextBit) & 1) == 0 {
+            nextBit += 1
+          }
+          if nextBit < 4 {
+            item.setPointRef(nextBit, ref)
+            nextBit += 1
+          }
+        }
+        waiting = null
+        current = ref
+      } else if code == 72 {
+        let ref = current
+        if ref != null {
+          ref.osnapType = (u8)this.reader.valueAsShort()
+        }
+      } else if code == 331 {
+        let ref = current
+        if ref != null {
+          template.addGeometry(ref.main, this.reader.valueAsHandle())
+        }
+      } else if code == 73 {
+        let ref = current
+        if ref != null {
+          ref.main.subEntityType = this.reader.valueAsShort()
+        }
+      } else if code == 91 {
+        let ref = current
+        if ref != null {
+          ref.main.gsMarker = this.reader.valueAsInt()
+        }
+      } else if code == 40 {
+        let ref = current
+        if ref != null {
+          ref.nearParameter = this.reader.valueAsDouble()
+        }
+      } else if code == 10 || code == 20 || code == 30 {
+        let ref = current
+        if ref != null {
+          ref.point = withCoordinate3(ref.point, (code - 10) / 10, this.reader.valueAsDouble())
+        }
+      } else if code == 332 || code == 74 || code == 92 {
+        let ref = current
+        if ref != null {
+          let second = ref.intersection ?? OsnapGeometry()
+          ref.intersection = second
+          if code == 332 {
+            template.addGeometry(second, this.reader.valueAsHandle())
+          } else if code == 74 {
+            second.subEntityType = this.reader.valueAsShort()
+          } else {
+            second.gsMarker = this.reader.valueAsInt()
+          }
+        }
+      } else if code == 75 {
+        if this.reader.valueAsShort() != 0i16 {
+          waiting = current
+        }
+      } else {
+        return false
+      }
+      return true
+    })
+  }
+
   private fn readObject(): CadTemplate? {
     this.currentSubclass = ""
     let name = this.reader.valueAsString()
@@ -182,6 +275,9 @@ class DxfObjectsSectionReader : DxfSectionReaderBase {
       let variable = DictionaryVariable()
       return this.readObjectCodes(CadTemplate(variable), dictionaryVariableDxfMap,
         () => this.tryAssign(variable, dictionaryVariableDxfMap))
+    }
+    if name == "DIMASSOC" {
+      return this.readDimensionAssociation()
     }
     if name == "PDFDEFINITION" {
       let definition = PdfUnderlayDefinition()

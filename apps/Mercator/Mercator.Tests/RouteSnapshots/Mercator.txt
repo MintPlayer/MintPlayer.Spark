@@ -1,4 +1,8 @@
 GET /about
+GET /api/mercator/assets
+POST /api/mercator/assets | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554433
+DELETE /api/mercator/assets/{id} | antiforgery=required | rate-limit=policy:mercator-save
+GET /api/mercator/assets/{id} | rate-limit=budget:mercator-content
 GET /api/mercator/code-libraries
 POST /api/mercator/code-libraries | antiforgery=required | rate-limit=policy:mercator-save
 POST /api/mercator/code-libraries/features | antiforgery=required | rate-limit=policy:mercator-save
@@ -8,6 +12,13 @@ DELETE /api/mercator/drawings/{key} | antiforgery=required | rate-limit=policy:m
 GET /api/mercator/drawings/{key} | rate-limit=budget:mercator-content
 GET /api/mercator/drawings/{key}/cells/{generation}/{cell} | rate-limit=budget:mercator-content
 PATCH /api/mercator/drawings/{key}/content | antiforgery=required | rate-limit=policy:mercator-save | request-size-limit=33554432
+GET /api/mercator/drawings/{key}/files | rate-limit=budget:mercator-content
+POST /api/mercator/drawings/{key}/files/copy | antiforgery=required | rate-limit=policy:mercator-save
+DELETE /api/mercator/drawings/{key}/files/{fileId} | antiforgery=required | rate-limit=policy:mercator-save
+GET /api/mercator/drawings/{key}/files/{fileId} | rate-limit=budget:mercator-content
+GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page} | rate-limit=budget:mercator-content
+POST /api/mercator/drawings/{key}/files/{fileId}/tiles/{page} | antiforgery=required | rate-limit=budget:mercator-content
+GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page}/{level}/{x}/{y} | rate-limit=budget:mercator-content
 POST /api/mercator/drawings/{key}/lease | antiforgery=required
 POST /api/mercator/drawings/{key}/lease/release | antiforgery=required
 POST /api/mercator/drawings/{key}/lease/request | antiforgery=required

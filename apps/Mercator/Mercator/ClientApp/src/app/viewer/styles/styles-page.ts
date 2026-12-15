@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { packSymbolInstances, type DisplayOverride, type Renderer, type SymbolInstance } from '@mintplayer/mercator-render';
-import { hasCopyOf, type Modification, type SelectedEntity, type SymbolChoice } from '@mintplayer/mercator-snap';
+import { hasCopyOf, modelPrintScale, type Modification, type SelectedEntity, type SymbolChoice } from '@mintplayer/mercator-snap';
 import type { ViewRequest } from '../view.protocol';
 import { LibraryUpdates } from './library-updates';
 import { libraryOptions, neededLinetypes, shownKey, type LibraryOption, type LinetypeChoices, linetypeChoices, valuesOf } from './linetype-choices';
@@ -31,6 +31,8 @@ export interface StylesPageHost {
   /** The key of the drawing that is open. */
   drawing(): string;
   modify(name: string, entities: readonly SelectedEntity[], change: Modification): void;
+  /** The print scale of the space the page draws in now (`printScaleOf`): a symbol placed there is sized by it (print spaces round). */
+  printScale(): number;
 }
 
 /**
@@ -141,6 +143,7 @@ export class StylesPage {
       // Line tools PRD D23: the drawing's own unit, after open, a change, an undo or a redo.
       case 'drawingUnit':
         this.insUnits.set(message.insUnits);
+        this.applySizing();
         return;
       case 'symbols':
         this.symbols(message);
@@ -154,11 +157,18 @@ export class StylesPage {
 
   // The renderer (D29, D30, D31).
 
+  /** The model's print scale: the drawing's scale times its units in a metre. */
+  modelPrintScale(): number {
+    return modelPrintScale(this.scale(), this.insUnits());
+  }
+
   private applySizing(): void {
     const renderer = this.host.renderer();
     if (renderer === undefined) return;
-    renderer.setSizing(this.scale(), this.sizeMode());
-    renderer.setDrawingScale(this.scale());
+    // The renderer's "scale" is the model's print scale: the units of the drawing in one metre of paper (print spaces round).
+    const printScale = this.modelPrintScale();
+    renderer.setSizing(printScale, this.sizeMode());
+    renderer.setDrawingScale(printScale);
     renderer.setSymbolDisplay(this.sizeMode());
     this.host.redraw();
   }
@@ -266,7 +276,7 @@ export class StylesPage {
   /** The symbol Insert symbol places, for the command session's host. */
   choice(): SymbolChoice | null {
     const entry = this.chosen();
-    return entry === null ? null : this.library.symbolChoice(entry, this.scale());
+    return entry === null ? null : this.library.symbolChoice(entry, this.host.printScale());
   }
 
   /** Opens the picker: the library is read again first, so a style drawing saved a moment ago is there. */
@@ -298,7 +308,7 @@ export class StylesPage {
       return;
     }
     this.library.remember(entry.key);
-    const choice = this.library.symbolChoice(entry, this.scale());
+    const choice = this.library.symbolChoice(entry, this.host.printScale());
     this.host.modify(name, this.pickEntities, { kind: 'symbol', op: { op: 'toSymbol', item: entry.id, rotation: 0, scale: this.library.insertScaleOf(choice, 1) } });
   }
 

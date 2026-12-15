@@ -17,7 +17,7 @@ const CELLS_AT_ONCE = 6;
  * The shapes that `isWanted` by their record, in the cells and in what this session changed. `marks` are pieces of text of which
  * such a record holds one, as its cell writes it: handles and type names, which no reader escapes.
  */
-export async function placedCopies(host: StylesHost, marks: readonly string[], isWanted: (record: RecordObject) => boolean): Promise<PlacedCopy[]> {
+export async function placedCopies(host: StylesHost, marks: readonly string[], isWanted: (record: RecordObject) => boolean, onlyCells?: ReadonlySet<number>): Promise<PlacedCopy[]> {
   const { view } = host;
   const found = new Map<string, PlacedCopy>();
   const take = async (entities: readonly { handle: string; cell: number | null }[]): Promise<void> => {
@@ -30,12 +30,14 @@ export async function placedCopies(host: StylesHost, marks: readonly string[], i
   };
 
   for (let from = 0; from < view.cells.length; from += CELLS_AT_ONCE) {
-    const cells = view.cells.slice(from, from + CELLS_AT_ONCE);
+    const cells = view.cells.slice(from, from + CELLS_AT_ONCE).filter((_, at) => onlyCells === undefined || onlyCells.has(from + at));
+    if (cells.length === 0) continue;
     const texts = await Promise.all(cells.map(({ name }) => host.cellText(name)));
     for (const [at, text] of texts.entries()) {
+      const number = view.cells.indexOf(cells[at]);
       const lines = text.split('\n').filter((line) => marks.some((mark) => line.includes(mark)));
       const records = lines.map((line) => JSON.parse(line) as [string, RecordObject]);
-      await take(records.filter(([, record]) => typeof record['$k'] === 'number' && isWanted(record)).map(([handle]) => ({ handle, cell: from + at })));
+      await take(records.filter(([, record]) => typeof record['$k'] === 'number' && isWanted(record)).map(([handle]) => ({ handle, cell: number })));
     }
   }
   for (const owner of view.layoutOwners) {
