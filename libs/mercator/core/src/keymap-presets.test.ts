@@ -11,6 +11,7 @@ const COMMANDS = [
   'layers', 'quickSelect', 'repeat', 'commandLine', 'saveNow', 'openLibrary', 'toggleOsnap', 'toggleLink', 'toggleGrid',
   'toggleOrtho', 'toggleSnap', 'togglePolar', 'toggleOtrack', 'toggleDyn', 'zoomIn', 'zoomOut', 'zoomExtents',
   'pasteOriginal', 'takeCurrentProperties', 'applyCurrentProperties',
+  'plot',
 ].map((id) => ({ id, aliases: [] as string[] }));
 const withAliases = COMMANDS.map((c) =>
   c.id === 'move' ? { ...c, aliases: ['M'] } : c.id === 'zoomExtents' ? { ...c, aliases: ['ZE'] } : c,

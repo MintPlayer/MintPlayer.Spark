@@ -1,0 +1,33 @@
+// The viewer's marks of Stage 4 over the canvas (annotation PRD). A stylesheet of its own beside drawing-viewer.component.scss, so that
+// neither passes the 8 kB a component's styles may have (project.json's budget): the viewer's own styles were 7.6 kB already.
+
+// The name of the file a picture's frame asks for (D17), at the size of the drawing's own small notes.
+.picture-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+// A typed number that differs from its measured length (D23): a red ring, never plotted.
+.measure-overlay .typed-mark {
+  pointer-events: none;
+
+  circle {
+    fill: rgb(224 49 49 / 0.12);
+    stroke: #e03131;
+    stroke-width: 2;
+  }
+
+  path {
+    fill: none;
+    stroke: #e03131;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+}

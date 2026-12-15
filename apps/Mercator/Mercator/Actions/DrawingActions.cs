@@ -37,7 +37,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         if (context.Operation == PersistentObjectOperation.New && context.PersistentObject.Parent?.Id is { } parentId)
             entity.FolderId = parentId;
         if (entity.FolderId is null || entity.FolderId == (context.Before as Drawing)?.FolderId) return;
-        var owner = entity.CreatedBy ?? access.UserId;
+        var owner = access.FolderOwnerOf(entity);
         if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, CancellationToken.None))
             throw FolderService.NoSuchFolder.ToException(translations, nameof(Drawing.FolderId));
     }
@@ -47,14 +47,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// nobody edits or deletes it, an administrator included. The system owns it, so no one passes the owner rule on it.
     /// </summary>
     public override async Task<Expression<Func<Drawing, bool>>?> GetRowFilterAsync(string action)
-    {
-        var reads = action is "Read" or "Query";
-        var starter = MercatorStarter.DrawingId;
-        if (await access.IsAdministratorAsync()) return reads ? null : d => d.Id != starter;
-        var userId = access.UserId;
-        if (userId is null) return reads ? d => d.Id == starter : d => false;
-        return reads ? d => d.CreatedBy == userId || d.Id == starter : d => d.CreatedBy == userId;
-    }
+        => await access.RowFilterAsync(action is "Read" or "Query");
 
     /// <summary>
     /// Past the drawing quota or the storage quota (D29), New and New style drawing are withheld (#735, PRD §5.26): the
@@ -97,7 +90,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
         var userId = access.UserId;
         IQueryable<Drawing> query = userId is null
             ? Enumerable.Empty<Drawing>().AsQueryable()
-            : session.Query<Drawing>().Where(d => d.CreatedBy == userId);
+            : session.Query<Drawing>().Where(MercatorAccess.StoredFor(userId));
         return Task.FromResult(query);
     }
 }

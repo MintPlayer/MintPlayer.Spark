@@ -1,0 +1,15 @@
+/* The name of the block above the list of texts (bs-modal renders in the body, so the sheet is the dialog's own). */
+.block-name {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+}
+
+input[type='text'] {
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+td input[type='text'] {
+  margin-bottom: 0;
+}

@@ -44,6 +44,10 @@ import { XRecord } from "../objects/xrecord"
 import { ImageDefinitionReactor } from "../objects/imagedefinition"
 import { Table } from "../tables/table"
 
+// DIMASSOC's application name in AutoCAD's CLASSES (every file that has one; the four lines are one string).
+let dimAssocApplicationName: string =
+  "AcDbDimAssoc|Product Desc:     AcDim ARX App For Dimension|Company:          Autodesk, Inc.|WEB Address:      www.autodesk.com"
+
 // WIPEOUT's application name in AutoCAD's CLASSES (every sample).
 let wipeoutApplicationName: string =
   "WipeOut|Product Desc: Object Enabler for WipeOut entity | Company: Autodesk, Inc. | WEB Address: www.autodesk.com"
@@ -145,6 +149,10 @@ fn definedDxfClass(name: string, version: ACadVersion): DxfClass? {
   }
   if name == "MLEADERSTYLE" {
     return madeDxfClass(name, "AcDbMLeaderStyle", "ACDB_MLEADERSTYLE_CLASS", 4095, false, (i32)ACadVersion.AC1021, 25)
+  }
+  // AutoCAD's own entry in every file measured (class number 499 is an object; the application name is AutoCAD's).
+  if name == "DIMASSOC" {
+    return madeDxfClass(name, "AcDbDimAssoc", dimAssocApplicationName, 0, false, 23, 12)
   }
   if name == "PDFDEFINITION" {
     return madeDxfClass(name, "AcDbPdfDefinition", "", eraseNoWarning | (i32)ProxyFlags.CloningAllowed, false, 26, 0)

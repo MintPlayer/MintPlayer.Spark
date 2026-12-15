@@ -26,6 +26,13 @@ const withDisplay = (): SparkAuthRoutesFeature => ({
   accountLinks: [{ key: 'display', path: '/account/display', label: { en: 'Display', fr: 'Affichage', nl: 'Weergave' } }],
 });
 
+/** The account's own fonts and pen tables (annotation PRD D2, D15, M2, M13), beside the shortcuts and the display. */
+const withFonts = (): SparkAuthRoutesFeature => ({
+  paths: {},
+  children: [{ path: 'account/fonts', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/fonts/fonts.component') }],
+  accountLinks: [{ key: 'fonts', path: '/account/fonts', label: { en: 'Fonts and pen tables', fr: 'Polices et tables de plumes', nl: 'Lettertypen en pentabellen' } }],
+});
+
 export const routes: Routes = [
   // The spike benches, in dev builds only (D31): production replaces them with none.
   ...labRoutes,
@@ -47,6 +54,7 @@ export const routes: Routes = [
         withAccount(),
         withShortcuts(),
         withDisplay(),
+        withFonts(),
       ),
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // The editor, inside the shell (owner, 2026-12-03: the topbar and the menu stay), filling its main area. It is

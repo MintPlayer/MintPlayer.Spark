@@ -1,0 +1,7 @@
+LINE (-0.09, 0, 0) (0.09, 0, 0) [dimension-line]
+LINE (0, -0.09, 0) (0, 0.09, 0) [dimension-line]
+SOLID (17.5, -0.4167, 0) (17.5, 0.4167, 0) (20, 0, 0) (20, 0, 0) [arrow]
+LINE (17.5, 0, 0) (0, 0, 0) [dimension-line]
+MTEXT "R20.00" (10, 2.25, 0) h=2.5 rot=0 att=5 [text]
+POINT (0, 0, 0) layer=Defpoints [definition-point]
+POINT (20, 0, 0) layer=Defpoints [definition-point]

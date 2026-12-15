@@ -56,6 +56,7 @@ public sealed class FolderTests : MercatorTest
         services.AddSingleton<DrawingLeases>();
         services.AddScoped<MercatorAccess>();
         services.AddScoped<DrawingService>();
+        AddTiles(services);
         services.AddScoped<FolderService>();
         services.AddScoped(_ => DispatchProxy.Create<IEntityMapper, DrawingServiceTests.Unused>());
         return services.BuildServiceProvider();

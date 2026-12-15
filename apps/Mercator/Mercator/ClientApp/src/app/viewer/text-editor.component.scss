@@ -34,8 +34,62 @@
   overflow-wrap: anywhere;
 }
 
+// The nodes of the text are made by code, so the component's own attribute is not on them: they are styled through the field.
+.field ::ng-deep {
+  div {
+    min-height: 1.2em;
+  }
+
+  // What the editor cannot show stays in its place as one piece: moved over, copied and deleted as one, never typed into.
+  .opaque {
+    display: inline-block;
+    margin: 0 1px;
+    padding: 0 0.15em;
+    font-size: 0.8em;
+    line-height: 1;
+    vertical-align: middle;
+    color: #1d4f91;
+    background: #e7f0fc;
+    border: 1px solid #9ec1ef;
+    border-radius: 3px;
+    user-select: all;
+  }
+
+  .opaque-stack {
+    padding: 0 0.2em;
+    text-align: center;
+  }
+
+  .stack-top,
+  .stack-bottom {
+    display: block;
+    min-width: 0.6em;
+  }
+
+  .stack-top {
+    border-bottom: 1px solid currentcolor;
+  }
+
+  .opaque-column::before {
+    content: '\21B5';
+  }
+
+  .opaque-line::before {
+    content: '\23CE';
+  }
+
+  .opaque-paragraph::before {
+    content: '\00B6';
+  }
+
+  .opaque-other::before {
+    content: '\2026';
+  }
+}
+
 .bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   align-items: center;
   margin-bottom: 2px;
@@ -63,6 +117,45 @@
 
   &.underline {
     text-decoration: underline;
+  }
+
+  &.overline {
+    text-decoration: overline;
+  }
+
+  &.strike {
+    text-decoration: line-through;
+  }
+
+  &.on {
+    background: #cfe2ff;
+    border-color: #3d8bfd;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.font {
+  max-width: 9rem;
+  height: 1.75rem;
+  font-size: 14px;
+}
+
+// A finger needs bigger targets than a mouse.
+@media (pointer: coarse) {
+  .mark,
+  .swatch,
+  .height,
+  .font {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .font {
+    max-width: 10rem;
   }
 }
 

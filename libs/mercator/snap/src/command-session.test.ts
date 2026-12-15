@@ -210,6 +210,42 @@ describe('what a command was given (PRD §5.56, D84)', () => {
     taken.escape();
     await taken.ended;
   });
+
+  it('gives its shapes once the page has said what they are, both those selected before and those picked', async () => {
+    // Annotation PRD D4: a label or table command reads a boundary right after its select; the answer had not come yet.
+    const read: string[] = [];
+    const select: CommandRun = async (io) => {
+      const entities = await io.select({ prompt: 'selectObjects' });
+      read.push(...entities.map((entity) => entity.handle));
+      await io.point({ prompt: 'basePoint' });
+    };
+    for (const before of [true, false]) {
+      read.length = 0;
+      const { value } = host();
+      let answer: () => void = () => undefined;
+      const asked: string[][] = [];
+      value.describe = (entities) => {
+        asked.push(entities.map((entity) => entity.handle));
+        return new Promise<void>((resolve) => (answer = resolve));
+      };
+      if (before) value.selection.apply([{ handle: '1', cell: 0 }], 'replace');
+      const session = new CommandSession('probe', select, value);
+      await settle();
+      if (!before) {
+        value.selection.apply([{ handle: '1', cell: 0 }], 'replace');
+        session.enter();
+        await settle();
+      }
+      expect(asked).toEqual([['1']]);
+      expect(read).toEqual([]);
+      answer();
+      await settle();
+      expect(read).toEqual(['1']);
+      expect(session.request?.kind).toBe('point');
+      session.escape();
+      await session.ended;
+    }
+  });
 });
 
 describe('the requests beyond a point (PRD §5.35)', () => {

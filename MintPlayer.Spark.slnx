@@ -178,6 +178,7 @@
     <Project Path="libs/files/MintPlayer.Spark.Files.ClamAV/MintPlayer.Spark.Files.ClamAV.csproj" />
     <Project Path="libs/files/MintPlayer.Spark.Files.Images.NetVips/MintPlayer.Spark.Files.Images.NetVips.csproj" />
     <Project Path="libs/files/MintPlayer.Spark.Files.Images.SkiaSharp/MintPlayer.Spark.Files.Images.SkiaSharp.csproj" />
+    <Project Path="libs/files/MintPlayer.Spark.Files.Images.Tiles/MintPlayer.Spark.Files.Images.Tiles.csproj" />
     <Project Path="libs/files/MintPlayer.Spark.Files.FileSystem/MintPlayer.Spark.Files.FileSystem.csproj" />
     <Project Path="libs/files/MintPlayer.Spark.Files.S3/MintPlayer.Spark.Files.S3.csproj" />
   </Folder>

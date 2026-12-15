@@ -12,6 +12,8 @@ import {
   rotationAbout,
   Spline,
   TextEntity,
+  isAnnotation,
+  stretchAnnotation,
   transformEntity,
   TransformRefused,
   translation,
@@ -413,6 +415,8 @@ export function stretchEntity(entity: Entity, window: readonly Vec2[], by: Vec2)
     });
     return true;
   }
+  // Annotation PRD D6: a dimension, a LEADER or a MULTILEADER stretches by its defining points; a dimension's picture is built again after.
+  if (isAnnotation(entity)) return stretchAnnotation(entity, inside, by);
   const anchor = anchorOf(entity);
   if (anchor === null) return false;
   const normal = (entity as unknown as { normal?: XYZ }).normal ?? new XYZ(0, 0, 1);

@@ -24,6 +24,14 @@ export interface ViewIndex {
 
 /** The index of a layout: its cells, and the keys of the nodes that have a stored raster. */
 export function viewIndexOf(cells: readonly RasterCell[], rasters: Iterable<string>): ViewIndex {
+  return { cells, rasters: new Set(rasters), top: topNode(cells), extent: extentOfCells(cells) };
+}
+
+/**
+ * The cells' boxes together; null when no cell has one. A save that measures a cell again changes its box (annotation PRD
+ * D32), and the page takes the index's extent anew from this.
+ */
+export function extentOfCells(cells: readonly RasterCell[]): [number, number, number, number] | null {
   let extent: [number, number, number, number] | null = null;
   for (const { box } of cells) {
     if (box === null) continue;
@@ -35,7 +43,7 @@ export function viewIndexOf(cells: readonly RasterCell[], rasters: Iterable<stri
       extent[3] = Math.max(extent[3], box[3]);
     }
   }
-  return { cells, rasters: new Set(rasters), top: topNode(cells), extent };
+  return extent;
 }
 
 /**

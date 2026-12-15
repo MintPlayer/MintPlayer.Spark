@@ -95,6 +95,17 @@ describe('a save (§5.36)', () => {
     expect(batch.entityCount).toBe(2);
   });
 
+  // A sheet command counted a new entity as 1 primitive; a later session measured the title block it was and took 25 off a cell of 10.
+  // The server refuses a negative count, and the save was tried again for ever (annotation PRD D41).
+  it('never sends a cell a negative count of primitives, when what goes was measured otherwise than the cell was counted', () => {
+    const s = saves();
+    s.loaded('20', { cell: '1F:40:0:0', entity: true, primitives: 25, box: [2, 2, 4, 4] });
+    s.note([remove('20')], 100);
+    const batch = s.take(head)!;
+    expect(batch.ops).toEqual([{ op: 'delete', handle: '20', cell: '1F:40:0:0' }]);
+    expect(batch.cells).toEqual([{ cell: '1F:40:0:0', entities: 1, primitives: 0, box: [0, 0, 10, 10] }]);
+  });
+
   it('takes a failed save again, under the edits made while it was on its way', () => {
     const s = saves();
     draw(s, 100, [20, 20, 30, 25]);
@@ -220,10 +231,12 @@ describe('a save of loaded records (§5.37)', () => {
     s.failed();
     s.take(head);
     expect(s.saved(4)).toEqual({ version: 4, cells: ['1F:40:0:0'], boxes: [[11, 1, 12, 2], [1, 1, 2, 2]] });
-    // Moved back (an undo): the next save's boxes are the two again, and the cell's box holds it already.
+    // Moved back (an undo): the next save's boxes are the two again, and the cell's box holds it already. It left the side
+    // the cell's box had grown to, so the cell is stated, to be measured again (annotation PRD D32).
     s.reshaped('2A', [1, 1, 2, 2]);
     s.note([put('2A')], 100);
-    expect(s.take(head)!.cells).toEqual([]);
+    expect(s.take(head)!.cells).toEqual([{ cell: '1F:40:0:0', entities: 2, primitives: 10, box: [0, 0, 12, 10] }]);
+    expect(s.loose).toEqual(['1F:40:0:0']);
     expect(s.saved(5)!.boxes).toEqual([[1, 1, 2, 2], [11, 1, 12, 2]]);
     // The same box again, or a record the session holds no place for, changes nothing.
     s.reshaped('2A', [1, 1, 2, 2]);
@@ -232,6 +245,59 @@ describe('a save of loaded records (§5.37)', () => {
     expect(s.saved(6)!.boxes).toEqual([[1, 1, 2, 2]]);
     s.reshaped('99', [0, 0, 1, 1]);
     expect(s.cellOf('99')).toBeUndefined();
+  });
+
+  it('measures a cell again when a save erases an entity at a side of its box, and the measured box goes with the save (annotation PRD D32)', () => {
+    const s = saves();
+    const cell = '1F:40:0:0';
+    // The cell's box is [0, 0, 10, 10]: one line reaches its right side, another lies well inside it.
+    s.loaded('2A', { cell, entity: true, primitives: 4, box: [8, 4, 10, 5] });
+    s.loaded('2B', { cell, entity: true, primitives: 1, box: [4, 4, 5, 5] });
+    expect(s.loose).toEqual([]);
+
+    // Erasing the one inside cannot shrink the box: nothing is measured.
+    s.note([remove('2B')], 100);
+    expect(s.take(head)!.cells).toEqual([{ cell, entities: 1, primitives: 9, box: [0, 0, 10, 10] }]);
+    expect(s.loose).toEqual([]);
+    s.saved(4);
+
+    // Erasing the one at the side: the cell is measured, and its box goes with the save and stays the cell's.
+    s.note([remove('2A')], 100);
+    const batch = s.take(head)!;
+    expect(s.loose).toEqual([cell]);
+    s.tightened(cell, [0, 0, 6, 6]);
+    expect(batch.cells).toEqual([{ cell, entities: 0, primitives: 5, box: [0, 0, 6, 6] }]);
+    s.saved(5);
+    expect(s.loose).toEqual([]);
+    draw(s, 100, [1, 1, 2, 2]);
+    s.note([put('64'), put('65')], 102);
+    expect(s.take(head)!.cells).toEqual([{ cell, entities: 1, primitives: 6, box: [0, 0, 6, 6] }]);
+  });
+
+  it('measures a cell again when a save moves an entity away from near a side of its box, and again after a failed save', () => {
+    const s = saves();
+    const cell = '1F:40:0:0';
+    // Within a hundredth of the box's size of its top, so it may be what the box reaches to.
+    s.loaded('2A', { cell, entity: true, primitives: 4, box: [1, 9.92, 2, 9.95] });
+    s.reshaped('2A', [1, 4, 2, 5]);
+    s.note([put('2A')], 100);
+    // The move states the cell, so that the measured box can go with it.
+    expect(s.take(head)!.cells.map(({ cell: name }) => name)).toEqual([cell]);
+    expect(s.loose).toEqual([cell]);
+    s.failed();
+    expect(s.loose).toEqual([]);
+    const again = s.take(head)!;
+    expect(s.loose).toEqual([cell]);
+    // Nothing left with a box; a cell the save does not state changes nothing.
+    s.tightened('1F:40:1:1', [0, 0, 1, 1]);
+    s.tightened(cell, null);
+    expect(again.cells).toEqual([{ cell, entities: 2, primitives: 10, box: null }]);
+    s.saved(4);
+    // A record of this session's own, never saved and erased again, sends nothing and measures nothing.
+    draw(s, 200, [0, 0, 10, 10]);
+    s.note([put('C8'), remove('C8')], 202);
+    expect(s.take(head)?.cells ?? []).toEqual([]);
+    expect(s.loose).toEqual([]);
   });
 
   it('sends at most `max` operations a save, the head with the first, and the rest in the next', () => {

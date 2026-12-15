@@ -88,6 +88,8 @@ interface Flight {
   looks: Map<string, Box[]>;
   /** Whether it carries a header change (styles PRD D29, D37), which a failure gives back. */
   head: boolean;
+  /** The cells it may leave too large (`loose`), whose boxes the worker measures before it goes. */
+  loose: Set<string>;
 }
 
 const nodeOfName = (name: string): { owner: string; node: CellNode } | null => {
@@ -106,12 +108,22 @@ const sameBox = (a: Box | null, b: Box | null): boolean =>
 const within = (inner: Box, outer: Box | null): boolean =>
   outer !== null && inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3];
 
+// Whether `inner` comes within a hundredth of `outer`'s size of one of its sides: only such a record can be what a cell's
+// box reaches to, so only its removal can shrink the box. One well inside leaves the box as it is.
+const reachesSide = (inner: Box, outer: Box): boolean => {
+  const near = 0.01 * Math.max(outer[2] - outer[0], outer[3] - outer[1]);
+  return inner[0] <= outer[0] + near || inner[1] <= outer[1] + near || inner[2] >= outer[2] - near || inner[3] >= outer[3] - near;
+};
+
 /**
  * What the session has not saved yet, and what a save sends (§5.36): the last operation per record, in the order the
  * records were first touched; the cells of the records it made; the numbers of the cells as the server has them.
  *
  * A record removed before it was ever saved sends nothing. A removal takes the entity's count and primitives off its
- * cell, but not its box: the editor may not hold the whole cell, and a box too large only costs a cell load.
+ * cell. Its box it cannot take off alone, since the editor may not hold the whole cell: a save that takes out or moves an
+ * entity that reached the cell's box names the cell `loose`, the worker measures the cell as the save leaves it, and the
+ * box goes with the save (`tightened`). So the box shrinks to what is left, and zoom extents fits the drawing (annotation
+ * PRD D32).
  */
 export class EditSaves {
   /** The content version the next save starts from. */
@@ -250,6 +262,24 @@ export class EditSaves {
   }
 
   /**
+   * The cells the save on its way may leave too large (annotation PRD D32): it takes out, or moves, an entity that came near
+   * a side of the cell's box. The worker measures each as the save leaves it and gives the box to `tightened`.
+   */
+  get loose(): readonly string[] {
+    return this.flight === null ? [] : [...this.flight.loose];
+  }
+
+  /**
+   * A cell of the save on its way, measured as the save leaves it: its box goes with the save, which states the cell's
+   * numbers (the batch's `cells` are the save's numbers), and becomes the cell's when the save goes through. Null: nothing
+   * left in the cell has a box. A cell the save does not state changes nothing.
+   */
+  tightened(cell: string, box: Box | null): void {
+    const numbers = this.flight?.numbers.get(cell);
+    if (numbers !== undefined) numbers.box = box === null ? null : [...box];
+  }
+
+  /**
    * The waiting operations in the groups a save may stop between, so the drawing on the server is whole after every save: a
    * tab closed halfway a large edit leaves a drawing that opens. First the head's new and changed records, which the
    * entities after them refer to; then each entity with the records that travel with it (an INSERT names its attributes,
@@ -314,6 +344,14 @@ export class EditSaves {
     const added: string[] = [];
     const removed: string[] = [];
     const cells = new Set<string>();
+    const loose = new Set<string>();
+    // A cell whose box an entity the save takes out, or moves, came near: stated, so that its measured box goes with it.
+    const loosens = (cell: string, boxes: readonly (Box | null)[]) => {
+      const box = numbers.get(cell)?.box ?? this.numbers.get(cell)?.box ?? null;
+      if (box === null || !boxes.some((had) => had === null || reachesSide(had, box))) return;
+      loose.add(cell);
+      numbersOf(cell);
+    };
     const boxes: Box[] = [];
     const former = new Map<string, Box[]>();
     // The cells the operations name, and the boxes the rasters are redrawn over: the record's, and those it had before
@@ -356,10 +394,14 @@ export class EditSaves {
             n.box = union(n.box, place.box);
           }
           if (place.entity) entities++;
-        } else if (counted && place.box !== null && !within(place.box, numbers.get(place.cell!)?.box ?? this.numbers.get(place.cell!)?.box ?? null)) {
-          // A record of the server's moved out of its cell's box: the box grows to it (§5.37).
-          const n = numbersOf(place.cell!);
-          n.box = union(n.box, place.box);
+        } else if (counted) {
+          // A record of the server's moved: the cell may shrink, where it was, and grows to where it is (§5.37).
+          const had = former.get(handle);
+          if (place.entity && had !== undefined) loosens(place.cell!, had);
+          if (place.box !== null && !within(place.box, numbers.get(place.cell!)?.box ?? this.numbers.get(place.cell!)?.box ?? null)) {
+            const n = numbersOf(place.cell!);
+            n.box = union(n.box, place.box);
+          }
         }
         continue;
       }
@@ -371,7 +413,10 @@ export class EditSaves {
       if (counted) {
         const n = numbersOf(place.cell!);
         if (place.entity) n.entities--;
-        n.primitives -= place.primitives;
+        // A count measured otherwise than this session measures (another session's estimate, an import's) can be smaller than what is
+        // taken off; below 0 the server refuses the save, and it would be tried again for ever (annotation PRD D41).
+        n.primitives = Math.max(0, n.primitives - place.primitives);
+        if (place.entity) loosens(place.cell!, [place.box]);
       }
       if (place.entity) entities--;
     }
@@ -393,7 +438,7 @@ export class EditSaves {
     if (sendsHead) ops.push({ op: 'head', value: head(this.seed) });
     const headTaken = this.headChanged;
     this.headChanged = false;
-    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, looks, head: headTaken };
+    this.flight = { operations: taken, numbers, entities, seed: this.seed, added, removed, cells, boxes, former, looks, head: headTaken, loose };
     return { version: this.version, ops, cells: [...numbers.values()], entityCount: entities };
   }
 

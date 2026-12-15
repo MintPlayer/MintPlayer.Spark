@@ -16,6 +16,8 @@ const gesture = (command: string, value: string): Binding => ({ command, kind: '
  */
 export const BASE_BINDINGS: readonly Binding[] = [
   key('palette', 'Mod+K'),
+  // Annotation PRD M7: the plot dialog; the page prevents the browser's own print dialog for a bound key.
+  key('plot', 'Mod+P'),
   key('toggleProperties', 'Mod+Digit1'),
   key('selectAll', 'Mod+A'),
   key('undo', 'Mod+Z'),
@@ -114,6 +116,7 @@ const WHEN: Readonly<Record<string, When>> = {
   takeCurrentProperties: 'idle',
   applyCurrentProperties: 'idle',
   properties: 'idle',
+  plot: 'idle',
   // Acts during a command: undo and redo (as today); every other command defaults to this.
   undo: 'prompt',
   redo: 'prompt',

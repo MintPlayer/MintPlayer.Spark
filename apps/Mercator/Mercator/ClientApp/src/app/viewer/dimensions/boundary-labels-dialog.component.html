@@ -1,0 +1,64 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdBoundaryLabels' | t }}</ng-container>
+  @if (open() && data(); as d) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-boundary-labels>
+      <p class="hint" data-boundary-labels-lines>{{ 'app.labelsLines' | t }}: {{ d.lines }}</p>
+      <div class="sample">
+        <app-annot-picture [picture]="picture()" [label]="'app.labelsSample' | t" />
+      </div>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <div [xxs]="12" [sm]="12">
+            <bs-checkbox [checked]="form().lengths" (checkedChange)="set('lengths', $event)" [title]="'app.labelsLengthsTitle' | t" data-labels-lengths>{{ 'app.labelsLengths' | t }}</bs-checkbox>
+            <bs-checkbox [checked]="form().corners" (checkedChange)="set('corners', $event)" [title]="'app.labelsCornersTitle' | t" data-labels-corners>{{ 'app.labelsCorners' | t }}</bs-checkbox>
+            @if (nothing()) {
+              <small class="problem" data-labels-nothing>{{ 'app.labelsNothing' | t }}</small>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="labels-side">{{ 'app.labelsSide' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="labels-side" [title]="'app.labelsSideTitle' | t" [ngModel]="form().side" (ngModelChange)="set('side', $event)" data-labels-side>
+              <option ngValue="outside">{{ 'app.labelsOutside' | t }}</option>
+              <option ngValue="inside">{{ 'app.labelsInside' | t }}</option>
+            </bs-select>
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="labels-decimals">{{ 'app.labelsDecimals' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="labels-decimals" type="text" inputmode="numeric" autocomplete="off" [value]="form().decimals" [attr.aria-invalid]="invalid().has('decimals') ? 'true' : null" (input)="setDecimals($any($event.target).value)" data-labels-decimals />
+            @if (invalid().has('decimals')) {
+              <small class="problem" data-labels-invalid="decimals">{{ 'app.dimFieldInvalid' | t }}</small>
+            }
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="labels-height">{{ 'app.labelsHeight' | t }}</label>
+          <div [xxs]="8" [sm]="4">
+            <input id="labels-height" type="text" inputmode="decimal" autocomplete="off" [value]="form().textHeightMm" [attr.aria-invalid]="invalid().has('height') ? 'true' : null" (input)="setHeight($any($event.target).value)" data-labels-height />
+            @if (invalid().has('height')) {
+              <small class="problem" data-labels-invalid="height">{{ 'app.dimFieldInvalid' | t }}</small>
+            }
+          </div>
+          <div [xxs]="4" [sm]="3"><span class="unit">{{ 'app.dimUnitMm' | t }}</span></div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="labels-separator">{{ 'app.labelsSeparator' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="labels-separator" [ngModel]="form().decimalSeparator" (ngModelChange)="set('decimalSeparator', $event)" data-labels-separator>
+              <option ngValue=".">{{ 'app.separatorPoint' | t }}</option>
+              <option ngValue=",">{{ 'app.separatorComma' | t }}</option>
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-boundary-labels-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-boundary-labels-ok>{{ 'app.panelOk' | t }}</button>
+  </ng-container>
+</bs-modal>

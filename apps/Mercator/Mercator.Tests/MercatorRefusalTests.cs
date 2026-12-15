@@ -45,6 +45,18 @@ public sealed partial class MercatorRefusalTests
         ("codeLibrary.codeColour", 1),
         ("codeLibrary.codeLineWidth", 2),
         ("codeLibrary.codeSymbolSize", 2),
+        ("file.type", 0),
+        ("file.pixels", 0),
+        ("file.drawing", 0),
+        ("file.gone", 0),
+        ("file.invalid", 0),
+        ("file.copy", 0),
+        ("file.parts", 0),
+        ("file.bytes", 0),
+        ("asset.type", 0),
+        ("asset.size", 1),
+        ("asset.exists", 1),
+        ("tiles.disk", 0),
     ];
 
     private static readonly string[] Languages = ["en", "fr", "nl"];

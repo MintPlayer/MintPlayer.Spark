@@ -19,7 +19,10 @@
         @if (reading.problems === 0) {
           <p class="none" data-codes-no-problems>{{ 'app.codesNoProblems' | t }}</p>
         } @else {
-          <app-code-problems [groups]="reading.groups" [target]="targetOf(survey)" [layers]="layersOf(survey)" (corrected)="host().correct($event)" (right)="host().right($event)" (added)="add(survey, $event)" (picked)="picked.emit($event.id)" />
+          <!-- The list's fields have Bootstrap's look only inside a <bs-form>, as in the import dialog. -->
+          <bs-form>
+            <app-code-problems [groups]="reading.groups" [target]="targetOf(survey)" [layers]="layersOf(survey)" (corrected)="host().correct($event)" (right)="host().right($event)" (added)="add(survey, $event)" (picked)="picked.emit($event.id)" />
+          </bs-form>
         }
       }
     </section>

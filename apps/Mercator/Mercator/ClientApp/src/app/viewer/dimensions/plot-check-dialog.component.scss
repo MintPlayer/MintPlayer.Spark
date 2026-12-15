@@ -1,0 +1,38 @@
+@use './dims-form';
+
+/* The list scrolls by itself on a narrow screen, not the whole dialog. A finding is words first: its group names what it is. */
+.findings {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+
+  td {
+    vertical-align: middle;
+  }
+
+  .tick {
+    width: 2rem;
+  }
+
+  .text {
+    min-width: 10rem;
+  }
+
+  .zoom {
+    text-align: right;
+    white-space: nowrap;
+
+    button {
+      min-height: 2.25rem;
+    }
+  }
+
+  .done {
+    opacity: 0.55;
+  }
+}
+
+.present {
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}

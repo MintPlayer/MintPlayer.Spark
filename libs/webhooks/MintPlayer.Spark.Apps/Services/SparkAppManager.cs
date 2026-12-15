@@ -338,18 +338,14 @@ internal sealed partial class SparkAppManager
     {
         if (slug is null || !SlugShape.IsMatch(slug))
             return WebhookResult<T>.NotFound();
-        session.OptimisticConcurrency = true;
-        var app = await session.LoadAsync<SparkApp>(SparkApp.IdFor(slug).Value, cancellationToken);
-        if (app is null || !await owners.CanManageAsync(app.Owner, userId, cancellationToken))
-            return WebhookResult<T>.NotFound();
-        try
+        // D42: the App's webhook is written by the delivery engine too; an edit that loses to that write is done again.
+        return await StaleWriteRetry.RunAsync(session, async () =>
         {
+            var app = await session.LoadAsync<SparkApp>(SparkApp.IdFor(slug).Value, cancellationToken);
+            if (app is null || !await owners.CanManageAsync(app.Owner, userId, cancellationToken))
+                return WebhookResult<T>.NotFound();
             return await action(app);
-        }
-        catch (SparkStoreConcurrencyException)
-        {
-            return WebhookResult<T>.Conflict("The App changed meanwhile; reload and try again.");
-        }
+        }, "The App changed meanwhile; reload and try again.");
     }
 
     /// <summary>

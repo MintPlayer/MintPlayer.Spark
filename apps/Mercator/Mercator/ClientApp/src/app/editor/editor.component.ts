@@ -26,6 +26,7 @@ import { mainPointerIsFinger } from '../finger';
 import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
+import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import {
@@ -63,6 +64,7 @@ import {
   snapshotOf,
   STATUS_PANE,
   POINTS_PANE,
+  TYPED_NUMBERS_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -121,6 +123,7 @@ const SIZE_TOOL = 'cycleSize';
     NgTemplateOutlet,
     OverCornerDirective,
     PointsPanelComponent,
+    TypedNumbersPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -148,6 +151,7 @@ export default class EditorComponent {
   protected readonly aidsPane = AIDS_PANE;
   protected readonly stylesPane = STYLES_PANE;
   protected readonly pointsPane = POINTS_PANE;
+  protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
@@ -157,6 +161,13 @@ export default class EditorComponent {
     this.lang.language();
     return toolWindows(this.tools.tree(), this.styleDrawing(), this.t);
   });
+
+  /**
+   * The toolbar's toggles: every window but the typed numbers' list (annotation PRD D23, D30). It opens from its command in Annotate, from a
+   * dimension's menu and from the Windows menu. With a toggle of its own, the toolbar took a fourth row on a phone, beside the Sheets and Insert
+   * windows' toggles, and the drawing kept 25 pixels of height while the tools were customized (found by the E2E tests on CI, 2026-12-15).
+   */
+  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE));
   protected readonly reset = RESET;
   protected readonly customize = CUSTOMIZE;
   protected readonly retry = RETRY;
@@ -256,6 +267,11 @@ export default class EditorComponent {
       const status = this.tools.status();
       if (!this.measured() || status === 'loading') return;
       untracked(() => this.arrange(status === 'loaded'));
+    });
+    // Annotation PRD D23: the viewer reads the typed numbers while their window is open, and keeps the marks on the screen always.
+    effect(() => {
+      const open = this.open().has(TYPED_NUMBERS_PANE);
+      this.viewer()?.annotate.panel(open);
     });
     // Styles PRD D23: a style drawing shows its Styles window once, when it opens; closing it keeps it closed.
     effect(() => {
@@ -382,7 +398,7 @@ export default class EditorComponent {
    * goes to the pane it has. The menu, and Ctrl+click on a button, opens it beside the active one, which stays active, or
    * closes its pane.
    */
-  protected sketchAsked(owner: string, beside: boolean): void {
+  protected sketchAsked(owner: string, beside: boolean, keepTool = false): void {
     const viewer = this.viewer();
     const asked = this.sketches().find((sketch) => sketch.owner === owner);
     const active = this.sketches().find((sketch) => sketch.owner === viewer?.activeOwner());
@@ -391,7 +407,9 @@ export default class EditorComponent {
     const open = this.openSketches();
     if (!beside) {
       this.layout.set(open.has(owner) ? showDockPane(layout, asked.pane, this.paneOptions()) : withSketchInPlace(layout, asked.pane, active.pane));
-      viewer.openLayout(owner);
+      // The app's own trips (the plot check's "Show", a command's window in model space) keep the running command (annotation PRD D36).
+      if (keepTool) viewer.enterLayout(owner);
+      else viewer.openLayout(owner);
     } else if (!open.has(owner)) {
       const host = viewer.activeSketch().elements?.host;
       const wide = host === undefined || host.clientWidth >= host.clientHeight;

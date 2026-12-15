@@ -25,7 +25,15 @@ public sealed class Storage_ByOwner : SparkView<StorageByOwner>
          select new StorageByOwner { OwnerId = drawing.CreatedBy!, Bytes = drawing.ContentBytes })
         .Concat(
          from snapshot in s.Set<EditorSnapshot>()
-         select new StorageByOwner { OwnerId = snapshot.OwnerId, Bytes = snapshot.Bytes });
+         select new StorageByOwner { OwnerId = snapshot.OwnerId, Bytes = snapshot.Bytes })
+        // The drawings' files (annotation PRD D17), and the account's own fonts and pen tables (D2, D15). An open upload's
+        // file has no bytes yet, so it adds nothing until it is complete. Tiles are not here (D27).
+        .Concat(
+         from file in s.Set<DrawingFile>()
+         select new StorageByOwner { OwnerId = file.OwnerId, Bytes = file.Bytes })
+        .Concat(
+         from asset in s.Set<MercatorUserAsset>()
+         select new StorageByOwner { OwnerId = asset.OwnerId, Bytes = asset.Bytes });
 
     public override Expression<Func<IEnumerable<StorageByOwner>, IEnumerable<StorageByOwner>>> Reduce => rows =>
         from r in rows

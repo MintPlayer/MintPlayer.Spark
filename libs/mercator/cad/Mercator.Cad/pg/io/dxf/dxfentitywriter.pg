@@ -68,6 +68,7 @@ import { List } from "std.collections"
 import { Encoding } from "std.encoding"
 import "std.strings"
 import { ACadVersion } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { CadObject, NonGraphicalObject, TableEntry } from "../../cadobject"
 import { UnknownEntity } from "../../entities/unknownentity"
 import { opaqueDxfFor } from "../opaquewriting"
@@ -287,6 +288,11 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     } else if entity is PdfUnderlay underlay {
       this.writeSimple(underlay, PdfUnderlay(), pdfUnderlayDxfMap, [340, 10, 41, 42, 43, 50, 210, 280, 281, 282],
         [41, 42, 43, 50, 210])
+      // The clip boundary's vertices in the underlay's own coordinates (11, 21), which the map's collection holds but
+      // writeLayout does not write.
+      for vertex in underlay.clipBoundaryVertices {
+        this.writer.writeXY(11, vertex)
+      }
     } else if entity is Viewport viewport {
       this.writeWith(viewport, viewportDxfMap, marker => this.writeViewportSubclass(viewport, marker))
     } else {
@@ -351,6 +357,12 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     }
     if this.versionFrom(ACadVersion.AC1021) {
       this.writeLink(347, entity.material)
+      if entity.plotStyleType != EntityPlotStyleType.ByLayer {
+        this.writer.writeShort(380, (i16)(i32)entity.plotStyleType)
+        if entity.plotStyleType == EntityPlotStyleType.ByObjectId {
+          this.writeLink(390, entity.plotStyle)
+        }
+      }
     }
     let color = entity.color
     if color.isTrueColor {
@@ -462,7 +474,7 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     if style != null && writesTextStyle(style) {
       writer.writeString(7, style.name)
     }
-    this.writeLayout(mText, defaults, classMap, [210, 11, 73, 44], [210, 11])
+    this.writeLayout(mText, defaults, classMap, [210, 11, 42, 43, 73, 44], [210, 11, 42, 43])
     if this.versionFrom(ACadVersion.AC1018) && mText.backgroundFillFlags != BackgroundFillFlags.None {
       this.writeLayout(mText, defaults, classMap, [90, 63, 45], [])
       // The percentage the reader reads (dxfentityreader.pg), not an alpha value.
@@ -472,6 +484,22 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
       }
     }
     let columns = mText.columnData
+    if !this.versionFrom(ACadVersion.AC1032) && columns.columnType != ColumnType.NoColumns {
+      // Before R2018 the columns are groups of the MTEXT itself: type, count, flow, auto height, width, gutter, and the
+      // heights after their count (DXF reference, AcDbMText).
+      writer.writeShort(75, (i16)(i32)columns.columnType)
+      writer.writeShort(76, (i16)columns.columnCount)
+      writer.writeShort(78, shortOf(columns.flowReversed))
+      writer.writeShort(79, shortOf(columns.autoHeight))
+      writer.writeDouble(48, columns.width)
+      writer.writeDouble(49, columns.gutter)
+      if columns.heights.count > 0 {
+        writer.writeShort(50, (i16)columns.heights.count)
+        for height in columns.heights {
+          writer.writeDouble(50, height)
+        }
+      }
+    }
     if this.versionFrom(ACadVersion.AC1032) && columns.columnType != ColumnType.NoColumns {
       writer.writeString(101, "Embedded Object")
       writer.writeShort(70, 1i16)
@@ -479,9 +507,8 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
       writer.writeXYZ(11, mText.insertPoint)
       writer.writeDouble(40, mText.rectangleWidth)
       writer.writeDouble(41, mText.rectangleHeight)
-      // The text's extents, which the model does not keep: AutoCAD computes them again.
-      writer.writeDouble(42, 0.0)
-      writer.writeDouble(43, 0.0)
+      writer.writeDouble(42, mText.extentsWidth)
+      writer.writeDouble(43, mText.extentsHeight)
       writer.writeShort(71, (i16)(i32)columns.columnType)
       writer.writeShort(72, (i16)columns.heights.count)
       writer.writeDouble(44, columns.width)
@@ -1021,6 +1048,13 @@ abstract class DxfEntityWriterBase : DxfSectionWriterBase {
     writer.writeInt(98, hatch.seedPoints.count)
     for seed in hatch.seedPoints {
       writer.writeXY(10, seed)
+    }
+    let background = hatch.backgroundColor
+    if background != null {
+      writer.writeShort(63, colorIndexOf(background))
+      if background.isTrueColor {
+        writer.writeTrueColor(421, background)
+      }
     }
     let gradient = hatch.gradientColor
     if this.versionFrom(ACadVersion.AC1018) && (gradient.enabled || gradient.colors.count > 0) {

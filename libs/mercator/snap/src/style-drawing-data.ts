@@ -19,7 +19,7 @@ import {
   type Draft,
   type Entity,
 } from '@mintplayer/mercator-cad';
-import { mtextPlain } from './mtext-codes';
+import { mtextPlain } from '@mintplayer/mercator-text';
 import { textCorners, type TextPlace } from './style-files';
 import type { StyleDrawingData, StyleLayerData, StyleShapeData } from './styles-library';
 

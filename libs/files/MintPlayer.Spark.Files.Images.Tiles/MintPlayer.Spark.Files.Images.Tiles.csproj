@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<!-- Not packed: in the solution, not published (owner, 2026-12-15). Publishing a package cannot be undone. -->
+		<IsPackable>false</IsPackable>
+
+		<!-- NuGet Package Metadata -->
+		<PackageId>MintPlayer.Spark.Files.Images.Tiles</PackageId>
+		<Version>0.0.0-PLACEHOLDER</Version>
+		<Authors>MintPlayer</Authors>
+		<Company>MintPlayer</Company>
+		<Description>Cuts a large picture into a pyramid of WebP tiles, row by row and in a bounded amount of memory: baseline JPEG, TIFF (G4 and others), PNG and, within a cap, any picture SkiaSharp reads. For a viewer that cannot decode a scan of hundreds of megapixels. Permissive licences only (MIT, BSD-3).</Description>
+		<PackageTags>files;images;tiles;pyramid;jpeg;tiff;png;webp;skiasharp;spark</PackageTags>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageProjectUrl>https://github.com/MintPlayer/MintPlayer.Spark</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/MintPlayer/MintPlayer.Spark.git</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- BSD-3 (and the IJG licence): a managed port of libjpeg, which reads a JPEG one scanline at a time. -->
+		<PackageReference Include="BitMiracle.LibJpeg.NET" Version="1.5.324" />
+		<!-- BSD-3: a managed port of libtiff, which reads a G4 or any other strip-organised TIFF one scanline at a time. -->
+		<PackageReference Include="BitMiracle.LibTiff.NET" Version="2.4.660" />
+		<!-- MIT. Writes the WebP tiles. The 3.119 line, as MintPlayer.Spark.Files.Images.SkiaSharp. -->
+		<PackageReference Include="SkiaSharp" Version="3.119.2" />
+		<!-- libSkiaSharp.so without fontconfig: the plain package has no Linux native. -->
+		<PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.2" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Mercator.Tests" />
+	</ItemGroup>
+
+</Project>

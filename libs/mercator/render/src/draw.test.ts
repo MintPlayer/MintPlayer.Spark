@@ -2,9 +2,9 @@ import {
   Arc, AttributeEntity, AttributeFlags, BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, DimensionLinear, Ellipse, Entity, Hatch, HatchArcEdge,
   HatchBoundaryPath, HatchLineEdge, HatchPolylineEdge, Insert, Layer, LayerFlags, Leader, Line, LineType, LineTypeSegment, LineWeightType,
   LwPolyline, LwPolylineVertex, MText, Solid, Spline, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType, Wipeout, XY,
-  HatchPatternLine, Point, STYLE_APP, Transparency, XYZ, writeKeyValues,
+  HatchPatternLine, Point, STYLE_APP, Transparency, Viewport, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
-import { DEFAULT_LINE_WEIGHT_MM, DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type Vec2 } from './draw';
+import { DEFAULT_LINE_WEIGHT_MM, DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Vec2 } from './draw';
 import type { GlyphSource } from './text';
 
 /** Every glyph half a text height wide, cells in the order asked. */
@@ -24,7 +24,7 @@ class Recorder implements DrawSink {
   segments: { a: Vec2; b: Vec2; dist: number; style: DrawStyle }[] = [];
   arcs: { center: Vec2; radius: number; start: number; sweep: number; style: DrawStyle }[] = [];
   points: Vec2[] = [];
-  glyphs: { at: Vec2; height: number; rotation: number; width: number; index: number }[] = [];
+  glyphs: { at: Vec2; height: number; rotation: number; width: number; index: number; char: string; matrix: Matrix }[] = [];
   fills: { loops: number[][]; style: DrawStyle; pattern: FillPattern | null; alpha?: number }[] = [];
   segment(a: Vec2, b: Vec2, dist: number, style: DrawStyle): void {
     this.segments.push({ a, b, dist, style });
@@ -35,8 +35,10 @@ class Recorder implements DrawSink {
   point(at: Vec2): void {
     this.points.push(at);
   }
-  glyph(at: Vec2, height: number, rotation: number, width: number, index: number): void {
-    this.glyphs.push({ at, height, rotation, width, index });
+  glyph(matrix: Matrix, glyph: GlyphRef): void {
+    // The old reading of a glyph's matrix: its place, height, rotation and width factor; the cell the source gave its character.
+    const height = Math.hypot(matrix[2], matrix[3]);
+    this.glyphs.push({ at: [matrix[4], matrix[5]], height, rotation: Math.atan2(matrix[1], matrix[0]), width: Math.hypot(matrix[0], matrix[1]) / height, index: glyphs.asked.indexOf(glyph.char), char: glyph.char, matrix });
   }
   fill(loops: number[][], style: DrawStyle, pattern: FillPattern | null, alpha?: number): void {
     this.fills.push({ loops, style, pattern, alpha });
@@ -342,6 +344,12 @@ describe('styles', () => {
     expect(new DrawContext(d.document, { glyphs, background: 'light' }).rgbOf(Color.fromIndex(7))).toEqual([0, 0, 0]);
     expect(new DrawContext(d.document, { glyphs }).rgbOf(Color.fromRgb(1, 2, 3))).toEqual([1, 2, 3]);
   });
+
+  it('keeps a true white apart from the colour 7: one step under it on the dark screen, white on a light one (annotation PRD D9)', () => {
+    const d = drawing();
+    expect(new DrawContext(d.document, { glyphs }).rgbOf(Color.fromRgb(255, 255, 255))).toEqual([254, 254, 254]);
+    expect(new DrawContext(d.document, { glyphs, background: 'light' }).rgbOf(Color.fromRgb(255, 255, 255))).toEqual([255, 255, 255]);
+  });
 });
 
 describe('curves', () => {
@@ -555,6 +563,27 @@ describe('fills', () => {
     wipeout.size = new XY(1, 1);
     const [fill] = record(d, wipeout).fills;
     expect([...fill.style.rgb]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('viewports', () => {
+  it('frames a view, and not the paper’s own viewport, which is the sheet itself (annotation PRD D34)', () => {
+    const d = drawing();
+    const paper = block(d, '*Paper_Space');
+    paper.layoutHandle = 0x30;
+    // A new sheet in landscape: its own viewport as high as the paper stood upright, then a view beside the title block.
+    const own = add(paper, new Viewport(), d.layer0);
+    own.center = new XYZ(148.5, 210, 0);
+    own.width = 297;
+    own.height = 420;
+    const view = add(paper, new Viewport(), d.layer0);
+    view.center = new XYZ(160, 138.5, 0);
+    view.width = 320;
+    view.height = 277;
+    expect(record(d, own).segments).toHaveLength(0);
+    expect(entityBounds(own, new DrawContext(d.document, { glyphs }))).toBeNull();
+    expect(record(d, view).segments).toHaveLength(4);
+    expect(entityBounds(view, new DrawContext(d.document, { glyphs }))).toEqual([0, 0, 320, 277]);
   });
 });
 

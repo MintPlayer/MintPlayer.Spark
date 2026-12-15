@@ -10,6 +10,10 @@ import { Face3D, Solid } from './generated/entities/solid';
 import { MText, TextEntity } from './generated/entities/text';
 import { XY, XYZ } from './generated/math/points';
 import type { Draft } from './edits';
+import { isAnnotation, transformDimension, transformLeader, transformMultiLeader } from './transform-annotation';
+import { Dimension } from './generated/entities/dimension';
+import { Leader } from './generated/entities/leader';
+import { MultiLeader } from './generated/entities/multileader';
 
 // Transforms (PRD §5.37, M5b): MOVE, COPY, ROTATE, SCALE and MIRROR change entities by a similarity, in world
 // coordinates or in their OCS.
@@ -94,7 +98,7 @@ export class TransformRefused extends Error {
 }
 
 // What a similarity does: points and vectors through it, an angle's image, and its parts.
-class Mapping {
+export class Mapping {
   readonly parts: SimilarityParts;
 
   constructor(readonly m: Similarity) {
@@ -158,8 +162,8 @@ function refusal(entity: Entity): TransformRefused | null {
   const name = entity.objectName();
   if (entity instanceof Line || entity instanceof Point || entity instanceof Ray || entity instanceof XLine || entity instanceof Spline) return null;
   if (entity instanceof Face3D || entity instanceof Polyline3D || entity instanceof PolyfaceMesh || entity instanceof PolygonMesh) return null;
-  if (entity instanceof MText) return null;
-  const planar = entity instanceof Circle || entity instanceof Ellipse || entity instanceof LwPolyline || entity instanceof Polyline2D
+  if (entity instanceof MText || entity instanceof MultiLeader) return null;
+  const planar = isAnnotation(entity) || entity instanceof Circle || entity instanceof Ellipse || entity instanceof LwPolyline || entity instanceof Polyline2D
     || entity instanceof Solid || entity instanceof TextEntity || entity instanceof Insert || entity instanceof Hatch;
   if (!planar) return new TransformRefused(name);
   if (!isPlan(normalOf(entity))) return new TransformRefused(name, 'tilted out of the plan has no transform');
@@ -218,6 +222,12 @@ function apply(entity: Entity, world: Mapping): void {
     entity.secondCorner = world.point(entity.secondCorner);
     entity.thirdCorner = world.point(entity.thirdCorner);
     entity.fourthCorner = world.point(entity.fourthCorner);
+  } else if (entity instanceof Dimension) {
+    transformDimension(entity, world);
+  } else if (entity instanceof Leader) {
+    transformLeader(entity, world);
+  } else if (entity instanceof MultiLeader) {
+    transformMultiLeader(entity, world);
   } else if (entity instanceof MText) {
     mtext(entity, world);
   } else if (entity instanceof Polyline && !(entity instanceof Polyline2D)) {

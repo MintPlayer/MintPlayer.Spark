@@ -8,6 +8,13 @@ import type { MeasureContext, MeasureCursor } from './measure-tool';
 import type { NodeOp, SnappedPlace } from './nodes';
 import type { OrganiseChange } from './order-groups';
 import type { PlaneDraft, PlaneSource } from './plane-region';
+import type { AnnotationChange } from './annotation-ops';
+import type { SheetChange } from './sheet-ops';
+import type { AnnotateChange, AnnotationHost } from './dimension-ops';
+import type { AnnotationSpace } from './annotation-space';
+import type { FieldContext } from './attribute-fields';
+import type { BlockInfo } from './block-plans';
+import type { TextStyleInfo } from './text-styles';
 import type { PanelField, PanelFieldState, PointPanel } from './point-panel';
 import type { PropertyChange, QuickSelectQuery } from './properties';
 import type { StyleChanges } from './styles';
@@ -166,6 +173,10 @@ export interface ChoiceRequest {
 /** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
 export interface TextRequest {
   readonly prompt: string;
+  /** Words of the drawing for the prompt instead of its translation (an attribute's own prompt, annotation PRD D17). */
+  readonly label?: string;
+  /** What Enter stands for, shown as `<value>`; the command reads the empty answer as it. */
+  readonly default?: string;
   /**
    * The text is placed in the drawing (TEXT, MTEXT, D39): a page with an in-place editor opens it there instead of
    * waiting for the command line, and answers through `type` with what was written, MTEXT codes for `mtext`.
@@ -199,6 +210,8 @@ export type CommandOp =
       /** A text style's name; null for the drawing's current one. */
       readonly style: string | null;
       readonly value: string;
+      /** Set when the height was given in mm on paper (annotation PRD D1): the worker keeps it so (`setPaperHeight`). */
+      readonly paper?: { readonly mm: number; readonly scale: number };
     }
   | {
       readonly kind: 'mtext';
@@ -207,8 +220,12 @@ export type CommandOp =
       readonly width: number;
       readonly rotation: number;
       readonly style: string | null;
-      /** MTEXT codes (`mtext-codes.ts`). */
+      /** MTEXT codes (the text library's `mtext-codes.ts`). */
       readonly value: string;
+      /** The text's height when the user gave one (the Height option); without it the style's. */
+      readonly height?: number;
+      /** Set when the height was given in mm on paper (D1). */
+      readonly paper?: { readonly mm: number; readonly scale: number };
     }
   | UcsOp
   | InverseOp;
@@ -335,6 +352,12 @@ export type Modification =
   | { readonly kind: 'corners'; readonly heights: readonly CornerHeight[] }
   // Symbols (styles PRD D23, D27, D28): the worker writes the INSERT, or the marked POINT, or the replacements.
   | { readonly kind: 'symbol'; readonly op: SymbolOp }
+  // Blocks, attributes and text styles (annotation PRD D17, M2, M6): the worker applies each as one command.
+  | AnnotationChange
+  // Sheets, views, images and PDF underlays (annotation PRD D9, D17, D26): the worker applies each op as one command.
+  | SheetChange
+  // Dimensions, leaders, labels and tables (annotation PRD D4 to D8): the worker applies each op as one command.
+  | AnnotateChange
   // Survey points (surveying PRD D7): their labels where they cover each other the least.
   | { readonly kind: 'labels' }
   // Survey points (surveying PRD D5): other numbers, in an order; `along` a shape, which is then the entity.
@@ -397,6 +420,8 @@ export interface CommandRequest {
   readonly data?: unknown;
   /** A text prompt: see {@link TextRequest.inPlace}. */
   readonly inPlace?: InPlaceEdit;
+  /** A text prompt: see {@link TextRequest.label}. */
+  readonly label?: string;
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -483,6 +508,23 @@ export interface CommandIo {
   last(): DraftEnd | null;
   /** The symbol the app's picker chose, for Insert symbol (styles PRD D27); null when none is. */
   symbol(): SymbolChoice | null;
+  /** The drawing's blocks that a user inserts (no anonymous, space or xref block), with their definitions (annotation PRD D17); none without a page. */
+  blocks?(): readonly BlockInfo[];
+  /** The block whose definition is being edited, where an INSERT would go inside it; null in the model or a layout. */
+  blockOwner?(): string | null;
+  /** The drawing's text styles, and the current one's name (annotation PRD D1, D2); none without a page. */
+  textStyles?(): readonly TextStyleInfo[];
+  currentTextStyle?(): string | null;
+  /** The drawing's scale n of 1:n (styles PRD D29): what a size on paper is measured at; null without a page. */
+  drawingScale?(): number | null;
+  /** Drawing units in a metre (`unitsPerMetreOf` of the header's `$INSUNITS`, drawing-units.ts); 1 when the page gives none. */
+  unitsPerMetre?(): number;
+  /** What a sheet's fields fill themselves in with (annotation PRD D11); null without a page. */
+  fieldContext?(): FieldContext | null;
+  /** What the dimension, leader and table commands read of the drawing (annotation PRD D4 to D8); none without a page. */
+  annotation?(): AnnotationHost | null;
+  /** Where the active layout is drawn: model space (scale, unit) or a sheet (millimetres per unit). Sizes on paper are made through it (`sizingOf`); null without a page. */
+  annotationSpace?(): AnnotationSpace | null;
   /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
@@ -558,6 +600,12 @@ export interface CommandHost {
   plane?(name: string, draft: PlaneDraft): void;
   /** Quick select (§5.38): the page asks the worker, changes its selection, and says how many it found; 0 without it. */
   quickSelect?(request: QuickSelectRequest): Promise<number>;
+  /**
+   * What the selected shapes are, asked of the worker (annotation PRD D4): a boundary, a dimension, a survey point. A select
+   * prompt gives its shapes once the answer is there, so a command that reads it right after never finds it missing (a
+   * selection made just before the command, found by Stage 4's browser tests). Without it the shapes come at once.
+   */
+  describe?(entities: readonly SelectedEntity[]): Promise<void>;
   /** `ALL` at a select prompt (§5.45): the page selects every entity drawn as a vector, and says how many; none without it. */
   selectAll?(): number;
   undo(): void;
@@ -565,6 +613,16 @@ export interface CommandHost {
   last: DraftEnd | null;
   /** The symbol chosen in the app's picker (styles PRD D27); none without one. */
   symbol?: SymbolChoice | null;
+  /** The drawing's facts the annotation commands read (see `CommandIo`); none without them. */
+  blocks?(): readonly BlockInfo[];
+  blockOwner?(): string | null;
+  textStyles?(): readonly TextStyleInfo[];
+  currentTextStyle?(): string | null;
+  drawingScale?(): number | null;
+  unitsPerMetre?(): number;
+  fieldContext?(): FieldContext | null;
+  annotation?(): AnnotationHost | null;
+  annotationSpace?(): AnnotationSpace | null;
   /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
   /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
@@ -763,6 +821,8 @@ export class CommandSession {
       text: (request) => ask({ ...request, kind: 'text' }),
       object: (request) => ask({ ...request, kind: 'object' }),
       select: (request) => {
+        const described = (entities: SelectedEntity[]): Promise<SelectedEntity[]> =>
+          host.describe === undefined || entities.length === 0 ? Promise.resolve(entities) : host.describe(entities).then(() => entities);
         // A source or a fresh gathering ignores what was selected before, and lets go of it (§5.38).
         if (request.single === true || request.fresh === true) host.selection.clear();
         // Noun-verb: what was selected before the command.
@@ -770,9 +830,10 @@ export class CommandSession {
           const entities = host.selection.entities();
           host.selection.clear();
           this.answered = true;
-          return Promise.resolve(entities);
+          return described(entities);
         }
-        return ask({ ...request, kind: 'select', enter: true });
+        const picked = ask<SelectedEntity[]>({ ...request, kind: 'select', enter: true });
+        return host.describe === undefined ? picked : picked.then(described);
       },
       dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
       quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
@@ -800,6 +861,15 @@ export class CommandSession {
       undo: () => host.undo(),
       last: () => host.last,
       symbol: () => host.symbol ?? null,
+      blocks: () => host.blocks?.() ?? [],
+      blockOwner: () => host.blockOwner?.() ?? null,
+      textStyles: () => host.textStyles?.() ?? [],
+      currentTextStyle: () => host.currentTextStyle?.() ?? null,
+      drawingScale: () => host.drawingScale?.() ?? null,
+      unitsPerMetre: () => host.unitsPerMetre?.() ?? 1,
+      fieldContext: () => host.fieldContext?.() ?? null,
+      annotation: () => host.annotation?.() ?? null,
+      annotationSpace: () => host.annotationSpace?.() ?? null,
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       apply: (op) => host.apply?.(op),

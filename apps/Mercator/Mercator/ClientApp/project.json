@@ -38,6 +38,31 @@
             "glob": "*.tif",
             "input": "libs/mercator/core/grids",
             "output": "grids"
+          },
+          {
+            "glob": "pdf.worker.min.mjs",
+            "input": "node_modules/pdfjs-dist/build",
+            "output": "pdfjs"
+          },
+          {
+            "glob": "**/*",
+            "input": "node_modules/pdfjs-dist/wasm",
+            "output": "pdfjs/wasm"
+          },
+          {
+            "glob": "**/*",
+            "input": "node_modules/pdfjs-dist/cmaps",
+            "output": "pdfjs/cmaps"
+          },
+          {
+            "glob": "**/*",
+            "input": "node_modules/pdfjs-dist/standard_fonts",
+            "output": "pdfjs/standard_fonts"
+          },
+          {
+            "glob": "**/*",
+            "input": "node_modules/pdfjs-dist/iccs",
+            "output": "pdfjs/iccs"
           }
         ],
         "styles": [

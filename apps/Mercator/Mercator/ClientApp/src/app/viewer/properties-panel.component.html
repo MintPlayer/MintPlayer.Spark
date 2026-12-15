@@ -46,53 +46,56 @@
     <!-- Leftovers PRD D30: the corners of the one selected polyline, each with its own height. The list draws only the rows in view. -->
     <section class="corners" data-properties-corners>
       <h2 class="corners-title">{{ 'app.propertiesCorners' | t }} ({{ cornerData().length }})</h2>
-      <bs-datatable
-        class="corner-list"
-        virtualScroll
-        [itemSize]="rowHeight"
-        [columns]="cornerColumns()"
-        [data]="cornerData()"
-        [rowKey]="cornerKey"
-        [labels]="cornerLabels()"
-        [pagination]="false"
-        [autoSort]="false"
-        [attr.aria-label]="'app.propertiesCorners' | t"
-        data-properties-corner-list
-      >
-        <ng-template bsDatatableCell let-row="row" let-column="column">
-          @let corner = cornerOf(row);
-          @if (column.name === 'height' && editingCorner() === corner.number - 1) {
-            <input
-              #cornerField
-              type="text"
-              class="field"
-              autocomplete="off"
-              spellcheck="false"
-              [class.is-invalid]="cornerInvalid()"
-              [attr.aria-invalid]="cornerInvalid() ? 'true' : null"
-              [attr.aria-label]="('app.propHeightZ' | t) + ' ' + corner.number"
-              [title]="cornerInvalid() ? ('app.propertiesCornerInvalid' | t) : ''"
-              [value]="cornerText(corner, 'height')"
-              (input)="cornerTyped($event)"
-              (keydown)="cornerKeyDown($event, corner)"
-              (blur)="cornerLeft($event, corner)"
-              (click)="$event.stopPropagation()"
-              [attr.data-corner-field]="corner.number"
-            />
-          } @else {
-            <span
-              class="cell"
-              [class.editable]="column.name === 'height' && editable()"
-              (click)="column.name === 'height' && editCorner(corner)"
-              [attr.data-corner]="corner.number"
-              [attr.data-corner-column]="column.name"
-              >@if (column.name === 'number' && corner.linked) {
-                <spark-icon class="linked" role="img" name="link-45deg" [title]="'app.propertiesCornerLinked' | t" [attr.aria-label]="'app.propertiesCornerLinked' | t" data-corner-linked />
-              }{{ cornerText(corner, column.name) }}</span
-            >
-          }
-        </ng-template>
-      </bs-datatable>
+      <!-- A height's field has Bootstrap's look only inside a <bs-form>. -->
+      <bs-form>
+        <bs-datatable
+          class="corner-list"
+          virtualScroll
+          [itemSize]="rowHeight"
+          [columns]="cornerColumns()"
+          [data]="cornerData()"
+          [rowKey]="cornerKey"
+          [labels]="cornerLabels()"
+          [pagination]="false"
+          [autoSort]="false"
+          [attr.aria-label]="'app.propertiesCorners' | t"
+          data-properties-corner-list
+        >
+          <ng-template bsDatatableCell let-row="row" let-column="column">
+            @let corner = cornerOf(row);
+            @if (column.name === 'height' && editingCorner() === corner.number - 1) {
+              <input
+                #cornerField
+                type="text"
+                class="field"
+                autocomplete="off"
+                spellcheck="false"
+                [class.is-invalid]="cornerInvalid()"
+                [attr.aria-invalid]="cornerInvalid() ? 'true' : null"
+                [attr.aria-label]="('app.propHeightZ' | t) + ' ' + corner.number"
+                [title]="cornerInvalid() ? ('app.propertiesCornerInvalid' | t) : ''"
+                [value]="cornerText(corner, 'height')"
+                (input)="cornerTyped($event)"
+                (keydown)="cornerKeyDown($event, corner)"
+                (blur)="cornerLeft($event, corner)"
+                (click)="$event.stopPropagation()"
+                [attr.data-corner-field]="corner.number"
+              />
+            } @else {
+              <span
+                class="cell"
+                [class.editable]="column.name === 'height' && editable()"
+                (click)="column.name === 'height' && editCorner(corner)"
+                [attr.data-corner]="corner.number"
+                [attr.data-corner-column]="column.name"
+                >@if (column.name === 'number' && corner.linked) {
+                  <spark-icon class="linked" role="img" name="link-45deg" [title]="'app.propertiesCornerLinked' | t" [attr.aria-label]="'app.propertiesCornerLinked' | t" data-corner-linked />
+                }{{ cornerText(corner, column.name) }}</span
+              >
+            }
+          </ng-template>
+        </bs-datatable>
+      </bs-form>
     </section>
   }
   @if (form.points) {

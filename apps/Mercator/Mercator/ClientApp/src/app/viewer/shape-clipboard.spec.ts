@@ -82,6 +82,15 @@ describe('ShapeClipboard', () => {
     expect(board.available()?.id).toBe('b');
   });
 
+  it('has nothing to paste once the copied shapes are emptied, as a sign-out does', () => {
+    const channel = new FakeChannel();
+    const board = clipboard(null, channel);
+    board.announce(info);
+    channel.onmessage!({ data: null });
+    expect(board.available()).toBeNull();
+    expect(board.nextOffset('D1', 1)).toEqual([0, 0]);
+  });
+
   it('writes the marker on the browser\'s copy and cut, with the id the copy takes', () => {
     const board = clipboard();
     const h = handlers(2);

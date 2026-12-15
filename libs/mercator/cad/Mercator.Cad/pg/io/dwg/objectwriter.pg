@@ -153,6 +153,7 @@ import { MultiLeaderStyle } from "../../objects/multileaderstyle"
 import { AcdbPlaceHolder, BookColor, DictionaryVariable, Scale, SortEntitiesTable } from "../../objects/smallobjects"
 import { TableCellBorder, TableCellStyle, TableContentFormat, TableStyle } from "../../objects/tablestyle"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { DimAssoc, OsnapGeometry, OsnapPointRef, osnapTypeIntersection } from "../../objects/dimassoc"
 import {
   GroupCodeValueType, XRecord, XRecordBool, XRecordByte, XRecordChunk, XRecordHandle, XRecordInt16, XRecordInt32,
   XRecordInt64, XRecordPoint, XRecordReal, XRecordString, groupCodeValueType
@@ -556,8 +557,16 @@ class DwgObjectWriter {
       }
       w.writeByte(0u8)
     }
-    // The plot style ByLayer.
-    w.write2Bits(0)
+    // The plot style: a named one is written only when this file holds it (links.pg), else the entity is ByLayer.
+    var plotStyleBits = (i32)entity.plotStyleType
+    let plotStyle = entity.plotStyle
+    if plotStyleBits == 3 && (plotStyle == null || !this.isWritten(plotStyle)) {
+      plotStyleBits = 0
+    }
+    w.write2Bits(plotStyleBits)
+    if plotStyleBits == 3 {
+      this.linkReference(DwgReferenceType.HardPointer, plotStyle)
+    }
     if this.r2010Plus {
       // No full, face or edge visual style.
       w.writeBit(false)
@@ -2440,8 +2449,8 @@ class DwgObjectWriter {
     w.writeBitDouble(mText.height)
     w.writeBitShort((i16)(i32)mText.attachmentPoint)
     w.writeBitShort((i16)(i32)mText.drawingDirection)
-    w.writeBitDouble(0.0)
-    w.writeBitDouble(0.0)
+    w.writeBitDouble(mText.extentsHeight)
+    w.writeBitDouble(mText.extentsWidth)
     w.writeVariableText(mText.value)
     w.handleReference(DwgReferenceType.HardPointer, handleOf(mText.style))
     w.writeBitShort((i16)(i32)mText.lineSpacingStyle)
@@ -2743,7 +2752,7 @@ class DwgObjectWriter {
     return (item is CadDictionary || item is AcdbPlaceHolder
       || item is BookColor || item is DictionaryVariable || item is Group || item is ImageDefinition
       || item is ImageDefinitionReactor || item is PlotSettings || item is MultiLeaderStyle || item is MLineStyle
-      || item is PdfUnderlayDefinition || item is RasterVariables || item is Scale || item is SortEntitiesTable
+      || item is PdfUnderlayDefinition || item is DimAssoc || item is RasterVariables || item is Scale || item is SortEntitiesTable
       || item is TableStyle || (item is XRecord && this.configuration.writeXRecords))
   }
 
@@ -2797,6 +2806,8 @@ class DwgObjectWriter {
       this.writeMultiLeaderStyle(leaderStyle)
     } else if item is MLineStyle lineStyle {
       this.writeMLineStyle(lineStyle)
+    } else if item is DimAssoc association {
+      this.writeDimensionAssociation(association)
     } else if item is PdfUnderlayDefinition underlay {
       this.writer.writeVariableText(underlay.file)
       this.writer.writeVariableText(underlay.page)
@@ -2839,6 +2850,53 @@ class DwgObjectWriter {
     }
     for entry in written {
       this.enqueue(entry)
+    }
+  }
+
+  // DIMASSOC, in the order the real files hold it (the reader, objectreader.pg, reads the same).
+  private fn writeDimensionAssociation(association: DimAssoc) {
+    let w = this.writer
+    w.handleReference(DwgReferenceType.SoftPointer, handleOf(association.dimension))
+    w.writeBitLong(association.associativityFlags())
+    w.writeBit(association.isTransSpace)
+    w.writeByte(association.rotatedDimensionType)
+    for bit in 0..4 {
+      let ref = association.pointRef(bit)
+      if ref != null {
+        this.writeOsnapPointRef(ref)
+      }
+    }
+  }
+
+  private fn writeOsnapPointRef(ref: OsnapPointRef) {
+    let w = this.writer
+    w.writeVariableText("AcDbOsnapPointRef")
+    w.writeByte(ref.osnapType)
+    let main = ref.main
+    w.writeBitShort(main.subEntityType)
+    w.writeBitLong(main.gsMarker)
+    if ref.osnapType == 0u8 {
+      w.write3BitDouble(ref.point)
+      w.handleReference(DwgReferenceType.SoftPointer, handleOf(main.geometry))
+    } else {
+      w.writeBitShort(main.xrefSubEntityType)
+      w.writeBitLong(main.xrefGsMarker)
+      w.writeBitDouble(ref.nearParameter)
+      w.write3BitDouble(ref.point)
+      w.handleReference(DwgReferenceType.SoftPointer, handleOf(main.geometry))
+      if ref.osnapType == osnapTypeIntersection {
+        let second = ref.intersection ?? OsnapGeometry()
+        w.writeBitShort(second.subEntityType)
+        w.writeBitLong(second.gsMarker)
+        w.writeBitShort(second.xrefSubEntityType)
+        w.writeBitLong(second.xrefGsMarker)
+        w.handleReference(DwgReferenceType.SoftPointer, handleOf(second.geometry))
+      }
+    }
+    let last = ref.lastPointRef
+    w.writeBit(last != null)
+    if last != null {
+      this.writeOsnapPointRef(last)
     }
   }
 

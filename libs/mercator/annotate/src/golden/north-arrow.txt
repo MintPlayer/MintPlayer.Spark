@@ -1,0 +1,4 @@
+FILL (0, 1, 0) (0.25, 0, 0) (0, 0.25, 0) [north-arrow]
+POLYLINE closed (0, 1, 0) (-0.25, 0, 0) (0, 0.25, 0) [north-arrow]
+LINE (0, 0.25, 0) (0, 0, 0) [north-arrow]
+MTEXT "N" (0, 1.12, 0) h=0.28 rot=0 att=8 [north-letter]

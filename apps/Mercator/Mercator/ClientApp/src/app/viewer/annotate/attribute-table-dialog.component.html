@@ -1,0 +1,37 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.attributeTableTitle' | t }}@if (table(); as t) { - {{ t.block }} }</ng-container>
+  @if (open()) {
+    <div data-attribute-table>
+      @if (table(); as t) {
+        <bs-table [hover]="true">
+          <thead>
+            <tr>
+              @for (column of t.columns; track column) {
+                <th scope="col">{{ column }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of t.rows; track row.handle) {
+              <tr>
+                @for (value of row.values; track $index) {
+                  <td>{{ value }}</td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="t.columns.length || 1">{{ 'app.attributeTableNone' | t }}</td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      } @else {
+        <p>{{ (table() === undefined ? 'app.attributeTableReading' : 'app.attributeTableNone') | t }}</p>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="!table()" [title]="'app.attributeTableCsvTitle' | t" (click)="save()" data-attribute-table-csv>{{ 'app.attributeTableCsv' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="dismissed.emit()" data-attribute-table-close>{{ 'app.attributeTableClose' | t }}</button>
+  </ng-container>
+</bs-modal>

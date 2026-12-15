@@ -43,6 +43,10 @@ import windowStack from 'bootstrap-icons/icons/window-stack.svg';
 import infoCircle from 'bootstrap-icons/icons/info-circle.svg';
 import keyboard from 'bootstrap-icons/icons/keyboard.svg';
 import terminal from 'bootstrap-icons/icons/terminal.svg';
+import justify from 'bootstrap-icons/icons/justify.svg';
+import textCenter from 'bootstrap-icons/icons/text-center.svg';
+import textLeft from 'bootstrap-icons/icons/text-left.svg';
+import textRight from 'bootstrap-icons/icons/text-right.svg';
 import { TOOL_ICONS } from './editor/tool-icons';
 
 /**
@@ -82,6 +86,11 @@ const APP_ICONS: Record<string, string> = {
   // The command strip on demand (§5.54): the toolbar's button that shows it, and its (i) for how it works.
   'keyboard': keyboard,
   'terminal': terminal,
+  // The text editor's alignment buttons (annotation PRD D3).
+  'text-left': textLeft,
+  'text-center': textCenter,
+  'text-right': textRight,
+  'justify': justify,
   'info-circle': infoCircle,
   // The properties panel (§5.38).
   'sliders': sliders,

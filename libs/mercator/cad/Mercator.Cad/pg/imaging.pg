@@ -1,0 +1,152 @@
+// Images and PDF underlays made from nothing (Mercator annotation PRD D17 and D26; no counterpart in ACadSharp, which
+// reads them and leaves their making to the caller).
+//
+// AutoCAD keeps what an image or an underlay shows in a definition object, and the definition in a dictionary of the root
+// dictionary:
+// - an image: the IMAGEDEF in ACAD_IMAGE_DICT, keyed by the image's name, the RASTERVARIABLES in ACAD_IMAGE_VARS, and an
+//   IMAGEDEF_REACTOR on the definition that points at the image (the writer makes that one, updateImageReactors, so a
+//   made image needs only its definition);
+// - an underlay: the PDFDEFINITION in ACAD_PDFDEFINITIONS, keyed by "<file>|<page>"-style names AutoCAD makes up; the key
+//   is free text here, and the underlay is a reactor of its definition (the definition lists the underlays that show it).
+// The helpers below make the dictionaries when the drawing lacks them, number what they make from the header's next handle
+// and put the entity in the block. An entity takes its handle when the document is written.
+import "std.strings"
+import { List } from "std.collections"
+import { CadDictionary, CadObject, NonGraphicalObject } from "./cadobject"
+import { CadDocument } from "./document"
+import { XY, XYZ } from "./math/points"
+import { BlockRecord } from "./blocks/blockrecord"
+import { ImageDefinition, RasterVariables, imageDefinitionDictionaryName } from "./objects/imagedefinition"
+import { PdfUnderlayDefinition, pdfDefinitionDictionaryName } from "./objects/underlaydefinition"
+import { RasterImage, ImageDisplayFlags } from "./entities/image"
+import { PdfUnderlay } from "./entities/underlay"
+
+// The name of the root dictionary entry that holds the drawing's image settings.
+let rasterVariablesEntryName: string = "ACAD_IMAGE_VARS"
+
+// Gives an object the header's next handle.
+fn numberedObject(document: CadDocument, item: CadObject) {
+  item.handle = document.header.handleSeed
+  document.header.handleSeed = item.handle + 1
+}
+
+// The dictionary `name` of the root dictionary, made when the drawing lacks it; null when the drawing has no root.
+fn ensureRootDictionary(document: CadDocument, name: string): CadDictionary? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let found = root.get(name)
+  if found is CadDictionary dictionary {
+    return dictionary
+  }
+  let created = CadDictionary()
+  numberedObject(document, created)
+  root.add(name, created)
+  return created
+}
+
+// The PDF underlay definitions (ACAD_PDFDEFINITIONS).
+fn pdfDefinitions(document: CadDocument): List<PdfUnderlayDefinition> {
+  let result = List<PdfUnderlayDefinition>()
+  for entry in document.namedObjects(pdfDefinitionDictionaryName) {
+    if entry is PdfUnderlayDefinition definition {
+      result.add(definition)
+    }
+  }
+  return result
+}
+
+// The drawing's image settings, made (with ACAD_IMAGE_VARS in the root) when it has none.
+fn ensureRasterVariables(document: CadDocument): RasterVariables? {
+  let root = document.rootDictionary
+  if root == null {
+    return null
+  }
+  let found = root.get(rasterVariablesEntryName)
+  if found is RasterVariables variables {
+    return variables
+  }
+  let created = RasterVariables()
+  numberedObject(document, created)
+  root.add(rasterVariablesEntryName, created)
+  return created
+}
+
+// A name that no entry of the dictionary has yet: `wanted`, or `wanted` with _2, _3 and so on after it.
+fn freeEntryName(dictionary: CadDictionary, wanted: string): string {
+  if dictionary.get(wanted) == null {
+    return wanted
+  }
+  var n = 2
+  while dictionary.get("${wanted}_${n}") != null {
+    n += 1
+  }
+  return "${wanted}_${n}"
+}
+
+// An image of `pixelsWide` by `pixelsHigh` pixels that shows the file `fileName`, with its lower left corner at
+// `insertPoint` and one pixel `pixelSize` drawing units wide (and as high), in `block`. The definition is kept in
+// ACAD_IMAGE_DICT under `name` (made unique), and the drawing's RASTERVARIABLES are made too. Null when the drawing has
+// no root dictionary.
+fn addImage(document: CadDocument, block: BlockRecord, name: string, fileName: string, pixelsWide: f64, pixelsHigh: f64, insertPoint: XYZ, pixelSize: f64): RasterImage? {
+  let dictionary = ensureRootDictionary(document, imageDefinitionDictionaryName)
+  if dictionary == null {
+    return null
+  }
+  ensureRasterVariables(document)
+  let definition = ImageDefinition()
+  numberedObject(document, definition)
+  definition.fileName = fileName
+  definition.size = XY(pixelsWide, pixelsHigh)
+  definition.defaultSize = XY(pixelSize, pixelSize)
+  dictionary.add(freeEntryName(dictionary, name), definition)
+  let image = RasterImage()
+  image.definition = definition
+  image.insertPoint = insertPoint
+  image.size = XY(pixelsWide, pixelsHigh)
+  image.uVector = XYZ(pixelSize, 0.0, 0.0)
+  image.vVector = XYZ(0.0, pixelSize, 0.0)
+  image.flags = ImageDisplayFlags.ShowImage | ImageDisplayFlags.ShowNotAlignedImage
+  image.clipBoundaryVertices.add(XY(-0.5, -0.5))
+  image.clipBoundaryVertices.add(XY(pixelsWide - 0.5, pixelsHigh - 0.5))
+  image.owner = block
+  block.entities.add(image)
+  return image
+}
+
+// The definition of a page of a file: the drawing's, or a new one in the dictionary.
+fn pdfDefinitionFor(document: CadDocument, dictionary: CadDictionary, file: string, page: string): PdfUnderlayDefinition {
+  for known in pdfDefinitions(document) {
+    if known.file == file && known.page == page {
+      return known
+    }
+  }
+  let created = PdfUnderlayDefinition()
+  numberedObject(document, created)
+  created.file = file
+  created.page = page
+  dictionary.add(freeEntryName(dictionary, page), created)
+  return created
+}
+
+// A PDF underlay of page `page` of the file `file`, at `insertPoint`, scaled by `scale`, in `block`. The definition is
+// kept in ACAD_PDFDEFINITIONS (one per file and page, found again when it is there), and lists the underlay as its
+// reactor, as AutoCAD's does. Null when the drawing has no root dictionary.
+fn addPdfUnderlay(document: CadDocument, block: BlockRecord, file: string, page: string, insertPoint: XYZ, scale: f64): PdfUnderlay? {
+  let dictionary = ensureRootDictionary(document, pdfDefinitionDictionaryName)
+  if dictionary == null {
+    return null
+  }
+  let definition = pdfDefinitionFor(document, dictionary, file, page)
+  let underlay = PdfUnderlay()
+  underlay.definition = definition
+  underlay.insertPoint = insertPoint
+  underlay.xScale = scale
+  underlay.yScale = scale
+  underlay.zScale = scale
+  underlay.owner = block
+  block.entities.add(underlay)
+  definition.addReactor(underlay)
+  return underlay
+}

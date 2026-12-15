@@ -37,6 +37,7 @@ import {
   groupsOf,
   HandleSeed,
   headWithSeed,
+  Dimension,
   isSurveyPoint,
   layerAddCommand,
   leaveSurvey,
@@ -50,8 +51,10 @@ import {
   PartEncoder,
   PartialDocument,
   Point,
+  hasDrawOrder,
   referenceKey,
   reorderCommand,
+  reorderSorters,
   replaceCommand,
   storedClassName,
   transformEntity,
@@ -59,6 +62,8 @@ import {
   ungroupCommand,
   uniqueGroupName,
   Viewport,
+  SheetViewports,
+  withSheetViewports,
   recordsFromContent,
   isEmptyContent,
   exportDrawing,
@@ -74,7 +79,7 @@ import {
   Line,
   LwPolyline,
   Polyline3D,
-  type Insert,
+  Insert,
   type Operation,
   type RecordObject,
   type RecordValue,
@@ -113,6 +118,8 @@ import {
   type RasterImages,
   type RemoteSave,
   type SavedChange,
+  type SaveBatch,
+  type SaveOp,
   type Tile,
   type ViewportView,
 } from '@mintplayer/mercator-render';
@@ -192,13 +199,16 @@ import {
   type PropertyChange,
   type PropertyRow,
   type PropertyTables,
+  unitsPerMetreOf,
   type SelectedEntity,
   PATTERNS_RECORD,
   type PatternPlan,
+  isCarriedPicture,
+  picturesOf,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
-import { styleDrawingData } from '@mintplayer/mercator-snap';
+import { settleLineTypeScale, sheetLineTypeFactor, styleDrawingData } from '@mintplayer/mercator-snap';
 import { localCell, localIndex } from './local-source';
 import { runStyleOp, type StylePart } from './style-ops';
 import type { DrawingKind } from './style-protocol';
@@ -212,6 +222,8 @@ import { VIEW_CACHE_DIRECTORY } from './view.protocol';
 // Styles PRD D21, D25, D27, D29, D31: the styles work lives in ./styles; this file calls it at a few places.
 import { scaleChange } from './styles/scale-change';
 import { styledChange } from './styles/styled-change';
+import { modelPrintScaleOf, printScaleOfOwner } from './styles/print-scale';
+import { lineTypeAtPrintScale, retargetPrintSize } from './styles/retarget';
 import { joined, type StylesHost, type StylesState } from './styles/styles-host';
 import { initStyles, notePrepared, noteStyles, postCopies, scanInstances } from './styles/styles-notes';
 import { drawingUnitChange } from './styles/drawing-unit-change';
@@ -238,6 +250,22 @@ import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
 import { redefined, replacedDefinitions } from './worker/definition-change';
+// Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
+import { openDrawingFonts, textOptions, type DrawingFonts } from './fonts/drawing-fonts';
+import { accountUserFonts } from './files/user-fonts';
+import { postCellPictures, postEditPictures } from './worker/pictures';
+import { AtlasPoster } from './fonts/atlas-pages';
+import { setEntitiesWithFonts } from './fonts/raster-fonts';
+import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
+import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
+import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { isAnnotateChange } from './worker/annotations';
+import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures, viewFollowersInCommand } from './worker/annotations/worker-glue';
+import type { TransformedDimension } from './worker/annotations/transform-pictures';
+import type { RelaidCell } from './annotate/annotation.protocol';
+import { isPlotRequest } from './plot/plot-types';
+import { PlotWorker } from './worker/plot/plot-worker';
+import type { PlotHost } from './worker/plot/plot-source';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
 
@@ -277,6 +305,15 @@ export interface Opened {
   head: CadRecords;
   builder: CellSceneBuilder;
   atlas: GlyphAtlas;
+  /** The drawing's fonts (annotation PRD D2), and the cells whose tiles hold texts: those are drawn again when a font arrives. */
+  fonts: DrawingFonts;
+  textCells: Set<number>;
+  /** The facts the page last heard (blocks, text styles), as a signature, so a change that leaves them posts nothing. */
+  factsSent: string;
+  /** The layout tabs the page was last told (annotation PRD D9): a sheet made, renamed, moved or deleted sends them again. */
+  tabsSent: string;
+  /** How many replaced fonts the page was told of. */
+  replacedSent: number;
   cache: ByteCache | null;
   /** The session's commands (D12), and the handles new objects take, from the header's HANDSEED (§5.33). */
   history: EditHistory;
@@ -294,6 +331,8 @@ export interface Opened {
   redraws: Promise<void>;
   undrawn: SavedChange | null;
   redrawWaits: boolean;
+  /** The boxes of the cells the save on its way measured again (annotation PRD D32): the page hears of them when it goes through. */
+  tightened: { cell: string; box: [number, number, number, number] | null }[];
   /** The layouts' cells' numbers in `cells`, by server name. */
   cellNumbers: Map<string, number>;
   /** The cells whose tiles the page was given, by number. An edit draws those again; the others are drawn when they are wanted. */
@@ -350,9 +389,17 @@ const stylesHost = (view: Opened): StylesHost => ({
   applyEdit: (operations, owners, started, refused, said) => applyEdit(view, operations, owners, started, refused, said),
   readShapes: (entities, track) => readShapes(view, entities, track),
   placeNew: (owner, document, entities, operations) => placeNew(view, owner, document, entities, operations),
+  measure: (document, entity) => {
+    const { primitives, box } = measurerOf(document).measure(entity);
+    return { primitives, box };
+  },
   cellRecords: (name) => cellRecordsOf(view, name),
   cellText: (name) => cellTextOf(view, name),
   post,
+  relayout: () => relayout(view),
+  freshDocument: (owner, handles) => freshDocument(view, owner, handles),
+  placeLoaded: (owners, handles) => placeLoaded(view, owners, handles),
+  pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
 });
 
 let current: Opened | null = null;
@@ -361,7 +408,7 @@ let wantRasters: string[] = [];
 const cellsInFlight = new Set<number>();
 const rastersInFlight = new Set<string>();
 let pumping = false;
-let atlasPosted = 0;
+const atlasPoster = new AtlasPoster();
 
 /** The OPFS directory the open drawing is served from instead of the server (styles PRD D46), or null. */
 let localDirectory: string | null = null;
@@ -508,7 +555,9 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   const blockMs = performance.now() - at;
 
   const atlas = new GlyphAtlas();
-  const rootHandle = document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
+  // Annotation PRD D2: a font is fetched when a text first asks for it, never before.
+  const fonts = openDrawingFonts(await accountUserFonts().list().catch(() => []));
+  const rootHandle =document.rootDictionary === null ? '' : document.rootDictionary.handle.toString(16).toUpperCase();
   const appIdsHandle = document.appIds.handle.toString(16).toUpperCase();
   const layersHandle = document.layers.handle.toString(16).toUpperCase();
   const lineTypesHandle = document.lineTypes.handle.toString(16).toUpperCase();
@@ -521,8 +570,13 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     head,
     // Every layer, the hidden ones too: the page's layer state hides them on the GPU, and shows them again (§5.21).
     // Styles PRD D31: the INSERTs of print-size symbols are GPU instances, not tile geometry.
-    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, layers: 'all', instanceSymbols: true }),
+    builder: new CellSceneBuilder(head, blockRecords, { glyphs: atlas, text: fonts.engine, layers: 'all', instanceSymbols: true }),
     atlas,
+    fonts,
+    textCells: new Set(),
+    factsSent: '',
+    tabsSent: JSON.stringify(opened.map((layout) => [layout.name, layout.owner, layout.model])),
+    replacedSent: 0,
     cache,
     history: new EditHistory(),
     connected: null,
@@ -537,6 +591,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     redraws: Promise.resolve(),
     undrawn: null,
     redrawWaits: false,
+    tightened: [],
     cellNumbers: new Map(cells.map((cell, number) => [cell.name, number])),
     drawnCells: new Set(),
     editCells: new Map(),
@@ -579,7 +634,8 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
   // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
   const ucsTable = document.ucss.handle.toString(16).toUpperCase();
-  atlasPosted = 0;
+  atlasPoster.reset();
+  fonts.onArrived(() => scheduleRelayout(opening));
   post(
     {
       type: 'opened',
@@ -613,6 +669,20 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   post({ type: 'surveyCodes', codes: keptCodes(current) });
   postCopies(current, post);
   openUcs(head, ucsTable, { post });
+  postFacts(current);
+  postExternalReferences(document);
+  scheduleAnnotateSnapshot(current);
+}
+
+let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The page's dimension, leader, label and table commands read a snapshot of the drawing (annotation PRD D4): sent again after the edits settle. */
+function scheduleAnnotateSnapshot(view: Opened): void {
+  clearTimeout(snapshotTimer);
+  snapshotTimer = setTimeout(() => {
+    if (current !== view) return;
+    view.edits = view.edits.then(() => postAnnotateSnapshot(stylesHost(view))).catch(() => undefined);
+  }, 500);
 }
 
 async function loadRaster(view: Opened, key: string): Promise<void> {
@@ -645,10 +715,89 @@ async function loadRaster(view: Opened, key: string): Promise<void> {
 
 /** The glyphs a scene drew first, before its tiles: they name their cells in the atlas. */
 function postAtlas(view: Opened): void {
-  if (view.atlas.version === atlasPosted) return;
-  atlasPosted = view.atlas.version;
-  const pixels = view.atlas.pixels.slice();
-  post({ type: 'atlas', pixels, version: atlasPosted }, [pixels.buffer]);
+  // Annotation PRD D2: each page whose version moved, and nothing else.
+  const update = atlasPoster.update(view.atlas);
+  if (update === null) return;
+  post({ type: 'atlas', ...update }, update.pages.map((page) => page.pixels.buffer as ArrayBuffer));
+  postReplaced(view);
+}
+
+/** Whether a cell drawn now holds texts: only those are drawn again when a font arrives. */
+function noteTextCell(view: Opened, cell: number, tiles: readonly Tile[]): void {
+  if (tiles.some((tile) => tile.glyphs.length > 0)) view.textCells.add(cell);
+  else view.textCells.delete(cell);
+}
+
+/** The fonts that stand in for others, when the list grew since the page was told. */
+function postReplaced(view: Opened): void {
+  const replaced = view.fonts.replaced();
+  if (replaced.length === view.replacedSent) return;
+  view.replacedSent = replaced.length;
+  post({ type: 'fonts', replaced: [...replaced] });
+}
+
+/** What the page's dialogs and commands know of the drawing: posted when it changed. */
+/**
+ * The layout tabs as the document has them now (annotation PRD D9): after a command, an undo or a redo that made, renamed, moved or
+ * deleted a sheet, the page is told, with the layouts' owners the worker draws edit layers for. A new paper block has no stored cells.
+ */
+function postLayouts(view: Opened): void {
+  const document = view.builder.entities([]).document;
+  const tabs: LayoutTab[] = layoutTabsOf(document.layouts(), document.blockRecords.entries());
+  if (!tabs.some((tab) => tab.model)) tabs.unshift({ name: 'Model', owner: view.layoutOwners[0], model: true });
+  const signature = JSON.stringify(tabs.map((tab) => [tab.name, tab.owner, tab.model]));
+  if (signature === view.tabsSent) return;
+  view.tabsSent = signature;
+  view.layoutOwners = tabs.map((tab) => tab.owner);
+  post({ type: 'layouts', tabs });
+}
+
+/**
+ * Annotation PRD D21: a file that refers to other files keeps its references as they were, and does not show them (they come with
+ * sharing). Once on opening, the page says how many there are.
+ */
+function postExternalReferences(document: CadDocument): void {
+  // BlockTypeFlags.XRef (4) and XRefOverlay (8); the dependents (16) are what those bring in.
+  const count = document.blockRecords.entries().filter((block) => (block.blockFlags & 12) !== 0).length;
+  if (count > 0) post({ type: 'said', message: `xrefsNotShown:${count}` });
+}
+
+function postFacts(view: Opened): void {
+  const facts = annotationFacts(view);
+  const signature = JSON.stringify(facts);
+  if (signature === view.factsSent) return;
+  view.factsSent = signature;
+  post({ type: 'annotationFacts', facts });
+}
+
+let relayoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * A font arrived (D2): after a short wait for the fonts that come together, the cells whose texts were laid out with a
+ * stand-in are drawn again, and nothing else. The page swaps their tiles in place, so the view neither flashes nor moves.
+ */
+function scheduleRelayout(view: Opened): void {
+  clearTimeout(relayoutTimer);
+  relayoutTimer = setTimeout(() => {
+    if (current !== view) return;
+    view.edits = view.edits.then(() => relayout(view)).catch(commandFailed);
+  }, 120);
+}
+
+async function relayout(view: Opened): Promise<void> {
+  // Annotation PRD D2: the snap boxes of texts were measured with the old letters (or style); measure them again.
+  snapGeometry = null;
+  const cells = [...view.textCells].filter((cell) => view.drawnCells.has(cell));
+  const redrawn: RelaidCell[] = cells.length === 0 ? [] : await redrawCells(view, cells);
+  const layers = view.layoutOwners.map((owner) => {
+    const { tiles } = view.builder.buildEdits(owner);
+    return { owner, tiles };
+  });
+  postAtlas(view);
+  const transfer = new Set<ArrayBuffer>();
+  for (const item of [...layers, ...redrawn]) for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
+  for (const item of redrawn) for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
+  post({ type: 'relaid', cells: redrawn, layers }, [...transfer]);
 }
 
 async function loadCells(view: Opened, batch: number[]): Promise<void> {
@@ -672,6 +821,8 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     stats.fetchMs = performance.now() - at;
     at = performance.now();
     const records = await Promise.all(bodies.map((b) => readCellRecords(b.bytes)));
+    // What each cell's dimensions follow (annotation PRD D6): the edit then scans only the cells that need it.
+    records.forEach((cellRecords, i) => noteCellRecords(view, batch[i], cellRecords));
     stats.parseMs = performance.now() - at;
     at = performance.now();
     const keyed = records.map((cellRecords, i) => ({ key: view.cells[batch[i]].name, records: cellRecords }));
@@ -683,9 +834,13 @@ async function loadCells(view: Opened, batch: number[]): Promise<void> {
     Object.assign(stats, view.builder.timings);
     for (const key of ['fetchMs', 'parseMs', 'sceneMs', 'openMs', 'blocksMs', 'cellsMs', 'drawMs'] as const) stats[key] = Math.round(stats[key]);
     for (const cell of batch) view.drawnCells.add(cell);
+    batch.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
     post({ type: 'cells', cells: batch.map((cell, i) => ({ cell, tiles: scenes[i].tiles })), stats }, [...transfer]);
     // Styles PRD D31: the INSERTs of print-size symbols in these cells are not in the tiles; they go to the GPU as instances.
-    scanInstances(view, view.builder.entities(keyed).entities.flat().map(([, entity]) => entity), post);
+    const placed = view.builder.entities(keyed);
+    scanInstances(view, placed.entities.flat().map(([, entity]) => entity), post);
+    // Annotation PRD D17, D26: the pictures of these cells go to the page, which owns their files and draws them.
+    postCellPictures(view, batch, placed.document, placed.entities, post);
   } finally {
     for (const cell of batch) cellsInFlight.delete(cell);
   }
@@ -710,11 +865,48 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
   return viewports;
 }
 
+/**
+ * A document of its own for a plan to change (annotation PRD D9, D17; the plans' `*_NEEDS`): the head with this session's edits, the
+ * blocks' records, and the cells named (the whole of a layout `owner` when given, and the cell of each handle). The plan edits it, and
+ * its command, not the document, goes on.
+ */
+async function freshDocument(view: Opened, owner: string | null, handles: readonly string[]): Promise<CadDocument> {
+  const saved = savedHead(view);
+  const partial = PartialDocument.open(saved.head);
+  partial.load(saved.blocks);
+  const names = new Set<string>(owner === null ? [] : view.saves.cellsOf(owner).map(({ cell }) => cell));
+  for (const handle of handles) {
+    const cell = view.saves.cellOf(handle);
+    if (typeof cell === 'string') names.add(cell);
+  }
+  // The edit layer stands for the records it holds (annotation PRD D24): a cell's older copy of one is left out, and the unsaved ones
+  // of these layouts are loaded from the edit layer itself, so that a sheet with shapes not saved yet is read whole.
+  const owners = new Set<string>(owner === null ? [] : [owner]);
+  for (const name of names) owners.add(name.split(':')[0]);
+  for (const name of names) {
+    try {
+      partial.load((await editedCellOf(view, name)).filter(([handle]) => !view.builder.isEdited(handle)));
+    } catch (error) {
+      // A cell the server doesn't have yet holds unsaved records only.
+      if (!(error instanceof HttpStatusError && error.status === 404)) throw error;
+    }
+  }
+  const everything = view.builder.currentRecords().head.records;
+  const unsaved: [string, RecordObject][] = [];
+  for (const [handle, record] of everything) {
+    if (saved.head.records.has(handle) || !view.builder.isEdited(handle)) continue;
+    const cell = view.saves.cellOf(handle);
+    if (typeof cell === 'string' && owners.has(cell.split(':')[0])) unsaved.push([handle, record]);
+  }
+  if (unsaved.length > 0) partial.load(unsaved);
+  return partial.document;
+}
+
 /** The snaps' geometry, every layer drawn (§5.24): one per document the builder opens. */
 let snapGeometry: { document: unknown; geometry: EntityGeometry } | null = null;
 
 function geometryOf(document: CadDocument): EntityGeometry {
-  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document), 'all') };
+  if (snapGeometry === null || snapGeometry.document !== document) snapGeometry = { document, geometry: new EntityGeometry(new DrawContext(document, textOptions()), 'all') };
   return snapGeometry.geometry;
 }
 
@@ -758,6 +950,11 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     // Linked mode (§5.42): a vertex at a snapped point shares a node; the entities there change in the same command.
     const linked = await linkNewEntities(view, request.owner, entities, request.links ?? []);
     inCurrentStyle(entities, current, tables, layer);
+    // Print spaces round: a line on a sheet with a print-size line style gets the linetype scale that draws it at the sheet's size.
+    if (request.owner !== view.layoutOwners[0]) {
+      const sheetPrint = await printScaleOfOwner(stylesHost(view), request.owner);
+      for (const entity of entities) settleLineTypeScale(entity, sheetLineTypeFactor(sheetPrint, modelPrintScaleOf(view)));
+    }
     command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
     placeNew(view, request.owner, document, entities, command.operations);
     if (setup !== null) command = joined(setup.command, command);
@@ -790,6 +987,43 @@ async function readShapes(view: Opened, entities: readonly SelectedEntity[], tra
     return entity;
   });
   return found.filter((entity) => entity !== null);
+}
+
+/**
+ * Records a plan read from the cells (`freshDocument`) and changes or removes, which the session had not touched yet: each entity is noted
+ * for the save with the cell it is in, measured, as a selected one is (`readShapes`), with the records that travel with it, and its cell is
+ * drawn again without its old copy. The save took such a record for the head's: a view of a sheet changed after the drawing was opened was
+ * saved in the head beside its cell, and the drawing no longer opened ("Record 27F is loaded twice", annotation PRD D38). Only the cells of
+ * `owners` are read, and only until every handle is found.
+ */
+async function placeLoaded(view: Opened, owners: readonly string[], handles: readonly string[]): Promise<void> {
+  const wanted = new Set(handles.filter((handle) => view.saves.cellOf(handle) === undefined));
+  for (const owner of owners) {
+    for (const { cell } of view.saves.cellsOf(owner)) {
+      if (wanted.size === 0) return;
+      let records: CellRecords;
+      try {
+        records = await editedCellOf(view, cell);
+      } catch (error) {
+        // A cell the server doesn't have yet holds records this session placed, which are known already.
+        if (error instanceof HttpStatusError && error.status === 404) continue;
+        throw error;
+      }
+      const keyed = { key: cell, records };
+      for (const [handle] of records) {
+        if (!wanted.has(handle)) continue;
+        const found = view.builder.entityRecords(handle, keyed);
+        if (found === null) view.saves.loaded(handle, { cell, entity: false, primitives: 0, box: null });
+        else {
+          noteLoaded(view, handle, found, cell);
+          for (const [key] of found.records) wanted.delete(key);
+          const index = view.cellNumbers.get(cell);
+          if (index !== undefined) view.changedCells.set(handle, index);
+        }
+        wanted.delete(handle);
+      }
+    }
+  }
 }
 
 /** An entity's records are its cell's: a change is saved there, measured as the import measured it. */
@@ -836,7 +1070,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   const started = performance.now();
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
-    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: view.styles.scale, current: request.current, pointLabels: request.pointLabels });
+    await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: modelPrintScaleOf(view), current: request.current, pointLabels: request.pointLabels });
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.
@@ -847,6 +1081,23 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // Surveying PRD D23: the parcel becomes a closed shape for every part.
   if (request.change.kind === 'divide') {
     await divideParcel(stylesHost(view), request, request.change);
+    return;
+  }
+  // Annotation PRD D17, M2, M6: blocks, attributes and text styles (./worker/annotation-modify.ts).
+  if (isAnnotationChange(request.change)) {
+    await annotationModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // Annotation PRD D4 to D8, D23: dimensions, leaders, labels, tables (./worker/annotations/worker-glue.ts); each op is one command.
+  if (isAnnotateChange(request.change)) {
+    await annotateChange(stylesHost(view), request, request.change);
+    return;
+  }
+  // Annotation PRD D5, D28: a grip or a panel row of dimensions builds their blocks again.
+  if ((request.change.kind === 'grip' || request.change.kind === 'properties') && (await dimensionEditModify(stylesHost(view), request))) return;
+  // Annotation PRD D9, D10, D26: sheets, views, pictures and PDF underlays (./worker/sheet-modify.ts).
+  if (isSheetChange(request.change)) {
+    await sheetModify(stylesHost(view), request, request.change);
     return;
   }
   const connect = request.change.kind === 'kernel' && request.change.op.op === 'connect' ? request.change.op : null;
@@ -872,7 +1123,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // An array's copies are a transform's, under new handles (§5.40); its path is the first entity, and not copied.
   const plan = change.kind === 'kernel' ? copyPlan(change.op, change.op.op === 'arrayPath' && found.length > 0 ? [view.builder.detached(found[0].records)[0] as Entity] : []) : null;
   if (change.kind === 'erase') {
-    if (found.length > 0) command = eraseCommand(request.name, found.map((f) => f.records));
+    if (found.length > 0) command = await releaseInCommand(stylesHost(view), request.owner, eraseCommand(request.name, found.map((f) => f.records)));
   } else if (change.kind === 'kernel' && plan === null) {
     command = await kernelCommand(view, request.name, request.owner, found, change.op, refused, said);
     // Split's shared node (D8) may be the drawing's first link, which registers its application id (§5.42).
@@ -888,7 +1139,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     // A comment, or a plane's fill, is MERCATOR xdata, which both file formats drop unless its application id is registered
     // (styles PRD D42, D34): the first one registers it in the same command.
     if (command !== null && change.kind === 'properties' && change.changes.some((c) => c.key === 'comment')) command = withAppId(view, command, COMMENT_APP);
-    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
+    else if (command !== null && (change.kind === 'style' || change.kind === 'match' || (change.kind === 'properties' && change.changes.some((c) => ['fill', 'pattern', 'shading', 'backgroundColor', 'paperHeight'].includes(c.key))))) command = withAppId(view, command, STYLE_APP);
   } else {
     // A transform (M5b), or an array (M5e: one copy of the entities under each matrix, the array path's own path left
     // out): each entity's records copied out of the document and changed; a type without rules is left as it was, and
@@ -919,6 +1170,16 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
     // Styles PRD D35: a copied plane names the copies of its boundary, or is not associative.
     if (copy) remapCopies(changed.map((c) => ({ old: c.records[0][0], entity: c.entity })));
     else await nodesAfterMove(view, request.owner, changed.map((c) => c.entity), said);
+    // Annotation PRD D4, D6, D28: a dimension has its picture built again from its new points, a copy in a block of its own, and a copy
+    // follows the copy of its shape. A dimension moved without its shapes follows nothing from now on.
+    const pictures = await transformPictures(
+      stylesHost(view),
+      request.owner,
+      request.name,
+      changed.flatMap((c) => (c.entity instanceof Dimension ? [{ before: view.builder.detached(c.records)[0] as Entity, entity: c.entity, fresh: copy } satisfies TransformedDimension] : [])),
+      copy ? changed.map((c) => ({ old: c.records[0][0], entity: c.entity })) : null,
+      new Set(changed.map((c) => c.records[0][0])),
+    );
     if (changed.length > 0 && copy) {
       const copies = changed.map((c) => c.entity);
       command = newEntitiesCommand(request.name, copies);
@@ -928,8 +1189,10 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
         const handles = new Set(own.flatMap((copy) => entityRecordHandles(copy)));
         placeNew(view, owner, document, own, command.operations.filter((operation) => handles.has(operation.handle ?? '')));
       }
+      if (pictures !== null) command = joined(pictures, command);
     } else if (changed.length > 0) {
       command = replaceCommand(request.name, changed);
+      if (pictures !== null) command = joined(pictures, command);
     }
   }
   if (command === null) {
@@ -992,6 +1255,10 @@ async function withAssociates(view: Opened, owner: string, command: Command): Pr
     return object instanceof Entity ? object : null;
   };
   const change = boundaryChange(command, decode);
+  // Annotation PRD D6, D28: the dimensions that follow the changed shapes move in the same command.
+  command = await followInCommand(stylesHost(view), owner, command, change.changed, change.removed);
+  // Sheets round: a view whose scale or turn changed gets its north arrow and scale bar made again in this command.
+  command = await viewFollowersInCommand(stylesHost(view), owner, command);
   const inCommand = new Map<string, { records: [string, RecordObject][]; entity: Hatch }>();
   for (const operation of command.operations) {
     if (operation.op !== 'put' || operation.record.$t !== 'Hatch') continue;
@@ -1061,10 +1328,14 @@ async function kernelCommand(
   const copies = found.map(({ records }) => ({ records, entity: view.builder.detached(records)[0] as Entity }));
   if (copies.length === 0) return null;
   // A block's entities as copies under new handles, for the insert EXPLODE takes apart.
+  // A dimension of the block is kept as it was drawn: its picture is built again against that, not against the dimension EXPLODE moved (D28).
+  const pristine = new Map<Entity, Entity>();
   const contents = (insert: Insert): Entity[] =>
     (insert.block?.entities ?? []).map((source) => {
       const records = new PartEncoder().entity(source, 0);
-      return view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+      const made = view.builder.detached(records, new Map(records.map(([key]) => [key, view.seed.take()])))[0] as Entity;
+      if (made instanceof Dimension) pristine.set(made, view.builder.detached(records)[0] as Entity);
+      return made;
     });
   // Line tools PRD SC8, D28: a POINT that Connect moves takes its node along. A line's end that a tool moves leaves its
   // node, and the lines that share it stay (D18, as in Pythagoras). Read before the kernel, which may change the copy in place.
@@ -1097,6 +1368,21 @@ async function kernelCommand(
     const moved = outcome.replaced.filter((r) => r.pieces.length === 1).map((r) => ({ records: copies.find((c) => c.entity === r.original)!.records, entity: r.pieces[0] }));
     await moveSharedNodes(view, owner, moved, moves, neighbours);
     if (neighbours.size > 0) commands.push(replaceCommand(name, [...neighbours.values()]));
+  }
+  // Annotation PRD D4, D6: a stretched dimension has its picture built again from its new points (it keeps its block).
+  const stretched: TransformedDimension[] = outcome.replaced.flatMap(({ original, pieces }) => {
+    const records = copies.find((c) => c.entity === original)?.records;
+    return !(original instanceof Insert) && pieces.length > 0 && pieces[0] instanceof Dimension && records !== undefined ? [{ before: view.builder.detached(records)[0] as Entity, entity: pieces[0], fresh: false } satisfies TransformedDimension] : [];
+  });
+  // An EXPLODEd block's dimensions are new ones: each gets a block of its own.
+  // The pieces are in `replaced` (the insert's), not in `added`; `pristine` holds each as it was drawn, before the insert's similarity.
+  for (const { original, pieces } of outcome.replaced) {
+    if (!(original instanceof Insert)) continue;
+    for (const piece of pieces) if (piece instanceof Dimension) stretched.push({ before: pristine.get(piece) ?? piece, entity: piece, fresh: true });
+  }
+  if (stretched.length > 0) {
+    const pictures = await transformPictures(stylesHost(view), owner, name, stretched, null, new Set(found.map((f) => f.records[0][0])));
+    if (pictures !== null) commands.push(pictures);
   }
   const added: Entity[] = [...outcome.added];
   for (const { original, pieces } of outcome.replaced) {
@@ -1209,13 +1495,24 @@ async function changeEntities(
     change.kind === 'properties' ? change.changes : change.kind === 'style' ? (change.changes[shapeKindOf(entity)] ?? []) : [];
   const survey = found.some((f) => becomesSurveyPoint(f.entity, changesOf(f.entity))) ? surveySetup(stylesHost(view), name, pointLabels) : null;
   const { document } = view.builder.entities([]);
+  // The sheet's document knows its paper unit; only a view's rows need it, so only a view's change reads it.
+  const sheetDocument = found.some((f) => f.entity instanceof Viewport) ? ((await stylesHost(view).freshDocument?.(owner, [])) as CadDocument | undefined) : undefined;
   const tables: PropertyTables = {
     layer: (layer) => document.layers.get(layer),
     lineType: (lineType) => document.lineTypes.get(lineType),
     pattern: patternsFor(view, patterns),
     labels: survey?.style ?? pointLabelStyle(view),
+    // Annotation PRD D1, D2: the style row chooses among the drawing's styles, and a height on paper is set at its scale.
+    textStyle: (style) => document.textStyles.get(style),
+    printScale: view.styles.scale,
+    unitsPerMetre: unitsPerMetreOf(view.styles.insUnits),
+    // Annotation PRD D9: a view's scale row sets its height on the paper in the sheet's own unit.
+    paperMmPerUnit: sheetDocument === undefined ? 1 : paperMmPerUnitOf(sheetDocument, owner),
   };
-  const printScale = view.styles.scale;
+  // Print spaces round: a hatch takes the print scale of the layout it is in, and a line on a sheet with a print-size line style its linetype scale.
+  const printScale = await printScaleOfOwner(stylesHost(view), owner);
+  const onSheet = owner !== view.layoutOwners[0];
+  const lineFactor = sheetLineTypeFactor(printScale, modelPrintScaleOf(view));
   let matched: PropertyChange[] = [];
   if (change.kind === 'match') {
     const source = await liveEntity(view, change.source, new Map());
@@ -1291,6 +1588,7 @@ async function changeEntities(
         moves.push({ node: pointNode(entity), from: place.at, to: now.at, height: { was: place.height, now: now.height } });
       }
     }
+    if (done && onSheet) settleLineTypeScale(entity, lineFactor, lineFactor);
     items.push({ records, entity, done });
   }
   // The boundary entities not selected take the Border alone, in the same command; one it does not change stays out of
@@ -1525,9 +1823,25 @@ async function reorder(
     post({ type: 'said', message: 'orderImpossible' });
     return;
   }
+  // A block with a SORTENTSTABLE draws by sort handle first: the moved entities get a sorter too (D13 follow-up, groups.ts).
+  let sorters: ReturnType<typeof reorderSorters> | undefined;
+  if (hasDrawOrder(view.builder.currentRecords().head.records, request.owner)) {
+    const ref = reference === undefined ? null : ((await takeRecords(view, [reference]))[0] ?? null);
+    sorters = reorderSorters(
+      found.map(({ records }) => ({ handle: records[0][0], record: records[0][1] })),
+      mode,
+      ref === null ? null : { handle: ref.records[0][0], record: ref.records[0][1] },
+      mode === 'front' ? view.seed.take() : 0,
+    );
+  }
   const command = reorderCommand(
     request.name,
-    found.map(({ records }) => ({ handle: records[0][0], record: records[0][1], place: places.get(records[0][0]) ?? Number(records[0][1]['$k']) })),
+    found.map(({ records }) => ({
+      handle: records[0][0],
+      record: records[0][1],
+      place: places.get(records[0][0]) ?? Number(records[0][1]['$k']),
+      sorter: sorters?.get(records[0][0]),
+    })),
   );
   view.history.record(command);
   await applyEdit(view, command.operations, ownersOf(command), started);
@@ -1963,7 +2277,11 @@ async function copiedPayload(
   base: readonly [number, number] | null,
   id: string,
 ): Promise<{ payload: StoredClipboard; skipped: SkippedShapes[]; kept: { entity: Entity; records: [string, RecordObject][] }[] }> {
-  const found = await readShapes(view, entities, track);
+  const everything = await readShapes(view, entities, track);
+  // Pictures and pages travel apart from the records (their definitions live outside them): `payload.pictures`.
+  const carried = everything.filter((f) => isCarriedPicture(f.entity));
+  const found = everything.filter((f) => !isCarriedPicture(f.entity));
+  const pictures = picturesOf(carried.map((f) => f.entity));
   const heads = headRecordsOf(view);
   const source = { drawingKey: view.key, crs: view.crs };
   const { document } = view.builder.entities([]);
@@ -1986,7 +2304,10 @@ async function copiedPayload(
   const measurer = measurerOf(document);
   const extents = extentsOf(kept.map((f) => measurer.measure(f.entity).box));
   const payload = skipped.length === 0 ? whole : buildClipboardPayload(id, source, null, shapes, heads, definitionOf);
-  return { payload: { ...payload, extents, base }, skipped, kept };
+  // The print scale of the space they stand in: a paste into another space sizes the print-size ones for it (print spaces round).
+  const from = referenceKey(found[0]?.records[0][1]['owner']);
+  const printScale = from === undefined ? undefined : await printScaleOfOwner(stylesHost(view), from);
+  return { payload: { ...payload, ...(printScale === undefined ? {} : { printScale }), extents, base, count: payload.count + pictures.length, ...(pictures.length === 0 ? {} : { pictures }) }, skipped, kept: [...kept, ...carried] };
 }
 
 /** A command the user gave stopped on an error: the page says so, where an answer would have been. */
@@ -2014,7 +2335,15 @@ async function pasteShapes(view: Opened, request: Extract<ViewRequest, { type: '
     post({ type: 'shapesPasted', seq: request.seq, handles: [], count: 0, skipped: [], refused: 'empty', sourceCrs: '', targetCrs: view.crs, crsUnknown: false });
     return;
   }
-  await pastePayload(view, stored, request.seq, request.owner, request.name, pasteDelta(request.mode, request.offset));
+  const mark = view.history.last;
+  const delta = pasteDelta(request.mode, request.offset);
+  await pastePayload(view, stored, request.seq, request.owner, request.name, delta);
+  // The pictures and pages of the copy, in the same undo step as the shapes (the files were copied by the page when this is another drawing).
+  if (stored.pictures !== undefined && stored.pictures.length > 0) {
+    const files = new Map(stored.pictures.map((p) => [p.file.id, { id: request.files?.[p.file.id] ?? (stored.source.drawingKey === view.key ? p.file.id : '') }] as const).filter(([, file]) => file.id !== ''));
+    await pastePictures(stylesHost(view), { name: request.name, owner: request.owner }, stored.pictures, files, delta);
+    oneStep(stylesHost(view), mark);
+  }
 }
 
 /**
@@ -2063,7 +2392,11 @@ async function pastePayload(
   purpose: 'paste' | 'special' | 'preview' = 'paste',
 ): Promise<void> {
   const started = performance.now();
-  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
+  // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
+  // made, a template's paper has no coordinate system to warn of, and its shapes are on the new sheet, not on the one on screen
+  // (annotation PRD, found by hand 2026-12-15: they were selected there, and "no coordinate system" was said).
+  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void => {
+    if (seq < 0) return;
     post({
       type: 'shapesPasted',
       seq,
@@ -2075,6 +2408,7 @@ async function pastePayload(
       targetCrs: view.crs,
       crsUnknown: crsUnknown(payload.source.crs, view.crs),
     });
+  };
   // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
   if (payload.version !== CLIPBOARD_VERSION) {
     answer([], [], 'empty');
@@ -2153,7 +2487,11 @@ async function pastePayload(
       view.saves.placed(hexKey(handle), HEAD_PLACE);
       command = withReplaced(command, added);
     };
-    for (const row of missing.lineTypes) add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, source, handle));
+    // Print spaces round: a print-size line style of another drawing is written at this drawing's print scale, so other programs draw it at its size too.
+    const appIdNames = new Map([...targets.appIds].map(([appName, handle]): [string, string] => [handle, appName]));
+    for (const row of missing.lineTypes) {
+      add('lineTypes', view.lineTypesHandle, row, (table, source, handle) => lineTypeAddCommand(name, table, lineTypeAtPrintScale(source, modelPrintScaleOf(view), appIdNames), handle));
+    }
     for (const row of missing.textStyles) add('textStyles', view.textStylesHandle, row, (table, source, handle) => textStyleAddCommand(name, table, source, handle));
     for (const row of missing.layers) {
       const lineTypeName = payload.heads.lineTypes.find((lineType) => lineType.handle === referenceKey(row.record['lineType']))?.name;
@@ -2184,6 +2522,7 @@ async function pastePayload(
   // The decoding below resolves its references against the document, so the new rows go in first.
   if (command.operations.length > 0) view.builder.apply(command.operations);
 
+  const targetPrintScale = await printScaleOfOwner(stylesHost(view), owner);
   const handles = new Map<string, number>();
   for (const shape of shapes) for (const [key] of shape) handles.set(key, view.seed.take());
   const copies: Entity[] = [];
@@ -2192,6 +2531,7 @@ async function pastePayload(
   let linked = false;
   let added: Command | null = null;
   let outlines: Draft[] = [];
+  const pasted = new Map<Entity, { old: string; was: Entity | null }>();
   // From another drawing, the shapes take their new handles as their references are led here: the two drawings' handles are
   // never looked up side by side.
   const remap = same ? null : shapeRemapper(payload.heads, targets as HeadTargets, (key) => hexKey(handles.get(key)!));
@@ -2199,6 +2539,10 @@ async function pastePayload(
     for (const shape of shapes) {
       let entity = (remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity;
       entity.owner = ownerRecord;
+      // Print spaces round: a print-size symbol, hatch or line takes the print scale of the space it lands in (before any move).
+      if (payload.printScale !== undefined) retargetPrintSize(entity, payload.printScale, targetPrintScale, modelPrintScaleOf(view));
+      // Annotation PRD D6, D28: a pasted dimension is made a picture of its own, from the dimension as it was.
+      const was = entity instanceof Dimension ? ((remap === null ? view.builder.detached(shape, handles) : view.builder.detached(remap(shape)))[0] as Entity) : null;
       try {
         if (special !== null) {
           // D31: seen from the front or the side; what has no height, or no rule, is left out and counted.
@@ -2214,6 +2558,7 @@ async function pastePayload(
           transformEntity(entity, placement);
         } else if (moved) transformEntity(entity, translation(dx, dy));
         copies.push(entity);
+        pasted.set(entity, { old: shape[0]?.[0] ?? '', was });
       } catch (error) {
         if (!(error instanceof TransformRefused)) throw error;
         refused.push(error.typeName);
@@ -2227,8 +2572,19 @@ async function pastePayload(
       const entityHandles = new Map(shapes.filter((shape) => shape[0] !== undefined).map((shape) => [parseInt(shape[0][0], 16), handles.get(shape[0][0])!] as const));
       linked = relinkCopies(copies, entityHandles, [dx, dy], newJunction(view));
       copies.forEach(leaveSurvey);
+      const pictures = await transformPictures(
+        stylesHost(view),
+        owner,
+        name,
+        copies.flatMap((copy) => {
+          const was = pasted.get(copy)?.was;
+          return copy instanceof Dimension && was !== null && was !== undefined ? [{ before: was, entity: copy, fresh: true } satisfies TransformedDimension] : [];
+        }),
+        copies.map((copy) => ({ old: pasted.get(copy)?.old ?? '', entity: copy })),
+      );
       added = newEntitiesCommand(name, copies);
       placeNew(view, owner, document, copies, added.operations);
+      if (pictures !== null) added = joined(pictures, added);
     }
   } catch (error) {
     // The drawing is left as it was, without the rows put above.
@@ -2258,7 +2614,7 @@ const PREVIEW_OUTLINES = 20_000;
 
 /** The outlines of entities that are in no cell, as their snaps draw them. */
 function outlinesOf(document: CadDocument, entities: readonly Entity[]): Draft[] {
-  const geometry = new EntityGeometry(new DrawContext(document), 'all');
+  const geometry = new EntityGeometry(new DrawContext(document, textOptions()), 'all');
   const primitives: Primitive[] = [];
   for (const entity of entities) for (const { sub } of geometry.items(entity)) geometry.primitives(entity, sub, primitives);
   return primitiveDrafts(primitives);
@@ -2437,6 +2793,11 @@ async function applyEdit(
   const replaced = replacedDefinitions(view, operations);
   const held = replaced === null ? null : view.builder.hold();
   view.builder.apply(operations);
+  // Annotation PRD D6: what each cell's dimensions follow, kept up with every command, undo and redo.
+  noteFollowOperations(view, operations, (handle) => {
+    const cell = view.saves.cellOf(handle);
+    return typeof cell === 'string' ? (view.cellNumbers.get(cell) ?? null) : null;
+  });
   // Styles PRD D37: a header operation has no record; the record notes below never see it, and the stored head follows it.
   const recordOps = operations.filter((operation): operation is RecordOperation => operation.op !== 'header');
   noteUcs(operations, { post });
@@ -2445,7 +2806,7 @@ async function applyEdit(
   noteTables(view, recordOps);
   noteLayers(view, recordOps);
   noteStyles(view, operations, post);
-  if (view.points.index.note(recordOps) && view.watchingPoints) postPoints(view, post);
+  const pointsChanged = view.points.index.note(recordOps) && view.watchingPoints;
   // Each entity put is measured again: a transform, or its undo, moved it, and the save redraws the rasters over the
   // box it had and the new one (M5b). A new entity's or an erase's undo's box is the one its place has.
   let measurer: EntityMeasurer | null = null;
@@ -2464,6 +2825,9 @@ async function applyEdit(
   }
   const users = replaced === null || held === null ? null : await redefined(view, replaced, held, null, (name) => cellTextOf(view, name), FETCHES_AT_ONCE);
   await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null);
+  // After `edited`, which tells the page that edits wait: the list sent before it showed "Checked" done while the page still
+  // said "saved", for as long as the cells took to draw, and a reload then lost the change without asking (annotation PRD D46).
+  if (pointsChanged) postPoints(view, post);
 }
 
 /**
@@ -2485,9 +2849,13 @@ async function postEdited(
     const { tiles } = view.builder.buildEdits(owner);
     const { document, entities } = view.builder.editEntities(owner);
     if (instances) scanInstances(view, entities.map(([, entity]) => entity), post);
+    postEditPictures(view, owner, document, entities, post);
     return { owner, tiles, snaps: packSnaps(geometryOf(document), entities) };
   });
   postAtlas(view);
+  postFacts(view);
+  // Before the edit layers: a sheet that is new has its tab by then.
+  postLayouts(view);
   const transfer = new Set<ArrayBuffer>();
   for (const item of [...layers, ...redrawn]) {
     for (const tile of item.tiles) for (const buffer of buffersOf(tile)) transfer.add(buffer);
@@ -2509,7 +2877,9 @@ async function redrawCells(view: Opened, cells: readonly number[], instances = f
   const scenes = view.builder.build(keyed);
   const { document, entities } = view.builder.entities(keyed);
   if (instances) scanInstances(view, entities.flat().map(([, entity]) => entity), post);
+  postCellPictures(view, cells, document, entities, post);
   const geometry = geometryOf(document);
+  cells.forEach((cell, i) => noteTextCell(view, cell, scenes[i].tiles));
   return cells.map((cell, i) => ({ cell, tiles: scenes[i].tiles, snaps: packSnaps(geometry, entities[i]) }));
 }
 
@@ -2547,14 +2917,98 @@ function placeNew(view: Opened, owner: string, document: CadDocument, entities: 
 let measurerOfDocument: { document: unknown; measurer: EntityMeasurer } | null = null;
 
 function measurerOf(document: CadDocument): EntityMeasurer {
-  if (measurerOfDocument === null || measurerOfDocument.document !== document) measurerOfDocument = { document, measurer: new EntityMeasurer(new DrawContext(document)) };
+  if (measurerOfDocument === null || measurerOfDocument.document !== document) measurerOfDocument = { document, measurer: new EntityMeasurer(new DrawContext(document, textOptions())) };
   return measurerOfDocument.measurer;
 }
 
 /** The next save's batch (§5.36): the head goes with it when the session took new handles. */
-function takeSave(view: Opened): void {
+async function takeSave(view: Opened): Promise<void> {
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
+  view.tightened = batch === null ? [] : await tightenCells(view, batch);
   post({ type: 'save', batch, unsaved: view.saves.unsaved });
+}
+
+/**
+ * The cells a save takes an entity out of, or moves one in, that came near a side of the cell's box (`EditSaves.loose`):
+ * each is measured as the save leaves it, its records as the server has them with the save's operations on them, and that
+ * box goes with the save. So a cell's box shrinks to what is left in it, and zoom extents fits the drawing, also when it is
+ * opened again (annotation PRD D32; found by the owner, 2026-12-15: a shape erased far away kept the extents for good). A
+ * cell that cannot be read or measured keeps the box the save gave it, which still holds everything in it.
+ */
+async function tightenCells(view: Opened, batch: SaveBatch): Promise<{ cell: string; box: [number, number, number, number] | null }[]> {
+  const loose = new Set(view.saves.loose);
+  if (loose.size === 0) return [];
+  const changes = new Map<string, Exclude<SaveOp, { op: 'head' }>[]>();
+  for (const op of batch.ops) {
+    if (op.op === 'head' || op.cell === null || !loose.has(op.cell)) continue;
+    const list = changes.get(op.cell);
+    if (list === undefined) changes.set(op.cell, [op]);
+    else list.push(op);
+  }
+  const tightened: { cell: string; box: [number, number, number, number] | null }[] = [];
+  await inBatches([...loose], FETCHES_AT_ONCE, async (cell) => {
+    try {
+      const after = new Map<string, RecordObject>(await readCellRecords(await cellBytesOf(view, cell)));
+      for (const op of changes.get(cell) ?? []) {
+        if (op.op === 'upsert') after.set(op.handle, op.value as RecordObject);
+        else after.delete(op.handle);
+      }
+      const box = measuredBox(view, [...after], await sheetViewportsOf(view, cell, after, batch));
+      view.saves.tightened(cell, box);
+      tightened.push({ cell, box });
+    } catch {
+      // Not read, or not measured: the box stays as the save gave it.
+    }
+  });
+  return tightened;
+}
+
+/**
+ * A sheet's viewports by their places, the order `Viewport.id()` counts them in: 1 is the paper's own, which is not measured. Null
+ * for a cell that holds no viewport. The sheet's other cells (a cell holds 4,096 entities) are read for theirs, with the save's
+ * operations on them, only when it has them.
+ */
+async function sheetViewportsOf(view: Opened, cell: string, after: ReadonlyMap<string, RecordObject>, batch: SaveBatch): Promise<SheetViewports | null> {
+  const found = new SheetViewports();
+  found.noteAll(after);
+  if (found.size === 0) return null;
+  const owner = cell.slice(0, cell.indexOf(':') + 1);
+  for (const other of view.cellNumbers.keys()) {
+    if (other === cell || !other.startsWith(owner)) continue;
+    const records = new Map<string, RecordObject>(await readCellRecords(await cellBytesOf(view, other)));
+    for (const op of batch.ops) {
+      if (op.op === 'head' || op.cell !== other) continue;
+      if (op.op === 'upsert') records.set(op.handle, op.value as RecordObject);
+      else records.delete(op.handle);
+    }
+    found.noteAll(records);
+  }
+  return found;
+}
+
+/**
+ * The box of the entities among records, measured as a save measures a new entity's (`measurerOf`); null when none has one.
+ * The records are measured detached, outside their block's list: a sheet's viewports are put in it meanwhile (`viewports`), or
+ * every id is 0, the paper's own viewport counts, and a sheet in landscape gets a box as high as its paper stood upright, which
+ * zoom extents then fits (annotation PRD D45).
+ */
+function measuredBox(view: Opened, records: readonly (readonly [string, RecordObject])[], viewports: SheetViewports | null = null): [number, number, number, number] | null {
+  if (records.length === 0) return null;
+  const measurer = measurerOf(view.builder.entities([]).document);
+  // Together, so that an INSERT finds its attributes and a polyline its corners among them.
+  const objects = view.builder.detached(records);
+  return withSheetViewports(objects, viewports, () => {
+    let box: [number, number, number, number] | null = null;
+    for (const object of objects) {
+      if (!(object instanceof Entity)) continue;
+      const measured = measurer.measure(object).box;
+      if (measured === null) continue;
+      box = box === null
+        ? [measured[0], measured[1], measured[2], measured[3]]
+        : [Math.min(box[0], measured[0]), Math.min(box[1], measured[1]), Math.max(box[2], measured[2]), Math.max(box[3], measured[3])];
+    }
+    return box;
+  });
 }
 
 /**
@@ -2626,6 +3080,16 @@ function savedHead(view: Opened): { head: CadRecords; blocks: CellRecords } {
 function savedChange(view: Opened, version: number, token: string | null): void {
   const change = view.saves.saved(version);
   if (change === null) return;
+  // The cells it measured again (annotation PRD D32): the worker picks a selection's cells by these boxes, and the page
+  // fits zoom extents to them.
+  if (view.tightened.length > 0) {
+    for (const { cell, box } of view.tightened) {
+      const number = view.cellNumbers.get(cell);
+      if (number !== undefined) view.cells[number].box = box === null ? null : [box[0], box[1], box[2], box[3]];
+    }
+    post({ type: 'cellBoxes', cells: view.tightened });
+    view.tightened = [];
+  }
   for (const cell of change.cells) view.cellVersions.set(cell, change.version);
   for (const cell of change.cells) view.points.index.saved(cell, change.version);
   view.undrawn = joinedChange(view.undrawn, change);
@@ -2653,7 +3117,12 @@ async function cellBytesOf(view: Opened, name: string): Promise<ArrayBuffer> {
 }
 
 /** A cell's records as the server has them now. */
-const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => readCellRecords(await cellBytesOf(view, name));
+const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => {
+  const records = await readCellRecords(await cellBytesOf(view, name));
+  const number = view.cellNumbers.get(name);
+  if (number !== undefined) noteCellRecords(view, number, records);
+  return records;
+};
 
 /** A cell's records for an edit, which keeps those of a drawn cell until it ends: it draws that cell again. */
 async function editedCellOf(view: Opened, name: string): Promise<CellRecords> {
@@ -2664,6 +3133,21 @@ async function editedCellOf(view: Opened, name: string): Promise<CellRecords> {
   const cell = view.cellNumbers.get(name);
   if (cell !== undefined && view.drawnCells.has(cell)) view.editCells.set(name, { version, records });
   return records;
+}
+
+/**
+ * The pictures and pages of every cell, a few cells at a time, for the image manager's counts over the whole drawing: the cells the view
+ * asked for tell theirs as they load, a scan of the others costs a read of each, so it is made only when the manager opens.
+ */
+async function scanPictures(view: Opened): Promise<void> {
+  const all = view.cells.map((_, index) => index);
+  for (let from = 0; from < all.length; from += 16) {
+    if (current !== view) return;
+    const cells = all.slice(from, from + 16);
+    const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await editedCellOf(view, view.cells[cell].name) })));
+    const { document, entities } = view.builder.entities(keyed);
+    postCellPictures(view, cells, document, entities, post);
+  }
 }
 
 /** A cell's text, for the survey points; empty for a cell that is gone, as everything in it was erased. */
@@ -2691,7 +3175,7 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
   const limits = { t: IMPORT_RASTERS.t, r: IMPORT_RASTERS.r, b: IMPORT_RASTERS.b, margin: rasterMargin() };
   const url = `/api/mercator/drawings/${encodeURIComponent(view.key)}/rasters/${view.generation}`;
   const headers: Record<string, string> = token === null ? {} : { 'X-XSRF-TOKEN': token };
-  const drawer = new RasterDrawer();
+  const drawer = new RasterDrawer({}, view.fonts.engine);
   const encoder = new RasterEncoder();
   try {
     for (const owner of owners) {
@@ -2713,7 +3197,8 @@ async function redrawAfter(view: Opened, change: SavedChange, token: string | nu
             for (const records of await Promise.all(opened.map((i) => cellRecordsOf(view, numbers[i].cell)))) partial.load(records);
             const record = partial.document.blockRecords.entries().find((r) => r.handle === parseInt(owner, 16));
             if (!(record instanceof BlockRecord)) throw new Error(`The layout ${owner} is not in the head.`);
-            drawer.setEntities(partial.document, record.entities);
+            // Annotation PRD D2: a stored raster is drawn with the real fonts, so the entities wait for them.
+            await setEntitiesWithFonts(drawer, view.fonts, partial.document, record.entities);
             return (node) => drawer.draw(node.node);
           },
           load: async (node) => {
@@ -2872,6 +3357,46 @@ async function storeDrawing(view: Opened, directory: string): Promise<void> {
 }
 
 /**
+ * What a plot reads of the open drawing (annotation PRD M7): the saved head and blocks with this session's edits, each layout's saved cells
+ * minus the records the session edited, and the session's edited and new records of a layout as its last "cell" (the screen is what is plotted).
+ */
+function plotHost(view: Opened): PlotHost {
+  return {
+    key: view.key,
+    drawingScale: () => (view.styles.scale > 0 ? view.styles.scale : 500),
+    head: () => savedHead(view),
+    layouts: () => {
+      const layouts = new Map<string, string[]>();
+      for (const owner of view.layoutOwners) layouts.set(owner, view.saves.cellsOf(owner).map(({ cell }) => cell));
+      return layouts;
+    },
+    // The box of a saved cell, so that a view on a sheet reads only the cells it shows.
+    cellBox: (name) => view.saves.cellsOf(name.split(':')[0]).find((numbers) => numbers.cell === name)?.box ?? null,
+    cell: async (name) => {
+      try {
+        return (await editedCellOf(view, name)).filter(([handle]) => !view.builder.isEdited(handle));
+      } catch (error) {
+        // A cell the server does not have yet holds unsaved records only.
+        if (error instanceof HttpStatusError && error.status === 404) return [];
+        throw error;
+      }
+    },
+    unsaved: (owner) => {
+      const saved = savedHead(view).head.records;
+      const records: CellRecords = [];
+      for (const [handle, record] of view.builder.currentRecords().head.records) {
+        if (saved.has(handle) || !view.builder.isEdited(handle)) continue;
+        const cell = view.saves.cellOf(handle);
+        if (typeof cell === 'string' && cell.split(':')[0] === owner) records.push([handle, record]);
+      }
+      return records;
+    },
+  };
+}
+
+const plotWorker = new PlotWorker();
+
+/**
  * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
  * Unsaved edits are not in it. With a file handle the parts go to the file as they are written; without one they are
  * kept as the parts of a Blob, which holds the file in memory.
@@ -2917,6 +3442,10 @@ async function exportFile(view: Opened, options: ExportOptions, handle: FileSyst
 }
 
 addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
+  if (isPlotRequest(data)) {
+    plotWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
+    return;
+  }
   if (data.type === 'exportCancel') {
     exporting?.abort();
     return;
@@ -3024,6 +3553,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       });
     return;
   }
+  if (data.type === 'scanPictures') {
+    if (current === null) return;
+    const view = current;
+    view.edits.then(() => scanPictures(view)).catch(() => undefined);
+    return;
+  }
   if (data.type === 'heightsAt') {
     if (current === null) return;
     const view = current;
@@ -3108,6 +3643,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       )
       .catch(commandFailed)
       .finally(() => view.editCells.clear());
+    // What the dimension commands know (the dimension made last, the styles): told again a little after the edits, not after each.
+    if (data.type !== 'draw') scheduleAnnotateSnapshot(view);
     return;
   }
   if (data.type === 'rasterStored') {
@@ -3130,6 +3667,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     data.type === 'linkMarks' ||
     data.type === 'commentOf' ||
     data.type === 'styleOf' ||
+    data.type === 'annotation' ||
+    data.type === 'annotate' ||
     // Styles PRD D5, D23, M14: a style drawing's request.
     data.type === 'styles'
   ) {
@@ -3150,7 +3689,11 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                   ? answerStyleOf(view, data)
                   : data.type === 'styles'
                     ? styles(view, data)
-                    : answerQuickSelect(view, data),
+                    : data.type === 'annotation'
+                      ? answerAnnotation(stylesHost(view), data)
+                      : data.type === 'annotate'
+                        ? answerAnnotateQuery(stylesHost(view), data)
+                        : answerQuickSelect(view, data),
       )
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
@@ -3160,10 +3703,12 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
     const view = current;
     // After the edits that came before it: a save takes what they noted.
     view.edits = view.edits
-      .then(() => {
+      .then(async () => {
         if (data.type === 'saved') savedChange(view, data.version, data.token);
-        else if (data.type === 'saveFailed') view.saves.failed();
-        else takeSave(view);
+        else if (data.type === 'saveFailed') {
+          view.saves.failed();
+          view.tightened = [];
+        } else await takeSave(view);
       })
       .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
@@ -3176,6 +3721,16 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       // The page asks again, with its next list.
       post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: error instanceof HttpStatusError && error.status === 429 });
     }
+    return;
+  }
+  // Annotation PRD D9, D2 (M5): a sheet's paper and views, a view edited by hand, the vector texts of large letters (./worker/sheet-scene.ts).
+  if (data.type === 'sheetInfo' || data.type === 'viewEdit' || data.type === 'textTwins' || data.type === 'correctedCells') {
+    if (current === null) return;
+    const view = current;
+    // After the edits that came before it: the sheet is read as they left it.
+    view.edits = view.edits
+      .then(() => sheetScene(stylesHost(view), data))
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
     return;
   }
   // The page's list replaces the last one: what it no longer wants is not fetched.

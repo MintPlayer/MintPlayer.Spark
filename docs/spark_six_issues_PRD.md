@@ -154,6 +154,11 @@ All are Claude's (2026-12-14) unless it says otherwise. Those of 2026-12-07 in t
     published nothing). A third run, 49337172226, had waited for it for 2 minutes when a newer push cancelled it. The log of 49356215035 shows one of three layers that never finished.
   - Limits of 90, 150 and 240 s: a stalled download starts again soon, and a network that is only slow still gets there. The job keeps time for its tests.
   - For every image of `test.yml`, because they are all downloaded the same way. Rejected: a cache of the images in GitHub's cache, which is 10 GB for the whole repository; and a longer job limit, which only waits longer.
+  - **Revised the same day (owner's yes): the images of mcr.microsoft.com do come from GitHub's cache.** Master's own run of #846 (49368711740) showed both sides. Azurite's image stalled for 90 s and came in
+    13 s on the second try, but SQL Server's stalled in all three tries, and the release waited for a second run. Every image of Docker Hub came in normally in that run. So the registry is the cause, and trying
+    again on the same runner is not enough.
+    - `.github/actions/cached-image` loads SQL Server's and Azurite's image from the cache, and downloads only when the cache has none. The tries are shorter and more: 45, 60, 90, 120 and 150 s.
+    - The cache held 13.4 GB that day and drops what is used least. These two are used by every run, so they stay.
 
 ## 3. Spikes
 

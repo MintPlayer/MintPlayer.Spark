@@ -1,0 +1,41 @@
+.note {
+  margin: 0 0 0.75rem;
+  opacity: 0.8;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0;
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* A phone: the label above its value. */
+@media (max-width: 575.98px) {
+  .facts {
+    grid-template-columns: 1fr;
+
+    dd {
+      margin-bottom: 0.5rem;
+    }
+  }
+}
+
+.over {
+  color: var(--bs-danger, #dc3545);
+  font-weight: 600;
+}
+
+.heading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}

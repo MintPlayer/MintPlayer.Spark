@@ -1,0 +1,59 @@
+/*
+ * What the forms of dimensions, leaders, labels and tables share. A field's name and its control stand on one line (bs-grid,
+ * §5.54); on a phone the name stands above the control, and the controls are as high as a finger (2.5 rem).
+ */
+.field {
+  align-items: center;
+  row-gap: 0.25rem;
+  margin-bottom: 0.75rem;
+
+  label,
+  .label {
+    font-size: 0.875rem;
+  }
+
+  input[type='text'],
+  input[type='number'] {
+    min-height: 2.5rem;
+  }
+}
+
+.section {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1rem;
+}
+
+.hint {
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+/* Not by its colour alone: the words say what is wrong. */
+.problem {
+  display: block;
+  margin-top: 0.125rem;
+  color: var(--bs-danger-text-emphasis);
+  font-size: 0.8125rem;
+}
+
+.unit {
+  margin-inline-start: 0.375rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.scroll {
+  overflow-x: auto;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+
+  th,
+  td {
+    vertical-align: middle;
+  }
+
+  .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}

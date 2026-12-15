@@ -76,6 +76,7 @@ import { Bytes } from "std.binary"
 import { Encoding } from "std.encoding"
 import { List, Map, Set } from "std.collections"
 import { ACadVersion, ObjectType } from "../../types"
+import { EntityPlotStyleType } from "../../header/headerenums"
 import { NotificationType } from "../notification"
 import { XY, XYZ } from "../../math/points"
 import { Color, Transparency, colorDefault } from "../../color"
@@ -162,6 +163,7 @@ import {
   StartEndPointPair, TextAttachmentPointType
 } from "../../entities/multileader"
 import { PdfUnderlayDefinition } from "../../objects/underlaydefinition"
+import { DimAssoc, OsnapGeometry, OsnapPointRef, osnapTypeIntersection } from "../../objects/dimassoc"
 import {
   BorderPropertyFlags, BorderType, CellAlignmentType, CellContentLayoutFlags, CellOverrideFlags, CellStyleClass,
   CellStylePropertyFlags, CellStyleType, MarginFlags, TableCellBorder, TableCellStyle, TableFlowDirectionType,
@@ -193,7 +195,7 @@ import {
   CadMLineTemplate, CadShapeTemplate,
   CadSortEntitiesTableTemplate, CadTableEntryTemplate, CadTableTemplate, CadTemplate, CadTextEntityTemplate,
   CadToleranceTemplate, CadPolyLineTemplate, CadUnderlayTemplate, CadViewportTemplate, CadVPortTemplate,
-  CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate,
+  CadDimensionAssociationTemplate, CadWipeoutBaseTemplate, CadXRecordTemplate, LineTypeSegmentTemplate, MLineStyleElementTemplate, SortEntryTemplate,
   EntityPass, streamedEntity
 } from "../documentbuilder"
 import { DwgDocumentBuilder } from "./dwgdocumentbuilder"
@@ -306,6 +308,8 @@ class DwgObjectReader {
   // The object reader before R2007, the string reader from R2007 on.
   private var textReader: DwgBitReader
   private var objectInitialPos: i53 = 0
+  // Where the object's data bits end: the start of its string data, or of its handles when it has none.
+  private var dataEndBits: i53 = 0
   // The size of the object's data in bytes, from its start (objectInitialPos).
   private var objectSize: i53 = 0
   // The object's type as read, and from R2010 its handle stream's size in bits: an unknown object's opaque data.
@@ -577,7 +581,7 @@ class DwgObjectReader {
       let type = this.objectReader.readObjectType()
       this.objectTypeNumber = (i16)(i32)type
       this.handlesReader.setPositionInBits(handleSectionOffset)
-      this.stringReader.setPositionByFlag(handleSectionOffset - 1)
+      this.dataEndBits = this.stringReader.setPositionByFlag(handleSectionOffset - 1)
       this.textReader = this.stringReader
       return type
     }
@@ -603,8 +607,9 @@ class DwgObjectReader {
   private fn updateHandleReader() {
     let size = (i53)this.objectReader.readRawLong()
     this.handlesReader.setPositionInBits(size + this.objectInitialPos)
+    this.dataEndBits = size + this.objectInitialPos
     if this.version == ACadVersion.AC1021 {
-      this.stringReader.setPositionByFlag(size + this.objectInitialPos - 1)
+      this.dataEndBits = this.stringReader.setPositionByFlag(size + this.objectInitialPos - 1)
       this.textReader = this.stringReader
     }
   }
@@ -852,6 +857,8 @@ class DwgObjectReader {
       return this.readPlaceHolder()
     } else if name == "DBCOLOR" {
       return this.readDbColor()
+    } else if name == "DIMASSOC" {
+      return this.readDimensionAssociation(name)
     } else if name == "DICTIONARYVAR" {
       return this.readDictionaryVar()
     } else if name == "GROUP" {
@@ -905,6 +912,108 @@ class DwgObjectReader {
     this.readCommonEntityData(template)
     entity.dwg = this.opaqueData(entity.handle)
     return template
+  }
+
+  // DIMASSOC (objects/dimassoc.pg). The layout was found in the owner's real files, so an object is typed only when it
+  // reads exactly: every data bit up to the start of its strings or handles, and every handle up to the end of the
+  // object. One that does not stays opaque (an UnknownNonGraphicalObject), and its dimension has no typed association.
+  private fn readDimensionAssociation(dxfClassName: string): CadTemplate {
+    let objectPosition = this.objectReader.positionInBits()
+    let handlesPosition = this.handlesReader.positionInBits()
+    let stringPosition = this.stringReader.positionInBits()
+    let stringEmpty = this.stringReader.isEmpty
+    let item = DimAssoc()
+    let template = CadDimensionAssociationTemplate(item)
+    var exact = false
+    var reason = "its data or its handles did not end where the object does"
+    try {
+      this.readCommonNonEntityData(template)
+      this.readDimensionAssociationData(template, item)
+      exact = this.readExactly()
+    } catch (e: Error) {
+      exact = false
+      reason = e.message
+    }
+    if exact {
+      return template
+    }
+    reason = "${reason} (flags ${item.associativityFlags()}, data ${this.objectReader.positionInBits() - this.objectInitialPos} of ${this.dataEndBits - this.objectInitialPos} bits, handles ${this.handlesReader.positionInBits() - this.objectInitialPos} of ${this.objectSize * 8} bits)"
+    this.builder.notify(NotificationType.None,
+      "DIMASSOC with handle ${item.handle} kept as an unknown object: ${reason}")
+    this.objectReader.setPositionInBits(objectPosition)
+    this.handlesReader.setPositionInBits(handlesPosition)
+    this.stringReader.setPositionInBits(stringPosition)
+    this.stringReader.isEmpty = stringEmpty
+    return this.readUnknownNonGraphicalObject(dxfClassName)
+  }
+
+  // Whether the object's data and handles have been read to their ends, and no further.
+  private fn readExactly(): bool {
+    if this.objectReader.positionInBits() != this.dataEndBits {
+      return false
+    }
+    let objectEnd = this.objectInitialPos + this.objectSize * 8
+    let handlesAt = this.handlesReader.positionInBits()
+    return handlesAt >= objectEnd - 7 && handlesAt <= objectEnd
+  }
+
+  private fn readDimensionAssociationData(template: CadDimensionAssociationTemplate, item: DimAssoc) {
+    let reader = this.objectReader
+    let handle = item.handle
+    template.dimensionHandle = this.handleReference(handle)
+    let flags = reader.readBitLong()
+    if flags < 0 || flags > 15 {
+      throw Error("DIMASSOC: unknown associativity flags ${flags}")
+    }
+    item.isTransSpace = reader.readBit()
+    item.rotatedDimensionType = reader.readByte()
+    for bit in 0..4 {
+      if ((flags >> bit) & 1) != 0 {
+        item.setPointRef(bit, this.readOsnapPointRef(template, handle, 0))
+      }
+    }
+  }
+
+  // One point reference: its class name, the osnap type, then what that type holds, and the last point reference when
+  // the file says one follows. The handles are read in the order of the fields: the shape, then the second one of an
+  // intersection, then those of the last point reference.
+  private fn readOsnapPointRef(template: CadDimensionAssociationTemplate, handle: i53, depth: i32): OsnapPointRef {
+    if depth > 8 {
+      throw Error("DIMASSOC: too many last point references")
+    }
+    let reader = this.objectReader
+    if this.readVariableText() != "AcDbOsnapPointRef" {
+      throw Error("DIMASSOC: a point reference of another class")
+    }
+    let ref = OsnapPointRef()
+    ref.osnapType = reader.readByte()
+    if ref.osnapType == 0u8 {
+      ref.main.subEntityType = reader.readBitShort()
+      ref.main.gsMarker = reader.readBitLong()
+      ref.point = reader.read3BitDouble()
+      template.addGeometry(ref.main, this.handleReference(handle))
+    } else {
+      ref.main.subEntityType = reader.readBitShort()
+      ref.main.gsMarker = reader.readBitLong()
+      ref.main.xrefSubEntityType = reader.readBitShort()
+      ref.main.xrefGsMarker = reader.readBitLong()
+      ref.nearParameter = reader.readBitDouble()
+      ref.point = reader.read3BitDouble()
+      template.addGeometry(ref.main, this.handleReference(handle))
+      if ref.osnapType == osnapTypeIntersection {
+        let second = OsnapGeometry()
+        second.subEntityType = reader.readBitShort()
+        second.gsMarker = reader.readBitLong()
+        second.xrefSubEntityType = reader.readBitShort()
+        second.xrefGsMarker = reader.readBitLong()
+        ref.intersection = second
+        template.addGeometry(second, this.handleReference(handle))
+      }
+    }
+    if reader.readBit() {
+      ref.lastPointRef = this.readOsnapPointRef(template, handle, depth + 1)
+    }
+    return ref
   }
 
   private fn readUnknownNonGraphicalObject(dxfClassName: string): CadTemplate {
@@ -1070,8 +1179,11 @@ class DwgObjectReader {
       // The shadow flags.
       this.objectReader.readByte()
     }
-    if this.objectReader.read2Bits() == 3u8 {
-      this.handleReference()
+    // The plot style: ByLayer, ByBlock, the dictionary's default, or the named style by handle (links.pg).
+    let plotStyleBits = this.objectReader.read2Bits()
+    entity.plotStyleType = (EntityPlotStyleType)((i32)plotStyleBits)
+    if plotStyleBits == 3u8 {
+      template.link(this.handleReference(), LinkKind.PlotStyle)
     }
     if this.r2010Plus {
       if this.objectReader.readBit() {
@@ -2807,8 +2919,8 @@ class DwgObjectReader {
     mText.attachmentPoint = (AttachmentPointType)((i32)reader.readBitShort())
     mText.drawingDirection = (DrawingDirectionType)((i32)reader.readBitShort())
     // The extents' height and width.
-    reader.readBitDouble()
-    reader.readBitDouble()
+    mText.extentsHeight = reader.readBitDouble()
+    mText.extentsWidth = reader.readBitDouble()
     mText.value = this.readVariableText()
     template.styleHandle = this.handleReference()
     if this.r2000Plus {

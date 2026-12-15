@@ -1,4 +1,4 @@
-import type { Command, Entity, Operation, RecordObject, CadDocument } from '@mintplayer/mercator-cad';
+import type { ClipboardPayload, Command, Entity, Operation, RecordObject, CadDocument } from '@mintplayer/mercator-cad';
 import type { SelectedEntity } from '@mintplayer/mercator-snap';
 import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
@@ -49,6 +49,23 @@ export interface StylesHost {
   /** The cell's lines as text, for who needs only a few of its records. */
   cellText(name: string): Promise<string>;
   post(message: ViewResponse, transfer?: Transferable[]): void;
+  /** Draws the cells that hold texts again (annotation PRD D2): a text style changed, or a font arrived. */
+  relayout?(): Promise<void>;
+  /** A document for a plan to change: the head, the blocks, and the cells of the layout `owner` and of these handles (annotation PRD D9, M5). */
+  freshDocument?(owner: string | null, handles: readonly string[]): Promise<CadDocument>;
+  /**
+   * The records with these handles that a plan read from the cells of the blocks `owners` (`freshDocument`), noted for the save with the
+   * cell each is in, as a selected entity's are (annotation PRD D38). A handle the session has placed already, or no such cell holds, is left.
+   */
+  placeLoaded?(owners: readonly string[], handles: readonly string[]): Promise<void>;
+  /**
+   * A new entity of a plan's document measured as a save measures one (`placeNew`): its primitives and box. A later session measures
+   * what it reads (`noteLoaded`) and takes that off its cell when the entity goes, so a count of 1 made the cell's count negative, and
+   * the server refused the save (annotation PRD D41).
+   */
+  measure?(document: CadDocument, entity: Entity): { primitives: number; box: [number, number, number, number] | null };
+  /** The clipboard's paste of a payload into the layout `owner`, as one command of its own (a sheet's template or copy). */
+  pasteInto?(payload: ClipboardPayload, owner: string, name: string): Promise<void>;
 }
 
 /** One command after another: the second's operations follow the first's, the inverses run in reverse. */

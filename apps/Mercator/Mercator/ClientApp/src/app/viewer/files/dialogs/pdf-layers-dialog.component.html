@@ -1,0 +1,26 @@
+<bs-modal [open]="open()" (openChange)="$event || finish(false)">
+  <ng-container *bsModalHeader>{{ 'app.pdfLayersTitle' | t }}</ng-container>
+  @if (open()) {
+    <bs-form data-pdf-layers>
+      @if (layers().length === 0) {
+        <p class="empty" data-pdf-layers-empty>{{ 'app.pdfLayersNone' | t }}</p>
+      } @else {
+        <p class="note">{{ 'app.pdfLayersLead' | t }}</p>
+        <div class="all">
+          <button type="button" [color]="colors.secondary" [title]="'app.pdfLayersAllOnTitle' | t" (click)="all(true)" data-pdf-layers-all-on>{{ 'app.pdfLayersAllOn' | t }}</button>
+          <button type="button" [color]="colors.secondary" [title]="'app.pdfLayersAllOffTitle' | t" (click)="all(false)" data-pdf-layers-all-off>{{ 'app.pdfLayersAllOff' | t }}</button>
+        </div>
+        <fieldset class="layers">
+          <legend class="visually-hidden">{{ 'app.pdfLayersTitle' | t }}</legend>
+          @for (name of layers(); track name) {
+            <bs-checkbox [checked]="!chosen().has(name)" [title]="'app.pdfFileLayerTitle' | t" (checkedChange)="toggle(name, $event)" data-pdf-layer>{{ name }}</bs-checkbox>
+          }
+        </fieldset>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pdfLayersCancelTitle' | t" (click)="finish(false)" data-pdf-layers-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.pdfLayersApplyTitle' | t" (click)="finish(true)" data-pdf-layers-apply>{{ 'app.pdfLayersApply' | t }}</button>
+  </ng-container>
+</bs-modal>

@@ -1,5 +1,6 @@
 import type { Command } from '@mintplayer/mercator-cad';
 import type { Modification, OrganiseChange, PatternPlan, PropertyChange, StyleChanges } from '@mintplayer/mercator-snap';
+import { modelPrintScaleOf } from './print-scale';
 import { applyStyleUses } from './styles-apply';
 import { joined, type StylesHost } from './styles-host';
 import { hasUses, type StyleUses } from './style-uses';
@@ -45,7 +46,7 @@ export function renameLinetypes<T extends { readonly kind: string }>(change: T, 
 export async function styledChange<T extends { readonly kind: string }>(host: StylesHost, name: string, change: T, uses: StyleUses | undefined): Promise<Styled<T>> {
   const none: Styled<T> = { change, patterns: [], join: (command) => command, revert: () => undefined };
   if (!hasUses(uses) || (change.kind !== 'properties' && change.kind !== 'style')) return none;
-  const applied = applyStyleUses(host, name, uses, host.view.styles.scale);
+  const applied = applyStyleUses(host, name, uses, modelPrintScaleOf(host.view));
   if (applied.command.operations.length === 0) return { ...none, change: renameLinetypes(change, applied.names), patterns: applied.patterns };
   host.view.builder.apply(applied.command.operations);
   return {
