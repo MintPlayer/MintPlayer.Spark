@@ -5,7 +5,7 @@ import type { ViewRequest } from '../../view.protocol';
 import { stamp } from './annotation-entities';
 import { carrying, TABLE_ID, Work } from './apply-annotate';
 import { sheetContextsOf } from './sheet-context';
-import { annotateContext } from './worker-glue';
+import { annotateContext, remakeFollowers } from './worker-glue';
 
 // A sheet copied with its north arrow and scale bar (sheets round, 2026-12-15): the copy's arrow and bar were made for the copied view. The
 // copy has views of its own (new handles, the same scale and turn), so each arrow and bar is given the handle of the copy's view that stands
@@ -38,15 +38,20 @@ export async function remapCopiedFollowers(host: StylesHost, request: ModifyRequ
  * A sheet made from a template (annotation PRD D24): the template's north arrow and scale bar followed the template's views, which are not
  * in this drawing. `views` are the handles the template's views had, in order (`TemplateView.handle`): the n-th becomes the n-th view of `to`.
  * Does nothing when the counts differ or a template view has no handle.
+ *
+ * They were made at the template's scale and turn, and the sheet's views have the ones asked for: so they are made again for them (D36). Without
+ * that, a sheet at another scale than the template's had a scale bar with wrong lengths, and the check before plotting called both stale.
  */
 export async function remapTemplateFollowers(host: StylesHost, request: ModifyRequest, to: string, views: readonly (string | undefined)[]): Promise<void> {
   const made = (await sheetContextsOf(host, to, false)).get(to)?.views ?? [];
   if (views.length !== made.length || views.some((handle) => handle === undefined)) return;
-  await followViews(host, request, to, new Map<string, string>(views.map((handle, i) => [handle!, made[i].handle])));
+  const followers = await followViews(host, request, to, new Map<string, string>(views.map((handle, i) => [handle!, made[i].handle])));
+  await remakeFollowers(host, request, to, followers);
 }
 
-/** The tables on the sheet `to` that follow a view in `mapped` follow the view it maps to; their ids follow too. */
-async function followViews(host: StylesHost, request: ModifyRequest, to: string, mapped: ReadonlyMap<string, string>): Promise<void> {
+/** The tables on the sheet `to` that follow a view in `mapped` follow the view it maps to; their ids follow too. Gives the ids of those that follow one. */
+async function followViews(host: StylesHost, request: ModifyRequest, to: string, mapped: ReadonlyMap<string, string>): Promise<string[]> {
+  const followers: string[] = [];
   const edited = new Set(host.view.builder.placesOf(to, null).map(({ handle }) => handle));
   const work = new Work(host, { ...request, owner: to }, await annotateContext(host, false, to));
   for (const { copy, values } of await carrying(host, TABLE_ID)) {
@@ -63,6 +68,7 @@ async function followViews(host: StylesHost, request: ModifyRequest, to: string,
       next = { ...kept, followView: followed.to };
     }
     const newId = copiedId(id, followed, to);
+    if (followed !== null) followers.push(newId);
     if (kept.kind === 'legend') next = { ...kept, id: newId };
     if (newId === id && next === kept) continue;
     work.register();
@@ -70,4 +76,5 @@ async function followViews(host: StylesHost, request: ModifyRequest, to: string,
     work.replace([copy]);
   }
   await work.finish();
+  return followers;
 }

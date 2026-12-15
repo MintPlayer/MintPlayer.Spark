@@ -36,6 +36,7 @@ import {
   zoomThroughView,
 } from './view-plans';
 import { setViewportScale, viewportScaleOf } from './viewport-scale';
+import { viewCentreOf } from './view-geometry';
 
 // Sheets and the views on them (annotation PRD D9, D10, D22, D24), planned on a document made from the library's template and stored as commands.
 
@@ -228,6 +229,18 @@ describe('a template (D24)', () => {
     expect(view.twistAngle).toBe(0.5);
     expect(sheetFromTemplatePlan(target, template, 'x', 0)).toEqual({ refused: 'scale' });
     expect(sheetFromTemplatePlan(made, template, 'from template', 100)).toEqual({ refused: 'taken' });
+    // Without a place to look at, the view shows the model's origin: nothing of a drawing in a national grid (D34).
+    const centre = viewCentreOf(view);
+    expect(centre[0]).toBeCloseTo(0, 9);
+    expect(centre[1]).toBeCloseTo(0, 9);
+    // Given the middle of the model, the view shows that, turned as the template's was.
+    const looked = stored(target, must(sheetFromTemplatePlan(target, template, 'Looking', 250, { look: [152005, 168015] })));
+    const [there] = viewsOf(sheetByName(looked, 'Looking')!);
+    const middle = viewCentreOf(there);
+    expect(middle[0]).toBeCloseTo(152005, 6);
+    expect(middle[1]).toBeCloseTo(168015, 6);
+    expect(there.twistAngle).toBe(0.5);
+    expect(viewportScaleOf(there)).toBeCloseTo(250, 9);
   });
 });
 

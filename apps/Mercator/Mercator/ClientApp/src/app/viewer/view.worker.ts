@@ -387,11 +387,16 @@ const stylesHost = (view: Opened): StylesHost => ({
   applyEdit: (operations, owners, started, refused, said) => applyEdit(view, operations, owners, started, refused, said),
   readShapes: (entities, track) => readShapes(view, entities, track),
   placeNew: (owner, document, entities, operations) => placeNew(view, owner, document, entities, operations),
+  measure: (document, entity) => {
+    const { primitives, box } = measurerOf(document).measure(entity);
+    return { primitives, box };
+  },
   cellRecords: (name) => cellRecordsOf(view, name),
   cellText: (name) => cellTextOf(view, name),
   post,
   relayout: () => relayout(view),
   freshDocument: (owner, handles) => freshDocument(view, owner, handles),
+  placeLoaded: (owners, handles) => placeLoaded(view, owners, handles),
   pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
 });
 
@@ -980,6 +985,43 @@ async function readShapes(view: Opened, entities: readonly SelectedEntity[], tra
     return entity;
   });
   return found.filter((entity) => entity !== null);
+}
+
+/**
+ * Records a plan read from the cells (`freshDocument`) and changes or removes, which the session had not touched yet: each entity is noted
+ * for the save with the cell it is in, measured, as a selected one is (`readShapes`), with the records that travel with it, and its cell is
+ * drawn again without its old copy. The save took such a record for the head's: a view of a sheet changed after the drawing was opened was
+ * saved in the head beside its cell, and the drawing no longer opened ("Record 27F is loaded twice", annotation PRD D38). Only the cells of
+ * `owners` are read, and only until every handle is found.
+ */
+async function placeLoaded(view: Opened, owners: readonly string[], handles: readonly string[]): Promise<void> {
+  const wanted = new Set(handles.filter((handle) => view.saves.cellOf(handle) === undefined));
+  for (const owner of owners) {
+    for (const { cell } of view.saves.cellsOf(owner)) {
+      if (wanted.size === 0) return;
+      let records: CellRecords;
+      try {
+        records = await editedCellOf(view, cell);
+      } catch (error) {
+        // A cell the server doesn't have yet holds records this session placed, which are known already.
+        if (error instanceof HttpStatusError && error.status === 404) continue;
+        throw error;
+      }
+      const keyed = { key: cell, records };
+      for (const [handle] of records) {
+        if (!wanted.has(handle)) continue;
+        const found = view.builder.entityRecords(handle, keyed);
+        if (found === null) view.saves.loaded(handle, { cell, entity: false, primitives: 0, box: null });
+        else {
+          noteLoaded(view, handle, found, cell);
+          for (const [key] of found.records) wanted.delete(key);
+          const index = view.cellNumbers.get(cell);
+          if (index !== undefined) view.changedCells.set(handle, index);
+        }
+        wanted.delete(handle);
+      }
+    }
+  }
 }
 
 /** An entity's records are its cell's: a change is saved there, measured as the import measured it. */

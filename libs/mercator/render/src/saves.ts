@@ -413,7 +413,9 @@ export class EditSaves {
       if (counted) {
         const n = numbersOf(place.cell!);
         if (place.entity) n.entities--;
-        n.primitives -= place.primitives;
+        // A count measured otherwise than this session measures (another session's estimate, an import's) can be smaller than what is
+        // taken off; below 0 the server refuses the save, and it would be tried again for ever (annotation PRD D41).
+        n.primitives = Math.max(0, n.primitives - place.primitives);
         if (place.entity) loosens(place.cell!, [place.box]);
       }
       if (place.entity) entities--;

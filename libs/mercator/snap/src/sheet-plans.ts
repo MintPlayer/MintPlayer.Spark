@@ -16,7 +16,7 @@ import {
   type Layout,
 } from '@mintplayer/mercator-cad';
 import { paperUnitOfDocument } from './drawing-units';
-import { mmPerUnitOf } from './view-geometry';
+import { mmPerUnitOf, setViewCentre } from './view-geometry';
 import { editDocument, isRefusal, type PlanRefusal } from './document-edit';
 import type { SheetTemplate } from './sheet-template';
 
@@ -259,17 +259,25 @@ export function pageSetupPlan(document: CadDocument, name: string, changes: Part
 
 /**
  * A new sheet from a template: the layout with its page setup and its views. A view is a frame with its scale (the template's, or
- * `scale` when given), turned as it was, showing the model's origin: the place it looked at is not the template's to know. The
+ * `scale` when given), turned as it was, showing `look` in its middle: the place the template looked at is not the drawing's, so a
+ * view showed the model's origin, nothing of a drawing in a national grid (annotation PRD D34). Without `look` it still does. The
  * template's `payload` (its other shapes) is pasted into the new paper block by the worker, with the clipboard's own paste.
- * `unit` is the drawing units in 1 mm of paper at 1:1, by default the document's own (`paperUnitOfDocument`).
+ * `unit` is the drawing units in 1 mm of paper at 1:1, by default the document's own (`paperUnitOfDocument`). `look` is a point of the
+ * model, the middle of what the drawing holds as the worker passes it.
  */
-export function sheetFromTemplatePlan(document: CadDocument, template: SheetTemplate, name: string, scale: number | null, unit?: number): Command | PlanRefusal {
+export function sheetFromTemplatePlan(
+  document: CadDocument,
+  template: SheetTemplate,
+  name: string,
+  scale: number | null,
+  options: { readonly unit?: number; readonly look?: readonly [number, number] | null } = {},
+): Command | PlanRefusal {
   const refusal = sheetNameRefusal(document, name);
   if (refusal !== null) return { refused: refusal };
   const parts = layoutParts(template.setup);
   if ('refused' in parts) return parts;
   if (scale !== null && !(scale > 0)) return { refused: 'scale' };
-  const perMm = unit ?? paperUnitOfDocument(document);
+  const perMm = options.unit ?? paperUnitOfDocument(document);
   return editDocument('NewSheetFromTemplate', document, () => {
     const made = addPaperLayout(document, name.trim(), parts.name, parts.width, parts.height, parts.rotation, parts.margin, 1, 1, template.setup.plotStyleTable);
     if (made === null) return { refused: 'taken' };
@@ -277,7 +285,9 @@ export function sheetFromTemplatePlan(document: CadDocument, template: SheetTemp
     for (const view of template.views) {
       const n = scale ?? view.scale;
       const added = addViewport(document, made, new XY(view.center[0], view.center[1]), view.width, view.height, new XY(0, 0), view.height * mmPerUnitOf(made) * n * perMm);
-      if (added !== null) added.twistAngle = view.twist;
+      if (added === null) continue;
+      added.twistAngle = view.twist;
+      if (options.look !== undefined && options.look !== null) setViewCentre(added, options.look);
     }
     return null;
   });

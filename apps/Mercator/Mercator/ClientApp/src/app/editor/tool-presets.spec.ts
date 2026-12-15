@@ -116,4 +116,14 @@ describe('the tool sets', () => {
       for (const language of ['en', 'fr', 'nl']) expect(text?.[language], `${title} ${language}`).toBeTruthy();
     }
   });
+
+  it('has every tool’s name and tooltip in English, French and Dutch', () => {
+    // A tool's tooltip is its name's key with "Title" (`toolCommands`). Without that text the tooltip showed the key itself, as
+    // it did for 77 of Stage 4's tools (found by hand in the browser, 2026-12-15).
+    const texts = translations.app as unknown as Record<string, Record<string, string> | undefined>;
+    const tools = VIEWER_COMMANDS.filter((command) => TOOL_ICONS[command.id] !== undefined);
+    expect(tools.length).toBeGreaterThan(100);
+    const keys = tools.flatMap((command) => [command.name, `${command.name}Title`]);
+    expect(keys.filter((key) => ['en', 'fr', 'nl'].some((language) => !texts[key.replace(/^app\./, '')]?.[language]))).toEqual([]);
+  });
 });

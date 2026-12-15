@@ -21,7 +21,7 @@ import { parcelsOfShapes } from '../../parcels/parcels-worker';
 import { joined, type StylesHost } from '../../styles/styles-host';
 import type { ViewRequest } from '../../view.protocol';
 import { workerFonts } from '../../fonts/drawing-fonts';
-import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, followDimensions, LooksDifferentOnce } from './index';
+import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, applyAnnotate, followDimensions, LooksDifferentOnce } from './index';
 import type { AnnotateRequest } from './annotate.protocol';
 import { boundaryOf } from './annotate-answers';
 import { carrying, locate, refreshTables, remakeAtScale, TABLE_ID } from './apply-annotate';
@@ -231,6 +231,18 @@ export async function viewFollowersInCommand(host: StylesHost, owner: string, co
   } catch {
     return command;
   }
+}
+
+/**
+ * The north arrows and scale bars with these ids, on the sheet `owner`, made again for the views they belong to now, as a command of its own:
+ * a sheet made from a template, whose arrow and bar were made for the template's view, at its scale and turn (annotation PRD D36). The caller
+ * folds it into its undo step. Only these ids: the rows and the legend are not read, so the tables of coordinates and the legends stay.
+ */
+export async function remakeFollowers(host: StylesHost, request: ModifyRequest, owner: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const sheets = await sheetContextsOf(host, owner, false);
+  const context: DimensionContext = { ...(await annotateContext(host, false, owner)), sheets, sources: { rows: () => undefined, legend: [], view: (id) => viewSourcesOf(sheets, id) } };
+  await applyAnnotate(host, { ...request, owner }, { kind: 'table', op: { op: 'refresh', ids } }, context);
 }
 
 /**

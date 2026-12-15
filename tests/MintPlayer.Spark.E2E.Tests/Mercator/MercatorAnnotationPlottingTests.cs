@@ -96,7 +96,8 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
     }
 
     /// <summary>A new sheet (the form's defaults: A3, landscape) opened as the active layout.</summary>
-    private static async Task NewSheetAsync(IPage page)
+    /// <summary>A new sheet with the form's own name, shown: its name.</summary>
+    private static async Task<string> NewSheetAsync(IPage page)
     {
         await CommandAsync(page, "sheetNew");
         var form = page.Locator("[data-sheet-dialog]");
@@ -105,7 +106,24 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await page.Locator("[data-sheet-apply]").ClickAsync();
         await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
         await ShowSheetAsync(page, name);
+        return name;
     }
+
+    /// <summary>The drawing opened again in the same page: a new session, which has touched none of its records.</summary>
+    private async Task ReopenAsync(IPage page)
+    {
+        await page.ReloadAsync();
+        await WaitForViewerAsync(page);
+        await SavedAsync(page);
+    }
+
+    /// <summary>The views of the drawing's sheets in the exported DXF: every VIEWPORT but a paper's own (ID 1, group 69).</summary>
+    private static List<DxfFile.Record> ViewsOf(DxfFile dxf)
+        => dxf.Records.Where(r => r.Type == "VIEWPORT" && r.Values(69).Any(id => id.Trim() != "1")).ToList();
+
+    /// <summary>A view's model units per paper unit: its height in the model (group 45) over its height on the paper (group 41).</summary>
+    private static double ModelPerPaper(DxfFile.Record view)
+        => double.Parse(view.Values(45).First(), CultureInfo.InvariantCulture) / double.Parse(view.Values(41).First(), CultureInfo.InvariantCulture);
 
     /// <summary>A view over the whole sheet showing the whole drawing at 1:<paramref name="scale"/>, the way MVIEW asks.</summary>
     private static async Task AddViewAsync(IPage page, int scale)
@@ -425,6 +443,41 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         var xs = bar.Records.Where(r => r.Type == "LWPOLYLINE").SelectMany(r => r.Values(10)).Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToList();
         xs.Should().NotBeEmpty("the bar is drawn as boxes");
         Math.Abs(xs.Max() - xs.Min() - 40.0).Should().BeLessThan(0.05, "a bar of 20 m at 1:500 is 40 mm on paper");
+    }
+
+    [Fact]
+    public async Task A_view_changed_after_the_drawing_is_opened_again_stays_in_its_sheet_and_the_sheet_can_still_be_deleted()
+    {
+        // D38: a sheet command saved a view it had read from its cell, and that this session had not touched, in the head as well, and the
+        // drawing no longer opened ("Record … is loaded twice"); a sheet deleted so could not be saved at all ("no place to be saved in").
+        var (page, _) = await OpenAsync("view-reopened", LineFile());
+        var sheet = await NewSheetAsync(page);
+        await AddViewAsync(page, 500);
+        // A view of its own id, not 1: a reader takes the VIEWPORT with id 1 for the paper (D40).
+        var before = ModelPerPaper(ViewsOf(await ExportDxfAsync(page)).Should().ContainSingle().Which);
+
+        await ReopenAsync(page);
+        await ShowSheetAsync(page, sheet);
+        // The sheet holds the view alone (its paper's own viewport is not drawn, D34), so ALL selects just the view.
+        await RunAsync(page, "viewScale", "ALL", "", "250");
+        await DoneAsync(page);
+
+        await ReopenAsync(page);
+        var after = ModelPerPaper(ViewsOf(await ExportDxfAsync(page)).Should().ContainSingle().Which);
+        after.Should().BeCloseTo(before / 2, before * 1e-6, "the view went from 1:500 to 1:250, and it is the one view of the drawing");
+
+        await ShowSheetAsync(page, sheet);
+        await CommandAsync(page, "sheetDelete");
+        var form = page.Locator("[data-sheet-dialog]");
+        await Pw.Expect(form).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator("[data-sheet-apply]").ClickAsync();
+        await Pw.Expect(form).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await SavedAsync(page);
+
+        await ReopenAsync(page);
+        var tab = page.Locator("[data-viewer-layouts] [data-layout]").Filter(new() { HasTextRegex = new Regex($"^\\s*{Regex.Escape(sheet)}\\s*$") });
+        await Pw.Expect(tab).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        ViewsOf(await ExportDxfAsync(page)).Should().BeEmpty("the sheet went with its view");
     }
 
     /// <summary>A DXF file read as records: each entity, table record or block marker, with its section, its block and its groups.</summary>

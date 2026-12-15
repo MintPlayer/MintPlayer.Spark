@@ -120,13 +120,14 @@ export function scaleBar(options: ScaleBarOptions): { entities: AnnotEntity[]; l
   for (let i = 0; i <= divisions; i++) {
     const value = (lengthMeters * i) / divisions;
     const text = `${formatLength(value, { ...style, dimdec: value % 1 === 0 ? 0 : 1 })}${i === divisions ? ` ${options.unit ?? 'm'}` : ''}`;
+    // Under the bar, a little below it: the text hangs from its top (2). Its bottom (8) put it 0.6 of its height into the bar (D37).
     entities.push({
       kind: 'mtext',
       value: text,
       at: [x0 + i * step, y0 - th * 0.4, z],
       height: th,
       rotation: 0,
-      attachment: 8,
+      attachment: 2,
       width: 0,
       style: options.textStyle,
       part: 'scale-bar-text',

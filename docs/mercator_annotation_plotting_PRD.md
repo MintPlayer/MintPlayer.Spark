@@ -2,7 +2,7 @@
 
 **Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
-browser found more, corrected too (§10, D30 to D33). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
+browser found more, corrected too (§10, D30 to D41). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
 proposal, and the owner's answers to §4 come first.
 
@@ -535,6 +535,99 @@ own (#848, owner, 2026-12-14), because it is live today.
     with any font while the lines take the pointer. Here it passes with the app's own letters and with Verdana forced on the page, which failed before the change.
   - *Rejected:* fewer lines, or cut ones, on a phone (D92), the notice after the command ends (Point repeats, so it never ends between points), and leaving `txt`
     out of the notice (D2: the drawing says which fonts are replaced).
+- **D34 — A sheet's own viewport is not drawn, and a sheet from a template looks at the drawing** (2026-12-15, *mine*, found by hand in the browser with an A3 plain
+  sheet at 1:500).
+  - **What was seen:** two lines ran from the sheet's frame up past the top of the paper, on every sheet in landscape that Mercator made (new, and from a template).
+    A click on them picked a "view" of 297 × 420 mm, whose scale and place could be changed in the properties.
+  - **Cause:** that is the paper's own viewport (ID 1), which every sheet has. A new sheet writes it with the paper's sides as stored, upright, beside the turn
+    (`addPaperLayout`). The plot leaves it out (`representsPaper`), but the screen drew every viewport's frame (`draw.ts`), so it stood above a sheet in landscape.
+  - **The fix:** `draw.ts` draws no frame for the paper's own viewport, as AutoCAD doesn't. As boxes and picking go through the same drawing, it no longer counts for
+    zoom extents and can't be picked. The views keep their frames. `draw.test.ts` checks both.
+  - **And:** a view of a sheet from a template showed the model's origin, the template's place being no help (D24). For a drawing in a national grid it was empty.
+    It now shows the middle of what the model holds, from the cells' boxes (`middleOfModel`); an empty model still shows the origin. `sheet-plans.test.ts` checks it.
+    Seen in the browser: an A4 plain sheet at 1:250 shows the parcel, its lines and its table in the middle of the view.
+  - *Rejected:* writing the paper's viewport turned for landscape (it would still be drawn, now 10 mm past the paper's right and top edges, as the paper's origin is
+    the printable area's corner), and asking where the view looks while making the sheet ("Show in view" does that after).
+- **D35 — Every tool has its tooltip** (2026-12-15, *mine*, found by hand in the browser). 77 of Stage 4's tools (blocks and attributes, text styles, sheets and
+  views, pictures, PDFs, dimensions, leaders, labels and tables) showed their text key as the tooltip, as `app.cmdSheetNewTitle (NEWSHEET)`: a tool's tooltip is its
+  name's key with `Title`, and those were never written. They now are, in English, French and Dutch. `tool-presets.spec.ts` checks every tool's name and tooltip
+  in the three languages.
+  - *Rejected:* a command that adds the missing keys to `translations.json` (the owner asked, 2026-12-15). It can't write the texts, empty ones would hide the gap
+    that a key shown as itself makes visible, and a scan of the source can't find a key built at run time, as these were. The framework could warn in development
+    when a key is unknown; that is an issue of its own.
+- **D36 — The check before plotting shows another sheet in a pane, and a sheet from a template has its arrow at its own scale** (2026-12-15, *mine*, found by hand
+  in the browser with the check run on a sheet made from "A4 plain" at 1:250).
+  - **What was seen:** the check called the new sheet's north arrow stale ("the view's turn changed, or the view is gone"), and "Show" on it changed nothing that
+    could be seen: the pane went on showing the sheet it showed.
+  - **First cause:** a plain template's north arrow is made for its view at 1:500 (`PLAIN_SCALE`), and a sheet made from it took the new view's handle
+    (`remapTemplateFollowers`) but kept the template's scale and turn. A sheet made at 1:500 matched by chance. At any other scale the check called it stale, and
+    a template's scale bar would have shown the wrong lengths. Now the arrows and bars that follow a view are made again for it, in the same undo step
+    (`remakeFollowers`), as a change of a view's scale already did (sheets round).
+  - **Second cause:** "Show", and the trip to model space and back for a new view's window, made the sheet active in the viewer alone (`activate`). The dock, which
+    decides which sheet a pane shows, never heard of it. Now they go the way a sheet's button goes (`showLayout`), but keep the running command, which the button
+    ends (`enterLayout`). The trip back finds its sheet by owner, not by place in the list, which a sheet made meanwhile would move.
+  - *Rejected:* making the template's arrow at the scale asked for when the template is written (a template is made once, for every scale), and leaving the arrow
+    for "Refresh tables" (a new sheet would start out wrong, and the check before plotting would say so every time).
+- **D37 — A scale bar's numbers stand under the bar** (2026-12-15, *mine*, found by hand in the browser on a bar of 0 to 20 m at 1:500). Each number crossed the
+  bar's lower edge. Its insert is 0.4 of its height below the bar, but the text stood on it (MTEXT attachment 8, bottom centre), so it rose 0.6 of its height into
+  the bar. It now hangs from it (attachment 2, top centre). A north arrow's letter keeps attachment 8: it stands on the arrow's tip. `labels-tables.test.ts` checks
+  that every number hangs below the bar, and the golden `scale-bar.txt` changed with it. A bar made before keeps its numbers until it is made again: a change of its
+  view's scale, or "Refresh tables".
+  - *Rejected:* moving the insert down by the text's height instead (the same place, but the text would still be measured from its foot, and a larger text
+    would cross the bar again).
+- **D38 — A sheet command saves what it read from a cell in that cell** (2026-12-15, *mine*, found by hand in the browser). After a reload, a change of a view's
+  scale left a drawing that no longer opened: "The drawing could not be opened: Record 27F is loaded twice".
+  - **Cause:** the sheet and view commands (`sheet-modify.ts`, `sheet-scene.ts`, both new in Stage 4) read the sheet from its cells (`freshDocument`), but did not
+    tell the saves where those records are. `placeOperations` took any record that was not new and that the session had not placed for the head's. A view made in
+    the same session was known, so the tests passed; one read from its cell after the drawing was opened again went to the head as well. The record stood in the
+    head and in the sheet's cell (seen in the saved index: Viewport 27F in head chunk 1 and in cell `43:40:0:0`). A record removed so (a sheet deleted after the
+    drawing was opened) had no place at all, and the save throws "The record … has no place to be saved in".
+  - **The fix:** before `placeOperations`, `placeLoadedRecords` asks the worker (`placeLoaded`) for the cells of the blocks that own what the command changes or
+    removes. The worker notes each found record for the save as a selected shape's (`noteLoaded`: its cell, measured, with the records that travel with it).
+    What is still unknown is the head's (a sheet's layout and block). A record that travels with an entity the session placed (an INSERT's attribute) goes with
+    it. `sheet-modify.spec.ts` checks the places a save gets. The E2E `A_view_changed_after_the_drawing_is_opened_again_stays_in_its_sheet_and_the_sheet_can_still_be_deleted`
+    changes a view and deletes its sheet, each after a reload, and reopens the drawing after each.
+  - **Seen in the browser:** in a fresh session the small view of Plan 1 went to 1:250; the save went to cell `43:40:0:0` (version 45), the head held no entity,
+    and the drawing opened again. The owner's broken test drawing was mended by one save that deleted the head's copy (the owner: none of the drawings is
+    valuable).
+  - *Rejected:* noting every record `freshDocument` reads (it reads whole sheets for every plan; measuring them all for a change of one view costs too much), and
+    letting the server refuse a record that is in the head and a cell (it would refuse the save the user made, not mend the cause).
+- **D39 — What the annotate commands make names the drawing's own APPID record** (2026-12-15, *mine*, found by hand in the browser while checking D38). After the
+  reload a scale bar no longer followed its view, and the check before plotting did not see it.
+  - **Cause:** `stamp` gives a shape that has no group of Mercator's annotation data an AppId of the name alone, and the record kept it as a copy by name
+    (`"appId":{"$t":"AppId","name":"MERCATOR_ANNOT"}`) instead of the record's handle (`{"$h":"49"}`). The scans that find a table, a label or a typed number in
+    a cell (`placedCopies`) look for that handle in the cell's lines, so after the drawing was opened again none of them was found: no follow, no refresh, no
+    check. In the test drawing the seven labels of the model and the scale bar had the copy, while the north arrow of a template (`setKeyValues`) had the handle.
+    A DWG would also have no APPID to refer to.
+  - **The fix:** `Work` binds the xdata of what it adds or replaces to the drawing's registered record (`bindAppIds`, after `register`). `apply-annotate.spec.ts`
+    checks the record of a new scale bar and of one made again. `MERCATOR_ANNOT` is new in Stage 4, so no drawing in production holds such a copy; the test
+    drawings are not mended.
+  - *Rejected:* also matching the name in the scan (it would hide the copy, and the DWG would still lack the reference), and giving `stamp` the document (five
+    callers, all inside `Work`, which serializes in two places).
+- **D40 — A sheet's views keep their own ids in a DXF** (2026-12-15, *mine*, found by the E2E of D38). The export wrote every VIEWPORT of a sheet with id 1
+  (group 69), and a reader (AutoCAD) takes the viewport with id 1 for the paper's own: a sheet's views would come back as its paper.
+  - **Cause:** older than Stage 4, in the export from cells (`export.ts`, §5.43). The writer counts a viewport's id in its block's list of entities, and the
+    export emptied that list before it wrote each cell of a layout, so the count found nothing and fell back to 1. A drawing imported with sheets and
+    exported again lost its views' ids the same way. The DWG export reads every cell first and was not touched by it.
+  - **The fix:** before a sheet's cells are written, the export lists the sheet's viewports by their places in it (`$k`, read from its cells), and while a
+    cell is written the list holds them: the cell's own and stand-ins for the others. The sheet's cells are read twice; the model's, which hold no viewport,
+    once. `export.test.ts` writes a sheet of three viewports in three cells and reads the ids 1, 2, 3 from the file, and the bytes of `writeDxf` on the
+    whole document; without the fix it reads 1, 1, 1. The E2E of D38 finds the view by an id other than 1.
+  - *Rejected:* loading a whole sheet before writing it (a sheet has no size cap either, D33 of the Mercator PRD), and writing the ids from the order of the
+    cells alone (a view in a later cell would be numbered from 1 again).
+- **D41 — A sheet command counts what it makes as every save does** (2026-12-15, *mine*, found by the E2E of D38, then in the browser). A sheet deleted after a
+  reload was not saved: the server answered 400 `cells.primitives` ("A cell's primitives are a count"), and the page tried again for ever ("Not saved, trying
+  again").
+  - **Cause:** the sheet commands (`placeOperations`, new in Stage 4) counted each new entity as 1 primitive with no box, where every other save measures it
+    (`placeNew`). D38 has a later session measure what it reads (`noteLoaded`) and take that off its cell when the entity goes: a title block counted 1 was
+    measured at many more, and the cell's count went below 0.
+  - **The fix:** `placeOperations` takes the plan's document and measures its new entities through the host (`measure`, the measurer `placeNew` uses), so the
+    count and the cell's box are what a later session measures. And `EditSaves.take` never sends a count below 0: a count made otherwise (the sheets made
+    before this fix, another session's estimate) still saves. `sheet-modify.spec.ts` checks the measured count and box of a cell, `saves.test.ts` the floor.
+  - **Seen in the browser:** a new sheet with one view saved its cell at 2 entities and 4 primitives (it would have said 2); after a reload it was deleted and
+    saved, the emptied cell left the index, and the drawing opened again. An older sheet of the test drawing, counted the old way, was deleted and saved too.
+  - *Rejected:* the floor alone (the counts would keep drifting from what the cells hold), and a count of 0 for a removal the session did not place (a cell
+    that loses its title block would keep its count).
 
 ## 4. Questions for the owner
 
@@ -840,6 +933,16 @@ local script that prints counts only.
 - 2026-12-15: the owner asked why a drawing's model was a dot in the browser. Its cell's box still held a test polyline of an earlier check by hand, drawn in the
   model and undone: a cell's box never shrank. The owner chose to fix it in this pull request: D32.
 - 2026-12-15: the tests on CI (run 49522439762) found one more: on a phone, the command line's lines took Point's next tap (D33).
+- 2026-12-15: the check by hand found that a sheet's own viewport was drawn above every sheet in landscape, that a sheet from a template looked at the
+  model's origin (D34), that 77 tools had no tooltip (D35), and that a sheet from a template kept the template's 1:500 north arrow and the check's
+  "Show" could not bring another sheet into a pane (D36), that a scale bar's numbers crossed the bar (D37), that a view changed after a reload
+  went to the head as well and the drawing no longer opened (D38), that the tables and labels were not found again after a reload (D39), and (its E2E) that
+  a DXF gave every view of a sheet the paper's id (D40) and that a sheet deleted after a reload was not saved (D41). Seen working: the trip to
+  model space for a new view's window, the click in one of two views for a scale bar, and the bar following its view's new scale. Undoing a shape at the far side of the model shrank its cell, as D32 says.
+  After D38 and D39: a view went to 1:250 and back to 1:500 after reloads; it stayed in its sheet's cell, the drawing opened each time, and a new scale bar
+  (its APPID by handle) followed the view after the reload, its numbers below the bar (D37). Not located yet: one run of the plot library's tests on the
+  owner's PC timed out the first plot test of each of its three files at 5 s, all at once; the next run took 0.33 to 0.67 s for them and CI takes 0.94 to
+  1.39 s. pdf.js and its native canvas (27.7 MB), read from fresh copies, load in under 0.4 s, so their first read is not the cause; nothing was changed.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 

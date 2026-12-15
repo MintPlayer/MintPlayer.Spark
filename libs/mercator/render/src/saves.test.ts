@@ -95,6 +95,17 @@ describe('a save (§5.36)', () => {
     expect(batch.entityCount).toBe(2);
   });
 
+  // A sheet command counted a new entity as 1 primitive; a later session measured the title block it was and took 25 off a cell of 10.
+  // The server refuses a negative count, and the save was tried again for ever (annotation PRD D41).
+  it('never sends a cell a negative count of primitives, when what goes was measured otherwise than the cell was counted', () => {
+    const s = saves();
+    s.loaded('20', { cell: '1F:40:0:0', entity: true, primitives: 25, box: [2, 2, 4, 4] });
+    s.note([remove('20')], 100);
+    const batch = s.take(head)!;
+    expect(batch.ops).toEqual([{ op: 'delete', handle: '20', cell: '1F:40:0:0' }]);
+    expect(batch.cells).toEqual([{ cell: '1F:40:0:0', entities: 1, primitives: 0, box: [0, 0, 10, 10] }]);
+  });
+
   it('takes a failed save again, under the edits made while it was on its way', () => {
     const s = saves();
     draw(s, 100, [20, 20, 30, 25]);

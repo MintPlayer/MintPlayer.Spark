@@ -169,6 +169,9 @@ describe('north arrow and scale bar', () => {
     expect(bar.paperLengthMm).toBeCloseTo(40);
     const labels = bar.entities.filter((e): e is MTextEntity => e.kind === 'mtext').map((e) => e.value);
     expect(labels).toEqual(['0', '5', '10', '15', '20 m']);
+    // The numbers hang below the bar, clear of it: from their top, under its lower edge (D37).
+    const numbers = bar.entities.filter((e): e is MTextEntity => e.kind === 'mtext');
+    expect(numbers.every((e) => e.attachment === 2 && e.at[1] < 0)).toBe(true);
     await expect(dump(bar.entities)).toMatchFileSnapshot('golden/scale-bar.txt');
   });
 });

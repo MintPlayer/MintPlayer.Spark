@@ -172,16 +172,37 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   // handle) and put back in the table before OBJECTS.
   const drawn = new Map<BlockRecord, DrawnEntity[]>();
 
+  // A VIEWPORT's id (group 69) is its place among its layout's viewports, and 1 is the paper's own: a reader takes a view with id 1
+  // for the paper. The writer counts them in `block.entities`, which held only the cell being written, and nothing at all while it was
+  // written, so every view went out with id 1 (annotation PRD D40). A sheet's viewports are listed first, by their places in the sheet
+  // ("$k"), as stand-ins: the sheet's cells are read twice, the model's (which holds no viewport) once.
+  const viewportsOf = async (block: BlockRecord): Promise<Entity[]> => {
+    if (/^\*model_space$/i.test(block.name)) return [];
+    const found: { handle: number; place: number }[] = [];
+    for (const name of source.layouts.get(keyOf(block.handle)) ?? []) {
+      check();
+      for (const [handle, record] of await source.cell(name)) {
+        const place = record['$k'];
+        if (record.$t === 'Viewport') found.push({ handle: parseInt(handle, 16), place: typeof place === 'number' ? place : Number.MAX_SAFE_INTEGER });
+      }
+    }
+    return found.sort((a, b) => a.place - b.place).map(({ handle }) => stubOf('Viewport', handle) as Entity);
+  };
+
   // One layout's cells, an entity at a time written by `write` and forgotten with its cell.
   const stream = async (block: BlockRecord, write: (entities: Entity[]) => Uint8Array): Promise<void> => {
+    const viewports = await viewportsOf(block);
     for (const name of source.layouts.get(keyOf(block.handle)) ?? []) {
       check();
       const records = [...(await source.cell(name))];
       check();
       partial.load(records);
       const entities = block.entities;
-      block.entities = [];
+      // While the cell is written, the list holds the sheet's viewports in their places: the cell's own, and stand-ins for the others.
+      const loaded = viewports.length === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
+      block.entities = loaded === null ? [] : viewports.map((stand) => loaded.get(stand.handle) ?? stand);
       await emit(write([...entities, ...explode(entities)]));
+      block.entities = [];
       if (ownTable(block) !== null) {
         for (const [handle, record] of records) {
           const place = record['$k'];

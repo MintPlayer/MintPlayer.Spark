@@ -663,6 +663,10 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   } else if (entity instanceof CadWipeoutBase) {
     image(entity, sink, m, style, context);
   } else if (entity instanceof Viewport) {
+    // The paper's own viewport (ID 1) is the sheet itself, no view: AutoCAD draws no frame for it, and the plot leaves it out
+    // (`representsPaper` in plot's sheet.ts). A new sheet's is as high as its paper stood upright, so on a sheet in landscape its
+    // frame stood above the paper, and a click there picked it (annotation PRD D34).
+    if (entity.representsPaper()) return;
     const [cx, cy, w, h] = [entity.center.x, entity.center.y, entity.width / 2, entity.height / 2];
     polyline(sink, m, [[cx - w, cy - h, 0], [cx + w, cy - h, 0], [cx + w, cy + h, 0], [cx - w, cy + h, 0]], true, style);
   } else if (entity instanceof Ray) {

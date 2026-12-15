@@ -398,7 +398,7 @@ export default class EditorComponent {
    * goes to the pane it has. The menu, and Ctrl+click on a button, opens it beside the active one, which stays active, or
    * closes its pane.
    */
-  protected sketchAsked(owner: string, beside: boolean): void {
+  protected sketchAsked(owner: string, beside: boolean, keepTool = false): void {
     const viewer = this.viewer();
     const asked = this.sketches().find((sketch) => sketch.owner === owner);
     const active = this.sketches().find((sketch) => sketch.owner === viewer?.activeOwner());
@@ -407,7 +407,9 @@ export default class EditorComponent {
     const open = this.openSketches();
     if (!beside) {
       this.layout.set(open.has(owner) ? showDockPane(layout, asked.pane, this.paneOptions()) : withSketchInPlace(layout, asked.pane, active.pane));
-      viewer.openLayout(owner);
+      // The app's own trips (the plot check's "Show", a command's window in model space) keep the running command (annotation PRD D36).
+      if (keepTool) viewer.enterLayout(owner);
+      else viewer.openLayout(owner);
     } else if (!open.has(owner)) {
       const host = viewer.activeSketch().elements?.host;
       const wide = host === undefined || host.clientWidth >= host.clientHeight;

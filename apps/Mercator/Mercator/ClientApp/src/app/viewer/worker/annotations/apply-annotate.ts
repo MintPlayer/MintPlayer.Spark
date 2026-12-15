@@ -185,11 +185,27 @@ export class Work {
     if (owner === undefined) throw new Error(`The drawing has no block record ${this.request.owner}.`);
     if (entities.length === 0) return [];
     this.register();
+    this.bindAppIds(entities);
     const made = addEntitiesCommand(this.request.name, entities, owner, layer, this.host.view.seed);
     this.host.placeNew(this.request.owner, this.document, entities, made.operations);
     this.join(made);
     this.added.push(...entities);
     return entities;
+  }
+
+  /**
+   * The xdata of Mercator's application on these shapes names the drawing's own APPID record (`register` made sure there is one). `stamp`
+   * gives a shape that had none an AppId of the name alone, which the record then held as a copy without a handle: the scans that find a
+   * table, a label or a typed number again look for the record's handle in a cell's lines, so after the drawing was opened again none of
+   * them was found (a scale bar no longer followed its view, the check before plotting no longer saw it), and a DWG had nothing to refer
+   * to (annotation PRD D39).
+   */
+  private bindAppIds(entities: readonly Entity[]): void {
+    const registered = this.document.appIds.get(ANNOT_APP);
+    if (registered === null) return;
+    for (const entity of entities) {
+      for (const data of entity.extendedData ?? []) if (data.appId.name === ANNOT_APP && data.appId !== registered) data.appId = registered;
+    }
   }
 
   erase(copies: readonly PlacedCopy[]): void {
@@ -198,6 +214,7 @@ export class Work {
 
   replace(pairs: readonly PlacedCopy[]): void {
     if (pairs.length === 0) return;
+    this.bindAppIds(pairs.map(({ entity }) => entity));
     const made = replaceCommand(this.request.name, pairs);
     this.join(made);
     // A record that travels with the shape and is new (a dimension's DIMASSOC and its dictionary) is saved in the shape's cell.

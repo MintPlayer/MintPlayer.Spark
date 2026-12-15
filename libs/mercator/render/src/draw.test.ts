@@ -2,7 +2,7 @@ import {
   Arc, AttributeEntity, AttributeFlags, BlockRecord, blockModelSpaceName, CadDocument, Circle, Color, DimensionLinear, Ellipse, Entity, Hatch, HatchArcEdge,
   HatchBoundaryPath, HatchLineEdge, HatchPolylineEdge, Insert, Layer, LayerFlags, Leader, Line, LineType, LineTypeSegment, LineWeightType,
   LwPolyline, LwPolylineVertex, MText, Solid, Spline, TextEntity, TextHorizontalAlignment, TextVerticalAlignmentType, Wipeout, XY,
-  HatchPatternLine, Point, STYLE_APP, Transparency, XYZ, writeKeyValues,
+  HatchPatternLine, Point, STYLE_APP, Transparency, Viewport, XYZ, writeKeyValues,
 } from '@mintplayer/mercator-cad';
 import { DEFAULT_LINE_WEIGHT_MM, DrawContext, drawEntity, entityBounds, mtextLines, plainText, splinePoints, type DrawSink, type DrawStyle, type FillPattern, type GlyphRef, type Matrix, type Vec2 } from './draw';
 import type { GlyphSource } from './text';
@@ -563,6 +563,27 @@ describe('fills', () => {
     wipeout.size = new XY(1, 1);
     const [fill] = record(d, wipeout).fills;
     expect([...fill.style.rgb]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('viewports', () => {
+  it('frames a view, and not the paper’s own viewport, which is the sheet itself (annotation PRD D34)', () => {
+    const d = drawing();
+    const paper = block(d, '*Paper_Space');
+    paper.layoutHandle = 0x30;
+    // A new sheet in landscape: its own viewport as high as the paper stood upright, then a view beside the title block.
+    const own = add(paper, new Viewport(), d.layer0);
+    own.center = new XYZ(148.5, 210, 0);
+    own.width = 297;
+    own.height = 420;
+    const view = add(paper, new Viewport(), d.layer0);
+    view.center = new XYZ(160, 138.5, 0);
+    view.width = 320;
+    view.height = 277;
+    expect(record(d, own).segments).toHaveLength(0);
+    expect(entityBounds(own, new DrawContext(d.document, { glyphs }))).toBeNull();
+    expect(record(d, view).segments).toHaveLength(4);
+    expect(entityBounds(view, new DrawContext(d.document, { glyphs }))).toEqual([0, 0, 320, 277]);
   });
 });
 

@@ -660,7 +660,7 @@ export class DrawingViewerComponent {
   /** The sketches that have a pane of their own, by their layouts' owners: the page's, which docks them. */
   readonly openSketches = input<ReadonlySet<string>>(new Set());
   /** A layout's button was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
-  readonly layoutAsked = output<{ owner: string; beside: boolean }>();
+  readonly layoutAsked = output<{ owner: string; beside: boolean; keepTool?: boolean }>();
   /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
   readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
   /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
@@ -1785,6 +1785,18 @@ export class DrawingViewerComponent {
   }
 
   /**
+   * A layout shown and made active for the app's own reasons: the plot check's "Show", and a command that goes to model space
+   * and comes back. The dock shows it in the active pane, as its button does; `activate` alone made a sketch active that no
+   * pane showed (annotation PRD D36). Unlike the button, the running command goes on (`enterLayout`). The dock answers at once,
+   * so the layout is the active one when this returns.
+   */
+  private showLayout(owner: string): void {
+    if (owner === this.activeOwner()) return;
+    if (this.barsOutside()) this.layoutAsked.emit({ owner, beside: false, keepTool: true });
+    else this.enterLayout(owner);
+  }
+
+  /**
    * Makes a layout's sketch the active one (§5.23, §5.56), by its owner. The one left keeps its view, and one shown for
    * the first time shows its extents.
    */
@@ -1793,6 +1805,13 @@ export class DrawingViewerComponent {
     if (!this.renderer || index < 0 || index === this.activeLayout()) return;
     // A tool measures the layout it was armed in: model space, or a paper space (§5.24).
     this.endMeasure();
+    this.activate(index);
+  }
+
+  /** A layout's sketch made the active one while the running command goes on: the app's own trips (`showLayout`). */
+  enterLayout(owner: string): void {
+    const index = this.layouts().findIndex((layout) => layout.owner === owner);
+    if (!this.renderer || index < 0 || index === this.activeLayout()) return;
     this.activate(index);
   }
 
@@ -2932,10 +2951,7 @@ export class DrawingViewerComponent {
   /** A finding was clicked: the shapes it is about are selected and the view goes to where it is. */
   protected plotCheckZoom(finding: PlanFinding): void {
     // On the sheet the shape is on (sheets round): the tab changes first, then the shape is selected and the view goes to it.
-    if (finding.sheet !== null && finding.sheet !== undefined) {
-      const index = this.layouts().findIndex((tab) => tab.owner === finding.sheet);
-      if (index >= 0 && index !== this.activeLayout()) this.activate(index);
-    }
+    if (finding.sheet !== null && finding.sheet !== undefined) this.showLayout(finding.sheet);
     if (finding.shapes.length > 0) {
       // The shapes a finding names are asked of the worker, which knows where each is saved: the selection is not the check's source any more.
       void this.annotate.locate(finding.shapes).then((found) => {
@@ -3486,8 +3502,8 @@ export class DrawingViewerComponent {
     this.schedule();
   }
 
-  /** The sheet a new view's command left for model space, to come back to (annotation PRD D9). */
-  private sheetToReturnTo: number | null = null;
+  /** The sheet a new view's command left for model space, to come back to (annotation PRD D9), by its owner: a sheet made meanwhile moves the others' places. */
+  private sheetToReturnTo: string | null = null;
 
   /**
    * The prompts of a new view that are about the drawing, not the sheet (annotation PRD D9, M5): the two corners of the window are picked
@@ -3505,10 +3521,10 @@ export class DrawingViewerComponent {
     const aboutModel =
       (request.kind === 'point' && (request.prompt === 'viewWindowFirst' || request.prompt === 'viewWindowSecond')) || (request.kind === 'select' && request.prompt === 'selectPointsOrBoundary');
     if (aboutModel && this.inPaper()) {
-      const model = this.layouts().findIndex((layout) => layout.model);
-      if (model >= 0) {
-        this.sheetToReturnTo = this.activeLayout();
-        this.activate(model);
+      const model = this.layouts().find((layout) => layout.model);
+      if (model !== undefined) {
+        this.sheetToReturnTo = this.activeOwner();
+        this.showLayout(model.owner);
       }
     } else if (!aboutModel) this.returnToSheet();
     return false;
@@ -3517,7 +3533,7 @@ export class DrawingViewerComponent {
   private returnToSheet(): void {
     const back = this.sheetToReturnTo;
     this.sheetToReturnTo = null;
-    if (back !== null) this.activate(back);
+    if (back !== null && this.layouts().some((layout) => layout.owner === back)) this.showLayout(back);
   }
 
   /** What the extents or the current view of model space is, for a new view: a box, or a centre with the height the pane shows. */

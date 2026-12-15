@@ -2,7 +2,7 @@ import { AttributeBase, MText, TextEntity, Viewport, type CadDocument, type Comm
 import { buildScene, sheetOf, viewportViewOf, type Tile } from '@mintplayer/mercator-render';
 import { editDocument, entityByKey, sheetsOf, unitsPerMetreOfDocument, viewportScaleOf } from '@mintplayer/mercator-snap';
 import { mmPerUnitOf, type SheetInfo, type SheetViewInfo, type ViewEdit } from '../sheets/sheet-info';
-import { placeOperations } from './sheet-modify';
+import { placeLoadedRecords, placeOperations } from './sheet-modify';
 import { applyViewEdit } from './view-edit';
 import type { StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
@@ -78,7 +78,8 @@ export async function viewEdit(host: StylesHost, request: { owner: string; name:
   const command: Command = planned;
   host.view.seed.raise(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
-  placeOperations(host, command.operations, seed);
+  await placeLoadedRecords(host, command, seed);
+  placeOperations(host, command.operations, seed, document);
   const recorded = host.recorded(await host.associated(request.owner, command));
   await host.applyEdit(recorded.operations, [request.owner], started, [], said);
 }

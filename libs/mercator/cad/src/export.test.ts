@@ -21,6 +21,12 @@ import {
   sortEntitiesTableEntryName,
   type Entity,
   Insert,
+  PaperMargin,
+  PlotRotation,
+  XY,
+  addPaperLayout,
+  addViewport,
+  numberedObject,
   partHandles,
   readDwg,
   readPythagorasDrawing,
@@ -226,6 +232,41 @@ describe('exportDrawing', () => {
     expect(same(out.bytes(), expected)).toBeNull();
     const back = readDxf(out.bytes()).document;
     expect(back.modelSpace()!.entities.length).toBe(document.modelSpace()!.entities.length);
+  });
+
+  // A reader takes the VIEWPORT with id 1 (group 69) for the paper. Written from cells, every viewport of a sheet had id 1, the views
+  // too (annotation PRD D40, found by the E2E of D38).
+  it('numbers the viewports of a sheet whose views are in other cells than its paper', async () => {
+    const document = readDxf(new Uint8Array(readFileSync(join(__dirname, '..', 'templates', 'new-drawing.dxf')))).document;
+    const layout = addPaperLayout(document, 'Invented Sheet', 'ISO_A3_(420.00_x_297.00_MM)', 420, 297, PlotRotation.NoRotation, new PaperMargin(), 1, 1, '')!;
+    addViewport(document, layout, new XY(100, 100), 80, 60, new XY(0, 0), 50);
+    addViewport(document, layout, new XY(300, 100), 80, 60, new XY(500, 0), 50);
+    for (const entity of layout.associatedBlock!.entities) if (entity.handle === 0) numberedObject(document, entity);
+    const parts = split(document, 1);
+    expect(parts.source.layouts.get(layout.associatedBlock!.handle.toString(16).toUpperCase())).toHaveLength(3);
+    const out = collect();
+    await exportDrawing(parts.source, { format: 'dxf', version: null }, out.sink);
+    // The ids as the file writes them (a read gives each viewport its place again, whatever group 69 says).
+    const sheet = layout.associatedBlock!.handle.toString(16).toUpperCase();
+    const lines = new TextDecoder().decode(out.bytes()).split(/\r?\n/);
+    const viewports: { owner: string; id: number }[] = [];
+    let current: { owner: string; id: number } | null = null;
+    let inGroup = false;
+    for (let i = 0; i + 1 < lines.length; i += 2) {
+      const [code, value] = [lines[i].trim(), lines[i + 1].trim()];
+      if (code === '0') {
+        current = value === 'VIEWPORT' ? { owner: '', id: 0 } : null;
+        if (current !== null) viewports.push(current);
+      } else if (code === '102') inGroup = value.startsWith('{');
+      else if (current !== null && !inGroup && code === '330' && current.owner === '') current.owner = value;
+      else if (current !== null && code === '69') current.id = Number(value);
+    }
+    expect(viewports.filter((v) => v.owner === sheet).map((v) => v.id)).toEqual([1, 2, 3]);
+    const all = new Map(parts.source.head.records);
+    for (const [key, record] of parts.source.blocks) all.set(key, record);
+    for (const names of parts.source.layouts.values()) for (const name of names) for (const [key, record] of await parts.source.cell(name)) all.set(key, record);
+    const expected = writeDxf(setAside(fromRecords({ schema: parts.source.head.schema, document: parts.source.head.document, records: all })), false, mercatorDxfConfiguration()).data;
+    expect(same(out.bytes(), expected)).toBeNull();
   });
 
   it('keeps a draw order that spreads over cells', async () => {

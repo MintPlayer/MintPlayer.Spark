@@ -1,4 +1,4 @@
-import { referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
   changeImagePlan,
@@ -65,10 +65,14 @@ function sheetOfOwner(document: CadDocument, owner: string): string | null {
  * Where the records of a command are saved: a new entity goes to the cell of the block it is in, what travels with it goes with it, and
  * every other new record is the head's. A record that exists is where it was (`seed` is the handle seed before the plan).
  */
-export function placeOperations(host: StylesHost, operations: readonly Operation[], seed: number): void {
+export function placeOperations(host: StylesHost, operations: readonly Operation[], seed: number, document?: CadDocument): void {
   const { view } = host;
+  const made = document === undefined || host.measure === undefined ? null : newEntitiesOf(document, operations, seed);
   let own = '';
   for (const operation of operations) {
+    // A record removed needs a place too, or the save refuses: one of the cells was looked up first (`placeLoadedRecords`), so one
+    // still unknown is the head's (a sheet's layout and its block, when the sheet goes).
+    if (operation.op === 'remove' && Number.parseInt(operation.handle, 16) < seed && view.saves.cellOf(operation.handle) === undefined) view.saves.loaded(operation.handle, HEAD_PLACE);
     if (operation.op !== 'put') continue;
     const { handle, record } = operation;
     // Placed already (by what the plan was joined with, the fields of the inserts): it stays where it is.
@@ -76,19 +80,68 @@ export function placeOperations(host: StylesHost, operations: readonly Operation
     const fresh = Number.parseInt(handle, 16) >= seed;
     const entity = typeof record['$k'] === 'number';
     if (!fresh) {
-      if (view.saves.cellOf(handle) === undefined) view.saves.loaded(handle, HEAD_PLACE);
+      // Not found in the cells (`placeLoadedRecords` looked them up): one that travels with an entity the session placed (an INSERT's
+      // attribute) is saved with it, as `EditSaves.note` saves a new one; the rest is the head's.
+      if (view.saves.cellOf(handle) === undefined) {
+        const owner = referenceKey((record as RecordObject)['owner']);
+        const cell = owner === undefined ? undefined : view.saves.cellOf(owner);
+        view.saves.loaded(handle, typeof cell === 'string' ? { cell, entity: false, primitives: 0, box: null, with: owner } : HEAD_PLACE);
+      }
       continue;
     }
     if (entity) {
       own = handle;
       const block = referenceKey((record as RecordObject)['owner']);
-      view.saves.placed(handle, { cell: block === undefined ? null : view.saves.cellFor(block, null), entity: true, primitives: 1, box: null });
+      // Measured as a save measures a new entity, so that a session that reads it later takes off what was counted (D41).
+      const shape = made?.get(handle);
+      const size = shape === undefined ? null : host.measure!(document!, shape);
+      view.saves.placed(handle, { cell: block === undefined ? null : view.saves.cellFor(block, null), entity: true, primitives: size?.primitives ?? 1, box: size?.box ?? null });
     } else if (own !== '' && referenceKey((record as RecordObject)['owner']) === own) {
       view.saves.placed(handle, { cell: view.saves.cellOf(own) ?? null, entity: false, primitives: 0, box: null, with: own });
     } else {
       view.saves.placed(handle, HEAD_PLACE);
     }
   }
+}
+
+/** The entities of the plan's document that its operations make (at or above the seed), by handle: one pass over the blocks. */
+function newEntitiesOf(document: CadDocument, operations: readonly Operation[], seed: number): Map<string, Entity> {
+  const wanted = new Set<string>();
+  for (const operation of operations) {
+    if (operation.op === 'put' && Number.parseInt(operation.handle, 16) >= seed && typeof operation.record['$k'] === 'number') wanted.add(operation.handle);
+  }
+  const found = new Map<string, Entity>();
+  if (wanted.size === 0) return found;
+  for (const block of document.blockRecords.entries()) {
+    for (const entity of block.entities) {
+      const key = entity.handle.toString(16).toUpperCase();
+      if (wanted.has(key)) found.set(key, entity);
+    }
+  }
+  return found;
+}
+
+/**
+ * The records a plan's command changes or removes, read from the cells (`freshDocument`), that the session had not placed: the cells of
+ * their blocks are asked where each is (`placeLoaded`), before `placeOperations` takes what is left for the head's. Without this, a view
+ * of a sheet changed after the drawing was opened went to the head as well as its cell, and the drawing no longer opened; a view or a
+ * sheet removed so had no place, and the save refused (annotation PRD D38). The owner is the record's as it was, for a removed one its
+ * inverse's.
+ */
+export async function placeLoadedRecords(host: StylesHost, command: Command, seed: number): Promise<void> {
+  const before = new Map<string, RecordObject>();
+  for (const operation of command.inverses) if (operation.op === 'put') before.set(operation.handle, operation.record);
+  const owners = new Set<string>();
+  const handles: string[] = [];
+  for (const operation of command.operations) {
+    if (operation.op === 'header' || Number.parseInt(operation.handle, 16) >= seed || host.view.saves.cellOf(operation.handle) !== undefined) continue;
+    const record = before.get(operation.handle) ?? (operation.op === 'put' ? operation.record : undefined);
+    const owner = record === undefined ? undefined : referenceKey(record['owner']);
+    if (owner === undefined) continue;
+    owners.add(owner);
+    handles.push(operation.handle);
+  }
+  if (handles.length > 0) await host.placeLoaded?.([...owners], handles);
 }
 
 interface Context {
@@ -99,11 +152,27 @@ interface Context {
 }
 
 /** Stores a plan's command: its records placed, its associates added, and applied as one edit. */
+/**
+ * The middle of what the model holds, from its cells' boxes as the index states them, or null for an empty model. A sheet from a
+ * template looks there (annotation PRD D34): the template's own place is not the drawing's.
+ */
+export function middleOfModel(host: Pick<StylesHost, 'view'>): [number, number] | null {
+  const model = host.view.layoutOwners[0];
+  let box: [number, number, number, number] | null = null;
+  for (const cell of host.view.cells) {
+    if (cell.owner !== model || cell.box === null) continue;
+    const [x0, y0, x1, y1] = cell.box;
+    box = box === null ? [x0, y0, x1, y1] : [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)];
+  }
+  return box === null ? null : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+}
+
 async function store(context: Context, document: CadDocument, seed: number, command: Command): Promise<void> {
   const { host, request, started, said } = context;
   host.view.seed.raise(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
-  placeOperations(host, command.operations, seed);
+  await placeLoadedRecords(host, command, seed);
+  placeOperations(host, command.operations, seed, document);
   const recorded = host.recorded(await host.associated(request.owner, command));
   // Every layout the command touches, and the one the user is on.
   const owners = new Set<string>([request.owner]);
@@ -239,7 +308,7 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
         command = newSheetPlan(document, op.name, op.setup);
         break;
       case 'fromTemplate':
-        command = sheetFromTemplatePlan(document, op.template, op.name, op.scale);
+        command = sheetFromTemplatePlan(document, op.template, op.name, op.scale, { look: middleOfModel(context.host) });
         break;
       case 'rename':
         command = renameSheetPlan(document, op.name, op.to);

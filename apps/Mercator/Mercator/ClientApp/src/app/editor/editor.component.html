@@ -14,7 +14,7 @@
     (layersRequested)="showWindow(stylesPane)"
     (pointsRequested)="showWindow(pointsPane)"
     (typedNumbersRequested)="showWindow(typedNumbersPane)"
-    (layoutAsked)="sketchAsked($event.owner, $event.beside)"
+    (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
 }
 <!-- The drawing's sketches, its toolbar and its status bar in the dock's trays (§5.52), and its tool windows over it or

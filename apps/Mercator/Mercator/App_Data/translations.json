@@ -761,20 +761,45 @@
       "fr": "Modifier la définition d'attribut",
       "nl": "Attribuutdefinitie bewerken"
     },
+    "cmdAttdefEditTitle": {
+      "en": "Change the name, prompt or default value of an attribute definition",
+      "fr": "Modifier le nom, la question ou la valeur par défaut d'une définition d'attribut",
+      "nl": "De naam, vraag of standaardwaarde van een attribuutdefinitie wijzigen"
+    },
+    "cmdAttdefTitle": {
+      "en": "Define an attribute: a text of a block that each insert fills in",
+      "fr": "Définir un attribut : un texte du bloc que chaque insertion remplit",
+      "nl": "Een attribuut definiëren: een tekst van een blok die elke invoeging invult"
+    },
     "cmdAttedit": {
       "en": "Edit attribute values",
       "fr": "Modifier les valeurs d'attribut",
       "nl": "Attribuutwaarden bewerken"
+    },
+    "cmdAtteditTitle": {
+      "en": "Change the attribute values of an insert",
+      "fr": "Modifier les valeurs d'attribut d'une insertion",
+      "nl": "De attribuutwaarden van een invoeging wijzigen"
     },
     "cmdAttributeTable": {
       "en": "Attribute table",
       "fr": "Tableau des attributs",
       "nl": "Attribuuttabel"
     },
+    "cmdAttributeTableTitle": {
+      "en": "List the attribute values of a block's inserts, and save them as CSV",
+      "fr": "Lister les valeurs d'attribut des insertions d'un bloc, et les enregistrer en CSV",
+      "nl": "De attribuutwaarden van de invoegingen van een blok oplijsten en als CSV bewaren"
+    },
     "cmdAttsync": {
       "en": "Update inserts",
       "fr": "Mettre à jour les insertions",
       "nl": "Invoegingen bijwerken"
+    },
+    "cmdAttsyncTitle": {
+      "en": "Pass a block's changed attribute definitions on to its inserts, keeping their values",
+      "fr": "Transmettre aux insertions les définitions d'attribut modifiées d'un bloc, en gardant leurs valeurs",
+      "nl": "De gewijzigde attribuutdefinities van een blok doorgeven aan zijn invoegingen, met behoud van hun waarden"
     },
     "cmdBisector": {
       "en": "Bisector",
@@ -791,20 +816,40 @@
       "fr": "Point de base du bloc",
       "nl": "Basispunt van blok"
     },
+    "cmdBlockBaseTitle": {
+      "en": "Change the base point of a block",
+      "fr": "Changer le point de base d'un bloc",
+      "nl": "Het basispunt van een blok wijzigen"
+    },
     "cmdBlockPurge": {
       "en": "Remove block",
       "fr": "Supprimer un bloc",
       "nl": "Blok verwijderen"
+    },
+    "cmdBlockPurgeTitle": {
+      "en": "Remove a block that nothing in the drawing uses",
+      "fr": "Supprimer un bloc que rien n'utilise dans le dessin",
+      "nl": "Een blok verwijderen dat niets in de tekening gebruikt"
     },
     "cmdBlockRename": {
       "en": "Rename block",
       "fr": "Renommer un bloc",
       "nl": "Blok hernoemen"
     },
+    "cmdBlockRenameTitle": {
+      "en": "Give a block another name",
+      "fr": "Donner un autre nom à un bloc",
+      "nl": "Een blok een andere naam geven"
+    },
     "cmdBoundaryLabels": {
       "en": "Boundary labels",
       "fr": "Étiquettes de limite",
       "nl": "Grenslabels"
+    },
+    "cmdBoundaryLabelsTitle": {
+      "en": "Label lines or parcels with their lengths and corner names",
+      "fr": "Étiqueter des lignes ou des parcelles avec leurs longueurs et les noms des coins",
+      "nl": "Lijnen of percelen labelen met hun lengtes en de namen van de hoeken"
     },
     "cmdBreak": {
       "en": "Break",
@@ -941,10 +986,20 @@
       "fr": "Tableau de coordonnées",
       "nl": "Coördinatentabel"
     },
+    "cmdCoordinateTableTitle": {
+      "en": "Place a table of the coordinates of picked points or a boundary",
+      "fr": "Placer un tableau des coordonnées de points choisis ou d'une limite",
+      "nl": "Een tabel plaatsen met de coördinaten van gekozen punten of een grens"
+    },
     "cmdCoordinatesCsv": {
       "en": "Coordinates as a CSV file",
       "fr": "Coordonnées en fichier CSV",
       "nl": "Coördinaten als CSV-bestand"
+    },
+    "cmdCoordinatesCsvTitle": {
+      "en": "Save the coordinates of picked points or a boundary as a CSV file",
+      "fr": "Enregistrer en fichier CSV les coordonnées de points choisis ou d'une limite",
+      "nl": "De coördinaten van gekozen punten of een grens als CSV-bestand bewaren"
     },
     "cmdCopy": {
       "en": "Copy",
@@ -996,75 +1051,150 @@
       "fr": "Cote alignée",
       "nl": "Uitgelijnde maat"
     },
+    "cmdDimAlignedTitle": {
+      "en": "Dimension the distance between two points, along the line between them",
+      "fr": "Coter la distance entre deux points, le long de la ligne qui les relie",
+      "nl": "De afstand tussen twee punten bematen, langs de lijn ertussen"
+    },
     "cmdDimAngular": {
       "en": "Angle dimension",
       "fr": "Cote d'angle",
       "nl": "Hoekmaat"
+    },
+    "cmdDimAngularTitle": {
+      "en": "Dimension the angle between two lines, or of an arc",
+      "fr": "Coter l'angle entre deux lignes, ou d'un arc",
+      "nl": "De hoek tussen twee lijnen, of van een boog, bematen"
     },
     "cmdDimApplyStyle": {
       "en": "Apply style to dimensions",
       "fr": "Appliquer le style aux cotes",
       "nl": "Stijl op maten toepassen"
     },
+    "cmdDimApplyStyleTitle": {
+      "en": "Give the selected dimensions another style of the drawing",
+      "fr": "Donner aux cotes sélectionnées un autre style du dessin",
+      "nl": "De geselecteerde maten een andere stijl van de tekening geven"
+    },
     "cmdDimArc": {
       "en": "Arc length dimension",
       "fr": "Cote de longueur d'arc",
       "nl": "Maat van de booglengte"
+    },
+    "cmdDimArcTitle": {
+      "en": "Dimension the length along an arc",
+      "fr": "Coter la longueur le long d'un arc",
+      "nl": "De lengte langs een boog bematen"
     },
     "cmdDimBaseline": {
       "en": "Baseline dimension",
       "fr": "Cote en ligne de base",
       "nl": "Basislijnmaat"
     },
+    "cmdDimBaselineTitle": {
+      "en": "Add dimensions that all start from the first line of the last dimension",
+      "fr": "Ajouter des cotes qui partent toutes de la première ligne de la dernière cote",
+      "nl": "Maten toevoegen die allemaal vertrekken van de eerste lijn van de laatste maat"
+    },
     "cmdDimContinue": {
       "en": "Continued dimension",
       "fr": "Cote continue",
       "nl": "Doorlopende maat"
+    },
+    "cmdDimContinueTitle": {
+      "en": "Add dimensions that each go on from the end of the one before",
+      "fr": "Ajouter des cotes qui continuent chacune depuis la fin de la précédente",
+      "nl": "Maten toevoegen die elk verdergaan vanaf het einde van de vorige"
     },
     "cmdDimDiameter": {
       "en": "Diameter dimension",
       "fr": "Cote de diamètre",
       "nl": "Maat van de diameter"
     },
+    "cmdDimDiameterTitle": {
+      "en": "Dimension the diameter of a circle or an arc",
+      "fr": "Coter le diamètre d'un cercle ou d'un arc",
+      "nl": "De diameter van een cirkel of boog bematen"
+    },
     "cmdDimDissociate": {
       "en": "Detach dimension from shapes",
       "fr": "Détacher la cote des formes",
       "nl": "Maat loskoppelen van vormen"
+    },
+    "cmdDimDissociateTitle": {
+      "en": "Detach dimensions from their shapes, so they no longer follow them",
+      "fr": "Détacher les cotes de leurs formes, pour qu'elles ne les suivent plus",
+      "nl": "Maten loskoppelen van hun vormen, zodat ze die niet meer volgen"
     },
     "cmdDimFlip": {
       "en": "Flip arrows",
       "fr": "Retourner les flèches",
       "nl": "Pijlen omdraaien"
     },
+    "cmdDimFlipTitle": {
+      "en": "Turn a dimension's arrows the other way",
+      "fr": "Retourner les flèches d'une cote",
+      "nl": "De pijlen van een maat omdraaien"
+    },
     "cmdDimLinear": {
       "en": "Linear dimension",
       "fr": "Cote linéaire",
       "nl": "Lineaire maat"
+    },
+    "cmdDimLinearTitle": {
+      "en": "Dimension a horizontal or vertical distance",
+      "fr": "Coter une distance horizontale ou verticale",
+      "nl": "Een horizontale of verticale afstand bematen"
     },
     "cmdDimOrdinate": {
       "en": "Ordinate dimension",
       "fr": "Cote d'ordonnée",
       "nl": "Coördinaatmaat"
     },
+    "cmdDimOrdinateTitle": {
+      "en": "Dimension the X or Y coordinate of a point",
+      "fr": "Coter la coordonnée X ou Y d'un point",
+      "nl": "De X- of Y-coördinaat van een punt bematen"
+    },
     "cmdDimOverride": {
       "en": "Dimension overrides",
       "fr": "Écarts de la cote",
       "nl": "Afwijkingen van de maat"
+    },
+    "cmdDimOverrideTitle": {
+      "en": "Give the selected dimensions their own value of a style setting, or remove those values",
+      "fr": "Donner aux cotes sélectionnées leur propre valeur d'un réglage du style, ou retirer ces valeurs",
+      "nl": "De geselecteerde maten een eigen waarde van een stijlinstelling geven, of die waarden weghalen"
     },
     "cmdDimRadius": {
       "en": "Radius dimension",
       "fr": "Cote de rayon",
       "nl": "Maat van de straal"
     },
+    "cmdDimRadiusTitle": {
+      "en": "Dimension the radius of a circle or an arc",
+      "fr": "Coter le rayon d'un cercle ou d'un arc",
+      "nl": "De straal van een cirkel of boog bematen"
+    },
     "cmdDimReassociate": {
       "en": "Attach dimension to shapes",
       "fr": "Rattacher la cote aux formes",
       "nl": "Maat aan vormen koppelen"
     },
+    "cmdDimReassociateTitle": {
+      "en": "Attach a dimension to the points of shapes, so it follows them",
+      "fr": "Rattacher une cote aux points de formes, pour qu'elle les suive",
+      "nl": "Een maat aan de punten van vormen koppelen, zodat ze die volgt"
+    },
     "cmdDimStyle": {
       "en": "Dimension styles",
       "fr": "Styles de cote",
       "nl": "Maatstijlen"
+    },
+    "cmdDimStyleTitle": {
+      "en": "Make and change the dimension styles of the drawing",
+      "fr": "Créer et modifier les styles de cote du dessin",
+      "nl": "De maatstijlen van de tekening maken en wijzigen"
     },
     "cmdDimText": {
       "en": "Dimension text",
@@ -1075,6 +1205,16 @@
       "en": "Move dimension text",
       "fr": "Déplacer le texte de la cote",
       "nl": "Maattekst verplaatsen"
+    },
+    "cmdDimTextEditTitle": {
+      "en": "Move the text of a dimension",
+      "fr": "Déplacer le texte d'une cote",
+      "nl": "De tekst van een maat verplaatsen"
+    },
+    "cmdDimTextTitle": {
+      "en": "Type the text of the selected dimensions; <> stands for the measured length",
+      "fr": "Saisir le texte des cotes sélectionnées ; <> représente la longueur mesurée",
+      "nl": "De tekst van de geselecteerde maten typen; <> staat voor de gemeten lengte"
     },
     "cmdDimTypedAway": {
       "en": "Take the typed number away",
@@ -1261,35 +1401,70 @@
       "fr": "Ajuster l'image",
       "nl": "Afbeelding aanpassen"
     },
+    "cmdImageAdjustTitle": {
+      "en": "Change the brightness, contrast and fade of pictures",
+      "fr": "Modifier la luminosité, le contraste et l'estompage des images",
+      "nl": "De helderheid, het contrast en de vervaging van afbeeldingen wijzigen"
+    },
     "cmdImageClip": {
       "en": "Clip picture",
       "fr": "Découper l'image",
       "nl": "Afbeelding bijsnijden"
+    },
+    "cmdImageClipTitle": {
+      "en": "Clip a picture to a rectangle or a polygon, or show all of it again",
+      "fr": "Découper une image selon un rectangle ou un polygone, ou la montrer entière",
+      "nl": "Een afbeelding bijsnijden tot een rechthoek of een veelhoek, of ze weer helemaal tonen"
     },
     "cmdImageFrame": {
       "en": "Picture frames",
       "fr": "Cadres des images",
       "nl": "Afbeeldingskaders"
     },
+    "cmdImageFrameTitle": {
+      "en": "Switch the frame round every picture of the drawing on or off",
+      "fr": "Activer ou désactiver le cadre autour de chaque image du dessin",
+      "nl": "Het kader rond elke afbeelding van de tekening aan- of uitzetten"
+    },
     "cmdImageManager": {
       "en": "Pictures in the drawing",
       "fr": "Images du dessin",
       "nl": "Afbeeldingen in de tekening"
+    },
+    "cmdImageManagerTitle": {
+      "en": "List the drawing's pictures and how often each is used",
+      "fr": "Lister les images du dessin et combien de fois chacune est utilisée",
+      "nl": "De afbeeldingen van de tekening oplijsten en hoe vaak elk gebruikt wordt"
     },
     "cmdImagePlace": {
       "en": "Place picture",
       "fr": "Placer une image",
       "nl": "Afbeelding plaatsen"
     },
+    "cmdImagePlaceTitle": {
+      "en": "Place a picture, such as a photo or a scan, in the drawing",
+      "fr": "Placer une image, comme une photo ou un scan, dans le dessin",
+      "nl": "Een afbeelding, zoals een foto of een scan, in de tekening plaatsen"
+    },
     "cmdImageReplace": {
       "en": "Replace picture file",
       "fr": "Remplacer le fichier de l'image",
       "nl": "Afbeeldingsbestand vervangen"
     },
+    "cmdImageReplaceTitle": {
+      "en": "Replace the file of a picture; it keeps its place and its width on the ground",
+      "fr": "Remplacer le fichier d'une image ; elle garde sa place et sa largeur sur le terrain",
+      "nl": "Het bestand van een afbeelding vervangen; ze houdt haar plaats en haar breedte op het terrein"
+    },
     "cmdImageToBack": {
       "en": "Picture to back",
       "fr": "Image à l'arrière",
       "nl": "Afbeelding naar achteren"
+    },
+    "cmdImageToBackTitle": {
+      "en": "Put pictures behind everything else",
+      "fr": "Mettre les images derrière tout le reste",
+      "nl": "Afbeeldingen achter al het andere plaatsen"
     },
     "cmdImportInto": {
       "en": "Import into this drawing",
@@ -1315,6 +1490,11 @@
       "en": "Insert block",
       "fr": "Insérer un bloc",
       "nl": "Blok invoegen"
+    },
+    "cmdInsertBlockTitle": {
+      "en": "Insert a block of the drawing at a point",
+      "fr": "Insérer un bloc du dessin en un point",
+      "nl": "Een blok van de tekening op een punt invoegen"
     },
     "cmdInsertSymbol": {
       "en": "Insert symbol",
@@ -1351,6 +1531,11 @@
       "fr": "Mettre à jour les étiquettes",
       "nl": "Grenslabels bijwerken"
     },
+    "cmdLabelsRefreshTitle": {
+      "en": "Make the labels of the selected lines again; labels moved by hand stay where they are",
+      "fr": "Refaire les étiquettes des lignes sélectionnées ; celles déplacées à la main restent en place",
+      "nl": "De labels van de geselecteerde lijnen opnieuw maken; met de hand verplaatste labels blijven staan"
+    },
     "cmdLasso": {
       "en": "Lasso select",
       "fr": "Sélection au lasso",
@@ -1371,15 +1556,35 @@
       "fr": "Style de repère",
       "nl": "Stijl van verwijslijnen"
     },
+    "cmdLeaderStyleTitle": {
+      "en": "Make and change the leader styles of the drawing",
+      "fr": "Créer et modifier les styles de repère du dessin",
+      "nl": "De verwijslijnstijlen van de tekening maken en wijzigen"
+    },
     "cmdLeaderText": {
       "en": "Change leader text",
       "fr": "Modifier le texte du repère",
       "nl": "Tekst van verwijslijn wijzigen"
     },
+    "cmdLeaderTextTitle": {
+      "en": "Change the text of a leader",
+      "fr": "Modifier le texte d'un repère",
+      "nl": "De tekst van een verwijslijn wijzigen"
+    },
+    "cmdLeaderTitle": {
+      "en": "Draw a leader: an arrow from a point to a text",
+      "fr": "Tracer une ligne de repère : une flèche d'un point vers un texte",
+      "nl": "Een verwijslijn tekenen: een pijl van een punt naar een tekst"
+    },
     "cmdLegend": {
       "en": "Legend",
       "fr": "Légende",
       "nl": "Legende"
+    },
+    "cmdLegendTitle": {
+      "en": "Place a legend of the symbols, line styles and hatches the drawing uses",
+      "fr": "Placer une légende des symboles, styles de ligne et hachures du dessin",
+      "nl": "Een legende plaatsen van de symbolen, lijnstijlen en arceringen die de tekening gebruikt"
     },
     "cmdLengthen": {
       "en": "Lengthen",
@@ -1430,6 +1635,11 @@
       "en": "Make block",
       "fr": "Créer un bloc",
       "nl": "Blok maken"
+    },
+    "cmdMakeBlockTitle": {
+      "en": "Make a block of the selected objects, to insert it again elsewhere",
+      "fr": "Créer un bloc des objets sélectionnés, pour l'insérer ailleurs",
+      "nl": "Een blok maken van de geselecteerde objecten, om het elders opnieuw in te voegen"
     },
     "cmdMatchProperties": {
       "en": "Match properties",
@@ -1491,10 +1701,25 @@
       "fr": "Modifier les flèches du repère",
       "nl": "Pijlen van verwijslijn wijzigen"
     },
+    "cmdMultileaderEditTitle": {
+      "en": "Add an arrow to a leader, or remove one",
+      "fr": "Ajouter une flèche à un repère, ou en retirer une",
+      "nl": "Een pijl aan een verwijslijn toevoegen, of er een weghalen"
+    },
+    "cmdMultileaderTitle": {
+      "en": "Draw a leader in a leader style, with one or more arrows to the same text",
+      "fr": "Tracer un repère dans un style de repère, avec une ou plusieurs flèches vers le même texte",
+      "nl": "Een verwijslijn tekenen in een verwijslijnstijl, met één of meer pijlen naar dezelfde tekst"
+    },
     "cmdNorthArrow": {
       "en": "North arrow",
       "fr": "Flèche du nord",
       "nl": "Noordpijl"
+    },
+    "cmdNorthArrowTitle": {
+      "en": "Place a north arrow that follows the turn of its view",
+      "fr": "Placer une flèche du nord qui suit la rotation de sa vue",
+      "nl": "Een noordpijl plaatsen die de draaiing van zijn weergave volgt"
     },
     "cmdOffset": {
       "en": "Offset",
@@ -1581,30 +1806,60 @@
       "fr": "Ajuster le PDF",
       "nl": "PDF aanpassen"
     },
+    "cmdPdfAdjustTitle": {
+      "en": "Change the fade and contrast of PDFs, or show them in one colour",
+      "fr": "Modifier l'estompage et le contraste des PDF, ou les afficher en une couleur",
+      "nl": "De vervaging en het contrast van PDF's wijzigen, of ze in één kleur tonen"
+    },
     "cmdPdfClip": {
       "en": "Clip PDF",
       "fr": "Découper le PDF",
       "nl": "PDF bijsnijden"
+    },
+    "cmdPdfClipTitle": {
+      "en": "Clip a PDF to a rectangle or a polygon, or show the whole page again",
+      "fr": "Découper un PDF selon un rectangle ou un polygone, ou montrer toute la page",
+      "nl": "Een PDF bijsnijden tot een rechthoek of een veelhoek, of weer de hele pagina tonen"
     },
     "cmdPdfLayers": {
       "en": "PDF layers",
       "fr": "Calques du PDF",
       "nl": "PDF-lagen"
     },
+    "cmdPdfLayersTitle": {
+      "en": "Show or hide the layers of a PDF",
+      "fr": "Afficher ou masquer les calques d'un PDF",
+      "nl": "De lagen van een PDF tonen of verbergen"
+    },
     "cmdPdfPlace": {
       "en": "Place PDF",
       "fr": "Placer un PDF",
       "nl": "PDF plaatsen"
+    },
+    "cmdPdfPlaceTitle": {
+      "en": "Place a page of a PDF in the drawing",
+      "fr": "Placer une page d'un PDF dans le dessin",
+      "nl": "Een pagina van een PDF in de tekening plaatsen"
     },
     "cmdPdfReplace": {
       "en": "Replace PDF file",
       "fr": "Remplacer le fichier PDF",
       "nl": "PDF-bestand vervangen"
     },
+    "cmdPdfReplaceTitle": {
+      "en": "Replace the file of a PDF, keeping its place",
+      "fr": "Remplacer le fichier d'un PDF en gardant sa place",
+      "nl": "Het bestand van een PDF vervangen, met behoud van de plaats"
+    },
     "cmdPdfScale": {
       "en": "PDF plan scale",
       "fr": "Échelle du plan du PDF",
       "nl": "Plan-schaal van de PDF"
+    },
+    "cmdPdfScaleTitle": {
+      "en": "Scale a PDF page as a plan drawn at 1:n",
+      "fr": "Mettre une page PDF à l'échelle d'un plan dessiné au 1:n",
+      "nl": "Een PDF-pagina schalen als een plan getekend op 1:n"
     },
     "cmdPenTables": {
       "en": "Pen tables",
@@ -1711,6 +1966,11 @@
       "fr": "Cotation rapide",
       "nl": "Snel maatvoeren"
     },
+    "cmdQuickDimTitle": {
+      "en": "Dimension every straight side of the picked shapes at once",
+      "fr": "Coter d'un coup chaque côté droit des formes choisies",
+      "nl": "Elke rechte zijde van de gekozen vormen in één keer bematen"
+    },
     "cmdQuickSelect": {
       "en": "Quick select",
       "fr": "Sélection rapide",
@@ -1786,6 +2046,11 @@
       "fr": "Polices remplacées",
       "nl": "Vervangen lettertypen"
     },
+    "cmdReplacedFontsTitle": {
+      "en": "Show which fonts of the drawing are replaced here, and by which",
+      "fr": "Afficher quelles polices du dessin sont remplacées ici, et par lesquelles",
+      "nl": "Tonen welke lettertypen van de tekening hier vervangen zijn, en waardoor"
+    },
     "cmdReverse": {
       "en": "Reverse",
       "fr": "Inverser",
@@ -1820,6 +2085,11 @@
       "en": "Scale bar",
       "fr": "Échelle graphique",
       "nl": "Schaalbalk"
+    },
+    "cmdScaleBarTitle": {
+      "en": "Place a scale bar that follows the scale of its view",
+      "fr": "Placer une échelle graphique qui suit l'échelle de sa vue",
+      "nl": "Een schaalbalk plaatsen die de schaal van zijn weergave volgt"
     },
     "cmdScaleTitle": {
       "en": "Make the selected objects larger or smaller from a base point",
@@ -1876,40 +2146,80 @@
       "fr": "Copier la feuille",
       "nl": "Blad kopiëren"
     },
+    "cmdSheetCopyTitle": {
+      "en": "Copy the sheet with everything on it",
+      "fr": "Copier la feuille avec tout ce qu'elle contient",
+      "nl": "Het blad kopiëren met alles wat erop staat"
+    },
     "cmdSheetDelete": {
       "en": "Delete sheet",
       "fr": "Supprimer la feuille",
       "nl": "Blad verwijderen"
+    },
+    "cmdSheetDeleteTitle": {
+      "en": "Delete the sheet and everything on it",
+      "fr": "Supprimer la feuille et tout ce qu'elle contient",
+      "nl": "Het blad verwijderen met alles wat erop staat"
     },
     "cmdSheetFromTemplate": {
       "en": "Sheet from template",
       "fr": "Feuille depuis un modèle",
       "nl": "Blad van sjabloon"
     },
+    "cmdSheetFromTemplateTitle": {
+      "en": "Add a sheet from a template, with its title block and view",
+      "fr": "Ajouter une feuille depuis un modèle, avec son cartouche et sa vue",
+      "nl": "Een blad toevoegen van een sjabloon, met zijn titelblok en weergave"
+    },
     "cmdSheetMove": {
       "en": "Move sheet",
       "fr": "Déplacer la feuille",
       "nl": "Blad verplaatsen"
+    },
+    "cmdSheetMoveTitle": {
+      "en": "Change the place of the sheet among the tabs",
+      "fr": "Changer la place de la feuille parmi les onglets",
+      "nl": "De plaats van het blad tussen de tabbladen wijzigen"
     },
     "cmdSheetNew": {
       "en": "New sheet",
       "fr": "Nouvelle feuille",
       "nl": "Nieuw blad"
     },
+    "cmdSheetNewTitle": {
+      "en": "Add a sheet: its name, paper, margins and plot setup",
+      "fr": "Ajouter une feuille : son nom, son papier, ses marges et ses réglages d'impression",
+      "nl": "Een blad toevoegen: zijn naam, papier, marges en afdrukinstellingen"
+    },
     "cmdSheetRename": {
       "en": "Rename sheet",
       "fr": "Renommer la feuille",
       "nl": "Blad hernoemen"
+    },
+    "cmdSheetRenameTitle": {
+      "en": "Give the sheet another name",
+      "fr": "Donner un autre nom à la feuille",
+      "nl": "Het blad een andere naam geven"
     },
     "cmdSheetSaveTemplate": {
       "en": "Save sheet as template",
       "fr": "Enregistrer la feuille comme modèle",
       "nl": "Blad bewaren als sjabloon"
     },
+    "cmdSheetSaveTemplateTitle": {
+      "en": "Save the sheet as a template for other sheets and drawings",
+      "fr": "Enregistrer la feuille comme modèle pour d'autres feuilles et dessins",
+      "nl": "Het blad bewaren als sjabloon voor andere bladen en tekeningen"
+    },
     "cmdSheetSetup": {
       "en": "Page setup",
       "fr": "Mise en page",
       "nl": "Pagina-instelling"
+    },
+    "cmdSheetSetupTitle": {
+      "en": "Set the sheet's paper, pen table and plot origin",
+      "fr": "Régler le papier, la table de plumes et l'origine d'impression de la feuille",
+      "nl": "Het papier, de pentabel en de afdrukoorsprong van het blad instellen"
     },
     "cmdSnapPoint": {
       "en": "Mark snap point",
@@ -2026,6 +2336,11 @@
       "fr": "Mettre à jour les tableaux",
       "nl": "Tabellen bijwerken"
     },
+    "cmdTablesRefreshTitle": {
+      "en": "Make the tables, legends, north arrows and scale bars that no longer match again, where they stand",
+      "fr": "Refaire, là où ils sont, les tableaux, légendes, flèches du nord et échelles qui ne correspondent plus",
+      "nl": "Tabellen, legendes, noordpijlen en schaalbalken die niet meer kloppen opnieuw maken waar ze staan"
+    },
     "cmdTakeCurrentProperties": {
       "en": "Take current properties",
       "fr": "Prendre les propriétés courantes",
@@ -2046,6 +2361,16 @@
       "fr": "Style de texte courant",
       "nl": "Huidige tekststijl"
     },
+    "cmdTextStyleCurrentTitle": {
+      "en": "Choose the text style that new texts take",
+      "fr": "Choisir le style de texte que prennent les nouveaux textes",
+      "nl": "De tekststijl kiezen die nieuwe teksten krijgen"
+    },
+    "cmdTextStyleTitle": {
+      "en": "Make and change the text styles of the drawing",
+      "fr": "Créer et modifier les styles de texte du dessin",
+      "nl": "De tekststijlen van de tekening maken en wijzigen"
+    },
     "cmdTextTitle": {
       "en": "Place a single line of text",
       "fr": "Placer une ligne de texte",
@@ -2065,6 +2390,11 @@
       "en": "Make title block",
       "fr": "Créer un cartouche",
       "nl": "Titelblok maken"
+    },
+    "cmdTitleBlockTitle": {
+      "en": "Make a title block of the sheet's drawing; the texts you tick change per sheet",
+      "fr": "Créer un cartouche du dessin de la feuille ; les textes cochés changent par feuille",
+      "nl": "Een titelblok maken van de tekening van het blad; de aangevinkte teksten veranderen per blad"
     },
     "cmdToggleDyn": {
       "en": "Dynamic input on/off",
@@ -2145,6 +2475,11 @@
       "en": "Typed numbers",
       "fr": "Nombres saisis",
       "nl": "Getypte getallen"
+    },
+    "cmdTypedNumbersTitle": {
+      "en": "List the dimensions whose number was typed instead of measured",
+      "fr": "Lister les cotes dont le nombre a été saisi au lieu d'être mesuré",
+      "nl": "De maten oplijsten waarvan het getal getypt is in plaats van gemeten"
     },
     "cmdUcs": {
       "en": "Coordinate system",
@@ -2236,6 +2571,11 @@
       "fr": "Mettre à jour les champs",
       "nl": "Velden bijwerken"
     },
+    "cmdUpdateFieldTitle": {
+      "en": "Fill in the attributes that fill themselves in, such as scale, date and sheet number",
+      "fr": "Remplir les attributs qui se remplissent seuls, comme l'échelle, la date et le numéro de feuille",
+      "nl": "De attributen invullen die zichzelf invullen, zoals schaal, datum en bladnummer"
+    },
     "cmdUpdateFromLibrary": {
       "en": "Update from library",
       "fr": "Mettre à jour depuis la bibliothèque",
@@ -2251,45 +2591,90 @@
       "fr": "Nouvelle vue",
       "nl": "Nieuwe weergave"
     },
+    "cmdViewAddTitle": {
+      "en": "Add a view of the model to the sheet",
+      "fr": "Ajouter une vue du modèle à la feuille",
+      "nl": "Een weergave van het model aan het blad toevoegen"
+    },
     "cmdViewClip": {
       "en": "Clip view",
       "fr": "Découper la vue",
       "nl": "Weergave bijsnijden"
+    },
+    "cmdViewClipTitle": {
+      "en": "Give a view the boundary of a closed shape or a polygon, or take it away",
+      "fr": "Donner à une vue le contour d'une forme fermée ou d'un polygone, ou le retirer",
+      "nl": "Een weergave de rand van een gesloten vorm of een veelhoek geven, of die weghalen"
     },
     "cmdViewCorrection": {
       "en": "Scale correction",
       "fr": "Correction d'échelle",
       "nl": "Schaalcorrectie"
     },
+    "cmdViewCorrectionTitle": {
+      "en": "Set the views' scale correction: 2 draws texts and line weights at half their size",
+      "fr": "Régler la correction d'échelle des vues : 2 dessine textes et épaisseurs de ligne à la moitié de leur taille",
+      "nl": "De schaalcorrectie van de weergaven instellen: 2 tekent teksten en lijndiktes op de helft van hun grootte"
+    },
     "cmdViewFreeze": {
       "en": "Layers in view",
       "fr": "Calques dans la vue",
       "nl": "Lagen in weergave"
+    },
+    "cmdViewFreezeTitle": {
+      "en": "Freeze or thaw layers in the selected views only",
+      "fr": "Geler ou libérer des calques dans les vues sélectionnées seulement",
+      "nl": "Lagen bevriezen of ontdooien in alleen de geselecteerde weergaven"
     },
     "cmdViewLock": {
       "en": "Lock view",
       "fr": "Verrouiller la vue",
       "nl": "Weergave vergrendelen"
     },
+    "cmdViewLockTitle": {
+      "en": "Lock or unlock views: a locked view keeps its scale and its part of the model",
+      "fr": "Verrouiller ou déverrouiller des vues : une vue verrouillée garde son échelle et sa partie du modèle",
+      "nl": "Weergaven vergrendelen of ontgrendelen: een vergrendelde weergave houdt haar schaal en haar deel van het model"
+    },
     "cmdViewOnOff": {
       "en": "View on or off",
       "fr": "Vue activée ou non",
       "nl": "Weergave aan of uit"
+    },
+    "cmdViewOnOffTitle": {
+      "en": "Switch views on or off",
+      "fr": "Activer ou désactiver des vues",
+      "nl": "Weergaven aan- of uitzetten"
     },
     "cmdViewScale": {
       "en": "View scale",
       "fr": "Échelle de la vue",
       "nl": "Schaal van de weergave"
     },
+    "cmdViewScaleTitle": {
+      "en": "Set the scale of the selected views",
+      "fr": "Régler l'échelle des vues sélectionnées",
+      "nl": "De schaal van de geselecteerde weergaven instellen"
+    },
     "cmdViewShow": {
       "en": "Show in view",
       "fr": "Afficher dans la vue",
       "nl": "Tonen in weergave"
     },
+    "cmdViewShowTitle": {
+      "en": "Choose what a view shows: a window in the model, the extents or the current view",
+      "fr": "Choisir ce que montre une vue : une fenêtre du modèle, l'étendue ou la vue actuelle",
+      "nl": "Kiezen wat een weergave toont: een venster in het model, alles of de huidige weergave"
+    },
     "cmdViewTurn": {
       "en": "Turn view",
       "fr": "Tourner la vue",
       "nl": "Weergave draaien"
+    },
+    "cmdViewTurnTitle": {
+      "en": "Turn the views: north up, along a line, or by an angle",
+      "fr": "Tourner les vues : le nord en haut, le long d'une ligne ou d'un angle",
+      "nl": "De weergaven draaien: noorden boven, langs een lijn of over een hoek"
     },
     "cmdXline": {
       "en": "Construction line",

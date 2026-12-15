@@ -135,6 +135,20 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     expect(texts).toContain('N');
   });
 
+  // The scans that find a table or a label again look for the handle of the drawing's APPID record in a cell's lines. A new one held a
+  // copy of the record by name instead, so after the drawing was opened again a scale bar no longer followed its view, and the check
+  // before plotting no longer saw it (annotation PRD D39, found by hand in the browser).
+  it('names the drawing’s own APPID record in the xdata of a table it makes, and of one it makes again', async () => {
+    const host = surveyHost();
+    const ctx = context(host);
+    const registered = () => ({ $h: hex(host.view.builder.entities([]).document.appIds.get('MERCATOR_ANNOT')!.handle) });
+    const appIds = async () => (await carrying(host, TABLE_ID)).map(({ copy }) => (copy.records[0][1]['extendedData'] as { appId: unknown }[]).map((data) => data.appId));
+    await applyAnnotate(host, request('Bar'), { kind: 'table', op: { op: 'scaleBar', options: { at: [0, 0, 0], scale: 500, unitsPerMetre: ctx.unitsPerMetre, paperLengthMm: 40 }, followView: null } }, ctx);
+    expect(await appIds()).toEqual([[registered()]]);
+    await applyAnnotate(host, request('Bar'), { kind: 'table', op: { op: 'scaleBar', options: { at: [0, 0, 0], scale: 250, unitsPerMetre: ctx.unitsPerMetre, paperLengthMm: 40 }, followView: null } }, ctx);
+    expect(await appIds()).toEqual([[registered()]]);
+  });
+
   // The shapes of a table stand round zero in their block: a refresh made them at the place the table was first put, so after a
   // conversion to another coordinate system it was drawn hundreds of kilometres away (found 2026-12-15).
   it('keeps the place of a table on its insert, so a refresh leaves one that was moved where it is', async () => {
