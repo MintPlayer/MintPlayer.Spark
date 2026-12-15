@@ -162,6 +162,30 @@ describe('tables, north arrow, scale bar and legend (D8), as one command', () =>
     expect([placed[0].insertPoint.x, placed[0].insertPoint.y]).toEqual([5, 6]);
   });
 
+  // A copied sheet, or two sheets made from one template, left two tables on one block: making one again changed both (found 2026-12-15).
+  it('gives a table whose block another table shows a block of its own when it is made again, and leaves the other as it was', async () => {
+    const host = surveyHost();
+    const ctx = context(host);
+    const arrow = (view: string) => ({ kind: 'table' as const, op: { op: 'north' as const, options: { at: [0, 0, 0] as [number, number, number], sizeMm: 20, scale: 500, unitsPerMetre: 1, rotation: 0 }, followView: view } });
+    await applyAnnotate(host, request('North'), arrow('A1'), ctx);
+    await applyAnnotate(host, request('North'), arrow('B2'), ctx);
+    const idOf = (entity: unknown): string => String(readKeyValues(entity as Insert, 'MERCATOR_ANNOT').get(TABLE_ID));
+    const of = (view: string): Insert => (holding(host, TABLE_ID) as Insert[]).find((insert) => idOf(insert).endsWith(view))!;
+    // What a copy of the sheet leaves: the second arrow shows the first one's block.
+    const copies = await carrying(host, TABLE_ID);
+    const second = copies.find(({ values }) => String(values.get(TABLE_ID)).endsWith('B2'))!.copy;
+    (second.entity as Insert).block = of('A1').block;
+    await host.applyEdit(replaceCommand('Copy', [second]).operations, [MODEL_SPACE], 0);
+    expect(of('B2').block?.handle).toBe(of('A1').block?.handle);
+    const shapesOfFirst = of('A1').block!.entities.map((entity) => entity.handle);
+    // The view of the second turned: only the second is made again.
+    const sources = { rows: () => undefined, legend: [], view: (id: string | null) => (id === 'B2' ? { scale: 500, north: 0.5 } : id === 'A1' ? { scale: 500, north: 0 } : null) };
+    await applyAnnotate(host, request('Refresh'), { kind: 'table', op: { op: 'refresh', ids: [] } }, context(host, { sources }));
+    expect(of('B2').block?.handle).not.toBe(of('A1').block?.handle);
+    expect(of('A1').block!.entities.map((entity) => entity.handle)).toEqual(shapesOfFirst);
+    expect(of('B2').block!.entities.length).toBeGreaterThan(0);
+  });
+
   it('makes a legend, and a second one with the same id replaces the first', async () => {
     const host = surveyHost();
     const op = (title: string) => ({ kind: 'table' as const, op: { op: 'legend' as const, items: [{ kind: 'symbol' as const, name: 'Pole', ref: 'POLE' }], at: [0, 0] as [number, number], id: 'legend', textHeightMm: 2.5, title } });

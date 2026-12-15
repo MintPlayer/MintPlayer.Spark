@@ -10,7 +10,7 @@ import {
   type CoordinateRow,
   type LegendItem,
 } from '@mintplayer/mercator-annotate';
-import { addEntitiesCommand, currentLayer, entityRecordHandles, eraseCommand, Insert, MText, NORTH_TABLE, ownersOf, readKeyValues, recordKeyValues, replaceCommand, TABLE_ID, XYZ, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, currentLayer, entityRecordHandles, eraseCommand, Insert, MText, NORTH_TABLE, ownersOf, readKeyValues, recordKeyValues, replaceCommand, TABLE_ID, XYZ, type BlockRecord, type Command, type Entity, type Layer, type RecordObject } from '@mintplayer/mercator-cad';
 import { DrawContext } from '@mintplayer/mercator-render';
 import {
   inCurrentStyle,
@@ -417,7 +417,16 @@ async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made:
   const old = have.find(({ id }) => id === made.id)?.members[0];
   work.register();
   if (old !== undefined && old.entity instanceof Insert && old.entity.block !== null) {
-    await replaceBlockShapes(work, old.entity.block, made.entities);
+    // A block another table uses too (a copied sheet, two sheets from one template) is left to it: this table gets a block of its own,
+    // so making it again changes nothing on the other sheet (found 2026-12-15).
+    if (sharesBlock(have, old)) {
+      const own = ownBlock(work, made.entities);
+      if (own === null) {
+        work.said.push('tableBlockRefused');
+        return;
+      }
+      old.entity.block = own;
+    } else await replaceBlockShapes(work, old.entity.block, made.entities);
     if (place) {
       old.entity.insertPoint = new XYZ(...made.at);
       old.entity.rotation = 0;
@@ -426,18 +435,30 @@ async function put(work: Work, have: Awaited<ReturnType<typeof tablesOf>>, made:
     work.replace([old]);
     return;
   }
-  const name = freeBlockName(work, new Set(), 'U');
-  if (!newBlock(work, name, made.entities)) {
+  const block = ownBlock(work, made.entities);
+  if (block === null) {
     work.said.push('tableBlockRefused');
     return;
   }
-  const block = work.document.blockRecords.get(name);
-  if (block === null) return;
   const insert = new Insert();
   insert.block = block;
   insert.insertPoint = new XYZ(...made.at);
   stamp(insert, ANNOT_APP, values);
   work.addEntities([insert]);
+}
+
+/** A new anonymous block of these shapes; null when the drawing refuses it. */
+function ownBlock(work: Work, entities: Made['entities']): BlockRecord | null {
+  const name = freeBlockName(work, new Set(), 'U');
+  return newBlock(work, name, entities) ? work.document.blockRecords.get(name) : null;
+}
+
+/** Whether another table's INSERT shows the block of `old`. Only tables show a table's block, and `have` holds every table of the drawing. */
+function sharesBlock(have: Awaited<ReturnType<typeof tablesOf>>, old: PlacedCopy): boolean {
+  const block = old.entity instanceof Insert ? old.entity.block : null;
+  if (block === null) return false;
+  const self = old.records[0][0];
+  return have.some(({ members }) => members.some((member) => member.records[0][0] !== self && member.entity instanceof Insert && member.entity.block?.handle === block.handle));
 }
 
 /**

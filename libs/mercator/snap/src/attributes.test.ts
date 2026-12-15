@@ -227,6 +227,8 @@ describe('fields: attributes that fill themselves in (D11)', () => {
     expect(fieldText({ kind: 'date', format: null }, context)).toBe('14/12/2026');
     expect(fieldText({ kind: 'date', format: 'yyyy-MM-dd' }, context)).toBe('2026-12-14');
     expect(fieldText({ kind: 'coordinateSystem', format: null }, context)).toBe('Belgian Lambert 72');
+    // A code Mercator knows by name is written with its name, as a plan says it.
+    expect(fieldText({ kind: 'coordinateSystem', format: null }, { ...context, coordinateSystem: 'EPSG:31370' })).toBe('Lambert 72 (EPSG:31370)');
     expect(fieldText({ kind: 'sheetNumber', format: null }, context)).toBe('2');
     expect(fieldText({ kind: 'sheetName', format: null }, context)).toBe('Plan');
     expect(fieldText({ kind: 'drawingName', format: null }, context)).toBe('P-17');

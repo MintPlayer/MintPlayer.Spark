@@ -1,4 +1,5 @@
 import { changeKeyValues, readKeyValues, type CadObject } from '@mintplayer/mercator-cad';
+import { crsName } from '@mintplayer/mercator-core';
 
 // Attributes that fill themselves in (annotation PRD D11): a title block's scale, date, coordinate system, sheet number,
 // sheet name, drawing name and number of sheets. How an attribute says so is Mercator's own xdata on its ATTDEF, in the group
@@ -47,6 +48,12 @@ export function formatDate(date: Date, pattern: string): string {
 }
 
 /** The text of one field for a context, or null when the context does not have what it needs. */
+/** A coordinate system as a plan names it: `Lambert 72 (EPSG:31370)` for one Mercator knows by name, else as it was given. */
+const systemText = (code: string): string => {
+  const name = crsName(code);
+  return name === code ? code : `${name} (${code})`;
+};
+
 export function fieldText(field: AttributeField, context: FieldContext): string | null {
   const format = field.format ?? DEFAULT_FORMAT[field.kind] ?? null;
   switch (field.kind) {
@@ -55,7 +62,7 @@ export function fieldText(field: AttributeField, context: FieldContext): string 
     case 'date':
       return formatDate(context.date, format ?? 'dd/MM/yyyy');
     case 'coordinateSystem':
-      return context.coordinateSystem;
+      return context.coordinateSystem === null ? null : systemText(context.coordinateSystem);
     case 'sheetNumber':
       return context.sheetNumber === null ? null : String(context.sheetNumber);
     case 'sheetName':

@@ -368,6 +368,10 @@ own (#848, owner, 2026-12-14), because it is live today.
 
 - **D9 — A sheet is the file's own layout,** so AutoCAD shows the same. A new one starts from a template (D24). Views can be added, turned, locked and given their own hidden layers.
 - **D10 — Paper is an A size, or an A size's height with any length.** More than a third of the real plans are not an A size (F2). The length can follow from the drawing.
+  - The forms of "New sheet" and "Page setup" have the length in mm: empty is the A size's own, a larger number makes a long sheet (`User_…`), less or no number is refused (2026-12-15, found by the E2E tests:
+    the model had the length, the forms didn't). "Page setup" starts from the chosen sheet's own paper; before, it showed A3 whatever the sheet had, so OK on an A1 sheet made it A3.
+    It sends no change when nothing changed. Proven by `paper-form.spec.ts`.
+  - *Not yet:* the length doesn't follow the drawing by itself; the user types it.
 - **D11 — A title block is a block with attributes,** and part of a template (D24). What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
   programs see plain text.
   - The office's title block is loose text, never attributes (F2). So when a sheet is saved as a template, Mercator lists the texts on the paper. The user ticks those that differ per plan and gives each a
@@ -375,7 +379,11 @@ own (#848, owner, 2026-12-14), because it is live today.
 - **D24 — A new sheet starts from a template in the library** (owner, grill 6, 2026-12-14). A template is a whole sheet: the paper, the title block with its logo, the place of the views, the
   legend, the north arrow, a scale bar if wanted (none of 23 delivered plans has one) and the pen table. "New sheet" asks for a template and a scale.
   - Any sheet of any drawing can be saved as a template, so an office's own sheet comes in by uploading its DWG. The title block's fields are emptied then, so no client's data comes along.
-  - Mercator brings a few plain ones: A4, A3, A1 and a long one.
+  - Mercator brings a few plain ones: A4, A3, A1 and a long one (A1 high, 2 × A1 long). Each has margins of 10 mm, one view beside a title block of seven rows, and a north arrow that follows the view; the scale, date,
+    coordinate system and sheet number fill themselves in. They were missing until 2026-12-15 (found by the E2E tests). They are made in the browser on the starter's document as it is read, with the same code that
+    writes every sheet, so the server and the starter's file are unchanged (*mine*: a DXF written by hand in C# would duplicate that code, and only the browser reads it back). Proven by `plain-templates.spec.ts`.
+  - A table on a block that another table shows too (a copied sheet, two sheets from one template) gets a block of its own when it is made again, so the other sheet stays as it was (2026-12-15; the spec fails without it).
+  - The coordinate system field writes the name with the code, `Lambert 72 (EPSG:31370)`, as a plan says it.
   - A template that changes later leaves the sheets made from it as they are. Mercator offers the update, as it does for placed symbols (library update PRD D5), and the user chooses.
   - *Rejected:* only the title block from the library (the rest would be placed by hand on every plan), and copying a sheet from another drawing (its client's data comes along).
 - **D12 — A check before plotting a boundary plan.** It goes through the decree's list (F3) and says what is missing. It never stops the plot.
