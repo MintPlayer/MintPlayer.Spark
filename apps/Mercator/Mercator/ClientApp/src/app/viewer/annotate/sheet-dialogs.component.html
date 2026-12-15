@@ -44,13 +44,24 @@
             <label [xxs]="12" [sm]="4" for="sheet-size">{{ 'app.sheetPaper' | t }}</label>
             <div [xxs]="12" [sm]="8">
               <bs-select id="sheet-size" [ngModel]="size()" (ngModelChange)="size.set($event)" data-sheet-size>
-                @for (own of sizes; track own) {
-                  <option [ngValue]="own">{{ own }}</option>
+                @for (own of sizes(); track own.value) {
+                  <option [ngValue]="own.value">{{ own.label }}</option>
                 }
               </bs-select>
               <bs-checkbox [checked]="landscape()" (checkedChange)="landscape.set($event)" data-sheet-landscape>{{ 'app.sheetLandscape' | t }}</bs-checkbox>
             </div>
           </div>
+          @if (!isOwn()) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="sheet-length">{{ 'app.sheetLength' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="sheet-length" type="text" inputmode="decimal" autocomplete="off" [placeholder]="ownLength()" [title]="'app.sheetLengthTitle' | t" [value]="length()" (input)="length.set($any($event.target).value)" data-sheet-length />
+                @if (lengthMessage(); as text) {
+                  <bs-alert color="warning" data-sheet-length-refused>{{ text }}</bs-alert>
+                }
+              </div>
+            </div>
+          }
         }
         @if (dialog() === 'sheetFromTemplate') {
           <div bsRow class="field">

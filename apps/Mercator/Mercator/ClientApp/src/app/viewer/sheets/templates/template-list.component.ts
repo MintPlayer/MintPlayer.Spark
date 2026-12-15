@@ -1,11 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { plainTitle } from './plain-templates';
 import { templatePicture, type TemplateListing } from './template-graft';
 
 /** A template's identity in the list: its drawing and its name. */
@@ -32,12 +34,22 @@ export class TemplateListComponent {
   readonly removed = output<TemplateListing>();
 
   protected readonly colors = Color;
+  private readonly lang = inject(SparkLanguageService);
   /** The template whose name is being typed, with the text so far. */
   protected readonly renaming = signal<{ id: string; text: string } | null>(null);
   /** The template the user is asked about deleting. */
   protected readonly asking = signal<string | null>(null);
 
-  protected readonly rows = computed(() => this.listings().map((listing) => ({ listing, id: templateId(listing), picture: templatePicture(listing), sides: `${listing.paper} (${Math.round(listing.size[0])} x ${Math.round(listing.size[1])} mm)` })));
+  protected readonly rows = computed(() =>
+    this.listings().map((listing) => ({
+      listing,
+      id: templateId(listing),
+      // Mercator's own plain templates have a constant name in the starter; the list shows it in the user's language (annotation PRD D24).
+      title: listing.starter ? plainTitle(listing.name, (key) => this.lang.t(key)) : listing.name,
+      picture: templatePicture(listing),
+      sides: `${listing.paper === '' ? '' : `${listing.paper} `}(${Math.round(listing.size[0])} x ${Math.round(listing.size[1])} mm)`,
+    })),
+  );
 
   protected startRename(listing: TemplateListing): void {
     this.asking.set(null);

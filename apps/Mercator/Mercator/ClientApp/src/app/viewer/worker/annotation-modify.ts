@@ -38,6 +38,7 @@ import {
   makeBlockPlan,
   rescalePaperText,
   shiftShapes,
+  pageSetupOf,
   sheetsOf,
   sheetTemplateTexts,
   sheetTexts,
@@ -138,6 +139,10 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const layout = document === undefined ? undefined : sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === query.owner);
       const listed = document === undefined || layout === undefined ? null : sheetTemplateTexts(document, layout.name);
       return { kind: 'templateTexts', sheet: layout?.name ?? null, texts: listed === null || 'refused' in listed ? [] : listed };
+    }
+    if (query.kind === 'pageSetups') {
+      const document = await host.freshDocument?.(null, []);
+      return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };
     }
     const found = await host.readShapes(query.entities, false);
     const texts = sheetTexts(found.map(({ entity, records }) => ({ handle: records[0][0], entity })));

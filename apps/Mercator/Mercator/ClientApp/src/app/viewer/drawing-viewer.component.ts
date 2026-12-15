@@ -3563,6 +3563,10 @@ export class DrawingViewerComponent {
     if (request.kind === 'dialog' && request.dialog === 'sheetSaveTemplate' && this.activeOwner() !== null) {
       void this.annotation.ask({ kind: 'templateTexts', owner: this.activeOwner()! }).then((answer) => this.dialogData.set({ texts: answer.texts }));
     }
+    // Annotation PRD D10: the page setup starts from the paper each sheet has, which only the worker can read.
+    if (request.kind === 'dialog' && request.dialog === 'sheetSetup') {
+      void this.annotation.ask({ kind: 'pageSetups' }).then((answer) => this.dialogData.set({ setups: answer.setups }));
+    }
     // Surveying PRD D21: the form of FITPOINTS lists the pairs the numbers give, asked of the worker at each showing.
     if (request.kind === 'dialog' && request.dialog === FIT_DIALOG) this.fitting.askCandidates((request.data as FitDialogData).shapes);
     this.dialog.set(request.kind === 'dialog' ? (request.dialog ?? null) : null);

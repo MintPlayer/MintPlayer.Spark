@@ -6,7 +6,6 @@ import type { TemplateListing } from '../sheets/templates/template-graft';
 import { FormsModule } from '@angular/forms';
 import {
   pageSetup,
-  paperSpec,
   PAPER_SIZES,
   type PageSetup,
   type SheetCopyAnswer,
@@ -28,7 +27,10 @@ import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@min
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { fillText } from '../../fill-text';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { typedNumber } from './annotation-forms';
+import { DEFAULT_PAPER_FORM, OWN_SIZE, ownPaperLabel, paperAnswer, paperFormOf, setupChanges, type PaperForm } from './paper-form';
 
 /** The dialogs of the sheet commands that ask one thing or two (annotation PRD D9, D10, D24): a name, a place, a paper, a template. */
 export const SHEET_DIALOG_NAMES = ['sheetNew', 'sheetFromTemplate', 'sheetRename', 'sheetCopy', 'sheetMove', 'sheetDelete', 'sheetSetup', 'sheetSaveTemplate'] as const;
@@ -98,12 +100,36 @@ export class SheetDialogsComponent {
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
-  protected readonly sizes = PAPER_SIZES.map((size) => size.name);
+  protected readonly lang = inject(SparkLanguageService);
   protected readonly open = computed(() => (SHEET_DIALOG_NAMES as readonly string[]).includes(this.dialog() ?? ''));
   protected readonly name = signal('');
   protected readonly sheet = signal('');
-  protected readonly size = signal('A3');
-  protected readonly landscape = signal(true);
+  protected readonly size = signal(DEFAULT_PAPER_FORM.size);
+  /** The long side typed in mm; empty is the A size's own (annotation PRD D10). */
+  protected readonly length = signal(DEFAULT_PAPER_FORM.length);
+  protected readonly landscape = signal(DEFAULT_PAPER_FORM.landscape);
+  /** What the form held when it was filled from the sheet: the setup changes nothing while it is as it was. */
+  private readonly initialPaper = signal<PaperForm>(DEFAULT_PAPER_FORM);
+  /** The page setups of the sheets, as the page read them for the setup form (the worker's `pageSetups`). */
+  private readonly setups = computed((): Readonly<Record<string, PageSetup>> => (this.data() as { setups?: Record<string, PageSetup> } | undefined)?.setups ?? {});
+  /** The chosen sheet's own paper, when it is a size the list does not know. */
+  private readonly ownPaper = computed(() => {
+    const paper = this.dialog() === 'sheetSetup' ? this.setups()[this.sheet()]?.paper : undefined;
+    return paper === undefined || paperFormOf(paper).size !== OWN_SIZE ? null : paper;
+  });
+  /** The sizes to choose from: the A sizes, and a sheet's own size as itself. */
+  protected readonly sizes = computed(() => [...PAPER_SIZES.map((size) => ({ value: size.name, label: size.name })), ...(this.ownPaper() === null ? [] : [{ value: OWN_SIZE, label: ownPaperLabel(this.ownPaper()!) }])]);
+  protected readonly isOwn = computed(() => this.size() === OWN_SIZE);
+  /** The A size's own length: what an empty length means. */
+  protected readonly ownLength = computed(() => String(PAPER_SIZES.find((size) => size.name === this.size())?.height ?? ''));
+  private readonly paperForm = computed((): PaperForm => ({ size: this.size(), length: this.length(), landscape: this.landscape() }));
+  /** Why the length typed is refused, in the user's language; null while it is fine. */
+  protected readonly lengthMessage = computed((): string | null => {
+    if (this.dialog() !== 'sheetNew' && this.dialog() !== 'sheetSetup') return null;
+    const made = paperAnswer(this.paperForm(), this.ownPaper());
+    if (!('refused' in made)) return null;
+    return made.refused === 'number' ? this.lang.t('app.sheetLengthNumber') : fillText(this.lang.t('app.sheetLengthShort'), String(made.least));
+  });
   protected readonly place = signal('1');
   protected readonly scale = signal('');
   protected readonly template = signal<string | null>(null);
@@ -123,6 +149,8 @@ export class SheetDialogsComponent {
         this.name.set(dialog === 'sheetCopy' ? freeSheetName(sheets, own) : dialog === 'sheetNew' || dialog === 'sheetFromTemplate' ? freeSheetName(sheets, 'Sheet') : own);
         this.place.set(String(Math.max(sheets.indexOf(own), 0) + 1));
         this.notice.set(null);
+        // The setup form is filled from the sheet by `followSheet`.
+        if (dialog !== 'sheetSetup') this.fillPaper(DEFAULT_PAPER_FORM);
         this.template.set(null);
         this.targetKey.set(this.library.choices()[0]?.key ?? null);
         if (dialog === 'sheetFromTemplate' || dialog === 'sheetSaveTemplate') void this.library.refresh().then(() => this.template.set(this.templates()[0] === undefined ? null : templateId(this.templates()[0])));
@@ -133,6 +161,21 @@ export class SheetDialogsComponent {
       });
     });
   }
+
+  /** Puts a paper in the form, as the form it starts from. */
+  private fillPaper(form: PaperForm): void {
+    this.size.set(form.size);
+    this.length.set(form.length);
+    this.landscape.set(form.landscape);
+    this.initialPaper.set(form);
+  }
+
+  /** The page setup starts from the sheet's own paper, and follows when another sheet is chosen (annotation PRD D10). */
+  private readonly followSheet = effect(() => {
+    if (this.dialog() !== 'sheetSetup') return;
+    const paper = this.setups()[this.sheet()]?.paper;
+    untracked(() => this.fillPaper(paper === undefined ? DEFAULT_PAPER_FORM : paperFormOf(paper)));
+  });
 
   protected tick(handle: string, on: boolean): void {
     this.ticked.update((own) => new Set(on ? [...own, handle] : [...own].filter((item) => item !== handle)));
@@ -145,10 +188,11 @@ export class SheetDialogsComponent {
   /** What the open form answers, or null while it cannot. */
   protected readonly answer = computed((): SheetAnswer | null => {
     const [name, sheet] = [this.name().trim(), this.sheet()];
-    const spec = paperSpec({ size: this.size(), landscape: this.landscape() });
     switch (this.dialog()) {
-      case 'sheetNew':
-        return name === '' ? null : { name, setup: pageSetup({ paper: spec }) as PageSetup };
+      case 'sheetNew': {
+        const made = paperAnswer(this.paperForm(), null);
+        return name === '' || 'refused' in made ? null : { name, setup: pageSetup({ paper: made.paper }) as PageSetup };
+      }
       case 'sheetFromTemplate':
         // The template itself is read when the form is applied (`apply`): its drawing is read as it is then.
         return this.fromTemplate() === null ? null : ({ template: null, name, scale: null } as unknown as SheetAnswer);
@@ -162,8 +206,10 @@ export class SheetDialogsComponent {
       }
       case 'sheetDelete':
         return sheet === '' || this.sheets().length < 2 ? null : { name: sheet };
-      case 'sheetSetup':
-        return sheet === '' ? null : { name: sheet, changes: { paper: spec } };
+      case 'sheetSetup': {
+        const changes = setupChanges(this.paperForm(), this.initialPaper(), this.ownPaper());
+        return sheet === '' || 'refused' in changes ? null : { name: sheet, changes };
+      }
       case 'sheetSaveTemplate':
         return saveTemplateAnswer(sheet, this.templateName(), this.texts(), this.ticked(), this.tagNames());
       default:

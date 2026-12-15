@@ -8,10 +8,22 @@ import { allInserts, numberInsert, placeAdded } from './annotation-modify';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** What each sheet is after a plan, by its paper block's handle key: its place among the sheets from 1, its name, and how many there are. */
-export function sheetPlaces(document: CadDocument): Map<string, { readonly number: number; readonly name: string; readonly count: number }> {
+/**
+ * What a sheet is: its place among the sheets from 1, its name, and how many there are. A sheet just made from a template also knows the scale
+ * of its view and the drawing's coordinate system, so the title block's fields for them fill in too (annotation PRD D11, D24).
+ */
+export interface SheetPlace {
+  readonly number: number;
+  readonly name: string;
+  readonly count: number;
+  readonly scale?: number | null;
+  readonly coordinateSystem?: string | null;
+}
+
+/** What each sheet is after a plan, by its paper block's handle key. */
+export function sheetPlaces(document: CadDocument): Map<string, SheetPlace> {
   const sheets = sheetsOf(document);
-  const places = new Map<string, { readonly number: number; readonly name: string; readonly count: number }>();
+  const places = new Map<string, SheetPlace>();
   sheets.forEach((layout, i) => {
     if (layout.associatedBlock !== null) places.set(hex(layout.associatedBlock.handle), { number: i + 1, name: layout.name, count: sheets.length });
   });
@@ -22,7 +34,7 @@ export function sheetPlaces(document: CadDocument): Map<string, { readonly numbe
  * The command that gives the inserts on the sheets the fields they now have: only the sheet fields (number, name, count); the other
  * fields keep their text, as the context says nothing of them. Empty when no insert has such a field or nothing changes.
  */
-export async function sheetFieldsCommand(host: StylesHost, name: string, places: ReadonlyMap<string, { readonly number: number; readonly name: string; readonly count: number }>): Promise<Command> {
+export async function sheetFieldsCommand(host: StylesHost, name: string, places: ReadonlyMap<string, SheetPlace>): Promise<Command> {
   const copies = await allInserts(host);
   const changed = [];
   for (const copy of copies) {
@@ -30,7 +42,7 @@ export async function sheetFieldsCommand(host: StylesHost, name: string, places:
     const place = places.get(hex((insert.owner?.handle ?? 0) as number));
     if (place === undefined || insert.block === null) continue;
     const fields = attributeDefinitionsOf(insert.block).map((definition) => ({ tag: definition.tagName, field: fieldOf(definition) }));
-    const values = fieldValues(fields, { scale: null, date: new Date(), coordinateSystem: null, drawingName: null, sheetNumber: place.number, sheetName: place.name, sheetCount: place.count });
+    const values = fieldValues(fields, { scale: place.scale ?? null, date: new Date(), coordinateSystem: place.coordinateSystem ?? null, drawingName: null, sheetNumber: place.number, sheetName: place.name, sheetCount: place.count });
     // Only what is a sheet field: a scale, a date or a coordinate system has no value in this context, so it is left out above.
     const same = [...values].every(([tag, value]) => insert.attributes.find((attribute) => attribute.tagName.toUpperCase() === tag.toUpperCase())?.value === value);
     if (values.size === 0 || same) continue;

@@ -9213,6 +9213,61 @@
       "fr": "Cette image ne peut pas être affichée sur cet appareil.",
       "nl": "Deze afbeelding kan op dit toestel niet worden getoond."
     },
+    "plainA1": {
+      "en": "A1 plain",
+      "fr": "A1 simple",
+      "nl": "A1 eenvoudig"
+    },
+    "plainA3": {
+      "en": "A3 plain",
+      "fr": "A3 simple",
+      "nl": "A3 eenvoudig"
+    },
+    "plainA4": {
+      "en": "A4 plain",
+      "fr": "A4 simple",
+      "nl": "A4 eenvoudig"
+    },
+    "plainClient": {
+      "en": "Client",
+      "fr": "Client",
+      "nl": "Opdrachtgever"
+    },
+    "plainCoordinateSystem": {
+      "en": "Coordinate system",
+      "fr": "Système de coordonnées",
+      "nl": "Coördinatenstelsel"
+    },
+    "plainDate": {
+      "en": "Date",
+      "fr": "Date",
+      "nl": "Datum"
+    },
+    "plainDrawnBy": {
+      "en": "Drawn by",
+      "fr": "Dessiné par",
+      "nl": "Getekend door"
+    },
+    "plainLong": {
+      "en": "Long sheet (A1 high)",
+      "fr": "Feuille longue (hauteur A1)",
+      "nl": "Lang blad (A1 hoog)"
+    },
+    "plainParcel": {
+      "en": "Parcel",
+      "fr": "Parcelle",
+      "nl": "Perceel"
+    },
+    "plainScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "plainSheetNumber": {
+      "en": "Sheet number",
+      "fr": "Numéro de feuille",
+      "nl": "Bladnummer"
+    },
     "plotArea": {
       "en": "Area",
       "fr": "Zone",
@@ -13122,6 +13177,26 @@
       "en": "Landscape",
       "fr": "Paysage",
       "nl": "Liggend"
+    },
+    "sheetLength": {
+      "en": "Length (mm)",
+      "fr": "Longueur (mm)",
+      "nl": "Lengte (mm)"
+    },
+    "sheetLengthNumber": {
+      "en": "The length must be a number in millimetres, for example 2600.",
+      "fr": "La longueur doit être un nombre en millimètres, par exemple 2600.",
+      "nl": "De lengte moet een getal in millimeter zijn, bijvoorbeeld 2600."
+    },
+    "sheetLengthShort": {
+      "en": "The length must be at least {0} mm, the paper's own length.",
+      "fr": "La longueur doit être au moins {0} mm, la longueur du papier.",
+      "nl": "De lengte moet minstens {0} mm zijn, de eigen lengte van het papier."
+    },
+    "sheetLengthTitle": {
+      "en": "Leave empty for the paper's own length. A longer number makes a long sheet: the paper's short side stays, and the length is the number of millimetres you type.",
+      "fr": "Laissez vide pour la longueur du papier. Un nombre plus grand fait une feuille longue : le petit côté du papier reste, la longueur est le nombre de millimètres tapé.",
+      "nl": "Laat leeg voor de eigen lengte van het papier. Een groter getal maakt een lang blad: de korte zijde van het papier blijft, de lengte is het aantal millimeter dat je typt."
     },
     "sheetMoveTitle": {
       "en": "Move sheet",

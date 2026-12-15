@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { fromRecords, readCadFile, type CadDocument } from '@mintplayer/mercator-cad';
+import { addPlainTemplates } from '../sheets/templates/plain-templates';
 import { templateListings, type TemplateListing } from '../sheets/templates/template-graft';
 import { insertScale, itemIdOf, styleItems, usableItems, type StyleItem, type StyleLibraryItems, type SymbolChoice } from '@mintplayer/mercator-snap';
 import { recordsOfDrawing } from '../../import/drawing-records';
@@ -140,6 +141,8 @@ export class StyleLibraryService {
       if (!response.ok) throw new Error(`The starter's source answered ${response.status}.`);
       document = readCadFile(new Uint8Array(await response.arrayBuffer())).document;
       read = readStyleDrawing(key, name, stamp, document);
+      // Annotation PRD D24: Mercator's own plain sheets are templates of the starter (A4, A3, A1 and a long one), made as it is read.
+      addPlainTemplates(document);
     } else {
       const { records, version } = await recordsOfDrawing(key);
       document = fromRecords(records);

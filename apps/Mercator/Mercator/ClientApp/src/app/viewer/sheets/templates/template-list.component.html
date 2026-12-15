@@ -3,7 +3,7 @@
     @for (row of rows(); track row.id) {
       <tr [attr.data-template]="row.listing.name" [class.chosen]="row.id === selected()">
         <td class="picture">
-          <svg [attr.viewBox]="row.picture.viewBox" role="img" [attr.aria-label]="row.listing.name" preserveAspectRatio="xMidYMid meet">
+          <svg [attr.viewBox]="row.picture.viewBox" role="img" [attr.aria-label]="row.title" preserveAspectRatio="xMidYMid meet">
             @for (rect of row.picture.rects; track $index) {
               <rect [attr.x]="rect.x" [attr.y]="rect.y" [attr.width]="rect.width" [attr.height]="rect.height" [attr.class]="'shape-' + rect.kind" />
             }
@@ -64,5 +64,5 @@
 </bs-table>
 
 <ng-template #plain let-row="row">
-  <button type="button" class="pick" [disabled]="disabled()" [attr.aria-pressed]="row.id === selected()" (click)="chosen.emit(row.listing)" data-template-pick>{{ row.listing.name }}</button>
+  <button type="button" class="pick" [disabled]="disabled()" [attr.aria-pressed]="row.id === selected()" (click)="chosen.emit(row.listing)" data-template-pick>{{ row.title }}</button>
 </ng-template>

@@ -340,3 +340,13 @@ export function viewThroughPlan(document: CadDocument, sheet: string, handle: st
     return done ? null : { refused: 'locked' };
   });
 }
+
+/**
+ * The scale n of 1:n of a sheet's first view (annotation PRD D11): what the title block's scale field says. Null for a sheet with no view.
+ * Rounded to thousandths, so a view made at 1:250 says 250 whatever the float arithmetic left.
+ */
+export function sheetScaleOf(document: CadDocument, layout: Layout): number | null {
+  const view = viewsOf(layout)[0];
+  const n = view === undefined ? null : viewportScaleOf(view, paperUnitOfDocument(document), mmPerUnitOf(layout));
+  return n === null ? null : Math.round(n * 1000) / 1000;
+}

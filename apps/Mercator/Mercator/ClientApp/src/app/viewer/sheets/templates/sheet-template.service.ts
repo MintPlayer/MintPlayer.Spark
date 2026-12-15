@@ -119,7 +119,7 @@ export class SheetTemplateService {
   /** A template made ready for a new sheet in the drawing `into`: its pictures are copied there. Null with the reason when it cannot. */
   async resolve(listing: TemplateListing, into: string): Promise<{ template: SheetTemplate } | { message: string }> {
     try {
-      const template = await resolveTemplate(this.transport, listing, into);
+      const template = await resolveTemplate(this.transport, listing, into, (key) => this.lang.t(key));
       return 'refused' in template ? { message: this.refused(template.refused, listing.drawingName) } : { template };
     } catch (error) {
       console.error('[mercator] a sheet template could not be read.', error);

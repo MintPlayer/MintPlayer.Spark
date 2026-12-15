@@ -4,6 +4,7 @@ import { isRefusal, sheetsOf, type PlanRefusal, type SheetTemplate, type Templat
 import type { DrawingIndex } from '../../view.protocol';
 import { HEAD_PLACE } from '../../styles/styles-host';
 import { placeOperations } from '../../worker/sheet-modify';
+import { addPlainTemplates } from './plain-templates';
 import { deleteTemplatePlan, renameTemplatePlan, templateIntoDocument, templateOfLayout, type TemplateListing } from './template-graft';
 
 // Where the templates live (annotation PRD D24): paper layouts of the user's own style drawings. A template is saved, renamed and deleted in a
@@ -154,8 +155,13 @@ export async function deleteStoredTemplate(transport: DrawingTransport, style: s
 }
 
 /** The documents of the user's style drawings and of the starter, read as they are now, and the templates in each. */
-export async function documentOf(transport: DrawingTransport, listing: Pick<TemplateListing, 'drawingKey' | 'starter'>): Promise<CadDocument> {
-  if (listing.starter) return readCadFile(await transport.starterSource()).document;
+export async function documentOf(transport: DrawingTransport, listing: Pick<TemplateListing, 'drawingKey' | 'starter'>, text: (key: string) => string = (key) => key): Promise<CadDocument> {
+  if (listing.starter) {
+    // The starter's plain templates (D24) are made as it is read; `text` is the language of the labels in their title blocks.
+    const document = readCadFile(await transport.starterSource()).document;
+    addPlainTemplates(document, text);
+    return document;
+  }
   return (await readStored(transport, listing.drawingKey)).document;
 }
 
@@ -163,8 +169,8 @@ export async function documentOf(transport: DrawingTransport, listing: Pick<Temp
  * A template ready to make a sheet of in the drawing `into`: read from its style drawing as it is now, with its pictures' files copied into
  * `into`. The payload's coordinate system is left empty, so no paste is refused for it.
  */
-export async function resolveTemplate(transport: DrawingTransport, listing: TemplateListing, into: string): Promise<SheetTemplate | PlanRefusal> {
-  const document = await documentOf(transport, listing);
+export async function resolveTemplate(transport: DrawingTransport, listing: TemplateListing, into: string, text: (key: string) => string = (key) => key): Promise<SheetTemplate | PlanRefusal> {
+  const document = await documentOf(transport, listing, text);
   const template = templateOfLayout(document, listing.name, listing.drawingName, '');
   if (isRefusal(template)) return template;
   const images: TemplateImage[] = [];

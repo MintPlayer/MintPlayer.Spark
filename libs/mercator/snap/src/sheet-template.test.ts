@@ -144,7 +144,7 @@ describe('a template without the client\'s data (D11, D24)', () => {
     if (isRefusal(template)) throw new Error(template.refused);
     expect(template.views).toHaveLength(1);
     expect(template.views[0].scale).toBeCloseTo(500, 9);
-    expect(Object.keys(template.views[0]).sort()).toEqual(['center', 'height', 'scale', 'twist', 'width']);
+    expect(Object.keys(template.views[0]).sort()).toEqual(['center', 'handle', 'height', 'scale', 'twist', 'width']);
     expect(template.payload?.shapes.every((s) => s[0][1].$t !== 'Viewport')).toBe(true);
     expect(template.payload?.source.drawingKey).toBe('invented');
   });

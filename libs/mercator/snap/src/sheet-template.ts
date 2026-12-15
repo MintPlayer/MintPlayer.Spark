@@ -47,6 +47,8 @@ export interface TemplateView {
   /** The n of 1:n. */
   readonly scale: number;
   readonly twist: number;
+  /** The view's handle key in the drawing the template was read from: the north arrow and scale bar of its payload follow it by this (a sheet made from the template re-points them). */
+  readonly handle?: string;
 }
 
 /**
@@ -196,7 +198,7 @@ export function sheetTemplateOf(document: CadDocument, name: string, label: stri
   if (paper === null) return { refused: 'unknown' };
   const setup = pageSetupOf(layout);
   const unit = paperUnitOfDocument(work);
-  const views: TemplateView[] = viewsOf(layout).map((v) => ({ center: [v.center.x, v.center.y] as const, width: v.width, height: v.height, scale: viewportScaleOf(v, unit, mmPerUnitOf(layout)) ?? 0, twist: v.twistAngle })).filter((v) => v.scale > 0);
+  const views: TemplateView[] = viewsOf(layout).map((v) => ({ center: [v.center.x, v.center.y] as const, width: v.width, height: v.height, scale: viewportScaleOf(v, unit, mmPerUnitOf(layout)) ?? 0, twist: v.twistAngle, handle: keyOf(v) })).filter((v) => v.scale > 0);
 
   const names = new Map(ticked.map((t) => [t.handle, t.name]));
   const clearedTags = new Set<string>();

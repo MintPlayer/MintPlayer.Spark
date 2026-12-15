@@ -19,6 +19,7 @@ import {
   renameSheetPlan,
   sheetByName,
   sheetFromTemplatePlan,
+  sheetScaleOf,
   sheetTemplateOf,
   sheetsOf,
   type Modification,
@@ -27,7 +28,7 @@ import {
   type TemplateImage,
 } from '@mintplayer/mercator-snap';
 import { sheetFieldsCommand, sheetPlaces } from './sheet-fields';
-import { remapCopiedFollowers } from './annotations/copied-sheet';
+import { remapCopiedFollowers, remapTemplateFollowers } from './annotations/copied-sheet';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 
@@ -150,8 +151,13 @@ async function afterPaste(context: Context, paperBlock: string, images: readonly
     }
     if (command.operations.length > 0) await store(context, document, seed, command);
   }
-  const { document, seed } = await documentFor(context, null, []);
-  const fields = await sheetFieldsCommand(host, context.request.name, sheetPlaces(document));
+  // The new sheet's own view says the scale, and the drawing the coordinate system, for the title block's fields (annotation PRD D11, D24).
+  const { document, seed } = await documentFor(context, paperBlock, []);
+  const places = sheetPlaces(document);
+  const place = places.get(paperBlock);
+  const layout = sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === paperBlock);
+  if (place !== undefined && layout !== undefined) places.set(paperBlock, { ...place, scale: sheetScaleOf(document, layout), coordinateSystem: host.view.crs === '' ? null : host.view.crs });
+  const fields = await sheetFieldsCommand(host, context.request.name, places);
   if (fields.operations.length > 0) await store(context, document, seed, fields);
 }
 
@@ -259,6 +265,8 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
       if (made !== null && made !== undefined) {
         if (op.template.payload !== null) await host.pasteInto?.(op.template.payload, hex(made.handle), request.name);
         await afterPaste(context, hex(made.handle), op.template.images ?? []);
+        // The template's north arrow and scale bar follow the new sheet's views, not the template's.
+        await remapTemplateFollowers(host, request, hex(made.handle), op.template.views.map((view) => view.handle));
       }
       oneStep(host, mark);
     }
