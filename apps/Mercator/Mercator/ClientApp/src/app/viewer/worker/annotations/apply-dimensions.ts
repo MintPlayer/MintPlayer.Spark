@@ -8,11 +8,13 @@ import {
   type Association,
   type DimensionData,
   type DimStyle,
+  overridesFromCad,
 } from '@mintplayer/mercator-annotate';
 import {
   blockCreateCommand,
   Dimension,
   dimensionAssociationOf,
+  dimensionOverridesOf,
   DimensionAligned,
   DimensionAngular2Line,
   DimensionAngular3Pt,
@@ -146,12 +148,40 @@ async function create(work: Work, context: DimensionContext, items: Extract<Dime
     }
     const entity = dimensionEntity(finished(data, built.textMiddlePoint, built.measurement), work.document, item.style);
     entity.block = work.document.blockRecords.get(blockName) ?? null;
-    if (style !== drawn) writeOverrides(work, entity, sheetDimOverrides(drawn, style));
+    if (style !== drawn) writeOverrides(work, entity, { ...sheetDimOverrides(drawn, style), dimlfac: style.dimlfac });
     if (item.association !== null) await linkNew(work, reactors, entity, item.association);
     entities.push(entity);
   }
   // The shapes' reactors go in only when the dimensions did (no Edit layer: nothing was added).
   if (work.addEntities(entities).length > 0) work.join(reactors.command(work.request.name));
+}
+
+/**
+ * The dimensions of a sheet whose number comes from a view show the real length again after the view changed (sheets round, round 2): the
+ * factor DIMLFAC they keep as their own override follows the view that holds their points now (its scale; none: millimetres of paper). Only
+ * dimensions that have their own DIMLFAC (made on the sheet) are touched. `context.sheets` says what the views are now. Returns the command,
+ * to join into the one that changed the view, so one undo takes back both.
+ */
+export async function refreshDimensionsOnSheet(host: StylesHost, request: ModifyRequest, context: DimensionContext): Promise<Command> {
+  const work = new Work(host, request, context);
+  const sheet = context.sheets.get(request.owner);
+  if (sheet === undefined) return work.command;
+  const edited = new Set(host.view.builder.placesOf(request.owner, null).map(({ handle }) => handle));
+  for (const found of await scanDimensions(host)) {
+    // On this sheet: saved in one of its cells, or put there in this session.
+    const cell = host.view.saves.cellOf(found.handle);
+    if (!(typeof cell === 'string' ? cell.split(':')[0] === request.owner : edited.has(found.handle))) continue;
+    const entity = found.copy.entity as Dimension;
+    const own = overridesFromCad(dimensionOverridesOf(entity, work.document)).dimlfac;
+    if (own === undefined) continue;
+    const base = dimStyleOfDocument(work.document, entity.style?.name ?? null).dimlfac;
+    const data = found.data;
+    const points = (data.kind === 'linear' || data.kind === 'aligned' ? [data.firstPoint, data.secondPoint] : [data.definitionPoint]).map((p): [number, number] => [p[0], p[1]]);
+    const wanted = dimensionFactorOnSheet(base, sheet.mmPerUnit, viewHolding(sheet.views, points));
+    if (Math.abs(wanted - own) <= 1e-12 * Math.max(1, Math.abs(wanted))) continue;
+    await restyle(work, context, found, { kind: 'overrides', overrides: { dimlfac: wanted } });
+  }
+  return work.command;
 }
 
 /** Writes a rebuilt dimension: its fields, its block's shapes replaced, the arrow blocks it needs. */

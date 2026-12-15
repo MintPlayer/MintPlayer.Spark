@@ -32,10 +32,11 @@ export async function remapCopiedFollowers(host: StylesHost, request: ModifyRequ
   const original = sheets.get(from)?.views ?? [];
   const made = copies.get(to)?.views ?? [];
   const mapped = new Map<string, string>(original.length === made.length ? original.map((view, i) => [view.handle, made[i].handle]) : []);
+  const edited = new Set(host.view.builder.placesOf(to, null).map(({ handle }) => handle));
   const work = new Work(host, { ...request, owner: to }, await annotateContext(host, false, to));
   for (const { copy, values } of await carrying(host, TABLE_ID)) {
     const cell = host.view.saves.cellOf(copy.records[0][0]);
-    if (typeof cell !== 'string' || cell.split(':')[0] !== to) continue;
+    if (!(typeof cell === 'string' ? cell.split(':')[0] === to : edited.has(copy.records[0][0]))) continue;
     const id = String(values.get(TABLE_ID));
     const text = values.get(TABLE_OPTIONS_KEY);
     const kept = tableOptionsFromXData(typeof text === 'string' ? text : undefined);

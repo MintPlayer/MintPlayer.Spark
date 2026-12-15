@@ -1,59 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fromRecords, MText, readDxf, toRecords, type CadDocument, type Command } from '@mintplayer/mercator-cad';
-import { addViewPlan, changeViewPlan, isRefusal, keyOf, newSheetPlan, pageSetup, sheetByName, viewsOf } from '@mintplayer/mercator-snap';
+import { MText, toRecords } from '@mintplayer/mercator-cad';
+import { changeViewPlan } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
-import { fakeContext } from '../../../../../../../../../libs/mercator/annotate/src/test-support';
-import { surveyHostOver, type SurveyHost } from '../../points/survey-host.testing';
-import type { ViewRequest } from '../../view.protocol';
-import { applyAnnotate, contextOf, type AnnotateContext } from './apply-annotate';
+import type { SurveyHost } from '../../points/survey-host.testing';
+import { applyAnnotate } from './apply-annotate';
 import { sheetContextsOf } from './sheet-context';
+import { copy, must, sheetContext as context, sheetRequest as request, sheetWithViews } from './sheet-test-kit';
 
 // North arrow and scale bar on a sheet (sheets round, 2026-12-15), through the worker's op: the sizes are paper sizes, the scale and the
 // turn are the view's own, and one sheet holds two views. Invented sheets in millimetres and in metres, in a drawing in metres and one in
 // millimetres. Nothing here is a real survey.
-
-type Modify = Extract<ViewRequest, { type: 'modify' }>;
-
-const hex = (handle: number): string => handle.toString(16).toUpperCase();
-const template = (): CadDocument => readDxf(new Uint8Array(readFileSync(join(__dirname, '..', '..', '..', '..', '..', '..', '..', '..', '..', 'libs', 'mercator', 'cad', 'templates', 'new-drawing.dxf')))).document;
-const copy = (document: CadDocument): CadDocument => fromRecords(toRecords(document));
-const must = (result: Command | { refused: string }): Command => {
-  if (isRefusal(result)) throw new Error('refused: ' + result.refused);
-  return result;
-};
-function stored(before: CadDocument, command: Command): CadDocument {
-  const records = toRecords(before);
-  for (const op of command.operations) {
-    if (op.op === 'put') records.records.set(op.handle, op.record);
-    else if (op.op === 'remove') records.records.delete(op.handle);
-  }
-  return fromRecords(records);
-}
-
-/** A sheet 'A' with two views: a plan at 1:250 turned by 0.5 and an overview at 1:10000. A sheet in metres has its page set in metres first. */
-function sheetWithViews(mmPerUnit: number, insUnits: number): { host: SurveyHost; owner: string; handles: string[] } {
-  let document = template();
-  document.header.insUnits = insUnits;
-  document = stored(document, must(newSheetPlan(document, 'A', pageSetup())));
-  if (mmPerUnit !== 1) {
-    const layout = sheetByName(document, 'A')!;
-    layout.numeratorScale = mmPerUnit;
-    layout.denominatorScale = 1;
-    document = copy(document);
-  }
-  document = stored(document, must(addViewPlan(document, 'A', { kind: 'corners', a: [10, 10], b: [150, 130] }, { kind: 'window', min: [0, 0], max: [60, 60], scale: 250 }, { kind: 'angle', angle: 0.5 })));
-  document = stored(document, must(addViewPlan(document, 'A', { kind: 'corners', a: [160, 10], b: [200, 60] }, { kind: 'window', min: [0, 0], max: [60, 60], scale: 10000 }, { kind: 'angle', angle: 0 })));
-  const handles = viewsOf(sheetByName(document, 'A')!).map((view) => keyOf(view));
-  const owner = hex(sheetByName(document, 'A')!.associatedBlock!.handle);
-  return { host: surveyHostOver(document).host, owner, handles };
-}
-
-async function context(host: SurveyHost, owner: string): Promise<AnnotateContext> {
-  return contextOf(host, fakeContext(), null, owner, await sheetContextsOf(host, owner, false));
-}
-
-const request = (name: string, owner: string): Modify => ({ type: 'modify', name, owner, entities: [], current: [] }) as unknown as Modify;
 
 const shapesOfBlocks = (host: SurveyHost) =>
   host.view.builder.entities([]).document.blockRecords.entries().filter((block) => block.name.startsWith('*U')).flatMap((block) => block.entities);
@@ -71,7 +26,7 @@ describe('sheets: a scale bar and a north arrow follow their view', () => {
     it(`makes a 20 m scale bar 40 mm long at 1:500 and texts 2 mm high, on a ${label}`, async ({ skip }) => {
       const { host, owner } = sheetWithViews(mmPerUnit, insUnits);
       const sheet = (await sheetContextsOf(host, owner, false)).get(owner)!;
-      // The sheet type in render/layouts.ts is being reworked (mmPerUnit): until the sheet reads a page in metres, this case cannot be proven.
+      // WAITS FOR the sheet's mm per unit from libs/mercator/render/src/layouts.ts (Sheet.mmPerUnit, now being reworked): until the sheet reads a page in metres, this case stays skipped.
       if (sheet.mmPerUnit !== mmPerUnit) skip();
       // The view at 1:250 holds 1:500 only by its own scale: this checks the bar of the view it follows, whose scale is read, not given.
       const view = sheet.views[0];

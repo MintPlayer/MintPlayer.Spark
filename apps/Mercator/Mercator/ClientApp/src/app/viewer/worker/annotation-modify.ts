@@ -564,7 +564,14 @@ export async function rescaledTexts(host: StylesHost, scale: number): Promise<Pl
   const { appIds } = host.view.styles;
   const kept = (record: RecordObject): boolean => (record.$t === 'TextEntity' || record.$t === 'MText') && recordKeepsPaperHeight(record, appIds);
   const copies = await placedCopies(host, ['"TextEntity"', '"MText"'], kept);
-  return copies.filter(({ entity }) => rescalePaperText(entity as Parameters<typeof rescalePaperText>[0], scale, unitsPerMetre));
+  // Sheets round: a text on a sheet already has its size on paper (mm / mmPerUnit, whatever the drawing's scale): only the model's texts follow.
+  const model = host.view.layoutOwners[0];
+  const inModel = new Set(host.view.builder.placesOf(model, null).map(({ handle }) => handle));
+  const onModel = ({ records }: PlacedCopy): boolean => {
+    const cell = host.view.saves.cellOf(records[0][0]);
+    return typeof cell === 'string' ? cell.split(':')[0] === model : inModel.has(records[0][0]);
+  };
+  return copies.filter((copy) => onModel(copy) && rescalePaperText(copy.entity as Parameters<typeof rescalePaperText>[0], scale, unitsPerMetre));
 }
 
 const recordKeepsPaperHeight = (record: RecordObject, appIds: ReadonlyMap<string, string>): boolean => recordKeyValues(record, STYLE_APP, appIds).get('size') === 'print';

@@ -11,7 +11,7 @@ import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, fo
 import type { AnnotateRequest } from './annotate.protocol';
 import { boundaryOf } from './annotate-answers';
 import { carrying, locate, refreshTables, TABLE_ID } from './apply-annotate';
-import { releaseShapes, type DimensionContext } from './apply-dimensions';
+import { refreshDimensionsOnSheet, releaseShapes, type DimensionContext } from './apply-dimensions';
 import { dimensionOfRecord, associationOfRecord } from './association-link';
 import { FollowIndex } from './dimension-scan';
 import { dimensionPictures, type TransformedDimension } from './transform-pictures';
@@ -202,12 +202,17 @@ export async function viewFollowersInCommand(host: StylesHost, owner: string, co
     }
     const after: SheetContext = { ...sheet, views: [...views.values()] };
     const ids = (await followersOf(host, new Set(changed.map(({ handle }) => handle)))).map(({ id }) => id);
-    if (ids.length === 0) return command;
     const world = new Map(sheets).set(owner, after);
     const context: DimensionContext = { ...(await annotateContext(host, false, owner)), sheets: world, sources: { rows: () => undefined, legend: [], view: (id) => viewSourcesOf(world, id) } };
     const request = { type: 'modify', name: command.name, owner, entities: [], current: [] } as unknown as ModifyRequest;
-    const made = await refreshTables(host, request, context, ids);
-    return made.operations.length === 0 ? command : joined(command, made);
+    let result = command;
+    if (ids.length > 0) {
+      const made = await refreshTables(host, request, context, ids);
+      if (made.operations.length > 0) result = joined(result, made);
+    }
+    // The dimensions whose number comes from a view show the real length again (round 2), in the same command.
+    const numbers = await refreshDimensionsOnSheet(host, request, context);
+    return numbers.operations.length === 0 ? result : joined(result, numbers);
   } catch {
     return command;
   }
