@@ -60,12 +60,13 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
 
     /// <summary>
     /// The parcel (a closed polyline) is selected by a click on its top edge, away from the hatch inside it. The selection's outlines
-    /// are no count of shapes (a shape draws one per piece), so the test waits for the first.
+    /// are no count of shapes (a shape draws one per piece), so the test waits for the first. It is attached, not "visible": a
+    /// level piece has a box of no height, which Playwright counts as hidden.
     /// </summary>
     private static async Task SelectParcelAsync(IPage page, Func<double, double, (double X, double Y)> screen)
     {
         await ClickAtAsync(page, screen(152003, 168009));
-        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeAttachedAsync(new() { Timeout = Timeout });
     }
 
     /// <summary>A command that opens a form and, once the form's button is pressed, the form is gone again.</summary>
@@ -192,10 +193,22 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
     /// click on one of its row lines. The paper is fitted in the canvas whole (centred, 5 % room). On the plain A3 template the
     /// paper space's origin is the printable area's lower left corner, 10 mm in, so the paper runs from (-10, -10) to (410, 287);
     /// the title block is the strip of 80 mm at the printable area's right, x 320 to 400, with 7 rows of 16 mm from its top at
-    /// y 277. The line under each row is tried, at the strip's middle, until a click picks the insert.
+    /// y 277. The line under each row is tried, at the strip's middle, until a click picks the insert. A wide screen opens with the
+    /// tool windows floating down the drawing's right edge, over the title block, so they are closed first, as a user would. A
+    /// window's × closes the tab it shows, so a window of several tabs takes a click for each.
     /// </summary>
     private static async Task FillTitleBlockAsync(IPage page, string tag, string value)
     {
+        var windows = page.Locator(".dock-floating");
+        // A window and its tabs (a window of one pane shows none): one of them goes with every click.
+        var parts = page.Locator(".dock-floating, .dock-floating [role='tab']");
+        for (var clicks = 0; clicks < 30 && await windows.CountAsync() > 0; clicks++)
+        {
+            var before = await parts.CountAsync();
+            await windows.First.Locator(".dock-floating__close").ClickAsync();
+            await Pw.Expect(parts).Not.ToHaveCountAsync(before, new() { Timeout = Timeout });
+        }
+        await Pw.Expect(windows).ToHaveCountAsync(0, new() { Timeout = Timeout });
         var box = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
         var unitsPerPixel = Math.Max(420.0 / box.Width, 297.0 / box.Height) * 1.05;
         (double X, double Y) Paper(double x, double y) => (box.X + box.Width / 2.0 + (x - 200) / unitsPerPixel, box.Y + box.Height / 2.0 - (y - 138.5) / unitsPerPixel);
@@ -377,7 +390,7 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
 
         // A click on the dimension line selects the dimension, which DIMTEXT then takes (noun, then verb).
         await ClickAtAsync(page, screen(152003, 168008));
-        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-selected]").First).ToBeAttachedAsync(new() { Timeout = Timeout });
         await RunAsync(page, "dimText", "6.00 per deed");
         await DoneAsync(page);
 

@@ -60,9 +60,26 @@ export class AnnotatePageHost implements AnnotationHost {
     this.legend = items;
   }
 
-  /** Asks the worker what these shapes are: the dimensions, boundaries and survey points among them, kept for the commands. */
-  async prefetch(handles: readonly string[]): Promise<void> {
-    if (handles.length === 0) return;
+  /**
+   * Asks the worker what these shapes are: the dimensions, boundaries and survey points among them, kept for the commands. A
+   * question for the same shapes while one is out joins it: the selection asks when it changes, and a command's select waits
+   * for the answer (`CommandHost.describe`).
+   */
+  prefetch(handles: readonly string[]): Promise<void> {
+    if (handles.length === 0) return Promise.resolve();
+    const key = [...handles].sort().join(',');
+    if (this.asking !== null && this.asking.key === key) return this.asking.done;
+    const done: Promise<void> = this.describeNow(handles).finally(() => {
+      if (this.asking?.done === done) this.asking = null;
+    });
+    this.asking = { key, done };
+    return done;
+  }
+
+  /** The question that is out, by its shapes. */
+  private asking: { readonly key: string; readonly done: Promise<void> } | null = null;
+
+  private async describeNow(handles: readonly string[]): Promise<void> {
     const answer = await this.ask({ kind: 'describe', handles });
     if (answer.kind !== 'describe') return;
     for (const dimension of answer.description.dimensions) this.described.set(dimension.handle, dimension);

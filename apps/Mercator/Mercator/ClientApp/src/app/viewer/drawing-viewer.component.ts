@@ -3419,6 +3419,9 @@ export class DrawingViewerComponent {
       sourcesNear: (point, reach) => planeSourcesNear(this.snaps, point, reach, this.measuredCells, this.snapHiddenLayers(), this.sketch.layout?.owner),
       plane: (name, draft) => this.plane(name, draft),
       quickSelect: (request) => this.quickSelect(request),
+      // Annotation PRD D4: an annotation command reads what its shapes are right after its select. A failed question leaves
+      // them undescribed; the command says so.
+      describe: (entities) => (ANNOTATE_COMMAND_IDS.has(id) ? this.annotate.host.prefetch(entities.map((entity) => entity.handle)).catch(() => undefined) : Promise.resolve()),
       selectAll: () => this.selectAll(),
       selection: this.selection,
       undo: () => this.undo(),

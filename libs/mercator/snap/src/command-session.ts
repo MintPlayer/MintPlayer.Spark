@@ -600,6 +600,12 @@ export interface CommandHost {
   plane?(name: string, draft: PlaneDraft): void;
   /** Quick select (§5.38): the page asks the worker, changes its selection, and says how many it found; 0 without it. */
   quickSelect?(request: QuickSelectRequest): Promise<number>;
+  /**
+   * What the selected shapes are, asked of the worker (annotation PRD D4): a boundary, a dimension, a survey point. A select
+   * prompt gives its shapes once the answer is there, so a command that reads it right after never finds it missing (a
+   * selection made just before the command, found by Stage 4's browser tests). Without it the shapes come at once.
+   */
+  describe?(entities: readonly SelectedEntity[]): Promise<void>;
   /** `ALL` at a select prompt (§5.45): the page selects every entity drawn as a vector, and says how many; none without it. */
   selectAll?(): number;
   undo(): void;
@@ -815,6 +821,8 @@ export class CommandSession {
       text: (request) => ask({ ...request, kind: 'text' }),
       object: (request) => ask({ ...request, kind: 'object' }),
       select: (request) => {
+        const described = (entities: SelectedEntity[]): Promise<SelectedEntity[]> =>
+          host.describe === undefined || entities.length === 0 ? Promise.resolve(entities) : host.describe(entities).then(() => entities);
         // A source or a fresh gathering ignores what was selected before, and lets go of it (§5.38).
         if (request.single === true || request.fresh === true) host.selection.clear();
         // Noun-verb: what was selected before the command.
@@ -822,9 +830,10 @@ export class CommandSession {
           const entities = host.selection.entities();
           host.selection.clear();
           this.answered = true;
-          return Promise.resolve(entities);
+          return described(entities);
         }
-        return ask({ ...request, kind: 'select', enter: true });
+        const picked = ask<SelectedEntity[]>({ ...request, kind: 'select', enter: true });
+        return host.describe === undefined ? picked : picked.then(described);
       },
       dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
       quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
