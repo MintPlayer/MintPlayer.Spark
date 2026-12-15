@@ -65,4 +65,51 @@ public sealed class MercatorTestHost : SparkAppTestHost
         stream.CopyTo(copy);
         return copy.ToArray();
     }
+
+    /// <summary>
+    /// <see cref="LineDrawing"/> with one linear DIMENSION of a measured 6 m, from (152002, 168006.5) to (152008, 168006.5),
+    /// its dimension line at y 168008. That lies in the clear strip between the first and the second line, inside the lines'
+    /// extents, so the view opens as on <c>line.dxf</c>. The dimension has the anonymous block <c>*D1</c> that a program such as
+    /// AutoCAD writes (one line and the text "6.00"). Invented data (annotation PRD scenario 5).
+    /// </summary>
+    public static byte[] DimensionDrawing()
+    {
+        var text = System.Text.Encoding.Latin1.GetString(LineDrawing());
+        var nl = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        string Join(params string[] lines) => string.Join(nl, lines) + nl;
+
+        // The block's record goes in the BLOCK_RECORD table, before the end of that table.
+        var table = text.IndexOf($"  2{nl}BLOCK_RECORD{nl}", StringComparison.Ordinal);
+        var tableEnd = text.IndexOf($"  0{nl}ENDTAB", table, StringComparison.Ordinal);
+        var record = Join("  0", "BLOCK_RECORD", "  5", "2000", "330", "9", "100", "AcDbSymbolTableRecord", "100", "AcDbBlockTableRecord", "  2", "*D1", " 70", "0", "280", "1", "281", "0");
+        text = text.Insert(tableEnd, record);
+
+        // The block itself, before the end of the BLOCKS section.
+        var blocks = text.IndexOf($"  2{nl}BLOCKS{nl}", StringComparison.Ordinal);
+        var blocksEnd = text.IndexOf($"  0{nl}ENDSEC", blocks, StringComparison.Ordinal);
+        var block = Join(
+            "  0", "BLOCK", "  5", "2001", "330", "2000", "100", "AcDbEntity", "  8", "0", "100", "AcDbBlockBegin", "  2", "*D1", " 70", "1",
+            " 10", "0.0", " 20", "0.0", " 30", "0.0", "  3", "*D1", "  1", "",
+            "  0", "LINE", "  5", "2002", "330", "2000", "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbLine",
+            " 10", "152002.0", " 20", "168008.0", " 30", "0.0", " 11", "152008.0", " 21", "168008.0", " 31", "0.0",
+            "  0", "MTEXT", "  5", "2003", "330", "2000", "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbMText",
+            " 10", "152005.0", " 20", "168008.6", " 30", "0.0", " 40", "0.5", " 71", "5", "  1", "6.00",
+            "  0", "ENDBLK", "  5", "2004", "330", "2000", "100", "AcDbEntity", "  8", "0", "100", "AcDbBlockEnd");
+        text = text.Insert(blocksEnd, block);
+
+        // The dimension, at the end of model space.
+        var entities = text.IndexOf($"{nl}ENTITIES{nl}", StringComparison.Ordinal);
+        var entitiesEnd = text.IndexOf($"{nl}  0{nl}ENDSEC", entities, StringComparison.Ordinal) + nl.Length;
+        var dimension = Join(
+            "  0", "DIMENSION", "  5", "2005", "330", "17", "100", "AcDbEntity", "  8", "SURVEY", "100", "AcDbDimension",
+            "  2", "*D1", " 10", "152008.0", " 20", "168008.0", " 30", "0.0", " 11", "152005.0", " 21", "168008.6", " 31", "0.0",
+            " 70", "0", " 71", "5", " 42", "6.0", "  3", "Standard",
+            "100", "AcDbAlignedDimension", " 13", "152002.0", " 23", "168006.5", " 33", "0.0", " 14", "152008.0", " 24", "168006.5", " 34", "0.0",
+            " 50", "0.0", "100", "AcDbRotatedDimension");
+        text = text.Insert(entitiesEnd, dimension);
+
+        // The handle seed stays past every handle in the file.
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"(\$HANDSEED\r?\n  5\r?\n)[0-9A-Fa-f]+", "${1}2010");
+        return System.Text.Encoding.Latin1.GetBytes(text);
+    }
 }
