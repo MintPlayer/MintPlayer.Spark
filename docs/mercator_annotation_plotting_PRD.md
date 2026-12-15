@@ -372,6 +372,10 @@ own (#848, owner, 2026-12-14), because it is live today.
     the model had the length, the forms didn't). "Page setup" starts from the chosen sheet's own paper; before, it showed A3 whatever the sheet had, so OK on an A1 sheet made it A3.
     It sends no change when nothing changed. Proven by `paper-form.spec.ts`.
   - *Not yet:* the length doesn't follow the drawing by itself; the user types it.
+  - **A layout without a paper size gets one** (2026-12-15, *mine*). A drawing that never had a page setup has a width and height of 0: 11 of the 29 layouts the plot was compared on. It gets
+    the size in its paper's name (`ISO_A0_(1189.00_x_841.00_MM)`, `A3`, `Letter`), or else A3, through `paperSizeOf`, which `sheetOf` calls. So the screen, the sheet commands and the plot see the
+    same paper. Before, the screen showed no paper and the plot refused with "no paper size". *Rejected:* the fallback in the plot alone (the screen and the plot would disagree), and rounding the
+    paper's own shapes up to a standard size (`paperSizeOf` can, but where `sheetOf` is called the shapes aren't known; left for later).
 - **D11 — A title block is a block with attributes,** and part of a template (D24). What Mercator knows fills itself in: scale, date, coordinate system, sheet number. Other
   programs see plain text.
   - The office's title block is loose text, never attributes (F2). So when a sheet is saved as a template, Mercator lists the texts on the paper. The user ticks those that differ per plan and gives each a
@@ -590,6 +594,9 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
        takes from its layer get in the way. Left for later.
      - **A view whose frame is on a layer that isn't plotted still plots its content.** Our first version dropped it. Over 110 real drawings, 156 of 158 views show shapes now; the other 2 look at an empty place.
      - Many real sheets are drawn in metres, so one unit of the paper is not always 1 mm. `sheetOf` gives `mmPerUnit` for that.
+     - **`sheetOf` reads the page setup as AutoCAD plots it** (2026-12-15, after the broken `layouts.ts` was restored with the owner's word): the standard scale when the layout's flag says so, else the
+       numerator through the denominator; fit for a plot of the extents, the limits or a window that is set to fit; then the plot origin, or the centre. A sheet that Mercator makes is plotted as
+       "layout" at 1:1, so it is unchanged. A bare `Layout` of the CAD library means "fit the extents to the paper", so tests that build one now say what a sheet says.
 3. [ ] In the app, in rounds. Written, and not seen in a browser yet (2026-12-14):
    - [x] fonts, formatted text, blocks, attributes, text styles; the account's own fonts and pen tables (`account/fonts`);
    - [x] sheets as white paper, tabs that change without reopening, views edited by hand, templates in the user's own style drawing;
@@ -604,8 +611,8 @@ Started on 2026-12-14, after the owner's word (§10). This part is kept current 
    - [x] **The place of a table is its insertion point alone** (2026-12-15, *mine*): its shapes stand round zero in their block. Before, they stood at world coordinates and the options kept the place too, so after a
      conversion to another coordinate system the next refresh drew the table hundreds of kilometres away. A north arrow moves in a conversion but doesn't turn: it points at the north of the new grid;
    - [x] **dimensions, leaders and tables on a sheet** (found 2026-12-15, D1): their sizes were calculated as if the sheet were the drawing, so a scale bar for 20 m at 1:500 was 20 mm long instead of 40 mm; an arrow or a
-     scale bar never followed its view; the check before plotting warned about neither. Corrected and proven (`annotation-space.test.ts`, `sheet-annotation.spec.ts`, `sheet-dimension.spec.ts`). A sheet in metres waits for
-     `layouts.ts`, whose spec is skipped until then;
+     scale bar never followed its view; the check before plotting warned about neither. Corrected and proven (`annotation-space.test.ts`, `sheet-annotation.spec.ts`, `sheet-dimension.spec.ts`). A sheet in metres is proven as
+     well since 2026-12-15 (`print-scale.test.ts`, `print-spaces.spec.ts`, `sheet-annotation.spec.ts`), read from a page setup of 1 mm per 0.001 unit as the real A0 files have it;
    - [x] **print-size symbols, hatches and line styles in a drawing in mm and on a sheet** (found 2026-12-15, an older mistake of the styles stage): their size was "scale ÷ 1000", right only for a drawing in metres. A symbol of 3 mm
      was 1,000 times too small in a drawing in mm and 500 times too big on a sheet at 1:500. Corrected (D1): proven by `print-scale.test.ts`, `print-spaces.spec.ts` and `export-print-hatch.test.ts`; the written DWG and DXF of a
      drawing in metres are byte for byte the same (`s4-written.golden.txt`);
@@ -671,6 +678,8 @@ local script that prints counts only.
 - 2026-12-14: the first plots of real drawings came out blank, because the scale in their page setup was ignored. The plot and the white paper on the screen both get AutoCAD's rules for it.
 - 2026-12-15: proving the conversion of tables showed that they were kept at world coordinates (a refresh after a conversion drew them far away) and that nothing on a sheet had its paper size. Both corrected (D1).
   Symbols, hatches and line styles have the same mistake on a sheet and in a drawing in mm, from the styles stage; being corrected.
+- 2026-12-15: the owner allowed the restore of `layouts.ts`, which an agent's script had cut short. With it the page setup's rules came into `sheetOf` (M2), a sheet in metres reads as one, and
+  a layout without a paper size gets one (D10). All milestones are built; what is left is one build, the test run, the browser checks and the pull request.
 
 ## 11. The legal texts, version 3 (a draft for the owner)
 
