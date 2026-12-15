@@ -31,6 +31,12 @@ describe('the pictures of the forms', () => {
     expect(millimetres.parts.length).toBe(metres.parts.length);
   });
 
+  it('samples 60 mm on paper at the drawing scale for a style of another program, which read 0,06 (found by hand 2026-12-15)', () => {
+    const iso = { ...defaultDimStyle, dimscale: 1, dimdec: 2, dimtxt: 2.5, dimasz: 2.5 };
+    expect(texts(dimensionPicture(iso, 1, null, 500)!.parts)).toEqual(['30.00']);
+    expect(texts(dimensionPicture(style(), 1, null, 500)!.parts)).toEqual(['30.00']);
+  });
+
   it('draws a sample leader with its text', () => {
     const leader = leaderStyleAtScale(defaultLeaderPaperSizes, 500, {}, 1);
     const picture = leaderPicture(leader, 500, 1)!;

@@ -1,5 +1,5 @@
 import { arrowBlockName, arrowKindOf, defaultDimStyle, type ArrowKind, type DimStyle } from '@mintplayer/mercator-annotate';
-import type { DimStyleField } from '@mintplayer/mercator-snap';
+import { paperMmOf, storedOfPaperMm, type DimStyleField } from '@mintplayer/mercator-snap';
 
 // The fields of a dimension style as a form sees them (annotation PRD D4, D5, M10): in groups with plain names, sizes in mm on paper
 // (D1), and the reading and writing of one field's value. Pure functions; the components only show what these give.
@@ -26,20 +26,22 @@ export const choiceLabelKey = (field: DimStyleField, choice: string | number): s
 /** What a field shows: a number (mm on paper for a size), a switch, or a text. */
 export type FieldValue = number | boolean | string;
 
-/** Millimetres on paper of a size the style holds in drawing units at 1:1 (`paperDimStyle`). */
-export const toPaperMm = (stored: number, unitsPerMetre: number): number => (stored * 1000) / unitsPerMetre;
-export const fromPaperMm = (mm: number, unitsPerMetre: number): number => (mm * unitsPerMetre) / 1000;
-
 const round = (value: number): number => Math.round(value * 1e6) / 1e6;
 
-/** The value a field shows for a style. */
-export function fieldValue(style: DimStyle, field: DimStyleField, unitsPerMetre: number): FieldValue {
+/**
+ * The value a field shows for a style. A size is in mm on paper at the drawing's scale 1:`scale` (`paperMmOf`): with its DIMSCALE, so a style
+ * of another program shows what it draws.
+ */
+export function fieldValue(style: DimStyle, field: DimStyleField, unitsPerMetre: number, scale: number | null = null): FieldValue {
   const raw = style[field.key] as FieldValue;
-  return field.kind === 'paperMm' ? round(toPaperMm(raw as number, unitsPerMetre)) : raw;
+  return field.kind === 'paperMm' ? round(paperMmOf(raw as number, style, unitsPerMetre, scale)) : raw;
 }
 
-/** The change in the style when a field is given a value, as the style holds it; null for a value the field cannot take. */
-export function fieldPatch(field: DimStyleField, value: FieldValue, unitsPerMetre: number): Partial<DimStyle> | null {
+/**
+ * The change in the style when a field is given a value, as the style holds it; null for a value the field cannot take. `style` and `scale`
+ * are what a size in mm is turned back with (`storedOfPaperMm`).
+ */
+export function fieldPatch(field: DimStyleField, value: FieldValue, unitsPerMetre: number, style: DimStyle = defaultDimStyle, scale: number | null = null): Partial<DimStyle> | null {
   switch (field.kind) {
     case 'bool':
       return typeof value === 'boolean' ? ({ [field.key]: value } as Partial<DimStyle>) : null;
@@ -56,7 +58,7 @@ export function fieldPatch(field: DimStyleField, value: FieldValue, unitsPerMetr
     }
     case 'paperMm': {
       const n = typeof value === 'number' ? value : Number(value);
-      return Number.isFinite(n) && n >= 0 ? ({ [field.key]: fromPaperMm(n, unitsPerMetre) } as Partial<DimStyle>) : null;
+      return Number.isFinite(n) && n >= 0 ? ({ [field.key]: storedOfPaperMm(n, style, unitsPerMetre, scale) } as Partial<DimStyle>) : null;
     }
     case 'number': {
       const n = typeof value === 'number' ? value : Number(value);

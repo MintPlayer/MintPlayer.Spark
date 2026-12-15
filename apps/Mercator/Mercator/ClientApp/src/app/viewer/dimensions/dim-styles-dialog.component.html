@@ -67,7 +67,7 @@
               <small class="hint">{{ 'app.dimStyleSampleHint' | t }}</small>
             </div>
 
-            <app-dim-fields prefix="dimstyle" [fields]="fields()" [style]="entry.style" [unitsPerMetre]="unitsPerMetre()" (changed)="change($event)" />
+            <app-dim-fields prefix="dimstyle" [fields]="fields()" [style]="entry.style" [unitsPerMetre]="unitsPerMetre()" [scale]="scale()" (changed)="change($event)" />
           </section>
         }
       </div>
@@ -75,6 +75,6 @@
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-dim-styles-cancel>{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-styles-ok>{{ 'common.ok' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-styles-ok>{{ 'app.panelOk' | t }}</button>
   </ng-container>
 </bs-modal>

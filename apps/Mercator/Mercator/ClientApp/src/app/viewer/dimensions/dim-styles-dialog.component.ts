@@ -59,10 +59,11 @@ export class DimStylesDialogComponent {
     return state === null ? null : entryOf(state, state.selected);
   });
   protected readonly unitsPerMetre = computed(() => this.data()?.unitsPerMetre ?? 1);
+  protected readonly scale = computed(() => this.data()?.scale ?? null);
   protected readonly fields = computed(() => this.data()?.fields ?? []);
   protected readonly picture = computed(() => {
     const entry = this.selected();
-    return entry === null ? null : dimensionPicture(entry.style, this.unitsPerMetre(), this.context());
+    return entry === null ? null : dimensionPicture(entry.style, this.unitsPerMetre(), this.context(), this.scale());
   });
   protected readonly problem = computed(() => {
     const state = this.state();

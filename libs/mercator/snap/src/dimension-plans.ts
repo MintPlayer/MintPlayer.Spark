@@ -204,7 +204,7 @@ export const defaultPaperSizes: PaperSizes = { textMm: 2.5, arrowMm: 2.5, gapMm:
 
 /**
  * A style whose sizes are mm on paper: DIMSCALE is the drawing's scale n and the sizes are mm as 1/1000, so a text of 2.5 mm
- * is 2.5 x n / 1000 drawing units at 1:n (`paperToDrawing`, as the other texts' heights). With a scale change `rescaleDimStyle`.
+ * is 2.5 x n / 1000 drawing units at 1:n (`paperToDrawing`, as the other texts' heights).
  */
 /** `unitsPerMetre`: how many drawing units are a metre (`unitsPerMetreOf`), so a drawing in millimetres gets the same plan as one in metres. */
 export function paperDimStyle(base: DimStyle, sizes: PaperSizes, scale: number, unitsPerMetre = 1): DimStyle {
@@ -220,14 +220,33 @@ export function paperDimStyle(base: DimStyle, sizes: PaperSizes, scale: number, 
   };
 }
 
-/** The sizes in mm a style holds, read back (the dialog's fields). */
-export const paperSizesOf = (style: DimStyle, unitsPerMetre = 1): PaperSizes => ({
-  textMm: (style.dimtxt * 1000) / unitsPerMetre,
-  arrowMm: (style.dimasz * 1000) / unitsPerMetre,
-  gapMm: (style.dimgap * 1000) / unitsPerMetre,
-  extOffsetMm: (style.dimexo * 1000) / unitsPerMetre,
-  extBeyondMm: (style.dimexe * 1000) / unitsPerMetre,
-  baselineSpacingMm: (style.dimdli * 1000) / unitsPerMetre,
+/** A style's DIMSCALE as it multiplies the sizes: 0 is AutoCAD's "fit to the view", which is 1 here. */
+export const dimscaleOf = (style: Pick<DimStyle, 'dimscale'>): number => (style.dimscale > 0 ? style.dimscale : 1);
+
+/**
+ * A size a style holds, in mm on paper (D1): as it is drawn (times DIMSCALE), at the drawing's scale 1:`scale`. A style made here has
+ * DIMSCALE n, so its sizes read back as they were made. A style of another program reads as it is drawn: ISO-25's 2.5 with DIMSCALE 1 in a
+ * drawing in metres is 2.5 m, 5 mm on paper at 1:500, not 2500 mm (found by hand, 2026-12-15). Without a scale, at the style's own DIMSCALE.
+ */
+export function paperMmOf(stored: number, style: Pick<DimStyle, 'dimscale'>, unitsPerMetre = 1, scale: number | null = null): number {
+  const factor = dimscaleOf(style);
+  return (stored * factor * 1000) / (unitsPerMetre * (scale !== null && scale > 0 ? scale : factor));
+}
+
+/** The size a style holds for `mm` on paper: the inverse of `paperMmOf`. */
+export function storedOfPaperMm(mm: number, style: Pick<DimStyle, 'dimscale'>, unitsPerMetre = 1, scale: number | null = null): number {
+  const factor = dimscaleOf(style);
+  return (mm * unitsPerMetre * (scale !== null && scale > 0 ? scale : factor)) / (1000 * factor);
+}
+
+/** The sizes in mm on paper a style draws at the drawing's scale (the dialog's fields, a dimension on a sheet). */
+export const paperSizesOf = (style: DimStyle, unitsPerMetre = 1, scale: number | null = null): PaperSizes => ({
+  textMm: paperMmOf(style.dimtxt, style, unitsPerMetre, scale),
+  arrowMm: paperMmOf(style.dimasz, style, unitsPerMetre, scale),
+  gapMm: paperMmOf(style.dimgap, style, unitsPerMetre, scale),
+  extOffsetMm: paperMmOf(style.dimexo, style, unitsPerMetre, scale),
+  extBeyondMm: paperMmOf(style.dimexe, style, unitsPerMetre, scale),
+  baselineSpacingMm: paperMmOf(style.dimdli, style, unitsPerMetre, scale),
 });
 
 /** The baseline spacing of a style in drawing units: what `baselineDraft` is given. */

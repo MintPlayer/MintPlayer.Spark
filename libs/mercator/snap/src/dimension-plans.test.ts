@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { fakeContext, planStyle } from './annotation-drive.testing';
 import { cellsToLoad, planFollow, ReferenceIndex, referencedShapes, osnapOfSnap } from './dimension-follow';
 import { DIMENSION_EDIT_ROWS, dimensionDataOf, dimensionGripChange, dimensionGripEdit, dimensionGrips, dimensionKindOf } from './dimension-edit';
-import { applyDimensionChange, baselineDraft, baselineSpacingOf, continueDraft, linearDraft, paperDimStyle, paperSizesOf, defaultPaperSizes, quickDimensions } from './dimension-plans';
+import { sheetDimStyle } from './annotation-space';
+import { applyDimensionChange, baselineDraft, baselineSpacingOf, continueDraft, linearDraft, paperDimStyle, paperMmOf, paperSizesOf, defaultPaperSizes, quickDimensions, storedOfPaperMm } from './dimension-plans';
 import { applyTypedMode, typedNumberMarks, typedNumberRows, unsettledRows } from './typed-number-rows';
 
 // The plans of dimensions (annotation PRD D1, D5, D6, D23, D28): paper sizes, changes, following shapes, typed numbers, and the
@@ -225,6 +226,37 @@ describe('the dimension entity (D5, D23)', () => {
     const data = dimensionDataOf(e, { overrides: [[1070, 40], [1040, 50]] });
     expect(data?.kind).toBe('linear');
     expect(data && effectiveStyle(data).dimscale).toBe(50);
+  });
+});
+
+describe('a style of another program (D1, found by hand 2026-12-15)', () => {
+  // ISO-25 as AutoCAD writes it, in a drawing in metres at 1:500: its 2.5 are drawn as 2.5 m, which is 5 mm on paper.
+  const iso = { ...planStyle(), dimscale: 1, dimtxt: 2.5, dimasz: 2.5, dimexo: 0.625, dimexe: 1.25, dimdli: 3.75, dimgap: 0.625 };
+
+  it('reads its sizes as they are drawn at the drawing\'s scale, not as if its DIMSCALE were that scale', () => {
+    expect(paperSizesOf(iso, 1, 500)).toMatchObject({ textMm: 5, arrowMm: 5, extOffsetMm: 1.25, baselineSpacingMm: 7.5 });
+    expect(paperMmOf(2.5, iso, 1, 500)).toBeCloseTo(5, 12);
+    // Without a scale: at its own DIMSCALE, as before.
+    expect(paperMmOf(2.5, iso, 1)).toBeCloseTo(2500, 9);
+    // DIMSCALE 0 is AutoCAD's "fit to the view": 1.
+    expect(paperMmOf(2.5, { dimscale: 0 }, 1, 500)).toBeCloseTo(5, 12);
+  });
+
+  it('turns millimetres typed in the form back into its own units, and a style made here reads the same with or without the scale', () => {
+    expect(storedOfPaperMm(5, iso, 1, 500)).toBeCloseTo(2.5, 12);
+    expect(paperMmOf(storedOfPaperMm(3.5, iso, 1000, 250), iso, 1000, 250)).toBeCloseTo(3.5, 12);
+    const made = paperDimStyle(planStyle(), defaultPaperSizes, 500);
+    expect(paperSizesOf(made, 1, 500)).toEqual(paperSizesOf(made, 1));
+    expect(storedOfPaperMm(2.5, made, 1, 500)).toBeCloseTo(made.dimtxt, 12);
+  });
+
+  it('keeps on a sheet the size it has in the drawing: 5 mm, where it was 2500 mm', () => {
+    const sheet = sheetDimStyle(iso, 1, 1, 1, 500);
+    expect(sheet.dimscale).toBe(1);
+    expect(sheet.dimtxt).toBeCloseTo(5, 9);
+    expect(sheet.dimasz).toBeCloseTo(5, 9);
+    // A style made here: its 2.5 mm stay 2.5 mm.
+    expect(sheetDimStyle(paperDimStyle(planStyle(), defaultPaperSizes, 500), 1, 1, 1, 500).dimtxt).toBeCloseTo(2.5, 9);
   });
 });
 

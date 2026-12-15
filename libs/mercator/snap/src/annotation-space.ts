@@ -67,10 +67,11 @@ export function viewAt(views: readonly SheetViewFacts[], point: readonly [number
 /**
  * A dimension style as a dimension on a sheet is drawn with it: its sizes are paper sizes (DIMSCALE 1, the sizes in sheet units from the mm the
  * style holds at the drawing's scale), and its number comes from `dimlfac` (`dimensionFactorOnSheet`). The same set is what the dimension keeps
- * as its own overrides in the file, so AutoCAD shows the same number and the same sizes.
+ * as its own overrides in the file, so AutoCAD shows the same number and the same sizes. `drawingScale`: the n of 1:n the mm are read at
+ * (`paperSizesOf`), so a style of another program, whose DIMSCALE is not n, keeps the look it has in the drawing.
  */
-export function sheetDimStyle(style: DimStyle, drawingUnitsPerMetre: number, mmPerUnit: number, dimlfac: number): DimStyle {
-  return { ...paperDimStyle(style, paperSizesOf(style, drawingUnitsPerMetre), 1, sheetUnitsPerMetre(1, mmPerUnit)), dimlfac };
+export function sheetDimStyle(style: DimStyle, drawingUnitsPerMetre: number, mmPerUnit: number, dimlfac: number, drawingScale: number | null = null): DimStyle {
+  return { ...paperDimStyle(style, paperSizesOf(style, drawingUnitsPerMetre, drawingScale), 1, sheetUnitsPerMetre(1, mmPerUnit)), dimlfac };
 }
 
 type SpaceIo =Pick<CommandIo, 'annotationSpace' | 'drawingScale' | 'unitsPerMetre' | 'annotation'>;
@@ -107,7 +108,9 @@ export const SHEET_DIM_KEYS = ['dimscale', 'dimtxt', 'dimasz', 'dimgap', 'dimexo
 
 /** The variables of `sheet` that differ from `style`: the overrides a dimension on a sheet has. */
 export function sheetDimOverrides(style: DimStyle, sheet: DimStyle): Partial<DimStyle> {
-  const own: Partial<Record<(typeof SHEET_DIM_KEYS)[number], number>> = {};
+  // DIMSCALE always, even where the style has the same: the style's follows the drawing's scale (D1), and a dimension on a sheet keeps
+  // its size on paper whatever the scale is (found 2026-12-15: with the style's DIMSCALE doubled, a sheet's dimension would double).
+  const own: Partial<Record<(typeof SHEET_DIM_KEYS)[number], number>> = { dimscale: sheet.dimscale };
   for (const key of SHEET_DIM_KEYS) if (style[key] !== sheet[key]) own[key] = sheet[key];
   return own;
 }

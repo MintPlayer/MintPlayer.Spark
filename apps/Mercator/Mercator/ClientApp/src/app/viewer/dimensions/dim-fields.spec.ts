@@ -30,6 +30,17 @@ describe('the dimension style fields', () => {
     expect(fieldPatch(field('dimtxt'), 3.5, 1000)).toEqual({ dimtxt: 3.5 });
   });
 
+  it('shows the size a style of another program draws at the drawing scale, and keeps its DIMSCALE when a size is typed (found by hand 2026-12-15)', () => {
+    // ISO-25 in a drawing in metres at 1:500: 2.5 with DIMSCALE 1 is 2.5 m, 5 mm on paper. The form said 2500 mm.
+    const iso = { ...defaultDimStyle, dimscale: 1, dimasz: 2.5, dimtxt: 2.5 };
+    expect(fieldValue(iso, field('dimasz'), 1, 500)).toBe(5);
+    expect(fieldValue(iso, field('dimtxt'), 1, 250)).toBe(10);
+    expect(fieldPatch(field('dimasz'), 3, 1, iso, 500)).toEqual({ dimasz: 1.5 });
+    // A style made here shows the same with the scale as without.
+    const made = paperDimStyle(defaultDimStyle, defaultPaperSizes, 500, 1);
+    expect(fieldValue(made, field('dimtxt'), 1, 500)).toBe(2.5);
+  });
+
   it('refuses what a field cannot take', () => {
     expect(fieldPatch(field('dimtxt'), Number.NaN, 1)).toBeNull();
     expect(fieldPatch(field('dimtxt'), -1, 1)).toBeNull();

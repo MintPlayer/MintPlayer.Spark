@@ -901,6 +901,13 @@ export class DrawingViewerComponent {
   protected readonly dialog = signal<string | null>(null);
   /** What the open form is about, as its command gave it. */
   protected readonly dialogData = signal<unknown>(undefined);
+  /**
+   * A form's data while it is the open one, else nothing. Every form is in the page and its computeds run whenever their inputs change: with
+   * the open form's data a closed one read another form's (the dimension styles form threw on every later form, found by hand 2026-12-15).
+   */
+  protected dataFor(name: string): unknown {
+    return this.dialog() === name ? this.dialogData() : undefined;
+  }
   /** Annotation PRD M2, M3, M6: what the worker says of blocks, text styles and fonts, and the questions of their dialogs. */
   protected readonly annotation = new AnnotationHost({
     send: (request) => this.send(request),

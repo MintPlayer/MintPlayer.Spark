@@ -193,8 +193,8 @@ describe('a change of the scale with a symbol in the model and one on a sheet', 
     expect(after.factor).toBeCloseTo(0.001, 12);
     expect(Math.abs(after.dash[0] * after.factor - 5)).toBeLessThan(0.01);
 
-    // One command: its inverses bring the symbol of the model, the dash and the sheet's factor back together.
-    await host.applyEdit(host.applied.at(-1)!.inverses, [], 0);
+    // One undo step: its inverses bring the symbol of the model, the dash and the sheet's factor back together.
+    await host.applyEdit(host.view.history.last!.inverses, [], 0);
     const undone = await state(host);
     expect(undone.model[0]).toBeCloseTo(1500, 6);
     expect(undone.sheet[0]).toBeCloseTo(3, 9);

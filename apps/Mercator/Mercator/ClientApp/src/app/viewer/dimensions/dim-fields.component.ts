@@ -44,6 +44,8 @@ export class DimFieldsComponent {
   /** The style the values are compared with; null for the style form itself. */
   readonly base = input<DimStyle | null>(null);
   readonly unitsPerMetre = input(1);
+  /** The drawing's scale n of 1:n: what a size in mm on paper is read at (D1). */
+  readonly scale = input<number | null>(null);
   /** A short prefix for the ids and marks of the fields, so two forms never share an id. */
   readonly prefix = input('dim');
   /** One field changed: the change in the style's own terms. */
@@ -64,7 +66,7 @@ export class DimFieldsComponent {
   );
 
   protected value(field: DimStyleField): FieldValue {
-    return fieldValue(this.style(), field, this.unitsPerMetre());
+    return fieldValue(this.style(), field, this.unitsPerMetre(), this.scale());
   }
 
   protected text(field: DimStyleField): string {
@@ -88,7 +90,7 @@ export class DimFieldsComponent {
   }
 
   protected set(field: DimStyleField, value: FieldValue): void {
-    const patch = fieldPatch(field, value, this.unitsPerMetre());
+    const patch = fieldPatch(field, value, this.unitsPerMetre(), this.style(), this.scale());
     this.invalid.update((set) => {
       const next = new Set(set);
       if (patch === null) next.add(field.key);

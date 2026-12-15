@@ -348,7 +348,8 @@ public class MercatorAnnotationPlottingTests : MercatorBrowserTest
         await Pw.Expect(Prompt(page)).ToContainTextAsync("Second point", new() { Timeout = Timeout });
         await ClickAtAsync(page, screen(152005, 168005));
         await Pw.Expect(Prompt(page)).ToContainTextAsync("Where does the dimension line go", new() { Timeout = Timeout });
-        // Typed, as the table's corner is: a click this low on the drawing left the prompt waiting.
+        // Typed, as the table's corner is. This prompt has options, and the command line lists them above its input with the last
+        // lines of its log: that strip covers the lower part of the drawing, so a click there lands on the strip (seen by hand, 2026-12-15).
         await CommandAsync(page, "152003,168003");
         await DoneAsync(page);
 

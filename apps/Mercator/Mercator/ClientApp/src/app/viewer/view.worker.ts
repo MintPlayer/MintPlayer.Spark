@@ -2343,7 +2343,11 @@ async function pastePayload(
   purpose: 'paste' | 'special' | 'preview' = 'paste',
 ): Promise<void> {
   const started = performance.now();
-  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void =>
+  // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
+  // made, a template's paper has no coordinate system to warn of, and its shapes are on the new sheet, not on the one on screen
+  // (annotation PRD, found by hand 2026-12-15: they were selected there, and "no coordinate system" was said).
+  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void => {
+    if (seq < 0) return;
     post({
       type: 'shapesPasted',
       seq,
@@ -2355,6 +2359,7 @@ async function pastePayload(
       targetCrs: view.crs,
       crsUnknown: crsUnknown(payload.source.crs, view.crs),
     });
+  };
   // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
   if (payload.version !== CLIPBOARD_VERSION) {
     answer([], [], 'empty');

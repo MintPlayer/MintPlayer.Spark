@@ -125,7 +125,7 @@ const finished = (data: DimensionData, text: DimensionData['textMiddlePoint'], m
 function onSheet(style: DimStyle, context: DimensionContext, sheet: SheetContext, draft: Extract<DimensionOp, { op: 'create' }>['items'][number]['draft']): DimStyle {
   const points = (draft.kind === 'linear' || draft.kind === 'aligned' ? [draft.firstPoint, draft.secondPoint] : [draft.definitionPoint]).map((p): [number, number] => [p[0], p[1]]);
   const view = viewHolding(sheet.views, points);
-  return sheetDimStyle(style, context.unitsPerMetre, sheet.mmPerUnit, dimensionFactorOnSheet(style.dimlfac, sheet.mmPerUnit, view));
+  return sheetDimStyle(style, context.unitsPerMetre, sheet.mmPerUnit, dimensionFactorOnSheet(style.dimlfac, sheet.mmPerUnit, view), context.scale);
 }
 
 async function create(work: Work, context: DimensionContext, items: Extract<DimensionOp, { op: 'create' }>['items']): Promise<void> {

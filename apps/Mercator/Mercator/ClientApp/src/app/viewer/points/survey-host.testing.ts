@@ -4,6 +4,7 @@ import {
   blockModelSpaceName,
   blockPaperSpaceName,
   CadDocument,
+  EditHistory,
   fromRecords,
   HandleSeed,
   Layer,
@@ -126,6 +127,8 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
   const styles = initStyles(head, document, root);
   const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
+    // The undo history, as the worker keeps it: `recorded` writes to it, and a step joined of several commands (`oneStep`) is one entry.
+    history: new EditHistory(),
     builder: new CellSceneBuilder(head, [...cells].flatMap(([cell, records]) => (isLayout(cell) ? [] : records))),
     styles,
     saves: new EditSaves({ version: 1, cells: numbers }, seed),
@@ -166,6 +169,7 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     posted,
     recorded: (command) => {
       applied.push(command);
+      view.history.record(command);
       return command;
     },
     associated: async (_, command) => command,

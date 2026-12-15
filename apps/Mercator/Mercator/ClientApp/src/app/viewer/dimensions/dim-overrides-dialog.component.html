@@ -8,11 +8,11 @@
       <div class="sample">
         <app-annot-picture [picture]="picture()" [label]="'app.dimStyleSample' | t" />
       </div>
-      <app-dim-fields prefix="dimoverride" [fields]="fields()" [style]="values()" [base]="base()" [unitsPerMetre]="unitsPerMetre()" (changed)="change($event)" (reset)="reset($event)" />
+      <app-dim-fields prefix="dimoverride" [fields]="fields()" [style]="values()" [base]="base()" [unitsPerMetre]="unitsPerMetre()" [scale]="scale()" (changed)="change($event)" (reset)="reset($event)" />
     </bs-form>
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-dim-overrides-cancel>{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-overrides-ok>{{ 'common.ok' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-dim-overrides-ok>{{ 'app.panelOk' | t }}</button>
   </ng-container>
 </bs-modal>

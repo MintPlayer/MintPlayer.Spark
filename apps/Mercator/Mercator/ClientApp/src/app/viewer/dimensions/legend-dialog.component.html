@@ -44,6 +44,6 @@
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-legend-cancel>{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-legend-ok>{{ 'common.ok' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canApply()" (click)="apply()" data-legend-ok>{{ 'app.panelOk' | t }}</button>
   </ng-container>
 </bs-modal>

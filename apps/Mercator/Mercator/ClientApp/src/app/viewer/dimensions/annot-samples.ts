@@ -48,8 +48,10 @@ const SAMPLE_MM = 60;
 const SAMPLE_OFFSET_MM = 12;
 
 /** A sample linear dimension of 60 mm on paper in a style, as a picture; null for a style the builder cannot draw. */
-export function dimensionPicture(style: DimStyle, unitsPerMetre: number, context: AnnotContext | null = null): Picture | null {
-  const scale = style.dimscale > 0 ? style.dimscale : 1;
+export function dimensionPicture(style: DimStyle, unitsPerMetre: number, context: AnnotContext | null = null, drawingScale: number | null = null): Picture | null {
+  // The sample is 60 mm on paper at the drawing's scale (D1); without one, at the style's DIMSCALE. A style of another program with
+  // DIMSCALE 1 in a drawing at 1:500 sampled 0.06 m, and read "0,06" (found by hand, 2026-12-15).
+  const scale = drawingScale !== null && drawingScale > 0 ? drawingScale : style.dimscale > 0 ? style.dimscale : 1;
   const length = (SAMPLE_MM * scale * unitsPerMetre) / 1000;
   const offset = (SAMPLE_OFFSET_MM * scale * unitsPerMetre) / 1000;
   const data = dimensionData({

@@ -22,6 +22,8 @@ import { isPrintSymbol } from '@mintplayer/mercator-render';
 import { hasPrintLineType, modelPrintScale, settleLineTypeScale, sheetLineTypeFactor } from '@mintplayer/mercator-snap';
 import { currentBlocks } from './block-records';
 import { inModelSpace, rescaledTexts } from '../worker/annotation-modify';
+import { annotationsAtScale } from '../worker/annotations/worker-glue';
+import { oneStep } from '../worker/sheet-modify';
 import { placedCopies, type PlacedCopy } from './placed-copies';
 import { printScaleOfOwner } from './print-scale';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from './styles-host';
@@ -191,6 +193,11 @@ export async function scaleChange(host: StylesHost, request: { name: string; sca
   pairs.push(...(await sheetLineScales(host, pairs, old, scale)));
   if (pairs.length > 0) command = joined(command, replaceCommand(name, pairs));
 
+  const mark = view.history.last;
   command = host.recorded(command);
   await host.applyEdit(command.operations, ownersOf(command), started);
+  // Annotation PRD D1: the model's dimensions, labels and tables follow the scale too. They are made again at the new scale, so after
+  // the scale's own command, and one undo takes back all of it.
+  await annotationsAtScale(host, name, scale, ratio);
+  oneStep(host, mark);
 }

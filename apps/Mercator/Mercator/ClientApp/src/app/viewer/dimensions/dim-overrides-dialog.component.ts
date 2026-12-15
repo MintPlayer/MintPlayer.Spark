@@ -36,9 +36,10 @@ export class DimOverridesDialogComponent {
   protected readonly base = computed<DimStyle>(() => this.data()?.style ?? defaultDimStyle);
   protected readonly fields = computed(() => this.data()?.fields ?? []);
   protected readonly unitsPerMetre = computed(() => this.data()?.unitsPerMetre ?? 1);
+  protected readonly scale = computed(() => this.data()?.scale ?? null);
   protected readonly count = computed(() => this.data()?.count ?? 0);
   protected readonly own = computed(() => differingKeys(this.fields(), this.base(), this.values()).size);
-  protected readonly picture = computed(() => dimensionPicture(this.values(), this.unitsPerMetre(), this.context()));
+  protected readonly picture = computed(() => dimensionPicture(this.values(), this.unitsPerMetre(), this.context(), this.scale()));
   private readonly answer = computed(() => {
     const data = this.data();
     return data === undefined ? {} : overrideAnswer(data, this.values());

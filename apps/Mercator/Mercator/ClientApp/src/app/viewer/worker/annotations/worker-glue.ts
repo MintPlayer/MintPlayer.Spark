@@ -1,7 +1,21 @@
-import type { CoordinateRow } from '@mintplayer/mercator-annotate';
+import type { BoundaryLine, CoordinateRow } from '@mintplayer/mercator-annotate';
 import type { Command, Entity } from '@mintplayer/mercator-cad';
 import { Viewport } from '@mintplayer/mercator-cad';
-import { rowsOfBoundary, sheetUnitsPerMetre, tableOptionsFromXData, TABLE_OPTIONS_KEY, unitsPerMetreOf, type AnnotateChange, type TableSources } from '@mintplayer/mercator-snap';
+import {
+  dimscaleOf,
+  LABEL_OPTIONS_KEY,
+  labelOptionsFromXData,
+  rowsOfBoundary,
+  sheetUnitsPerMetre,
+  tableOptionsFromXData,
+  TABLE_OPTIONS_KEY,
+  unitsPerMetreOf,
+  type AnnotateChange,
+  type DimStyleOp,
+  type LabelPlanOptions,
+  type TableSources,
+} from '@mintplayer/mercator-snap';
+import { inModelSpace } from '../annotation-modify';
 import { sheetContextsOf, sheetViewOf, viewsByHandle, type SheetContext } from './sheet-context';
 import { parcelsOfShapes } from '../../parcels/parcels-worker';
 import { joined, type StylesHost } from '../../styles/styles-host';
@@ -10,8 +24,9 @@ import { workerFonts } from '../../fonts/drawing-fonts';
 import { annotateContextOf, annotateModify, annotateSnapshot, answerAnnotate, followDimensions, LooksDifferentOnce } from './index';
 import type { AnnotateRequest } from './annotate.protocol';
 import { boundaryOf } from './annotate-answers';
-import { carrying, locate, refreshTables, TABLE_ID } from './apply-annotate';
-import { refreshDimensionsOnSheet, releaseShapes, type DimensionContext } from './apply-dimensions';
+import { carrying, locate, refreshTables, remakeAtScale, TABLE_ID } from './apply-annotate';
+import { dimStyleOfDocument, refreshDimensionsOnSheet, releaseShapes, type DimensionContext } from './apply-dimensions';
+import { applyDimStyles } from './dim-style-ops';
 import { dimensionOfRecord, associationOfRecord } from './association-link';
 import { FollowIndex } from './dimension-scan';
 import { dimensionPictures, type TransformedDimension } from './transform-pictures';
@@ -216,6 +231,32 @@ export async function viewFollowersInCommand(host: StylesHost, owner: string, co
   } catch {
     return command;
   }
+}
+
+/**
+ * After the drawing's scale changed to 1:`scale`, `ratio` times what it was (`scaleChange`, already applied), what the model holds at a size
+ * on paper is made again at it (annotation PRD D1): the labels of the model's lines and its tables (`remakeAtScale`), and every dimension style's DIMSCALE
+ * times `ratio`, which builds the style's dimensions again (D28). Their sizes on paper are then what they were: the style dialog reads the
+ * same millimetres. A dimension on a sheet keeps its own DIMSCALE (`sheetDimOverrides`), so it stays. Each is a command of its own; the
+ * scale change joins them with its own into one undo step.
+ */
+export async function annotationsAtScale(host: StylesHost, name: string, scale: number, ratio: number): Promise<void> {
+  const model = host.view.layoutOwners[0];
+  const context = { ...(await annotateContext(host, true, model)), scale };
+  const request = { type: 'modify', name, owner: model, entities: [], current: [] } as unknown as ModifyRequest;
+  const onModel = inModelSpace(host);
+  const lines: { line: BoundaryLine; options: LabelPlanOptions }[] = [];
+  for (const { copy, values } of await carrying(host, LABEL_OPTIONS_KEY)) {
+    const text = values.get(LABEL_OPTIONS_KEY);
+    const kept = labelOptionsFromXData(typeof text === 'string' ? text : undefined);
+    if (kept === null || !onModel(copy)) continue;
+    const line = await boundaryOf(host, copy.records[0][0]);
+    if (line !== null) lines.push({ line, options: { ...kept, scale: context.scale } });
+  }
+  await remakeAtScale(host, request, context, lines, ratio);
+  const { document } = host.view.builder.entities([]);
+  const ops: DimStyleOp[] = document.dimensionStyles.entries().map((style) => ({ op: 'change', name: style.name, changes: { dimscale: dimscaleOf(dimStyleOfDocument(document, style.name)) * ratio } }));
+  if (ops.length > 0) await applyDimStyles(host, request, ops, context);
 }
 
 /** The arrows and bars (their table ids) that belong to one of these views. */

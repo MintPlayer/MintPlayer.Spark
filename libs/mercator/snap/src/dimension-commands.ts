@@ -60,7 +60,7 @@ function setup(io: CommandIo): Setup | null {
   }
   // On a sheet the style is the one a dimension there is drawn with: paper sizes, number in millimetres (the worker settles the number by the view).
   const space = annotationSpaceOf(io);
-  const style = space?.kind === 'sheet' ? sheetDimStyle(drawn, host.unitsPerMetre?.() ?? 1, space.mmPerUnit, space.mmPerUnit) : drawn;
+  const style = space?.kind === 'sheet' ? sheetDimStyle(drawn, host.unitsPerMetre?.() ?? 1, space.mmPerUnit, space.mmPerUnit, io.drawingScale?.() ?? null) : drawn;
   return { host, style, styleName: host.currentDimStyle() };
 }
 

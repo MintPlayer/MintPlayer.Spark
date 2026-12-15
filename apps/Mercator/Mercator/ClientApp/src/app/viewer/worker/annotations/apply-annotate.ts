@@ -40,6 +40,7 @@ import {
   type TableSources,
 } from '@mintplayer/mercator-snap';
 import { editLayerFor } from '../../layer-mode-edit';
+import { inModelSpace } from '../annotation-modify';
 import { placedCopies, type PlacedCopy } from '../../styles/placed-copies';
 import { appIdAdd } from '../../styles/styles-apply';
 import { emptyCommand, joined, type StylesHost } from '../../styles/styles-host';
@@ -241,7 +242,8 @@ async function labelsOf(host: StylesHost): Promise<{ copy: PlacedCopy; label: Ex
   });
 }
 
-async function labels(work: Work, op: LabelOp): Promise<void> {
+/** `sizes`: a label the user moved keeps its place but takes the new height (a scale change, `remakeAtScale`). */
+async function labels(work: Work, op: LabelOp, sizes = false): Promise<void> {
   const { host } = work;
   const have = await labelsOf(host);
   if (op.op === 'remove') {
@@ -271,7 +273,7 @@ async function labels(work: Work, op: LabelOp): Promise<void> {
         text.alignmentPoint = new XYZ(Math.cos(spec.entity.rotation), Math.sin(spec.entity.rotation), 0);
         text.height = spec.entity.height;
         stamp(found.copy.entity, ANNOT_APP, { [LABEL_AT_KEY]: place(spec.entity.at[0], spec.entity.at[1]) });
-      }
+      } else if (sizes) text.height = spec.entity.height;
       changed.push(found.copy);
     }
     work.replace(changed);
@@ -459,6 +461,46 @@ function sharesBlock(have: Awaited<ReturnType<typeof tablesOf>>, old: PlacedCopy
   if (block === null) return false;
   const self = old.records[0][0];
   return have.some(({ members }) => members.some((member) => member.records[0][0] !== self && member.entity instanceof Insert && member.entity.block?.handle === block.handle));
+}
+
+/**
+ * The model's labels and tables made again at the drawing's new scale (annotation PRD D1: when the drawing's scale changes, they change
+ * with it). `ratio` is the new scale over the old. The labels of `lines` are made from their kept options at the new scale; one the user
+ * moved keeps its place and takes the new height. The model's tables of coordinates become `ratio` times as large (they keep no size on
+ * paper, only their unit), its legends are made from their size on paper, its north arrows and scale bars at the new scale. What stands on
+ * a sheet is sized on the sheet's paper and stays (sheets round). Applied as a command of its own; the scale change joins the two (`oneStep`).
+ */
+export async function remakeAtScale(
+  host: StylesHost,
+  request: ModifyRequest,
+  context: AnnotateContext,
+  lines: readonly { readonly line: BoundaryLine; readonly options: LabelPlanOptions }[],
+  ratio: number,
+): Promise<void> {
+  const work = new Work(host, request, context);
+  if (lines.length > 0) await labels(work, { op: 'refresh', lines }, true);
+  const onModel = inModelSpace(host);
+  const have = await tablesOf(host);
+  for (const { id, kept, members } of have) {
+    if (kept === null || members[0] === undefined || !onModel(members[0])) continue;
+    const owner = request.owner;
+    if (kept.kind === 'coordinates') {
+      const rows = context.sources?.rows(id);
+      // A table whose points are gone keeps no rows to make it from: it stays as it is, as a refresh leaves it.
+      if (rows === undefined) continue;
+      const options = { ...kept.options, minRowHeight: kept.options.minRowHeight * ratio, ...(kept.options.unit === undefined ? {} : { unit: kept.options.unit * ratio }) };
+      await put(work, have, madeTable(context, { op: 'coordinates', rows, options, source: kept.source }, owner, id), false);
+    } else if (kept.kind === 'legend') {
+      const items = context.sources?.legend;
+      if (items === undefined) continue;
+      await put(work, have, madeTable(context, { op: 'legend', items, at: kept.at, id: kept.id, textHeightMm: kept.textHeightMm, title: kept.title }, owner, id), false);
+    } else if (kept.followView === null) {
+      // An arrow or a bar that follows a view stands on a sheet, and follows the view's own scale.
+      if (kept.kind === 'north') await put(work, have, madeTable(context, { op: 'north', options: { ...kept.options, scale: context.scale }, followView: null }, owner, id), false);
+      else await put(work, have, madeTable(context, { op: 'scaleBar', options: { ...kept.options, scale: context.scale }, followView: null }, owner, id), false);
+    }
+  }
+  await work.finish();
 }
 
 /**
