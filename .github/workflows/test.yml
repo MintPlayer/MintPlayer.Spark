@@ -74,10 +74,10 @@ jobs:
           - { name: 'Library, git and app suites', artifact: apps, projects: 'MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests' }
           # The Angular and action suites (vitest), among them the dependency-update action's `test` target
           # (unit + committed-bundle smoke test).
-          - { name: Angular suites, artifact: angular, projects: '@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/mercator-*' }
+          - { name: Angular suites, artifact: angular, projects: '@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/mercator-*' }
           # Everything not named above, so a new test project runs without being added here. Keep this list
           # in step with the entries above.
-          - { name: Other suites, artifact: other, exclude: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,MintPlayer.Spark.E2E.Tests,CodeCoverage.Tests,SeoTester.Tests,MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests,@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/mercator-*' }
+          - { name: Other suites, artifact: other, exclude: 'MintPlayer.Spark.Tests,MintPlayer.Spark.Relational.Tests,MintPlayer.Spark.E2E.Tests,CodeCoverage.Tests,SeoTester.Tests,MintPlayer.Spark.SourceGenerators.Tests,MintPlayer.Spark.Client.Tests,MintPlayer.Spark.Gs1.Tests,MintPlayer.Migration.Tests,CodeCoverage.Git.Tests,CodeCoverage.GitMirror.Tests,CodeCoverage.GitWriter.Tests,DemoApp.Tests,SparkId.Tests,Fleet.Tests,QnA.Tests,HR.Tests,MintPlayer.Tests,Mercator.Tests,@mintplayer/ng-spark,@spark-apps/*,@spark-demo/*,@mintplayer/coverage-upload-action,@mintplayer/dependency-update-action,@mintplayer/webhooks-receiver,@mintplayer/preset-diff,@mintplayer/keymap,@mintplayer/constraint-solver,@mintplayer/image-formats,@mintplayer/mercator-*' }
           # The dependency-update action against real package managers and LOCAL registries
           # (docs/code-coverage/dependency-updates-PRD.md §13.11.2): its own `test-integration` target, so
           # "Other suites" (target `test`) never runs it. Two ecosystem groups per slice, 15 minutes each;
@@ -90,6 +90,13 @@ jobs:
     steps:
     - name: Checkout
       uses: actions/checkout@v7
+
+    # The jobs that pull from Docker Hub: PostgreSQL, OpenSearch, ClamAV and Garage (steps below) and Renovate (the
+    # dependency action's Docker group). Their pulls go through mirror.gcr.io (tools/ci/docker-hub-mirror.sh says why).
+    # Before any container starts: the action restarts Docker.
+    - name: Docker Hub mirror
+      if: matrix.database == 'PostgreSql' || matrix.postgres || (matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database) || contains(matrix.itGroup, 'docker')
+      uses: ./.github/actions/docker-hub-mirror
 
     # #536 M9: the database legs' servers, started before Setup so they boot while it runs; "Run tests" waits for them,
     # bounded. Detached containers, not job `services:`, like OpenSearch below. The password is made per run and masked:

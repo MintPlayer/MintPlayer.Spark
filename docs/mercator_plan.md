@@ -1597,12 +1597,26 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
   - ~~**The sketch panes' build** (PRD §5.56, M1–M5).~~ Built.
   - ~~**Stage 3** (PR 4).~~ Built on 2026-12-13, all ten milestones, and merged (#832):
     [mercator_surveying_PRD.md](mercator_surveying_PRD.md). Left for later: GSI, SDR33 and LandXML until there is a real
-    file of each (its D29), and the parametric constraints (D19, S11), which need #699 on master.
+    file of each (its D29), and the parametric constraints (D19, S11), with the solver #850 brings to master (its D20).
   - The sketch panes' gaps in the dock are ng-bootstrap#490.
   - ~~CI's model and security checks leave Mercator out (#813, #814, #821).~~ They include it now (#830).
   - ~~#804 (the owner, 2026-12-08): the line tools.~~ Built and merged (#823). #822, the tool windows' customisation, is
     merged too (#824), and #802's Pythagoras items (#827).
   - #815, fill styles for every closed shape, is parked in draft #816 until the owner answers its Q1–Q3.
+  - **#850, images, icons and animations from areas of a drawing, absorbing Iconic** (#699): pull request #861,
+    [mercator_image_icon_export_PRD.md](mercator_image_icon_export_PRD.md), PRD and plan in one. Grilled on 2026-12-15 and 2026-12-16
+    (D3–D20; the owner's rule: "The most advanced experience"). Built on 2026-12-16: the spikes and M1–M11, the tests once, and the
+    check by hand. Left to the owner: Windows Explorer, the taskbar, the cursor under Windows, WebKit, and AutoCAD on a save (its
+    §7).
+  - **#851, PCB design:** "More or less like Eagle or Ultiboard, but without any simulation". The PRD and plan are one file,
+    [mercator_pcb_PRD.md](mercator_pcb_PRD.md), on `feat/851-mercator-pcb`. Researched and grilled on 2026-12-16 (D1–D24).
+    - **Menu groups:** Projects (Mercator's .sln) and PCB (PCB designs, components, schematic symbols, footprints).
+    - **Model:** PCB data in Mercator's model, isolated; one design keeps schematic and board in step live, with Freeze.
+    - **Parts and code:** LibrePCB's and KiCad's libraries built in; shove from day one; the PCB core and our own autorouter in
+      Polyglot.
+    - **Links:** a two-way enclosure link through a generic xref.
+    - **Stages:** P0–P8, one pull request each, behind a flag until P4 (the MVP).
+    - NEXT: P0, starting with S1 and S2.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,
@@ -1756,8 +1770,9 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
       tests carry over `ProjectServiceTests`' expectations.
 - [ ] Client package, written anew with `editor-canvas.component.ts` as the reference: pointer path, pinch, pan, long
       press, loupe, over a viewport interface.
-- [ ] After SC merges, #699 adopts both by rebasing onto master; `ProjectServiceTests` and the route snapshot stay
-      unchanged and green. That lands in #699.
+- ~~After SC merges, #699 adopts both by rebasing onto master; `ProjectServiceTests` and the route snapshot stay
+      unchanged and green. That lands in #699.~~ Dropped: #850 absorbs Iconic into Mercator (its D20), and #699 closes
+      on the owner's word.
 - [ ] After SC merges, rebase `feat/mercator-stage-0` onto master (a force-push, with the owner's word). Stage 0's quota
       code switches to SC's.
 
@@ -2135,7 +2150,8 @@ modify tools, then the rest.
 here. Not built: the parametric constraints (S11, D19).
 
 - [x] **S9** research: Belgian deliverables, field formats, angle unit (2026-12-13, surveying PRD §2).
-- [ ] **S11** constraint solver at CAD scale (needs #699 on master; only the parametric constraints below wait for it).
+- [ ] **S11** constraint solver at CAD scale (the solver comes to master with #850, its D20; only the parametric
+      constraints below wait for S11).
 - [ ] Survey points, the points grid, renumbering, duplicate checks.
 - [ ] Point styles and labels (number, code, Z), label placement.
       - [x] Point styles: a point's symbol from a style drawing, placed as an INSERT (#801, styles PRD D6, D28). The

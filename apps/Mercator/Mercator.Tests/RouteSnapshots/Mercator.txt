@@ -19,6 +19,8 @@ GET /api/mercator/drawings/{key}/files/{fileId} | rate-limit=budget:mercator-con
 GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page} | rate-limit=budget:mercator-content
 POST /api/mercator/drawings/{key}/files/{fileId}/tiles/{page} | antiforgery=required | rate-limit=budget:mercator-content
 GET /api/mercator/drawings/{key}/files/{fileId}/tiles/{page}/{level}/{x}/{y} | rate-limit=budget:mercator-content
+GET /api/mercator/drawings/{key}/image-setup
+PUT /api/mercator/drawings/{key}/image-setup | antiforgery=required | rate-limit=policy:mercator-save
 POST /api/mercator/drawings/{key}/lease | antiforgery=required
 POST /api/mercator/drawings/{key}/lease/release | antiforgery=required
 POST /api/mercator/drawings/{key}/lease/request | antiforgery=required

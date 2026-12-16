@@ -98,14 +98,16 @@ export class CanvasSink extends PlotSink {
     c.lineJoin = pen.join;
     c.setLineDash(pen.dashMm.length > 0 ? [...pen.dashMm] : []);
     c.lineDashOffset = -this.phase;
+    c.globalAlpha = this.entityOpacity;
     c.stroke();
+    c.globalAlpha = 1;
   }
 
   protected fillPath(path: PathBuf, rgb: Rgb, alpha: number): void {
     const c = this.ctx;
     this.trace(path);
     c.fillStyle = css(rgb);
-    c.globalAlpha = alpha;
+    c.globalAlpha = alpha * this.entityOpacity;
     c.fill('evenodd');
     c.globalAlpha = 1;
   }
@@ -138,10 +140,10 @@ export class CanvasSink extends PlotSink {
     this.trace(path);
     c.clip('evenodd');
     c.strokeStyle = css(rgb);
-    c.lineWidth = Math.max(hatch.widthMm, 0.02);
+    c.lineWidth = Math.max(hatch.widthMm, 0.02, this.minLineMm);
     c.lineCap = 'butt';
     c.setLineDash([]);
-    c.globalAlpha = alpha;
+    c.globalAlpha = alpha * this.entityOpacity;
     c.beginPath();
     const [a0, a1] = [Math.min(...along), Math.max(...along)];
     for (let k = first; k <= last; k++) {
@@ -200,7 +202,7 @@ export class CanvasSink extends PlotSink {
       c.closePath();
       c.clip();
     }
-    c.globalAlpha = alpha;
+    c.globalAlpha = alpha * this.entityOpacity;
     c.transform(matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5]);
     // The picture's rows run down, the unit square's y runs up.
     c.transform(1, 0, 0, -1, 0, 1);

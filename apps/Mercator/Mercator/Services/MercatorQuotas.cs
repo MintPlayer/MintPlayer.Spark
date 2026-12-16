@@ -7,8 +7,20 @@ namespace Mercator.Services;
 /// </summary>
 public sealed class MercatorQuotas
 {
-    /// <summary>Drawings per user.</summary>
+    /// <summary>Drawings per user, style drawings included; the PCB kinds have their own (docs/mercator_pcb_PRD.md D24).</summary>
     public int MaxDrawings { get; set; } = 100;
+
+    /// <summary>PCB designs per user (docs/mercator_pcb_PRD.md D24).</summary>
+    public int MaxPcbDesigns { get; set; } = 50;
+
+    /// <summary>A user's own schematic symbols (D24). The built-in parts are static packs and count for nobody (D6).</summary>
+    public int MaxPcbSymbols { get; set; } = 2_000;
+
+    /// <summary>A user's own footprints (D24).</summary>
+    public int MaxPcbFootprints { get; set; } = 2_000;
+
+    /// <summary>A user's own PCB components (D24).</summary>
+    public int MaxPcbComponents { get; set; } = 2_000;
 
     /// <summary>
     /// Folders per user (docs/mercator_drawing_folders_PRD.md D4). A folder takes no storage; with at most 100 drawings, 200

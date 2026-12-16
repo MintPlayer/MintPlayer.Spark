@@ -58,6 +58,42 @@
         "nl": "Een nieuw, leeg item aanmaken"
       }
     },
+    "NewPcbDesign": {
+      "description": {
+        "en": "Create a PCB design: its schematic and its board",
+        "fr": "Créer une conception PCB : son schéma et sa carte",
+        "nl": "Een PCB-ontwerp aanmaken: het schema en de printplaat"
+      },
+      "label": {
+        "en": "New PCB design",
+        "fr": "Nouvelle conception PCB",
+        "nl": "Nieuw PCB-ontwerp"
+      }
+    },
+    "NewPcbFootprint": {
+      "description": {
+        "en": "Create a footprint: the pads and markings of a part on the board",
+        "fr": "Créer une empreinte : les pastilles et marquages d'un composant sur la carte",
+        "nl": "Een footprint aanmaken: de pads en markeringen van een component op de printplaat"
+      },
+      "label": {
+        "en": "New footprint",
+        "fr": "Nouvelle empreinte",
+        "nl": "Nieuwe footprint"
+      }
+    },
+    "NewPcbSymbol": {
+      "description": {
+        "en": "Create a schematic symbol: a part's pins as the schematic shows them",
+        "fr": "Créer un symbole schématique : les broches d'un composant telles que le schéma les montre",
+        "nl": "Een schemasymbool aanmaken: de pinnen van een component zoals het schema ze toont"
+      },
+      "label": {
+        "en": "New schematic symbol",
+        "fr": "Nouveau symbole schématique",
+        "nl": "Nieuw schemasymbool"
+      }
+    },
     "NewStyleDrawing": {
       "description": {
         "en": "Create a drawing that holds symbols, line styles and patterns for your other drawings",
@@ -155,6 +191,21 @@
       "en": "Type values next to the cursor while a command runs",
       "fr": "Saisir des valeurs près du curseur pendant une commande",
       "nl": "Waarden naast de cursor typen terwijl een opdracht loopt"
+    },
+    "aidFrames": {
+      "en": "FRAMES",
+      "fr": "CADRES",
+      "nl": "KADERS"
+    },
+    "aidFramesNote": {
+      "en": "FRAMES shows a frame on Model for every view of a plot sheet and for every image zone. Drag a frame to move it, its corners to scale it and the grip above it to turn it. The Image zone command (IMAGEZONE) makes a new zone from two corners.",
+      "fr": "CADRES affiche sur Model un cadre pour chaque vue d'une feuille de tracé et pour chaque zone d'image. Faites glisser un cadre pour le déplacer, ses coins pour le mettre à l'échelle et la poignée au-dessus pour le faire pivoter. La commande Zone d'image (IMAGEZONE) crée une nouvelle zone à partir de deux coins.",
+      "nl": "KADERS toont op Model een kader voor elke weergave van een plotblad en voor elke afbeeldingszone. Sleep een kader om het te verplaatsen, de hoeken om het te schalen en de greep erboven om het te draaien. De opdracht Afbeeldingszone (IMAGEZONE) maakt een nieuwe zone uit twee hoeken."
+    },
+    "aidFramesTitle": {
+      "en": "Show the page frames on Model: one per plot sheet view and one per image zone",
+      "fr": "Afficher les cadres de page sur Model : un par vue de feuille de tracé et un par zone d'image",
+      "nl": "Toon de paginakaders op Model: één per weergave van een plotblad en één per afbeeldingszone"
     },
     "aidGrid": {
       "en": "GRID",
@@ -285,6 +336,46 @@
       "en": "Let the cursor jump in steps; right click for its settings",
       "fr": "Faire sauter le curseur par pas ; clic droit pour ses paramètres",
       "nl": "De cursor in stappen laten springen; rechtsklik voor de instellingen"
+    },
+    "animationClipName": {
+      "en": "Clip",
+      "fr": "Clip",
+      "nl": "Clip"
+    },
+    "animationColour": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "animationCommand": {
+      "en": "Animation",
+      "fr": "Animation",
+      "nl": "Animatie"
+    },
+    "animationMove": {
+      "en": "Move",
+      "fr": "Déplacement",
+      "nl": "Verplaatsen"
+    },
+    "animationOpacity": {
+      "en": "Opacity",
+      "fr": "Opacité",
+      "nl": "Dekking"
+    },
+    "animationRotate": {
+      "en": "Rotate",
+      "fr": "Rotation",
+      "nl": "Roteren"
+    },
+    "animationScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "animationVertex": {
+      "en": "Vertex",
+      "fr": "Sommet",
+      "nl": "Hoekpunt"
     },
     "attributeApply": {
       "en": "OK",
@@ -665,6 +756,16 @@
       "en": "Move and turn objects so that chosen points meet other points",
       "fr": "Déplacer et faire pivoter des objets pour que des points choisis rejoignent d'autres points",
       "nl": "Objecten verplaatsen en draaien zodat gekozen punten op andere punten vallen"
+    },
+    "cmdAnimate": {
+      "en": "Animate",
+      "fr": "Animer",
+      "nl": "Animeren"
+    },
+    "cmdAnimateTitle": {
+      "en": "Animate mode: each change to a shape becomes a key at the Timeline's current time",
+      "fr": "Mode animation : chaque modification d'une forme devient une clé à l'instant courant de la chronologie",
+      "nl": "Animatiemodus: elke wijziging aan een vorm wordt een sleutel op het huidige tijdstip van de tijdlijn"
     },
     "cmdApplyCurrentProperties": {
       "en": "Apply current properties",
@@ -1475,6 +1576,11 @@
       "en": "Put pictures behind everything else",
       "fr": "Mettre les images derrière tout le reste",
       "nl": "Afbeeldingen achter al het andere plaatsen"
+    },
+    "cmdImageZone": {
+      "en": "Image zone",
+      "fr": "Zone d'image",
+      "nl": "Afbeeldingszone"
     },
     "cmdImportInto": {
       "en": "Import into this drawing",
@@ -2396,6 +2502,16 @@
       "fr": "Placer tous les textes devant les autres objets",
       "nl": "Alle tekst vóór de andere objecten brengen"
     },
+    "cmdTimeline": {
+      "en": "Timeline",
+      "fr": "Chronologie",
+      "nl": "Tijdlijn"
+    },
+    "cmdTimelineTitle": {
+      "en": "Show the drawing's animation clips and the keys of the open clip on a timeline",
+      "fr": "Afficher les clips d'animation du dessin et les clés du clip ouvert sur une chronologie",
+      "nl": "De animatieclips van de tekening en de sleutels van de open clip op een tijdlijn tonen"
+    },
     "cmdTitleBlock": {
       "en": "Make title block",
       "fr": "Créer un cartouche",
@@ -2415,6 +2531,11 @@
       "en": "Dynamic input on/off",
       "fr": "Saisie dynamique",
       "nl": "Dynamische invoer aan/uit"
+    },
+    "cmdToggleFrames": {
+      "en": "Page frames",
+      "fr": "Cadres de page",
+      "nl": "Paginakaders"
     },
     "cmdToggleGrid": {
       "en": "Grid on/off",
@@ -4113,6 +4234,31 @@
       "fr": "La valeur que demande la commande en cours",
       "nl": "De waarde die de lopende opdracht vraagt"
     },
+    "easingEaseIn": {
+      "en": "Ease in",
+      "fr": "Accélération",
+      "nl": "Versnellen"
+    },
+    "easingEaseInOut": {
+      "en": "Ease in-out",
+      "fr": "Accélération-décélération",
+      "nl": "Versnellen en vertragen"
+    },
+    "easingEaseOut": {
+      "en": "Ease out",
+      "fr": "Décélération",
+      "nl": "Vertragen"
+    },
+    "easingLinear": {
+      "en": "Linear",
+      "fr": "Linéaire",
+      "nl": "Lineair"
+    },
+    "easingStep": {
+      "en": "Step",
+      "fr": "Palier",
+      "nl": "Stap"
+    },
     "editAsked": {
       "en": "Asked the other tab to hand the drawing over.",
       "fr": "L'autre onglet a été invité à céder le dessin.",
@@ -5023,15 +5169,15 @@
       "fr": "{0} polices de ce dessin ne sont pas disponibles ici et sont remplacées :",
       "nl": "{0} lettertypen van deze tekening zijn hier niet beschikbaar en worden vervangen:"
     },
-    "fontsReplacedOne": {
-      "en": "1 font of this drawing is not available here and is replaced:",
-      "fr": "1 police de ce dessin n'est pas disponible ici et est remplacée :",
-      "nl": "1 lettertype van deze tekening is hier niet beschikbaar en wordt vervangen:"
-    },
     "fontsReplacedNone": {
       "en": "No fonts are replaced.",
       "fr": "Aucune police n'est remplacée.",
       "nl": "Er zijn geen lettertypen vervangen."
+    },
+    "fontsReplacedOne": {
+      "en": "1 font of this drawing is not available here and is replaced:",
+      "fr": "1 police de ce dessin n'est pas disponible ici et est remplacée :",
+      "nl": "1 lettertype van deze tekening is hier niet beschikbaar en wordt vervangen:"
     },
     "fontsReplacedOther": {
       "en": "{0} is shown as {1}. The letter widths differ a little.",
@@ -5442,6 +5588,451 @@
       "en": "How well the picture fits",
       "fr": "Qualité de l'ajustement de l'image",
       "nl": "Hoe goed de afbeelding past"
+    },
+    "imageZoneBar": {
+      "en": "Image zone",
+      "fr": "Zone d'image",
+      "nl": "Afbeeldingszone"
+    },
+    "imageZoneBase": {
+      "en": "Zone",
+      "fr": "Zone",
+      "nl": "Zone"
+    },
+    "imageZoneDelete": {
+      "en": "Delete the image zone",
+      "fr": "Supprimer la zone d'image",
+      "nl": "Verwijder de afbeeldingszone"
+    },
+    "imageZoneName": {
+      "en": "Name of the image zone",
+      "fr": "Nom de la zone d'image",
+      "nl": "Naam van de afbeeldingszone"
+    },
+    "imageZoneOnModel": {
+      "en": "Make an image zone on the Model tab.",
+      "fr": "Créez une zone d'image sur l'onglet Model.",
+      "nl": "Maak een afbeeldingszone op het tabblad Model."
+    },
+    "imageZoneRefused": {
+      "en": "The image zone could not be changed.",
+      "fr": "La zone d'image n'a pas pu être modifiée.",
+      "nl": "De afbeeldingszone kon niet worden gewijzigd."
+    },
+    "imgChangeFolder": {
+      "en": "Another folder",
+      "fr": "Un autre dossier",
+      "nl": "Een andere map"
+    },
+    "imgClip": {
+      "en": "Clip",
+      "fr": "Clip",
+      "nl": "Clip"
+    },
+    "imgClipSection": {
+      "en": "Animation",
+      "fr": "Animation",
+      "nl": "Animatie"
+    },
+    "imgClipStill": {
+      "en": "None (still image)",
+      "fr": "Aucun (image fixe)",
+      "nl": "Geen (stilstaand beeld)"
+    },
+    "imgCopied": {
+      "en": "Copied",
+      "fr": "Copié",
+      "nl": "Gekopieerd"
+    },
+    "imgCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "imgDelete": {
+      "en": "Delete this export",
+      "fr": "Supprimer cet export",
+      "nl": "Deze export verwijderen"
+    },
+    "imgDone": {
+      "en": "The export is done.",
+      "fr": "L'export est terminé.",
+      "nl": "De export is klaar."
+    },
+    "imgDownload": {
+      "en": "Download",
+      "fr": "Télécharger",
+      "nl": "Downloaden"
+    },
+    "imgErrOutside": {
+      "en": "That point is outside the zone.",
+      "fr": "Ce point est en dehors de la zone.",
+      "nl": "Dat punt ligt buiten de zone."
+    },
+    "imgErrPermission": {
+      "en": "The browser did not allow writing to that folder.",
+      "fr": "Le navigateur n'a pas autorisé l'écriture dans ce dossier.",
+      "nl": "De browser stond schrijven naar die map niet toe."
+    },
+    "imgExport": {
+      "en": "Export",
+      "fr": "Export",
+      "nl": "Export"
+    },
+    "imgExportNow": {
+      "en": "Export",
+      "fr": "Exporter",
+      "nl": "Exporteren"
+    },
+    "imgExporting": {
+      "en": "Exporting",
+      "fr": "Export en cours",
+      "nl": "Bezig met exporteren"
+    },
+    "imgExports": {
+      "en": "Exports",
+      "fr": "Exports",
+      "nl": "Exports"
+    },
+    "imgFail_missingZone": {
+      "en": "An image points at a zone that is gone.",
+      "fr": "Une image pointe vers une zone qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een zone die niet meer bestaat."
+    },
+    "imgFail_noClip": {
+      "en": "The clip of this export is not in the drawing.",
+      "fr": "Le clip de cet export n'est pas dans le dessin.",
+      "nl": "De clip van deze export staat niet in de tekening."
+    },
+    "imgFail_noRows": {
+      "en": "The export has no images.",
+      "fr": "L'export n'a pas d'images.",
+      "nl": "De export heeft geen afbeeldingen."
+    },
+    "imgFail_other": {
+      "en": "The export failed.",
+      "fr": "L'export a échoué.",
+      "nl": "De export is mislukt."
+    },
+    "imgFail_tooLarge": {
+      "en": "The animation is too large to hold in memory. Lower the frame rate or the size.",
+      "fr": "L'animation est trop grande pour tenir en mémoire. Réduisez la cadence ou la taille.",
+      "nl": "De animatie is te groot voor het geheugen. Verlaag de beeldsnelheid of het formaat."
+    },
+    "imgFail_webp": {
+      "en": "This browser cannot make WebP files.",
+      "fr": "Ce navigateur ne peut pas créer de fichiers WebP.",
+      "nl": "Deze browser kan geen WebP-bestanden maken."
+    },
+    "imgForgetFolder": {
+      "en": "Forget the folder",
+      "fr": "Oublier le dossier",
+      "nl": "Map vergeten"
+    },
+    "imgFormat": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "imgFormat_ani": {
+      "en": "Animated cursor (.ani)",
+      "fr": "Curseur animé (.ani)",
+      "nl": "Geanimeerde cursor (.ani)"
+    },
+    "imgFormat_apng": {
+      "en": "Animated PNG (APNG)",
+      "fr": "PNG animé (APNG)",
+      "nl": "Geanimeerde PNG (APNG)"
+    },
+    "imgFormat_cur": {
+      "en": "Cursor (.cur)",
+      "fr": "Curseur (.cur)",
+      "nl": "Cursor (.cur)"
+    },
+    "imgFormat_gif": {
+      "en": "Animated GIF",
+      "fr": "GIF animé",
+      "nl": "Geanimeerde GIF"
+    },
+    "imgFormat_ico": {
+      "en": "Icon (.ico)",
+      "fr": "Icône (.ico)",
+      "nl": "Pictogram (.ico)"
+    },
+    "imgFormat_png": {
+      "en": "PNG at sizes",
+      "fr": "PNG à des tailles",
+      "nl": "PNG op formaten"
+    },
+    "imgFormat_svg": {
+      "en": "SVG (animated with a clip)",
+      "fr": "SVG (animé avec un clip)",
+      "nl": "SVG (geanimeerd met een clip)"
+    },
+    "imgFormat_webp": {
+      "en": "WebP (animated with a clip)",
+      "fr": "WebP (animé avec un clip)",
+      "nl": "WebP (geanimeerd met een clip)"
+    },
+    "imgFormat_webset": {
+      "en": "Web icons (favicon, app icons, manifest)",
+      "fr": "Icônes web (favicon, icônes d'app, manifeste)",
+      "nl": "Webpictogrammen (favicon, app-pictogrammen, manifest)"
+    },
+    "imgFps": {
+      "en": "Frames per second",
+      "fr": "Images par seconde",
+      "nl": "Beelden per seconde"
+    },
+    "imgHotspot": {
+      "en": "Hot spot",
+      "fr": "Point actif",
+      "nl": "Actief punt"
+    },
+    "imgHotspotPick": {
+      "en": "Pick on the drawing",
+      "fr": "Choisir sur le dessin",
+      "nl": "Op de tekening kiezen"
+    },
+    "imgHotspotPickTitle": {
+      "en": "Click the point of the zone the pointer acts on; it is scaled to every size.",
+      "fr": "Cliquez le point de la zone sur lequel le pointeur agit ; il est mis à l'échelle de chaque taille.",
+      "nl": "Klik het punt van de zone waarop de aanwijzer werkt; het wordt naar elk formaat geschaald."
+    },
+    "imgHotspotValue": {
+      "en": "At {0} % across and {1} % down the zone",
+      "fr": "À {0} % en largeur et {1} % en hauteur de la zone",
+      "nl": "Op {0} % van links en {1} % van boven in de zone"
+    },
+    "imgLoop": {
+      "en": "Loop",
+      "fr": "En boucle",
+      "nl": "Herhalen"
+    },
+    "imgMatte": {
+      "en": "Matte colour",
+      "fr": "Couleur de fond",
+      "nl": "Achtergrondkleur"
+    },
+    "imgMatteHint": {
+      "en": "A GIF has one bit of transparency: soft edges are blended onto this colour.",
+      "fr": "Un GIF n'a qu'un bit de transparence : les bords doux sont fondus dans cette couleur.",
+      "nl": "Een GIF heeft één bit transparantie: zachte randen worden in deze kleur gemengd."
+    },
+    "imgModeImages": {
+      "en": "Images and icons",
+      "fr": "Images et icônes",
+      "nl": "Afbeeldingen en pictogrammen"
+    },
+    "imgModeLabel": {
+      "en": "What to make",
+      "fr": "Que produire",
+      "nl": "Wat te maken"
+    },
+    "imgModePlot": {
+      "en": "Plot a sheet",
+      "fr": "Tracer une feuille",
+      "nl": "Een blad plotten"
+    },
+    "imgName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "imgNew": {
+      "en": "New export",
+      "fr": "Nouvel export",
+      "nl": "Nieuwe export"
+    },
+    "imgNewButton": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Toevoegen"
+    },
+    "imgNewName": {
+      "en": "Export",
+      "fr": "Export",
+      "nl": "Export"
+    },
+    "imgNoClips": {
+      "en": "The animated formats (cursor .ani, GIF, APNG) need a clip. Make one in the Timeline.",
+      "fr": "Les formats animés (curseur .ani, GIF, APNG) demandent un clip. Créez-en un dans la Timeline.",
+      "nl": "De geanimeerde formaten (cursor .ani, GIF, APNG) hebben een clip nodig. Maak er een in de Timeline."
+    },
+    "imgNoExports": {
+      "en": "No exports yet. Choose a format above and add one.",
+      "fr": "Aucun export pour l'instant. Choisissez un format ci-dessus et ajoutez-en un.",
+      "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
+    },
+    "imgNoZones": {
+      "en": "The drawing has no image zones yet. Place a zone on the drawing first; an export is made from zones.",
+      "fr": "Le dessin n'a pas encore de zone d'image. Placez d'abord une zone sur le dessin : un export se fait à partir de zones.",
+      "nl": "De tekening heeft nog geen beeldzones. Plaats eerst een zone op de tekening; een export wordt uit zones gemaakt."
+    },
+    "imgPreset_cursor": {
+      "en": "Cursor",
+      "fr": "Curseur",
+      "nl": "Cursor"
+    },
+    "imgPreset_favicon": {
+      "en": "Favicon",
+      "fr": "Favicon",
+      "nl": "Favicon"
+    },
+    "imgPreset_web-app": {
+      "en": "Web app",
+      "fr": "Application web",
+      "nl": "Webapp"
+    },
+    "imgPreset_windows-icon": {
+      "en": "Windows icon",
+      "fr": "Icône Windows",
+      "nl": "Windows-pictogram"
+    },
+    "imgPresets": {
+      "en": "Presets",
+      "fr": "Préréglages",
+      "nl": "Voorinstellingen"
+    },
+    "imgPreview": {
+      "en": "Preview at 100 %",
+      "fr": "Aperçu à 100 %",
+      "nl": "Voorbeeld op 100 %"
+    },
+    "imgPreviewMaking": {
+      "en": "Making the preview...",
+      "fr": "Création de l'aperçu...",
+      "nl": "Voorbeeld wordt gemaakt..."
+    },
+    "imgPreviewNone": {
+      "en": "Nothing to show yet.",
+      "fr": "Rien à montrer pour l'instant.",
+      "nl": "Nog niets om te tonen."
+    },
+    "imgPreviewPlaying": {
+      "en": "The clip plays here as it will in the file.",
+      "fr": "Le clip joue ici comme il le fera dans le fichier.",
+      "nl": "De clip speelt hier zoals hij in het bestand zal spelen."
+    },
+    "imgPreview_dark": {
+      "en": "On dark",
+      "fr": "Sur sombre",
+      "nl": "Op donker"
+    },
+    "imgPreview_light": {
+      "en": "On light",
+      "fr": "Sur clair",
+      "nl": "Op licht"
+    },
+    "imgProblem_missingZone": {
+      "en": "An image points at a zone that is gone.",
+      "fr": "Une image pointe vers une zone qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een zone die niet meer bestaat."
+    },
+    "imgProblem_noClip": {
+      "en": "This format needs a clip.",
+      "fr": "Ce format demande un clip.",
+      "nl": "Dit formaat heeft een clip nodig."
+    },
+    "imgProblem_noRows": {
+      "en": "The export has no images. Add one.",
+      "fr": "L'export n'a pas d'images. Ajoutez-en une.",
+      "nl": "De export heeft geen afbeeldingen. Voeg er een toe."
+    },
+    "imgProblem_unknownClip": {
+      "en": "The drawing has no clip of that name.",
+      "fr": "Le dessin n'a pas de clip de ce nom.",
+      "nl": "De tekening heeft geen clip met die naam."
+    },
+    "imgRowAdd": {
+      "en": "Add an image",
+      "fr": "Ajouter une image",
+      "nl": "Een afbeelding toevoegen"
+    },
+    "imgRowBmp256": {
+      "en": "A BMP at 256 px is valid but about 256 KB; PNG is smaller there.",
+      "fr": "Un BMP de 256 px est valide mais pèse environ 256 Ko ; un PNG est plus petit.",
+      "nl": "Een BMP van 256 px is geldig maar ongeveer 256 KB; PNG is daar kleiner."
+    },
+    "imgRowFormat": {
+      "en": "Image format",
+      "fr": "Format d'image",
+      "nl": "Beeldformaat"
+    },
+    "imgRowFormat_bmp": {
+      "en": "BMP (with alpha)",
+      "fr": "BMP (avec alpha)",
+      "nl": "BMP (met alfa)"
+    },
+    "imgRowFormat_png": {
+      "en": "PNG",
+      "fr": "PNG",
+      "nl": "PNG"
+    },
+    "imgRowMissing": {
+      "en": "(zone is gone)",
+      "fr": "(la zone n'existe plus)",
+      "nl": "(zone bestaat niet meer)"
+    },
+    "imgRowMissingNote": {
+      "en": "This image points at a zone that was deleted. Choose another zone, or the export cannot run.",
+      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre zone, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere zone, anders kan de export niet draaien."
+    },
+    "imgRowRemove": {
+      "en": "Remove this image",
+      "fr": "Retirer cette image",
+      "nl": "Deze afbeelding verwijderen"
+    },
+    "imgRowSize": {
+      "en": "Size (px)",
+      "fr": "Taille (px)",
+      "nl": "Formaat (px)"
+    },
+    "imgRowZone": {
+      "en": "Zone",
+      "fr": "Zone",
+      "nl": "Zone"
+    },
+    "imgRows": {
+      "en": "Images",
+      "fr": "Images",
+      "nl": "Afbeeldingen"
+    },
+    "imgRowsWeb": {
+      "en": "Zones",
+      "fr": "Zones",
+      "nl": "Zones"
+    },
+    "imgSaveFolder": {
+      "en": "Save into a folder",
+      "fr": "Enregistrer dans un dossier",
+      "nl": "In een map opslaan"
+    },
+    "imgSaveFolderAgain": {
+      "en": "Save into {0}",
+      "fr": "Enregistrer dans {0}",
+      "nl": "Opslaan in {0}"
+    },
+    "imgSavedInFolder": {
+      "en": "The files were saved into {0}.",
+      "fr": "Les fichiers ont été enregistrés dans {0}.",
+      "nl": "De bestanden zijn opgeslagen in {0}."
+    },
+    "imgSnippet": {
+      "en": "Lines to paste into your page's head",
+      "fr": "Lignes à coller dans le head de votre page",
+      "nl": "Regels om in de head van je pagina te plakken"
+    },
+    "imgWebsetHint": {
+      "en": "Makes favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, a maskable icon-512-maskable.png and site.webmanifest, from the zone of the first image. An image of one of those sizes takes its own zone.",
+      "fr": "Produit favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, un icon-512-maskable.png adaptable et site.webmanifest, à partir de la zone de la première image. Une image d'une de ces tailles utilise sa propre zone.",
+      "nl": "Maakt favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, een maskable icon-512-maskable.png en site.webmanifest, uit de zone van de eerste afbeelding. Een afbeelding met een van die formaten gebruikt haar eigen zone."
+    },
+    "imgZip": {
+      "en": "Download all as a zip",
+      "fr": "Tout télécharger en zip",
+      "nl": "Alles als zip downloaden"
     },
     "importBlocks": {
       "en": "Blocks",
@@ -6683,6 +7274,36 @@
       "fr": "Afficher les coordonnées d'un point",
       "nl": "De coördinaten van een punt tonen"
     },
+    "messageAnimateClip": {
+      "en": "The clip is gone.",
+      "fr": "Le clip n'existe plus.",
+      "nl": "De clip bestaat niet meer."
+    },
+    "messageAnimateMirror": {
+      "en": "A mirror cannot be a key.",
+      "fr": "Une symétrie ne peut pas être une clé.",
+      "nl": "Een spiegeling kan geen sleutel zijn."
+    },
+    "messageAnimateNoClip": {
+      "en": "Open or make a clip in the Timeline first.",
+      "fr": "Ouvrez ou créez d'abord un clip dans la chronologie.",
+      "nl": "Open of maak eerst een clip in de tijdlijn."
+    },
+    "messageAnimateNothing": {
+      "en": "Nothing in this edit can be a key.",
+      "fr": "Rien dans cette modification ne peut être une clé.",
+      "nl": "Niets in deze bewerking kan een sleutel zijn."
+    },
+    "messageAnimateSimilarity": {
+      "en": "Only a move, a turn and an equal scale can be a key.",
+      "fr": "Seuls un déplacement, une rotation et un changement d'échelle uniforme peuvent être une clé.",
+      "nl": "Alleen een verplaatsing, een rotatie en een gelijke schaalwijziging kunnen een sleutel zijn."
+    },
+    "messageAnimateVertices": {
+      "en": "A grip that changes the number of vertices cannot be a key.",
+      "fr": "Une poignée qui change le nombre de sommets ne peut pas être une clé.",
+      "nl": "Een greep die het aantal hoekpunten wijzigt, kan geen sleutel zijn."
+    },
     "messageAnnotationUnavailable": {
       "en": "Dimensions are not ready yet. Try again in a moment.",
       "fr": "Les cotes ne sont pas encore prêtes. Réessayez dans un instant.",
@@ -7417,6 +8038,11 @@
       "en": "No duplicate or overlapping objects found.",
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
+    },
+    "messagePcbRefused": {
+      "en": "This command would break the tracks or parts of a PCB drawing.",
+      "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
+      "nl": "Dit commando zou de sporen of componenten van een PCB-tekening breken."
     },
     "messagePictureNotPasted": {
       "en": "Some pictures could not be pasted: their file could not be copied.",
@@ -9532,6 +10158,21 @@
       "en": "Perimeter",
       "fr": "Périmètre",
       "nl": "Omtrek"
+    },
+    "pickPromptHotspot": {
+      "en": "Hot spot: click the point the cursor points with. Escape cancels.",
+      "fr": "Point actif : cliquez le point avec lequel le curseur pointe. Échap annule.",
+      "nl": "Actief punt: klik het punt waarmee de cursor wijst. Escape annuleert."
+    },
+    "pickPromptImageZone": {
+      "en": "Image zone: drag a rectangle, or click two corners. Escape cancels.",
+      "fr": "Zone d'image : tracez un rectangle, ou cliquez deux coins. Échap annule.",
+      "nl": "Afbeeldingszone: trek een rechthoek, of klik twee hoeken. Escape annuleert."
+    },
+    "pickPromptPlotWindow": {
+      "en": "Window to print: drag a rectangle, or click two corners. Escape cancels.",
+      "fr": "Fenêtre à imprimer : tracez un rectangle, ou cliquez deux coins. Échap annule.",
+      "nl": "Venster om af te drukken: trek een rechthoek, of klik twee hoeken. Escape annuleert."
     },
     "pictureNoteAdd": {
       "en": "Add the file",
@@ -13148,10 +13789,20 @@
       "fr": "Le nom d'un dossier compte de 1 à {0} caractères.",
       "nl": "De naam van een map heeft 1 tot {0} tekens."
     },
+    "refusalFolderScope": {
+      "en": "A folder stays in its own tree.",
+      "fr": "Un dossier reste dans sa propre arborescence.",
+      "nl": "Een map blijft in haar eigen boom."
+    },
     "refusalImportGone": {
       "en": "The import is gone: it was finished, replaced or given up.",
       "fr": "L'importation n'existe plus : elle est terminée, remplacée ou abandonnée.",
       "nl": "Het importeren bestaat niet meer: het is afgerond, vervangen of opgegeven."
+    },
+    "refusalMoveScope": {
+      "en": "Drawings and PCB designs or parts each stay in their own folders.",
+      "fr": "Les dessins et les conceptions ou composants PCB restent chacun dans leurs propres dossiers.",
+      "nl": "Tekeningen en PCB-ontwerpen of -onderdelen blijven elk in hun eigen mappen."
     },
     "refusalMoveSources": {
       "en": "Move 1 to {0} items at a time.",
@@ -13172,6 +13823,26 @@
       "en": "You have {0} folders, the most allowed is {1}. Delete one first.",
       "fr": "Vous avez {0} dossiers, le maximum autorisé est {1}. Supprimez-en un d'abord.",
       "nl": "Je hebt {0} mappen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbComponents": {
+      "en": "You have {0} components, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} composants, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} componenten, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbDesigns": {
+      "en": "You have {0} PCB designs, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} conceptions PCB, le maximum autorisé est {1}. Supprimez-en une d'abord.",
+      "nl": "Je hebt {0} PCB-ontwerpen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbFootprints": {
+      "en": "You have {0} footprints, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} empreintes, le maximum autorisé est {1}. Supprimez-en une d'abord.",
+      "nl": "Je hebt {0} footprints, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbSymbols": {
+      "en": "You have {0} schematic symbols, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} symboles schématiques, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} schemasymbolen, het maximum is {1}. Verwijder er eerst een."
     },
     "refusalQuotaReports": {
       "en": "Too many of your reports are waiting. A report is deleted 30 days after it was sent.",
@@ -15088,6 +15759,176 @@
       "fr": "Souligné",
       "nl": "Onderstreept"
     },
+    "timelineAnimate": {
+      "en": "Animate",
+      "fr": "Animer",
+      "nl": "Animeren"
+    },
+    "timelineAnimateTitle": {
+      "en": "While on, a move, turn, scale, grip, colour or transparency at the current time becomes a key; the drawing as drawn stays",
+      "fr": "Activé, un déplacement, une rotation, un changement d'échelle, une poignée, une couleur ou une transparence à l'instant courant devient une clé; le dessin tel que dessiné reste inchangé",
+      "nl": "Aan: een verplaatsing, rotatie, schaalwijziging, greep, kleur of transparantie op het huidige tijdstip wordt een sleutel; de tekening zoals getekend blijft staan"
+    },
+    "timelineClipName": {
+      "en": "Clip name",
+      "fr": "Nom du clip",
+      "nl": "Naam van de clip"
+    },
+    "timelineClipTitle": {
+      "en": "Choose the clip to show and edit",
+      "fr": "Choisir le clip à afficher et à modifier",
+      "nl": "Kies de clip om te tonen en te bewerken"
+    },
+    "timelineCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "timelineCopyTitle": {
+      "en": "Copy the selected keys (Ctrl+C)",
+      "fr": "Copier les clés sélectionnées (Ctrl+C)",
+      "nl": "De geselecteerde sleutels kopiëren (Ctrl+C)"
+    },
+    "timelineDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "timelineDeleteKeys": {
+      "en": "Delete keys",
+      "fr": "Supprimer les clés",
+      "nl": "Sleutels verwijderen"
+    },
+    "timelineDeleteKeysTitle": {
+      "en": "Delete the selected keys (Delete)",
+      "fr": "Supprimer les clés sélectionnées (Suppr)",
+      "nl": "De geselecteerde sleutels verwijderen (Delete)"
+    },
+    "timelineDeleteTitle": {
+      "en": "Delete the clip and its keys",
+      "fr": "Supprimer le clip et ses clés",
+      "nl": "De clip en zijn sleutels verwijderen"
+    },
+    "timelineEasing": {
+      "en": "Easing",
+      "fr": "Interpolation",
+      "nl": "Versnelling"
+    },
+    "timelineEasingTitle": {
+      "en": "How the selected keys move on to the next key",
+      "fr": "Comment les clés sélectionnées vont vers la clé suivante",
+      "nl": "Hoe de geselecteerde sleutels naar de volgende sleutel gaan"
+    },
+    "timelineFrameMsTitle": {
+      "en": "How long the last frame took to draw",
+      "fr": "Durée du dessin de la dernière image",
+      "nl": "Hoe lang het tekenen van het laatste beeld duurde"
+    },
+    "timelineLength": {
+      "en": "Seconds",
+      "fr": "Secondes",
+      "nl": "Seconden"
+    },
+    "timelineLoop": {
+      "en": "Loop",
+      "fr": "Boucle",
+      "nl": "Herhalen"
+    },
+    "timelineLoopTitle": {
+      "en": "The clip starts again when it ends",
+      "fr": "Le clip recommence à la fin",
+      "nl": "De clip begint opnieuw als hij eindigt"
+    },
+    "timelineNameCancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "timelineNameOk": {
+      "en": "Use this name",
+      "fr": "Utiliser ce nom",
+      "nl": "Deze naam gebruiken"
+    },
+    "timelineNew": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "timelineNewTitle": {
+      "en": "Make a new clip",
+      "fr": "Créer un nouveau clip",
+      "nl": "Een nieuwe clip maken"
+    },
+    "timelineNoClip": {
+      "en": "No clip",
+      "fr": "Aucun clip",
+      "nl": "Geen clip"
+    },
+    "timelineNoRows": {
+      "en": "Nothing is animated in this clip yet. Turn Animate on and move, turn or recolour a shape.",
+      "fr": "Rien n'est encore animé dans ce clip. Activez Animer, puis déplacez, tournez ou recolorez une forme.",
+      "nl": "In deze clip is nog niets geanimeerd. Zet Animeren aan en verplaats, roteer of kleur een vorm."
+    },
+    "timelinePaste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "timelinePasteTitle": {
+      "en": "Paste the copied keys at the current time (Ctrl+V)",
+      "fr": "Coller les clés copiées à l'instant courant (Ctrl+V)",
+      "nl": "De gekopieerde sleutels plakken op het huidige tijdstip (Ctrl+V)"
+    },
+    "timelinePickClip": {
+      "en": "Choose a clip, or make a new one, to see the drawing at a time and to animate it.",
+      "fr": "Choisissez un clip, ou créez-en un, pour voir le dessin à un instant et l'animer.",
+      "nl": "Kies een clip, of maak een nieuwe, om de tekening op een tijdstip te zien en te animeren."
+    },
+    "timelinePlayTitle": {
+      "en": "Play or pause (Space)",
+      "fr": "Lecture ou pause (Espace)",
+      "nl": "Afspelen of pauzeren (Spatie)"
+    },
+    "timelineRefused_duplicate": {
+      "en": "A clip has this name already.",
+      "fr": "Un clip porte déjà ce nom.",
+      "nl": "Een clip heeft deze naam al."
+    },
+    "timelineRefused_duration": {
+      "en": "A clip lasts from a tenth of a second to ten minutes.",
+      "fr": "Un clip dure entre un dixième de seconde et dix minutes.",
+      "nl": "Een clip duurt van een tiende seconde tot tien minuten."
+    },
+    "timelineRefused_empty": {
+      "en": "A clip needs a name.",
+      "fr": "Un clip a besoin d'un nom.",
+      "nl": "Een clip heeft een naam nodig."
+    },
+    "timelineRefused_unknown": {
+      "en": "The clip is gone.",
+      "fr": "Le clip n'existe plus.",
+      "nl": "De clip bestaat niet meer."
+    },
+    "timelineRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "timelineRenameTitle": {
+      "en": "Rename the clip",
+      "fr": "Renommer le clip",
+      "nl": "De clip hernoemen"
+    },
+    "timelineStepBack": {
+      "en": "One frame back",
+      "fr": "Une image en arrière",
+      "nl": "Eén beeld terug"
+    },
+    "timelineStepForward": {
+      "en": "One frame on",
+      "fr": "Une image en avant",
+      "nl": "Eén beeld verder"
+    },
     "title": {
       "en": "Mercator",
       "fr": "Mercator",
@@ -16205,16 +17046,6 @@
       "fr": "Annoter",
       "nl": "Annoteren"
     },
-    "windowSheets": {
-      "en": "Sheets",
-      "fr": "Feuilles",
-      "nl": "Bladen"
-    },
-    "windowInsert": {
-      "en": "Insert",
-      "fr": "Insérer",
-      "nl": "Invoegen"
-    },
     "windowClose": {
       "en": "Close {titles}",
       "fr": "Fermer {titles}",
@@ -16234,6 +17065,11 @@
       "en": "Drawing",
       "fr": "Dessin",
       "nl": "Tekening"
+    },
+    "windowInsert": {
+      "en": "Insert",
+      "fr": "Insérer",
+      "nl": "Invoegen"
     },
     "windowLayouts": {
       "en": "Layouts",
@@ -16260,6 +17096,11 @@
       "fr": "Sélection",
       "nl": "Selecteren"
     },
+    "windowSheets": {
+      "en": "Sheets",
+      "fr": "Feuilles",
+      "nl": "Bladen"
+    },
     "windowStatus": {
       "en": "Status bar",
       "fr": "Barre d'état",
@@ -16274,6 +17115,11 @@
       "en": "Survey",
       "fr": "Levé",
       "nl": "Opmeting"
+    },
+    "windowTimeline": {
+      "en": "Timeline",
+      "fr": "Chronologie",
+      "nl": "Tijdlijn"
     },
     "windowToolbar": {
       "en": "Toolbar",
@@ -16729,6 +17575,18 @@
             "en": "Parent folder",
             "fr": "Dossier parent",
             "nl": "Bovenliggende map"
+          }
+        },
+        "Scope": {
+          "description": {
+            "en": "Whether the folder holds drawings or PCB designs and parts.",
+            "fr": "Indique si le dossier contient des dessins, ou des conceptions PCB et des composants.",
+            "nl": "Of de map tekeningen bevat, of PCB-ontwerpen en componenten."
+          },
+          "label": {
+            "en": "Holds",
+            "fr": "Contenu",
+            "nl": "Inhoud"
           }
         }
       },
@@ -17926,6 +18784,275 @@
         "fr": "Forme",
         "nl": "Vorm"
       }
+    },
+    "PcbComponent": {
+      "attributes": {
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Footprints": {
+          "description": {
+            "en": "The packages it comes in, each a footprint of yours.",
+            "fr": "Les boîtiers dans lesquels il existe, chacun une de vos empreintes.",
+            "nl": "De behuizingen waarin het bestaat, elk een footprint van jou."
+          },
+          "label": {
+            "en": "Footprints",
+            "fr": "Empreintes",
+            "nl": "Footprints"
+          }
+        },
+        "Gates": {
+          "description": {
+            "en": "The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one.",
+            "fr": "Les unités que le schéma place séparément, comme les quatre portes d'un quadruple ampli-op. La plupart des composants n'en ont qu'une.",
+            "nl": "De eenheden die een schema apart plaatst, zoals de vier poorten van een viervoudige opamp. De meeste componenten hebben er één."
+          },
+          "label": {
+            "en": "Gates",
+            "fr": "Unités",
+            "nl": "Eenheden"
+          }
+        },
+        "Library": {
+          "description": {
+            "en": "The name your lists group it under.",
+            "fr": "Le nom sous lequel vos listes le regroupent.",
+            "nl": "De naam waaronder je lijsten het groeperen."
+          },
+          "label": {
+            "en": "Library",
+            "fr": "Bibliothèque",
+            "nl": "Bibliotheek"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Parameters": {
+          "description": {
+            "en": "The value, the manufacturer's part number and whatever else a bill of materials lists.",
+            "fr": "La valeur, la référence du fabricant et tout ce qu'une nomenclature indique d'autre.",
+            "nl": "De waarde, het onderdeelnummer van de fabrikant en wat een stuklijst verder vermeldt."
+          },
+          "label": {
+            "en": "Parameters",
+            "fr": "Paramètres",
+            "nl": "Parameters"
+          }
+        },
+        "PinPads": {
+          "description": {
+            "en": "Which pin of which gate lands on which pad, per package.",
+            "fr": "Quelle broche de quelle unité arrive sur quelle pastille, par boîtier.",
+            "nl": "Welke pin van welke eenheid op welke pad komt, per behuizing."
+          },
+          "label": {
+            "en": "Pins and pads",
+            "fr": "Broches et pastilles",
+            "nl": "Pinnen en pads"
+          }
+        },
+        "Prefix": {
+          "description": {
+            "en": "The letters a designator starts with: R for a resistor, C for a capacitor, U for a chip.",
+            "fr": "Les lettres par lesquelles commence un repère : R pour une résistance, C pour un condensateur, U pour une puce.",
+            "nl": "De letters waarmee een referentie begint: R voor een weerstand, C voor een condensator, U voor een chip."
+          },
+          "label": {
+            "en": "Designator prefix",
+            "fr": "Préfixe du repère",
+            "nl": "Referentieprefix"
+          }
+        }
+      },
+      "label": {
+        "en": "Component",
+        "fr": "Composant",
+        "nl": "Component"
+      }
+    },
+    "PcbComponentFootprint": {
+      "attributes": {
+        "Footprint": {
+          "description": {
+            "en": "The footprint drawing the board shows it as.",
+            "fr": "Le dessin d'empreinte sous lequel la carte le montre.",
+            "nl": "De footprinttekening waarmee de printplaat het toont."
+          },
+          "label": {
+            "en": "Footprint",
+            "fr": "Empreinte",
+            "nl": "Footprint"
+          }
+        },
+        "Name": {
+          "description": {
+            "en": "The package's name, such as SOIC-8 or DIP-8.",
+            "fr": "Le nom du boîtier, comme SOIC-8 ou DIP-8.",
+            "nl": "De naam van de behuizing, zoals SOIC-8 of DIP-8."
+          },
+          "label": {
+            "en": "Package",
+            "fr": "Boîtier",
+            "nl": "Behuizing"
+          }
+        }
+      },
+      "label": {
+        "en": "Package",
+        "fr": "Boîtier",
+        "nl": "Behuizing"
+      }
+    },
+    "PcbComponentGate": {
+      "attributes": {
+        "Name": {
+          "description": {
+            "en": "A, B, … for a part with several; empty for a part with one.",
+            "fr": "A, B, … pour un composant qui en a plusieurs ; vide pour un composant qui n'en a qu'une.",
+            "nl": "A, B, … voor een component met meerdere; leeg voor een component met één."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Symbol": {
+          "description": {
+            "en": "The schematic symbol drawing this gate is shown as.",
+            "fr": "Le dessin de symbole schématique sous lequel cette unité est montrée.",
+            "nl": "De schemasymbooltekening waarmee deze eenheid getoond wordt."
+          },
+          "label": {
+            "en": "Symbol",
+            "fr": "Symbole",
+            "nl": "Symbool"
+          }
+        }
+      },
+      "label": {
+        "en": "Gate",
+        "fr": "Unité",
+        "nl": "Eenheid"
+      }
+    },
+    "PcbComponentParameter": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Value": {
+          "label": {
+            "en": "Value",
+            "fr": "Valeur",
+            "nl": "Waarde"
+          }
+        }
+      },
+      "label": {
+        "en": "Parameter",
+        "fr": "Paramètre",
+        "nl": "Parameter"
+      }
+    },
+    "PcbComponentPinPad": {
+      "attributes": {
+        "Gate": {
+          "description": {
+            "en": "The gate, by its name; empty for a part with one.",
+            "fr": "L'unité, par son nom ; vide pour un composant qui n'en a qu'une.",
+            "nl": "De eenheid, bij naam; leeg voor een component met één."
+          },
+          "label": {
+            "en": "Gate",
+            "fr": "Unité",
+            "nl": "Eenheid"
+          }
+        },
+        "Package": {
+          "description": {
+            "en": "The package, by its name.",
+            "fr": "Le boîtier, par son nom.",
+            "nl": "De behuizing, bij naam."
+          },
+          "label": {
+            "en": "Package",
+            "fr": "Boîtier",
+            "nl": "Behuizing"
+          }
+        },
+        "Pad": {
+          "description": {
+            "en": "The pad's number on the footprint.",
+            "fr": "Le numéro de la pastille sur l'empreinte.",
+            "nl": "Het nummer van de pad op de footprint."
+          },
+          "label": {
+            "en": "Pad",
+            "fr": "Pastille",
+            "nl": "Pad"
+          }
+        },
+        "Pin": {
+          "description": {
+            "en": "The pin's number on the symbol.",
+            "fr": "Le numéro de la broche sur le symbole.",
+            "nl": "Het nummer van de pin op het symbool."
+          },
+          "label": {
+            "en": "Pin",
+            "fr": "Broche",
+            "nl": "Pin"
+          }
+        }
+      },
+      "label": {
+        "en": "Pin and pad",
+        "fr": "Broche et pastille",
+        "nl": "Pin en pad"
+      }
     }
   },
   "programUnits": {
@@ -17939,12 +19066,37 @@
         "en": "Drawings",
         "fr": "Dessins",
         "nl": "Tekeningen"
+      },
+      "pcb": {
+        "en": "PCB",
+        "fr": "Circuits imprimés",
+        "nl": "Printplaten"
       }
     },
     "myDrawings": {
       "en": "My drawings",
       "fr": "Mes dessins",
       "nl": "Mijn tekeningen"
+    },
+    "pcbComponents": {
+      "en": "Components",
+      "fr": "Composants",
+      "nl": "Componenten"
+    },
+    "pcbDesigns": {
+      "en": "PCB designs",
+      "fr": "Conceptions PCB",
+      "nl": "PCB-ontwerpen"
+    },
+    "pcbFootprints": {
+      "en": "Footprints",
+      "fr": "Empreintes",
+      "nl": "Footprints"
+    },
+    "pcbSymbols": {
+      "en": "Schematic symbols",
+      "fr": "Symboles schématiques",
+      "nl": "Schemasymbolen"
     },
     "reports": {
       "en": "File reports",
@@ -17981,6 +19133,13 @@
         "nl": "Bestanden die niet goed openden"
       }
     },
+    "GetPcbComponents": {
+      "label": {
+        "en": "Components",
+        "fr": "Composants",
+        "nl": "Componenten"
+      }
+    },
     "My_CodeLibraries": {
       "label": {
         "en": "Code libraries",
@@ -18000,6 +19159,34 @@
         "en": "My folders",
         "fr": "Mes dossiers",
         "nl": "Mijn mappen"
+      }
+    },
+    "My_PcbComponents": {
+      "label": {
+        "en": "Components",
+        "fr": "Composants",
+        "nl": "Componenten"
+      }
+    },
+    "My_PcbDesigns": {
+      "label": {
+        "en": "PCB designs",
+        "fr": "Conceptions PCB",
+        "nl": "PCB-ontwerpen"
+      }
+    },
+    "My_PcbFootprints": {
+      "label": {
+        "en": "Footprints",
+        "fr": "Empreintes",
+        "nl": "Footprints"
+      }
+    },
+    "My_PcbSymbols": {
+      "label": {
+        "en": "Schematic symbols",
+        "fr": "Symboles schématiques",
+        "nl": "Schemasymbolen"
       }
     }
   },

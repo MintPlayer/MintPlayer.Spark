@@ -38,6 +38,7 @@ public sealed class StarterStyleDrawingTests : MercatorTest
         services.AddLogging();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -426,6 +427,13 @@ public sealed class StarterStyleDrawingTests : MercatorTest
             string.IsNullOrEmpty(item.Values.GetValue("fr")).Should().BeFalse();
             string.IsNullOrEmpty(item.Values.GetValue("nl")).Should().BeFalse();
         }
-        MercatorDrawingKind.Items.Select(i => i.Key).ToList().Should().Equal([EMercatorDrawingKind.Drawing, EMercatorDrawingKind.StyleDrawing]);
+        MercatorDrawingKind.Items.Select(i => i.Key).ToList().Should().Equal(
+        [
+            EMercatorDrawingKind.Drawing,
+            EMercatorDrawingKind.StyleDrawing,
+            EMercatorDrawingKind.PcbDesign,
+            EMercatorDrawingKind.PcbSymbol,
+            EMercatorDrawingKind.PcbFootprint,
+        ]);
     }
 }

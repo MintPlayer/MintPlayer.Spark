@@ -1,0 +1,107 @@
+// The page frames over Model (PRD D10). Sheet views are blue, image zones green; only the bar takes the pointer, a press elsewhere goes
+// through to the pane, where `PageFrames` decides whether it is a frame's.
+:host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.frames {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.frame {
+  fill: rgb(13 110 253 / 0.04);
+  stroke: #0d6efd;
+  stroke-width: 1.5;
+  stroke-dasharray: 8 4;
+
+  &.zone {
+    fill: rgb(25 135 84 / 0.05);
+    stroke: #198754;
+  }
+
+  &.selected {
+    stroke-width: 2.5;
+    stroke-dasharray: none;
+  }
+
+  // Shown, but not to be changed: a locked view, or a drawing opened to look at.
+  &.locked {
+    fill: none;
+    stroke-opacity: 0.6;
+  }
+}
+
+.name {
+  font: 600 12px system-ui, sans-serif;
+  fill: #0a58ca;
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+
+  &.selected {
+    fill: #052c65;
+  }
+}
+
+.stem {
+  stroke: #0d6efd;
+  stroke-width: 1.5;
+}
+
+.grip {
+  fill: #fff;
+  stroke: #0d6efd;
+  stroke-width: 1.5;
+
+  &.move {
+    fill: #0d6efd;
+  }
+
+  &.turn {
+    fill: #ffc107;
+  }
+}
+
+.bar {
+  position: absolute;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / 0.2);
+  border-radius: 0.375rem;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+  pointer-events: auto;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  color: #212529;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  cursor: pointer;
+
+  &:hover {
+    background: #e9ecef;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #3d8bfd;
+    outline-offset: 1px;
+  }
+}

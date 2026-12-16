@@ -1298,11 +1298,17 @@ public static class SparkDevelopmentExtensions
 
         var problems = new List<string>();
 
+        foreach (var group in groups)
+        {
+            if (ProgramUnitsLoader.DescribeInvalidRights(group.Rights, $"Program unit group '{group.Id}'") is { } invalidRights)
+                problems.Add(invalidRights);
+        }
+
         foreach (var unit in groups.SelectMany(g => g.ProgramUnits ?? []))
         {
-            // The rule startup applies (ProgramUnitsLoader): a known type, the field it requires, and a url that
-            // is an app path or an absolute http(s) URL.
-            if (ProgramUnitsLoader.DescribeInvalidTarget(unit) is { } invalid)
+            // The rule startup applies (ProgramUnitsLoader): a known type, the field it requires, a url that is an app
+            // path or an absolute http(s) URL, and rights of the form Action/Target.
+            if ((ProgramUnitsLoader.DescribeInvalidTarget(unit) ?? ProgramUnitsLoader.DescribeInvalidRights(unit.Rights, $"Program unit '{unit.Id}'")) is { } invalid)
             {
                 problems.Add(invalid);
                 continue;

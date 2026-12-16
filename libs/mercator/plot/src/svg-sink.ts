@@ -19,9 +19,15 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 export interface SvgSinkOptions extends PlotSinkOptions {
   widthMm: number;
   heightMm: number;
+  /** `transparent` leaves out the white page rectangle. Default white. */
+  background?: 'white' | 'transparent';
 }
 
 export class SvgSink extends PlotSink {
+  private readonly transparent: boolean;
+  /** The handle of the entity being drawn when entity groups are on, and whether its `<g>` is written yet (it is written with the first output). */
+  private entity: string | null = null;
+  private entityOpen = false;
   private readonly parts: string[] = [];
   private buffer = '';
   private readonly defs: string[] = [];
@@ -37,9 +43,30 @@ export class SvgSink extends PlotSink {
     super(options);
     this.widthMm = options.widthMm;
     this.heightMm = options.heightMm;
+    this.transparent = options.background === 'transparent';
   }
 
+  /** Writes inside the entity's group, which opens at the first thing the entity writes (an entity that draws nothing leaves no empty group). */
   private put(s: string): void {
+    if (this.entity !== null && !this.entityOpen) {
+      this.entityOpen = true;
+      this.raw(`<g data-handle="${esc(this.entity)}">\n`);
+    }
+    this.raw(s);
+  }
+
+  protected override openEntityGroup(handle: string): void {
+    this.entity = handle;
+    this.entityOpen = false;
+  }
+
+  protected override closeEntityGroup(): void {
+    if (this.entityOpen) this.raw('</g>\n');
+    this.entity = null;
+    this.entityOpen = false;
+  }
+
+  private raw(s: string): void {
     this.buffer += s;
     if (this.buffer.length > 1 << 16) {
       this.parts.push(this.buffer);
@@ -54,7 +81,7 @@ export class SvgSink extends PlotSink {
     this.layerOpen = false;
     const head =
       `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${num(this.widthMm)}mm" height="${num(this.heightMm)}mm" viewBox="0 0 ${num(this.widthMm)} ${num(this.heightMm)}">\n` +
-      `<rect width="${num(this.widthMm)}" height="${num(this.heightMm)}" fill="#ffffff"/>\n` +
+      (this.transparent ? '' : `<rect width="${num(this.widthMm)}" height="${num(this.heightMm)}" fill="#ffffff"/>\n`) +
       (this.defs.length > 0 ? `<defs>\n${this.defs.join('\n')}\n</defs>\n` : '');
     const out = [head, ...this.parts, this.buffer, '</svg>\n'];
     this.parts.length = 0;
@@ -65,9 +92,14 @@ export class SvgSink extends PlotSink {
   // ------------------------------------------------------------------------------------------ backend
 
   protected switchLayer(layer: Layer | null): void {
-    if (this.layerOpen) this.put('</g>\n');
+    // The entity's group sits inside the layer's: a layer change in the middle of an entity closes it and the entity reopens in the new one.
+    if (this.entityOpen) {
+      this.raw('</g>\n');
+      this.entityOpen = false;
+    }
+    if (this.layerOpen) this.raw('</g>\n');
     this.layerOpen = true;
-    this.put(layer === null ? '<g>\n' : `<g id="layer-${this.nextId++}" data-layer="${esc(layer.name)}">\n`);
+    this.raw(layer === null ? '<g>\n' : `<g id="layer-${this.nextId++}" data-layer="${esc(layer.name)}">\n`);
   }
 
   private y(y: number): number {

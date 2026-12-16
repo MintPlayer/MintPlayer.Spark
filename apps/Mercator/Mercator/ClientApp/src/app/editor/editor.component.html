@@ -14,6 +14,7 @@
     (layersRequested)="showWindow(stylesPane)"
     (pointsRequested)="showWindow(pointsPane)"
     (typedNumbersRequested)="showWindow(typedNumbersPane)"
+    (timelineRequested)="showWindow(timelinePane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
 }
@@ -137,6 +138,11 @@
       <!-- Annotation PRD D23: the dimensions with a typed number; the viewer reads them while the window is open. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-typed-numbers-panel [rows]="v.annotate.rows()" [reading]="v.annotate.reading()" [styleDrawing]="styleDrawing()" (zoom)="v.typedZoom($event)" (act)="v.typedAct($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === timelinePane) {
+      <!-- D17 (image and icon export PRD, M7): the clips, the time and the keys of the open clip; the dock keeps a closed window's content. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-timeline [host]="v.animation" [editable]="true" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === customizePane) {
       <!-- The dock keeps what a closed pane held; a question left open here would still be there the next time. -->

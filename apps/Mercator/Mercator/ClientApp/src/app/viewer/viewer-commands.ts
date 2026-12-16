@@ -36,7 +36,7 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', ...READING_ANNOTATE_IDS]);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', ...READING_ANNOTATE_IDS]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -75,6 +75,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },
   { id: 'points', group: 'view', aliases: [], name: keyOf('cmd', 'points') },
+  // D17 (image and icon export PRD, M7): the Timeline window, and the Animate mode that makes keys of edits.
+  { id: 'timeline', group: 'view', aliases: ['TIMELINE'], name: keyOf('cmd', 'timeline') },
+  { id: 'animate', group: 'view', aliases: ['ANIMATE'], name: keyOf('cmd', 'animate') },
   { id: 'importPoints', group: 'edit', aliases: [], name: keyOf('cmd', 'importPoints') },
   // In the 'view' group: it opens the points window on what the codes leave open, and a tab that only looks may look there too.
   { id: 'redrawCodes', group: 'view', aliases: [], name: keyOf('cmd', 'redrawCodes') },
@@ -140,6 +143,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'toggleDyn', group: 'view', aliases: [], name: keyOf('cmd', 'toggleDyn') },
   // Annotation PRD D47: a sheet's surroundings, on white, as Pythagoras shows a page over its drawing. No key of its own.
   { id: 'toggleAround', group: 'view', aliases: [], name: keyOf('cmd', 'toggleAround') },
+  // #850 D10: the page frames of the plot sheets' views and the image zones on Model, and the command that makes a zone from two corners.
+  { id: 'toggleFrames', group: 'view', aliases: [], name: keyOf('cmd', 'toggleFrames') },
+  { id: 'imageZone', group: 'view', aliases: ['IMAGEZONE'], name: keyOf('cmd', 'imageZone') },
 ];
 
 /** The page's own toggle commands, by the status bar's toggle they flip (§4.3). */
@@ -153,4 +159,5 @@ export const AID_COMMANDS = {
   otrack: 'toggleOtrack',
   dyn: 'toggleDyn',
   around: 'toggleAround',
+  frames: 'toggleFrames',
 } as const;

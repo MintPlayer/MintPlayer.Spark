@@ -22,6 +22,13 @@ public sealed class ProgramUnitGroup
     /// <summary>The group's position in the menu.</summary>
     public int Order { get; set; }
 
+    /// <summary>
+    /// Rights the caller needs to see any of the group's entries, each <c>Action/Target</c> as in security.json, e.g.
+    /// <c>NewPcbDesign/Drawing</c>. They come on top of each entry's own right, and every one must be held. Use them to
+    /// show a group to some users only, e.g. a feature that only administrators see until it is finished.
+    /// </summary>
+    public string[]? Rights { get; set; }
+
     /// <summary>The group's entries.</summary>
     public ProgramUnit[] ProgramUnits { get; set; } = [];
 }
@@ -79,6 +86,15 @@ public sealed class ProgramUnit
 
     /// <summary>The entry's position within its group.</summary>
     public int Order { get; set; }
+
+    /// <summary>
+    /// Rights the caller needs to see this entry, each <c>Action/Target</c> as in security.json, e.g.
+    /// <c>NewPcbDesign/Drawing</c>. They come on top of the right the entry's target demands (Query for a query, Read
+    /// for an entity type), and every one must be held. A url entry, which demands no right of its own, can be hidden
+    /// this way too.
+    /// </summary>
+    public string[]? Rights { get; set; }
+
     /// <summary>
     /// Optional URL-friendly alias for this program unit's target.
     /// If set, the frontend navigation will use this alias instead of the GUID.

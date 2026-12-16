@@ -35,6 +35,7 @@ public sealed class MercatorSnapshotContentTests : MercatorTest
         AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(new User("users/1"));
         services.AddSingleton<IGroupMembershipProvider>(new User("users/1"));
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(_ => { });
         services.AddSingleton<DrawingChannels>();

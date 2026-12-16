@@ -1,3 +1,5 @@
+import { restoreAnimations } from './animation-xrecord';
+import { restorePcb } from './pcb-xrecord';
 import { CadDocument } from './generated/document';
 import { readDwg } from './generated/io/dwg/dwgreader';
 import { readDxf } from './generated/io/dxf/dxfreader';
@@ -26,8 +28,12 @@ export interface CadFileRead {
 export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument; labelLayers?: PytReadOptions['labelLayers'] } = {}): CadFileRead {
   let start = '';
   for (let i = 0; i < Math.min(bytes.length, 32); i++) start += String.fromCharCode(bytes[i]);
+  // A shape's animation (#850 D15) travels in DXF and DWG as XRecords; it goes back into the model's members here, so every
+  // import gets it and the records never see the XRecords.
   if (/^AC\d{4}/.test(start)) {
     const { document, notifications } = readDwg(bytes);
+    restoreAnimations(document);
+    restorePcb(document);
     return { format: 'dwg', document, notifications };
   }
   if (/^SFS_ADW[01]/.test(start)) {
@@ -36,6 +42,8 @@ export function readCadFile(bytes: Uint8Array, options: { template?: CadDocument
   }
   if (start.startsWith('AutoCAD Binary DXF') || /^(\xEF\xBB\xBF)?\s*\d+[ \t]*\r?\n/.test(start)) {
     const { document, notifications } = readDxf(bytes);
+    restoreAnimations(document);
+    restorePcb(document);
     return { format: 'dxf', document, notifications };
   }
   throw new Error('The file is not a DWG or DXF drawing.');

@@ -6,6 +6,23 @@ AcdbPlaceHolder
   reactors = null
   extendedData = null
   name = ""
+AnimationClip
+  id = 0
+  name = ""
+  duration = 1
+  loops = true
+AnimationKey
+  time = 0
+  easing = 0
+  values = []
+AnimationTrack
+  clip = 0
+  property = 0
+  baseX = 0
+  baseY = 0
+  baseZ = 0
+  vertex = -1
+  keys = []
 AppId
   handle = 0
   owner = null
@@ -30,6 +47,8 @@ Arc
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -52,6 +71,8 @@ AttributeBase
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -87,6 +108,8 @@ AttributeDefinition
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -123,6 +146,8 @@ AttributeEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -158,6 +183,8 @@ Block
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   basePoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   comments = ""
   flags = 0
@@ -180,6 +207,8 @@ BlockEnd
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
 BlockRecord
   handle = 0
   owner = null
@@ -212,6 +241,8 @@ Body
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -280,6 +311,8 @@ CadHeader
   maintenanceVersion = 0
   codePage = "ANSI_1252"
   lastSavedBy = "Mercator"
+  animationClips = []
+  pcb = null
   measurementUnits = 1
   requiredVersions = {"$i":"0"}
   associatedDimensions = true
@@ -563,6 +596,8 @@ CadWipeoutBase
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -601,6 +636,8 @@ Circle
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -646,6 +683,8 @@ Dimension
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -679,6 +718,8 @@ DimensionAligned
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -715,6 +756,8 @@ DimensionAngular2Line
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -752,6 +795,8 @@ DimensionAngular3Pt
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -788,6 +833,8 @@ DimensionArc
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -830,6 +877,8 @@ DimensionDiameter
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -865,6 +914,8 @@ DimensionLinear
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -902,6 +953,8 @@ DimensionOrdinate
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -937,6 +990,8 @@ DimensionRadius
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1078,6 +1133,8 @@ Ellipse
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   majorAxisEndPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1101,6 +1158,10 @@ Entity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
+EntityAnimation
+  tracks = []
 ExtendedData
   appId = {"$u":true}
   records = {"$u":true}
@@ -1120,6 +1181,8 @@ Face3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1166,6 +1229,8 @@ Hatch
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   backgroundColor = null
   elevation = 0
   gradientColor = {"$t":"HatchGradientPattern"}
@@ -1269,6 +1334,8 @@ Insert
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attributes = []
   block = null
   columnCount = 1
@@ -1299,7 +1366,11 @@ Layer
   lineWeight = -3
   plotStyleName = 0
   material = null
+  animation = null
+  pcb = null
   plot = true
+LayerAnimation
+  tracks = []
 Layout
   handle = 0
   owner = null
@@ -1365,6 +1436,8 @@ Leader
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   annotationOffset = {"$t":"XYZ","x":0,"y":0,"z":0}
   arrowHeadEnabled = false
   associatedAnnotation = null
@@ -1394,6 +1467,8 @@ Line
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   endPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1452,6 +1527,8 @@ LwPolyline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   constantWidth = 0
   elevation = 0
   flags = 0
@@ -1481,6 +1558,8 @@ MLine
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   flags = 0
   justification = 0
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1529,6 +1608,8 @@ MText
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   alignmentPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   attachmentPoint = 1
   backgroundColor = {"$t":"Color","value":0}
@@ -1565,6 +1646,8 @@ Mesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   blendCrease = false
   edges = []
   faces = []
@@ -1591,6 +1674,8 @@ ModelerGeometry
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -1637,6 +1722,8 @@ MultiLeader
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   arrowhead = null
   arrowheadSize = 0
   blockAttributes = []
@@ -1845,6 +1932,182 @@ PaperMargin
   bottom = 0
   right = 0
   top = 0
+PcbComponent
+  id = 0
+  name = ""
+  prefix = ""
+  gates = []
+  footprints = []
+  parameters = []
+  libraryId = ""
+  libraryRevision = 0
+  changedLocally = false
+  source = ""
+  licence = ""
+PcbDesign
+  kind = ""
+  nets = []
+  netClasses = []
+  rules = {"$t":"PcbRules"}
+  components = []
+  nextId = 1
+  frozen = false
+PcbFootprintChoice
+  block = ""
+  pinPads = []
+PcbGate
+  name = ""
+  symbolBlock = ""
+PcbLayer
+  role = 0
+  copper = -1
+  copperThickness = 0
+PcbNet
+  id = 0
+  name = ""
+  netClass = 0
+PcbNetClass
+  id = 0
+  name = ""
+  clearance = 0.2
+  trackWidth = 0.25
+  viaDiameter = 0.6
+  viaDrill = 0.3
+PcbPad
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  number = ""
+  kind = 2
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  rotation = 0
+  shape = 1
+  sizeX = 1
+  sizeY = 1
+  cornerRatio = 0.25
+  outline = []
+  drill = 0
+  slotLength = 0
+  bottom = false
+  maskExpansion = 0
+  pasteExpansion = 0
+  inheritMask = true
+  inheritPaste = true
+  castellated = false
+  pinInPaste = false
+  layerShapes = []
+PcbPadLayerShape
+  copper = 0
+  shape = 0
+  sizeX = 0
+  sizeY = 0
+PcbPadNet
+  pad = ""
+  net = 0
+PcbParameter
+  name = ""
+  value = ""
+PcbPart
+  id = 0
+  component = 0
+  designator = ""
+  gate = ""
+  footprint = ""
+  bottom = false
+  parameters = []
+  padNets = []
+PcbPin
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  number = ""
+  name = ""
+  pinType = 0
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  rotation = 0
+  length = 2.54
+  showName = true
+  showNumber = true
+PcbPinPads
+  gate = ""
+  pin = ""
+  pads = []
+PcbRules
+  preset = ""
+  presetChecked = ""
+  minClearance = 0.127
+  minTrackWidth = 0.127
+  minDrill = 0.3
+  minAnnularRing = 0.13
+  minHoleToHole = 0.5
+  copperToEdge = 0.3
+  silkToPad = 0.15
+  minSilkWidth = 0.15
+  boardThickness = 1.6
+PcbShape
+  net = 0
+  zone = null
+  part = null
+  locked = false
+PcbVia
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  diameter = 0.6
+  drill = 0.3
+  fromCopper = 0
+  toCopper = -1
+PcbZone
+  priority = 0
+  clearance = 0
+  minWidth = 0
+  connection = 2
+  spokeWidth = 0
+  thermalGap = 0
+  removeIslands = true
 PdfUnderlay
   handle = 0
   owner = null
@@ -1861,6 +2124,8 @@ PdfUnderlay
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -1930,6 +2195,8 @@ Point
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   location = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   rotation = 0
@@ -1950,6 +2217,8 @@ PolyfaceMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   elevation = 0
   endWidth = 0
   flags = 64
@@ -1976,6 +2245,8 @@ PolygonMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   elevation = 0
   endWidth = 0
   flags = 16
@@ -2005,6 +2276,8 @@ PolygonMeshVertex
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2028,6 +2301,8 @@ Polyline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -2053,6 +2328,8 @@ Polyline2D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -2078,6 +2355,8 @@ Polyline3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   elevation = 0
   endWidth = 0
   flags = 8
@@ -2103,6 +2382,8 @@ RasterImage
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -2144,6 +2425,8 @@ Ray
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 Region
@@ -2162,6 +2445,8 @@ Region
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2196,6 +2481,8 @@ Seqend
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
 Shape
   handle = 0
   owner = null
@@ -2212,6 +2499,8 @@ Shape
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   obliqueAngle = 0
@@ -2238,6 +2527,8 @@ Solid
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2260,6 +2551,8 @@ Solid3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2297,6 +2590,8 @@ Spline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   controlPoints = []
   controlPointTolerance = 1e-7
   degree = 3
@@ -2481,6 +2776,8 @@ TableEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   attributes = []
   block = null
   columnCount = 1
@@ -2578,6 +2875,8 @@ TextEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -2622,6 +2921,8 @@ Tolerance
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -2643,6 +2944,8 @@ Trace
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2689,6 +2992,8 @@ UnderlayEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -2716,6 +3021,8 @@ UnknownEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   dxfClassName = {"$u":true}
   dwg = null
   dxf = null
@@ -2795,6 +3102,8 @@ Vertex
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2818,6 +3127,8 @@ Vertex2D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2841,6 +3152,8 @@ Vertex3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2864,6 +3177,8 @@ VertexFaceMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2887,6 +3202,8 @@ VertexFaceRecord
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2943,6 +3260,8 @@ Viewport
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   activeStatus = 1
   ambientLightColor = {"$t":"Color","value":0}
   backClipPlane = 0
@@ -3009,6 +3328,8 @@ Wipeout
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -3039,6 +3360,8 @@ XLine
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+  pcb = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   firstPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 XRecord

@@ -66,6 +66,17 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await libraries.SaveChangesAsync(cancellationToken);
         }
 
+        // And the user's PCB components (docs/mercator_pcb_PRD.md D6), a page at a time: a user may have thousands (D24).
+        // Each page is deleted before the next is read, so the next page starts at the front again.
+        while (true)
+        {
+            using var parts = store.OpenSession();
+            var page = await PcbComponentService.PageOfAsync(parts, account.Id, 0, 256, cancellationToken);
+            if (page.Count == 0) break;
+            foreach (var component in page) parts.Delete(component);
+            await parts.SaveChangesAsync(cancellationToken);
+        }
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);
@@ -152,6 +163,38 @@ public sealed partial class MercatorFilesPersonalData : ISparkPersonalDataContri
     }
 }
 
+/// <summary>
+/// The account's drawings' image zones and named exports in "Download my data" (image export PRD D4): the whole setup of each
+/// drawing that has one, under the drawing's name.
+/// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorImageSetupPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "imageSetups";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        var result = new List<object>();
+        foreach (var drawing in await MercatorAccountData.DrawingsAsync(store, account.Id, cancellationToken))
+        {
+            var key = drawing.Id!["Drawings/".Length..];
+            using var session = store.OpenSession();
+            var setup = await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key), cancellationToken);
+            if (setup is null || (setup.Zones.Count == 0 && setup.Exports.Count == 0)) continue;
+            result.Add(new
+            {
+                drawing = drawing.Name,
+                setup = DrawingImageSetupService.Shape(setup),
+                modifiedAt = setup.ModifiedAt,
+                link = DrawingService.ViewerPath(key),
+            });
+        }
+        return result;
+    }
+}
+
 /// <summary>The account's own fonts and pen tables in "Download my data" (annotation PRD D2, D15): each one's name, kind and size.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorAssetsPersonalData : ISparkPersonalDataContributor
@@ -188,6 +231,44 @@ public sealed partial class MercatorFoldersPersonalData : ISparkPersonalDataCont
         return folders.Values
             .Select(f => new { path = MercatorAccountData.PathOf(f.Id, folders), createdAt = f.CreatedAt, modifiedAt = f.ModifiedAt })
             .OrderBy(f => string.Join('\u0000', f.path), StringComparer.Ordinal)
+            .ToList();
+    }
+}
+
+/// <summary>The account's PCB components in "Download my data" (docs/mercator_pcb_PRD.md D6), with every row.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorPcbComponentsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "pcbComponents";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        var all = new List<PcbComponent>();
+        while (true)
+        {
+            // A session per page: a session allows a bounded number of requests, and a user may have thousands (D24).
+            using var session = store.OpenSession();
+            var page = await PcbComponentService.PageOfAsync(session, account.Id, all.Count, 256, cancellationToken);
+            all.AddRange(page);
+            if (page.Count < 256) break;
+        }
+        return all
+            .OrderBy(c => c.Name, StringComparer.Ordinal)
+            .Select(c => new
+            {
+                name = c.Name,
+                prefix = c.Prefix,
+                description = c.Description,
+                library = c.Library,
+                gates = c.Gates.Select(g => new { name = g.Name, symbol = g.Symbol }),
+                footprints = c.Footprints.Select(f => new { name = f.Name, footprint = f.Footprint }),
+                pinPads = c.PinPads.Select(p => new { package = p.Package, gate = p.Gate, pin = p.Pin, pad = p.Pad }),
+                parameters = c.Parameters.Select(p => new { name = p.Name, value = p.Value }),
+                createdAt = c.CreatedAt,
+                modifiedAt = c.ModifiedAt,
+            })
             .ToList();
     }
 }

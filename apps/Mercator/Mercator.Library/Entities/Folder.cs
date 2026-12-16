@@ -20,4 +20,11 @@ public partial class Folder : IAuditable
     // refuses a move into the folder itself or below it (D5).
     [Reference(typeof(Folder))]
     public string? ParentId { get; set; }
+
+    /// <summary>Whether the folder holds drawings or PCB designs and parts.</summary>
+    // docs/mercator_pcb_PRD.md D1: the PCB has its own tree. Set when the folder is made, from its parent's, and never
+    // changed. A folder stored before scopes has no such field and reads as Drawings: never select the drawings' folders with
+    // `Scope == Drawings` in a query, which RavenDB does not match on an absent field.
+    [LookupReference(typeof(LookupReferences.MercatorFolderScope))]
+    public LookupReferences.EMercatorFolderScope Scope { get; set; }
 }

@@ -80,7 +80,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     # cache-from only: a pull request may READ the layers the master deploy cached, but never
     # writes to that cache, so nothing a pull request builds can be replayed into a production
@@ -116,7 +116,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     - name: Build the image
       uses: docker/build-push-action@v7
@@ -143,7 +143,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     - name: Build the image
       uses: docker/build-push-action@v7

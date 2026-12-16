@@ -183,7 +183,10 @@ async function drawStream(
     for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
     sink.objectStyle = entityPlotStyleName(env.source.document, entity);
     sink.currentEntity = entity;
+    useOpacity(sink, env.source.opacityOf?.(entity));
+    sink.beginEntity(entity.handle.toString(16).toUpperCase());
     drawEntity(entity, sink, context, 'all');
+    sink.endEntity();
     env.stats.entities++;
     if (++n % YIELD_EVERY === 0) {
       sink.flush();
@@ -351,7 +354,10 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
       for (const image of imagesOf(entity)) await sink.prepare(env.source, image);
       sink.objectStyle = entityPlotStyleName(env.source.document, entity);
       sink.currentEntity = entity;
+      useOpacity(sink, env.source.opacityOf?.(entity));
+      sink.beginEntity(entity.handle.toString(16).toUpperCase());
       drawEntity(entity, sink, paperContext, 'all');
+      sink.endEntity();
       env.stats.entities++;
       if (++n % YIELD_EVERY === 0) {
         sink.flush();
@@ -437,10 +443,90 @@ export async function drawModel(env: DrawEnv, sink: PlotSink, geometry: ModelGeo
   env.progress('model', 1);
 }
 
+// ---------------------------------------------------------------------------------------------- a zone of model space
+
+/**
+ * An image zone (D4, D10): a frame placed on model space, in model units and radians. The image is the frame as it lies, turned
+ * upright, so a zone at `angle` shows the drawing turned back by `angle`. Its page is the frame itself, one model unit to one
+ * millimetre: a PNG's exact pixel size fixes the real scale, and the pens' print sizes follow the drawing's scale as in model plots.
+ */
+export interface ZoneSheet {
+  centre: { x: number; y: number };
+  width: number;
+  height: number;
+  angle: number;
+  /** A non-square zone is centred on a square page (icons and cursors need one): the page is as long as the longer side, and what lies beyond the frame stays empty. */
+  square?: boolean;
+}
+
+export interface ZoneGeometry {
+  /** Model units to page millimetres. A rotation and a translation. */
+  matrix: Matrix;
+  widthMm: number;
+  heightMm: number;
+  /** The frame's corners on the page. */
+  frame: number[];
+}
+
+export function zoneGeometry(zone: ZoneSheet): ZoneGeometry | null {
+  if (!(zone.width > 0) || !(zone.height > 0)) return null;
+  const side = Math.max(zone.width, zone.height);
+  const widthMm = zone.square === true ? side : zone.width;
+  const heightMm = zone.square === true ? side : zone.height;
+  const c = Math.cos(zone.angle);
+  const s = Math.sin(zone.angle);
+  // The page point of a world point is the offset from the centre turned by -angle, then put in the page's middle.
+  const a = c;
+  const b = -s;
+  const cc = s;
+  const d = c;
+  const matrix: Matrix = [a, b, cc, d, widthMm / 2 - (a * zone.centre.x + cc * zone.centre.y), heightMm / 2 - (b * zone.centre.x + d * zone.centre.y)];
+  const [x0, y0, x1, y1] = [(widthMm - zone.width) / 2, (heightMm - zone.height) / 2, (widthMm + zone.width) / 2, (heightMm + zone.height) / 2];
+  return { matrix, widthMm, heightMm, frame: [x0, y0, x1, y0, x1, y1, x0, y1] };
+}
+
+/** Draws a zone of model space: the rotated model matrix, the frame as the clip, and only the shapes that can touch the turned frame. */
+export async function drawZone(env: DrawEnv, sink: PlotSink, geometry: ZoneGeometry): Promise<void> {
+  const document = env.source.document;
+  const model = document.blockRecords.get(blockModelSpaceName);
+  if (model === null) return;
+  const context = new DrawContext(document, drawOptionsOf(env.options));
+  const drawingScale = env.source.drawingScale ?? DEFAULT_DRAWING_SCALE;
+  sink.setView({ matrix: geometry.matrix, mmPerWorld: 1, worldPerMm: drawingScale / 1000, frozen: new Set() });
+  sink.beginClip(geometry.frame);
+  const total = Math.max(1, countOf(env, model));
+  try {
+    // worldBoxOf takes the frame's corners back through the turn, so the box is the turned frame's, not the page's.
+    await drawStream(
+      env,
+      model,
+      sink,
+      context,
+      cullTo(env, context, geometry.matrix, geometry.frame),
+      (n) => env.progress('model', Math.min(0.99, n / total)),
+      worldBoxOf(geometry.matrix, geometry.frame) ?? undefined,
+    );
+  } finally {
+    sink.endClip();
+  }
+  env.progress('model', 1);
+}
+
 export { viewportCorrection };
 
-/** What goes on a page: a paper layout, or model space on a page of its own. */
-export type SheetRequest = { kind: 'layout'; layout: Layout; name?: string } | { kind: 'model'; sheet: ModelSheet; name?: string };
+/** An entity's opacity is set on the sink; the path being merged is written first when it changes, so it keeps its own. */
+function useOpacity(sink: PlotSink, opacity: number | undefined): void {
+  const next = opacity === undefined ? 1 : Math.min(1, Math.max(0, opacity));
+  if (next === sink.entityOpacity) return;
+  sink.flush();
+  sink.entityOpacity = next;
+}
+
+/** What goes on a page: a paper layout, model space on a page of its own, or a zone of model space (an image). */
+export type SheetRequest =
+  | { kind: 'layout'; layout: Layout; name?: string }
+  | { kind: 'model'; sheet: ModelSheet; name?: string }
+  | { kind: 'zone'; zone: ZoneSheet; name?: string };
 
 /** A sheet whose page is known and that can be drawn through any sink, any number of times (a PNG draws it once per strip). */
 export interface PreparedSheet {
@@ -460,6 +546,11 @@ export async function prepareSheet(env: DrawEnv, request: SheetRequest, upright:
       name: request.name ?? request.layout.name,
       draw: (sink) => drawLayout(env, request.layout, sink, geometry),
     };
+  }
+  if (request.kind === 'zone') {
+    const zone = zoneGeometry(request.zone);
+    if (zone === null) return null;
+    return { widthMm: zone.widthMm, heightMm: zone.heightMm, name: request.name ?? 'Zone', draw: (sink) => drawZone(env, sink, zone) };
   }
   const geometry = await modelGeometry(env, request.sheet);
   if (geometry === null) return null;

@@ -1,0 +1,1360 @@
+// The router kernel (docs/mercator_pcb_PRD.md D14, spike S6): an interactive router in the spirit of KiCad's push-and-shove, simplified.
+// It places a line from a start point to the cursor, walks it around what it hits, shoves movable tracks out of its way, and drags a
+// segment of an existing track along its normal. Nothing in the world changes until the caller commits a result.
+//
+// - The world holds primitives on copper layers (a bit mask): a track is a polyline of capsules (a segment with a radius, movable), a
+//   pad or a via is a capsule or a polygon (fixed). Each has a net (0 = none); a line ignores the primitives of its own net.
+//   A uniform grid of primitives, as connectivity.pg keeps, answers "what is near this segment".
+// - A hull is the shape a line's centre line must stay out of: an obstacle inflated by the clearance, its own radius and the line's half
+//   width, as an octagon (the circle's circumscribed octagon, so every edge is at least that far away, and its edges run at 0, 45 and
+//   90 degrees). A segment or a point inflates to the convex hull of its end points' octagons; a polygon to the hull of its corners'.
+//   A non-convex polygon is therefore treated as its convex hull.
+// - The head runs from the start to the cursor as two octilinear segments (a diagonal and a straight one, in either order).
+// - Walkaround: the first segment that enters a hull is cut where it enters and where the path leaves again, and the hull's boundary
+//   between those points replaces it. Both ways round are tried for the whole path and the shorter, collision-free one is kept; then the
+//   redundant vertices that the walk made are dropped.
+// - Shove: the head is walked around the fixed obstacles only. Each movable track of another net that comes closer than the clearance is
+//   walked (its ends fixed) around the pusher and the fixed obstacles, and then pushes in turn, through a queue with a limit. A shove
+//   that cannot be done (a fixed end inside a hull, no way round, the limit, a detour too long, a clearance still broken) fails and the
+//   caller gets the walkaround result, where the movable tracks are as fixed as the pads.
+// - Drag: a segment of a track moves along its normal; the neighbours keep their directions, so a 45 or 90 degree corner stays one.
+// Lengths are in mm.
+
+import "std.collections"
+import { Math } from "std.math"
+import { pointSegment, segmentSegment, inPolygon, segmentPolygon, removeValue } from "./connectivity"
+
+// How far inside a hull a path may go before it counts as a collision: a path along a hull's edge is not one.
+let hullShrink: f64 = 0.000001
+// How much closer than the clearance a result may be before it counts as a violation (rounding only).
+let checkTolerance: f64 = 0.00001
+// The tangent of 22.5 degrees: an octagon with apothem 1 has its corners at (1, +-t), (t, +-1)...
+let octTan: f64 = 0.41421356237309503
+
+class RouterPrim {
+  var slot: i32 = 0
+  var owner: i32 = 0
+  var live: bool = false
+  var movable: bool = false
+  var polygon: bool = false
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var radius: f64 = 0.0
+  var points: List<f64> = List<f64>()
+  var net: i32 = 0
+  var layers: i32 = 1
+  var minX: f64 = 0.0
+  var minY: f64 = 0.0
+  var maxX: f64 = 0.0
+  var maxY: f64 = 0.0
+  var seen: i32 = 0
+  // The hull for the inflation `hullD`, kept until another one is asked for.
+  var hullD: f64 = -1.0
+  var hull: List<f64> = List<f64>()
+}
+
+// A track (movable) or a fixed obstacle, by id.
+class RouterItem {
+  var id: i32 = 0
+  var live: bool = false
+  var movable: bool = false
+  var net: i32 = 0
+  var layers: i32 = 1
+  var width: f64 = 0.0
+  // A track's vertices as x, y pairs.
+  var points: List<f64> = List<f64>()
+  var prims: List<i32> = List<i32>()
+}
+
+// One line of a result: the new line, or a track as it would be after the move.
+class RouteLine {
+  var id: i32 = 0
+  var net: i32 = 0
+  var layers: i32 = 1
+  var width: f64 = 0.0
+  var points: List<f64> = List<f64>()
+  var isNew: bool = false
+}
+
+class RouteResult {
+  // False when no clearance-clean line was found (the head would have to cross something).
+  var ok: bool = false
+  // True when other tracks were shoved; false for a plain walkaround (also when a shove failed over to it).
+  var shoved: bool = false
+  // False when the head stopped at an obstacle before it reached the cursor.
+  var complete: bool = true
+  // The head first, then the tracks it moved.
+  var lines: List<RouteLine> = List<RouteLine>()
+  // Diagnostics: the pushes made, the detours walked, and why a shove or a walk gave up.
+  var pushes: i32 = 0
+  var detours: i32 = 0
+  var failure: string = ""
+}
+
+class WalkResult {
+  var ok: bool = false
+  // The path ends at the first hull it ran into, short of its end.
+  var blocked: bool = false
+  var detours: i32 = 0
+  var points: List<f64> = List<f64>()
+  var failure: string = ""
+}
+
+class Clip {
+  var entryEdge: i32 = -1
+  var exitEdge: i32 = -1
+  var tin: f64 = 0.0
+  var tout: f64 = 1.0
+  // Where the path crosses the hull's boundary, as a position on the segment (an edge's line, not the shrunk one).
+  var tEntryAt: f64 = 0.0
+  var tExitAt: f64 = 1.0
+}
+
+class Router {
+  private let cell: f64
+  private var prims: List<RouterPrim> = List<RouterPrim>()
+  private var freePrims: List<i32> = List<i32>()
+  private var items: List<RouterItem> = List<RouterItem>()
+  private var slotOf: Map<i32, i32> = Map<i32, i32>()
+  private var grid: Map<i53, List<i32>> = Map<i53, List<i32>>()
+  private var stamp: i32 = 0
+  private var liveCount: i32 = 0
+  private var cand: List<RouterPrim> = List<RouterPrim>()
+  private var cacheList: List<RouterPrim> = List<RouterPrim>()
+  private var cacheValid: bool = false
+  private var cLoX: f64 = 0.0
+  private var cLoY: f64 = 0.0
+  private var cHiX: f64 = 0.0
+  private var cHiY: f64 = 0.0
+  private var clip: Clip = Clip()
+  private var octX: List<f64> = List<f64>()
+  private var octY: List<f64> = List<f64>()
+  // The walk's context: the line that walks.
+  private var wNet: i32 = 0
+  private var wLayers: i32 = 1
+  private var wRadius: f64 = 0.0
+  // Whether movable tracks are obstacles (a walkaround) or pushed (a shove).
+  private var wHard: bool = true
+  private var wIgnore: List<i32> = List<i32>()
+  private var wVirtual: List<RouterPrim> = List<RouterPrim>()
+
+  // The minimum gap between copper of different nets, edge to edge.
+  var clearance: f64
+  // The walk's loop limit: detours per path.
+  var walkLimit: i32 = 64
+  // The shove's limit: tracks pushed per move.
+  var pushLimit: i32 = 64
+  // A pushed track may not grow longer than this (mm), or the shove fails (a track shoved round the far side of a pad).
+  var maxGrow: f64 = 12.0
+
+  // `cell` is the grid's cell size (about the size of a pad); `clearance` the world's clearance.
+  constructor(cell: f64 = 1.0, clearance: f64 = 0.2) {
+    this.cell = cell
+    this.clearance = clearance
+    let t = octTan
+    this.octX.add(1.0)
+    this.octX.add(1.0)
+    this.octX.add(t)
+    this.octX.add(-t)
+    this.octX.add(-1.0)
+    this.octX.add(-1.0)
+    this.octX.add(-t)
+    this.octX.add(t)
+    this.octY.add(-t)
+    this.octY.add(t)
+    this.octY.add(1.0)
+    this.octY.add(1.0)
+    this.octY.add(t)
+    this.octY.add(-t)
+    this.octY.add(-1.0)
+    this.octY.add(-1.0)
+  }
+
+  // The primitives in the world.
+  fn count(): i32 => this.liveCount
+
+  // ---- Building the world ----
+
+  // A movable track: a polyline (x, y pairs) with a width.
+  fn addTrack(id: i32, layers: i32, net: i32, width: f64, points: List<f64>) {
+    let item = this.makeItem(id, true, net, layers)
+    item.width = width
+    for v in points {
+      item.points.add(v)
+    }
+    this.placeTrack(item)
+  }
+
+  // A fixed round or oblong obstacle: a pad or a via (a zero-length segment) with a radius.
+  fn addCapsule(id: i32, layers: i32, net: i32, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64) {
+    let item = this.makeItem(id, false, net, layers)
+    let p = this.newPrim(item, false)
+    p.x0 = x0
+    p.y0 = y0
+    p.x1 = x1
+    p.y1 = y1
+    p.radius = radius
+    this.bound(p)
+    this.place(p)
+  }
+
+  // A fixed polygonal pad: corners as x, y pairs.
+  fn addPolygon(id: i32, layers: i32, net: i32, points: List<f64>) {
+    let item = this.makeItem(id, false, net, layers)
+    let p = this.newPrim(item, true)
+    for v in points {
+      p.points.add(v)
+    }
+    this.bound(p)
+    this.place(p)
+  }
+
+  fn removeItem(id: i32): bool {
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 {
+      return false
+    }
+    let item = this.items[slot]
+    if !item.live {
+      return false
+    }
+    for ps in item.prims {
+      let p = this.prims[ps]
+      this.unplace(p)
+      p.live = false
+      this.freePrims.add(ps)
+      this.liveCount -= 1
+    }
+    item.prims.clear()
+    item.live = false
+    this.slotOf.set(id, -1)
+    return true
+  }
+
+  // The vertices of a track (x, y pairs), or an empty list.
+  fn trackPoints(id: i32): List<f64> {
+    let result = List<f64>()
+    let slot = this.slotOf.get(id)
+    if slot != null && slot >= 0 && this.items[slot].live {
+      for v in this.items[slot].points {
+        result.add(v)
+      }
+    }
+    return result
+  }
+
+  // Makes a result real: every line replaces the track of its id, or becomes a new track.
+  fn commit(result: RouteResult) {
+    for line in result.lines {
+      this.removeItem(line.id)
+      this.addTrack(line.id, line.layers, line.net, line.width, line.points)
+    }
+  }
+
+  // ---- Routing ----
+
+  // The head from (sx, sy) to the cursor (cx, cy) as a new line `id`, in walkaround or shove mode. `diagFirst` picks which octilinear
+  // shape is tried first.
+  fn route(id: i32, layers: i32, net: i32, width: f64, sx: f64, sy: f64, cx: f64, cy: f64, shove: bool, diagFirst: bool): RouteResult {
+    let result = RouteResult()
+    this.setWalker(net, layers, width / 2.0, !shove)
+    this.wIgnore.clear()
+    this.wVirtual.clear()
+    let head = this.bestHead(sx, sy, cx, cy, diagFirst)
+    if !head.ok {
+      result.failure = head.failure
+      return result
+    }
+    if shove {
+      let pushed = this.shoveChain(id, true, net, layers, width, head, List<i32>())
+      if pushed.ok {
+        return pushed
+      }
+      // Failed over: the movable tracks are fixed now.
+      this.setWalker(net, layers, width / 2.0, true)
+      this.wIgnore.clear()
+      this.wVirtual.clear()
+      let hard = this.bestHead(sx, sy, cx, cy, diagFirst)
+      let fallback = this.single(id, true, net, layers, width, hard)
+      fallback.failure = pushed.failure
+      return fallback
+    }
+    return this.single(id, true, net, layers, width, head)
+  }
+
+  // Drags segment `seg` of track `id` by `offset` along its normal (to the left of its direction), its neighbours keeping their
+  // directions. In shove mode the tracks in the way are pushed; the track's own ends stay where they are.
+  fn dragSegment(id: i32, seg: i32, offset: f64, shove: bool): RouteResult {
+    let result = RouteResult()
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 || !this.items[slot].live {
+      result.failure = "no such track"
+      return result
+    }
+    let item = this.items[slot]
+    let n = item.points.count / 2
+    if seg < 0 || seg >= n - 1 {
+      result.failure = "no such segment"
+      return result
+    }
+    let moved = this.draggedPath(item.points, seg, offset)
+    let own = List<i32>()
+    own.add(id)
+    this.setWalker(item.net, item.layers, item.width / 2.0, !shove)
+    this.wIgnore.clear()
+    this.wIgnore.add(id)
+    this.wVirtual.clear()
+    var head = this.walkBoth(moved, false)
+    if !head.ok {
+      result.failure = head.failure
+      return result
+    }
+    if shove {
+      let pushed = this.shoveChain(id, false, item.net, item.layers, item.width, head, own)
+      if pushed.ok {
+        return pushed
+      }
+      this.setWalker(item.net, item.layers, item.width / 2.0, true)
+      this.wIgnore.clear()
+      this.wIgnore.add(id)
+      this.wVirtual.clear()
+      head = this.walkBoth(moved, false)
+      if !head.ok {
+        result.failure = pushed.failure
+        return result
+      }
+      let fallback = this.single(id, false, item.net, item.layers, item.width, head)
+      fallback.failure = pushed.failure
+      return fallback
+    }
+    return this.single(id, false, item.net, item.layers, item.width, head)
+  }
+
+  // Whether a result keeps the clearance: every line against the world (but the tracks the result replaces) and against each other.
+  fn violates(result: RouteResult): bool {
+    let ids = List<i32>()
+    for line in result.lines {
+      ids.add(line.id)
+    }
+    for line in result.lines {
+      let r = line.width / 2.0
+      let segs = line.points.count / 2 - 1
+      this.setWalker(line.net, line.layers, r, true)
+      this.wIgnore.clear()
+      for i in ids {
+        this.wIgnore.add(i)
+      }
+      this.wVirtual.clear()
+      for s in 0..segs {
+        let ax = line.points[2 * s]
+        let ay = line.points[2 * s + 1]
+        let bx = line.points[2 * s + 2]
+        let by = line.points[2 * s + 3]
+        this.candidates(ax, ay, bx, by)
+        for p in this.cand {
+          if this.distance(p, ax, ay, bx, by) < this.clearance + r + p.radius - checkTolerance {
+            return true
+          }
+        }
+      }
+    }
+    for i in 0..result.lines.count {
+      for j in (i + 1)..result.lines.count {
+        let a = result.lines[i]
+        let b = result.lines[j]
+        if (a.net == 0 || a.net != b.net) && (a.layers & b.layers) != 0 {
+          let need = this.clearance + a.width / 2.0 + b.width / 2.0 - checkTolerance
+          for s in 0..(a.points.count / 2 - 1) {
+            for t in 0..(b.points.count / 2 - 1) {
+              if segmentSegment(a.points[2 * s], a.points[2 * s + 1], a.points[2 * s + 2], a.points[2 * s + 3], b.points[2 * t], b.points[2 * t + 1], b.points[2 * t + 2], b.points[2 * t + 3]) < need {
+                return true
+              }
+            }
+          }
+        }
+      }
+    }
+    return false
+  }
+
+  // ---- The head ----
+
+  // The head's two octilinear shapes, each walked; the first that needs no walk, else the shortest that reaches the cursor.
+  private fn bestHead(sx: f64, sy: f64, cx: f64, cy: f64, diagFirst: bool): WalkResult {
+    let first = this.walkBoth(this.headPath(sx, sy, cx, cy, diagFirst), true)
+    if first.ok && first.detours == 0 {
+      return first
+    }
+    let second = this.walkBoth(this.headPath(sx, sy, cx, cy, !diagFirst), true)
+    let best = this.better(first, second)
+    if !best.ok && best.failure == "walk limit" {
+      // No way round within the limit (the cursor is inside a bus, say): the head stops where it meets the first obstacle.
+      return this.stopShort(this.headPath(sx, sy, cx, cy, diagFirst))
+    }
+    return best
+  }
+
+  // The path cut where it first enters a hull; blocked. A path that meets none is returned whole.
+  private fn stopShort(path: List<f64>): WalkResult {
+    let res = WalkResult()
+    let nseg = path.count / 2 - 1
+    for si in 0..nseg {
+      let ax = path[2 * si]
+      let ay = path[2 * si + 1]
+      let bx = path[2 * si + 2]
+      let by = path[2 * si + 3]
+      this.candidates(ax, ay, bx, by)
+      var bestT = 2.0
+      var bestAt = 0.0
+      var bestEntry = -1
+      var hit = false
+      for p in this.cand {
+        if this.clipHull(this.hullOf(p, this.clearance + p.radius + this.wRadius), ax, ay, bx, by) && this.clip.tin < bestT {
+          bestT = this.clip.tin
+          bestAt = this.clip.tEntryAt
+          bestEntry = this.clip.entryEdge
+          hit = true
+        }
+      }
+      if hit {
+        if bestEntry < 0 {
+          res.failure = "a path starts inside a hull"
+          return res
+        }
+        for k in 0..(si + 1) {
+          res.points.add(path[2 * k])
+          res.points.add(path[2 * k + 1])
+        }
+        let t = Math.max(bestAt, 0.0)
+        res.points.add(ax + t * (bx - ax))
+        res.points.add(ay + t * (by - ay))
+        res.blocked = true
+        res.detours = 1
+        res.ok = true
+        return res
+      }
+    }
+    for v in path {
+      res.points.add(v)
+    }
+    res.ok = true
+    return res
+  }
+
+  // From the start to the cursor: a diagonal and a straight segment, the diagonal first or last.
+  private fn headPath(sx: f64, sy: f64, cx: f64, cy: f64, diagFirst: bool): List<f64> {
+    let dx = cx - sx
+    let dy = cy - sy
+    let ax = Math.abs(dx)
+    let ay = Math.abs(dy)
+    let diag = Math.min(ax, ay)
+    let ux = if dx < 0.0 { -1.0 } else { 1.0 }
+    let uy = if dy < 0.0 { -1.0 } else { 1.0 }
+    let path = List<f64>()
+    path.add(sx)
+    path.add(sy)
+    if diag > 0.000000001 && Math.abs(ax - ay) > 0.000000001 {
+      if diagFirst {
+        path.add(sx + ux * diag)
+        path.add(sy + uy * diag)
+      } else {
+        path.add(cx - ux * diag)
+        path.add(cy - uy * diag)
+      }
+    }
+    path.add(cx)
+    path.add(cy)
+    return path
+  }
+
+  // ---- The path of a dragged segment ----
+
+  private fn draggedPath(pts: List<f64>, seg: i32, offset: f64): List<f64> {
+    let n = pts.count / 2
+    let ax = pts[2 * seg]
+    let ay = pts[2 * seg + 1]
+    let bx = pts[2 * seg + 2]
+    let by = pts[2 * seg + 3]
+    let len = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+    let dx = (bx - ax) / len
+    let dy = (by - ay) / len
+    let nx = -dy * offset
+    let ny = dx * offset
+    let out = List<f64>()
+    for k in 0..seg {
+      out.add(pts[2 * k])
+      out.add(pts[2 * k + 1])
+    }
+    // The start of the moved segment: where the previous segment's line meets it, or a step along the normal from the old corner.
+    var joined = false
+    if seg > 0 {
+      let px = pts[2 * seg - 2]
+      let py = pts[2 * seg - 1]
+      let ux = ax - px
+      let uy = ay - py
+      let cr = ux * dy - uy * dx
+      if Math.abs(cr) > 0.000000001 {
+        let lambda = ((ax + nx - px) * dy - (ay + ny - py) * dx) / cr
+        if lambda > 0.000000001 {
+          out.add(px + lambda * ux)
+          out.add(py + lambda * uy)
+          joined = true
+        }
+      }
+    }
+    if !joined {
+      out.add(ax)
+      out.add(ay)
+      out.add(ax + nx)
+      out.add(ay + ny)
+    }
+    joined = false
+    if seg + 2 < n {
+      let qx = pts[2 * seg + 4]
+      let qy = pts[2 * seg + 5]
+      let ux = qx - bx
+      let uy = qy - by
+      let cr = ux * dy - uy * dx
+      if Math.abs(cr) > 0.000000001 {
+        // The next segment's line is b + mu * u; it meets the moved line a' + s * d where (b + mu u - a') x d = 0.
+        let mu = ((ax + nx - bx) * dy - (ay + ny - by) * dx) / cr
+        if mu < 0.999999999 {
+          out.add(bx + mu * ux)
+          out.add(by + mu * uy)
+          joined = true
+        }
+      }
+    }
+    if !joined {
+      out.add(bx + nx)
+      out.add(by + ny)
+      out.add(bx)
+      out.add(by)
+    }
+    for k in (seg + 2)..n {
+      out.add(pts[2 * k])
+      out.add(pts[2 * k + 1])
+    }
+    return out
+  }
+
+  // ---- Shove ----
+
+  // The head is a pusher; every movable track of another net that comes too close is walked around the pushers and the fixed obstacles,
+  // and pushes in turn. `ignore` lists tracks that do not count as victims (the dragged one).
+  private fn shoveChain(headId: i32, headIsNew: bool, net: i32, layers: i32, width: f64, head: WalkResult, ignore: List<i32>): RouteResult {
+    let result = RouteResult()
+    result.complete = !head.blocked
+    result.detours = head.detours
+    let h = RouteLine()
+    h.id = headId
+    h.net = net
+    h.layers = layers
+    h.width = width
+    h.isNew = headIsNew
+    for v in head.points {
+      h.points.add(v)
+    }
+    result.lines.add(h)
+    let virtuals = List<RouterPrim>()
+    var qi = 0
+    while qi < result.lines.count {
+      let p = result.lines[qi]
+      this.addVirtual(virtuals, p)
+      // The victims: tracks queued but not yet settled, then the world's movable tracks.
+      let victims = List<i32>()
+      let pr = p.width / 2.0
+      let segs = p.points.count / 2 - 1
+      for k in (qi + 1)..result.lines.count {
+        let q = result.lines[k]
+        if this.linesTooClose(p, q) {
+          victims.add(q.id)
+        }
+      }
+      this.setWalker(p.net, p.layers, pr, true)
+      this.wIgnore.clear()
+      this.wVirtual.clear()
+      for s in 0..segs {
+        let ax = p.points[2 * s]
+        let ay = p.points[2 * s + 1]
+        let bx = p.points[2 * s + 2]
+        let by = p.points[2 * s + 3]
+        this.candidates(ax, ay, bx, by)
+        for c in this.cand {
+          if c.movable && !this.inLines(result.lines, c.owner) && !this.listHas(ignore, c.owner) && !this.listHas(victims, c.owner) {
+            if this.distance(c, ax, ay, bx, by) < this.clearance + pr + c.radius - checkTolerance {
+              victims.add(c.owner)
+            }
+          }
+        }
+      }
+      for vid in victims {
+        result.pushes += 1
+        if result.pushes > this.pushLimit {
+          result.failure = "push limit"
+          return result
+        }
+        var line = this.lineIn(result.lines, vid)
+        if line == null {
+          let slot = this.slotOf.get(vid)
+          let item = this.items[slot!]
+          let fresh = RouteLine()
+          fresh.id = vid
+          fresh.net = item.net
+          fresh.layers = item.layers
+          fresh.width = item.width
+          for v in item.points {
+            fresh.points.add(v)
+          }
+          line = fresh
+        }
+        let v = line!
+        let oldLength = this.pathLength(v.points)
+        this.setWalker(v.net, v.layers, v.width / 2.0, false)
+        this.wIgnore.clear()
+        this.wIgnore.add(v.id)
+        this.wVirtual.clear()
+        for x in virtuals {
+          this.wVirtual.add(x)
+        }
+        let walked = this.walkBoth(v.points, false)
+        if !walked.ok || walked.blocked {
+          result.failure = if walked.ok { "a pushed track's end is inside a hull" } else { walked.failure }
+          return result
+        }
+        result.detours += walked.detours
+        if this.pathLength(walked.points) > oldLength + this.maxGrow {
+          result.failure = "a pushed track grows too long"
+          return result
+        }
+        v.points.clear()
+        for x in walked.points {
+          v.points.add(x)
+        }
+        if this.lineIn(result.lines, vid) == null {
+          result.lines.add(v)
+        }
+      }
+      qi += 1
+    }
+    result.shoved = result.lines.count > 1
+    if this.violates(result) {
+      result.failure = "a clearance is still broken after the shove"
+      return result
+    }
+    result.ok = true
+    return result
+  }
+
+  // A result of the head alone.
+  private fn single(id: i32, isNew: bool, net: i32, layers: i32, width: f64, head: WalkResult): RouteResult {
+    let result = RouteResult()
+    result.complete = !head.blocked
+    result.detours = head.detours
+    let h = RouteLine()
+    h.id = id
+    h.net = net
+    h.layers = layers
+    h.width = width
+    h.isNew = isNew
+    for v in head.points {
+      h.points.add(v)
+    }
+    result.lines.add(h)
+    if this.violates(result) {
+      result.failure = "no clean way round"
+      return result
+    }
+    result.ok = true
+    return result
+  }
+
+  private fn linesTooClose(a: RouteLine, b: RouteLine): bool {
+    if (a.net != 0 && a.net == b.net) || (a.layers & b.layers) == 0 {
+      return false
+    }
+    let need = this.clearance + a.width / 2.0 + b.width / 2.0 - checkTolerance
+    for s in 0..(a.points.count / 2 - 1) {
+      for t in 0..(b.points.count / 2 - 1) {
+        if segmentSegment(a.points[2 * s], a.points[2 * s + 1], a.points[2 * s + 2], a.points[2 * s + 3], b.points[2 * t], b.points[2 * t + 1], b.points[2 * t + 2], b.points[2 * t + 3]) < need {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  private fn inLines(lines: List<RouteLine>, id: i32): bool {
+    for l in lines {
+      if l.id == id {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fn lineIn(lines: List<RouteLine>, id: i32): RouteLine? {
+    for l in lines {
+      if l.id == id {
+        return l
+      }
+    }
+    return null
+  }
+
+  private fn listHas(list: List<i32>, value: i32): bool {
+    for v in list {
+      if v == value {
+        return true
+      }
+    }
+    return false
+  }
+
+  // A line's segments as virtual primitives: obstacles that are not in the world.
+  private fn addVirtual(into: List<RouterPrim>, line: RouteLine) {
+    for s in 0..(line.points.count / 2 - 1) {
+      let p = RouterPrim()
+      p.live = true
+      p.owner = line.id
+      p.movable = false
+      p.net = line.net
+      p.layers = line.layers
+      p.x0 = line.points[2 * s]
+      p.y0 = line.points[2 * s + 1]
+      p.x1 = line.points[2 * s + 2]
+      p.y1 = line.points[2 * s + 3]
+      p.radius = line.width / 2.0
+      this.bound(p)
+      into.add(p)
+    }
+  }
+
+  // ---- Walkaround ----
+
+  private fn setWalker(net: i32, layers: i32, radius: f64, hard: bool) {
+    this.wNet = net
+    this.wLayers = layers
+    this.wRadius = radius
+    this.wHard = hard
+  }
+
+  // The better of two walks: one that reaches its end over one that stops short, then the shorter.
+  private fn better(a: WalkResult, b: WalkResult): WalkResult {
+    if !a.ok {
+      return b
+    }
+    if !b.ok {
+      return a
+    }
+    if a.blocked != b.blocked {
+      return if a.blocked { b } else { a }
+    }
+    return if this.pathLength(b.points) < this.pathLength(a.points) - 0.000000001 { b } else { a }
+  }
+
+  // Both ways round, the shorter kept. A path that needs no detour is walked once.
+  private fn walkBoth(path: List<f64>, freshAll: bool): WalkResult {
+    let a = this.walk(path, true, freshAll)
+    if a.ok && a.detours == 0 {
+      return a
+    }
+    let b = this.walk(path, false, freshAll)
+    return this.better(a, b)
+  }
+
+  // Walks `path` around every hull it enters, one at a time, in one direction (counter-clockwise or not) round the hulls. `freshAll`
+  // marks the path's own vertices as the walk's to drop; otherwise only the vertices the walk adds are.
+  private fn walk(path: List<f64>, ccw: bool, freshAll: bool): WalkResult {
+    let res = WalkResult()
+    var pts = List<f64>()
+    var fresh = List<bool>()
+    let total = path.count / 2
+    // One look at the world round the whole path, so the detours that follow find their obstacles in the cache.
+    var pMinX = path[0]
+    var pMaxX = path[0]
+    var pMinY = path[1]
+    var pMaxY = path[1]
+    for i in 1..total {
+      pMinX = Math.min(pMinX, path[2 * i])
+      pMaxX = Math.max(pMaxX, path[2 * i])
+      pMinY = Math.min(pMinY, path[2 * i + 1])
+      pMaxY = Math.max(pMaxY, path[2 * i + 1])
+    }
+    let around = this.clearance + this.wRadius + 3.0
+    if !this.cacheValid || pMinX - around < this.cLoX || pMaxX + around > this.cHiX || pMinY - around < this.cLoY || pMaxY + around > this.cHiY {
+      this.fillCache(pMinX - around - 4.0, pMinY - around - 4.0, pMaxX + around + 4.0, pMaxY + around + 4.0)
+    }
+    for i in 0..total {
+      pts.add(path[2 * i])
+      pts.add(path[2 * i + 1])
+      fresh.add(freshAll && i > 0 && i < total - 1)
+    }
+    var start = 0
+    var guard = 0
+    while true {
+      let nseg = pts.count / 2 - 1
+      var found = false
+      var si = start
+      while si < nseg && !found {
+        let ax = pts[2 * si]
+        let ay = pts[2 * si + 1]
+        let bx = pts[2 * si + 2]
+        let by = pts[2 * si + 3]
+        this.candidates(ax, ay, bx, by)
+        var best: RouterPrim? = null
+        var bestT = 2.0
+        var bestEntry = -1
+        var bestExit = -1
+        var bestIn = 0.0
+        var bestOut = 0.0
+        for p in this.cand {
+          let h = this.hullOf(p, this.clearance + p.radius + this.wRadius)
+          if this.clipHull(h, ax, ay, bx, by) && this.clip.tin < bestT {
+            bestT = this.clip.tin
+            best = p
+            bestEntry = this.clip.entryEdge
+            bestExit = this.clip.exitEdge
+            bestIn = this.clip.tEntryAt
+            bestOut = this.clip.tExitAt
+          }
+        }
+        if best != null {
+          found = true
+          guard += 1
+          if guard > this.walkLimit {
+            res.failure = "walk limit"
+            return res
+          }
+          if bestEntry < 0 {
+            res.failure = "a path starts inside a hull"
+            return res
+          }
+          let h = this.hullOf(best!, this.clearance + best!.radius + this.wRadius)
+          let ex = ax + Math.max(bestIn, 0.0) * (bx - ax)
+          let ey = ay + Math.max(bestIn, 0.0) * (by - ay)
+          var last = si
+          var xEdge = bestExit
+          var xAt = bestOut
+          var truncated = false
+          if bestExit < 0 {
+            // The segment ends inside the hull: carry on with the following ones until the path comes out.
+            var j = si + 1
+            var out = false
+            while j < nseg && !out {
+              if this.clipHull(h, pts[2 * j], pts[2 * j + 1], pts[2 * j + 2], pts[2 * j + 3]) && this.clip.exitEdge >= 0 {
+                out = true
+                last = j
+                xEdge = this.clip.exitEdge
+                xAt = this.clip.tExitAt
+              } else {
+                j += 1
+              }
+            }
+            if !out {
+              truncated = true
+            }
+          }
+          if truncated {
+            // The cursor is inside an obstacle: the path stops where it meets it.
+            let cut = List<f64>()
+            let cutFresh = List<bool>()
+            for k in 0..(si + 1) {
+              cut.add(pts[2 * k])
+              cut.add(pts[2 * k + 1])
+              cutFresh.add(fresh[k])
+            }
+            cut.add(ex)
+            cut.add(ey)
+            cutFresh.add(true)
+            pts = cut
+            fresh = cutFresh
+            res.blocked = true
+            res.detours += 1
+            start = nseg
+          } else {
+            let lx = pts[2 * last]
+            let ly = pts[2 * last + 1]
+            let mx = pts[2 * last + 2]
+            let my = pts[2 * last + 3]
+            let xx = lx + xAt * (mx - lx)
+            let xy = ly + xAt * (my - ly)
+            let np = List<f64>()
+            let nf = List<bool>()
+            for k in 0..(si + 1) {
+              np.add(pts[2 * k])
+              np.add(pts[2 * k + 1])
+              nf.add(fresh[k])
+            }
+            np.add(ex)
+            np.add(ey)
+            nf.add(true)
+            let hn = h.count / 2
+            if ccw {
+              var k = (bestEntry + 1) % hn
+              let steps = (xEdge - bestEntry + hn) % hn
+              for q in 0..steps {
+                np.add(h[2 * k])
+                np.add(h[2 * k + 1])
+                nf.add(true)
+                k = (k + 1) % hn
+              }
+            } else {
+              var k = bestEntry
+              let steps = (bestEntry - xEdge + hn) % hn
+              for q in 0..steps {
+                np.add(h[2 * k])
+                np.add(h[2 * k + 1])
+                nf.add(true)
+                k = (k - 1 + hn) % hn
+              }
+            }
+            np.add(xx)
+            np.add(xy)
+            nf.add(true)
+            for k in (last + 1)..(pts.count / 2) {
+              np.add(pts[2 * k])
+              np.add(pts[2 * k + 1])
+              nf.add(fresh[k])
+            }
+            pts = np
+            fresh = nf
+            res.detours += 1
+            start = si
+          }
+        } else {
+          si += 1
+        }
+      }
+      if !found {
+        break
+      }
+    }
+    this.tidy(pts, fresh)
+    res.points = pts
+    res.ok = true
+    return res
+  }
+
+  // Drops repeated points and collinear vertices, and the walk's own vertices that a direct octilinear segment can do without.
+  private fn tidy(pts: List<f64>, fresh: List<bool>) {
+    var changed = true
+    while changed {
+      changed = false
+      var i = 1
+      while i < pts.count / 2 - 1 {
+        let ax = pts[2 * i - 2]
+        let ay = pts[2 * i - 1]
+        let bx = pts[2 * i]
+        let by = pts[2 * i + 1]
+        let cx = pts[2 * i + 2]
+        let cy = pts[2 * i + 3]
+        var drop = false
+        if Math.abs(ax - bx) < 0.000000001 && Math.abs(ay - by) < 0.000000001 {
+          drop = true
+        } else if Math.abs(bx - cx) < 0.000000001 && Math.abs(by - cy) < 0.000000001 {
+          drop = true
+        } else if Math.abs((bx - ax) * (cy - by) - (by - ay) * (cx - bx)) < 0.000000001 && (bx - ax) * (cx - bx) + (by - ay) * (cy - by) > 0.0 {
+          drop = true
+        } else if fresh[i] && this.octilinear(ax, ay, cx, cy) && this.segmentFree(ax, ay, cx, cy) {
+          drop = true
+        }
+        if drop {
+          this.removeVertex(pts, fresh, i)
+          changed = true
+        } else {
+          i += 1
+        }
+      }
+    }
+    // A repeated end point.
+    while pts.count > 4 && Math.abs(pts[pts.count - 2] - pts[pts.count - 4]) < 0.000000001 && Math.abs(pts[pts.count - 1] - pts[pts.count - 3]) < 0.000000001 {
+      this.removeVertex(pts, fresh, pts.count / 2 - 2)
+    }
+    while pts.count > 4 && Math.abs(pts[0] - pts[2]) < 0.000000001 && Math.abs(pts[1] - pts[3]) < 0.000000001 {
+      this.removeVertex(pts, fresh, 1)
+    }
+  }
+
+  private fn removeVertex(pts: List<f64>, fresh: List<bool>, i: i32) {
+    pts.removeAt(2 * i + 1)
+    pts.removeAt(2 * i)
+    fresh.removeAt(i)
+  }
+
+  private fn octilinear(ax: f64, ay: f64, bx: f64, by: f64): bool {
+    let dx = Math.abs(bx - ax)
+    let dy = Math.abs(by - ay)
+    return dx < 0.0000001 || dy < 0.0000001 || Math.abs(dx - dy) < 0.0000001
+  }
+
+  // Whether a segment stays out of every hull.
+  private fn segmentFree(ax: f64, ay: f64, bx: f64, by: f64): bool {
+    this.candidates(ax, ay, bx, by)
+    for p in this.cand {
+      if this.clipHull(this.hullOf(p, this.clearance + p.radius + this.wRadius), ax, ay, bx, by) {
+        return false
+      }
+    }
+    return true
+  }
+
+  // Cyrus-Beck: the part of segment a-b inside the hull (a convex polygon, counter-clockwise, shrunk by hullShrink), into `clip`.
+  private fn clipHull(h: List<f64>, ax: f64, ay: f64, bx: f64, by: f64): bool {
+    let n = h.count / 2
+    var tlo = 0.0
+    var thi = 1.0
+    var entry = -1
+    var exit = -1
+    var atIn = 0.0
+    var atOut = 1.0
+    for k in 0..n {
+      let j = (k + 1) % n
+      let vx = h[2 * k]
+      let vy = h[2 * k + 1]
+      let ex = h[2 * j] - vx
+      let ey = h[2 * j + 1] - vy
+      let len = Math.sqrt(ex * ex + ey * ey)
+      if len > 0.000000000001 {
+        let fa = (ex * (ay - vy) - ey * (ax - vx)) / len
+        let fb = (ex * (by - vy) - ey * (bx - vx)) / len
+        if fa <= hullShrink && fb <= hullShrink {
+          return false
+        }
+        if fa <= hullShrink || fb <= hullShrink {
+          let t = (hullShrink - fa) / (fb - fa)
+          let at = (0.0 - fa) / (fb - fa)
+          if fb > fa {
+            if t > tlo {
+              tlo = t
+              entry = k
+              atIn = at
+            }
+          } else {
+            if t < thi {
+              thi = t
+              exit = k
+              atOut = at
+            }
+          }
+        }
+      }
+    }
+    if tlo >= thi - 0.000000001 {
+      return false
+    }
+    this.clip.entryEdge = entry
+    this.clip.exitEdge = exit
+    this.clip.tin = tlo
+    this.clip.tout = thi
+    this.clip.tEntryAt = atIn
+    this.clip.tExitAt = atOut
+    return true
+  }
+
+  // The hull of a primitive for the inflation d: the convex hull of its end points (or corners), each with the octagon round it.
+  private fn hullOf(p: RouterPrim, d: f64): List<f64> {
+    if p.hullD == d && p.hull.count > 0 {
+      return p.hull
+    }
+    let pts = List<f64>()
+    if p.polygon {
+      for i in 0..(p.points.count / 2) {
+        this.octagon(pts, p.points[2 * i], p.points[2 * i + 1], d)
+      }
+    } else {
+      this.octagon(pts, p.x0, p.y0, d)
+      if p.x0 != p.x1 || p.y0 != p.y1 {
+        this.octagon(pts, p.x1, p.y1, d)
+      }
+    }
+    p.hull = convexHull(pts)
+    p.hullD = d
+    return p.hull
+  }
+
+  private fn octagon(into: List<f64>, x: f64, y: f64, d: f64) {
+    for k in 0..8 {
+      into.add(x + d * this.octX[k])
+      into.add(y + d * this.octY[k])
+    }
+  }
+
+  // ---- Queries ----
+
+  // Fills `cand` with the primitives that block the walker near a segment (the hull reaches clearance + the walker's radius past them).
+  private fn candidates(ax: f64, ay: f64, bx: f64, by: f64) {
+    let reach = this.clearance + this.wRadius
+    let loX = Math.min(ax, bx) - reach
+    let hiX = Math.max(ax, bx) + reach
+    let loY = Math.min(ay, by) - reach
+    let hiY = Math.max(ay, by) + reach
+    // The world's primitives in a region round the path are kept between queries and moves; any change to the world drops them.
+    if !this.cacheValid || loX < this.cLoX || hiX > this.cHiX || loY < this.cLoY || hiY > this.cHiY {
+      this.fillCache(loX - 1.0, loY - 1.0, hiX + 1.0, hiY + 1.0)
+    }
+    this.cand.clear()
+    for p in this.cacheList {
+      if p.maxX >= loX && p.minX <= hiX && p.maxY >= loY && p.minY <= hiY && this.blocks(p) {
+        this.cand.add(p)
+      }
+    }
+    for v in this.wVirtual {
+      if v.maxX >= loX && v.minX <= hiX && v.maxY >= loY && v.minY <= hiY && this.blocks(v) {
+        this.cand.add(v)
+      }
+    }
+  }
+
+  private fn fillCache(minX: f64, minY: f64, maxX: f64, maxY: f64) {
+    this.cacheList.clear()
+    this.cacheValid = true
+    this.cLoX = minX
+    this.cLoY = minY
+    this.cHiX = maxX
+    this.cHiY = maxY
+    this.stamp += 1
+    let x0 = this.cellOf(minX)
+    let x1 = this.cellOf(maxX)
+    let y0 = this.cellOf(minY)
+    let y1 = this.cellOf(maxY)
+    var cx = x0
+    while cx <= x1 {
+      var cy = y0
+      while cy <= y1 {
+        let list = this.grid.get(this.key(cx, cy))
+        if list != null {
+          for slot in list {
+            let p = this.prims[slot]
+            if p.seen != this.stamp {
+              p.seen = this.stamp
+              if p.live {
+                this.cacheList.add(p)
+              }
+            }
+          }
+        }
+        cy += 1
+      }
+      cx += 1
+    }
+  }
+
+  private fn blocks(p: RouterPrim): bool {
+    if !p.live || (p.layers & this.wLayers) == 0 {
+      return false
+    }
+    if p.net != 0 && p.net == this.wNet {
+      return false
+    }
+    if p.movable && !this.wHard {
+      return false
+    }
+    return !this.listHas(this.wIgnore, p.owner)
+  }
+
+  // The distance from segment a-b to a primitive's centre line or outline (0 when they overlap).
+  private fn distance(p: RouterPrim, ax: f64, ay: f64, bx: f64, by: f64): f64 {
+    if p.polygon {
+      if inPolygon(p.points, ax, ay) || inPolygon(p.points, bx, by) {
+        return 0.0
+      }
+      return segmentPolygon(ax, ay, bx, by, p.points)
+    }
+    return segmentSegment(ax, ay, bx, by, p.x0, p.y0, p.x1, p.y1)
+  }
+
+  private fn pathLength(pts: List<f64>): f64 {
+    var total = 0.0
+    for i in 0..(pts.count / 2 - 1) {
+      let dx = pts[2 * i + 2] - pts[2 * i]
+      let dy = pts[2 * i + 3] - pts[2 * i + 1]
+      total += Math.sqrt(dx * dx + dy * dy)
+    }
+    return total
+  }
+
+  // ---- The grid ----
+
+  private fn makeItem(id: i32, movable: bool, net: i32, layers: i32): RouterItem {
+    this.removeItem(id)
+    let slot = this.items.count
+    let item = RouterItem()
+    item.id = id
+    item.live = true
+    item.movable = movable
+    item.net = net
+    item.layers = layers
+    this.items.add(item)
+    this.slotOf.set(id, slot)
+    return item
+  }
+
+  private fn placeTrack(item: RouterItem) {
+    for s in 0..(item.points.count / 2 - 1) {
+      let p = this.newPrim(item, false)
+      p.x0 = item.points[2 * s]
+      p.y0 = item.points[2 * s + 1]
+      p.x1 = item.points[2 * s + 2]
+      p.y1 = item.points[2 * s + 3]
+      p.radius = item.width / 2.0
+      this.bound(p)
+      this.place(p)
+    }
+  }
+
+  private fn newPrim(item: RouterItem, polygon: bool): RouterPrim {
+    let p = this.takePrim()
+    p.owner = item.id
+    p.live = true
+    p.movable = item.movable
+    p.polygon = polygon
+    p.net = item.net
+    p.layers = item.layers
+    p.seen = 0
+    item.prims.add(p.slot)
+    this.liveCount += 1
+    return p
+  }
+
+  private fn takePrim(): RouterPrim {
+    if this.freePrims.count > 0 {
+      let slot = this.freePrims[this.freePrims.count - 1]
+      this.freePrims.removeAt(this.freePrims.count - 1)
+      let reused = this.prims[slot]
+      reused.points.clear()
+      reused.hull.clear()
+      reused.hullD = -1.0
+      return reused
+    }
+    let fresh = RouterPrim()
+    fresh.slot = this.prims.count
+    this.prims.add(fresh)
+    return fresh
+  }
+
+  private fn bound(p: RouterPrim) {
+    if p.polygon {
+      p.minX = p.points[0]
+      p.maxX = p.points[0]
+      p.minY = p.points[1]
+      p.maxY = p.points[1]
+      for i in 1..(p.points.count / 2) {
+        p.minX = Math.min(p.minX, p.points[2 * i])
+        p.maxX = Math.max(p.maxX, p.points[2 * i])
+        p.minY = Math.min(p.minY, p.points[2 * i + 1])
+        p.maxY = Math.max(p.maxY, p.points[2 * i + 1])
+      }
+    } else {
+      p.minX = Math.min(p.x0, p.x1) - p.radius
+      p.maxX = Math.max(p.x0, p.x1) + p.radius
+      p.minY = Math.min(p.y0, p.y1) - p.radius
+      p.maxY = Math.max(p.y0, p.y1) + p.radius
+    }
+  }
+
+  private fn cellOf(value: f64): i53 => (i53)Math.floor(value / this.cell)
+
+  private fn key(cx: i53, cy: i53): i53 => (cx + 33554432) * 67108864 + (cy + 33554432)
+
+  private fn place(p: RouterPrim) {
+    this.cacheValid = false
+    var cx = this.cellOf(p.minX)
+    while cx <= this.cellOf(p.maxX) {
+      var cy = this.cellOf(p.minY)
+      while cy <= this.cellOf(p.maxY) {
+        let k = this.key(cx, cy)
+        let list = this.grid.get(k)
+        if list == null {
+          let fresh = List<i32>()
+          fresh.add(p.slot)
+          this.grid.set(k, fresh)
+        } else {
+          list.add(p.slot)
+        }
+        cy += 1
+      }
+      cx += 1
+    }
+  }
+
+  private fn unplace(p: RouterPrim) {
+    this.cacheValid = false
+    var cx = this.cellOf(p.minX)
+    while cx <= this.cellOf(p.maxX) {
+      var cy = this.cellOf(p.minY)
+      while cy <= this.cellOf(p.maxY) {
+        let list = this.grid.get(this.key(cx, cy))
+        if list != null {
+          removeValue(list, p.slot)
+        }
+        cy += 1
+      }
+      cx += 1
+    }
+  }
+}
+
+// The convex hull of x, y pairs, counter-clockwise, by gift wrapping (a few dozen points at most), without collinear points.
+fn convexHull(pts: List<f64>): List<f64> {
+  // The distinct points.
+  let xs = List<f64>()
+  let ys = List<f64>()
+  for i in 0..(pts.count / 2) {
+    var dup = false
+    for j in 0..xs.count {
+      if Math.abs(xs[j] - pts[2 * i]) < 0.000000000001 && Math.abs(ys[j] - pts[2 * i + 1]) < 0.000000000001 {
+        dup = true
+        break
+      }
+    }
+    if !dup {
+      xs.add(pts[2 * i])
+      ys.add(pts[2 * i + 1])
+    }
+  }
+  let n = xs.count
+  let hull = List<f64>()
+  if n < 3 {
+    for i in 0..n {
+      hull.add(xs[i])
+      hull.add(ys[i])
+    }
+    return hull
+  }
+  var start = 0
+  for i in 1..n {
+    if xs[i] < xs[start] || (xs[i] == xs[start] && ys[i] < ys[start]) {
+      start = i
+    }
+  }
+  var cur = start
+  var steps = 0
+  while steps <= n {
+    hull.add(xs[cur])
+    hull.add(ys[cur])
+    var next = if cur == 0 { 1 } else { 0 }
+    for j in 0..n {
+      if j != cur && j != next {
+        let c = (xs[next] - xs[cur]) * (ys[j] - ys[cur]) - (ys[next] - ys[cur]) * (xs[j] - xs[cur])
+        if c < -0.000000000001 {
+          next = j
+        } else if c < 0.000000000001 {
+          let dn = (xs[next] - xs[cur]) * (xs[next] - xs[cur]) + (ys[next] - ys[cur]) * (ys[next] - ys[cur])
+          let dj = (xs[j] - xs[cur]) * (xs[j] - xs[cur]) + (ys[j] - ys[cur]) * (ys[j] - ys[cur])
+          if dj > dn {
+            next = j
+          }
+        }
+      }
+    }
+    cur = next
+    steps += 1
+    if cur == start {
+      break
+    }
+  }
+  return hull
+}

@@ -49,6 +49,7 @@ public sealed class StorageBenchmark(ITestOutputHelper output) : MercatorTest
         var user = new User("users/bench");
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => q.MaxStorageBytes = long.MaxValue);
         services.AddSingleton<DrawingChannels>();

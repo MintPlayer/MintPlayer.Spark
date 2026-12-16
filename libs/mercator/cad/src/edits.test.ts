@@ -3,6 +3,7 @@ import {
   Arc,
   BlockRecord,
   blockModelSpaceName,
+  blockPaperSpaceName,
   CadDictionary,
   CadDocument,
   Circle,
@@ -339,6 +340,38 @@ describe('editing (D12, PRD §5.33)', () => {
     expect(partial.object('21')!.xDictionary).toBe(partial.object('50'));
   });
 
+  it('one command can edit model space and a paper layout together, and one undo takes both back (PCB S2)', () => {
+    // A PCB design's sync puts the board's edit in the schematic edit's command (docs/mercator_pcb_PRD.md D4, S2).
+    const document = drawing();
+    const paper = new BlockRecord(blockPaperSpaceName);
+    paper.handle = 0x13;
+    document.blockRecords.add(paper);
+    const partial = opened(document);
+    const model = partial.document.modelSpace()!;
+    const sheet = partial.object('13') as BlockRecord;
+    const seed = new HandleSeed(partial.document.header.handleSeed);
+    const layer = currentLayer(partial.document);
+    const onSheet = addEntitiesCommand('wire', [draftEntity({ kind: 'line', from: [0, 0], to: [10, 0] })], sheet, layer, seed);
+    const onBoard = addEntitiesCommand('wire', [draftEntity({ kind: 'line', from: [5, 5], to: [15, 5] })], model, layer, seed);
+    const command = {
+      name: 'wire',
+      operations: [...onSheet.operations, ...onBoard.operations],
+      inverses: [...onBoard.inverses, ...onSheet.inverses],
+    };
+    expect(ownersOf(command).sort()).toEqual(['11', '13']);
+    const history = new EditHistory();
+    applyOperations(partial, command.operations);
+    history.record(command);
+    expect(handlesOf(sheet.entities)).toEqual(['100']);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '101']);
+    applyOperations(partial, history.undo()!.inverses);
+    expect(sheet.entities).toEqual([]);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22']);
+    applyOperations(partial, history.redo()!.operations);
+    expect(handlesOf(sheet.entities)).toEqual(['100']);
+    expect(handlesOf(model.entities)).toEqual(['20', '21', '22', '101']);
+  });
+
   it('undoes and redoes in order, and a new command clears what was undone', () => {
     const history = new EditHistory();
     const command = (name: string) => ({ name, operations: [], inverses: [] });
@@ -349,8 +382,10 @@ describe('editing (D12, PRD §5.33)', () => {
     history.record(circle);
     expect(history.last).toBe(circle);
     expect(history.names).toEqual({ undo: 'circle', redo: null });
+    expect(history.depth).toBe(2);
     expect(history.undo()?.name).toBe('circle');
     expect(history.names).toEqual({ undo: 'line', redo: 'circle' });
+    expect(history.depth).toBe(1);
     expect(history.redo()?.name).toBe('circle');
     expect(history.undo()?.name).toBe('circle');
     history.record(command('arc'));

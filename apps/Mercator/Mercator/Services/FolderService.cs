@@ -1,5 +1,6 @@
 using System.Globalization;
 using Mercator.Entities;
+using Mercator.LookupReferences;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -50,17 +51,23 @@ public sealed partial class FolderService
     }
 
     /// <summary>
-    /// Whether <paramref name="folderId"/> is a folder of <paramref name="ownerId"/>'s (D2). Null, the top level, is. A
-    /// document of another collection under that id is not a folder: a typed load reads any document.
+    /// Whether <paramref name="folderId"/> is a folder of <paramref name="ownerId"/>'s (D2) in <paramref name="scope"/>'s tree
+    /// (docs/mercator_pcb_PRD.md D1). Null, the top level, is. A document of another collection under that id is not a
+    /// folder: a typed load reads any document.
     /// </summary>
-    public async Task<bool> IsOwnersFolderAsync(string? folderId, string ownerId, CancellationToken ct)
+    public async Task<bool> IsOwnersFolderAsync(string? folderId, string ownerId, EMercatorFolderScope scope, CancellationToken ct)
     {
         if (folderId is null) return true;
         var folder = await session.LoadAsync<Folder>(folderId, ct);
         return folder is not null
             && folder.CreatedBy == ownerId
+            && folder.Scope == scope
             && session.GetStoredCollectionName(folder) == session.GetCollectionName(typeof(Folder));
     }
+
+    /// <summary>The tree a drawing of <paramref name="kind"/> is filed in: the PCB's for a PCB kind (PCB PRD D1).</summary>
+    public static EMercatorFolderScope ScopeOf(EMercatorDrawingKind kind)
+        => PcbKinds.IsPcb(kind) ? EMercatorFolderScope.Pcb : EMercatorFolderScope.Drawings;
 
     /// <summary>
     /// Why <paramref name="folder"/>'s name is refused among its sibling folders (D3), or null. The folder's own id is
@@ -71,7 +78,8 @@ public sealed partial class FolderService
         var parentId = folder.ParentId;
         var siblings = await session.ToListAsync(
             session.Query<Folder>(DrawingService.IndexWait).Where(f => f.CreatedBy == ownerId && f.ParentId == parentId), ct);
-        return siblings.Any(s => s.Id != id && SameName(s.Name, folder.Name))
+        // At the top level the two trees sit side by side: a name is unique within its own tree (PCB PRD D1).
+        return siblings.Any(s => s.Id != id && s.Scope == folder.Scope && SameName(s.Name, folder.Name))
             ? new MercatorRefusal(409, "folder.name", $"A folder named \"{folder.Name}\" already exists here.", folder.Name)
             : null;
     }
@@ -127,8 +135,10 @@ public sealed partial class FolderService
             return new MercatorRefusal(400, "folder.cycle", $"\"{cycle.Name}\" can't be moved into itself or a folder inside it.", cycle.Name).ToResult();
 
         // D3 among the target's folders after the move: each moved folder against the folders that stay there and against
-        // the other moved folders. Names that already clash among the staying ones are not this move's to refuse.
-        var staying = folders.Values.Where(f => SameId(f.ParentId, target) && !moved.Contains(f)).ToList();
+        // the other moved folders. Names that already clash among the staying ones are not this move's to refuse. At the top
+        // level the two trees sit side by side, so only the moved folders' own tree counts (PCB PRD D1).
+        var scope = moved.Count > 0 ? moved[0].Scope : EMercatorFolderScope.Drawings;
+        var staying = folders.Values.Where(f => SameId(f.ParentId, target) && !moved.Contains(f) && f.Scope == scope).ToList();
         for (var i = 0; i < moved.Count; i++)
         {
             if (staying.Concat(moved.Skip(i + 1)).FirstOrDefault(other => SameName(other.Name, moved[i].Name)) is not null)
@@ -151,6 +161,11 @@ public sealed partial class FolderService
                 drawings.Add(drawing);
             }
         }
+
+        // One tree per move, the target's (PCB PRD D1): a drawing never lands among PCB parts, nor a PCB folder among drawings.
+        var scopes = moved.Select(f => f.Scope).Concat(drawings.Select(d => ScopeOf(d.Kind))).Distinct().ToList();
+        if (scopes.Count > 1 || (target is not null && scopes.Count == 1 && folders[target].Scope != scopes[0]))
+            return new MercatorRefusal(400, "move.scope", "Drawings and PCB designs or parts each stay in their own folders.").ToResult();
 
         foreach (var folder in moved) folder.ParentId = target;
         foreach (var drawing in drawings) drawing.FolderId = target;

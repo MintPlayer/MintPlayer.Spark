@@ -122,8 +122,9 @@ import {
   type SaveOp,
   type Tile,
   type ViewportView,
+  buildScene,
 } from '@mintplayer/mercator-render';
-import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
+import { distance, GEOMETRY_TOLERANCE, pcbUseOf, type Vec2 } from '@mintplayer/mercator-core';
 import {
   becomesSurveyPoint,
   commentOf,
@@ -205,13 +206,14 @@ import {
   type PatternPlan,
   isCarriedPicture,
   picturesOf,
+  MODIFY_COMMANDS,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
 import { settleLineTypeScale, sheetLineTypeFactor, styleDrawingData } from '@mintplayer/mercator-snap';
 import { localCell, localIndex } from './local-source';
 import { runStyleOp, type StylePart } from './style-ops';
-import type { DrawingKind } from './style-protocol';
+import { isPcbKind, type DrawingKind } from './style-protocol';
 import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { boundaryChange, remapCopies } from './associative-change';
@@ -248,6 +250,8 @@ import { readImport } from '../import/import-store';
 import { handleImportInto } from './worker/import-into-worker';
 import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
+// D17, S9 (image and icon export PRD, M7): the animation's clips, keys and frame (./worker/animation-worker.ts).
+import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, openAnimation, posedShapes, refreshAnimation, type AnimationHost, type HeldShape } from './worker/animation-worker';
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
 import { redefined, replacedDefinitions } from './worker/definition-change';
 // Annotation PRD D2, M2, M3, M6: fonts, the atlas in pages, and the blocks, attributes and text styles have files of their own.
@@ -265,6 +269,8 @@ import type { TransformedDimension } from './worker/annotations/transform-pictur
 import type { RelaidCell } from './annotate/annotation.protocol';
 import { isPlotRequest } from './plot/plot-types';
 import { PlotWorker } from './worker/plot/plot-worker';
+import { isImageExportRequest } from './images/image-export-types';
+import { ImageExportWorker } from './worker/plot/image-export-worker';
 import type { PlotHost } from './worker/plot/plot-source';
 
 // The viewer's worker (D33, PRD §5.17, S17): see view.protocol.ts.
@@ -631,7 +637,8 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   };
   current = opening;
   const hiddenObjects = current.hidden;
-  current.builder.hidden = (handle) => hiddenObjects.isHidden(handle);
+  // S9: an open clip's animated shapes are drawn by its frame, so their rest poses stay out of the cells (`animationHost.hide`).
+  current.builder.hidden = (handle) => hiddenObjects.isHidden(handle) || animationHidden.has(handle);
   // Styles PRD D37: the UCS table and the header's active system, posted after the page's `opened` (below) has reset what it holds.
   const ucsTable = document.ucss.handle.toString(16).toUpperCase();
   atlasPoster.reset();
@@ -669,6 +676,8 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   post({ type: 'surveyCodes', codes: keptCodes(current) });
   postCopies(current, post);
   openUcs(head, ucsTable, { post });
+  animationHidden = new Set();
+  openAnimation(head, { post });
   postFacts(current);
   postExternalReferences(document);
   scheduleAnnotateSnapshot(current);
@@ -1061,6 +1070,9 @@ async function inCells<T>(
   return made;
 }
 
+/** The modify commands a PCB drawing refuses, by the id the page names its request with (PCB PRD F7). */
+const PCB_REFUSED_MODIFY: ReadonlySet<string> = new Set(MODIFY_COMMANDS.filter((command) => pcbUseOf(command) === 'refuse').map((command) => command.id));
+
 /**
  * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
  * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
@@ -1068,6 +1080,11 @@ async function inCells<T>(
  */
 async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
   const started = performance.now();
+  // PCB PRD F7: the page greys out what a PCB drawing refuses, and runs none of it; the worker refuses it as well.
+  if (isPcbKind(view.kind) && PCB_REFUSED_MODIFY.has(request.name)) {
+    await applyEdit(view, [], [], started, [], ['pcbRefused']);
+    return;
+  }
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
     await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: modelPrintScaleOf(view), current: request.current, pointLabels: request.pointLabels });
@@ -1112,6 +1129,12 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   }
   if (connect !== null) view.connected = null;
   const found = await readShapes(view, request.entities, true);
+  // D17 (M7): in the Animate mode, a move, a turn, a scale, a grip or a colour at the current time becomes a key of the open clip and the shapes stay
+  // as drawn. The shapes are posed first, so the edit works on what the user sees; `keyedCommand` below turns the result into the keys.
+  const animate = request.animate;
+  const keyedEdit = animate === undefined ? null : keyedEditOf(request.change);
+  const animationCopies = { detached: (records: readonly (readonly [string, RecordObject])[]) => view.builder.detached(records)[0] as Entity };
+  const rests = keyedEdit === null || animate === undefined ? null : posedShapes(found, animate, { clips: heldClips() }, { ...animationCopies, encode: (entity, place) => new PartEncoder().entity(entity, place) });
   // Styles PRD D21: a linetype the drawing lacks is added in the same command as the change that sets it.
   const styled = await styledChange(stylesHost(view), request.name, request.change, request.styles);
   const change = styled.change;
@@ -1195,6 +1218,7 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
       if (pictures !== null) command = joined(pictures, command);
     }
   }
+  if (rests !== null && keyedEdit !== null && animate !== undefined && command !== null) command = keyedCommand(request.name, command, rests, keyedEdit, animate, said, animationCopies);
   if (command === null) {
     styled.revert();
     await applyEdit(view, [], [], started, refused, said);
@@ -2126,6 +2150,81 @@ function ucsHost(view: Opened): UcsWorkerHost {
   };
 }
 
+/** S9: the rest poses of the shapes an open clip frames, which the builder leaves out of the cells and the edit layer. */
+let animationHidden: ReadonlySet<string> = new Set();
+
+/** D17, S9: what the animation borrows of the worker: reading the shapes, drawing a frame, hiding rest poses, and running a command. */
+function animationHost(view: Opened): AnimationHost {
+  const owner = view.layoutOwners[0];
+  // The shapes as the cells and the edit layer hold them, the hidden ones too (the rest poses are what the Timeline edits).
+  const readAll = async (accept: (entity: Entity) => boolean): Promise<HeldShape[]> => {
+    const shown = animationHidden;
+    animationHidden = new Set();
+    try {
+      const found: HeldShape[] = [];
+      const names = view.cells.filter((cell) => cell.owner === owner).map((cell) => cell.name);
+      for (let from = 0; from < names.length; from += SEARCH_CELLS_AT_ONCE) {
+        const keyed = await Promise.all(names.slice(from, from + SEARCH_CELLS_AT_ONCE).map(async (key) => ({ key, records: await editedCellOf(view, key) })));
+        const { entities } = view.builder.entities(keyed);
+        keyed.forEach((cell, i) =>
+          entities[i].forEach(([handle, entity]) => {
+            if (!accept(entity)) return;
+            const own = view.builder.entityRecords(handle, cell);
+            if (own !== null) found.push({ handle, cell: view.cellNumbers.get(cell.key) ?? null, records: own.records, entity: own.entity });
+          }),
+        );
+      }
+      for (const [handle, entity] of view.builder.editEntities(owner).entities) {
+        if (!accept(entity)) continue;
+        const own = view.builder.entityRecords(handle, null);
+        if (own !== null) found.push({ handle, cell: null, records: own.records, entity: own.entity });
+      }
+      return found;
+    } finally {
+      animationHidden = shown;
+    }
+  };
+  return {
+    owner,
+    scan: readAll,
+    take: (shapes) => readShapes(view, shapes, true),
+    detached: (records) => view.builder.detached(records)[0] as Entity,
+    layers: () => {
+      const document = view.builder.entities([]).document;
+      return document.layers.entries().map((layer) => {
+        const handle = layer.handle.toString(16).toUpperCase();
+        return { layer, handle, record: view.layerRecords.get(handle) ?? { $t: 'Layer' } };
+      });
+    },
+    loaded: (handle) => view.saves.loaded(handle, HEAD_PLACE),
+    tiles: (entities) => {
+      const { document } = view.builder.entities([]);
+      const scene = buildScene(document, { glyphs: view.atlas, text: view.fonts.engine, layers: 'all', instanceSymbols: true }, entities);
+      postAtlas(view);
+      return scene.tiles;
+    },
+    snaps: (entities) => {
+      const { document, entities: edits } = view.builder.editEntities(owner);
+      return packSnaps(geometryOf(document), [...edits, ...entities.map((entity): [string, Entity] => [handleKeyOf(entity), entity])]);
+    },
+    hide: async (next, changed, cellOf) => {
+      animationHidden = next;
+      const cells = new Set<number>();
+      for (const handle of changed) {
+        const cell = cellOf(handle);
+        if (cell !== null && view.drawnCells.has(cell)) cells.add(cell);
+      }
+      await postEdited(view, [owner], performance.now(), [...cells]);
+    },
+    run: async (command) => {
+      const started = performance.now();
+      view.history.record(command);
+      await applyEdit(view, command.operations, [], started);
+    },
+    post: (response, transfer) => post(response, transfer),
+  };
+}
+
 /** Styles PRD D45: an import's paste goes through the shape clipboard's, placed by a matrix. */
 function importHost(view: Opened): Parameters<typeof handleImportInto>[1] {
   return {
@@ -2801,6 +2900,7 @@ async function applyEdit(
   // Styles PRD D37: a header operation has no record; the record notes below never see it, and the stored head follows it.
   const recordOps = operations.filter((operation): operation is RecordOperation => operation.op !== 'header');
   noteUcs(operations, { post });
+  noteAnimation(operations, { post });
   noteGroups(view, recordOps);
   noteLinks(view, recordOps);
   noteTables(view, recordOps);
@@ -2825,6 +2925,8 @@ async function applyEdit(
   }
   const users = replaced === null || held === null ? null : await redefined(view, replaced, held, null, (name) => cellTextOf(view, name), FETCHES_AT_ONCE);
   await postEdited(view, [...new Set([...owners, ...(users?.owners ?? [])])], started, [...new Set([...cells, ...(users?.cells ?? [])])], refused, said, users !== null);
+  // S9: an open clip's frame follows the edit (its shapes, its rest poses left out, its rows).
+  await refreshAnimation(animationHost(view));
   // After `edited`, which tells the page that edits wait: the list sent before it showed "Checked" done while the page still
   // said "saved", for as long as the cells took to draw, and a reload then lost the change without asking (annotation PRD D46).
   if (pointsChanged) postPoints(view, post);
@@ -2862,7 +2964,7 @@ async function postEdited(
     for (const buffer of buffersOfSnaps(item.snaps)) transfer.add(buffer);
   }
   post(
-    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
+    { type: 'edited', layers, cells: redrawn, refused: [...refused], said: [...said], history: view.history.names, depth: view.history.depth, unsaved: view.saves.unsaved, ms: Math.round(performance.now() - started) },
     [...transfer],
   );
 }
@@ -3395,6 +3497,8 @@ function plotHost(view: Opened): PlotHost {
 }
 
 const plotWorker = new PlotWorker();
+/** The image export (#850 M8) answers beside the plot: its own messages, over the same drawing. */
+const imageExportWorker = new ImageExportWorker();
 
 /**
  * Exports the saved drawing (§5.43): the head, the block cells and each layout's cells, through the library's writers.
@@ -3444,6 +3548,10 @@ async function exportFile(view: Opened, options: ExportOptions, handle: FileSyst
 addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
   if (isPlotRequest(data)) {
     plotWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
+    return;
+  }
+  if (isImageExportRequest(data)) {
+    imageExportWorker.handle(data, () => (current === null ? null : plotHost(current)), post);
     return;
   }
   if (data.type === 'exportCancel') {
@@ -3601,7 +3709,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
       .finally(() => view.editCells.clear());
     return;
   }
-  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'pasteSpecial' || data.type === 'pastePreview' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'importPoints' || data.type === 'drawCodes' || data.type === 'changeCodes' || data.type === 'layerMode' || data.type === 'plane') {
+  if (data.type === 'draw' || data.type === 'undo' || data.type === 'redo' || data.type === 'remote' || data.type === 'modify' || data.type === 'organise' || data.type === 'linkMode' || data.type === 'addLayer' || data.type === 'copyShapes' || data.type === 'pasteShapes' || data.type === 'pasteSpecial' || data.type === 'pastePreview' || data.type === 'duplicateShapes' || data.type === 'ucs' || data.type === 'importInto' || data.type === 'importPoints' || data.type === 'drawCodes' || data.type === 'changeCodes' || data.type === 'layerMode' || data.type === 'plane' || data.type === 'animation') {
     if (current === null) return;
     const view = current;
     // In the order they came: a modify command awaits its cells, and an undo after it undoes it.
@@ -3627,6 +3735,8 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                   ? addLayer(view, data)
                   : data.type === 'ucs'
                     ? handleUcs(data, ucsHost(view))
+                    : data.type === 'animation'
+                      ? handleAnimation(data, animationHost(view))
                     : data.type === 'importInto'
                       ? handleImportInto(data, importHost(view))
                       : data.type === 'importPoints'

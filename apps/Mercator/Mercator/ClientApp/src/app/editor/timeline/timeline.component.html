@@ -1,0 +1,144 @@
+<bs-form class="timeline" data-timeline (keydown)="keysKey($event)" tabindex="0">
+  <div class="bar">
+    <!-- The clip picker, with new, rename and delete. -->
+    <button type="button" [color]="colors.secondary" [title]="'app.timelineClipTitle' | t" data-timeline-clip>
+      {{ host().clip()?.name ?? ('app.timelineNoClip' | t) }}
+      <bs-dropdown-menu *bsDropdown (itemSelect)="pickClip($event.value)">
+        <bs-dropdown-item [value]="null">{{ 'app.timelineNoClip' | t }}</bs-dropdown-item>
+        @for (clip of host().clips(); track clip.id) {
+          <bs-dropdown-item [value]="clip.id" [attr.data-timeline-clip-item]="clip.id">{{ clip.name }}</bs-dropdown-item>
+        }
+      </bs-dropdown-menu>
+    </button>
+    @if (naming(); as name) {
+      <input
+        type="text"
+        class="name"
+        [value]="name.text"
+        (input)="typed($event)"
+        (keydown.enter)="confirmName()"
+        (keydown.escape)="cancelName()"
+        [attr.aria-label]="'app.timelineClipName' | t"
+        data-timeline-name
+      />
+      <button type="button" [color]="colors.primary" [title]="'app.timelineNameOk' | t" (click)="confirmName()" data-timeline-name-ok>
+        <spark-icon name="check-lg" />
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.timelineNameCancel' | t" (click)="cancelName()" data-timeline-name-cancel>
+        <spark-icon name="x-lg" />
+      </button>
+    } @else {
+      <button type="button" [color]="colors.secondary" [disabled]="!editable()" [title]="'app.timelineNewTitle' | t" (click)="askNew()" data-timeline-new>
+        {{ 'app.timelineNew' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!editable() || host().clip() === null" [title]="'app.timelineRenameTitle' | t" (click)="askRename()" data-timeline-rename>
+        {{ 'app.timelineRename' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!editable() || host().clip() === null" [title]="'app.timelineDeleteTitle' | t" (click)="removeClip()" data-timeline-delete>
+        {{ 'app.timelineDelete' | t }}
+      </button>
+    }
+    @if (refused(); as why) {
+      <span class="refused" role="alert" data-timeline-refused>{{ 'app.timelineRefused_' + why | t }}</span>
+    }
+  </div>
+
+  @if (host().clip(); as clip) {
+    <div class="bar">
+      <button type="button" [color]="colors.secondary" [title]="'app.timelinePlayTitle' | t" (click)="playPause()" [attr.aria-pressed]="host().playing()" data-timeline-play>
+        <spark-icon [name]="host().playing() ? 'tool-pause' : 'tool-play'" />
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.timelineStepBack' | t" (click)="step(-1)" data-timeline-back>
+        <spark-icon name="tool-stepBack" />
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.timelineStepForward' | t" (click)="step(1)" data-timeline-forward>
+        <spark-icon name="tool-stepForward" />
+      </button>
+      <span class="time" data-timeline-time>{{ timeText() }}</span>
+      <label class="length">
+        {{ 'app.timelineLength' | t }}
+        <input type="number" min="0.1" step="0.1" [value]="clip.duration" (change)="lengthTyped($event)" [disabled]="!editable()" data-timeline-length />
+      </label>
+      <button type="button" [color]="clip.loops ? colors.primary : colors.secondary" [attr.aria-pressed]="clip.loops" [disabled]="!editable()" [title]="'app.timelineLoopTitle' | t" (click)="loopToggled()" data-timeline-loop>
+        <spark-icon name="arrow-clockwise" />
+        {{ 'app.timelineLoop' | t }}
+      </button>
+      <!-- The Animate mode: an edit at the current time becomes a key of this clip. -->
+      <button
+        type="button"
+        [color]="host().animate() ? colors.danger : colors.secondary"
+        [attr.aria-pressed]="host().animate()"
+        [disabled]="!editable()"
+        [title]="'app.timelineAnimateTitle' | t"
+        (click)="host().toggleAnimate()"
+        data-timeline-animate
+      >
+        <spark-icon name="tool-animate" />
+        {{ 'app.timelineAnimate' | t }}
+      </button>
+    </div>
+
+    <div class="bar">
+      <!-- What the selected keys can do: easing, copy, paste, delete. -->
+      <button type="button" [color]="colors.secondary" [disabled]="!hasSelection() || !editable()" [title]="'app.timelineEasingTitle' | t" data-timeline-easing>
+        {{ 'app.timelineEasing' | t }}
+        <bs-dropdown-menu *bsDropdown (itemSelect)="easingChosen($event.value)">
+          @for (easing of easings; track easing.easing) {
+            <bs-dropdown-item [value]="easing.easing" [attr.data-timeline-easing-item]="easing.easing">{{ easing.label | t }}</bs-dropdown-item>
+          }
+        </bs-dropdown-menu>
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!hasSelection()" [title]="'app.timelineCopyTitle' | t" (click)="host().copySelected()" data-timeline-copy>
+        {{ 'app.timelineCopy' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="host().copied().length === 0 || !editable()" [title]="'app.timelinePasteTitle' | t" (click)="host().paste(null)" data-timeline-paste>
+        {{ 'app.timelinePaste' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="!hasSelection() || !editable()" [title]="'app.timelineDeleteKeysTitle' | t" (click)="host().deleteSelected()" data-timeline-delete-keys>
+        {{ 'app.timelineDeleteKeys' | t }}
+      </button>
+      <span class="frame" [title]="'app.timelineFrameMsTitle' | t" data-timeline-frame-ms>{{ host().frameMs() }} ms</span>
+    </div>
+
+    <div class="grid">
+      <!-- The ruler is the scrubber: a press or a drag sets the time. -->
+      <div class="label"></div>
+      <div #ruler class="ruler" (pointerdown)="scrubDown($event)" (pointermove)="scrubMove($event)" (pointerup)="scrubUp()" data-timeline-ruler>
+        @for (tick of ticks(); track tick.time) {
+          <span class="tick" [class.end]="$last && percent(tick.time) > 95" [style.left.%]="percent(tick.time)">{{ tick.label }}</span>
+        }
+        <span class="playhead" [style.left.%]="percent(host().time())"></span>
+      </div>
+      @for (row of host().rows(); track row.id) {
+        <div class="label" [attr.data-timeline-row]="row.id" [class.layer]="row.kind === 'layer'">{{ row.label }}</div>
+        <div class="row" (pointerdown)="rowDown($event)">
+          @for (track of row.tracks; track track.index) {
+            <div class="track" [attr.data-timeline-track]="track.index" [title]="propertyLabel(track.property, track.vertex)">
+              <span class="kind">{{ propertyLabel(track.property, track.vertex) }}</span>
+              <div class="lane" data-lane>
+                @for (key of track.keys; track key.time) {
+                  <span
+                    class="key"
+                    [class.selected]="host().selection().has(keyName(row.id, track.index, key.time))"
+                    [class.step]="key.easing === 4"
+                    [style.left.%]="percent(key.time + (host().selection().has(keyName(row.id, track.index, key.time)) ? dragged() : 0))"
+                    [attr.data-timeline-key]="keyName(row.id, track.index, key.time)"
+                    [attr.data-easing]="key.easing"
+                    (pointerdown)="keyDown($event, keyName(row.id, track.index, key.time))"
+                    (pointermove)="keyMove($event)"
+                    (pointerup)="keyUp()"
+                  ></span>
+                }
+                <span class="playhead" [style.left.%]="percent(host().time())"></span>
+              </div>
+            </div>
+          }
+        </div>
+      } @empty {
+        <p class="none" data-timeline-empty>{{ 'app.timelineNoRows' | t }}</p>
+      }
+    </div>
+  } @else {
+    <p class="none" data-timeline-none>{{ 'app.timelinePickClip' | t }}</p>
+  }
+</bs-form>

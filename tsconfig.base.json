@@ -6,6 +6,8 @@
       "@mintplayer/ng-spark/*": ["./libs/node_packages/ng-spark/*/index.ts"],
       "@mintplayer/preset-diff": ["./libs/node_packages/preset-diff/src/index.ts"],
       "@mintplayer/keymap": ["./libs/node_packages/keymap/src/index.ts"],
+      "@mintplayer/constraint-solver": ["./libs/node_packages/constraint-solver/src/index.ts"],
+      "@mintplayer/image-formats": ["./libs/node_packages/image-formats/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-core/bd72-grid": ["./libs/mercator/core/src/bd72-grid.ts"],
       "@mintplayer/mercator-core/hbg18-grid": ["./libs/mercator/core/src/hbg18-grid.ts"],
@@ -20,7 +22,8 @@
       "@mintplayer/mercator-plot": ["./libs/mercator/plot/src/index.ts"],
       "@mintplayer/mercator-plot/settings": ["./libs/mercator/plot/src/settings.ts"],
       "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"],
-      "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"]
+      "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"],
+      "@mintplayer/mercator-pcb": ["./libs/mercator/pcb/src/index.ts"]
     }
   }
 }

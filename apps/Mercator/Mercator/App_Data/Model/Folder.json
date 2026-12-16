@@ -75,6 +75,18 @@
         "isArray": false,
         "showedOn": "Query",
         "rules": []
+      },
+      {
+        "id": "c280325a-2bba-42f9-813e-2ebffae17208",
+        "name": "Scope",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": true,
+        "order": 7,
+        "isArray": false,
+        "lookupReferenceType": "MercatorFolderScope",
+        "showedOn": "None",
+        "rules": []
       }
     ],
     "queries": [

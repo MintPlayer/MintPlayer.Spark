@@ -175,6 +175,48 @@
       ],
       "renderMode": "Pagination",
       "entityType": "Drawing"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000010",
+      "name": "My_PcbDesigns",
+      "source": "Custom.My_PcbDesigns",
+      "alias": "my-pcb-designs",
+      "sortColumns": [
+        {
+          "property": "ModifiedAt",
+          "direction": "desc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Drawing"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000012",
+      "name": "My_PcbFootprints",
+      "source": "Custom.My_PcbFootprints",
+      "alias": "my-footprints",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Drawing"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000011",
+      "name": "My_PcbSymbols",
+      "source": "Custom.My_PcbSymbols",
+      "alias": "my-symbols",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Drawing"
     }
   ]
 }

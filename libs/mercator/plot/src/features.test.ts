@@ -1,7 +1,7 @@
 import {
   Hatch, HatchBoundaryPath, HatchLineEdge, HatchPatternLine, ImageDefinition, LineType, LineTypeSegment, RasterImage, TextStyle, XY, XYZ,
 } from '@mintplayer/mercator-cad';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPdfJs } from '../../pdf/src/testing/pdfjs';
 import { encodePng } from '../../pdf/src/testing/fixtures';
 import { plotPdf } from './plot-pdf';
@@ -30,6 +30,10 @@ const square = (d: ReturnType<typeof invented>): Hatch => {
   h.paths.push(path);
   return h;
 };
+
+// pdf.js is several megabytes and imported on first use: on a cold cache its transform alone took over 5 s inside this file's first
+// test (2026-12-16, #850), so it is loaded here with a budget of its own, and every test measures only its own work.
+beforeAll(() => loadPdfJs(), 60_000);
 
 describe('lines', () => {
   it('writes a dash pattern as a real PDF dash in mm on paper, and one path with one phase over a polyline', async () => {
