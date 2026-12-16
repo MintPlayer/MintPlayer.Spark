@@ -96,24 +96,23 @@ export function withSketchInPlace(layout: DockLayoutSnapshot, pane: string, of: 
   };
 }
 
-/** A closed sketch beside an open one, or below it: it takes half of that one's pane, and of no other (D81). */
+/**
+ * A closed sketch beside an open one, or below it: it takes half of that one's pane, and of no other (D81). The two are a split of
+ * their own, also in a split that runs the same way (library update PRD D23): spliced into it, they would give it weights, and a
+ * phone's tools, fitted by the dock only in a split without them, would take half the screen. The dock merges the nest into a
+ * weighted split itself, and keeps it in one without weights (ng-bootstrap#504).
+ */
 export function withSketchBeside(layout: DockLayoutSnapshot, pane: string, beside: string, direction: DockSplitNode['direction']): DockLayoutSnapshot {
   const opened: DockStackNode = { kind: 'stack', panes: [pane], activePane: pane };
   const split = (node: DockLayoutNode): DockLayoutNode => {
     if (node.kind === 'stack') return node.panes.includes(beside) ? { kind: 'split', direction, children: [node, opened], sizes: [1, 1] } : node;
     const weights = weightsOf(node);
-    const parts = node.children.flatMap((child, i) => {
-      // In a split that runs the same way, the new pane is one more of its children.
-      if (child.kind === 'stack' && node.direction === direction && child.panes.includes(beside)) {
-        return [
-          { node: child, weight: weights[i] / 2 },
-          { node: opened, weight: weights[i] / 2 },
-        ];
-      }
-      return [{ node: split(child), weight: weights[i] }];
-    });
-    // A split keeps at least the children it had.
-    return splitOf(node.direction, parts, hasWeights(node))!;
+    // A split keeps the children it had.
+    return splitOf(
+      node.direction,
+      node.children.map((child, i) => ({ node: split(child), weight: weights[i] })),
+      hasWeights(node),
+    )!;
   };
   return {
     ...layout,

@@ -1,7 +1,8 @@
 # PRD and plan: Placed symbols that follow their library
 
 **Status (2026-12-16):** M1–M9 merged in #835 (2026-12-14). M10, the newer ng-bootstrap that fixes #492 in the dock itself, merged in
-#862. M11, D23's last path (a sketch closed or moved on a phone), is built on `fix/mercator-sketch-move-weights`.
+#862. M11, D23's last paths (a sketch closed, moved or opened below the drawing on a phone), is built on
+`fix/mercator-sketch-move-weights`, with `@mintplayer/ui-core` 1.20.0 and `@mintplayer/web-components` 3.16.0.
 - §2 holds the findings of four investigators. The ones a decision rests on were checked by hand, and three of them in the
   running app or by a test (§5).
 - §3 holds the decisions (D1–D23). §4 holds the owner's answers (Q1–Q7), and no question is open.
@@ -299,11 +300,13 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
   - `withWindowsKept`, which keeps the windows beside the sketches as large as they were when a sketch moves (D81), wrote weights
     too. It took a missing weight as 1, so closing the second sketch by its tab's × on a phone gave the drawing over its tools
     `[0.5, 0.5]`. A split that had no weights now has no size to keep and stays as the dock has it (M11).
-  - **Left to the dock:** a split is weighted as a whole or not at all, and the dock writes weights when it flattens a child split
-    that runs the same way. A sketch opened below the drawing on a phone (`withSketchBeside`, D81) therefore joins the drawing's
-    split with weights `[0.5, 0.5, 1]`, and the tools take half the screen. Nesting the pair would not help, because the dock
-    flattens it (`normalizeLayoutNode` in `@mintplayer/ui-core`). The tools could only be fitted beside weighted sketches if the dock
-    fitted a sized window inside a weighted split. Filed as mintplayer-ng-bootstrap#504, with a repro through `normalizeDockSnapshot`.
+  - `withSketchBeside`, which opens a sketch below the drawing on a phone (D81), spliced it into the drawing's split as one more
+    child. A split is weighted as a whole or not at all, so that gave `[0.5, 0.5, 1]`, and the tools took half the screen. The two
+    are now a split of their own, also in a split that runs the same way (M11).
+    - Until `@mintplayer/ui-core` 1.20.0 that would not have helped. The dock flattened such a nest into its parent and wrote weights
+      there (`normalizeLayoutNode`). Filed as mintplayer-ng-bootstrap#504.
+    - Since mintplayer-ng-bootstrap#506, the dock merges a nest only into a split that has weights, where the merge is exact. In a
+      split without weights it keeps the nest and fits the tools.
   - The dock's own part, a layout that arrives after its first render, is fixed in `@mintplayer/ui-core` 1.19.0 (with
     `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2).
 
@@ -352,7 +355,7 @@ CI runs the rest.
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
 | M10 | The newer ng-bootstrap (`@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.19.0, `@mintplayer/web-components` 3.15.2): the `styles.scss` rule for #492 removed; the auto-hidden windows (ng-bootstrap#494) kept by `snapshotOf`; D23 | M7 | `tool-windows.spec.ts`: `snapshotOf` keeps the auto-hidden windows; `withoutEvenWeights`, a phone's kept even weights dropped and other weights kept. `sketch-panes.spec.ts`: a split without weights stays so while its parts are even. E2E: the phone lasso test of `mercator_lasso_select_PRD.md` S3 | Merged in #862 (2026-12-16) |
-| M11 | D23's last path: `withWindowsKept` keeps no weights for a split that had none | M10 | `sketch-panes.spec.ts`: a sketch closed by its tab and one moved among the drawing's tabs leave a phone's split without weights. mintplayer-ng-bootstrap#498's spike (`mercator-fold.mjs`) prints `sizes "none"  fitted: true` for every line | Built, on `fix/mercator-sketch-move-weights` |
+| M11 | D23's last paths: `withWindowsKept` keeps no weights for a split that had none; `withSketchBeside` nests the pair; `@mintplayer/ui-core` 1.20.0 and `@mintplayer/web-components` 3.16.0 (mintplayer-ng-bootstrap#506) | M10 | `sketch-panes.spec.ts`: a sketch closed by its tab and one moved among the drawing's tabs leave a phone's split without weights; a sketch opened below the drawing is a nest, which `reconcileDockLayout` keeps without weights on the phone's split. mintplayer-ng-bootstrap#506's spike (`mercator-fold.mjs`) reports `fitted: true` for every line, the sketch below the drawing included | Built, on `fix/mercator-sketch-move-weights` |
 
 Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone. M10 came after the merge, with the releases.
 
@@ -418,5 +421,11 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
   - **The spike:** `mercator-fold.mjs` runs master's `sketch-panes.ts` against the dock and prints `sizes "none"  fitted: true` for
     every line. It needs `isRecord` added to its stub of `tool-windows`, which `sketch-panes.ts` imports now.
   - **The path it does not cover:** `withWindowsKept` wrote `[0.5, 0.5]` when the second sketch closed on a phone. Fixed (M11).
-  - **What only the dock can change:** a sketch opened below the drawing (D23, "Left to the dock"). Filed as
-    mintplayer-ng-bootstrap#504. The spike's stub is filed as mintplayer-ng-bootstrap#505.
+  - **What only the dock can change:** a sketch opened below the drawing (D23). Filed as mintplayer-ng-bootstrap#504. The spike's
+    stub is filed as mintplayer-ng-bootstrap#505.
+- 2026-12-16: mintplayer-ng-bootstrap#506 fixes both. It was merged and released as `@mintplayer/ui-core` 1.20.0 and
+  `@mintplayer/web-components` 3.16.0, and `@mintplayer/ng-bootstrap` 22.41.1 takes that ui-core.
+  - Checked against #506 before it was queued: #504's repro keeps its nest and fits the tools, and #506's spike runs unchanged
+    against Spark.
+  - `withSketchBeside` nests the pair now (M11). With it, the spike reports `fitted: true` for every line, the sketch opened below
+    the drawing included.

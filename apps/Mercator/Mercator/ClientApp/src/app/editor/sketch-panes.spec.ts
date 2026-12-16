@@ -69,9 +69,9 @@ describe('a layout\'s button and the menu beside them (D81)', () => {
     const alone = withSketchBeside(layoutOf(stack(DRAWING_PANE)), PAPER, DRAWING_PANE, 'horizontal');
     expect(alone.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)));
 
-    // In a split that runs the same way it is one more child.
+    // In a split that runs the same way too, the two are a split of their own (library update PRD D23).
     const third = withSketchBeside(alone, SECOND, DRAWING_PANE, 'horizontal');
-    expect(third.root).toEqual(split('horizontal', [0.5, 0.5, 1], stack(DRAWING_PANE), stack(SECOND), stack(PAPER)));
+    expect(third.root).toEqual(split('horizontal', [1, 1], split('horizontal', [1, 1], stack(DRAWING_PANE), stack(SECOND)), stack(PAPER)));
 
     const below = withSketchBeside(alone, SECOND, PAPER, 'vertical');
     expect(below.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), split('vertical', [1, 1], stack(PAPER), stack(SECOND))));
@@ -215,6 +215,17 @@ describe('a split without weights (library update PRD D23, ng-bootstrap#498)', (
     // Moved among the drawing's tabs.
     const tabs = layoutOf(vertical(stack(DRAWING_PANE, PAPER), stack('draw', 'modify')));
     expect(withWindowsKept(before, tabs)).toBe(tabs);
+  });
+
+  it('stays without them when a sketch opens below the drawing: the two are a split of their own, which the dock keeps', () => {
+    const below = withSketchBeside(phone, PAPER, DRAWING_PANE, 'vertical');
+    // Spliced in as one more child, the two gave the split [0.5, 0.5, 1], and the tools half the screen.
+    expect(below.root).toEqual(vertical(split('vertical', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
+    // The dock merged the nest into its split, and wrote weights it had not, until ng-bootstrap#504.
+    const open = new Set([DRAWING_PANE, PAPER]);
+    const tool = { kind: 'tool' as const, size: 'auto' as const };
+    const taken = reconcileDockLayout(below, { panes: [...open, 'draw', 'modify'], paneOptions: { ...sketchPaneOptions(SKETCHES, open), draw: tool, modify: tool } });
+    expect(taken.layout.root).toEqual(vertical(split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
   });
 
   it('gets them once its parts differ: the room of a sketch elsewhere goes to the drawing', () => {
