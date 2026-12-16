@@ -67,7 +67,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     # cache-from only: a pull request may READ the layers the master deploy cached, never write them.
     - name: Build the image
@@ -103,7 +103,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     - name: Build the image
       uses: docker/build-push-action@v7
@@ -123,7 +123,7 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v4
+      uses: ./.github/actions/buildx
 
     # The fetcher (docs/seo_analyzer_PRD.md D54): no database client, built from the repository root like the app.
     - name: Build the image

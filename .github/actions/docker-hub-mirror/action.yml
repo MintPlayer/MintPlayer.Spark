@@ -1,0 +1,12 @@
+name: Docker Hub mirror
+description: >
+  Sends the runner's Docker Hub pulls through mirror.gcr.io, Google's public cache of Docker Hub, falling back to Docker
+  Hub (tools/ci/docker-hub-mirror.sh, which also says why). Run it after the checkout and before the first container
+  starts: it restarts Docker.
+
+runs:
+  using: composite
+  steps:
+    - name: Send Docker Hub pulls through mirror.gcr.io
+      shell: bash
+      run: bash tools/ci/docker-hub-mirror.sh
