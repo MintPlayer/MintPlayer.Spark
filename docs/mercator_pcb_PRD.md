@@ -1,16 +1,24 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** research done, design proposed, grill not started. Five agents investigated Mercator's editor, its server-side
-document kinds, its binding decisions, the PCB tools on the market, and the formats and licences (§2). The design in §3 is Claude's
-proposal. The owner answers §4 before any spike runs. The spikes are in §5 and the stages in §6. Every choice left open is decided by
-the owner's rule from #850: "The most advanced experience".
+**Status (2026-12-16):** researched, grilled, nothing built yet.
+- **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
+  the market, and the formats and licences (§2).
+- **Grill:** done the same day. Every question is answered (§4.1), and D1–D24 are in §3. Where a decision says "owner", it is the
+  owner's answer; the others are Claude's, open to the owner's override.
+- **Delivery:** spikes in §5, and stages P0–P8 in §6, one pull request each.
+- **Tie-break:** every choice left open is decided by the owner's rule from #850, "The most advanced experience".
 
 ## 0. Resume here
 
 - Branch `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
-- **Done:** research (§2) and this PRD.
-- **NEXT:** the owner answers §4, in a grill, one question at a time. Then P0: spikes S1–S6 and S12 (§5) decide D3, D4, D11 and D12
-  before any feature is built.
+- **Done:** research (§2), this PRD, and the grill (§4.1).
+- **Terms:**
+  - a **PCB design** is the one document holding a design's schematic sheets and its board (D4);
+  - a **Project** is the .sln-like grouping of documents of any kind (D21).
+
+  §3's early proposals and §4's question table say "PCB project" for the PCB design; they are kept as written.
+- **NEXT:** P0 (§6). It starts with S1 (the model) and S2 (the design's shape), the two spikes that can change D3 and D4, then
+  S3–S6 and S12.
 - The research notes in the session's scratchpad are summarised in §2, with their sources. Nothing else from them is needed.
 
 ## 1. Goal, in the owner's words
@@ -194,16 +202,30 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
 - **#850 D15:** "Mercator shouldn't be dwg-centric". Non-DWG content is Mercator's own typed data, not XDATA (16 KB cap).
 - **Production:** Mercator is production. The app is store-neutral, and stored classes are never renamed.
 
-## 3. The design (Claude's proposal; the owner's answers in §4 come first)
+## 3. The design (decided in the grill, §4.1; "owner" marks the owner's answers)
 
-- **D1 (proposal): a "PCB" program-unit group, beside "Drawings".**
+- **D1 (owner, grill Q2, Q15 and the unit layout, 2026-12-16): the menu has three groups: Projects, Drawings, PCB.**
+  - **The groups and their units:**
+
+    | Group (EN / NL / FR) | Units (EN / NL / FR) | Icon |
+    |---|---|---|
+    | Projects / Projecten / Projets | My projects / Mijn projecten / Mes projets (D21) | `bi-collection` |
+    | Drawings (as today) | My drawings, Code libraries, Reports (admins) | as today |
+    | PCB / Printplaten / Circuits imprimés | PCB designs / PCB-ontwerpen / Conceptions PCB · Components / Componenten / Composants · Schematic symbols / Schemasymbolen / Symboles schématiques · Footprints / Footprints / Empreintes | `bi-cpu` |
+
+    The owner translated the PCB group's name (Q15's B). The NL and FR words are Claude's proposal; the owner corrects them in P0.
+  - **Order:** within PCB, the units follow D17.
+  - **Folders:** PCB designs have their own folder tree; a folder is scoped to Drawings or PCB. My drawings shows neither designs nor
+    parts.
+  - **Queries:** each unit is a `My_*` query with its own alias (`my-projects`, `my-pcb-designs`, `my-components`, `my-symbols`,
+    `my-footprints`).
+  - The list below is the original proposal.
   - Group "Drawings": My drawings, Code libraries (and Reports, for admins), as today.
   - Group "PCB":
-    - **PCB projects**: not in the owner's list, so Q2 asks;
+    - **PCB projects** (now PCB designs, D21): not in the owner's list, so Q2 asks;
     - **Schematic symbols**;
     - **Footprints**;
     - **Components**.
-  - Each unit is a `My_*` query with its own alias (`my-pcb-projects`, `my-symbols`, `my-footprints`, `my-components`).
 - **D2 (proposal): the library model is LibrePCB's, flattened to the owner's three kinds.**
   - **A symbol** holds its graphics and its pins. A pin has a number, name, electrical type, length, orientation and whether its name and
     number show. ERC reads the electrical types (D13).
@@ -220,7 +242,13 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
       pick-and-place rotation offset, and DNP/exclude-from-BOM.
   - References between them are by id (UUID-like Spark ids), never by name, so a rename never breaks a link (KiCad's weak point).
   - The pin-to-pad map lives in the component, not the symbol or the footprint, so one symbol serves many packages.
-- **D3 (proposal; S1 decides): PCB data is Mercator's own typed data, inside Mercator's model.** This follows #850 D15 for animations.
+- **D3 (owner, grill Q3, 2026-12-16; S1 proves it): PCB data is Mercator's own typed data, inside Mercator's model, isolated.** This
+  follows #850 D15 for animations.
+  - **Isolation:**
+    - the PCB types are a module of their own in the model;
+    - only the PCB document kinds (project, symbol, footprint) may hold them, so a survey drawing never sees a pad;
+    - generic commands that could break a PCB rule (explode, fillet, scale) either keep the PCB data or refuse on PCB shapes, inside
+      PCB documents only. S1 lists which command does which.
   - **The rule:**
     - What *is* CAD geometry stays a CAD entity, carrying a typed PCB member:
       - a track is a polyline with a width and a net;
@@ -241,8 +269,14 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     - A separate typed JSON model with its own content API and an adapter to the renderer. That model is domain-pure, but it rebuilds
       the operations, lease, live, snapshots, quotas and editor adapters that the drawing pipeline already has. It stays the fallback if
       S1 is a no-go.
-- **D4 (proposal; S2 decides): one project is one document, kept consistent: the EAGLE and LibrePCB model, not KiCad's.**
-  - **The document:** a PCB project is a `Drawing` of a new kind, `PcbProject`. It holds every schematic sheet, the board, one netlist
+- **D4 (owner, grill Q4, 2026-12-16; S2 decides how sheets are held): one project is one document, kept consistent: the EAGLE and
+  LibrePCB model, not KiCad's, with a Freeze switch.**
+  - **Freeze** (the owner's): it stops the sync for a while.
+    - **While frozen:** the board keeps its own netlist, and both panes show a banner with the number of changes waiting. Back
+      annotation waits too.
+    - **On unfreeze:** the changes are listed and applied as one undo step.
+    - The frozen state is saved with the document.
+  - **The document:** a PCB design (renamed from "PCB project", D21) is a `Drawing` of a new kind, `PcbDesign`. It holds every schematic sheet, the board, one netlist
     and the project's copies of its parts (D5).
   - **Panes:**
     - each sheet and the board is a pane of the dock, over one session (sketch panes);
@@ -256,10 +290,16 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **One undo ledger** covers the whole project, so a schematic edit and its board effect are one step. There is no "Update PCB" dialog
     and no netlist drift.
   - **Back annotation** (pin and gate swaps made on the board) writes to the schematic in the same step, and comes with multi-unit parts
-    (P5).
+    (P6).
   - S2 decides how a sheet is held: as a paper-space layout (a sheet has a size and a title block, and the plot path comes free) or as a
     block record. The board is model space, in mm.
-- **D5 (proposal): a project keeps copies of the parts it uses, as a drawing keeps its code rows (code library D16).**
+- **D5 (owner, grill Q7, 2026-12-16: "that's how ultiboard does it"): a project keeps copies of the parts it uses, as a drawing keeps
+  its code rows (code library D16).**
+  - Anything that loses its connection after an update or a sync is drawn **red** until it is fixed, as in Ultiboard: a pad without a
+    pin, a track on a pad of another net, a dangling track. Each is also a DRC marker.
+  - On open, a notice says how many parts have newer library versions.
+  - A part edited inside the project is marked "changed locally"; "Save to library" brings the change back, and closing the project
+    reminds the user of unsaved local changes.
   - Placing a component copies it into the project, with its symbol and footprint, the library id and a revision.
   - A library change never moves a finished board.
   - "Update from library" shows what changed and applies it as one undoable step.
@@ -276,7 +316,17 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     a part list stays flat, searchable and referenceable by id.
   - *Rejected:* library documents that hold many parts, as KiCad's `.kicad_sym` does. The units would then list libraries, not parts, and
     every reference would need a (library, name) pair.
-- **D7 (proposal): our own footprint wizard and our own starter parts.**
+- **D7 (owner, grill, 2026-12-16: "Open-source footprints have priority, for the other missing footprints we can take a look at the
+  datasheets"): open-source parts first, our own from datasheets for the gaps.**
+  - **The order:** LibrePCB's parts first, then KiCad's (D8). A gap check after both imports lists the families that are still
+    missing.
+  - **The gaps:** Claude writes those packages' dimension tables from datasheets and JEDEC outlines, with the source cited per package,
+    and the wizard generates the footprints and a simple 3D body (body and leads) from them. The standard families come first, and the
+    manufacturer-specific connectors after them.
+  - **Why this is allowed:** a package's dimensions are facts. Only the files carry a licence, and no file is copied.
+  - **Consistency:** LibrePCB, KiCad and our own parts follow different conventions, so the importers' normalisation (grid, text
+    placeholders, layer roles) keeps them consistent.
+  - The wizard and its formulas below stay as written; the starter list below is what the gap check works through.
   - **The wizard** covers:
     - chip R, C, L and LED, with 0402–1206 presets;
     - SOT-23 and SOT-223;
@@ -290,20 +340,47 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     three densities). It uses IPC-7351's naming, but copies no IPC tables.
   - **The starter parts** are system-owned, like the code library starters: R, C, LED, diode, crystal, headers, JST, a voltage
     regulator, an op-amp and a few MCU packages. They come from the wizard, and their symbols are drawn by us.
-- **D8 (proposal): no third-party part library is shipped.**
+- **D8 (owner, grill Q8+Q9, 2026-12-16: "B and C together"; revises the proposal below): LibrePCB's and KiCad's libraries are both
+  built in.**
+  - **LibrePCB's official libraries** are CC0-1.0 (https://librepcb.org/license/): no conditions attached.
+  - **KiCad's libraries** are CC-BY-SA 4.0 with the KiCad Libraries Exception, shipped as a labelled pack:
+    - designs made with them are free;
+    - Mercator's converted copy is offered under CC-BY-SA 4.0 with attribution, in About and on each part;
+    - a part derived from one stays CC-BY-SA if it is ever shared (#849).
+  - **D1 gets an exception, for data only** (the owner): a share-alike data collection may be shipped, labelled, and never mixed into
+    the code.
+  - **Every part carries a source and licence tag** (Mercator, LibrePCB, KiCad, own), set by the importer and kept through every copy
+    and edit.
+  - **The importers come in P1:** LibrePCB's format (S13) and KiCad's (S11). The KiCad importer also gives users "import my own KiCad
+    parts".
+  - **Overlap:** where both libraries hold the same part, search shows both with their source.
+  - The text below is the original proposal, kept for the record.
   - KiCad's libraries are CC-BY-SA: designs that use them are free, but shipping the collection is not, which conflicts with D1's
     permissive-only shipped data.
   - SnapEDA, Ultra Librarian and LCSC have terms of their own.
   - So users import parts they downloaded themselves (KiCad `.kicad_mod`/`.kicad_sym`, EAGLE `.lbr`; P6), and Mercator never mirrors
     them.
-- **D9 (proposal): the layer stack is in the model with N copper layers from day one.**
+- **D9 (owner, grill Q11, 2026-12-16: "A - but perhaps C in the future"): the layer stack is in the model with N copper layers from
+  day one.**
+  - **P3:** the 1/2/4/6 presets and a simple layer stack (board thickness, copper weight per layer, surface finish), which feeds the
+    `.gbrjob`.
+  - **P6:** blind, buried and micro vias, and the full stack-up editor (materials, dielectric thickness, impedance): the owner's
+    "C in the future".
   - Each layer has a role:
     - copper (top, inner *n*, bottom);
     - silkscreen, solder mask, paste and fabrication (top and bottom);
     - courtyard, board outline, keep-out, and user layers.
-  - Presets give 1, 2, 4 and 6 copper layers from P3. Blind and buried vias come in P5.
+  - Presets give 1, 2, 4 and 6 copper layers from P3. Blind and buried vias come in P6.
   - A footprint flipped to the bottom swaps its layers by role and mirrors.
-- **D10 (proposal): units and grids per pane kind.**
+- **D10 (owner, grill Q13 and Q19, 2026-12-16: "50 mils default for snap-grid - allow the users to switch between units for the
+  board and layout-grid seperately"): grids per pane kind, a 50 mil default, and separate display and grid units.**
+  - **Raster:** the owner's "rasterization" is this grid and nothing else.
+  - **The default:** a 50 mil snap grid on the schematic and on the board. Pins always snap to the schematic grid, so imported
+    KiCad (50 mil) and LibrePCB (2.54 mm) symbols connect.
+  - **Finer presets for routing:** 25, 10, 5 and 1 mil, or 0.1 and 0.05 mm.
+  - **Two separate settings:** the display unit (mm, mil, inch) and the grid unit. A user can route on a 50 mil grid and read mm.
+  - **Exact values:** a value typed in one unit shows in that unit, so a 6 mil rule never reads as 6.0000 mil next to rounded mm.
+  - The rest below stands where it does not contradict this.
   - **Units:**
     - the schematic and symbols use a mil grid (50 and 100 mil);
     - the board and footprints use mm (0.05, 0.1, 0.25, 0.5 and 1.27 mm), with mil as a display choice.
@@ -324,7 +401,12 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - The worker fills a zone from its outline, net, clearance, thermal relief, minimum width, island removal and priority, using Clipper2.
   - It fills again after each edit, debounced while dragging, and once more before every export.
   - This removes the "forgot to refill" trap that KiCad users know. The stored zone is its outline and rules.
-- **D13 (proposal): ERC and DRC are commands with a marker window.**
+- **D13 (owner on the fab presets, grill Q16, 2026-12-16): ERC and DRC are commands with a marker window, and the fab presets are
+  JLCPCB, PCBWay, Eurocircuits and Aisler.**
+  - **Your own presets:** "Save as my preset" keeps a design's rules in the user's settings.
+  - **Dating:** every preset carries the date it was checked, shown with the DRC result. A preset older than a year asks to be checked
+    again, which is our upkeep.
+  - **Link conflicts:** the DRC also lists the enclosure link's conflicts (D22).
   - **ERC checks:**
     - unconnected pins, unless flagged no-connect;
     - pin-type conflicts, from a matrix;
@@ -337,7 +419,15 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     - copper to edge, silk over a pad, and overlapping courtyards;
     - unrouted nets, shorts and dangling vias.
   - Rules come from net classes and from a fab preset (Q16). The marker list navigates, and a marker can be excluded with a reason.
-- **D14 (proposal): routing in stages.**
+- **D14 (owner, grill, 2026-12-16): shove from day one, and our own autorouter in Polyglot.**
+  - **Shove** is in P3, the first board release (the owner: "should be included from day 1"). S6 sizes it in P0, on Polyglot's
+    output and on a real-shaped board (a QFN fan-out with a dense bus), and records the failing cases. It no longer decides whether
+    shove ships.
+  - **The autorouter** is our own, written in Polyglot (the owner: "Write ourself, in MintPlayer.Polyglot - then anyone can have it
+    shipped as c#, typescript, php, ..."), on the same kernel as the interactive router (D16).
+    - Its TypeScript output runs in the user's browser, in a worker, so it costs the server nothing.
+    - Freerouting is neither hosted nor bridged.
+  - The staging below is the original proposal; shove moves from P5 to P3.
   - **P3, the interactive router:**
     - a 45° or 90° posture with a mitred corner;
     - highlight-collisions and walkaround modes;
@@ -347,7 +437,8 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **P5:** our own push-and-shove (KiCad's PNS router is GPL, so it is a reference by concept only), differential pairs and length
     tuning.
   - **The autorouter:** Q10.
-- **D15 (proposal): manufacturing output is written in the browser, in a worker.**
+- **D15 (Claude's; the enclosure link became D22): manufacturing output is written in the browser, in a worker.** The BOM editor
+  (D19) is part of P4.
   - **Files:**
     - Gerber X2, format 4.6 mm, one file per layer;
     - Excellon, as PTH and NPTH files;
@@ -359,7 +450,124 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     - DXF and DWG of the board through the CAD library: outline, copper, silk. This is Mercator's own advantage: a board outline can come
       from a mechanical drawing, and goes back to it.
   - S7 verifies the files with an independent reader on CI and with the owner at a fab's online viewer.
-- **D16 (proposal): the PCB code lives in its own places.**
+- **D17 (owner, grill, 2026-12-16): the unit order and a "New component" flow.**
+  - **The units:** PCB designs, Components, Schematic symbols, Footprints. Components come before symbols and footprints, because a
+    component is what a user looks for and places.
+  - **The lists:** each shows the user's own parts and Mercator's starters, marked.
+  - **"New component" makes all three at once:**
+    - pick the package in the footprint wizard (D7);
+    - paste or type the pin table: number, name, electrical type;
+    - Mercator generates the footprint, a box symbol with the pins on the 100 mil grid (inputs left, outputs right, power top and
+      bottom), and the component with its pin-to-pad map filled in.
+  - An existing symbol or footprint can be picked instead of generated. The generator never overwrites a symbol the user edited.
+- **D18 (owner, grill, 2026-12-16): through-hole or SMD is a property of each pad, not of the part.**
+  - **Pad kinds:**
+    - plated through-hole, with a round hole or a slot;
+    - non-plated hole;
+    - SMD;
+    - edge connector, for gold fingers;
+    - aperture only, a mask or paste opening without copper.
+  - **Properties on top of the kind:**
+    - castellated: a plated hole cut by the outline;
+    - pin in paste: a through-hole pad that also gets paste;
+    - several pads may share one number, which makes them one pin.
+  - **The footprint's assembly type** is through-hole, SMD, mixed or none. It is derived from the pads and can be overridden.
+    Pick-and-place lists the SMD and mixed parts, and the BOM marks the through-hole ones.
+  - Mixed parts such as USB-C receptacles, SMD connectors with locating pegs, QFN exposed pads with thermal vias and castellated
+    modules are therefore ordinary footprints.
+- **D19 (owner, grill Q6, 2026-12-16): parameters live on the placed part, and each placed part picks its footprint.**
+  - **Parameters:**
+    - A component declares its parameters, each with an optional default. Value is always there; others are added as needed
+      (Tolerance, Power, Voltage, MPN, LCSC #).
+    - A placed part holds the values. The owner: "So the value is always a parameter on the component instance".
+    - The BOM editor sets a parameter for a whole group of placed parts at once (P4).
+  - **Footprints:**
+    - A component lists the footprints it allows, each with its pin-to-pad map, and one is the default.
+    - A placed part picks one: R1 at 0603, R2 at 0805, both of type Resistor.
+    - "Other footprint…" adds any footprint whose pad numbers match. It is mapped by number and shown for review, and it goes into the
+      project's copy of the component.
+  - **Text placeholders:** footprints and symbols carry `{Designator}`, `{Value}` or any declared parameter, on silk or fab layers. A
+    placed part can move or hide its texts.
+  - **Naming:** starters are named with both sizes, as `R_0603_1608Metric`, because "0603" means 1.6 × 0.8 mm in imperial naming and
+    0.6 × 0.3 mm in metric.
+  - **Datasheets** are links, not uploaded files.
+- **D20 (owner, grill, 2026-12-16: "3D models do seem a really nice-to-have though. We will need the 3d stuff for the point-cloud
+  feature too anyway"): the 3D view builds a shared 3D library.**
+  - The PCB 3D view comes in P7, a stage of its own (D23), as a nice-to-have. It builds a framework-free 3D library made for boards and for large point sets
+    (Mercator Stage 7); whichever comes first builds it.
+  - **Models:** glTF and OBJ load natively. STEP comes through `occt-import-js` (LGPL-2.1), loaded on demand as a package of its own
+    behind an interface, which D1 allows for LGPL. KiCad's 3D models are STEP and come with its pack.
+  - **Our own gap parts** get generated 3D bodies (D7).
+- **D16 (owner, grill Q12, 2026-12-16: C): the whole PCB core is written in Polyglot.**
+  - **The `.pg` core**, which builds into C# and TypeScript:
+    - the model types (which D3 puts in the CAD library, `.pg` already);
+    - connectivity and the ratsnest;
+    - ERC and DRC;
+    - one routing kernel for the interactive router, shove and the autorouter;
+    - the footprint wizard;
+    - the file formats: Gerber, Excellon, the CSVs, and the KiCad and LibrePCB readers and writers.
+  - **Plain TypeScript:** the UI and the rendering. Pours stay on `clipper2-ts` until Clipper2 has a Polyglot port (BSL-1.0 allows
+    one).
+  - **Where it lives:** `libs/mercator/pcb` in this repository, beside the CAD library, published to NuGet and npm through the existing
+    versioning. PHP and Python come when someone needs them.
+  - **Polyglot gaps** are filed as issues in the Polyglot repository, as #83 was.
+  - The text below is the original proposal.
+- **D21 (owner, grill Q20, 2026-12-16): Projects, the .sln of Mercator, and the PCB document is renamed PCB design.**
+  - **The owner:** "Similar to how Visual Studio has a SLN file that groups projects, I think we also should have a Project system that
+    allows users to add drawings/schemas/pcb-layouts/footprint-libraries/... However it functions properly."
+  - **Nothing like it exists yet.** The only grouping in Mercator is the folder tree on My drawings (#819, drawings only).
+  - **A project** is a document of its own:
+    - it references documents of any kind: drawings, PCB designs, components, symbols, footprints, code libraries;
+    - membership is many-to-many: a shared footprint library or a standard enclosure belongs to several projects.
+  - **Opening a project** shows:
+    - its members by kind;
+    - the links between them (an enclosure and its board, the parts a design uses);
+    - their conflicts.
+
+    New documents can be made inside it.
+  - **Folders stay** for filing. A folder is where a document lives (one place); a project is what a job uses (references).
+  - **Deleting** a project never deletes its documents.
+  - **When sharing arrives** (#849), sharing a project asks what to do about members the other person can't see.
+  - **The rename:** the one document with a design's sheets and board (D4) is a **PCB design** (`PcbDesign`), not a "PCB project",
+    so it doesn't clash with Projects.
+  - **Stage:** P5.
+- **D22 (owner, grill Q17, 2026-12-16: "B would be awesome"): the enclosure link runs both ways, through a generic linked reference.**
+  - **Drawing to board:** closed shapes in a drawing (or a DXF/DWG file) become the board's outline, cut-outs, mounting holes or
+    keep-out areas. The project keeps a copy with a link and a revision.
+  - **Board to drawing:** the drawing gets a read-only **board reference**: the outline, the holes, and the connectors' positions and
+    footprint outlines (part heights once the 3D view exists).
+  - **Live, with Freeze, like the schematic and the board** (the owner's comparison, D4):
+    - with both documents open, a change shows within a second;
+    - with one closed, it catches up when it opens, with a notice;
+    - the server never reads drawing contents (D32), so the browser does the updating.
+
+    Each side's update is a step in that document's own undo, because they are two documents.
+  - **Locked:** board-reference shapes can't be moved, edited or picked as an outline source. The link is two one-way links, never a
+    cycle. Each side's Freeze stops only its own incoming updates.
+  - **Conflicts** (the owner: shapes that "cause a "conflict" that disallows files to be "just printed out" or get a warning"):
+    - a link with updates waiting;
+    - a part that no longer fits the outline;
+    - a drawing shape the user tied to a board feature that no longer lines up (a panel cut-out tied to connector J3).
+
+    They show in a Links panel and in the board's DRC. Printing or exporting with conflicts asks first.
+  - **A generic linked reference (xref):** the board reference is a general Mercator feature, not a PCB type, so survey drawings stay
+    free of PCB data (D3). A drawing can show selected content of another document, read-only and kept up to date, as AutoCAD's
+    XREF does. On DWG export it becomes a block or a real xref.
+  - **Links across documents:** they point across the two folder trees and across ownership. A deleted or unreadable source shows as
+    "no longer available", never as an error, and the project keeps its copy.
+  - **Proof and stage:** S14 proves it, in P5.
+- **D23 (owner, grill Q1, 2026-12-16): one pull request per stage, P0–P8.**
+  - Mercator's D2 allows one pull request per stage.
+  - P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it on. So master stays releasable without showing a
+    half-built PCB app on a production site.
+- **D24 (owner, grill Q18, 2026-12-16: "probably A"): quotas.**
+  - **Counts:** 50 PCB designs, and 2,000 each of a user's own symbols, footprints and components.
+  - **Storage:** designs and parts count their bytes in the shared 500 MB (`Storage_ByOwner`).
+  - **Built-in parts** are system-owned and count for nobody.
+  - **An import over a limit** says so before it starts ("this adds 3,400 footprints, your limit is 2,000"), never halfway.
+  - **Settings:** the numbers live in `Mercator:Quotas`, so they change without a release.
+  - **Projects' count** is Claude's: 100, like drawings, settled in P5.
+- **D16, original proposal: the PCB code lives in its own places.**
   - **`libs/mercator/pcb`:** the model types, connectivity, ERC, DRC, pours, the footprint wizard and output.
   - **The app:** the program units, entities, editors, tool sets and the pin-to-pad form.
   - **Placement of the format code:** whether the formats go in Polyglot (`.pg`, C# and TS, as D9 does for DWG and DXF) or in plain TS is
@@ -391,88 +599,138 @@ Claude's recommendation comes first. The grill walks these one at a time; answer
 | Q18 | Quotas: separate counts for projects and parts, with storage in the shared 500 MB? | 50 PCB projects, 2,000 parts per kind; parts are small. Projects count bytes in `Storage_ByOwner` as drawings do. |
 | Q19 | Is "rasterization/snap-to-grid" a grid snap (the Dutch *raster*) and nothing more? | Read as a grid (D10). |
 
+### 4.1 Grill (2026-12-16)
+
+| # | Question | Answer | Recorded |
+|---|---|---|---|
+| Q3 | Where the PCB data lives | **A, with isolation.** The owner leaned to C ("I was going to pick C, but if you think A is best, that's probably fine too") and asked how much the two overlap. Claude's answer: nearly all the infrastructure and most of the geometry editing; the PCB logic is new either way. Isolation keeps C's appeal: the PCB types are their own module of the model, only the PCB document kinds may hold them, and generic commands are guarded inside PCB documents. The owner: "Yes, I follow you". The owner also asked whether A allows Ultiboard-style track dragging (ends stay, the middle follows the cursor) and pushing other tracks aside. It does: that is the router's work, whatever the storage. | D3 |
+| Q4 | Keeping the schematic and board in step | **One project, live, plus a Freeze switch** (owner: "we could maybe add a "freeze" button to temporarily stop the sync"). | D4 |
+| Q2 | Where PCB projects show up | **Their own unit with their own folder tree;** folders are scoped to Drawings or PCB. | D1 |
+| — | The owner's unit layout ("so you agree with my proposal? … if you know something even better you can make a better suggestion too") | **Agreed, refined:** the units are PCB projects, Components, Schematic symbols, Footprints, plus a "New component" flow that makes the footprint, a box symbol and the pin-to-pad map from a package and a pin table. The owner: "Yes, looks good." | D1, D17 |
+| Q5 | One document per part | **Yes,** implied by the unit layout: each part is listed on its own, grouped by a library name. | D6 |
+| — | The owner: "Should we only have through-hole <> smd or is there also the requirement for a hybrid of both?" | **Hybrid, cut per pad:** every pad has its own kind, and the footprint's assembly type is derived from its pads. The owner: "yes". | D18 |
+| Q6 | What a component carries; where the value lives | **A: parameters on the placed part,** with the owner's sketch (R1 Resistor 12k 0603, R2 Resistor 18k 0805). Then **A again: the footprint is picked per placed part** from the component's list, with "Other footprint…". | D19 |
+| Q7 | Library changes and finished boards | **A, copies with "Update from library"** ("that's how ultiboard does it"); orphaned pads are drawn red. | D5 |
+| Q8, Q9 | The library a new user starts with | **B and C together:** LibrePCB (CC0) and KiCad (CC-BY-SA, a labelled pack; D1 exception for data). The owner on C: "Ultiboard doesn't have many footprints, so that's not easy to use. Eagle on the other hand has a wide range of footprints". | D8 |
+| — | The owner: "what would prevent us from letting you create the footprints seed for the database?" | Nothing: dimensions are facts. Then the owner: **open-source footprints first, datasheets for the gaps.** | D7 |
+| — | The owner on 3D: "a really nice-to-have", needed for point clouds too. Later: "I'm also thinking about an option to have the PCB with components 3D-rendered/previewed in the browser" | **A shared 3D library,** its own stage (P7, D23); STEP through an LGPL package behind an interface (D1 allows it). | D20 |
+| Q14b | Shove in the first board release | **A, from day one.** | D14 |
+| Q10 | The autorouter | **Our own, in Polyglot.** | D14 |
+| Q12 | How much is written in Polyglot | **C, the whole PCB core.** | D16 |
+| Q11 | Copper layers | **A,** N layers from day one, presets in P3: "A - but perhaps C in the future" (blind, buried, micro vias and the stack-up editor, P6). | D9 |
+| Q13, Q19 | Units and the grid | **A,** "50 mils default for snap-grid - allow the users to switch between units for the board and layout-grid seperately". Raster = the grid only. | D10 |
+| Q14 | Phones | **A,** D5 holds; S10 measures, with view and light edits as the written fallback. | — |
+| Q16 | Fab presets | **A:** JLCPCB, PCBWay, Eurocircuits, Aisler, plus your own presets. | D13 |
+| Q17 | The link with Mercator's drawings | **B, linked:** "B would be awesome". The owner compared it to the schematic and board link. Then **both ways** ("I was going to say C - but if you're confident we can do B, that would be great"), with locked reference shapes and conflicts that ask before printing. | D22 |
+| Q18 | Quotas | **A,** "probably A". | D24 |
+| Q20 | The owner: a Project system "Similar to how Visual Studio has a SLN file" | **A,** projects as their own kind, many-to-many, folders kept, and the PCB document renamed PCB design: "I'll follow you". | D21 |
+| Q15 | The menu and its names | **B:** a Projects group first; the PCB group translated (Printplaten, Circuits imprimés). | D1 |
+| Q1 | Delivery | **A,** one pull request per stage, P0–P8, behind a flag until P4. | D23 |
+
 ## 5. Spikes
 
 Each spike answers one question with numbers, before the decision it serves is built on. Spike code stays as tests or benchmarks in the
-library that owns it, and spike pages are dev-only (D31).
+library that owns it, and spike pages are dev-only (D31). Revised after the grill (2026-12-16).
 
 | # | When | Spike | Question | Done when | No-go fallback |
 |---|---|---|---|---|---|
-| S1 | P0 | **PCB data in Mercator's model** (D3) | Can the CAD library carry a typed PCB member on an existing entity (a track's net, on a polyline) and a new Mercator object type (a pad with its stack, a via, a net)? It must work end to end: records and their golden, operations and undo, cells, render through the one `DrawSink` path, snaps, copy and paste, and a DXF/DWG round trip that keeps them. | A synthetic board with 1,000 pads, 2,000 tracks and 50 nets survives every step above, unchanged. | A separate typed model with an adapter to the renderer (§3 D3, *Rejected*). |
-| S2 | P0 | **The project's shape** (D4) | One `PcbProject` drawing holds two schematic sheets and a board as panes of one session. Is a sheet better as a paper-space layout or as a block record? Does one undo step span a sheet and the board? Can selecting a net in one pane highlight it in the other within a frame? | Two panes edit one document, one undo reverts a cross-pane change, and a cross-probe draws in the next frame. | Separate sheet documents under one project record, with a sync service. |
-| S3 | P0 | **Live connectivity** (D11) | Incremental union-find in the view worker, on a synthetic schematic (2,000 parts, 5,000 wires) and a board (10,000 tracks, 2,000 vias): what does one edit cost? Do wires stay attached while a symbol is dragged, at 60 fps (a pin-to-wire-end index, after `associativity.ts`)? | p95 per edit < 4 ms in the worker; dragging stays at 60 fps on desktop. | A full rebuild, debounced, if it costs < 50 ms. |
-| S4 | P0 | **Precision** (D10, D12) | `clipper2-ts` at 1 nm and 10 nm scales on a 300 × 300 mm board: are results exact, and what does the `BigInt` path cost? Float32 GPU offsets per tile at 0.001 mm on a 500 mm board: any visible error? What epsilon does DRC need? | The scale and epsilon are chosen; no false DRC hit on touching shapes across 10,000 random cases. | A coarser scale (10 nm) with a documented limit. |
-| S5 | P0 | **Pours in the worker** (D12) | One zone of 100 × 100 mm minus 2,000 obstacles inflated by their clearance, with thermal spokes and island removal: TS against WASM Clipper2. Render through hatch and earcut with holes. | A refill takes < 100 ms on that board and < 1 s on a 4-layer 200 × 200 mm board. | `clipper2-wasm` (BSL-1.0); a refill on demand for very large boards. |
-| S6 | P0 | **The interactive router** (D14) | 45° posture plus walkaround against 5,000 obstacles: how long does one pointer move take? What does push-and-shove look like (design note only)? | p95 per pointer move < 8 ms on desktop. | Highlight-collisions mode only in P3; walkaround in P5. |
-| S7 | P4 | **Fab output** (D15) | A 2-layer test board written as Gerber X2, Excellon and `.gbrjob`: read back with an independent reader on CI (`@tracespace/parser`, MIT; `gerbv`, GPL, as a CI-only test tool as D1 allows); the owner uploads the zip to a fab's viewer. Also checks each Q16 fab's current minimums. | Every layer lines up, the drills match the pads, and the fab's viewer shows the board as drawn. | — (a must for P4) |
-| S8 | P1 | **The footprint wizard** (D7) | Do the wizard's pads match manufacturers' recommended land patterns from their datasheets (not KiCad's files), for 0402–1206, SOT-23, SOIC-8, QFN-32 and DIP-8? | Within 0.05 mm of each datasheet's pattern, or a recorded reason. | Presets only, typed from datasheets. |
-| S9 | P5 | **Freerouting** (Q10, if allowed) | DSN out, SES in, on the test board, against the Docker image on a CI runner: does it route, and how long does it take? | A routed board passes our DRC. | No autorouter; our own later. |
-| S10 | P3 | **Phones** (D5) | Placing and routing on a phone in the dock's phone layout, with aim and the loupe. | The owner routes the test board on their own phone. | View and light edits on phones for PCB (an owner decision). |
-| S11 | P6 | **KiCad import** | Do KiCad 10 `.kicad_mod` and `.kicad_sym` files a user downloaded map to our parts, read clean-room from the docs? | 20 user-supplied parts import and pass ERC and DRC in a test project. | Footprints only. |
-| S12 | P0 | **The cost of a part per document** (D6) | 500 symbol and footprint `Drawing`s: list, open, and place one from a picker. How long does each take, and how many bytes does each cost on the server? | Listing < 300 ms, placing < 200 ms, and < 20 KB stored per part. | Part libraries as one drawing holding many (the StyleDrawing shape). |
+| S1 | P0 | **PCB data in Mercator's model** (D3) | Can the CAD library carry a typed PCB member on an existing entity (a track's net, on a polyline) and a new PCB object type (a pad with its stack, a via, a net), in the isolated PCB module? It must work end to end: records and their golden, operations and undo, cells, render through the one `DrawSink` path, snaps, copy and paste, and a DXF/DWG round trip that keeps them. It must also list, for each generic command, whether it keeps the PCB data or refuses on PCB shapes. | A synthetic board with 1,000 pads, 2,000 tracks and 50 nets survives every step above, unchanged. A survey drawing refuses PCB types. | A separate typed model with an adapter to the renderer (§3 D3, *Rejected*). |
+| S2 | P0 | **The PCB design's shape** (D4) | One `PcbDesign` drawing holds two schematic sheets and a board as panes of one session. Is a sheet better as a paper-space layout or as a block record? Does one undo step span a sheet and the board? Can selecting a net in one pane highlight it in the other within a frame? Is Freeze's waiting list cheap to keep? | Two panes edit one document, one undo reverts a cross-pane change, and a cross-probe draws in the next frame. | Separate sheet documents under one design record, with a sync service. |
+| S3 | P0 | **Live connectivity** (D11) | Incremental union-find in the view worker, on Polyglot's output, on a synthetic schematic (2,000 parts, 5,000 wires) and a board (10,000 tracks, 2,000 vias): what does one edit cost? Do wires stay attached while a symbol is dragged, at 60 fps (a pin-to-wire-end index, after `associativity.ts`)? | p95 per edit < 4 ms in the worker; dragging stays at 60 fps on desktop. | A full rebuild, debounced, if it costs < 50 ms. |
+| S4 | P0 | **Precision** (D10, D12) | `clipper2-ts` at 1 nm and 10 nm scales on a 300 × 300 mm board: are results exact, and what does the `BigInt` path cost? Float32 GPU offsets per tile at 0.001 mm on a 500 mm board: any visible error? What epsilon does DRC need? Do 50 mil grid values and mm values typed by users stay exact through storage and display? | The scale and epsilon are chosen; no false DRC hit on touching shapes across 10,000 random cases. | A coarser scale (10 nm) with a documented limit. |
+| S5 | P0 | **Pours in the worker** (D12) | One zone of 100 × 100 mm minus 2,000 obstacles inflated by their clearance, with thermal spokes and island removal, on 4 layers with an inner ground plane: TS against WASM Clipper2. Render through hatch and earcut with holes. | A refill takes < 100 ms on that board and < 1 s on a 4-layer 200 × 200 mm board. | `clipper2-wasm` (BSL-1.0); a refill on demand for very large boards. |
+| S6 | P0 | **The router with shove** (D14) | On Polyglot's output, on a real-shaped board (a QFN fan-out with a dense bus) with 5,000 obstacles: the cost of one pointer move in walkaround and in shove, chained pushes included, and dragging a segment with its neighbours' angles kept. Record every case that misbehaves (oscillating pushes, tracks shoved off grid or into a pad's neck). | p95 per pointer move < 8 ms in walkaround and < 16 ms in shove on desktop; the failing cases are listed with their fixes planned. | Shove ships in P3 regardless (the owner). A miss means making the kernel faster before P3 (Polyglot fixes, a WASM build), not moving shove to a later stage. |
+| S7 | P4 | **Fab output** (D15) | A 2-layer and a 4-layer test board written as Gerber X2, Excellon and `.gbrjob`. They are read back with an independent reader on CI: `@tracespace/parser` (MIT), and `gerbv` (GPL) as a CI-only test tool, which D1 allows. The owner uploads the zip to a fab's viewer. The spike also checks each Q16 fab's current minimums and file naming. | Every layer lines up, the drills match the pads, and the fab's viewer shows the board as drawn. | — (a must for P4) |
+| S8 | P1 | **The datasheet gap seed** (D7) | After S11 and S13, which families are missing? For the gaps, do the wizard's pads match each manufacturer's recommended land pattern (from the datasheet, not KiCad's files)? | Within 0.05 mm of each datasheet's pattern, or a recorded reason; every gap package cites its source. | Presets only, typed from datasheets. |
+| S9 | P6 | **Our autorouter** (D14) | A Polyglot autorouter on the routing kernel, in a browser worker: does it route a 2-layer test board with 40 parts completely, and how long does it take? | The test board routes 100 % in under 2 minutes in a worker and passes our DRC. | It routes what it can and leaves the rest as ratsnest for the user. |
+| S10 | P3 | **Phones** (D5) | Placing, routing and shove on a phone in the dock's phone layout, with aim and the loupe. | The owner routes the test board on their own phone. | View and light edits on phones for PCB (written down, Q14). |
+| S11 | P1 | **KiCad import** (D8) | Do KiCad 10's official `.kicad_sym` and `.kicad_mod` libraries map to our parts, read clean-room from the docs? How many parts, how long, and what does normalisation (grid, placeholders, layer roles) have to fix? Are the licence tags set on every part? | Every part converts or is listed with a reason; 50 sampled parts pass ERC and DRC in a test design. | Footprints only; symbols through LibrePCB and our own. |
+| S12 | P0 | **The cost of a part per document** (D6) | About 30,000 system parts (the two packs) plus 2,000 of a user's own: list, search, open, and place one from a picker. How long does each take, and how many bytes does each cost on the server? | Listing and search < 300 ms, placing < 200 ms, and < 20 KB stored per part. | System packs served as read-only static data, with a document only for a user's own parts and copies. |
+| S13 | P1 | **LibrePCB import** (D8) | Does LibrePCB's library (symbol, package, component, device) map onto ours (symbol, footprint, component) without hand work? How many parts convert cleanly? | Every part converts or is listed with a reason; 50 sampled parts pass ERC and DRC in a test design. | The parts that need hand work are left out of the pack. |
+| S14 | P5 | **The two-way enclosure link** (D22) | Pick closed shapes in a drawing as the outline, then change them. Does the board update, live with both open, and on open otherwise? Does the board reference show in the drawing, locked? Does the loop guard hold? Are conflicts listed, and does printing ask first? | All of the above on a real enclosure drawing and a 2-layer board. | One-way, drawing to board (Q17's A). |
 
 ## 6. Stages
 
-A stage is one pull request (Q1), merged and usable on its own. P0–P4 make the MVP: design a 2-layer through-hole or SMD board and get
-it made.
+A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
+on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SMD and mixed parts, and get it made.
 
-- **P0 — Foundations and spikes.**
-  - Spikes S1–S6 and S12.
-  - The `libs/mercator/pcb` library skeleton.
-  - The `PcbProject`, `PcbSymbol` and `PcbFootprint` drawing kinds and the `Component` entity, with access, quotas, deletion, personal
-    data and the PCB program-unit group.
-  - The decisions D3, D4, D6, D11 and D12 are revised from the spikes' results.
-- **P1 — The library.**
-  - **The symbol editor:** pins with type, number, name, length and orientation, on the mil grid; text placeholders; a "pins on grid"
-    check.
+- **P0: Foundations and spikes.**
+  - **Spikes:** S1–S6 and S12.
+  - **The core:** the `libs/mercator/pcb` Polyglot library (D16), and the PCB model types in the CAD library's isolated PCB module
+    (D3).
+  - **Documents:**
+    - the `PcbDesign`, `PcbSymbol` and `PcbFootprint` drawing kinds and the `Component` entity;
+    - access, quotas (D24), account deletion and personal data;
+    - the PCB folder tree;
+    - the PCB menu group (D21), behind the flag.
+  - **Revisions:** D3, D4, D6, D11 and D12 are revised from the spikes' results.
+- **P1: The library.**
+  - **The symbol editor:** pins with type, number, name, length and orientation, on the 50 mil grid; text placeholders (D19); a
+    "pins on grid" check.
   - **The footprint editor:**
-    - through-hole and SMD pads with their shapes and per-layer stacks;
+    - pads of every kind with their shapes and per-layer stacks (D18);
     - mask and paste expansion;
     - silk, fab, courtyard and the pin-1 marker.
-  - **The footprint wizard** (S8).
-  - **The component editor:** gates, footprint variants, the pin-to-pad table with previews, and fields.
-  - **Starter parts** (D7).
-  - **Library tools:** library-name grouping, search, and copy-to-mine.
-- **P2 — The schematic.**
+  - **The footprint wizard,** and the **"New component" flow** (D17).
+  - **The component editor:**
+    - gates;
+    - the footprint list with a pin-to-pad map per footprint;
+    - parameters with defaults (D19);
+    - the review of "Other footprint…".
+  - **The packs** (D8):
+    - the LibrePCB and KiCad importers (S13, S11), and the two built-in packs with licence tags and the attribution page;
+    - "Import my own KiCad parts";
+    - the datasheet gap seed, standard families first (S8, D7).
+  - **Library tools:** library-name grouping, search across own and built-in parts, and copy-to-mine.
+- **P2: The schematic.**
   - **Sheets:** sheets with a size and a title block; several sheets joined by global labels.
-  - **Placing parts:** place a component from a picker, which copies it into the project (D5); rotate and mirror.
+  - **Placing parts:** place a component from a picker, which copies it into the design (D5); rotate and mirror; pick the footprint
+    per placed part (D19).
   - **Wiring:** wires with auto-junctions and rubber-banding; local and global labels; power symbols; no-connect flags.
-  - **Designators and values:** automatic and manual annotation; editing values.
+  - **Designators and parameters:** automatic and manual annotation; editing parameters.
   - **Checks:** ERC (D13).
   - **Output:** PDF and SVG prints.
-  - **Library updates:** "Update from library".
-- **P3 — The board, kept in step.**
-  - **Live sync:** live sync and the unplaced tray (D4); cross-probing.
-  - **The board:** the outline, from Mercator geometry too; the layer stack (D9) with the 1/2/4/6 presets.
+  - **Library changes:** "Update from library", red orphans, "changed locally" and "Save to library" (D5).
+- **P3: The board, kept in step.**
+  - **Sync:** live sync, Freeze, and the unplaced tray (D4); cross-probing.
+  - **The board:** the outline; N copper layers with the 1/2/4/6 presets and a simple layer stack (D9).
   - **Placing parts:** placement, including flipping to the bottom; the ratsnest.
-  - **Routing:** the interactive router (D14) and through vias.
+  - **Routing:** the interactive router with walkaround, shove and segment drag (D14); through vias.
   - **Pours** (D12).
-  - **Rules:** net classes and rules; DRC (D13); fab presets.
+  - **Rules:** net classes and rules; DRC (D13); the fab presets and your own presets (D13, Q16).
   - **Board graphics:** silkscreen text and graphics; mounting holes.
-  - **Grids:** mm and mil grids with pad snapping.
+  - **Grids:** the 50 mil default grid and finer presets, with the display and grid units set separately, and pad snapping (D10).
   - **The phone check** (S10).
-- **P4 — Manufacturing.**
+- **P4: Manufacturing, and the MVP goes live.**
   - **Files:**
     - Gerber X2, Excellon and `.gbrjob`;
-    - the BOM and pick-and-place CSVs, with rotation offsets;
-    - the zip.
+    - the BOM editor, and the BOM and pick-and-place CSVs with rotation offsets;
+    - the zip named as each fab expects.
   - **Verification:** S7.
-  - **Other output:** DXF and DWG of the board; PDF of chosen layers.
-  - **Release:** the E2E tests at the three viewports; deployment.
-- **P5 — Advanced layout.**
-  - **Routing:** push-and-shove, differential pairs and length tuning; teardrops.
-  - **Board features:** blind and buried vias; keep-out areas; dimensions; images to silkscreen.
+  - **Other output:** DXF and DWG of the board (outline, copper, silk, drills by layer); PDF of chosen layers.
+  - **Release:** the E2E tests at the three viewports; the feature flag comes off; deployment.
+- **P5: Projects and links.**
+  - **Projects,** the .sln of Mercator (D21).
+  - **The generic linked reference** (xref) (D22).
+  - **The two-way enclosure link,** with locked references, conflicts, and the print and export check (D22, S14).
+- **P6: Advanced layout.**
+  - **The autorouter:** our own, in Polyglot, on the routing kernel (D14, S9).
+  - **Board features:**
+    - blind, buried and micro vias;
+    - the full stack-up editor: materials, dielectric thickness, impedance (D9, "perhaps C in the future");
+    - differential pairs and length tuning; teardrops;
+    - keep-out areas, dimensions, and images to silkscreen.
   - **Schematic:** pin and gate swaps with back annotation; multi-unit placement; hierarchical sheets; buses.
-  - **Projects:** design variants.
-  - **The autorouter** (Q10, S9).
-  - **A 3D view:** WebGL2, an extruded board, parts as boxes or as glTF/OBJ models.
-- **P6 — Interchange.**
-  - **Import:**
-    - KiCad import and export (S11);
-    - EAGLE `.lbr`, `.sch` and `.brd`, for the community left behind by EAGLE's end of life;
-    - a user's own EasyEDA files.
-  - **Export:** IPC-2581 and IPC-D-356; Gerber X3.
-  - **Sharing:** shared part libraries, once #849 has landed.
+  - **Design variants.**
+- **P7: 3D.**
+  - The shared 3D library, made for point clouds too (D20).
+  - The board with its components in the browser.
+  - STEP through the LGPL package; glTF and OBJ; generated bodies for our own parts.
+- **P8: Interchange.**
+  - **Export:** KiCad export (import came in P1).
+  - **Import:** EAGLE `.lbr`, `.sch` and `.brd`, for the community left behind by EAGLE's end of life; a user's own EasyEDA files.
+  - **Formats:** IPC-2581 and IPC-D-356; Gerber X3.
+- **Sharing** parts, designs and projects waits for #849.
 
 **Out of scope:**
 
@@ -481,33 +739,44 @@ it made.
 - rigid-flex and HDI build-ups;
 - panelisation, which the fabs do;
 - ordering from inside Mercator;
-- ECAD-MCAD round trips beyond DXF/DWG (D15).
+- hosting or bridging Freerouting (D14).
 
 ## 7. Plan
 
 - [x] Research by five agents (2026-12-16): the editor, the server's document kinds, Mercator's binding decisions, the PCB tools,
   and the formats and licences (§2).
 - [x] PRD and plan written (this file).
-- [ ] Grill: Q1–Q19 (§4), with the answers recorded as D-entries.
-- [ ] P0: S1, S2, S3, S4, S5, S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6).
-- [ ] P1: the library (with S8).
+- [x] Grill (2026-12-16): every question answered (§4.1), D1–D24.
+- [ ] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6).
+- [ ] P1: the library and the packs (S8, S11, S13).
 - [ ] P2: the schematic.
-- [ ] P3: the board and live sync (with S10).
-- [ ] P4: manufacturing (with S7), the E2E tests, deployment.
-- [ ] P5: advanced layout (with S9 if Q10 allows it).
-- [ ] P6: interchange (with S11).
+- [ ] P3: the board and live sync (S10).
+- [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
+- [ ] P5: projects and links (S14).
+- [ ] P6: advanced layout (S9).
+- [ ] P7: 3D.
+- [ ] P8: interchange.
 
 ## 8. Risks
 
 - **The model (S1).** D3 adds PCB types to the CAD library that every Mercator drawing uses. A defect there reaches survey drawings
-  too. The records golden and the DXF/DWG conformance tests guard it. S1 runs them before anything builds on it.
-- **Scope.** The MVP alone is P0–P4. Each stage ships something usable, so the work can stop after any of them.
-- **Live sync on big projects.** S3 sets the budget; a project with thousands of parts must not make each schematic edit slow.
-- **Fab acceptance.** A board that a fab misreads costs the user money. S7 and the owner's upload check guard P4. The fab presets carry
-  the date they were checked.
-- **Touch.** Routing on a phone may be too fine for a finger. S10 decides, and D5 stands until it does.
-- **Licences.** Every third-party format and library item above is listed with its licence. **[U]** items are checked before they are
-  used.
+  too. Isolation (only PCB kinds hold PCB types), the records golden and the DXF/DWG conformance tests guard it. S1 runs them before
+  anything builds on it.
+- **Polyglot in hot loops (S3, S6).**
+  - The PCB core is Polyglot (D16), and shove must keep up with the pointer from day one (D14).
+  - Polyglot's output has never been measured at 60 fps. The DWG port's lessons (for example `copyTo` being slow on short copies)
+    say to measure first.
+  - Gaps found here are filed as issues in the Polyglot repository, as #83 was.
+- **Two foreign libraries (S11, S13).**
+  - Their conventions differ, and only the importers' normalisation keeps the parts consistent.
+  - KiCad's parts carry CC-BY-SA. Their licence tag must survive every copy and edit, or a shared part breaches it later (#849).
+- **Scope.** The MVP alone is P0–P4. The flag keeps master releasable while P0–P3 merge, and each stage after P4 stands on its own.
+- **Live sync on big designs.** S3 sets the budget; a design with thousands of parts must not make each schematic edit slow.
+- **Fab acceptance.** A board that a fab misreads costs the user money. S7 and the owner's upload check guard P4. Every fab preset
+  shows the date it was checked, and one older than a year asks to be checked again.
+- **Touch.** Routing on a phone may be too fine for a finger. S10 decides, with the fallback written down (Q14).
+- **Licences.** Every third-party format and library item is listed with its licence (§2.4). **[U]** items are checked before they
+  are used.
 
 ## 9. Log
 
@@ -517,4 +786,20 @@ it made.
   - Five agents investigated in parallel; their findings are §2.
   - The PRD and plan were written on `feat/851-mercator-pcb`, with design D1–D16 (all proposals), questions Q1–Q19, spikes S1–S12 and
     stages P0–P6.
-  - **NEXT:** the grill (§4).
+  - **The grill, the same day** (§4.1). Every question is answered, with D1–D24 recorded:
+    - **Model and design:** PCB data in Mercator's model, isolated (D3); one design kept in step live, with Freeze (D4).
+    - **Parts:**
+      - parts copied into the design, Ultiboard-style, with red orphans (D5);
+      - pad kinds per pad (D18);
+      - parameters on the placed part, and the footprint picked per part (D19);
+      - LibrePCB's and KiCad's libraries built in, with datasheets for the gaps (D7, D8).
+    - **Routing and code:** shove from day one; our own autorouter in Polyglot (D14); the whole PCB core in Polyglot (D16).
+    - **Board:** N layers (D9); a 50 mil default grid, with separate display and grid units (D10); four fab presets (D13).
+    - **Beyond the board:**
+      - Projects, Mercator's .sln, and the rename to PCB design (D21);
+      - the two-way enclosure link through a generic xref (D22);
+      - one pull request per stage, P0–P8, behind a flag until P4 (D23);
+      - quotas (D24);
+      - 3D in its own stage, building the library point clouds will share (D20).
+    - The spikes and stages were revised to match (§5, §6).
+  - **NEXT:** P0, starting with S1 (the model) and S2 (the design's shape), the two spikes that can change D3 and D4.
