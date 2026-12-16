@@ -303,7 +303,7 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
     that runs the same way. A sketch opened below the drawing on a phone (`withSketchBeside`, D81) therefore joins the drawing's
     split with weights `[0.5, 0.5, 1]`, and the tools take half the screen. Nesting the pair would not help, because the dock
     flattens it (`normalizeLayoutNode` in `@mintplayer/ui-core`). The tools could only be fitted beside weighted sketches if the dock
-    fitted a sized window inside a weighted split.
+    fitted a sized window inside a weighted split. Filed as mintplayer-ng-bootstrap#504, with a repro through `normalizeDockSnapshot`.
   - The dock's own part, a layout that arrives after its first render, is fixed in `@mintplayer/ui-core` 1.19.0 (with
     `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2).
 
@@ -418,4 +418,5 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
   - **The spike:** `mercator-fold.mjs` runs master's `sketch-panes.ts` against the dock and prints `sizes "none"  fitted: true` for
     every line. It needs `isRecord` added to its stub of `tool-windows`, which `sketch-panes.ts` imports now.
   - **The path it does not cover:** `withWindowsKept` wrote `[0.5, 0.5]` when the second sketch closed on a phone. Fixed (M11).
-  - **What only the dock can change:** a sketch opened below the drawing (D23, "Left to the dock").
+  - **What only the dock can change:** a sketch opened below the drawing (D23, "Left to the dock"). Filed as
+    mintplayer-ng-bootstrap#504. The spike's stub is filed as mintplayer-ng-bootstrap#505.
