@@ -1,12 +1,12 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** researched and grilled. P0 is under way in draft pull request #864:
-- spikes S1 and S3–S6 and S12 are done, and S2's reading is done (§5.1);
-- foundations F1–F8 are done and tested (§5.3);
-- S2's browser checks are left.
+**Status (2026-12-16):** researched and grilled. P0 is done in pull request #864:
+- spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
+- foundations F1–F8 are done and tested (§5.3).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
   the market, and the formats and licences (§2).
-- **Grill:** done the same day. Every question is answered (§4.1), and D1–D24 are in §3. Where a decision says "owner", it is the
+- **Grill:** done the same day. Every question is answered (§4.1), and D1–D24 are in §3, with D25 (the flag as a right) added in
+  P0. Where a decision says "owner", it is the
   owner's answer; the others are Claude's, open to the owner's override.
 - **Delivery:** spikes in §5, and stages P0–P8 in §6, one pull request each.
 - **Tie-break:** every choice left open is decided by the owner's rule from #850, "The most advanced experience".
@@ -46,12 +46,12 @@
     | The app's tool spec, through Nx | green |
   - **Polyglot wishes:** filed as one issue, MintPlayer/MintPlayer.Polyglot#111 (owner, 2026-12-16). Two of §5.2's eleven were
     our own gaps and were dropped. Two were merged. §5.2 says which.
-  - **Left for S2:** the browser checks.
+  - **S2's browser checks:** the three-pane frame time was measured, and D25 was checked in the running app. The in-app checks on
+    real sheets move to P2 and P3 (§5.1, S2).
+  - **The app compiled cleanly in the host's dev server.** The one warning (NG8102) is ng-spark's language selector, from before
+    this work.
   - **The spikes' agents are done.** Their notes are in the scratchpad's `pcb-research/`, and their results in §5.1.
-  - **Next:**
-    - the app's compile in the host's log (the viewer and the worker);
-    - S2's browser checks;
-    - the commit and the push to draft PR #864.
+  - **Next:** P0's pull request goes ready for review. P1, the library, starts on its own branch once P0 is merged.
 - The research notes in the session's scratchpad are summarised in §2, with their sources. Nothing else from them is needed.
 
 ## 1. Goal, in the owner's words
@@ -302,6 +302,10 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     - A separate typed JSON model with its own content API and an adapter to the renderer. That model is domain-pure, but it rebuilds
       the operations, lease, live, snapshots, quotas and editor adapters that the drawing pipeline already has. It stays the fallback if
       S1 is a no-go.
+  - **Confirmed by S1 (2026-12-16, §5.1):** a go. The PCB members ride the records, undo, cells, render, snaps and DXF/DWG
+    XRecords, and the fallback is not needed.
+    - The guard by document kind is F7: a per-command `pcb` use, refused on the page and in the worker.
+    - Each PCB shape is guarded in `like()` and `transformEntity` as P1–P3 add them.
 - **D4 (owner, grill Q4, 2026-12-16; S2 decides how sheets are held): one project is one document, kept consistent: the EAGLE and
   LibrePCB model, not KiCad's, with a Freeze switch.**
   - **Freeze** (the owner's): it stops the sync for a while.
@@ -326,6 +330,11 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     (P6).
   - S2 decides how a sheet is held: as a paper-space layout (a sheet has a size and a title block, and the plot path comes free) or as a
     block record. The board is model space, in mm.
+  - **Settled by S2 (2026-12-16, §5.1):** a sheet is a paper-space layout, and the board is model space, in mm.
+    - Panes, the one session and the one undo history already exist (sketch panes).
+    - A test proves that one command across two owners undoes at once.
+    - Three panes cost 2.75 ms a frame in Chromium when they share one screen.
+    - The sync runs in the worker, inside the user's command (D84 binds a command to one sketch).
 - **D5 (owner, grill Q7, 2026-12-16: "that's how ultiboard does it"): a project keeps copies of the parts it uses, as a drawing keeps
   its code rows (code library D16).**
   - Anything that loses its connection after an update or a sync is drawn **red** until it is fixed, as in Ultiboard: a pad without a
@@ -808,7 +817,7 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
     - **Kept as they are:** match properties and undo.
     - **Kept with work:** copy and paste, which must resolve designator and net clashes (P2/P3).
   - Notes: the scratchpad's `pcb-research/s1d-command-guards.md`.
-- **S2, the design's shape: reading done (nothing run yet).** The proposal is that the **sheets are paper-space layouts and the
+- **S2, the design's shape: met (2026-12-16); the in-app checks on real sheets move to P2 and P3.** The proposal is that the **sheets are paper-space layouts and the
   board is model space**, in mm. The reading found no hard blocker.
   - **Panes:**
     - A pane shows one layout, and model space and a paper layout can be open together (`editor/sketch-panes.ts:5-25`, PRD §5.56
@@ -840,12 +849,37 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
     - One undo takes both back, and one redo puts both back.
     - The app has two copies of the same `joined` helper (`styles-host.ts:72`, `layer-mode-edit.ts:19`). The sync reuses that
       one.
-  - **Left to close S2, in the browser:**
-    - a draw on a layout and on model space, each redrawn in the other pane, with one Ctrl+Z each;
-    - one command whose operations span two owners: one undo restores and redraws both;
-    - the frame time of three panes with a 10k-entity board, in Chromium and in Firefox;
-    - how long a paper tab takes to show and hide;
-    - what a cross-pane highlight overlay costs.
+  - **The browser checks (2026-12-16): S2 is closed.** The frame-time risk is retired, and the rest moves to P2 and P3, where
+    real sheets and the sync exist.
+    - **Frame time of three panes, measured.** The method is S18's page (`apps/Mercator/spikes/s18/index.html`, served
+      locally). It draws 30,000 lines a frame, a generous stand-in for a 10k-entity board, with the app's copy mode (`draw2d`).
+      The device is an Intel Iris Xe. The cost is a whole frame, the GPU's work included.
+
+      | Browser | Three 640 × 1080 panes (one 1080p screen split in three) | Three 1920 × 1080 panes (three screens) | One 640 × 1080 pane, direct |
+      |---|---|---|---|
+      | Chromium | 2.75 ms | 13.23 ms | 0.26 ms |
+      | Firefox (with a window) | 6.37 ms | 15.93 ms | – |
+
+      - Firefox gives the unpaced burst only (`frames: 0`): its paced loop stalled, because `requestAnimationFrame` waits while
+        the window is not in front.
+      - A copy costs by its pixels, as S18 found. Three panes that share one screen cost about one full-HD copy.
+      - The 17.85 ms of §5.56 was four full-HD panes of 100,000 lines. The design's shape (two sheets and a board) fits a 60 Hz
+        frame in both browsers, even with three full-HD panes.
+    - **D25, checked in the running app:**
+      - anonymous callers and a signed-in user without the rights get no PCB group from `/spark/program-units`;
+      - `GET /api/mercator/drawings?kind=PcbDesign` answers 400 `drawing.kind`.
+    - **Moved to P2:** how long a sheet's tab takes to show and hide, measured on real sheets.
+    - **Moved to P3:**
+      - a draw on a sheet and on the board, each redrawn in the other pane, with one Ctrl+Z each;
+      - the sync's one command across two owners, undone at once;
+      - what the cross-probe highlight costs.
+
+      Each needs those stages' sheets or sync. Measured now on an empty layout, the numbers would say nothing about a
+      schematic. What is known already:
+      - the model's half is proven by `edits.test.ts`;
+      - `MercatorSketchPanesTests` proves that model space's edit shows at once in a layout's pane.
+
+      Each stage ends with an E2E of its part on a real design.
   - Notes: the scratchpad's `pcb-research/s2-design-shape.md`.
 - **S6, the router: walkaround met, shove missed on the two pushes into a bus (2026-12-16).**
   - **Built:** `libs/mercator/pcb/Mercator.Pcb/pg/router.pg` (1,360 lines of Polyglot):
@@ -1204,8 +1238,11 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   - **Checks:** ERC (D13).
   - **Output:** PDF and SVG prints.
   - **Library changes:** "Update from library", red orphans, "changed locally" and "Save to library" (D5).
+  - **From S2:** an E2E measures how long a sheet's tab takes to show and hide.
 - **P3: The board, kept in step.**
   - **Sync:** live sync, Freeze, and the unplaced tray (D4); cross-probing.
+  - **From S2:** an E2E draws on a sheet and on the board, each redrawn in the other pane, with one Ctrl+Z each. It also undoes
+    the sync's one command across both owners at once, and measures the cross-probe highlight.
   - **The board:** the outline; N copper layers with the 1/2/4/6 presets and a simple layer stack (D9).
   - **Placing parts:** placement, including flipping to the bottom; the ratsnest.
   - **Routing:** the interactive router with walkaround, shove and segment drag (D14); through vias.
@@ -1260,7 +1297,7 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   and the formats and licences (§2).
 - [x] PRD and plan written (this file).
 - [x] Grill (2026-12-16): every question answered (§4.1), D1–D24.
-- [ ] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6).
+- [x] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6). Pull request #864 (2026-12-16).
 - [ ] P1: the library and the packs (S8, S11, S13).
 - [ ] P2: the schematic.
 - [ ] P3: the board and live sync (S10).
@@ -1315,4 +1352,19 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
       - quotas (D24);
       - 3D in its own stage, building the library point clouds will share (D20).
     - The spikes and stages were revised to match (§5, §6).
-  - **NEXT:** P0, starting with S1 (the model) and S2 (the design's shape), the two spikes that can change D3 and D4.
+- **2026-12-16, P0 (pull request #864):**
+  - **The spikes** (S1–S6 and S12, §5.1), several run by agents in worktrees:
+    - S1 confirmed D3, and S2 settled D4's sheets as paper layouts.
+    - S3 revised D11, S5 revised D12, and S12 revised D6.
+    - S4 fixed the precision.
+    - S6's router was merged in.
+  - **The foundations** (F1–F8, §5.3):
+    - D25: the flag is a right, through Spark's new `rights` on program units;
+    - the three PCB kinds, their actions, lists, quotas and menu group;
+    - `PcbComponent`;
+    - the folder tree's scope;
+    - the guard by document kind.
+  - **The tests ran once, green:** Spark's program units (41), Mercator's touched classes (82), the core, snap and pcb
+    libraries with `tsc`, and the app's tool spec.
+  - **Outside this repository:** the Polyglot wishes were filed as MintPlayer/MintPlayer.Polyglot#111.
+  - **NEXT:** P1, the library, on its own branch once P0 is merged.
