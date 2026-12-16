@@ -45,6 +45,7 @@ import { elevationOf, turnedHeight } from './heights';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
 import { ANNOTATION_GEOMETRY, INSERT_GRID_ROWS, insertAttributeRows, textStyleRow, type PropertyDef, type RowGeometry } from './properties-annotation';
+import { PCB_GEOMETRY } from './properties-pcb';
 import type { StyleDisplay, StyleSize } from './styles-library';
 import { clearPaperHeight, paperHeightOf, setPaperHeight } from './text-styles';
 
@@ -547,6 +548,8 @@ const GEOMETRY: readonly RowGeometry[] = [
   },
   // Attribute definitions, images, underlays, viewports, dimensions, leaders, tables and MLINE (annotation PRD F1).
   ...ANNOTATION_GEOMETRY,
+  // A symbol's pin and a footprint's pad (PCB PRD §5.4 L6).
+  ...PCB_GEOMETRY,
 ];
 
 const geometryOf = (entity: Entity) => GEOMETRY.find((g) => g.test(entity));

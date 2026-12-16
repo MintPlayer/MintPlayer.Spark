@@ -34,6 +34,8 @@ export * from './comments';
 export * from './corner-heights';
 export * from './draft-heights';
 export * from './drafting-commands';
+export * from './pcb-commands';
+export * from './properties-pcb';
 export * from './entity-polyline';
 export * from './fill-patterns';
 export * from './glyphs';

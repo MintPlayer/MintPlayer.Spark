@@ -1,6 +1,7 @@
 import type { ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
 import { pcbUseOf } from '@mintplayer/mercator-core';
-import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
+import { PCB_PART_TOOLS, PCB_PART_TOOL_IDS } from '@mintplayer/mercator-snap';
+import { isPcbKind, STYLE_DRAWING_COMMANDS, type DrawingKind } from '../viewer/style-protocol';
 import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
 import { isMode, modeDisabled, modePressed, type ToolState } from './tool-modes';
@@ -51,7 +52,10 @@ export function toolCommands(state: ToolState | undefined, t: Translate): readon
  * outside a style drawing (styles PRD D23); and Add and Remove, which stand for Shift and Ctrl, where the main pointer is
  * not a finger (lasso PRD D11).
  */
-export function toolShown(command: string, styleDrawing: boolean, finger: boolean): boolean {
+export function toolShown(command: string, styleDrawing: boolean, finger: boolean, kind: DrawingKind = 'Drawing'): boolean {
   const tool = TOOLS.get(command);
-  return tool !== undefined && (styleDrawing || !STYLE_DRAWING_COMMANDS.includes(command)) && (finger || tool.touchOnly !== true);
+  if (tool === undefined || !(styleDrawing || !STYLE_DRAWING_COMMANDS.includes(command)) || !(finger || tool.touchOnly !== true)) return false;
+  // PCB PRD §5.4 L6: a symbol and a footprint have their own tools, which no other drawing shows; the survey tools are of no use in them.
+  if (PCB_PART_TOOL_IDS.has(command)) return (kind === 'PcbSymbol' || kind === 'PcbFootprint') && PCB_PART_TOOLS[kind].includes(command);
+  return !(isPcbKind(kind) && tool.group === 'survey');
 }

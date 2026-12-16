@@ -1917,6 +1917,56 @@
       "fr": "Coller le style",
       "nl": "Stijl plakken"
     },
+    "cmdPcbPad": {
+      "en": "Pad",
+      "fr": "Pastille",
+      "nl": "Pad"
+    },
+    "cmdPcbPadTitle": {
+      "en": "Place footprint pads: through-hole, SMD, edge connector, hole or aperture",
+      "fr": "Placer des pastilles d'empreinte : traversantes, CMS, connecteur de bord, trou ou ouverture",
+      "nl": "Footprintpads plaatsen: doorsteek, SMD, randconnector, gat of opening"
+    },
+    "cmdPcbPin": {
+      "en": "Pin",
+      "fr": "Broche",
+      "nl": "Pin"
+    },
+    "cmdPcbPin1": {
+      "en": "Pin 1 marker",
+      "fr": "Marqueur de la broche 1",
+      "nl": "Markering van pin 1"
+    },
+    "cmdPcbPin1Title": {
+      "en": "Place the pin 1 marker on the top silkscreen",
+      "fr": "Placer le marqueur de la broche 1 sur la sérigraphie du dessus",
+      "nl": "De markering van pin 1 op de bovenste zeefdruk plaatsen"
+    },
+    "cmdPcbPinTitle": {
+      "en": "Place symbol pins on the 50 mil grid",
+      "fr": "Placer des broches de symbole sur la grille de 50 mil",
+      "nl": "Symboolpinnen op het 50 mil-raster plaatsen"
+    },
+    "cmdPcbPinsOnGrid": {
+      "en": "Pins on grid",
+      "fr": "Broches sur la grille",
+      "nl": "Pinnen op het raster"
+    },
+    "cmdPcbPinsOnGridTitle": {
+      "en": "List the pins whose free end is off the 50 mil grid",
+      "fr": "Lister les broches dont l'extrémité libre est hors de la grille de 50 mil",
+      "nl": "De pinnen tonen waarvan het vrije uiteinde naast het 50 mil-raster ligt"
+    },
+    "cmdPcbPlaceholder": {
+      "en": "Placeholder",
+      "fr": "Espace réservé",
+      "nl": "Plaatshouder"
+    },
+    "cmdPcbPlaceholderTitle": {
+      "en": "Place the {Designator} or {Value} text, which each placed part fills in",
+      "fr": "Placer le texte {Designator} ou {Value}, que chaque pièce placée remplit",
+      "nl": "De tekst {Designator} of {Value} plaatsen, die elk geplaatst onderdeel invult"
+    },
     "cmdPdfAdjust": {
       "en": "Adjust PDF",
       "fr": "Ajuster le PDF",
@@ -8039,6 +8089,26 @@
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
     },
+    "messagePcbNoPins": {
+      "en": "The symbol has no pins.",
+      "fr": "Le symbole n'a pas de broches.",
+      "nl": "Het symbool heeft geen pinnen."
+    },
+    "messagePcbPinOffGrid": {
+      "en": "Pin {0} ({1}) ends at {2}, {3}",
+      "fr": "Broche {0} ({1}) se termine en {2}, {3}",
+      "nl": "Pin {0} ({1}) eindigt op {2}, {3}"
+    },
+    "messagePcbPinsOffGrid": {
+      "en": "{0} of {1} pins end off the 50 mil grid:",
+      "fr": "{0} broches sur {1} se terminent hors de la grille de 50 mil :",
+      "nl": "{0} van de {1} pinnen eindigen naast het 50 mil-raster:"
+    },
+    "messagePcbPinsOnGrid": {
+      "en": "All {0} pins end on the 50 mil grid.",
+      "fr": "Les {0} broches se terminent sur la grille de 50 mil.",
+      "nl": "Alle {0} pinnen eindigen op het 50 mil-raster."
+    },
     "messagePcbRefused": {
       "en": "This command would break the tracks or parts of a PCB drawing.",
       "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
@@ -8599,6 +8669,11 @@
       "fr": "Description",
       "nl": "Beschrijving"
     },
+    "optionDesignator": {
+      "en": "Designator",
+      "fr": "Désignation",
+      "nl": "Aanduiding"
+    },
     "optionDiameter": {
       "en": "Diameter",
       "fr": "Diamètre",
@@ -9043,6 +9118,11 @@
       "en": "Unlock",
       "fr": "Déverrouiller",
       "nl": "Ontgrendelen"
+    },
+    "optionValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
     },
     "optionVertical": {
       "en": "Vertical",
@@ -9603,6 +9683,401 @@
       "en": "World",
       "fr": "Monde",
       "nl": "Wereld"
+    },
+    "pcbDialogCancelTitle": {
+      "en": "Close without placing anything",
+      "fr": "Fermer sans rien placer",
+      "nl": "Sluiten zonder iets te plaatsen"
+    },
+    "pcbGridOff": {
+      "en": "Off",
+      "fr": "Désactivée",
+      "nl": "Uit"
+    },
+    "pcbOrientationDown": {
+      "en": "Down",
+      "fr": "Bas",
+      "nl": "Omlaag"
+    },
+    "pcbOrientationLeft": {
+      "en": "Left",
+      "fr": "Gauche",
+      "nl": "Links"
+    },
+    "pcbOrientationRight": {
+      "en": "Right",
+      "fr": "Droite",
+      "nl": "Rechts"
+    },
+    "pcbOrientationUp": {
+      "en": "Up",
+      "fr": "Haut",
+      "nl": "Omhoog"
+    },
+    "pcbPadBottom": {
+      "en": "On the bottom side",
+      "fr": "Sur la face du dessous",
+      "nl": "Op de onderkant"
+    },
+    "pcbPadBottomShape": {
+      "en": "Bottom shape",
+      "fr": "Forme du dessous",
+      "nl": "Vorm onderkant"
+    },
+    "pcbPadBottomShapeTitle": {
+      "en": "The shape of the copper on the bottom layer",
+      "fr": "La forme du cuivre sur la couche du dessous",
+      "nl": "De vorm van het koper op de onderste laag"
+    },
+    "pcbPadBottomSizeX": {
+      "en": "Bottom width (mm)",
+      "fr": "Largeur du dessous (mm)",
+      "nl": "Breedte onderkant (mm)"
+    },
+    "pcbPadBottomSizeY": {
+      "en": "Bottom height (mm)",
+      "fr": "Hauteur du dessous (mm)",
+      "nl": "Hoogte onderkant (mm)"
+    },
+    "pcbPadBottomTitle": {
+      "en": "An SMD or edge pad on the bottom copper layer",
+      "fr": "Une pastille CMS ou de bord sur la couche de cuivre du dessous",
+      "nl": "Een SMD- of randpad op de onderste koperlaag"
+    },
+    "pcbPadCastellated": {
+      "en": "Castellated",
+      "fr": "Crénelée",
+      "nl": "Gecastelleerd"
+    },
+    "pcbPadCastellatedTitle": {
+      "en": "A plated hole that the board's outline cuts through",
+      "fr": "Un trou métallisé coupé par le contour de la carte",
+      "nl": "Een doorgemetalliseerd gat dat de bordomtrek doorsnijdt"
+    },
+    "pcbPadCornerRatio": {
+      "en": "Corner radius (0 to 0.5)",
+      "fr": "Rayon des coins (0 à 0,5)",
+      "nl": "Hoekstraal (0 tot 0,5)"
+    },
+    "pcbPadCornerRatioTitle": {
+      "en": "The corner radius as a share of the smaller side",
+      "fr": "Le rayon des coins en proportion du plus petit côté",
+      "nl": "De hoekstraal als deel van de kleinste zijde"
+    },
+    "pcbPadDrill": {
+      "en": "Hole (mm)",
+      "fr": "Trou (mm)",
+      "nl": "Gat (mm)"
+    },
+    "pcbPadDrillTitle": {
+      "en": "The diameter of the hole",
+      "fr": "Le diamètre du trou",
+      "nl": "De diameter van het gat"
+    },
+    "pcbPadGrid": {
+      "en": "Snap grid",
+      "fr": "Grille d'accrochage",
+      "nl": "Magneetraster"
+    },
+    "pcbPadGridTitle": {
+      "en": "The grid pad centres snap to; a pad is not forced onto a grid (0.05 mm by default)",
+      "fr": "La grille sur laquelle les centres des pastilles s'accrochent ; une pastille n'est pas forcée sur une grille (0,05 mm par défaut)",
+      "nl": "Het raster waarop padmiddens vastklikken; een pad wordt niet op een raster gedwongen (standaard 0,05 mm)"
+    },
+    "pcbPadInheritMask": {
+      "en": "Mask expansion from the footprint",
+      "fr": "Expansion du masque de l'empreinte",
+      "nl": "Maskeruitbreiding van de footprint"
+    },
+    "pcbPadInheritMaskTitle": {
+      "en": "On, the footprint's (or the board's) solder mask expansion applies; off, this pad has its own",
+      "fr": "Activé, l'expansion du masque de l'empreinte (ou de la carte) s'applique ; désactivé, cette pastille a la sienne",
+      "nl": "Aan geldt de soldeermaskeruitbreiding van de footprint (of het bord); uit heeft deze pad een eigen"
+    },
+    "pcbPadInheritPaste": {
+      "en": "Paste expansion from the footprint",
+      "fr": "Expansion de la pâte de l'empreinte",
+      "nl": "Pastauitbreiding van de footprint"
+    },
+    "pcbPadInheritPasteTitle": {
+      "en": "On, the footprint's paste expansion applies; off, this pad has its own",
+      "fr": "Activé, l'expansion de pâte de l'empreinte s'applique ; désactivé, cette pastille a la sienne",
+      "nl": "Aan geldt de pastauitbreiding van de footprint; uit heeft deze pad een eigen"
+    },
+    "pcbPadKind": {
+      "en": "Kind",
+      "fr": "Type",
+      "nl": "Soort"
+    },
+    "pcbPadKindAperture": {
+      "en": "Aperture only",
+      "fr": "Ouverture seulement",
+      "nl": "Alleen opening"
+    },
+    "pcbPadKindEdgeConnector": {
+      "en": "Edge connector",
+      "fr": "Connecteur de bord",
+      "nl": "Randconnector"
+    },
+    "pcbPadKindHole": {
+      "en": "Non-plated hole",
+      "fr": "Trou non métallisé",
+      "nl": "Gat zonder metallisatie"
+    },
+    "pcbPadKindPlatedHole": {
+      "en": "Plated through-hole",
+      "fr": "Traversante métallisée",
+      "nl": "Doorgemetalliseerd gat"
+    },
+    "pcbPadKindSmd": {
+      "en": "SMD",
+      "fr": "CMS",
+      "nl": "SMD"
+    },
+    "pcbPadKindTitle": {
+      "en": "Through-hole or SMD is a property of each pad",
+      "fr": "Traversante ou CMS est une propriété de chaque pastille",
+      "nl": "Doorsteek of SMD is een eigenschap van elke pad"
+    },
+    "pcbPadMaskExpansion": {
+      "en": "Mask expansion (mm)",
+      "fr": "Expansion du masque (mm)",
+      "nl": "Maskeruitbreiding (mm)"
+    },
+    "pcbPadMaskExpansionTitle": {
+      "en": "How far the solder mask opening is larger than the copper",
+      "fr": "De combien l'ouverture du masque est plus grande que le cuivre",
+      "nl": "Hoeveel groter de maskeropening is dan het koper"
+    },
+    "pcbPadNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
+    "pcbPadNumberTitle": {
+      "en": "The pad's number, which the component's pin-to-pad map names; the next pad gets the next number",
+      "fr": "Le numéro de la pastille, que la table broche-pastille du composant désigne ; la suivante reçoit le numéro suivant",
+      "nl": "Het nummer van de pad, dat de pin-naar-padtabel van het component noemt; de volgende pad krijgt het volgende nummer"
+    },
+    "pcbPadOwnBottom": {
+      "en": "Other shape on the bottom layer",
+      "fr": "Autre forme sur la couche du dessous",
+      "nl": "Andere vorm op de onderste laag"
+    },
+    "pcbPadOwnBottomTitle": {
+      "en": "A pad stack: the bottom copper layer gets a shape and size of its own",
+      "fr": "Un empilement de pastille : la couche de cuivre du dessous a sa propre forme et taille",
+      "nl": "Een padstack: de onderste koperlaag krijgt een eigen vorm en afmeting"
+    },
+    "pcbPadPasteExpansion": {
+      "en": "Paste expansion (mm)",
+      "fr": "Expansion de la pâte (mm)",
+      "nl": "Pastauitbreiding (mm)"
+    },
+    "pcbPadPasteExpansionTitle": {
+      "en": "How far the paste opening is larger (or, negative, smaller) than the copper",
+      "fr": "De combien l'ouverture de pâte est plus grande (ou, si négatif, plus petite) que le cuivre",
+      "nl": "Hoeveel groter (of, negatief, kleiner) de pastaopening is dan het koper"
+    },
+    "pcbPadPinInPaste": {
+      "en": "Pin in paste",
+      "fr": "Broche dans la pâte",
+      "nl": "Pin in pasta"
+    },
+    "pcbPadPinInPasteTitle": {
+      "en": "A through-hole pad that also gets paste, so the part goes through reflow",
+      "fr": "Une pastille traversante qui reçoit aussi de la pâte, pour que la pièce passe au refusion",
+      "nl": "Een doorsteekpad dat ook pasta krijgt, zodat het onderdeel door de reflow gaat"
+    },
+    "pcbPadPlaceTitle": {
+      "en": "Place pads with these settings",
+      "fr": "Placer des pastilles avec ces réglages",
+      "nl": "Pads plaatsen met deze instellingen"
+    },
+    "pcbPadShape": {
+      "en": "Shape",
+      "fr": "Forme",
+      "nl": "Vorm"
+    },
+    "pcbPadShapeCustom": {
+      "en": "Custom outline",
+      "fr": "Contour libre",
+      "nl": "Eigen omtrek"
+    },
+    "pcbPadShapeOblong": {
+      "en": "Oblong",
+      "fr": "Oblongue",
+      "nl": "Langwerpig"
+    },
+    "pcbPadShapeOctagon": {
+      "en": "Octagon",
+      "fr": "Octogone",
+      "nl": "Achthoek"
+    },
+    "pcbPadShapeRect": {
+      "en": "Rectangle",
+      "fr": "Rectangle",
+      "nl": "Rechthoek"
+    },
+    "pcbPadShapeRound": {
+      "en": "Round",
+      "fr": "Ronde",
+      "nl": "Rond"
+    },
+    "pcbPadShapeRoundRect": {
+      "en": "Rounded rectangle",
+      "fr": "Rectangle arrondi",
+      "nl": "Afgeronde rechthoek"
+    },
+    "pcbPadShapeTitle": {
+      "en": "The shape of the copper",
+      "fr": "La forme du cuivre",
+      "nl": "De vorm van het koper"
+    },
+    "pcbPadSizeX": {
+      "en": "Width (mm)",
+      "fr": "Largeur (mm)",
+      "nl": "Breedte (mm)"
+    },
+    "pcbPadSizeXTitle": {
+      "en": "The pad's size along its x axis",
+      "fr": "La taille de la pastille le long de son axe x",
+      "nl": "De afmeting van de pad langs zijn x-as"
+    },
+    "pcbPadSizeY": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "pcbPadSizeYTitle": {
+      "en": "The pad's size along its y axis",
+      "fr": "La taille de la pastille le long de son axe y",
+      "nl": "De afmeting van de pad langs zijn y-as"
+    },
+    "pcbPadSlotLength": {
+      "en": "Slot length (mm)",
+      "fr": "Longueur de la fente (mm)",
+      "nl": "Lengte van de sleuf (mm)"
+    },
+    "pcbPadSlotLengthTitle": {
+      "en": "The length of a slotted hole along the pad's x axis; 0 for a round hole",
+      "fr": "La longueur d'un trou oblong le long de l'axe x de la pastille ; 0 pour un trou rond",
+      "nl": "De lengte van een sleufgat langs de x-as van de pad; 0 voor een rond gat"
+    },
+    "pcbPinLength": {
+      "en": "Length (mm)",
+      "fr": "Longueur (mm)",
+      "nl": "Lengte (mm)"
+    },
+    "pcbPinLengthTitle": {
+      "en": "How far the pin reaches out of the body; the free end is where a wire joins",
+      "fr": "La distance dont la broche dépasse du corps ; l'extrémité libre est l'endroit où un fil se raccorde",
+      "nl": "Hoe ver de pin uit het lichaam steekt; aan het vrije uiteinde sluit een draad aan"
+    },
+    "pcbPinName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "pcbPinNameTitle": {
+      "en": "The pin's name, such as VCC or CLK",
+      "fr": "Le nom de la broche, par exemple VCC ou CLK",
+      "nl": "De naam van de pin, bijvoorbeeld VCC of CLK"
+    },
+    "pcbPinNumber": {
+      "en": "Number",
+      "fr": "Numéro",
+      "nl": "Nummer"
+    },
+    "pcbPinNumberTitle": {
+      "en": "The pin's number; the next pin gets the next number",
+      "fr": "Le numéro de la broche ; la suivante reçoit le numéro suivant",
+      "nl": "Het nummer van de pin; de volgende pin krijgt het volgende nummer"
+    },
+    "pcbPinOrientation": {
+      "en": "Direction",
+      "fr": "Direction",
+      "nl": "Richting"
+    },
+    "pcbPinOrientationTitle": {
+      "en": "The direction from the body to the pin's free end",
+      "fr": "La direction du corps vers l'extrémité libre de la broche",
+      "nl": "De richting van het lichaam naar het vrije uiteinde van de pin"
+    },
+    "pcbPinPlaceTitle": {
+      "en": "Place pins with these settings",
+      "fr": "Placer des broches avec ces réglages",
+      "nl": "Pinnen plaatsen met deze instellingen"
+    },
+    "pcbPinType": {
+      "en": "Electrical type",
+      "fr": "Type électrique",
+      "nl": "Elektrisch type"
+    },
+    "pcbPinTypeBidirectional": {
+      "en": "Bidirectional",
+      "fr": "Bidirectionnelle",
+      "nl": "Bidirectioneel"
+    },
+    "pcbPinTypeInput": {
+      "en": "Input",
+      "fr": "Entrée",
+      "nl": "Ingang"
+    },
+    "pcbPinTypeNotConnected": {
+      "en": "Not connected",
+      "fr": "Non connectée",
+      "nl": "Niet verbonden"
+    },
+    "pcbPinTypeOpenCollector": {
+      "en": "Open collector",
+      "fr": "Collecteur ouvert",
+      "nl": "Open collector"
+    },
+    "pcbPinTypeOpenEmitter": {
+      "en": "Open emitter",
+      "fr": "Émetteur ouvert",
+      "nl": "Open emitter"
+    },
+    "pcbPinTypeOutput": {
+      "en": "Output",
+      "fr": "Sortie",
+      "nl": "Uitgang"
+    },
+    "pcbPinTypePassive": {
+      "en": "Passive",
+      "fr": "Passive",
+      "nl": "Passief"
+    },
+    "pcbPinTypePowerIn": {
+      "en": "Power input",
+      "fr": "Entrée d'alimentation",
+      "nl": "Voedingsingang"
+    },
+    "pcbPinTypePowerOut": {
+      "en": "Power output",
+      "fr": "Sortie d'alimentation",
+      "nl": "Voedingsuitgang"
+    },
+    "pcbPinTypeTitle": {
+      "en": "What the pin does, for the electrical rules check",
+      "fr": "Ce que fait la broche, pour la vérification des règles électriques",
+      "nl": "Wat de pin doet, voor de controle van de elektrische regels"
+    },
+    "pcbPinTypeTriState": {
+      "en": "Tri-state",
+      "fr": "Trois états",
+      "nl": "Tri-state"
+    },
+    "pcbPinTypeUnspecified": {
+      "en": "Unspecified",
+      "fr": "Non spécifiée",
+      "nl": "Niet opgegeven"
+    },
+    "pcbPlace": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
     },
     "pdfFileAdd": {
       "en": "Use this page",
@@ -12423,6 +12898,41 @@
       "en": "Paste at point",
       "fr": "Coller au point",
       "nl": "Plakken op punt"
+    },
+    "promptPcbPad": {
+      "en": "Pad",
+      "fr": "Pastille",
+      "nl": "Pad"
+    },
+    "promptPcbPadAt": {
+      "en": "Place the pad [Enter to finish]",
+      "fr": "Placer la pastille [Entrée pour terminer]",
+      "nl": "Plaats de pad [Enter om te stoppen]"
+    },
+    "promptPcbPin": {
+      "en": "Pin",
+      "fr": "Broche",
+      "nl": "Pin"
+    },
+    "promptPcbPin1At": {
+      "en": "Place the pin 1 marker",
+      "fr": "Placer le marqueur de la broche 1",
+      "nl": "Plaats de markering van pin 1"
+    },
+    "promptPcbPinAt": {
+      "en": "Place the pin [Enter to finish]",
+      "fr": "Placer la broche [Entrée pour terminer]",
+      "nl": "Plaats de pin [Enter om te stoppen]"
+    },
+    "promptPcbPlaceholder": {
+      "en": "Placeholder",
+      "fr": "Espace réservé",
+      "nl": "Plaatshouder"
+    },
+    "promptPcbPlaceholderAt": {
+      "en": "Place the text [Enter to finish]",
+      "fr": "Placer le texte [Entrée pour terminer]",
+      "nl": "Plaats de tekst [Enter om te stoppen]"
     },
     "promptPdfContrast": {
       "en": "Contrast (0 to 100)",
@@ -16029,6 +16539,11 @@
       "fr": "Parcelles",
       "nl": "Percelen"
     },
+    "toolGroupPcb": {
+      "en": "Symbol and footprint",
+      "fr": "Symbole et empreinte",
+      "nl": "Symbool en footprint"
+    },
     "toolGroupPictures": {
       "en": "Pictures and PDFs",
       "fr": "Images et PDF",
@@ -18419,6 +18934,118 @@
             "nl": "Hoekpunten"
           }
         },
+        "PadBottom": {
+          "label": {
+            "en": "On the bottom",
+            "fr": "Sur la face inférieure",
+            "nl": "Aan de onderkant"
+          }
+        },
+        "PadCastellated": {
+          "label": {
+            "en": "Castellated (half hole)",
+            "fr": "Demi-trou",
+            "nl": "Half gat"
+          }
+        },
+        "PadCornerRatio": {
+          "label": {
+            "en": "Corner rounding",
+            "fr": "Arrondi des coins",
+            "nl": "Hoekafronding"
+          }
+        },
+        "PadDrill": {
+          "label": {
+            "en": "Drill diameter",
+            "fr": "Diamètre de perçage",
+            "nl": "Boordiameter"
+          }
+        },
+        "PadInheritMask": {
+          "label": {
+            "en": "The footprint's mask margin",
+            "fr": "Marge du vernis de l'empreinte",
+            "nl": "Maskermarge van de footprint"
+          }
+        },
+        "PadInheritPaste": {
+          "label": {
+            "en": "The footprint's paste margin",
+            "fr": "Marge de pâte de l'empreinte",
+            "nl": "Pastamarge van de footprint"
+          }
+        },
+        "PadKind": {
+          "label": {
+            "en": "Pad kind",
+            "fr": "Type de pastille",
+            "nl": "Padsoort"
+          }
+        },
+        "PadMaskExpansion": {
+          "label": {
+            "en": "Solder mask margin",
+            "fr": "Marge du vernis épargne",
+            "nl": "Marge soldeermasker"
+          }
+        },
+        "PadNumber": {
+          "label": {
+            "en": "Pad number",
+            "fr": "Numéro de pastille",
+            "nl": "Padnummer"
+          }
+        },
+        "PadPasteExpansion": {
+          "label": {
+            "en": "Paste margin",
+            "fr": "Marge de la pâte à braser",
+            "nl": "Marge soldeerpasta"
+          }
+        },
+        "PadPinInPaste": {
+          "label": {
+            "en": "Pin in paste",
+            "fr": "Broche dans la pâte",
+            "nl": "Pin in pasta"
+          }
+        },
+        "PadRotation": {
+          "label": {
+            "en": "Pad rotation",
+            "fr": "Rotation de la pastille",
+            "nl": "Padrotatie"
+          }
+        },
+        "PadShape": {
+          "label": {
+            "en": "Pad shape",
+            "fr": "Forme de la pastille",
+            "nl": "Padvorm"
+          }
+        },
+        "PadSizeX": {
+          "label": {
+            "en": "Pad width",
+            "fr": "Largeur de la pastille",
+            "nl": "Padbreedte"
+          }
+        },
+        "PadSizeY": {
+          "label": {
+            "en": "Pad height",
+            "fr": "Hauteur de la pastille",
+            "nl": "Padhoogte"
+          }
+        },
+        "PadSlotLength": {
+          "label": {
+            "en": "Slot length",
+            "fr": "Longueur de la fente",
+            "nl": "Sleuflengte"
+          }
+        },
         "PaperHeight": {
           "label": {
             "en": "Height on paper (mm)",
@@ -18438,6 +19065,55 @@
             "en": "Pattern scale",
             "fr": "Échelle du motif",
             "nl": "Patroonschaal"
+          }
+        },
+        "PinLength": {
+          "label": {
+            "en": "Pin length",
+            "fr": "Longueur de la broche",
+            "nl": "Pinlengte"
+          }
+        },
+        "PinName": {
+          "label": {
+            "en": "Pin name",
+            "fr": "Nom de la broche",
+            "nl": "Pinnaam"
+          }
+        },
+        "PinNumber": {
+          "label": {
+            "en": "Pin number",
+            "fr": "Numéro de broche",
+            "nl": "Pinnummer"
+          }
+        },
+        "PinRotation": {
+          "label": {
+            "en": "Pin rotation",
+            "fr": "Rotation de la broche",
+            "nl": "Pinrotatie"
+          }
+        },
+        "PinShowName": {
+          "label": {
+            "en": "Show the name",
+            "fr": "Afficher le nom",
+            "nl": "Naam tonen"
+          }
+        },
+        "PinShowNumber": {
+          "label": {
+            "en": "Show the number",
+            "fr": "Afficher le numéro",
+            "nl": "Nummer tonen"
+          }
+        },
+        "PinType": {
+          "label": {
+            "en": "Electrical type",
+            "fr": "Type électrique",
+            "nl": "Elektrisch type"
           }
         },
         "PointHeight": {
@@ -18801,6 +19477,18 @@
             "nl": "Aangemaakt door"
           }
         },
+        "Datasheet": {
+          "description": {
+            "en": "A link to the manufacturer's datasheet.",
+            "fr": "Un lien vers la fiche technique du fabricant.",
+            "nl": "Een link naar de datasheet van de fabrikant."
+          },
+          "label": {
+            "en": "Datasheet",
+            "fr": "Fiche technique",
+            "nl": "Datasheet"
+          }
+        },
         "Description": {
           "label": {
             "en": "Description",
@@ -18842,6 +19530,18 @@
             "en": "Library",
             "fr": "Bibliothèque",
             "nl": "Bibliotheek"
+          }
+        },
+        "Licence": {
+          "description": {
+            "en": "The licence the part comes under, such as CC0-1.0 or CC-BY-SA-4.0. Your own parts have none.",
+            "fr": "La licence sous laquelle la pièce est fournie, comme CC0-1.0 ou CC-BY-SA-4.0. Vos propres pièces n'en ont pas.",
+            "nl": "De licentie waaronder het onderdeel valt, zoals CC0-1.0 of CC-BY-SA-4.0. Je eigen onderdelen hebben er geen."
+          },
+          "label": {
+            "en": "Licence",
+            "fr": "Licence",
+            "nl": "Licentie"
           }
         },
         "ModifiedAt": {
@@ -18899,6 +19599,18 @@
             "en": "Designator prefix",
             "fr": "Préfixe du repère",
             "nl": "Referentieprefix"
+          }
+        },
+        "Source": {
+          "description": {
+            "en": "Where the part comes from: Mercator, LibrePCB, KiCad, or you.",
+            "fr": "D'où vient la pièce : Mercator, LibrePCB, KiCad ou vous.",
+            "nl": "Waar het onderdeel vandaan komt: Mercator, LibrePCB, KiCad of jij."
+          },
+          "label": {
+            "en": "Source",
+            "fr": "Source",
+            "nl": "Bron"
           }
         }
       },

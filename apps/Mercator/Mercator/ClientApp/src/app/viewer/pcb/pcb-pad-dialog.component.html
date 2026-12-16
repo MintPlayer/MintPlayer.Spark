@@ -1,0 +1,168 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbPad' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-pad>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pad-number">{{ 'app.pcbPadNumber' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pad-number" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbPadNumberTitle' | t" [value]="number()" (input)="number.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-number />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pad-kind">{{ 'app.pcbPadKind' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="pcb-pad-kind" [title]="'app.pcbPadKindTitle' | t" [ngModel]="kind()" (ngModelChange)="kind.set($event)" data-pcb-pad-kind>
+              @for (k of kinds; track k.value) {
+                <option [ngValue]="k.value">{{ 'app.pcbPadKind' + k.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (hasCopper()) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-pad-shape">{{ 'app.pcbPadShape' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-pad-shape" [title]="'app.pcbPadShapeTitle' | t" [ngModel]="shape()" (ngModelChange)="shape.set($event)" data-pcb-pad-shape>
+                @for (s of shapes; track s.value) {
+                  <option [ngValue]="s.value">{{ 'app.pcbPadShape' + s.name | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pad-size-x">{{ 'app.pcbPadSizeX' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pad-size-x" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadSizeXTitle' | t" [value]="sizeX()" (input)="sizeX.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-size-x />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pad-size-y">{{ 'app.pcbPadSizeY' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pad-size-y" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadSizeYTitle' | t" [value]="sizeY()" (input)="sizeY.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-size-y />
+          </div>
+        </div>
+        @if (isRoundRect()) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-pad-corner">{{ 'app.pcbPadCornerRatio' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-pad-corner" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadCornerRatioTitle' | t" [value]="cornerRatio()" (input)="cornerRatio.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-corner />
+            </div>
+          </div>
+        }
+        @if (hasHole()) {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-pad-drill">{{ 'app.pcbPadDrill' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-pad-drill" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadDrillTitle' | t" [value]="drill()" (input)="drill.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-drill />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-pad-slot">{{ 'app.pcbPadSlotLength' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-pad-slot" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadSlotLengthTitle' | t" [value]="slotLength()" (input)="slotLength.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-slot />
+            </div>
+          </div>
+        }
+        @if (onOneSide()) {
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="bottom()" (checkedChange)="bottom.set($event)" [title]="'app.pcbPadBottomTitle' | t" data-pcb-pad-bottom>{{ 'app.pcbPadBottom' | t }}</bs-checkbox>
+            </div>
+          </div>
+        }
+        @if (hasCopper()) {
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="inheritMask()" (checkedChange)="inheritMask.set($event)" [title]="'app.pcbPadInheritMaskTitle' | t" data-pcb-pad-inherit-mask>{{ 'app.pcbPadInheritMask' | t }}</bs-checkbox>
+            </div>
+          </div>
+          @if (!inheritMask()) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-pad-mask">{{ 'app.pcbPadMaskExpansion' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input id="pcb-pad-mask" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadMaskExpansionTitle' | t" [value]="maskExpansion()" (input)="maskExpansion.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-mask />
+              </div>
+            </div>
+          }
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="inheritPaste()" (checkedChange)="inheritPaste.set($event)" [title]="'app.pcbPadInheritPasteTitle' | t" data-pcb-pad-inherit-paste>{{ 'app.pcbPadInheritPaste' | t }}</bs-checkbox>
+            </div>
+          </div>
+          @if (!inheritPaste()) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-pad-paste">{{ 'app.pcbPadPasteExpansion' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input id="pcb-pad-paste" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadPasteExpansionTitle' | t" [value]="pasteExpansion()" (input)="pasteExpansion.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-paste />
+              </div>
+            </div>
+          }
+        }
+        @if (isPlated()) {
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="castellated()" (checkedChange)="castellated.set($event)" [title]="'app.pcbPadCastellatedTitle' | t" data-pcb-pad-castellated>{{ 'app.pcbPadCastellated' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="pinInPaste()" (checkedChange)="pinInPaste.set($event)" [title]="'app.pcbPadPinInPasteTitle' | t" data-pcb-pad-pin-in-paste>{{ 'app.pcbPadPinInPaste' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="ownBottom()" (checkedChange)="ownBottom.set($event)" [title]="'app.pcbPadOwnBottomTitle' | t" data-pcb-pad-own-bottom>{{ 'app.pcbPadOwnBottom' | t }}</bs-checkbox>
+            </div>
+          </div>
+          @if (ownBottom()) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-pad-bottom-shape">{{ 'app.pcbPadBottomShape' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="pcb-pad-bottom-shape" [title]="'app.pcbPadBottomShapeTitle' | t" [ngModel]="bottomShape()" (ngModelChange)="bottomShape.set($event)" data-pcb-pad-bottom-shape>
+                  @for (s of shapes; track s.value) {
+                    <option [ngValue]="s.value">{{ 'app.pcbPadShape' + s.name | t }}</option>
+                  }
+                </bs-select>
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-pad-bottom-x">{{ 'app.pcbPadBottomSizeX' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input id="pcb-pad-bottom-x" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadSizeXTitle' | t" [value]="bottomSizeX()" (input)="bottomSizeX.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-bottom-x />
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-pad-bottom-y">{{ 'app.pcbPadBottomSizeY' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input id="pcb-pad-bottom-y" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPadSizeYTitle' | t" [value]="bottomSizeY()" (input)="bottomSizeY.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pad-bottom-y />
+              </div>
+            </div>
+          }
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pad-grid">{{ 'app.pcbPadGrid' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="pcb-pad-grid" [title]="'app.pcbPadGridTitle' | t" [ngModel]="grid()" (ngModelChange)="grid.set($event)" data-pcb-pad-grid>
+              @for (g of grids; track g) {
+                <option [ngValue]="g">
+                  @if (g === 0) {
+                    {{ 'app.pcbGridOff' | t }}
+                  } @else {
+                    {{ g }} mm
+                  }
+                </option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-pad-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="choice() === null" [title]="'app.pcbPadPlaceTitle' | t" (click)="apply()" data-pcb-pad-apply>{{ 'app.pcbPlace' | t }}</button>
+  </ng-container>
+</bs-modal>

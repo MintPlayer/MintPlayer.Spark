@@ -1398,7 +1398,7 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
         now maps a footprint choice only to the pads that footprint has. Before that, 24 choices were dropped.
     - **Left for L8:** the attribution page, from the index's files. Each file carries its source, version, licence and home
       page.
-- [ ] **L6, the symbol and footprint editors (D6), in the app.**
+- [x] **L6, the symbol and footprint editors (D6), in the app**, the E2E excepted (L10).
   - **A part's template:** a PCB part drawing starts from a minimal template (S12): no survey styles, blocks or layouts, in mm,
     with the layers of its kind by role (a symbol's Schematic layers; a footprint's copper, silk, fab, courtyard, mask and paste,
     top and bottom).
@@ -1409,6 +1409,40 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
       drawing; the pin-1 marker; a mm grid.
   - **Properties** of a pin and of a pad in the properties window; the CAD library guards each PCB shape under F7's guarded
     commands (mirror, explode, and so on).
+  - **Built (2026-12-16):**
+    - **The CAD library:** `PcbDraft`, a pin, pad, text or marker at a point, put on the layer of its PCB role whatever the
+      current layer is (`layerOfRole`, `pcbDraftLayer`).
+    - **The PCB library:** `pack-drawing.ts`:
+      - `partTemplate`;
+      - a pack's symbol or footprint to a drawing and back (`symbolToDrawing`, `footprintToDrawing`, `drawingToSymbol`,
+        `drawingToFootprint`).
+    - **The snap library:** the commands PIN, PAD, PLACEHOLDER and PIN1, and the property rows of a pin and a pad.
+    - **The app:**
+      - the tools shown by the drawing's kind (`toolShown`), with the survey group hidden in a PCB drawing;
+      - the pin and pad dialogs;
+      - "Pins on grid", which the worker answers (`pcbPins`).
+    - **The model:**
+      - MercatorShape's 23 pin and pad attributes, with labels in en, fr and nl;
+      - the lookups MercatorPcbPinType, MercatorPcbPadKind and MercatorPcbPadShape, one file each;
+      - `PcbComponent.Source` and `Licence` read-only (D8). See L8: the server sets them.
+  - **The check by hand (2026-12-16)**, on a local Administrator account, found four defects, all fixed:
+    - **A part opened at 1:500.** The new-drawing template keeps no scale, and none reads as 1:500 (styles PRD D29). A line's
+      printed width is then 500 times as wide in the model, so a 2.54 mm pin showed as a disc 12 cm across. `partTemplate` sets
+      1:1 through the drawing scale's own command (`drawingScaleCommand`).
+    - **A part was typed in the user's survey units.** In metres, "0,-2.54" placed a pin 2.54 m away.
+      - A PCB drawing is now typed and shown in mm and degrees.
+      - Its status bar has no coordinate system, plot scale, second system or drawing-unit menu.
+      - P3 adds mil and the board's own display unit (D10).
+    - **A pad showed a pen's width larger than its copper.** Its outline, drawn so its edges snap, took the entity's pen. Pads
+      and vias now outline their copper and drill as hairlines, and the fill keeps the entity's style.
+    - **The tool titles named their alias twice** ("(PIN) (PIN)"). The toolbar adds it itself.
+  - **Checked by hand:**
+    - a new symbol and a new footprint open on their templates, in mm at 1:1, with their layers by role;
+    - the Pin and Pad dialogs open and place on the grid;
+    - pins go on Schematic and pads on F.Cu (hiding F.Cu hides the pads);
+    - "Pins on grid" reads "All 2 pins end on the 50 mil grid";
+    - the property sheet shows a pad's number, kind, shape and size.
+  - **Left:** the E2E for both editors (L10). The part layers are all white; the board's layer colours come with P3 (D9).
 - [ ] **L7, components (D17, D19), in the app.**
   - **The component editor:** a form with the gates, the footprints with a pin-to-pad map each, the parameters with defaults, a
     symbol preview beside a footprint preview, "auto-map by number", and the review of "Other footprint…".
@@ -1419,6 +1453,9 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - **Lists:** grouped by library name; search across own and built-in parts (the index, searched in the browser); each list marks
     the built-in parts and shows their source.
   - **Copy to mine:** a built-in part becomes the user's own documents, with its source and licence kept (D8).
+    - `PcbComponent.Source` and `Licence` are read-only in the model (L6), so the server refuses a posted value. The copy, the
+      import and L7's wizard therefore set them on the server, in a custom action or the component's save hook, never through
+      the form.
   - **"Import my own KiCad parts":** L3 in the browser. Over a quota it says so before it starts, never halfway (D24).
   - **The PCB folder tree's page,** which makes a top-level PCB folder (F6's note).
 - [ ] **L9, the datasheet gap seed (S8, D7).**
