@@ -1,0 +1,1052 @@
+// The footprint wizard (docs/mercator_pcb_PRD.md D7, D17, D18, D19; §5.4 L2): a footprint computed from a package's datasheet
+// dimensions, as the pack format's PackFootprint (pack.pg: mm, y up, angles in radians, shapes on layer roles).
+//
+// SMD pads come from the public land-pattern method that application notes and PCB textbooks describe: the pad's outer edge, inner
+// edge and width follow from the lead's dimensions and a solder-fillet goal at the toe, the heel and the side:
+//
+//   Z = Lmin + 2*Jt + Tz      the outer distance between the pads' outer edges
+//   G = Smax - 2*Jh - Tg      the inner distance between the pads' inner edges
+//   X = Wmin + 2*Js + Tx      the pad's width
+//
+// Lmin is the smallest lead span (tip to tip), Smax the largest gap between the lead feet (span minus twice the shortest lead), Wmin
+// the narrowest lead. Each T combines the dimension's own tolerance range with the fabrication (F) and the placement (P) tolerance as
+// a root sum of squares: Tz = sqrt(CL^2 + F^2 + P^2), Tg = sqrt(CS^2 + F^2 + P^2) with CS = sqrt(CL^2 + 2*CT^2) (CT is the lead
+// length's range) and Tx = sqrt(CW^2 + F^2 + P^2). F is 0.10 mm and P is 0.05 mm. The fillet goals Jt, Jh and Js per lead type and
+// density are chosen here from the ranges that such notes publish (a larger fillet at "most", a smaller at "least"); no table of the
+// IPC standard is copied. IPC-7351's naming convention is used for the names, and no part of its text.
+//
+// Through-hole: the drill is the largest lead (its diagonal when the lead is rectangular) plus an allowance per density, rounded up to
+// 0.05 mm; the pad is the drill plus twice an annular ring, no wider than the pitch less 0.25 mm.
+//
+// Sizes and positions of pads are rounded to 0.01 mm. Pin 1 is at the top left for a dual row and a quad (the numbers run
+// counter-clockwise), at the left of a chip, a SOD or a TO-92/TO-220/terminal row, and at the top of a header, a SIP and a DIP column.
+
+import "std.collections"
+import { Math } from "std.math"
+import { PackFootprint, PackPad, PackShape, PackShapeKind, PackLayerRole, PackPadKind, PackPadShape, PackAssembly } from "./pack"
+
+enum WizardFamily {
+  Chip = 0,
+  Sod = 1,
+  Sot23 = 2,
+  Sot223 = 3,
+  Soic = 4,
+  Ssop = 5,
+  Tssop = 6,
+  Qfp = 7,
+  Qfn = 8,
+  Dip = 9,
+  Sip = 10,
+  PinHeader = 11,
+  To92 = 12,
+  To220 = 13,
+  ScrewTerminal = 14
+}
+
+// The land pattern's density level, IPC's M, N and L: the most, the nominal and the least protrusion of the pad.
+enum WizardDensity {
+  Most = 0,
+  Nominal = 1,
+  Least = 2
+}
+
+enum WizardChipKind {
+  Resistor = 0,
+  Capacitor = 1,
+  Inductor = 2,
+  Led = 3
+}
+
+// What a footprint is computed from. The defaults are a 0603 resistor. wizardPreset and chipPreset fill the typical dimensions of a
+// family, and any field can be changed after.
+class WizardInput {
+  var family: WizardFamily = WizardFamily.Chip
+  var density: WizardDensity = WizardDensity.Nominal
+  // A chip's kind and its imperial size code, which name it: R_0603_1608Metric.
+  var chipKind: WizardChipKind = WizardChipKind.Resistor
+  var chipSize: string = "0603"
+  // Every pin, except a QFN's exposed pad.
+  var pins: i32 = 2
+  // A header's or a terminal's rows (1 or 2).
+  var rows: i32 = 1
+  // The pitch of the pins; 0 for a chip and a SOD, which have two terminals.
+  var pitch: f64 = 0.0
+  // The body's size along x and along y, its height, and where its centre is along y (a TO-92's body is above its leads).
+  var bodyX: f64 = 1.6
+  var bodyY: f64 = 0.8
+  var bodyHeight: f64 = 0.45
+  var bodyOffsetY: f64 = 0.0
+  // SMD: the span tip to tip of the leads (a chip's and a SOD's length, a QFN's body), and a lead's length and width, each with its
+  // plus-or-minus tolerance.
+  var leadSpan: f64 = 1.6
+  var spanTol: f64 = 0.1
+  var leadLength: f64 = 0.35
+  var leadLengthTol: f64 = 0.1
+  var leadWidth: f64 = 0.8
+  var leadWidthTol: f64 = 0.1
+  // A SOT-223's tab, as a lead of its own width (plus-or-minus tolerance).
+  var tabWidth: f64 = 0.0
+  var tabWidthTol: f64 = 0.1
+  // Through-hole: the lead's width or diameter is leadWidth; leadThickness > 0 makes it a rectangle of leadWidth x leadThickness.
+  var leadThickness: f64 = 0.0
+  // A DIP's distance between its two rows (centre to centre).
+  var rowSpacing: f64 = 0.0
+  // A QFN's exposed pad (0 for none), and the side of its square grid of thermal vias (0 for none).
+  var epadX: f64 = 0.0
+  var epadY: f64 = 0.0
+  var thermalViaGrid: i32 = 0
+}
+
+// The fabrication and placement tolerances of the land pattern (mm).
+const FAB_TOLERANCE: f64 = 0.1
+const PLACE_TOLERANCE: f64 = 0.05
+// The silkscreen's stroke, and the clearance between a silkscreen line's edge and a pad.
+const SILK_WIDTH: f64 = 0.12
+const SILK_CLEARANCE: f64 = 0.2
+// A QFN's thermal via: its drill and its pad.
+const VIA_DRILL: f64 = 0.3
+const VIA_PAD: f64 = 0.6
+
+enum WizardLead {
+  Chip = 0,
+  GullWing = 1,
+  FlatNoLead = 2
+}
+
+// A land pattern before rounding: the outer edge Z, the inner edge G and the pad width W.
+class Land {
+  var z: f64 = 0.0
+  var g: f64 = 0.0
+  var w: f64 = 0.0
+}
+
+fn ceilOf(v: f64): f64 {
+  let f = Math.floor(v)
+  if f < v {
+    return f + 1.0
+  }
+  return f
+}
+
+// Rounds half away from zero to 0.01.
+fn r2(v: f64): f64 {
+  let s = Math.floor(Math.abs(v) * 100.0 + 0.5 + 0.0000001) / 100.0
+  if v < 0.0 {
+    return -s
+  }
+  return s
+}
+
+fn up2(v: f64): f64 => ceilOf(v * 100.0 - 0.0000001) / 100.0
+
+fn down2(v: f64): f64 => Math.floor(v * 100.0 + 0.0000001) / 100.0
+
+fn up05(v: f64): f64 => r2(ceilOf(v / 0.05 - 0.000001) * 0.05)
+
+// A length in hundredths of a mm, for names.
+fn hundredths(v: f64): i32 => (i32)Math.floor(Math.abs(v) * 100.0 + 0.5 + 0.0000001)
+
+// A length in tenths of a mm, half rounded down, for names (1.25 is 12, as in SOD2512X100N).
+fn tenths(v: f64): i32 => (i32)ceilOf(v * 10.0 - 0.5 - 0.0000001)
+
+fn twoDigits(v: i32): string {
+  if v < 10 {
+    return "0${v}"
+  }
+  return "${v}"
+}
+
+fn pick(d: WizardDensity, most: f64, nominal: f64, least: f64): f64 {
+  if d == WizardDensity.Most {
+    return most
+  }
+  if d == WizardDensity.Nominal {
+    return nominal
+  }
+  return least
+}
+
+fn densityLetter(d: WizardDensity): string {
+  if d == WizardDensity.Most {
+    return "M"
+  }
+  if d == WizardDensity.Nominal {
+    return "N"
+  }
+  return "L"
+}
+
+fn toeFillet(lead: WizardLead, d: WizardDensity): f64 {
+  if lead == WizardLead.Chip {
+    return pick(d, 0.55, 0.35, 0.15)
+  }
+  if lead == WizardLead.GullWing {
+    return pick(d, 0.5, 0.35, 0.2)
+  }
+  return pick(d, 0.4, 0.3, 0.2)
+}
+
+fn heelFillet(lead: WizardLead, d: WizardDensity): f64 {
+  if lead == WizardLead.Chip {
+    return pick(d, 0.05, 0.0, -0.05)
+  }
+  if lead == WizardLead.GullWing {
+    return pick(d, 0.4, 0.3, 0.2)
+  }
+  return 0.0
+}
+
+fn sideFillet(lead: WizardLead, d: WizardDensity, pitch: f64): f64 {
+  if lead == WizardLead.Chip {
+    return pick(d, 0.05, 0.0, -0.05)
+  }
+  if pitch > 0.625 {
+    return pick(d, 0.05, 0.03, 0.0)
+  }
+  return pick(d, 0.02, 0.0, -0.03)
+}
+
+// The land pattern of one kind of lead (see the header comment).
+fn landPattern(lead: WizardLead, d: WizardDensity, pitch: f64, span: f64, spanTol: f64, leadLength: f64, leadLengthTol: f64, width: f64, widthTol: f64): Land {
+  let cl = 2.0 * spanTol
+  let ct = 2.0 * leadLengthTol
+  let cw = 2.0 * widthTol
+  let cs = Math.sqrt(cl * cl + 2.0 * ct * ct)
+  let fp2 = FAB_TOLERANCE * FAB_TOLERANCE + PLACE_TOLERANCE * PLACE_TOLERANCE
+  let tz = Math.sqrt(cl * cl + fp2)
+  let tg = Math.sqrt(cs * cs + fp2)
+  let tx = Math.sqrt(cw * cw + fp2)
+  let lmin = span - spanTol
+  let smax = span + spanTol - 2.0 * (leadLength - leadLengthTol)
+  let wmin = width - widthTol
+  let land = Land()
+  land.z = lmin + 2.0 * toeFillet(lead, d) + tz
+  land.g = Math.max(0.05, smax - 2.0 * heelFillet(lead, d) - tg)
+  land.w = wmin + 2.0 * sideFillet(lead, d, pitch) + tx
+  if pitch > 0.0 {
+    // A gap of at least 0.15 mm stays between neighbouring pads.
+    land.w = Math.min(land.w, pitch - 0.15)
+  }
+  return land
+}
+
+fn smdPad(number: string, x: f64, y: f64, sx: f64, sy: f64): PackPad {
+  let p = PackPad()
+  p.number = number
+  p.kind = PackPadKind.Smd
+  p.x = r2(x)
+  p.y = r2(y)
+  p.shape = PackPadShape.RoundRect
+  p.cornerRatio = 0.25
+  p.sizeX = r2(sx)
+  p.sizeY = r2(sy)
+  return p
+}
+
+fn holePad(number: string, shape: PackPadShape, x: f64, y: f64, sx: f64, sy: f64, drill: f64): PackPad {
+  let p = PackPad()
+  p.number = number
+  p.kind = PackPadKind.PlatedHole
+  p.x = r2(x)
+  p.y = r2(y)
+  p.shape = shape
+  p.sizeX = r2(sx)
+  p.sizeY = r2(sy)
+  p.drill = r2(drill)
+  return p
+}
+
+fn addShape(fp: PackFootprint, kind: PackShapeKind, role: PackLayerRole, width: f64): PackShape {
+  let s = PackShape()
+  s.kind = kind
+  s.role = role
+  s.width = width
+  fp.shapes.add(s)
+  return s
+}
+
+fn addLine(fp: PackFootprint, role: PackLayerRole, x1: f64, y1: f64, x2: f64, y2: f64, width: f64) {
+  let s = addShape(fp, PackShapeKind.Line, role, width)
+  s.points.add(r2(x1))
+  s.points.add(r2(y1))
+  s.points.add(r2(x2))
+  s.points.add(r2(y2))
+}
+
+fn addText(fp: PackFootprint, role: PackLayerRole, text: string, x: f64, y: f64, height: f64) {
+  let s = addShape(fp, PackShapeKind.Text, role, 0.1)
+  s.text = text
+  s.points.add(r2(x))
+  s.points.add(r2(y))
+  s.height = r2(height)
+  s.alignX = 0
+  s.alignY = 0
+}
+
+// An axis-aligned silkscreen line, cut wherever it comes closer than the clearance to a pad; the pieces shorter than 0.3 mm go.
+fn silkLine(fp: PackFootprint, ax: f64, ay: f64, bx: f64, by: f64) {
+  // Plus 0.01 for the rounding of the pads' and the line's coordinates to 0.01 mm.
+  let reach = SILK_CLEARANCE + SILK_WIDTH / 2.0 + 0.01
+  let horizontal = Math.abs(ay - by) < 0.000001
+  var lo = Math.min(ay, by)
+  var hi = Math.max(ay, by)
+  var fixed = ax
+  if horizontal {
+    lo = Math.min(ax, bx)
+    hi = Math.max(ax, bx)
+    fixed = ay
+  }
+  let los = List<f64>()
+  let his = List<f64>()
+  for pad in fp.pads {
+    let hx = pad.sizeX / 2.0 + reach
+    let hy = pad.sizeY / 2.0 + reach
+    if horizontal {
+      if Math.abs(fixed - pad.y) < hy - 0.000001 {
+        los.add(pad.x - hx)
+        his.add(pad.x + hx)
+      }
+    } else {
+      if Math.abs(fixed - pad.x) < hx - 0.000001 {
+        los.add(pad.y - hy)
+        his.add(pad.y + hy)
+      }
+    }
+  }
+  var cursor = lo
+  while cursor < hi {
+    var best = -1
+    for k in 0..los.count {
+      if his[k] > cursor {
+        if best < 0 || los[k] < los[best] {
+          best = k
+        }
+      }
+    }
+    var pieceEnd = hi
+    var next = hi
+    if best >= 0 && los[best] < hi {
+      pieceEnd = los[best]
+      next = his[best]
+    }
+    if pieceEnd - cursor >= 0.3 {
+      if horizontal {
+        addLine(fp, PackLayerRole.SilkTop, cursor, fixed, pieceEnd, fixed, SILK_WIDTH)
+      } else {
+        addLine(fp, PackLayerRole.SilkTop, fixed, cursor, fixed, pieceEnd, SILK_WIDTH)
+      }
+    }
+    cursor = next
+    if best < 0 || los[best] >= hi {
+      break
+    }
+  }
+}
+
+fn signOf(v: f64): f64 {
+  if v < 0.0 {
+    return -1.0
+  }
+  return 1.0
+}
+
+// The direction (-1, 0 or 1) from a to b.
+fn towards(a: f64, b: f64): f64 {
+  if b > a + 0.0000001 {
+    return 1.0
+  }
+  if b < a - 0.0000001 {
+    return -1.0
+  }
+  return 0.0
+}
+
+// Everything but the pads: the fab outline of the body with pin 1's corner chamfered, the silkscreen kept clear of the pads, the pin-1
+// marker, the courtyard (body and pads plus an excess per density, rounded outwards to 0.01 mm), and the {Designator} and {Value}
+// placeholders. Call it after the pads are in.
+fn decorate(fp: PackFootprint, d: WizardDensity, bodyX: f64, bodyY: f64, cy: f64) {
+  let bl = -bodyX / 2.0
+  let br = bodyX / 2.0
+  let bb = cy - bodyY / 2.0
+  let bt = cy + bodyY / 2.0
+  var minX = bl
+  var maxX = br
+  var minY = bb
+  var maxY = bt
+  for pad in fp.pads {
+    minX = Math.min(minX, pad.x - pad.sizeX / 2.0)
+    maxX = Math.max(maxX, pad.x + pad.sizeX / 2.0)
+    minY = Math.min(minY, pad.y - pad.sizeY / 2.0)
+    maxY = Math.max(maxY, pad.y + pad.sizeY / 2.0)
+  }
+
+  // Pin 1's corner, and the fab outline as a polygon, counter-clockwise from the bottom left.
+  let first = fp.pads[0]
+  let right = first.x > 0.0000001
+  let below = first.y - cy < -0.0000001
+  var corner = 3
+  if right && below {
+    corner = 1
+  } else if right {
+    corner = 2
+  } else if below {
+    corner = 0
+  }
+  let chamfer = Math.min(1.0, 0.25 * Math.min(bodyX, bodyY))
+  let cornersX = List<f64>()
+  let cornersY = List<f64>()
+  cornersX.add(bl)
+  cornersY.add(bb)
+  cornersX.add(br)
+  cornersY.add(bb)
+  cornersX.add(br)
+  cornersY.add(bt)
+  cornersX.add(bl)
+  cornersY.add(bt)
+  let fab = addShape(fp, PackShapeKind.Polygon, PackLayerRole.FabTop, 0.1)
+  for k in 0..4 {
+    let prev = (k + 3) % 4
+    let next = (k + 1) % 4
+    if k == corner {
+      fab.points.add(r2(cornersX[k] + chamfer * towards(cornersX[k], cornersX[prev])))
+      fab.points.add(r2(cornersY[k] + chamfer * towards(cornersY[k], cornersY[prev])))
+      fab.points.add(r2(cornersX[k] + chamfer * towards(cornersX[k], cornersX[next])))
+      fab.points.add(r2(cornersY[k] + chamfer * towards(cornersY[k], cornersY[next])))
+    } else {
+      fab.points.add(r2(cornersX[k]))
+      fab.points.add(r2(cornersY[k]))
+    }
+  }
+
+  // The silkscreen: the body's outline a little outside it, cut where a pad comes near.
+  let sl = bl - 0.11
+  let sr = br + 0.11
+  let sb = bb - 0.11
+  let st = bt + 0.11
+  silkLine(fp, sl, sb, sr, sb)
+  silkLine(fp, sr, sb, sr, st)
+  silkLine(fp, sr, st, sl, st)
+  silkLine(fp, sl, st, sl, sb)
+
+  // The pin-1 marker, outside pad 1 along the axis it lies on, clear of it by the silkscreen clearance.
+  let markerRadius = 0.15
+  var markerX = first.x
+  var markerY = first.y
+  // Plus 0.01 for the rounding of the coordinates. The courtyard is the body's and the pads' only, so the marker may lie outside it.
+  let away = SILK_CLEARANCE + markerRadius + 0.01
+  if Math.abs(first.x) >= Math.abs(first.y) {
+    markerX = first.x + signOf(first.x) * (first.sizeX / 2.0 + away)
+  } else {
+    markerY = first.y + signOf(first.y) * (first.sizeY / 2.0 + away)
+  }
+  let marker = addShape(fp, PackShapeKind.Circle, PackLayerRole.SilkTop, 0.0)
+  marker.points.add(r2(markerX))
+  marker.points.add(r2(markerY))
+  marker.radius = markerRadius
+  marker.filled = true
+
+  // The courtyard.
+  let excess = pick(d, 0.5, 0.25, 0.1)
+  let cx1 = down2(minX - excess)
+  let cy1 = down2(minY - excess)
+  let cx2 = up2(maxX + excess)
+  let cy2 = up2(maxY + excess)
+  let court = addShape(fp, PackShapeKind.Rect, PackLayerRole.CourtyardTop, 0.05)
+  court.points.add(cx1)
+  court.points.add(cy1)
+  court.points.add(cx2)
+  court.points.add(cy2)
+
+  addText(fp, PackLayerRole.SilkTop, "{Designator}", 0.0, cy2 + 0.7, 1.0)
+  addText(fp, PackLayerRole.FabTop, "{Value}", 0.0, cy, Math.max(0.3, Math.min(0.8, 0.6 * Math.min(bodyX, bodyY))))
+}
+
+// The pad's drill for a lead: its largest dimension (the diagonal of a rectangle) plus an allowance, rounded up to 0.05 mm.
+fn drillFor(input: WizardInput): f64 {
+  var lead = input.leadWidth
+  if input.leadThickness > 0.0 {
+    lead = Math.sqrt(input.leadWidth * input.leadWidth + input.leadThickness * input.leadThickness)
+  }
+  return up05(lead + pick(input.density, 0.35, 0.25, 0.15))
+}
+
+// The pad diameter of a hole: the drill plus two annular rings, no wider than the pitch less 0.25 mm.
+fn holePadSize(input: WizardInput, drill: f64): f64 {
+  let ring = pick(input.density, 0.4, 0.3, 0.2)
+  var size = drill + 2.0 * ring
+  if input.pitch > 0.0 {
+    size = Math.min(size, input.pitch - 0.25)
+  }
+  return size
+}
+
+fn nameOfThroughHole(prefix: string, rowSpan: f64, input: WizardInput): string {
+  var span = ""
+  if rowSpan > 0.0 {
+    span = "${hundredths(rowSpan)}"
+  }
+  return "${prefix}${span}W${hundredths(input.leadWidth)}P${hundredths(input.pitch)}L${hundredths(input.bodyY)}H${hundredths(input.bodyHeight)}Q${input.pins}${densityLetter(input.density)}"
+}
+
+fn describeDensity(d: WizardDensity): string {
+  if d == WizardDensity.Most {
+    return "most protrusion"
+  }
+  if d == WizardDensity.Nominal {
+    return "nominal protrusion"
+  }
+  return "least protrusion"
+}
+
+fn chipKindName(k: WizardChipKind): string {
+  if k == WizardChipKind.Resistor {
+    return "resistor"
+  }
+  if k == WizardChipKind.Capacitor {
+    return "capacitor"
+  }
+  if k == WizardChipKind.Inductor {
+    return "inductor"
+  }
+  return "LED"
+}
+
+fn chipPrefix(k: WizardChipKind): string {
+  if k == WizardChipKind.Resistor {
+    return "R"
+  }
+  if k == WizardChipKind.Capacitor {
+    return "C"
+  }
+  if k == WizardChipKind.Inductor {
+    return "L"
+  }
+  return "LED"
+}
+
+// The two terminals of a chip or a SOD, centred on the origin.
+fn addTwoTerminal(fp: PackFootprint, input: WizardInput, lead: WizardLead) {
+  let land = landPattern(lead, input.density, 0.0, input.leadSpan, input.spanTol, input.leadLength, input.leadLengthTol, input.leadWidth, input.leadWidthTol)
+  let c = (land.z + land.g) / 4.0
+  let len = (land.z - land.g) / 2.0
+  fp.pads.add(smdPad("1", -c, 0.0, len, land.w))
+  fp.pads.add(smdPad("2", c, 0.0, len, land.w))
+}
+
+// A dual row: perSide pads on each side, pin 1 at the top left, the numbers going down the left side and up the right.
+fn addDualRow(fp: PackFootprint, land: Land, pitch: f64, perSide: i32) {
+  let c = (land.z + land.g) / 4.0
+  let len = (land.z - land.g) / 2.0
+  for i in 0..perSide {
+    let y = ((perSide - 1) * 0.5 - i) * pitch
+    fp.pads.add(smdPad("${i + 1}", -c, y, len, land.w))
+  }
+  for i in 0..perSide {
+    let y = (i - (perSide - 1) * 0.5) * pitch
+    fp.pads.add(smdPad("${perSide + i + 1}", c, y, len, land.w))
+  }
+}
+
+// A quad: perSide pads on each of the four sides, counter-clockwise from the top of the left side.
+fn addQuadRow(fp: PackFootprint, land: Land, pitch: f64, perSide: i32) {
+  let c = (land.z + land.g) / 4.0
+  let len = (land.z - land.g) / 2.0
+  for i in 0..perSide {
+    let along = ((perSide - 1) * 0.5 - i) * pitch
+    fp.pads.add(smdPad("${i + 1}", -c, along, len, land.w))
+  }
+  for i in 0..perSide {
+    let along = (i - (perSide - 1) * 0.5) * pitch
+    fp.pads.add(smdPad("${perSide + i + 1}", along, -c, land.w, len))
+  }
+  for i in 0..perSide {
+    let along = (i - (perSide - 1) * 0.5) * pitch
+    fp.pads.add(smdPad("${2 * perSide + i + 1}", c, along, len, land.w))
+  }
+  for i in 0..perSide {
+    let along = ((perSide - 1) * 0.5 - i) * pitch
+    fp.pads.add(smdPad("${3 * perSide + i + 1}", along, c, land.w, len))
+  }
+}
+
+// A QFN's exposed pad: the copper pad, its paste split into windows (Aperture pads of the same number; the pad itself takes no
+// paste), and the thermal vias as plated holes with the same number.
+fn addExposedPad(fp: PackFootprint, input: WizardInput, number: string) {
+  let pad = smdPad(number, 0.0, 0.0, input.epadX, input.epadY)
+  pad.shape = PackPadShape.Rect
+  pad.inheritPaste = false
+  pad.pasteExpansion = -Math.min(pad.sizeX, pad.sizeY) / 2.0
+  fp.pads.add(pad)
+  var windows = 3
+  if Math.min(input.epadX, input.epadY) <= 1.6 {
+    windows = 1
+  } else if Math.min(input.epadX, input.epadY) <= 3.2 {
+    windows = 2
+  }
+  let cellX = input.epadX / windows
+  let cellY = input.epadY / windows
+  for i in 0..windows {
+    for j in 0..windows {
+      let window = smdPad(number, (i - (windows - 1) * 0.5) * cellX, (j - (windows - 1) * 0.5) * cellY, cellX * 0.77, cellY * 0.77)
+      window.kind = PackPadKind.Aperture
+      window.shape = PackPadShape.Rect
+      window.inheritMask = false
+      window.maskExpansion = -Math.min(window.sizeX, window.sizeY)
+      fp.pads.add(window)
+    }
+  }
+  let grid = input.thermalViaGrid
+  if grid > 0 {
+    var step = 1.2
+    if grid > 1 {
+      step = Math.min(1.2, (Math.min(input.epadX, input.epadY) - VIA_PAD) / (grid - 1))
+    }
+    for i in 0..grid {
+      for j in 0..grid {
+        fp.pads.add(holePad(number, PackPadShape.Round, (i - (grid - 1) * 0.5) * step, (j - (grid - 1) * 0.5) * step, VIA_PAD, VIA_PAD, VIA_DRILL))
+      }
+    }
+  }
+}
+
+fn addSot23Pad(fp: PackFootprint, land: Land, number: i32, side: f64, y: f64) {
+  let c = (land.z + land.g) / 4.0
+  let len = (land.z - land.g) / 2.0
+  fp.pads.add(smdPad("${number}", side * c, y, len, land.w))
+}
+
+fn makeSot23(fp: PackFootprint, input: WizardInput, land: Land) {
+  let p = input.pitch
+  if input.pins == 5 {
+    addSot23Pad(fp, land, 1, -1.0, p)
+    addSot23Pad(fp, land, 2, -1.0, 0.0)
+    addSot23Pad(fp, land, 3, -1.0, -p)
+    addSot23Pad(fp, land, 4, 1.0, -p)
+    addSot23Pad(fp, land, 5, 1.0, p)
+  } else if input.pins == 6 {
+    addSot23Pad(fp, land, 1, -1.0, p)
+    addSot23Pad(fp, land, 2, -1.0, 0.0)
+    addSot23Pad(fp, land, 3, -1.0, -p)
+    addSot23Pad(fp, land, 4, 1.0, -p)
+    addSot23Pad(fp, land, 5, 1.0, 0.0)
+    addSot23Pad(fp, land, 6, 1.0, p)
+  } else {
+    addSot23Pad(fp, land, 1, -1.0, p)
+    addSot23Pad(fp, land, 2, -1.0, -p)
+    addSot23Pad(fp, land, 3, 1.0, 0.0)
+  }
+}
+
+// A column of through-hole pads along y (pin 1 at the top) in `rows` rows, numbered across (a 2xN header: 1 and 2 on the top row) or,
+// when downThenUp, down the left row and up the right (a DIP).
+fn addHoleColumns(fp: PackFootprint, input: WizardInput, drill: f64, padD: f64, oblong: bool, rowX: f64) {
+  var rows = Math.max(1, input.rows)
+  if input.family == WizardFamily.Dip {
+    rows = 2
+  }
+  let perRow = input.pins / rows
+  for k in 0..input.pins {
+    var row = k % rows
+    var i = k / rows
+    var x = (row - (rows - 1) * 0.5) * rowX
+    let number = k + 1
+    if input.family == WizardFamily.Dip {
+      row = if k < perRow { 0 } else { 1 }
+      i = if k < perRow { k } else { input.pins - 1 - k }
+      x = (row - 0.5) * rowX
+    }
+    let y = ((perRow - 1) * 0.5 - i) * input.pitch
+    if k == 0 {
+      fp.pads.add(holePad("1", PackPadShape.Rect, x, y, padD, padD, drill))
+    } else if oblong {
+      fp.pads.add(holePad("${number}", PackPadShape.Oblong, x, y, padD + 0.4, padD, drill))
+    } else {
+      fp.pads.add(holePad("${number}", PackPadShape.Round, x, y, padD, padD, drill))
+    }
+  }
+}
+
+// A row of through-hole pads along x, pin 1 at the left.
+fn addHoleRow(fp: PackFootprint, input: WizardInput, drill: f64, padD: f64, shape: PackPadShape) {
+  for k in 0..input.pins {
+    let x = (k - (input.pins - 1) * 0.5) * input.pitch
+    if k == 0 {
+      fp.pads.add(holePad("1", PackPadShape.Rect, x, 0.0, padD, padD, drill))
+    } else if shape == PackPadShape.Oblong {
+      fp.pads.add(holePad("${k + 1}", PackPadShape.Oblong, x, 0.0, padD, padD + 0.4, drill))
+    } else {
+      fp.pads.add(holePad("${k + 1}", shape, x, 0.0, padD, padD, drill))
+    }
+  }
+}
+
+// The footprint of a package from its dimensions. Never throws: a count that does not fit the family is brought to the nearest that does.
+fn makeFootprint(input: WizardInput): PackFootprint {
+  let fp = PackFootprint()
+  let letter = densityLetter(input.density)
+  let f = input.family
+  var assembly = PackAssembly.Smd
+  var kind = ""
+  if f == WizardFamily.Chip {
+    addTwoTerminal(fp, input, WizardLead.Chip)
+    let prefix = chipPrefix(input.chipKind)
+    let metric = twoDigits(tenths(input.bodyX)) + twoDigits(tenths(input.bodyY))
+    fp.name = "${prefix}_${input.chipSize}_${metric}Metric"
+    kind = "Chip ${chipKindName(input.chipKind)} ${input.chipSize} (${metric} metric)"
+  } else if f == WizardFamily.Sod {
+    addTwoTerminal(fp, input, WizardLead.GullWing)
+    fp.name = "SOD${tenths(input.leadSpan)}${tenths(input.bodyY)}X${hundredths(input.bodyHeight)}${letter}"
+    kind = "SOD diode, body ${input.bodyX} x ${input.bodyY} mm"
+  } else if f == WizardFamily.Sot23 || f == WizardFamily.Sot223 {
+    var pins = input.pins
+    if f == WizardFamily.Sot23 && pins != 5 && pins != 6 {
+      pins = 3
+    }
+    if f == WizardFamily.Sot223 {
+      pins = 4
+    }
+    let land = landPattern(WizardLead.GullWing, input.density, input.pitch, input.leadSpan, input.spanTol, input.leadLength, input.leadLengthTol, input.leadWidth, input.leadWidthTol)
+    if f == WizardFamily.Sot23 {
+      makeSot23(fp, input, land)
+      fp.name = "SOT${hundredths(input.pitch)}P${hundredths(input.leadSpan)}X${hundredths(input.bodyHeight)}-${pins}${letter}"
+      kind = "SOT-23, ${pins} pins, ${input.pitch} mm pitch"
+    } else {
+      addSot23Pad(fp, land, 1, -1.0, input.pitch)
+      addSot23Pad(fp, land, 2, -1.0, 0.0)
+      addSot23Pad(fp, land, 3, -1.0, -input.pitch)
+      let tab = landPattern(WizardLead.GullWing, input.density, 0.0, input.leadSpan, input.spanTol, input.leadLength, input.leadLengthTol, input.tabWidth, input.tabWidthTol)
+      fp.pads.add(smdPad("4", (tab.z + tab.g) / 4.0, 0.0, (tab.z - tab.g) / 2.0, tab.w))
+      fp.name = "SOT${hundredths(input.pitch)}P${hundredths(input.leadSpan)}X${hundredths(input.bodyHeight)}-4${letter}"
+      kind = "SOT-223, 4 pins with the tab"
+    }
+  } else if f == WizardFamily.Soic || f == WizardFamily.Ssop || f == WizardFamily.Tssop {
+    let perSide = Math.max(1, input.pins / 2)
+    let land = landPattern(WizardLead.GullWing, input.density, input.pitch, input.leadSpan, input.spanTol, input.leadLength, input.leadLengthTol, input.leadWidth, input.leadWidthTol)
+    addDualRow(fp, land, input.pitch, perSide)
+    var family = "SOIC"
+    if f == WizardFamily.Ssop {
+      family = "SSOP"
+    } else if f == WizardFamily.Tssop {
+      family = "TSSOP"
+    }
+    fp.name = "${family}${hundredths(input.pitch)}P${hundredths(input.leadSpan)}X${hundredths(input.bodyHeight)}-${perSide * 2}${letter}"
+    kind = "${family}, ${perSide * 2} pins, ${input.pitch} mm pitch"
+  } else if f == WizardFamily.Qfp || f == WizardFamily.Qfn {
+    let perSide = Math.max(1, input.pins / 4)
+    var lead = WizardLead.GullWing
+    if f == WizardFamily.Qfn {
+      lead = WizardLead.FlatNoLead
+    }
+    let land = landPattern(lead, input.density, input.pitch, input.leadSpan, input.spanTol, input.leadLength, input.leadLengthTol, input.leadWidth, input.leadWidthTol)
+    addQuadRow(fp, land, input.pitch, perSide)
+    var total = perSide * 4
+    if f == WizardFamily.Qfp {
+      fp.name = "QFP${hundredths(input.pitch)}P${hundredths(input.leadSpan)}X${hundredths(input.leadSpan)}X${hundredths(input.bodyHeight)}-${total}${letter}"
+      kind = "QFP, ${total} pins, ${input.pitch} mm pitch"
+    } else {
+      var epad = false
+      if input.epadX > 0.0 && input.epadY > 0.0 {
+        addExposedPad(fp, input, "${total + 1}")
+        epad = true
+        total = total + 1
+        if input.thermalViaGrid > 0 {
+          assembly = PackAssembly.Mixed
+        }
+      }
+      fp.name = "QFN${hundredths(input.pitch)}P${hundredths(input.bodyX)}X${hundredths(input.bodyY)}X${hundredths(input.bodyHeight)}-${total}${letter}"
+      kind = "QFN, ${perSide * 4} pins, ${input.pitch} mm pitch"
+      if epad {
+        kind = kind + ", exposed pad ${input.epadX} x ${input.epadY} mm"
+      }
+    }
+  } else {
+    assembly = PackAssembly.ThroughHole
+    let drill = drillFor(input)
+    let padD = holePadSize(input, drill)
+    if f == WizardFamily.Dip {
+      addHoleColumns(fp, input, drill, padD, true, input.rowSpacing)
+      fp.name = nameOfThroughHole("DIP", input.rowSpacing, input)
+      kind = "DIP, ${input.pins} pins, ${input.pitch} mm pitch, ${input.rowSpacing} mm between rows"
+    } else if f == WizardFamily.Sip {
+      addHoleColumns(fp, input, drill, padD, false, 0.0)
+      fp.name = nameOfThroughHole("SIP", 0.0, input)
+      kind = "SIP, ${input.pins} pins, ${input.pitch} mm pitch"
+    } else if f == WizardFamily.PinHeader {
+      addHoleColumns(fp, input, drill, padD, false, input.pitch)
+      fp.name = "HDR${input.rows}X${input.pins / input.rows}P${hundredths(input.pitch)}${letter}"
+      kind = "Pin header ${input.rows}x${input.pins / input.rows}, ${input.pitch} mm pitch"
+    } else if f == WizardFamily.To92 {
+      addHoleRow(fp, input, drill, padD, PackPadShape.Oblong)
+      fp.name = nameOfThroughHole("TO92", 0.0, input)
+      kind = "TO-92, ${input.pins} pins inline"
+    } else if f == WizardFamily.To220 {
+      addHoleRow(fp, input, drill, padD, PackPadShape.Oblong)
+      fp.name = nameOfThroughHole("TO220", 0.0, input)
+      kind = "TO-220, ${input.pins} pins, vertical"
+    } else {
+      addHoleRow(fp, input, drill, padD, PackPadShape.Round)
+      fp.name = "TERM${input.rows}X${input.pins}P${hundredths(input.pitch)}${letter}"
+      kind = "Screw terminal, ${input.pins} pins, ${input.pitch} mm pitch"
+    }
+  }
+  fp.assembly = assembly
+  fp.description = "${kind}, ${describeDensity(input.density)} land pattern, from the package's dimensions"
+  fp.keywords = fp.name
+  decorate(fp, input.density, input.bodyX, input.bodyY, input.bodyOffsetY)
+  return fp
+}
+
+// The typical dimensions of a chip of an imperial size code: 0201, 0402, 0603, 0805, 1206, 1210, 2010 or 2512 (0603 for any other).
+fn chipPreset(kind: WizardChipKind, size: string): WizardInput {
+  let w = WizardInput()
+  w.family = WizardFamily.Chip
+  w.chipKind = kind
+  w.chipSize = size
+  w.pins = 2
+  w.pitch = 0.0
+  if size == "0201" {
+    setChip(w, 0.6, 0.3, 0.15, 0.03, 0.03, 0.05, 0.25)
+  } else if size == "0402" {
+    setChip(w, 1.0, 0.5, 0.25, 0.05, 0.05, 0.1, 0.35)
+  } else if size == "0805" {
+    setChip(w, 2.0, 1.25, 0.5, 0.1, 0.1, 0.15, 0.5)
+  } else if size == "1206" {
+    setChip(w, 3.2, 1.6, 0.5, 0.15, 0.15, 0.15, 0.55)
+  } else if size == "1210" {
+    setChip(w, 3.2, 2.5, 0.5, 0.15, 0.15, 0.15, 0.55)
+  } else if size == "2010" {
+    setChip(w, 5.0, 2.5, 0.6, 0.15, 0.15, 0.15, 0.55)
+  } else if size == "2512" {
+    setChip(w, 6.3, 3.2, 0.6, 0.2, 0.2, 0.2, 0.55)
+  } else {
+    w.chipSize = "0603"
+    setChip(w, 1.6, 0.8, 0.35, 0.1, 0.1, 0.1, 0.45)
+  }
+  return w
+}
+
+// A chip's length, width and terminal length, each with its tolerance, and its height.
+fn setChip(w: WizardInput, length: f64, width: f64, terminal: f64, lengthTol: f64, widthTol: f64, terminalTol: f64, height: f64) {
+  w.bodyX = length
+  w.bodyY = width
+  w.bodyHeight = height
+  w.leadSpan = length
+  w.spanTol = lengthTol
+  w.leadLength = terminal
+  w.leadLengthTol = terminalTol
+  w.leadWidth = width
+  w.leadWidthTol = widthTol
+}
+
+// The typical dimensions of a SOD package: "123" (SOD-123) or "323" (SOD-323).
+fn sodPreset(code: string): WizardInput {
+  let w = WizardInput()
+  w.family = WizardFamily.Sod
+  w.pins = 2
+  w.pitch = 0.0
+  if code == "323" {
+    w.bodyX = 1.7
+    w.bodyY = 1.25
+    w.bodyHeight = 1.0
+    w.leadSpan = 2.5
+    w.spanTol = 0.2
+    w.leadLength = 0.35
+    w.leadLengthTol = 0.1
+    w.leadWidth = 0.4
+    w.leadWidthTol = 0.1
+  } else {
+    w.bodyX = 2.7
+    w.bodyY = 1.6
+    w.bodyHeight = 1.35
+    w.leadSpan = 3.7
+    w.spanTol = 0.15
+    w.leadLength = 0.4
+    w.leadLengthTol = 0.15
+    w.leadWidth = 0.9
+    w.leadWidthTol = 0.1
+  }
+  return w
+}
+
+// A pin header of `rows` rows (1 or 2) of perRow pins, at 2.54 mm or 1.27 mm pitch.
+fn headerPreset(rows: i32, perRow: i32, pitch: f64): WizardInput {
+  let w = wizardPreset(WizardFamily.PinHeader, perRow * rows, pitch)
+  w.rows = rows
+  w.bodyX = r2(rows * w.pitch)
+  w.bodyY = r2(perRow * w.pitch)
+  return w
+}
+
+// The typical dimensions of a package of a family with this many pins at this pitch (0 = the family's usual pitch). The sizes of a
+// body that datasheets do not give by a rule (QFP, QFN) are estimated from the pins and the pitch; change bodyX, bodyY and leadSpan
+// when the datasheet says otherwise.
+fn wizardPreset(family: WizardFamily, pins: i32, pitch: f64): WizardInput {
+  let w = WizardInput()
+  w.family = family
+  w.pins = pins
+  if family == WizardFamily.Chip {
+    return chipPreset(WizardChipKind.Resistor, "0603")
+  }
+  if family == WizardFamily.Sod {
+    return sodPreset("123")
+  }
+  if family == WizardFamily.Sot23 {
+    w.pitch = 0.95
+    w.bodyX = 1.3
+    w.bodyY = 2.9
+    w.bodyHeight = 1.15
+    w.leadSpan = 2.4
+    w.spanTol = 0.25
+    w.leadLength = 0.45
+    w.leadLengthTol = 0.15
+    w.leadWidth = 0.4
+    w.leadWidthTol = 0.1
+    if pins != 5 && pins != 6 {
+      w.pins = 3
+    }
+    return w
+  }
+  if family == WizardFamily.Sot223 {
+    w.pins = 4
+    w.pitch = 2.3
+    w.bodyX = 3.5
+    w.bodyY = 6.5
+    w.bodyHeight = 1.8
+    w.leadSpan = 7.0
+    w.spanTol = 0.3
+    w.leadLength = 0.9
+    w.leadLengthTol = 0.15
+    w.leadWidth = 0.75
+    w.leadWidthTol = 0.1
+    w.tabWidth = 3.0
+    w.tabWidthTol = 0.1
+    return w
+  }
+  if family == WizardFamily.Soic {
+    w.pitch = if pitch > 0.0 { pitch } else { 1.27 }
+    w.bodyX = 3.9
+    w.bodyY = up05((Math.max(1, pins / 2) - 1) * w.pitch + 1.05)
+    w.bodyHeight = 1.75
+    w.leadSpan = 6.0
+    w.spanTol = 0.2
+    w.leadLength = 0.835
+    w.leadLengthTol = 0.435
+    w.leadWidth = 0.41
+    w.leadWidthTol = 0.1
+    return w
+  }
+  if family == WizardFamily.Ssop {
+    w.pitch = if pitch > 0.0 { pitch } else { 0.65 }
+    w.bodyX = 5.3
+    w.bodyY = up05((Math.max(1, pins / 2) - 1) * w.pitch + 1.0)
+    w.bodyHeight = 2.0
+    w.leadSpan = 7.8
+    w.spanTol = 0.4
+    w.leadLength = 0.75
+    w.leadLengthTol = 0.15
+    w.leadWidth = 0.3
+    w.leadWidthTol = 0.08
+    return w
+  }
+  if family == WizardFamily.Tssop {
+    w.pitch = if pitch > 0.0 { pitch } else { 0.65 }
+    w.bodyX = 4.4
+    w.bodyY = up05((Math.max(1, pins / 2) - 1) * w.pitch + 1.0)
+    w.bodyHeight = 1.2
+    w.leadSpan = 6.4
+    w.spanTol = 0.2
+    w.leadLength = 0.6
+    w.leadLengthTol = 0.15
+    w.leadWidth = r2(0.38 * w.pitch)
+    w.leadWidthTol = r2(0.1 * w.pitch)
+    return w
+  }
+  if family == WizardFamily.Qfp {
+    w.pitch = if pitch > 0.0 { pitch } else { 0.5 }
+    let perSide = Math.max(1, pins / 4)
+    let body = Math.floor((perSide - 1) * w.pitch + 1.5 + 0.5)
+    w.bodyX = body
+    w.bodyY = body
+    w.bodyHeight = 1.6
+    w.leadSpan = body + 2.0
+    w.spanTol = 0.2
+    w.leadLength = 0.6
+    w.leadLengthTol = 0.15
+    w.leadWidth = r2(0.44 * w.pitch)
+    w.leadWidthTol = 0.05
+    return w
+  }
+  if family == WizardFamily.Qfn {
+    w.pitch = if pitch > 0.0 { pitch } else { 0.5 }
+    let perSide = Math.max(1, pins / 4)
+    let body = ceilOf((perSide - 1) * w.pitch + 1.5 - 0.0000001)
+    w.bodyX = body
+    w.bodyY = body
+    w.bodyHeight = 0.8
+    w.leadSpan = body
+    w.spanTol = 0.05
+    w.leadLength = 0.4
+    w.leadLengthTol = 0.05
+    w.leadWidth = r2(0.5 * w.pitch)
+    w.leadWidthTol = 0.05
+    w.epadX = r2(body - 1.3)
+    w.epadY = r2(body - 1.3)
+    return w
+  }
+  if family == WizardFamily.Dip {
+    w.pitch = 2.54
+    w.rowSpacing = 7.62
+    w.bodyX = 6.35
+    w.bodyY = r2((pins / 2) * 2.54 - 0.57)
+    w.bodyHeight = 5.08
+    w.leadWidth = 0.46
+    w.leadThickness = 0.25
+    return w
+  }
+  if family == WizardFamily.Sip {
+    w.pitch = if pitch > 0.0 { pitch } else { 2.54 }
+    w.bodyX = 2.5
+    w.bodyY = r2(pins * w.pitch)
+    w.bodyHeight = 6.0
+    w.leadWidth = 0.5
+    w.leadThickness = 0.25
+    return w
+  }
+  if family == WizardFamily.PinHeader {
+    w.pitch = if pitch > 0.0 { pitch } else { 2.54 }
+    w.rows = 1
+    w.bodyX = w.pitch
+    w.bodyY = r2(pins * w.pitch)
+    w.bodyHeight = if w.pitch > 2.0 { 2.5 } else { 1.5 }
+    w.leadWidth = if w.pitch > 2.0 { 0.64 } else { 0.3 }
+    w.leadThickness = w.leadWidth
+    return w
+  }
+  if family == WizardFamily.To92 {
+    w.pins = 3
+    w.pitch = 1.27
+    w.bodyX = 4.8
+    w.bodyY = 3.8
+    w.bodyHeight = 4.5
+    w.bodyOffsetY = 0.6
+    w.leadWidth = 0.5
+    return w
+  }
+  if family == WizardFamily.To220 {
+    w.pins = 3
+    w.pitch = 2.54
+    w.bodyX = 10.0
+    w.bodyY = 4.5
+    w.bodyHeight = 4.5
+    w.bodyOffsetY = 1.3
+    w.leadWidth = 0.8
+    w.leadThickness = 0.5
+    return w
+  }
+  w.pitch = if pitch > 0.0 { pitch } else { 5.08 }
+  w.bodyX = r2(pins * w.pitch)
+  w.bodyY = r2(2.0 * w.pitch)
+  w.bodyHeight = 10.0
+  w.leadWidth = 1.2
+  return w
+}
