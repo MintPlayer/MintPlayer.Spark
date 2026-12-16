@@ -1,5 +1,5 @@
-import type { DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
-import { DRAWING_PANE, isRecord, isSketchPane, SKETCH_PREFIX } from './tool-windows';
+import type { DockLayoutInput, DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
+import { DRAWING_PANE, isRecord, isSketchPane, SKETCH_PREFIX, snapshotOf } from './tool-windows';
 
 /*
  * The drawing's sketches in the dock (owner, 2026-12-03; docs/mercator_PRD.md §5.56): a pane per layout, side by side.
@@ -96,24 +96,23 @@ export function withSketchInPlace(layout: DockLayoutSnapshot, pane: string, of: 
   };
 }
 
-/** A closed sketch beside an open one, or below it: it takes half of that one's pane, and of no other (D81). */
+/**
+ * A closed sketch beside an open one, or below it: it takes half of that one's pane, and of no other (D81). The two are a split of
+ * their own, also in a split that runs the same way (library update PRD D23): spliced into it, they would give it weights, and a
+ * phone's tools, fitted by the dock only in a split without them, would take half the screen. The dock merges the nest into a
+ * weighted split itself, and keeps it in one without weights (ng-bootstrap#504).
+ */
 export function withSketchBeside(layout: DockLayoutSnapshot, pane: string, beside: string, direction: DockSplitNode['direction']): DockLayoutSnapshot {
   const opened: DockStackNode = { kind: 'stack', panes: [pane], activePane: pane };
   const split = (node: DockLayoutNode): DockLayoutNode => {
     if (node.kind === 'stack') return node.panes.includes(beside) ? { kind: 'split', direction, children: [node, opened], sizes: [1, 1] } : node;
     const weights = weightsOf(node);
-    const parts = node.children.flatMap((child, i) => {
-      // In a split that runs the same way, the new pane is one more of its children.
-      if (child.kind === 'stack' && node.direction === direction && child.panes.includes(beside)) {
-        return [
-          { node: child, weight: weights[i] / 2 },
-          { node: opened, weight: weights[i] / 2 },
-        ];
-      }
-      return [{ node: split(child), weight: weights[i] }];
-    });
-    // A split keeps at least the children it had.
-    return splitOf(node.direction, parts, hasWeights(node))!;
+    // A split keeps the children it had.
+    return splitOf(
+      node.direction,
+      node.children.map((child, i) => ({ node: split(child), weight: weights[i] })),
+      hasWeights(node),
+    )!;
   };
   return {
     ...layout,
@@ -180,7 +179,9 @@ export function withWindowsKept(before: DockLayoutSnapshot, after: DockLayoutSna
     const weights = weightsOf(node);
     const windows = windowsOf(node);
     const was = windows === '' ? undefined : splits.find((split) => split.direction === node.direction && windowsOf(split) === windows);
-    if (was === undefined) return { ...node, children };
+    // A split without weights is the dock's to fit to its windows (library update PRD D23): there is no size to keep, and weights of 1
+    // each would hold a phone's tools at half the screen, as the dock keeps the weights it is given.
+    if (was === undefined || !hasWeights(was)) return { ...node, children };
     const total = weightsOf(was).reduce((sum, weight) => sum + weight, 0);
     const shareOf = (child: DockLayoutNode): number | undefined => {
       const at = was.children.findIndex((other) => !hasSketch(other) && windowsOf(other) === windowsOf(child));
@@ -196,6 +197,37 @@ export function withWindowsKept(before: DockLayoutSnapshot, after: DockLayoutSna
   };
   const root = keep(after.root);
   return changed ? { ...after, root } : after;
+}
+
+/**
+ * `withWindowsKept` across every layout the dock tells of one move, until the sizes have gone back to it (D81).
+ *
+ * The dock can tell of a move more than once: a pane docked by a drop is fitted a frame later, and that fit commits the
+ * split's weights again, in the same shape. Measured against the layout it told of last, that second one has the same shape
+ * and keeps nothing, so the windows kept the room the dock had shared with them (the sketch panes E2E, on CI only, where the
+ * frame came before the editor's timer). Each is measured against the layout before the move instead, until the editor has
+ * given the dock the sizes (`given`).
+ */
+export class KeptWindows {
+  private move: { before: DockLayoutSnapshot; told: DockLayoutInput } | null = null;
+
+  /**
+   * The layout to give the dock back for `after`, which it told of while the editor showed `current`: the windows as large
+   * as before the move, or null when there is none. The move goes on only from the layout it told of last; a layout the
+   * editor set in between starts another.
+   */
+  told(current: DockLayoutInput, after: DockLayoutInput): DockLayoutSnapshot | null {
+    const before = this.move !== null && this.move.told === current ? this.move.before : snapshotOf(current);
+    const next = snapshotOf(after);
+    const kept = withWindowsKept(before, next);
+    this.move = kept === next ? null : { before, told: after };
+    return kept === next ? null : kept;
+  }
+
+  /** The dock has the sizes: the next move starts from what it shows. */
+  given(): void {
+    this.move = null;
+  }
 }
 
 /** How the sketches stand to each other, without the tool windows docked among them; null when none is open. */
