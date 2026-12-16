@@ -288,20 +288,15 @@ internal sealed partial class WebhookEndpointManager
     {
         if (id is null || !EndpointIdShape.IsMatch(id))
             return WebhookResult<T>.NotFound();
-        // The delivery engine patches the same document (failure streak, auto-disable): an edit made on a stale copy
-        // must not undo that.
-        session.OptimisticConcurrency = true;
-        var endpoint = await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdFor(id).Value, cancellationToken);
-        if (endpoint is null || !await owners.CanManageAsync(endpoint.Owner, userId, cancellationToken))
-            return WebhookResult<T>.NotFound();
-        try
+        // The delivery engine writes the same document (failure streak, auto-disable): an edit made on a stale copy
+        // must not undo that, so it is done again on the stored one (D42).
+        return await StaleWriteRetry.RunAsync(session, async () =>
         {
+            var endpoint = await session.LoadAsync<WebhookEndpoint>(WebhookEndpoint.IdFor(id).Value, cancellationToken);
+            if (endpoint is null || !await owners.CanManageAsync(endpoint.Owner, userId, cancellationToken))
+                return WebhookResult<T>.NotFound();
             return await action(endpoint);
-        }
-        catch (SparkStoreConcurrencyException)
-        {
-            return WebhookResult<T>.Conflict("The webhook changed meanwhile; reload and try again.");
-        }
+        }, "The webhook changed meanwhile; reload and try again.");
     }
 
     internal string? ValidateUrl(string? url)

@@ -1,6 +1,6 @@
 # PRD and plan: styles, annotation and plotting (Mercator's Stage 4)
 
-**Status (2026-12-15):** built on `feat/mercator-annotation-plotting`: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
+**Status (2026-12-15):** merged (#852) and deployed on 2026-12-15: the libraries, the server and the app (§7, steps 1 to 3). The E2E tests of
 this stage ran here and found four defects of the app, corrected (§10, 2026-12-15). The tests on CI and the first part of the check by hand in the
 browser found more, corrected too (§10, D30 to D47). Still to do (step 4): the rest of the check by hand, a try on a real phone (M8), and the samples
 opened in Pythagoras, AutoCAD and Acrobat. A milestone is ticked after those. The decisions in §3 are Claude's
@@ -1028,7 +1028,7 @@ Written from what the code does (checked 2026-12-14 in `DrawingFile`, `MercatorU
 
 **In the app since 2026-12-15** (the owner: "Legal texts: Can you write them for me?"): `MercatorLegalPages` holds version 3, items 1 to 7 below, in force from
 **2026-12-28**. *Mine:* a week after version 2, so the queue and the deploy have room; the date must not lie before the day this pull request goes live, so a
-merge after 2026-12-28 moves it. An account that already got version 2's notice gets version 3's as well; one that opens the app for the first time after the
+merge after 2026-12-28 moves it. It went live on 2026-12-15, so the date stands. An account that already got version 2's notice gets version 3's as well; one that opens the app for the first time after the
 deploy gets only version 3's. `MercatorLegalPagesTests.Version_3_names_…` holds the new items.
 
 **1. "Your drawings":** the last sentence, "Your original file itself is not kept", becomes:

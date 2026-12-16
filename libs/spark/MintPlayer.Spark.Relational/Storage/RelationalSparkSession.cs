@@ -709,9 +709,18 @@ public sealed partial class RelationalSparkSession : ISparkSession
 
     private async Task ResolveUnversionedDeletesAsync(CancellationToken cancellationToken)
     {
-        foreach (var group in unversionedDeletes.Where(e => db.Entry(e).State == EntityState.Deleted).GroupBy(e => Model.RequireTable(e.GetType())))
+        // #858 (relational PRD D51): each row is locked before its version is read, the patches' lock (S6), so no write
+        // lands between that read and the DELETE … WHERE Version = @v this save sends. A delete without a version then
+        // never conflicts, as on RavenDB: a concurrent write waits for the commit and finds the row gone. Tables and ids
+        // in one order, so two such saves lock in the same order.
+        foreach (var group in unversionedDeletes.Where(e => db.Entry(e).State == EntityState.Deleted)
+            .GroupBy(e => Model.RequireTable(e.GetType()))
+            .OrderBy(g => g.Key.Name, StringComparer.Ordinal))
         {
-            var current = await VersionsOfAsync(group.Key.Root, [.. group.Select(e => GetId(e)!)], cancellationToken);
+            var ids = group.Select(e => GetId(e)!).Order(StringComparer.Ordinal).ToList();
+            foreach (var id in ids)
+                await LockRowAsync(group.Key, id, cancellationToken);
+            var current = await VersionsOfAsync(group.Key.Root, ids, cancellationToken);
             foreach (var entity in group)
             {
                 if (current.TryGetValue(GetId(entity)!, out var version))
@@ -1167,22 +1176,30 @@ public sealed partial class RelationalSparkSession : ISparkSession
         patches.Add((typeof(T), id, nameof(Patch), entity => change((T)entity)));
     }
 
+    /// <summary>
+    /// Locks <paramref name="id"/>'s row until the save's transaction ends (S6), through the dialect's
+    /// <see cref="SparkRelationalDialect.LockRowSql"/>. A missing row locks nothing.
+    /// </summary>
+    private async Task LockRowAsync(SparkTable table, string id, CancellationToken cancellationToken)
+    {
+        var key = table.KeyValue(id) ?? throw new InvalidOperationException($"'{id}' is not an id of collection {table.Name}.");
+        var helper = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+        var entityType = db.Model.FindEntityType(table.Root)!;
+        var idProperty = entityType.FindProperty(table.IdProperty.Name)!;
+        var sql = db.Setup.Dialect.LockRowSql(
+            helper.DelimitIdentifier(table.Name, entityType.GetSchema()),
+            helper.DelimitIdentifier(idProperty.GetColumnName()));
+        await db.Database.ExecuteSqlRawAsync(sql, [idProperty.GetTypeMapping().Converter?.ConvertToProvider(key) ?? key], cancellationToken);
+    }
+
     private async Task ApplyPatchesAsync(CancellationToken cancellationToken)
     {
         if (patches.Count == 0)
             return;
-        var helper = db.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
         var patched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (type, id, operation, change) in patches)
         {
-            var table = Model.RequireTable(type);
-            var key = table.KeyValue(id) ?? throw new InvalidOperationException($"'{id}' is not an id of collection {table.Name}.");
-            var entityType = db.Model.FindEntityType(table.Root)!;
-            var sql = db.Setup.Dialect.LockRowSql(
-                helper.DelimitIdentifier(table.Name, entityType.GetSchema()),
-                helper.DelimitIdentifier(entityType.FindProperty(table.IdProperty.Name)!.GetColumnName()));
-            var provider = entityType.FindProperty(table.IdProperty.Name)!.GetTypeMapping().Converter;
-            await db.Database.ExecuteSqlRawAsync(sql, [provider?.ConvertToProvider(key) ?? key], cancellationToken);
+            await LockRowAsync(Model.RequireTable(type), id, cancellationToken);
 
             object entity;
             if (patched.Contains(id))

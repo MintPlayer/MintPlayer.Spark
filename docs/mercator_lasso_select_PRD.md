@@ -376,6 +376,9 @@ Each spike ends with its findings written into this file, with their evidence.
       `fill: currentColor`, which beats Lucide's `fill="none"`. `lucide()` now wraps the shapes in `<g fill="none">`, as
       the house icons do (`tool-icons.spec.ts`, red then green).
     - **Still open:** the same on the owner's own phone.
+  - **The test needs the canvas's height.** Its third tap lies 200 px below the canvas's top. With
+    `@mintplayer/ng-bootstrap` 22.41.0 the tools below the drawing took half the dock, the canvas was 206 px high, and that tap
+    fell on the strip. The tools are fitted to their content again since `docs/mercator_library_update_PRD.md` D23.
 
 ## 6. Plan
 
