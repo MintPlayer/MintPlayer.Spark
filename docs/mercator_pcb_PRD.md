@@ -20,7 +20,8 @@
   §3's early proposals and §4's question table say "PCB project" for the PCB design; they are kept as written.
 - **NOW:** P0 in draft pull request #864. State in §5.1.
   - **Done:** S1 (model, drawing, storage, the kernel tools' PCB side), S2 (reading), S3 (connectivity: met).
-  - **Left for S1:** the transform rules for pads, vias and pins (`transform.ts`), and the guard by document kind.
+  - **Left for S1:** the guard by document kind, which needs the PCB document kinds (P0's foundations).
+  - **Polyglot wishes:** collected in §5.2, and filed as one issue on MintPlayer/MintPlayer.Polyglot after S4–S6 (owner, 2026-12-16).
   - **Left for S2:** the browser checks.
   - **Then:** S4–S6 and S12, and the foundations (§6).
 - The research notes in the session's scratchpad are summarised in §2, with their sources. Nothing else from them is needed.
@@ -716,6 +717,14 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
     drops a zone or a part.
   - The flat polyline piece keeps an `LwPolyline`'s constant width. That also fixes a survey polyline that lost its width when trimmed.
   - Tests in `kernel-edits.test.ts`.
+- **S1, the transforms (done):**
+  - `transformEntity` (`cad/src/transform.ts`) now takes pads, vias and pins.
+  - Move and rotate carry their place and turn. A mirror reflects a pad's place and turn, and flips a custom outline across the pad's
+    own x axis.
+  - One rule, central: a PCB entity, or any shape with a PCB side, is never scaled (`TransformRefused`, "on a PCB keeps its size").
+    So scale, and an array or a grip with a scale, refuse them everywhere, with no per-command code.
+  - A placed part's flip to the bottom (D9) is its own command (P3), not the generic mirror.
+  - Tests at the end of `cad/src/pcb.test.ts`.
 - **S1d, the command inventory (done):**
   - **How #850 kept animation:** one hook in `transformEntity` (`cad/src/transform.ts:189-190`). Move, rotate, mirror, scale, copy,
     array and grips all go through it. Copy and paste work on records, so the member travels with them too.
@@ -814,6 +823,26 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
       relabels, and only the smaller part.
     - **Reads:** clusters, nets per cluster, shorts, and a ratsnest per net (Prim's tree, O(k²) per net).
   - Hot paths use dense slot arrays and no `Map.remove`, because `Map.remove` is O(n) on C#'s `OrderedDictionary`.
+
+### 5.2 Polyglot transpiler wishes (to file as ONE issue)
+
+The owner asked on 2026-12-16 that every change we want in the transpiler (`C:\Repos\MintPlayer.Polyglot`) be collected and filed
+as one detailed issue on its GitHub repository. The list grows while the Polyglot spikes run (S3–S6). The issue is filed when they
+are through. Each item is checked against Polyglot's SPEC before it is listed.
+
+1. **An unordered map with O(1) remove on every target.**
+   - `Map<K, V>` is C#'s `OrderedDictionary`, whose `remove` is O(n) (SPEC §4, "Costs").
+   - A hot structure therefore cannot remove from a map. `connectivity.pg` keeps its id-to-slot map growing with every id ever
+     used (`slotOf.set(id, -1)`), and its grid cells as lists.
+   - Wish: a `HashMap<K, V>` (C# `Dictionary`, TS `Map`, Python `dict`) for code that needs no order.
+2. **`List<T>` has only `add`, `clear`, `removeAll` and `removeAt`** (the std prelude in `compiler.cpp`).
+   - Wish: `removeLast()` (or `pop()`), `insert(i, x)` and `indexOf(x)`, all common in kernels.
+   - Today's workarounds: `removeAt(count - 1)`, and a hand-written swap-remove (`removeValue` in `connectivity.pg`).
+3. **No sized or filled construction of a list or an array.**
+   - A `T[]` comes only from a literal (SPEC §4).
+   - Prim's tree in `connectivity.pg` fills three lists with a loop of `add`s.
+   - Wish: `List<T>.filled(n, value)`, or `T[](n, value)`, emitted as `new T[n]` plus a fill on C# and `new Array(n).fill(v)` on
+     TS.
 
 ## 6. Stages
 

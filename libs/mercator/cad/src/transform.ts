@@ -15,6 +15,7 @@ import { Dimension } from './generated/entities/dimension';
 import { Leader } from './generated/entities/leader';
 import { transformTracks } from './animation-tracks';
 import { MultiLeader } from './generated/entities/multileader';
+import { PcbPad, PcbPin, PcbVia } from './generated/pcb/pcbentities';
 
 // Transforms (PRD §5.37, M5b): MOVE, COPY, ROTATE, SCALE and MIRROR change entities by a similarity, in world
 // coordinates or in their OCS.
@@ -162,6 +163,7 @@ const normalOf = (entity: Entity): XYZ => (entity as unknown as { normal: XYZ })
 function refusal(entity: Entity): TransformRefused | null {
   const name = entity.objectName();
   if (entity instanceof Line || entity instanceof Point || entity instanceof Ray || entity instanceof XLine || entity instanceof Spline) return null;
+  if (entity instanceof PcbPad || entity instanceof PcbVia || entity instanceof PcbPin) return null;
   if (entity instanceof Face3D || entity instanceof Polyline3D || entity instanceof PolyfaceMesh || entity instanceof PolygonMesh) return null;
   if (entity instanceof MText || entity instanceof MultiLeader) return null;
   const planar = isAnnotation(entity) || entity instanceof Circle || entity instanceof Ellipse || entity instanceof LwPolyline || entity instanceof Polyline2D
@@ -185,7 +187,12 @@ function refusal(entity: Entity): TransformRefused | null {
 export function transformEntity(entity: Entity, m: Similarity): void {
   const refused = refusal(entity);
   if (refused !== null) throw refused;
-  apply(entity, new Mapping(m));
+  const mapping = new Mapping(m);
+  // A shape with a PCB side has the size its rules and its footprint give it: it moves, turns and mirrors, but is never scaled
+  // (docs/mercator_pcb_PRD.md S1d).
+  const pcb = entity instanceof PcbPad || entity instanceof PcbVia || entity instanceof PcbPin || entity.pcb !== null;
+  if (pcb && Math.abs(mapping.parts.scale - 1) > 1e-9) throw new TransformRefused(entity.objectName(), 'on a PCB keeps its size');
+  apply(entity, mapping);
   // The shape's motion goes with it (R2): a moved shape keeps its animation.
   if (entity.animation !== null) transformTracks(entity.animation.tracks, m);
 }
@@ -200,6 +207,16 @@ function apply(entity: Entity, world: Mapping): void {
     entity.location = world.point(entity.location);
     entity.rotation = world.angle(entity.rotation);
     entity.thickness *= s;
+  } else if (entity instanceof PcbPad) {
+    entity.location = world.point(entity.location);
+    entity.rotation = world.angle(entity.rotation);
+    // Mirrored, the pad's own frame is reflected across its x axis, so a custom outline's y flips.
+    if (world.parts.mirrored) entity.outline = entity.outline.map((value, i) => (i % 2 === 1 ? -value : value));
+  } else if (entity instanceof PcbPin) {
+    entity.location = world.point(entity.location);
+    entity.rotation = world.angle(entity.rotation);
+  } else if (entity instanceof PcbVia) {
+    entity.location = world.point(entity.location);
   } else if (entity instanceof Ray) {
     entity.startPoint = world.point(entity.startPoint);
     entity.direction = world.direction(entity.direction);

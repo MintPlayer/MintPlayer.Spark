@@ -49,6 +49,12 @@ import {
   replaceCommand,
   restorePcb,
   toRecords,
+  transformEntity,
+  TransformRefused,
+  mirrorAcross,
+  rotationAbout,
+  scalingAbout,
+  translation,
   PCB_DESIGN_RECORD,
   PCB_ENTITY_RECORD,
   PCB_RECORD,
@@ -415,5 +421,41 @@ describe('a DXF and a DWG', () => {
     restorePcb(read);
     expect(read.header.pcb).toBeNull();
     expect(read.rootDictionary!.get(PCB_DESIGN_RECORD)).not.toBeNull();
+  });
+});
+
+describe('the transforms (S1d)', () => {
+  it('moves and turns a pad, a via and a pin, and keeps their sizes', () => {
+    const p = pad();
+    transformEntity(p, rotationAbout([0, 0], Math.PI / 2));
+    expect(p.location.x).toBeCloseTo(-5, 9);
+    expect(p.location.y).toBeCloseTo(10, 9);
+    expect(p.rotation).toBeCloseTo(0.5 + Math.PI / 2, 9);
+    expect([p.sizeX, p.sizeY, p.drill]).toEqual([1.6, 1, 0.8]);
+    const v = via();
+    transformEntity(v, translation(3, -2));
+    expect([v.location.x, v.location.y, v.diameter]).toEqual([15, 5, 0.8]);
+    const n = pin();
+    transformEntity(n, translation(2.54, 0));
+    expect([n.location.x, n.rotation, n.length]).toEqual([2.54, Math.PI / 2, 5.08]);
+  });
+
+  it('a mirror reflects a pad: its place and turn, and its own outline across its x axis', () => {
+    const p = pad();
+    transformEntity(p, mirrorAcross([0, 0], [0, 1]));
+    expect(p.location.x).toBeCloseTo(-10, 9);
+    expect(p.location.y).toBeCloseTo(5, 9);
+    expect(p.rotation).toBeCloseTo(Math.PI - 0.5, 9);
+    expect(p.outline).toEqual([0, -0, 1, -0, 1, -1]);
+  });
+
+  it('refuses to scale a PCB entity, or any shape with a PCB side; a plain shape still scales', () => {
+    expect(() => transformEntity(pad(), scalingAbout([0, 0], 2))).toThrow(TransformRefused);
+    expect(() => transformEntity(via(), scalingAbout([0, 0], 2))).toThrow(TransformRefused);
+    expect(() => transformEntity(track(), scalingAbout([0, 0], 2))).toThrow(TransformRefused);
+    const plain = new Line();
+    plain.endPoint = new XYZ(1, 0, 0);
+    transformEntity(plain, scalingAbout([0, 0], 2));
+    expect(plain.endPoint.x).toBe(2);
   });
 });
