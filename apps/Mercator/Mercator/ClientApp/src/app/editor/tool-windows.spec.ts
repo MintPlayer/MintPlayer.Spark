@@ -14,6 +14,7 @@ import {
   LAYOUTS_PANE,
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
+  TIMELINE_PANE,
   repairedLayout,
   snapshotOf,
   STATUS_PANE,
@@ -49,11 +50,11 @@ const closed = (layout: DockLayoutSnapshot): string[] => (layout.closed ?? []).m
 describe('toolWindows', () => {
   it('lists the user’s windows, the points, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
     const { tree, pane } = own();
-    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE]);
+    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE]);
     expect(toolWindows(tree, false, t).at(-1)?.title).toBe('app.layers');
     expect(toolWindows(tree, true, t).at(-1)?.title).toBe('app.windowStyles');
     expect(toolWindows(tree, false, t).at(-3)?.title).toBe('app.windowPoints');
-    expect(toolWindows(tree, false, t).at(-4)?.title).toBe('Mine');
+    expect(toolWindows(tree, false, t).at(-5)?.title).toBe('Mine');
   });
 
   it('has the Customize window only while customizing (D18)', () => {
@@ -248,14 +249,14 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     };
     const { layout } = arrangedLayout(old, dockOf());
     expect(tray(layout).sort()).toEqual([...BARS].sort());
-    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
+    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, TIMELINE_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
     expect(windowOf(layout, 'navigate')!.bounds).toMatchObject({ left: 100, top: 60 });
   });
 
   it('leaves the windows no default stack has closed in an arrangement kept from before them (annotation PRD D30)', () => {
     const before = ['sheets', 'insert'].reduce(withoutWindow, ALL);
     const wide = arrangedLayout(defaultToolLayout(dockOf(before)), dockOf()).layout;
-    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
+    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE, TIMELINE_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
     expect(dockOpenPanes(wide)).toEqual(dockOpenPanes(defaultToolLayout(dockOf())));
     // A narrow screen has every window of the set among its tabs, so there they join them; the lists still open by hand.
     const phone = { width: 390, height: 700 };

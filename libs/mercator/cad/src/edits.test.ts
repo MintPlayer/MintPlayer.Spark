@@ -349,8 +349,10 @@ describe('editing (D12, PRD §5.33)', () => {
     history.record(circle);
     expect(history.last).toBe(circle);
     expect(history.names).toEqual({ undo: 'circle', redo: null });
+    expect(history.depth).toBe(2);
     expect(history.undo()?.name).toBe('circle');
     expect(history.names).toEqual({ undo: 'line', redo: 'circle' });
+    expect(history.depth).toBe(1);
     expect(history.redo()?.name).toBe('circle');
     expect(history.undo()?.name).toBe('circle');
     history.record(command('arc'));

@@ -108,7 +108,8 @@ and must be checked before anything depends on them.
 
 ### 2.5 What the repository gives us
 
-- **Iconic** (`apps/Iconic`, PR #699, open) settled several patterns that Mercator reuses:
+- **Iconic** (`apps/Iconic`, PR #699, never merged) settled several patterns that Mercator reuses. #850 absorbs it into
+  Mercator (`mercator_image_icon_export_PRD.md` D20), and #699 closes on the owner's word:
   - a public app with own accounts and external logins, where anonymous users draw but don't save;
   - quotas;
   - named snapshots;
@@ -118,10 +119,10 @@ and must be checked before anything depends on them.
   - the deploy pipeline.
 
   Its decisions are D3, D6, D10–D12, D20–D22 and D25 in `docs/iconic_PRD.md` on `feat/iconic`.
-- **`@mintplayer/constraint-solver`** (`libs/node_packages/constraint-solver`, on `feat/iconic` only, not on master
-  yet) is a damped Gauss-Newton solver with conflict detection. Iconic's spike S1 measured it: 200 points with 199
-  constraints in one group take a median of 7.2 ms per drag frame. Mercator's parametric constraints use it (D19),
-  so Stage 3 depends on #699 merging.
+- **`@mintplayer/constraint-solver`** (`libs/node_packages/constraint-solver`, private, not published) is a damped
+  Gauss-Newton solver with conflict detection. #850 brings it to master from `feat/iconic`, with its tests and bench
+  (`mercator_image_icon_export_PRD.md` D20). Iconic's spike S1 measured it: 200 points with 199 constraints in one group
+  take a median of 7.2 ms per drag frame. Mercator's parametric constraints use it (D19), and no longer wait for #699.
 - **Organisations:** `libs/organizations/MintPlayer.Spark.Organizations` already provides organisations,
   invitations and join requests. Its ordered roles are Viewer, Member, Admin and Owner (`OrganizationRole.cs:15-21`),
   and `apps/SeoTester` uses it. Mercator's offices use it (D15). There is no app-level invite-only sign-up; the
@@ -7286,8 +7287,9 @@ Surveying comes before annotation (owner, grill Q10). Until Stage 4, finished pl
 - **VPS disk.** Large drawings, rasters and above all point clouds (Stage 7) fill a disk that has filled up before.
   Quotas (§9) and S10's storage numbers come before Stage 7.
 - **Unverified deliverables (§2.2).** The precadastration format and the FRLE norms are unknown until S9.
-- **Dependency on #699.** Parametric constraints (Stage 3) need the solver package on master. The Editor blocks no
-  longer wait for it: they are written anew from master (D28, Q17).
+- ~~**Dependency on #699.** Parametric constraints (Stage 3) need the solver package on master.~~ #850 brings the solver
+  to master (`mercator_image_icon_export_PRD.md` D20), so nothing waits for #699. The Editor blocks never did: they are
+  written anew from master (D28, Q17).
 - **SC shaped by Mercator alone (D28).** Until #699 adopts SC, no Iconic test guards it, so #699 may need a small
   interface change when it rebases. Mitigation: SC's own tests are ported from `ProjectServiceTests`' expectations,
   and only code with the same shape in both apps goes in.

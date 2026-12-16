@@ -6,6 +6,23 @@ AcdbPlaceHolder
   reactors = null
   extendedData = null
   name = ""
+AnimationClip
+  id = 0
+  name = ""
+  duration = 1
+  loops = true
+AnimationKey
+  time = 0
+  easing = 0
+  values = []
+AnimationTrack
+  clip = 0
+  property = 0
+  baseX = 0
+  baseY = 0
+  baseZ = 0
+  vertex = -1
+  keys = []
 AppId
   handle = 0
   owner = null
@@ -30,6 +47,7 @@ Arc
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -52,6 +70,7 @@ AttributeBase
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -87,6 +106,7 @@ AttributeDefinition
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -123,6 +143,7 @@ AttributeEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -158,6 +179,7 @@ Block
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   basePoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   comments = ""
   flags = 0
@@ -180,6 +202,7 @@ BlockEnd
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
 BlockRecord
   handle = 0
   owner = null
@@ -212,6 +235,7 @@ Body
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -280,6 +304,7 @@ CadHeader
   maintenanceVersion = 0
   codePage = "ANSI_1252"
   lastSavedBy = "Mercator"
+  animationClips = []
   measurementUnits = 1
   requiredVersions = {"$i":"0"}
   associatedDimensions = true
@@ -563,6 +588,7 @@ CadWipeoutBase
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -601,6 +627,7 @@ Circle
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   radius = 1
@@ -646,6 +673,7 @@ Dimension
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -679,6 +707,7 @@ DimensionAligned
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -715,6 +744,7 @@ DimensionAngular2Line
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -752,6 +782,7 @@ DimensionAngular3Pt
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -788,6 +819,7 @@ DimensionArc
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -830,6 +862,7 @@ DimensionDiameter
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -865,6 +898,7 @@ DimensionLinear
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -902,6 +936,7 @@ DimensionOrdinate
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -937,6 +972,7 @@ DimensionRadius
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attachmentPoint = 1
   block = null
   definitionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1078,6 +1114,7 @@ Ellipse
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   center = {"$t":"XYZ","x":0,"y":0,"z":0}
   majorAxisEndPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1101,6 +1138,9 @@ Entity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
+EntityAnimation
+  tracks = []
 ExtendedData
   appId = {"$u":true}
   records = {"$u":true}
@@ -1120,6 +1160,7 @@ Face3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -1166,6 +1207,7 @@ Hatch
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   backgroundColor = null
   elevation = 0
   gradientColor = {"$t":"HatchGradientPattern"}
@@ -1269,6 +1311,7 @@ Insert
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attributes = []
   block = null
   columnCount = 1
@@ -1299,7 +1342,10 @@ Layer
   lineWeight = -3
   plotStyleName = 0
   material = null
+  animation = null
   plot = true
+LayerAnimation
+  tracks = []
 Layout
   handle = 0
   owner = null
@@ -1365,6 +1411,7 @@ Leader
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   annotationOffset = {"$t":"XYZ","x":0,"y":0,"z":0}
   arrowHeadEnabled = false
   associatedAnnotation = null
@@ -1394,6 +1441,7 @@ Line
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   endPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1452,6 +1500,7 @@ LwPolyline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   constantWidth = 0
   elevation = 0
   flags = 0
@@ -1481,6 +1530,7 @@ MLine
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   flags = 0
   justification = 0
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -1529,6 +1579,7 @@ MText
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   alignmentPoint = {"$t":"XYZ","x":1,"y":0,"z":0}
   attachmentPoint = 1
   backgroundColor = {"$t":"Color","value":0}
@@ -1565,6 +1616,7 @@ Mesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   blendCrease = false
   edges = []
   faces = []
@@ -1591,6 +1643,7 @@ ModelerGeometry
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -1637,6 +1690,7 @@ MultiLeader
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   arrowhead = null
   arrowheadSize = 0
   blockAttributes = []
@@ -1861,6 +1915,7 @@ PdfUnderlay
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -1930,6 +1985,7 @@ Point
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   location = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   rotation = 0
@@ -1950,6 +2006,7 @@ PolyfaceMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   elevation = 0
   endWidth = 0
   flags = 64
@@ -1976,6 +2033,7 @@ PolygonMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   elevation = 0
   endWidth = 0
   flags = 16
@@ -2005,6 +2063,7 @@ PolygonMeshVertex
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2028,6 +2087,7 @@ Polyline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -2053,6 +2113,7 @@ Polyline2D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   elevation = 0
   endWidth = 0
   flags = 0
@@ -2078,6 +2139,7 @@ Polyline3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   elevation = 0
   endWidth = 0
   flags = 8
@@ -2103,6 +2165,7 @@ RasterImage
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -2144,6 +2207,7 @@ Ray
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   startPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 Region
@@ -2162,6 +2226,7 @@ Region
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2196,6 +2261,7 @@ Seqend
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
 Shape
   handle = 0
   owner = null
@@ -2212,6 +2278,7 @@ Shape
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
   obliqueAngle = 0
@@ -2238,6 +2305,7 @@ Solid
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2260,6 +2328,7 @@ Solid3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   acisData = null
   guid = "00000000-0000-0000-0000-000000000000"
   modelerFormatVersion = 1
@@ -2297,6 +2366,7 @@ Spline
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   controlPoints = []
   controlPointTolerance = 1e-7
   degree = 3
@@ -2481,6 +2551,7 @@ TableEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   attributes = []
   block = null
   columnCount = 1
@@ -2578,6 +2649,7 @@ TextEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   alignmentPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   height = 1
   horizontalAlignment = 0
@@ -2622,6 +2694,7 @@ Tolerance
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   insertionPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
   normal = {"$t":"XYZ","x":0,"y":0,"z":1}
@@ -2643,6 +2716,7 @@ Trace
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   firstCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   secondCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
   thirdCorner = {"$t":"XYZ","x":0,"y":0,"z":0}
@@ -2689,6 +2763,7 @@ UnderlayEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   clipBoundaryVertices = []
   contrast = 100
   definition = null
@@ -2716,6 +2791,7 @@ UnknownEntity
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   dxfClassName = {"$u":true}
   dwg = null
   dxf = null
@@ -2795,6 +2871,7 @@ Vertex
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2818,6 +2895,7 @@ Vertex2D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2841,6 +2919,7 @@ Vertex3D
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2864,6 +2943,7 @@ VertexFaceMesh
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2887,6 +2967,7 @@ VertexFaceRecord
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   bulge = 0
   curveTangent = 0
   endWidth = 0
@@ -2943,6 +3024,7 @@ Viewport
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   activeStatus = 1
   ambientLightColor = {"$t":"Color","value":0}
   backClipPlane = 0
@@ -3009,6 +3091,7 @@ Wipeout
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   brightness = 50
   classVersion = 0
   clipBoundaryVertices = []
@@ -3039,6 +3122,7 @@ XLine
   material = null
   plotStyleType = 0
   plotStyle = null
+  animation = null
   direction = {"$t":"XYZ","x":0,"y":0,"z":0}
   firstPoint = {"$t":"XYZ","x":0,"y":0,"z":0}
 XRecord

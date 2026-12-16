@@ -7,7 +7,7 @@ import { DrawContext, type TextMode } from '@mintplayer/mercator-render';
 import type { FontRequest } from '@mintplayer/mercator-text';
 import { newShared, PdfSink, PT_PER_MM } from './pdf-sink';
 import {
-  defaultYield, drawLayout, drawModel, drawOptionsOf, modelGeometry, sheetGeometry, throwIfAborted,
+  defaultYield, drawLayout, drawModel, drawOptionsOf, drawZone, modelGeometry, sheetGeometry, throwIfAborted, zoneGeometry,
   type DrawEnv, type SheetRequest,
 } from './sheet';
 import { emptyNotes, type PlotOptions, type PlotResult, type PlotSource } from './types';
@@ -84,6 +84,17 @@ export async function plotPdf(source: PlotSource, requests: readonly SheetReques
       stats.glyphs += sink.glyphs;
       await page.end();
       names.push(request.name ?? request.layout.name);
+    } else if (request.kind === 'zone') {
+      const geometry = zoneGeometry(request.zone);
+      if (geometry === null) continue;
+      const page = writer.beginPage({ width: geometry.widthMm * PT_PER_MM, height: geometry.heightMm * PT_PER_MM });
+      const sink = new PdfSink({ ...common, canvas: page, userUnit: page.userUnit });
+      await drawZone(env, sink, geometry);
+      sink.flush();
+      stats.paths += sink.paths;
+      stats.glyphs += sink.glyphs;
+      await page.end();
+      names.push(request.name ?? 'Zone');
     } else {
       const geometry = await modelGeometry(env, request.sheet);
       if (geometry === null) continue;

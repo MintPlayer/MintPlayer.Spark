@@ -30,6 +30,7 @@ export class PlotImageTooLargeError extends Error {
 }
 
 export interface PngSizeOptions {
+  /** Pixels per inch. Ignored when the picture has an exact size in pixels (see {@link exactPngLimits}). */
   dpi: number;
   /** The longest side a canvas may have. 16,384 is what every browser does (Chrome and Firefox allow 32,767). */
   maxSide?: number;
@@ -39,11 +40,14 @@ export interface PngSizeOptions {
 
 /** What a sheet of `widthMm` by `heightMm` makes at `dpi`, or the limit it is over (PlotImageTooLargeError). */
 export function pngLimits(widthMm: number, heightMm: number, options: PngSizeOptions): PngLimits {
+  const px = options.dpi / 25.4;
+  return exactPngLimits(Math.round(widthMm * px), Math.round(heightMm * px), options);
+}
+
+/** The strips of a picture whose size in pixels is given, not worked out from a DPI (icons and cursors, D5). */
+export function exactPngLimits(widthPx: number, heightPx: number, options: Omit<PngSizeOptions, 'dpi'>): PngLimits {
   const maxSide = options.maxSide ?? 16384;
   const maxStrip = options.maxStripPixels ?? 16_777_216;
-  const px = options.dpi / 25.4;
-  const widthPx = Math.round(widthMm * px);
-  const heightPx = Math.round(heightMm * px);
   if (widthPx < 1 || heightPx < 1) throw new PlotImageTooLargeError('empty', widthPx, heightPx, 1);
   if (widthPx > maxSide) throw new PlotImageTooLargeError('width', widthPx, heightPx, maxSide);
   // A PNG's own limit is 2^31 - 1 on a side; the strips make the canvas's height no concern.
@@ -52,14 +56,14 @@ export function pngLimits(widthMm: number, heightMm: number, options: PngSizeOpt
   return { widthPx, heightPx, stripRows, strips: Math.ceil(heightPx / stripRows) };
 }
 
-/** Writes an 8 bit RGB PNG from rows of RGBA, one strip after another. */
+/** Writes an 8 bit RGB PNG from rows of RGBA, one strip after another; with `alpha` it keeps the alpha channel (colour type 6). */
 export class PngEncoder {
   private readonly writer: WritableStreamDefaultWriter<BufferSource>;
   private readonly collected: Promise<Uint8Array[]>;
   private rows = 0;
   private pending: Promise<void> = Promise.resolve();
 
-  constructor(readonly width: number, readonly height: number) {
+  constructor(readonly width: number, readonly height: number, readonly alpha = false) {
     const stream = new CompressionStream('deflate');
     this.writer = stream.writable.getWriter();
     this.collected = (async () => {
@@ -76,22 +80,26 @@ export class PngEncoder {
   /** Adds the next rows (RGBA, `data.length / 4 / width` of them). Each row is stored with the Sub filter. */
   async addRows(data: Uint8ClampedArray | Uint8Array): Promise<void> {
     const rows = data.length / 4 / this.width;
-    const out = new Uint8Array(rows * (1 + this.width * 3));
+    const channels = this.alpha ? 4 : 3;
+    const out = new Uint8Array(rows * (1 + this.width * channels));
     let o = 0;
     for (let y = 0; y < rows; y++) {
       out[o++] = 1;
       let pr = 0;
       let pg = 0;
       let pb = 0;
+      let pa = 0;
       for (let x = 0; x < this.width; x++) {
         const i = (y * this.width + x) * 4;
-        const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+        const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
         out[o++] = (r - pr) & 255;
         out[o++] = (g - pg) & 255;
         out[o++] = (b - pb) & 255;
+        if (this.alpha) out[o++] = (a - pa) & 255;
         pr = r;
         pg = g;
         pb = b;
+        pa = a;
       }
     }
     this.rows += rows;
@@ -110,7 +118,7 @@ export class PngEncoder {
     view.setUint32(0, this.width);
     view.setUint32(4, this.height);
     header[8] = 8;
-    header[9] = 2;
+    header[9] = this.alpha ? 6 : 2;
     const out: Uint8Array[] = [Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', header)];
     for (const part of compressed) for (let at = 0; at < part.length; at += 1 << 20) out.push(chunk('IDAT', part.subarray(at, at + (1 << 20))));
     out.push(chunk('IEND', new Uint8Array(0)));

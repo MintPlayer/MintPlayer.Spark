@@ -395,6 +395,12 @@ public sealed partial class DrawingService
         await DeletePrefixAsync<EditorSnapshot>($"EditorSnapshots/{key}/", ct);
         // The drawing's files (D17); on RavenDB their bytes go with the documents, and elsewhere Files' reconcile removes them.
         await DeletePrefixAsync<DrawingFile>(DrawingFile.PrefixOf(key), ct);
+        // The image zones and named exports (image export PRD D4): one document.
+        using (var s = store.OpenSession())
+        {
+            s.Delete(typeof(DrawingImageSetup), DrawingImageSetup.IdOf(key));
+            await s.SaveChangesAsync(ct);
+        }
         // And their tiles (D27).
         tiles.DeleteDrawing(key);
     }

@@ -13,6 +13,7 @@ import type { Draft } from './edits';
 import { isAnnotation, transformDimension, transformLeader, transformMultiLeader } from './transform-annotation';
 import { Dimension } from './generated/entities/dimension';
 import { Leader } from './generated/entities/leader';
+import { transformTracks } from './animation-tracks';
 import { MultiLeader } from './generated/entities/multileader';
 
 // Transforms (PRD §5.37, M5b): MOVE, COPY, ROTATE, SCALE and MIRROR change entities by a similarity, in world
@@ -185,6 +186,8 @@ export function transformEntity(entity: Entity, m: Similarity): void {
   const refused = refusal(entity);
   if (refused !== null) throw refused;
   apply(entity, new Mapping(m));
+  // The shape's motion goes with it (R2): a moved shape keeps its animation.
+  if (entity.animation !== null) transformTracks(entity.animation.tracks, m);
 }
 
 function apply(entity: Entity, world: Mapping): void {

@@ -1,0 +1,284 @@
+@let c = controller();
+@let exp = c.selected();
+@let run = c.run();
+@let running = run.state === 'running';
+<div class="images-layout" data-image-export>
+  <div class="images-form">
+    <!-- The exports of the drawing (D3) -->
+    <h3 class="section">{{ 'app.imgExports' | t }}</h3>
+    @if (c.zones().length === 0) {
+      <p class="hint" data-image-no-zones>{{ 'app.imgNoZones' | t }}</p>
+    }
+    <bs-grid stopFullWidthAt="never">
+      @if (c.exports().length > 0) {
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="image-export-pick">{{ 'app.imgExport' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="image-export-pick" [ngModel]="exp?.id" (ngModelChange)="setSelected($event)" [disabled]="running" data-image-export-pick>
+              @for (e of c.exports(); track e.id) {
+                <option [ngValue]="e.id">{{ e.name }} ({{ ('app.imgFormat_' + e.format) | t }})</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      }
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="image-export-new-format">{{ 'app.imgNew' | t }}</label>
+        <div [xxs]="8" [sm]="5">
+          <bs-select id="image-export-new-format" [ngModel]="newFormat()" (ngModelChange)="setNewFormat($event)" data-image-new-format>
+            @for (f of formats; track f) {
+              <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
+            }
+          </bs-select>
+        </div>
+        <div [xxs]="4" [sm]="3">
+          <button type="button" [color]="colors.secondary" [disabled]="c.zones().length === 0 || formatDisabled(newFormat()) || running" (click)="c.create(newFormat())" data-image-new>
+            <spark-icon name="plus-square" /> {{ 'app.imgNewButton' | t }}
+          </button>
+        </div>
+      </div>
+    </bs-grid>
+    @if (c.clips().length === 0) {
+      <p class="hint" data-image-no-clips>{{ 'app.imgNoClips' | t }}</p>
+    }
+
+    @if (exp !== null) {
+      <!-- The export -->
+      <h3 class="section">{{ exp.name }}</h3>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="image-export-name">{{ 'app.imgName' | t }}</label>
+          <div [xxs]="9" [sm]="6">
+            <input id="image-export-name" type="text" autocomplete="off" spellcheck="false" maxlength="80" [value]="exp.name" [disabled]="running" (change)="onName($event)" data-image-name />
+          </div>
+          <div [xxs]="3" [sm]="2">
+            <button type="button" [color]="colors.danger" [disabled]="running" [title]="'app.imgDelete' | t" (click)="c.remove()" data-image-delete>
+              <spark-icon name="trash" />
+            </button>
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="image-export-format">{{ 'app.imgFormat' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="image-export-format" [ngModel]="exp.format" (ngModelChange)="setFormat($event)" [disabled]="running" data-image-format>
+              @for (f of formats; track f) {
+                <option [ngValue]="f" [disabled]="formatDisabled(f)">{{ ('app.imgFormat_' + f) | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
+
+      @if (exp.format === 'webset') {
+        <p class="hint" data-image-webset>{{ 'app.imgWebsetHint' | t }}</p>
+      }
+
+      <!-- The images: a size, a zone and, in an icon or a cursor, BMP or PNG (D3, D12) -->
+      <h3 class="section">{{ (exp.format === 'webset' ? 'app.imgRowsWeb' : 'app.imgRows') | t }}</h3>
+      @if (fittingPresets().length > 0) {
+        <div class="inline-actions" data-image-presets>
+          <span class="label">{{ 'app.imgPresets' | t }}</span>
+          @for (preset of fittingPresets(); track preset.id) {
+            <button type="button" [color]="colors.secondary" [disabled]="running" (click)="applyPreset(preset)" [attr.data-image-preset]="preset.id">{{ ('app.imgPreset_' + preset.id) | t }}</button>
+          }
+        </div>
+      }
+      <ul class="rows" data-image-rows>
+        @for (row of exp.rows; track $index) {
+          @let missing = isMissing(row.zone);
+          <li class="row" [class.missing]="missing" [attr.data-image-row]="row.size">
+            <label class="cell size">
+              <span class="label">{{ 'app.imgRowSize' | t }}</span>
+              <input type="number" min="1" [max]="maxSize(exp.format)" step="1" inputmode="numeric" [value]="row.size" [disabled]="running" [attr.aria-label]="'app.imgRowSize' | t" (change)="onSize($index, $event)" data-image-row-size />
+            </label>
+            <div class="cell zone">
+              <span class="label">{{ 'app.imgRowZone' | t }}</span>
+              <bs-select [ngModel]="row.zone" (ngModelChange)="setRowZone($index, $event)" [disabled]="running" [attr.aria-label]="'app.imgRowZone' | t" data-image-row-zone>
+                @if (missing) {
+                  <option [ngValue]="row.zone">{{ 'app.imgRowMissing' | t }}</option>
+                }
+                @for (z of c.zones(); track z.id) {
+                  <option [ngValue]="z.id">{{ z.name }}</option>
+                }
+              </bs-select>
+            </div>
+            @if (isSized(exp.format)) {
+              <div class="cell encoding">
+                <span class="label">{{ 'app.imgRowFormat' | t }}</span>
+                <bs-select [ngModel]="row.imageFormat ?? 'png'" (ngModelChange)="setRowFormat($index, $event)" [disabled]="running" [attr.aria-label]="'app.imgRowFormat' | t" data-image-row-format>
+                  @for (f of rowFormats; track f) {
+                    <option [ngValue]="f">{{ ('app.imgRowFormat_' + f) | t }}</option>
+                  }
+                </bs-select>
+              </div>
+            }
+            <button type="button" class="remove" [color]="colors.secondary" [disabled]="running" [title]="'app.imgRowRemove' | t" (click)="c.removeRow($index)" data-image-row-remove>
+              <spark-icon name="trash" />
+            </button>
+            @if (missing) {
+              <small class="problem row-note" data-image-row-missing>{{ 'app.imgRowMissingNote' | t }}</small>
+            } @else if (isSized(exp.format) && row.imageFormat === 'bmp' && row.size >= 256) {
+              <small class="hint row-note">{{ 'app.imgRowBmp256' | t }}</small>
+            }
+          </li>
+        }
+      </ul>
+      @if (exp.format !== 'webset') {
+        <div class="inline-actions">
+          <button type="button" [color]="colors.secondary" [disabled]="running || c.zones().length === 0" (click)="c.addRow()" data-image-row-add>
+            <spark-icon name="plus-square" /> {{ 'app.imgRowAdd' | t }}
+          </button>
+        </div>
+      }
+
+      <!-- A clip (D13 to D18) -->
+      @if (isAnimated(exp.format)) {
+        <h3 class="section">{{ 'app.imgClipSection' | t }}</h3>
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="image-export-clip">{{ 'app.imgClip' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="image-export-clip" [ngModel]="exp.clip ?? ''" (ngModelChange)="setClip($event)" [disabled]="running || !c.clipsAvailable()" data-image-clip>
+                @if (exp.format === 'svg' || exp.format === 'webp') {
+                  <option ngValue="">{{ 'app.imgClipStill' | t }}</option>
+                }
+                @for (clip of c.clips(); track clip.name) {
+                  <option [ngValue]="clip.name">{{ clip.name }} ({{ decimal.format(clip.durationS) }} s)</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          @if (exp.clip) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="image-export-fps">{{ 'app.imgFps' | t }}</label>
+              <div [xxs]="6" [sm]="4">
+                <input id="image-export-fps" type="number" min="1" max="120" step="1" inputmode="numeric" [value]="c.fpsOf(exp)" [disabled]="running" (change)="onFps($event)" data-image-fps />
+              </div>
+              <div [xxs]="6" [sm]="4">
+                <bs-checkbox [checked]="exp.loop ?? true" [disabled]="running" (checkedChange)="c.setLoop($event)" data-image-loop>{{ 'app.imgLoop' | t }}</bs-checkbox>
+              </div>
+            </div>
+            @if (exp.format === 'gif') {
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="4" for="image-export-matte">{{ 'app.imgMatte' | t }}</label>
+                <div [xxs]="12" [sm]="8">
+                  <input id="image-export-matte" class="no-form-control" type="color" [value]="exp.matte ?? '#ffffff'" [disabled]="running" [title]="'app.imgMatteHint' | t" (change)="onMatte($event)" data-image-matte />
+                </div>
+              </div>
+            }
+          }
+        </bs-grid>
+      }
+
+      <!-- A cursor's hot spot (D7) -->
+      @if (isCursor(exp.format)) {
+        <h3 class="section">{{ 'app.imgHotspot' | t }}</h3>
+        <div class="inline-actions" data-image-hotspot>
+          <span class="hint">{{ hotspotText() }}</span>
+          <button type="button" [color]="colors.secondary" [disabled]="running || c.hotspotZone() === null" [title]="'app.imgHotspotPickTitle' | t" (click)="c.pickHotspot()" data-image-hotspot-pick>
+            {{ 'app.imgHotspotPick' | t }}
+          </button>
+        </div>
+      }
+
+      @for (problem of c.problems(); track problem) {
+        <small class="problem" [attr.data-image-problem]="problem">{{ problemText(problem) }}</small>
+      }
+      @if (errorText(); as text) {
+        <bs-alert color="warning" data-image-error>{{ text }}</bs-alert>
+      }
+      @if (c.fileNames().length > 0) {
+        <p class="hint" data-image-names>{{ c.fileNames().join(', ') }}</p>
+      }
+    } @else if (c.zones().length > 0) {
+      <p class="hint" data-image-no-exports>{{ 'app.imgNoExports' | t }}</p>
+    }
+  </div>
+
+  <!-- The preview: every row at 100 %, on light and on dark (D7) -->
+  <div class="images-preview" data-image-preview>
+    <h3 class="section">{{ 'app.imgPreview' | t }}</h3>
+    @let preview = c.preview();
+    @if (preview.rows.length === 0) {
+      <p class="hint">{{ (preview.state === 'busy' ? 'app.imgPreviewMaking' : 'app.imgPreviewNone') | t }}</p>
+    } @else {
+      <div class="swatches" [attr.aria-busy]="preview.state === 'busy'">
+        @for (theme of ['light', 'dark']; track theme) {
+          <div class="swatch" [class.dark]="theme === 'dark'" [attr.data-image-swatch]="theme">
+            <span class="label">{{ ('app.imgPreview_' + theme) | t }}</span>
+            <div class="pictures">
+              @for (row of preview.rows; track row.size + row.zone) {
+                @if (frameUrl(row.urls); as url) {
+                  <figure>
+                    <img [src]="url" [width]="row.size" [height]="row.size" [alt]="row.size + ' px'" [class.stale]="preview.state === 'busy'" />
+                    <figcaption>{{ row.size }}</figcaption>
+                  </figure>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
+      @if (preview.fps !== null) {
+        <p class="hint">{{ 'app.imgPreviewPlaying' | t }}</p>
+      }
+    }
+  </div>
+</div>
+
+@if (failureText(); as text) {
+  <bs-alert color="danger" data-image-failed>{{ text }}</bs-alert>
+}
+@if (running) {
+  <div class="progress" data-image-progress>
+    <bs-progress-bar [maximum]="100" [value]="percent(run.fraction)" [label]="'app.imgExporting' | t" />
+    <span class="hint">{{ 'app.imgExporting' | t }} · {{ percent(run.fraction) }} %</span>
+    <button type="button" [color]="colors.secondary" (click)="c.cancel()" data-image-cancel>{{ 'common.cancel' | t }}</button>
+  </div>
+} @else {
+  <div class="inline-actions">
+    <button type="button" [color]="colors.primary" [disabled]="!c.canExport()" (click)="c.start()" data-image-start>
+      <spark-icon name="download" /> {{ 'app.imgExportNow' | t }}
+    </button>
+  </div>
+}
+
+<!-- What it made (D19) -->
+@if (c.result(); as result) {
+  <bs-alert color="success" data-image-done>
+    @if (result.delivered === 'folder') {
+      {{ folderText() }}
+    } @else {
+      {{ 'app.imgDone' | t }}
+    }
+  </bs-alert>
+  <ul class="files" data-image-files>
+    @for (file of result.files; track file.name) {
+      <li>
+        <span>{{ file.name }}</span>
+        <button type="button" [color]="colors.secondary" (click)="c.downloadOne(file)" [attr.data-image-file]="file.name">{{ 'app.imgDownload' | t }}</button>
+      </li>
+    }
+  </ul>
+  <div class="inline-actions">
+    @if (result.files.length > 1) {
+      <button type="button" [color]="colors.secondary" (click)="c.downloadZip()" data-image-zip>{{ 'app.imgZip' | t }}</button>
+    }
+    @if (c.foldersSupported) {
+      <button type="button" [color]="colors.secondary" (click)="c.saveToFolder()" data-image-folder>{{ saveFolderText() }}</button>
+      @if (c.folderName() !== null) {
+        <button type="button" [color]="colors.secondary" (click)="c.saveToFolder(true)" data-image-folder-other>{{ 'app.imgChangeFolder' | t }}</button>
+        <button type="button" [color]="colors.secondary" (click)="c.forgetFolder()" data-image-folder-forget>{{ 'app.imgForgetFolder' | t }}</button>
+      }
+    }
+  </div>
+  @if (result.snippet; as snippet) {
+    <h3 class="section">{{ 'app.imgSnippet' | t }}</h3>
+    <pre class="snippet" data-image-snippet>{{ snippet }}</pre>
+    <div class="inline-actions">
+      <button type="button" [color]="colors.secondary" (click)="copySnippet(snippet)" data-image-copy>
+        <spark-icon name="copy" /> {{ (copied() ? 'app.imgCopied' : 'app.imgCopy') | t }}
+      </button>
+    </div>
+  }
+}

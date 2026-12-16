@@ -40,6 +40,11 @@
             "output": "grids"
           },
           {
+            "glob": "webp_enc.wasm",
+            "input": "node_modules/@jsquash/webp/codec/enc",
+            "output": "webp"
+          },
+          {
             "glob": "pdf.worker.min.mjs",
             "input": "node_modules/pdfjs-dist/build",
             "output": "pdfjs"

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadPdfJs } from '../../pdf/src/testing/pdfjs';
 import { inflateSync } from 'node:zlib';
 import { allBlackPen, greyscalePen, newPenTable, ownPenStyle, readPenTable, writePenTable } from './pen-table';
 import { colorIndexOf, penStyleOf, resolvePen } from './pen';
@@ -8,6 +9,10 @@ import { plotSvg } from './plot-image';
 import { plotOptionsWithFonts } from './testing/fonts';
 import { invented, line, paperLayout, paperViewport, polyline, sourceOf, viewport } from './testing/invented';
 import { read, strokedSegments } from './testing/pdf-read';
+
+// pdf.js is several megabytes and imported on first use: on a cold cache its transform alone took over 5 s inside this file's first
+// test (2026-12-16, #850), so it is loaded here with a budget of its own, and every test measures only its own work.
+beforeAll(() => loadPdfJs(), 60_000);
 
 describe('plot style tables', () => {
   it('writes a CTB that reads back, with its header in the format AutoCAD reads', async () => {

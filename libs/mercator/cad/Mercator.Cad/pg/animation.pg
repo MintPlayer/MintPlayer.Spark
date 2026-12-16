@@ -1,0 +1,79 @@
+// Mercator's own animation of a drawing (docs/mercator_image_icon_export_PRD.md D13 to D16, spike S5). Nothing here is a DWG
+// construct: the records store these members as they are, and the DXF and DWG writers carry them as Mercator's own XRecord
+// (animation-xrecord.ts in the TypeScript library), since the generated writers write only members with a DXF code.
+//
+// Every class builds with no arguments, and the members hold plain numbers, so the records store them in place.
+
+import "std.collections"
+
+// What a track animates.
+enum AnimationProperty {
+  // The shape's offset: a value is (x, y, z).
+  Move = 0,
+  // A turn about the track's base point, counter-clockwise in radians: a value is (angle).
+  Rotate = 1,
+  // A factor about the track's base point: a value is (factor).
+  Scale = 2,
+  // The true colour, each channel 0 to 255: a value is (red, green, blue).
+  Colour = 3,
+  // The opacity, 0 (clear) to 1 (opaque): a value is (opacity).
+  Opacity = 4,
+  // The offset of one vertex from where it rests, in the track's `vertex`: a value is (x, y, z).
+  Vertex = 5
+}
+
+// How the value moves from a key to the next one (Iconic's D27).
+enum AnimationEasing {
+  Linear = 0,
+  EaseIn = 1,
+  EaseOut = 2,
+  EaseInOut = 3,
+  // The value stays what this key holds until the next key.
+  Step = 4
+}
+
+// A value at a time.
+class AnimationKey {
+  // In seconds from the clip's start.
+  var time: f64 = 0.0
+  // The easing of the way from this key to the next one; the last key's has no effect.
+  var easing: AnimationEasing = AnimationEasing.Linear
+  // The value, laid out by the track's property (AnimationProperty).
+  var values: List<f64> = List<f64>()
+}
+
+// The keys of one property in one clip.
+class AnimationTrack {
+  // The id of the clip (AnimationClip.id) the track belongs to.
+  var clip: i32 = 0
+  var property: AnimationProperty = AnimationProperty.Move
+  // The point a rotation or a scale is about (rest position, in the shape's own coordinates).
+  var baseX: f64 = 0.0
+  var baseY: f64 = 0.0
+  var baseZ: f64 = 0.0
+  // The vertex a Vertex track moves, counted as the shape's kind counts them (animation.ts); -1 for the others.
+  var vertex: i32 = -1
+  // In order of time.
+  var keys: List<AnimationKey> = List<AnimationKey>()
+}
+
+// The tracks of an entity, in every clip it takes part in. An entity with no track in a clip stands still in it.
+class EntityAnimation {
+  var tracks: List<AnimationTrack> = List<AnimationTrack>()
+}
+
+// The opacity tracks of a layer (only the Opacity property), in every clip.
+class LayerAnimation {
+  var tracks: List<AnimationTrack> = List<AnimationTrack>()
+}
+
+// A named timeline of the drawing. Its keys are in the tracks of the shapes and layers that take part.
+class AnimationClip {
+  // Unique in the drawing; a track names its clip by it, so a rename keeps every track.
+  var id: i32 = 0
+  var name: string = ""
+  // In seconds.
+  var duration: f64 = 1.0
+  // Whether the clip repeats: an evaluation past the duration wraps.
+  var loops: bool = true
+}

@@ -29,6 +29,7 @@ import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
+import { TimelineComponent } from './timeline/timeline.component';
 import {
   foldSketches,
   keepSketches,
@@ -65,6 +66,7 @@ import {
   STATUS_PANE,
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
+  TIMELINE_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -123,6 +125,7 @@ const SIZE_TOOL = 'cycleSize';
     NgTemplateOutlet,
     OverCornerDirective,
     PointsPanelComponent,
+    TimelineComponent,
     TypedNumbersPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
@@ -152,6 +155,7 @@ export default class EditorComponent {
   protected readonly stylesPane = STYLES_PANE;
   protected readonly pointsPane = POINTS_PANE;
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
+  protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
@@ -274,6 +278,12 @@ export default class EditorComponent {
     effect(() => {
       const open = this.open().has(TYPED_NUMBERS_PANE);
       this.viewer()?.annotate.panel(open);
+    });
+    // D17 (M7): the open clip's frame is drawn only while the Timeline is: closing the window closes the clip.
+    effect(() => {
+      const open = this.open().has(TIMELINE_PANE);
+      const animation = this.viewer()?.animation;
+      if (!open && animation !== undefined) untracked(() => animation.clipId() !== null && animation.open(null));
     });
     // Styles PRD D23: a style drawing shows its Styles window once, when it opens; closing it keeps it closed.
     effect(() => {
