@@ -2,6 +2,7 @@ import { reconcileDockLayout, type DockLayoutNode, type DockLayoutSnapshot } fro
 import { describe, expect, it } from 'vitest';
 import {
   foldSketches,
+  KeptWindows,
   keepSketches,
   keptSketches,
   sketchesOf,
@@ -122,6 +123,27 @@ describe('a sketch the user moves in the dock (D81)', () => {
     expect(sizesOf(withWindowsKept(before, tabs))).toEqual([0.8, 0.2]);
     const left = layoutOf(split('horizontal', [1, 3, 4], stack(PAPER), stack(DRAWING_PANE), tools));
     expect(sizesOf(withWindowsKept(withWindowsKept(before, tabs), left))).toEqual([0.2, 0.6, 0.2]);
+  });
+
+  it('keeps them so across every layout the dock tells of one move, until the sizes have gone back', () => {
+    const below = layoutOf(split('horizontal', [5.5, 4.5], split('vertical', [1, 1], stack(DRAWING_PANE), stack(PAPER)), tools));
+    // The dropped pane's fit, a frame later: the same shape, its weights committed again. Measured against the drop's own layout
+    // it kept nothing, and the windows kept the room the dock had shared with them (CI, 2026-12-16).
+    const fitted = layoutOf(split('horizontal', [0.55, 0.45], split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), tools));
+    expect(withWindowsKept(below, fitted)).toBe(fitted);
+    const kept = new KeptWindows();
+    expect(sizesOf(kept.told(before, below)!)).toEqual([0.8, 0.2]);
+    expect(sizesOf(kept.told(below, fitted)!)).toEqual([0.8, 0.2]);
+    // Given back, the dock echoes them: nothing more to keep, and the next move starts from there.
+    kept.given();
+    const echoed = kept.told(fitted, layoutOf(split('horizontal', [0.8, 0.2], fitted.root!.kind === 'split' ? fitted.root!.children[0] : stack(), tools)));
+    expect(echoed).toBeNull();
+    const dragged = layoutOf(split('horizontal', [0.6, 0.4], split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), tools));
+    expect(kept.told(fitted, dragged)).toBeNull();
+    // A layout the editor set in between (a sketch opened by its button) starts another move from there.
+    const other = new KeptWindows();
+    other.told(before, below);
+    expect(other.told(layoutOf(below.root), fitted)).toBeNull();
   });
 
   it('gives the room of one closed by its tab’s × to the other (D82)', () => {

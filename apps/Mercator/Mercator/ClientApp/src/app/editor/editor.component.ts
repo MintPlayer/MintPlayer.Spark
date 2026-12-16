@@ -40,7 +40,7 @@ import {
   withoutSketch,
   withSketchBeside,
   withSketchInPlace,
-  withWindowsKept,
+  KeptWindows,
   type Sketch,
 } from './sketch-panes';
 import { OverCornerDirective } from './over-corner.directive';
@@ -232,6 +232,8 @@ export default class EditorComponent {
    */
   protected readonly layout = signal<DockLayoutInput>(BARE_LAYOUT);
   private readonly injector = inject(Injector);
+  /** The windows beside the sketches, kept as large as they were across a move the dock tells of more than once (D81). */
+  private readonly windowsKept = new KeptWindows();
   /** The panes the layout shows, for the Windows menu's marks. */
   protected readonly open = computed<ReadonlySet<string>>(() => new Set(dockOpenPanes(this.layout())));
   /** Whether the dock stands on the page, and has a size. */
@@ -421,15 +423,17 @@ export default class EditorComponent {
    * What the user did in the dock. A sketch they moved leaves the windows docked beside it as large as they were (D81).
    *
    * The dock tells of a drop while its drag still runs, and takes no layout until that has ended, a timer later. So the
-   * sizes go to it after the next render and a timer of our own, which stands behind the dock's.
+   * sizes go to it after the next render and a timer of our own, which stands behind the dock's. A later layout of the same
+   * move (the dropped pane's fit) takes the resize's place, measured against the layout before the move (`KeptWindows`).
    */
   protected layoutChanged(layout: DockLayoutInput): void {
-    const after = snapshotOf(layout);
-    const kept = withWindowsKept(snapshotOf(this.layout()), after);
+    const kept = this.windowsKept.told(this.layout(), layout);
     this.layout.set(layout);
-    if (kept === after) return;
+    if (kept === null) return;
     const resize = () => {
-      if (this.layout() === layout) this.layout.set(kept);
+      if (this.layout() !== layout) return;
+      this.windowsKept.given();
+      this.layout.set(kept);
     };
     afterNextRender(() => setTimeout(resize), { injector: this.injector });
   }

@@ -307,6 +307,11 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
       there (`normalizeLayoutNode`). Filed as mintplayer-ng-bootstrap#504.
     - Since mintplayer-ng-bootstrap#506, the dock merges a nest only into a split that has weights, where the merge is exact. In a
       split without weights it keeps the nest and fits the tools.
+  - The editor gives the dock the kept sizes a render and a timer after the drop, once the dock's drag has ended. But the dock can tell
+    of one drop twice: the dropped pane is fitted a frame later, and that commits the split's weights again, in the same shape.
+    Measured against the drop's own layout, that second one kept nothing, and the first one's sizes were dropped as stale. The
+    windows then kept the room the dock had shared with them. `KeptWindows` measures every layout of one move against the layout
+    before it, until the editor has given the dock the sizes (M11).
   - The dock's own part, a layout that arrives after its first render, is fixed in `@mintplayer/ui-core` 1.19.0 (with
     `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2).
 
@@ -355,7 +360,7 @@ CI runs the rest.
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
 | M10 | The newer ng-bootstrap (`@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.19.0, `@mintplayer/web-components` 3.15.2): the `styles.scss` rule for #492 removed; the auto-hidden windows (ng-bootstrap#494) kept by `snapshotOf`; D23 | M7 | `tool-windows.spec.ts`: `snapshotOf` keeps the auto-hidden windows; `withoutEvenWeights`, a phone's kept even weights dropped and other weights kept. `sketch-panes.spec.ts`: a split without weights stays so while its parts are even. E2E: the phone lasso test of `mercator_lasso_select_PRD.md` S3 | Merged in #862 (2026-12-16) |
-| M11 | D23's last paths: `withWindowsKept` keeps no weights for a split that had none; `withSketchBeside` nests the pair; `@mintplayer/ui-core` 1.20.0 and `@mintplayer/web-components` 3.16.0 (mintplayer-ng-bootstrap#506) | M10 | `sketch-panes.spec.ts`: a sketch closed by its tab and one moved among the drawing's tabs leave a phone's split without weights; a sketch opened below the drawing is a nest, which `reconcileDockLayout` keeps without weights on the phone's split. mintplayer-ng-bootstrap#506's spike (`mercator-fold.mjs`) reports `fitted: true` for every line, the sketch below the drawing included | Built, on `fix/mercator-sketch-move-weights` |
+| M11 | D23's last paths: `withWindowsKept` keeps no weights for a split that had none; `withSketchBeside` nests the pair; `@mintplayer/ui-core` 1.20.0 and `@mintplayer/web-components` 3.16.0 (mintplayer-ng-bootstrap#506); `KeptWindows`, the windows kept across both layouts the dock tells of one drop; ng-spark's `spark-account-scope.spec.ts` waits for the hashes | M10 | `sketch-panes.spec.ts`: a sketch closed by its tab and one moved among the drawing's tabs leave a phone's split without weights; a sketch opened below the drawing is a nest, which `reconcileDockLayout` keeps without weights on the phone's split; the drop's fit keeps the windows' sizes, and a layout the editor set in between starts another move. mintplayer-ng-bootstrap#506's spike (`mercator-fold.mjs`) reports `fitted: true` for every line, the sketch below the drawing included. E2E: `MercatorSketchPanesTests` | Built, on `fix/mercator-sketch-move-weights` |
 
 Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone. M10 came after the merge, with the releases.
 
@@ -429,3 +434,10 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
     against Spark.
   - `withSketchBeside` nests the pair now (M11). With it, the spike reports `fitted: true` for every line, the sketch opened below
     the drawing included.
+- 2026-12-16: two tests failed now and then on CI, on this branch and on #861. Both were waiting on the wrong thing.
+  - **`MercatorSketchPanesTests`, a window docked beside the sketches:** Draw stood at 933.92 instead of 1139.39 after a layout was
+    dropped below the other. The dock told of the drop and then of the dropped pane's fit. The editor's restore of the sizes
+    expected one layout and was dropped by the second, which it measured against the first. Fixed by `KeptWindows` (§3 D23).
+  - **ng-spark's `spark-account-scope.spec.ts`, "clears once for another account":** 0 clears instead of 1. The rescope hashes the
+    user's name with `crypto.subtle.digest`, which Node runs on another thread. The spec gave it two timer turns, which a busy
+    machine does not always keep to. It now waits for every hash the scope asked for.

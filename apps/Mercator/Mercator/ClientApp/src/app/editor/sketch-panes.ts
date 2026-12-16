@@ -1,5 +1,5 @@
-import type { DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
-import { DRAWING_PANE, isRecord, isSketchPane, SKETCH_PREFIX } from './tool-windows';
+import type { DockLayoutInput, DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
+import { DRAWING_PANE, isRecord, isSketchPane, SKETCH_PREFIX, snapshotOf } from './tool-windows';
 
 /*
  * The drawing's sketches in the dock (owner, 2026-12-03; docs/mercator_PRD.md §5.56): a pane per layout, side by side.
@@ -197,6 +197,37 @@ export function withWindowsKept(before: DockLayoutSnapshot, after: DockLayoutSna
   };
   const root = keep(after.root);
   return changed ? { ...after, root } : after;
+}
+
+/**
+ * `withWindowsKept` across every layout the dock tells of one move, until the sizes have gone back to it (D81).
+ *
+ * The dock can tell of a move more than once: a pane docked by a drop is fitted a frame later, and that fit commits the
+ * split's weights again, in the same shape. Measured against the layout it told of last, that second one has the same shape
+ * and keeps nothing, so the windows kept the room the dock had shared with them (the sketch panes E2E, on CI only, where the
+ * frame came before the editor's timer). Each is measured against the layout before the move instead, until the editor has
+ * given the dock the sizes (`given`).
+ */
+export class KeptWindows {
+  private move: { before: DockLayoutSnapshot; told: DockLayoutInput } | null = null;
+
+  /**
+   * The layout to give the dock back for `after`, which it told of while the editor showed `current`: the windows as large
+   * as before the move, or null when there is none. The move goes on only from the layout it told of last; a layout the
+   * editor set in between starts another.
+   */
+  told(current: DockLayoutInput, after: DockLayoutInput): DockLayoutSnapshot | null {
+    const before = this.move !== null && this.move.told === current ? this.move.before : snapshotOf(current);
+    const next = snapshotOf(after);
+    const kept = withWindowsKept(before, next);
+    this.move = kept === next ? null : { before, told: after };
+    return kept === next ? null : kept;
+  }
+
+  /** The dock has the sizes: the next move starts from what it shows. */
+  given(): void {
+    this.move = null;
+  }
 }
 
 /** How the sketches stand to each other, without the tool windows docked among them; null when none is open. */
