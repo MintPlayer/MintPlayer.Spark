@@ -5,3 +5,9 @@ export * from './generated/router';
 export * from './generated/pack';
 export * from './bench';
 export * from './pack-drawing';
+export * from './part-preview';
+export * from './component-map';
+export * from './new-component';
+// What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
+export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';
+export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxsymbol';
