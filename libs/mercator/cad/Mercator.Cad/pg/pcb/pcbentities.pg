@@ -1,0 +1,128 @@
+// Mercator's own PCB entities (docs/mercator_pcb_PRD.md D3, D18; spike S1): what has no CAD counterpart. A footprint's pads, a
+// board's vias and a symbol's pins. None is a DWG construct: their objectType is UNLISTED, and a DXF or DWG carries each as plain
+// geometry with an XRecord that brings it back on import (pcb-xrecord.ts).
+//
+// What is CAD geometry stays CAD geometry with a PcbShape member (pcb.pg): a track is a polyline with a width, a pour a hatch,
+// silkscreen lines and text, a placed part an INSERT.
+//
+// As in pcb.pg: lengths in the drawing's unit, angles in radians counter-clockwise (an importer converts KiCad's degrees).
+
+import "std.collections"
+import { ObjectType } from "../types"
+import { XYZ, xyzZero } from "../math/points"
+import { Entity } from "../entities/entity"
+
+// What a pad is (D18): the cut is per pad, so a footprint can mix them.
+enum PcbPadKind {
+  // Copper on every layer around a plated hole or slot.
+  PlatedHole = 0,
+  // A hole without copper: a mounting hole, a locating peg.
+  Hole = 1,
+  // Copper on one outer layer, with a mask and a paste opening.
+  Smd = 2,
+  // A gold finger on the board's edge: no paste.
+  EdgeConnector = 3,
+  // A mask or paste opening without copper: a fiducial's window, a paste window.
+  Aperture = 4
+}
+
+enum PcbPadShape {
+  Round = 0,
+  Rect = 1,
+  RoundRect = 2,
+  Oblong = 3,
+  Octagon = 4,
+  // The polygon in PcbPad.outline.
+  Custom = 5
+}
+
+// A pad's shape on one copper layer where it differs from the pad's own (a pad stack, D2).
+class PcbPadLayerShape {
+  // The copper layer's index from the top (PcbLayer.copper).
+  var copper: i32 = 0
+  var shape: PcbPadShape = PcbPadShape.Round
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+}
+
+// A pad of a footprint (D18), at its place in the footprint's block.
+class PcbPad : Entity {
+  // The pad's number, which the component's pin-to-pad map names. Several pads may share one (one pin).
+  var number: string = ""
+  var kind: PcbPadKind = PcbPadKind.Smd
+  var location: XYZ = xyzZero
+  var rotation: f64 = 0.0
+  var shape: PcbPadShape = PcbPadShape.Rect
+  var sizeX: f64 = 1.0
+  var sizeY: f64 = 1.0
+  // A RoundRect's corner radius as a share of the smaller side (0 to 0.5).
+  var cornerRatio: f64 = 0.25
+  // A Custom shape's outline, as x, y pairs about the location.
+  var outline: List<f64> = List<f64>()
+  // The hole's diameter (PlatedHole, Hole); 0 for the others.
+  var drill: f64 = 0.0
+  // A slot's length along the pad's x axis; 0 for a round hole.
+  var slotLength: f64 = 0.0
+  // An SMD or edge pad on the bottom of the footprint.
+  var bottom: bool = false
+  // The mask and paste expansion per side, used when the matching inherit flag is off; otherwise the footprint's or the board's
+  // applies (D18).
+  var maskExpansion: f64 = 0.0
+  var pasteExpansion: f64 = 0.0
+  var inheritMask: bool = true
+  var inheritPaste: bool = true
+  // A plated hole cut by the board's outline.
+  var castellated: bool = false
+  // A plated hole that also gets paste, so the part goes through reflow.
+  var pinInPaste: bool = false
+  // Where the pad's shape differs on a copper layer.
+  var layerShapes: List<PcbPadLayerShape> = List<PcbPadLayerShape>()
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_PAD"
+}
+
+// A via of a board. Its net is its PcbShape.net.
+class PcbVia : Entity {
+  var location: XYZ = xyzZero
+  var diameter: f64 = 0.6
+  var drill: f64 = 0.3
+  // The copper layers it joins, by index from the top: 0 to the bottom (-1) for a through via (D9; blind and buried in P6).
+  var fromCopper: i32 = 0
+  var toCopper: i32 = -1
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_VIA"
+}
+
+// A pin's electrical type, for ERC (D13).
+enum PcbPinType {
+  Passive = 0,
+  Input = 1,
+  Output = 2,
+  Bidirectional = 3,
+  TriState = 4,
+  PowerIn = 5,
+  PowerOut = 6,
+  OpenCollector = 7,
+  OpenEmitter = 8,
+  NotConnected = 9,
+  Unspecified = 10
+}
+
+// A pin of a symbol (D2), at its place in the symbol's block. The wire joins its end: location + length along the rotation.
+class PcbPin : Entity {
+  var number: string = ""
+  var name: string = ""
+  var pinType: PcbPinType = PcbPinType.Passive
+  // Where the pin meets the symbol's body.
+  var location: XYZ = xyzZero
+  // The direction from the body to the pin's free end.
+  var rotation: f64 = 0.0
+  var length: f64 = 2.54
+  var showName: bool = true
+  var showNumber: bool = true
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_PIN"
+}

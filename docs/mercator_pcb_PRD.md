@@ -1,6 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** researched, grilled, nothing built yet.
+**Status (2026-12-16):** researched, grilled; P0 under way in draft pull request #864. S1 and S3 are done, and S2's reading is done
+(§5.1).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
   the market, and the formats and licences (§2).
 - **Grill:** done the same day. Every question is answered (§4.1), and D1–D24 are in §3. Where a decision says "owner", it is the
@@ -17,8 +18,11 @@
   - a **Project** is the .sln-like grouping of documents of any kind (D21).
 
   §3's early proposals and §4's question table say "PCB project" for the PCB design; they are kept as written.
-- **NEXT:** P0 (§6). It starts with S1 (the model) and S2 (the design's shape), the two spikes that can change D3 and D4, then
-  S3–S6 and S12.
+- **NOW:** P0 in draft pull request #864. State in §5.1.
+  - **Done:** S1 (model, drawing, storage, the kernel tools' PCB side), S2 (reading), S3 (connectivity: met).
+  - **Left for S1:** the transform rules for pads, vias and pins (`transform.ts`), and the guard by document kind.
+  - **Left for S2:** the browser checks.
+  - **Then:** S4–S6 and S12, and the foundations (§6).
 - The research notes in the session's scratchpad are summarised in §2, with their sources. Nothing else from them is needed.
 
 ## 1. Goal, in the owner's words
@@ -648,6 +652,168 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
 | S12 | P0 | **The cost of a part per document** (D6) | About 30,000 system parts (the two packs) plus 2,000 of a user's own: list, search, open, and place one from a picker. How long does each take, and how many bytes does each cost on the server? | Listing and search < 300 ms, placing < 200 ms, and < 20 KB stored per part. | System packs served as read-only static data, with a document only for a user's own parts and copies. |
 | S13 | P1 | **LibrePCB import** (D8) | Does LibrePCB's library (symbol, package, component, device) map onto ours (symbol, footprint, component) without hand work? How many parts convert cleanly? | Every part converts or is listed with a reason; 50 sampled parts pass ERC and DRC in a test design. | The parts that need hand work are left out of the pack. |
 | S14 | P5 | **The two-way enclosure link** (D22) | Pick closed shapes in a drawing as the outline, then change them. Does the board update, live with both open, and on open otherwise? Does the board reference show in the drawing, locked? Does the loop guard hold? Are conflicts listed, and does printing ask first? | All of the above on a real enclosure drawing and a 2-layer board. | One-way, drawing to board (Q17's A). |
+
+### 5.1 S1 and S2, in progress (P0, 2026-12-16)
+
+- **Draft pull request #864** carries P0, the owner's word on 2026-12-16 ("yes, yes").
+- **S1, the model (the main thread):** the PCB types are written in Polyglot, and the generator accepts them (`generate` green, 3.9 s).
+  - **The data, `libs/mercator/cad/Mercator.Cad/pg/pcb/pcb.pg`:**
+    - `PcbLayer` (role and copper index), `PcbZone`, `PcbPart` (id, component, designator, gate, footprint, bottom, parameters,
+      pad nets), `PcbShape` (net, zone, part, locked);
+    - `PcbNet` and `PcbNetClass`, `PcbRules`;
+    - `PcbGate`, `PcbPinPads`, `PcbFootprintChoice` and `PcbComponent`, which carries its source and licence (D8);
+    - `PcbDesign` (kind, nets, net classes, rules, components, next id, frozen).
+  - **The entities, `pcb/pcbentities.pg`:** `PcbPad` (D18's kinds and shapes, drill and slot, bottom, mask and paste, castellated,
+    pin-in-paste, per-layer shapes), `PcbVia` (from and to copper) and `PcbPin` (number, name, pin type, length, rotation). Their
+    `objectType` is UNLISTED.
+  - **Members**, as #850 did for animation: `Entity.pcb: PcbShape?`, `Layer.pcb: PcbLayer?` and `CadHeader.pcb: PcbDesign?`. The
+    data file imports nothing from the entities, so `entity.pg` can import it without a cycle. Both files are exported from
+    `src/index.ts`.
+  - **Ids:** nets, components and placed parts are named by integer ids, as animation clips are. Entities in different cells (D33)
+    then hold no cross-cell references for them.
+  - **Pad nets:** a pad's net is on the placed part (`PcbPart.padNets`), not on the pad. The pad lives in the footprint's block,
+    which every instance shares.
+- **S1b, drawing (done, 12 tests green):**
+  - Pads, vias and pins draw through the one draw path (`render/src/draw.ts`, three branches at the end of `draw()`, with helpers
+    before `mline`). Tiles, bounds and snaps therefore follow with no change to the snap package.
+  - **Pad:**
+    - The outline goes through `polyline`, so round corners and ends are true arcs.
+    - It is filled, with the drill as a hole in the fill; a slot is a stadium of `slotLength`.
+    - A `Hole` pad draws only its drill, and an `Aperture` pad only its outline.
+  - **Via:** two circles and a ring fill.
+  - **Pin:** one segment, whose free end snaps as an endpoint.
+  - **Centres:** a pad's and a via's centre go out through `sink.point` and snap as a node. That also draws a dot.
+  - Tests: `render/src/draw-pcb.test.ts`.
+  - **Later:**
+    - colours by layer role, and per-copper-layer pad shapes, `bottom` and the mask and paste expansions (P1/P3);
+    - a via's span (P6);
+    - the pin's name and number text (P1);
+    - a PCB centre snap without the dot.
+- **S1c, storage (done, 20 tests green; verdict: go for D3):**
+  - **Records:** nothing refused the new classes. `records.ts` reflects over the library's exports, so the PCB classes are stored with no
+    code. The golden gains 239 lines and loses none, and `recordSchema` stays 3. Edits, cells and the entity stream took them too.
+  - **Edits and undo:** adding, changing and deleting a pad and a track (an `LwPolyline` with a width and `pcb.net`) restore through
+    their inverses.
+  - **DXF and DWG, `cad/src/pcb-xrecord.ts`, on the animation's pattern:**
+    - `Entity.pcb` and `Layer.pcb` travel as `MERCATOR_PCB` XRecords, and `CadHeader.pcb` as `MERCATOR_PCB_DESIGN` in the root
+      dictionary.
+    - Pads, vias and pins are lowered on export: a pad becomes a closed polyline outline and a drill circle, a via two circles, a pin
+      a line. The placeholder keeps the entity's handle and layer, and a `MERCATOR_PCB_ENTITY` XRecord holds its own members.
+    - `restorePcb` (`content.ts`, after `restoreAnimations`) raises them again and drops the placeholders.
+    - Wired in `export.ts`: a separate handle range is reserved only when `header.pcb` is set.
+    - The round trip of a board is tested through DXF (two versions plus binary) and DWG (two versions), in cells of 1 and 100. The
+      board has nets, a pad, a via, a pin, a track, a pour, a placed part and PCB layers.
+    - A survey drawing gets no `MERCATOR_PCB` text and keeps its handle seed.
+  - **The shared XRecord helpers** (`textRecord`, `jsonOf`, attach, detach) moved to `cad/src/xrecord-json.ts`. The animation and the
+    PCB data both use it.
+  - **Limits:**
+    - PCB members are written only when `header.pcb` is set. That is the isolation D3 asks for.
+    - Import trusts the XRecord, so a placeholder edited in another CAD tool falls out of step (P8's interchange).
+    - A pad's slot is not drawn in the placeholder.
+  - Tests: `cad/src/pcb.test.ts`. Notes: the scratchpad's `pcb-research/s1c-records-dxf.md`.
+- **S1, the PCB side of the kernel tools:**
+  - `like()` (`snap/src/kernel-edits.ts`) carries the net and the lock, as a copy, so a trimmed or broken track stays on its net. It
+    drops a zone or a part.
+  - The flat polyline piece keeps an `LwPolyline`'s constant width. That also fixes a survey polyline that lost its width when trimmed.
+  - Tests in `kernel-edits.test.ts`.
+- **S1d, the command inventory (done):**
+  - **How #850 kept animation:** one hook in `transformEntity` (`cad/src/transform.ts:189-190`). Move, rotate, mirror, scale, copy,
+    array and grips all go through it. Copy and paste work on records, so the member travels with them too.
+  - **Unknown classes:** `transformEntity`'s `refusal()` (`transform.ts:162`) throws `TransformRefused` for a class it has no rules
+    for, so pads, vias and pins are refused until they are added there. Every caller already handles the refusal: the grip
+    (`grips.ts:196`) returns false, `more-modify.ts:433` skips the shape, and `kernel-edits.ts:556` returns null. No command
+    corrupts a PCB entity; the worst case is "refused".
+  - **The gap:** every kernel tool builds its pieces with `like()` (`snap/src/kernel-edits.ts:102`): offset, trim, extend,
+    fillet, chamfer, break, join, explode, lengthen, divide and measure. `like()` copies the owner and the look only, so a trimmed
+    track would lose its net. Animation is lost the same way today.
+  - **Design:**
+    - `like()` carries the PCB member: a piece of a track keeps its net and its lock. It does not carry a zone or a placed
+      part, because a piece of a pour or of a part is neither.
+    - `transformEntity` learns pads, vias and pins. Move and rotate pass. A mirror flips the side: a part goes to the bottom,
+      and its layers swap by role (D9). Scale is refused on PCB shapes.
+    - One guard, by document kind, at the worker's modify dispatch (`view.worker.ts`, about 1111-1212), so a survey drawing
+      never meets it. A per-command flag in `core/src/commands.ts` (`pcb: allow | refuse | guarded`) greys commands out up
+      front.
+    - **Refused in a PCB design:** scale, fillet and chamfer on copper, explode of a placed part, block create from PCB shapes,
+      divide, measure and overkill.
+    - **Kept as they are:** match properties and undo.
+    - **Kept with work:** copy and paste, which must resolve designator and net clashes (P2/P3).
+  - Notes: the scratchpad's `pcb-research/s1d-command-guards.md`.
+- **S2, the design's shape: reading done (nothing run yet).** The proposal is that the **sheets are paper-space layouts and the
+  board is model space**, in mm. The reading found no hard blocker.
+  - **Panes:**
+    - A pane shows one layout, and model space and a paper layout can be open together (`editor/sketch-panes.ts:5-25`, PRD §5.56
+      D80/D81).
+    - All panes share one worker, one lease, one undo history and one save queue. One WebGL renderer draws them, with copies in
+      the inactive panes (D85).
+    - Nothing limits the number of panes.
+  - **Sheet as a layout:**
+    - Drawing straight onto paper space already works, because `draw` takes the layout's block record as owner
+      (`view.protocol.ts:143`, `view.worker.ts:962`).
+    - `SketchView.sheet` and `extent()` give the sheet's size for free (`sketch-view.ts:41,94`), and the plot path is reused.
+    - Cells are keyed per owner block record (`view.worker.ts:619`, `sketch-view.ts:105`), so each sheet has its own tree (D33).
+    - A pane shows only layouts. A sheet as a plain block record would therefore need new tab, worker and cell plumbing.
+  - **Undo:** one `EditHistory` per session (`view.worker.ts:324,975`). A command is a list of operations that may span records,
+    as `joined` (`view.worker.ts:968`) and the associative planes (`view.worker.ts:1261`) already do. The sync's board edit can
+    therefore join the schematic edit's command, and one Ctrl+Z undoes both.
+  - **Selection:**
+    - It belongs to the session and is drawn only in the active pane (`drawing-viewer.component.ts:884`, D83, D89).
+    - Changing the active sketch clears it.
+    - **Cross-probing is new work.** It needs a probe set that every visible `SketchView` draws and a pane change keeps.
+  - **Risks:**
+    - A user command is bound to one sketch (D84), so the sync must run in the worker, inside the same command.
+    - Four 1080p panes measured 17.85 ms on Chromium (`mercator_PRD.md` §5.56), above the 16.7 ms frame. Two sheets and a board
+      are three panes.
+    - A paper pane behind a tab releases its tiles (D90).
+  - **Left to close S2, in the browser:**
+    - a draw on a layout and on model space, each redrawn in the other pane, with one Ctrl+Z each;
+    - one command whose operations span two owners: one undo restores and redraws both;
+    - the frame time of three panes with a 10k-entity board, in Chromium and in Firefox;
+    - how long a paper tab takes to show and hide;
+    - what a cross-pane highlight overlay costs.
+  - Notes: the scratchpad's `pcb-research/s2-design-shape.md`.
+- **S3, connectivity: met, by a wide margin (2026-12-16).**
+  - **Measured** in Node 24 (the V8 of Chromium), on the Polyglot output, 1,000 edits a kind, each edit an item taken out and put
+    back (twice: shifted 0.05 mm, then in place):
+
+    | Design | Items | Full build | p95 per edit (p50) |
+    |---|---|---|---|
+    | Board: 10,000 tracks, 2,000 vias, 2,000 pads, a ground pour with 200 vias, 3+1 layers | 14,201 | 35–43 ms | track 0.041 (0.011), via 0.013, pad 0.007, pour 0.53 (0.31), ground via 0.002 ms |
+    | Schematic: 2,000 parts on 4 sheets, about 5,000 wires, 500 global VCC labels | 9,760 | 28–41 ms | pin 0.005, wire 0.033, label 0.061 ms |
+
+    - The target was p95 < 4 ms. Every kind is below 0.6 ms.
+    - A full rebuild is also under the 50 ms fallback criterion, but the incremental engine needs no fallback.
+    - The max values (2–10 ms) are single garbage-collection or JIT outliers.
+  - **What the first version got wrong, and its fix:**
+    - The split search started from one neighbour. When a wire was taken off the VCC net, the search could walk the whole net
+      (about 4,000 items, through every label clique) before it found the pin cut off: wire p95 was 18.7 ms.
+    - Now a front starts at every neighbour, and the fronts step in turn and join where they meet (a union-find over the fronts).
+      The side that runs out first, the smaller one, becomes the new cluster.
+    - A label's name is a hub that a search expands once. A removed label hands the split one representative of its name, not
+      all of them: 1,000 fronts had made label edits 6.6 ms.
+  - **Correctness:**
+    - 20 tests in `libs/mercator/pcb/src/connectivity.test.ts`.
+    - One of them is randomised: 600 adds and removes of tracks, vias, pads and labels, and every 50 steps each pair is checked
+      against an engine built afresh.
+  - **Rubber-banding:** `neighbours(id)` names the wire ends on a pin in microseconds, so a dragged symbol takes its wires along.
+    The 60 fps drag is the editor's work (P2), not the engine's.
+  - **The C# build compiles too** (`dotnet build Mercator.Pcb.csproj`, 0 warnings). The library is registered in the workspace: npm
+    workspaces and the lock file, `tsconfig.base.json` path `@mintplayer/mercator-pcb`, the slnx, `.gitignore`,
+    `.gitattributes`, `.editorconfig` and CLAUDE.md's list of twins.
+  - **Run it:** `MERCATOR_BENCH=1 MERCATOR_BENCH_OUT=<file> npx nx run @mintplayer/mercator-pcb:test -c local --skip-nx-cache --
+    -t "measures S3"`.
+  - **D11 holds, with one change:** D16 puts the engine in Polyglot, not in pure TypeScript.
+  - **The engine:** the `libs/mercator/pcb` Polyglot library (`Mercator.Pcb/pg/connectivity.pg`) holds one engine for sheets and
+    board.
+    - **Items:** capsules (tracks, vias, round pads, pin ends, junctions), polygons (pads, pours) and wires (joined at their ends
+      only), in spaces (0 = the board, 1 and up = sheets) with layer masks.
+    - **Labels** join by name: a local one on its sheet, a global one or a power symbol everywhere.
+    - **Index:** a uniform grid of `Map<i53, List<i32>>`, with large items such as pours in a list that every query checks.
+    - **Adding** merges the touched clusters into the largest.
+    - **Removing** searches from the removed item's neighbours, all at once, and stops as soon as they meet. Only a real split
+      relabels, and only the smaller part.
+    - **Reads:** clusters, nets per cluster, shorts, and a ratsnest per net (Prim's tree, O(k²) per net).
+  - Hot paths use dense slot arrays and no `Map.remove`, because `Map.remove` is O(n) on C#'s `OrderedDictionary`.
 
 ## 6. Stages
 

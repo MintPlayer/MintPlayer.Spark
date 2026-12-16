@@ -28,3 +28,7 @@ end_of_line = lf
 # Mercator's DWG/DXF library: the TypeScript Polyglot writes from Mercator.Cad/pg (`build --check` compares bytes).
 [libs/mercator/cad/src/generated/**]
 end_of_line = lf
+
+# Mercator's PCB core: the TypeScript Polyglot writes from Mercator.Pcb/pg.
+[libs/mercator/pcb/src/generated/**]
+end_of_line = lf

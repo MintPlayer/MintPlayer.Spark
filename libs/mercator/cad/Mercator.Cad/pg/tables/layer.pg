@@ -10,6 +10,7 @@ import { LineWeightType } from "../lineweight"
 import { NonGraphicalObject, StandardFlags, TableEntry } from "../cadobject"
 import { LineType } from "./linetype"
 import { LayerAnimation } from "../animation"
+import { PcbLayer } from "../pcb/pcb"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // A layer's flags (DXF 70), the standard flags with three of its own.
@@ -43,6 +44,9 @@ class Layer : TableEntry {
   // The opacity tracks of the layer in every clip (animation.pg); null while it has none. Carried as an XRecord of the extension
   // dictionary in a DXF or DWG (animation-xrecord.ts).
   var animation: LayerAnimation? = null
+  // The PCB side of the layer (pcb.pg, docs/mercator_pcb_PRD.md D9): its role on a board and its place in the copper stack. Null in
+  // a survey drawing. Carried as an XRecord in a DXF or DWG (pcb-xrecord.ts).
+  var pcb: PcbLayer? = null
   private var plot: bool = true
 
   constructor(name: string = "") {

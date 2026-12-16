@@ -1,6 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
+  PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -681,8 +682,152 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     mline(entity, sink, multiply(m, ocs(entity.normal)), style, context);
   } else if (entity instanceof PdfUnderlay) {
     underlay(entity, sink, m, style, context);
+  } else if (entity instanceof PcbPad) {
+    pcbPad(entity, sink, m, style);
+  } else if (entity instanceof PcbVia) {
+    pcbVia(entity, sink, m, style);
+  } else if (entity instanceof PcbPin) {
+    pcbPin(entity, sink, m, style);
   }
   // Shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
+}
+
+type PcbVertex = readonly [number, number, number];
+
+// A stadium about the origin, `length` along x and `width` across (the longer side first): two semicircles, as bulge vertices.
+function stadium(length: number, width: number): PcbVertex[] {
+  const r = width / 2;
+  const h = Math.max(length / 2 - r, 0);
+  return [[-h, -r, 0], [h, -r, 1], [h, r, 0], [-h, r, 1]];
+}
+
+// A rectangle about the origin with its corners rounded by `r`, as bulge vertices.
+function roundRect(w: number, h: number, r: number): PcbVertex[] {
+  const x = w / 2;
+  const y = h / 2;
+  if (r <= 0) return [[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0]];
+  const b = Math.tan(Math.PI / 8);
+  return [
+    [-x + r, -y, 0], [x - r, -y, b], [x, -y + r, 0], [x, y - r, b],
+    [x - r, y, 0], [-x + r, y, b], [-x, y - r, 0], [-x, -y + r, b],
+  ];
+}
+
+// A regular-ish octagon about the origin: the box with its corners cut by a third of the smaller side.
+function octagon(w: number, h: number): PcbVertex[] {
+  const x = w / 2;
+  const y = h / 2;
+  const c = Math.min(w, h) / 3;
+  return [[-x + c, -y, 0], [x - c, -y, 0], [x, -y + c, 0], [x, y - c, 0], [x - c, y, 0], [-x + c, y, 0], [-x, y - c, 0], [-x, -y + c, 0]];
+}
+
+// The straight chords of bulge vertices, as flat x, y pairs through a matrix, for a fill.
+function flatten(m: Matrix, vertices: readonly PcbVertex[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < vertices.length; i++) {
+    const [ax, ay, bulge] = vertices[i];
+    const [bx, by] = vertices[(i + 1) % vertices.length];
+    out.push(...apply(m, ax, ay));
+    if (bulge === 0 || (ax === bx && ay === by)) continue;
+    const sweep = 4 * Math.atan(bulge);
+    const chord = Math.hypot(bx - ax, by - ay);
+    const radius = chord / (2 * Math.abs(Math.sin(sweep / 2)));
+    const toCenter = radius * Math.cos(sweep / 2) * Math.sign(bulge);
+    const cx = (ax + bx) / 2 - ((by - ay) / chord) * toCenter;
+    const cy = (ay + by) / 2 + ((bx - ax) / chord) * toCenter;
+    const start = Math.atan2(ay - cy, ax - cx);
+    const n = Math.max(2, steps(sweep) / 4);
+    for (let k = 1; k < n; k++) out.push(...apply(m, cx + radius * Math.cos(start + (sweep * k) / n), cy + radius * Math.sin(start + (sweep * k) / n)));
+  }
+  return out;
+}
+
+// A circle about the origin as a closed loop of chords through a matrix.
+function circleLoop(m: Matrix, diameter: number): number[] {
+  const n = steps(2 * Math.PI);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(...apply(m, (diameter / 2) * Math.cos((2 * Math.PI * i) / n), (diameter / 2) * Math.sin((2 * Math.PI * i) / n)));
+  return out;
+}
+
+// A hole's outline and its fill loop: a circle, or a slot of `slotLength` along x.
+function pcbHole(sink: DrawSink, m: Matrix, drill: number, slotLength: number, style: DrawStyle): number[] {
+  if (slotLength > drill) {
+    const shape = stadium(slotLength, drill);
+    polyline(sink, m, shape, true, style);
+    return flatten(m, shape);
+  }
+  arc(sink, m, [0, 0], drill / 2, 0, 2 * Math.PI, 0, style);
+  return circleLoop(m, drill);
+}
+
+// The matrix of a footprint item at `at`, turned by `rotation` radians, inside the parent's.
+function placed(m: Matrix, at: XYZ, rotation: number): Matrix {
+  const c = Math.cos(rotation);
+  const s = Math.sin(rotation);
+  return multiply(m, [c, s, -s, c, at.x, at.y]);
+}
+
+/**
+ * A pad (PCB PRD D18): its copper shape turned by `rotation` (radians) about the location, filled, with the outline drawn so
+ * its edges snap; a plated hole or hole adds its drill (a circle, or a slot along the pad's x axis) as a hole in the fill; an
+ * aperture draws its outline only. The centre is a node snap.
+ */
+function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void {
+  const pm = placed(m, pad.location, pad.rotation);
+  const drilled = (pad.kind === PcbPadKind.PlatedHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
+  const loops: number[][] = [];
+  if (pad.kind !== PcbPadKind.Hole) {
+    const w = pad.sizeX;
+    const h = pad.sizeY;
+    if (pad.shape === PcbPadShape.Round && Math.abs(w - h) <= 1e-9 * Math.max(w, h)) {
+      arc(sink, pm, [0, 0], w / 2, 0, 2 * Math.PI, 0, style);
+      loops.push(circleLoop(pm, w));
+    } else {
+      let shape: PcbVertex[];
+      if (pad.shape === PcbPadShape.Custom && pad.outline.length >= 6) {
+        shape = [];
+        for (let i = 0; i + 1 < pad.outline.length; i += 2) shape.push([pad.outline[i], pad.outline[i + 1], 0]);
+      } else if (pad.shape === PcbPadShape.RoundRect) {
+        shape = roundRect(w, h, Math.min(Math.max(pad.cornerRatio, 0), 0.5) * Math.min(w, h));
+      } else if (pad.shape === PcbPadShape.Octagon) {
+        shape = octagon(w, h);
+      } else if (pad.shape === PcbPadShape.Round || pad.shape === PcbPadShape.Oblong) {
+        // An ellipse-sized round pad is a stadium too (a round pad has equal sides in practice).
+        shape = w >= h ? stadium(w, h) : stadium(h, w).map(([x, y, b]) => [-y, x, b] as const);
+      } else {
+        shape = roundRect(w, h, 0);
+      }
+      polyline(sink, pm, shape, true, style);
+      loops.push(flatten(pm, shape));
+    }
+  }
+  if (drilled) {
+    const hole = pcbHole(sink, pm, pad.drill, pad.slotLength, style);
+    if (pad.kind !== PcbPadKind.Hole) loops.push(hole);
+  }
+  // An aperture is an outline only.
+  if (loops.length > 0 && pad.kind !== PcbPadKind.Aperture) sink.fill(loops, style, null);
+  sink.point(apply(pm, 0, 0), style);
+}
+
+/** A via (PCB PRD D3): a filled ring of its diameter with the drill hole in it; its centre is a node snap. */
+function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void {
+  const vm = placed(m, via.location, 0);
+  arc(sink, vm, [0, 0], via.diameter / 2, 0, 2 * Math.PI, 0, style);
+  const loops = [circleLoop(vm, via.diameter)];
+  if (via.drill > 0) {
+    arc(sink, vm, [0, 0], via.drill / 2, 0, 2 * Math.PI, 0, style);
+    loops.push(circleLoop(vm, via.drill));
+  }
+  sink.fill(loops, style, null);
+  sink.point(apply(vm, 0, 0), style);
+}
+
+/** A pin (PCB PRD D2): a line from its location along `rotation` (radians) for `length`; both ends are endpoint snaps, and the free end is where a wire joins. */
+function pcbPin(pin: PcbPin, sink: DrawSink, m: Matrix, style: DrawStyle): void {
+  const end = [pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation)] as const;
+  sink.segment(apply(m, pin.location.x, pin.location.y), apply(m, end[0], end[1]), 0, style);
 }
 
 /**
