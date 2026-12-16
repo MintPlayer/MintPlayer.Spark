@@ -1,4 +1,4 @@
-import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
+import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnapshot, type DockSplitNode } from '@mintplayer/ng-bootstrap/dock';
 import { describe, expect, it } from 'vitest';
 import { sketchPaneOptions } from './sketch-panes';
 import { toolSetOf, type ToolTree } from './tool-presets';
@@ -23,6 +23,7 @@ import {
   toolWindows,
   withToolPane,
   withToolPaneShown,
+  withoutEvenWeights,
   type ToolDock,
 } from './tool-windows';
 
@@ -375,6 +376,38 @@ describe('repairedLayout: defaults made while the side menu slid open (library u
   it('does not repair the arrangement on the screen', () => {
     const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
     expect(arrangedLayout(wide, dockOf(ALL, { width: 1280, height: 560 }), false).layout.floating.map((window) => window.bounds.left).every((left) => left <= 1280 - 200)).toBe(true);
+  });
+});
+
+describe('withoutEvenWeights (library update PRD D23, ng-bootstrap#498)', () => {
+  const phone = { width: 390, height: 700 };
+  const roundTrip = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+  /** The phone's default with these weights in its split, the drawing over its tools. */
+  const keptWith = (sizes: number[]): DockLayoutSnapshot => {
+    const fresh = defaultToolLayout(dockOf(ALL, phone));
+    return roundTrip({ ...fresh, root: { ...(fresh.root as DockSplitNode), sizes } });
+  };
+  const sizesOf = (layout: DockLayoutSnapshot) => (layout.root?.kind === 'split' ? layout.root.sizes : 'no split');
+
+  it('lets the dock fit a phone’s tools that an earlier version kept at half the screen', () => {
+    expect(sizesOf(defaultToolLayout(dockOf(ALL, phone)))).toBeUndefined();
+    for (const sizes of [[0.5, 0.5], [1, 1]]) {
+      const { layout } = arrangedLayout(keptWith(sizes), dockOf(ALL, phone));
+      expect(sizesOf(layout)).toBeUndefined();
+      expect(layout.root).toEqual(arrangedLayout(roundTrip(defaultToolLayout(dockOf(ALL, phone))), dockOf(ALL, phone)).layout.root);
+    }
+  });
+
+  it('keeps the weights the dock fitted or the user dragged, and the arrangement on the screen as it is', () => {
+    expect(sizesOf(arrangedLayout(keptWith([0.8, 0.2]), dockOf(ALL, phone)).layout)).toEqual([0.8, 0.2]);
+    expect(sizesOf(arrangedLayout(keptWith([0.5, 0.5]), dockOf(ALL, phone), false).layout)).toEqual([0.5, 0.5]);
+  });
+
+  it('drops them in a floating window too, and leaves what is no arrangement as it is', () => {
+    const split: DockSplitNode = { kind: 'split', direction: 'horizontal', children: [{ kind: 'stack', panes: ['draw'] }, { kind: 'stack', panes: ['modify'] }], sizes: [1, 1] };
+    const kept = withoutEvenWeights({ root: null, floating: [{ id: 'w', root: split, bounds: { left: 0, top: 0 } }] }) as DockLayoutSnapshot;
+    expect(kept.floating[0].root).toEqual({ kind: 'split', direction: 'horizontal', children: split.children });
+    for (const other of [null, 'x', 7, {}, { root: null, floating: 'x' }]) expect(withoutEvenWeights(other)).toEqual(other);
   });
 });
 
