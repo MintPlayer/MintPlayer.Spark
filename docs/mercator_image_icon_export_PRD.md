@@ -517,6 +517,12 @@ Claude's refinements, from the investigation (open to the owner):
       master after #863 merged, which also brings it `@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.20.0 and
       `@mintplayer/web-components` 3.16.0. Run again on top of them: `sketch-panes.spec.ts`, `tool-windows.spec.ts`, and the E2E
       classes `MercatorSketchPanesTests` and `MercatorImageExportTests`.
+  - The rebased run failed `@mintplayer/mercator-underlay`'s test "writes a large flat picture much smaller" (Stage 4's PNG
+    encoder, not this branch's): 5584 ms against the 5 s limit. Timed step by step: the encoding took 1043 ms with V8's coverage
+    on, against 79 ms without, while making the BMP and reading the PNG back took 29 and 180 ms. `filterRow` called a closure
+    with a `switch` five times per byte, and coverage counts every call. It now takes the four filters' sums in one pass with no
+    call per byte, and chooses the same filter: 342 ms with coverage, 38 ms without. That also halves the app's own encoding of a
+    BMP or an uncompressed TIFF.
 - [x] Found in a second look by hand (2026-12-16), with the owner:
   - **Fixed:** a new SVG or WebP export started as a still ("None (still image)"), though the list names them "animated with a
     clip", and its file had no frame. Every format that plays a clip now starts with the drawing's first one, as GIF, APNG and ANI
