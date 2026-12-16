@@ -513,6 +513,10 @@ Claude's refinements, from the investigation (open to the owner):
     branch's diff repeats.
   - The same run failed `MercatorSketchPanesTests`' test of a window docked beside the sketches once. It isn't this branch's: it
     failed the same way on #863's first run, which has none of this branch's code, and it passed here locally (4 of 4).
+    - The cause was a race in the editor, fixed in #863 (library update PRD D23, `KeptWindows`). This branch was rebased onto
+      master after #863 merged, which also brings it `@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.20.0 and
+      `@mintplayer/web-components` 3.16.0. Run again on top of them: `sketch-panes.spec.ts`, `tool-windows.spec.ts`, and the E2E
+      classes `MercatorSketchPanesTests` and `MercatorImageExportTests`.
 - [x] Found in a second look by hand (2026-12-16), with the owner:
   - **Fixed:** a new SVG or WebP export started as a still ("None (still image)"), though the list names them "animated with a
     clip", and its file had no frame. Every format that plays a clip now starts with the drawing's first one, as GIF, APNG and ANI
