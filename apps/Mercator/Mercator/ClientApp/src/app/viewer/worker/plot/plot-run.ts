@@ -104,6 +104,8 @@ export function requestsOf(job: PlotJob, document: CadDocument): SheetRequest[] 
 /** The page of a request, in millimetres. */
 function pageOf(request: SheetRequest): { widthMm: number; heightMm: number } {
   if (request.kind === 'model') return { widthMm: request.sheet.widthMm, heightMm: request.sheet.heightMm };
+  // An image zone is made by the image export (docs/mercator_image_icon_export_PRD.md D4), not by a plot job; its page is the frame itself.
+  if (request.kind === 'zone') return { widthMm: request.zone.width, heightMm: request.zone.height };
   const geometry = sheetGeometry(request.layout, UPRIGHT);
   if (geometry === null) throw new PlotJobError('noPaper', `The sheet ${request.name ?? request.layout.name} has no paper size.`);
   return { widthMm: geometry.widthMm, heightMm: geometry.heightMm };
@@ -166,7 +168,7 @@ export async function previewSheet(
   };
 }
 
-const mergeNotes = (into: PlotNotes, from: PlotNotes): PlotNotes => ({
+export const mergeNotes = (into: PlotNotes, from: PlotNotes): PlotNotes => ({
   replacedFonts: [...new Map([...into.replacedFonts, ...from.replacedFonts].map((f) => [`${f.asked}|${f.used}`, f])).values()],
   fontsNotEmbedded: [...new Set([...into.fontsNotEmbedded, ...from.fontsNotEmbedded])],
   missingImages: [...new Set([...into.missingImages, ...from.missingImages])],

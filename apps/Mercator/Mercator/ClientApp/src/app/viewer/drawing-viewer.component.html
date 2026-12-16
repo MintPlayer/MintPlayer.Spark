@@ -72,6 +72,9 @@
     @if (!sketch.model) {
       <!-- A sheet's views (annotation PRD D9, M5): frames, grips and the bar to select, move, resize, turn, scale, lock and enter them. -->
       <app-sheet-overlay [sketch]="sketch" [views]="sheetViews" />
+    } @else {
+      <!-- Page frames on Model (#850 D10, M4): a frame per sheet view and image zone, with grips and the zone's bar. -->
+      <app-frames-overlay [frames]="frames" />
     }
   </div>
 </ng-template>
@@ -325,7 +328,7 @@
       <app-command-line
         [shown]="commandShown()"
         [steer]="dyn() === null || !dyn()!.showDyn"
-        [prompt]="commandPrompt()"
+        [prompt]="commandPrompt() ?? pagePick()?.prompt ?? null"
         [options]="commandOptions()"
         [lines]="commandLines()"
         [awaitingPoint]="commandPrompt() !== null && typingValue()"
@@ -490,7 +493,7 @@
           class="tool"
           [title]="'app.viewerZoomWindowTitle' | t"
           [attr.aria-label]="'app.zoomWindow' | t"
-          [attr.aria-pressed]="windowArmed()"
+          [attr.aria-pressed]="windowArmed() && pagePick() === null"
           (click)="zoomWindow(!windowArmed())"
           data-viewer-zoom-window
         >
@@ -801,7 +804,7 @@
   />
 }
 <app-command-palette [(open)]="paletteOpen" [search]="paletteSearch" (chosen)="runCommand($event)" />
-<app-plot-dialog [open]="plotOpen()" [controller]="plot" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
+<app-plot-dialog [open]="plotOpen()" [controller]="plot" [images]="imageExport" [unsaved]="exportUnsaved()" (pickWindow)="pickPlotWindow()" (checkAsked)="askPlotCheck()" (dismissed)="plotOpen.set(false)" />
 <app-export-dialog
   [(open)]="exportOpen"
   [unsaved]="exportUnsaved()"

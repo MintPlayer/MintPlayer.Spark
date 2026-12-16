@@ -152,6 +152,38 @@ public sealed partial class MercatorFilesPersonalData : ISparkPersonalDataContri
     }
 }
 
+/// <summary>
+/// The account's drawings' image zones and named exports in "Download my data" (image export PRD D4): the whole setup of each
+/// drawing that has one, under the drawing's name.
+/// </summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorImageSetupPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "imageSetups";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        var result = new List<object>();
+        foreach (var drawing in await MercatorAccountData.DrawingsAsync(store, account.Id, cancellationToken))
+        {
+            var key = drawing.Id!["Drawings/".Length..];
+            using var session = store.OpenSession();
+            var setup = await session.LoadAsync<DrawingImageSetup>(DrawingImageSetup.IdOf(key), cancellationToken);
+            if (setup is null || (setup.Zones.Count == 0 && setup.Exports.Count == 0)) continue;
+            result.Add(new
+            {
+                drawing = drawing.Name,
+                setup = DrawingImageSetupService.Shape(setup),
+                modifiedAt = setup.ModifiedAt,
+                link = DrawingService.ViewerPath(key),
+            });
+        }
+        return result;
+    }
+}
+
 /// <summary>The account's own fonts and pen tables in "Download my data" (annotation PRD D2, D15): each one's name, kind and size.</summary>
 [Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
 public sealed partial class MercatorAssetsPersonalData : ISparkPersonalDataContributor

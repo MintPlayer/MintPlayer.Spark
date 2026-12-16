@@ -28,6 +28,12 @@ import lucideArrowUpRight from 'lucide-static/icons/arrow-up-right.svg';
 import lucideBetweenEnd from 'lucide-static/icons/between-horizontal-end.svg';
 import lucideBetweenStart from 'lucide-static/icons/between-horizontal-start.svg';
 import lucideChartGantt from 'lucide-static/icons/chart-no-axes-gantt.svg';
+import lucideFilm from 'lucide-static/icons/film.svg';
+import lucidePlay from 'lucide-static/icons/play.svg';
+import lucidePause from 'lucide-static/icons/pause.svg';
+import lucideSkipBack from 'lucide-static/icons/skip-back.svg';
+import lucideSkipForward from 'lucide-static/icons/skip-forward.svg';
+import lucideClapperboard from 'lucide-static/icons/clapperboard.svg';
 import lucideClipboardCheck from 'lucide-static/icons/clipboard-check.svg';
 import lucideCompass from 'lucide-static/icons/compass.svg';
 import lucideCornerRightUp from 'lucide-static/icons/corner-right-up.svg';
@@ -354,6 +360,13 @@ const DIMENSION_ICONS: Readonly<Record<string, string>> = {
   dimDissociate: lucide(lucideUnlink),
   dimReassociate: lucide(lucideLink),
   typedNumbers: lucide(lucideEqualApproximatelyNot),
+  // D17 (image and icon export PRD, M7): the Timeline window and the Animate mode.
+  timeline: lucide(lucideFilm),
+  animate: lucide(lucideClapperboard),
+  play: lucide(lucidePlay),
+  pause: lucide(lucidePause),
+  stepBack: lucide(lucideSkipBack),
+  stepForward: lucide(lucideSkipForward),
   leader: lucide(lucideArrowUpRight),
   multileader: lucide(lucideWaypoints),
   leaderText: lucide(lucideMessageSquareText),

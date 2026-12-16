@@ -139,6 +139,14 @@ export class EditHistory {
     return this.undone.length > 0;
   }
 
+  /**
+   * How many commands an undo can go back. It changes with every edit, undo and redo, and not with an edit that was refused or changed
+   * nothing, so a page that keeps its own history beside this one (#850's image zones) can tell a real step from a notice.
+   */
+  get depth(): number {
+    return this.done.length;
+  }
+
   /** The name of the command an undo would undo, and of the one a redo would redo. */
   get names(): { undo: string | null; redo: string | null } {
     return { undo: this.done.at(-1)?.name ?? null, redo: this.undone.at(-1)?.name ?? null };

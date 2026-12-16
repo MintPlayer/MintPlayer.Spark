@@ -51,7 +51,23 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-/** The PNG filter of a row: the one of None, Sub, Up and Paeth with the smallest sum of absolute values; plain None under 8 bits. */
+/** Paeth's predictor: the one of left, up and upper left nearest to left + up − upper left. */
+function paeth(left: number, up: number, upLeft: number): number {
+  const p = left + up - upLeft;
+  const pa = Math.abs(p - left);
+  const pb = Math.abs(p - up);
+  const pc = Math.abs(p - upLeft);
+  return pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+}
+
+/**
+ * The PNG filter of a row: the one of None, Sub, Up and Paeth with the smallest sum of absolute values (the first of equal ones);
+ * plain None under 8 bits.
+ *
+ * The four sums are taken in one pass, without a call per byte: a picture of a few megapixels went through millions of them, and
+ * with V8's coverage on (CI) a 900 × 700 picture took over 5 s instead of 80 ms. A byte's weight is its distance from zero as a
+ * signed byte.
+ */
 function filterRow(row: Uint8Array, previous: Uint8Array | null, bpp: number, out: Uint8Array, at: number, filtering: boolean): void {
   const n = row.length;
   if (!filtering) {
@@ -59,45 +75,46 @@ function filterRow(row: Uint8Array, previous: Uint8Array | null, bpp: number, ou
     out.set(row, at + 1);
     return;
   }
-  const sum = (candidate: number): number => {
-    let total = 0;
-    for (let i = 0; i < n; i++) {
-      const v = filtered(candidate, i);
-      total += v < 128 ? v : 256 - v;
-    }
-    return total;
-  };
-  const filtered = (type: number, i: number): number => {
+  let none = 0;
+  let sub = 0;
+  let up = 0;
+  let paethSum = 0;
+  for (let i = 0; i < n; i++) {
+    const x = row[i];
     const left = i >= bpp ? row[i - bpp] : 0;
-    const up = previous ? previous[i] : 0;
-    switch (type) {
-      case 1:
-        return (row[i] - left) & 0xff;
-      case 2:
-        return (row[i] - up) & 0xff;
-      case 4: {
-        const upLeft = previous && i >= bpp ? previous[i - bpp] : 0;
-        const p = left + up - upLeft;
-        const pa = Math.abs(p - left);
-        const pb = Math.abs(p - up);
-        const pc = Math.abs(p - upLeft);
-        return (row[i] - (pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft)) & 0xff;
-      }
-      default:
-        return row[i];
-    }
-  };
-  let best = 0;
-  let bestSum = Infinity;
-  for (const candidate of previous ? [0, 1, 2, 4] : [0, 1]) {
-    const s = sum(candidate);
-    if (s < bestSum) {
-      bestSum = s;
-      best = candidate;
+    none += x < 128 ? x : 256 - x;
+    let v = (x - left) & 0xff;
+    sub += v < 128 ? v : 256 - v;
+    if (previous) {
+      const above = previous[i];
+      const upLeft = i >= bpp ? previous[i - bpp] : 0;
+      v = (x - above) & 0xff;
+      up += v < 128 ? v : 256 - v;
+      const p = left + above - upLeft;
+      const pa = Math.abs(p - left);
+      const pb = Math.abs(p - above);
+      const pc = Math.abs(p - upLeft);
+      v = (x - (pa <= pb && pa <= pc ? left : pb <= pc ? above : upLeft)) & 0xff;
+      paethSum += v < 128 ? v : 256 - v;
     }
   }
+  let best = 0;
+  let bestSum = none;
+  if (sub < bestSum) {
+    best = 1;
+    bestSum = sub;
+  }
+  if (previous && up < bestSum) {
+    best = 2;
+    bestSum = up;
+  }
+  if (previous && paethSum < bestSum) best = 4;
   out[at] = best;
-  for (let i = 0; i < n; i++) out[at + 1 + i] = filtered(best, i);
+  const o = at + 1;
+  if (best === 0) out.set(row, o);
+  else if (best === 1) for (let i = 0; i < n; i++) out[o + i] = (row[i] - (i >= bpp ? row[i - bpp] : 0)) & 0xff;
+  else if (best === 2) for (let i = 0; i < n; i++) out[o + i] = (row[i] - previous![i]) & 0xff;
+  else for (let i = 0; i < n; i++) out[o + i] = (row[i] - paeth(i >= bpp ? row[i - bpp] : 0, previous![i], i >= bpp ? previous![i - bpp] : 0)) & 0xff;
 }
 
 const channelsOf = (t: RawPicture['colorType']): number => (t === 0 || t === 3 ? 1 : t === 2 ? 3 : t === 4 ? 2 : 4);

@@ -1,5 +1,6 @@
 import { PlotFlags, PlotRotation, TextStyle, XY, XYZ } from '@mintplayer/mercator-cad';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadPdfJs } from '../../pdf/src/testing/pdfjs';
 import { plotPdf } from './plot-pdf';
 import { plotOptionsWithFonts } from './testing/fonts';
 import { invented, line, paperLayout, paperViewport, polyline, sourceOf, text, viewport } from './testing/invented';
@@ -7,6 +8,10 @@ import { pageSizeMm, read, strokedSegments, textsOf } from './testing/pdf-read';
 
 /** The longest stroked piece, in mm, that is not the viewport's frame. */
 const lengthOf = (s: { x0: number; y0: number; x1: number; y1: number }): number => Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+
+// pdf.js is several megabytes and imported on first use: on a cold cache its transform alone took over 5 s inside this file's first
+// test (2026-12-16, #850), so it is loaded here with a budget of its own, and every test measures only its own work.
+beforeAll(() => loadPdfJs(), 60_000);
 
 describe('a layout on a PDF page', () => {
   it('measures a line of 10 m in a view of 1:200 as 50 mm on A3, with the view clipped', async () => {

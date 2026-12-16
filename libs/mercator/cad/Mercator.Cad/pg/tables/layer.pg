@@ -9,6 +9,7 @@ import { Color, colorDefault } from "../color"
 import { LineWeightType } from "../lineweight"
 import { NonGraphicalObject, StandardFlags, TableEntry } from "../cadobject"
 import { LineType } from "./linetype"
+import { LayerAnimation } from "../animation"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // A layer's flags (DXF 70), the standard flags with three of its own.
@@ -39,6 +40,9 @@ class Layer : TableEntry {
   // The material (ACadSharp's Material), an object the model reads as an unknown one (opaque.pg). DXF 347.
   [DxfCodeValue([347], DxfReferenceType.Handle)]
   var material: NonGraphicalObject? = null
+  // The opacity tracks of the layer in every clip (animation.pg); null while it has none. Carried as an XRecord of the extension
+  // dictionary in a DXF or DWG (animation-xrecord.ts).
+  var animation: LayerAnimation? = null
   private var plot: bool = true
 
   constructor(name: string = "") {

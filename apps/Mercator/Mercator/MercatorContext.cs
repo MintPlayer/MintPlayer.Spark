@@ -30,6 +30,8 @@ public partial class MercatorContext : SparkContext
     [IgnoreProperty] public IQueryable<DrawingImport> DrawingImports => Session.Query<DrawingImport>();
     /// <summary>A drawing's pictures and PDFs (annotation PRD D17).</summary>
     [IgnoreProperty] public IQueryable<DrawingFile> DrawingFiles => Session.Query<DrawingFile>();
+    /// <summary>A drawing's image zones and named exports (image export PRD D4).</summary>
+    [IgnoreProperty] public IQueryable<DrawingImageSetup> DrawingImageSetups => Session.Query<DrawingImageSetup>();
     /// <summary>An account's own fonts and pen tables (annotation PRD D2, D15).</summary>
     [IgnoreProperty] public IQueryable<MercatorUserAsset> UserAssets => Session.Query<MercatorUserAsset>();
     [IgnoreProperty] public IQueryable<MercatorUserSettings> UserSettings => Session.Query<MercatorUserSettings>();

@@ -20,6 +20,8 @@ export interface DraftingAids {
    * frame, as Pythagoras shows a page over its drawing. Off, the grey around the sheet and each view clipped to its frame.
    */
   around: boolean;
+  /** Page frames on Model (#850 D10): a frame per plot sheet view and image zone. */
+  frames: boolean;
   /** The polar step, in the readout's unit. */
   polarStep: number;
   gridSpacing: number;
@@ -38,6 +40,7 @@ export const AID_TOGGLES = [
   { id: 'otrack', key: 'F11', label: 'app.aidOtrack' },
   { id: 'dyn', key: 'F12', label: 'app.aidDyn' },
   { id: 'around', key: '', label: 'app.aidAround' },
+  { id: 'frames', key: '', label: 'app.aidFrames' },
 ] as const;
 
 export type AidToggle = (typeof AID_TOGGLES)[number]['id'];
@@ -62,6 +65,7 @@ export const DEFAULT_AIDS: DraftingAids = {
   dyn: false,
   confirm: true,
   around: false,
+  frames: false,
   polarStep: 45,
   gridSpacing: 10,
   snapSpacing: 10,
@@ -88,6 +92,7 @@ export function loadAids(): DraftingAids {
       dyn: flag(stored.dyn, DEFAULT_AIDS.dyn),
       confirm: flag(stored.confirm, DEFAULT_AIDS.confirm),
       around: flag(stored.around, DEFAULT_AIDS.around),
+      frames: flag(stored.frames, DEFAULT_AIDS.frames),
       polarStep: number(stored.polarStep, DEFAULT_AIDS.polarStep),
       gridSpacing: number(stored.gridSpacing, DEFAULT_AIDS.gridSpacing),
       snapSpacing: number(stored.snapSpacing, DEFAULT_AIDS.snapSpacing),
