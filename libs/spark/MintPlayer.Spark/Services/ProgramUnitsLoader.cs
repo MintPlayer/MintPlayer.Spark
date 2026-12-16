@@ -88,10 +88,12 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
         foreach (var group in config.ProgramUnitGroups)
         {
             group.Name = ResolveName(group.Name, $"Program unit group '{group.Id}'");
+            if (DescribeInvalidRights(group.Rights, $"Program unit group '{group.Id}'") is { } groupProblem)
+                throw new SparkProgramUnitsConfigurationException(groupProblem);
             foreach (var unit in group.ProgramUnits)
             {
                 unit.Name = ResolveName(unit.Name, $"Program unit '{unit.Id}'");
-                if (DescribeInvalidTarget(unit) is { } problem)
+                if ((DescribeInvalidTarget(unit) ?? DescribeInvalidRights(unit.Rights, $"Program unit '{unit.Id}'")) is { } problem)
                     throw new SparkProgramUnitsConfigurationException(problem);
                 unit.Type = CanonicalType(unit.Type)!;
             }
@@ -123,6 +125,34 @@ internal partial class ProgramUnitsLoader : IProgramUnitsLoader, IDisposable
             $"which is not {SparkLinkUrl.AllowedForms}. Whitespace, control characters, '\\', credentials and every other scheme are refused.",
         _ => null,
     };
+
+    /// <summary>
+    /// Why a group's or a unit's <c>rights</c> cannot be checked, or <see langword="null"/> when they can: each is
+    /// <c>Action/Target</c>, one slash with a name on both sides, as security.json's resources are. A right that can never
+    /// match would hide the entry from everyone, which reads exactly like a rights problem, so it refuses startup instead.
+    /// </summary>
+    internal static string? DescribeInvalidRights(string[]? rights, string owner)
+    {
+        foreach (var right in rights ?? [])
+        {
+            if (RightParts(right) is null)
+                return $"{owner} names the right \"{JsonEncodedText.Encode(right ?? "", JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\", " +
+                    "which is not 'Action/Target' (e.g. \"NewPcbDesign/Drawing\").";
+        }
+        return null;
+    }
+
+    /// <summary>A right's action and target, or <see langword="null"/> when it is not <c>Action/Target</c>.</summary>
+    internal static (string Action, string Target)? RightParts(string? right)
+    {
+        if (string.IsNullOrWhiteSpace(right)) return null;
+        var parts = right.Split('/');
+        if (parts.Length != 2) return null;
+        var (action, target) = (parts[0], parts[1]);
+        return action.Length == 0 || target.Length == 0 || action.Trim() != action || target.Trim() != target
+            ? null
+            : (action, target);
+    }
 
     /// <summary>
     /// A menu entry's <c>name</c> is a <c>translations.json</c> key (#467, D1), e.g.

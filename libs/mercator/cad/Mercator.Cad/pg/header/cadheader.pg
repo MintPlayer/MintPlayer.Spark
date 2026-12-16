@@ -22,6 +22,7 @@ import { AngularDirection, AngularUnitFormat, LinearUnitFormat, UnitsType } from
 import { LineWeightType } from "../lineweight"
 import "std.collections"
 import { AnimationClip } from "../animation"
+import { PcbDesign } from "../pcb/pcb"
 import {
   AttributeVisibilityMode, DimensionAssociation, EntityPlotStyleType, IndexCreationFlags, MeasurementUnits,
   ObjectSnapMode, ObjectSortingFlags, PlotStyleMode, ShadeEdgeType, SpaceLineTypeScaling, SplineType, XClipFrameType
@@ -61,6 +62,10 @@ class CadHeader {
   // The drawing's named animation clips (animation.pg), Mercator's own: no system variable. A DXF or DWG carries them as an XRecord
   // of the root dictionary (animation-xrecord.ts).
   var animationClips: List<AnimationClip> = List<AnimationClip>()
+  // The PCB side of the drawing (pcb.pg, docs/mercator_pcb_PRD.md D3): a PCB design's nets, rules and components, or a library
+  // part's kind. Mercator's own, no system variable; null in a survey drawing. A DXF or DWG carries it as an XRecord of the root
+  // dictionary (pcb-xrecord.ts).
+  var pcb: PcbDesign? = null
   [CadSystemVariable("$MEASUREMENT", [70])]
   var measurementUnits: MeasurementUnits = MeasurementUnits.Metric
   // $REQUIREDVERSIONS (R2013+).

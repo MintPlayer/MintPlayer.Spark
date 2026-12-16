@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CommandRegistry, parsePointEntry, type CommandInfo, type PointEntryContext } from './index';
+import { CommandRegistry, parsePointEntry, pcbUseOf, type CommandInfo, type PointEntryContext } from './index';
 import { angleFromBearing, parseBearing } from './angles';
 
 const commands: CommandInfo[] = [
@@ -59,6 +59,16 @@ describe('the command registry (D30, PRD §5.34)', () => {
     expect(ids(registry.search('cd', nameOf))).toEqual([]);
     expect(ids(registry.search('', nameOf))).toEqual(ids(commands));
     expect(registry.search('zzz', nameOf)).toEqual([]);
+  });
+});
+
+describe('a command in a PCB drawing (PCB PRD F7)', () => {
+  it('takes its own use, and else refuses the survey commands and allows the rest', () => {
+    expect(pcbUseOf({ id: 'scale', group: 'modify', aliases: [], pcb: 'refuse' })).toBe('refuse');
+    expect(pcbUseOf({ id: 'trim', group: 'modify', aliases: [], pcb: 'guarded' })).toBe('guarded');
+    expect(pcbUseOf({ id: 'traverse', group: 'survey', aliases: [] })).toBe('refuse');
+    expect(pcbUseOf({ id: 'traverse', group: 'survey', aliases: [], pcb: 'allow' })).toBe('allow');
+    expect(pcbUseOf({ id: 'line', group: 'draw', aliases: [] })).toBe('allow');
   });
 });
 

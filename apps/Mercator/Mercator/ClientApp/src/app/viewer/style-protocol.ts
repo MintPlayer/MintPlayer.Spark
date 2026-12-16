@@ -7,7 +7,10 @@ import type { StyleDisplay, StyleItemKind, StyleLayerSettings, StyleSize } from 
 export const STYLE_DRAWING_COMMANDS: readonly string[] = ['hotspot', 'snapPoint'];
 
 /** The kind of drawing, as `Drawing.Kind` (the server's `EMercatorDrawingKind`). */
-export type DrawingKind = 'Drawing' | 'StyleDrawing';
+export type DrawingKind = 'Drawing' | 'StyleDrawing' | 'PcbDesign' | 'PcbSymbol' | 'PcbFootprint';
+
+/** Whether a drawing is a PCB design, symbol or footprint (docs/mercator_pcb_PRD.md D1, D6): some commands refuse it (F7). */
+export const isPcbKind = (kind: DrawingKind | undefined): boolean => kind === 'PcbDesign' || kind === 'PcbSymbol' || kind === 'PcbFootprint';
 
 export type { StyleLayerSettings };
 

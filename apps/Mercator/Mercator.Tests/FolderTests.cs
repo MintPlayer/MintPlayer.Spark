@@ -49,6 +49,7 @@ public sealed class FolderTests : MercatorTest
         services.AddLogging();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -100,9 +101,9 @@ public sealed class FolderTests : MercatorTest
         }
     }
 
-    private async Task<Folder> SeedFolderAsync(string id, string name, string owner, string? parentId = null)
+    private async Task<Folder> SeedFolderAsync(string id, string name, string owner, string? parentId = null, EMercatorFolderScope scope = EMercatorFolderScope.Drawings)
     {
-        var folder = new Folder { Id = id, Name = name, ParentId = parentId, CreatedBy = owner };
+        var folder = new Folder { Id = id, Name = name, ParentId = parentId, CreatedBy = owner, Scope = scope };
         using var session = Store.OpenSession();
         await session.StoreAsync(folder, id);
         await session.SaveChangesAsync();
@@ -403,10 +404,10 @@ public sealed class FolderTests : MercatorTest
         return (Status(result), scope.ServiceProvider.GetRequiredService<ISparkSession>().NumberOfRequests);
     }
 
-    private async Task<string> SeedDrawingAsync(string owner, string? folderId = null, bool withContent = false)
+    private async Task<string> SeedDrawingAsync(string owner, string? folderId = null, bool withContent = false, EMercatorDrawingKind kind = EMercatorDrawingKind.Drawing)
     {
         var key = Guid.NewGuid().ToString();
-        var drawing = new Drawing { Id = DrawingService.DrawingId(key), Name = "Plan", CreatedBy = owner, FolderId = folderId };
+        var drawing = new Drawing { Id = DrawingService.DrawingId(key), Name = "Plan", CreatedBy = owner, FolderId = folderId, Kind = kind };
         using var session = Store.OpenSession();
         await session.StoreAsync(drawing, drawing.Id!);
         if (withContent)
@@ -513,6 +514,58 @@ public sealed class FolderTests : MercatorTest
         // Drawings may share a name (F5), with each other and with a folder.
         var plan = await SeedDrawingAsync(Alice.Id!);
         (await MoveAsync(Alice, gent.Id, plan, await SeedDrawingAsync(Alice.Id!))).Status.Should().Be(204);
+    }
+
+    // ---- PCB PRD D1, F6: the drawings' tree and the PCB tree ---------------------------------------------------------
+
+    [Fact]
+    public async Task A_folder_is_made_in_its_parents_tree_and_stays_in_it()
+    {
+        var plans = await SeedFolderAsync("folders/plans", "Plans", Alice.Id!);
+        var boards = await SeedFolderAsync("folders/boards", "Boards", Alice.Id!, scope: EMercatorFolderScope.Pcb);
+
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Amplifiers", ParentId = boards.Id, Scope = EMercatorFolderScope.Pcb }))).Should().BeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Amplifiers", ParentId = plans.Id, Scope = EMercatorFolderScope.Pcb }))).Should().NotBeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Amplifiers", ParentId = boards.Id }))).Should().NotBeNull();
+        // A name is unique among the siblings of its own tree only.
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Plans", Scope = EMercatorFolderScope.Pcb }))).Should().BeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Plans" }))).Should().NotBeNull();
+
+        // A folder's tree is set when it is made.
+        var retreed = new Folder { Id = boards.Id, Name = "Boards", CreatedBy = Alice.Id };
+        (await RefusalAsync(() => SaveAsync(Alice, retreed, boards))).Should().NotBeNull();
+
+        // My folders is the drawings' tree; the PCB tree has a page of its own (P1).
+        (await MyFoldersAsync(Alice)).Should().Equal(plans.Id);
+    }
+
+    [Fact]
+    public async Task A_PCB_drawing_is_filed_in_the_PCB_tree_and_a_drawing_never_is()
+    {
+        var plans = await SeedFolderAsync("folders/plans", "Plans", Alice.Id!);
+        var boards = await SeedFolderAsync("folders/boards", "Boards", Alice.Id!, scope: EMercatorFolderScope.Pcb);
+        Drawing Board(string? folderId) => new() { Id = "drawings/board", Name = "Board", CreatedBy = Alice.Id, Kind = EMercatorDrawingKind.PcbDesign, FolderId = folderId };
+        Drawing Plan(string? folderId) => new() { Id = "drawings/plan", Name = "Plan", CreatedBy = Alice.Id, FolderId = folderId };
+
+        (await RefusalAsync(() => SaveAsync(Alice, Board(boards.Id), Board(null)))).Should().BeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, Board(plans.Id), Board(null)))).Should().NotBeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, Plan(boards.Id), Plan(null)))).Should().NotBeNull();
+        // Spark's New makes a drawing: a PCB kind comes from its own action, under its right and quota (D25).
+        (await RefusalAsync(() => SaveAsync(Alice, new Drawing { Name = "Board", Kind = EMercatorDrawingKind.PcbFootprint }))).Should().NotBeNull();
+
+        // A move keeps to one tree: the target's.
+        var board = await SeedDrawingAsync(Alice.Id!, kind: EMercatorDrawingKind.PcbSymbol);
+        var plan = await SeedDrawingAsync(Alice.Id!);
+        (await MoveAsync(Alice, plans.Id, board)).Status.Should().Be(400);
+        (await MoveAsync(Alice, boards.Id, plan)).Status.Should().Be(400);
+        (await MoveAsync(Alice, null, board, plan)).Status.Should().Be(400);
+        (await MoveAsync(Alice, plans.Id, boards.Id!)).Status.Should().Be(400);
+        (await LoadAsync<Drawing>(board))!.FolderId.Should().BeNull();
+        (await LoadAsync<Folder>(boards.Id!))!.ParentId.Should().BeNull();
+
+        (await MoveAsync(Alice, boards.Id, board)).Status.Should().Be(204);
+        (await MoveAsync(Alice, plans.Id, plan)).Status.Should().Be(204);
+        (await LoadAsync<Drawing>(board))!.FolderId.Should().Be(boards.Id);
     }
 
     // ---- M2: deleting (Q3 (b)) ------------------------------------------------------------------------------------

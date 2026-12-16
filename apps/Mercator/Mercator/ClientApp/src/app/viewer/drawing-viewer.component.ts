@@ -68,6 +68,7 @@ import {
   measureReadout,
   parseBearing,
   pasteOffset,
+  pcbUseOf,
   secondCoordinates,
   secondCrsChoices,
   type CoordinateRow,
@@ -180,7 +181,7 @@ import { StarterService } from './starter.service';
 import { StyleDrawingHost } from './style-drawing-host';
 import { StyleLayerDialogComponent } from './style-layer-dialog.component';
 import { isStarterKey } from './local-source';
-import { STYLE_DRAWING_COMMANDS } from './style-protocol';
+import { isPcbKind, STYLE_DRAWING_COMMANDS } from './style-protocol';
 import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -1064,6 +1065,8 @@ export class DrawingViewerComponent {
       touchSelect: this.touchSelect(),
       // Styles PRD D30: the size toggle shows pressed once it is not "as each item says".
       sizeMode: this.stylesPage.sizeMode(),
+      // PCB PRD F7: a PCB drawing greys out the commands it refuses.
+      pcb: isPcbKind(this.styles.kind()),
     } satisfies ToolState;
   });
   /**
@@ -3276,6 +3279,11 @@ export class DrawingViewerComponent {
     // Styles PRD D23: Hotspot and Snap point mark an item, which only a style drawing has.
     if (STYLE_DRAWING_COMMANDS.includes(command.id) && !this.styles.isStyleDrawing()) {
       this.log(this.lang.t('app.styleOnlyCommand'));
+      return;
+    }
+    // PCB PRD F7: a command that would lose a track's net or a placed part does not run in a PCB drawing.
+    if (isPcbKind(this.styles.kind()) && pcbUseOf(command) === 'refuse') {
+      this.log(this.lang.t(keyOf('message', 'pcbRefused')));
       return;
     }
     // A drafting command or a measuring tool takes the running command's place: it is cancelled first, so the line

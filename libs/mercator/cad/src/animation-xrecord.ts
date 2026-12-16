@@ -1,11 +1,9 @@
 import { AnimationClip, AnimationKey, AnimationTrack, EntityAnimation, LayerAnimation } from './generated/animation';
-import { CadDictionary } from './generated/cadobject';
 import type { CadObject } from './generated/cadobject';
 import type { CadDocument } from './generated/document';
 import type { Entity } from './generated/entities/entity';
 import { XRecord } from './generated/objects/xrecord';
-import type { XRecordValue } from './generated/objects/xrecord';
-import { splitText } from './mercator-xdata';
+import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn as recordOf, textRecord } from './xrecord-json';
 
 // The animation in a DXF or DWG (docs/mercator_image_icon_export_PRD.md D15, S5): the model keeps it as members (Entity.animation,
 // Layer.animation, CadHeader.animationClips), and the generated writers write only members with a DXF code. So on export each member
@@ -21,8 +19,6 @@ export const ANIMATION_RECORD = 'MERCATOR_ANIMATION';
 /** The key of the clips' XRecord in the root dictionary. */
 export const ANIMATION_CLIPS_RECORD = 'MERCATOR_ANIMATION_CLIPS';
 
-/** The group code of a text: 300 to 309 hold any. */
-const TEXT = 300;
 const VERSION = 1;
 
 // ---- The member as JSON (arrays, so a vertex key costs numbers, not names) ----
@@ -70,47 +66,6 @@ function clipsFrom(value: unknown): AnimationClip[] | null {
   return clips;
 }
 
-// ---- The XRecord ----
-
-// A space is written as its escape, as the other JSON records are (root-records.ts): a piece can begin or end with one, and a reader
-// may trim it.
-function textRecord(json: unknown): XRecord {
-  const record = new XRecord();
-  for (const piece of splitText(JSON.stringify(json).replaceAll(' ', '\\u0020'))) {
-    record.createEntry(TEXT, { tag: 'XRecordString', value: piece } as XRecordValue);
-  }
-  return record;
-}
-
-function jsonOf(record: XRecord): unknown {
-  const text = record.entries.flatMap((entry) => (entry.code === TEXT && entry.value.tag === 'XRecordString' ? [entry.value.value] : [])).join('');
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Puts `record` in the extension dictionary of `owner` under `key`, which the owner gets when it has none. Handles come from `allocate`. */
-function attach(owner: CadObject, key: string, record: XRecord, allocate: () => number): void {
-  let dictionary = owner.xDictionary;
-  if (dictionary === null) {
-    dictionary = new CadDictionary();
-    dictionary.handle = allocate();
-    dictionary.owner = owner;
-    owner.xDictionary = dictionary;
-  }
-  dictionary.remove(key);
-  record.handle = allocate();
-  dictionary.add(key, record);
-}
-
-/** The XRecord an object's extension dictionary holds under `key`, or null. */
-const recordOf = (dictionary: CadDictionary | null, key: string): XRecord | null => {
-  const found = dictionary?.get(key) ?? null;
-  return found instanceof XRecord ? found : null;
-};
-
 /**
  * The XRecords of these entities' animations, in their extension dictionaries, for a writer. `allocate` gives each new object (a
  * dictionary, a record) its handle; an entity with no animation gets none. The export calls it for each cell it loads.
@@ -141,16 +96,6 @@ export function attachDocumentAnimations(document: CadDocument, allocate: () => 
 
 /** Whether the document has any animation to write (its clips: a track names its clip, so no clips means no animation). */
 export const hasAnimation = (document: CadDocument): boolean => document.header.animationClips.length > 0;
-
-/** Takes the record out of its owner's extension dictionary, and the dictionary when it is empty. */
-function detach(owner: CadObject, key: string): XRecord | null {
-  const dictionary = owner.xDictionary;
-  const record = recordOf(dictionary, key);
-  if (dictionary === null || record === null) return null;
-  dictionary.remove(key);
-  if (dictionary.count === 0) owner.xDictionary = null;
-  return record;
-}
 
 /**
  * Puts the animation a DXF or DWG carried back in the model's members, and takes its XRecords out, so the document holds it once.

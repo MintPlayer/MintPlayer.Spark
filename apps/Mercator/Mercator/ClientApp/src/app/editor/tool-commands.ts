@@ -1,4 +1,5 @@
 import type { ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
+import { pcbUseOf } from '@mintplayer/mercator-core';
 import { STYLE_DRAWING_COMMANDS } from '../viewer/style-protocol';
 import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
@@ -11,9 +12,16 @@ const TOOLS: ReadonlyMap<string, ViewerCommand> = new Map(VIEWER_COMMANDS.filter
 /** Whether a command needs the lease (§5.36), as `runCommand` decides: a drafting command, or one of the edit group. */
 const needsEditing = (command: ViewerCommand): boolean => (command.run !== undefined || command.group === 'edit') && !READING_COMMAND_IDS.has(command.id);
 
-/** A tool that edits waits for the lease (§5.36); every tool waits for the drawing. */
+/**
+ * A tool that edits waits for the lease (§5.36); every tool waits for the drawing; a PCB drawing greys out the commands
+ * it refuses (PCB PRD F7).
+ */
 const enabled = (command: ViewerCommand, state: ToolState | undefined): boolean =>
-  state !== undefined && state.ready && (state.editing || !needsEditing(command)) && !modeDisabled(command.id, state);
+  state !== undefined &&
+  state.ready &&
+  (state.editing || !needsEditing(command)) &&
+  !modeDisabled(command.id, state) &&
+  !(state.pcb === true && pcbUseOf(command) === 'refuse');
 
 /** A tool's name with what can be typed for it: "Line (L)". */
 const withAliases = (text: string, { aliases }: ViewerCommand): string => (aliases.length > 0 ? `${text} (${aliases.join(', ')})` : text);

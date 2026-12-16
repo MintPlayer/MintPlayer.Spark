@@ -1,0 +1,310 @@
+import type { CadObject } from './generated/cadobject';
+import type { CadDocument } from './generated/document';
+import type { Entity } from './generated/entities/entity';
+import { Circle, Line } from './generated/entities/line';
+import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
+import { XY, XYZ } from './generated/math/points';
+import { XRecord } from './generated/objects/xrecord';
+import {
+  PcbComponent,
+  PcbDesign,
+  PcbFootprintChoice,
+  PcbGate,
+  PcbLayer,
+  PcbNet,
+  PcbNetClass,
+  PcbPadNet,
+  PcbParameter,
+  PcbPart,
+  PcbPinPads,
+  PcbRules,
+  PcbShape,
+  PcbZone,
+} from './generated/pcb/pcb';
+import { PcbPad, PcbPadKind, PcbPadLayerShape, PcbPadShape, PcbPin, PcbVia } from './generated/pcb/pcbentities';
+import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textRecord } from './xrecord-json';
+
+// The PCB data in a DXF or DWG (docs/mercator_pcb_PRD.md D3, spike S1), on the animation's pattern (animation-xrecord.ts): the model
+// keeps it as members (Entity.pcb, Layer.pcb, CadHeader.pcb), and the generated writers write only members with a DXF code. So on
+// export each member becomes an XRecord named MERCATOR_PCB in the object's extension dictionary (the design: MERCATOR_PCB_DESIGN in
+// the root dictionary), and on import `restorePcb` puts them back and takes the records out again.
+//
+// The PCB entities (PcbPad, PcbVia, PcbPin) have no DXF or DWG form (their objectType is UNLISTED, which the DXF writer cannot name and
+// the DWG writer writes as a class). On export each is LOWERED to plain geometry a DWG viewer shows (a pad: its outline as a closed
+// polyline, and a circle for its drill; a via: two circles; a pin: a line), the polyline, circle or line taking the entity's handle,
+// layer and colour, and carrying an XRecord (MERCATOR_PCB_ENTITY) with the entity's own members. On import the entity is RAISED again
+// and the placeholder geometry dropped. A drawing without a design (every survey drawing) is written as before: nothing is added.
+
+/** The key of an entity's or a layer's PCB XRecord in its extension dictionary. */
+export const PCB_RECORD = 'MERCATOR_PCB';
+/** The key of a lowered PCB entity's XRecord in its extension dictionary. */
+export const PCB_ENTITY_RECORD = 'MERCATOR_PCB_ENTITY';
+/** The key of the design's XRecord in the root dictionary. */
+export const PCB_DESIGN_RECORD = 'MERCATOR_PCB_DESIGN';
+
+const VERSION = 1;
+
+// ---- The members as JSON ----
+
+type Ctor = new () => object;
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+// The class of each member that holds one class instance, or a list of them (a member with a plain value needs no entry). A class with
+// a member that is itself a class instance is stored by its members, and rebuilt by its class from here.
+const children = new Map<Ctor, Record<string, Ctor>>([
+  [PcbShape, { zone: PcbZone, part: PcbPart }],
+  [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet }],
+  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent }],
+  [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter }],
+  [PcbFootprintChoice, { pinPads: PcbPinPads }],
+  [PcbPad, { layerShapes: PcbPadLayerShape }],
+]);
+
+function encode(value: unknown): Json {
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) return value.map(encode);
+  if (typeof value === 'object') {
+    const out: { [key: string]: Json } = {};
+    for (const [member, inner] of Object.entries(value)) out[member] = encode(inner);
+    return out;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value;
+  return null;
+}
+
+/** Fills `target`'s members from `json`; a member the JSON lacks keeps the constructor's value, one the class lacks is ignored. */
+function fill(target: object, json: Json, only?: ReadonlySet<string>): void {
+  if (json === null || typeof json !== 'object' || Array.isArray(json)) return;
+  const kinds = children.get(target.constructor as Ctor) ?? {};
+  const members = target as Record<string, unknown>;
+  for (const [member, value] of Object.entries(json)) {
+    if (!(member in target) || (only !== undefined && !only.has(member))) continue;
+    members[member] = revive(members[member], value, kinds[member]);
+  }
+}
+
+function revive(current: unknown, value: Json, kind: Ctor | undefined): unknown {
+  if (value === null) return null;
+  if (current instanceof XYZ) {
+    const point = value as { [key: string]: Json };
+    return new XYZ(point['x'] as number, point['y'] as number, point['z'] as number);
+  }
+  if (kind !== undefined) {
+    if (Array.isArray(value)) return value.map((item) => revive(null, item, kind));
+    const made = new kind();
+    fill(made, value);
+    return made;
+  }
+  return value;
+}
+
+const recordOf = (owner: CadObject, key: string) => recordIn(owner.xDictionary, key);
+
+// ---- Lowering ----
+
+// What every entity has (CadObject and Entity): the members a placeholder takes from the PCB entity and the PCB entity takes back.
+const BASE = [
+  'handle', 'owner', 'xDictionary', 'reactors', 'extendedData', 'color', 'isInvisible', 'layer', 'lineType', 'lineTypeScale', 'lineWeight',
+  'transparency', 'material', 'plotStyleType', 'plotStyle', 'animation', 'pcb',
+] as const;
+
+// The members only the PCB entity has.
+const own = (made: Entity): string[] => Object.keys(made).filter((member) => !(BASE as readonly string[]).includes(member));
+
+const KINDS: { name: string; make: () => Entity; test: (entity: Entity) => boolean }[] = [
+  { name: 'pad', make: () => new PcbPad(), test: (entity) => entity instanceof PcbPad },
+  { name: 'via', make: () => new PcbVia(), test: (entity) => entity instanceof PcbVia },
+  { name: 'pin', make: () => new PcbPin(), test: (entity) => entity instanceof PcbPin },
+];
+
+const takeBase = (to: Entity, from: Entity): void => {
+  const target = to as unknown as Record<string, unknown>;
+  const source = from as unknown as Record<string, unknown>;
+  for (const member of BASE) target[member] = source[member];
+};
+
+const closed = (points: readonly [number, number, number][], z: number): LwPolyline => {
+  const polygon = new LwPolyline();
+  polygon.isClosed = true;
+  polygon.elevation = z;
+  polygon.vertices = points.map(([x, y, bulge]) => {
+    const vertex = new LwPolylineVertex(new XY(x, y));
+    vertex.bulge = bulge;
+    return vertex;
+  });
+  return polygon;
+};
+
+/** A circle as a closed polyline of two half arcs. */
+const ring = (x: number, y: number, radius: number, z: number): LwPolyline => closed([[x - radius, y, 1], [x + radius, y, 1]], z);
+
+const BULGE_QUARTER = Math.tan(Math.PI / 8);
+
+/** The outline of a pad as the polygon a viewer draws: (x, y, bulge) about the pad's location, turned by its rotation. */
+function padOutline(pad: PcbPad): [number, number, number][] {
+  const { sizeX: w, sizeY: h } = pad;
+  let points: [number, number, number][];
+  if (pad.kind === PcbPadKind.Hole) {
+    points = [[-pad.drill / 2, 0, 1], [pad.drill / 2, 0, 1]];
+  } else if (pad.shape === PcbPadShape.Round && w === h) {
+    points = [[-w / 2, 0, 1], [w / 2, 0, 1]];
+  } else if (pad.shape === PcbPadShape.Round || pad.shape === PcbPadShape.Oblong) {
+    // A stadium: the short side is the diameter of its two ends.
+    if (w >= h) points = [[-(w - h) / 2, -h / 2, 0], [(w - h) / 2, -h / 2, 1], [(w - h) / 2, h / 2, 0], [-(w - h) / 2, h / 2, 1]];
+    else points = [[w / 2, -(h - w) / 2, 0], [w / 2, (h - w) / 2, 1], [-w / 2, (h - w) / 2, 0], [-w / 2, -(h - w) / 2, 1]];
+  } else if (pad.shape === PcbPadShape.RoundRect) {
+    const r = Math.min(w, h) * Math.min(Math.max(pad.cornerRatio, 0), 0.5);
+    const x = w / 2;
+    const y = h / 2;
+    points = [[-x + r, -y, 0], [x - r, -y, BULGE_QUARTER], [x, -y + r, 0], [x, y - r, BULGE_QUARTER], [x - r, y, 0], [-x + r, y, BULGE_QUARTER], [-x, y - r, 0], [-x, -y + r, BULGE_QUARTER]];
+  } else if (pad.shape === PcbPadShape.Octagon) {
+    const c = Math.min(w, h) / (2 + Math.SQRT2);
+    const x = w / 2;
+    const y = h / 2;
+    points = [[-x + c, -y, 0], [x - c, -y, 0], [x, -y + c, 0], [x, y - c, 0], [x - c, y, 0], [-x + c, y, 0], [-x, y - c, 0], [-x, -y + c, 0]];
+  } else if (pad.shape === PcbPadShape.Custom && pad.outline.length >= 6) {
+    points = [];
+    for (let i = 0; i + 1 < pad.outline.length; i += 2) points.push([pad.outline[i], pad.outline[i + 1], 0]);
+  } else {
+    points = [[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]];
+  }
+  const cos = Math.cos(pad.rotation);
+  const sin = Math.sin(pad.rotation);
+  return points.map(([x, y, bulge]) => [pad.location.x + x * cos - y * sin, pad.location.y + x * sin + y * cos, bulge]);
+}
+
+/** The placeholder geometry of a PCB entity: the carrier (which takes its place and its handle) and what goes beside it. */
+function lowerGeometry(entity: Entity): { carrier: Entity; extras: Entity[] } {
+  if (entity instanceof PcbPad) {
+    const carrier = closed(padOutline(entity), entity.location.z);
+    const extras: Entity[] = [];
+    if (entity.kind !== PcbPadKind.Hole && entity.drill > 0) {
+      const hole = new Circle();
+      hole.center = entity.location;
+      hole.radius = entity.drill / 2;
+      extras.push(hole);
+    }
+    return { carrier, extras };
+  }
+  if (entity instanceof PcbVia) {
+    const carrier = new Circle();
+    carrier.center = entity.location;
+    carrier.radius = entity.diameter / 2;
+    const hole = new Circle();
+    hole.center = entity.location;
+    hole.radius = entity.drill / 2;
+    return { carrier, extras: [hole] };
+  }
+  const pin = entity as PcbPin;
+  const carrier = new Line();
+  carrier.startPoint = pin.location;
+  carrier.endPoint = new XYZ(pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation), pin.location.z);
+  return { carrier, extras: [] };
+}
+
+/**
+ * For a writer: lowers the PCB entities of `entities` in place (see the header) and gives the entities that have a PCB member its
+ * XRecord. `allocate` gives each new object (placeholder, dictionary, record) its handle. The export calls it for each cell it loads.
+ */
+export function attachEntityPcb(entities: Entity[], allocate: () => number): void {
+  for (let at = 0; at < entities.length; at++) {
+    const entity = entities[at];
+    const kind = KINDS.find((candidate) => candidate.test(entity));
+    if (kind !== undefined) {
+      const { carrier, extras } = lowerGeometry(entity);
+      takeBase(carrier, entity);
+      for (const extra of extras) {
+        takeBase(extra, entity);
+        extra.handle = allocate();
+        extra.xDictionary = null;
+        extra.extendedData = null;
+        extra.reactors = null;
+        extra.animation = null;
+        extra.pcb = null;
+      }
+      const members: { [key: string]: Json } = {};
+      for (const member of own(kind.make())) members[member] = encode((entity as unknown as Record<string, unknown>)[member]);
+      attach(carrier, PCB_ENTITY_RECORD, textRecord({ v: VERSION, k: kind.name, m: members, x: extras.map((extra) => extra.handle) }), allocate);
+      entities.splice(at, 1, carrier, ...extras);
+      at += extras.length;
+      if (carrier.pcb !== null) attach(carrier, PCB_RECORD, textRecord({ v: VERSION, s: encode(carrier.pcb) }), allocate);
+      continue;
+    }
+    if (entity.pcb !== null) attach(entity, PCB_RECORD, textRecord({ v: VERSION, s: encode(entity.pcb) }), allocate);
+  }
+}
+
+/** For a writer: the XRecords of the layers' PCB members and of the design (in the root dictionary). */
+export function attachDocumentPcb(document: CadDocument, allocate: () => number): void {
+  for (const layer of document.layers.entries()) {
+    if (layer.pcb === null) continue;
+    attach(layer, PCB_RECORD, textRecord({ v: VERSION, s: encode(layer.pcb) }), allocate);
+  }
+  const root = document.rootDictionary;
+  const design = document.header.pcb;
+  if (root !== null && design !== null) {
+    root.remove(PCB_DESIGN_RECORD);
+    const record = textRecord({ v: VERSION, s: encode(design) });
+    record.handle = allocate();
+    root.add(PCB_DESIGN_RECORD, record);
+  }
+}
+
+/** Whether the document has a PCB design to write. Without one nothing PCB is written (a survey drawing's file is the writer's own). */
+export const hasPcb = (document: CadDocument): boolean => document.header.pcb !== null;
+
+// ---- Raising ----
+
+function memberOf<T extends object>(owner: CadObject, key: string, make: new () => T): T | null {
+  const found = recordOf(owner, key);
+  if (found === null) return null;
+  const json = jsonOf(found) as { v?: unknown; s?: Json } | undefined;
+  if (json?.v !== VERSION || json.s === undefined || json.s === null) return null;
+  const made = new make();
+  fill(made, json.s);
+  detach(owner, key);
+  return made;
+}
+
+/**
+ * Puts the PCB data a DXF or DWG carried back in the model: the members, and the PCB entities in place of their placeholder geometry.
+ * Call it on a document `readDxf` or `readDwg` returned, before `toRecords`. A record that is not Mercator's (a wrong version or
+ * shape) is left where it is, and the drawing keeps what it was read with.
+ */
+export function restorePcb(document: CadDocument): void {
+  const root = document.rootDictionary;
+  const designRecord = root === null ? null : root.get(PCB_DESIGN_RECORD);
+  if (root !== null && designRecord instanceof XRecord) {
+    const json = jsonOf(designRecord) as { v?: unknown; s?: Json } | undefined;
+    if (json?.v === VERSION && json.s !== undefined) {
+      const design = new PcbDesign();
+      fill(design, json.s);
+      document.header.pcb = design;
+      root.remove(PCB_DESIGN_RECORD);
+    }
+  }
+  for (const layer of document.layers.entries()) {
+    const pcb = memberOf(layer, PCB_RECORD, PcbLayer);
+    if (pcb !== null) layer.pcb = pcb;
+  }
+  for (const block of document.blockRecords.entries()) {
+    let dropped: Set<number> | null = null;
+    for (let at = 0; at < block.entities.length; at++) {
+      const carrier = block.entities[at];
+      const pcb = memberOf(carrier, PCB_RECORD, PcbShape);
+      if (pcb !== null) carrier.pcb = pcb;
+      const record = recordOf(carrier, PCB_ENTITY_RECORD);
+      if (record === null) continue;
+      const json = jsonOf(record) as { v?: unknown; k?: unknown; m?: Json; x?: unknown } | undefined;
+      const kind = KINDS.find((candidate) => candidate.name === json?.k);
+      if (json?.v !== VERSION || kind === undefined || json.m === undefined || !Array.isArray(json.x)) continue;
+      const raised = kind.make();
+      takeBase(raised, carrier);
+      fill(raised, json.m);
+      detach(raised, PCB_ENTITY_RECORD);
+      block.entities[at] = raised;
+      for (const handle of json.x) (dropped ??= new Set()).add(handle as number);
+    }
+    if (dropped !== null) block.entities = block.entities.filter((entity) => !dropped!.has(entity.handle));
+  }
+}

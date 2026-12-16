@@ -1,0 +1,20 @@
+{
+  "name": "@mintplayer/mercator-pcb",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Mercator's PCB core (docs/mercator_pcb_PRD.md D16): written once in Polyglot (Mercator.Pcb/pg), this is its TypeScript build.",
+  "keywords": ["pcb", "eda", "polyglot", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/pcb"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

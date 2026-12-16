@@ -15,6 +15,8 @@ export interface ToolState {
   readonly touchSelect: 'add' | 'remove' | null;
   /** Styles PRD D30: the Navigate size toggle's state; absent before the viewer has one. */
   readonly sizeMode?: string;
+  /** Whether the drawing is a PCB design, symbol or footprint, which refuses some commands (PCB PRD F7). */
+  readonly pcb?: boolean;
 }
 
 /** The tools that only a selecting pointer tool (Select or Lasso) makes sense with (D2). */

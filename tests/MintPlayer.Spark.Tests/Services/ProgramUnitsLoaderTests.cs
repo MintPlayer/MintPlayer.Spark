@@ -155,6 +155,41 @@ public sealed class ProgramUnitsLoaderTests : IDisposable
             .WithMessage("*not valid JSON*");
     }
 
+    /// <summary>
+    /// A unit's <c>rights</c> are <c>Action/Target</c> (docs/mercator_pcb_PRD.md D25). One that can never match would
+    /// hide the entry from everyone, which reads like a rights problem, so it stops startup instead.
+    /// </summary>
+    [Theory]
+    [InlineData("NewPcbDesign")]
+    [InlineData("NewPcbDesign/")]
+    [InlineData("/Drawing")]
+    [InlineData("New/Pcb/Drawing")]
+    [InlineData(" New/Drawing")]
+    public void Throws_on_a_right_that_is_not_action_slash_target(string right)
+    {
+        WriteUnits(UnitJson($$"""
+            "type": "url", "url": "/status", "rights": ["Read/Car", "{{right}}"]
+            """));
+        var loader = CreateLoader();
+
+        var act = () => loader.GetProgramUnits();
+
+        act.Should().Throw<SparkProgramUnitsConfigurationException>()
+            .WithMessage("*Program unit '22222222-2222-2222-2222-222222222222' names the right*not 'Action/Target'*");
+    }
+
+    [Fact]
+    public void Reads_the_rights_of_a_unit()
+    {
+        WriteUnits(UnitJson("""
+            "type": "url", "url": "/status", "rights": ["NewPcbDesign/Drawing", "Query/PcbComponent"]
+            """));
+
+        var unit = Own(CreateLoader().GetProgramUnits()).Single().ProgramUnits.Single();
+
+        unit.Rights.Should().Equal("NewPcbDesign/Drawing", "Query/PcbComponent");
+    }
+
     [Fact]
     public void Throws_on_unknown_unit_type()
     {

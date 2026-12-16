@@ -154,7 +154,8 @@ public class MessageClaimsTests : MessagingTestDriver
         {
             var message = await session.LoadAsync<SparkMessage>(id);
             message.WakeUp = true;
-            (await MessageClaims.DeferUnstartedAsync(session, message, slot, CancellationToken.None)).Should().BeTrue();
+            (await MessageClaims.DeferUnstartedAsync(new MessageSession(Store, session, message, Us), message, slot, CancellationToken.None))
+                .Should().BeTrue();
             session.NumberOfRequests.Should().Be(2, "one load, one write");
         }
 
@@ -183,8 +184,30 @@ public class MessageClaimsTests : MessagingTestDriver
             await sweeper.SaveChangesAsync();
         }
 
-        (await MessageClaims.DeferUnstartedAsync(session, message, DateTime.UtcNow.AddMinutes(1), CancellationToken.None))
+        (await MessageClaims.DeferUnstartedAsync(new MessageSession(Store, session, message, Us), message, DateTime.UtcNow.AddMinutes(1), CancellationToken.None))
             .Should().BeFalse();
         (await LoadAsync(id)).OwnerId.Should().Be(Them, "the reclaim wins");
+    }
+
+    /// <summary>
+    /// #839: the owner's own renewal, written between the load and the deferral, is not a reclaim. Through the bare
+    /// session the deferral read it as one, gave up, and left the message at Processing until its claim expired.
+    /// </summary>
+    [Fact]
+    public async Task Deferring_wins_over_the_owners_own_renewal()
+    {
+        var id = await SeedMessageAsync(Us, attempts: 2);
+        var slot = DateTime.UtcNow.AddMinutes(3);
+
+        using var session = OpenSession();
+        var message = await session.LoadAsync<SparkMessage>(id);
+        (await MessageClaims.TryRenewAsync(Store, id, Us, TimeSpan.FromMinutes(5), CancellationToken.None)).Should().BeTrue();
+
+        (await MessageClaims.DeferUnstartedAsync(new MessageSession(Store, session, message, Us), message, slot, CancellationToken.None))
+            .Should().BeTrue("only the owner's renewal wrote the message");
+        var parked = await LoadAsync(id);
+        parked.Status.Should().Be(EMessageStatus.Pending);
+        parked.OwnerId.Should().BeNull();
+        parked.NextAttemptAtUtc!.Value.Should().BeCloseTo(slot, TimeSpan.FromMilliseconds(1));
     }
 }

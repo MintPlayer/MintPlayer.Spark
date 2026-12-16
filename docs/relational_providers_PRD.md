@@ -471,7 +471,8 @@ Each RavenDB mechanism it used has a neutral replacement:
   run. RavenDB's session is last-write-wins and never noticed. A relational store checks the loaded version on every
   UPDATE, so the owner's next save conflicted. On conflict, `MessageSession` probes the stored message: if it is still
   Processing under this owner, only a renewal wrote it, and the save is retried with the stored version (at most 3
-  attempts). Otherwise the claim is lost and the conflict is rethrown.
+  attempts). Otherwise the claim is lost and the conflict is rethrown. Since D52 (#839) the renewal also waits for the
+  save, so a renewal can no longer land in each attempt.
 - **Progress sidecars.** The terminal save used a deferred patch to set `@expires` on each sidecar. Now the sidecars
   are evicted, reloaded and given `SetExpiry` in the same save, so steps appended by `PatchAppend` are not overwritten.
 - **The lease.** The compare-exchange value becomes an `ISparkAtomicValues` entry holding the lease as JSON, under a new
@@ -912,6 +913,39 @@ would have deleted the document.
 - *Test:* `SparkStoreConformanceTests.A_delete_by_id_wins_over_a_write_that_lands_during_its_save`, on every store. A
   patch of another document, which every store runs inside the save (a relational store after it has read the versions
   of what it deletes), starts another unit of work's write of the deleted row and gives it two seconds to land.
+
+**D52 (2026-12-16, #839): a claimed message's renewal waits for the owner's save.** `MessageSession` retries a save that
+lost to the claim's renewal (the "handler session" in the messaging section above). Its probe and its retry were still
+open to the next renewal, so three renewals in a row used up the three attempts. A message whose handler had completed
+was then parked as `Failed`, and in a test that never retries it, it stayed so.
+- *Evidence:* `MessageQueueRouterTests.A_queue_with_MaxConcurrency_runs_that_many_messages_at_once` failed twice on SQL
+  Server (run 49251679895; run 49891066600, SQL Server 2/2). The second run's log named `SparkStoreConcurrencyException`
+  in the processor ("parked, no handler charged"), and its pair was stored `Completed`. Locally on LocalDB, the
+  conflict was forced before a chosen save attempt through a store proxy, once each:
+  - one or two conflicts at any save were absorbed;
+  - three in one save left exactly CI's state: the message `Failed`, its pair `Completed`, no owner and no claim.
+
+  On CI an attempt is slow enough to span the 20 ms renewal interval, so a renewal can land in every attempt.
+- *Decision:*
+  - **The gate.** `ClaimedExecution` gives the run a gate, `ClaimWrites`. `MessageSession` holds it across all the
+    attempts of a save. A renewal that finds it held skips its turn: the save carries a fresh claim expiry itself
+    (`MessageProcessor.ExtendOwnClaim`). A renewal holds it while it writes, so a save waits for it and then retries
+    once, against the version the renewal left.
+  - **The deferral.** The throttle's and the coalescing deferral (`MessageClaims.DeferUnstartedAsync`) now save through
+    `MessageSession`. Through the bare session a renewal's write read as a reclaim, and the deferral gave up. The message
+    then stayed `Processing` until its claim expired.
+- *Rejected:*
+  - (a) More attempts: that narrows the window, and a slower runner reopens it.
+  - (b) Last-write-wins for a session without `OptimisticConcurrency` on the relational stores. D37 keeps the check on
+    every loaded row. Dropping it would change the contract for every relational app, and would hide each lost update a
+    plain session reports today.
+  - (c) Locking the message's row for the whole handler run: a long handler would hold a database lock for minutes.
+- *In process only:* the claim is this process's, so nothing else renews it. A write from another process has taken the
+  claim, and `MessageSession` still throws it.
+- *Tests:*
+  - `MessageQueueRouterTests.The_claims_renewal_waits_for_the_owners_save`: every save of the processor takes 100 ms while
+    the claim is renewed every millisecond. The message completes.
+  - `MessageClaimsTests.Deferring_wins_over_the_owners_own_renewal`: a renewal between the load and the deferral.
 
 **D3: the version is a `bigint` column on every table**, a concurrency token the provider increments. *(S4, §8.11:
 it is on every root table and covers the aggregate. A change to a child row (D25) or a join row (D26) moves the

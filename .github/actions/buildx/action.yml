@@ -1,0 +1,19 @@
+name: Docker Buildx
+description: >
+  docker/setup-buildx-action, with its Docker Hub pulls going through mirror.gcr.io (tools/ci/docker-hub-mirror.sh says
+  why). Two pulls: the daemon's, which fetches BuildKit's own image (moby/buildkit), and BuildKit's, which fetches the
+  FROM images of a Dockerfile (MintPlayer's OpenSearch, SparkSchemas' alpine and nginx). Both fall back to Docker Hub.
+  Run it after the checkout.
+
+runs:
+  using: composite
+  steps:
+    - name: Docker Hub mirror
+      uses: ./.github/actions/docker-hub-mirror
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+      with:
+        buildkitd-config-inline: |
+          [registry."docker.io"]
+            mirrors = ["mirror.gcr.io"]

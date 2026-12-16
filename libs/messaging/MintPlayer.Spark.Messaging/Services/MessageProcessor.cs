@@ -76,7 +76,12 @@ internal sealed partial class MessageProcessor
     /// not charged an attempt; one cancelled by the handler timeout (<paramref name="cancellationToken"/>
     /// alone) has, and is.
     /// </param>
-    public async Task ProcessAsync(string messageId, string ownerId, CancellationToken cancellationToken, CancellationToken stoppingToken = default)
+    /// <param name="writes">
+    /// The gate this run's claim renewal shares with its saves (#839), from <see cref="ClaimedExecution"/>. Null when
+    /// nothing renews the claim, as in a direct call.
+    /// </param>
+    public async Task ProcessAsync(
+        string messageId, string ownerId, CancellationToken cancellationToken, CancellationToken stoppingToken = default, ClaimWrites? writes = null)
     {
         using var storeSession = documentStore.OpenSession();
         var sparkMessage = await storeSession.LoadAsync<SparkMessage>(messageId, cancellationToken);
@@ -117,7 +122,7 @@ internal sealed partial class MessageProcessor
                 ExtendOwnClaim(sparkMessage, ownerId, claimTtl);
         };
 
-        await RunHandlersAsync(new MessageSession(documentStore, storeSession, sparkMessage, ownerId), sparkMessage, cancellationToken, stoppingToken);
+        await RunHandlersAsync(new MessageSession(documentStore, storeSession, sparkMessage, ownerId, writes), sparkMessage, cancellationToken, stoppingToken);
     }
 
     /// <summary>
@@ -848,7 +853,7 @@ internal sealed partial class MessageProcessor
     private async Task<object?> DeferForCoalescingAsync(MessageSession session, SparkMessage sparkMessage, string reason, CancellationToken cancellationToken)
     {
         var next = DateTime.UtcNow + Options.CoalesceDeferral;
-        if (await MessageClaims.DeferUnstartedAsync(session.Session, sparkMessage, next, cancellationToken))
+        if (await MessageClaims.DeferUnstartedAsync(session, sparkMessage, next, cancellationToken))
             logger.LogDebug("Message {MessageId} (queue: {QueueName}) waits until {Next}: {Reason}", sparkMessage.Id, sparkMessage.QueueName, next, reason);
         return null;
     }
@@ -887,7 +892,7 @@ internal sealed partial class MessageProcessor
                 return false;
 
             default:
-                if (await MessageClaims.DeferUnstartedAsync(session.Session, sparkMessage, decision.Slot, cancellationToken))
+                if (await MessageClaims.DeferUnstartedAsync(session, sparkMessage, decision.Slot, cancellationToken))
                 {
                     logger.LogDebug("Message {MessageId} (queue: {QueueName}) throttled; deferred to {Slot}",
                         sparkMessage.Id, sparkMessage.QueueName, decision.Slot);

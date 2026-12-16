@@ -9,7 +9,11 @@ import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
+import cpu from 'bootstrap-icons/icons/cpu.svg';
 import cursor from 'bootstrap-icons/icons/cursor.svg';
+import diagram2 from 'bootstrap-icons/icons/diagram-2.svg';
+import grid3x3 from 'bootstrap-icons/icons/grid-3x3.svg';
+import motherboard from 'bootstrap-icons/icons/motherboard.svg';
 import dashSquare from 'bootstrap-icons/icons/dash-square.svg';
 import download from 'bootstrap-icons/icons/download.svg';
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg';
@@ -109,6 +113,11 @@ const APP_ICONS: Record<string, string> = {
   'tags': tags,
   'download': download,
   'flag': flag,
+  // The PCB group and its lists (docs/mercator_pcb_PRD.md D1): designs, components, schematic symbols and footprints.
+  'cpu': cpu,
+  'motherboard': motherboard,
+  'diagram-2': diagram2,
+  'grid-3x3': grid3x3,
   // The tool windows (§5.50): the Windows menu, and whether a window is open.
   'window-stack': windowStack,
   'check2-square': check2Square,

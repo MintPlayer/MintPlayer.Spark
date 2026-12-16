@@ -91,6 +91,13 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
+    # The jobs that pull from Docker Hub: PostgreSQL, OpenSearch, ClamAV and Garage (steps below) and Renovate (the
+    # dependency action's Docker group). Their pulls go through mirror.gcr.io (tools/ci/docker-hub-mirror.sh says why).
+    # Before any container starts: the action restarts Docker.
+    - name: Docker Hub mirror
+      if: matrix.database == 'PostgreSql' || matrix.postgres || (matrix.projects == 'MintPlayer.Spark.Tests' && !matrix.database) || contains(matrix.itGroup, 'docker')
+      uses: ./.github/actions/docker-hub-mirror
+
     # #536 M9: the database legs' servers, started before Setup so they boot while it runs; "Run tests" waits for them,
     # bounded. Detached containers, not job `services:`, like OpenSearch below. The password is made per run and masked:
     # nothing outside the runner reaches these servers. The image is pinned (O8: SQL Server 2025, PostgreSQL 18) and

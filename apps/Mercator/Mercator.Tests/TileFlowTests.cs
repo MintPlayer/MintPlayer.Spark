@@ -43,6 +43,7 @@ public sealed class TileFlowTests : MercatorTest
         AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(principal);
         services.AddSingleton<IGroupMembershipProvider>(principal);
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(_ => { });
         services.AddSingleton<DrawingChannels>();

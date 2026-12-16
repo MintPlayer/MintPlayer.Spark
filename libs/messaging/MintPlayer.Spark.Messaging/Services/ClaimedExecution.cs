@@ -22,11 +22,13 @@ internal static class ClaimedExecution
         ILogger logger,
         string messageId,
         TimeSpan handlerTimeout,
-        Func<CancellationToken, Task> process,
+        Func<ClaimWrites, CancellationToken, Task> process,
         CancellationToken cancellationToken)
     {
+        // #839: the renewal and the owner's saves take turns, so a renewal never lands inside a save's retry.
+        var writes = new ClaimWrites();
         using var renewalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var renewal = RenewUntilDoneAsync(store, options, logger, messageId, renewalCts.Token);
+        var renewal = RenewUntilDoneAsync(store, options, logger, messageId, writes, renewalCts.Token);
 
         // Bounds the lane. A handler that throws is parked by MessageProcessor and the pump moves
         // on, so failures never hold the head of the queue — but a handler that HANGS would hold it
@@ -37,7 +39,7 @@ internal static class ClaimedExecution
 
         try
         {
-            await process(timeoutCts.Token);
+            await process(writes, timeoutCts.Token);
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
@@ -58,7 +60,7 @@ internal static class ClaimedExecution
     }
 
     private static async Task RenewUntilDoneAsync(
-        ISparkStore store, SparkMessagingOptions options, ILogger logger, string messageId, CancellationToken cancellationToken)
+        ISparkStore store, SparkMessagingOptions options, ILogger logger, string messageId, ClaimWrites writes, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -74,6 +76,10 @@ internal static class ClaimedExecution
             bool stillOurs;
             try
             {
+                // The owner is saving, and its save carries a fresh claim expiry: this turn is not needed (#839).
+                using var turn = writes.TryEnter();
+                if (turn is null)
+                    continue;
                 stillOurs = await MessageClaims.TryRenewAsync(
                     store, messageId, MessageClaims.NodeId, options.ClaimTtl, cancellationToken);
             }

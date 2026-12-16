@@ -1,0 +1,203 @@
+// Mercator's own PCB data (docs/mercator_pcb_PRD.md D3, D9, D18, D19; spike S1). Nothing here is a DWG construct. The records
+// store these members as they are; a DXF or DWG carries them as Mercator's own XRecords (pcb-xrecord.ts in the TypeScript
+// library), as the animation does (animation.pg), since the generated writers write only members with a DXF code.
+//
+// Isolation (D3): every drawing's classes have these members, but only a PCB design, a symbol or a footprint holds them. A survey
+// drawing leaves them null, so its records do not change.
+//
+// This file holds plain data only, so entity.pg, layer.pg and cadheader.pg can import it without a cycle. The PCB entities (pads,
+// vias, pins) are in pcbentities.pg.
+//
+// Lengths are in the drawing's unit (mm in a PCB design, D10); angles in radians, counter-clockwise.
+
+import "std.collections"
+
+// What a layer is for on a board (D9). A copper layer also has its place in the stack (PcbLayer.copper).
+enum PcbLayerRole {
+  None = 0,
+  Copper = 1,
+  SilkTop = 2,
+  SilkBottom = 3,
+  MaskTop = 4,
+  MaskBottom = 5,
+  PasteTop = 6,
+  PasteBottom = 7,
+  FabTop = 8,
+  FabBottom = 9,
+  CourtyardTop = 10,
+  CourtyardBottom = 11,
+  Outline = 12,
+  KeepOut = 13,
+  // A schematic sheet's own layers: wires, buses, labels, the symbols' graphics.
+  Schematic = 14,
+  User = 15
+}
+
+// The PCB side of a layer: its role, and for copper its place in the stack.
+class PcbLayer {
+  var role: PcbLayerRole = PcbLayerRole.None
+  // The copper layer's index from the top (0 = top); -1 for every other role.
+  var copper: i32 = -1
+  // The copper's thickness in the drawing's unit, for the stack's job file (0 = the preset's).
+  var copperThickness: f64 = 0.0
+}
+
+// How a pad or a via joins a pour of its net.
+enum PcbZoneConnection {
+  // As the zone says.
+  Inherit = 0,
+  Solid = 1,
+  Thermal = 2,
+  None = 3
+}
+
+// A pour: a hatch whose fill is computed from its outline, its net and these rules (D12). The fill is derived and never stored.
+class PcbZone {
+  // A higher priority fills first, and a lower one keeps clear of it.
+  var priority: i32 = 0
+  // 0 takes the net class's clearance.
+  var clearance: f64 = 0.0
+  var minWidth: f64 = 0.0
+  var connection: PcbZoneConnection = PcbZoneConnection.Thermal
+  var spokeWidth: f64 = 0.0
+  var thermalGap: f64 = 0.0
+  var removeIslands: bool = true
+}
+
+// The net a placed part's pad is on, by the pad's number.
+class PcbPadNet {
+  var pad: string = ""
+  // PcbNet.id; 0 = no net.
+  var net: i32 = 0
+}
+
+// A named value: a component's parameter (D19), with its default, or a placed part's value.
+class PcbParameter {
+  var name: string = ""
+  var value: string = ""
+}
+
+// A placed part (D19): the PCB side of the INSERT of a symbol (on a sheet) or of a footprint (on the board).
+class PcbPart {
+  // The placed part's id, shared by its symbols on the sheets and its footprint on the board (D4): "R1"'s identity, which survives
+  // a renumbering.
+  var id: i32 = 0
+  // The design's copy of the component (PcbComponent.id).
+  var component: i32 = 0
+  // R1, U3. Annotation sets it; the block's {Designator} attribute shows it.
+  var designator: string = ""
+  // For a symbol: the gate of the component it shows (PcbGate.name); empty for a footprint.
+  var gate: string = ""
+  // The footprint the part uses (PcbFootprintChoice.block); empty takes the component's default.
+  var footprint: string = ""
+  // Placed on the bottom of the board: its layers swap by role, and it is mirrored (D9).
+  var bottom: bool = false
+  // The values of the component's parameters for this part (D19); a parameter left out takes the component's default.
+  var parameters: List<PcbParameter> = List<PcbParameter>()
+  // The board only: the net of each pad.
+  var padNets: List<PcbPadNet> = List<PcbPadNet>()
+}
+
+// The PCB side of any entity. Null while it has none.
+class PcbShape {
+  // The copper's net (PcbNet.id): a track (a polyline with a width), a via, a pour, a copper shape. 0 = none.
+  var net: i32 = 0
+  // Set on a hatch that is a pour.
+  var zone: PcbZone? = null
+  // Set on an INSERT that is a placed part.
+  var part: PcbPart? = null
+  // A locked shape moves only by an explicit unlock (placed connectors, mounting holes).
+  var locked: bool = false
+}
+
+// A net of the design.
+class PcbNet {
+  // Unique in the design and never reused; what PcbShape.net and PcbPadNet.net name.
+  var id: i32 = 0
+  var name: string = ""
+  // PcbNetClass.id; 0 = the default class.
+  var netClass: i32 = 0
+}
+
+// Rules shared by a group of nets (D13).
+class PcbNetClass {
+  var id: i32 = 0
+  var name: string = ""
+  var clearance: f64 = 0.2
+  var trackWidth: f64 = 0.25
+  var viaDiameter: f64 = 0.6
+  var viaDrill: f64 = 0.3
+}
+
+// The design's rules (D13). The fab preset fills them; "Save as my preset" keeps them.
+class PcbRules {
+  // The preset's name and the date it was checked, shown with the DRC result.
+  var preset: string = ""
+  var presetChecked: string = ""
+  var minClearance: f64 = 0.127
+  var minTrackWidth: f64 = 0.127
+  var minDrill: f64 = 0.3
+  var minAnnularRing: f64 = 0.13
+  var minHoleToHole: f64 = 0.5
+  var copperToEdge: f64 = 0.3
+  var silkToPad: f64 = 0.15
+  var minSilkWidth: f64 = 0.15
+  var boardThickness: f64 = 1.6
+}
+
+// A symbol a component shows, as one gate (D2): a multi-unit part has several.
+class PcbGate {
+  var name: string = ""
+  // The block record of the symbol, in this drawing.
+  var symbolBlock: string = ""
+}
+
+// The pads a pin of a gate is joined to (several pads may join one pin, D18).
+class PcbPinPads {
+  var gate: string = ""
+  var pin: string = ""
+  var pads: List<string> = List<string>()
+}
+
+// A footprint a component allows, with its pin-to-pad map (D2, D19).
+class PcbFootprintChoice {
+  // The block record of the footprint, in this drawing.
+  var block: string = ""
+  var pinPads: List<PcbPinPads> = List<PcbPinPads>()
+}
+
+// The design's copy of a component (D5): what was placed, with where it came from.
+class PcbComponent {
+  // Unique in the design; what PcbPart.component names.
+  var id: i32 = 0
+  var name: string = ""
+  // R, C, U, J.
+  var prefix: string = ""
+  var gates: List<PcbGate> = List<PcbGate>()
+  // The first is the default.
+  var footprints: List<PcbFootprintChoice> = List<PcbFootprintChoice>()
+  // The declared parameters with their defaults (Value is always one).
+  var parameters: List<PcbParameter> = List<PcbParameter>()
+  // The library document it was copied from, and its revision then; empty when it was made in the design.
+  var libraryId: string = ""
+  var libraryRevision: i32 = 0
+  // Changed in the design since it was copied ("changed locally", D5).
+  var changedLocally: bool = false
+  // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own; the importer sets them.
+  var source: string = ""
+  var licence: string = ""
+}
+
+// The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
+class PcbDesign {
+  // Design, Symbol or Footprint: what the drawing is, as the server's drawing kind says.
+  var kind: string = ""
+  var nets: List<PcbNet> = List<PcbNet>()
+  var netClasses: List<PcbNetClass> = List<PcbNetClass>()
+  var rules: PcbRules = PcbRules()
+  var components: List<PcbComponent> = List<PcbComponent>()
+  // The next id to give a net, a component or a placed part; ids are never reused.
+  var nextId: i32 = 1
+  // The schematic-to-board sync is frozen (D4): the board keeps its netlist, and the changes wait.
+  var frozen: bool = false
+}
