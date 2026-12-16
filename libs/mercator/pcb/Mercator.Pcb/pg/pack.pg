@@ -1,0 +1,280 @@
+// A library part without a drawing (docs/mercator_pcb_PRD.md D6 as S12 revised it, D7, D8; §5.4 L1). One format for what makes
+// parts: the built-in packs (LibrePCB's and KiCad's libraries, converted by L3 and L4), the footprint wizard (L2) and a user's
+// own KiCad import. The browser turns a part into a symbol or a footprint drawing's entities when it is copied or placed
+// (src/pack-drawing.ts), so a part carries only its own shapes, never a drawing's template.
+//
+// A pack is one file per library: packs/<source>/<library>.json.gz, with the members below as JSON (camelCase), plus an index of
+// every part that the browser searches.
+//
+// Lengths in mm, angles in radians counter-clockwise, y up (an importer flips KiCad's y-down), as the drawing model has them.
+//
+// The enums mirror the CAD library's (pcb.pg, pcbentities.pg) value for value: this library cannot import those, and pack-drawing
+// converts by value. A test keeps each pair equal.
+
+import "std.collections"
+
+// What a pad is (D18), as PcbPadKind.
+enum PackPadKind {
+  PlatedHole = 0,
+  Hole = 1,
+  Smd = 2,
+  EdgeConnector = 3,
+  Aperture = 4
+}
+
+// A pad's shape, as PcbPadShape.
+enum PackPadShape {
+  Round = 0,
+  Rect = 1,
+  RoundRect = 2,
+  Oblong = 3,
+  Octagon = 4,
+  Custom = 5
+}
+
+// A pin's electrical type, as PcbPinType.
+enum PackPinType {
+  Passive = 0,
+  Input = 1,
+  Output = 2,
+  Bidirectional = 3,
+  TriState = 4,
+  PowerIn = 5,
+  PowerOut = 6,
+  OpenCollector = 7,
+  OpenEmitter = 8,
+  NotConnected = 9,
+  Unspecified = 10
+}
+
+// The layer a shape is on, by its role (D9), as PcbLayerRole.
+enum PackLayerRole {
+  None = 0,
+  Copper = 1,
+  SilkTop = 2,
+  SilkBottom = 3,
+  MaskTop = 4,
+  MaskBottom = 5,
+  PasteTop = 6,
+  PasteBottom = 7,
+  FabTop = 8,
+  FabBottom = 9,
+  CourtyardTop = 10,
+  CourtyardBottom = 11,
+  Outline = 12,
+  KeepOut = 13,
+  Schematic = 14,
+  User = 15
+}
+
+// A footprint's assembly type (D18), as PcbAssemblyType.
+enum PackAssembly {
+  Auto = 0,
+  ThroughHole = 1,
+  Smd = 2,
+  Mixed = 3,
+  None = 4
+}
+
+enum PackShapeKind {
+  // points: x1, y1, x2, y2.
+  Line = 0,
+  // The centre in points, radius, startAngle and endAngle (counter-clockwise from start to end).
+  Arc = 1,
+  // The centre in points, and radius.
+  Circle = 2,
+  // Two opposite corners in points.
+  Rect = 3,
+  // x, y pairs in points, closed.
+  Polygon = 4,
+  // The insertion point in points, with text, height, rotation and alignment.
+  Text = 5
+}
+
+// A graphic of a symbol or a footprint: a body outline, silkscreen, a fab outline, a courtyard, a text or a placeholder.
+class PackShape {
+  var kind: PackShapeKind = PackShapeKind.Line
+  var role: PackLayerRole = PackLayerRole.None
+  // A copper shape's layer from the top (0 = top, -1 = bottom); unused for the other roles.
+  var copper: i32 = 0
+  var points: List<f64> = List<f64>()
+  var radius: f64 = 0.0
+  var startAngle: f64 = 0.0
+  var endAngle: f64 = 0.0
+  // The stroke width; 0 draws the thinnest line.
+  var width: f64 = 0.0
+  var filled: bool = false
+  // A text's content, which may hold placeholders (D19): {Designator}, {Value}, {Name} or any declared parameter.
+  var text: string = ""
+  var height: f64 = 1.0
+  var rotation: f64 = 0.0
+  // Where the insertion point is on the text: -1 left, 0 centre, 1 right; -1 bottom, 0 middle, 1 top.
+  var alignX: i32 = -1
+  var alignY: i32 = -1
+}
+
+// A pin of a symbol, as PcbPin: location is where it meets the body, and its free end is location + length along rotation.
+class PackPin {
+  var number: string = ""
+  var name: string = ""
+  var pinType: PackPinType = PackPinType.Passive
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  var length: f64 = 2.54
+  var showName: bool = true
+  var showNumber: bool = true
+}
+
+// A pad's shape on one copper layer where it differs, as PcbPadLayerShape.
+class PackPadLayerShape {
+  var copper: i32 = 0
+  var shape: PackPadShape = PackPadShape.Round
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+}
+
+// A pad of a footprint, as PcbPad.
+class PackPad {
+  var number: string = ""
+  var kind: PackPadKind = PackPadKind.Smd
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  var shape: PackPadShape = PackPadShape.Rect
+  var sizeX: f64 = 1.0
+  var sizeY: f64 = 1.0
+  var cornerRatio: f64 = 0.25
+  // A Custom shape's outline, as x, y pairs about the pad's location.
+  var outline: List<f64> = List<f64>()
+  var drill: f64 = 0.0
+  var slotLength: f64 = 0.0
+  var bottom: bool = false
+  var maskExpansion: f64 = 0.0
+  var pasteExpansion: f64 = 0.0
+  var inheritMask: bool = true
+  var inheritPaste: bool = true
+  var castellated: bool = false
+  var pinInPaste: bool = false
+  var layerShapes: List<PackPadLayerShape> = List<PackPadLayerShape>()
+}
+
+// A schematic symbol: one gate's drawing (D2).
+class PackSymbol {
+  // Unique in its library.
+  var name: string = ""
+  var description: string = ""
+  var keywords: string = ""
+  var shapes: List<PackShape> = List<PackShape>()
+  var pins: List<PackPin> = List<PackPin>()
+}
+
+// A footprint (D18).
+class PackFootprint {
+  // Unique in its library; a starter's name gives both sizes, as R_0603_1608Metric (D19).
+  var name: string = ""
+  var description: string = ""
+  var keywords: string = ""
+  var shapes: List<PackShape> = List<PackShape>()
+  var pads: List<PackPad> = List<PackPad>()
+  var maskExpansion: f64 = 0.0
+  var pasteExpansion: f64 = 0.0
+  var inheritMask: bool = true
+  var inheritPaste: bool = true
+  var assembly: PackAssembly = PackAssembly.Auto
+}
+
+// A gate of a component, and its symbol by reference ("library:name" in the component's source).
+class PackGate {
+  var name: string = ""
+  var symbol: string = ""
+}
+
+// Which pads a gate's pin lands on (D18: several pads may make one pin).
+class PackPinPads {
+  var gate: string = ""
+  var pin: string = ""
+  var pads: List<string> = List<string>()
+}
+
+// A footprint a component allows, by reference, with its pin-to-pad map (D19). The first is the default.
+class PackFootprintChoice {
+  var footprint: string = ""
+  var pinPads: List<PackPinPads> = List<PackPinPads>()
+}
+
+// A declared parameter and its default (D19); Value is always one.
+class PackParameter {
+  var name: string = ""
+  var value: string = ""
+}
+
+// A component: what a user looks for and places (D17).
+class PackComponent {
+  var name: string = ""
+  var prefix: string = "U"
+  var description: string = ""
+  var keywords: string = ""
+  var datasheet: string = ""
+  var gates: List<PackGate> = List<PackGate>()
+  var footprints: List<PackFootprintChoice> = List<PackFootprintChoice>()
+  var parameters: List<PackParameter> = List<PackParameter>()
+}
+
+// One library of a pack, in a file of its own.
+class PackLibrary {
+  // mercator, librepcb, kicad or own (D8).
+  var source: string = ""
+  // An SPDX id: CC0-1.0 for LibrePCB's, CC-BY-SA-4.0 for KiCad's (D8).
+  var licence: string = ""
+  // The upstream version or tag the pack was built from.
+  var version: string = ""
+  // The library's name, which the lists group by (D6).
+  var name: string = ""
+  var symbols: List<PackSymbol> = List<PackSymbol>()
+  var footprints: List<PackFootprint> = List<PackFootprint>()
+  var components: List<PackComponent> = List<PackComponent>()
+}
+
+// A part that did not convert, with why: listed, never dropped silently (S11, S13).
+class PackSkip {
+  var library: string = ""
+  var name: string = ""
+  // symbol, footprint or component.
+  var kind: string = ""
+  var reason: string = ""
+}
+
+// What a converter made of one upstream library.
+class PackConversion {
+  var library: PackLibrary = PackLibrary()
+  var skipped: List<PackSkip> = List<PackSkip>()
+}
+
+// A line of the index the browser searches: one per part.
+class PackIndexEntry {
+  // symbol, footprint or component.
+  var kind: string = ""
+  var source: string = ""
+  var library: string = ""
+  var name: string = ""
+  var description: string = ""
+  var keywords: string = ""
+}
+
+// A library file of the packs, for the attribution page and the loader.
+class PackFile {
+  var source: string = ""
+  var library: string = ""
+  var licence: string = ""
+  var version: string = ""
+  // The path under packs/, as kicad/Resistor_SMD.json.gz.
+  var path: string = ""
+  var parts: i32 = 0
+}
+
+// The index of every built-in pack.
+class PackIndex {
+  var files: List<PackFile> = List<PackFile>()
+  var entries: List<PackIndexEntry> = List<PackIndexEntry>()
+}

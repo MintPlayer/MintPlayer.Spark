@@ -2,4 +2,5 @@
 // is written by Polyglot from ../Mercator.Pcb/pg by the Nx `generate` target.
 export * from './generated/connectivity';
 export * from './generated/router';
+export * from './generated/pack';
 export * from './bench';

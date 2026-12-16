@@ -38,6 +38,19 @@ public partial class PcbComponent : IAuditable
 
     /// <summary>The value, the manufacturer's part number and whatever else a bill of materials lists.</summary>
     public List<PcbComponentParameter> Parameters { get; set; } = [];
+
+    /// <summary>A link to the manufacturer's datasheet.</summary>
+    // D19: a link, never an uploaded file.
+    public string? Datasheet { get; set; }
+
+    /// <summary>Where the part comes from: Mercator, LibrePCB, KiCad, or you.</summary>
+    // D8: mercator, librepcb, kicad or own. The importer or the wizard sets it, and every copy and edit keeps it, so a part
+    // shared later (#849) keeps its licence. Read-only in the form.
+    public string? Source { get; set; }
+
+    /// <summary>The licence the part comes under, such as CC0-1.0 or CC-BY-SA-4.0. Your own parts have none.</summary>
+    // D8: an SPDX id, set with Source and read-only like it.
+    public string? Licence { get; set; }
 }
 
 /// <summary>One gate of a component: its name and its symbol (D6).</summary>

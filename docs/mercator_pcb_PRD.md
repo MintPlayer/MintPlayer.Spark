@@ -1207,7 +1207,7 @@ the end (the owner's workflow); CI is the sweep.
 **Order.** L1 comes first, because every other step builds on its types. L2–L5 are each inside one library, so agents can write
 them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap list.
 
-- [ ] **L1, the part's own data (main thread).** In `pcb.pg`:
+- [x] **L1, the part's own data (main thread).** In `pcb.pg`:
   - `PcbDesign` gains `part: PcbPartInfo?`, set on a symbol or a footprint drawing:
     - its source and licence (D8: `mercator`, `librepcb`, `kicad` or `own`, with an SPDX id), kept through every copy and edit;
     - its library name (D6), description and datasheet link (D19);
@@ -1217,6 +1217,19 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - **The pack format**, in `libs/mercator/pcb`: a pack holds parts (a symbol's entities, a footprint's entities, or a component)
     without a drawing's template, plus an index entry per part (S12). Defined in `.pg`, so the pack builder and the browser read
     one format.
+  - **Done (2026-12-16):**
+    - `PcbPartInfo` and `PcbAssemblyType` in `pcb.pg`, and `PcbDesign.part`. The design's `PcbComponent` also gains a
+      description and a datasheet, for the BOM. The XRecord's class map knows the new member (`pcb-xrecord.ts`).
+    - `Mercator.Pcb/pg/pack.pg`: the parts as plain shapes, pins and pads, in mm with y up and angles in radians. A component
+      names its symbols and footprints as `library:name`. A converter returns its library with the parts it skipped, each with a
+      reason (`PackConversion`).
+    - **The PCB library cannot import the CAD library's `.pg`**, so the pack format has its own enums with the same values.
+      `pack-enums.test.ts` keeps each pair equal.
+    - `Mercator.Pcb/pg/sexpr.pg`: the S-expression reader both part readers share, with `sexpr.test.ts`.
+    - The server's `PcbComponent` gains `Datasheet`, `Source` and `Licence`. The model synchronize and their texts in three
+      languages come in L10, with the records-schema golden (`SPARK_UPDATE_GOLDEN=1`).
+    - The PCB library's tests and type check pass (61 passed, the 10 benchmarks skipped), and both Polyglot projects build in
+      C#.
 - [ ] **L2, the footprint wizard (D7, D17), in `libs/mercator/pcb`.**
   - **The families:** chip R, C, L and LED (0201–2512, both sizes in the name: `R_0603_1608Metric`, D19), SOD, SOT-23 (3, 5, 6
     pins), SOT-223, SOIC, SSOP, TSSOP, QFP, QFN with an exposed pad and its vias, DIP, SIP, pin headers 1×N and 2×N, TO-92,
