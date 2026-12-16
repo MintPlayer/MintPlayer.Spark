@@ -180,7 +180,9 @@ export function withWindowsKept(before: DockLayoutSnapshot, after: DockLayoutSna
     const weights = weightsOf(node);
     const windows = windowsOf(node);
     const was = windows === '' ? undefined : splits.find((split) => split.direction === node.direction && windowsOf(split) === windows);
-    if (was === undefined) return { ...node, children };
+    // A split without weights is the dock's to fit to its windows (library update PRD D23): there is no size to keep, and weights of 1
+    // each would hold a phone's tools at half the screen, as the dock keeps the weights it is given.
+    if (was === undefined || !hasWeights(was)) return { ...node, children };
     const total = weightsOf(was).reduce((sum, weight) => sum + weight, 0);
     const shareOf = (child: DockLayoutNode): number | undefined => {
       const at = was.children.findIndex((other) => !hasSketch(other) && windowsOf(other) === windowsOf(child));

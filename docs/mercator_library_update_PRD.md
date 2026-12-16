@@ -1,7 +1,7 @@
 # PRD and plan: Placed symbols that follow their library
 
-**Status (2026-12-16):** M1–M9 merged in #835 (2026-12-14). M10, the newer ng-bootstrap that fixes #492 in the dock itself, is built on
-`chore/ng-bootstrap-22.41`, in pull request #862.
+**Status (2026-12-16):** M1–M9 merged in #835 (2026-12-14). M10, the newer ng-bootstrap that fixes #492 in the dock itself, merged in
+#862. M11, D23's last path (a sketch closed or moved on a phone), is built on `fix/mercator-sketch-move-weights`.
 - §2 holds the findings of four investigators. The ones a decision rests on were checked by hand, and three of them in the
   running app or by a test (§5).
 - §3 holds the decisions (D1–D23). §4 holds the owner's answers (Q1–Q7), and no question is open.
@@ -296,6 +296,14 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
   - The arrangement a browser kept from an earlier version has those even weights. `withoutEvenWeights` drops a split's weights when
     they are all alike, as `arrangedLayout` reads what was kept. A split the dock fitted or the user dragged has weights of its own, so
     this happens once.
+  - `withWindowsKept`, which keeps the windows beside the sketches as large as they were when a sketch moves (D81), wrote weights
+    too. It took a missing weight as 1, so closing the second sketch by its tab's × on a phone gave the drawing over its tools
+    `[0.5, 0.5]`. A split that had no weights now has no size to keep and stays as the dock has it (M11).
+  - **Left to the dock:** a split is weighted as a whole or not at all, and the dock writes weights when it flattens a child split
+    that runs the same way. A sketch opened below the drawing on a phone (`withSketchBeside`, D81) therefore joins the drawing's
+    split with weights `[0.5, 0.5, 1]`, and the tools take half the screen. Nesting the pair would not help, because the dock
+    flattens it (`normalizeLayoutNode` in `@mintplayer/ui-core`). The tools could only be fitted beside weighted sketches if the dock
+    fitted a sized window inside a weighted split.
   - The dock's own part, a layout that arrives after its first render, is fixed in `@mintplayer/ui-core` 1.19.0 (with
     `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2).
 
@@ -343,7 +351,8 @@ CI runs the rest.
 | M8 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Built |
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
-| M10 | The newer ng-bootstrap (`@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.19.0, `@mintplayer/web-components` 3.15.2): the `styles.scss` rule for #492 removed; the auto-hidden windows (ng-bootstrap#494) kept by `snapshotOf`; D23 | M7 | `tool-windows.spec.ts`: `snapshotOf` keeps the auto-hidden windows; `withoutEvenWeights`, a phone's kept even weights dropped and other weights kept. `sketch-panes.spec.ts`: a split without weights stays so while its parts are even. E2E: the phone lasso test of `mercator_lasso_select_PRD.md` S3 | Built, in pull request #862 |
+| M10 | The newer ng-bootstrap (`@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.19.0, `@mintplayer/web-components` 3.15.2): the `styles.scss` rule for #492 removed; the auto-hidden windows (ng-bootstrap#494) kept by `snapshotOf`; D23 | M7 | `tool-windows.spec.ts`: `snapshotOf` keeps the auto-hidden windows; `withoutEvenWeights`, a phone's kept even weights dropped and other weights kept. `sketch-panes.spec.ts`: a split without weights stays so while its parts are even. E2E: the phone lasso test of `mercator_lasso_select_PRD.md` S3 | Merged in #862 (2026-12-16) |
+| M11 | D23's last path: `withWindowsKept` keeps no weights for a split that had none | M10 | `sketch-panes.spec.ts`: a sketch closed by its tab and one moved among the drawing's tabs leave a phone's split without weights. mintplayer-ng-bootstrap#498's spike (`mercator-fold.mjs`) prints `sizes "none"  fitted: true` for every line | Built, on `fix/mercator-sketch-move-weights` |
 
 Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone. M10 came after the merge, with the releases.
 
@@ -405,3 +414,8 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
   command line. Filed as mintplayer-ng-bootstrap#498.
 - 2026-12-16: mintplayer-ng-bootstrap#499 fixes the dock's part. Its spikes found Mercator's part too: `splitOf`'s `[1, 1]`. Both are
   fixed here (D23), with `@mintplayer/ui-core` 1.19.0, `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2.
+- 2026-12-16: #862 merged. mintplayer-ng-bootstrap#498's notes for Mercator ask that no default weights be written anywhere.
+  - **The spike:** `mercator-fold.mjs` runs master's `sketch-panes.ts` against the dock and prints `sizes "none"  fitted: true` for
+    every line. It needs `isRecord` added to its stub of `tool-windows`, which `sketch-panes.ts` imports now.
+  - **The path it does not cover:** `withWindowsKept` wrote `[0.5, 0.5]` when the second sketch closed on a phone. Fixed (M11).
+  - **What only the dock can change:** a sketch opened below the drawing (D23, "Left to the dock").

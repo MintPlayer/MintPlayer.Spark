@@ -206,6 +206,17 @@ describe('a split without weights (library update PRD D23, ng-bootstrap#498)', (
     expect(withoutSketch(unfolded, PAPER).root).toEqual(phone.root);
   });
 
+  it('stays without them when a sketch moves or closes by its tab, so that the dock fits it still', () => {
+    // Two sketches side by side over the tools, as the dock has not fitted them yet.
+    const before = layoutOf(vertical(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
+    // The second closed by its tab's ×: the tools took half the screen again, as [0.5, 0.5].
+    const closed = layoutOf(vertical(stack(DRAWING_PANE), stack('draw', 'modify')), [PAPER]);
+    expect(withWindowsKept(before, closed)).toBe(closed);
+    // Moved among the drawing's tabs.
+    const tabs = layoutOf(vertical(stack(DRAWING_PANE, PAPER), stack('draw', 'modify')));
+    expect(withWindowsKept(before, tabs)).toBe(tabs);
+  });
+
   it('gets them once its parts differ: the room of a sketch elsewhere goes to the drawing', () => {
     expect(foldSketches(layoutOf(vertical(stack(DRAWING_PANE), stack('draw'), stack(PAPER)))).root).toEqual(split('vertical', [2, 1], stack(DRAWING_PANE), stack('draw')));
   });
