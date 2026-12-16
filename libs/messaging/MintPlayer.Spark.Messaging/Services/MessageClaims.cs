@@ -181,13 +181,19 @@ internal static class MessageClaims
     /// in a tight loop. And the save is <b>optimistic</b>: if the sweeper reclaimed the message in the
     /// meantime, the reclaim wins and this returns false.
     /// </para>
+    /// <para>
+    /// It saves through the <see cref="MessageSession"/> (#839), whose retry tells the claim's own renewal from a
+    /// reclaim. Through the bare session a renewal's write read as a reclaim: the deferral gave up and left the message
+    /// at Processing, so it stayed there until its claim expired.
+    /// </para>
     /// </summary>
     public static async Task<bool> DeferUnstartedAsync(
-        ISparkSession session,
+        MessageSession messageSession,
         SparkMessage message,
         DateTime nextAttemptAtUtc,
         CancellationToken cancellationToken)
     {
+        var session = messageSession.Session;
         message.Status = EMessageStatus.Pending;
         message.OwnerId = null;
         message.ClaimExpiresAtUtc = null;
@@ -203,7 +209,7 @@ internal static class MessageClaims
         await session.StoreAsync(message, session.GetVersion(message), message.Id!, cancellationToken);
         try
         {
-            await session.SaveChangesAsync(cancellationToken);
+            await messageSession.SaveChangesAsync(cancellationToken);
             return true;
         }
         catch (SparkStoreConcurrencyException)
