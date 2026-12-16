@@ -15,11 +15,23 @@ const bob = { isAuthenticated: true, userName: 'bob', email: 'bob@example.com', 
 describe('provideSparkAccountScope (docs/mercator_PRD.md §5.26)', () => {
   let http: HttpTestingController;
   let clears: number;
+  /** The hashes the scope asked for: Node's SHA-256 runs on another thread, so no number of timer turns is sure to cover it. */
+  const digests: Promise<unknown>[] = [];
+  let digestSpy: { mockRestore(): void } | undefined;
 
   beforeAll(() => {
     // jsdom's crypto has no subtle; the browser's has.
     if (!globalThis.crypto?.subtle) vi.stubGlobal('crypto', webcrypto);
+    const subtle = globalThis.crypto.subtle;
+    const digest = subtle.digest.bind(subtle);
+    digestSpy = vi.spyOn(subtle, 'digest').mockImplementation((...args: Parameters<SubtleCrypto['digest']>) => {
+      const hashed = digest(...args);
+      digests.push(hashed);
+      return hashed;
+    });
   });
+
+  afterAll(() => digestSpy?.mockRestore());
 
   async function start(): Promise<SparkAuthService> {
     clears = 0;
@@ -38,11 +50,15 @@ describe('provideSparkAccountScope (docs/mercator_PRD.md §5.26)', () => {
     return TestBed.inject(SparkAuthService);
   }
 
-  /** Lets the answer set the user, runs the effect, then lets the hash and the clear finish. */
+  /**
+   * Lets the answer set the user and runs the effect. The rescope it queues hashes the name, so this waits for every hash asked
+   * for, however long a busy machine takes (CI, 2026-12-16: two timer turns were not enough), then for the clear and the record.
+   */
   async function settle(): Promise<void> {
     await flush();
     TestBed.tick();
     await flush();
+    await Promise.all(digests);
     await flush();
   }
 
