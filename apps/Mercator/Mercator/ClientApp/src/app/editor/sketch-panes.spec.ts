@@ -2,6 +2,7 @@ import { reconcileDockLayout, type DockLayoutNode, type DockLayoutSnapshot } fro
 import { describe, expect, it } from 'vitest';
 import {
   foldSketches,
+  KeptWindows,
   keepSketches,
   keptSketches,
   sketchesOf,
@@ -69,9 +70,9 @@ describe('a layout\'s button and the menu beside them (D81)', () => {
     const alone = withSketchBeside(layoutOf(stack(DRAWING_PANE)), PAPER, DRAWING_PANE, 'horizontal');
     expect(alone.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)));
 
-    // In a split that runs the same way it is one more child.
+    // In a split that runs the same way too, the two are a split of their own (library update PRD D23).
     const third = withSketchBeside(alone, SECOND, DRAWING_PANE, 'horizontal');
-    expect(third.root).toEqual(split('horizontal', [0.5, 0.5, 1], stack(DRAWING_PANE), stack(SECOND), stack(PAPER)));
+    expect(third.root).toEqual(split('horizontal', [1, 1], split('horizontal', [1, 1], stack(DRAWING_PANE), stack(SECOND)), stack(PAPER)));
 
     const below = withSketchBeside(alone, SECOND, PAPER, 'vertical');
     expect(below.root).toEqual(split('horizontal', [1, 1], stack(DRAWING_PANE), split('vertical', [1, 1], stack(PAPER), stack(SECOND))));
@@ -122,6 +123,27 @@ describe('a sketch the user moves in the dock (D81)', () => {
     expect(sizesOf(withWindowsKept(before, tabs))).toEqual([0.8, 0.2]);
     const left = layoutOf(split('horizontal', [1, 3, 4], stack(PAPER), stack(DRAWING_PANE), tools));
     expect(sizesOf(withWindowsKept(withWindowsKept(before, tabs), left))).toEqual([0.2, 0.6, 0.2]);
+  });
+
+  it('keeps them so across every layout the dock tells of one move, until the sizes have gone back', () => {
+    const below = layoutOf(split('horizontal', [5.5, 4.5], split('vertical', [1, 1], stack(DRAWING_PANE), stack(PAPER)), tools));
+    // The dropped pane's fit, a frame later: the same shape, its weights committed again. Measured against the drop's own layout
+    // it kept nothing, and the windows kept the room the dock had shared with them (CI, 2026-12-16).
+    const fitted = layoutOf(split('horizontal', [0.55, 0.45], split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), tools));
+    expect(withWindowsKept(below, fitted)).toBe(fitted);
+    const kept = new KeptWindows();
+    expect(sizesOf(kept.told(before, below)!)).toEqual([0.8, 0.2]);
+    expect(sizesOf(kept.told(below, fitted)!)).toEqual([0.8, 0.2]);
+    // Given back, the dock echoes them: nothing more to keep, and the next move starts from there.
+    kept.given();
+    const echoed = kept.told(fitted, layoutOf(split('horizontal', [0.8, 0.2], fitted.root!.kind === 'split' ? fitted.root!.children[0] : stack(), tools)));
+    expect(echoed).toBeNull();
+    const dragged = layoutOf(split('horizontal', [0.6, 0.4], split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), tools));
+    expect(kept.told(fitted, dragged)).toBeNull();
+    // A layout the editor set in between (a sketch opened by its button) starts another move from there.
+    const other = new KeptWindows();
+    other.told(before, below);
+    expect(other.told(layoutOf(below.root), fitted)).toBeNull();
   });
 
   it('gives the room of one closed by its tab’s × to the other (D82)', () => {
@@ -204,6 +226,28 @@ describe('a split without weights (library update PRD D23, ng-bootstrap#498)', (
     // A sketch beside the drawing splits the drawing's pane alone.
     expect(withSketchBeside(phone, PAPER, DRAWING_PANE, 'horizontal').root).toEqual(vertical(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
     expect(withoutSketch(unfolded, PAPER).root).toEqual(phone.root);
+  });
+
+  it('stays without them when a sketch moves or closes by its tab, so that the dock fits it still', () => {
+    // Two sketches side by side over the tools, as the dock has not fitted them yet.
+    const before = layoutOf(vertical(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
+    // The second closed by its tab's ×: the tools took half the screen again, as [0.5, 0.5].
+    const closed = layoutOf(vertical(stack(DRAWING_PANE), stack('draw', 'modify')), [PAPER]);
+    expect(withWindowsKept(before, closed)).toBe(closed);
+    // Moved among the drawing's tabs.
+    const tabs = layoutOf(vertical(stack(DRAWING_PANE, PAPER), stack('draw', 'modify')));
+    expect(withWindowsKept(before, tabs)).toBe(tabs);
+  });
+
+  it('stays without them when a sketch opens below the drawing: the two are a split of their own, which the dock keeps', () => {
+    const below = withSketchBeside(phone, PAPER, DRAWING_PANE, 'vertical');
+    // Spliced in as one more child, the two gave the split [0.5, 0.5, 1], and the tools half the screen.
+    expect(below.root).toEqual(vertical(split('vertical', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
+    // The dock merged the nest into its split, and wrote weights it had not, until ng-bootstrap#504.
+    const open = new Set([DRAWING_PANE, PAPER]);
+    const tool = { kind: 'tool' as const, size: 'auto' as const };
+    const taken = reconcileDockLayout(below, { panes: [...open, 'draw', 'modify'], paneOptions: { ...sketchPaneOptions(SKETCHES, open), draw: tool, modify: tool } });
+    expect(taken.layout.root).toEqual(vertical(split('vertical', [0.5, 0.5], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
   });
 
   it('gets them once its parts differ: the room of a sketch elsewhere goes to the drawing', () => {
