@@ -1,0 +1,1330 @@
+// LibrePCB's libraries into the pack format (docs/mercator_pcb_PRD.md D8, §5.4 L4, spike S13). LibrePCB's official libraries are CC0-1.0.
+// A library is a folder with library.lp and one folder per element: sym/<uuid>/symbol.lp, pkg/<uuid>/package.lp,
+// cmp/<uuid>/component.lp and dev/<uuid>/device.lp, all S-expressions (sexpr.pg).
+//
+// The caller feeds every file of every library to ONE reader, naming the library each came from, then calls finish():
+//
+//   let reader = LibrepcbReader()
+//   reader.addSymbol(text, "LibrePCB Base")      // "" when read, else why not
+//   ...
+//   let converted = reader.finish()              // one PackConversion per library that was fed, in the order they were first fed
+//
+// The elements of a LibrePCB library refer to each other by UUID, and a library may refer into the libraries it depends on (the
+// "Diodes Incorporated" library has devices only, and their components and packages are LibrePCB Base's). The reader therefore
+// resolves every UUID across all the libraries fed, and writes each reference as "library:name" into the library that holds the
+// target. A UUID whose library was not fed leaves what refers to it in `skipped`, with a reason that names the UUID.
+//
+// What becomes what:
+// - a symbol is a PackSymbol; a package is one PackFootprint per footprint of the package; a component is a PackComponent whose
+//   gates are the first (default) symbol variant's gates;
+// - a device adds footprint choices (one per footprint of its package, in the package's order, with the pin-to-pad map made from
+//   the device's pad-to-signal map and the gates' pin-to-signal maps) to its component when that component is in the device's
+//   own library; when the component is in another library, the device becomes a PackComponent of its own library, named by the
+//   device, with the component's gates, prefix and parameters (a part of the Diodes library is a component of that library);
+// - what cannot convert is listed in `skipped` with a reason, and nothing here throws.
+//
+// Names are unique per library and kind, and LibrePCB's are not (identity is the UUID): elements are named in the order of their
+// UUIDs, and a name already taken gets " (2)", " (3)" ... A package with several footprints names them <package>_<footprint>.
+//
+// Not read: a device's manufacturer parts and attribute overrides, a gate's position and rotation, a signal's role (a symbol's pins
+// have no electrical type of their own, and the type belongs to the component), translations of names and descriptions, the
+// hidden grab areas, glue and finish layers, 3D models, categories.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { SExpr, SExprParse, parseSExpr } from "./sexpr"
+import {
+  PackPadKind,
+  PackPadShape,
+  PackLayerRole,
+  PackAssembly,
+  PackShapeKind,
+  PackShape,
+  PackPin,
+  PackPad,
+  PackSymbol,
+  PackFootprint,
+  PackGate,
+  PackPinPads,
+  PackFootprintChoice,
+  PackParameter,
+  PackComponent,
+  PackLibrary,
+  PackSkip,
+  PackConversion
+} from "./pack"
+
+// An element as fed: the parsed tree and the few fields everything else needs.
+class LpElement {
+  var library: string = ""
+  var uuid: string = ""
+  var name: string = ""
+  var root: SExpr = SExpr()
+}
+
+// What a library was fed.
+class LpLibrary {
+  var name: string = ""
+  var version: string = ""
+  var skipped: List<PackSkip> = List<PackSkip>()
+  var symbols: List<string> = List<string>()
+  var packages: List<string> = List<string>()
+  var components: List<string> = List<string>()
+  var devices: List<string> = List<string>()
+}
+
+class LpSymbol {
+  var reference: string = ""
+  // Pin UUID to the PackPin.number it got.
+  var pinNumbers: Map<string, string> = Map<string, string>()
+}
+
+class LpFootprint {
+  var reference: string = ""
+  // Empty when the footprint converted.
+  var reason: string = ""
+  var footprint: PackFootprint = PackFootprint()
+}
+
+class LpPackage {
+  // Package pad UUID to its name, which is the pad number.
+  var padNames: Map<string, string> = Map<string, string>()
+  var footprints: List<LpFootprint> = List<LpFootprint>()
+}
+
+class LpGatePin {
+  var number: string = ""
+  var signal: string = ""
+}
+
+class LpGate {
+  var name: string = ""
+  var pins: List<LpGatePin> = List<LpGatePin>()
+}
+
+class LpComponent {
+  // Empty when the component converted.
+  var reason: string = ""
+  var library: string = ""
+  var component: PackComponent = PackComponent()
+  var gates: List<LpGate> = List<LpGate>()
+}
+
+class LpPadOut {
+  var pads: List<PackPad> = List<PackPad>()
+  var reason: string = ""
+}
+
+class LpPath {
+  var xs: List<f64> = List<f64>()
+  var ys: List<f64> = List<f64>()
+  // The arc angle in degrees of the segment from this vertex to the next.
+  var angles: List<f64> = List<f64>()
+}
+
+class LpSlot {
+  var reason: string = ""
+  var diameter: f64 = 0.0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // The slot's direction in degrees, 0 for a round hole.
+  var angle: f64 = 0.0
+  // The stadium's overall length, 0 for a round hole.
+  var length: f64 = 0.0
+}
+
+fn lpCount(counts: Map<string, i32>, key: string): i32 {
+  let got = counts.get(key)
+  if got == null {
+    return 0
+  }
+  return got
+}
+
+let lpPi: f64 = 3.141592653589793
+
+fn lpRadians(degrees: f64): f64 => degrees * lpPi / 180.0
+
+// Exact at the multiples of 90 degrees, where a pin's direction almost always is.
+fn lpCos(degrees: f64): f64 {
+  let d = degrees % 360.0
+  if d == 0.0 {
+    return 1.0
+  }
+  if d == 90.0 || d == -270.0 || d == 270.0 || d == -90.0 {
+    return 0.0
+  }
+  if d == 180.0 || d == -180.0 {
+    return -1.0
+  }
+  return Math.cos(lpRadians(d))
+}
+
+fn lpSin(degrees: f64): f64 {
+  let d = degrees % 360.0
+  if d == 0.0 || d == 180.0 || d == -180.0 {
+    return 0.0
+  }
+  if d == 90.0 || d == -270.0 {
+    return 1.0
+  }
+  if d == 270.0 || d == -90.0 {
+    return -1.0
+  }
+  return Math.sin(lpRadians(d))
+}
+
+// An angle in radians in (-pi, pi].
+fn lpWrap(radians: f64): f64 {
+  var a = radians
+  while a > lpPi + 0.000000000001 {
+    a = a - 2.0 * lpPi
+  }
+  while a <= -lpPi {
+    a = a + 2.0 * lpPi
+  }
+  return a
+}
+
+// The text of the first child called name that is not a translation: (name "x") but not (name (locale "de_DE") "x").
+fn lpText(el: SExpr, name: string): string {
+  for c in el.children(name) {
+    if c.items.count > 1 && !c.items[1].isList {
+      return c.items[1].atom
+    }
+  }
+  return ""
+}
+
+fn lpNumber(el: SExpr, name: string, index: i32, fallback: f64): f64 {
+  let c = el.child(name)
+  if c == null {
+    return fallback
+  }
+  return c.number(index, fallback)
+}
+
+// {{NAME}} is {Designator} and {{VALUE}} is {Value}; any other {{ATTR}} is {ATTR}. LibrePCB's fallbacks and conditions
+// ({{MPN or DEVICE}}) keep only their first name.
+fn lpPlaceholders(text: string): string {
+  var out = ""
+  var i = 0
+  let n = text.len()
+  while i < n {
+    let opening = text.indexOf("{{", i)
+    if opening < 0 {
+      out = out + text.substring(i, n)
+      break
+    }
+    let closing = text.indexOf("}}", opening + 2)
+    if closing < 0 {
+      out = out + text.substring(i, n)
+      break
+    }
+    out = out + text.substring(i, opening)
+    let inner = text.substring(opening + 2, closing).trimAscii()
+    var stop = 0
+    while stop < inner.len() {
+      let c = inner.codePointAt(stop)
+      if c == 32 || c == 124 || c == 63 || c == 58 {
+        break
+      }
+      stop = stop + 1
+    }
+    var word = inner.substring(0, stop)
+    if word == "NAME" {
+      word = "Designator"
+    } else if word == "VALUE" {
+      word = "Value"
+    }
+    out = out + "{" + word + "}"
+    i = closing + 2
+  }
+  return out
+}
+
+fn lpMergeSort(items: List<string>): List<string> {
+  let n = items.count
+  if n < 2 {
+    return items
+  }
+  let half = n / 2
+  let left = List<string>()
+  let right = List<string>()
+  for i in 0..half {
+    left.add(items[i])
+  }
+  for i in half..n {
+    right.add(items[i])
+  }
+  let a = lpMergeSort(left)
+  let b = lpMergeSort(right)
+  let merged = List<string>()
+  var x = 0
+  var y = 0
+  while x < a.count && y < b.count {
+    if compareOrdinal(a[x], b[y]) <= 0 {
+      merged.add(a[x])
+      x = x + 1
+    } else {
+      merged.add(b[y])
+      y = y + 1
+    }
+  }
+  while x < a.count {
+    merged.add(a[x])
+    x = x + 1
+  }
+  while y < b.count {
+    merged.add(b[y])
+    y = y + 1
+  }
+  return merged
+}
+
+// base, or base (2), base (3) ... the first that used does not hold; the winner is recorded.
+fn lpUnique(used: Set<string>, base: string): string {
+  var name = base
+  var k = 2
+  while used.has(name) {
+    name = base + " (" + "${k}" + ")"
+    k = k + 1
+  }
+  used.add(name)
+  return name
+}
+
+// The (vertex (position x y) (angle a)) children of el.
+fn lpReadPath(el: SExpr): LpPath {
+  let path = LpPath()
+  for v in el.children("vertex") {
+    let p = v.child("position")
+    if p == null {
+      continue
+    }
+    path.xs.add(p.number(1, 0.0))
+    path.ys.add(p.number(2, 0.0))
+    path.angles.add(lpNumber(v, "angle", 1, 0.0))
+  }
+  return path
+}
+
+// The centre of the arc from (px, py) to (qx, qy) that turns by `degrees` (positive is counter-clockwise), and its radius.
+fn lpArcCentre(px: f64, py: f64, qx: f64, qy: f64, degrees: f64): List<f64> {
+  let dx = qx - px
+  let dy = qy - py
+  let chord = Math.sqrt(dx * dx + dy * dy)
+  let half = lpRadians(degrees) / 2.0
+  let s = Math.sin(half)
+  let c = Math.cos(half)
+  let radius = Math.abs(chord / (2.0 * s))
+  let h = (chord / 2.0) * c / s
+  let nx = -dy / chord
+  let ny = dx / chord
+  let result = List<f64>()
+  result.add((px + qx) / 2.0 + nx * h)
+  result.add((py + qy) / 2.0 + ny * h)
+  result.add(radius)
+  return result
+}
+
+// The points of a path as x, y pairs with its arcs flattened into steps of at most 10 degrees. A repeated first vertex at the end
+// is dropped, since the polygon is closed anyway.
+fn lpFlatten(path: LpPath): List<f64> {
+  let pts = List<f64>()
+  let n = path.xs.count
+  var last = n
+  if n > 2 && path.xs[0] == path.xs[n - 1] && path.ys[0] == path.ys[n - 1] {
+    last = n - 1
+  }
+  for i in 0..last {
+    pts.add(path.xs[i])
+    pts.add(path.ys[i])
+    var next = 0
+    if i + 1 < n {
+      next = i + 1
+    }
+    let a = path.angles[i]
+    if Math.abs(a) > 0.0001 {
+      let ex = path.xs[next]
+      let ey = path.ys[next]
+      if Math.abs(ex - path.xs[i]) + Math.abs(ey - path.ys[i]) > 0.000001 {
+        let cr = lpArcCentre(path.xs[i], path.ys[i], ex, ey, a)
+        let steps = (i32)Math.ceil(Math.abs(a) / 10.0)
+        for s in 1..steps {
+          let t = lpRadians(a * (f64)s / (f64)steps)
+          let rx = path.xs[i] - cr[0]
+          let ry = path.ys[i] - cr[1]
+          pts.add(cr[0] + rx * Math.cos(t) - ry * Math.sin(t))
+          pts.add(cr[1] + rx * Math.sin(t) + ry * Math.cos(t))
+        }
+      }
+    }
+  }
+  return pts
+}
+
+// A path as shapes: a filled polygon, or its segments as lines and arcs (closed when `closed`, or when it ends where it started).
+fn lpPathShapes(path: LpPath, role: PackLayerRole, copper: i32, width: f64, filled: bool, closed: bool, out: List<PackShape>) {
+  let n = path.xs.count
+  if n < 2 {
+    return
+  }
+  if filled {
+    if n < 3 {
+      return
+    }
+    let shape = PackShape()
+    shape.kind = PackShapeKind.Polygon
+    shape.role = role
+    shape.copper = copper
+    shape.width = width
+    shape.filled = true
+    shape.points = lpFlatten(path)
+    out.add(shape)
+    return
+  }
+  var segments = n - 1
+  let explicitlyClosed = path.xs[0] == path.xs[n - 1] && path.ys[0] == path.ys[n - 1]
+  if closed && !explicitlyClosed && n > 2 {
+    segments = n
+  }
+  for i in 0..segments {
+    let next = (i + 1) % n
+    let x1 = path.xs[i]
+    let y1 = path.ys[i]
+    let x2 = path.xs[next]
+    let y2 = path.ys[next]
+    let a = path.angles[i]
+    if Math.abs(x2 - x1) + Math.abs(y2 - y1) < 0.000001 {
+      continue
+    }
+    let shape = PackShape()
+    shape.role = role
+    shape.copper = copper
+    shape.width = width
+    if Math.abs(a) > 0.0001 && Math.abs(a) < 359.9999 {
+      let cr = lpArcCentre(x1, y1, x2, y2, a)
+      shape.kind = PackShapeKind.Arc
+      shape.points.add(cr[0])
+      shape.points.add(cr[1])
+      shape.radius = cr[2]
+      var start = Math.atan2(y1 - cr[1], x1 - cr[0])
+      var end = Math.atan2(y2 - cr[1], x2 - cr[0])
+      if a < 0.0 {
+        let swap = start
+        start = end
+        end = swap
+      }
+      if end < start {
+        end = end + 2.0 * lpPi
+      }
+      shape.startAngle = start
+      shape.endAngle = end
+    } else {
+      shape.kind = PackShapeKind.Line
+      shape.points.add(x1)
+      shape.points.add(y1)
+      shape.points.add(x2)
+      shape.points.add(y2)
+    }
+    out.add(shape)
+  }
+}
+
+fn lpCircleShape(el: SExpr, role: PackLayerRole, copper: i32, out: List<PackShape>) {
+  let shape = PackShape()
+  shape.kind = PackShapeKind.Circle
+  shape.role = role
+  shape.copper = copper
+  let p = el.child("position")
+  if p != null {
+    shape.points.add(p.number(1, 0.0))
+    shape.points.add(p.number(2, 0.0))
+  } else {
+    shape.points.add(0.0)
+    shape.points.add(0.0)
+  }
+  shape.radius = lpNumber(el, "diameter", 1, 0.0) / 2.0
+  shape.width = lpNumber(el, "width", 1, 0.0)
+  shape.filled = el.childText("fill") == "true"
+  out.add(shape)
+}
+
+fn lpAlign(token: string): i32 {
+  if token == "left" || token == "bottom" {
+    return -1
+  }
+  if token == "right" || token == "top" {
+    return 1
+  }
+  return 0
+}
+
+fn lpTextShape(el: SExpr, role: PackLayerRole, out: List<PackShape>) {
+  let shape = PackShape()
+  shape.kind = PackShapeKind.Text
+  shape.role = role
+  let p = el.child("position")
+  if p != null {
+    shape.points.add(p.number(1, 0.0))
+    shape.points.add(p.number(2, 0.0))
+  } else {
+    shape.points.add(0.0)
+    shape.points.add(0.0)
+  }
+  shape.text = lpPlaceholders(el.childText("value"))
+  shape.height = lpNumber(el, "height", 1, 1.0)
+  shape.rotation = lpWrap(lpRadians(lpNumber(el, "rotation", 1, 0.0)))
+  shape.width = lpNumber(el, "stroke_width", 1, 0.0)
+  let align = el.child("align")
+  if align != null {
+    shape.alignX = lpAlign(align.text(1))
+    shape.alignY = lpAlign(align.text(2))
+  }
+  out.add(shape)
+}
+
+// A symbol's layer as a role; None for what is not drawn (hidden grab areas).
+fn lpSymbolRole(layer: string): PackLayerRole {
+  if layer == "sym_outlines" || layer == "sym_names" || layer == "sym_values" || layer == "sym_pin_names" {
+    return PackLayerRole.Schematic
+  }
+  return PackLayerRole.None
+}
+
+// A footprint's layer as a role. The names and values texts go to the silkscreen and the fab layer.
+fn lpFootprintRole(layer: string): PackLayerRole {
+  if layer == "top_legend" || layer == "top_names" {
+    return PackLayerRole.SilkTop
+  }
+  if layer == "bot_legend" || layer == "bot_names" {
+    return PackLayerRole.SilkBottom
+  }
+  if layer == "top_documentation" || layer == "top_package_outlines" || layer == "top_values" {
+    return PackLayerRole.FabTop
+  }
+  if layer == "bot_documentation" || layer == "bot_package_outlines" || layer == "bot_values" {
+    return PackLayerRole.FabBottom
+  }
+  if layer == "top_courtyard" {
+    return PackLayerRole.CourtyardTop
+  }
+  if layer == "bot_courtyard" {
+    return PackLayerRole.CourtyardBottom
+  }
+  if layer == "top_stop_mask" {
+    return PackLayerRole.MaskTop
+  }
+  if layer == "bot_stop_mask" {
+    return PackLayerRole.MaskBottom
+  }
+  if layer == "top_solder_paste" {
+    return PackLayerRole.PasteTop
+  }
+  if layer == "bot_solder_paste" {
+    return PackLayerRole.PasteBottom
+  }
+  if layer == "brd_outlines" || layer == "brd_cutouts" || layer == "brd_plated_cutouts" {
+    return PackLayerRole.Outline
+  }
+  if layer == "top_cu" || layer == "bot_cu" || (layer.startsWith("in") && layer.endsWith("_cu")) {
+    return PackLayerRole.Copper
+  }
+  return PackLayerRole.None
+}
+
+// A copper layer's index from the top: top_cu 0, bot_cu -1, in3_cu 3.
+fn lpCopperIndex(layer: string): i32 {
+  if layer == "top_cu" {
+    return 0
+  }
+  if layer == "bot_cu" {
+    return -1
+  }
+  let n = i32.tryParse(layer.substring(2, layer.len() - 3))
+  if n == null {
+    return 0
+  }
+  return n
+}
+
+// Outlines are closed shapes even when their last vertex does not repeat the first.
+fn lpClosedLayer(layer: string): bool {
+  return layer.endsWith("_courtyard") || layer.endsWith("_package_outlines") || layer.startsWith("brd_")
+}
+
+// A stop mask or solder paste setting: auto, off, or an offset in mm.
+fn lpMask(token: string, size: f64, hasHole: bool, forPaste: bool, pad: PackPad) {
+  var inherit = true
+  var expansion = 0.0
+  if token == "off" {
+    // Nothing in the pack format switches an opening off, so it is an opening shrunk to nothing. A through-hole pad's paste is
+    // off anyway until pinInPaste says otherwise.
+    if !(hasHole && forPaste) {
+      inherit = false
+      expansion = -size / 2.0
+    }
+  } else if token != "auto" && token != "" {
+    let v = f64.tryParse(token)
+    if v != null {
+      inherit = false
+      expansion = v
+      if hasHole && forPaste {
+        pad.pinInPaste = true
+      }
+    }
+  }
+  if forPaste {
+    pad.inheritPaste = inherit
+    pad.pasteExpansion = expansion
+  } else {
+    pad.inheritMask = inherit
+    pad.maskExpansion = expansion
+  }
+}
+
+// A hole's diameter, centre and direction: one vertex is a round hole, two with no arc a slot from one to the other.
+fn lpSlot(hole: SExpr): LpSlot {
+  let slot = LpSlot()
+  slot.diameter = lpNumber(hole, "diameter", 1, 0.0)
+  let path = lpReadPath(hole)
+  let n = path.xs.count
+  if n == 0 {
+    slot.reason = "a hole without a position"
+    return slot
+  }
+  if n == 1 {
+    slot.x = path.xs[0]
+    slot.y = path.ys[0]
+    return slot
+  }
+  if n > 2 || Math.abs(path.angles[0]) > 0.0001 {
+    slot.reason = "a curved slot"
+    return slot
+  }
+  let dx = path.xs[1] - path.xs[0]
+  let dy = path.ys[1] - path.ys[0]
+  let dist = Math.sqrt(dx * dx + dy * dy)
+  slot.x = (path.xs[0] + path.xs[1]) / 2.0
+  slot.y = (path.ys[0] + path.ys[1]) / 2.0
+  if dist > 0.000001 {
+    slot.angle = Math.atan2(dy, dx) * 180.0 / lpPi
+    slot.length = dist + slot.diameter
+  }
+  return slot
+}
+
+fn lpPad(el: SExpr, padNames: Map<string, string>): LpPadOut {
+  let out = LpPadOut()
+  let p = PackPad()
+  let side = el.childText("side")
+  let shapeToken = el.childText("shape")
+  p.x = lpNumber(el, "position", 1, 0.0)
+  p.y = lpNumber(el, "position", 2, 0.0)
+  var rotationDegrees = lpNumber(el, "rotation", 1, 0.0)
+  p.sizeX = lpNumber(el, "size", 1, 1.0)
+  p.sizeY = lpNumber(el, "size", 2, 1.0)
+  let radius = lpNumber(el, "radius", 1, 0.0)
+  let packagePad = el.childText("package_pad")
+  if packagePad != "" && packagePad != "none" {
+    let nm = padNames.get(packagePad)
+    if nm == null {
+      out.reason = "a pad of the package that is not in it: " + packagePad
+      return out
+    }
+    p.number = nm
+  }
+  let holes = el.children("hole")
+  let func = el.childText("function")
+  let outline = lpFlatten(lpReadPath(el))
+  if shapeToken == "round" {
+    p.shape = PackPadShape.Round
+  } else if shapeToken == "rect" {
+    p.shape = PackPadShape.Rect
+  } else if shapeToken == "octagon" {
+    p.shape = PackPadShape.Octagon
+  } else if shapeToken == "roundrect" {
+    if radius <= 0.0001 {
+      p.shape = PackPadShape.Rect
+    } else if radius >= 0.9999 {
+      if Math.abs(p.sizeX - p.sizeY) < 0.000001 {
+        p.shape = PackPadShape.Round
+      } else {
+        p.shape = PackPadShape.Oblong
+      }
+    } else {
+      p.shape = PackPadShape.RoundRect
+      p.cornerRatio = radius / 2.0
+    }
+  } else if shapeToken == "custom" {
+    p.shape = PackPadShape.Custom
+    if outline.count < 6 {
+      out.reason = "a custom pad shape without an outline"
+      return out
+    }
+    p.outline = outline
+  } else {
+    out.reason = "the pad shape " + shapeToken
+    return out
+  }
+  let hasHole = holes.count > 0
+  if hasHole {
+    if holes.count > 1 {
+      out.reason = "a pad with more than one hole"
+      return out
+    }
+    let slot = lpSlot(holes[0])
+    if slot.reason != "" {
+      out.reason = slot.reason
+      return out
+    }
+    if Math.abs(slot.x) > 0.001 || Math.abs(slot.y) > 0.001 {
+      out.reason = "a hole off the pad's centre"
+      return out
+    }
+    p.kind = PackPadKind.PlatedHole
+    p.drill = slot.diameter
+    if slot.length > 0.0 {
+      var a = slot.angle % 180.0
+      if a < 0.0 {
+        a = a + 180.0
+      }
+      if a < 0.01 || a > 179.99 {
+        p.slotLength = slot.length
+      } else if Math.abs(a - 90.0) < 0.01 {
+        // The pack's slot lies along the pad's x axis: turn the pad a quarter turn and swap its sides, so that it looks as before.
+        p.slotLength = slot.length
+        rotationDegrees = rotationDegrees + 90.0
+        let sx = p.sizeX
+        p.sizeX = p.sizeY
+        p.sizeY = sx
+        if p.shape == PackPadShape.Custom {
+          let turned = List<f64>()
+          for i in 0..(outline.count / 2) {
+            turned.add(outline[2 * i + 1])
+            turned.add(-outline[2 * i])
+          }
+          p.outline = turned
+        }
+      } else {
+        out.reason = "a slot at ${slot.angle} degrees"
+        return out
+      }
+    }
+  } else if func == "edge_connector" {
+    p.kind = PackPadKind.EdgeConnector
+    p.bottom = side == "bottom"
+  } else {
+    p.kind = PackPadKind.Smd
+    p.bottom = side == "bottom"
+  }
+  p.rotation = lpWrap(lpRadians(rotationDegrees))
+  let size = Math.min(p.sizeX, p.sizeY)
+  lpMask(el.childText("stop_mask"), size, hasHole, false, p)
+  lpMask(el.childText("solder_paste"), size, hasHole, true, p)
+  out.pads.add(p)
+  return out
+}
+
+fn lpHolePad(el: SExpr): LpPadOut {
+  let out = LpPadOut()
+  let slot = lpSlot(el)
+  if slot.reason != "" {
+    out.reason = slot.reason
+    return out
+  }
+  let p = PackPad()
+  p.kind = PackPadKind.Hole
+  p.shape = PackPadShape.Round
+  p.x = slot.x
+  p.y = slot.y
+  p.sizeX = slot.diameter
+  p.sizeY = slot.diameter
+  p.drill = slot.diameter
+  if slot.length > 0.0 {
+    p.slotLength = slot.length
+    p.rotation = lpWrap(lpRadians(slot.angle))
+  }
+  lpMask(el.childText("stop_mask"), slot.diameter, true, false, p)
+  out.pads.add(p)
+  return out
+}
+
+fn lpAssembly(token: string): PackAssembly {
+  if token == "tht" {
+    return PackAssembly.ThroughHole
+  }
+  if token == "smt" {
+    return PackAssembly.Smd
+  }
+  if token == "mixed" {
+    return PackAssembly.Mixed
+  }
+  if token == "none" {
+    return PackAssembly.None
+  }
+  return PackAssembly.Auto
+}
+
+fn lpShapesOfPrimitives(el: SExpr, symbol: bool, shapes: List<PackShape>) {
+  for c in el.children("polygon") {
+    let layer = c.childText("layer")
+    var role = lpFootprintRole(layer)
+    if symbol {
+      role = lpSymbolRole(layer)
+    }
+    if role == PackLayerRole.None {
+      continue
+    }
+    var copper = 0
+    if role == PackLayerRole.Copper {
+      copper = lpCopperIndex(layer)
+    }
+    let filled = c.childText("fill") == "true"
+    lpPathShapes(lpReadPath(c), role, copper, lpNumber(c, "width", 1, 0.0), filled, !symbol && lpClosedLayer(layer), shapes)
+  }
+  for c in el.children("circle") {
+    let layer = c.childText("layer")
+    var role = lpFootprintRole(layer)
+    if symbol {
+      role = lpSymbolRole(layer)
+    }
+    if role == PackLayerRole.None {
+      continue
+    }
+    var copper = 0
+    if role == PackLayerRole.Copper {
+      copper = lpCopperIndex(layer)
+    }
+    lpCircleShape(c, role, copper, shapes)
+  }
+  for c in el.children("text") {
+    let role = lpSymbolRole(c.childText("layer"))
+    if role != PackLayerRole.None {
+      lpTextShape(c, role, shapes)
+    }
+  }
+  for c in el.children("stroke_text") {
+    let role = lpFootprintRole(c.childText("layer"))
+    if role != PackLayerRole.None {
+      lpTextShape(c, role, shapes)
+    }
+  }
+}
+
+// The LibrePCB library reader (see the top of this file).
+class LibrepcbReader {
+  private var libraries: Map<string, LpLibrary> = Map<string, LpLibrary>()
+  private var libraryOrder: List<string> = List<string>()
+  private var symbolEls: Map<string, LpElement> = Map<string, LpElement>()
+  private var packageEls: Map<string, LpElement> = Map<string, LpElement>()
+  private var componentEls: Map<string, LpElement> = Map<string, LpElement>()
+  private var deviceEls: Map<string, LpElement> = Map<string, LpElement>()
+
+  private var symbolOut: Map<string, LpSymbol> = Map<string, LpSymbol>()
+  private var packageOut: Map<string, LpPackage> = Map<string, LpPackage>()
+  private var componentOut: Map<string, LpComponent> = Map<string, LpComponent>()
+
+  // The upstream version the library's pack records (its library.lp says it).
+  fn setVersion(library: string, version: string) {
+    this.library(library).version = version
+  }
+
+  fn addSymbol(text: string, library: string): string => this.add("symbol", "librepcb_symbol", text, library)
+
+  fn addPackage(text: string, library: string): string => this.add("footprint", "librepcb_package", text, library)
+
+  fn addComponent(text: string, library: string): string => this.add("component", "librepcb_component", text, library)
+
+  fn addDevice(text: string, library: string): string => this.add("device", "librepcb_device", text, library)
+
+  private fn library(name: string): LpLibrary {
+    let found = this.libraries.get(name)
+    if found != null {
+      return found
+    }
+    let made = LpLibrary()
+    made.name = name
+    this.libraries.set(name, made)
+    this.libraryOrder.add(name)
+    return made
+  }
+
+  private fn add(kind: string, head: string, text: string, library: string): string {
+    let lib = this.library(library)
+    let parsed = parseSExpr(text)
+    var reason = ""
+    var uuid = ""
+    var name = ""
+    let root = parsed.root
+    if root == null {
+      reason = "not readable: " + parsed.error
+    } else {
+      uuid = root.text(1)
+      name = lpText(root, "name")
+      if root.head() != head {
+        reason = "not a " + head + " file, it starts with '" + root.head() + "'"
+      } else if uuid == "" {
+        reason = "has no UUID"
+      } else if name == "" {
+        reason = "has no name"
+      } else {
+        let el = LpElement()
+        el.library = library
+        el.uuid = uuid
+        el.name = name
+        el.root = root
+        if kind == "symbol" {
+          if this.symbolEls.has(uuid) {
+            reason = "the symbol " + uuid + " was added twice"
+          } else {
+            this.symbolEls.set(uuid, el)
+            lib.symbols.add(uuid)
+          }
+        } else if kind == "footprint" {
+          if this.packageEls.has(uuid) {
+            reason = "the package " + uuid + " was added twice"
+          } else {
+            this.packageEls.set(uuid, el)
+            lib.packages.add(uuid)
+          }
+        } else if kind == "component" {
+          if this.componentEls.has(uuid) {
+            reason = "the component " + uuid + " was added twice"
+          } else {
+            this.componentEls.set(uuid, el)
+            lib.components.add(uuid)
+          }
+        } else {
+          if this.deviceEls.has(uuid) {
+            reason = "the device " + uuid + " was added twice"
+          } else {
+            this.deviceEls.set(uuid, el)
+            lib.devices.add(uuid)
+          }
+        }
+      }
+    }
+    if reason != "" {
+      let skip = PackSkip()
+      skip.library = library
+      skip.name = name
+      if name == "" {
+        skip.name = uuid
+      }
+      skip.kind = kind
+      if kind == "device" {
+        skip.kind = "component"
+      }
+      skip.reason = reason
+      lib.skipped.add(skip)
+    }
+    return reason
+  }
+
+  private fn skip(lib: LpLibrary, kind: string, name: string, reason: string) {
+    let skip = PackSkip()
+    skip.library = lib.name
+    skip.name = name
+    skip.kind = kind
+    skip.reason = reason
+    lib.skipped.add(skip)
+  }
+
+  private fn convertSymbol(el: LpElement, name: string): PackSymbol {
+    let sym = PackSymbol()
+    sym.name = name
+    sym.description = lpText(el.root, "description")
+    sym.keywords = lpText(el.root, "keywords")
+    let info = LpSymbol()
+    info.reference = el.library + ":" + name
+    let pins = el.root.children("pin")
+    let counts = Map<string, i32>()
+    for p in pins {
+      let nm = p.childText("name")
+      var c = 0
+      let had = counts.get(nm)
+      if had != null {
+        c = had
+      }
+      counts.set(nm, c + 1)
+    }
+    let seen = Map<string, i32>()
+    for i in 0..pins.count {
+      let p = pins[i]
+      let nm = p.childText("name")
+      let pin = PackPin()
+      pin.name = nm
+      var number = nm
+      if nm == "" {
+        number = "?" + "${i + 1}"
+      } else if lpCount(counts, nm) != 1 {
+        var k = 0
+        let had = seen.get(nm)
+        if had != null {
+          k = had
+        }
+        k = k + 1
+        seen.set(nm, k)
+        number = nm + "#" + "${k}"
+      }
+      pin.number = number
+      pin.showNumber = false
+      let rot = lpNumber(p, "rotation", 1, 0.0)
+      let len = lpNumber(p, "length", 1, 0.0)
+      pin.length = len
+      // LibrePCB's position is the pin's free end and its rotation points from there into the body; ours is where it meets the body,
+      // pointing out of it.
+      pin.x = lpNumber(p, "position", 1, 0.0) + len * lpCos(rot)
+      pin.y = lpNumber(p, "position", 2, 0.0) + len * lpSin(rot)
+      pin.rotation = lpWrap(lpRadians(rot + 180.0))
+      sym.pins.add(pin)
+      info.pinNumbers.set(p.text(1), number)
+    }
+    lpShapesOfPrimitives(el.root, true, sym.shapes)
+    this.symbolOut.set(el.uuid, info)
+    return sym
+  }
+
+  private fn convertPackage(el: LpElement, lib: LpLibrary, names: Set<string>, out: PackLibrary) {
+    let root = el.root
+    let info = LpPackage()
+    for pad in root.children("pad") {
+      info.padNames.set(pad.text(1), pad.childText("name"))
+    }
+    let fps = root.children("footprint")
+    let description = lpText(root, "description")
+    let keywords = lpText(root, "keywords")
+    let assembly = lpAssembly(root.childText("assembly_type"))
+    for fp in fps {
+      let fpName = lpText(fp, "name")
+      var base = el.name
+      if fps.count > 1 {
+        base = el.name + "_" + fpName
+      }
+      let name = lpUnique(names, base)
+      let made = LpFootprint()
+      made.reference = el.library + ":" + name
+      let f = PackFootprint()
+      f.name = name
+      f.description = description
+      let fpDescription = lpText(fp, "description")
+      if fpDescription != "" {
+        f.description = description + " " + fpDescription
+      }
+      f.keywords = keywords
+      f.assembly = assembly
+      var reason = ""
+      for pad in fp.children("pad") {
+        let r = lpPad(pad, info.padNames)
+        if r.reason != "" {
+          reason = r.reason
+          break
+        }
+        for q in r.pads {
+          f.pads.add(q)
+        }
+      }
+      if reason == "" {
+        for hole in fp.children("hole") {
+          let r = lpHolePad(hole)
+          if r.reason != "" {
+            reason = r.reason
+            break
+          }
+          for q in r.pads {
+            f.pads.add(q)
+          }
+        }
+      }
+      if reason == "" {
+        lpShapesOfPrimitives(fp, false, f.shapes)
+        for zone in fp.children("zone") {
+          lpPathShapes(lpReadPath(zone), PackLayerRole.KeepOut, 0, 0.0, false, true, f.shapes)
+        }
+        made.footprint = f
+        out.footprints.add(f)
+      } else {
+        made.reason = reason
+        this.skip(lib, "footprint", name, reason)
+      }
+      info.footprints.add(made)
+    }
+    this.packageOut.set(el.uuid, info)
+  }
+
+  // A component as a PackComponent of `library`: its gates are the first symbol variant's. A reason says why it did not convert.
+  private fn convertComponent(el: LpElement, library: string, name: string): LpComponent {
+    let result = LpComponent()
+    result.library = library
+    let root = el.root
+    let c = result.component
+    c.name = name
+    c.prefix = root.childText("prefix")
+    if c.prefix == "" {
+      c.prefix = "U"
+    }
+    c.description = lpText(root, "description")
+    c.keywords = lpText(root, "keywords")
+    let value = PackParameter()
+    value.name = "Value"
+    value.value = lpPlaceholders(root.childText("default_value"))
+    c.parameters.add(value)
+    for a in root.children("attribute") {
+      let param = PackParameter()
+      param.name = a.text(1)
+      param.value = lpPlaceholders(a.childText("value"))
+      c.parameters.add(param)
+    }
+    let variant = root.child("variant")
+    if variant == null {
+      return result
+    }
+    let used = Set<string>()
+    for g in variant.children("gate") {
+      let symbolUuid = g.childText("symbol")
+      let sym = this.symbolOut.get(symbolUuid)
+      if sym == null {
+        result.reason = "its symbol " + symbolUuid + " is not in any library that was added"
+        return result
+      }
+      let gate = PackGate()
+      gate.name = lpUnique(used, g.childText("suffix"))
+      gate.symbol = sym.reference
+      c.gates.add(gate)
+      let pins = LpGate()
+      pins.name = gate.name
+      for p in g.children("pin") {
+        let number = sym.pinNumbers.get(p.text(1))
+        if number == null {
+          result.reason = "a gate pin " + p.text(1) + " that is not in its symbol"
+          return result
+        }
+        let gp = LpGatePin()
+        gp.number = number
+        gp.signal = p.childText("signal")
+        if gp.signal == "none" {
+          gp.signal = ""
+        }
+        pins.pins.add(gp)
+      }
+      result.gates.add(pins)
+    }
+    return result
+  }
+
+  // Adds the footprint choices of a device to a component. A reason says why it could not.
+  private fn addChoices(comp: LpComponent, dev: LpElement, pkgUuid: string): string {
+    let pkg = this.packageOut.get(pkgUuid)
+    if pkg == null {
+      return "its package " + pkgUuid + " is not in any library that was added"
+    }
+    let signalPads = Map<string, List<string>>()
+    for p in dev.root.children("pad") {
+      let padName = pkg.padNames.get(p.text(1))
+      if padName == null {
+        return "a pad " + p.text(1) + " that is not in its package"
+      }
+      let signal = p.childText("signal")
+      if signal == "" || signal == "none" {
+        continue
+      }
+      var list = List<string>()
+      let got = signalPads.get(signal)
+      if got != null {
+        list = got
+      } else {
+        signalPads.set(signal, list)
+      }
+      var known = false
+      for existing in list {
+        if existing == padName {
+          known = true
+        }
+      }
+      if !known {
+        list.add(padName)
+      }
+    }
+    var converted = 0
+    var firstReason = ""
+    for fp in pkg.footprints {
+      if fp.reason != "" {
+        if firstReason == "" {
+          firstReason = "its package's footprint did not convert: " + fp.reason
+        }
+        continue
+      }
+      converted = converted + 1
+      var present = false
+      for existing in comp.component.footprints {
+        if existing.footprint == fp.reference {
+          present = true
+        }
+      }
+      if present {
+        continue
+      }
+      let choice = PackFootprintChoice()
+      choice.footprint = fp.reference
+      for gate in comp.gates {
+        for gp in gate.pins {
+          if gp.signal == "" {
+            continue
+          }
+          let pads = signalPads.get(gp.signal)
+          if pads == null {
+            continue
+          }
+          let map = PackPinPads()
+          map.gate = gate.name
+          map.pin = gp.number
+          for pad in pads {
+            map.pads.add(pad)
+          }
+          choice.pinPads.add(map)
+        }
+      }
+      comp.component.footprints.add(choice)
+    }
+    if converted == 0 {
+      if firstReason == "" {
+        return "its package has no footprint"
+      }
+      return firstReason
+    }
+    return ""
+  }
+
+  // Converts everything that was added: one PackConversion per library, in the order the libraries were first fed.
+  fn finish(): List<PackConversion> {
+    let results = List<PackConversion>()
+    let outs = Map<string, PackLibrary>()
+    let componentNames = Map<string, Set<string>>()
+    for libName in this.libraryOrder {
+      let lib = this.libraries.get(libName)
+      if lib == null {
+        continue
+      }
+      let pack = PackLibrary()
+      pack.source = "librepcb"
+      pack.licence = "CC0-1.0"
+      pack.version = lib.version
+      pack.name = lib.name
+      outs.set(libName, pack)
+      componentNames.set(libName, Set<string>())
+    }
+    // Symbols and packages first: components and devices refer to them.
+    for libName in this.libraryOrder {
+      let lib = this.libraries.get(libName)
+      let pack = outs.get(libName)
+      if lib == null || pack == null {
+        continue
+      }
+      let symbolNames = Set<string>()
+      for uuid in lpMergeSort(lib.symbols) {
+        let el = this.symbolEls.get(uuid)
+        if el != null {
+          pack.symbols.add(this.convertSymbol(el, lpUnique(symbolNames, el.name)))
+        }
+      }
+      let footprintNames = Set<string>()
+      for uuid in lpMergeSort(lib.packages) {
+        let el = this.packageEls.get(uuid)
+        if el != null {
+          this.convertPackage(el, lib, footprintNames, pack)
+        }
+      }
+    }
+    // Components, which need every symbol.
+    for libName in this.libraryOrder {
+      let lib = this.libraries.get(libName)
+      let pack = outs.get(libName)
+      let names = componentNames.get(libName)
+      if lib == null || pack == null || names == null {
+        continue
+      }
+      for uuid in lpMergeSort(lib.components) {
+        let el = this.componentEls.get(uuid)
+        if el == null {
+          continue
+        }
+        let made = this.convertComponent(el, libName, lpUnique(names, el.name))
+        if made.reason != "" {
+          this.skip(lib, "component", el.name, made.reason)
+        } else {
+          this.componentOut.set(uuid, made)
+          pack.components.add(made.component)
+        }
+      }
+    }
+    // Devices, which need every component and package.
+    for libName in this.libraryOrder {
+      let lib = this.libraries.get(libName)
+      let pack = outs.get(libName)
+      let names = componentNames.get(libName)
+      if lib == null || pack == null || names == null {
+        continue
+      }
+      for uuid in lpMergeSort(lib.devices) {
+        let el = this.deviceEls.get(uuid)
+        if el == null {
+          continue
+        }
+        let componentUuid = el.root.childText("component")
+        let packageUuid = el.root.childText("package")
+        let compEl = this.componentEls.get(componentUuid)
+        if compEl == null {
+          this.skip(lib, "component", el.name, "its component " + componentUuid + " is not in any library that was added")
+          continue
+        }
+        let target = this.componentOut.get(componentUuid)
+        if compEl.library == libName {
+          if target == null {
+            this.skip(lib, "component", el.name, "its component " + componentUuid + " did not convert")
+            continue
+          }
+          let reason = this.addChoices(target, el, packageUuid)
+          if reason != "" {
+            this.skip(lib, "component", el.name, reason)
+          }
+          continue
+        } else {
+          let own = this.convertComponent(compEl, libName, lpUnique(names, el.name))
+          if own.reason != "" {
+            this.skip(lib, "component", el.name, "its component " + componentUuid + " did not convert: " + own.reason)
+            continue
+          }
+          let description = lpText(el.root, "description")
+          if description != "" {
+            own.component.description = description
+          }
+          let keywords = lpText(el.root, "keywords")
+          if keywords != "" {
+            own.component.keywords = keywords
+          }
+          let added = this.addChoices(own, el, packageUuid)
+          if added != "" {
+            this.skip(lib, "component", el.name, added)
+            continue
+          }
+          pack.components.add(own.component)
+        }
+      }
+    }
+    for libName in this.libraryOrder {
+      let lib = this.libraries.get(libName)
+      let pack = outs.get(libName)
+      if lib == null || pack == null {
+        continue
+      }
+      let conversion = PackConversion()
+      conversion.library = pack
+      conversion.skipped = lib.skipped
+      results.add(conversion)
+    }
+    return results
+  }
+}
