@@ -189,6 +189,28 @@ describe('the sketches apart from the windows (D88)', () => {
   });
 });
 
+describe('a split without weights (library update PRD D23, ng-bootstrap#498)', () => {
+  const vertical = (...children: DockLayoutNode[]): DockLayoutNode => ({ kind: 'split', direction: 'vertical', children });
+  // A phone's: the drawing over its tools, a split the dock fits to the tools.
+  const phone = layoutOf(vertical(stack(DRAWING_PANE), stack('draw', 'modify')));
+
+  it('stays without them while its parts stay even, so that the dock fits it', () => {
+    expect(foldSketches(phone).root).toEqual(phone.root);
+    const tree = split('horizontal', [1, 2], stack(DRAWING_PANE), stack(PAPER));
+    const unfolded = unfoldSketches(phone, tree, ALL);
+    expect(unfolded.root).toEqual(vertical(tree, stack('draw', 'modify')));
+    expect(foldSketches(unfolded).root).toEqual(phone.root);
+    expect(withSketchInPlace(phone, PAPER, DRAWING_PANE).root).toEqual(vertical(stack(PAPER), stack('draw', 'modify')));
+    // A sketch beside the drawing splits the drawing's pane alone.
+    expect(withSketchBeside(phone, PAPER, DRAWING_PANE, 'horizontal').root).toEqual(vertical(split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER)), stack('draw', 'modify')));
+    expect(withoutSketch(unfolded, PAPER).root).toEqual(phone.root);
+  });
+
+  it('gets them once its parts differ: the room of a sketch elsewhere goes to the drawing', () => {
+    expect(foldSketches(layoutOf(vertical(stack(DRAWING_PANE), stack('draw'), stack(PAPER)))).root).toEqual(split('vertical', [2, 1], stack(DRAWING_PANE), stack('draw')));
+  });
+});
+
 describe('the sketches a browser keeps (D88)', () => {
   const root = split('horizontal', [1, 1], stack(DRAWING_PANE), stack(PAPER));
 

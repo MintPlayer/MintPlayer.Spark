@@ -5,9 +5,3 @@
 main.spark-main-fill > footer[data-legal-links] {
   display: none;
 }
-
-// A floating tool window with more in it than fits the editor, such as a library's Styles window, scrolls inside: the
-// dock cuts it off (mintplayer-ng-bootstrap#492). This rule goes once a version with that fix is used.
-.dock-floating[data-auto-height='true'] > .dock-floating__stack > .dock-stack {
-  height: auto;
-}

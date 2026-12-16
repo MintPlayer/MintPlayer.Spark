@@ -6194,6 +6194,9 @@ the owner could no longer move those palettes. The rule is gone with the rest.
   - The toolbar and the status bar are toolbars that can't be closed.
   - The palettes are tool panes, `size: 'auto'`. Docked beside the drawing, a palette is as wide as its buttons, and
     above or below it, as tall. The divider beside it is inert.
+    - **Since `@mintplayer/ng-bootstrap` 22.41** (mintplayer-ng-bootstrap#493) the dock fits such a palette once, into its
+      split's weights, and the divider beside it moves. A split without weights is fitted. One with weights keeps them, so the
+      editor writes none where a split had none (`docs/mercator_library_update_PRD.md` D23).
 - **The status bar moved into the bottom tray,** where it spans the main area as it did below the dock, and moves like
   the toolbar. This answers the owner's §5.51 request ("below the dock, inside the spark-shell") in the dock itself.
 - **A bar wraps where the dock is narrower than its buttons,** as a phone's always did (§5.30), so every button stays in

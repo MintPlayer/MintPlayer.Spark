@@ -1,5 +1,5 @@
 import type { DockLayoutNode, DockLayoutSnapshot, DockPanesOptions, DockSplitNode, DockStackNode } from '@mintplayer/ng-bootstrap/dock';
-import { DRAWING_PANE, isSketchPane, SKETCH_PREFIX } from './tool-windows';
+import { DRAWING_PANE, isRecord, isSketchPane, SKETCH_PREFIX } from './tool-windows';
 
 /*
  * The drawing's sketches in the dock (owner, 2026-12-03; docs/mercator_PRD.md §5.56): a pane per layout, side by side.
@@ -46,11 +46,19 @@ const panesOf = (node: DockLayoutNode): string[] => (node.kind === 'stack' ? nod
 
 const weightsOf = (split: DockSplitNode): number[] => split.children.map((_, i) => split.sizes?.[i] ?? 1);
 
-/** A split's children, or what is left of it: a split of one is that one. */
-function splitOf(direction: DockSplitNode['direction'], parts: readonly { readonly node: DockLayoutNode; readonly weight: number }[]): DockLayoutNode | null {
+/**
+ * A split's children, or what is left of it: a split of one is that one. A split that had no weights (`weighted` false) gets
+ * none while its parts stay even (library update PRD D23): the dock fits such a split to the windows in it (ng-bootstrap#498),
+ * and keeps weights it is given as the app's own, so weights of 1 each would hold a phone's tools at half the screen.
+ */
+function splitOf(direction: DockSplitNode['direction'], parts: readonly { readonly node: DockLayoutNode; readonly weight: number }[], weighted: boolean): DockLayoutNode | null {
   if (parts.length < 2) return parts[0]?.node ?? null;
-  return { kind: 'split', direction, children: parts.map(({ node }) => node), sizes: parts.map(({ weight }) => weight) };
+  const children = parts.map(({ node }) => node);
+  const even = parts.every(({ weight }) => weight === parts[0].weight);
+  return weighted || !even ? { kind: 'split', direction, children, sizes: parts.map(({ weight }) => weight) } : { kind: 'split', direction, children };
 }
+
+const hasWeights = (split: DockSplitNode): boolean => split.sizes !== undefined;
 
 /** A stack with other panes; null when there are none. The pane in front stays there if it is still in it. */
 function stackOf(panes: readonly string[], front: string | undefined): DockStackNode | null {
@@ -69,6 +77,7 @@ function withStacks(node: DockLayoutNode, change: (stack: DockStackNode) => Dock
       const changed = withStacks(child, change);
       return changed === null ? [] : [{ node: changed, weight: weights[i] }];
     }),
+    hasWeights(node),
   );
 }
 
@@ -103,7 +112,8 @@ export function withSketchBeside(layout: DockLayoutSnapshot, pane: string, besid
       }
       return [{ node: split(child), weight: weights[i] }];
     });
-    return { ...node, children: parts.map((part) => part.node), sizes: parts.map(({ weight }) => weight) };
+    // A split keeps at least the children it had.
+    return splitOf(node.direction, parts, hasWeights(node))!;
   };
   return {
     ...layout,
@@ -133,7 +143,7 @@ export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLay
       const heir = [parts[at - 1], parts[at], ...parts].find((part) => part !== undefined && hasSketch(part.node));
       if (heir !== undefined) heir.weight += weight;
     }
-    return splitOf(node.direction, parts);
+    return splitOf(node.direction, parts, hasWeights(node));
   };
   return {
     ...layout,
@@ -225,7 +235,7 @@ export function foldSketches(layout: DockLayoutSnapshot): DockLayoutSnapshot {
       if (placed && !before) drawing = part;
     });
     if (drawing !== undefined) drawing.weight += freed;
-    return splitOf(node.direction, parts);
+    return splitOf(node.direction, parts, hasWeights(node));
   };
   return { ...layout, root: layout.root === null ? null : fold(layout.root), closed: closedWithout(layout, isSketchPane) };
 }
@@ -265,8 +275,6 @@ interface KeptDrawing extends KeptSketches {
 
 /** The browser keeps the drawings the user left last. */
 const KEPT_DRAWINGS = 50;
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 function isNode(value: unknown): value is DockLayoutNode {
   if (!isRecord(value)) return false;
