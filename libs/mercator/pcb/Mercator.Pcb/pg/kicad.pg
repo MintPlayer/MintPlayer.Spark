@@ -893,7 +893,7 @@ fn kcChainOf(node: SExpr, all: List<SExpr>): KcChain {
     let parentName = current.childText("extends")
     let parent = kcFindSymbol(all, parentName)
     if parent == null {
-      c.error = "it extends '${parentName}', which is not in the file"
+      c.error = "it extends '${parentName}', which is not in the library"
       return c
     }
     c.chain.add(parent)
@@ -1265,18 +1265,29 @@ fn kcConvertSymbol(node: SExpr, all: List<SExpr>, library: string, conv: PackCon
 
 // One .kicad_sym file: every top-level symbol is a component, and each of its units a symbol. library names the file, as in "Device".
 fn readKicadSymbols(text: string, library: string): PackConversion {
+  let texts = List<string>()
+  texts.add(text)
+  return readKicadSymbolFiles(texts, library)
+}
+
+// A library kept as a folder of files (KiCad 9's .kicad_symdir, one symbol per file, as KiCad's own library has been since
+// KiCad 10): the files' symbols are read together, so a symbol extends a parent in another file of the folder.
+fn readKicadSymbolFiles(texts: List<string>, library: string): PackConversion {
   let conv = kcNewConversion(library)
-  let parsed = parseSExpr(text)
-  let root = parsed.root
-  if root == null {
-    kcSkip(conv, library, "", "symbol", "not an S-expression: " + parsed.error)
-    return conv
+  let all = List<SExpr>()
+  for text in texts {
+    let parsed = parseSExpr(text)
+    let root = parsed.root
+    if root == null {
+      kcSkip(conv, library, "", "symbol", "not an S-expression: " + parsed.error)
+    } else if root.head() != "kicad_symbol_lib" {
+      kcSkip(conv, library, "", "symbol", "not a symbol library file: it starts with '${root.head()}'")
+    } else {
+      for node in root.children("symbol") {
+        all.add(node)
+      }
+    }
   }
-  if root.head() != "kicad_symbol_lib" {
-    kcSkip(conv, library, "", "symbol", "not a symbol library file: it starts with '${root.head()}'")
-    return conv
-  }
-  let all = root.children("symbol")
   for node in all {
     if node.text(1) == "" {
       kcSkip(conv, library, "", "symbol", "a symbol has no name")

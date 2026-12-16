@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readKicadFootprint, readKicadSymbols } from './generated/kicad';
+import { readKicadFootprint, readKicadSymbolFiles, readKicadSymbols } from './generated/kicad';
 import { PackAssembly, PackLayerRole, PackPadKind, PackPadShape, PackPinType, PackShapeKind } from './generated/pack';
 
 // KiCad's libraries into the pack format (Mercator.Pcb/pg/kicad.pg; docs/mercator_pcb_PRD.md §5.4 L3, D8, S11). Every fixture here
@@ -212,6 +212,23 @@ describe('readKicadSymbols', () => {
     expect(skipped[0].kind).toBe('symbol');
     expect(skipped[0].reason).toContain('Nowhere');
     expect(library.components.some((c) => c.name === 'Orphan')).toBe(false);
+  });
+
+  it('reads a .kicad_symdir library together, so a symbol extends a parent in another file', () => {
+    // KiCad's own library keeps one symbol per file since KiCad 10: R_US.kicad_sym extends R in R.kicad_sym.
+    const header = '(kicad_symbol_lib (version 20241209) (generator "test")';
+    const [derivedText, parentText] = DERIVED.split('  (symbol "R"\n');
+    const usFile = `${derivedText})`;
+    const rFile = `${header}\n  (symbol "R"\n${parentText.split('  (symbol "Orphan"')[0]})`;
+
+    const alone = readKicadSymbolFiles([usFile], 'Device');
+    expect(alone.library.components.length).toBe(0);
+    expect(alone.skipped[0].reason).toContain('not in the library');
+
+    const { library, skipped } = readKicadSymbolFiles([usFile, rFile], 'Device');
+    expect(skipped).toEqual([]);
+    expect(library.components.map((c) => c.name).sort()).toEqual(['R', 'R_US']);
+    expect(library.symbols.find((s) => s.name === 'R_US')!.pins.length).toBe(2);
   });
 
   it('converts a power symbol as a component without footprints, with no text for a hidden property', () => {

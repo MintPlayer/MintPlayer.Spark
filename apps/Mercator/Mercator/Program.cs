@@ -143,6 +143,7 @@ if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
 // is refused), its WebAssembly decoders (.wasm), the CJK character maps (.bcmap), the standard fonts (.pfb, .ttf) and the
 // colour profiles (.icc). The default map has none of .bcmap, .pfb and .icc, which would answer 404 (or the SPA's index.html).
 var spaContentTypes = MercatorStaticFiles.ContentTypes();
+MercatorStaticFiles.UsePacks(app, app.Environment.ContentRootPath, spaContentTypes);
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = spaContentTypes });
 app.UseSpaStaticFiles(new StaticFileOptions
 {

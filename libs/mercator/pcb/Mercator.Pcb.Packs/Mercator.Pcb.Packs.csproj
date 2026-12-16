@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- The built-in PCB part packs' builder (docs/mercator_pcb_PRD.md §5.4 L5): LibrePCB's and KiCad's libraries at the versions
+	     pins.txt pins, converted by the PCB library's readers (Mercator.Pcb: kicad.pg, librepcb.pg) into the pack format (pack.pg).
+	     Its output is never committed: `npx nx run Mercator.Pcb.Packs:packs` writes apps/Mercator/Mercator/packs, and the Mercator
+	     image's packs stage builds the same files. -->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net11.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<RootNamespace>Mercator.Pcb.Packs</RootNamespace>
+		<InvariantGlobalization>true</InvariantGlobalization>
+		<!-- A console tool, not a Spark app: Directory.Build.targets takes every Exe for one otherwise. -->
+		<SparkApplication>false</SparkApplication>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mercator.Pcb\Mercator.Pcb.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="pins.txt;fetch.sh;packs.nuget.config" />
+	</ItemGroup>
+
+</Project>

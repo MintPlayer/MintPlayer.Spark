@@ -814,6 +814,16 @@ fn lpShapesOfPrimitives(el: SExpr, symbol: bool, shapes: List<PackShape>) {
   }
 }
 
+// Whether the footprint has a pad of that number.
+fn lpHasPad(footprint: PackFootprint, number: string): bool {
+  for pad in footprint.pads {
+    if pad.number == number {
+      return true
+    }
+  }
+  return false
+}
+
 // The LibrePCB library reader (see the top of this file).
 class LibrepcbReader {
   private var libraries: Map<string, LpLibrary> = Map<string, LpLibrary>()
@@ -1181,10 +1191,16 @@ class LibrepcbReader {
           let map = PackPinPads()
           map.gate = gate.name
           map.pin = gp.number
+          // A footprint may leave a package pad out (TO-220AB's TAB has no pad in any of its footprints, a covered mounting
+          // hole has no copper): the map names only the pads this footprint has, and a pin with none lands nowhere here.
           for pad in pads {
-            map.pads.add(pad)
+            if lpHasPad(fp.footprint, pad) {
+              map.pads.add(pad)
+            }
           }
-          choice.pinPads.add(map)
+          if map.pads.count > 0 {
+            choice.pinPads.add(map)
+          }
         }
       }
       comp.component.footprints.add(choice)

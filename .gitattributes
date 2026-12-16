@@ -10,6 +10,9 @@ libs/node_packages/ng-spark/scanning/src/gs1/** text eol=lf
 libs/mercator/cad/src/generated/** text eol=lf
 # Mercator's PCB core (libs/mercator/pcb/Mercator.Pcb/pg), the same way.
 libs/mercator/pcb/src/generated/** text eol=lf
+# The PCB packs' fetch script and its pins run in the Linux image's packs stage, where a CR breaks sh's `read` and `set`.
+libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh text eol=lf
+libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.

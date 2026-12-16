@@ -1230,7 +1230,7 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
       languages come in L10, with the records-schema golden (`SPARK_UPDATE_GOLDEN=1`).
     - The PCB library's tests and type check pass (61 passed, the 10 benchmarks skipped), and both Polyglot projects build in
       C#.
-- [ ] **L2, the footprint wizard (D7, D17), in `libs/mercator/pcb`.**
+- [x] **L2, the footprint wizard (D7, D17), in `libs/mercator/pcb`.**
   - **The families:** chip R, C, L and LED (0201–2512, both sizes in the name: `R_0603_1608Metric`, D19), SOD, SOT-23 (3, 5, 6
     pins), SOT-223, SOIC, SSOP, TSSOP, QFP, QFN with an exposed pad and its vias, DIP, SIP, pin headers 1×N and 2×N, TO-92,
     TO-220 and screw terminals.
@@ -1242,7 +1242,26 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
     100 mil grid.
   - **The pin table parser:** pasted from a datasheet or a spreadsheet, tab, comma or space separated.
   - **Tests:** every family's pads against worked examples, the symbol's pins on grid, and the parser.
-- [ ] **L3, KiCad's reader (S11, D8), in `libs/mercator/pcb`.**
+  - **Done (2026-12-16, an agent in a worktree):** `wizard.pg` and `boxsymbol.pg`, with `wizard.test.ts` and
+    `boxsymbol.test.ts` (36 tests).
+    - **The API:**
+      - `makeFootprint(WizardInput): PackFootprint`, with the presets `chipPreset(kind, size)`, `sodPreset(code)`,
+        `wizardPreset(family, pins, pitch)` and `headerPreset(rows, perRow, pitch)`;
+      - `parsePinTable(text): PinTable` (rows, and errors by line);
+      - `makeBoxSymbol(name, rows): PackSymbol`.
+    - **SMD pads** come from Z, G and X with a root-sum-square tolerance (fabrication 0.10, placement 0.05). The fillet goals
+      per lead type and density are the agent's, inside the ranges that public application notes give. No IPC table is
+      copied.
+    - **A QFN's paste** is a grid of `Aperture` pads with the exposed pad's number. The copper pad itself gets no paste
+      (`inheritPaste` false, an expansion of minus half its smaller side). Pack-drawing (L6) and the Gerber writer (P4) must
+      read an aperture as paste only.
+    - **Known limits:**
+      - QFP, QFN and SO bodies are estimated from the pin count and pitch, and a datasheet's values override them (`bodyX`,
+        `bodyY`, `leadSpan`). L9 checks them against datasheets.
+      - The through-hole names follow an IPC-style pattern of the agent's own (`DIP762W46P254L959H508Q8N`).
+      - The courtyard covers the body and the pads, and the pin-1 marker on silk may sit outside it.
+      - There are no rectangular QFNs or QFPs yet.
+- [x] **L3, KiCad's reader (S11, D8), in `libs/mercator/pcb`.**
   - An S-expression reader, and `.kicad_sym` and `.kicad_mod` mapped onto our symbol and footprint entities. It is written from
     KiCad's published file-format documentation, clean-room.
   - **Normalisation:** degrees to radians; KiCad's layers to our roles (`F.Cu` copper 0, `F.SilkS` SilkTop, and so on); its
@@ -1250,12 +1269,60 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - Every part gets source `kicad` and licence `CC-BY-SA-4.0`.
   - What does not convert is listed with a reason, never dropped silently.
   - **Tests:** fixtures we write ourselves from the documentation, never copies of KiCad's files.
-- [ ] **L4, LibrePCB's reader (S13, D8), in `libs/mercator/pcb`.**
+  - **Done (2026-12-16, an agent in a worktree):** `Mercator.Pcb/pg/kicad.pg`, `readKicadSymbols(text, library)` and
+    `readKicadFootprint(text, library)`, each a `PackConversion` that never throws; `kicad.test.ts`, 13 tests.
+    - A symbol is a component. Each unit is a gate and a `PackSymbol` (`name_A`, `name_B`… or `name` for one unit), with the
+      unit-0 graphics and pins copied in. `extends` resolves within the file. The default footprint's map is pin number = pad
+      number.
+    - **Coordinates:** footprints flip y. KiCad's footprint angles run counter-clockwise on screen, so they stay as they are
+      after the flip; negating them as the brief said would have mirrored every rotated pad. Symbol libraries are y-up. A
+      KiCad pin's `at` is its free end, and its angle points towards the body: `PackPin` x, y is `at + length·dir(angle)`, and
+      its rotation is `angle + 180°`.
+    - **Assumed where the documentation is silent, to check against the real library in L5's report:**
+      - a trapezoid's `rect_delta` narrows one edge and widens the opposite one by the delta;
+      - `solder_paste_margin_ratio` times the pad's smaller side;
+      - a custom pad's anchor is dropped, and its one polygon becomes the outline.
+    - **Listed, the part kept:** an old-form arc, a zone, a text box, a dimension, a group. **Listed, the footprint left
+      out:** an unknown pad type or shape, a custom pad with no polygon or with several primitives.
+    - **Open for P2:** a hidden pin keeps its place with name and number hidden. KiCad's hidden power pins join a net by their
+      name, which is schematic work (P2) and may want a `hidden` member on `PackPin`.
+- [x] **L4, LibrePCB's reader (S13, D8), in `libs/mercator/pcb`.**
   - LibrePCB's `.lp` files: symbol, package, component and device, mapped onto symbol, footprint and component. A device's
     pad-to-signal map becomes the component's pin-to-pad map.
   - Source `librepcb`, licence `CC0-1.0`. Unconverted parts listed with a reason.
   - **Tests:** our own fixtures, as in L3.
-- [ ] **L5, the built-in packs (S12, D8).**
+  - **Done (2026-12-16, an agent in a worktree):** `librepcb.pg`, with `librepcb.test.ts` (23 tests, among them two libraries
+    referring to each other).
+    - **The API:** `LibrepcbReader` takes each element with the library it came from: `addSymbol`, `addPackage`, `addComponent`
+      and `addDevice`, each `(text, library)`, returning `""` or why not. Its `finish()` returns one `PackConversion` per
+      library fed. References are `library:name` into whichever library holds the target, and a UUID in a library that was not
+      fed is listed with the UUID.
+    - **Devices:**
+      - A device whose component is in its own library adds a footprint choice to that component, one per footprint of the
+        package.
+      - A device whose component is elsewhere (Diodes Incorporated's, on LibrePCB Base's components) becomes a component of
+        its own library, named after the device, with the component's gates, prefix and parameters.
+      - The map runs from a device pad to its signal to the gate pins on that signal. A pad with no signal stays out of the
+        map.
+    - **Names:** LibrePCB's identity is the UUID, so each kind's elements are sorted by UUID, the first keeps its name, and
+      the later ones get ` (2)`, ` (3)`. A package with several footprints gives `<package>_<footprint>`.
+    - **Pins:** LibrePCB symbol pins have names, not numbers. `number` is the pin's name (`name#k` when it repeats, `?i` when
+      it is empty), the number is hidden, and the component's map uses the same numbers. LibrePCB's pin position is its free
+      end, as KiCad's is.
+    - **As the real files have it, not as the brief guessed:**
+      - there is no `tht` side, and a pad with a hole is through-hole;
+      - `roundrect` with a radius covers rect, round, oblong and rounded rect;
+      - stop mask or paste `off` becomes an expansion of minus half the pad's smaller side, since the pack format has no "off";
+      - names go on SilkTop and values on FabTop;
+      - zones become keep-outs.
+    - **Not read yet:**
+      - a gate's position;
+      - a signal's role, so LibrePCB's pins stay Passive (P2's ERC will want it);
+      - a device's manufacturer parts and attribute overrides;
+      - translations.
+    - **Listed and left out:** a slot that is neither along x nor along y, a curved slot, a hole off the pad's centre, and a pad
+      with more than one hole.
+- [x] **L5, the built-in packs (S12, D8)**, the attribution page excepted (L8).
   - **The pack builder** reads each upstream library at a pinned version, with its archive's SHA-256 checked, converts it with L3
     and L4, and writes `packs/<source>/<library>.json.gz` and the index.
   - **Built, never committed** (the repository's rule on generated files):
@@ -1267,6 +1334,70 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - **S11 and S13's check, revised:** their "50 parts pass ERC and DRC" needs ERC (P2) and DRC (P3). P1 checks instead that
     every part converts or has its reason, pins sit on the grid, and each component's pin-to-pad map names pads that exist. ERC
     and DRC on 50 sampled parts move to P2 and P3.
+  - **Built so far (2026-12-16):** `libs/mercator/pcb/Mercator.Pcb.Packs`, a C# console on the PCB library's C# side.
+    - **The pins** (`pins.txt`): KiCad's symbols and footprints at tag 10.0.9, as GitLab's zips of the tag's commit (31 MB and
+      29 MB), and LibrePCB's 39 official libraries at the commits that LibrePCB's own library API lists (43 MB). Each line
+      names the content hash, the URL and the home page for the attribution.
+    - **A pin is the SHA-256 of the archive's content, not of its bytes:** the SHA-256 of the lines `sha256sum` prints for
+      every file below the archive's top folder, sorted by path. The first full build failed: GitHub's zip of
+      CUI_Devices.lplib no longer matched the SHA-256 that LibrePCB's own API publishes for it, while 8 others did. GitHub
+      and GitLab make a commit's zip on request and may zip it again differently, but the commit's files cannot change.
+      - A different content hash is a different archive. The builder names every mismatch in one run, and keeps the archive
+        under its own hash, so checking it and pinning it costs no second download.
+      - `fetch.sh` only downloads, and the builder checks every archive (`--offline`) before it reads one.
+    - **The archives are never unpacked to disk.** The builder reads each zip's entries in memory, so a path in an archive
+      cannot write outside the cache.
+    - **KiCad's same-named libraries merge.** KiCad has a `Connector` symbol library and a `Connector.pretty` footprint
+      library. They become one pack library, because a reference (`Connector:...`) is resolved by what it refers to.
+    - **LibrePCB's libraries are read together:** most reference LibrePCB Base's elements by UUID. "Diodes Incorporated" has 26
+      devices and no packages of its own. One reader takes every library, then returns each with its own elements.
+    - **The checks, after conversion:**
+      - a symbol or footprint with a number that is not finite is left out, with its reason;
+      - a component whose gate's symbol is missing is left out;
+      - a footprint choice whose map names a missing gate, pin or pad is left out of its component, with the reason;
+      - a pin whose free end is off the 1.27 mm grid is reported, and kept.
+    - **The gap list:** a name probe per wizard family and common size, in KiCad's naming or IPC-7351's. A probe that matches
+      no footprint is a gap. Names are a proxy, and L9 checks each gap.
+    - **The output:**
+      - `<source>/<library>.json.gz`, with the library's name made safe for a file name;
+      - `index.json.gz`, with every file (source, library, licence, version, path, part count, home page) and every part;
+      - `report.json`, with the counts, every skip with its reason, the off-grid pins and the gaps.
+      - Numbers are rounded to six decimals. The folder is built beside the target and swapped in whole, and the builder
+        refuses to replace a folder that is not a packs folder.
+    - **Served at `/packs` from `apps/Mercator/Mercator/packs`, not `wwwroot/packs`** (`MercatorStaticFiles.UsePacks`). The Web
+      SDK's static web assets would otherwise fingerprint and compress every pack on each build. Without the folder, or for a
+      file that is not there, `/packs` answers 404, never the SPA's index.html.
+    - **Development:** `npx nx run Mercator.Pcb.Packs:packs` downloads into the gitignored `.cache` and writes the folder.
+    - **The image:** a `packs` stage copies `pins.txt` and `fetch.sh` first, so Docker keeps the downloads while the pins hold.
+      It then restores the two projects from nuget.org alone (`packs.nuget.config`), runs the builder `--offline`, and the
+      final stage copies `/packs`. The builder sets `SparkApplication` false: `Directory.Build.targets` takes every Exe for a
+      Spark app.
+    - **The first full build (2026-12-16), in 41.5 s:**
+
+      | Source | Libraries | Symbols | Footprints | Components | Listed |
+      |---|---|---|---|---|---|
+      | KiCad 10.0.9 | 356 | 28,197 | 15,226 | 22,937 | 972 |
+      | LibrePCB (39 libraries) | 39 | 743 | 2,521 | 1,621 | 29 |
+
+      - The packs are 22 MB, and the index is 0.98 MB gzipped. Every pin ends on the 1.27 mm grid.
+      - The gap list has 2 entries: chip capacitors in 2010 and 2512. They are rare parts, and L9 decides whether the wizard
+        makes them or the gap is closed with a reason.
+    - **What the real libraries showed:**
+      - **KiCad 10 keeps its symbols as `.kicad_symdir` folders**, one file per symbol, and a derived symbol extends a parent
+        in another file. The first run therefore read 0 symbols. `kicad.pg` gained `readKicadSymbolFiles(texts, library)`,
+        which reads a folder's files together.
+      - **KiCad, footprints:**
+        - 246 footprints are left out, because a custom pad made of lines, arcs or circles, or of several primitives, has no
+          single outline;
+        - 221 footprints keep everything but their zones, and 37 everything but their groups.
+      - **KiCad, footprint choices:**
+        - 238 choices name a footprint that is not in the pack, mostly the left-out ones above;
+        - 222 choices name a pin that lands on a pad the footprint lacks. These are KiCad's own data: MC9S08AC128xFGE has 44
+          pins, among them pins 45 to 47, while LQFP-44 has pads 1 to 44.
+      - **LibrePCB:** a footprint may leave a package pad out (TO-220AB's TAB has no pad in any of its footprints). The reader
+        now maps a footprint choice only to the pads that footprint has. Before that, 24 choices were dropped.
+    - **Left for L8:** the attribution page, from the index's files. Each file carries its source, version, licence and home
+      page.
 - [ ] **L6, the symbol and footprint editors (D6), in the app.**
   - **A part's template:** a PCB part drawing starts from a minimal template (S12): no survey styles, blocks or layouts, in mm,
     with the layers of its kind by role (a symbol's Schematic layers; a footprint's copper, silk, fab, courtyard, mask and paste,

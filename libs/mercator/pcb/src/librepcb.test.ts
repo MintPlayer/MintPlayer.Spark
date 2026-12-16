@@ -312,6 +312,25 @@ describe('LibrepcbReader: the resistor of the Base library', () => {
       ['', '1', ['1']],
     ]);
   });
+
+  it('maps a footprint only to the pads it has: a package pad a footprint leaves out lands nowhere there', () => {
+    // As LibrePCB's TO-220AB: the package declares TAB, and none of its footprints places it.
+    const onePad = RES_FOOTPRINT_A
+      .replace('75d2f5cb-4920-4f04-a83d-21bd28174f10', '5a1e0a3c-6d0b-4c34-9d5e-0f3f8f6b0a11')
+      .replace('Density Level A (max protrusion)', 'One pad')
+      .replace(/ \(pad 79ee45af[\s\S]*?\n  \)\n/, '');
+    const reader = new LibrepcbReader();
+    reader.addSymbol(RES_SYMBOL, BASE);
+    reader.addPackage(resPackage(RES_FOOTPRINT_B + onePad), BASE);
+    reader.addComponent(RES_COMPONENT, BASE);
+    reader.addDevice(RES_DEVICE, BASE);
+    const c = reader.finish()[0].library.components[0];
+
+    const both = c.footprints[0].pinPads.map((m: any) => [m.pin, [...m.pads]]);
+    expect(both).toEqual([['2', ['2']], ['1', ['1']]]);
+    expect(c.footprints[1].footprint).toBe('LibrePCB Base:RESC2012 (0805)_One pad');
+    expect(c.footprints[1].pinPads.map((m: any) => [m.pin, [...m.pads]])).toEqual([['1', ['1']]]);
+  });
 });
 
 function symbolWith(uuid: string, name: string, pins: string, shapes = ''): string {
