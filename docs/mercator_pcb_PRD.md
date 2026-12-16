@@ -1,6 +1,6 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** researched and grilled. P0 is done in pull request #864:
+**Status (2026-12-16):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4). P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
@@ -13,14 +13,16 @@
 
 ## 0. Resume here
 
-- Branch `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
+- **NOW: P1, the library,** on `feat/851-mercator-pcb-p1` from master `57645dadf` (2026-12-16; P0 merged as #864). The steps
+  are §5.4, L1–L10; each is checked off there as it lands. Everything below this line is P0's record.
+- P0's branch was `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
 - **Done:** research (§2), this PRD, and the grill (§4.1).
 - **Terms:**
   - a **PCB design** is the one document holding a design's schematic sheets and its board (D4);
   - a **Project** is the .sln-like grouping of documents of any kind (D21).
 
   §3's early proposals and §4's question table say "PCB project" for the PCB design; they are kept as written.
-- **NOW:** P0 in draft pull request #864. State in §5.1.
+- **P0, merged as #864.** State in §5.1.
   - **Done:**
     - S1: the model, drawing, storage, transforms, and the kernel tools' PCB side;
     - S2: the reading, and undo across owners by a test;
@@ -1196,6 +1198,96 @@ the sweep).
       `--spark-verify-security` passes.
     - Mercator has no translations golden, and no endpoint moved.
 
+### 5.4 P1, the library: the steps (2026-12-16)
+
+Branch `feat/851-mercator-pcb-p1`, from master `57645dadf` (P0 merged as #864). One pull request (D23), still behind D25's rights.
+Each step is checked off here as it lands. Code and its tests are written first, and the build and the touched suites run once at
+the end (the owner's workflow); CI is the sweep.
+
+**Order.** L1 comes first, because every other step builds on its types. L2–L5 are each inside one library, so agents can write
+them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap list.
+
+- [ ] **L1, the part's own data (main thread).** In `pcb.pg`:
+  - `PcbDesign` gains `part: PcbPartInfo?`, set on a symbol or a footprint drawing:
+    - its source and licence (D8: `mercator`, `librepcb`, `kicad` or `own`, with an SPDX id), kept through every copy and edit;
+    - its library name (D6), description and datasheet link (D19);
+    - for a footprint, the mask and paste expansion its pads inherit (D18), and the assembly type, derived unless overridden
+      (`PcbAssemblyType`: ThroughHole, Smd, Mixed, None).
+  - `PcbComponent` (the server entity, F5) gains `Source`, `Licence` and `Datasheet`; the model synchronize writes them.
+  - **The pack format**, in `libs/mercator/pcb`: a pack holds parts (a symbol's entities, a footprint's entities, or a component)
+    without a drawing's template, plus an index entry per part (S12). Defined in `.pg`, so the pack builder and the browser read
+    one format.
+- [ ] **L2, the footprint wizard (D7, D17), in `libs/mercator/pcb`.**
+  - **The families:** chip R, C, L and LED (0201–2512, both sizes in the name: `R_0603_1608Metric`, D19), SOD, SOT-23 (3, 5, 6
+    pins), SOT-223, SOIC, SSOP, TSSOP, QFP, QFN with an exposed pad and its vias, DIP, SIP, pin headers 1×N and 2×N, TO-92,
+    TO-220 and screw terminals.
+  - **The pads** come from the body, lead and pitch dimensions with the public fillet formulas: toe, heel and side, at three
+    densities. IPC-7351's names are used, and none of its tables is copied.
+  - **The rest of a footprint:** silk, fab outline, courtyard (rounded to 0.01 mm) and the pin-1 marker, each on its layer role,
+    plus the `{Designator}` and `{Value}` placeholders.
+  - **The box symbol (D17):** from a pin table (number, name, type): inputs left, outputs right, power top and bottom, on the
+    100 mil grid.
+  - **The pin table parser:** pasted from a datasheet or a spreadsheet, tab, comma or space separated.
+  - **Tests:** every family's pads against worked examples, the symbol's pins on grid, and the parser.
+- [ ] **L3, KiCad's reader (S11, D8), in `libs/mercator/pcb`.**
+  - An S-expression reader, and `.kicad_sym` and `.kicad_mod` mapped onto our symbol and footprint entities. It is written from
+    KiCad's published file-format documentation, clean-room.
+  - **Normalisation:** degrees to radians; KiCad's layers to our roles (`F.Cu` copper 0, `F.SilkS` SilkTop, and so on); its
+    fields to our placeholders (`Reference` to `{Designator}`); pins kept on the 50 mil grid.
+  - Every part gets source `kicad` and licence `CC-BY-SA-4.0`.
+  - What does not convert is listed with a reason, never dropped silently.
+  - **Tests:** fixtures we write ourselves from the documentation, never copies of KiCad's files.
+- [ ] **L4, LibrePCB's reader (S13, D8), in `libs/mercator/pcb`.**
+  - LibrePCB's `.lp` files: symbol, package, component and device, mapped onto symbol, footprint and component. A device's
+    pad-to-signal map becomes the component's pin-to-pad map.
+  - Source `librepcb`, licence `CC0-1.0`. Unconverted parts listed with a reason.
+  - **Tests:** our own fixtures, as in L3.
+- [ ] **L5, the built-in packs (S12, D8).**
+  - **The pack builder** reads each upstream library at a pinned version, with its archive's SHA-256 checked, converts it with L3
+    and L4, and writes `packs/<source>/<library>.json.gz` and the index.
+  - **Built, never committed** (the repository's rule on generated files):
+    - an Nx target writes them under the app's `wwwroot/packs`, gitignored, for development;
+    - a stage of the Mercator image builds them from the same pins, cached by Docker while the pins hold.
+  - **The attribution page:** each pack's source, version, licence and link. KiCad's pack is labelled CC-BY-SA 4.0 in About and on
+    each part (D8).
+  - **The gap list:** the builder writes which of the wizard's families neither pack covers; L9 works through it.
+  - **S11 and S13's check, revised:** their "50 parts pass ERC and DRC" needs ERC (P2) and DRC (P3). P1 checks instead that
+    every part converts or has its reason, pins sit on the grid, and each component's pin-to-pad map names pads that exist. ERC
+    and DRC on 50 sampled parts move to P2 and P3.
+- [ ] **L6, the symbol and footprint editors (D6), in the app.**
+  - **A part's template:** a PCB part drawing starts from a minimal template (S12): no survey styles, blocks or layouts, in mm,
+    with the layers of its kind by role (a symbol's Schematic layers; a footprint's copper, silk, fab, courtyard, mask and paste,
+    top and bottom).
+  - **The tool sets,** shown by the drawing's kind as a style drawing shows its own (`toolShown`):
+    - **A symbol:** the Pin tool (number, name, type, length, orientation) on the 50 mil grid; line, rectangle, circle, arc and
+      text; the placeholders; a "pins on grid" check.
+    - **A footprint:** the Pad tool with every kind, shape and stack (D18); mask and paste expansion; silk, fab and courtyard
+      drawing; the pin-1 marker; a mm grid.
+  - **Properties** of a pin and of a pad in the properties window; the CAD library guards each PCB shape under F7's guarded
+    commands (mirror, explode, and so on).
+- [ ] **L7, components (D17, D19), in the app.**
+  - **The component editor:** a form with the gates, the footprints with a pin-to-pad map each, the parameters with defaults, a
+    symbol preview beside a footprint preview, "auto-map by number", and the review of "Other footprint…".
+  - **"New component":** the wizard's package, a pasted pin table, and out come the footprint, the box symbol and the component
+    with its map filled in. An existing symbol or footprint can be picked instead, and the generator never overwrites a symbol the
+    user edited.
+- [ ] **L8, the library tools.**
+  - **Lists:** grouped by library name; search across own and built-in parts (the index, searched in the browser); each list marks
+    the built-in parts and shows their source.
+  - **Copy to mine:** a built-in part becomes the user's own documents, with its source and licence kept (D8).
+  - **"Import my own KiCad parts":** L3 in the browser. Over a quota it says so before it starts, never halfway (D24).
+  - **The PCB folder tree's page,** which makes a top-level PCB folder (F6's note).
+- [ ] **L9, the datasheet gap seed (S8, D7).**
+  - For each family on L5's gap list, the dimensions come from the manufacturer's datasheet or the JEDEC outline, with the source
+    cited per package, and the wizard makes the footprint.
+  - Each is checked against the datasheet's recommended land pattern: within 0.05 mm, or the reason is recorded.
+  - Standard families first, then the manufacturer-specific connectors.
+- [ ] **L10, the gates.**
+  - The model, security and translations synchronize (en, fr, nl).
+  - The touched suites run once: the pcb library, Mercator's tests, and the app's specs through Nx.
+  - The E2E for the two editors and "New component".
+  - The PRD and the log are brought up to date.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -1298,7 +1390,8 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] PRD and plan written (this file).
 - [x] Grill (2026-12-16): every question answered (§4.1), D1–D24.
 - [x] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6). Pull request #864 (2026-12-16).
-- [ ] P1: the library and the packs (S8, S11, S13).
+- [x] P0 merged as #864 (2026-12-16, `9f1b073d5`).
+- [ ] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4.
 - [ ] P2: the schematic.
 - [ ] P3: the board and live sync (S10).
 - [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
@@ -1368,3 +1461,6 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     libraries with `tsc`, and the app's tool spec.
   - **Outside this repository:** the Polyglot wishes were filed as MintPlayer/MintPlayer.Polyglot#111.
   - **NEXT:** P1, the library, on its own branch once P0 is merged.
+- **2026-12-16, P1 starts:** P0 merged as #864 (`9f1b073d5`); #839's messaging fix merged next (#865), on the owner's word. P1's
+  branch is `feat/851-mercator-pcb-p1`, and its steps L1–L10 are §5.4. S11 and S13's ERC and DRC check moves to P2 and P3,
+  where ERC and DRC are built.
