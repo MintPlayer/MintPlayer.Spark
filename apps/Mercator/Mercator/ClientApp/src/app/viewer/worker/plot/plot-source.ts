@@ -1,4 +1,4 @@
-import { PartialDocument, type BlockRecord, type CadDocument, type CadRecords, type Entity } from '@mintplayer/mercator-cad';
+import { PartEncoder, PartialDocument, type BlockRecord, type CadDocument, type CadRecords, type Entity } from '@mintplayer/mercator-cad';
 import { entitiesInOrder, type CellRecords } from '@mintplayer/mercator-render';
 import { documentSource, type PlotSource } from '@mintplayer/mercator-plot';
 import { CellOrder, meets, ORDER_BUCKET } from './plot-order';
@@ -32,6 +32,8 @@ export interface OpenedPlot {
   readonly document: CadDocument;
   /** The plot's source: `extra` (images, underlay files, the drawing's scale) is merged in. */
   source(extra?: Partial<PlotSource>): PlotSource;
+  /** A copy of an entity the source gave, outside the drawing, that an animation frame may change (image export, M8). */
+  detach(entity: Entity): Entity;
 }
 
 const throwIfAborted = (signal: AbortSignal | undefined): void => {
@@ -46,8 +48,10 @@ export function openForPlot(host: PlotHost, bucket = ORDER_BUCKET): OpenedPlot {
   const document = partial.document;
   const layouts = host.layouts();
   const orders = new Map<string, Promise<CellOrder>>();
+  const encoder = new PartEncoder();
   return {
     document,
+    detach: (entity) => partial.detached(encoder.entity(entity, 0))[0] as Entity,
     source: (extra = {}) => ({
       ...documentSource(document),
       async *entities(block: BlockRecord, signal?: AbortSignal, window?: readonly [number, number, number, number]): AsyncGenerator<Entity> {

@@ -1,0 +1,28 @@
+@if (frames().overlay(); as overlay) {
+  <svg class="frames" data-viewer-frames aria-hidden="true">
+    @for (frame of overlay.frames; track frame.id) {
+      <path class="frame" [class.zone]="frame.kind === 'zone'" [class.selected]="frame.selected" [class.locked]="frame.locked" [attr.d]="frame.path" [attr.data-page-frame]="frame.id" />
+      <text class="name" [class.selected]="frame.selected" [attr.x]="frame.labelX + 8" [attr.y]="frame.labelY - 7" text-anchor="start">{{ frame.name }}</text>
+    }
+    @if (overlay.stem; as stem) {
+      <line class="stem" [attr.x1]="stem.x1" [attr.y1]="stem.y1" [attr.x2]="stem.x2" [attr.y2]="stem.y2" />
+    }
+    @for (grip of overlay.grips; track grip.id) {
+      @if (grip.id === 'turn') {
+        <circle class="grip turn" [attr.cx]="grip.x" [attr.cy]="grip.y" r="6" data-frame-grip="turn" />
+      } @else {
+        <rect class="grip" [class.move]="grip.id === 'move'" [attr.x]="grip.x - 5" [attr.y]="grip.y - 5" width="10" height="10" [attr.data-frame-grip]="grip.id" />
+      }
+    }
+  </svg>
+  @if (overlay.bar; as bar) {
+    <div class="bar" role="toolbar" [attr.aria-label]="'app.imageZoneBar' | t" [style.left.px]="bar.x" [style.top.px]="bar.y" data-viewer-zone-bar>
+      <bs-form>
+        <input type="text" maxlength="80" [value]="bar.name" [attr.aria-label]="'app.imageZoneName' | t" (change)="renamed(bar.id, $event)" data-zone-name />
+      </bs-form>
+      <button type="button" class="tool" [title]="'app.imageZoneDelete' | t" [attr.aria-label]="'app.imageZoneDelete' | t" (click)="frames().remove(bar.id)" data-zone-delete>
+        <spark-icon name="trash" />
+      </button>
+    </div>
+  }
+}

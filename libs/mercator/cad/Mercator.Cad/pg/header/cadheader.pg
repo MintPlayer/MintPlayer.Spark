@@ -20,6 +20,8 @@ import { Color, colorByBlock, colorByLayer } from "../color"
 import { ElapsedTime, JulianDate } from "../time"
 import { AngularDirection, AngularUnitFormat, LinearUnitFormat, UnitsType } from "../units"
 import { LineWeightType } from "../lineweight"
+import "std.collections"
+import { AnimationClip } from "../animation"
 import {
   AttributeVisibilityMode, DimensionAssociation, EntityPlotStyleType, IndexCreationFlags, MeasurementUnits,
   ObjectSnapMode, ObjectSortingFlags, PlotStyleMode, ShadeEdgeType, SpaceLineTypeScaling, SplineType, XClipFrameType
@@ -56,6 +58,9 @@ class CadHeader {
   var codePage: string = "ANSI_1252"
   [CadSystemVariable("$LASTSAVEDBY", [3], false, DxfReferenceType.Ignored)]
   var lastSavedBy: string = "Mercator"
+  // The drawing's named animation clips (animation.pg), Mercator's own: no system variable. A DXF or DWG carries them as an XRecord
+  // of the root dictionary (animation-xrecord.ts).
+  var animationClips: List<AnimationClip> = List<AnimationClip>()
   [CadSystemVariable("$MEASUREMENT", [70])]
   var measurementUnits: MeasurementUnits = MeasurementUnits.Metric
   // $REQUIREDVERSIONS (R2013+).

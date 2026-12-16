@@ -22,6 +22,16 @@
       }
     },
     {
+      "name": "webp",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": [
+          "/webp/**"
+        ]
+      }
+    },
+    {
       "name": "pdfjs",
       "installMode": "lazy",
       "updateMode": "lazy",

@@ -16339,6 +16339,781 @@
       "en": "Zoom in on an area drawn as a rectangle",
       "fr": "Zoomer sur une zone tracée sous forme de rectangle",
       "nl": "Inzoomen op een gebied dat als rechthoek wordt getekend"
+    },
+    "aidFrames": {
+      "en": "FRAMES",
+      "fr": "CADRES",
+      "nl": "KADERS"
+    },
+    "aidFramesTitle": {
+      "en": "Show the page frames on Model: one per plot sheet view and one per image zone",
+      "fr": "Afficher les cadres de page sur Model : un par vue de feuille de tracé et un par zone d'image",
+      "nl": "Toon de paginakaders op Model: één per weergave van een plotblad en één per afbeeldingszone"
+    },
+    "cmdToggleFrames": {
+      "en": "Page frames",
+      "fr": "Cadres de page",
+      "nl": "Paginakaders"
+    },
+    "cmdImageZone": {
+      "en": "Image zone",
+      "fr": "Zone d'image",
+      "nl": "Afbeeldingszone"
+    },
+    "imageZoneBase": {
+      "en": "Zone",
+      "fr": "Zone",
+      "nl": "Zone"
+    },
+    "imageZoneOnModel": {
+      "en": "Make an image zone on the Model tab.",
+      "fr": "Créez une zone d'image sur l'onglet Model.",
+      "nl": "Maak een afbeeldingszone op het tabblad Model."
+    },
+    "imageZoneRefused": {
+      "en": "The image zone could not be changed.",
+      "fr": "La zone d'image n'a pas pu être modifiée.",
+      "nl": "De afbeeldingszone kon niet worden gewijzigd."
+    },
+    "imageZoneBar": {
+      "en": "Image zone",
+      "fr": "Zone d'image",
+      "nl": "Afbeeldingszone"
+    },
+    "imageZoneName": {
+      "en": "Name of the image zone",
+      "fr": "Nom de la zone d'image",
+      "nl": "Naam van de afbeeldingszone"
+    },
+    "imageZoneDelete": {
+      "en": "Delete the image zone",
+      "fr": "Supprimer la zone d'image",
+      "nl": "Verwijder de afbeeldingszone"
+    },
+    "imgModeLabel": {
+      "en": "What to make",
+      "fr": "Que produire",
+      "nl": "Wat te maken"
+    },
+    "imgModePlot": {
+      "en": "Plot a sheet",
+      "fr": "Tracer une feuille",
+      "nl": "Een blad plotten"
+    },
+    "imgModeImages": {
+      "en": "Images and icons",
+      "fr": "Images et icônes",
+      "nl": "Afbeeldingen en pictogrammen"
+    },
+    "imgExports": {
+      "en": "Exports",
+      "fr": "Exports",
+      "nl": "Exports"
+    },
+    "imgExport": {
+      "en": "Export",
+      "fr": "Export",
+      "nl": "Export"
+    },
+    "imgNew": {
+      "en": "New export",
+      "fr": "Nouvel export",
+      "nl": "Nieuwe export"
+    },
+    "imgNewButton": {
+      "en": "Add",
+      "fr": "Ajouter",
+      "nl": "Toevoegen"
+    },
+    "imgNewName": {
+      "en": "Export",
+      "fr": "Export",
+      "nl": "Export"
+    },
+    "imgName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "imgDelete": {
+      "en": "Delete this export",
+      "fr": "Supprimer cet export",
+      "nl": "Deze export verwijderen"
+    },
+    "imgNoZones": {
+      "en": "The drawing has no image zones yet. Place a zone on the drawing first; an export is made from zones.",
+      "fr": "Le dessin n'a pas encore de zone d'image. Placez d'abord une zone sur le dessin : un export se fait à partir de zones.",
+      "nl": "De tekening heeft nog geen beeldzones. Plaats eerst een zone op de tekening; een export wordt uit zones gemaakt."
+    },
+    "imgNoExports": {
+      "en": "No exports yet. Choose a format above and add one.",
+      "fr": "Aucun export pour l'instant. Choisissez un format ci-dessus et ajoutez-en un.",
+      "nl": "Nog geen exports. Kies hierboven een formaat en voeg er een toe."
+    },
+    "imgNoClips": {
+      "en": "The animated formats (cursor .ani, GIF, APNG) need a clip. Make one in the Timeline.",
+      "fr": "Les formats animés (curseur .ani, GIF, APNG) demandent un clip. Créez-en un dans la Timeline.",
+      "nl": "De geanimeerde formaten (cursor .ani, GIF, APNG) hebben een clip nodig. Maak er een in de Timeline."
+    },
+    "imgFormat": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "imgFormat_ico": {
+      "en": "Icon (.ico)",
+      "fr": "Icône (.ico)",
+      "nl": "Pictogram (.ico)"
+    },
+    "imgFormat_cur": {
+      "en": "Cursor (.cur)",
+      "fr": "Curseur (.cur)",
+      "nl": "Cursor (.cur)"
+    },
+    "imgFormat_png": {
+      "en": "PNG at sizes",
+      "fr": "PNG à des tailles",
+      "nl": "PNG op formaten"
+    },
+    "imgFormat_webset": {
+      "en": "Web icons (favicon, app icons, manifest)",
+      "fr": "Icônes web (favicon, icônes d'app, manifeste)",
+      "nl": "Webpictogrammen (favicon, app-pictogrammen, manifest)"
+    },
+    "imgFormat_ani": {
+      "en": "Animated cursor (.ani)",
+      "fr": "Curseur animé (.ani)",
+      "nl": "Geanimeerde cursor (.ani)"
+    },
+    "imgFormat_gif": {
+      "en": "Animated GIF",
+      "fr": "GIF animé",
+      "nl": "Geanimeerde GIF"
+    },
+    "imgFormat_apng": {
+      "en": "Animated PNG (APNG)",
+      "fr": "PNG animé (APNG)",
+      "nl": "Geanimeerde PNG (APNG)"
+    },
+    "imgFormat_svg": {
+      "en": "SVG (animated with a clip)",
+      "fr": "SVG (animé avec un clip)",
+      "nl": "SVG (geanimeerd met een clip)"
+    },
+    "imgFormat_webp": {
+      "en": "WebP (animated with a clip)",
+      "fr": "WebP (animé avec un clip)",
+      "nl": "WebP (geanimeerd met een clip)"
+    },
+    "imgWebsetHint": {
+      "en": "Makes favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, a maskable icon-512-maskable.png and site.webmanifest, from the zone of the first image. An image of one of those sizes takes its own zone.",
+      "fr": "Produit favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, un icon-512-maskable.png adaptable et site.webmanifest, à partir de la zone de la première image. Une image d'une de ces tailles utilise sa propre zone.",
+      "nl": "Maakt favicon.ico (16, 32, 48), icon.svg, apple-touch-icon.png (180), icon-192.png, icon-512.png, een maskable icon-512-maskable.png en site.webmanifest, uit de zone van de eerste afbeelding. Een afbeelding met een van die formaten gebruikt haar eigen zone."
+    },
+    "imgRows": {
+      "en": "Images",
+      "fr": "Images",
+      "nl": "Afbeeldingen"
+    },
+    "imgRowsWeb": {
+      "en": "Zones",
+      "fr": "Zones",
+      "nl": "Zones"
+    },
+    "imgPresets": {
+      "en": "Presets",
+      "fr": "Préréglages",
+      "nl": "Voorinstellingen"
+    },
+    "imgPreset_windows-icon": {
+      "en": "Windows icon",
+      "fr": "Icône Windows",
+      "nl": "Windows-pictogram"
+    },
+    "imgPreset_favicon": {
+      "en": "Favicon",
+      "fr": "Favicon",
+      "nl": "Favicon"
+    },
+    "imgPreset_web-app": {
+      "en": "Web app",
+      "fr": "Application web",
+      "nl": "Webapp"
+    },
+    "imgPreset_cursor": {
+      "en": "Cursor",
+      "fr": "Curseur",
+      "nl": "Cursor"
+    },
+    "imgRowSize": {
+      "en": "Size (px)",
+      "fr": "Taille (px)",
+      "nl": "Formaat (px)"
+    },
+    "imgRowZone": {
+      "en": "Zone",
+      "fr": "Zone",
+      "nl": "Zone"
+    },
+    "imgRowFormat": {
+      "en": "Image format",
+      "fr": "Format d'image",
+      "nl": "Beeldformaat"
+    },
+    "imgRowFormat_bmp": {
+      "en": "BMP (with alpha)",
+      "fr": "BMP (avec alpha)",
+      "nl": "BMP (met alfa)"
+    },
+    "imgRowFormat_png": {
+      "en": "PNG",
+      "fr": "PNG",
+      "nl": "PNG"
+    },
+    "imgRowAdd": {
+      "en": "Add an image",
+      "fr": "Ajouter une image",
+      "nl": "Een afbeelding toevoegen"
+    },
+    "imgRowRemove": {
+      "en": "Remove this image",
+      "fr": "Retirer cette image",
+      "nl": "Deze afbeelding verwijderen"
+    },
+    "imgRowMissing": {
+      "en": "(zone is gone)",
+      "fr": "(la zone n'existe plus)",
+      "nl": "(zone bestaat niet meer)"
+    },
+    "imgRowMissingNote": {
+      "en": "This image points at a zone that was deleted. Choose another zone, or the export cannot run.",
+      "fr": "Cette image pointe vers une zone supprimée. Choisissez une autre zone, sinon l'export ne peut pas s'exécuter.",
+      "nl": "Deze afbeelding wijst naar een verwijderde zone. Kies een andere zone, anders kan de export niet draaien."
+    },
+    "imgRowBmp256": {
+      "en": "A BMP at 256 px is valid but about 256 KB; PNG is smaller there.",
+      "fr": "Un BMP de 256 px est valide mais pèse environ 256 Ko ; un PNG est plus petit.",
+      "nl": "Een BMP van 256 px is geldig maar ongeveer 256 KB; PNG is daar kleiner."
+    },
+    "imgClipSection": {
+      "en": "Animation",
+      "fr": "Animation",
+      "nl": "Animatie"
+    },
+    "imgClip": {
+      "en": "Clip",
+      "fr": "Clip",
+      "nl": "Clip"
+    },
+    "imgClipStill": {
+      "en": "None (still image)",
+      "fr": "Aucun (image fixe)",
+      "nl": "Geen (stilstaand beeld)"
+    },
+    "imgFps": {
+      "en": "Frames per second",
+      "fr": "Images par seconde",
+      "nl": "Beelden per seconde"
+    },
+    "imgLoop": {
+      "en": "Loop",
+      "fr": "En boucle",
+      "nl": "Herhalen"
+    },
+    "imgMatte": {
+      "en": "Matte colour",
+      "fr": "Couleur de fond",
+      "nl": "Achtergrondkleur"
+    },
+    "imgMatteHint": {
+      "en": "A GIF has one bit of transparency: soft edges are blended onto this colour.",
+      "fr": "Un GIF n'a qu'un bit de transparence : les bords doux sont fondus dans cette couleur.",
+      "nl": "Een GIF heeft één bit transparantie: zachte randen worden in deze kleur gemengd."
+    },
+    "imgHotspot": {
+      "en": "Hot spot",
+      "fr": "Point actif",
+      "nl": "Actief punt"
+    },
+    "imgHotspotValue": {
+      "en": "At {0} % across and {1} % down the zone",
+      "fr": "À {0} % en largeur et {1} % en hauteur de la zone",
+      "nl": "Op {0} % van links en {1} % van boven in de zone"
+    },
+    "imgHotspotPick": {
+      "en": "Pick on the drawing",
+      "fr": "Choisir sur le dessin",
+      "nl": "Op de tekening kiezen"
+    },
+    "imgHotspotPickTitle": {
+      "en": "Click the point of the zone the pointer acts on; it is scaled to every size.",
+      "fr": "Cliquez le point de la zone sur lequel le pointeur agit ; il est mis à l'échelle de chaque taille.",
+      "nl": "Klik het punt van de zone waarop de aanwijzer werkt; het wordt naar elk formaat geschaald."
+    },
+    "imgErrOutside": {
+      "en": "That point is outside the zone.",
+      "fr": "Ce point est en dehors de la zone.",
+      "nl": "Dat punt ligt buiten de zone."
+    },
+    "imgErrPermission": {
+      "en": "The browser did not allow writing to that folder.",
+      "fr": "Le navigateur n'a pas autorisé l'écriture dans ce dossier.",
+      "nl": "De browser stond schrijven naar die map niet toe."
+    },
+    "imgProblem_noRows": {
+      "en": "The export has no images. Add one.",
+      "fr": "L'export n'a pas d'images. Ajoutez-en une.",
+      "nl": "De export heeft geen afbeeldingen. Voeg er een toe."
+    },
+    "imgProblem_missingZone": {
+      "en": "An image points at a zone that is gone.",
+      "fr": "Une image pointe vers une zone qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een zone die niet meer bestaat."
+    },
+    "imgProblem_noClip": {
+      "en": "This format needs a clip.",
+      "fr": "Ce format demande un clip.",
+      "nl": "Dit formaat heeft een clip nodig."
+    },
+    "imgProblem_unknownClip": {
+      "en": "The drawing has no clip of that name.",
+      "fr": "Le dessin n'a pas de clip de ce nom.",
+      "nl": "De tekening heeft geen clip met die naam."
+    },
+    "imgPreview": {
+      "en": "Preview at 100 %",
+      "fr": "Aperçu à 100 %",
+      "nl": "Voorbeeld op 100 %"
+    },
+    "imgPreview_light": {
+      "en": "On light",
+      "fr": "Sur clair",
+      "nl": "Op licht"
+    },
+    "imgPreview_dark": {
+      "en": "On dark",
+      "fr": "Sur sombre",
+      "nl": "Op donker"
+    },
+    "imgPreviewNone": {
+      "en": "Nothing to show yet.",
+      "fr": "Rien à montrer pour l'instant.",
+      "nl": "Nog niets om te tonen."
+    },
+    "imgPreviewMaking": {
+      "en": "Making the preview...",
+      "fr": "Création de l'aperçu...",
+      "nl": "Voorbeeld wordt gemaakt..."
+    },
+    "imgPreviewPlaying": {
+      "en": "The clip plays here as it will in the file.",
+      "fr": "Le clip joue ici comme il le fera dans le fichier.",
+      "nl": "De clip speelt hier zoals hij in het bestand zal spelen."
+    },
+    "imgExportNow": {
+      "en": "Export",
+      "fr": "Exporter",
+      "nl": "Exporteren"
+    },
+    "imgExporting": {
+      "en": "Exporting",
+      "fr": "Export en cours",
+      "nl": "Bezig met exporteren"
+    },
+    "imgDone": {
+      "en": "The export is done.",
+      "fr": "L'export est terminé.",
+      "nl": "De export is klaar."
+    },
+    "imgDownload": {
+      "en": "Download",
+      "fr": "Télécharger",
+      "nl": "Downloaden"
+    },
+    "imgZip": {
+      "en": "Download all as a zip",
+      "fr": "Tout télécharger en zip",
+      "nl": "Alles als zip downloaden"
+    },
+    "imgSaveFolder": {
+      "en": "Save into a folder",
+      "fr": "Enregistrer dans un dossier",
+      "nl": "In een map opslaan"
+    },
+    "imgSaveFolderAgain": {
+      "en": "Save into {0}",
+      "fr": "Enregistrer dans {0}",
+      "nl": "Opslaan in {0}"
+    },
+    "imgChangeFolder": {
+      "en": "Another folder",
+      "fr": "Un autre dossier",
+      "nl": "Een andere map"
+    },
+    "imgForgetFolder": {
+      "en": "Forget the folder",
+      "fr": "Oublier le dossier",
+      "nl": "Map vergeten"
+    },
+    "imgSavedInFolder": {
+      "en": "The files were saved into {0}.",
+      "fr": "Les fichiers ont été enregistrés dans {0}.",
+      "nl": "De bestanden zijn opgeslagen in {0}."
+    },
+    "imgSnippet": {
+      "en": "Lines to paste into your page's head",
+      "fr": "Lignes à coller dans le head de votre page",
+      "nl": "Regels om in de head van je pagina te plakken"
+    },
+    "imgCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "imgCopied": {
+      "en": "Copied",
+      "fr": "Copié",
+      "nl": "Gekopieerd"
+    },
+    "imgFail_missingZone": {
+      "en": "An image points at a zone that is gone.",
+      "fr": "Une image pointe vers une zone qui n'existe plus.",
+      "nl": "Een afbeelding wijst naar een zone die niet meer bestaat."
+    },
+    "imgFail_noRows": {
+      "en": "The export has no images.",
+      "fr": "L'export n'a pas d'images.",
+      "nl": "De export heeft geen afbeeldingen."
+    },
+    "imgFail_noClip": {
+      "en": "The clip of this export is not in the drawing.",
+      "fr": "Le clip de cet export n'est pas dans le dessin.",
+      "nl": "De clip van deze export staat niet in de tekening."
+    },
+    "imgFail_tooLarge": {
+      "en": "The animation is too large to hold in memory. Lower the frame rate or the size.",
+      "fr": "L'animation est trop grande pour tenir en mémoire. Réduisez la cadence ou la taille.",
+      "nl": "De animatie is te groot voor het geheugen. Verlaag de beeldsnelheid of het formaat."
+    },
+    "imgFail_webp": {
+      "en": "This browser cannot make WebP files.",
+      "fr": "Ce navigateur ne peut pas créer de fichiers WebP.",
+      "nl": "Deze browser kan geen WebP-bestanden maken."
+    },
+    "imgFail_other": {
+      "en": "The export failed.",
+      "fr": "L'export a échoué.",
+      "nl": "De export is mislukt."
+    },
+    "aidFramesNote": {
+      "en": "FRAMES shows a frame on Model for every view of a plot sheet and for every image zone. Drag a frame to move it, its corners to scale it and the grip above it to turn it. The Image zone command (IMAGEZONE) makes a new zone from two corners.",
+      "fr": "CADRES affiche sur Model un cadre pour chaque vue d'une feuille de tracé et pour chaque zone d'image. Faites glisser un cadre pour le déplacer, ses coins pour le mettre à l'échelle et la poignée au-dessus pour le faire pivoter. La commande Zone d'image (IMAGEZONE) crée une nouvelle zone à partir de deux coins.",
+      "nl": "KADERS toont op Model een kader voor elke weergave van een plotblad en voor elke afbeeldingszone. Sleep een kader om het te verplaatsen, de hoeken om het te schalen en de greep erboven om het te draaien. De opdracht Afbeeldingszone (IMAGEZONE) maakt een nieuwe zone uit twee hoeken."
+    },
+    "windowTimeline": {
+      "en": "Timeline",
+      "fr": "Chronologie",
+      "nl": "Tijdlijn"
+    },
+    "cmdTimeline": {
+      "en": "Timeline",
+      "fr": "Chronologie",
+      "nl": "Tijdlijn"
+    },
+    "cmdTimelineTitle": {
+      "en": "Show the drawing's animation clips and the keys of the open clip on a timeline",
+      "fr": "Afficher les clips d'animation du dessin et les clés du clip ouvert sur une chronologie",
+      "nl": "De animatieclips van de tekening en de sleutels van de open clip op een tijdlijn tonen"
+    },
+    "cmdAnimate": {
+      "en": "Animate",
+      "fr": "Animer",
+      "nl": "Animeren"
+    },
+    "cmdAnimateTitle": {
+      "en": "Animate mode: each change to a shape becomes a key at the Timeline's current time",
+      "fr": "Mode animation : chaque modification d'une forme devient une clé à l'instant courant de la chronologie",
+      "nl": "Animatiemodus: elke wijziging aan een vorm wordt een sleutel op het huidige tijdstip van de tijdlijn"
+    },
+    "animationCommand": {
+      "en": "Animation",
+      "fr": "Animation",
+      "nl": "Animatie"
+    },
+    "animationClipName": {
+      "en": "Clip",
+      "fr": "Clip",
+      "nl": "Clip"
+    },
+    "animationMove": {
+      "en": "Move",
+      "fr": "Déplacement",
+      "nl": "Verplaatsen"
+    },
+    "animationRotate": {
+      "en": "Rotate",
+      "fr": "Rotation",
+      "nl": "Roteren"
+    },
+    "animationScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "animationColour": {
+      "en": "Colour",
+      "fr": "Couleur",
+      "nl": "Kleur"
+    },
+    "animationOpacity": {
+      "en": "Opacity",
+      "fr": "Opacité",
+      "nl": "Dekking"
+    },
+    "animationVertex": {
+      "en": "Vertex",
+      "fr": "Sommet",
+      "nl": "Hoekpunt"
+    },
+    "easingLinear": {
+      "en": "Linear",
+      "fr": "Linéaire",
+      "nl": "Lineair"
+    },
+    "easingEaseIn": {
+      "en": "Ease in",
+      "fr": "Accélération",
+      "nl": "Versnellen"
+    },
+    "easingEaseOut": {
+      "en": "Ease out",
+      "fr": "Décélération",
+      "nl": "Vertragen"
+    },
+    "easingEaseInOut": {
+      "en": "Ease in-out",
+      "fr": "Accélération-décélération",
+      "nl": "Versnellen en vertragen"
+    },
+    "easingStep": {
+      "en": "Step",
+      "fr": "Palier",
+      "nl": "Stap"
+    },
+    "timelineClipTitle": {
+      "en": "Choose the clip to show and edit",
+      "fr": "Choisir le clip à afficher et à modifier",
+      "nl": "Kies de clip om te tonen en te bewerken"
+    },
+    "timelineNoClip": {
+      "en": "No clip",
+      "fr": "Aucun clip",
+      "nl": "Geen clip"
+    },
+    "timelineClipName": {
+      "en": "Clip name",
+      "fr": "Nom du clip",
+      "nl": "Naam van de clip"
+    },
+    "timelineNameOk": {
+      "en": "Use this name",
+      "fr": "Utiliser ce nom",
+      "nl": "Deze naam gebruiken"
+    },
+    "timelineNameCancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "timelineNew": {
+      "en": "New",
+      "fr": "Nouveau",
+      "nl": "Nieuw"
+    },
+    "timelineNewTitle": {
+      "en": "Make a new clip",
+      "fr": "Créer un nouveau clip",
+      "nl": "Een nieuwe clip maken"
+    },
+    "timelineRename": {
+      "en": "Rename",
+      "fr": "Renommer",
+      "nl": "Hernoemen"
+    },
+    "timelineRenameTitle": {
+      "en": "Rename the clip",
+      "fr": "Renommer le clip",
+      "nl": "De clip hernoemen"
+    },
+    "timelineDelete": {
+      "en": "Delete",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "timelineDeleteTitle": {
+      "en": "Delete the clip and its keys",
+      "fr": "Supprimer le clip et ses clés",
+      "nl": "De clip en zijn sleutels verwijderen"
+    },
+    "timelineRefused_empty": {
+      "en": "A clip needs a name.",
+      "fr": "Un clip a besoin d'un nom.",
+      "nl": "Een clip heeft een naam nodig."
+    },
+    "timelineRefused_duplicate": {
+      "en": "A clip has this name already.",
+      "fr": "Un clip porte déjà ce nom.",
+      "nl": "Een clip heeft deze naam al."
+    },
+    "timelineRefused_unknown": {
+      "en": "The clip is gone.",
+      "fr": "Le clip n'existe plus.",
+      "nl": "De clip bestaat niet meer."
+    },
+    "timelineRefused_duration": {
+      "en": "A clip lasts from a tenth of a second to ten minutes.",
+      "fr": "Un clip dure entre un dixième de seconde et dix minutes.",
+      "nl": "Een clip duurt van een tiende seconde tot tien minuten."
+    },
+    "timelinePlayTitle": {
+      "en": "Play or pause (Space)",
+      "fr": "Lecture ou pause (Espace)",
+      "nl": "Afspelen of pauzeren (Spatie)"
+    },
+    "timelineStepBack": {
+      "en": "One frame back",
+      "fr": "Une image en arrière",
+      "nl": "Eén beeld terug"
+    },
+    "timelineStepForward": {
+      "en": "One frame on",
+      "fr": "Une image en avant",
+      "nl": "Eén beeld verder"
+    },
+    "timelineLength": {
+      "en": "Seconds",
+      "fr": "Secondes",
+      "nl": "Seconden"
+    },
+    "timelineLoop": {
+      "en": "Loop",
+      "fr": "Boucle",
+      "nl": "Herhalen"
+    },
+    "timelineLoopTitle": {
+      "en": "The clip starts again when it ends",
+      "fr": "Le clip recommence à la fin",
+      "nl": "De clip begint opnieuw als hij eindigt"
+    },
+    "timelineAnimate": {
+      "en": "Animate",
+      "fr": "Animer",
+      "nl": "Animeren"
+    },
+    "timelineAnimateTitle": {
+      "en": "While on, a move, turn, scale, grip, colour or transparency at the current time becomes a key; the drawing as drawn stays",
+      "fr": "Activé, un déplacement, une rotation, un changement d'échelle, une poignée, une couleur ou une transparence à l'instant courant devient une clé; le dessin tel que dessiné reste inchangé",
+      "nl": "Aan: een verplaatsing, rotatie, schaalwijziging, greep, kleur of transparantie op het huidige tijdstip wordt een sleutel; de tekening zoals getekend blijft staan"
+    },
+    "timelineEasing": {
+      "en": "Easing",
+      "fr": "Interpolation",
+      "nl": "Versnelling"
+    },
+    "timelineEasingTitle": {
+      "en": "How the selected keys move on to the next key",
+      "fr": "Comment les clés sélectionnées vont vers la clé suivante",
+      "nl": "Hoe de geselecteerde sleutels naar de volgende sleutel gaan"
+    },
+    "timelineCopy": {
+      "en": "Copy",
+      "fr": "Copier",
+      "nl": "Kopiëren"
+    },
+    "timelineCopyTitle": {
+      "en": "Copy the selected keys (Ctrl+C)",
+      "fr": "Copier les clés sélectionnées (Ctrl+C)",
+      "nl": "De geselecteerde sleutels kopiëren (Ctrl+C)"
+    },
+    "timelinePaste": {
+      "en": "Paste",
+      "fr": "Coller",
+      "nl": "Plakken"
+    },
+    "timelinePasteTitle": {
+      "en": "Paste the copied keys at the current time (Ctrl+V)",
+      "fr": "Coller les clés copiées à l'instant courant (Ctrl+V)",
+      "nl": "De gekopieerde sleutels plakken op het huidige tijdstip (Ctrl+V)"
+    },
+    "timelineDeleteKeys": {
+      "en": "Delete keys",
+      "fr": "Supprimer les clés",
+      "nl": "Sleutels verwijderen"
+    },
+    "timelineDeleteKeysTitle": {
+      "en": "Delete the selected keys (Delete)",
+      "fr": "Supprimer les clés sélectionnées (Suppr)",
+      "nl": "De geselecteerde sleutels verwijderen (Delete)"
+    },
+    "timelineNoRows": {
+      "en": "Nothing is animated in this clip yet. Turn Animate on and move, turn or recolour a shape.",
+      "fr": "Rien n'est encore animé dans ce clip. Activez Animer, puis déplacez, tournez ou recolorez une forme.",
+      "nl": "In deze clip is nog niets geanimeerd. Zet Animeren aan en verplaats, roteer of kleur een vorm."
+    },
+    "timelinePickClip": {
+      "en": "Choose a clip, or make a new one, to see the drawing at a time and to animate it.",
+      "fr": "Choisissez un clip, ou créez-en un, pour voir le dessin à un instant et l'animer.",
+      "nl": "Kies een clip, of maak een nieuwe, om de tekening op een tijdstip te zien en te animeren."
+    },
+    "messageAnimateNoClip": {
+      "en": "Open or make a clip in the Timeline first.",
+      "fr": "Ouvrez ou créez d'abord un clip dans la chronologie.",
+      "nl": "Open of maak eerst een clip in de tijdlijn."
+    },
+    "messageAnimateMirror": {
+      "en": "A mirror cannot be a key.",
+      "fr": "Une symétrie ne peut pas être une clé.",
+      "nl": "Een spiegeling kan geen sleutel zijn."
+    },
+    "messageAnimateSimilarity": {
+      "en": "Only a move, a turn and an equal scale can be a key.",
+      "fr": "Seuls un déplacement, une rotation et un changement d'échelle uniforme peuvent être une clé.",
+      "nl": "Alleen een verplaatsing, een rotatie en een gelijke schaalwijziging kunnen een sleutel zijn."
+    },
+    "messageAnimateVertices": {
+      "en": "A grip that changes the number of vertices cannot be a key.",
+      "fr": "Une poignée qui change le nombre de sommets ne peut pas être une clé.",
+      "nl": "Een greep die het aantal hoekpunten wijzigt, kan geen sleutel zijn."
+    },
+    "messageAnimateNothing": {
+      "en": "Nothing in this edit can be a key.",
+      "fr": "Rien dans cette modification ne peut être une clé.",
+      "nl": "Niets in deze bewerking kan een sleutel zijn."
+    },
+    "messageAnimateClip": {
+      "en": "The clip is gone.",
+      "fr": "Le clip n'existe plus.",
+      "nl": "De clip bestaat niet meer."
+    },
+    "pickPromptPlotWindow": {
+      "en": "Window to print: drag a rectangle, or click two corners. Escape cancels.",
+      "fr": "Fenêtre à imprimer : tracez un rectangle, ou cliquez deux coins. Échap annule.",
+      "nl": "Venster om af te drukken: trek een rechthoek, of klik twee hoeken. Escape annuleert."
+    },
+    "pickPromptImageZone": {
+      "en": "Image zone: drag a rectangle, or click two corners. Escape cancels.",
+      "fr": "Zone d'image : tracez un rectangle, ou cliquez deux coins. Échap annule.",
+      "nl": "Afbeeldingszone: trek een rechthoek, of klik twee hoeken. Escape annuleert."
+    },
+    "pickPromptHotspot": {
+      "en": "Hot spot: click the point the cursor points with. Escape cancels.",
+      "fr": "Point actif : cliquez le point avec lequel le curseur pointe. Échap annule.",
+      "nl": "Actief punt: klik het punt waarmee de cursor wijst. Escape annuleert."
+    },
+    "timelineFrameMsTitle": {
+      "en": "How long the last frame took to draw",
+      "fr": "Durée du dessin de la dernière image",
+      "nl": "Hoe lang het tekenen van het laatste beeld duurde"
     }
   },
   "model": {

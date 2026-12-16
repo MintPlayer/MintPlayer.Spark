@@ -61,10 +61,12 @@ import type { ParcelsViewRequest, ParcelsViewResponse } from './parcels/parcels.
 import type { SurveyCodesViewRequest, SurveyCodesViewResponse } from './points/survey-codes.protocol';
 import type { TextOp } from './worker/text-ops';
 import type { UcsAckResponse, UcsRequest, UcsStateResponse } from './worker/ucs-protocol';
+import type { AnimateEdit, AnimationAckResponse, AnimationFrameResponse, AnimationRequest, AnimationStateResponse } from './animation/animation.protocol';
 import type { AtlasUpdate } from './fonts/atlas-pages';
 import type { AnnotationRequest, AnnotationResponse } from './annotate/annotation.protocol';
 import type { AnnotateRequest, AnnotateResponse } from './worker/annotations/annotate.protocol';
 import type { PlotRequest, PlotResponse } from './plot/plot-types';
+import type { ImageExportRequest, ImageExportResponse } from './images/image-export-types';
 import type { StyleUses } from './styles/style-uses';
 import type { StylesRequest, StylesResponse } from './styles/styles-protocol';
 import type { PicturesResponse } from './pictures/picture-types';
@@ -161,10 +163,14 @@ export type ViewRequest =
   // Annotation PRD D4 to D8, D23 (M4, M10, M11, M14): the questions of the dimension, leader, label and table commands, and of the typed numbers' panel.
   | AnnotateRequest
   | PlotRequest
+  // The image export (#850 M8): clips, previews and exports of the image zones.
+  | ImageExportRequest
   // Surveying PRD D23, D24: the parcels form.
   | ParcelsViewRequest
   // Styles PRD D37: the coordinate systems; D45: import into the open drawing.
   | UcsRequest
+  // D17, S9 (image and icon export PRD, M7): the clips, the keys and the editor's frame.
+  | AnimationRequest
   | ImportIntoViewRequest
   /**
    * A modify command's change to selected entities, as one undoable command (§5.37): each by its handle and the cell
@@ -172,7 +178,7 @@ export type ViewRequest =
    */
   // Styles PRD D21, D25: `styles` are the linetypes and library items the change needs the drawing to gain, in the same command.
   // `current`: the user's current style, which a change that adds a shape (Insert symbol, Hotspot, Snap point) gives it, as `draw` does.
-  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[]; pointLabels: PointLabelNames }
+  | { type: 'modify'; owner: string; name: string; entities: SelectedEntity[]; change: Exclude<Modification, OrganiseChange>; styles?: StyleUses; current?: PropertyChange[]; pointLabels: PointLabelNames; animate?: AnimateEdit }
   // Styles PRD D25, D29: the drawing's scale, update from library, which copies are stale.
   | StylesRequest
   /** The grips of the selected entities, by their handles (§5.38); the worker answers with none past 100 entities. */
@@ -345,6 +351,8 @@ export type ViewResponse =
       /** What the kernel tools said (§5.37, M5c): message keys for the command line, in order. */
       said: string[];
       history: EditHistoryState;
+      /** How many steps an undo can go back (`EditHistory.depth`): the page's undo ledger tells a real step from a refused edit by it (#850). */
+      depth: number;
       unsaved: boolean;
       ms: number;
     }
@@ -373,6 +381,7 @@ export type ViewResponse =
   | AnnotationResponse
   | AnnotateResponse
   | PlotResponse
+  | ImageExportResponse
   /** The layout tabs changed (annotation PRD D9): a sheet was made, copied, renamed, moved or deleted, by a command, an undo or a redo. */
   | { type: 'layouts'; tabs: LayoutTab[] }
   /** A sheet kept as a template (D24), for the page to put in the style library. */
@@ -448,4 +457,7 @@ export type ViewResponse =
   // Styles PRD D37: the drawing's coordinate systems and the active one; D45: how an import into the drawing was placed.
   | UcsStateResponse
   | UcsAckResponse
+  | AnimationStateResponse
+  | AnimationFrameResponse
+  | AnimationAckResponse
   | ImportPlacedResponse;

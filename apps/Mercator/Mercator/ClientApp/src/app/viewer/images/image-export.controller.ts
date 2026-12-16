@@ -1,0 +1,566 @@
+import { computed, signal } from '@angular/core';
+import {
+  chooseFolder,
+  downloadFile,
+  folderKey,
+  folderSupported,
+  FolderPermissionError,
+  indexedDbHandleStore,
+  saveIntoFolder,
+  zipOf,
+  type DirectoryLike,
+  type HandleStore,
+} from './image-export-delivery';
+import { DEFAULT_FPS, exportFileNames, exportProblems, safeStem, takesClip, hotspotFraction, insideZone, type ExportProblem } from './image-export-plan';
+import type { ClipInfo, ImageExportFailure, ImageExportFile, ImageExportJob, ImageExportRequest, ImageExportResponse } from './image-export-types';
+import {
+  defaultImageFormat,
+  isCursorFormat,
+  isSizedFormat,
+  maxSizeOf,
+  rowsForPreset,
+  type ImageExport,
+  type ImageExportFormat,
+  type ImageExportRow,
+  type ImagePoint,
+  type ImagePreset,
+  type ImageZone,
+  type RowImageFormat,
+} from './image-setup';
+import type { ImageSetupStore } from './image-setup.store';
+import { WEBP_WASM_URL } from './webp-encoders';
+
+// The image export's state and its talk with the drawing's worker (docs/mercator_image_icon_export_PRD.md D3, D7, D11, D12, D18, D19). A plain
+// class over signals, like the plot's controller: the viewer makes one beside its worker and gives it to the plot dialog. Every change to an
+// export goes through the `ImageSetupStore`, which saves it with the drawing; this keeps only what is not part of the drawing (the choice
+// of export, the preview, the run).
+
+export interface PreviewRowState {
+  readonly size: number;
+  readonly zone: string;
+  /** Object URLs of the frames: one for a still, the clip's frames for an animated export. */
+  readonly urls: readonly string[];
+}
+
+export interface ImagePreviewState {
+  readonly state: 'idle' | 'busy' | 'ready' | 'failed';
+  readonly rows: readonly PreviewRowState[];
+  /** The frames per second the preview plays at, when it plays. */
+  readonly fps: number | null;
+  readonly reason: ImageExportFailure | null;
+  readonly message: string | null;
+}
+
+export interface ImageRunState {
+  readonly state: 'idle' | 'running' | 'done' | 'failed';
+  readonly fraction: number;
+  readonly reason: ImageExportFailure | null;
+  readonly message: string | null;
+}
+
+export interface ImageResult {
+  readonly files: readonly ImageExportFile[];
+  readonly snippet: string | null;
+  /** Where the files went: a zip or the file download, or a folder by its name. */
+  readonly delivered: 'download' | 'zip' | 'folder' | null;
+  readonly folder: string | null;
+}
+
+const IDLE_PREVIEW: ImagePreviewState = { state: 'idle', rows: [], fps: null, reason: null, message: null };
+const IDLE_RUN: ImageRunState = { state: 'idle', fraction: 0, reason: null, message: null };
+
+export const IMAGE_PREVIEW_DELAY_MS = 350;
+
+/** The part of the store the export uses, so that a spec gives its own. */
+export type ImageSetupSource = Pick<ImageSetupStore, 'zones' | 'exports' | 'zone' | 'export' | 'addExport' | 'changeExport' | 'removeExport'>;
+
+export interface ImageExportControllerOptions {
+  post(request: ImageExportRequest): void;
+  readonly store: ImageSetupSource;
+  readonly drawingKey: () => string;
+  /** The name of a new export, `n` counting from 1. */
+  readonly newName?: (n: number) => string;
+  readonly previewDelayMs?: number;
+  readonly handles?: HandleStore;
+  readonly chooseFolder?: () => Promise<DirectoryLike>;
+  readonly folderSupported?: boolean;
+  readonly download?: (file: Blob, name: string) => void;
+  /** The viewer arms a click on the drawing for the hot spot (D7); the point comes back through `hotspotPicked`. */
+  readonly pickHotspot?: () => void;
+}
+
+export class ImageExportController {
+  /** The drawing's clips, as the worker listed them. */
+  readonly clips = signal<readonly ClipInfo[]>([]);
+  /** The export being edited; null picks the first. */
+  readonly selectedId = signal<string | null>(null);
+  readonly preview = signal<ImagePreviewState>(IDLE_PREVIEW);
+  /** Which frame of a clip the preview shows. */
+  readonly frame = signal(0);
+  readonly run = signal<ImageRunState>(IDLE_RUN);
+  readonly result = signal<ImageResult | null>(null);
+  /** The rule a change broke, as the store worded it. */
+  readonly error = signal<string | null>(null);
+  /** The viewer waits for a click on the drawing. */
+  readonly pickingHotspot = signal(false);
+  /** The name of the folder this export is remembered to save into. */
+  readonly folderName = signal<string | null>(null);
+
+  readonly foldersSupported: boolean;
+
+  private readonly options: ImageExportControllerOptions;
+  private readonly handles: HandleStore;
+  private previewId = 0;
+  private runId = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private player: ReturnType<typeof setInterval> | null = null;
+  private opened = false;
+
+  constructor(options: ImageExportControllerOptions) {
+    this.options = options;
+    this.handles = options.handles ?? indexedDbHandleStore();
+    this.foldersSupported = options.folderSupported ?? folderSupported();
+  }
+
+  // ------------------------------------------------------------------------------------------------ what the choices make
+
+  readonly exports = computed(() => this.options.store.exports());
+  readonly zones = computed(() => this.options.store.zones());
+
+  readonly selected = computed<ImageExport | null>(() => {
+    const exports = this.exports();
+    const id = this.selectedId();
+    return exports.find((exp) => exp.id === id) ?? exports[0] ?? null;
+  });
+
+  readonly problems = computed<ExportProblem[]>(() => {
+    const exp = this.selected();
+    return exp === null ? [] : exportProblems(exp, this.zones(), this.clips());
+  });
+
+  readonly missingRows = computed<ImageExportRow[]>(() => {
+    const exp = this.selected();
+    const ids = new Set(this.zones().map((z) => z.id));
+    return exp === null ? [] : exp.rows.filter((row) => !ids.has(row.zone));
+  });
+
+  readonly fileNames = computed<string[]>(() => {
+    const exp = this.selected();
+    return exp === null ? [] : exportFileNames(exp, exp.name, new Map(this.zones().map((z) => [z.id, z.name])));
+  });
+
+  /** The animated formats need a clip to play. */
+  readonly clipsAvailable = computed(() => this.clips().length > 0);
+
+  readonly canExport = computed(() => this.selected() !== null && this.problems().length === 0 && this.run().state !== 'running');
+
+  /** The zone a cursor's hot spot is picked in: its first row's. */
+  hotspotZone(): ImageZone | null {
+    const exp = this.selected();
+    if (exp === null || !isCursorFormat(exp.format)) return null;
+    const row = [...exp.rows].sort((a, b) => b.size - a.size)[0];
+    return row === undefined ? null : (this.options.store.zone(row.zone) ?? null);
+  }
+
+  // ------------------------------------------------------------------------------------------------ opening
+
+  /** The dialog opens on the image export: the clips are asked for, the preview made. */
+  open(): void {
+    this.opened = true;
+    this.options.post({ type: 'imageClips' });
+    this.run.set(IDLE_RUN);
+    void this.loadFolder();
+    this.schedulePreview(0);
+  }
+
+  close(): void {
+    this.opened = false;
+    this.cancel();
+    this.clearTimer();
+    this.stopPlayer();
+    this.setPreview(IDLE_PREVIEW);
+    this.pickingHotspot.set(false);
+  }
+
+  // ------------------------------------------------------------------------------------------------ exports
+
+  select(id: string): void {
+    this.selectedId.set(id);
+    this.result.set(null);
+    this.error.set(null);
+    void this.loadFolder();
+    this.schedulePreview(0);
+  }
+
+  /**
+   * The clip a format starts with: the drawing's first, for every format that plays one. An SVG and a WebP are a still without
+   * one, but their names in the list say "animated with a clip", so they start with it too; "None (still image)" makes the still.
+   */
+  private defaultClip(format: ImageExportFormat): string | null {
+    return takesClip(format) ? (this.clips()[0]?.name ?? null) : null;
+  }
+
+  /** A new export of `format` from the first zone, with `preset`'s sizes when given. Answers false when there is no zone to make it from. */
+  create(format: ImageExportFormat, preset?: ImagePreset): boolean {
+    const zone = this.zones()[0];
+    if (zone === undefined) return false;
+    const n = this.exports().length + 1;
+    const sizes = preset?.format === format ? rowsForPreset(preset, zone.id) : defaultRows(format, zone.id);
+    const clip = this.defaultClip(format);
+    const added = this.options.store.addExport({
+      name: this.options.newName?.(n) ?? `Export ${n}`,
+      format,
+      rows: sizes,
+      ...(clip === null ? {} : { clip }),
+      ...(isCursorFormat(format) ? { hotspot: { x: 0, y: 0 } } : {}),
+    });
+    if (typeof added === 'string') {
+      this.error.set(added);
+      return false;
+    }
+    this.error.set(null);
+    this.select(added.id);
+    return true;
+  }
+
+  rename(name: string): void {
+    this.change({ name: name.trim() === '' ? (this.selected()?.name ?? 'Export') : name.trim() });
+  }
+
+  remove(): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    const refusal = this.options.store.removeExport(exp.id);
+    if (refusal !== null) this.error.set(refusal);
+    else {
+      this.selectedId.set(null);
+      this.result.set(null);
+    }
+    this.schedulePreview(0);
+  }
+
+  /** Changes the export's format: its rows keep their zone and take the sizes and image formats the new one allows. */
+  setFormat(format: ImageExportFormat): void {
+    const exp = this.selected();
+    if (exp === null || exp.format === format) return;
+    const cap = maxSizeOf(format);
+    const seen = new Set<number>();
+    const rows: ImageExportRow[] = [];
+    for (const row of exp.rows) {
+      const size = Math.min(row.size, cap);
+      if (seen.has(size)) continue;
+      seen.add(size);
+      rows.push({ size, zone: row.zone, imageFormat: defaultImageFormat(format, size) });
+    }
+    const wantsClip = takesClip(format);
+    this.change({
+      format,
+      rows,
+      clip: wantsClip ? (exp.clip ?? this.defaultClip(format)) : null,
+      fps: wantsClip ? exp.fps : null,
+      loop: wantsClip ? exp.loop : null,
+      matte: format === 'gif' ? exp.matte : null,
+      hotspot: isCursorFormat(format) ? (exp.hotspot ?? { x: 0, y: 0 }) : null,
+    });
+  }
+
+  /** Replaces the rows with a preset's sizes, all from `zone`. */
+  applyPreset(preset: ImagePreset, zone: string): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    const sizes = preset.sizes.map((size) => ({ size: Math.min(size, maxSizeOf(exp.format)), zone, imageFormat: defaultImageFormat(exp.format, Math.min(size, maxSizeOf(exp.format))) }));
+    const unique = sizes.filter((row, i) => sizes.findIndex((other) => other.size === row.size) === i);
+    this.change({ rows: unique });
+  }
+
+  /** Adds a row at the smallest size not in the export yet that is not smaller than the last one, from the last row's zone. */
+  addRow(): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    const zone = exp.rows[exp.rows.length - 1]?.zone ?? this.zones()[0]?.id;
+    if (zone === undefined) return;
+    const taken = new Set(exp.rows.map((row) => row.size));
+    const cap = maxSizeOf(exp.format);
+    const size = [16, 24, 32, 48, 64, 128, 256, 512, 1024].find((s) => s <= cap && !taken.has(s));
+    if (size === undefined) return;
+    this.change({ rows: [...exp.rows, { size, zone, imageFormat: defaultImageFormat(exp.format, size) }] });
+  }
+
+  changeRow(index: number, patch: Partial<ImageExportRow>): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    this.change({ rows: exp.rows.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
+  }
+
+  /** A new size for a row: its image format follows the default for the size unless the user chose one (a BMP at 256 is valid, so it stays). */
+  setRowSize(index: number, size: number): void {
+    const exp = this.selected();
+    const row = exp?.rows[index];
+    if (exp === undefined || exp === null || row === undefined || !Number.isFinite(size)) return;
+    const wasDefault = row.imageFormat === defaultImageFormat(exp.format, row.size);
+    this.changeRow(index, { size: Math.round(size), ...(wasDefault ? { imageFormat: defaultImageFormat(exp.format, Math.round(size)) } : {}) });
+  }
+
+  setRowFormat(index: number, imageFormat: RowImageFormat): void {
+    this.changeRow(index, { imageFormat });
+  }
+
+  removeRow(index: number): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    this.change({ rows: exp.rows.filter((_, i) => i !== index) });
+  }
+
+  setClip(clip: string | null): void {
+    this.change({ clip });
+  }
+
+  setFps(fps: number | null): void {
+    this.change({ fps });
+  }
+
+  setLoop(loop: boolean | null): void {
+    this.change({ loop });
+  }
+
+  setMatte(matte: string | null): void {
+    this.change({ matte });
+  }
+
+  setHotspot(hotspot: ImagePoint | null): void {
+    this.change({ hotspot });
+  }
+
+  /** The viewer's click on the drawing: the point becomes the hot spot, as a fraction of the zone (D7). A click outside the zone is refused. */
+  hotspotPicked(world: ImagePoint | null): void {
+    this.pickingHotspot.set(false);
+    const zone = this.hotspotZone();
+    if (world === null || zone === null) return;
+    if (!insideZone(zone, world)) {
+      this.error.set('outside');
+      return;
+    }
+    this.error.set(null);
+    this.setHotspot(hotspotFraction(zone, world));
+  }
+
+  /** Asks the viewer for the click. */
+  pickHotspot(): void {
+    if (this.hotspotZone() === null || this.options.pickHotspot === undefined) return;
+    this.pickingHotspot.set(true);
+    this.options.pickHotspot();
+  }
+
+  private change(patch: Partial<Omit<ImageExport, 'id'>>): void {
+    const exp = this.selected();
+    if (exp === null) return;
+    const refusal = this.options.store.changeExport(exp.id, patch);
+    this.error.set(refusal);
+    if (refusal === null) {
+      this.result.set(null);
+      this.schedulePreview();
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------ the preview
+
+  private jobOf(exp: ImageExport): ImageExportJob {
+    return { export: exp, zones: this.zones(), stem: safeStem(exp.name), wasmUrl: WEBP_WASM_URL };
+  }
+
+  schedulePreview(delay = this.options.previewDelayMs ?? IMAGE_PREVIEW_DELAY_MS): void {
+    this.clearTimer();
+    if (!this.opened) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.requestPreview();
+    }, delay);
+  }
+
+  private clearTimer(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Asks the worker for every row at 100 %; the worker stops an older preview that is still being made. */
+  requestPreview(): void {
+    const exp = this.selected();
+    if (exp === null || this.problems().length > 0) {
+      this.setPreview(IDLE_PREVIEW);
+      return;
+    }
+    const id = ++this.previewId;
+    this.preview.update((p) => ({ ...p, state: 'busy', reason: null, message: null }));
+    this.options.post({ type: 'imagePreview', id, job: this.jobOf(exp) });
+  }
+
+  private setPreview(next: ImagePreviewState): void {
+    const old = this.preview();
+    if (old.rows !== next.rows) for (const row of old.rows) for (const url of row.urls) URL.revokeObjectURL(url);
+    this.stopPlayer();
+    this.frame.set(0);
+    this.preview.set(next);
+    if (next.fps !== null && next.rows.some((row) => row.urls.length > 1)) this.startPlayer(next.fps);
+  }
+
+  private startPlayer(fps: number): void {
+    this.player = setInterval(() => this.frame.update((n) => n + 1), Math.max(16, Math.round(1000 / fps)));
+  }
+
+  private stopPlayer(): void {
+    if (this.player !== null) clearInterval(this.player);
+    this.player = null;
+  }
+
+  // ------------------------------------------------------------------------------------------------ the export
+
+  start(): void {
+    const exp = this.selected();
+    if (exp === null || !this.canExport()) return;
+    const id = ++this.runId;
+    this.result.set(null);
+    this.run.set({ state: 'running', fraction: 0, reason: null, message: null });
+    // A preview that is still being made would only slow the export down.
+    this.clearTimer();
+    if (this.preview().state === 'busy') this.options.post({ type: 'imageCancel', id: this.previewId });
+    this.options.post({ type: 'imageExport', id, job: this.jobOf(exp) });
+  }
+
+  cancel(): void {
+    if (this.run().state !== 'running') return;
+    this.options.post({ type: 'imageCancel', id: this.runId });
+    this.run.set(IDLE_RUN);
+  }
+
+  // ------------------------------------------------------------------------------------------------ the worker's answers
+
+  handle(response: ImageExportResponse): boolean {
+    switch (response.type) {
+      case 'imageClipList':
+        this.clips.set(response.clips);
+        this.schedulePreview(0);
+        return true;
+      case 'imageProgress':
+        if (response.id === this.runId && this.run().state === 'running') this.run.update((r) => ({ ...r, fraction: response.fraction }));
+        return true;
+      case 'imagePreviewed': {
+        if (response.id !== this.previewId) return true;
+        const rows = response.rows.map((row) => ({ size: row.size, zone: row.zone, urls: row.frames.map((blob) => URL.createObjectURL(blob)) }));
+        this.setPreview({ state: 'ready', rows, fps: response.fps, reason: null, message: null });
+        return true;
+      }
+      case 'imageDone':
+        if (response.id !== this.runId) return true;
+        this.run.set({ ...IDLE_RUN, state: 'done', fraction: 1 });
+        void this.deliver(response.files, response.snippet);
+        return true;
+      case 'imageFailed':
+        if (response.id === this.runId && this.run().state === 'running') {
+          this.run.set(response.cancelled ? IDLE_RUN : { ...IDLE_RUN, state: 'failed', reason: response.reason, message: response.message });
+        } else if (response.id === this.previewId && !response.cancelled) {
+          this.preview.update((p) => ({ ...p, state: 'failed', reason: response.reason, message: response.message }));
+        }
+        return true;
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------ delivery (D19)
+
+  private key(): string | null {
+    const exp = this.selected();
+    return exp === null ? null : folderKey(this.options.drawingKey(), exp.id);
+  }
+
+  private async loadFolder(): Promise<void> {
+    const key = this.key();
+    this.folderName.set(null);
+    if (key === null || !this.foldersSupported) return;
+    const folder = await this.handles.get(key);
+    if (this.key() === key) this.folderName.set(folder?.name ?? null);
+  }
+
+  /**
+   * The files are made: into the remembered folder when the browser still lets it be written to without asking, else as one zip (one file is
+   * downloaded as it is). Asking again needs the user's click, and the export ended long after it, so the button is there for that.
+   */
+  private async deliver(files: readonly ImageExportFile[], snippet: string | null): Promise<void> {
+    const exp = this.selected();
+    const key = this.key();
+    let delivered: ImageResult['delivered'] = null;
+    let folderLabel: string | null = null;
+    if (key !== null && this.foldersSupported) {
+      const folder = await this.handles.get(key);
+      if (folder !== null && folder.queryPermission !== undefined && (await folder.queryPermission({ mode: 'readwrite' })) === 'granted') {
+        try {
+          await saveIntoFolder(folder, files);
+          delivered = 'folder';
+          folderLabel = folder.name;
+        } catch {
+          delivered = null;
+        }
+      }
+    }
+    if (delivered === null) {
+      const download = this.options.download ?? downloadFile;
+      if (files.length === 1) {
+        download(files[0].blob, files[0].name);
+        delivered = 'download';
+      } else {
+        download(await zipOf(files), `${safeStem(exp?.name ?? 'icons')}.zip`);
+        delivered = 'zip';
+      }
+    }
+    this.result.set({ files, snippet, delivered, folder: folderLabel });
+  }
+
+  /** One file on its own, from the list of results. */
+  downloadOne(file: ImageExportFile): void {
+    (this.options.download ?? downloadFile)(file.blob, file.name);
+  }
+
+  async downloadZip(): Promise<void> {
+    const result = this.result();
+    if (result === null) return;
+    (this.options.download ?? downloadFile)(await zipOf(result.files), `${safeStem(this.selected()?.name ?? 'icons')}.zip`);
+  }
+
+  /** "Save into a folder": the remembered one, or the one the user picks (and it is remembered). */
+  async saveToFolder(pick = false): Promise<void> {
+    const result = this.result();
+    const key = this.key();
+    if (result === null || key === null || !this.foldersSupported) return;
+    try {
+      let folder = pick ? null : await this.handles.get(key);
+      if (folder === null) {
+        folder = await (this.options.chooseFolder ?? chooseFolder)();
+        await this.handles.set(key, folder);
+      }
+      await saveIntoFolder(folder, result.files);
+      this.folderName.set(folder.name);
+      this.error.set(null);
+      this.result.set({ ...result, delivered: 'folder', folder: folder.name });
+    } catch (error) {
+      // The picker closed: nothing to say.
+      if (error instanceof Error && error.name === 'AbortError') return;
+      this.error.set(error instanceof FolderPermissionError ? 'permission' : error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async forgetFolder(): Promise<void> {
+    const key = this.key();
+    if (key === null) return;
+    await this.handles.delete(key);
+    this.folderName.set(null);
+  }
+
+  /** The sizes the clip's frame rate shows in the dialog: the export's, else the default. */
+  fpsOf(exp: ImageExport): number {
+    return exp.fps ?? DEFAULT_FPS;
+  }
+}
+
+/** The rows a new export of `format` starts with: one image at a size that fits, from `zone`. */
+function defaultRows(format: ImageExportFormat, zone: string): ImageExportRow[] {
+  const size = isSizedFormat(format) ? 32 : 256;
+  return [{ size, zone, imageFormat: defaultImageFormat(format, size) }];
+}

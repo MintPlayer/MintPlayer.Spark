@@ -189,6 +189,10 @@ import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
+import { ImageExportController } from './images/image-export.controller';
+import type { ImageExportResponse } from './images/image-export-types';
+import { attachPointPick } from './images/pick-point';
+import { ImageSetupStore } from './images/image-setup.store';
 import { EXPORT_EXTENSIONS, ExportDialogComponent } from './export-dialog.component';
 import { attachBoxPick, visibleBoxOf } from './plot/pick-box';
 import { PlotController } from './plot/plot-controller';
@@ -198,6 +202,8 @@ import { AxisIndicatorComponent } from './axis-indicator.component';
 import { ImportDialogComponent, type ImportChoice } from './import-dialog.component';
 import { TextEditorComponent, type EditorCanvas, type TextEditorTarget } from './text-editor.component';
 import { UcsController } from './ucs-controller';
+import { ANIMATION_SET, AnimationController } from './animation/animation-controller';
+import type { AnimationFrameResponse } from './animation/animation.protocol';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
 import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
@@ -283,6 +289,9 @@ import { SketchPaneDirective, SketchView, stageSize, stageStyle, type ShownSketc
 import { LightModel, lightEditKey } from './sheets/light-model';
 import { lightLayers, lightTiles } from './sheets/light-tiles';
 import { SheetOverlayComponent } from './sheets/sheet-overlay.component';
+import { FramesOverlayComponent } from './frames/frames-overlay.component';
+import { HistoryLedger } from './frames/history-ledger';
+import { PageFrames } from './frames/page-frames';
 import { SheetViews } from './sheets/sheet-views';
 import { mmPerUnitOf } from './sheets/sheet-info';
 import type { LayoutTab } from '@mintplayer/mercator-render';
@@ -584,6 +593,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     FileDialogsComponent,
     PictureNotesComponent,
     SheetOverlayComponent,
+    FramesOverlayComponent,
     AttributeTableDialogComponent,
     AttributeValuesDialogComponent,
     TextStylesDialogComponent,
@@ -635,6 +645,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     DrawingEditSession,
+    // The drawing's image zones and named exports (#850 D4), for the frames on Model and the export.
+    ImageSetupStore,
     // The colour's renderers (#753 D14) for the properties sidebar, the Fill and the Border alike (§5.55, D77), here and
     // not in provideSpark: they and the colour picker stay in the editor's chunk.
     provideAttributeRenderers([
@@ -683,6 +695,8 @@ export class DrawingViewerComponent {
   readonly editable = input(true);
   /** The lease, the live channel and the saves (D4, §5.36). */
   protected readonly editSession = inject(DrawingEditSession);
+  /** The image zones and named exports, kept in the database beside the drawing (#850 D4). */
+  protected readonly imageSetup = inject(ImageSetupStore);
 
   protected readonly colors = Color;
   protected readonly state = signal<'opening' | 'ready' | 'failed'>('opening');
@@ -710,6 +724,15 @@ export class DrawingViewerComponent {
       const tab = this.layouts()[this.activeLayout()];
       return tab === undefined || tab.model ? null : tab.name;
     },
+  });
+
+  /** Image export (#850 M8): the plot dialog's second mode. Its requests go to the worker, its answers come back through `receive`. */
+  protected readonly imageExport = new ImageExportController({
+    post: (request) => this.send(request),
+    store: this.imageSetup,
+    drawingKey: () => this.key(),
+    newName: (n) => `${this.lang.t('app.imgNewName')} ${n}`,
+    pickHotspot: () => this.pickImageHotspot(),
   });
 
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
@@ -752,6 +775,12 @@ export class DrawingViewerComponent {
   /** The open layout's named views (§5.22, §5.23), for the Views menu. */
   readonly namedViews = computed<readonly NamedView[]>(() => this.layouts()[this.activeLayout()]?.views ?? []);
   protected readonly windowArmed = signal(false);
+  /**
+   * A pick the page asks for itself, not a command of the worker's (#850 M11): the plot's window, an image zone, a cursor's hot spot.
+   * Its prompt shows on the command line as a command's does, and its tool, not the zoom window, is the one shown pressed. Without
+   * it the user saw only the zoom window's button lit and no word of what to click.
+   */
+  protected readonly pagePick = signal<{ readonly tool: string; readonly prompt: string } | null>(null);
   /** The zoom window while it is dragged, in CSS pixels: drawn over the canvas. */
   protected readonly windowRectangle = signal<ZoomWindowRectangle | null>(null);
   protected readonly measureKinds = MEASURE_KINDS;
@@ -956,6 +985,8 @@ export class DrawingViewerComponent {
   protected readonly plotCheck = signal<{ readonly findings: readonly PlanFinding[]; readonly present: readonly string[] } | null>(null);
   /** The Typed numbers command asks the host for its window, as the Points command asks for the points' (D23). */
   readonly typedNumbersRequested = output<void>();
+  /** The Timeline command asks the host for its window (D17, M7). */
+  readonly timelineRequested = output<void>();
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1021,7 +1052,7 @@ export class DrawingViewerComponent {
     const kind = this.measureKind();
     const measuring = kind === null ? null : `measure${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
     const editing = this.editable() && this.editSession.lease() === 'editing';
-    const active = this.drafting() ?? measuring ?? (this.windowArmed() ? 'zoomWindow' : null);
+    const active = this.drafting() ?? measuring ?? (this.windowArmed() ? (this.pagePick()?.tool ?? 'zoomWindow') : null);
     return {
       ready: this.state() === 'ready',
       editing,
@@ -1060,7 +1091,7 @@ export class DrawingViewerComponent {
    * lab, which has no toolbar to show it from, always shows it.
    */
   protected readonly commandShown = computed(
-    () => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null || this.commandFlash.open(),
+    () => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null || this.pagePick() !== null || this.commandFlash.open(),
   );
   /** A message opens the hidden strip briefly, without focus (D11); not "opened by the user", so it never outlasts a command. */
   protected readonly commandFlash = new CommandStripFlash();
@@ -1204,6 +1235,15 @@ export class DrawingViewerComponent {
     () => this.editSession.editing,
   );
   protected readonly ucsOpen = signal(false);
+  /** D17, S9 (image and icon export PRD, M7): the clips, the time and the Animate mode, which the editor's Timeline window shows. */
+  readonly animation = new AnimationController(
+    (request) => this.send(request),
+    (message) => this.log(this.lang.t(keyOf('message', message))),
+    () => this.editSession.editing,
+    () => this.lang.t('app.animationCommand', 'Animation'),
+  );
+  /** Whether the renderer holds the open clip's frame (its tile set), which the model's frame draws over its cells. */
+  private animationFrameShown = false;
   protected readonly renameUcs = (handle: string, name: string): Promise<UcsRefusal | null> => this.ucs.rename(handle, name);
   protected readonly axisRotations = signal({ x: 0, y: 0 });
   protected readonly textTarget = signal<TextEditorTarget | null>(null);
@@ -1589,6 +1629,20 @@ export class DrawingViewerComponent {
     modify: (entities, change) => this.modify('viewChange', entities, change),
     say: (key) => this.log(this.lang.t(key)),
   });
+  /** Which history changed last: one Ctrl+Z undoes the latest change, a drawing edit or an image zone's (#850 D10, M4). */
+  private readonly historyLedger = new HistoryLedger();
+  /** The page frames on Model: a frame per sheet view and image zone, moved, scaled and turned by hand (#850 D10, M4). */
+  protected readonly frames = new PageFrames({
+    store: this.imageSetup,
+    layouts: () => this.layouts(),
+    modelSketch: () => this.model,
+    isActive: (sketch) => sketch === this.sketch,
+    idle: () => this.tool === undefined && this.drafting() === null && !this.windowArmed(),
+    canEdit: () => this.editSession.editing,
+    send: (request) => this.send(request),
+    redraw: () => this.schedule(this.model),
+    say: (key) => this.log(this.lang.t(key)),
+  });
   /** The tiles whose letters are too large for the atlas, as last asked for, and the question's number (annotation PRD D2). */
   private twinKeys = '';
   private twinSeq = 0;
@@ -1608,6 +1662,10 @@ export class DrawingViewerComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    // #850 D10 (M4): the frames toggle is the browser's, like the other aids.
+    this.frames.setVisible(this.aids().frames);
+    // A change of the image zones or exports, from the frames or the export dialog, is the latest step for the one Ctrl+Z.
+    this.imageSetup.onChange(() => this.historyLedger.record('zone'));
     // How lines show their weights, the user's choice (styles PRD D55): a change on the Display page redraws at once.
     effect(() => {
       const display = this.displayPreferences.lineWeights();
@@ -1710,7 +1768,10 @@ export class DrawingViewerComponent {
         if (this.editSession.save() !== 'saved') e.preventDefault();
       };
       const hidden = (): void => {
-        if (document.visibilityState === 'hidden') this.editSession.saveNow();
+        if (document.visibilityState === 'hidden') {
+          this.editSession.saveNow();
+          void this.imageSetup.flush();
+        }
         // #811 D7: a style drawing edited in another tab meanwhile; its line styles and patterns join the lists.
         else this.stylesPage.shown();
       };
@@ -1720,6 +1781,7 @@ export class DrawingViewerComponent {
         removeEventListener('beforeunload', unload);
         document.removeEventListener('visibilitychange', hidden);
         this.editSession.stop();
+        void this.imageSetup.flush();
         // The window's and the tool's keys are on the document; then the gestures they gave back.
         document.removeEventListener('keydown', editKeys, true);
         this.cancelWindow?.();
@@ -1924,7 +1986,8 @@ export class DrawingViewerComponent {
     const observer = new ResizeObserver(() => this.sized(sketch));
     observer.observe(canvas);
     // Annotation PRD D9 (M5): a sheet's views take the presses that are theirs, before the listeners below see them.
-    const detachSheet = sketch.model ? undefined : this.sheetViews.attach(sketch, elements);
+    // #850 D10 (M4): on Model, the page frames take the presses that are theirs the same way.
+    const detachSheet = sketch.model ? this.frames.attach(sketch, elements) : this.sheetViews.attach(sketch, elements);
     // In the capture phase, before the gestures ask what the press does.
     host.addEventListener(
       'pointerdown',
@@ -2088,7 +2151,9 @@ export class DrawingViewerComponent {
     const styles = this.stylesPage.usesOf(change);
     // A shape the change adds takes the user's current style, its layer first (#761 §4.4), as a drawn one does.
     const current = adds ? this.currentStyleChanges() : undefined;
-    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }), pointLabels: this.pointLabelNames() });
+    // D17 (M7): while the Animate mode is on, the edit becomes a key of the open clip at the current time.
+    const animate = this.animation.animateEdit();
+    this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }), pointLabels: this.pointLabelNames(), ...(animate === undefined ? {} : { animate }) });
   }
 
   /**
@@ -2908,6 +2973,7 @@ export class DrawingViewerComponent {
     sketch.detachGestures?.();
     sketch.detachGestures = undefined;
     this.windowArmed.set(true);
+    this.pagePick.set({ tool: 'plot', prompt: this.lang.t('app.pickPromptPlotWindow') });
     const escape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
     };
@@ -2918,11 +2984,71 @@ export class DrawingViewerComponent {
         document.removeEventListener('keydown', escape);
         this.cancelWindow = undefined;
         this.windowArmed.set(false);
+        this.pagePick.set(null);
         if (box !== null) this.plot.setWindowBox([...box]);
         if (sketch.elements === elements) this.attachGestures(sketch, elements);
         this.schedule(sketch);
         this.plotOpen.set(true);
       },
+    });
+  }
+
+  /**
+   * The IMAGEZONE command (#850 D10, M4): two corners on Model, asked the way the plot's window is (a drag or two clicks), and then a
+   * zone is added to the image setup and the frames are shown. A page-side pick, not a command of the snap library: the zone is the
+   * page's (the database), so a command session in the worker could not make it.
+   */
+  protected pickImageZone(): void {
+    const sketch = this.model;
+    const elements = sketch.elements;
+    if (!this.editSession.editing || !this.imageSetup.loaded()) return this.log(this.lang.t('app.editElsewhere'));
+    if (sketch !== this.sketch) return this.log(this.lang.t('app.imageZoneOnModel'));
+    if (!this.renderer || this.cancelWindow || elements === null) return;
+    sketch.detachGestures?.();
+    sketch.detachGestures = undefined;
+    this.windowArmed.set(true);
+    this.pagePick.set({ tool: 'imageZone', prompt: this.lang.t('app.pickPromptImageZone') });
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
+    };
+    document.addEventListener('keydown', escape);
+    this.cancelWindow = attachBoxPick(elements.canvas, () => sketch.getView(), {
+      rectangle: (rectangle) => this.windowRectangle.set(rectangle),
+      done: (box) => {
+        document.removeEventListener('keydown', escape);
+        this.cancelWindow = undefined;
+        this.windowArmed.set(false);
+        this.pagePick.set(null);
+        if (box !== null) this.frames.addZoneFromBox(box, this.lang.t('app.imageZoneBase'));
+        if (sketch.elements === elements) this.attachGestures(sketch, elements);
+        this.schedule(sketch);
+      },
+    });
+  }
+
+  /** A cursor's hot spot (#850 D7): the dialog hides, one click on the drawing is asked, and the dialog comes back with the point. */
+  protected pickImageHotspot(): void {
+    const sketch = this.sketch;
+    const elements = sketch.elements;
+    if (!this.renderer || this.cancelWindow || elements === null) return;
+    this.plotOpen.set(false);
+    sketch.detachGestures?.();
+    sketch.detachGestures = undefined;
+    this.windowArmed.set(true);
+    this.pagePick.set({ tool: 'plot', prompt: this.lang.t('app.pickPromptHotspot') });
+    const escape = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !keepsKeys(e.target)) this.cancelWindow?.();
+    };
+    document.addEventListener('keydown', escape);
+    this.cancelWindow = attachPointPick(elements.canvas, () => sketch.getView(), (world) => {
+      document.removeEventListener('keydown', escape);
+      this.cancelWindow = undefined;
+      this.windowArmed.set(false);
+      this.pagePick.set(null);
+      if (sketch.elements === elements) this.attachGestures(sketch, elements);
+      this.schedule(sketch);
+      this.plotOpen.set(true);
+      this.imageExport.hotspotPicked(world === null ? null : { x: world[0], y: world[1] });
     });
   }
 
@@ -3021,12 +3147,25 @@ export class DrawingViewerComponent {
 
   /** Undoes the last command (D12). The worker holds the history: with nothing to undo, nothing changes. */
   undo(): void {
-    if (this.editSession.editing) this.send({ type: 'undo' });
+    if (!this.editSession.editing) return;
+    // #850 D10 (M4): the latest change, an image zone's or the drawing's.
+    const kind = this.historyLedger.undo({ zone: this.imageSetup.canUndo(), drawing: this.history().undo !== null });
+    if (kind === 'zone') this.imageSetup.undo();
+    else if (kind === 'drawing') {
+      this.historyLedger.expectEcho();
+      this.send({ type: 'undo' });
+    }
   }
 
   /** Does the last command undone again (D12). */
   redo(): void {
-    if (this.editSession.editing) this.send({ type: 'redo' });
+    if (!this.editSession.editing) return;
+    const kind = this.historyLedger.redo({ zone: this.imageSetup.canRedo(), drawing: this.history().redo !== null });
+    if (kind === 'zone') this.imageSetup.redo();
+    else if (kind === 'drawing') {
+      this.historyLedger.expectEcho();
+      this.send({ type: 'redo' });
+    }
   }
 
   /** Shows one of the drawing's named views (§5.22), by its index in `namedViews`. */
@@ -3260,6 +3399,7 @@ export class DrawingViewerComponent {
       case 'toggleOtrack':
       case 'toggleDyn':
       case 'toggleAround':
+      case 'toggleFrames':
         this.toggleAid(command.id.slice('toggle'.length).toLowerCase() as AidToggle | 'link');
         return;
       case 'undo':
@@ -3288,6 +3428,13 @@ export class DrawingViewerComponent {
       case 'points':
         this.pointsRequested.emit();
         return;
+      // D17 (M7): the Timeline window, and the Animate mode (a key from each edit at the current time).
+      case 'timeline':
+        this.timelineRequested.emit();
+        return;
+      case 'animate':
+        this.animation.toggleAnimate();
+        return;
       case 'properties':
         // #811 D6: also Pythagoras' Mod+K and the gesture the Style dialog had, which open it on their shape.
         this.openProperties(this.gestureShape);
@@ -3306,6 +3453,9 @@ export class DrawingViewerComponent {
         return;
       case 'replacedFonts':
         this.sayReplacedFonts();
+        return;
+      case 'imageZone':
+        this.pickImageZone();
         return;
       case 'plot':
       case 'penTables':
@@ -3678,6 +3828,8 @@ export class DrawingViewerComponent {
   /** The toggles or their settings changed: kept in the browser, and applied to the tool and the grid. */
   protected changeAids(next: DraftingAids): void {
     const redraw = next.around !== this.aids().around;
+    // #850 D10 (M4): the toggle that shows the page frames on Model.
+    this.frames.setVisible(next.frames);
     this.aids.set(next);
     saveAids(next);
     this.snapping.set(next.osnap);
@@ -5041,6 +5193,21 @@ export class DrawingViewerComponent {
     }, 150);
   }
 
+  /** S9: the open clip's frame to the renderer, and the snaps of the edit layer with the framed shapes' (so they can be picked where they are shown). */
+  private showAnimationFrame(message: AnimationFrameResponse): void {
+    const renderer = this.renderer;
+    if (renderer === undefined) return;
+    if (message.tiles.length > 0) {
+      renderer.setTileSet(ANIMATION_SET, message.tiles);
+      this.animationFrameShown = true;
+    } else if (this.animationFrameShown) {
+      renderer.deleteTileSet(ANIMATION_SET);
+      this.animationFrameShown = false;
+    }
+    if (message.snaps !== null) this.snaps.setEdits(message.owner, message.snaps.ids.length === 0 ? null : message.snaps);
+    this.schedule();
+  }
+
   /** An edit layer's tiles to the renderer (annotation PRD D9, M5): dark for model space, a light copy too when a sheet shows it, light only for a sheet's own. */
   private setEditLayer(owner: string, tiles: Tile[]): void {
     if (this.renderer === undefined) return;
@@ -5050,6 +5217,7 @@ export class DrawingViewerComponent {
   /** The sheets on screen are read again: a command, an undo or a redo may have changed their views (annotation PRD D9). */
   private refreshSheets(): void {
     for (const sketch of this.sketches()) if (!sketch.model && sketch.asked) this.sheetViews.request(sketch);
+    this.frames.requestSheets();
   }
 
   /** A layout's sketch, by its owner. */
@@ -5077,6 +5245,7 @@ export class DrawingViewerComponent {
 
   private receive(message: ViewResponse): void {
     if (message.type.startsWith('plot') && this.plot.handle(message as PlotResponse)) return;
+    if (message.type.startsWith('image') && this.imageExport.handle(message as ImageExportResponse)) return;
     switch (message.type) {
       case 'progress':
         this.progress.set({ done: message.done, total: message.total });
@@ -5137,6 +5306,9 @@ export class DrawingViewerComponent {
             remote: (save) => this.send({ type: 'remote', save }),
             rasterStored: (name, version, imageType) => this.send({ type: 'rasterStored', name, version, imageType }),
           });
+          // The image zones and exports (#850 D4) are the server's, so a starter that lives only in this browser has none.
+          this.historyLedger.clear();
+          if (!isStarterKey(this.key())) this.imageSetup.open(this.key()).catch((error: unknown) => console.error('The image zones could not be read:', error));
         }
         return;
       }
@@ -5225,6 +5397,8 @@ export class DrawingViewerComponent {
       }
       case 'sheetInfo': {
         // Annotation PRD D9 (M5): a paper layout's sheet and views. One let go of meanwhile asks again when it comes back.
+        // #850 D10 (M4): the page frames on Model keep every sheet's views, also those of a sheet no pane shows.
+        this.frames.receive(message.owner, message.info);
         const sketch = this.sketchOf(message.owner);
         if (sketch === undefined || !sketch.asked) return;
         this.sheetViews.receive(sketch, message.info);
@@ -5258,6 +5432,7 @@ export class DrawingViewerComponent {
       case 'edited':
         // Styles PRD D23: the Styles panel's items follow the edit.
         this.styles.changed();
+        this.historyLedger.drawingEdited(message.depth);
         this.refreshSheets();
         // Each layout the edit changed: its edit layer, drawn over its cells and rasters, and its snaps (§5.33).
         for (const { owner, tiles, snaps } of message.layers) {
@@ -5300,6 +5475,17 @@ export class DrawingViewerComponent {
         return;
       case 'ucsAck':
         this.ucs.fromAck(message);
+        return;
+      case 'animState':
+        this.animation.fromState(message);
+        return;
+      case 'animAck':
+        this.animation.fromAck(message);
+        return;
+      case 'animFrame':
+        // S9: the open clip's shapes at the current time, drawn over the cells from which their rest poses were left out.
+        this.animation.fromFrame(message);
+        this.showAnimationFrame(message);
         return;
       case 'importPlaced':
         this.importPlaced(message);
@@ -5612,6 +5798,7 @@ export class DrawingViewerComponent {
       this.updateGrid(sketch);
       this.updateUcsOverlays(sketch);
       this.sheetViews.updateOverlay(sketch);
+      this.frames.updateOverlay(sketch);
       sketch.dirty = false;
     }
     // In the frame that drew the canvas, after the tool's snap (§5.29).
@@ -5742,7 +5929,7 @@ export class DrawingViewerComponent {
   /** Model space's frame, with its edit layer over it (§5.33). */
   private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
     this.writeMissingNames(sketch, sketch.layout.owner);
-    return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner)] });
+    return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])] });
   }
 
   /**

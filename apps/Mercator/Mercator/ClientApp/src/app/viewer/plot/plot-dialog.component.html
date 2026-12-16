@@ -7,6 +7,16 @@
     @let running = run.state === 'running';
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
     <bs-form data-plot>
+      <!-- The image export (#850 M8) is a second mode of this dialog: the same file and look choices stay with the plot. -->
+      @if (images()) {
+        <div class="choices modes" role="radiogroup" [attr.aria-label]="'app.imgModeLabel' | t">
+          <bs-radio name="plot-mode" value="plot" [checked]="mode() === 'plot'" (checkedChange)="mode.set('plot')" data-plot-mode="plot">{{ 'app.imgModePlot' | t }}</bs-radio>
+          <bs-radio name="plot-mode" value="images" [checked]="mode() === 'images'" (checkedChange)="mode.set('images')" data-plot-mode="images">{{ 'app.imgModeImages' | t }}</bs-radio>
+        </div>
+      }
+      @if (mode() === 'images' && images(); as imageExport) {
+        <app-image-export-panel [controller]="imageExport" />
+      } @else {
       @if (unsaved()) {
         <bs-alert color="info" data-plot-unsaved>{{ 'app.plotUnsaved' | t }}</bs-alert>
       }
@@ -303,10 +313,13 @@
       } @else if (c.notesFromPlot() && run.state === 'done') {
         <p class="hint" data-plot-notes-none>{{ 'app.plotNotesNone' | t }}</p>
       }
+      }
     </bs-form>
   }
   <ng-container *bsModalFooter>
-    @if (open() && controller().run().state === 'running') {
+    @if (mode() === 'images' && images()) {
+      <button type="button" [color]="colors.secondary" (click)="dismissed.emit()" data-plot-close>{{ 'app.plotClose' | t }}</button>
+    } @else if (open() && controller().run().state === 'running') {
       <button type="button" [color]="colors.secondary" [title]="'app.plotStopTitle' | t" (click)="controller().cancel()" data-plot-cancel>{{ 'common.cancel' | t }}</button>
     } @else {
       <!-- Annotation PRD D12: the check of the plan, when the user asks for it; it never stands in the way of a plot. -->

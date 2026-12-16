@@ -22,6 +22,11 @@ export interface PlotSource {
   entities(block: BlockRecord, signal?: AbortSignal, window?: readonly [number, number, number, number]): AsyncIterable<Entity>;
   /** The drawing's scale `1:n` (annotation PRD D29): what its print-size things (weights, dashes) are drawn at. Default 500. */
   readonly drawingScale?: number;
+  /**
+   * The opacity (0 to 1) an entity of this source is drawn at, or undefined for as drawn: an animation frame fades shapes (D14). The
+   * entity is the one `entities` gave. Applied by the PNG and pixel plots; a source without it draws everything as before.
+   */
+  opacityOf?(entity: Entity): number | undefined;
   /** The file of a raster image, as the PDF writer takes it; null when it is not there (a plot says so). */
   image?(entity: RasterImage): Promise<ImageInput | null>;
   /** The PDF file behind an underlay; null when it is not there. */
@@ -85,6 +90,10 @@ export interface PlotOptions {
   uprightPages?: boolean;
   /** Hatch patterns as their real lines (default false: a tiling pattern, one small object). */
   hatchAsLines?: boolean;
+  /** What lies behind the drawing in an SVG or PNG: `white` paper (default, as a print) or nothing at all (icons, cursors). A PDF is always white. */
+  background?: 'white' | 'transparent';
+  /** SVG only: each entity's output in its own `<g data-handle="…">`, the handle in hex, so a shape can be animated. Default false. */
+  entityGroups?: boolean;
 }
 
 /** What a plot leaves out or could not do, as data: the app words it (annotation PRD D12, D21, D23). */

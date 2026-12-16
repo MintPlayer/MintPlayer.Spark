@@ -290,6 +290,33 @@ internal sealed partial class ListDrawingFilesEndpoint : IGetEndpoint
 }
 
 /// <summary>
+/// <c>GET /api/mercator/drawings/{key}/image-setup</c>: the drawing's image zones and named exports (image export PRD D3, D4), for
+/// whoever may read it: <c>{ zones: [{ id, name, centre: { x, y }, width, height, angle }], exports: [{ id, name, format, rows: [{ size, zone, imageFormat }], clip, fps, loop, matte, hotspot }] }</c>.
+/// </summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class GetImageSetupEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/image-setup";
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingImageSetupService setups;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => setups.GetAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary><c>PUT /api/mercator/drawings/{key}/image-setup</c> with <c>{ zones, exports }</c>: saves both lists whole, for whoever may edit the drawing.</summary>
+[MemberOf<MercatorDrawingsGroup>]
+internal sealed partial class SetImageSetupEndpoint : IPutEndpoint<ImageSetupRequest>
+{
+    public static string Path => "/{key}/image-setup";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly DrawingImageSetupService setups;
+
+    public override Task<IResult> HandleAsync(ImageSetupRequest request, CancellationToken cancellationToken)
+        => setups.SetAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
 /// <c>GET /api/mercator/drawings/{key}/files/{fileId}</c>: the file as it was sent, with <c>Range</c> and an ETag (D25). Never runs as a page.
 /// </summary>
 [MemberOf<MercatorDrawingsGroup>]

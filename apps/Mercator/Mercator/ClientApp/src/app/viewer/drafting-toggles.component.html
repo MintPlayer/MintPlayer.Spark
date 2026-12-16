@@ -100,6 +100,10 @@
             {{ 'app.aidLinkDefault' | t }}
           </bs-toggle-button>
         }
+        @case ('frames') {
+          <!-- #850 D10: what the frames are, and the command that makes an image zone. -->
+          <p class="note">{{ 'app.aidFramesNote' | t }}</p>
+        }
         @default {
           <p class="note">{{ 'app.aidSettings' | t }}</p>
         }

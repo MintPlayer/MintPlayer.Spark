@@ -103,6 +103,10 @@ export interface PlotSinkOptions {
   hairlineMm: number;
   hatchAsLines: boolean;
   notes: PlotNotes;
+  /** The least width of a stroked line, a hatch line and a point symbol, in page millimetres (image sizes, D6). 0 or missing: no floor. */
+  minLineMm?: number;
+  /** Wrap each entity's output in its own group, for a sink that has groups (SVG, S8). */
+  entityGroups?: boolean;
 }
 
 const EPS_MM = 1e-4;
@@ -136,6 +140,9 @@ export abstract class PlotSink implements DrawSink {
 
   private readonly lineweights: boolean;
   private readonly hairline: number;
+  /** The floor of a line's width in page millimetres, 0 for none (image sizes, D6). */
+  protected readonly minLineMm: number;
+  private readonly entityGroups: boolean;
   private readonly pens = new Map<string, PenSpec>();
   private lastStyle: DrawStyle | null = null;
   private lastPen: PenSpec | null = null;
@@ -166,6 +173,8 @@ export abstract class PlotSink implements DrawSink {
     this.table = options.pens;
     this.lineweights = options.lineweights;
     this.hairline = options.hairlineMm;
+    this.minLineMm = options.minLineMm ?? 0;
+    this.entityGroups = options.entityGroups ?? false;
     this.hatchLines = options.hatchAsLines;
     this.notes = options.notes;
   }
@@ -280,6 +289,8 @@ export abstract class PlotSink implements DrawSink {
     if (resolved.penWeight) widthMm = resolved.weightMm;
     else if (!this.lineweights || !(style.weight > 0)) widthMm = this.hairline;
     else widthMm = Math.max(this.hairline, style.weight * this.view.worldPerMm * this.view.mmPerWorld * (this.view.weightScale ?? 1));
+    // A line is never thinner than the floor of an image size (D6); a plot on paper has none.
+    widthMm = Math.max(widthMm, this.minLineMm);
     const dash = this.dashOf(style, widthMm);
     pen = {
       id: this.pens.size + 1,
@@ -461,7 +472,7 @@ export abstract class PlotSink implements DrawSink {
       } else if (symbol.figure === 4) line(cx, cy, cx, cy + h);
       else if (symbol.figure === 0) {
         const dot = new PathBuf();
-        const r = Math.max(pen.widthMm, 0.1) / 2;
+        const r = Math.max(pen.widthMm, 0.1, this.minLineMm) / 2;
         dot.moveTo(cx + r, cy);
         dot.arc(cx, cy, r, 0, Math.PI);
         dot.arc(cx, cy, r, Math.PI, Math.PI);
@@ -490,7 +501,7 @@ export abstract class PlotSink implements DrawSink {
       return;
     }
     const [x, y] = this.at(at);
-    const r = Math.max(pen.widthMm, 0.1) / 2;
+    const r = Math.max(pen.widthMm, 0.1, this.minLineMm) / 2;
     const dot = new PathBuf();
     dot.moveTo(x + r, y);
     dot.arc(x, y, r, 0, Math.PI);
@@ -527,8 +538,39 @@ export abstract class PlotSink implements DrawSink {
     this.paths++;
   }
 
+  /**
+   * An entity starts, with its handle in hex: a sink made with `entityGroups` ends the open path (so the merged path stops at the
+   * entity's edge) and opens its group. Any other sink ignores the call.
+   */
+  beginEntity(handle: string): void {
+    if (!this.entityGroups) return;
+    this.flush();
+    this.openEntityGroup(handle);
+  }
+
+  /** The entity ended: what it left open is written inside its group, then the group closes. */
+  endEntity(): void {
+    if (!this.entityGroups) return;
+    this.flush();
+    this.closeEntityGroup();
+  }
+
+  protected openEntityGroup(_handle: string): void {
+    /* a file without groups has nothing to open */
+  }
+
+  protected closeEntityGroup(): void {
+    /* a file without groups has nothing to close */
+  }
+
   /** The top-level entity being drawn, set by the sheet before each entity (named styles, gradients). */
   currentEntity: Entity | null = null;
+
+  /**
+   * The opacity (0 to 1) the entity being drawn is shown at: an animation frame fades a shape without changing its own transparency
+   * (D14). The sheet sets it from the source's `opacityOf` before each entity; only a picture (CanvasSink) applies it.
+   */
+  entityOpacity = 1;
 
   /**
    * A gradient hatch is filled with the mean of its colours, and the plot says so (note `gradient-as-mean-colour`; D15): a PDF shading

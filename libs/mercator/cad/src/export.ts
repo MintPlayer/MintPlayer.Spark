@@ -12,6 +12,7 @@ import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generat
 import { permutedSortHandles, type OrderEntry } from './draw-order-export';
 import { CadRecords, PartialDocument, RecordObject, stubOf } from './records';
 import { SheetViewports } from './sheet-viewports';
+import { attachDocumentAnimations, attachEntityAnimations, hasAnimation } from './animation-xrecord';
 
 // DWG and DXF export (docs/mercator_PRD.md §5.43, D9, D33): the drawing's records, the head, the block cells and the
 // layouts' cells, written by our own writers. A DXF is written in parts, so that only one layout cell is in memory at a
@@ -127,6 +128,22 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
   if (source.handleSeed !== undefined && source.handleSeed > document.header.handleSeed) document.header.handleSeed = source.handleSeed;
   partial.load(source.blocks);
 
+  // The animation (M6) goes out as XRecords of the shapes' extension dictionaries, which need handles: a range above the drawing's
+  // seed, reserved before the header is written, as the exploded line styles' is. A drawing with no clips has no animation and
+  // reserves nothing, so its file is the writer's own.
+  const animated = hasAnimation(document);
+  let animationHandle = document.header.handleSeed;
+  const animationEnd = animationHandle + ANIMATION_HANDLES;
+  if (animated) document.header.handleSeed = animationEnd;
+  const allocateAnimationHandle = (): number => {
+    if (animationHandle >= animationEnd) throw new Error('The drawing has more animated shapes than an export can number.');
+    return animationHandle++;
+  };
+  if (animated) {
+    attachDocumentAnimations(document, allocateAnimationHandle);
+    for (const record of document.blockRecords.entries()) attachEntityAnimations(record.entities, allocateAnimationHandle);
+  }
+
   // The handles of the entities a complex line style explodes into (D24, S2): a range above the drawing's seed, reserved
   // before the header is written, which holds the seed. A drawing with no such style reserves nothing, so its file is the
   // writer's own.
@@ -161,6 +178,8 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     const missing = partial.stubbed();
     if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
     check();
+    // The other blocks' entities were given theirs above; the layouts' came with their cells.
+    if (animated) for (const record of document.blockRecords.entries()) if (source.layouts.has(keyOf(record.handle))) attachEntityAnimations(record.entities, allocateAnimationHandle);
     for (const record of document.blockRecords.entries()) permuteInMemory(record);
     for (const record of document.blockRecords.entries()) record.entities.push(...explode([...record.entities]));
     const written = writeDwg(document, new DwgWriterConfiguration());
@@ -196,6 +215,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
       check();
       partial.load(records);
       const entities = block.entities;
+      if (animated) attachEntityAnimations(entities, allocateAnimationHandle);
       // While the cell is written, the list holds the sheet's viewports in their places: the cell's own, and stand-ins for the others.
       const loaded = viewports.size === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
       block.entities = loaded === null ? [] : viewports.list(loaded);
@@ -279,6 +299,9 @@ function permuteInMemory(block: BlockRecord): void {
 
 /** The handles an export reserves for exploded line styles: the cap, rounded up to a power of two. */
 const EXPLODE_HANDLES = 2 ** 20;
+
+/** The handles an export reserves for the animation's XRecords and their dictionaries (two for a shape): room for 500 000 animated shapes. */
+const ANIMATION_HANDLES = 2 ** 20;
 
 /** Whether any linetype names the block of a complex line style (MERCATOR_STYLE `shape`). */
 function hasComplexLineStyle(document: CadDocument): boolean {

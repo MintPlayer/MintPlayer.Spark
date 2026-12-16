@@ -14,6 +14,8 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { AccountAssetsService } from '../files/account-assets.service';
+import { ImageExportPanelComponent } from '../images/image-export-panel.component';
+import type { ImageExportController } from '../images/image-export.controller';
 import { PenTableEditorComponent } from './pen-table-editor.component';
 import { fill, noteLines } from './plot-notes';
 import type { PlotController } from './plot-controller';
@@ -53,6 +55,7 @@ import type { Box, PlotColorMode, PlotFormat, PlotSheetInfo } from './plot-types
     BsSelectComponent,
     BsSelectOption,
     FormsModule,
+    ImageExportPanelComponent,
     PenTableEditorComponent,
     RouterLink,
     TranslateKeyPipe,
@@ -73,6 +76,10 @@ export class PlotDialogComponent {
   readonly pickWindow = output<void>();
   /** The user asked for the check of the plan (D12) before plotting. */
   readonly checkAsked = output<void>();
+  /** The image export (#850 M8): given by the viewer beside the plot's controller. Without it the dialog is the plot alone. */
+  readonly images = input<ImageExportController | null>(null);
+  /** What the dialog does: plots a sheet, or exports the drawing's image zones as icons, cursors and images. */
+  protected readonly mode = signal<'plot' | 'images'>('plot');
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
