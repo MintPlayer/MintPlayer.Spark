@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v19/model.schema.json",
+  "persistentObject": {
+    "id": "3a212564-9cfa-4ea5-9d6a-bef0bf7c3ee6",
+    "name": "PcbComponentParameter",
+    "clrType": "Mercator.Entities.PcbComponentParameter",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "6a5d5228-9fbb-4b29-bba4-5fae9076d825",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "322cdaa9-44b3-45c7-adef-4c122f4af3de",
+        "name": "Value",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

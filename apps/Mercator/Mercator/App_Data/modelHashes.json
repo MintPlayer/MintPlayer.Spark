@@ -1,14 +1,14 @@
 {
   "version": 2,
-  "modelHash": "937394933e47075034fea63b7f6a060c2197bd426bf4d11924baef7490b9894b",
-  "contextRoots": "4ce6dbf7463287bb067642c5e397b7a88a0414594c879340fee8264aaecc0a0f",
-  "modelFiles": "c9aebbd6f271e6a5209a76c1fc368d0897fcd5ff764ef1a23c31824bc802df40",
+  "modelHash": "3e76e4929c4b0f9ff3fc45a1c7ba59e5c6a3445aab41620bc5bf02ac9565594a",
+  "contextRoots": "2bea983f8108de20111515ae5c7faae9e9f56704a0f6ef944b78c032312a1bf5",
+  "modelFiles": "613f207f6873391971dc6dbcead1ea44334caf62654956eae1c3e2ded1b4e625",
   "files": {
     "CodeFeature.json": "4a58093a62a259aa8127c459cc3fb3a60ba0d177c0324d6ec2e4aa64eed42d0b",
     "CodeLibrary.json": "c7f883d79fa3eaf1a1a9d5015b1356e8e10367c18639481593f617a6c4350e23",
     "CodeWord.json": "ab8b2dc73dc77f5d0e679024694e17fe8f8ce237d2436109bba9ddd525883649",
-    "Drawing.json": "19e990063967b2280f87b2d37b4bc386e5025df8c7e4116efcfc886fd6d6cb9a",
-    "Folder.json": "24a73afb2151864dfa93cb22ec5490036b64e924450f51b691c249b6c6d94fc2",
+    "Drawing.json": "da7a8977b524928044a3f9be00e7c98077dffd78c6c1286d826cb1bfd3897f88",
+    "Folder.json": "9f83427e1f251e4b6ce592635d607523fa69bbe25a9d6f4358540e3ba15aa35f",
     "ImportReport.json": "ae882eb6d9799089d6a510b63174f9baa4c6be798e97af01ebf3eb6f7385808e",
     "MercatorLayer.json": "61ae116cfffaa8c4043deb0042d33441aca7147cf81f7c22c634d41dc7b5406f",
     "MercatorLinetype.json": "69b1b5bfabac1b25c524539c940fce933cd3be2cca5e1964603693b39f79ef3b",
@@ -18,6 +18,11 @@
     "PasskeyRename.json": "efd6a49e2c20d8420f48f546557fe7605a0553d3f4ce50ec8ae62876ce86714e",
     "PasskeyRow.json": "902d6e7e53ac01ab224b90bdd486b9ba3f4ee27273fe667c907312aac3541b33",
     "Passkeys.json": "738742f13217adeeb4724f72f968923099f7d7210cee1133dfd6707eb55856ce",
+    "PcbComponent.json": "eaaf36584f1b4a24228bda2ae17e7ad486c5013e0af7ba2eb727a819a7a61c92",
+    "PcbComponentFootprint.json": "002099eb59d3a976ff5a94e042509d90ba5e8c2b2e3b669f0f1e17a5900f98ae",
+    "PcbComponentGate.json": "5014a3a9a80d2310acfca810e50d8772b1465df690c3aa607a7dbfaddbfef8db",
+    "PcbComponentParameter.json": "af5d4edb831705aecce589b9196c754f08a705a4bd10b2e3b99b03fa4cf24741",
+    "PcbComponentPinPad.json": "f8501083428ce3753aa134a327864b1e6ccb3361513bf0124b4e9bdc79ab1dc3",
     "PushSubscription.json": "e32e2c6c486e62dfbffd5b4e30a2b49bc06b6f045066992220e66e7bc9cd5735",
     "SparkUser.json": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
   },
@@ -26,11 +31,16 @@
     "CodeLibrary": "c2a9c3ebff070e426ac12b9db1f124829b236619201906a10981c3033b9116ce",
     "CodeWord": "23967f03e9ff2cce63fec4d3cc0d630b4c7b1d99669f5be308f73ac6ea8531b5",
     "Drawing": "f5e4d0bc212cd15b6416794a7472dbcea52feb0051a935a7bee1dd6696a2f395",
-    "Folder": "2bf33d16a32c321eb6e272addf2c680eac5cd18ab3bc4f4aaeaec68779f58b6c",
-    "ImportReport": "73b7ffb53f609ee0c31ec685cb34dca95ed0f6f9a5e5903ccfcf5e8660d020e7"
+    "Folder": "b0de42914e78a6af28efbada753ef693e8d341d1aa408e7690150889229c1e2e",
+    "ImportReport": "73b7ffb53f609ee0c31ec685cb34dca95ed0f6f9a5e5903ccfcf5e8660d020e7",
+    "PcbComponent": "ebeaefe2f9f1f3085ad7dae93ec4a8f2c2dbc90fb2eb9a513b233250f8b1ce7e",
+    "PcbComponentFootprint": "3e1250affd06e80d877133d7d37f0a90ec1263ad781da05b08098edae427f2d7",
+    "PcbComponentGate": "54bbdd59ee5e7cf2b51602f540a3b73190e97f078582b85695f54c85a0d891eb",
+    "PcbComponentParameter": "1b273a3caabd423a3c153df78cdec16c78aadc4d9afbd192caca8c12eab2c8fe",
+    "PcbComponentPinPad": "04799365b290d948ba97d43c967bf1daf49d4c2503da953e901dadf032c3a165"
   },
   "configFiles": {
-    "actions.json": "f02dc8c358db3e4a70efca2df1e6be3d55b2b694f99a25b0d82b1506b243d5c9"
+    "actions.json": "506a81dc29c5f62c113c541679562ed88ae1ddab10f3ab178935b9305bf12f58"
   },
   "libraries": {
     "authorization": "MintPlayer.Spark.Authorization",
@@ -60,7 +70,7 @@
       "authorization": "81d5e4fe403e329fc20404f35c3b9944aa11c17374981df5a4073ddf08fcdb69"
     },
     "actions.json": {
-      "app": "0dc13f852cc4d8b6750d6915510c2271997872fd31c689198820a1837b4dc6d8",
+      "app": "673672a803b0633b5fe961546379b28b137ae60fe2f0d876c38f4d6140bd42be",
       "authorization": "fb0d34fa66e732b157e4e222fb9c357e4219cf6d85177473103874e8c1090427",
       "spark": "5974b38c8164cafbfb22c012c52fb46dd27264181d772b9f004de1829d1838e6"
     },

@@ -278,7 +278,8 @@ async function updateFields(io: CommandIo): Promise<void> {
 
 /** The commands of blocks and attributes, with AutoCAD's aliases where it has them. */
 export const BLOCK_COMMANDS: readonly ModifyCommand[] = [
-  { id: 'makeBlock', group: 'draw', aliases: ['B', 'BLOCK'], run: makeBlock },
+  // PCB PRD S1: a block is never made from PCB shapes; a placed part is the only block a PCB design has.
+  { id: 'makeBlock', group: 'draw', aliases: ['B', 'BLOCK'], run: makeBlock, pcb: 'guarded' },
   { id: 'insertBlock', group: 'draw', aliases: ['I', 'INSERT'], run: insertBlock },
   { id: 'blockBase', group: 'modify', aliases: ['BASE'], run: blockBase },
   { id: 'blockRename', group: 'modify', aliases: ['REN', 'RENAME'], run: blockRename },

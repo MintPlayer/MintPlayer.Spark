@@ -1,7 +1,9 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** researched, grilled; P0 under way in draft pull request #864. S1 and S3 are done, and S2's reading is done
-(§5.1).
+**Status (2026-12-16):** researched and grilled. P0 is under way in draft pull request #864:
+- spikes S1 and S3–S6 and S12 are done, and S2's reading is done (§5.1);
+- foundations F1–F8 are done and tested (§5.3);
+- S2's browser checks are left.
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
   the market, and the formats and licences (§2).
 - **Grill:** done the same day. Every question is answered (§4.1), and D1–D24 are in §3. Where a decision says "owner", it is the
@@ -19,11 +21,37 @@
 
   §3's early proposals and §4's question table say "PCB project" for the PCB design; they are kept as written.
 - **NOW:** P0 in draft pull request #864. State in §5.1.
-  - **Done:** S1 (model, drawing, storage, the kernel tools' PCB side), S2 (reading), S3 (connectivity: met).
-  - **Left for S1:** the guard by document kind, which needs the PCB document kinds (P0's foundations).
-  - **Polyglot wishes:** collected in §5.2, and filed as one issue on MintPlayer/MintPlayer.Polyglot after S4–S6 (owner, 2026-12-16).
+  - **Done:**
+    - S1: the model, drawing, storage, transforms, and the kernel tools' PCB side;
+    - S2: the reading, and undo across owners by a test;
+    - S3: connectivity, met;
+    - S12: a part's cost, missed as documents, so the built-in packs become static files (D6 revised);
+    - S4: precision, met. Integer 1 nm for pours and DRC, coordinates rounded to 1 nm on write, a DRC epsilon of 1e-7 mm on f64;
+    - S5: pours, missed. An edit refills only the zones it meets, debounced, with the old fill shown meanwhile (D12 revised);
+    - S6: the router, merged into this branch. Walkaround is met, and shove is met but for two pushes into a dense bus, which P3
+      fixes (D14 holds).
+  - **Foundations done (§5.3):** F1–F8 are written, synchronized and tested:
+    - Spark's `rights` on program units;
+    - the PCB kinds, actions, lists and menu;
+    - `PcbComponent`;
+    - the folder scope;
+    - the guard by document kind, which closes S1's open item.
+    The tests ran once, all green:
+
+    | Suite | Result |
+    |---|---|
+    | Spark, program units | 41 |
+    | Mercator: drawings, folders, components, access | 82 |
+    | Libraries: core, snap, pcb (with `tsc`) | green |
+    | The app's tool spec, through Nx | green |
+  - **Polyglot wishes:** filed as one issue, MintPlayer/MintPlayer.Polyglot#111 (owner, 2026-12-16). Two of §5.2's eleven were
+    our own gaps and were dropped. Two were merged. §5.2 says which.
   - **Left for S2:** the browser checks.
-  - **Then:** S4–S6 and S12, and the foundations (§6).
+  - **The spikes' agents are done.** Their notes are in the scratchpad's `pcb-research/`, and their results in §5.1.
+  - **Next:**
+    - the app's compile in the host's log (the viewer and the worker);
+    - S2's browser checks;
+    - the commit and the push to draft PR #864.
 - The research notes in the session's scratchpad are summarised in §2, with their sources. Nothing else from them is needed.
 
 ## 1. Goal, in the owner's words
@@ -310,6 +338,10 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - "Update from library" shows what changed and applies it as one undoable step.
   - Deleting a library part never breaks a project.
 - **D6 (proposal; S12 checks the cost): one document per symbol, per footprint and per component, grouped by a library name.**
+  - **Revised by S12 (2026-12-16, §5.1):**
+    - the built-in packs are static, read-only files, not documents;
+    - a user's own parts and a design's copies are documents, as below, on a minimal template;
+    - parts get their own quota.
   - **Symbols and footprints** are `Drawing` kinds (`PcbSymbol`, `PcbFootprint`), edited in the same editor:
     - each has its own tool set: pins on a 50/100 mil grid for symbols, pads on a mm grid for footprints;
     - this is the StyleDrawing precedent.
@@ -406,6 +438,17 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - The worker fills a zone from its outline, net, clearance, thermal relief, minimum width, island removal and priority, using Clipper2.
   - It fills again after each edit, debounced while dragging, and once more before every export.
   - This removes the "forgot to refill" trap that KiCad users know. The stored zone is its outline and rules.
+  - **Revised by S5 (2026-12-16, §5.1):** a whole fill takes 250–440 ms for a 100 × 100 mm zone, and the < 100 ms target is
+    missed. So:
+    - an edit refills only the zones whose bounds it meets, debounced, in the worker;
+    - the old fill stays on screen while a drag runs and until the refill lands;
+    - the fill keeps KiCad's order, which is the one that holds the clearance;
+    - the fill before checks and export is complete and blocking.
+    - clipper2-wasm is 1.4–1.9× faster. It is kept in reserve for P3, because its points are BigInt and its handles must be
+      freed by hand.
+- **D11, revised by S3 (2026-12-16, §5.1):** the engine is written in Polyglot (D16) and runs as its TypeScript output in the
+  worker. It is a uniform grid plus a list of large items, with union by size, and a split by a lockstep multi-front search.
+  The ratsnest is Prim's tree per net, O(n²), which is fine at a net's size. Delaunay is not needed.
 - **D13 (owner on the fab presets, grill Q16, 2026-12-16): ERC and DRC are commands with a marker window, and the fab presets are
   JLCPCB, PCBWay, Eurocircuits and Aisler.**
   - **Your own presets:** "Save as my preset" keeps a design's rules in the user's settings.
@@ -572,6 +615,23 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **An import over a limit** says so before it starts ("this adds 3,400 footprints, your limit is 2,000"), never halfway.
   - **Settings:** the numbers live in `Mercator:Quotas`, so they change without a release.
   - **Projects' count** is Claude's: 100, like drawings, settled in P5.
+- **D25 (Claude, 2026-12-16, P0; how D23's flag works): the flag is a right, not a setting.**
+  - **The right:** the PCB group's units and the "New PCB design / symbol / footprint" actions need the custom action rights
+    `NewPcbDesign/Drawing`, `NewPcbSymbol/Drawing` and `NewPcbFootprint/Drawing`, together with the right on `PcbComponent`.
+  - **P0–P3** grant them to the Administrator group alone. The owner then sees the half-built PCB app on production and
+    nobody else does.
+  - **P4** grants them to "Signed-in users" in `security.json`. That is the whole switch: no setting on the VPS, no deploy
+    step.
+  - **The server refuses too, not only the menu.** `DrawingService` makes or lists a PCB kind only for a caller who holds that
+    kind's right, so a crafted request cannot create one either.
+  - **Why not a setting:**
+    - Spark filters the menu by rights alone (`Endpoints/ProgramUnits/Get.cs`: a unit shows when the caller may Query or Read
+      its type);
+    - a setting would hide the app from the owner on production as well;
+    - "New style drawing" is the precedent: a custom action right on `Drawing` (`NewStyleDrawing/Drawing`).
+  - **The Spark change it needs:** the PCB lists are queries on `Drawing`, which every user may query. A program unit (or a
+    group) therefore names the extra rights it needs: `"rights": ["NewPcbDesign/Drawing"]`. Spark shows it only when the caller
+    holds the type's right and each named right. The check fails closed, and the field is optional and generic.
 - **D16, original proposal: the PCB code lives in its own places.**
   - **`libs/mercator/pcb`:** the model types, connectivity, ERC, DRC, pours, the footprint wizard and output.
   - **The app:** the program units, entities, editors, tool sets and the pin-to-pad form.
@@ -774,6 +834,12 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
     - Four 1080p panes measured 17.85 ms on Chromium (`mercator_PRD.md` §5.56), above the 16.7 ms frame. Two sheets and a board
       are three panes.
     - A paper pane behind a tab releases its tiles (D90).
+  - **Undo across owners, proven by a test:**
+    - The test is in `cad/src/edits.test.ts`, "one command can edit model space and a paper layout together".
+    - One command adds a wire to a paper layout and a line to model space. `ownersOf` names both owners.
+    - One undo takes both back, and one redo puts both back.
+    - The app has two copies of the same `joined` helper (`styles-host.ts:72`, `layer-mode-edit.ts:19`). The sync reuses that
+      one.
   - **Left to close S2, in the browser:**
     - a draw on a layout and on model space, each redrawn in the other pane, with one Ctrl+Z each;
     - one command whose operations span two owners: one undo restores and redraws both;
@@ -781,6 +847,137 @@ library that owns it, and spike pages are dev-only (D31). Revised after the gril
     - how long a paper tab takes to show and hide;
     - what a cross-pane highlight overlay costs.
   - Notes: the scratchpad's `pcb-research/s2-design-shape.md`.
+- **S6, the router: walkaround met, shove missed on the two pushes into a bus (2026-12-16).**
+  - **Built:** `libs/mercator/pcb/Mercator.Pcb/pg/router.pg` (1,360 lines of Polyglot):
+    - octagonal hulls and an octilinear head;
+    - walkaround both ways round;
+    - a push queue with limits that fails over to walkaround;
+    - a segment drag that keeps the neighbours' angles.
+    - A result is returned, and only `commit()` applies it.
+  - `generate` took it at the first try, and `dotnet build` compiled it to C# with 0 errors.
+  - **Correct:** 13 tests and a seeded fuzz pass. Every result, the benchmark's included, was checked by brute force, and none breaks
+    the clearance. The router refuses; it never violates.
+  - **Measured** in Node, 4,575 obstacles, a QFN-48 fan-out and a 16-track bus (the machine was busy, so runs vary 20–30%):
+
+    | Case | p95 | Target |
+    |---|---|---|
+    | Walkaround, every path | ≤ 2.4 ms | < 8 ms: met |
+    | Shove, dragging a bus segment | 3.9 ms | < 16 ms: met |
+    | Shove, free paths | < 0.02 ms | met |
+    | Shove, pushing up into the bus (257 moves) | 14.2 ms | met, narrowly |
+    | Shove, nudging the bus (148 moves) | 17–24 ms over 4 runs | missed |
+
+  - **The cases that fail** (each with a planned fix in the notes):
+    - a head that crosses the bus drags each crossed track round its end, and the 12 mm growth cap then refuses 176 of 257 moves,
+      which fall back to walkaround;
+    - pushes cascade through all 16 tracks at the 0.4 mm pitch and hit the push or walk limit;
+    - a stub whose end sits on its pad cannot be shoved;
+    - dragging a bus segment in walkaround mode fails when it must get round all the other tracks;
+    - random dense boards hit the walk limit on 80 of 480 shove moves.
+  - **Decision (D14 holds):** shove ships in P3 on this kernel. P3 brings the shove's p95 under 16 ms and fixes the cases above.
+    The candidates are in the notes.
+  - Files: `router.pg`, `src/router.test.ts`, `src/router-bench.ts`. Notes: the scratchpad's `pcb-research/s6-router.md`.
+- **S4, precision: met (2026-12-16).**
+  - **Clipper2 (clipper2-ts 3.0.0) is exact:**
+    - Union, difference and miter inflate give exactly the hand-computed vertices at 1 nm and at 10 nm, axis-aligned and at 45°.
+      A 45° miter inflate lands within one unit of the ideal.
+    - **The BigInt path** starts once a coordinate difference reaches 94,906,265 units: 94.9 mm at 1 nm, and never at 10 nm. Its
+      cost is nil: 600 long tracks unite in 844 ms at 1 nm and 885 ms at 10 nm.
+    - **A union of 2,000 inflated tracks** takes 413 ms at 1 nm, 380 ms at 10 nm and 370 ms at 1 µm. The scale is therefore not
+      the lever for S5's pour speed.
+  - **GPU float32:** a tile is 512 units, with float32 offsets from a float64 origin. The worst error on a 500 mm board is about
+    30 nm (1.5e-5 mm for the offset plus the same for the origin), against the 1 µm resolution, at 1 unit = 1 mm.
+  - **DRC epsilon (10,000 random cases):**
+    - A track end on a pad edge reads 2.6e-13 mm off touching, and two tracks at exactly the clearance read 1.8e-13 mm off.
+    - At an epsilon of 1e-7 mm, a gap 1 nm too close or 1 nm too clear was misjudged 0 times.
+  - **Storage and display:**
+    - JSON round-trips every double.
+    - A computed `k × 1.27` differs from the typed decimal in 68 of 801 cases (−395 × 1.27 = −501.65000000000003). Rounding to
+      1 nm on output fixes all 68.
+    - Four decimals round-trip 20,000 of 20,000 values in the unit typed. In the other unit they do not: 19,785 of 20,000 mil
+      values fail in mm, although common ones such as 6 mil = 0.1524 mm survive.
+  - **Decisions (D10, D12):**
+    - pours and DRC work in integer **1 nm**, which is exact and about 8% slower than 10 nm. 10 nm stays the fallback past 900 mm;
+    - on f64 mm, a violation is `distance < clearance − 1e-7 mm`;
+    - every coordinate a command writes is **rounded to 1 nm**;
+    - a value is **shown in the unit it was typed in**, to 4 decimals (D10's "typed values show in their own unit" holds).
+  - Test: `libs/mercator/pcb/src/spikes/precision.test.ts`. Notes: the scratchpad's `pcb-research/s4-precision.md`.
+- **S5, pours: (a) missed, (b) borderline, so the fallback is taken (2026-12-16; D12 revised).**
+  - **Setup:** clipper2-ts at 10 nm, arc tolerance 0.01 mm, vias as 12-gons.
+  - **Pipeline:** other-net obstacles are inflated by clearance and subtracted. A same-net pad gets a thermal relief: a ring of the
+    gap, then 4 spokes. Islands without a same-net item are removed. The minimum width deflates and re-inflates the fill.
+
+    | Case | Target | p50 / p95 | Split (ms) |
+    |---|---|---|---|
+    | (a) 100 × 100 mm, 2,000 obstacles, 100 thermal pads | < 100 ms | 254 / 357 ms | inflate 27, difference 36, thermals 54, islands 30, min width 140–170 |
+    | (b) 4 layers, 200 × 200 mm, 8,200 obstacles | < 1 s | 973 / 1,036 ms | inflate 45, difference 87, thermals 123, islands 85, min width ~630 |
+
+    - Fill (a) has 20k vertices in 92 polygons with 281 holes.
+    - A first version took 961 ms. It came down by a coarser arc tolerance and facet count, and by inflating the obstacles once.
+  - **Render:**
+    - Each polygon of Clipper's tree (an outer loop and its holes) maps 1:1 onto `triangulateFill` (`render/src/hatch.ts`): one
+      earcut call each, with the boundary first and then the holes.
+    - Earcut takes 40–51 ms at p50 and 55–67 ms at p95 for (a)'s 20k triangles.
+  - **The minimum width is 55–65% of the time.**
+  - **Second round, KiCad's order:** deflate the outline, inflate the obstacles by clearance plus half the minimum width,
+    subtract, then inflate once.
+
+    | Case | KiCad's order, p50 / p95 | The first order, same run |
+    |---|---|---|
+    | (a) | 261 / 436 ms | 276 / 396 ms |
+    | (b) | 966 / 1,058 ms | 997 / 1,270 ms |
+
+    - **Speed:** no real gain. The final inflate and the rebuild of Clipper's tree over ~20k vertices dominate, not the
+      outline's deflate.
+    - **Correctness: KiCad's order wins.** Its fill keeps the clearance to within 0.01 mm at the 0.01 mm arc tolerance, and to
+      within 0.002 mm at 0.0005 mm. The first order's miter re-inflate overshoots past 0.01 mm. The grid is 1e-5 mm, so 1e-6 mm
+      cannot be asked.
+    - A 0.0005 mm arc tolerance makes (a) about 4× slower (1.16 s).
+    - The two orders give different fills: 11 polygons, 167 islands removed and 6,064 mm² against 92, 120 and 6,331 mm². This is
+      not explained yet; P3 finds out why.
+  - **clipper2-wasm 0.4.0** (BSL-1.0), timed in a scratch folder outside the repository:
+    - (a) in 156 / 188 ms against clipper2-ts's 224 / 348 ms, so 1.4× at p50 and 1.9× at p95;
+    - 214 KB of wasm plus 54 KB of glue;
+    - it loads its wasm through `new URL(…, import.meta.url)` and supports workers, but was not run in a browser;
+    - its points are BigInt, and its handles must be `.delete()`d.
+  - **Decision, the fallback (D12):**
+    - refill only the zones whose bounds meet the edit, debounced in the worker, with the old fill shown meanwhile;
+    - KiCad's order;
+    - a complete, blocking refill before checks and export;
+    - clipper2-wasm kept in reserve for P3.
+  - **Limits:** island removal tests anchor points, not the whole geometry; pads are not rotated; there is no zone priority; the
+    benchmark's inner planes hold only vias.
+  - Files: `libs/mercator/pcb/src/spikes/pours.ts` and `pours.test.ts`. Notes: the scratchpad's `pcb-research/s5-pours.md`.
+- **S12, a part's cost: missed as documents, so the fallback is taken (2026-12-16).**
+  - **Measured:** JSON of the records, the new-drawing template included.
+
+    | Item | Records | JSON | Gzip |
+    |---|---|---|---|
+    | Empty new-drawing template | 49 | 31,604 B | 4,174 B |
+    | SOIC-8 footprint | 71 | 35,699 B | 4,751 B |
+    | 8-pin symbol | 64 | 34,024 B | 4,616 B |
+
+  - **The template is the cost:** a part's own share is only 4,095 B (footprint) or 2,420 B (symbol), and the template is 88–93%
+    of every part.
+  - **As drawings:**
+    - About 35 KB a part, so the < 20 KB target is missed 1.7×.
+    - 32,000 parts would be about 1.1 GB in about 600k documents (a Drawing, a `DrawingContent` head, chunks and cells each).
+    - A user's 2,000 own parts would be about 70 MB, 14% of 500 MB.
+  - **Estimated from the code, not run:**
+    - Listing and search through a paged Spark query: probably < 300 ms. But `Drawing` is owner-only, so system parts would need
+      their own visibility path.
+    - Placing a component with its symbol and footprint: about 57 reads, over the session's 30-request cap. That needs batching,
+      and puts the 200 ms target at risk.
+  - **Decision (S12's planned fallback; revises D6 and D8):**
+    - **The system packs are static, read-only data.** There is one file per library (`/packs/<library>.json.gz`), with each part's
+      entities stored without the template, plus a small index (about 1 MB gzip) searched in the browser.
+    - They count toward nobody's quota (D24), and need no visibility path.
+    - **A user's own parts and a design's copies stay documents** (D5, D6).
+    - Part kinds get a **minimal template** (no survey styles, blocks or layouts), so an own part costs its ~3–5 KB plus a few
+      KB.
+    - `MaxDrawings` (100) does not cover parts: D24's 2,000 a kind becomes its own quota.
+  - **Not verified:** whether a tiny drawing writes cell documents, and the history or revision cost of a drawing.
+  - Test: `libs/mercator/pcb/src/spikes/part-cost.test.ts`. Notes: the scratchpad's `pcb-research/s12-part-cost.md`.
 - **S3, connectivity: met, by a wide margin (2026-12-16).**
   - **Measured** in Node 24 (the V8 of Chromium), on the Polyglot output, 1,000 edits a kind, each edit an item taken out and put
     back (twice: shifted 0.05 mm, then in place):
@@ -830,6 +1027,19 @@ The owner asked on 2026-12-16 that every change we want in the transpiler (`C:\R
 as one detailed issue on its GitHub repository. The list grows while the Polyglot spikes run (S3–S6). The issue is filed when they
 are through. Each item is checked against Polyglot's SPEC before it is listed.
 
+**Filed on 2026-12-16 as MintPlayer/MintPlayer.Polyglot#111**, after checking each item against SPEC.md and the prelude at
+Polyglot's `5e560a6` (its master then; Spark pins `MintPlayer.Polyglot.MSBuild` 0.10.11):
+
+- **Dropped, both our own gaps:**
+  - item 9: SPEC §4.1 already has a top-level `const`, a compile-time scalar. `router.pg`'s `let hullShrink` could be one.
+  - item 10: `--origin-info` already writes a Source Map v3 sidecar for TypeScript. It is opt-in, and our generate step does not
+    pass it.
+- **Merged:** item 11 into item 2.
+- **Reframed:** item 8. SPEC §4.2 refuses mutable value types on purpose, and "`struct` may return post-v0.1 if a real need
+  appears". The issue reports the router's measured need. Tuples exist; they are a `ValueTuple` on C# and an array on TypeScript.
+- **Confirmed as written:** items 1–7. Item 5's template is `((a, b) => (a <= b ? a : b))($0, $1)` in the TypeScript plugin, 8 times
+  in `connectivity.ts`.
+
 1. **An unordered map with O(1) remove on every target.**
    - `Map<K, V>` is C#'s `OrderedDictionary`, whose `remove` is O(n) (SPEC §4, "Costs").
    - A hot structure therefore cannot remove from a map. `connectivity.pg` keeps its id-to-slot map growing with every id ever
@@ -843,6 +1053,114 @@ are through. Each item is checked against Polyglot's SPEC before it is listed.
    - Prim's tree in `connectivity.pg` fills three lists with a loop of `add`s.
    - Wish: `List<T>.filled(n, value)`, or `T[](n, value)`, emitted as `new T[n]` plus a fill on C# and `new Array(n).fill(v)` on
      TS.
+4. **A rounding that is the same on every target.**
+   - `Math.round`'s own comment in the prelude says its halfway cases differ: C# and Python round half to even, JS rounds half up.
+   - S4 rounds every written coordinate to 1 nm, in Polyglot code that runs as C# on the server and as TS in the browser. The two
+     must agree bit for bit.
+   - Wish: `Math.roundHalfAwayFromZero` and `Math.roundHalfEven` (or a `MidpointRounding` argument), identical on every target.
+5. **`Math.min` and `Math.max` are emitted as an arrow function called on the spot:** `((a, b) => (a <= b ? a : b))(x, y)`, at
+   every use, inside hot loops such as `connectivity.pg`'s bounds.
+   - Wish: a module-level helper, or `Math.min`/`Math.max` for floats where NaN and -0 agree (or a ternary over temporaries).
+6. **A wide product of two `i64`.**
+   - Clipper2's exactness rests on 128-bit cross products (C# `Int128` or `Math.BigMul`). A Polyglot port of Clipper2 (D16) needs
+     them.
+   - On TS, `i64` is `bigint`, which makes every integer coordinate slow, and `i53` throws past 2^53. A cross product of 1 nm
+     coordinates on a 300 mm board reaches 9e16.
+   - Wish: `Math.bigMul(a: i64, b: i64)` (or an `i128`), emitted as `Math.BigMul` on C#. On TS, a plain-number fast path while
+     the product is safe, and `bigint` only past it, as clipper2-ts does by hand.
+7. **A grid key costs a checked `i53` in the hottest loop (S3, S6).**
+   - `(cx + 33554432) * 67108864 + (cy + 33554432)` becomes nested `__pgCk53(...)` calls in every query of `connectivity.pg` and
+     `router.pg`. SPEC says `i53` is checked by design.
+   - Wish: a documented unchecked fast path (an `unchecked { }` block, or an `i53` op that wraps), or a built-in pair key
+     (`Map<(i32, i32), V>`).
+8. **Value types (S6).**
+   - Every point or hull edge as a class costs an allocation, so the router keeps flat `List<f64>` and reuses one `Clip` object for a
+     two-value result.
+   - Wish: a `record struct` (C# `struct`, a plain object or a tuple in TS), or a tuple return.
+9. **`const` for an f64 (S6).** A top-level `let hullShrink: f64 = 0.000001` becomes `export let` in TS, so it is mutable there.
+   - Wish: `const`, emitted as `export const` and C# `const` (or `static readonly`).
+10. **A source map (S6).** A CPU profile names the generated TS lines, not the `.pg` lines.
+    - Wish: a source map from the TS output back to the `.pg` source, if none exists.
+11. **List helpers, again (S6):** besides item 2, `addAll` (`AddRange`), `removeRange` and a copy constructor. The router copies its
+    paths with loops and removes a vertex with two `removeAt` calls.
+
+### 5.3 P0's foundations: the steps (2026-12-16)
+
+Each step is checked off here as it lands. Tests are written with the code, and the app's own suites run once at the end (CI is
+the sweep).
+
+- [x] **F1, Spark: a program unit names extra rights (D25).**
+  - `"rights": ["Action/Target", …]` on a program unit and on a group, in `ProgramUnit`, `ProgramUnitGroup` and
+    `schemas/programUnits.schema.json`.
+  - `Endpoints/ProgramUnits/Get.cs` shows a unit only when the caller holds its type's right and each named right. A group's
+    rights gate all its units.
+  - A Spark test covers it.
+  - **Done:**
+    - the loader and `--spark-verify-model` refuse a right that is not `Action/Target`;
+    - the endpoint fails closed on one;
+    - `GetProgramUnitsEndpointTests` and `ProgramUnitsLoaderTests` cover both.
+- [x] **F2, the drawing kinds.**
+  - `EMercatorDrawingKind` gains `PcbDesign`, `PcbSymbol` and `PcbFootprint`, appended so the stored values keep their meaning.
+  - Each gets the lookup's three languages (D1's words).
+  - `GET /api/mercator/drawings?kind=` takes them, but only for a caller with the kind's right.
+  - My drawings lists neither designs nor parts (D1).
+  - **Done:** `PcbKinds` (`Services/PcbKinds.cs`) holds each kind's right, quota and count.
+    - A list without a kind lists drawings and style drawings.
+    - A PCB kind without its right answers 400 `drawing.kind`, as an unknown kind does.
+- [x] **F3, making one.** The custom actions `NewPcbDesign`, `NewPcbSymbol` and `NewPcbFootprint` on `Drawing`, as
+  `NewStyleDrawingAction`:
+  - each kind's quota (D24): `MaxPcbDesigns` 50, `MaxPcbSymbols` 2,000 and `MaxPcbFootprints` 2,000, in `MercatorQuotas`;
+  - `MaxDrawings` keeps counting drawings and style drawings only;
+  - the storage quota covers them all;
+  - `DrawingService.MakeAsync` refuses a PCB kind without its right (D25).
+  - **Done:** `CustomActions/NewPcbDrawing.cs`.
+    - Spark's own New refuses a PCB kind: it comes from its action alone.
+    - Each list withholds the making actions of the other kinds. The grid hides a withheld custom action and a withheld New.
+    - Each test container now registers the caller's rights (`HeldRights`), because `DrawingService` asks `IPermissionService`.
+- [x] **F4, the lists.**
+  - `My_PcbDesigns`, `My_PcbSymbols` and `My_PcbFootprints` are custom queries on `Drawing`, and `My_PcbComponents` is one on
+    `PcbComponent`, with D1's aliases.
+  - The PCB group in `programUnits.json` carries D25's rights.
+  - The model synchronize writes the model JSON, and the translations follow.
+  - **Done:** the queries are in `Drawing.json` and `PcbComponent.json`, and the menu group in `programUnits.json`.
+- [x] **F5, `PcbComponent`, a Spark entity, as `CodeLibrary`.**
+  - **Fields:** name, prefix, description, library (D6's grouping text), gates (name, symbol drawing id), footprints (name,
+    footprint drawing id, pin-to-pad rows) and parameters.
+  - **Behaviour:**
+    - the owner's alone (the row filter);
+    - the quota `MaxPcbComponents` 2,000;
+    - account deletion removes them, and the personal data export lists them.
+  - Its form is P1's.
+  - **Done:** `PcbComponentTests` covers it.
+    - The deletion and the export go page by page, a session per page: 300 components in the test.
+    - `MercatorAccessTests` allows the two component files: they read a component's owner, not a drawing's.
+- [x] **F6, the PCB folder tree.**
+  - `Folder` gains a scope, Drawings or Pcb. An absent scope reads as Drawings, so the stored folders need no migration.
+  - A drawing is filed only into a folder of its own scope.
+  - **Done:**
+    - A folder is made in its parent's tree, and its scope never changes.
+    - Names are unique per tree.
+    - A move keeps to one tree (400 `move.scope`).
+    - My folders is the drawings' tree.
+    - `Folder.Scope` is read-only and hidden (`showedOn: None`).
+    - The PCB tree's own page, which makes a top-level PCB folder, comes with P1.
+- [x] **F7, the guard by document kind (S1's open item).**
+  - A per-command `pcb: allow | refuse | guarded` in `core/src/commands.ts` greys out the commands a PCB kind refuses.
+  - The worker's modify dispatch refuses them as well.
+  - **Done, following S1's design:**
+    - **`refuse`:** scale, divide, measure and overkill. The survey group refuses by default (`pcbUseOf`).
+      - The page greys them out and logs `app.messagePcbRefused`.
+      - The worker refuses a refused modify command as well.
+    - **`guarded`:** mirror, trim, extend, fillet, chamfer, break, join, explode and makeBlock. They run, and P1–P3 guard each
+      PCB shape in the CAD library (S1: `like()`, `transformEntity`).
+- [x] **F8, the gates.**
+  - The model, security and translations synchronize; the translations golden; the route snapshot if an endpoint moves.
+  - `--spark-verify-security`.
+  - **Done:**
+    - The model synchronize ran twice; the second run kept the hand-set `Folder.Scope` and the `My_PcbComponents` query.
+    - `--spark-synchronize-security` wrote exactly the four new Administrator grants into the posture baseline, and
+      `--spark-verify-security` passes.
+    - Mercator has no translations golden, and no endpoint moved.
 
 ## 6. Stages
 

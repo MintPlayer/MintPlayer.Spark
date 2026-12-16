@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Mercator.CustomActions;
 using Mercator.Entities;
+using Mercator.LookupReferences;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.ClientOperations;
 using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
@@ -24,6 +26,7 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly FolderService folders;
+    [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly ITranslationsLoader? translations;
 
     /// <summary>
@@ -34,11 +37,14 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// </summary>
     public async ValueTask OnBeforeSaveAsync(Drawing entity, SaveContext context)
     {
+        // Spark's New makes a drawing; a PCB kind comes only from its own action, under its right and quota (PCB PRD D24, D25).
+        if (context.Operation == PersistentObjectOperation.New && PcbKinds.IsPcb(entity.Kind))
+            throw new SparkValidationException(TranslatedString.Create("New makes a drawing.", "Nouveau crée un dessin.", "Nieuw maakt een tekening."), nameof(Drawing.Kind));
         if (context.Operation == PersistentObjectOperation.New && context.PersistentObject.Parent?.Id is { } parentId)
             entity.FolderId = parentId;
         if (entity.FolderId is null || entity.FolderId == (context.Before as Drawing)?.FolderId) return;
         var owner = access.FolderOwnerOf(entity);
-        if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, CancellationToken.None))
+        if (owner is null || !await folders.IsOwnersFolderAsync(entity.FolderId, owner, FolderService.ScopeOf(entity.Kind), CancellationToken.None))
             throw FolderService.NoSuchFolder.ToException(translations, nameof(Drawing.FolderId));
     }
 
@@ -57,17 +63,42 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     /// </summary>
     public override async Task OnDisableActionsAsync(IDisablable target, DisableActionsContext context)
     {
+        // A list offers what makes its own kinds only (PCB PRD D1): a PCB list its kind's action, and a list of drawings New and
+        // New style drawing. At load only: each action checks its own kind, right and quota when it runs.
+        var listed = KindListedBy(context.Query?.Name);
+        if (context.Phase == DisableActionsPhase.Load && context.TargetKind == DisableActionsTargetKind.Query)
+            target.DisableActions([.. MakingActions.Where(made => !PcbKinds.CountTogether(made.Kind, listed)).Select(made => made.Action)]);
+
         // The list's New button (a query), the create page (a new object) and the save: one rule, one notification (#734).
         var asks = context.Phase == DisableActionsPhase.Load
             ? context.TargetKind == DisableActionsTargetKind.Query || context.IsNewObject
             : context.ActionName == "New";
         if (!asks || access.UserId is not { } userId) return;
-        if (await drawings.NewDrawingRefusalAsync(userId, CancellationToken.None) is not { } refusal) return;
+        if (await drawings.NewDrawingRefusalAsync(userId, listed, CancellationToken.None) is not { } refusal) return;
 
-        target.DisableActions("New", NewStyleDrawingAction.Name);
+        target.DisableActions([.. MakingActions.Where(made => PcbKinds.CountTogether(made.Kind, listed)).Select(made => made.Action)]);
         if (context.Phase == DisableActionsPhase.Load)
             target.AddNotification(refusal.Say(translations), NotificationKind.Warning);
     }
+
+    /// <summary>The actions that make a drawing, each with the kind it makes.</summary>
+    private static readonly (string Action, EMercatorDrawingKind Kind)[] MakingActions =
+    [
+        ("New", EMercatorDrawingKind.Drawing),
+        (NewStyleDrawingAction.Name, EMercatorDrawingKind.StyleDrawing),
+        (PcbKinds.NewPcbDesign, EMercatorDrawingKind.PcbDesign),
+        (PcbKinds.NewPcbSymbol, EMercatorDrawingKind.PcbSymbol),
+        (PcbKinds.NewPcbFootprint, EMercatorDrawingKind.PcbFootprint),
+    ];
+
+    /// <summary>The kind a query lists: a PCB list's own, and Drawing for every other list of drawings.</summary>
+    private static EMercatorDrawingKind KindListedBy(string? query) => query switch
+    {
+        nameof(My_PcbDesigns) => EMercatorDrawingKind.PcbDesign,
+        nameof(My_PcbSymbols) => EMercatorDrawingKind.PcbSymbol,
+        nameof(My_PcbFootprints) => EMercatorDrawingKind.PcbFootprint,
+        _ => EMercatorDrawingKind.Drawing,
+    };
 
     /// <summary>
     /// The quota is not said here: <see cref="OnDisableActionsAsync"/> is asked for the new object too, and its
@@ -84,13 +115,27 @@ public partial class DrawingActions : DefaultPersistentObjectActions<Drawing>, I
     public async ValueTask OnAfterDeleteAsync(Drawing entity, DeleteContext context)
         => await drawings.DeleteContentAsync(context.Id, CancellationToken.None);
 
-    /// <summary>The caller's own drawings, newest change first. Source: "Custom.My_Drawings".</summary>
-    public Task<IQueryable<Drawing>> My_Drawings(CustomQueryArgs args)
+    /// <summary>
+    /// The caller's own drawings and style drawings, newest change first; the PCB kinds have lists of their own (PCB PRD D1).
+    /// Source: "Custom.My_Drawings".
+    /// </summary>
+    public Task<IQueryable<Drawing>> My_Drawings(CustomQueryArgs args) => OwnAsync(EMercatorDrawingKind.Drawing);
+
+    /// <summary>The caller's PCB designs (PCB PRD D1), for a caller with the right (D25). Source: "Custom.My_PcbDesigns".</summary>
+    public Task<IQueryable<Drawing>> My_PcbDesigns(CustomQueryArgs args) => OwnAsync(EMercatorDrawingKind.PcbDesign);
+
+    /// <summary>The caller's own schematic symbols (PCB PRD D6). Source: "Custom.My_PcbSymbols".</summary>
+    public Task<IQueryable<Drawing>> My_PcbSymbols(CustomQueryArgs args) => OwnAsync(EMercatorDrawingKind.PcbSymbol);
+
+    /// <summary>The caller's own footprints (PCB PRD D6). Source: "Custom.My_PcbFootprints".</summary>
+    public Task<IQueryable<Drawing>> My_PcbFootprints(CustomQueryArgs args) => OwnAsync(EMercatorDrawingKind.PcbFootprint);
+
+    /// <summary>The caller's drawings that count with <paramref name="kind"/>; none for a PCB kind without its right (D25).</summary>
+    private async Task<IQueryable<Drawing>> OwnAsync(EMercatorDrawingKind kind)
     {
         var userId = access.UserId;
-        IQueryable<Drawing> query = userId is null
-            ? Enumerable.Empty<Drawing>().AsQueryable()
-            : session.Query<Drawing>().Where(MercatorAccess.StoredFor(userId));
-        return Task.FromResult(query);
+        if (userId is null || !await PcbKinds.MayAsync(permissions, kind, CancellationToken.None))
+            return Enumerable.Empty<Drawing>().AsQueryable();
+        return session.Query<Drawing>().Where(MercatorAccess.StoredFor(userId)).Where(PcbKinds.CountedWith(kind));
     }
 }

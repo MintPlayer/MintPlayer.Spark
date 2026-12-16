@@ -97,6 +97,24 @@
       "isDenied": false
     },
     {
+      "key": "3e01ffff-0000-4000-8000-000000000069",
+      "resource": "NewPcbDesign/Drawing",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006b",
+      "resource": "NewPcbFootprint/Drawing",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006a",
+      "resource": "NewPcbSymbol/Drawing",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
       "key": "3e01ffff-0000-4000-8000-000000000002",
       "resource": "QueryReadEdit/Drawing",
       "groupId": "3e010000-0000-4000-8000-000000000001",
@@ -244,6 +262,12 @@
       "key": "3e01ffff-0000-4000-8000-000000000030",
       "resource": "QueryReadEdit/MercatorShape",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006c",
+      "resource": "QueryReadEditNewDelete/PcbComponent",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
       "isDenied": false
     }
   ]

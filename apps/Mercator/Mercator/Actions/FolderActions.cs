@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using Mercator.Entities;
+using Mercator.LookupReferences;
 using Mercator.Services;
 using MintPlayer.SourceGenerators.Attributes;
 using MintPlayer.Spark.Abstractions;
@@ -59,7 +60,8 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
         var userId = access.UserId;
         IQueryable<Folder> query = userId is null
             ? Enumerable.Empty<Folder>().AsQueryable()
-            : session.Query<Folder>().Where(f => f.CreatedBy == userId);
+            // The drawings' tree only: the PCB has its own (PCB PRD D1). `!=`, as a folder stored before scopes has none.
+            : session.Query<Folder>().Where(f => f.CreatedBy == userId && f.Scope != EMercatorFolderScope.Pcb);
         return Task.FromResult(query);
     }
 
@@ -109,8 +111,14 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
         {
             if (await folders.NewFolderRefusalAsync(owner, ct) is { } full)
                 throw full.ToException(translations);
-            if (!await folders.IsOwnersFolderAsync(entity.ParentId, owner, ct))
+            // In its parent's tree (PCB PRD D1): a folder's scope is set when it is made and never changes.
+            if (!await folders.IsOwnersFolderAsync(entity.ParentId, owner, entity.Scope, ct))
                 throw FolderService.NoSuchFolder.ToException(translations, nameof(Folder.ParentId));
+        }
+        else if (context.Before is Folder before && entity.Scope != before.Scope)
+        {
+            throw new MercatorRefusal(400, "folder.scope", "A folder stays in its own tree.")
+                .ToException(translations, nameof(Folder.Scope));
         }
         else if (entity.ParentId != (context.Before as Folder)?.ParentId)
         {

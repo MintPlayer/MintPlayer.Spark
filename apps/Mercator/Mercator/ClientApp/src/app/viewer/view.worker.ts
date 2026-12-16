@@ -124,7 +124,7 @@ import {
   type ViewportView,
   buildScene,
 } from '@mintplayer/mercator-render';
-import { distance, GEOMETRY_TOLERANCE, type Vec2 } from '@mintplayer/mercator-core';
+import { distance, GEOMETRY_TOLERANCE, pcbUseOf, type Vec2 } from '@mintplayer/mercator-core';
 import {
   becomesSurveyPoint,
   commentOf,
@@ -206,13 +206,14 @@ import {
   type PatternPlan,
   isCarriedPicture,
   picturesOf,
+  MODIFY_COMMANDS,
 } from '@mintplayer/mercator-snap';
 import { IMPORT_RASTERS } from '../import/import.protocol';
 // Styles PRD D5, D23, D46, M3, M14: a style drawing's requests, and the starter served from the browser's file system.
 import { settleLineTypeScale, sheetLineTypeFactor, styleDrawingData } from '@mintplayer/mercator-snap';
 import { localCell, localIndex } from './local-source';
 import { runStyleOp, type StylePart } from './style-ops';
-import type { DrawingKind } from './style-protocol';
+import { isPcbKind, type DrawingKind } from './style-protocol';
 import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { boundaryChange, remapCopies } from './associative-change';
@@ -1069,6 +1070,9 @@ async function inCells<T>(
   return made;
 }
 
+/** The modify commands a PCB drawing refuses, by the id the page names its request with (PCB PRD F7). */
+const PCB_REFUSED_MODIFY: ReadonlySet<string> = new Set(MODIFY_COMMANDS.filter((command) => pcbUseOf(command) === 'refuse').map((command) => command.id));
+
 /**
  * A modify command (§5.37): each selected entity's records as they stand, from the cell its snaps came from or the edit
  * layer, go into the command. A record loaded from a cell is saved back to it, measured as the import measured it. The
@@ -1076,6 +1080,11 @@ async function inCells<T>(
  */
 async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modify' }>): Promise<void> {
   const started = performance.now();
+  // PCB PRD F7: the page greys out what a PCB drawing refuses, and runs none of it; the worker refuses it as well.
+  if (isPcbKind(view.kind) && PCB_REFUSED_MODIFY.has(request.name)) {
+    await applyEdit(view, [], [], started, [], ['pcbRefused']);
+    return;
+  }
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
     await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: modelPrintScaleOf(view), current: request.current, pointLabels: request.pointLabels });

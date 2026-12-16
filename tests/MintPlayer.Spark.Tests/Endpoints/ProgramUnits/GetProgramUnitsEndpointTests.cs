@@ -267,6 +267,64 @@ public class GetProgramUnitsEndpointTests(SparkSharedDatabase database)
     }
 
     /// <summary>
+    /// A unit's and a group's <c>rights</c> come on top of the target's right (docs/mercator_pcb_PRD.md D25): a feature
+    /// that only some callers see. Each must be held; a url unit, which demands nothing itself, is hidden by them too.
+    /// </summary>
+    [Fact]
+    public async Task Named_rights_hide_a_unit_and_a_group_unless_every_one_is_held()
+    {
+        var plain = MakePoUnit("People", PersonTypeId);
+        var gated = MakePoUnit("Companies", CompanyTypeId);
+        gated.Rights = ["NewPcbDesign/Person", "Preview/Company"];
+        var link = new ProgramUnit
+        {
+            Id = Guid.NewGuid(),
+            Name = TranslatedString.Create("Status"),
+            Type = "url",
+            Url = "https://status.example.com",
+            Rights = ["Preview/Company"],
+        };
+        var group = new ProgramUnitGroup
+        {
+            Id = GroupBId,
+            Name = TranslatedString.Create("PCB"),
+            Rights = ["NewPcbDesign/Person"],
+            ProgramUnits = [MakePoUnit("Designs", PersonTypeId)],
+        };
+        var config = new ProgramUnitsConfiguration
+        {
+            ProgramUnitGroups =
+            [
+                new ProgramUnitGroup { Id = GroupAId, Name = TranslatedString.Create("g"), ProgramUnits = [plain, gated, link] },
+                group,
+            ],
+        };
+        var perms = Substitute.For<IPermissionService>();
+        perms.IsAllowedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+        perms.IsAllowedAsync("Preview", "Company", Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
+        await using (var factory = CreateFactory(config, permissionService: perms))
+        {
+            var result = await GetConfigAsync(factory);
+
+            result.ProgramUnitGroups.Select(g => g.Id).Should().Equal([GroupAId, GroupBId], "the group's own right is held");
+            result.ProgramUnitGroups[0].ProgramUnits.Select(u => u.Id).Should().Equal(
+                [plain.Id], "one of the gated unit's two rights, and the url unit's only right, are missing");
+        }
+
+        var noPcb = Substitute.For<IPermissionService>();
+        noPcb.IsAllowedAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(true));
+        noPcb.IsAllowedAsync("NewPcbDesign", "Person", Arg.Any<CancellationToken>()).Returns(Task.FromResult(false));
+        await using (var factory = CreateFactory(config, permissionService: noPcb))
+        {
+            var result = await GetConfigAsync(factory);
+
+            result.ProgramUnitGroups.Select(g => g.Id).Should().Equal(
+                [GroupAId], "the group's right is missing, so none of its units shows, whatever their own rights");
+            result.ProgramUnitGroups[0].ProgramUnits.Select(u => u.Id).Should().Equal([plain.Id, link.Id]);
+        }
+    }
+
+    /// <summary>
     /// The menu loads in <c>UseSpark</c>, like the action catalogue, so a programUnits.json the loader refuses (an
     /// unknown type, a missing target, a url that is neither an app path nor an absolute http(s) URL) stops the host
     /// instead of failing the first GET /spark/program-units after the deployment went green.

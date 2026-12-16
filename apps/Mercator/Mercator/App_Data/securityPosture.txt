@@ -33,12 +33,16 @@ Administrator | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000010 | 
 Administrator | grant | Delete/Folder | 3e01ffff-0000-4000-8000-000000000051 | app
 Administrator | grant | Delete/ImportReport | 3e01ffff-0000-4000-8000-000000000021 | app
 Administrator | grant | History/Drawing | 3e01ffff-0000-4000-8000-000000000003 | app
+Administrator | grant | NewPcbDesign/Drawing | 3e01ffff-0000-4000-8000-000000000069 | app
+Administrator | grant | NewPcbFootprint/Drawing | 3e01ffff-0000-4000-8000-00000000006b | app
+Administrator | grant | NewPcbSymbol/Drawing | 3e01ffff-0000-4000-8000-00000000006a | app
 Administrator | grant | QueryRead/ImportReport | 3e01ffff-0000-4000-8000-000000000020 | app
 Administrator | grant | QueryReadEdit/CodeLibrary | 3e01ffff-0000-4000-8000-000000000065 | app
 Administrator | grant | QueryReadEdit/Drawing | 3e01ffff-0000-4000-8000-000000000002 | app
 Administrator | grant | QueryReadEdit/Folder | 3e01ffff-0000-4000-8000-000000000050 | app
 Administrator | grant | QueryReadEditNewDelete/CodeFeature | 3e01ffff-0000-4000-8000-000000000060 | app
 Administrator | grant | QueryReadEditNewDelete/CodeWord | 3e01ffff-0000-4000-8000-000000000062 | app
+Administrator | grant | QueryReadEditNewDelete/PcbComponent | 3e01ffff-0000-4000-8000-00000000006c | app
 Signed-in users | grant | CopyCodeLibrary/CodeLibrary | 3e01ffff-0000-4000-8000-000000000066 | app
 Signed-in users | grant | CopyStyle/MercatorShape | 3e01ffff-0000-4000-8000-00000000003f | app
 Signed-in users | grant | Delete/Drawing | 3e01ffff-0000-4000-8000-000000000011 | app

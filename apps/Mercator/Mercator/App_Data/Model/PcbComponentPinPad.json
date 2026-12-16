@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schemas.spark.mintplayer.com/v19/model.schema.json",
+  "persistentObject": {
+    "id": "1a906a0c-eba8-454e-8099-2be9a8b62fb5",
+    "name": "PcbComponentPinPad",
+    "clrType": "Mercator.Entities.PcbComponentPinPad",
+    "breadcrumb": "{Package}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "466d80a3-c67a-42d7-b79c-936cb04f6a42",
+        "name": "Gate",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "21962c43-5976-4a27-8646-2152b437ae04",
+        "name": "Package",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "f2aa9025-adb4-4db6-aa73-1d84af627adf",
+        "name": "Pad",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "52fcfbcb-1523-411c-97e7-e0c12dfd7cc4",
+        "name": "Pin",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}
