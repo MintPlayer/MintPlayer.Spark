@@ -1,9 +1,10 @@
 # PRD and plan: Placed symbols that follow their library
 
-**Status (2026-12-13):** built: M1–M9, on `feat/mercator-library-update`, in one pull request.
+**Status (2026-12-16):** M1–M9 merged in #835 (2026-12-14). M10, the newer ng-bootstrap that fixes #492 in the dock itself, is built on
+`chore/ng-bootstrap-22.41`, in pull request #862.
 - §2 holds the findings of four investigators. The ones a decision rests on were checked by hand, and three of them in the
   running app or by a test (§5).
-- §3 holds the decisions (D1–D20). §4 holds the owner's answers (Q1–Q7), and no question is open.
+- §3 holds the decisions (D1–D23). §4 holds the owner's answers (Q1–Q7), and no question is open.
 - §6 is the plan.
 
 This file is both the PRD and the plan. It amends `docs/mercator_styles_symbols_PRD.md` D25 ("An item is copied on use, with its
@@ -109,7 +110,8 @@ it would be worse: a copy could be moved to another library because its own was 
   script did. Each form has its own ETag now (`DrawingServiceTests.cs`).
 - **The Styles window of a large library was cut off.** Of a library with 27 items, the last five couldn't be reached: the window
   became taller than the editor, and the dock cut it off instead of letting it scroll. That is a fault of the dock
-  (MintPlayer/mintplayer-ng-bootstrap#492). One rule in `styles.scss` makes the window scroll until a version with the fix is used.
+  (MintPlayer/mintplayer-ng-bootstrap#492). A rule in `styles.scss` made the window scroll until `@mintplayer/ui-core` 1.18.0 fixed it in
+  the dock itself; that rule is gone.
 - **A library made just before could be missing from the list.** RavenDB answers a query from an index that runs a little behind the
   writes. The lists of folders, code libraries and reports wait for that index; the list of drawings didn't. An open drawing asks for the
   list once, when it opens or its tab is shown again. A library missing from that one answer counts as gone, so no message says that its
@@ -285,6 +287,17 @@ merge, had the shared database down from 20:20:24 to 20:20:32 and healthy before
   dock (`appOverCorner`); the measuring readout stays in the drawing and moves down below them.
   - Not chosen: keeping them in the room left of the windows. On a laptop with the Layers window open there is none.
   - Not chosen: a strip above the dock. The drawing and its windows would jump each time a message comes or goes.
+- **D23 — A split without weights stays without them until the dock fits it** (mintplayer-ng-bootstrap#498). Since ng-bootstrap 22.41
+  (#493) the dock fits a split without `sizes` to the windows sized by their content, and keeps the weights it is given as the app's own.
+  Mercator wrote `[1, 1]` into every split it rebuilt (`splitOf` in `sketch-panes.ts`), so on a phone the tools below the drawing took
+  half the screen: the drawing was 206 px high, and the phone E2E test's third tap landed on the command line.
+  - `splitOf` writes weights only where the split had them or where its parts differ, such as the room of a sketch that goes to the
+    drawing.
+  - The arrangement a browser kept from an earlier version has those even weights. `withoutEvenWeights` drops a split's weights when
+    they are all alike, as `arrangedLayout` reads what was kept. A split the dock fitted or the user dragged has weights of its own, so
+    this happens once.
+  - The dock's own part, a layout that arrives after its first render, is fixed in `@mintplayer/ui-core` 1.19.0 (with
+    `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2).
 
 ## 4. The owner's answers
 
@@ -330,7 +343,9 @@ CI runs the rest.
 | M8 | The deploys: D15 | – | The three scripts read side by side; proven by the next merge that deploys all apps | Built |
 | M9 | E2E of §1's "When is it done?", the texts in three languages, the documents | M1–M8 | New `MercatorLibraryUpdateTests.cs`: make a library, place its symbol, change the library, the message, update, undo, redo, reload; delete the library and make it again, "Not now", update. Replace on upload is covered by the specs and was tried by hand (§9), since a real library takes 21 imports | Built |
 
-Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone.
+| M10 | The newer ng-bootstrap (`@mintplayer/ng-bootstrap` 22.41.1, `@mintplayer/ui-core` 1.19.0, `@mintplayer/web-components` 3.15.2): the `styles.scss` rule for #492 removed; the auto-hidden windows (ng-bootstrap#494) kept by `snapshotOf`; D23 | M7 | `tool-windows.spec.ts`: `snapshotOf` keeps the auto-hidden windows; `withoutEvenWeights`, a phone's kept even weights dropped and other weights kept. `sketch-panes.spec.ts`: a split without weights stays so while its parts are even. E2E: the phone lasso test of `mercator_lasso_select_PRD.md` S3 | Built, in pull request #862 |
+
+Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 stand alone. M10 came after the merge, with the releases.
 
 ## 7. Out of scope
 
@@ -381,3 +396,12 @@ Order: M1 first, since nothing else helps without it, then M2 to M6. M7 and M8 s
   for a library made just before (F5, D21). The second one didn't come back in 13 local runs; the server test of D21 shows it every time.
 - 2026-12-14: with the windows in their right places, the Layers window covered the buttons of the message (F8, D22). Looked at in the
   browser with a font as wide as Linux': at 1520 px the message lies over that window, and at 390 px the readout stands below the message.
+- 2026-12-15: `@mintplayer/ui-core` 1.18.0 (with `@mintplayer/ng-bootstrap` 22.41.0 and `@mintplayer/web-components` 3.15.1) fixes
+  mintplayer-ng-bootstrap#492: a floating window sized by its content scrolls. The `styles.scss` rule that did this here is removed.
+  The same release can auto-hide a tool window (mintplayer-ng-bootstrap#494). `snapshotOf` rebuilt every layout the editor changed
+  from its other parts and would have lost those windows; it keeps them now (M10).
+- 2026-12-15: with 22.41.0 the phone E2E test of the lasso failed: the tools below the drawing took half the screen, where 22.40 sized
+  them to their content. Measured in the test: the drawing went from 678 px alone to 328/328, then 206/206, and the third tap fell on the
+  command line. Filed as mintplayer-ng-bootstrap#498.
+- 2026-12-16: mintplayer-ng-bootstrap#499 fixes the dock's part. Its spikes found Mercator's part too: `splitOf`'s `[1, 1]`. Both are
+  fixed here (D23), with `@mintplayer/ui-core` 1.19.0, `@mintplayer/ng-bootstrap` 22.41.1 and `@mintplayer/web-components` 3.15.2.

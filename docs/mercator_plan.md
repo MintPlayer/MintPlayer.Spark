@@ -1578,10 +1578,16 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     - the samples opened in Pythagoras, AutoCAD and Acrobat;
     - the owner's answers (2026-12-15): the Tiles project is in the solution and not packed; version 3 of the legal texts is in the
       app, in force from 2026-12-28 (the PRD's §11; live since the deploy of 2026-12-15, so the date stands); Ctrl+V keeps the coordinates.
+- **2026-12-16, the newer ng-bootstrap,** on `chore/ng-bootstrap-22.41`, pull request #862: `@mintplayer/ng-bootstrap` 22.41.1,
+  `@mintplayer/ui-core` 1.19.0 and `@mintplayer/web-components` 3.15.2. Recorded as M10 of
+  [mercator_library_update_PRD.md](mercator_library_update_PRD.md), whose `styles.scss` rule it removes (#492):
+  - auto-hidden windows (ng-bootstrap#494) are kept through every layout change the editor makes (`snapshotOf`);
+  - a phone's tools below the drawing are fitted to their content again (D23, ng-bootstrap#498): `splitOf` no longer writes even
+    weights, and the even weights a browser kept from before are dropped once.
 - **NEXT:**
-  - **#857**, found by #852's CI: an App or a webhook changed right after a delivery answered 409 "changed meanwhile". The change is
-    now done again on what is stored (`docs/apps_webhooks_PRD.md` D42), pull request #859. Then **#858**, the relational stores' delete
-    by id that can still conflict, in a pull request of its own (owner, 2026-12-15).
+  - ~~**#857**, found by #852's CI: an App or a webhook changed right after a delivery answered 409 "changed meanwhile".~~ Merged
+    (#859): the change is done again on what is stored (`docs/apps_webhooks_PRD.md` D42). ~~**#858**, the relational stores' delete
+    by id that can still conflict.~~ Merged (#860).
   - ~~The Spark issues #726, #742, #734, #774, #772 and #297, in a pull request of their own (owner, 2026-12-14), and then Stage 4.~~
     Merged (#846). Stage 4 is being built: see above.
   - ~~**Survey files in Upload, and the `.job` files Mercator refuses**~~ Built and merged (#838) (#836; the owner, 2026-12-14, before #831):

@@ -301,11 +301,15 @@ export function withToolPaneShown(layout: DockLayoutSnapshot, pane: string, dock
   return dockOpenPanes(layout).includes(pane) ? showDockPane(layout, pane, dock.options) : withToolPane(layout, pane, dock);
 }
 
-/** Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. */
+/**
+ * Any layout the dock takes or writes back, as a snapshot: the dock writes back snapshots, but takes a bare node too. The
+ * windows a user auto-hid stay hidden (ng-bootstrap#494): without them here, every change the editor made to the layout
+ * would lose those windows.
+ */
 export function snapshotOf(input: DockLayoutInput): DockLayoutSnapshot {
   if (input === null) return { root: null, floating: [] };
   if ('kind' in input) return { root: input, floating: [] };
-  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed };
+  return { root: input.root, floating: input.floating ?? [], toolbars: input.toolbars, closed: input.closed, autoHidden: input.autoHidden };
 }
 
 /** The dock keeps a window without a width by its corner alone; its bar's and its tabs' is known here. */
@@ -370,6 +374,33 @@ export function repairedLayout(layout: DockLayoutSnapshot, dock: ToolDock): Dock
   return { ...layout, floating: floating.map((window) => ({ ...window, bounds: at(now, window.id)!.bounds })) };
 }
 
+/** Whether what the browser kept is an object at all, before its fields are read. */
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/**
+ * Library update PRD D23 (ng-bootstrap#498): a kept split whose weights are all alike loses them, so that the dock fits it to its
+ * windows. Before ng-bootstrap 22.41 a window sized by its content could not be resized, and every split that had no weights was
+ * kept with even ones: the dock and `sketch-panes.ts` wrote them. Since then the dock keeps the weights it is given as the user's
+ * own, and those would hold a phone's tools at half the screen. A split the dock has fitted, or whose divider the user moved,
+ * has weights of its own, which stay. What the browser kept is not checked yet here, so what is no split is left as it is.
+ */
+export function withoutEvenWeights(kept: unknown): unknown {
+  const node = (value: unknown): unknown => {
+    if (!isRecord(value) || value['kind'] !== 'split' || !Array.isArray(value['children'])) return value;
+    const { sizes, ...split } = value;
+    const children = split['children'] as unknown[];
+    const even = Array.isArray(sizes) && sizes.every((size) => typeof size === 'number' && Math.abs(size - sizes[0]) <= 1e-9 * Math.abs(sizes[0]));
+    return { ...split, children: children.map(node), ...(even || sizes === undefined ? {} : { sizes }) };
+  };
+  if (!isRecord(kept)) return kept;
+  const { root, floating } = kept;
+  return {
+    ...kept,
+    ...('root' in kept ? { root: node(root) } : {}),
+    ...(Array.isArray(floating) ? { floating: floating.map((window: unknown) => (isRecord(window) && 'root' in window ? { ...window, root: node(window['root']) } : window)) } : {}),
+  };
+}
+
 /** A kept arrangement with the windows the user has now. */
 export interface ArrangedLayout {
   readonly layout: DockLayoutSnapshot;
@@ -381,11 +412,12 @@ export interface ArrangedLayout {
  * An arrangement kept from an earlier visit, or the one on the screen, with the windows the user has now
  * (docs/mercator_tool_customization_PRD.md D14): one that is gone leaves it, and one it doesn't know takes its place in it.
  * What is no arrangement at all (nothing kept yet, a hand edit) gives the default. `repair` puts defaults that were made for a
- * wider dock right (`repairedLayout`): for what was kept from an earlier visit, not for the arrangement on the screen.
+ * wider dock right (`repairedLayout`) and drops the even weights of an earlier version (`withoutEvenWeights`): for what was kept
+ * from an earlier visit, not for the arrangement on the screen.
  */
 export function arrangedLayout(kept: unknown, dock: ToolDock, repair = true): ArrangedLayout {
   // Before the dock moves the windows inside its own size, which would hide the places that were made for a wider one.
-  const { layout, dropped, added } = reconcileDockLayout(repair ? repairedLayout(kept as DockLayoutSnapshot, dock) : kept, {
+  const { layout, dropped, added } = reconcileDockLayout(repair ? repairedLayout(withoutEvenWeights(kept) as DockLayoutSnapshot, dock) : kept, {
     panes: Object.keys(dock.options),
     place: (pane) => BAR_PLACES[pane] ?? 'closed',
     paneOptions: dock.options,
