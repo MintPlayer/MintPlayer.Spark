@@ -1608,6 +1608,10 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     (D3–D20; the owner's rule: "The most advanced experience"). Built on 2026-12-16: the spikes and M1–M11, the tests once, and the
     check by hand. Left to the owner: Windows Explorer, the taskbar, the cursor under Windows, WebKit, and AutoCAD on a save (its
     §7).
+  - **#851, PCB design: a "PCB" program-unit group** (PCB projects, schematic symbols, footprints, components), "More or less like
+    Eagle or Ultiboard, but without any simulation": [mercator_pcb_PRD.md](mercator_pcb_PRD.md), PRD and plan in one, on
+    `feat/851-mercator-pcb`. Researched and written on 2026-12-16: D1–D16 proposed, Q1–Q19 for the grill, spikes S1–S12, stages
+    P0–P6 (P0–P4 = a 2-layer board made at a fab). NEXT: the grill.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,
