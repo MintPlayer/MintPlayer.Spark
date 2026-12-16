@@ -427,6 +427,13 @@ public sealed class StarterStyleDrawingTests : MercatorTest
             string.IsNullOrEmpty(item.Values.GetValue("fr")).Should().BeFalse();
             string.IsNullOrEmpty(item.Values.GetValue("nl")).Should().BeFalse();
         }
-        MercatorDrawingKind.Items.Select(i => i.Key).ToList().Should().Equal([EMercatorDrawingKind.Drawing, EMercatorDrawingKind.StyleDrawing]);
+        MercatorDrawingKind.Items.Select(i => i.Key).ToList().Should().Equal(
+        [
+            EMercatorDrawingKind.Drawing,
+            EMercatorDrawingKind.StyleDrawing,
+            EMercatorDrawingKind.PcbDesign,
+            EMercatorDrawingKind.PcbSymbol,
+            EMercatorDrawingKind.PcbFootprint,
+        ]);
     }
 }

@@ -17579,7 +17579,14 @@
         },
         "Scope": {
           "description": {
-            "en": "Whether the folder holds drawings or PCB designs and parts."
+            "en": "Whether the folder holds drawings or PCB designs and parts.",
+            "fr": "Indique si le dossier contient des dessins, ou des conceptions PCB et des composants.",
+            "nl": "Of de map tekeningen bevat, of PCB-ontwerpen en componenten."
+          },
+          "label": {
+            "en": "Holds",
+            "fr": "Contenu",
+            "nl": "Inhoud"
           }
         }
       },
@@ -18780,88 +18787,271 @@
     },
     "PcbComponent": {
       "attributes": {
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
         "Footprints": {
           "description": {
-            "en": "The packages it comes in, each a footprint of yours."
+            "en": "The packages it comes in, each a footprint of yours.",
+            "fr": "Les boîtiers dans lesquels il existe, chacun une de vos empreintes.",
+            "nl": "De behuizingen waarin het bestaat, elk een footprint van jou."
+          },
+          "label": {
+            "en": "Footprints",
+            "fr": "Empreintes",
+            "nl": "Footprints"
           }
         },
         "Gates": {
           "description": {
-            "en": "The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one."
+            "en": "The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one.",
+            "fr": "Les unités que le schéma place séparément, comme les quatre portes d'un quadruple ampli-op. La plupart des composants n'en ont qu'une.",
+            "nl": "De eenheden die een schema apart plaatst, zoals de vier poorten van een viervoudige opamp. De meeste componenten hebben er één."
+          },
+          "label": {
+            "en": "Gates",
+            "fr": "Unités",
+            "nl": "Eenheden"
           }
         },
         "Library": {
           "description": {
-            "en": "The name your lists group it under."
+            "en": "The name your lists group it under.",
+            "fr": "Le nom sous lequel vos listes le regroupent.",
+            "nl": "De naam waaronder je lijsten het groeperen."
+          },
+          "label": {
+            "en": "Library",
+            "fr": "Bibliothèque",
+            "nl": "Bibliotheek"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
           }
         },
         "Parameters": {
           "description": {
-            "en": "The value, the manufacturer's part number and whatever else a bill of materials lists."
+            "en": "The value, the manufacturer's part number and whatever else a bill of materials lists.",
+            "fr": "La valeur, la référence du fabricant et tout ce qu'une nomenclature indique d'autre.",
+            "nl": "De waarde, het onderdeelnummer van de fabrikant en wat een stuklijst verder vermeldt."
+          },
+          "label": {
+            "en": "Parameters",
+            "fr": "Paramètres",
+            "nl": "Parameters"
           }
         },
         "PinPads": {
           "description": {
-            "en": "Which pin of which gate lands on which pad, per package."
+            "en": "Which pin of which gate lands on which pad, per package.",
+            "fr": "Quelle broche de quelle unité arrive sur quelle pastille, par boîtier.",
+            "nl": "Welke pin van welke eenheid op welke pad komt, per behuizing."
+          },
+          "label": {
+            "en": "Pins and pads",
+            "fr": "Broches et pastilles",
+            "nl": "Pinnen en pads"
           }
         },
         "Prefix": {
           "description": {
-            "en": "The letters a designator starts with: R for a resistor, C for a capacitor, U for a chip."
+            "en": "The letters a designator starts with: R for a resistor, C for a capacitor, U for a chip.",
+            "fr": "Les lettres par lesquelles commence un repère : R pour une résistance, C pour un condensateur, U pour une puce.",
+            "nl": "De letters waarmee een referentie begint: R voor een weerstand, C voor een condensator, U voor een chip."
+          },
+          "label": {
+            "en": "Designator prefix",
+            "fr": "Préfixe du repère",
+            "nl": "Referentieprefix"
           }
         }
+      },
+      "label": {
+        "en": "Component",
+        "fr": "Composant",
+        "nl": "Component"
       }
     },
     "PcbComponentFootprint": {
       "attributes": {
         "Footprint": {
           "description": {
-            "en": "The footprint drawing the board shows it as."
+            "en": "The footprint drawing the board shows it as.",
+            "fr": "Le dessin d'empreinte sous lequel la carte le montre.",
+            "nl": "De footprinttekening waarmee de printplaat het toont."
+          },
+          "label": {
+            "en": "Footprint",
+            "fr": "Empreinte",
+            "nl": "Footprint"
           }
         },
         "Name": {
           "description": {
-            "en": "The package's name, such as SOIC-8 or DIP-8."
+            "en": "The package's name, such as SOIC-8 or DIP-8.",
+            "fr": "Le nom du boîtier, comme SOIC-8 ou DIP-8.",
+            "nl": "De naam van de behuizing, zoals SOIC-8 of DIP-8."
+          },
+          "label": {
+            "en": "Package",
+            "fr": "Boîtier",
+            "nl": "Behuizing"
           }
         }
+      },
+      "label": {
+        "en": "Package",
+        "fr": "Boîtier",
+        "nl": "Behuizing"
       }
     },
     "PcbComponentGate": {
       "attributes": {
         "Name": {
           "description": {
-            "en": "A, B, … for a part with several; empty for a part with one."
+            "en": "A, B, … for a part with several; empty for a part with one.",
+            "fr": "A, B, … pour un composant qui en a plusieurs ; vide pour un composant qui n'en a qu'une.",
+            "nl": "A, B, … voor een component met meerdere; leeg voor een component met één."
+          },
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
           }
         },
         "Symbol": {
           "description": {
-            "en": "The schematic symbol drawing this gate is shown as."
+            "en": "The schematic symbol drawing this gate is shown as.",
+            "fr": "Le dessin de symbole schématique sous lequel cette unité est montrée.",
+            "nl": "De schemasymbooltekening waarmee deze eenheid getoond wordt."
+          },
+          "label": {
+            "en": "Symbol",
+            "fr": "Symbole",
+            "nl": "Symbool"
           }
         }
+      },
+      "label": {
+        "en": "Gate",
+        "fr": "Unité",
+        "nl": "Eenheid"
+      }
+    },
+    "PcbComponentParameter": {
+      "attributes": {
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Value": {
+          "label": {
+            "en": "Value",
+            "fr": "Valeur",
+            "nl": "Waarde"
+          }
+        }
+      },
+      "label": {
+        "en": "Parameter",
+        "fr": "Paramètre",
+        "nl": "Parameter"
       }
     },
     "PcbComponentPinPad": {
       "attributes": {
         "Gate": {
           "description": {
-            "en": "The gate, by its name; empty for a part with one."
+            "en": "The gate, by its name; empty for a part with one.",
+            "fr": "L'unité, par son nom ; vide pour un composant qui n'en a qu'une.",
+            "nl": "De eenheid, bij naam; leeg voor een component met één."
+          },
+          "label": {
+            "en": "Gate",
+            "fr": "Unité",
+            "nl": "Eenheid"
           }
         },
         "Package": {
           "description": {
-            "en": "The package, by its name."
+            "en": "The package, by its name.",
+            "fr": "Le boîtier, par son nom.",
+            "nl": "De behuizing, bij naam."
+          },
+          "label": {
+            "en": "Package",
+            "fr": "Boîtier",
+            "nl": "Behuizing"
           }
         },
         "Pad": {
           "description": {
-            "en": "The pad's number on the footprint."
+            "en": "The pad's number on the footprint.",
+            "fr": "Le numéro de la pastille sur l'empreinte.",
+            "nl": "Het nummer van de pad op de footprint."
+          },
+          "label": {
+            "en": "Pad",
+            "fr": "Pastille",
+            "nl": "Pad"
           }
         },
         "Pin": {
           "description": {
-            "en": "The pin's number on the symbol."
+            "en": "The pin's number on the symbol.",
+            "fr": "Le numéro de la broche sur le symbole.",
+            "nl": "Het nummer van de pin op het symbool."
+          },
+          "label": {
+            "en": "Pin",
+            "fr": "Broche",
+            "nl": "Pin"
           }
         }
+      },
+      "label": {
+        "en": "Pin and pad",
+        "fr": "Broche et pastille",
+        "nl": "Pin en pad"
       }
     }
   },
@@ -18941,6 +19131,13 @@
         "en": "Files that didn't open right",
         "fr": "Fichiers qui ne se sont pas bien ouverts",
         "nl": "Bestanden die niet goed openden"
+      }
+    },
+    "GetPcbComponents": {
+      "label": {
+        "en": "Components",
+        "fr": "Composants",
+        "nl": "Componenten"
       }
     },
     "My_CodeLibraries": {
