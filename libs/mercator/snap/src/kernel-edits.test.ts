@@ -9,6 +9,9 @@ import {
   Line,
   LwPolyline,
   LwPolylineVertex,
+  PcbPart,
+  PcbShape,
+  PcbZone,
   TextEntity,
   XY,
   XYZ,
@@ -214,6 +217,53 @@ describe('FILLET', () => {
     expect(runKernel([line(X, Y, X + 4, Y), line(X, Y + 1, X + 4, Y + 1)], { op: 'fillet', picks: [[X + 1, Y], [X + 1, Y + 1]], radius: 1 }).said).toEqual(['filletParallel']);
     expect(runKernel([line(X, Y, X + 1, Y), line(X, Y, X, Y + 1)], { op: 'fillet', picks: [[X + 0.5, Y], [X, Y + 0.5]], radius: 5 }).said).toEqual(['filletTooLarge']);
     expect(runKernel([circle(X, Y, 1), line(X, Y, X + 4, Y)], { op: 'fillet', picks: [[X + 1, Y], [X + 2, Y]], radius: 1 }).refused).toEqual(['CIRCLE']);
+  });
+});
+
+describe('PCB tracks (docs/mercator_pcb_PRD.md S1d)', () => {
+  function track(net: number): LwPolyline {
+    const p = new LwPolyline();
+    p.vertices = [new LwPolylineVertex(new XY(X, Y)), new LwPolylineVertex(new XY(X + 5, Y)), new LwPolylineVertex(new XY(X + 10, Y))];
+    p.constantWidth = 0.25;
+    p.layer = layer;
+    const shape = new PcbShape();
+    shape.net = net;
+    shape.locked = true;
+    p.pcb = shape;
+    return p;
+  }
+
+  it('a trimmed track keeps its net, its lock and its width in every piece, each with its own copy', () => {
+    const t = track(7);
+    const edges = [seg([X + 3, Y - 1], [X + 3, Y + 1]), seg([X + 6, Y - 1], [X + 6, Y + 1])];
+    const pieces = runKernel([t], { op: 'trim', pick: [X + 4.5, Y], edges }).replaced[0].pieces;
+    expect(pieces).toHaveLength(2);
+    for (const piece of pieces) {
+      expect(piece).toBeInstanceOf(LwPolyline);
+      expect((piece as LwPolyline).constantWidth).toBe(0.25);
+      expect(piece.pcb?.net).toBe(7);
+      expect(piece.pcb?.locked).toBe(true);
+      expect(piece.pcb).not.toBe(t.pcb);
+    }
+    expect(pieces[0].pcb).not.toBe(pieces[1].pcb);
+  });
+
+  it('a piece of a pour or of a placed part keeps the net but neither the zone nor the part', () => {
+    const t = track(3);
+    t.pcb!.zone = new PcbZone();
+    t.pcb!.part = new PcbPart();
+    const piece = runKernel([t], { op: 'break', first: [X + 4, Y], second: [X + 4, Y] }).replaced[0].pieces[0];
+    expect(piece.pcb?.net).toBe(3);
+    expect(piece.pcb?.zone).toBeNull();
+    expect(piece.pcb?.part).toBeNull();
+  });
+
+  it('a shape with no PCB side, or one with no net and no lock, gives pieces with none', () => {
+    const plain = line(X, Y, X + 10, Y);
+    expect(runKernel([plain], { op: 'break', first: [X + 4, Y], second: [X + 4, Y] }).replaced[0].pieces[0].pcb).toBeNull();
+    const bare = track(0);
+    bare.pcb!.locked = false;
+    expect(runKernel([bare], { op: 'break', first: [X + 4, Y], second: [X + 4, Y] }).replaced[0].pieces[0].pcb).toBeNull();
   });
 });
 

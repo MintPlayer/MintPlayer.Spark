@@ -1608,6 +1608,15 @@ on master: #730 (Stage 0), then #732 (Stage 1); a later stage joins it on top (P
     (D3–D20; the owner's rule: "The most advanced experience"). Built on 2026-12-16: the spikes and M1–M11, the tests once, and the
     check by hand. Left to the owner: Windows Explorer, the taskbar, the cursor under Windows, WebKit, and AutoCAD on a save (its
     §7).
+  - **#851, PCB design:** "More or less like Eagle or Ultiboard, but without any simulation". The PRD and plan are one file,
+    [mercator_pcb_PRD.md](mercator_pcb_PRD.md), on `feat/851-mercator-pcb`. Researched and grilled on 2026-12-16 (D1–D24).
+    - **Menu groups:** Projects (Mercator's .sln) and PCB (PCB designs, components, schematic symbols, footprints).
+    - **Model:** PCB data in Mercator's model, isolated; one design keeps schematic and board in step live, with Freeze.
+    - **Parts and code:** LibrePCB's and KiCad's libraries built in; shove from day one; the PCB core and our own autorouter in
+      Polyglot.
+    - **Links:** a two-way enclosure link through a generic xref.
+    - **Stages:** P0–P8, one pull request each, behind a flag until P4 (the MVP).
+    - NEXT: P0, starting with S1 and S2.
   - #760's S3: the owner checks the lasso's ✓ and ✕ on their own phone; the emulated check passed.
   - #751 is complete: §5.53, §5.54 and §5.55 are built, and #753's last spikes in its scope (S6, S7) are done. Left:
     the phone tray's check above. ~~Then #752 (custom styles),~~ (#801, above) and creating a plane's border (#753 D10,

@@ -18,6 +18,9 @@ public partial class MercatorContext : SparkContext
     /// <summary>What the codes of a survey mean, per user (docs/mercator_surveying_PRD.md D13).</summary>
     public IQueryable<CodeLibrary> CodeLibraries => Session.Query<CodeLibrary>();
 
+    /// <summary>A user's own PCB components (docs/mercator_pcb_PRD.md D6).</summary>
+    public IQueryable<PcbComponent> PcbComponents => Session.Query<PcbComponent>();
+
     /// <summary>"Didn't open right" reports (§5.28): the administrator's query page only.</summary>
     public IQueryable<ImportReport> ImportReports => Session.Query<ImportReport>();
 

@@ -13,6 +13,18 @@ public enum EMercatorDrawingKind
 
     /// <summary>A library of symbols, line styles and fill patterns: one layer per item (D2, D3).</summary>
     StyleDrawing,
+
+    // The PCB kinds (docs/mercator_pcb_PRD.md D1, D6), appended so the stored values keep their meaning. My drawings lists
+    // none of them; each has its own list under PCB, its own quota (D24) and its own right (D25).
+
+    /// <summary>A PCB design: its schematic sheets and its board in one document (docs/mercator_pcb_PRD.md D4).</summary>
+    PcbDesign,
+
+    /// <summary>A schematic symbol of the user's PCB parts (docs/mercator_pcb_PRD.md D6).</summary>
+    PcbSymbol,
+
+    /// <summary>A footprint of the user's PCB parts (docs/mercator_pcb_PRD.md D6).</summary>
+    PcbFootprint,
 }
 
 /// <summary>
@@ -37,6 +49,21 @@ public sealed class MercatorDrawingKind : TransientLookupReference<EMercatorDraw
         {
             Key = EMercatorDrawingKind.StyleDrawing,
             Values = _TS("Style drawing", "Dessin de styles", "Stijltekening"),
+        },
+        new MercatorDrawingKind
+        {
+            Key = EMercatorDrawingKind.PcbDesign,
+            Values = _TS("PCB design", "Conception PCB", "PCB-ontwerp"),
+        },
+        new MercatorDrawingKind
+        {
+            Key = EMercatorDrawingKind.PcbSymbol,
+            Values = _TS("Schematic symbol", "Symbole schématique", "Schemasymbool"),
+        },
+        new MercatorDrawingKind
+        {
+            Key = EMercatorDrawingKind.PcbFootprint,
+            Values = _TS("Footprint", "Empreinte", "Footprint"),
         },
     ];
 }

@@ -21,6 +21,7 @@ using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Sessions;
+using MintPlayer.Spark.Queries;
 using MintPlayer.Spark.Services;
 using MintPlayer.Spark.Testing;
 using Raven.Client.Documents.Operations.Indexes;
@@ -43,12 +44,13 @@ public sealed class DrawingServiceTests : MercatorTest
             => Task.FromResult<IEnumerable<string>>([]);
     }
 
-    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, HeldRights? rights = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
+        services.AddSingleton<IPermissionService>(rights ?? new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -400,7 +402,7 @@ public sealed class DrawingServiceTests : MercatorTest
         public void AddNotification(string message, NotificationKind kind = NotificationKind.Info) => AddNotification(TranslatedString.Create(message), kind);
     }
 
-    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName, string? id = null)
+    private static async Task<Target> AskAsync(ServiceProvider sp, DisableActionsPhase phase, DisableActionsTargetKind kind, string? actionName, string? id = null, string? query = null)
     {
         using var scope = sp.CreateScope();
         var actions = ActivatorUtilities.CreateInstance<DrawingActions>(scope.ServiceProvider);
@@ -411,23 +413,28 @@ public sealed class DrawingServiceTests : MercatorTest
             TargetKind = kind,
             ActionName = actionName,
             Id = id,
+            Query = query is null ? null : new SparkQueryInfo { Id = Guid.NewGuid(), Name = query, Source = $"Custom.{query}", SortColumns = [] },
         });
         return target;
     }
+
+    /// <summary>The actions that make a PCB design, symbol or footprint (PCB PRD D1, D25).</summary>
+    private static readonly string[] PcbMakers = [PcbKinds.NewPcbDesign, PcbKinds.NewPcbSymbol, PcbKinds.NewPcbFootprint];
 
     [Fact]
     public async Task Past_the_drawing_quota_the_list_withholds_New_and_says_why_and_a_create_is_refused()
     {
         var sp = Container(new User("users/1"), q => q.MaxDrawings = 1);
         var list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
-        list.Disabled.Should().BeEmpty();
+        // A list of drawings never offers the PCB kinds' actions: they have lists of their own (PCB PRD D1).
+        list.Disabled.Should().BeEquivalentTo(PcbMakers);
         list.Notifications.Should().BeEmpty();
 
         await CreateAsync(sp);
 
         list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
         // A new style drawing is a drawing too (styles PRD D23). The file manager's Upload follows New (folders PRD D16).
-        list.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing"]);
+        list.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing", .. PcbMakers]);
         var notice = list.Notifications.Should().ContainSingle().Which;
         notice.Kind.Should().Be(NotificationKind.Warning);
         notice.Message.GetValue("en").Should().Be("You have 1 drawings, the most allowed is 1. Delete one first.");
@@ -452,13 +459,13 @@ public sealed class DrawingServiceTests : MercatorTest
         var sp = Container(new User("users/1"));
         var key = await CreateAsync(sp);
         Status(await ApplyAsync(sp, key, 1, Upsert(Handle("a", 0)))).Should().Be(200);
-        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null)).Disabled.Should().BeEmpty();
+        (await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null)).Disabled.Should().BeEquivalentTo(PcbMakers);
 
         // A save over the quota is refused, so storage stands past it only once the quota is lowered (or batches in
         // flight overshoot it, §5.15).
         var lowered = Container(new User("users/1"), q => q.MaxStorageBytes = 1);
         var list = await AskAsync(lowered, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null);
-        list.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing"]);
+        list.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing", .. PcbMakers]);
         var notice = list.Notifications.Should().ContainSingle().Which;
         notice.Kind.Should().Be(NotificationKind.Warning);
         notice.Message.GetValue("en").Should().StartWith("Your drawings may use at most");
@@ -466,6 +473,64 @@ public sealed class DrawingServiceTests : MercatorTest
 
         // The API's create refuses as well: it is what refuses an upload.
         Status(await Call(lowered, s => s.CreateAsync(new CreateDrawingRequest("x", null, null, null), default))).Should().Be(413);
+    }
+
+    private static CreateDrawingRequest Made(EMercatorDrawingKind kind, string name) => new(name, null, null, null, Kind: kind);
+
+    private static IEnumerable<string?> Listed(IResult list, string property)
+        => Body(list).GetProperty("drawings").EnumerateArray().Select(d => d.GetProperty(property).GetString());
+
+    [Fact]
+    public async Task A_PCB_kind_is_made_and_listed_only_with_its_own_right()
+    {
+        // PCB PRD D25: the menu hides the PCB lists from a caller without the right, and the server refuses too, as it refuses a
+        // kind it does not know.
+        var without = Container(new User("users/1"));
+        var refused = await Call(without, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbDesign, "Board"), default));
+        Status(refused).Should().Be(400);
+        Body(refused).GetProperty("code").GetString().Should().Be("drawing.kind");
+        Status(await Call(without, s => s.ListAsync(nameof(EMercatorDrawingKind.PcbDesign), default))).Should().Be(400);
+
+        var sp = Container(new User("users/1"), rights: new HeldRights($"{PcbKinds.NewPcbDesign}/Drawing"));
+        var board = await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbDesign, "Board"), default));
+        Status(board).Should().Be(200);
+        // One right makes one kind: a schematic symbol needs its own.
+        Status(await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "Resistor"), default))).Should().Be(400);
+        await CreateAsync(sp);
+
+        // Each list lists its own kind (D1): the board is not among the drawings, nor the plan among the PCB designs.
+        Listed(await Call(sp, s => s.ListAsync(nameof(EMercatorDrawingKind.PcbDesign), default)), "key")
+            .Should().Equal(Body(board).GetProperty("key").GetString());
+        Listed(await Call(sp, s => s.ListAsync(null, default)), "kind").Should().Equal(nameof(EMercatorDrawingKind.Drawing));
+
+        using var session = Store.OpenSession();
+        (await session.ToListAsync(session.Query<Drawing>())).Select(d => d.Kind)
+            .Should().BeEquivalentTo([EMercatorDrawingKind.PcbDesign, EMercatorDrawingKind.Drawing]);
+    }
+
+    [Fact]
+    public async Task A_PCB_kind_counts_against_its_own_quota_and_not_the_drawings()
+    {
+        var sp = Container(new User("users/1"), q =>
+        {
+            q.MaxDrawings = 1;
+            q.MaxPcbDesigns = 1;
+        }, new HeldRights($"{PcbKinds.NewPcbDesign}/Drawing"));
+        await CreateAsync(sp);
+        (await DrawingQuotaRefusalAsync(sp)).Should().NotBeNull();
+
+        // The drawings' quota is reached, and a PCB design is still made: it has a quota of its own (PCB PRD F2).
+        Status(await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbDesign, "Board"), default))).Should().Be(200);
+        var second = await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbDesign, "Second board"), default));
+        Status(second).Should().Be(409);
+        Body(second).GetProperty("code").GetString().Should().Be("quota.pcbDesigns");
+        Body(second).GetProperty("args").EnumerateArray().Select(a => a.GetInt32()).Should().Equal(1, 1);
+
+        // The PCB designs' list never offers what makes other kinds, and past its quota withholds its own action and says why.
+        var list = await AskAsync(sp, DisableActionsPhase.Load, DisableActionsTargetKind.Query, null, query: "My_PcbDesigns");
+        list.Disabled.Should().BeEquivalentTo(["New", "NewStyleDrawing", .. PcbMakers]);
+        list.Notifications.Should().ContainSingle().Which.Message.GetValue("en")
+            .Should().Be("You have 1 PCB designs, the most allowed is 1. Delete one first.");
     }
 
     [Fact]

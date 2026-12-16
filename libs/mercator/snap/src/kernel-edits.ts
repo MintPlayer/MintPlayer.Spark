@@ -9,6 +9,7 @@ import {
   Line,
   LwPolyline,
   LwPolylineVertex,
+  PcbShape,
   Polyline2D,
   Polyline3D,
   polyline3D,
@@ -98,7 +99,7 @@ const JOIN_TOLERANCE = GEOMETRY_TOLERANCE * 10;
 const normalOf = (entity: Entity): XYZ => (entity instanceof Line || entity instanceof Polyline3D ? new XYZ(0, 0, 1) : (entity as unknown as { normal: XYZ }).normal);
 export const thicknessOf = (entity: Entity): number => (entity as unknown as { thickness?: number }).thickness ?? 0;
 
-/** What every entity carries that a piece of it keeps: the owner, the layer and the look. */
+/** What every entity carries that a piece of it keeps: the owner, the layer, the look and a track's net. */
 export function like<T extends Entity>(target: T, original: Entity): T {
   target.owner = original.owner;
   target.layer = original.layer;
@@ -108,7 +109,20 @@ export function like<T extends Entity>(target: T, original: Entity): T {
   target.lineWeight = original.lineWeight;
   target.transparency = original.transparency;
   target.isInvisible = original.isInvisible;
+  target.pcb = original.pcb === null ? null : pcbPiece(original.pcb);
   return target;
+}
+
+/**
+ * The PCB side a piece of a shape keeps (docs/mercator_pcb_PRD.md S1d): a trimmed or broken track stays on its net and keeps its
+ * lock. A piece of a pour or of a placed part is neither, so the zone and the part stay behind. A copy, never the original's.
+ */
+function pcbPiece(original: PcbShape): PcbShape | null {
+  if (original.net === 0 && !original.locked) return null;
+  const piece = new PcbShape();
+  piece.net = original.net;
+  piece.locked = original.locked;
+  return piece;
 }
 
 /** The chain of segments as one arc (its centre, radius, start angle and signed sweep), when they are one arc. */
@@ -206,6 +220,8 @@ function flatEntity(original: Entity, polyline: Polyline, height: number): LwPol
   result.normal = normal;
   result.elevation = turnedHeight(result, height);
   result.thickness = thicknessOf(original);
+  // The polyline's width belongs to all of it, so every piece keeps it: a trimmed track stays as wide (PCB S1d).
+  if (original instanceof LwPolyline) result.constantWidth = original.constantWidth;
   return result;
 }
 

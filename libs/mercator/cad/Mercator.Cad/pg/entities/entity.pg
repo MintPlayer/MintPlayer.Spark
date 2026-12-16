@@ -15,6 +15,7 @@ import { Layer } from "../tables/layer"
 import { LineType } from "../tables/linetype"
 import { EntityPlotStyleType } from "../header/headerenums"
 import { EntityAnimation } from "../animation"
+import { PcbShape } from "../pcb/pcb"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
 
 // The line type scale of a new entity.
@@ -47,4 +48,7 @@ abstract class Entity : CadObject {
   // The animation of the shape (animation.pg): its tracks in every clip. Null while it has none. Mercator's own, so no DXF code:
   // the DXF and DWG writers get it as an XRecord of the extension dictionary (animation-xrecord.ts).
   var animation: EntityAnimation? = null
+  // The PCB side of the shape (pcb.pg, docs/mercator_pcb_PRD.md D3): a track's net, a pour's rules, a placed part. Null while it has
+  // none, and always in a survey drawing. Mercator's own, so no DXF code: the writers get it as an XRecord (pcb-xrecord.ts).
+  var pcb: PcbShape? = null
 }

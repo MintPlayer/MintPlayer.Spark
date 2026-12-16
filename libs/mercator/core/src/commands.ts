@@ -7,13 +7,28 @@ import { fromUcs, vectorFromUcs, WORLD_UCS, type Ucs } from './ucs';
 /** A command's place in the toolbar, by task (D30). */
 export type CommandGroup = 'draw' | 'modify' | 'survey' | 'annotate' | 'measure' | 'view' | 'edit';
 
+/**
+ * What a command does in a PCB design, symbol or footprint (docs/mercator_pcb_PRD.md S1, F7):
+ * - `allow`: it runs as anywhere;
+ * - `guarded`: it runs, and the CAD library guards the PCB shapes one by one. A trim's pieces keep their net, a mirror turns
+ *   a part to the other side, and a fillet on copper or an explode of a placed part is refused;
+ * - `refuse`: it is greyed out, and the worker refuses it too. A scale breaks pad sizes and track widths, divide and measure
+ *   make points, and overkill could take a pad for a duplicate.
+ */
+export type PcbUse = 'allow' | 'guarded' | 'refuse';
+
 /** What the registry knows of a command: its English id, its group, and its AutoCAD-compatible aliases. */
 export interface CommandInfo {
   readonly id: string;
   readonly group: CommandGroup;
   /** Matched without case: `L`, `PL`, `TR`, … */
   readonly aliases: readonly string[];
+  /** What it does in a PCB drawing; absent is {@link pcbUseOf}'s default. */
+  readonly pcb?: PcbUse;
 }
+
+/** A command's use in a PCB drawing: its own, or else `refuse` for the survey commands and `allow` for the rest. */
+export const pcbUseOf = (command: CommandInfo): PcbUse => command.pcb ?? (command.group === 'survey' ? 'refuse' : 'allow');
 
 /** Lower case, without accents: how the palette compares names ("décaler" is "decaler"). */
 const folded = (text: string): string =>

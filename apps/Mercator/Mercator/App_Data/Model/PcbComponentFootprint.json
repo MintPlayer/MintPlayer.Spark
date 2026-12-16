@@ -1,0 +1,37 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "a4ae13a8-b85b-4e53-abac-2bf9b43bd296",
+    "name": "PcbComponentFootprint",
+    "clrType": "Mercator.Entities.PcbComponentFootprint",
+    "breadcrumb": "{Name}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "bb3ce050-f889-4b8c-a705-6437992c267b",
+        "name": "Footprint",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ec4926a2-1ccd-4c43-9a6d-33f04a80a001",
+        "name": "Name",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

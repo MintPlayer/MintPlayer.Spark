@@ -6,6 +6,24 @@
     "selectionRule": "=0",
     "refreshOnCompleted": false
   },
+  "NewPcbDesign": {
+    "icon": "plus-square",
+    "showedOn": "query",
+    "selectionRule": "=0",
+    "refreshOnCompleted": false
+  },
+  "NewPcbSymbol": {
+    "icon": "plus-square",
+    "showedOn": "query",
+    "selectionRule": "=0",
+    "refreshOnCompleted": false
+  },
+  "NewPcbFootprint": {
+    "icon": "plus-square",
+    "showedOn": "query",
+    "selectionRule": "=0",
+    "refreshOnCompleted": false
+  },
   "ReportFile": {
     "icon": "flag",
     "showedOn": "query",

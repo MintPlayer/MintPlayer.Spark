@@ -7,6 +7,7 @@ using Mercator.Indexes;
 using Mercator.LookupReferences;
 using Microsoft.Extensions.Options;
 using MintPlayer.SourceGenerators.Attributes;
+using MintPlayer.Spark.Abstractions.Authorization;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.EditorHosting;
 using MintPlayer.Spark.Files.Storage;
@@ -73,6 +74,7 @@ public sealed partial class DrawingService
     [Inject] private readonly IFileStore files;
     [Inject] private readonly ISparkEntityFiles entityFiles;
     [Inject] private readonly MercatorAccess access;
+    [Inject] private readonly IPermissionService permissions;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
     [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingChannels channels;
@@ -192,22 +194,26 @@ public sealed partial class DrawingService
         if (access.UserId is not { } userId) return (null, TypedResults.Unauthorized());
         if (request.Crs is { } crs && !EpsgCode().IsMatch(crs)) return (null, new MercatorRefusal(400, "drawing.crs", "The coordinate system is an EPSG code, such as EPSG:31370.").ToResult());
         if (request.VerticalDatum is { Length: > 0 } vd && !EpsgCode().IsMatch(vd)) return (null, new MercatorRefusal(400, "drawing.verticalDatum", "The vertical datum is an EPSG code, such as EPSG:5710.").ToResult());
+        var kind = request.Kind ?? EMercatorDrawingKind.Drawing;
+        // A PCB kind needs its right (docs/mercator_pcb_PRD.md D25), and answers as an unknown kind without it.
+        if (!Enum.IsDefined(kind) || !await PcbKinds.MayAsync(permissions, kind, ct))
+            return (null, UnknownKind());
 
-        if (await DrawingQuotaRefusalAsync(userId, ct) is { } refusal)
+        if (await DrawingQuotaRefusalAsync(userId, kind, ct) is { } refusal)
             return (null, refusal.ToResult());
         // As the list withholds New and Upload past it (PRD §5.26).
         if (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes)
             return (null, StorageQuota());
         // Into a folder of the caller's only (folders PRD D2, D16). This store is not Spark's save, so DrawingActions'
         // before-save hook does not run here. Another user's folder answers as a missing one (D26).
-        if (!await folders.IsOwnersFolderAsync(request.FolderId, userId, ct))
+        if (!await folders.IsOwnersFolderAsync(request.FolderId, userId, FolderService.ScopeOf(kind), ct))
             return (null, FolderService.NoSuchFolder.ToResult());
 
         var now = DateTimeOffset.UtcNow;
         var drawing = new Drawing
         {
             Name = CleanName(request.Name),
-            Kind = request.Kind ?? EMercatorDrawingKind.Drawing,
+            Kind = kind,
             Crs = request.Crs ?? "EPSG:31370",
             VerticalDatum = request.VerticalDatum is { Length: > 0 } v ? v : null,
             Linework = request.Linework ?? LineworkMode.Linked,
@@ -252,12 +258,22 @@ public sealed partial class DrawingService
     /// Why <paramref name="userId"/> may not make another drawing, or null while one more fits the drawing quota (D29).
     /// The one rule for both ways a drawing is made: this API's create, and Spark's New (<c>DrawingActions</c>).
     /// </summary>
-    public async Task<MercatorRefusal?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
+    public Task<MercatorRefusal?> DrawingQuotaRefusalAsync(string userId, CancellationToken ct)
+        => DrawingQuotaRefusalAsync(userId, EMercatorDrawingKind.Drawing, ct);
+
+    /// <summary>
+    /// The quota of <paramref name="kind"/>: drawings and style drawings count together, and each PCB kind on its own
+    /// (docs/mercator_pcb_PRD.md D24).
+    /// </summary>
+    public async Task<MercatorRefusal?> DrawingQuotaRefusalAsync(string userId, EMercatorDrawingKind kind, CancellationToken ct)
     {
         // Not stale: a drawing made a moment ago must count, or quick creates pass the quota (seen: 6 of 5).
-        var count = await session.CountAsync(session.Query<Drawing>(IndexWait).Where(MercatorAccess.StoredFor(userId)), ct);
-        return count >= Q.MaxDrawings
-            ? new MercatorRefusal(409, "quota.drawings", $"You have {count} drawings, the most allowed is {Q.MaxDrawings}. Delete one first.", count, Q.MaxDrawings)
+        var count = await session.CountAsync(session.Query<Drawing>(IndexWait)
+            .Where(MercatorAccess.StoredFor(userId))
+            .Where(PcbKinds.CountedWith(kind)), ct);
+        var max = PcbKinds.QuotaOf(kind, Q);
+        return count >= max
+            ? new MercatorRefusal(409, PcbKinds.QuotaCode(kind), PcbKinds.QuotaEnglish(kind, count, max), count, max)
             : null;
     }
 
@@ -265,8 +281,12 @@ public sealed partial class DrawingService
     /// Why <paramref name="userId"/> may not make or upload another drawing, or null: the drawing quota, then the storage
     /// quota (D29). New and Upload both make a drawing (PRD §5.26).
     /// </summary>
-    public async Task<MercatorRefusal?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
-        => await DrawingQuotaRefusalAsync(userId, ct)
+    public Task<MercatorRefusal?> NewDrawingRefusalAsync(string userId, CancellationToken ct)
+        => NewDrawingRefusalAsync(userId, EMercatorDrawingKind.Drawing, ct);
+
+    /// <summary>The same for a drawing of <paramref name="kind"/>, whose own quota counts (docs/mercator_pcb_PRD.md D24).</summary>
+    public async Task<MercatorRefusal?> NewDrawingRefusalAsync(string userId, EMercatorDrawingKind kind, CancellationToken ct)
+        => await DrawingQuotaRefusalAsync(userId, kind, ct)
             ?? (await StorageBytesAsync(userId, ct, fresh: true) >= Q.MaxStorageBytes ? StorageRefusal : null);
 
     /// <summary>
@@ -292,15 +312,21 @@ public sealed partial class DrawingService
         EMercatorDrawingKind? only = null;
         if (kind is { Length: > 0 })
         {
-            if (!Enum.TryParse<EMercatorDrawingKind>(kind, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed))
-                return Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
+            // A PCB kind without its right answers as an unknown one (docs/mercator_pcb_PRD.md D25).
+            if (!Enum.TryParse<EMercatorDrawingKind>(kind, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed)
+                || !await PcbKinds.MayAsync(permissions, parsed, ct))
+                return UnknownKind();
             only = parsed;
         }
+        // Without a kind, the drawings and style drawings: the PCB kinds have lists of their own (PCB PRD D1), and their
+        // thousands of parts would push drawings out of a list cut at the quota. The cut is the kind's own quota.
+        var listed = only ?? EMercatorDrawingKind.Drawing;
         // With a drawing made just before: the editor asks once, and takes a library that isn't listed for gone (library update PRD D21).
         var drawings = await session.ToListAsync(session.Query<Drawing>(IndexWait)
             .Where(MercatorAccess.StoredFor(userId))
+            .Where(PcbKinds.CountedWith(listed))
             .OrderByDescending(d => d.ModifiedAt)
-            .Take(Q.MaxDrawings), ct);
+            .Take(PcbKinds.QuotaOf(listed, Q)), ct);
         var folderIds = drawings.Select(d => d.FolderId).OfType<string>().Distinct().ToList();
         var folders = folderIds.Count == 0 ? null : await session.LoadAsync<Folder>(folderIds, ct);
         return TypedResults.Ok(new
@@ -316,12 +342,14 @@ public sealed partial class DrawingService
                 d.ModifiedAt,
                 folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
             }),
-            storageBytes = drawings.Sum(d => d.ContentBytes),
+            // Every kind's bytes, the PCB kinds' too: they share the storage quota (PCB PRD D24).
+            storageBytes = await StorageBytesAsync(userId, ct),
             maxStorageBytes = Q.MaxStorageBytes,
-            // How many drawings the caller has of every kind, and how many they may have: a library upload counts the style
-            // drawings it makes against the room left before it makes the first (leftovers PRD D18).
+            // How many drawings the caller has of the kinds that share the listed kind's quota, and how many they may have: a
+            // library upload counts the style drawings it makes against the room left before it makes the first (leftovers
+            // PRD D18).
             drawingCount = drawings.Count,
-            maxDrawings = Q.MaxDrawings,
+            maxDrawings = PcbKinds.QuotaOf(listed, Q),
             starter = StarterInfo(),
         });
     }
@@ -1130,6 +1158,9 @@ public sealed partial class DrawingService
 
     internal static IResult Problem(int status, string code, string message)
         => TypedResults.Json(new { code, message }, statusCode: status);
+
+    // Names only the kinds every user has: a PCB kind the caller lacks the right of answers this way too (PCB PRD D25).
+    internal static IResult UnknownKind() => Problem(400, "drawing.kind", "The kind is Drawing or StyleDrawing.");
 
     internal MercatorRefusal StorageRefusal
         => new(413, "quota.storage", $"Your drawings may use at most {Q.MaxStorageBytes / (1024 * 1024)} MB together. Delete something first.", Q.MaxStorageBytes / (1024 * 1024));

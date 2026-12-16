@@ -32,6 +32,16 @@ describe('toolCommands', () => {
     expect(of('pan', looking).disabled).toBe(false);
   });
 
+  it('greys out in a PCB drawing what it refuses, and only there (PCB PRD F7)', () => {
+    const pcb = state({ pcb: true });
+    for (const id of ['scale', 'divide', 'measure', 'overkill']) {
+      expect(of(id, pcb).disabled, id).toBe(true);
+      expect(of(id).disabled, id).toBe(false);
+    }
+    // Guarded commands run, and the CAD library guards each PCB shape.
+    for (const id of ['move', 'line', 'trim', 'mirror', 'fillet']) expect(of(id, pcb).disabled, id).toBe(false);
+  });
+
   it('offers every command once, and only those with an icon (tool windows PRD D10)', () => {
     const ids = toolCommands(state(), t).map((command) => command.id);
     expect(new Set(ids).size).toBe(ids.length);

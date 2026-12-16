@@ -209,7 +209,7 @@ in `docs/test-suite-performance-PRD.md` §3, "WireMock's first-request plugin sc
 
 A file that a build step writes is gitignored and regenerated (owner, 2026-12-01).
 
-- **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
+- **Polyglot's TypeScript twins** (`libs/mercator/cad/src/generated`, `libs/mercator/pcb/src/generated`, ng-spark's `scanning/src/gs1`) each have an Nx
   `generate` target: `node tools/polyglot-generate.mjs <csproj folder>`, which runs the Polyglot CLI the csproj pins.
   Without `GH_PKG_TOKEN` (every app image's Docker build, a fork) it restores that CLI from nuget.org alone, because
   `nuget.config` maps `MintPlayer.*` to GitHub Packages, which answers 401 without a token.

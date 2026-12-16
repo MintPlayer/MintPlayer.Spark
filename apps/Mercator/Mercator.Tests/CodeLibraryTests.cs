@@ -49,6 +49,7 @@ public sealed class CodeLibraryTests : MercatorTest
         services.AddLogging();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
+        services.AddSingleton<IPermissionService>(new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => q.MaxCodeLibraries = quota ?? q.MaxCodeLibraries);
         services.AddSingleton<DrawingChannels>();

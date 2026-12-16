@@ -152,6 +152,7 @@
   </Folder>
   <Folder Name="/libs/mercator/">
     <Project Path="libs/mercator/cad/Mercator.Cad/Mercator.Cad.csproj" />
+    <Project Path="libs/mercator/pcb/Mercator.Pcb/Mercator.Pcb.csproj" />
   </Folder>
   <Folder Name="/libs/messaging/">
     <Project Path="libs/messaging/MintPlayer.Spark.Messaging.Abstractions/MintPlayer.Spark.Messaging.Abstractions.csproj" />

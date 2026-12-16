@@ -36,6 +36,10 @@ internal sealed partial class GetProgramUnits : IGetEndpoint
         var filteredGroups = new List<ProgramUnitGroup>();
         foreach (var group in config.ProgramUnitGroups)
         {
+            // A group's own rights gate every entry in it (D25 of docs/mercator_pcb_PRD.md: a feature shown to some only).
+            if (!await HoldsAllAsync(group.Rights))
+                continue;
+
             var filteredUnits = new List<ProgramUnit>();
             foreach (var unit in group.ProgramUnits)
             {
@@ -48,8 +52,10 @@ internal sealed partial class GetProgramUnits : IGetEndpoint
                 // visible. The action mirrors what clicking the unit will demand: a query unit
                 // executes under "Query", a persistentObject unit's page loads under "Read" —
                 // gating both on "Query" showed menu entries whose click 404s.
-                bool show = requiredAction is null
-                    || (entityTypeName is not null && await permissionService.IsAllowedAsync(requiredAction, entityTypeName));
+                // The rights a unit names come on top of its target's right, so a url unit can be hidden too.
+                bool show = (requiredAction is null
+                    || (entityTypeName is not null && await permissionService.IsAllowedAsync(requiredAction, entityTypeName)))
+                    && await HoldsAllAsync(unit.Rights);
 
                 if (show)
                 {
@@ -76,6 +82,19 @@ internal sealed partial class GetProgramUnits : IGetEndpoint
         };
 
         return Results.Json(result);
+    }
+
+    /// <summary>Whether the caller holds every right named (<c>Action/Target</c>); true when none is named.</summary>
+    private async Task<bool> HoldsAllAsync(string[]? rights)
+    {
+        foreach (var right in rights ?? [])
+        {
+            // The loader refuses a malformed right at startup; one that slips through hides the entry (fail closed).
+            if (ProgramUnitsLoader.RightParts(right) is not { } parts
+                || !await permissionService.IsAllowedAsync(parts.Action, parts.Target))
+                return false;
+        }
+        return true;
     }
 
     private Dictionary<string, string> BuildContextPropertyMap()

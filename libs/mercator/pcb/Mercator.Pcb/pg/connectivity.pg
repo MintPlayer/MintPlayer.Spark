@@ -1,0 +1,829 @@
+// Connectivity (docs/mercator_pcb_PRD.md D11, spike S3): which items of a design touch, kept up to date one edit at a time. One
+// engine serves the schematic (wires, pins, junctions and labels) and the board (tracks, vias, pads and pours by copper layer).
+//
+// - An item is a capsule (a segment with a radius: a track, a via or round pad as a zero-length one, a pin end or a junction with
+//   radius 0) or a polygon (a pad's outline, a pour). Two items touch when they are in the same space, share a layer and their
+//   shapes meet within the tolerance.
+// - A schematic wire joins only at its ends: two wires that cross do not touch, and a wire end on another wire's middle does (a T).
+//   A junction is a point item, so it joins the wires through it.
+// - A label joins every label of its name: a local one in its own space (a sheet), a global one (and a power symbol) in all.
+// - A cluster is a set of items joined through touches: a net as it is drawn. Adding an item merges the clusters it touches into
+//   the largest. Removing one splits its cluster only when its neighbours no longer reach each other: a search from all of them at
+//   once, in turn, stops as soon as they meet, and a side that runs out first (the smaller one) becomes a cluster of its own.
+//
+// Spaces: 0 is the board, 1 and up the schematic sheets. Layers are a bit mask (the board's copper layers; a sheet uses 1).
+// Coordinates are in mm.
+
+import "std.collections"
+import { Math } from "std.math"
+
+enum ItemKind {
+  Capsule = 0,
+  Polygon = 1,
+  // A schematic wire: a capsule that joins only at its ends.
+  Wire = 2
+}
+
+// An item that spans more cells than this is kept in a list every query checks, not in the grid (a pour, a long bus).
+let largeCells: i53 = 256
+
+class ConnectivityItem {
+  var id: i32 = 0
+  var live: bool = false
+  var kind: ItemKind = ItemKind.Capsule
+  var space: i32 = 0
+  var layers: i32 = 1
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var radius: f64 = 0.0
+  // A polygon's corners as x, y pairs.
+  var points: List<f64> = List<f64>()
+  // The declared net (a pad's, a track's); 0 = none.
+  var net: i32 = 0
+  // The label's key in the label index ("" = not a label).
+  var labelKey: string = ""
+  var minX: f64 = 0.0
+  var minY: f64 = 0.0
+  var maxX: f64 = 0.0
+  var maxY: f64 = 0.0
+  var large: bool = false
+  var cluster: i32 = -1
+  // The item's place in its cluster's list, so leaving it costs O(1).
+  var clusterIndex: i32 = -1
+  // The touch query that saw it last.
+  var seen: i32 = 0
+  // The split search that reached it last, and which of the search's fronts reached it.
+  var visited: i32 = 0
+  var front: i32 = 0
+}
+
+class ConnectivityCluster {
+  var live: bool = false
+  // Item slots.
+  var items: List<i32> = List<i32>()
+}
+
+// A line of the ratsnest: two items of a net, in different clusters, to be joined.
+class RatsLine {
+  var fromId: i32 = 0
+  var toId: i32 = 0
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+}
+
+class Connectivity {
+  private let cell: f64
+  private let tolerance: f64
+  private var items: List<ConnectivityItem> = List<ConnectivityItem>()
+  private var freeSlots: List<i32> = List<i32>()
+  private var slotOf: Map<i32, i32> = Map<i32, i32>()
+  private var clusters: List<ConnectivityCluster> = List<ConnectivityCluster>()
+  private var freeClusters: List<i32> = List<i32>()
+  private var grid: Map<i53, List<i32>> = Map<i53, List<i32>>()
+  private var largeItems: List<i32> = List<i32>()
+  private var labels: Map<string, List<i32>> = Map<string, List<i32>>()
+  private var search: i32 = 0
+  private var visit: i32 = 0
+  private var liveCount: i32 = 0
+  private var liveClusters: i32 = 0
+
+  // `cell` is the grid's cell size (about the size of a pad: 2.54 suits most boards and sheets); `tolerance` how close two shapes
+  // must come to touch.
+  constructor(cell: f64 = 2.54, tolerance: f64 = 0.000001) {
+    this.cell = cell
+    this.tolerance = tolerance
+  }
+
+  let count: i32 => this.liveCount
+  let clusterCount: i32 => this.liveClusters
+
+  // ---- Adding ----
+
+  // A track, a via, a round pad or a pin's end: the segment from (x0, y0) to (x1, y1), as wide as `width`.
+  fn addCapsule(id: i32, space: i32, layers: i32, x0: f64, y0: f64, x1: f64, y1: f64, width: f64, net: i32) {
+    let item = this.make(id, ItemKind.Capsule, space, layers, net)
+    item.x0 = x0
+    item.y0 = y0
+    item.x1 = x1
+    item.y1 = y1
+    item.radius = width / 2.0
+    this.insert(item)
+  }
+
+  // A schematic wire, which joins only at its ends.
+  fn addWire(id: i32, space: i32, x0: f64, y0: f64, x1: f64, y1: f64) {
+    let item = this.make(id, ItemKind.Wire, space, 1, 0)
+    item.x0 = x0
+    item.y0 = y0
+    item.x1 = x1
+    item.y1 = y1
+    this.insert(item)
+  }
+
+  // A pin's free end or a junction: a point that joins what passes through it.
+  fn addPoint(id: i32, space: i32, x: f64, y: f64, net: i32) {
+    this.addCapsule(id, space, 1, x, y, x, y, 0.0, net)
+  }
+
+  // A label at a point. A global one (or a power symbol) joins its name on every sheet; a local one only on its own.
+  fn addLabel(id: i32, space: i32, x: f64, y: f64, name: string, global: bool) {
+    let item = this.make(id, ItemKind.Capsule, space, 1, 0)
+    item.x0 = x
+    item.y0 = y
+    item.x1 = x
+    item.y1 = y
+    item.labelKey = if global { "*:${name}" } else { "${space}:${name}" }
+    this.insert(item)
+  }
+
+  // A pad's outline or a pour: corners as x, y pairs.
+  fn addPolygon(id: i32, space: i32, layers: i32, points: List<f64>, net: i32) {
+    let item = this.make(id, ItemKind.Polygon, space, layers, net)
+    for value in points {
+      item.points.add(value)
+    }
+    this.insert(item)
+  }
+
+  // ---- Removing ----
+
+  // Takes an item out; false when there is none with that id. A move is a remove and an add.
+  fn remove(id: i32): bool {
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 {
+      return false
+    }
+    let item = this.items[slot]
+    if !item.live {
+      return false
+    }
+    // Its neighbours before it leaves. The other labels of its name stay joined through the name, so one of them stands for all.
+    let neighbours = this.geometric(slot)
+    if item.labelKey != "" {
+      let peers = this.labels.get(item.labelKey)
+      if peers != null {
+        for other in peers {
+          if other != slot && this.items[other].live && this.items[other].seen != this.search {
+            neighbours.add(other)
+            break
+          }
+        }
+      }
+    }
+    this.unplace(slot)
+    let old = item.cluster
+    this.leaveCluster(slot)
+    item.live = false
+    item.cluster = -1
+    this.slotOf.set(id, -1)
+    this.freeSlots.add(slot)
+    this.liveCount -= 1
+    if this.clusters[old].items.count == 0 {
+      this.freeCluster(old)
+      return true
+    }
+    this.split(old, neighbours)
+    return true
+  }
+
+  // ---- Reading ----
+
+  // The cluster an item is in; -1 when there is no such item.
+  fn clusterOf(id: i32): i32 {
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 {
+      return -1
+    }
+    return this.items[slot].cluster
+  }
+
+  // The ids of the items whose shapes touch an item, labels of its name left out: the wire ends a dragged symbol's pin carries along
+  // (rubber-banding), the items a cross-probe lights up next to it.
+  fn neighbours(id: i32): List<i32> {
+    let ids = List<i32>()
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 {
+      return ids
+    }
+    for other in this.geometric(slot) {
+      ids.add(this.items[other].id)
+    }
+    return ids
+  }
+
+  fn connected(a: i32, b: i32): bool {
+    let ca = this.clusterOf(a)
+    return ca >= 0 && ca == this.clusterOf(b)
+  }
+
+  // The ids of a cluster's items.
+  fn clusterItems(cluster: i32): List<i32> {
+    let ids = List<i32>()
+    if cluster < 0 || cluster >= this.clusters.count || !this.clusters[cluster].live {
+      return ids
+    }
+    for slot in this.clusters[cluster].items {
+      ids.add(this.items[slot].id)
+    }
+    return ids
+  }
+
+  // The declared nets of a cluster's items, each once: more than one is a short.
+  fn netsOf(cluster: i32): List<i32> {
+    let nets = List<i32>()
+    if cluster < 0 || cluster >= this.clusters.count || !this.clusters[cluster].live {
+      return nets
+    }
+    let found = Set<i32>()
+    for slot in this.clusters[cluster].items {
+      let net = this.items[slot].net
+      if net != 0 && found.add(net) {
+        nets.add(net)
+      }
+    }
+    return nets
+  }
+
+  // The clusters that join two or more declared nets.
+  fn shorts(): List<i32> {
+    let result = List<i32>()
+    for c in 0..this.clusters.count {
+      if this.clusters[c].live && this.netsOf(c).count > 1 {
+        result.add(c)
+      }
+    }
+    return result
+  }
+
+  // The ratsnest of a net: the shortest lines that join its clusters, between the items that declare the net (Prim's tree over
+  // the items, where two items of one cluster are already joined).
+  fn ratsnest(net: i32): List<RatsLine> {
+    let members = List<i32>()
+    for slot in 0..this.items.count {
+      let item = this.items[slot]
+      if item.live && item.net == net {
+        members.add(slot)
+      }
+    }
+    let lines = List<RatsLine>()
+    let n = members.count
+    if n < 2 {
+      return lines
+    }
+    // Prim's algorithm on the complete graph: O(n²), fine for a net's pads.
+    let inTree = List<bool>()
+    let best = List<f64>()
+    let from = List<i32>()
+    for i in 0..n {
+      inTree.add(false)
+      best.add(1.0e300)
+      from.add(-1)
+    }
+    best[0] = 0.0
+    for step in 0..n {
+      var pick = -1
+      for i in 0..n {
+        if !inTree[i] && (pick < 0 || best[i] < best[pick]) {
+          pick = i
+        }
+      }
+      inTree[pick] = true
+      let a = this.items[members[pick]]
+      if from[pick] >= 0 {
+        let b = this.items[members[from[pick]]]
+        if a.cluster != b.cluster {
+          let line = RatsLine()
+          line.fromId = b.id
+          line.toId = a.id
+          line.x0 = (b.x0 + b.x1) / 2.0
+          line.y0 = (b.y0 + b.y1) / 2.0
+          line.x1 = (a.x0 + a.x1) / 2.0
+          line.y1 = (a.y0 + a.y1) / 2.0
+          lines.add(line)
+        }
+      }
+      let ax = (a.x0 + a.x1) / 2.0
+      let ay = (a.y0 + a.y1) / 2.0
+      for i in 0..n {
+        if !inTree[i] {
+          let b = this.items[members[i]]
+          var d = 0.0
+          if b.cluster != a.cluster {
+            let dx = (b.x0 + b.x1) / 2.0 - ax
+            let dy = (b.y0 + b.y1) / 2.0 - ay
+            d = dx * dx + dy * dy
+          }
+          if d < best[i] {
+            best[i] = d
+            from[i] = pick
+          }
+        }
+      }
+    }
+    return lines
+  }
+
+  // ---- The clusters ----
+
+  private fn make(id: i32, kind: ItemKind, space: i32, layers: i32, net: i32): ConnectivityItem {
+    this.remove(id)
+    var slot = -1
+    if this.freeSlots.count > 0 {
+      slot = this.freeSlots[this.freeSlots.count - 1]
+      this.freeSlots.removeAt(this.freeSlots.count - 1)
+      this.items[slot] = ConnectivityItem()
+    } else {
+      slot = this.items.count
+      this.items.add(ConnectivityItem())
+    }
+    let item = this.items[slot]
+    item.id = id
+    item.kind = kind
+    item.space = space
+    item.layers = layers
+    item.net = net
+    this.slotOf.set(id, slot)
+    return item
+  }
+
+  private fn insert(item: ConnectivityItem) {
+    let slot = this.slotOf.get(item.id) ?? -1
+    this.bound(item)
+    item.live = true
+    this.liveCount += 1
+    let neighbours = this.touching(slot)
+    this.place(slot)
+    // Join the largest neighbouring cluster, and merge the others into it.
+    var target = -1
+    for other in neighbours {
+      let c = this.items[other].cluster
+      if target < 0 || this.clusters[c].items.count > this.clusters[target].items.count {
+        target = c
+      }
+    }
+    if target < 0 {
+      target = this.newCluster()
+    }
+    this.joinCluster(slot, target)
+    for other in neighbours {
+      let c = this.items[other].cluster
+      if c != target {
+        this.merge(c, target)
+      }
+    }
+  }
+
+  private fn newCluster(): i32 {
+    if this.freeClusters.count > 0 {
+      let c = this.freeClusters[this.freeClusters.count - 1]
+      this.freeClusters.removeAt(this.freeClusters.count - 1)
+      this.clusters[c].live = true
+      this.liveClusters += 1
+      return c
+    }
+    let cluster = ConnectivityCluster()
+    cluster.live = true
+    this.clusters.add(cluster)
+    this.liveClusters += 1
+    return this.clusters.count - 1
+  }
+
+  private fn freeCluster(c: i32) {
+    this.clusters[c].live = false
+    this.clusters[c].items.clear()
+    this.freeClusters.add(c)
+    this.liveClusters -= 1
+  }
+
+  private fn joinCluster(slot: i32, c: i32) {
+    let item = this.items[slot]
+    item.cluster = c
+    item.clusterIndex = this.clusters[c].items.count
+    this.clusters[c].items.add(slot)
+  }
+
+  private fn leaveCluster(slot: i32) {
+    let item = this.items[slot]
+    let list = this.clusters[item.cluster].items
+    let last = list[list.count - 1]
+    list[item.clusterIndex] = last
+    this.items[last].clusterIndex = item.clusterIndex
+    list.removeAt(list.count - 1)
+    item.clusterIndex = -1
+  }
+
+  // Moves every item of `from` into `into`.
+  private fn merge(from: i32, into: i32) {
+    for slot in this.clusters[from].items {
+      let item = this.items[slot]
+      item.cluster = into
+      item.clusterIndex = this.clusters[into].items.count
+      this.clusters[into].items.add(slot)
+    }
+    this.freeCluster(from)
+  }
+
+  // After an item left cluster `c`: its former neighbours, which were all in `c`, may no longer reach each other. One search front
+  // starts at each, and the fronts take a step each in turn. Fronts that meet join (a union-find over the fronts); when one group
+  // remains, nothing split. A group whose fronts have all run out is cut off from the rest: what it reached becomes a cluster of its
+  // own. So the search costs about the smaller side, never the whole of a large net (S3: a wire beside a 4,000-item VCC net).
+  private fn split(c: i32, neighbours: List<i32>) {
+    let k = neighbours.count
+    if k < 2 {
+      return
+    }
+    this.visit += 1
+    let stamp = this.visit
+    let parent = List<i32>()
+    let queues = List<List<i32>>()
+    let heads = List<i32>()
+    for f in 0..k {
+      parent.add(f)
+      let start = neighbours[f]
+      let item = this.items[start]
+      item.visited = stamp
+      item.front = f
+      let queue = List<i32>()
+      queue.add(start)
+      queues.add(queue)
+      heads.add(0)
+    }
+    var groups = k
+    // A label's name is a hub: the first front to reach one of its labels reaches them all, and the others meet that front there.
+    let hubs = Set<string>()
+    var moving = true
+    while moving {
+      moving = false
+      for f in 0..k {
+        let queue = queues[f]
+        if heads[f] >= queue.count {
+          continue
+        }
+        moving = true
+        let current = queue[heads[f]]
+        heads[f] = heads[f] + 1
+        for found in this.reach(current, hubs) {
+          let other = this.items[found]
+          if other.visited != stamp {
+            other.visited = stamp
+            other.front = f
+            queue.add(found)
+          } else {
+            let a = frontRoot(parent, f)
+            let b = frontRoot(parent, other.front)
+            if a != b {
+              parent[a] = b
+              groups -= 1
+              if groups == 1 {
+                return
+              }
+            }
+          }
+        }
+        if heads[f] >= queue.count {
+          // This front ran out. If its whole group did, the group is cut off from the rest.
+          let group = frontRoot(parent, f)
+          var done = true
+          for g in 0..k {
+            if frontRoot(parent, g) == group && heads[g] < queues[g].count {
+              done = false
+            }
+          }
+          if done {
+            let part = this.newCluster()
+            for g in 0..k {
+              if frontRoot(parent, g) == group {
+                for slot in queues[g] {
+                  this.leaveCluster(slot)
+                  this.joinCluster(slot, part)
+                }
+              }
+            }
+            groups -= 1
+            if groups == 1 {
+              return
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // What a split search steps to from an item: what touches it, and the first time a label's name comes up, all its labels.
+  private fn reach(slot: i32, hubs: Set<string>): List<i32> {
+    let result = this.geometric(slot)
+    let item = this.items[slot]
+    if item.labelKey != "" && hubs.add(item.labelKey) {
+      this.addPeers(item, result)
+    }
+    return result
+  }
+
+  // ---- Touching ----
+
+  // The live items that touch the one in `slot`, and every label of its name, each once.
+  private fn touching(slot: i32): List<i32> {
+    let result = this.geometric(slot)
+    let item = this.items[slot]
+    if item.labelKey != "" {
+      this.addPeers(item, result)
+    }
+    return result
+  }
+
+  // The labels of an item's name, after a `geometric` query for it (whose mark they share), each once.
+  private fn addPeers(item: ConnectivityItem, result: List<i32>) {
+    let mark = this.search
+    let peers = this.labels.get(item.labelKey)
+    if peers != null {
+      for other in peers {
+        let peer = this.items[other]
+        if peer.seen != mark && peer.live {
+          peer.seen = mark
+          result.add(other)
+        }
+      }
+    }
+  }
+
+  // The live items whose shapes touch the one in `slot`, each once.
+  private fn geometric(slot: i32): List<i32> {
+    let item = this.items[slot]
+    this.search += 1
+    let mark = this.search
+    item.seen = mark
+    let result = List<i32>()
+    if item.large {
+      for other in 0..this.items.count {
+        this.consider(item, other, mark, result)
+      }
+    } else {
+      let x0 = this.cellOf(item.minX)
+      let x1 = this.cellOf(item.maxX)
+      let y0 = this.cellOf(item.minY)
+      let y1 = this.cellOf(item.maxY)
+      var cx = x0
+      while cx <= x1 {
+        var cy = y0
+        while cy <= y1 {
+          let list = this.grid.get(this.key(cx, cy))
+          if list != null {
+            for other in list {
+              this.consider(item, other, mark, result)
+            }
+          }
+          cy += 1
+        }
+        cx += 1
+      }
+      for other in this.largeItems {
+        this.consider(item, other, mark, result)
+      }
+    }
+    return result
+  }
+
+  private fn consider(item: ConnectivityItem, slot: i32, mark: i32, result: List<i32>) {
+    let other = this.items[slot]
+    if other.seen == mark || !other.live || other.space != item.space || (other.layers & item.layers) == 0 {
+      return
+    }
+    if other.minX > item.maxX || other.maxX < item.minX || other.minY > item.maxY || other.maxY < item.minY {
+      return
+    }
+    // Tested once per query: a later cell that holds it too gives the same answer.
+    other.seen = mark
+    if this.touches(item, other) {
+      result.add(slot)
+    }
+  }
+
+  private fn touches(a: ConnectivityItem, b: ConnectivityItem): bool {
+    let tol = this.tolerance
+    if a.kind == ItemKind.Polygon || b.kind == ItemKind.Polygon {
+      return this.polygonTouches(a, b)
+    }
+    if a.kind == ItemKind.Wire && b.kind == ItemKind.Wire {
+      // Wires join at their ends only: an end of one on the other.
+      return pointSegment(a.x0, a.y0, b.x0, b.y0, b.x1, b.y1) <= tol || pointSegment(a.x1, a.y1, b.x0, b.y0, b.x1, b.y1) <= tol
+        || pointSegment(b.x0, b.y0, a.x0, a.y0, a.x1, a.y1) <= tol || pointSegment(b.x1, b.y1, a.x0, a.y0, a.x1, a.y1) <= tol
+    }
+    return segmentSegment(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1) <= a.radius + b.radius + tol
+  }
+
+  private fn polygonTouches(a: ConnectivityItem, b: ConnectivityItem): bool {
+    let tol = this.tolerance
+    if a.kind == ItemKind.Polygon && b.kind == ItemKind.Polygon {
+      if inPolygon(a.points, b.points[0], b.points[1]) || inPolygon(b.points, a.points[0], a.points[1]) {
+        return true
+      }
+      let n = a.points.count / 2
+      for i in 0..n {
+        let j = (i + 1) % n
+        if segmentPolygon(a.points[2 * i], a.points[2 * i + 1], a.points[2 * j], a.points[2 * j + 1], b.points) <= tol {
+          return true
+        }
+      }
+      return false
+    }
+    let polygon = if a.kind == ItemKind.Polygon { a } else { b }
+    let capsule = if a.kind == ItemKind.Polygon { b } else { a }
+    if inPolygon(polygon.points, capsule.x0, capsule.y0) {
+      return true
+    }
+    return segmentPolygon(capsule.x0, capsule.y0, capsule.x1, capsule.y1, polygon.points) <= capsule.radius + tol
+  }
+
+  // ---- The grid ----
+
+  private fn bound(item: ConnectivityItem) {
+    if item.kind == ItemKind.Polygon {
+      item.minX = item.points[0]
+      item.maxX = item.points[0]
+      item.minY = item.points[1]
+      item.maxY = item.points[1]
+      let n = item.points.count / 2
+      for i in 1..n {
+        item.minX = Math.min(item.minX, item.points[2 * i])
+        item.maxX = Math.max(item.maxX, item.points[2 * i])
+        item.minY = Math.min(item.minY, item.points[2 * i + 1])
+        item.maxY = Math.max(item.maxY, item.points[2 * i + 1])
+      }
+      // A polygon's anchor (the ratsnest's end) is the middle of its bounds.
+      item.x0 = (item.minX + item.maxX) / 2.0
+      item.x1 = item.x0
+      item.y0 = (item.minY + item.maxY) / 2.0
+      item.y1 = item.y0
+    } else {
+      item.minX = Math.min(item.x0, item.x1) - item.radius
+      item.maxX = Math.max(item.x0, item.x1) + item.radius
+      item.minY = Math.min(item.y0, item.y1) - item.radius
+      item.maxY = Math.max(item.y0, item.y1) + item.radius
+    }
+    let pad = this.tolerance
+    item.minX -= pad
+    item.minY -= pad
+    item.maxX += pad
+    item.maxY += pad
+    let cells = (this.cellOf(item.maxX) - this.cellOf(item.minX) + 1) * (this.cellOf(item.maxY) - this.cellOf(item.minY) + 1)
+    item.large = cells > largeCells
+  }
+
+  private fn cellOf(value: f64): i53 => (i53)Math.floor(value / this.cell)
+
+  // A cell's key: both indices offset into 26 bits, so a board or sheet up to 2^25 cells across in each direction fits.
+  private fn key(cx: i53, cy: i53): i53 => (cx + 33554432) * 67108864 + (cy + 33554432)
+
+  private fn place(slot: i32) {
+    let item = this.items[slot]
+    if item.labelKey != "" {
+      let peers = this.labels.get(item.labelKey)
+      if peers == null {
+        let list = List<i32>()
+        list.add(slot)
+        this.labels.set(item.labelKey, list)
+      } else {
+        peers.add(slot)
+      }
+    }
+    if item.large {
+      this.largeItems.add(slot)
+      return
+    }
+    var cx = this.cellOf(item.minX)
+    while cx <= this.cellOf(item.maxX) {
+      var cy = this.cellOf(item.minY)
+      while cy <= this.cellOf(item.maxY) {
+        let k = this.key(cx, cy)
+        let list = this.grid.get(k)
+        if list == null {
+          let fresh = List<i32>()
+          fresh.add(slot)
+          this.grid.set(k, fresh)
+        } else {
+          list.add(slot)
+        }
+        cy += 1
+      }
+      cx += 1
+    }
+  }
+
+  private fn unplace(slot: i32) {
+    let item = this.items[slot]
+    if item.labelKey != "" {
+      let peers = this.labels.get(item.labelKey)
+      if peers != null {
+        removeValue(peers, slot)
+      }
+    }
+    if item.large {
+      removeValue(this.largeItems, slot)
+      return
+    }
+    var cx = this.cellOf(item.minX)
+    while cx <= this.cellOf(item.maxX) {
+      var cy = this.cellOf(item.minY)
+      while cy <= this.cellOf(item.maxY) {
+        let list = this.grid.get(this.key(cx, cy))
+        if list != null {
+          removeValue(list, slot)
+        }
+        cy += 1
+      }
+      cx += 1
+    }
+  }
+}
+
+// The group a search front belongs to (a union-find over the fronts, halving the path as it goes).
+fn frontRoot(parent: List<i32>, front: i32): i32 {
+  var r = front
+  while parent[r] != r {
+    parent[r] = parent[parent[r]]
+    r = parent[r]
+  }
+  return r
+}
+
+// Takes one occurrence of `value` out of a list, by moving the last element into its place.
+fn removeValue(list: List<i32>, value: i32) {
+  for i in 0..list.count {
+    if list[i] == value {
+      list[i] = list[list.count - 1]
+      list.removeAt(list.count - 1)
+      return
+    }
+  }
+}
+
+// ---- Geometry ----
+
+// The distance from a point to a segment.
+fn pointSegment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64): f64 {
+  let dx = bx - ax
+  let dy = by - ay
+  let length2 = dx * dx + dy * dy
+  var t = 0.0
+  if length2 > 0.0 {
+    t = ((px - ax) * dx + (py - ay) * dy) / length2
+    if t < 0.0 {
+      t = 0.0
+    } else if t > 1.0 {
+      t = 1.0
+    }
+  }
+  let qx = ax + t * dx - px
+  let qy = ay + t * dy - py
+  return Math.sqrt(qx * qx + qy * qy)
+}
+
+// The sign of the turn from a to b to c.
+fn orientation(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64): f64 => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+// The distance between two segments: 0 when they cross.
+fn segmentSegment(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64): f64 {
+  let d1 = orientation(cx, cy, dx, dy, ax, ay)
+  let d2 = orientation(cx, cy, dx, dy, bx, by)
+  let d3 = orientation(ax, ay, bx, by, cx, cy)
+  let d4 = orientation(ax, ay, bx, by, dx, dy)
+  if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
+    return 0.0
+  }
+  let p = Math.min(pointSegment(ax, ay, cx, cy, dx, dy), pointSegment(bx, by, cx, cy, dx, dy))
+  let q = Math.min(pointSegment(cx, cy, ax, ay, bx, by), pointSegment(dx, dy, ax, ay, bx, by))
+  return Math.min(p, q)
+}
+
+// The distance from a segment to a polygon's edges.
+fn segmentPolygon(ax: f64, ay: f64, bx: f64, by: f64, points: List<f64>): f64 {
+  let n = points.count / 2
+  var best = 1.0e300
+  for i in 0..n {
+    let j = (i + 1) % n
+    best = Math.min(best, segmentSegment(ax, ay, bx, by, points[2 * i], points[2 * i + 1], points[2 * j], points[2 * j + 1]))
+  }
+  return best
+}
+
+// Whether a point lies inside a polygon (even-odd).
+fn inPolygon(points: List<f64>, x: f64, y: f64): bool {
+  let n = points.count / 2
+  var inside = false
+  var j = n - 1
+  for i in 0..n {
+    let xi = points[2 * i]
+    let yi = points[2 * i + 1]
+    let xj = points[2 * j]
+    let yj = points[2 * j + 1]
+    if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+      inside = !inside
+    }
+    j = i
+  }
+  return inside
+}

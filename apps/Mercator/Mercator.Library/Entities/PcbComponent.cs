@@ -1,0 +1,90 @@
+using MintPlayer.Spark.Abstractions;
+using MintPlayer.Spark.History;
+
+namespace Mercator.Entities;
+
+/// <summary>
+/// A part of a user's PCB library (docs/mercator_pcb_PRD.md D6): what the schematic shows of it (its gates, each a symbol),
+/// what the board shows of it (its footprints), which pin lands on which pad, and its parameters. Placing it copies it into
+/// the design (D5), so a change here never moves a finished board.
+/// </summary>
+/// <remarks>
+/// The owner is <see cref="IAuditCreated.CreatedBy"/>, which History stamps, as for a drawing: only the owner sees and
+/// changes a component. The built-in parts are static packs, not documents (D6 as S12 revised it). The form that edits it
+/// is P1's (D6: the pin-to-pad table with both previews).
+/// </remarks>
+public partial class PcbComponent : IAuditable
+{
+    public string? Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The letters a designator starts with: R for a resistor, C for a capacitor, U for a chip.</summary>
+    public string Prefix { get; set; } = "U";
+
+    public string? Description { get; set; }
+
+    /// <summary>The name your lists group it under.</summary>
+    // D6: a text, as a style item's group is, and no document of its own.
+    public string? Library { get; set; }
+
+    /// <summary>The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one.</summary>
+    public List<PcbComponentGate> Gates { get; set; } = [];
+
+    /// <summary>The packages it comes in, each a footprint of yours.</summary>
+    public List<PcbComponentFootprint> Footprints { get; set; } = [];
+
+    /// <summary>Which pin of which gate lands on which pad, per package.</summary>
+    public List<PcbComponentPinPad> PinPads { get; set; } = [];
+
+    /// <summary>The value, the manufacturer's part number and whatever else a bill of materials lists.</summary>
+    public List<PcbComponentParameter> Parameters { get; set; } = [];
+}
+
+/// <summary>One gate of a component: its name and its symbol (D6).</summary>
+[ValueObject]
+public partial class PcbComponentGate
+{
+    /// <summary>A, B, … for a part with several; empty for a part with one.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The schematic symbol drawing this gate is shown as.</summary>
+    // The id of one of the owner's PcbSymbol drawings; P1's form picks it.
+    public string? Symbol { get; set; }
+}
+
+/// <summary>One package of a component: its name and its footprint (D6).</summary>
+[ValueObject]
+public partial class PcbComponentFootprint
+{
+    /// <summary>The package's name, such as SOIC-8 or DIP-8.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The footprint drawing the board shows it as.</summary>
+    // The id of one of the owner's PcbFootprint drawings; P1's form picks it.
+    public string? Footprint { get; set; }
+}
+
+/// <summary>One row of the pin-to-pad table (D6): a gate's pin, and the pad it lands on in one package.</summary>
+[ValueObject]
+public partial class PcbComponentPinPad
+{
+    /// <summary>The package, by its name.</summary>
+    public string Package { get; set; } = string.Empty;
+
+    /// <summary>The gate, by its name; empty for a part with one.</summary>
+    public string Gate { get; set; } = string.Empty;
+
+    /// <summary>The pin's number on the symbol.</summary>
+    public string Pin { get; set; } = string.Empty;
+
+    /// <summary>The pad's number on the footprint.</summary>
+    public string Pad { get; set; } = string.Empty;
+}
+
+/// <summary>A name and a value a bill of materials lists (D6).</summary>
+[ValueObject]
+public partial class PcbComponentParameter
+{
+    public string Name { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+}

@@ -38,6 +38,7 @@
     "libs/mercator/plot",
     "libs/mercator/formats",
     "libs/mercator/cad",
+    "libs/mercator/pcb",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

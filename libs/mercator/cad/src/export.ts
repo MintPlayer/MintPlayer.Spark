@@ -13,6 +13,7 @@ import { permutedSortHandles, type OrderEntry } from './draw-order-export';
 import { CadRecords, PartialDocument, RecordObject, stubOf } from './records';
 import { SheetViewports } from './sheet-viewports';
 import { attachDocumentAnimations, attachEntityAnimations, hasAnimation } from './animation-xrecord';
+import { attachDocumentPcb, attachEntityPcb, hasPcb } from './pcb-xrecord';
 
 // DWG and DXF export (docs/mercator_PRD.md §5.43, D9, D33): the drawing's records, the head, the block cells and the
 // layouts' cells, written by our own writers. A DXF is written in parts, so that only one layout cell is in memory at a
@@ -139,10 +140,24 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     if (animationHandle >= animationEnd) throw new Error('The drawing has more animated shapes than an export can number.');
     return animationHandle++;
   };
-  if (animated) {
-    attachDocumentAnimations(document, allocateAnimationHandle);
-    for (const record of document.blockRecords.entries()) attachEntityAnimations(record.entities, allocateAnimationHandle);
-  }
+  // The PCB data (#851 S1) goes out the same way: its members as XRecords, and the PCB entities (which no DXF or DWG can name) as plain
+  // geometry with an XRecord that brings them back. It has a range of its own; a drawing with no PCB design reserves nothing.
+  const pcb = hasPcb(document);
+  let pcbHandle = document.header.handleSeed;
+  const pcbEnd = pcbHandle + PCB_HANDLES;
+  if (pcb) document.header.handleSeed = pcbEnd;
+  const allocatePcbHandle = (): number => {
+    if (pcbHandle >= pcbEnd) throw new Error('The drawing has more PCB objects than an export can number.');
+    return pcbHandle++;
+  };
+  // What an entity cell needs before it is written: the PCB entities lowered first, so the animation of one goes with its geometry.
+  const attachEntities = (entities: Entity[]): void => {
+    if (pcb) attachEntityPcb(entities, allocatePcbHandle);
+    if (animated) attachEntityAnimations(entities, allocateAnimationHandle);
+  };
+  if (pcb) attachDocumentPcb(document, allocatePcbHandle);
+  if (animated) attachDocumentAnimations(document, allocateAnimationHandle);
+  if (animated || pcb) for (const record of document.blockRecords.entries()) attachEntities(record.entities);
 
   // The handles of the entities a complex line style explodes into (D24, S2): a range above the drawing's seed, reserved
   // before the header is written, which holds the seed. A drawing with no such style reserves nothing, so its file is the
@@ -179,7 +194,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
     if (missing !== undefined) throw new Error(`Record ${missing} is referred to, but missing.`);
     check();
     // The other blocks' entities were given theirs above; the layouts' came with their cells.
-    if (animated) for (const record of document.blockRecords.entries()) if (source.layouts.has(keyOf(record.handle))) attachEntityAnimations(record.entities, allocateAnimationHandle);
+    if (animated || pcb) for (const record of document.blockRecords.entries()) if (source.layouts.has(keyOf(record.handle))) attachEntities(record.entities);
     for (const record of document.blockRecords.entries()) permuteInMemory(record);
     for (const record of document.blockRecords.entries()) record.entities.push(...explode([...record.entities]));
     const written = writeDwg(document, new DwgWriterConfiguration());
@@ -215,7 +230,7 @@ export async function exportDrawing(source: ExportSource, options: ExportOptions
       check();
       partial.load(records);
       const entities = block.entities;
-      if (animated) attachEntityAnimations(entities, allocateAnimationHandle);
+      if (animated || pcb) attachEntities(entities);
       // While the cell is written, the list holds the sheet's viewports in their places: the cell's own, and stand-ins for the others.
       const loaded = viewports.size === 0 ? null : new Map(entities.map((entity) => [entity.handle, entity]));
       block.entities = loaded === null ? [] : viewports.list(loaded);
@@ -302,6 +317,9 @@ const EXPLODE_HANDLES = 2 ** 20;
 
 /** The handles an export reserves for the animation's XRecords and their dictionaries (two for a shape): room for 500 000 animated shapes. */
 const ANIMATION_HANDLES = 2 ** 20;
+
+/** The handles an export reserves for the PCB data's XRecords, dictionaries and placeholder geometry (four for a PCB entity). */
+const PCB_HANDLES = 2 ** 21;
 
 /** Whether any linetype names the block of a complex line style (MERCATOR_STYLE `shape`). */
 function hasComplexLineStyle(document: CadDocument): boolean {
