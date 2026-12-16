@@ -16,8 +16,13 @@ namespace MintPlayer.Spark.Messaging.Services;
 /// late, <see cref="MessageProcessor.ExtendOwnClaim"/>). Anything else — reclaimed, or claimed elsewhere — is a lost
 /// claim, and the conflict is thrown as before.
 /// </para>
+/// <para>
+/// <b>The renewal waits for the save (#839).</b> The probe and the retry were open to the next renewal too, and three
+/// renewals in a row used up the three attempts. A save now holds <c>writes</c> (<see cref="ClaimWrites"/>) across all its attempts,
+/// so only a renewal that committed before the save began can conflict with it, and the first retry succeeds.
+/// </para>
 /// </summary>
-internal sealed class MessageSession(ISparkStore store, ISparkSession session, SparkMessage message, string ownerId)
+internal sealed class MessageSession(ISparkStore store, ISparkSession session, SparkMessage message, string ownerId, ClaimWrites? writes = null)
 {
     private const int Attempts = 3;
     private readonly List<string> sidecarsToExpire = [];
@@ -42,6 +47,7 @@ internal sealed class MessageSession(ISparkStore store, ISparkSession session, S
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
+        using var turn = writes is null ? null : await writes.EnterAsync(cancellationToken);
         await ApplySidecarExpiriesAsync(cancellationToken);
         for (var attempt = 1; ; attempt++)
         {

@@ -104,7 +104,7 @@ internal sealed class MessageSubscriptionWorker : SparkSubscriptionWorker<SparkM
                 // twice, and a hung handler held this queue's subscription for ever.
                 await ClaimedExecution.RunAsync(
                     _store, _options, Logger, messageId, _options.HandlerTimeoutFor(_queueName),
-                    token => processor.ProcessAsync(messageId, MessageClaims.NodeId, token, cancellationToken),
+                    (writes, token) => processor.ProcessAsync(messageId, MessageClaims.NodeId, token, cancellationToken, writes),
                     cancellationToken);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)

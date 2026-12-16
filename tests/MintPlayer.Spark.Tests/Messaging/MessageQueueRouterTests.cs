@@ -304,6 +304,114 @@ public class MessageQueueRouterTests : MessagingTestDriver
         await router.DrainAsync(Timeout);
     }
 
+    /// <summary>
+    /// #839: the claim's renewal never lands inside the owner's save. On a relational store a save of the loaded message
+    /// checks the version it was read at. Before the fix a renewal could land in each of a save's three attempts, between
+    /// its probe and its write. The save gave up, and a message whose handler had completed was parked as Failed (CI run
+    /// 49891066600). Here every save of the processor takes 100 ms while the claim is renewed every millisecond, which
+    /// lets a renewal land inside every attempt. On RavenDB the processor's session is last-write-wins and nothing
+    /// conflicts.
+    /// </summary>
+    [Fact]
+    public async Task The_claims_renewal_waits_for_the_owners_save()
+    {
+        var id = await SeedClaimedJobAsync();
+        DateTime? seededExpiry;
+        using (var session = OpenSession())
+            seededExpiry = (await session.LoadAsync<SparkMessage>(id))!.ClaimExpiresAtUtc;
+        _recipient.OnHandle = async _ =>
+        {
+            // The renewal runs: it has written the message before the handler ends, so it also runs during the saves.
+            await AsyncWait.ForAsync(
+                async () =>
+                {
+                    using var session = OpenSession();
+                    return await session.LoadAsync<SparkMessage>(id);
+                },
+                m => m!.ClaimExpiresAtUtc > seededExpiry,
+                $"the claim on {id} to be renewed",
+                m => $"ClaimExpiresAtUtc={m?.ClaimExpiresAtUtc:O}",
+                Timeout);
+        };
+        var router = NewRouter(
+            processorStore: BeforeSaveStore.Wrap(Store, () => Task.Delay(TimeSpan.FromMilliseconds(100))),
+            messagingOptions: new SparkMessagingOptions
+            {
+                ClaimRenewInterval = TimeSpan.FromMilliseconds(1),
+                ClaimTtl = FastOptions.ClaimTtl,
+                HandlerTimeout = FastOptions.HandlerTimeout,
+            });
+
+        await router.RouteAsync("router-tests", id, CancellationToken.None);
+
+        var done = await WaitForStatusAsync(id, EMessageStatus.Completed);
+        done.Handlers.Should().ContainSingle().Which.Status.Should().Be(EHandlerStatus.Completed);
+        _processorLog.Has(LogLevel.Error, "Unexpected error processing message").Should().BeFalse();
+        await router.DrainAsync(Timeout);
+    }
+
+    /// <summary>A store whose sessions run <c>beforeSave</c> before each save; not sealed, as <see cref="DispatchProxy"/> requires.</summary>
+    public class BeforeSaveStore : DispatchProxy
+    {
+        private ISparkStore inner = null!;
+        private Func<Task> beforeSave = null!;
+
+        public static ISparkStore Wrap(ISparkStore inner, Func<Task> beforeSave)
+        {
+            var proxy = Create<ISparkStore, BeforeSaveStore>();
+            var self = (BeforeSaveStore)(object)proxy;
+            self.inner = inner;
+            self.beforeSave = beforeSave;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = Forward(inner, targetMethod!, args);
+            return targetMethod!.Name == nameof(ISparkStore.OpenSession) ? BeforeSaveSession.Wrap((ISparkSession)result!, beforeSave) : result;
+        }
+
+        internal static object? Forward(object target, MethodInfo method, object?[]? args)
+        {
+            try
+            {
+                return method.Invoke(target, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex.InnerException);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>The sessions of <see cref="BeforeSaveStore"/>.</summary>
+    public class BeforeSaveSession : DispatchProxy
+    {
+        private ISparkSession inner = null!;
+        private Func<Task> beforeSave = null!;
+
+        public static ISparkSession Wrap(ISparkSession inner, Func<Task> beforeSave)
+        {
+            var proxy = Create<ISparkSession, BeforeSaveSession>();
+            var self = (BeforeSaveSession)(object)proxy;
+            self.inner = inner;
+            self.beforeSave = beforeSave;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => targetMethod!.Name == nameof(ISparkSession.SaveChangesAsync)
+                ? SaveAsync(targetMethod, args)
+                : BeforeSaveStore.Forward(inner, targetMethod, args);
+
+        private async Task SaveAsync(MethodInfo method, object?[]? args)
+        {
+            await beforeSave();
+            await (Task)BeforeSaveStore.Forward(inner, method, args)!;
+        }
+    }
+
     [Fact]
     public async Task Draining_a_router_with_no_lanes_returns_at_once()
     {
