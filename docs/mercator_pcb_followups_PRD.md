@@ -643,6 +643,10 @@ Each spike answers one question, records the answer here with its evidence, and 
     and its symbol is a pin table or one of the user's symbol drawings, which carry no `ki_fp_filters` (the filters are kept on the
     component, which is what is copied).
   - #876: a copy made without its model says so after "copied" (`CopyOutcome.notice`).
+  - #903: both `UpstreamVersion`s are hidden (`showedOn: None`), so each is protected against the generic save
+    (`HiddenAttributesStayProtectedTests`). A drawing's is `isReadOnly`: only the create and `/meta` endpoints write it,
+    and both refuse anything but a hash on a copy. A component's is written by the copy's own save, so it is allow-listed
+    beside `PinPads`: `PcbComponentActions` refuses the same.
   - Polyglot: `drc.pg` imports `naturalKey`, `orderByKeys` from `schematic.pg`, `autoroute.pg` imports `polylineLength` from
     `meander.pg` (the generate failed on both).
 - [x] Spikes S3, S4, S7 (found by reading; the eye check is the owner's), S8 (§5).

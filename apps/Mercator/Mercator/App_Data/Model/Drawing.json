@@ -184,7 +184,7 @@
         "name": "UpstreamVersion",
         "dataType": "string",
         "isRequired": false,
-        "isReadOnly": false,
+        "isReadOnly": true,
         "order": 18,
         "isArray": false,
         "showedOn": "None",

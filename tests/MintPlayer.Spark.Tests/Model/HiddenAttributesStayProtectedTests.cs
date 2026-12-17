@@ -76,6 +76,10 @@ public class HiddenAttributesStayProtectedTests
         ("Mercator", "Folder", "Scope"),
         ("Mercator", "Drawing", "Upstream"),
         ("Mercator", "PcbComponent", "PinPads"),
+        // The parts page's copy of a built-in component stamps the version it copied, and "Update from the library" restamps it
+        // (followups #903, D28); PcbComponentActions refuses anything but a version hash, and one on a part that is no copy.
+        // A drawing's UpstreamVersion is isReadOnly: only Mercator's own create and /meta endpoints write it.
+        ("Mercator", "PcbComponent", "UpstreamVersion"),
     ];
 
     [Theory]
