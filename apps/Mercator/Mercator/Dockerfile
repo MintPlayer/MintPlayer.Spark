@@ -81,6 +81,9 @@ RUN npx nx run @spark-apps/mercator:build --configuration=production --skip-nx-c
 # - then the PCB library and the builder, restored from nuget.org alone (the image has no GitHub Packages token, and
 #   Directory.Build.* stay out: the two projects build on their own).
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS packs
+# Directory.Build.* stay out of this stage, so the versioning targets are never imported; the skip is set anyway, as in every
+# stage that runs the dotnet CLI (#565, DockerfileVersioningSkipTests).
+ENV MintPlayerVersioningSkip=true
 WORKDIR /src
 COPY ["libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt", "libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh", "libs/mercator/pcb/Mercator.Pcb.Packs/"]
 RUN sh libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt /packs-cache
