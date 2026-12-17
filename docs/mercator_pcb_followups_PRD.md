@@ -652,7 +652,9 @@ Each spike answers one question, records the answer here with its evidence, and 
 - [x] Spikes S3, S4, S7 (found by reading; the eye check is the owner's), S8 (§5).
 - [x] M4, M5, M7 (§6). The E2E host has no packs (they are built in the image only), so #876's copy is proven by the service
   spec (the model fetched and stored, waited for, left out with a notice), not by an E2E; #878's E2E is
-  `MercatorPcbBoardTests.An_update_from_the_library_keeps_the_board`, compiled, run by CI.
+  `MercatorPcbBoardTests.An_update_from_the_library_keeps_the_board`, run locally and passing. It first edited the component at
+  its page's URL + `/edit`, but that URL ends in the name's slug (`/po/pcbcomponent/{id}/{slug}`), so the route did not match
+  and the app went home: the edit URL is `/po/pcbcomponent/{id}/edit`.
 - [x] Checked locally (2026-12-17), once, after the agents' work was in:
   - the libraries: pcb 520 passed, snap 1,468, cad 963 (the stored-records golden gained PcbBody3D's six members), render;
   - the app: 1,544 specs, its production build and the spec type-check;

@@ -156,7 +156,8 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         await Pw.Expect(create).ToBeEnabledAsync(new() { Timeout = Timeout });
         await create.ClickAsync();
         await page.WaitForURLAsync(new Regex("/po/pcbcomponent/", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
-        var component = new Uri(page.Url).AbsolutePath;
+        // The page's URL ends in the name's slug (/po/pcbcomponent/{id}/e2e-update-resistor); the edit route is /po/{type}/{id}/edit.
+        var component = Regex.Match(new Uri(page.Url).AbsolutePath, "^/po/pcbcomponent/[^/]+", RegexOptions.IgnoreCase).Value;
 
         // Two parts of it on Sheet 1, and both on the board.
         await page.GotoAsync("/query/my-pcb-designs");
