@@ -527,6 +527,58 @@ internal sealed partial class PcbUsageEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => components.UsageAsync(httpContext.RequestAborted);
 }
 
+/// <summary>The caller's projects (docs/mercator_pcb_PRD.md D21): what the project page reads and changes beside Spark's own saves.</summary>
+internal sealed class MercatorProjectsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/projects";
+}
+
+/// <summary>
+/// <c>GET /api/mercator/projects/{key}</c>: a project's members by kind and the links its drawings hold, with their state
+/// (§5.8 J3). Metadata only: the server never reads a drawing's content (D32).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class GetProjectEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}";
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => projects.OverviewAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
+/// the caller's documents that the project does not list yet, for its Add picker.
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class ListProjectCandidatesEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/candidates";
+    [RouteParam] public string Key { get; set; } = "";
+    [QueryParam("type")] public string? Type { get; set; }
+    [QueryParam("kind")] public string? Kind { get; set; }
+    [Inject] private readonly ProjectService projects;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => projects.CandidatesAsync(Key, Type, Kind, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/projects/{key}/members</c> with <c>{ add: [{ type, id }], remove: [{ type, id }] }</c>: adds documents to
+/// the project and takes others out. Removing deletes nothing.
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<ProjectMembersRequest>
+{
+    public static string Path => "/{key}/members";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectMembersRequest request, CancellationToken cancellationToken)
+        => projects.ChangeMembersAsync(Key, request, cancellationToken);
+}
+
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
 internal sealed class MercatorStarterGroup : IEndpointGroup
 {

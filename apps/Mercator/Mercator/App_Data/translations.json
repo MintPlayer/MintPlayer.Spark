@@ -14054,6 +14054,216 @@
       "fr": "Politique de confidentialité",
       "nl": "Privacyverklaring"
     },
+    "projectAdd": {
+      "en": "Add…",
+      "fr": "Ajouter…",
+      "nl": "Toevoegen…"
+    },
+    "projectAddTitle": {
+      "en": "Add documents of yours to this project",
+      "fr": "Ajouter vos documents à ce projet",
+      "nl": "Voeg je documenten toe aan dit project"
+    },
+    "projectAdded": {
+      "en": "{0} documents added.",
+      "fr": "{0} documents ajoutés.",
+      "nl": "{0} documenten toegevoegd."
+    },
+    "projectEdit": {
+      "en": "Name and description",
+      "fr": "Nom et description",
+      "nl": "Naam en beschrijving"
+    },
+    "projectEditTitle": {
+      "en": "Change the project's name and description",
+      "fr": "Modifier le nom et la description du projet",
+      "nl": "Wijzig de naam en beschrijving van het project"
+    },
+    "projectEmpty": {
+      "en": "This project has no documents yet.",
+      "fr": "Ce projet ne contient pas encore de documents.",
+      "nl": "Dit project bevat nog geen documenten."
+    },
+    "projectGone": {
+      "en": "No longer available",
+      "fr": "Plus disponible",
+      "nl": "Niet meer beschikbaar"
+    },
+    "projectGroupCodeLibrary": {
+      "en": "Code libraries",
+      "fr": "Bibliothèques de codes",
+      "nl": "Codebibliotheken"
+    },
+    "projectGroupComponent": {
+      "en": "Components",
+      "fr": "Composants",
+      "nl": "Componenten"
+    },
+    "projectGroupDrawing": {
+      "en": "Drawings",
+      "fr": "Dessins",
+      "nl": "Tekeningen"
+    },
+    "projectGroupPcbDesign": {
+      "en": "PCB designs",
+      "fr": "Circuits imprimés",
+      "nl": "Printplaatontwerpen"
+    },
+    "projectGroupPcbFootprint": {
+      "en": "Footprints",
+      "fr": "Empreintes",
+      "nl": "Footprints"
+    },
+    "projectGroupPcbSymbol": {
+      "en": "Symbols",
+      "fr": "Symboles",
+      "nl": "Symbolen"
+    },
+    "projectGroupStyleDrawing": {
+      "en": "Style drawings",
+      "fr": "Dessins de styles",
+      "nl": "Stijltekeningen"
+    },
+    "projectLinkBoardOutline": {
+      "en": "Board outline",
+      "fr": "Contour de carte",
+      "nl": "Printplaatcontour"
+    },
+    "projectLinkConflicts": {
+      "en": "Conflicts",
+      "fr": "Conflits",
+      "nl": "Conflicten"
+    },
+    "projectLinkFrozen": {
+      "en": "Frozen",
+      "fr": "Figé",
+      "nl": "Bevroren"
+    },
+    "projectLinkReference": {
+      "en": "Reference",
+      "fr": "Référence",
+      "nl": "Referentie"
+    },
+    "projectLinkUnavailable": {
+      "en": "No longer available",
+      "fr": "Plus disponible",
+      "nl": "Niet meer beschikbaar"
+    },
+    "projectLinkUpToDate": {
+      "en": "Up to date",
+      "fr": "À jour",
+      "nl": "Up-to-date"
+    },
+    "projectLinkUpdatesWaiting": {
+      "en": "Updates waiting",
+      "fr": "Mises à jour en attente",
+      "nl": "Updates wachten"
+    },
+    "projectLinks": {
+      "en": "Links",
+      "fr": "Liens",
+      "nl": "Koppelingen"
+    },
+    "projectLinksNone": {
+      "en": "No document of this project links to another.",
+      "fr": "Aucun document de ce projet n'est lié à un autre.",
+      "nl": "Geen enkel document van dit project is gekoppeld aan een ander."
+    },
+    "projectLoading": {
+      "en": "Loading the project…",
+      "fr": "Chargement du projet…",
+      "nl": "Project laden…"
+    },
+    "projectMade": {
+      "en": "Made and added to this project.",
+      "fr": "Créé et ajouté à ce projet.",
+      "nl": "Gemaakt en toegevoegd aan dit project."
+    },
+    "projectNewComponent": {
+      "en": "New component",
+      "fr": "Nouveau composant",
+      "nl": "Nieuw component"
+    },
+    "projectNewComponentName": {
+      "en": "New component",
+      "fr": "Nouveau composant",
+      "nl": "Nieuw component"
+    },
+    "projectNewComponentTitle": {
+      "en": "Make a component and add it to this project",
+      "fr": "Créer un composant et l'ajouter à ce projet",
+      "nl": "Maak een component en voeg het toe aan dit project"
+    },
+    "projectNewDrawing": {
+      "en": "New drawing",
+      "fr": "Nouveau dessin",
+      "nl": "Nieuwe tekening"
+    },
+    "projectNewDrawingName": {
+      "en": "New drawing",
+      "fr": "Nouveau dessin",
+      "nl": "Nieuwe tekening"
+    },
+    "projectNewDrawingTitle": {
+      "en": "Make a drawing and add it to this project",
+      "fr": "Créer un dessin et l'ajouter à ce projet",
+      "nl": "Maak een tekening en voeg ze toe aan dit project"
+    },
+    "projectNewPcbDesign": {
+      "en": "New PCB design",
+      "fr": "Nouveau circuit imprimé",
+      "nl": "Nieuw printplaatontwerp"
+    },
+    "projectNewPcbDesignName": {
+      "en": "New PCB design",
+      "fr": "Nouveau circuit imprimé",
+      "nl": "Nieuw printplaatontwerp"
+    },
+    "projectNewPcbDesignTitle": {
+      "en": "Make a PCB design and add it to this project",
+      "fr": "Créer un circuit imprimé et l'ajouter à ce projet",
+      "nl": "Maak een printplaatontwerp en voeg het toe aan dit project"
+    },
+    "projectPickAdd": {
+      "en": "Add the ticked",
+      "fr": "Ajouter les cochés",
+      "nl": "Voeg de aangevinkte toe"
+    },
+    "projectPickCancel": {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "nl": "Annuleren"
+    },
+    "projectPickKindTitle": {
+      "en": "The kind of document to add",
+      "fr": "Le type de document à ajouter",
+      "nl": "Het soort document dat je toevoegt"
+    },
+    "projectPickNone": {
+      "en": "There is nothing of this kind left to add.",
+      "fr": "Il ne reste rien de ce type à ajouter.",
+      "nl": "Er is niets van dit soort meer om toe te voegen."
+    },
+    "projectRemove": {
+      "en": "Remove from project",
+      "fr": "Retirer du projet",
+      "nl": "Uit project verwijderen"
+    },
+    "projectRemoveTitle": {
+      "en": "Take it out of this project. The document itself is not deleted.",
+      "fr": "Le retirer de ce projet. Le document lui-même n'est pas supprimé.",
+      "nl": "Haal het uit dit project. Het document zelf wordt niet verwijderd."
+    },
+    "projectRemoved": {
+      "en": "{0} is no longer in this project.",
+      "fr": "{0} ne fait plus partie de ce projet.",
+      "nl": "{0} zit niet meer in dit project."
+    },
+    "projectTitle": {
+      "en": "Project",
+      "fr": "Projet",
+      "nl": "Project"
+    },
     "promptAlignDestination": {
       "en": "Destination point",
       "fr": "Point de destination",
@@ -16679,6 +16889,26 @@
       "fr": "L'importation n'existe plus : elle est terminée, remplacée ou abandonnée.",
       "nl": "Het importeren bestaat niet meer: het is afgerond, vervangen of opgegeven."
     },
+    "refusalLinksCount": {
+      "en": "A drawing holds at most {0} links.",
+      "fr": "Un dessin contient au plus {0} liens.",
+      "nl": "Een tekening bevat hoogstens {0} koppelingen."
+    },
+    "refusalLinksSelf": {
+      "en": "A drawing cannot link to itself.",
+      "fr": "Un dessin ne peut pas se lier à lui-même.",
+      "nl": "Een tekening kan niet naar zichzelf verwijzen."
+    },
+    "refusalLinksShape": {
+      "en": "A link names its source drawing, its kind and the source's modified time.",
+      "fr": "Un lien désigne son dessin source, son type et la date de modification de la source.",
+      "nl": "Een koppeling geeft haar brontekening, haar soort en het wijzigingstijdstip van de bron."
+    },
+    "refusalLinksSource": {
+      "en": "A link's source is one of your own drawings.",
+      "fr": "La source d'un lien est l'un de vos propres dessins.",
+      "nl": "De bron van een koppeling is een van je eigen tekeningen."
+    },
     "refusalMoveScope": {
       "en": "Drawings and PCB designs or parts each stay in their own folders.",
       "fr": "Les dessins et les conceptions ou composants PCB restent chacun dans leurs propres dossiers.",
@@ -16698,6 +16928,41 @@
       "en": "A component keeps the part it was copied from.",
       "fr": "Un composant garde la pièce dont il a été copié.",
       "nl": "Een component houdt het onderdeel waarvan het gekopieerd werd."
+    },
+    "refusalProjectKind": {
+      "en": "Unknown kind of document.",
+      "fr": "Type de document inconnu.",
+      "nl": "Onbekend soort document."
+    },
+    "refusalProjectMemberMissing": {
+      "en": "That document does not exist.",
+      "fr": "Ce document n'existe pas.",
+      "nl": "Dat document bestaat niet."
+    },
+    "refusalProjectMemberNotYours": {
+      "en": "A project lists your own documents only.",
+      "fr": "Un projet ne contient que vos propres documents.",
+      "nl": "Een project bevat alleen je eigen documenten."
+    },
+    "refusalProjectMemberShape": {
+      "en": "Each row names exactly one document.",
+      "fr": "Chaque ligne désigne exactement un document.",
+      "nl": "Elke rij verwijst naar precies één document."
+    },
+    "refusalProjectMemberTwice": {
+      "en": "A document is listed once in a project.",
+      "fr": "Un document n'apparaît qu'une fois dans un projet.",
+      "nl": "Een document staat maar één keer in een project."
+    },
+    "refusalProjectMembers": {
+      "en": "A project lists at most {0} documents.",
+      "fr": "Un projet contient au plus {0} documents.",
+      "nl": "Een project bevat hoogstens {0} documenten."
+    },
+    "refusalProjectSignIn": {
+      "en": "Sign in to change a project.",
+      "fr": "Connectez-vous pour modifier un projet.",
+      "nl": "Meld je aan om een project te wijzigen."
     },
     "refusalQuotaCodeLibraries": {
       "en": "You have {0} code libraries, the most allowed is {1}. Delete one first.",
@@ -16733,6 +16998,11 @@
       "en": "You have {0} schematic symbols, the most allowed is {1}. Delete one first.",
       "fr": "Vous avez {0} symboles schématiques, le maximum autorisé est {1}. Supprimez-en un d'abord.",
       "nl": "Je hebt {0} schemasymbolen, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaProjects": {
+      "en": "You have {0} projects, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} projets, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} projecten, het maximum is {1}. Verwijder er eerst een."
     },
     "refusalQuotaReports": {
       "en": "Too many of your reports are waiting. A report is deleted 30 days after it was sent.",
@@ -20425,6 +20695,13 @@
             "nl": "Lijnwerkmodus"
           }
         },
+        "Links": {
+          "description": {
+            "en": "The links the drawing holds to other drawings.",
+            "fr": "Les liens du dessin vers d'autres dessins.",
+            "nl": "De koppelingen van de tekening naar andere tekeningen."
+          }
+        },
         "ModifiedAt": {
           "label": {
             "en": "Modified",
@@ -20475,6 +20752,75 @@
         "en": "Drawing",
         "fr": "Dessin",
         "nl": "Tekening"
+      }
+    },
+    "DrawingLink": {
+      "attributes": {
+        "Conflicts": {
+          "description": {
+            "en": "The conflicts the link has, as the editor counted them.",
+            "fr": "Les conflits du lien, comptés par l'éditeur.",
+            "nl": "De conflicten van de koppeling, geteld door de editor."
+          },
+          "label": {
+            "en": "Conflicts",
+            "fr": "Conflits",
+            "nl": "Conflicten"
+          }
+        },
+        "Frozen": {
+          "description": {
+            "en": "Whether the link takes no updates.",
+            "fr": "Si le lien n'accepte aucune mise à jour.",
+            "nl": "Of de koppeling geen updates neemt."
+          },
+          "label": {
+            "en": "Frozen",
+            "fr": "Figé",
+            "nl": "Bevroren"
+          }
+        },
+        "Kind": {
+          "description": {
+            "en": "What the link is: reference (the source's content shown read-only) or boardOutline (a board's outline taken from it).",
+            "fr": "Ce qu'est le lien : reference (le contenu de la source, en lecture seule) ou boardOutline (le contour d'une carte pris dans la source).",
+            "nl": "Wat de koppeling is: reference (de inhoud van de bron, alleen-lezen) of boardOutline (het contour van een printplaat uit de bron)."
+          },
+          "label": {
+            "en": "Kind",
+            "fr": "Type",
+            "nl": "Soort"
+          }
+        },
+        "SourceId": {
+          "description": {
+            "en": "The drawing the content comes from.",
+            "fr": "Le dessin d'où vient le contenu.",
+            "nl": "De tekening waaruit de inhoud komt."
+          },
+          "label": {
+            "en": "Source",
+            "fr": "Source",
+            "nl": "Bron"
+          }
+        },
+        "SourceModified": {
+          "description": {
+            "en": "The source's modified time the copy was taken at. A newer source means updates are waiting.",
+            "fr": "La date de modification de la source au moment de la copie. Une source plus récente signifie des mises à jour en attente.",
+            "nl": "Het wijzigingstijdstip van de bron waarop de kopie genomen is. Een nieuwere bron betekent dat er updates wachten."
+          },
+          "label": {
+            "en": "Source modified",
+            "fr": "Source modifiée",
+            "nl": "Bron gewijzigd"
+          }
+        }
+      },
+      "label": {
+        "en": "Link",
+        "fr": "Lien",
+        "nl": "Koppeling"
       }
     },
     "Folder": {
@@ -22269,6 +22615,86 @@
         "fr": "Broche et pastille",
         "nl": "Pin en pad"
       }
+    },
+    "Project": {
+      "attributes": {
+        "Description": {
+          "label": {
+            "en": "Description",
+            "fr": "Description",
+            "nl": "Beschrijving"
+          }
+        },
+        "Members": {
+          "description": {
+            "en": "The documents of the project, each named by one reference. A deleted document leaves its row.",
+            "fr": "Les documents du projet, chacun désigné par une référence. Un document supprimé laisse sa ligne.",
+            "nl": "De documenten van het project, elk aangeduid met één verwijzing. Een verwijderd document laat zijn rij achter."
+          },
+          "label": {
+            "en": "Documents",
+            "fr": "Documents",
+            "nl": "Documenten"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        }
+      },
+      "label": {
+        "en": "Project",
+        "fr": "Projet",
+        "nl": "Project"
+      }
+    },
+    "ProjectMember": {
+      "attributes": {
+        "CodeLibrary": {
+          "description": {
+            "en": "The code library, when the member is one.",
+            "fr": "La bibliothèque de codes, quand le membre en est une.",
+            "nl": "De codebibliotheek, wanneer het lid er een is."
+          },
+          "label": {
+            "en": "Code library",
+            "fr": "Bibliothèque de codes",
+            "nl": "Codebibliotheek"
+          }
+        },
+        "Component": {
+          "description": {
+            "en": "The PCB component, when the member is one.",
+            "fr": "Le composant, quand le membre en est un.",
+            "nl": "Het component, wanneer het lid er een is."
+          },
+          "label": {
+            "en": "Component",
+            "fr": "Composant",
+            "nl": "Component"
+          }
+        },
+        "Drawing": {
+          "description": {
+            "en": "The drawing, when the member is one: a drawing, a style drawing, a PCB design, a symbol or a footprint.",
+            "fr": "Le dessin, quand le membre en est un : un dessin, un dessin de styles, un circuit imprimé, un symbole ou une empreinte.",
+            "nl": "De tekening, wanneer het lid er een is: een tekening, een stijltekening, een printplaatontwerp, een symbool of een footprint."
+          },
+          "label": {
+            "en": "Drawing",
+            "fr": "Dessin",
+            "nl": "Tekening"
+          }
+        }
+      },
+      "label": {
+        "en": "Document",
+        "fr": "Document",
+        "nl": "Document"
+      }
     }
   },
   "programUnits": {
@@ -22287,12 +22713,22 @@
         "en": "PCB",
         "fr": "Circuits imprimés",
         "nl": "Printplaten"
+      },
+      "projects": {
+        "en": "Projects",
+        "fr": "Projets",
+        "nl": "Projecten"
       }
     },
     "myDrawings": {
       "en": "My drawings",
       "fr": "Mes dessins",
       "nl": "Mijn tekeningen"
+    },
+    "myProjects": {
+      "en": "My projects",
+      "fr": "Mes projets",
+      "nl": "Mijn projecten"
     },
     "pcbComponents": {
       "en": "Components",
@@ -22361,6 +22797,13 @@
         "nl": "Componenten"
       }
     },
+    "GetProjects": {
+      "label": {
+        "en": "Projects",
+        "fr": "Projets",
+        "nl": "Projecten"
+      }
+    },
     "My_CodeLibraries": {
       "label": {
         "en": "Code libraries",
@@ -22415,6 +22858,13 @@
         "en": "Schematic symbols",
         "fr": "Symboles schématiques",
         "nl": "Schemasymbolen"
+      }
+    },
+    "My_Projects": {
+      "label": {
+        "en": "Projects",
+        "fr": "Projets",
+        "nl": "Projecten"
       }
     }
   },

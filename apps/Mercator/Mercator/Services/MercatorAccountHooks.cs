@@ -77,6 +77,16 @@ public sealed partial class MercatorAccountDeletionHandler : ISparkAccountDeleti
             await parts.SaveChangesAsync(cancellationToken);
         }
 
+        // And the user's projects (docs/mercator_pcb_PRD.md D21), which hold references only.
+        while (true)
+        {
+            using var projects = store.OpenSession();
+            var page = await ProjectService.OfAsync(projects, account.Id, cancellationToken);
+            if (page.Count == 0) break;
+            foreach (var project in page) projects.Delete(project);
+            await projects.SaveChangesAsync(cancellationToken);
+        }
+
         var ids = await MercatorAccountData.DrawingIdsAsync(store, account.Id, cancellationToken);
         foreach (var id in ids)
             await drawings.DeleteContentAsync(id, cancellationToken);
@@ -231,6 +241,31 @@ public sealed partial class MercatorFoldersPersonalData : ISparkPersonalDataCont
         return folders.Values
             .Select(f => new { path = MercatorAccountData.PathOf(f.Id, folders), createdAt = f.CreatedAt, modifiedAt = f.ModifiedAt })
             .OrderBy(f => string.Join('\u0000', f.path), StringComparer.Ordinal)
+            .ToList();
+    }
+}
+
+/// <summary>The account's projects in "Download my data" (docs/mercator_pcb_PRD.md D21): their names and the documents they list.</summary>
+[Register(typeof(ISparkPersonalDataContributor), ServiceLifetime.Scoped)]
+public sealed partial class MercatorProjectsPersonalData : ISparkPersonalDataContributor
+{
+    [Inject] private readonly ISparkStore store;
+
+    public string Name => "projects";
+
+    public async Task<object?> GetPersonalDataAsync(ISparkAccount account, CancellationToken cancellationToken)
+    {
+        using var session = store.OpenSession();
+        return (await ProjectService.OfAsync(session, account.Id, cancellationToken))
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .Select(p => new
+            {
+                name = p.Name,
+                description = p.Description,
+                members = p.Members.Select(m => m.Drawing ?? m.Component ?? m.CodeLibrary),
+                createdAt = p.CreatedAt,
+                modifiedAt = p.ModifiedAt,
+            })
             .ToList();
     }
 }

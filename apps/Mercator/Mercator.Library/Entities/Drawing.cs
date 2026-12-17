@@ -67,4 +67,34 @@ public partial class Drawing : IAuditable
     // `FolderId == null` in a query, which RavenDB does not match on an absent field.
     [Reference(typeof(Folder))]
     public string? FolderId { get; set; }
+
+    /// <summary>The links the drawing holds to other drawings.</summary>
+    // docs/mercator_pcb_PRD.md D22, §5.8 J2: stated by the editor with each content save (ApplyOpsRequest.Links), as the entity
+    // count is, because the server never reads a record (D32). Not on the drawing's form (showedOn None): only the editor and the
+    // project page read it.
+    public List<DrawingLink> Links { get; set; } = [];
+}
+
+/// <summary>
+/// A link a document holds (docs/mercator_pcb_PRD.md D22): the document that shows another one's content holds the link and updates
+/// itself. A deleted source keeps its link, shown as no longer available.
+/// </summary>
+[ValueObject]
+public partial class DrawingLink
+{
+    /// <summary>What the link is: <c>reference</c> (the source's content shown read-only) or <c>boardOutline</c> (a board's outline taken from it).</summary>
+    public string Kind { get; set; } = "reference";
+
+    /// <summary>The drawing the content comes from.</summary>
+    [Reference(typeof(Drawing))]
+    public string? SourceId { get; set; }
+
+    /// <summary>The source's modified time the copy was taken at. A newer source means updates are waiting.</summary>
+    public DateTimeOffset SourceModified { get; set; }
+
+    /// <summary>Whether the link takes no updates.</summary>
+    public bool Frozen { get; set; }
+
+    /// <summary>The conflicts the link has, as the editor counted them.</summary>
+    public int Conflicts { get; set; }
 }

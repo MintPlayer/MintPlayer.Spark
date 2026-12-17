@@ -113,6 +113,18 @@
         "rules": []
       },
       {
+        "id": "9b9a8238-2446-4da1-816e-1448022896ea",
+        "name": "Links",
+        "dataType": "AsDetail",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 16,
+        "asDetailType": "Mercator.Entities.DrawingLink",
+        "isArray": true,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "e1507297-7033-47dd-9877-6a94426b7d86",
         "name": "ModifiedAt",
         "dataType": "datetime",

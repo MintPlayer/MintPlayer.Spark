@@ -1,0 +1,44 @@
+// The project page (docs/mercator_pcb_PRD.md D21, §5.8 J3): the toolbar, the Add picker and a row per member and per link.
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.picker {
+  margin-bottom: 1.5rem;
+}
+
+.working,
+.empty {
+  color: var(--bs-secondary-color);
+}
+
+.member,
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.member .name {
+  flex: 1 1 auto;
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: var(--bs-link-color);
+}
+
+.member .name:disabled {
+  color: var(--bs-secondary-color);
+}
+
+h2 {
+  margin-top: 1.5rem;
+  font-size: 1.25rem;
+}
