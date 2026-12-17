@@ -44,6 +44,9 @@ import link45deg from 'bootstrap-icons/icons/link-45deg.svg';
 import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
+import boundingBoxCircles from 'bootstrap-icons/icons/bounding-box-circles.svg';
+import fullscreen from 'bootstrap-icons/icons/fullscreen.svg';
+import fullscreenExit from 'bootstrap-icons/icons/fullscreen-exit.svg';
 import infoCircle from 'bootstrap-icons/icons/info-circle.svg';
 import keyboard from 'bootstrap-icons/icons/keyboard.svg';
 import terminal from 'bootstrap-icons/icons/terminal.svg';
@@ -129,6 +132,10 @@ const APP_ICONS: Record<string, string> = {
   'exclamation-triangle': exclamationTriangle,
   // A corner of a polyline that a point is linked to (Properties window's list of corners, leftovers PRD D30).
   'link-45deg': link45deg,
+  // The 3D window (PCB followups PRD D10): Fit, and full screen in and out; Zoom Extents' arrows read as a maximise there.
+  'bounding-box-circles': boundingBoxCircles,
+  'fullscreen': fullscreen,
+  'fullscreen-exit': fullscreenExit,
 };
 
 /**

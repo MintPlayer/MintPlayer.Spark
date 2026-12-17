@@ -390,7 +390,13 @@ Each spike answers one question, records the answer here with its evidence, and 
 - [x] Six agents investigated (2026-12-17); causes in §2, the central ones checked.
 - [x] This PRD and plan, on `feat/851-pcb-followups`.
 - [x] Grill (2026-12-17): Q1–Q9 answered (§4.1); issues #903 and #904 filed, and mintplayer-ng-bootstrap#507.
-- [ ] mintplayer-ng-bootstrap#507 released in ui-core (the dock's maximise), for #900.
+- [x] mintplayer-ng-bootstrap#507 released (2026-12-17, its pull request #508): ui-core 1.21.0, ng-bootstrap 22.42.0,
+  web-components 3.17.0.
+- [x] #900 wired: the versions bumped (root and the SparkApp template, as #863 did), the 3D window's `maximizeButton`
+  (`tool-windows.ts`), the dock's new words translated (`editor.component.ts` `labels`, `app.window*` in
+  `translations.json`), full screen on the window's own element (`pcb-board3d-panel`), Fit on `bounding-box-circles`.
+  `translations.json` is not among `modelHashes`' files and Mercator has no translation golden, so neither needs a run.
+  Not yet type-checked (with the rest, at the end).
 - [ ] Spikes S1–S9 (§5).
 - [ ] M1–M7 (§6).
 

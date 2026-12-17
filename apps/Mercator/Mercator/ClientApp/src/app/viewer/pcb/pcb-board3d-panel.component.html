@@ -1,5 +1,5 @@
 <!-- The picture first and the tools under it: a short window (a phone's docked pane) shows the board, and scrolls to the tools. -->
-<div class="board3d" data-pcb-board3d [attr.data-pcb-board3d-drawn]="board() && !empty() ? '' : null">
+<div #board3d class="board3d" data-pcb-board3d [attr.data-pcb-board3d-drawn]="board() && !empty() ? '' : null">
   <div class="stage">
     <canvas #canvas [attr.aria-label]="'app.windowBoard3d' | t" (pointerdown)="userMoved()" (wheel)="userMoved()" data-pcb-board3d-canvas></canvas>
     @if (unsupported()) {
@@ -27,9 +27,22 @@
           {{ v.key | t }}
         </button>
       }
+      <!-- Its own icon, not Zoom Extents' arrows, which read as a maximise beside the dock's and full screen's (followups PRD D10). -->
       <button type="button" [color]="colors.secondary" [title]="'app.pcbBoard3dFitTitle' | t" [attr.aria-label]="'app.pcbBoard3dFitTitle' | t" (click)="fit()" data-pcb-board3d-fit>
-        <spark-icon name="tool-zoomExtents" />
+        <spark-icon name="bounding-box-circles" />
       </button>
+      @if (fullScreenAvailable) {
+        <button
+          type="button"
+          [color]="colors.secondary"
+          [title]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
+          [attr.aria-label]="(fullScreen() ? 'app.pcbBoard3dFullScreenExit' : 'app.pcbBoard3dFullScreen') | t"
+          (click)="toggleFullScreen()"
+          data-pcb-board3d-fullscreen
+        >
+          <spark-icon [name]="fullScreen() ? 'fullscreen-exit' : 'fullscreen'" />
+        </button>
+      }
     </div>
     <div class="switches">
       @for (layer of layers; track layer) {

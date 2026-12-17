@@ -248,6 +248,18 @@ export default class EditorComponent {
   protected readonly labels = computed<Partial<DockLabels>>(() => ({
     dock: this.lang.t('app.windows'),
     close: this.lang.t('app.windowClose'),
+    // Maximise and the pane menu (followups PRD D10, mintplayer-ng-bootstrap#507): the words a user sees and hears.
+    maximize: this.lang.t('app.windowMaximize'),
+    restore: this.lang.t('app.windowRestore'),
+    maximized: this.lang.t('app.windowMaximized'),
+    restored: this.lang.t('app.windowRestored'),
+    paneMenu: this.lang.t('app.windowMenu'),
+    menuMaximize: this.lang.t('app.windowMenuMaximize'),
+    menuRestore: this.lang.t('app.windowMenuRestore'),
+    menuMove: this.lang.t('app.windowMenuMove'),
+    menuFloat: this.lang.t('app.windowMenuFloat'),
+    menuAutoHide: this.lang.t('app.windowMenuAutoHide'),
+    menuClose: this.lang.t('app.windowMenuClose'),
     locale: this.lang.language(),
   }));
 

@@ -122,7 +122,21 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
     [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
     [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
-    ...Object.fromEntries(windows.map((window) => [window.pane, isListPane(window.pane) ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
+    ...Object.fromEntries(
+      windows.map((window) => [
+        window.pane,
+        isListPane(window.pane)
+          ? {
+              title: window.title,
+              kind: 'tool' as const,
+              minSize: LIST_LEAST,
+              // The 3D view is a picture to look at: its caption has the dock's maximise button (followups PRD D10). Every
+              // other window still maximises by a double-click on its caption, its menu or Shift+Alt+Enter.
+              ...(window.pane === BOARD3D_PANE ? { maximizeButton: true } : {}),
+            }
+          : tool(window.title),
+      ]),
+    ),
     ...(customizing ? { [CUSTOMIZE_PANE]: tool(t('app.windowCustomize')) } : {}),
   };
 }

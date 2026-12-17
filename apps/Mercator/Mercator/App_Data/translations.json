@@ -11229,6 +11229,16 @@
       "fr": "Cadrer toute la carte",
       "nl": "De hele print in beeld brengen"
     },
+    "pcbBoard3dFullScreen": {
+      "en": "Show the board on the whole screen",
+      "fr": "Afficher la carte en plein écran",
+      "nl": "De print schermvullend tonen"
+    },
+    "pcbBoard3dFullScreenExit": {
+      "en": "Leave full screen",
+      "fr": "Quitter le plein écran",
+      "nl": "Volledig scherm verlaten"
+    },
     "pcbBoard3dGlb": {
       "en": "GLB",
       "fr": "GLB",
@@ -22130,6 +22140,61 @@
       "en": "Close {titles}",
       "fr": "Fermer {titles}",
       "nl": "{titles} sluiten"
+    },
+    "windowMaximize": {
+      "en": "Maximize {title}",
+      "fr": "Agrandir {title}",
+      "nl": "{title} maximaliseren"
+    },
+    "windowRestore": {
+      "en": "Restore {title}",
+      "fr": "Restaurer {title}",
+      "nl": "{title} herstellen"
+    },
+    "windowMaximized": {
+      "en": "{title} fills the window",
+      "fr": "{title} occupe toute la fenêtre",
+      "nl": "{title} vult het venster"
+    },
+    "windowRestored": {
+      "en": "{title} is back in its place",
+      "fr": "{title} reprend sa place",
+      "nl": "{title} staat weer op zijn plaats"
+    },
+    "windowMenu": {
+      "en": "{title}: menu",
+      "fr": "{title} : menu",
+      "nl": "{title}: menu"
+    },
+    "windowMenuMaximize": {
+      "en": "Maximize",
+      "fr": "Agrandir",
+      "nl": "Maximaliseren"
+    },
+    "windowMenuRestore": {
+      "en": "Restore",
+      "fr": "Restaurer",
+      "nl": "Herstellen"
+    },
+    "windowMenuMove": {
+      "en": "Move",
+      "fr": "Déplacer",
+      "nl": "Verplaatsen"
+    },
+    "windowMenuFloat": {
+      "en": "Float",
+      "fr": "Détacher",
+      "nl": "Losmaken"
+    },
+    "windowMenuAutoHide": {
+      "en": "Auto-hide",
+      "fr": "Masquer automatiquement",
+      "nl": "Automatisch verbergen"
+    },
+    "windowMenuClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
     },
     "windowCoordinateSystems": {
       "en": "Coordinate systems",
