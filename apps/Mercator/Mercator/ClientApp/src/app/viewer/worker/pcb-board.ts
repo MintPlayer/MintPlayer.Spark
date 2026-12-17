@@ -136,7 +136,7 @@ export async function boardPlan(
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {
     const part = entity.pcb!.part!;
     // The pads its block has now: a library update redefines the block in place (followups PRD D3).
-    const pads = entity instanceof Insert ? padNumbers(entity.block) : undefined;
+    const pads = entity instanceof Insert && entity.block !== null ? padNumbers(entity.block) : undefined;
     return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst, pads };
   });
   for (const [, entity] of overlay) {

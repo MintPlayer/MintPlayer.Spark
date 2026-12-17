@@ -195,6 +195,7 @@ import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -677,6 +678,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     BsContextMenuDirective,
+    BsFormComponent,
+    BsFormControlDirective,
     CommandHelpComponent,
     CommandLineComponent,
     CommandPaletteComponent,

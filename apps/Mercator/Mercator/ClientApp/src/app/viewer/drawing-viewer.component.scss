@@ -626,6 +626,11 @@ canvas.loupe {
   cursor: text;
 }
 
+// The rename box's form is one item of the bar (a <bs-form> holds every text field, with Bootstrap's look).
+.rename-form {
+  display: block;
+}
+
 .name-edit {
   min-width: 8rem;
   margin: 0 0.5rem 0 0.25rem;

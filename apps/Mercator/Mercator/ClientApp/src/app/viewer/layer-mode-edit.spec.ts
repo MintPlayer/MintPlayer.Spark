@@ -1,6 +1,6 @@
 import { Layer, LAYER_APP, LayerFlags, layerModeOf, type RecordObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { editLayerFor, layerModeEdit } from './layer-mode-edit';
+import { editLayerFor, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 
 // Styles PRD D43: a layer's state is an edit; Frozen registers MERCATOR_LAYER in the same command.
 

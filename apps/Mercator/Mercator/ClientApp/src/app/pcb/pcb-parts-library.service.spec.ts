@@ -45,7 +45,18 @@ const libraries: Record<string, PackLibrary> = {
   'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2'), footprint('R_Array_3')], components: [] } as PackLibrary,
 };
 const stamp = (letter: string): string => letter.repeat(32);
-const listed = (kind: string, library: string, name: string, hash: string) => ({ kind, source: 'kicad', library, name, description: '', keywords: '', hash });
+const listed = (kind: string, library: string, name: string, hash: string) => ({
+  kind,
+  source: 'kicad',
+  library,
+  name,
+  description: '',
+  keywords: '',
+  hash,
+  packageKey: '',
+  landKind: '',
+  variant: '',
+});
 // The pack's version of each part (#903, D28): what a copy records.
 const index: PackIndexData = {
   files: [file('kicad', 'Device'), file('kicad', 'Resistor_SMD')],
@@ -146,7 +157,8 @@ describe('PcbPartsLibraryService', () => {
     vi.spyOn(service, 'library').mockImplementation(async (f: PackFile) => libraries[f.path]);
   });
 
-  const row = (kind: string, library: string, name: string) => builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '', packageKey: '', landKind: '', variant: '' });
+  const row = (kind: string, library: string, name: string) =>
+    builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '', hash: '', packageKey: '', landKind: '', variant: '' });
 
   it("copies a symbol with where it comes from, and answers the user's copy instead of a second", async () => {
     const outcome = await service.copy(row('symbol', 'Device', 'C'), none);

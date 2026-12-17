@@ -434,18 +434,20 @@
     }
     @case ('ready') {
       @if (renaming() !== null) {
-        <input
-          #renameBox
-          class="name-edit"
-          type="text"
-          [value]="renaming()"
-          [attr.aria-label]="'app.cmdRenameDrawing' | t"
-          (input)="renaming.set(renameBox.value)"
-          (keydown.enter)="commitRename()"
-          (keydown.escape)="cancelRename()"
-          (blur)="commitRename()"
-          data-viewer-rename
-        />
+        <bs-form class="rename-form">
+          <input
+            #renameBox
+            class="name-edit"
+            type="text"
+            [value]="renaming()"
+            [attr.aria-label]="'app.cmdRenameDrawing' | t"
+            (input)="renaming.set(renameBox.value)"
+            (keydown.enter)="commitRename()"
+            (keydown.escape)="cancelRename()"
+            (blur)="commitRename()"
+            data-viewer-rename
+          />
+        </bs-form>
       } @else {
         <span
           class="name"
