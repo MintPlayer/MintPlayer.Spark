@@ -98,7 +98,30 @@ describe('WIRE routes', () => {
   });
 
   it('lists the design tools, ERC and the library commands included', () => {
-    expect(PCB_DESIGN_TOOLS).toEqual(['pcbPlace', 'pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbPower', 'pcbNoConnect', 'pcbJunction', 'pcbAnnotate', 'pcbErc', 'pcbUpdate', 'pcbSaveLibrary']);
+    expect(PCB_DESIGN_TOOLS).toEqual([
+      'pcbPlace',
+      'pcbWire',
+      'pcbLabel',
+      'pcbGlobalLabel',
+      'pcbPower',
+      'pcbNoConnect',
+      'pcbJunction',
+      'pcbAnnotate',
+      'pcbBoardSetup',
+      'pcbOutline',
+      'pcbPlaceBoard',
+      'pcbFlip',
+      'pcbRoute',
+      'pcbDrag',
+      'pcbZone',
+      'pcbRules',
+      'pcbHole',
+      'pcbErc',
+      'pcbDrc',
+      'pcbUpdate',
+      'pcbSaveLibrary',
+      'pcbFreeze',
+    ]);
   });
 });
 

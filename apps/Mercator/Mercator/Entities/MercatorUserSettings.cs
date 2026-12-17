@@ -51,6 +51,9 @@ public class MercatorUserSettings
     /// <summary>The user's diff over the tool set (D13): at most 500 changes to its windows, groups and buttons.</summary>
     public List<ToolChange> ToolChanges { get; set; } = [];
 
+    /// <summary>A PCB design's rules the user kept as presets of their own (docs/mercator_pcb_PRD.md D13): at most 20.</summary>
+    public List<PcbRulesPreset> PcbPresets { get; set; } = [];
+
     /// <summary>The document's id for a user.</summary>
     public static string IdOf(string userId) => $"MercatorUserSettings/{userId}";
 }
@@ -91,4 +94,22 @@ public class ToolChangeData
 {
     public string? Name { get; set; }
     public string? Command { get; set; }
+}
+
+/// <summary>
+/// A user's own PCB rule preset (docs/mercator_pcb_PRD.md D13, §5.6 B7): the board's minimums in millimetres, as <c>PcbRules</c>
+/// names them, and the date the user checked them (<c>yyyy-MM-dd</c>).
+/// </summary>
+public class PcbRulesPreset
+{
+    public string Name { get; set; } = "";
+    public double MinClearance { get; set; }
+    public double MinTrackWidth { get; set; }
+    public double MinDrill { get; set; }
+    public double MinAnnularRing { get; set; }
+    public double MinHoleToHole { get; set; }
+    public double CopperToEdge { get; set; }
+    public double SilkToPad { get; set; }
+    public double MinSilkWidth { get; set; }
+    public string? Checked { get; set; }
 }

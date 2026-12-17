@@ -7,6 +7,8 @@ import {
   PcbComponent,
   PcbFootprintChoice,
   PcbGate,
+  PcbPad,
+  PcbPadShape,
   PcbParameter,
   PcbPart,
   PcbPin,
@@ -31,6 +33,7 @@ import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
+import type { BoardSetup } from './pcb-stack';
 
 // Placing parts on a schematic sheet (docs/mercator_pcb_PRD.md §5.5 C3, D5, D19). PLACE asks for one of the user's components; the
 // page reads it with its symbols and footprints and the worker copies it into the design once: a `PcbComponent` in the design's
@@ -246,6 +249,35 @@ export function symbolOutline(document: CadDocument): Draft[] {
   return drafts;
 }
 
+/**
+ * A footprint block's outline for PLACEBOARD's preview (§5.6 B2): each pad as its shape (round, or its rectangle turned by its
+ * rotation, which stands for the other shapes) and the block's own graphics.
+ */
+export function footprintOutline(entities: readonly Entity[]): Draft[] {
+  const drafts: Draft[] = [];
+  for (const entity of entities) {
+    if (entity instanceof PcbPad) {
+      drafts.push(padOutline(entity));
+      continue;
+    }
+    const polyline = entityPolyline(entity);
+    if (polyline !== null) drafts.push({ kind: 'polyline', vertices: polyline.vertices.map(([x, y, bulge]) => [x, y, bulge] as const), closed: polyline.closed });
+  }
+  return drafts;
+}
+
+function padOutline(pad: PcbPad): Draft {
+  const [x, y] = [pad.location.x, pad.location.y];
+  if (pad.shape === PcbPadShape.Round) {
+    const r = pad.sizeX / 2;
+    return { kind: 'polyline', vertices: [[x - r, y, 1], [x + r, y, 1]], closed: true };
+  }
+  const [c, s] = [Math.cos(pad.rotation), Math.sin(pad.rotation)];
+  const corner = (u: number, v: number) => [x + u * c - v * s, y + u * s + v * c, 0] as const;
+  const [hx, hy] = [pad.sizeX / 2, pad.sizeY / 2];
+  return { kind: 'polyline', vertices: [corner(-hx, -hy), corner(hx, -hy), corner(hx, hy), corner(-hx, hy)], closed: true };
+}
+
 /** What PLACE's form answers: the component as the design copies it, and its gates' outlines for the preview. */
 export interface PlaceChoice {
   readonly libraryId: string;
@@ -274,7 +306,74 @@ export type PcbOp =
   /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */
   | { readonly op: 'update'; readonly sources: readonly ComponentSource[] }
   /** C9: the copy was written back to the library, which was changed then. */
-  | { readonly op: 'saved'; readonly libraryId: string; readonly modified: string };
+  | { readonly op: 'saved'; readonly libraryId: string; readonly modified: string }
+  /** §5.6 B2 (D4): the sync stops (`frozen`), or starts again and applies what waited, as one step. */
+  | { readonly op: 'freeze'; readonly frozen: boolean }
+  /** §5.6 B2: a part from the unplaced tray, its footprint placed on the board at `at`. */
+  | { readonly op: 'placeBoard'; readonly part: number; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
+  /** §5.6 B1 (D9): the copper preset, the thickness, the weights and the finish (BOARDSETUP). */
+  | { readonly op: 'stack'; readonly setup: BoardSetup }
+  /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE). */
+  | { readonly op: 'outline'; readonly vertices: readonly Vec2[] }
+  /** §5.6 B5: a route's new tracks and vias, and the tracks it shoved (by handle), as one step (ROUTE, DRAG). */
+  | { readonly op: 'route'; readonly net: number; readonly tracks: readonly RouteTrack[]; readonly vias: readonly RouteViaPlace[]; readonly moved: readonly RouteMoved[] }
+  /** §5.6 B6 (D12): a pour, its outline on a copper layer with its net and rules (ZONE). */
+  | { readonly op: 'zone'; readonly vertices: readonly Vec2[]; readonly zone: ZoneSettings }
+  /** §5.6 B4 (D9): footprints sent to the other side of the board, mirrored, their layers swapped by role (FLIP). */
+  | { readonly op: 'flip'; readonly handles: readonly string[] }
+  /** §5.6 B8: a mounting hole, a pad of the board's own without copper or net (HOLE). */
+  | { readonly op: 'hole'; readonly at: Vec2; readonly drill: number }
+  /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */
+  | { readonly op: 'rules'; readonly rules: PcbRulesSettings }
+  // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
+  | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string };
+
+/** A new track of a route: a polyline on one copper layer (by its index from the top). */
+export interface RouteTrack {
+  readonly copper: number;
+  readonly width: number;
+  readonly points: readonly number[];
+}
+
+/** A new via of a route. */
+export interface RouteViaPlace {
+  readonly at: Vec2;
+  readonly diameter: number;
+  readonly drill: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** A track a route shoved, by its handle, with its new points. */
+export interface RouteMoved {
+  readonly handle: string;
+  readonly points: readonly number[];
+}
+
+/** What ZONE asks: the zone's net (by id) and copper layer, and its rules (0 takes the net class's, as `PcbZone` says). */
+export interface ZoneSettings {
+  readonly net: number;
+  readonly copper: number;
+  readonly priority: number;
+  readonly clearance: number;
+  readonly minWidth: number;
+  /** 1 solid, 2 thermal, 3 none (`PcbZoneConnection`). */
+  readonly connection: number;
+  readonly removeIslands: boolean;
+}
+
+/** The rules dialog's answer: the board's minimums, the classes, and each net's class. */
+export interface PcbRulesSettings {
+  readonly preset: string;
+  readonly presetChecked: string;
+  readonly minimums: Readonly<Record<PcbRuleName, number>>;
+  readonly classes: readonly { readonly id: number; readonly name: string; readonly clearance: number; readonly trackWidth: number; readonly viaDiameter: number; readonly viaDrill: number }[];
+  /** Net id to class id. */
+  readonly netClass: Readonly<Record<number, number>>;
+}
+
+/** The board's minimums, as `PcbRules` names them. */
+export type PcbRuleName = 'minClearance' | 'minTrackWidth' | 'minDrill' | 'minAnnularRing' | 'minHoleToHole' | 'copperToEdge' | 'silkToPad' | 'minSilkWidth';
 
 /** The modification that carries them. */
 export interface PcbChange {
@@ -323,5 +422,50 @@ export const placeCommand: CommandRun = async (io) => {
     const op: PcbPlaceOp = { op: 'place', libraryId: choice.libraryId, gate: current.name, first: gate === 0, at: onGrid(answer, PIN_GRID), rotation, mirrored };
     io.modify('pcbPlace', [], { kind: 'pcb', op });
     gate = (gate + 1) % choice.gates.length;
+  }
+};
+
+/** The dialog that answers PLACEBOARD: the unplaced tray (§5.6 B2). */
+export const PCB_TRAY_DIALOG = 'pcbTray';
+
+/** What the tray answers PLACEBOARD: the part, its designator, and its footprint's outline for the preview. */
+export interface TrayChoice {
+  readonly part: number;
+  readonly designator: string;
+  readonly outline: readonly Draft[];
+}
+
+const FLIP = option('flip', 'F');
+
+/**
+ * PLACEBOARD (§5.6 B2): a part from the unplaced tray, its footprint on the board at a point on the grid; R turns it, F sends it to
+ * the bottom (mirrored, D9). One footprint each run: the tray offers the next.
+ */
+export const placeBoardCommand: CommandRun = async (io) => {
+  const choice = await io.dialog<TrayChoice>({ prompt: 'pcbPlaceBoardChoose', dialog: PCB_TRAY_DIALOG });
+  if (choice === null) return;
+  let rotation = 0;
+  let bottom = false;
+  for (;;) {
+    const answer = await io.point({
+      prompt: 'pcbPlaceBoardAt',
+      options: [ROTATE, FLIP],
+      constrain: (point) => onGrid(point, PIN_GRID),
+      preview: (cursor) => {
+        const m = placement(onGrid(cursor, PIN_GRID), rotation, bottom);
+        return choice.outline.map((draft) => transformDraft(draft, m));
+      },
+    });
+    if (isOption(answer, 'rotate')) {
+      rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+      continue;
+    }
+    if (isOption(answer, 'flip')) {
+      bottom = !bottom;
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    io.modify('pcbPlaceBoard', [], { kind: 'pcb', op: { op: 'placeBoard', part: choice.part, at: onGrid(answer, PIN_GRID), rotation, bottom } });
+    return;
   }
 };

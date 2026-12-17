@@ -11,7 +11,9 @@ import {
   PARCEL_COMMANDS,
   PCB_COMMANDS,
   PCB_DESIGN_COMMANDS,
+  PCB_DRC,
   PCB_ERC,
+  PCB_FREEZE,
   PCB_SAVE_LIBRARY,
   PCB_UPDATE,
   POINT_COMMANDS,
@@ -64,9 +66,13 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   // PCB PRD §5.5: a design's schematic tools, and its electrical rules check in the Checks window.
   ...PCB_DESIGN_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: PCB_ERC, group: 'view', aliases: ['ERC'], name: keyOf('cmd', PCB_ERC) },
+  // §5.6 B7: the same check from the board's side; ERC and DRC fill the Checks window together.
+  { id: PCB_DRC, group: 'view', aliases: ['DRC'], name: keyOf('cmd', PCB_DRC) },
   // §5.5 C9: the library's newer versions into the design, and the design's changes to a component back into the library.
   { id: PCB_UPDATE, group: 'view', aliases: ['PCBUPDATE'], name: keyOf('cmd', PCB_UPDATE) },
   { id: PCB_SAVE_LIBRARY, group: 'view', aliases: ['PCBSAVELIB'], name: keyOf('cmd', PCB_SAVE_LIBRARY) },
+  // §5.6 B2 (D4): the board's sync stopped, or started again with what waited.
+  { id: PCB_FREEZE, group: 'view', aliases: ['FREEZE'], name: keyOf('cmd', PCB_FREEZE) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

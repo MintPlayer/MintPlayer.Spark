@@ -15,10 +15,27 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P1, the library, is done** on `feat/851-mercator-pcb-p1` from master `57645dadf` (2026-12-16; P0 merged as #864). Its
-  steps L1–L10 are §5.4, all checked off. Its pull request goes through the merge queue (`/queue`; the owner, 2026-12-17: a
-  pull request per stage, each squashed into master). **Next: P2**, on its own branch once P1 is merged (§6). Everything below this line is
-  P0's record.
+- **NOW: P3, the board kept in step**, on `feat/851-mercator-pcb-p3`, rebased onto master after P2 merged as #867 (`8eb243ab0`,
+  2026-12-17). Its steps B1–B11 are §5.6. P0 merged as #864, P1 as #866 (the owner, 2026-12-17: a pull request per stage, each
+  squashed into master).
+  - **P3's progress (§5.6):** B1–B9 are written; the decisions taken while writing them are in §5.6, "P3's decisions".
+    - B1, B2: the stack and the outline, the live sync, FREEZE, PLACEBOARD and the Board window, as before.
+    - B3: `worker/pcb-probe.ts` (`pcbProbe`), drawn by `viewer/pcb/pcb-board-overlay.ts` in each pane's overlay.
+    - B4: FLIP (`worker/pcb-board-edits.ts`), and the ratsnest from the board's connectivity (`worker/pcb-board-view.ts`).
+    - B5: ROUTE and DRAG in `snap/pcb-route.ts`, over B5's router kernel. Drag p95 fixed: walkaround drag 9.4 ms, shove drag 13.1 ms,
+      shove nudge 11.1 ms, through a bus 11.7 ms (the agent's benchmark, on a loaded machine). **Open:** the 16-track bus cascade
+      (the walk goes the long way round nested hulls; the second pushed track grows 44 mm; the fix is likely in `walkCore`, stopping
+      the boundary walk at the exit point) and the zero-margin neck. The fuzz is unchanged: 776 of 960 routed, 0 clearance faults.
+    - B6: ZONE with its dialog, the fill cached per zone (`PourCache`) and drawn by the page; `holeFreePieces` cuts a fill with holes
+      into solid pieces for DRC. The 100 × 100 mm benchmark's 627–773 ms (a loaded machine) is still to measure idle.
+    - B7: DRC with ERC in the Checks window; RULES' dialog with the fabs' dated presets (`snap/pcb-rules.ts`), the net classes and
+      which nets are in them, and "Save as my preset" in the user's settings (`MercatorUserSettings.PcbPresets`, D13).
+    - B8: HOLE, a loose non-plated pad on the outline layer.
+    - B9: the board's grid (50 mil, presets 25/10/5/1 mil and 0.1/0.05 mm) and the design's display unit (mm, mil or in), both
+      stored in `PcbDesign` and set in the Board window; `mil` joined core's units, outside the surveyors' list.
+    - B10, the hand check (2026-12-17), in the running app on desktop and at 390 × 844: it found three defects, fixed (§5.6,
+      "P3's decisions"). B11's gates are run; the E2E runs first on CI.
+  Everything below this line is P0's record.
 - P0's branch was `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
 - **Done:** research (§2), this PRD, and the grill (§4.1).
 - **Terms:**
@@ -1857,6 +1874,140 @@ else, so an agent writes them beside C1–C4. C2–C4, C6 and C8–C9 are the ap
       ANNOTATE, ERC in the Checks window with one marker excluded, and the library dialog with nothing to update. It times each
       sheet tab switch and writes it to the test output (S2). Written without a local run: the pull request's E2E job is its first.
 
+### 5.6 P3, the board kept in step: the steps (2026-12-17)
+
+Branch `feat/851-mercator-pcb-p3`, from P2's head (`a4da89804`) while #867 waits in the queue; rebased onto master once #867
+merges (`rebase --onto`). One pull request (D23), still behind D25's rights.
+
+**What exists to build on:**
+- **The model (P0):**
+  - layers with roles and copper indices (`PcbLayer`);
+  - nets, net classes and rules (`PcbNet`, `PcbNetClass`, `PcbRules`);
+  - a placed part's `bottom` and `padNets` (`PcbPart`), a zone's rules (`PcbShape.zone`);
+  - `PcbPad`, `PcbVia`, and a track as an `LwPolyline` with a width and `pcb.net`;
+  - the design's `frozen` flag.
+- **The pcb library (P0, P2):**
+  - `connectivity.pg`: board connectivity and the ratsnest (S3);
+  - `router.pg`: walkaround, push and segment drag (S6), with its failing shove cases listed in §5.1;
+  - `schematic.pg`: the netlist (C5);
+  - `spikes/pours.ts`: the pour fill on clipper2-ts (S5), with its limits listed in §5.1.
+- **The app (P2):**
+  - the design's board is model space, its sheets are layouts, and each is a dock pane over one session (S2);
+  - a component's copy holds its footprints as blocks;
+  - `pcb-followers.ts` runs inside every command, which is where the sync goes (D4);
+  - the Checks window takes DRC's markers too (C7).
+
+**Identity:** a part is one id across the design. Its gates on the sheets and its footprint on the board are INSERTs whose
+`PcbPart` carries the same `id`. The board's insert is the footprint block the part chose (D19), with `padNets` from the netlist.
+A net keeps its `PcbNet.id` across edits: the new netlist's nets are matched to the old ones by the pads they share, most first,
+so a track keeps its net while a label is renamed or a pin moves.
+
+- [x] **B1, the board and its stack (main thread, app and snap).**
+  - The design's template gets the board's layers from a preset: 1, 2, 4 or 6 copper layers, each with its silkscreen, mask, paste,
+    fabrication and courtyard layers by side, the outline (Edge.Cuts) and the user layers (D9).
+  - BOARDSETUP: a dialog with the copper preset, the board's thickness, the copper weight per layer and the surface finish (D9).
+    Changing the preset adds or removes inner layers; a layer that still holds anything is kept, and the dialog says so.
+  - OUTLINE draws the board's edge, a closed polyline on the outline layer; a rectangle is the default answer.
+- [x] **B2, the live sync (main thread, worker; D4).**
+  - After every command in a design, a follower compares the schematic's parts and netlist with the board, in the same command:
+    - a part with a footprint and no board insert waits in the **unplaced tray**, a list window (no insert until it is placed);
+    - a part deleted from the schematic leaves the board;
+    - a part's new footprint choice swaps its block, keeping its place, rotation and side;
+    - changed nets rewrite the board inserts' `padNets`, and `design.nets` follows (matched by shared pads, above).
+  - **Freeze:** while `design.frozen`, the follower changes nothing on the board; each pane shows a banner with the number of
+    changes waiting. UNFREEZE applies them as one command (D4).
+  - **Place from the tray:** PLACEBOARD (or a click on a tray row) places a waiting part's footprint at a point, R turning it and
+    F flipping it, as PLACE does on a sheet.
+- [x] **B3, cross-probing (main thread).** Selecting a placed gate, a pin or a wire on a sheet highlights its part or net on the
+  board, and the other way round, through a worker read (`pcbProbe`) drawn in the other pane's overlay. The E2E measures it.
+- [x] **B4, placement and the ratsnest (main thread).**
+  - FLIP sends a placed footprint to the other side: mirrored, with its layers swapped by role (D9), as one command.
+  - The ratsnest: the worker builds the board's connectivity after every edit and returns each net's missing links (Prim's tree,
+    D11), drawn as thin lines in the board pane's overlay. A net's links follow a dragged part.
+- [x] **B5, the interactive router (agent for the kernel, main thread for the command; D14).**
+  - **Kernel (agent, `router.pg`):** the shove's failing cases from S6, each with its test, and its p95 under 16 ms on the benchmark.
+  - **ROUTE (main thread):** from a pad or a track end, a head follows the pointer at 45° or 90° with a mitred corner
+    (`/` switches); modes Highlight collisions, Walkaround and Shove (the option, or a key); V puts a via and goes on, on the
+    other layer of the pair; the width is the net class's; Enter or a click on a pad of the same net ends.
+  - The page asks the worker's router for each head position and draws the proposal; the click commits it as one command.
+  - DRAG moves a track segment with its neighbours' angles kept (the kernel's segment drag).
+- [x] **B6, pours (agent for the fill, main thread for the rest; D12).**
+  - **The fill (agent, `libs/mercator/pcb/src/pours.ts`, from the spike):** zone priority, rotated pads, thermal spokes, island
+    removal on the geometry, and the reason the two fill orders differed (S5).
+  - **ZONE (main thread):** draws a zone's outline on a copper layer and asks its net and rules. The fill is derived, never stored:
+    the worker refills only the zones an edit meets, debounced, with the old fill shown meanwhile, and refills all of them,
+    blocking, before DRC and before export.
+- [x] **B7, rules and DRC (agent for the checks, main thread for the window).**
+  - **`drc.pg` (agent):** clearance, track width, drill, annular ring and hole to hole; copper to edge, silk over a pad, and
+    overlapping courtyards; unrouted nets, shorts and dangling vias (D13). In: the board as plain items, as `schematic.pg` takes the
+    sheets.
+  - **Net classes:** a dialog edits the classes and which nets are in them.
+  - **Presets:** JLCPCB, PCBWay, Eurocircuits and Aisler, each with the date it was checked (a year old asks to be checked again);
+    "Save as my preset" keeps the rules in the user's settings (D13).
+  - DRC runs as ERC does and fills the same Checks window, exclusions included.
+- [x] **B8, board graphics (main thread).** Text and graphics on the silkscreen layers are the editor's own tools on those
+  layers. HOLE places a mounting hole: a non-plated pad with no net, its drill and its keep-out.
+- [x] **B9, grids (main thread; D10).** The board's default grid is 50 mil, with 25, 10, 5 and 1 mil and 0.1 and 0.05 mm presets.
+  The display unit and the grid unit are separate settings of the design. Pads snap by their centres and edges, off the grid.
+- [x] **B10, the hand check (S10; 2026-12-17).** In the running app, on a new design: a part placed on Sheet 1 and from the tray
+  onto the board, the outline, two routes (one Undo took a whole route back), DRC (536 ms; "copper 0.075 mm from the edge, the rule
+  asks 0.3 mm"), a pour (one piece on F.Cu), RULES with JLCPCB and "Save as my preset" (stored and read back from the settings),
+  FREEZE and Unfreeze, the grid at 25 mil and the unit at mil (the status bar followed, the design saved). At 390 × 844 the rules and
+  zone forms and the Board window fit, after one fix. **Not done:** routing and placing by touch on the phone; the three-viewport
+  E2E of P4 takes them.
+- [ ] **B11, the gates.** Translations (en, fr, nl), the touched suites once, the E2E (S2's three: a draw on a sheet and on the
+  board each redrawn in the other pane with one Ctrl+Z each, the sync's command undone at once, and the cross-probe's cost; then
+  place from the tray, route a track, pour a zone and run DRC), and the PRD and the log.
+
+**P3's decisions (2026-12-17, taken while writing B1–B9):**
+
+- **The router runs in the page, inside the command.** A command's preview is synchronous (`io.point`'s `preview`), so a round trip to
+  the worker per pointer move cannot answer it. ROUTE and DRAG read the board once at their start (`pcbRouteBoard`: tracks, vias, pads,
+  the nets' classes) into a `Router` of their own; the worker writes what they commit.
+- **A route is one undoable command**, from its start to Enter or its end pad, not one per click: a click keeps the head's committed
+  part in the command's preview, and Ctrl+Z after Enter takes the whole route back. Tracks are LWPOLYLINEs with a constant width and
+  `pcb.net` on a copper layer, merged per layer run; a via is a `PcbVia`. The pair layer of a via is top↔bottom, and an inner layer's
+  is the top.
+- **DRC is one check with ERC.** "Check" (ERC or DRC) runs both and fills the same Checks window; a board marker names no sheet, and
+  its owner is model space, where "Show" goes. Its texts are `app.ercCode<Code>`, as ERC's.
+- **A pour's fill is derived, cached and drawn by the page.** The worker's `PourCache` keys each zone by JSON of the zone, the copper
+  near it, the other zones on its layer and the board's edge, and refills only the stale ones. The page asks for the board's view
+  150 ms after the edits stop and keeps the old fill meanwhile (D12). The zone's own hatch draws only its outline.
+- **Cross-probing matches a part by its id and a net by its name**, the board's names being the netlist's (B2).
+- **HOLE is a loose `PcbPad`** (kind Hole, round) on the outline layer: no net, so no ratsnest, and DRC checks its hole to hole and
+  its copper to edge.
+- **A footprint on the bottom:** FLIP mirrors the insert (its X scale and rotation negated) and swaps its fab layer; the board's reader
+  swaps each pad's and each graphic's side by role. **Known gap:** the drawing does not yet swap the block's own layers, so a flipped
+  footprint's silkscreen still draws on the top silkscreen layer's colour. P4's fabrication outputs read the reader's sides, so they
+  are right; the drawing follows in P4.
+- **The fabs' presets carry their sources and the date they were checked** (`snap/pcb-rules.ts`, checked 2026-12-17 against
+  jlcpcb.com/capabilities, pcbway.com/capabilities.html, eurocircuits.com's design guidelines, and Aisler's "2 Layer 1.6mm HASL"
+  rules). Where a fab gives two values (a via's and a component hole's), the stricter goes in, so DRC never passes what the fab
+  refuses. Proposed, not stated by the fab: PCBWay's silk to pad (0.15), Eurocircuits' copper to edge (0.25, from its legend page).
+- **A user's own presets are a typed member of their settings** (`PcbPresets`: at most 20, a name of 1 to 40 characters unique
+  without case, each minimum between 0 and 10 mm, a `yyyy-MM-dd` date), stored, returned and exported with the rest.
+- **`mil` is a length unit of core**, offered only by a PCB design (`BOARD_UNITS`: mm, mil, in), never in a surveyor's list; a PCB
+  drawing shows a micrometre or finer (`BOARD_DECIMALS`: mm 3, mil 1, in 4), where a survey shows a millimetre.
+- **The grid a design snaps to is the board's on the board and 50 mil on a sheet;** F7 shows it and F9 snaps to it, as before. An
+  object snap comes before the grid's, so a pad's centre (a node) and its edges' corners and midpoints snap off the grid: the pad's
+  drawing gave them already.
+- **The dock lays the windows out by the buttons a drawing shows** (`shownTree`), not the whole tool set: the board's eleven tools
+  in the Draw window pushed a plain drawing's windows into three columns (the spec of annotation PRD D30's two columns failed), though
+  no plain drawing shows them. The bars were already filtered by `toolShown`; only the default layout's estimate of a bar's height
+  counted every button.
+- **The hand check's three fixes (B10).**
+  - **Enter ends ROUTE, DRAG and HOLE at their first prompts** (`enter: true`). The prompts said "[Enter to finish]" and took no
+    Enter. ROUTE now reads the board again before each route, so the next one meets the tracks the last one laid and shoved.
+    `pcb-route.test.ts` drives the three commands the way the page does; no test drove them before.
+  - **A new zone takes the current copper layer**, as KiCad's form does, not the bottom. A pour removes the islands its net's copper
+    does not reach, so on a board of surface-mount parts a bottom pour came out empty, with nothing said.
+  - **The rules form's class table scrolls on a phone** (`bs-table [responsive]`; it was 474 px in a 326 px form), and its name
+    column is 7 rem wide ("Default" showed cut).
+
+**Order.** B2 comes first: the board's parts and nets come from it. B5's kernel, B6's fill and B7's checks are inside
+`libs/mercator/pcb` and need nothing else, so agents write them beside B1–B4 in the main thread; the commands that use them come
+after.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -1961,8 +2112,10 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6). Pull request #864 (2026-12-16).
 - [x] P0 merged as #864 (2026-12-16, `9f1b073d5`).
 - [x] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4. Pull request #866.
-- [ ] P2: the schematic, on `feat/851-mercator-pcb-p2`. The steps are §5.5.
-- [ ] P3: the board and live sync (S10).
+- [x] P1 merged as #866 (2026-12-17, `84ca26321`).
+- [x] P2: the schematic, on `feat/851-mercator-pcb-p2`. The steps are §5.5. Pull request #867.
+- [x] P2 merged as #867 (2026-12-17, `8eb243ab0`).
+- [ ] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6.
 - [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
 - [ ] P5: projects and links (S14).
 - [ ] P6: advanced layout (S9).
@@ -2056,3 +2209,19 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   - **C10:** 131 keys in three languages, the touched suites once, and the E2E with S2's tab timing.
   - **A correction:** P1's L10 note said no records-schema golden exists. It does
     (`libs/mercator/cad/conformance/records-schema.golden.txt`), and P2 moves it.
+- **2026-12-17, P2 merged (#867), P3 built (§5.6):**
+  - **B1–B9** are written (§0 lists them); "P3's decisions" in §5.6 records what was decided on the way.
+  - **The agents' kernels:** B5's router (drag p95 now 9.4–13.1 ms; the bus cascade stays open), B6's fill (`pours.ts`, 16 tests)
+    and B7's checks (`drc.pg`).
+  - **The fabs' presets** were checked against each fab's own pages on 2026-12-17 by a research agent; its sources are in §5.6.
+  - **The gates:** 106 keys in three languages; the library suites once (core 234, render 439, pcb 240, cad 945, and snap 1427
+    with the two tests B10 added; all green; the records golden gained the four new fields); the touched app specs, which caught
+    four worker type errors and two layout and tool-set expectations, fixed at their cause; the settings test (94 green); the E2E
+    `MercatorPcbBoardTests`.
+  - **B10, the hand check,** found three defects (§5.6, "The hand check's three fixes"): Enter did not end ROUTE, DRAG or HOLE;
+    a new zone went to the bottom layer and came out empty on surface-mount parts; the rules form's class table ran off a phone.
+  - **Not in P3's E2E:** the S2 timings of a redraw in the other pane and of the cross-probe. P4's three-viewport E2E takes them,
+    with routing by touch.
+  - **The production build's style budget:** a component's styles may have 8 kB (`project.json`), and the PCB overlay's rules
+    took the viewer's own sheet to 8.45 kB, which only a production build checks. The drawn overlays (the axes, the PCB board's and
+    the grid) moved to a sheet of their own, `drawing-viewer-overlays.scss`, as the marks had (`drawing-viewer-marks.scss`).

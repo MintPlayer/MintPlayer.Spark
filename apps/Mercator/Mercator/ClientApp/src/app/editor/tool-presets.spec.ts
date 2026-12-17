@@ -22,6 +22,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/points': 'point insertSymbol hotspot snapPoint',
   'draw/pcb': 'pcbPin pcbPad pcbPlaceholder pcbPin1 pcbPinsOnGrid',
   'draw/pcbSchematic': 'pcbPlace pcbWire pcbLabel pcbGlobalLabel pcbPower pcbNoConnect pcbJunction pcbAnnotate pcbErc pcbUpdate pcbSaveLibrary',
+  'draw/pcbBoard': 'pcbBoardSetup pcbOutline pcbPlaceBoard pcbFlip pcbRoute pcbDrag pcbZone pcbHole pcbRules pcbDrc pcbFreeze',
   'annotate/main': 'text mtext textStyle textStyleCurrent',
   'annotate/dimensions': 'dimLinear dimAligned dimBaseline dimContinue dimRadius dimDiameter dimAngular dimOrdinate dimArc quickDim',
   'annotate/dimensionEdit': 'dimText dimTextEdit dimFlip dimStyle dimApplyStyle dimOverride dimDissociate dimReassociate typedNumbers',
@@ -79,7 +80,7 @@ describe('the tool sets', () => {
       'ucsPanel', 'setCrs', 'convertCrs', 'planView', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'pan', 'select', 'lasso', 'selectAdd', 'selectRemove',
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
-  'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbUpdate', 'pcbSaveLibrary',
+  'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbDrc', 'pcbUpdate', 'pcbSaveLibrary', 'pcbFreeze',
     ];
     const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());

@@ -292,6 +292,36 @@ public sealed class UserSettingsTests : MercatorTest
         stored.ShortcutChanges.Single().Value.Should().Be("PL");
     }
 
+    private static PcbPresetRequest Preset(string name, double clearance = 0.1, string? date = "2026-12-17")
+        => new(name, clearance, 0.1, 0.3, 0.13, 0.5, 0.3, 0.15, 0.15, date);
+
+    [Fact]
+    public async Task PCB_presets_are_stored_alone_and_a_bad_one_is_refused()
+    {
+        var sp = Container();
+        await Put(sp, new UserSettingsRequest(false, "autocad"));
+
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset(" My fab "), Preset("Fine", 0.075, null)]))).Should().Be(200);
+        var presets = Body(await Get(sp)).GetProperty("pcbPresets");
+        presets.GetArrayLength().Should().Be(2);
+        presets[0].GetProperty("name").GetString().Should().Be("My fab");
+        presets[0].GetProperty("checked").GetString().Should().Be("2026-12-17");
+        presets[1].GetProperty("minClearance").GetDouble().Should().Be(0.075);
+        presets[1].GetProperty("checked").ValueKind.Should().Be(JsonValueKind.Null);
+        (await StoredAsync())!.ShortcutPreset.Should().Be("autocad");
+
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("A"), Preset("a")]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("")]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Big", 11)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Bad", double.NaN)]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [Preset("Date", 0.1, "17/12/2026")]))).Should().Be(400);
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: [.. Enumerable.Range(0, 21).Select(i => Preset($"P{i}"))]))).Should().Be(400);
+        (await StoredAsync())!.PcbPresets.Select(p => p.Name).Should().Equal("My fab", "Fine");
+
+        Status(await Put(sp, new UserSettingsRequest(null, PcbPresets: []))).Should().Be(200);
+        (await StoredAsync())!.PcbPresets.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task The_personal_data_export_holds_the_settings()
     {

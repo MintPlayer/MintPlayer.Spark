@@ -3,7 +3,9 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { DraftingCommand } from './drafting-commands';
 import { onGrid, PIN_GRID } from './pcb-commands';
-import { placeCommand } from './pcb-place';
+import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
+import { dragCommand, routeCommand } from './pcb-route';
+import { placeBoardCommand, placeCommand } from './pcb-place';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
 // no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
@@ -133,14 +135,31 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: noConnect },
   { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: junction },
   { id: 'pcbAnnotate', group: 'draw', aliases: ['ANNOTATE'], run: annotate },
+  // The board (§5.6 B1, B2): its stack and edge, and a part from the unplaced tray.
+  { id: 'pcbBoardSetup', group: 'draw', aliases: ['BOARDSETUP'], run: boardSetupCommand },
+  { id: 'pcbOutline', group: 'draw', aliases: ['OUTLINE'], run: outlineCommand },
+  { id: 'pcbPlaceBoard', group: 'draw', aliases: ['PLACEBOARD'], run: placeBoardCommand },
+  // Placing and routing (B4, B5), pours (B6), the rules (B7) and the board's own holes (B8).
+  { id: 'pcbFlip', group: 'draw', aliases: ['FLIP'], run: flipCommand },
+  { id: 'pcbRoute', group: 'draw', aliases: ['ROUTE'], run: routeCommand },
+  { id: 'pcbDrag', group: 'draw', aliases: ['DRAG'], run: dragCommand },
+  { id: 'pcbZone', group: 'draw', aliases: ['ZONE'], run: zoneCommand },
+  { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },
+  { id: 'pcbHole', group: 'draw', aliases: ['HOLE'], run: holeCommand },
 ];
 
 /** The page's own check of a design: ERC, in the Checks window (§5.5 C7). */
 export const PCB_ERC = 'pcbErc';
 
+/** DRC (§5.6 B7): the same check, ERC and DRC together, from the board's side; its markers go to the same Checks window. */
+export const PCB_DRC = 'pcbDrc';
+
 /** The page's own library commands (§5.5 C9): the design's copies made the library's newer version, and its changes saved there. */
 export const PCB_UPDATE = 'pcbUpdate';
 export const PCB_SAVE_LIBRARY = 'pcbSaveLibrary';
 
+/** The page's own sync switch (§5.6 B2, D4): Freeze stops the board's sync; again, it applies what waited, as one step. */
+export const PCB_FREEZE = 'pcbFreeze';
+
 /** The tools a design shows; no other drawing shows them. */
-export const PCB_DESIGN_TOOLS: readonly string[] = [...PCB_DESIGN_COMMANDS.map((command) => command.id), PCB_ERC, PCB_UPDATE, PCB_SAVE_LIBRARY];
+export const PCB_DESIGN_TOOLS: readonly string[] = [...PCB_DESIGN_COMMANDS.map((command) => command.id), PCB_ERC, PCB_DRC, PCB_UPDATE, PCB_SAVE_LIBRARY, PCB_FREEZE];

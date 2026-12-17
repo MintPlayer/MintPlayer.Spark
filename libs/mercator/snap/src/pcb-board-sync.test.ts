@@ -1,0 +1,80 @@
+import { PcbComponent, PcbDesign, PcbFootprintChoice, PcbNet, PcbPinPads } from '@mintplayer/mercator-cad';
+import { describe, expect, it } from 'vitest';
+import { boardSync, footprintPadNets, padKey, pinPads, planChanges, type BoardPartFacts, type NetFacts, type SchematicPartFacts } from './pcb-board-sync';
+
+// docs/mercator_pcb_PRD.md §5.6 B2 (D4): the board kept in step with the schematic.
+
+/** A resistor with two footprints; the second maps pin 1 to pad 2 and pin 2 to pad 1. */
+function design(nets: readonly [number, string][] = []): PcbDesign {
+  const resistor = Object.assign(new PcbComponent(), { id: 1, name: 'R', prefix: 'R' });
+  resistor.footprints = [
+    Object.assign(new PcbFootprintChoice(), { block: 'R_0603' }),
+    Object.assign(new PcbFootprintChoice(), {
+      block: 'R_0805',
+      pinPads: [
+        Object.assign(new PcbPinPads(), { gate: 'A', pin: '1', pads: ['2'] }),
+        Object.assign(new PcbPinPads(), { gate: 'A', pin: '2', pads: ['1'] }),
+      ],
+    }),
+  ];
+  const made = Object.assign(new PcbDesign(), { kind: 'Design' });
+  made.components = [resistor];
+  made.nets = nets.map(([id, name]) => Object.assign(new PcbNet(), { id, name }));
+  return made;
+}
+
+const part = (id: number, footprint = 'R_0603', designator = `R${id}`): SchematicPartFacts => ({ id, component: 1, designator, footprint });
+const pin = (part: number, number: string) => ({ part, gate: 'A', number });
+const net = (name: string, ...pins: ReturnType<typeof pin>[]): NetFacts => ({ name, pins });
+const onBoard = (handle: string, id: number, padNets: [string, number][], footprint = 'R_0603'): BoardPartFacts => ({ handle, id, footprint, padNets });
+
+describe('the board kept in step (§5.6 B2)', () => {
+  it('puts a new part in the tray, gives its nets new ids, and changes nothing on the board', () => {
+    const plan = boardSync(design(), [part(2, 'R_0603', 'R2'), part(1)], [], [net('VCC', pin(1, '1'), pin(2, '1')), net('GND', pin(1, '2'))]);
+    expect(plan.unplaced).toEqual([1, 2]);
+    expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[1, 'VCC'], [2, 'GND']]);
+    expect(plan.netsChanged).toBe(true);
+    expect([plan.remove, plan.swap, plan.padNets]).toEqual([[], [], []]);
+    expect(footprintPadNets(plan, 1, ['2', '1'])).toEqual([['1', 1], ['2', 2]]);
+  });
+
+  it('takes a deleted part off the board, and one that lost its footprint', () => {
+    const plan = boardSync(design([[1, 'VCC']]), [part(2, '')], [onBoard('A1', 1, [['1', 1]]), onBoard('A2', 2, [['1', 0]])], []);
+    expect(plan.remove).toEqual(['A1', 'A2']);
+    expect(plan.unplaced).toEqual([]);
+  });
+
+  it('swaps a footprint for the one the part chose, and maps its pins to the new pads', () => {
+    const plan = boardSync(design([[1, 'VCC']]), [part(1, 'R_0805')], [onBoard('A1', 1, [['1', 1], ['2', 0]])], [net('VCC', pin(1, '1'))]);
+    expect(plan.swap).toEqual([{ handle: 'A1', footprint: 'R_0805' }]);
+    // Pin 1 is pad 2 on the 0805: the net moves to it, and the old pad's id is kept, matched by the shared pad... none is shared,
+    // so the name keeps it.
+    expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[1, 'VCC']]);
+    expect(plan.netOfPad.get(padKey(1, '2'))).toBe(1);
+    expect(plan.padNets).toEqual([{ handle: 'A1', padNets: [['1', 0], ['2', 1]] }]);
+  });
+
+  it('keeps a net\'s id when its label is renamed, and its class', () => {
+    const before = design([[7, 'SDA']]);
+    before.nets[0].netClass = 3;
+    const plan = boardSync(before, [part(1), part(2)], [onBoard('A1', 1, [['1', 7], ['2', 0]]), onBoard('A2', 2, [['1', 7], ['2', 0]])], [net('I2C_SDA', pin(1, '1'), pin(2, '1'))]);
+    expect(plan.nets.map((n) => [n.id, n.name, n.netClass])).toEqual([[7, 'I2C_SDA', 3]]);
+    expect(plan.padNets).toEqual([]);
+    expect(planChanges(plan)).toBe(1);
+  });
+
+  it('gives a split net\'s larger half the old id, and the smaller a new one', () => {
+    const pads: [string, number][] = [['1', 5], ['2', 0]];
+    const board = [onBoard('A1', 1, pads), onBoard('A2', 2, pads), onBoard('A3', 3, pads)];
+    const plan = boardSync(design([[5, 'N']]), [part(1), part(2), part(3)], board, [net('N', pin(1, '1'), pin(2, '1')), net('M', pin(3, '1'))]);
+    expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[5, 'N'], [6, 'M']]);
+    expect(plan.padNets).toEqual([{ handle: 'A3', padNets: [['1', 6], ['2', 0]] }]);
+  });
+
+  it('reads a pin\'s pads from the footprint\'s map, else the pad of its number', () => {
+    const component = design().components[0];
+    expect(pinPads(component, 'R_0805', 'A', '1')).toEqual(['2']);
+    expect(pinPads(component, 'R_0603', 'A', '1')).toEqual(['1']);
+    expect(pinPads(undefined, 'X', 'A', '3')).toEqual(['3']);
+  });
+});

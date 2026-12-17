@@ -57,8 +57,11 @@ export const TIMELINE_PANE = 'timeline';
 /** The Checks window (docs/mercator_pcb_PRD.md §5.5 C7): a design's ERC markers, a list, so no tool set has it. Only a design has it. */
 export const CHECKS_PANE = 'checks';
 
+/** The Board window (docs/mercator_pcb_PRD.md §5.6 B2): the sync's Freeze switch, what waits, and the unplaced tray. Only a design has it. */
+export const BOARD_PANE = 'board';
+
 /** Whether a window is a list, as large as the user makes it rather than as its bar. */
-const isListPane = (pane: string): boolean => pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === TIMELINE_PANE || pane === CHECKS_PANE;
+const isListPane = (pane: string): boolean => pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === TIMELINE_PANE || pane === CHECKS_PANE || pane === BOARD_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
 export const CUSTOMIZE_PANE = 'customize';
@@ -78,7 +81,12 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
     { pane: TIMELINE_PANE, title: t('app.windowTimeline'), icon: 'tool-timeline' },
     { pane: POINTS_PANE, title: t('app.windowPoints'), icon: 'tool-points' },
     { pane: TYPED_NUMBERS_PANE, title: t('app.windowTypedNumbers'), icon: 'tool-typedNumbers' },
-    ...(design ? [{ pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' }] : []),
+    ...(design
+      ? [
+          { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },
+          { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
+        ]
+      : []),
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
 }
@@ -288,7 +296,7 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     const size = { width: Math.min(TIMELINE_WINDOW.width, width - 2 * MARGIN), height: Math.min(TIMELINE_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
   }
-  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE) {
+  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE || pane === BOARD_PANE) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: TOP, ...size } };
   }

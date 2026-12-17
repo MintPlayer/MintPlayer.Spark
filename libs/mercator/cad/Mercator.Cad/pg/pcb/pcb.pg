@@ -145,6 +145,8 @@ class PcbRules {
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var boardThickness: f64 = 1.6
+  // The board's surface finish (D9, §5.6 B1), by its key: hasl, haslLeadFree, enig, osp, immersionSilver, immersionTin, hardGold.
+  var surfaceFinish: string = "haslLeadFree"
 }
 
 // A symbol a component shows, as one gate (D2): a multi-unit part has several.
@@ -249,4 +251,9 @@ class PcbDesign {
   var part: PcbPartInfo? = null
   // The check markers the user excluded (D13).
   var exclusions: List<PcbExclusion> = List<PcbExclusion>()
+  // The board's grid (D10), in mm: 50 mil by default; gridUnit is the unit it was chosen in, "mil" or "mm".
+  var grid: f64 = 1.27
+  var gridUnit: string = "mil"
+  // The unit a design's lengths are shown and typed in (D10): "mm", "mil" or "in". Apart from the grid's.
+  var displayUnit: string = "mm"
 }

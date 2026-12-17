@@ -237,6 +237,8 @@ export interface RouterBenchRow {
   ok: number;
   shoved: number;
   failedOver: number;
+  /** Results that stopped short of the cursor because a shove could not go further (clean, but incomplete). */
+  limited: number;
   incomplete: number;
   notOk: number;
   violations: number;
@@ -259,7 +261,7 @@ function octilinearLine(points: number[]): boolean {
 function measure(name: string, board: Board, moves: Array<() => RouteResult>): RouterBenchRow {
   const times: number[] = [];
   const row: RouterBenchRow = {
-    case: name, moves: moves.length, ms: { p50: 0, p95: 0, max: 0 }, ok: 0, shoved: 0, failedOver: 0, incomplete: 0, notOk: 0,
+    case: name, moves: moves.length, ms: { p50: 0, p95: 0, max: 0 }, ok: 0, shoved: 0, failedOver: 0, limited: 0, incomplete: 0, notOk: 0,
     violations: 0, nonOctilinear: 0, worstPushes: 0, worstDetours: 0, failures: {},
   };
   for (const move of moves) {
@@ -275,7 +277,8 @@ function measure(name: string, board: Board, moves: Array<() => RouteResult>): R
     }
     row.ok++;
     if (result.shoved) row.shoved++;
-    if (result.failure) row.failedOver++;
+    if (result.limited) row.limited++;
+    else if (result.failure) row.failedOver++;
     if (!result.complete) row.incomplete++;
     if (board.scene.worstViolation(result) > 1e-4) row.violations++;
     if (result.lines.some(l => !octilinearLine(l.points) && l.id !== 0 && board.scene.obstacles.some(o => o.id === l.id && octilinearLine(o.pts)))) row.nonOctilinear++;
@@ -297,7 +300,7 @@ function along(path: number[], step: number): Array<[number, number]> {
 }
 
 /** S6: pointer moves in walkaround and shove mode along paths through the bus and the fan-out, and segment drags. */
-export function benchRouter(target = 5000): { board: { obstacles: number; buildMs: number }; rows: RouterBenchRow[] } {
+export function benchRouter(target = 5000, only = ''): { board: { obstacles: number; buildMs: number }; rows: RouterBenchRow[] } {
   const t0 = performance.now();
   const board = buildBoard(target);
   const buildMs = performance.now() - t0;
@@ -316,6 +319,7 @@ export function benchRouter(target = 5000): { board: { obstacles: number; buildM
   const starts: Record<string, [number, number]> = { 'nudge the bus': [-1.25, 6], 'through the bus': [-1.25, 6], 'into the left fan-out': [-14, -6], 'across the right fan-out': [14, 5.5] };
   for (const mode of ['walkaround', 'shove']) {
     for (const [name, path] of Object.entries(paths)) {
+      if (only && !(mode + ': ' + name).includes(only)) continue;
       const [sx, sy] = starts[name];
       const moves = along(path, 0.05).map(([cx, cy], k) => () => router.route(9000, TOP, 999, 0.2, sx, sy, cx, cy, mode === 'shove', k % 2 === 0));
       rows.push(measure(`${mode}: ${name}`, board, moves));
@@ -330,7 +334,7 @@ export function benchRouter(target = 5000): { board: { obstacles: number; buildM
         moves.push(() => router.dragSegment(board.bus[k], 1, offset, mode === 'shove'));
       }
     }
-    rows.push(measure(`${mode}: drag a bus segment`, board, moves));
+    if (!only || (mode + ': drag a bus segment').includes(only)) rows.push(measure(`${mode}: drag a bus segment`, board, moves));
   }
   return { board: { obstacles: board.obstacles, buildMs }, rows };
 }

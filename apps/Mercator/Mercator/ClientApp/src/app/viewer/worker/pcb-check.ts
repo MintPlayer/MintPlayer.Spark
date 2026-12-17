@@ -3,7 +3,8 @@ import { erc, ErcPart, ErcSeverity, netlist, Schematic } from '@mintplayer/merca
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
-import { addSheet, isPlacedGate, sheetItems, type SheetIndex } from './pcb-sheet';
+import { designSchematic } from './pcb-board';
+import { addSheet, sheetItems } from './pcb-sheet';
 
 // The electrical rules check of a design (docs/mercator_pcb_PRD.md §5.5 C7, D13): every sheet read as the netlist reads it, the
 // netlist, and the rules (`erc`), each marker with its sheet, the shapes it is about and whether the user excluded it.
@@ -37,22 +38,9 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
   const document: CadDocument = view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || !isPcbDesign(document)) return [];
-  const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
-  const schematic = new Schematic();
-  const index: SheetIndex = { handles: new Map() };
-  const parts = new Map<number, ErcPart>();
-  for (const [at, layout] of sheets.entries()) {
-    const items = await sheetItems(host, hex(layout.associatedBlock!.handle));
-    const entities = [...items].map(([handle, { entity }]) => [handle, entity] as const);
-    addSheet(schematic, at + 1, entities, index);
-    for (const [, entity] of entities) {
-      if (!isPlacedGate(entity)) continue;
-      const part = entity.pcb!.part!;
-      if (parts.has(part.id)) continue;
-      parts.set(part.id, Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '' }));
-    }
-  }
-  const markers = erc(schematic, netlist(schematic), [...parts.values()]);
+  const { schematic, index, sheets, parts: placed } = await designSchematic(host, document);
+  const parts = [...placed.values()].map((part) => Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '' }));
+  const markers = erc(schematic, netlist(schematic), parts);
   const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
   return markers.map((marker): PcbMarker => {
     const layout = marker.sheet >= 1 ? sheets[marker.sheet - 1] : undefined;

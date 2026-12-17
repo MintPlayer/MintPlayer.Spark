@@ -407,6 +407,21 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   // §5.5 C9: a book (the library) with an arrow out of it into the design, and one back into it.
   pcbUpdate: icon(path('M2 3H7V13H2Z') + ref('M9 8H14M11.5 5.5L14 8L11.5 10.5')),
   pcbSaveLibrary: icon(path('M9 3H14V13H9Z') + ref('M2 8H7M4.5 5.5L7 8L4.5 10.5')),
+  // §5.6 B1: the stack, layers one over the other; the board's edge, a rectangle with a cut corner.
+  pcbBoardSetup: icon(path('M2 4H14M2 8H14M2 12H14') + ref('M4 2V14')),
+  pcbOutline: icon(path('M2 3H11L14 6V13H2Z') + dot(2, 3)),
+  // §5.6 B2: a footprint (two pads) set down on the board's edge; the sync frozen, a snowflake.
+  pcbPlaceBoard: icon(path('M2 13H14') + ref('M4 6H7V10H4ZM9 6H12V10H9Z')),
+  pcbFreeze: icon(path('M8 2V14M2.8 5L13.2 11M2.8 11L13.2 5') + ref('M6.5 3L8 4.5L9.5 3M6.5 13L8 11.5L9.5 13')),
+  // §5.6 B4–B8: a footprint turned over; a track with a 45° bend between two pads; a segment dragged along its normal; a pour's
+  // hatched area; the rules as a ruler; DRC, a board with a cross; a mounting hole.
+  pcbFlip: icon(path('M8 2V14') + ref('M3 5H6V11H3ZM10 5H13V11H10Z') + path('M5 3.5L8 2L11 3.5')),
+  pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
+  pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
+  pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
+  pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),
+  pcbDrc: icon(path('M2 3H14V13H2Z') + ref('M5 6L11 12M11 6L5 12')),
+  pcbHole: icon(path('M8 3A5 5 0 1 0 8.01 3Z') + ref('M8 6A2 2 0 1 0 8.01 6Z')),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
