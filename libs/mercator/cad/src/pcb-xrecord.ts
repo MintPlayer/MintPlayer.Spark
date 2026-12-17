@@ -8,10 +8,13 @@ import { XRecord } from './generated/objects/xrecord';
 import {
   PcbComponent,
   PcbDesign,
+  PcbDiffPair,
   PcbExclusion,
   PcbFootprintChoice,
   PcbGate,
+  PcbKeepOut,
   PcbLayer,
+  PcbLengthGroup,
   PcbNet,
   PcbNetClass,
   PcbPadNet,
@@ -21,12 +24,30 @@ import {
   PcbPart,
   PcbPartInfo,
   PcbPinPads,
+  PcbPinSwap,
   PcbRotationOffset,
   PcbRules,
   PcbShape,
+  PcbStackLayer,
+  PcbStackup,
+  PcbSwapGroup,
+  PcbVariant,
+  PcbVariantPart,
   PcbZone,
 } from './generated/pcb/pcb';
-import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPadKind, PcbPadLayerShape, PcbPadShape, PcbPin, PcbVia } from './generated/pcb/pcbentities';
+import {
+  PcbJunction,
+  PcbLabel,
+  PcbNoConnect,
+  PcbPad,
+  PcbPadKind,
+  PcbPadLayerShape,
+  PcbPadShape,
+  PcbPin,
+  PcbSheetPort,
+  PcbSheetSymbol,
+  PcbVia,
+} from './generated/pcb/pcbentities';
 import { markTextEntity, schematicMark, type SchematicMark } from './pcb-schematic-marks';
 import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textRecord } from './xrecord-json';
 
@@ -59,13 +80,33 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 // The class of each member that holds one class instance, or a list of them (a member with a plain value needs no entry). A class with
 // a member that is itself a class instance is stored by its members, and rebuilt by its class from here.
 const children = new Map<Ctor, Record<string, Ctor>>([
-  [PcbShape, { zone: PcbZone, part: PcbPart }],
-  [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet }],
-  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo, exclusions: PcbExclusion, rotationOffsets: PcbRotationOffset, links: PcbOutlineLink }],
+  [PcbShape, { zone: PcbZone, part: PcbPart, keepOut: PcbKeepOut }],
+  [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet, pinSwaps: PcbPinSwap }],
+  [
+    PcbDesign,
+    {
+      nets: PcbNet,
+      netClasses: PcbNetClass,
+      rules: PcbRules,
+      components: PcbComponent,
+      part: PcbPartInfo,
+      exclusions: PcbExclusion,
+      rotationOffsets: PcbRotationOffset,
+      links: PcbOutlineLink,
+      stackup: PcbStackup,
+      diffPairs: PcbDiffPair,
+      lengthGroups: PcbLengthGroup,
+      variants: PcbVariant,
+    },
+  ],
   [PcbOutlineLink, { shapes: PcbLinkedShape }],
-  [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter }],
+  [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter, swapGroups: PcbSwapGroup }],
   [PcbFootprintChoice, { pinPads: PcbPinPads }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],
+  [PcbStackup, { layers: PcbStackLayer }],
+  [PcbVariant, { parts: PcbVariantPart }],
+  [PcbVariantPart, { parameters: PcbParameter }],
+  [PcbSheetSymbol, { ports: PcbSheetPort }],
 ]);
 
 function encode(value: unknown): Json {
@@ -126,6 +167,7 @@ const KINDS: { name: string; make: () => Entity; test: (entity: Entity) => boole
   { name: 'junction', make: () => new PcbJunction(), test: (entity) => entity instanceof PcbJunction },
   { name: 'noConnect', make: () => new PcbNoConnect(), test: (entity) => entity instanceof PcbNoConnect },
   { name: 'label', make: () => new PcbLabel(), test: (entity) => entity instanceof PcbLabel },
+  { name: 'sheetSymbol', make: () => new PcbSheetSymbol(), test: (entity) => entity instanceof PcbSheetSymbol },
 ];
 
 const takeBase = (to: Entity, from: Entity): void => {
@@ -227,7 +269,7 @@ function markGeometry(mark: SchematicMark): { carrier: Entity; extras: Entity[] 
     disc.constantWidth = dot.radius;
     shapes.push(disc);
   }
-  if (mark.text === null && mark.lines.length === 2 && mark.dots.length === 0 && mark.circles.length === 0) {
+  if (mark.texts.length === 0 && mark.lines.length === 2 && mark.dots.length === 0 && mark.circles.length === 0) {
     // A no-connect's cross: one stroke from corner to corner, back to the centre, then the other diagonal.
     const [[ax, ay, bx, by], [cx, cy, dx, dy]] = mark.lines;
     const cross = new LwPolyline();
@@ -247,7 +289,7 @@ function markGeometry(mark: SchematicMark): { carrier: Entity; extras: Entity[] 
     circle.radius = round.radius;
     shapes.push(circle);
   }
-  if (mark.text !== null) shapes.unshift(markTextEntity(mark.text));
+  shapes.unshift(...mark.texts.map(markTextEntity));
   const [carrier, ...extras] = shapes;
   return { carrier, extras };
 }
