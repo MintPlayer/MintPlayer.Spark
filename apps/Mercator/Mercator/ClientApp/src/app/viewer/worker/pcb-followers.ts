@@ -21,6 +21,7 @@ import {
   type Entity,
   type Operation,
   type RecordObject,
+  type RecordValue,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
@@ -52,10 +53,25 @@ function finalStates(operations: readonly Operation[]): Map<string, RecordObject
 /** The records that travel with an entity's and are records of their own: an insert's attributes and their end, a 3D polyline's corners. */
 const PART_TYPES: ReadonlySet<string> = new Set(['AttributeEntity', 'Seqend', 'Vertex3D']);
 
+/** The handles a record refers to, at any depth. */
+function referredKeys(value: RecordValue | undefined, into: string[] = []): string[] {
+  if (value === null || value === undefined || typeof value !== 'object') return into;
+  if (Array.isArray(value)) {
+    for (const item of value) referredKeys(item, into);
+    return into;
+  }
+  const key = referenceKey(value);
+  if (key !== undefined) into.push(key);
+  else for (const member of Object.values(value)) referredKeys(member, into);
+  return into;
+}
+
 /**
- * A decoder of a command's state: an entity's record with the parts that state holds of it, by their owner. An insert's record names its
- * attributes by handle alone, and a new insert's attributes are in the command only (not yet in the document), so its record alone does
- * not decode ("Record B5 is referred to, but missing", docs/mercator_pcb_PRD.md §5.7, the hand check).
+ * A decoder of a command's state: an entity's record with the parts that state holds of it, by their owner, and the records of that
+ * state it refers to, theirs in turn. An insert's record names its attributes by handle alone, and a new insert's attributes are in the
+ * command only (not yet in the document), so its record alone does not decode ("Record B5 is referred to, but missing",
+ * docs/mercator_pcb_PRD.md §5.7, the hand check). Nor does a new sheet's title block, whose block is new in the same command (§5.9,
+ * the hand check: NEWSHEET stopped on "Record 82 is referred to, but missing").
  */
 function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject | null>): (handle: string, record: RecordObject) => Entity | undefined {
   const parts = new Map<string, [string, RecordObject][]>();
@@ -64,7 +80,22 @@ function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject
     const owner = referenceKey(record['owner']);
     if (owner !== undefined) parts.set(owner, [...(parts.get(owner) ?? []), [handle, record]]);
   }
-  return (handle, record) => host.view.builder.detached([[handle, record], ...(parts.get(handle) ?? [])])[0] as Entity | undefined;
+  return (handle, record) => host.view.builder.detached(withReferredRecords([[handle, record], ...(parts.get(handle) ?? [])], states))[0] as Entity | undefined;
+}
+
+/** The records given, then the records of `states` they refer to and those refer to in turn, each once: what decodes them together. */
+export function withReferredRecords(given: readonly (readonly [string, RecordObject])[], states: ReadonlyMap<string, RecordObject | null>): [string, RecordObject][] {
+  const taken = new Map<string, RecordObject>(given);
+  const queue = [...taken.values()];
+  while (queue.length > 0) {
+    for (const key of referredKeys(queue.pop())) {
+      const own = states.get(key);
+      if (own === undefined || own === null || taken.has(key)) continue;
+      taken.set(key, own);
+      queue.push(own);
+    }
+  }
+  return [...taken];
 }
 
 /**
@@ -158,14 +189,14 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   const decodeWas = decodeIn(was);
   const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
   const header = command.operations.some((operation) => operation.op === 'header');
-  const overlay = new Map<string, Entity | null>();
-  for (const [handle, record] of after) {
-    const entity = decode(handle, record);
-    if (record === null || entity !== null) overlay.set(handle, entity);
-  }
-  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
-  if (!header && !touched) return command;
   try {
+    const overlay = new Map<string, Entity | null>();
+    for (const [handle, record] of after) {
+      const entity = decode(handle, record);
+      if (record === null || entity !== null) overlay.set(handle, entity);
+    }
+    const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
+    if (!header && !touched) return command;
     const { plan, footprints } = await boardPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
     const sync = applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name);
@@ -190,17 +221,17 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
   };
   const decode = decodeIn(after);
   const decodeWas = decodeIn(was);
-  const nowItems = new Map<string, Entity | null>();
-  const wasItems = new Map<string, Entity>();
-  for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
-  for (const [handle, record] of was) {
-    const entity = record === null ? null : decodeWas(handle, record);
-    if (entity !== null) wasItems.set(handle, entity);
-  }
-  const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));
-  if (!touched) return command;
-
   try {
+    const nowItems = new Map<string, Entity | null>();
+    const wasItems = new Map<string, Entity>();
+    for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
+    for (const [handle, record] of was) {
+      const entity = record === null ? null : decodeWas(handle, record);
+      if (entity !== null) wasItems.set(handle, entity);
+    }
+    const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));
+    if (!touched) return command;
+
     // The sheet as the command leaves it: its cells and the edit layer, with the command's own records on top.
     const items = await sheetItems(host, owner);
     const where = new Map([...items].map(([handle, { cell }]) => [handle, cell]));

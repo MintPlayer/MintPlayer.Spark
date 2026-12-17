@@ -1,4 +1,5 @@
-<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+<!-- Six columns of fields: the widest modal, which a phone still shows full width. -->
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="xl" scrollable>
   <ng-container *bsModalHeader>{{ 'app.cmdPcbStackup' | t }}</ng-container>
   @if (open()) {
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->

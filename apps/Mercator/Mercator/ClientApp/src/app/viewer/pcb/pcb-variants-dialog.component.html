@@ -52,13 +52,15 @@
                 @for (part of facts.parts; track part.part) {
                   <tr [attr.data-pcb-variant-part]="part.designator" [class.unfitted]="!rowOf(draft, part.part).fitted">
                     <td>
-                      <bs-toggle-button
+                      <!-- A switch, which shows on and off at a glance; an empty toggle button looked the same both ways. -->
+                      <bs-checkbox
+                        type="switch"
                         [name]="'pcb-variant-' + part.part"
                         [title]="'app.pcbVariantsFittedTitle' | t"
                         [checked]="rowOf(draft, part.part).fitted"
                         (checkedChange)="setRow(part.part, { fitted: $event === true })"
                         data-pcb-variant-fitted
-                      ></bs-toggle-button>
+                      ></bs-checkbox>
                     </td>
                     <td>{{ part.designator }}</td>
                     <td>{{ part.value }}</td>
