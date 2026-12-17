@@ -132,6 +132,7 @@ describe('WIRE routes', () => {
       'pcbRules',
       'pcbHole',
       'pcbAutoroute',
+      'pcbRipup',
       'pcbKeepOut',
       'pcbTeardrops',
       'pcbDiffPair',

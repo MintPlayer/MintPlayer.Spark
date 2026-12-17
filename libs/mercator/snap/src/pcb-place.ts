@@ -76,7 +76,7 @@ export function tagPlaceholder(tag: string): string | null {
 }
 
 /** The values a block's FIELD attributes take on a part of `component` (D13); a field the component lacks is empty. */
-export function fieldValues(block: BlockRecord, component: PcbComponent): Record<string, string> {
+export function partFieldValues(block: BlockRecord, component: PcbComponent): Record<string, string> {
   const fields = parameterLookup(component.parameters);
   const lookup = (name: string): string => fields(name) || (name.toLowerCase() === 'device' ? component.name : '');
   const values: Record<string, string> = {};

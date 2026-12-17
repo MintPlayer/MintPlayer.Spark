@@ -114,11 +114,12 @@ describe('board3d', () => {
     const items = board3d(board, options()).items;
     const [topExposed, topCovered] = [flats(items, 'copper', 0).find((i) => i.z > 1.6 + 0.03)!, flats(items, 'copper', 0).find((i) => i.z < 1.6 + 0.03)!];
     expect(topExposed.z).toBeCloseTo(1.635, 6);
-    expect(topCovered.z).toBeCloseTo(1.618, 6);
+    // Covered copper sits a little higher than it did, so it reads as a ridge under the mask (followups PRD D9, #886).
+    expect(topCovered.z).toBeCloseTo(1.624, 6);
     expect(total(topExposed)).toBeCloseTo(1, 2); // the pad itself, inside its opening
     expect(total(topCovered)).toBeCloseTo(4 * 0.4 + Math.PI * 0.04, 1);
     const bottom = flats(items, 'copper', 1);
-    expect(bottom.map((i) => i.z).sort()).toEqual([-0.035, -0.018].sort());
+    expect(bottom.map((i) => i.z).sort()).toEqual([-0.035, -0.024].sort());
     expect(bottom.every((i) => i.z < 0)).toBe(true);
     // The top shows no pad of the bottom (at x 15).
     expect([topExposed].flatMap((i) => i.pieces).every((p) => p[0].every((v, k) => k % 2 === 1 || v < 10))).toBe(true);

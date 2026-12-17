@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { WizardFamily, chipPreset, headerPreset, makeFootprint, wizardPreset, WizardChipKind } from './generated/wizard';
-import type { PackFootprint } from './generated/pack';
+import type { PackBody, PackFootprint } from './generated/pack';
 import { PackPadKind } from './generated/pack';
-import { bodySolids, type BodyShape, type LocalPad, type Solid } from './body-shapes';
+import { bodySolids, type LocalPad, type Solid } from './body-shapes';
 
 // The generated 3D bodies of the wizard's families (followups PRD D12, #877): what the footprint stores, and the solids BOARD3D builds
 // from it. The sizes below are the wizard's own presets, so a body is as big as the package it is the footprint of.
 
-const shapeOf = (fp: PackFootprint): BodyShape => {
+// The stored body: the shape BOARD3D reads (`BodyShape`) and its height.
+const shapeOf = (fp: PackFootprint): PackBody => {
   const body = fp.body;
   if (body === null || body === undefined) throw new Error(`${fp.name} stores no body`);
   return body;
@@ -96,7 +97,9 @@ describe('the generated bodies', () => {
     const qfn = makeFootprint(input);
     const qfnBody = shapeOf(qfn);
     const solids = bodySolids(qfnBody, qfnBody.height, padsOf(qfn));
-    expect(qfn.pads).toHaveLength(25);
+    // 24 side pads and the exposed pad; the exposed pad's paste windows (apertures) lie inside the body and get no terminal.
+    expect(qfn.pads.filter((p) => p.kind === PackPadKind.Smd)).toHaveLength(25);
+    expect(qfn.pads.some((p) => p.kind === PackPadKind.Aperture)).toBe(true);
     expect(bounds(solids, 'lead').n).toBe(24);
     const body = bounds(solids, 'body');
     expect(body.x1 - body.x0).toBeCloseTo(input.bodyX, 6);
