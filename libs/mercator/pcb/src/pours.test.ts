@@ -295,3 +295,22 @@ describe('solidPieces', () => {
     expect(solidPieces([[0, 0, 1, 1]])).toEqual([]);
   });
 });
+
+describe('keep-outs', () => {
+  const keep = (over: Record<string, unknown> = {}) => ({ outline: square(4, 0, 6, 10) as [number, number][], layers: ['F'], noPours: true, ...over });
+  const fillWith = (keepOuts: ReturnType<typeof keep>[], layer = 'F') => fillZones({ zones: [zoneOf({ removeIslands: false, layer })], keepOuts, layers: {}, board: noBoard }).get('z')!;
+
+  it('cuts the fill away from a keep-out that forbids pours, with no clearance added', () => {
+    const r = fillWith([keep()]);
+    expect(r).toHaveLength(2);
+    expect(areaMm2(r)).toBeCloseTo(80, 0);
+    expect(fillContains(r, 5, 5)).toBe(false);
+    expect(fillContains(r, 3.95, 5)).toBe(true);
+    expect(fillContains(r, 6.05, 5)).toBe(true);
+  });
+
+  it('ignores a keep-out of another layer, or one that does not forbid pours', () => {
+    expect(areaMm2(fillWith([keep({ layers: ['B'] })]))).toBeCloseTo(100, 0);
+    expect(areaMm2(fillWith([keep({ noPours: false })]))).toBeCloseTo(100, 0);
+  });
+});

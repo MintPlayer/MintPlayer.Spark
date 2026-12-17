@@ -285,6 +285,28 @@ export async function annotationsAtScale(host: StylesHost, name: string, scale: 
   await postAnnotateSnapshot(host);
 }
 
+/** A PCB design's display unit as a dimension style's linear factor (the drawing is in mm) and its suffix. */
+export function dimensionUnit(unit: string): { dimlfac: number; dimpost: string } {
+  if (unit === 'mil') return { dimlfac: 1 / 0.0254, dimpost: '<> mil' };
+  if (unit === 'in') return { dimlfac: 1 / 25.4, dimpost: '<> in' };
+  return { dimlfac: 1, dimpost: '' };
+}
+
+/**
+ * PCB PRD §5.9 A8 (D10): the board's dimensions measure in the design's display unit. Every dimension style takes the unit's factor and
+ * suffix, and their dimensions are made again; after the units' own command, so the caller joins them into one undo step (`oneStep`).
+ */
+export async function dimensionsInUnit(host: StylesHost, name: string, unit: string): Promise<void> {
+  const model = host.view.layoutOwners[0];
+  const context = await annotateContext(host, true, model);
+  const request = { type: 'modify', name, owner: model, entities: [], current: [] } as unknown as ModifyRequest;
+  const { document } = host.view.builder.entities([]);
+  const changes = dimensionUnit(unit);
+  const ops: DimStyleOp[] = document.dimensionStyles.entries().map((style) => ({ op: 'change', name: style.name, changes }));
+  if (ops.length > 0) await applyDimStyles(host, request, ops, context);
+  await postAnnotateSnapshot(host);
+}
+
 /** The arrows and bars (their table ids) that belong to one of these views. */
 async function followersOf(host: StylesHost, views: ReadonlySet<string>): Promise<{ id: string }[]> {
   const found = await carrying(host, TABLE_ID);

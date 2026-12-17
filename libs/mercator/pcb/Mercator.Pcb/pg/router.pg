@@ -23,6 +23,7 @@
 import "std.collections"
 import { Math } from "std.math"
 import { pointSegment, segmentSegment, inPolygon, segmentPolygon, removeValue } from "./connectivity"
+import { polylineLength, dedupePoints, offsetPolyline, octilinearPath, bumpPoints, bumpGain, bumpSpan } from "./meander"
 
 // How far inside a hull a path may go before it counts as a collision: a path along a hull's edge is not one.
 let hullShrink: f64 = 0.000001
@@ -76,6 +77,8 @@ class RouteLine {
   var width: f64 = 0.0
   var points: List<f64> = List<f64>()
   var isNew: bool = false
+  // The other track of a differential pair (`routePair`): the two never count as violating each other. -1 for none.
+  var partner: i32 = -1
 }
 
 class RouteResult {
@@ -106,6 +109,19 @@ class RouteResult {
   var endX: f64 = 0.0
   var endY: f64 = 0.0
   var endLayers: i32 = 1
+  // `tune`/`tunePair`: the length of the tuned track as it would be, and whether the target was reached (`legal` needs both that and `ok`).
+  var length: f64 = 0.0
+  var reached: bool = false
+  // `tunePair`: the two sides' length difference (the first track's minus the second's) after the tuning.
+  var skew: f64 = 0.0
+}
+
+// A bump of a meander, as `tune` plans it: on which segment, how far along it, how high and to which side.
+class TuneBump {
+  var seg: i32 = 0
+  var at: f64 = 0.0
+  var amplitude: f64 = 0.0
+  var side: f64 = 1.0
 }
 
 // A via a result adds: a round obstacle on the layers it joins.
@@ -165,6 +181,11 @@ class Router {
   private var octY: List<f64> = List<f64>()
   // The walk's context: the line that walks.
   private var wNet: i32 = 0
+  // A pair's walk also ignores the pair's second net: `routePair` sets `pairA`/`pairB`, and the walker of a line of net `pairA` then ignores
+  // both. The two lines of a pair never count against each other (`RouteLine.partner`).
+  private var pairA: i32 = 0
+  private var pairB: i32 = 0
+  private var wNet2: i32 = 0
   private var wLayers: i32 = 1
   private var wRadius: f64 = 0.0
   // Whether movable tracks are obstacles (a walkaround) or pushed (a shove).
@@ -865,7 +886,8 @@ class Router {
       for j in (i + 1)..result.lines.count {
         let a = result.lines[i]
         let b = result.lines[j]
-        if (a.net == 0 || a.net != b.net) && (a.layers & b.layers) != 0 {
+        let pairSides = a.partner == b.id || b.partner == a.id
+        if (a.net == 0 || a.net != b.net) && (a.layers & b.layers) != 0 && !pairSides {
           let need = this.clearance + a.width / 2.0 + b.width / 2.0 - checkTolerance
           for s in 0..(a.points.count / 2 - 1) {
             for t in 0..(b.points.count / 2 - 1) {
@@ -878,6 +900,370 @@ class Router {
       }
     }
     return false
+  }
+
+  // ---- Differential pairs and length tuning (docs/mercator_pcb_PRD.md §5.9 A3) ----
+
+  // A differential pair routed as one. The caller gives the two nets, the track `width`, the `gap` between the two tracks' edges, the two
+  // pads' exits (a: first net, b: second net) and the cursor. The pair's centre line (from the middle of the two exits) is routed as `route`
+  // does, walkaround or shove, as one line `2 * width + gap` wide; the two tracks are its offsets at +-(gap + width) / 2, with mitred corners, so
+  // the gap stays the same all along. Each track first runs from its own exit to the coupled position (the fan-in), as an octilinear detour.
+  // `lines[0]` is the first net's track (id `idA`), `lines[1]` the second's (`idB`), then the tracks that were shoved. The check covers both
+  // tracks against the world and the shoved tracks, and the two do not count against each other. The pair's own nets' copper is ignored by the
+  // centre line's walk, as a line ignores its own net's. A corner too tight for the offsets, or a fan-in that breaks a clearance, gives `ok`
+  // false.
+  fn routePair(idA: i32, idB: i32, layers: i32, netA: i32, netB: i32, width: f64, gap: f64, ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, shove: bool, diagFirst: bool): RouteResult {
+    let fail = RouteResult()
+    if width <= 0.0 || gap < 0.0 || idA == idB {
+      fail.failure = "the pair needs a width, a gap and two ids"
+      return fail
+    }
+    let full = 2.0 * width + gap
+    let h = (gap + width) / 2.0
+    this.pairA = netA
+    this.pairB = netB
+    let posture = if diagFirst { 0 } else { 1 }
+    let centre = this.routeShape(idA, layers, netA, full, (ax + bx) / 2.0, (ay + by) / 2.0, cx, cy, shove, posture, false)
+    this.pairA = 0
+    this.pairB = 0
+    if !centre.ok {
+      fail.failure = centre.failure
+      return fail
+    }
+    let pts = dedupePoints(centre.lines[0].points)
+    if pts.count < 4 {
+      fail.failure = "the pair has no length"
+      return fail
+    }
+    // The first net's track runs on the side its exit is on.
+    let cross = (pts[2] - pts[0]) * (ay - pts[1]) - (pts[3] - pts[1]) * (ax - pts[0])
+    let aLeft = cross >= 0.0
+    let offA = offsetPolyline(pts, if aLeft { h } else { -h })
+    let offB = offsetPolyline(pts, if aLeft { -h } else { h })
+    if offA.count < 4 || offB.count < 4 {
+      fail.failure = "a corner is too tight for the pair"
+      return fail
+    }
+    var best = RouteResult()
+    var found = false
+    for combo in 0..4 {
+      let r = RouteResult()
+      let la = RouteLine()
+      la.id = idA
+      la.net = netA
+      la.layers = layers
+      la.width = width
+      la.isNew = true
+      la.partner = idB
+      let pa = octilinearPath(ax, ay, offA[0], offA[1], combo % 2 == 0)
+      for i in 0..pa.count {
+        la.points.add(pa[i])
+      }
+      for i in 2..offA.count {
+        la.points.add(offA[i])
+      }
+      let lb = RouteLine()
+      lb.id = idB
+      lb.net = netB
+      lb.layers = layers
+      lb.width = width
+      lb.isNew = true
+      lb.partner = idA
+      let pb = octilinearPath(bx, by, offB[0], offB[1], combo < 2)
+      for i in 0..pb.count {
+        lb.points.add(pb[i])
+      }
+      for i in 2..offB.count {
+        lb.points.add(offB[i])
+      }
+      r.lines.add(la)
+      r.lines.add(lb)
+      for k in 1..centre.lines.count {
+        r.lines.add(centre.lines[k])
+      }
+      let broken = this.violates(r)
+      r.ok = !broken
+      if !broken {
+        r.failure = ""
+      } else {
+        r.failure = "the pair breaks a clearance"
+      }
+      if combo == 0 || (!broken && !found) {
+        best = r
+      }
+      if !broken {
+        found = true
+        break
+      }
+    }
+    best.shoved = centre.shoved
+    best.complete = centre.complete
+    best.limited = centre.limited
+    best.pushes = centre.pushes
+    best.detours = centre.detours
+    best.snapped = centre.snapped
+    if best.ok {
+      best.failure = centre.failure
+    }
+    best.endX = centre.endX
+    best.endY = centre.endY
+    best.endLayers = layers
+    best.legal = best.ok && best.complete
+    return best
+  }
+
+  // The length of a track in the world, or 0.
+  fn trackLength(id: i32): f64 {
+    let slot = this.slotOf.get(id)
+    if slot != null && slot >= 0 && this.items[slot].live {
+      return polylineLength(this.items[slot].points)
+    }
+    return 0.0
+  }
+
+  // A meander on track `id` that lengthens it to `target`. `seg` is the segment to put it on, or -1 for the whole track (the longest
+  // segments first). The bumps are `style` 0 (accordion, 45 degree ramps) or 1 (trombone, square), at most `maxAmp` high, placed along the
+  // segment from its start with `spacing` (at least what the clearance asks) between them and from the segment's ends. Each bump is as high
+  // as the clearance allows on the side that allows more; the last one is cut down so that the length is the target. The result holds the
+  // track as it would be (`lines[0]`, replacing the track of that id), its `length`, and `reached`: false when the room does not hold
+  // enough bumps (the track then has all that fit), or when the track is already longer than the target. `ok` is false when the result
+  // breaks a clearance. Nothing changes until `commit`.
+  fn tune(id: i32, seg: i32, target: f64, maxAmp: f64, spacing: f64, style: i32): RouteResult {
+    let result = RouteResult()
+    let slot = this.slotOf.get(id)
+    if slot == null || slot < 0 || !this.items[slot].live || !this.items[slot].movable {
+      result.failure = "no such track"
+      return result
+    }
+    let item = this.items[slot!]
+    let pts = item.points
+    let current = polylineLength(pts)
+    let line = RouteLine()
+    line.id = id
+    line.net = item.net
+    line.layers = item.layers
+    line.width = item.width
+    for v in pts {
+      line.points.add(v)
+    }
+    result.lines.add(line)
+    result.length = current
+    result.endX = pts[pts.count - 2]
+    result.endY = pts[pts.count - 1]
+    result.endLayers = item.layers
+    let need = target - current
+    if need < 0.000001 {
+      result.ok = true
+      result.reached = need > -0.000001
+      result.complete = result.reached
+      result.legal = result.reached
+      if !result.reached {
+        result.failure = "the track is already longer than the target"
+      }
+      return result
+    }
+    let minPitch = 1.4142136 * (this.clearance + item.width)
+    let top = Math.max(spacing, minPitch)
+    let minAmp = 0.1
+    let nseg = pts.count / 2 - 1
+    // The segments to meander on: the given one, or all, the longest first.
+    let order = List<i32>()
+    if seg >= 0 && seg < nseg {
+      order.add(seg)
+    } else {
+      let lens = List<f64>()
+      for s in 0..nseg {
+        lens.add(Math.sqrt((pts[2 * s + 2] - pts[2 * s]) * (pts[2 * s + 2] - pts[2 * s]) + (pts[2 * s + 3] - pts[2 * s + 1]) * (pts[2 * s + 3] - pts[2 * s + 1])))
+      }
+      for round in 0..nseg {
+        var pick = -1
+        for s in 0..nseg {
+          if !this.listHas(order, s) && (pick < 0 || lens[s] > lens[pick]) {
+            pick = s
+          }
+        }
+        order.add(pick)
+      }
+    }
+    let k = bumpGain(style)
+    let bumps = List<TuneBump>()
+    var gain = 0.0
+    for si in order {
+      let ax = pts[2 * si]
+      let ay = pts[2 * si + 1]
+      let dx = pts[2 * si + 2] - ax
+      let dy = pts[2 * si + 3] - ay
+      let len = Math.sqrt(dx * dx + dy * dy)
+      var at = top
+      while gain < need - 0.000000001 && at + top <= len - top {
+        let up = this.bumpCap(item, si, ax, ay, dx / len, dy / len, len, at, top, 1.0, style, maxAmp, minAmp)
+        let down = this.bumpCap(item, si, ax, ay, dx / len, dy / len, len, at, top, -1.0, style, maxAmp, minAmp)
+        let cap = Math.max(up, down)
+        if cap >= minAmp {
+          let b = TuneBump()
+          b.seg = si
+          b.at = at
+          b.amplitude = cap
+          b.side = if up >= down { 1.0 } else { -1.0 }
+          bumps.add(b)
+          gain += k * cap
+          at += bumpSpan(style, cap, top) + top
+        } else {
+          at += top
+        }
+      }
+    }
+    let reached = gain >= need - 0.000000001
+    if reached && bumps.count > 0 {
+      // The last bump is cut down so that the length lands on the target.
+      let last = bumps[bumps.count - 1]
+      let before = gain - k * last.amplitude
+      last.amplitude = (need - before) / k
+      if last.amplitude < 0.0001 {
+        bumps.removeAt(bumps.count - 1)
+      }
+    }
+    line.points.clear()
+    for i in 0..(nseg + 1) {
+      line.points.add(pts[2 * i])
+      line.points.add(pts[2 * i + 1])
+      if i < nseg {
+        let ax = pts[2 * i]
+        let ay = pts[2 * i + 1]
+        let dx = pts[2 * i + 2] - ax
+        let dy = pts[2 * i + 3] - ay
+        let len = Math.sqrt(dx * dx + dy * dy)
+        for b in bumps {
+          if b.seg == i {
+            let bp = bumpPoints(ax, ay, dx / len, dy / len, b.at, b.amplitude, top, b.side, style)
+            for v in bp {
+              line.points.add(v)
+            }
+          }
+        }
+      }
+    }
+    result.length = polylineLength(line.points)
+    result.endX = line.points[line.points.count - 2]
+    result.endY = line.points[line.points.count - 1]
+    result.reached = reached && Math.abs(result.length - target) < 0.0001
+    result.complete = result.reached
+    if this.violates(result) {
+      result.failure = "the meander breaks a clearance"
+      return result
+    }
+    result.ok = true
+    result.legal = result.reached
+    if !reached {
+      result.failure = "the room holds only ${Math.round((result.length - current) * 1000.0) / 1000.0} of the ${Math.round(need * 1000.0) / 1000.0} mm that are needed"
+    }
+    return result
+  }
+
+  // The skew of a pair: tracks `idA` and `idB` (in the world) are made equally long by a meander on the shorter one only. The result's
+  // `lines[0]` is the lengthened track (none when the skew is within `tolerance` already), `skew` the difference of the lengths afterwards
+  // (the first track's minus the second's), `reached` whether it is within `tolerance`.
+  fn tunePair(idA: i32, idB: i32, tolerance: f64, maxAmp: f64, spacing: f64, style: i32): RouteResult {
+    let la = this.trackLength(idA)
+    let lb = this.trackLength(idB)
+    if la <= 0.0 || lb <= 0.0 {
+      let none = RouteResult()
+      none.failure = "no such track"
+      return none
+    }
+    if Math.abs(la - lb) <= tolerance {
+      let same = RouteResult()
+      same.ok = true
+      same.reached = true
+      same.complete = true
+      same.legal = true
+      same.length = la
+      same.skew = la - lb
+      return same
+    }
+    let shorterIsA = la < lb
+    let result = this.tune(if shorterIsA { idA } else { idB }, -1, if shorterIsA { lb } else { la }, maxAmp, spacing, style)
+    if result.ok && result.lines.count > 0 {
+      result.skew = if shorterIsA { result.length - lb } else { la - result.length }
+      result.reached = Math.abs(result.skew) <= tolerance
+      result.complete = result.reached
+      result.legal = result.reached
+    }
+    return result
+  }
+
+  // The height of the highest bump that fits at `at` along segment `seg` (from (ax, ay) in direction (ux, uy)) on `side`, up to `maxAmp`,
+  // or 0 when not even `minAmp` does. A bump fits when none of its three segments comes closer than the clearance to another net's copper
+  // (and the track's own other segments are a track's width and the clearance away).
+  private fn bumpCap(item: RouterItem, seg: i32, ax: f64, ay: f64, ux: f64, uy: f64, len: f64, at: f64, top: f64, side: f64, style: i32, maxAmp: f64, minAmp: f64): f64 {
+    // The bump may not reach past the last `top` of the segment.
+    var hi = maxAmp
+    if style == 0 {
+      hi = Math.min(hi, (len - top - at - top) / 2.0)
+    }
+    if hi < minAmp {
+      return 0.0
+    }
+    if this.bumpFree(item, seg, ax, ay, ux, uy, at, hi, top, side, style) {
+      return hi
+    }
+    var a = hi
+    var found = 0.0
+    var tries = 0
+    while tries < 16 && found <= 0.0 {
+      a = a * 0.8
+      tries += 1
+      if a < minAmp {
+        break
+      }
+      if this.bumpFree(item, seg, ax, ay, ux, uy, at, a, top, side, style) {
+        found = a
+      }
+    }
+    if found <= 0.0 {
+      return 0.0
+    }
+    // Between the legal height and the 25 % higher one that was not: a few halvings.
+    var lo = found
+    var up = Math.min(hi, found / 0.8)
+    for step in 0..6 {
+      let mid = (lo + up) / 2.0
+      if this.bumpFree(item, seg, ax, ay, ux, uy, at, mid, top, side, style) {
+        lo = mid
+      } else {
+        up = mid
+      }
+    }
+    return lo
+  }
+
+  private fn bumpFree(item: RouterItem, seg: i32, ax: f64, ay: f64, ux: f64, uy: f64, at: f64, amplitude: f64, top: f64, side: f64, style: i32): bool {
+    let bp = bumpPoints(ax, ay, ux, uy, at, amplitude, top, side, style)
+    let r = item.width / 2.0
+    this.setWalker(item.net, item.layers, r, true)
+    this.wIgnore.clear()
+    this.wIgnore.add(item.id)
+    this.wVirtual.clear()
+    for s in 0..3 {
+      let sx = bp[2 * s]
+      let sy = bp[2 * s + 1]
+      let ex = bp[2 * s + 2]
+      let ey = bp[2 * s + 3]
+      this.candidates(sx, sy, ex, ey)
+      for p in this.cand {
+        if this.distance(p, sx, sy, ex, ey) < this.clearance + r + p.radius - checkTolerance {
+          return false
+        }
+      }
+      for j in 0..(item.points.count / 2 - 1) {
+        if j != seg {
+          if segmentSegment(sx, sy, ex, ey, item.points[2 * j], item.points[2 * j + 1], item.points[2 * j + 2], item.points[2 * j + 3]) < this.clearance + item.width - checkTolerance {
+            return false
+          }
+        }
+      }
+    }
+    return true
   }
 
   // ---- The head ----
@@ -1332,6 +1718,7 @@ class Router {
 
   private fn setWalker(net: i32, layers: i32, radius: f64, hard: bool) {
     this.wNet = net
+    this.wNet2 = if net != 0 && net == this.pairA { this.pairB } else { 0 }
     this.wLayers = layers
     this.wRadius = radius
     this.wHard = hard
@@ -1892,7 +2279,7 @@ class Router {
     if !p.live || (p.layers & this.wLayers) == 0 {
       return false
     }
-    if p.net != 0 && p.net == this.wNet {
+    if p.net != 0 && (p.net == this.wNet || p.net == this.wNet2) {
       return false
     }
     if p.movable && !this.wHard {

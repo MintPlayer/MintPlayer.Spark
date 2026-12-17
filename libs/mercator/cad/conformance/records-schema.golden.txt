@@ -1958,6 +1958,7 @@ PcbComponent
   prefix = ""
   gates = []
   footprints = []
+  swapGroups = []
   parameters = []
   libraryId = ""
   libraryModified = ""
@@ -1982,6 +1983,19 @@ PcbDesign
   fab = "jlcpcb"
   rotationOffsets = []
   links = []
+  stackup = null
+  diffPairs = []
+  lengthGroups = []
+  variants = []
+  activeVariant = ""
+PcbDiffPair
+  id = 0
+  name = ""
+  positive = 0
+  negative = 0
+  width = 0
+  gap = 0
+  maxSkew = 0.1
 PcbExclusion
   key = ""
   reason = ""
@@ -2011,6 +2025,12 @@ PcbJunction
   pcb = null
   location = {"$t":"XYZ","x":0,"y":0,"z":0}
   diameter = 0.9
+PcbKeepOut
+  noTracks = true
+  noVias = true
+  noPours = true
+  noParts = false
+  copper = -1
 PcbLabel
   handle = 0
   owner = null
@@ -2039,6 +2059,12 @@ PcbLayer
   role = 0
   copper = -1
   copperThickness = 0
+PcbLengthGroup
+  id = 0
+  name = ""
+  nets = []
+  target = 0
+  tolerance = 0.5
 PcbLinkedShape
   source = ""
   role = ""
@@ -2055,6 +2081,12 @@ PcbNetClass
   trackWidth = 0.25
   viaDiameter = 0.6
   viaDrill = 0.3
+  microViaDiameter = 0.3
+  microViaDrill = 0.15
+  impedance = 0
+  diffImpedance = 0
+  diffWidth = 0
+  diffGap = 0
 PcbNoConnect
   handle = 0
   owner = null
@@ -2138,6 +2170,7 @@ PcbPart
   bottom = false
   parameters = []
   padNets = []
+  pinSwaps = []
 PcbPartInfo
   source = ""
   licence = ""
@@ -2181,6 +2214,9 @@ PcbPinPads
   gate = ""
   pin = ""
   pads = []
+PcbPinSwap
+  a = ""
+  b = ""
 PcbRotationOffset
   footprint = ""
   degrees = 0
@@ -2197,12 +2233,67 @@ PcbRules
   minSilkWidth = 0.15
   boardThickness = 1.6
   surfaceFinish = "haslLeadFree"
+  allowBlindBuried = false
+  allowMicroVias = false
+  microViaMaxSpan = 1
+  minMicroViaDrill = 0.1
 PcbShape
   net = 0
   zone = null
   part = null
   locked = false
   wire = false
+  bus = false
+  keepOut = null
+  teardrop = false
+PcbSheetPort
+  name = ""
+  x = 0
+  y = 0
+PcbSheetSymbol
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  width = 25.4
+  height = 15.24
+  sheet = ""
+  ports = []
+  textHeight = 1.27
+PcbStackLayer
+  kind = 0
+  name = ""
+  material = ""
+  thickness = 0.035
+  permittivity = 0
+  lossTangent = 0
+  copper = -1
+PcbStackup
+  layers = []
+PcbSwapGroup
+  gate = ""
+  pins = []
+PcbVariant
+  name = ""
+  parts = []
+PcbVariantPart
+  part = 0
+  fitted = true
+  parameters = []
 PcbVia
   handle = 0
   owner = null
@@ -2226,6 +2317,7 @@ PcbVia
   drill = 0.3
   fromCopper = 0
   toCopper = -1
+  micro = false
 PcbZone
   priority = 0
   clearance = 0

@@ -1,0 +1,29 @@
+/* VARIANTS (PCB PRD §5.9 A10): the variant pickers in a row, the parts as a compact table, a part left off dimmed. */
+.note {
+  font-size: 0.875rem;
+  margin: 0.5rem 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.875rem;
+    min-width: 8rem;
+  }
+}
+
+.add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.unfitted td {
+  opacity: 0.6;
+}

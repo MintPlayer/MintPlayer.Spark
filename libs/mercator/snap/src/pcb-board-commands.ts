@@ -45,6 +45,7 @@ export interface OutlineSource {
 const DRAWING = option('drawing', 'D');
 const CUTOUT = option('cutout', 'C');
 const HOLE = option('hole', 'H');
+const KEEP_OUT = option('keepOut', 'K');
 
 /**
  * OUTLINE (B1): the board's edge, a closed polyline on the outline layer. Two corners give a rectangle, the default answer; P draws a
@@ -60,8 +61,9 @@ export const outlineCommand: CommandRun = async (io) => {
 
 /**
  * OUTLINE's Drawing option (§5.8 J6, D22): a drawing's closed shapes show over the board, and each one clicked is copied to it. The
- * first is the board's edge; after it, a small circle is a mounting hole and any other shape a cut-out, unless C or H says which the
- * next one is. U takes the last back; Enter ends. The board keeps the link, so a change to the shapes in the drawing follows.
+ * first is the board's edge; after it, a small circle is a mounting hole and any other shape a cut-out, unless C, H or K (a keep-out
+ * that forbids tracks, vias and pours, §5.9 A8) says which the next one is. U takes the last back; Enter ends. The board keeps the
+ * link, so a change to the shapes in the drawing follows.
  */
 async function linkedOutline(io: CommandIo): Promise<void> {
   const source = await io.dialog<OutlineSource>({ prompt: 'pcbOutlineDrawing', dialog: PCB_OUTLINE_SOURCE_DIALOG });
@@ -75,8 +77,17 @@ async function linkedOutline(io: CommandIo): Promise<void> {
   let role: OutlineRole | null = null;
   for (;;) {
     const answer = await io.point({
-      prompt: picks.length === 0 ? 'pcbOutlinePickEdge' : role === null ? 'pcbOutlinePick' : role === 'hole' ? 'pcbOutlinePickHole' : 'pcbOutlinePickCutout',
-      options: picks.length === 0 ? [] : [CUTOUT, HOLE, UNDO],
+      prompt:
+        picks.length === 0
+          ? 'pcbOutlinePickEdge'
+          : role === null
+            ? 'pcbOutlinePick'
+            : role === 'hole'
+              ? 'pcbOutlinePickHole'
+              : role === 'keepOut'
+                ? 'pcbOutlinePickKeepOut'
+                : 'pcbOutlinePickCutout',
+      options: picks.length === 0 ? [] : [CUTOUT, HOLE, KEEP_OUT, UNDO],
       enter: picks.length > 0,
       preview: () => offered,
     });
@@ -84,8 +95,8 @@ async function linkedOutline(io: CommandIo): Promise<void> {
       picks.pop();
       continue;
     }
-    if (isOption(answer, 'cutout') || isOption(answer, 'hole')) {
-      role = isOption(answer, 'hole') ? 'hole' : 'cutout';
+    if (isOption(answer, 'cutout') || isOption(answer, 'hole') || isOption(answer, 'keepOut')) {
+      role = isOption(answer, 'hole') ? 'hole' : isOption(answer, 'keepOut') ? 'keepOut' : 'cutout';
       continue;
     }
     if (!isPoint(answer)) break;
@@ -129,8 +140,8 @@ async function closedOutline(io: CommandIo, prompts: string): Promise<Vec2[] | n
   return outlineFrom(io, prompts, await io.point({ prompt: `${prompts}First`, options: [POLYGON] }));
 }
 
-/** The rest of a closed outline after its first answer: a corner, or P for a polygon. */
-async function outlineFrom(io: CommandIo, prompts: string, first: PointAnswer): Promise<Vec2[] | null> {
+/** The rest of a closed outline after its first answer: a corner, or P for a polygon (OUTLINE, ZONE, KEEPOUT). */
+export async function outlineFrom(io: CommandIo, prompts: string, first: PointAnswer): Promise<Vec2[] | null> {
   if (isOption(first, 'polygon')) return polygonOutline(io, prompts);
   if (!isPoint(first)) return null;
   const other = await io.point({ prompt: `${prompts}Other`, from: first, preview: (to) => [outlineDraft(corners(first, to), true)] });

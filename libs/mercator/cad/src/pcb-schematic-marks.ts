@@ -1,7 +1,7 @@
 import { TextHorizontalAlignment, TextVerticalAlignmentType } from './generated/entities/entityenums';
 import { TextEntity } from './generated/entities/text';
 import { XYZ } from './generated/math/points';
-import { PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle } from './generated/pcb/pcbentities';
+import { PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPowerStyle, PcbSheetSymbol, type PcbSheetPort } from './generated/pcb/pcbentities';
 
 // The geometry of the schematic's own entities (docs/mercator_pcb_PRD.md §5.5 C1): a junction's dot, a no-connect's cross, a label's
 // text with a global label's tag or a power port's glyph. One description serves both who draw them: the renderer (draw.ts) and the
@@ -22,12 +22,12 @@ export interface MarkText {
   readonly vertical: 'bottom' | 'middle';
 }
 
-/** A schematic entity as strokes, circles, filled dots and a text. */
+/** A schematic entity as strokes, circles, filled dots and its texts (a label's name; a sheet symbol's name and its ports'). */
 export interface SchematicMark {
   readonly lines: readonly MarkLine[];
   readonly circles: readonly { readonly x: number; readonly y: number; readonly radius: number }[];
   readonly dots: readonly { readonly x: number; readonly y: number; readonly radius: number }[];
-  readonly text: MarkText | null;
+  readonly texts: readonly MarkText[];
 }
 
 /** The gap between a label's point or glyph and its text, in text heights. */
@@ -35,14 +35,14 @@ const GAP = 0.3;
 
 /** A junction: a filled dot. */
 export function junctionMark(junction: PcbJunction): SchematicMark {
-  return { lines: [], circles: [], dots: [{ x: junction.location.x, y: junction.location.y, radius: junction.diameter / 2 }], text: null };
+  return { lines: [], circles: [], dots: [{ x: junction.location.x, y: junction.location.y, radius: junction.diameter / 2 }], texts: [] };
 }
 
 /** A no-connect flag: a cross of its size. */
 export function noConnectMark(flag: PcbNoConnect): SchematicMark {
   const { x, y } = flag.location;
   const h = flag.size / 2;
-  return { lines: [[x - h, y - h, x + h, y + h], [x - h, y + h, x + h, y - h]], circles: [], dots: [], text: null };
+  return { lines: [[x - h, y - h, x + h, y + h], [x - h, y + h, x + h, y - h]], circles: [], dots: [], texts: [] };
 }
 
 /** A unit direction and its left normal. */
@@ -92,7 +92,7 @@ export function labelMark(label: PcbLabel): SchematicMark {
   const line = (a: readonly [number, number], b: readonly [number, number]): MarkLine => [a[0], a[1], b[0], b[1]];
   if (label.kind === PcbLabelKind.Local) {
     const [tx, ty] = at(GAP * h, GAP * h);
-    return { lines: [], circles: [], dots: [], text: runningText(label.name, tx, ty, label.rotation, h, 'bottom') };
+    return { lines: [], circles: [], dots: [], texts: [runningText(label.name, tx, ty, label.rotation, h, 'bottom')] };
   }
   if (label.kind === PcbLabelKind.Global) {
     // A pentagon: its point on the label's point, as long as 1.2 heights and as wide as 1.2.
@@ -100,7 +100,15 @@ export function labelMark(label: PcbLabel): SchematicMark {
     const corners = [at(0, 0), at(0.6 * h, w), at(1.8 * h, w), at(1.8 * h, -w), at(0.6 * h, -w)];
     const lines = corners.map((corner, i) => line(corner, corners[(i + 1) % corners.length]));
     const [tx, ty] = at((1.8 + GAP) * h, 0);
-    return { lines, circles: [], dots: [], text: runningText(label.name, tx, ty, label.rotation, h, 'middle') };
+    return { lines, circles: [], dots: [], texts: [runningText(label.name, tx, ty, label.rotation, h, 'middle')] };
+  }
+  if (label.kind === PcbLabelKind.Hierarchical) {
+    // A flag (§5.9 A9): a triangle whose point is on the label's point, unlike a global label's pentagon, so a sheet's ports stand out.
+    const w = 0.6 * h;
+    const corners = [at(0, 0), at(1.2 * h, w), at(1.2 * h, -w)];
+    const lines = corners.map((corner, i) => line(corner, corners[(i + 1) % corners.length]));
+    const [tx, ty] = at((1.2 + GAP) * h, 0);
+    return { lines, circles: [], dots: [], texts: [runningText(label.name, tx, ty, label.rotation, h, 'middle')] };
   }
   // A power port: the stem, then the glyph at its end.
   const stem = h;
@@ -133,7 +141,42 @@ export function labelMark(label: PcbLabel): SchematicMark {
     }
   }
   const [tx, ty] = at(tip + GAP * h + 0.5 * h, 0);
-  return { lines, circles, dots: [], text: tipText(label.name, tx, ty, label.rotation, h) };
+  return { lines, circles, dots: [], texts: [tipText(label.name, tx, ty, label.rotation, h)] };
+}
+
+/** Which edge of a sheet symbol a port is on, by its place from the bottom-left corner: the nearest. */
+export function portSide(symbol: PcbSheetSymbol, port: PcbSheetPort): 'left' | 'right' | 'bottom' | 'top' {
+  const gaps = { left: Math.abs(port.x), right: Math.abs(symbol.width - port.x), bottom: Math.abs(port.y), top: Math.abs(symbol.height - port.y) };
+  return (Object.keys(gaps) as (keyof typeof gaps)[]).reduce((best, side) => (gaps[side] < gaps[best] ? side : best), 'left');
+}
+
+/**
+ * A sheet symbol (§5.9 A9): its box, the child sheet's name above its top-left corner, and each port as a small flag pointing out of
+ * the edge it is on, with its name inside the box. A port's point, where a wire joins, is on the edge.
+ */
+export function sheetSymbolMark(symbol: PcbSheetSymbol): SchematicMark {
+  const { x, y } = symbol.location;
+  const w = symbol.width;
+  const hh = symbol.height;
+  const h = symbol.textHeight;
+  const lines: MarkLine[] = [[x, y, x + w, y], [x + w, y, x + w, y + hh], [x + w, y + hh, x, y + hh], [x, y + hh, x, y]];
+  const texts: MarkText[] = [{ value: symbol.sheet, x, y: y + hh + GAP * h, rotation: 0, height: h, horizontal: 'left', vertical: 'bottom' }];
+  for (const port of symbol.ports) {
+    const px = x + port.x;
+    const py = y + port.y;
+    const side = portSide(symbol, port);
+    // The flag points out of the box: along `out`, as wide as half a text height.
+    const out = side === 'left' ? [-1, 0] : side === 'right' ? [1, 0] : side === 'bottom' ? [0, -1] : [0, 1];
+    const across = [-out[1], out[0]];
+    const tip: readonly [number, number] = [px + out[0] * 0.6 * h, py + out[1] * 0.6 * h];
+    const a: readonly [number, number] = [px + across[0] * 0.4 * h, py + across[1] * 0.4 * h];
+    const b: readonly [number, number] = [px - across[0] * 0.4 * h, py - across[1] * 0.4 * h];
+    lines.push([a[0], a[1], tip[0], tip[1]], [tip[0], tip[1], b[0], b[1]]);
+    // The name inside, reading away from the edge: along +x from the left edge, -x from the right, and up or down the side edges.
+    const inward = Math.atan2(-out[1], -out[0]);
+    texts.push(runningText(port.name, px - out[0] * GAP * h, py - out[1] * GAP * h, inward, h, 'middle'));
+  }
+  return { lines, circles: [], dots: [], texts };
 }
 
 /** The mark of any of the schematic's own entities; null for another entity. */
@@ -141,6 +184,7 @@ export function schematicMark(entity: unknown): SchematicMark | null {
   if (entity instanceof PcbJunction) return junctionMark(entity);
   if (entity instanceof PcbNoConnect) return noConnectMark(entity);
   if (entity instanceof PcbLabel) return labelMark(entity);
+  if (entity instanceof PcbSheetSymbol) return sheetSymbolMark(entity);
   return null;
 }
 

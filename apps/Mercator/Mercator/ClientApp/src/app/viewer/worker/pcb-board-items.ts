@@ -47,6 +47,31 @@ export interface BoardViaItem {
   readonly drill: number;
   readonly from: number;
   readonly to: number;
+  /** A laser-drilled micro via (§5.9 A1). */
+  readonly micro: boolean;
+}
+
+/** A keep-out area (§5.9 A8): its outline, the copper layers it covers as a mask, and what it forbids. */
+export interface BoardKeepOutItem {
+  readonly id: number;
+  readonly handle: string;
+  /** x, y pairs. */
+  readonly points: readonly number[];
+  readonly layers: number;
+  readonly noTracks: boolean;
+  readonly noVias: boolean;
+  readonly noPours: boolean;
+  readonly noParts: boolean;
+}
+
+/** A teardrop TEARDROPS made (§5.9 A8): copper of its net on one layer. */
+export interface BoardTeardropItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly net: number;
+  readonly layer: number;
+  /** x, y pairs. */
+  readonly points: readonly number[];
 }
 
 /** A footprint's pad where the board has it: its copper as a circle or a polygon, the layers it is on, and its hole. */
@@ -109,6 +134,8 @@ export interface BoardModel {
   readonly vias: readonly BoardViaItem[];
   readonly pads: readonly BoardPadItem[];
   readonly zones: readonly BoardZoneItem[];
+  readonly keepOuts: readonly BoardKeepOutItem[];
+  readonly teardrops: readonly BoardTeardropItem[];
   /** The board's edge and cut-outs, x, y pairs each. */
   readonly outlines: readonly { readonly id: number; readonly handle: string; readonly points: readonly number[] }[];
   /** Silkscreen strokes: side 0 the top, 1 the bottom. */
@@ -190,6 +217,8 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     vias: [] as BoardViaItem[],
     pads: [] as BoardPadItem[],
     zones: [] as BoardZoneItem[],
+    keepOuts: [] as BoardKeepOutItem[],
+    teardrops: [] as BoardTeardropItem[],
     outlines: [] as { id: number; handle: string; points: number[] }[],
     silk: [] as { id: number; side: number; x0: number; y0: number; x1: number; y1: number; width: number }[],
     courtyards: [] as { id: number; part: number; designator: string; side: number; points: number[] }[],
@@ -222,7 +251,21 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     const role = roleOf(entity);
     if (entity instanceof PcbVia) {
       const to = entity.toCopper < 0 ? bottomCopper : Math.min(entity.toCopper, bottomCopper);
-      model.vias.push({ id: idOf(handle), handle, net: entity.pcb?.net ?? 0, x: entity.location.x, y: entity.location.y, diameter: entity.diameter, drill: entity.drill, from: entity.fromCopper, to });
+      model.vias.push({ id: idOf(handle), handle, net: entity.pcb?.net ?? 0, x: entity.location.x, y: entity.location.y, diameter: entity.diameter, drill: entity.drill, from: entity.fromCopper, to, micro: entity.micro });
+      continue;
+    }
+    const keepOut = entity.pcb?.keepOut;
+    if (keepOut !== null && keepOut !== undefined && (entity instanceof LwPolyline || entity instanceof Hatch)) {
+      // §5.9 A8: a keep-out area, on whatever layer it is drawn; its mask says which copper it covers.
+      const points = entity instanceof LwPolyline ? entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]) : [...(hatchLoops(entity)[0] ?? [])];
+      const all = copperCount >= 31 ? 0x7fffffff : (1 << copperCount) - 1;
+      const layers = keepOut.copper < 0 ? all : keepOut.copper & all;
+      if (points.length >= 6) model.keepOuts.push({ id: idOf(handle), handle, points, layers, noTracks: keepOut.noTracks, noVias: keepOut.noVias, noPours: keepOut.noPours, noParts: keepOut.noParts });
+      continue;
+    }
+    if (entity instanceof Hatch && entity.pcb?.teardrop === true && role === PcbLayerRole.Copper) {
+      const points = [...(hatchLoops(entity)[0] ?? [])];
+      if (points.length >= 6) model.teardrops.push({ id: idOf(handle), handle, net: entity.pcb.net, layer: copperIndex(entity), points });
       continue;
     }
     if (entity instanceof Hatch && entity.pcb?.zone !== null && entity.pcb?.zone !== undefined && role === PcbLayerRole.Copper) {

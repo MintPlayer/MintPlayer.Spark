@@ -1,10 +1,12 @@
 import { PcbLayerRole, currentLayer, type CadDocument, type PcbDesign } from '@mintplayer/mercator-cad';
-import { netlist } from '@mintplayer/mercator-pcb';
+import { netlist, type PourPolygon } from '@mintplayer/mercator-pcb';
 import type { PcbRulesSettings, RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designSchematic } from './pcb-board';
 import { readBoard, type BoardModel } from './pcb-board-items';
+import { boardWithFills, connectivityOf } from './pcb-board-view';
+import { boardStackup, viaHeight } from './pcb-stackup';
 
 // Cross-probing (docs/mercator_pcb_PRD.md §5.6 B3) and what ROUTE, ZONE and RULES read of the design. A part is one id across the
 // design and a net one name, so what is selected on one side names its parts and nets, and the other side draws them.
@@ -87,19 +89,85 @@ function currentCopper(document: CadDocument, copperCount: number): number {
   return current?.pcb?.role === PcbLayerRole.Copper ? Math.max(0, Math.min(current.pcb.copper, copperCount - 1)) : 0;
 }
 
-/** The board as ROUTE and DRAG take it: its copper, each net's rules, and the layer a route starts on. */
-export async function pcbRouteBoard(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<RouteBoard> {
-  const model: BoardModel = await readBoard(host, document);
+/**
+ * The board as ROUTE, DRAG, TUNE, KEEPOUT and AUTOROUTE take it: its copper, each net's rules, the layer a route starts on, the pairs and
+ * length groups, the via kinds the rules allow, the edge and keep-outs (§5.9 A8). `ratsnest` adds the connections still to make, which
+ * needs the pours filled: only AUTOROUTE asks for it.
+ */
+export async function pcbRouteBoard(host: StylesHost, document: CadDocument, design: PcbDesign, ratsnest = false): Promise<RouteBoard> {
+  const filled = ratsnest ? await boardWithFills(host, document, design) : null;
+  const model: BoardModel = filled?.model ?? (await readBoard(host, document));
   const layer = currentCopper(document, model.copperCount);
+  const stackup = boardStackup(design, model.copperCount);
+  const rules = design.rules;
+  const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
+  // The board's edge is its largest outline; the others are its cut-outs.
+  const outlines = [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map((outline) => [...outline.points]);
   return {
     copperCount: model.copperCount,
     layer,
     tracks: model.tracks.map(({ id, handle, layer: copper, net, width, points }) => ({ id, handle, layer: copper, net, width, points: [...points] })),
-    vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to })),
-    pads: model.pads.map(({ id, net, x, y, w, h, round, polygon, layers }) => ({ id, net, x, y, w, h, round, polygon: [...polygon], layers })),
+    vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to, height: viaHeight(stackup, from, to) })),
+    pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers })),
     nets: design.nets.map((net) => ({ id: net.id, ...routeRules(design, net.netClass) })),
     rules: routeRules(design, 0),
+    viaRules: {
+      blindBuried: rules.allowBlindBuried,
+      micro: rules.allowMicroVias,
+      microDiameter: rules.minMicroViaDrill + 0.1,
+      microDrill: rules.minMicroViaDrill,
+      microMaxSpan: rules.microViaMaxSpan,
+    },
+    pairs: design.diffPairs.map((pair) => {
+      const netClass = classOf(pair.positive);
+      return {
+        positive: pair.positive,
+        negative: pair.negative,
+        width: pair.width > 0 ? pair.width : (netClass?.diffWidth ?? 0),
+        gap: pair.gap > 0 ? pair.gap : (netClass?.diffGap ?? 0),
+        maxSkew: pair.maxSkew,
+      };
+    }),
+    groups: design.lengthGroups.map((group) => ({ name: group.name, nets: [...group.nets], target: group.target, tolerance: group.tolerance })),
+    outlines,
+    keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
+    edgeClearance: rules.copperToEdge,
+    ...(filled === null ? {} : { ratsnest: ratsnestConnections(model, filled.fills) }),
   };
+}
+
+/** The area of a flat polygon's box: which outline is the edge. */
+function boxArea(flat: readonly number[]): number {
+  const xs = flat.filter((_, at) => at % 2 === 0);
+  const ys = flat.filter((_, at) => at % 2 === 1);
+  return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+}
+
+/**
+ * The ratsnest as connections between pads (§5.9 A2): each line between two pieces of a net, from the pad of the net nearest each of its
+ * ends. A line whose ends find the same pad, or none, is left to the user.
+ */
+export function ratsnestConnections(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>): { net: number; fromPad: number; toPad: number }[] {
+  const connectivity = connectivityOf(model, fills);
+  const nets = [...new Set(model.pads.map((pad) => pad.net).filter((net) => net !== 0))].sort((a, b) => a - b);
+  const out: { net: number; fromPad: number; toPad: number }[] = [];
+  for (const net of nets) {
+    const pads = model.pads.filter((pad) => pad.net === net && pad.layers !== 0);
+    const nearest = (x: number, y: number): number | null => {
+      let best: number | null = null;
+      let distance = Infinity;
+      for (const pad of pads) {
+        const d = Math.hypot(pad.x - x, pad.y - y);
+        if (d < distance) [distance, best] = [d, pad.id];
+      }
+      return best;
+    };
+    for (const line of connectivity.ratsnest(net)) {
+      const [from, to] = [nearest(line.x0, line.y0), nearest(line.x1, line.y1)];
+      if (from !== null && to !== null && from !== to) out.push({ net, fromPad: from, toPad: to });
+    }
+  }
+  return out;
 }
 
 /** What RULES and ZONE show: the rules as they are, the nets, and the copper layers. */

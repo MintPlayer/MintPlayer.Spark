@@ -70,6 +70,12 @@ export interface PourObstacles {
   pads: PourPad[];
   vias: PourVia[];
   tracks: PourTrack[];
+  /** Copper of any shape on the layer (§5.9 A8: a teardrop), each with its net. */
+  polygons?: PourCopperPolygon[];
+}
+export interface PourCopperPolygon {
+  net: number;
+  outline: PourPoint[];
 }
 export interface PourZoneInput {
   id: string;
@@ -91,8 +97,18 @@ export interface PourBoard {
   /** How far a pour keeps from the board's edge. */
   edgeClearance: number;
 }
+/** An area where no pour may be (P6 keep-outs, drc.pg's BoardKeepOut): a pour keeps out of it with no clearance added. */
+export interface PourKeepOut {
+  outline: PourPoint[];
+  /** The copper layers it covers, by the same names as `PourZoneInput.layer`. */
+  layers: string[];
+  /** A keep-out that does not forbid pours is ignored here. */
+  noPours: boolean;
+}
 export interface PourInput {
   zones: PourZoneInput[];
+  /** Keep-out areas; only those that forbid pours on a zone's layer are obstacles to it. */
+  keepOuts?: PourKeepOut[];
   /** The obstacles by copper layer. */
   layers: Record<string, PourObstacles>;
   board: PourBoard;
@@ -181,6 +197,12 @@ function padPath(p: PourPad): Path64 {
   }
   return makePath(flat);
 }
+
+/** The pad's copper as a closed path in 10 nm units (teardrops.ts reads it). */
+export const padOutline = (p: PourPad): Path64 => orient(padPath(p));
+
+/** A circle (circumscribed, 16 sides) as a closed path in 10 nm units, centre and radius in mm. */
+export const circleOutline = (x: number, y: number, r: number): Path64 => orient(circle(x, y, r));
 
 /** Half extents of the pad along its own axes. */
 const halfExtents = (p: PourPad): [number, number] => (p.shape === 'circle' ? [Math.min(p.w, p.h) / 2, Math.min(p.w, p.h) / 2] : [p.w / 2, p.h / 2]);
@@ -299,6 +321,7 @@ function sameNetCopper(zone: PourZoneInput, obs: PourObstacles, arc: number): Co
     list.push(makePath([u(t.a[0]), u(t.a[1]), u(t.b[0]), u(t.b[1])]));
   }
   for (const [w, segs] of byWidth) paths.push(...inflatePaths(segs, u(w / 2), JoinType.Round, EndType.Round, 2, arc));
+  for (const p of obs.polygons ?? []) if (p.net === zone.net && p.outline.length >= 3) paths.push(orient(polygonOf(p.outline)));
   return paths.map((path) => ({ path, box: bboxOf([path]) }));
 }
 
@@ -310,7 +333,7 @@ function touchesCopper(poly: PourPolygon, copper: readonly Copper[]): boolean {
   return near.some((c) => intersect(shape, [c.path], FillRule.EvenOdd).length > 0);
 }
 
-function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, higher: { zone: PourZoneInput; fill: PourPolygon[] }[], arc: number): PourPolygon[] {
+function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, higher: { zone: PourZoneInput; fill: PourPolygon[] }[], arc: number, keepOuts: readonly PourKeepOut[] = []): PourPolygon[] {
   const m = Math.max(0, zone.minWidth);
   const h = m / 2;
   const c = zone.clearance;
@@ -346,11 +369,17 @@ function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, hig
   }
   if (otherPads.length) blocked.push(...inflatePaths(otherPads, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   for (const v of obs.vias) if (!sameNet(v.net)) blocked.push(circle(v.x, v.y, v.diameter / 2 + c + h));
+  // Copper of any shape (a teardrop): another net's keeps the clearance; the zone's own net's joins the fill as its pads do.
+  const otherPolygons = (obs.polygons ?? []).filter((p) => !sameNet(p.net) && p.outline.length >= 3).map((p) => orient(polygonOf(p.outline)));
+  if (otherPolygons.length) blocked.push(...inflatePaths(otherPolygons, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   // Higher-priority zones: another net's fill keeps the clearance, the same net's abuts (the re-inflate by h would overlap it otherwise).
   for (const hz of higher) {
     if (!hz.fill.length) continue;
     blocked.push(...inflatePaths(flatten(hz.fill), u(sameNet(hz.zone.net) ? h : c + h), JoinType.Round, EndType.Polygon, 2, arc));
   }
+  // Keep-outs: no clearance, so inflated by h alone (the last step's inflate by h brings the fill back to the keep-out's edge). They bar
+  // the spokes too.
+  for (const k of keepOuts) if (k.noPours && k.layers.includes(zone.layer) && k.outline.length >= 3) blocked.push(...inflatePaths([polygonOf(k.outline)], u(h), JoinType.Miter, EndType.Polygon, 2));
   const blockedOther = blocked.slice();
 
   // Thermal rings, and the spokes that come back through them.
@@ -404,7 +433,7 @@ export function fillZones(input: PourInput, options: PourOptions = {}): Map<stri
     const done: { zone: PourZoneInput; fill: PourPolygon[] }[] = [];
     for (const { z } of zones) {
       const higher = done.filter((d) => d.zone.priority > z.priority);
-      const fill = fillZone(z, input.layers[layer] ?? empty, input.board, higher, arc);
+      const fill = fillZone(z, input.layers[layer] ?? empty, input.board, higher, arc, input.keepOuts ?? []);
       result.set(z.id, fill);
       done.push({ zone: z, fill });
     }

@@ -90,6 +90,8 @@ class PcbVia : Entity {
   // The copper layers it joins, by index from the top: 0 to the bottom (-1) for a through via (D9; blind and buried in P6).
   var fromCopper: i32 = 0
   var toCopper: i32 = -1
+  // A laser-drilled micro via (§5.9 A1): one layer pair, its own size and drill rules.
+  var micro: bool = false
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_VIA"
@@ -153,7 +155,9 @@ class PcbNoConnect : Entity {
 enum PcbLabelKind {
   Local = 0,
   Global = 1,
-  Power = 2
+  Power = 2,
+  // A child sheet's port (§5.9 A9): it joins the pin of the same name on the sheet symbol that shows this sheet, and is local otherwise.
+  Hierarchical = 3
 }
 
 // The glyph a power port shows.
@@ -180,4 +184,28 @@ class PcbLabel : Entity {
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_LABEL"
+}
+
+// A pin of a sheet symbol (§5.9 A9): where a wire on the parent sheet joins the child sheet's hierarchical label of the same name.
+class PcbSheetPort {
+  var name: string = ""
+  // Its place from the symbol's bottom-left corner, on the symbol's edge.
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// A block on a sheet that stands for a child sheet (§5.9 A9): a hierarchical sheet. It does not turn: it moves, and its ports move
+// with it. The child sheet is a layout of the design, by its name; one sheet symbol uses it (P6's decision).
+class PcbSheetSymbol : Entity {
+  // The bottom-left corner.
+  var location: XYZ = xyzZero
+  var width: f64 = 25.4
+  var height: f64 = 15.24
+  // The child sheet's layout name.
+  var sheet: string = ""
+  var ports: List<PcbSheetPort> = List<PcbSheetPort>()
+  var textHeight: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_SHEET_SYMBOL"
 }

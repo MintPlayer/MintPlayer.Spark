@@ -8,7 +8,10 @@ import {
   newEntitiesCommand,
   PCB_WIRE_LAYER,
   PcbJunction,
+  PcbLabel,
+  PcbLabelKind,
   PcbLayerRole,
+  PcbSheetSymbol,
   recordValueOf,
   referenceKey,
   replaceCommand,
@@ -18,11 +21,13 @@ import {
   type Entity,
   type Operation,
   type RecordObject,
+  type RecordValue,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
-import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import { joined, type StylesHost } from '../styles/styles-host';
 import { applyBoardPlan, boardOwner, boardPlan } from './pcb-board';
+import { arrangePorts } from './pcb-advanced-modify';
 import { componentBlocks } from './pcb-library';
 import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
 
@@ -33,7 +38,7 @@ import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoin
 //   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
 //   what joins them.
 
-const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect']);
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol']);
 
 /** The last state of each handle a command's operations leave: its record, or null when it is removed. */
 function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
@@ -48,10 +53,25 @@ function finalStates(operations: readonly Operation[]): Map<string, RecordObject
 /** The records that travel with an entity's and are records of their own: an insert's attributes and their end, a 3D polyline's corners. */
 const PART_TYPES: ReadonlySet<string> = new Set(['AttributeEntity', 'Seqend', 'Vertex3D']);
 
+/** The handles a record refers to, at any depth. */
+function referredKeys(value: RecordValue | undefined, into: string[] = []): string[] {
+  if (value === null || value === undefined || typeof value !== 'object') return into;
+  if (Array.isArray(value)) {
+    for (const item of value) referredKeys(item, into);
+    return into;
+  }
+  const key = referenceKey(value);
+  if (key !== undefined) into.push(key);
+  else for (const member of Object.values(value)) referredKeys(member, into);
+  return into;
+}
+
 /**
- * A decoder of a command's state: an entity's record with the parts that state holds of it, by their owner. An insert's record names its
- * attributes by handle alone, and a new insert's attributes are in the command only (not yet in the document), so its record alone does
- * not decode ("Record B5 is referred to, but missing", docs/mercator_pcb_PRD.md §5.7, the hand check).
+ * A decoder of a command's state: an entity's record with the parts that state holds of it, by their owner, and the records of that
+ * state it refers to, theirs in turn. An insert's record names its attributes by handle alone, and a new insert's attributes are in the
+ * command only (not yet in the document), so its record alone does not decode ("Record B5 is referred to, but missing",
+ * docs/mercator_pcb_PRD.md §5.7, the hand check). Nor does a new sheet's title block, whose block is new in the same command (§5.9,
+ * the hand check: NEWSHEET stopped on "Record 82 is referred to, but missing").
  */
 function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject | null>): (handle: string, record: RecordObject) => Entity | undefined {
   const parts = new Map<string, [string, RecordObject][]>();
@@ -60,7 +80,22 @@ function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject
     const owner = referenceKey(record['owner']);
     if (owner !== undefined) parts.set(owner, [...(parts.get(owner) ?? []), [handle, record]]);
   }
-  return (handle, record) => host.view.builder.detached([[handle, record], ...(parts.get(handle) ?? [])])[0] as Entity | undefined;
+  return (handle, record) => host.view.builder.detached(withReferredRecords([[handle, record], ...(parts.get(handle) ?? [])], states))[0] as Entity | undefined;
+}
+
+/** The records given, then the records of `states` they refer to and those refer to in turn, each once: what decodes them together. */
+export function withReferredRecords(given: readonly (readonly [string, RecordObject])[], states: ReadonlyMap<string, RecordObject | null>): [string, RecordObject][] {
+  const taken = new Map<string, RecordObject>(given);
+  const queue = [...taken.values()];
+  while (queue.length > 0) {
+    for (const key of referredKeys(queue.pop())) {
+      const own = states.get(key);
+      if (own === undefined || own === null || taken.has(key)) continue;
+      taken.set(key, own);
+      queue.push(own);
+    }
+  }
+  return [...taken];
 }
 
 /**
@@ -71,9 +106,66 @@ export async function pcbFollowersInCommand(host: StylesHost, owner: string, com
   const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
   command = changedLocally(host, document, owner, command);
-  const followed = owner === boardOwner(document) ? command : await sheetFollowers(host, document, owner, command);
+  const followed = owner === boardOwner(document) ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
   return boardFollowers(host, document, followed);
 }
+
+/**
+ * §5.9 A9: the sheet symbols that show this sheet keep a port for each of its hierarchical labels, in the command that changes them: a
+ * new label adds its port, a renamed or erased one takes its port away. Nothing when the command touches no label.
+ */
+async function portFollowers(host: StylesHost, document: CadDocument, owner: string, command: Command): Promise<Command> {
+  const after = finalStates(command.operations);
+  const was = finalStates(command.inverses);
+  const isLabel = (record: RecordObject | null): boolean => record !== null && String(record.$t) === 'PcbLabel';
+  if (![...after.values(), ...was.values()].some(isLabel)) return command;
+  try {
+    const layout = sheetsOf(document).find((candidate) => candidate.associatedBlock !== null && hex(candidate.associatedBlock.handle) === owner);
+    if (layout === undefined) return command;
+    // The sheet's labels as the command leaves them.
+    const decoder = stateDecoder(host, after);
+    const sheet = new Map([...(await sheetItems(host, owner))].map(([handle, { entity }]) => [handle, entity]));
+    for (const [handle, record] of after) {
+      if (record === null) sheet.delete(handle);
+      else if (isLabel(record)) {
+        const entity = decoder(handle, record);
+        if (entity !== undefined && entity.owner?.handle === parseInt(owner, 16)) sheet.set(handle, entity);
+        else sheet.delete(handle);
+      }
+    }
+    const names = [
+      ...new Set(
+        [...sheet.values()]
+          .filter((entity): entity is PcbLabel => entity instanceof PcbLabel && entity.kind === PcbLabelKind.Hierarchical && entity.name.trim() !== '')
+          .sort((a, b) => b.location.y - a.location.y || a.location.x - b.location.x)
+          .map((label) => label.name.trim()),
+      ),
+    ];
+    let followed = command;
+    for (const other of sheetsOf(document)) {
+      if (other === layout || other.associatedBlock === null) continue;
+      const otherOwner = hex(other.associatedBlock.handle);
+      const stale = [...(await sheetItems(host, otherOwner))].filter(([, { entity }]) => {
+        if (!(entity instanceof PcbSheetSymbol) || entity.sheet.toUpperCase() !== layout.name.toUpperCase()) return false;
+        const ports = arrangePorts(entity.ports, names, entity.width, entity.height);
+        return ports.length !== entity.ports.length || ports.some((port, at) => port.name !== entity.ports[at].name || port.x !== entity.ports[at].x || port.y !== entity.ports[at].y);
+      });
+      if (stale.length === 0) continue;
+      const shapes = await host.readShapes(stale.map(([handle, { cell }]) => ({ handle, cell })), true);
+      const replaced = shapes.filter((shape) => shape.entity instanceof PcbSheetSymbol);
+      for (const shape of replaced) {
+        const symbol = shape.entity as PcbSheetSymbol;
+        symbol.ports = arrangePorts(symbol.ports, names, symbol.width, symbol.height);
+      }
+      if (replaced.length > 0) followed = joined(followed, replaceCommand(command.name, replaced));
+    }
+    return followed;
+  } catch {
+    return command;
+  }
+}
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /**
  * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
@@ -97,14 +189,14 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   const decodeWas = decodeIn(was);
   const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
   const header = command.operations.some((operation) => operation.op === 'header');
-  const overlay = new Map<string, Entity | null>();
-  for (const [handle, record] of after) {
-    const entity = decode(handle, record);
-    if (record === null || entity !== null) overlay.set(handle, entity);
-  }
-  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
-  if (!header && !touched) return command;
   try {
+    const overlay = new Map<string, Entity | null>();
+    for (const [handle, record] of after) {
+      const entity = decode(handle, record);
+      if (record === null || entity !== null) overlay.set(handle, entity);
+    }
+    const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
+    if (!header && !touched) return command;
     const { plan, footprints } = await boardPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
     const sync = applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name);
@@ -129,17 +221,17 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
   };
   const decode = decodeIn(after);
   const decodeWas = decodeIn(was);
-  const nowItems = new Map<string, Entity | null>();
-  const wasItems = new Map<string, Entity>();
-  for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
-  for (const [handle, record] of was) {
-    const entity = record === null ? null : decodeWas(handle, record);
-    if (entity !== null) wasItems.set(handle, entity);
-  }
-  const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));
-  if (!touched) return command;
-
   try {
+    const nowItems = new Map<string, Entity | null>();
+    const wasItems = new Map<string, Entity>();
+    for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
+    for (const [handle, record] of was) {
+      const entity = record === null ? null : decodeWas(handle, record);
+      if (entity !== null) wasItems.set(handle, entity);
+    }
+    const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));
+    if (!touched) return command;
+
     // The sheet as the command leaves it: its cells and the edit layer, with the command's own records on top.
     const items = await sheetItems(host, owner);
     const where = new Map([...items].map(([handle, { cell }]) => [handle, cell]));

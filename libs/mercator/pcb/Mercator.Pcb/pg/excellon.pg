@@ -21,6 +21,9 @@ class ExcellonWriter {
   // The copper layers the holes go through, from and to as 1-based numbers: 1 and the board's layer count.
   var fromLayer: i32 = 1
   var toLayer: i32 = 2
+  // The span's kind in the file function of a plated file: "PTH" (through), "Blind" or "Buried" (Gerber job spec, TF.FileFunction).
+  // Its tools keep `Plated,PTH,ViaDrill` as their aperture function, as KiCad writes them for the span files.
+  var span: string = "PTH"
   var software: string = ""
   var version: string = ""
   var date: string = ""
@@ -81,7 +84,7 @@ class ExcellonWriter {
     let lines = List<string>()
     var what = "NonPlated," + "${this.fromLayer}" + "," + "${this.toLayer}" + ",NPTH"
     if this.plated {
-      what = "Plated," + "${this.fromLayer}" + "," + "${this.toLayer}" + ",PTH"
+      what = "Plated," + "${this.fromLayer}" + "," + "${this.toLayer}" + "," + this.span
     }
     lines.add("M48")
     lines.add("; DRILL file {" + this.software + " " + this.version + "}")

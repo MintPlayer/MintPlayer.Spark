@@ -238,8 +238,13 @@ export function placement(at: Vec2, rotation: number, mirrored: boolean): Simila
  * the preview follows the cursor, and a symbol's shape is in its lines.
  */
 export function symbolOutline(document: CadDocument): Draft[] {
+  return symbolOutlineOf(document.modelSpace()?.entities ?? []);
+}
+
+/** The outline of a symbol's entities: a symbol drawing's model space, or the design's copy of it as a block (ADDUNIT, §5.9 A9). */
+export function symbolOutlineOf(entities: readonly Entity[]): Draft[] {
   const drafts: Draft[] = [];
-  for (const entity of document.modelSpace()?.entities ?? []) {
+  for (const entity of entities) {
     if (entity instanceof PcbPin) {
       const from: Vec2 = [entity.location.x, entity.location.y];
       drafts.push({ kind: 'line', from, to: pinEnd(from, entity.rotation, entity.length) });
@@ -297,6 +302,39 @@ export interface PcbPlaceOp {
   readonly at: Vec2;
   readonly rotation: number;
   readonly mirrored: boolean;
+  /** ADDUNIT (§5.9 A9): the part the gate is of, already on a sheet. */
+  readonly part?: number;
+}
+
+/** A keep-out's flags and the copper layers it covers (KEEPOUT, §5.9 A8): `copper` a mask by index from the top, -1 every layer. */
+export interface KeepOutSettings {
+  readonly noTracks: boolean;
+  readonly noVias: boolean;
+  readonly noPours: boolean;
+  readonly noParts: boolean;
+  readonly copper: number;
+}
+
+/** One layer of the stack-up as STACKUP edits it (§5.9 A4): `kind` as `PcbStackKind` numbers it; lengths in mm. */
+export interface StackupLayerSettings {
+  readonly kind: number;
+  readonly name: string;
+  readonly material: string;
+  readonly thickness: number;
+  readonly permittivity: number;
+  readonly lossTangent: number;
+}
+
+/** A variant as VARIANTS edits it (§5.9 A10): per part it names, whether it is fitted and the parameters it has instead. */
+export interface VariantSettings {
+  readonly name: string;
+  readonly parts: readonly { readonly part: number; readonly fitted: boolean; readonly parameters: readonly { readonly name: string; readonly value: string }[] }[];
+}
+
+/** A polygon traced from an image, with its holes (SILKIMAGE, §5.9 A8). */
+export interface TracedOutline {
+  readonly outer: readonly Vec2[];
+  readonly holes: readonly (readonly Vec2[])[];
 }
 
 /** The PCB design's own changes (§5.5): the component's copy, a placed gate, ANNOTATE. */
@@ -340,7 +378,27 @@ export type PcbOp =
   // §5.8 J5 (D22): the link takes no update from its drawing while frozen; the board's own Freeze (the sync's) is another.
   | { readonly op: 'outlineFreeze'; readonly sourceId: string; readonly frozen: boolean }
   // §5.8 J7: the link let go; its copies stay on the board as the board's own shapes.
-  | { readonly op: 'outlineDetach'; readonly sourceId: string };
+  | { readonly op: 'outlineDetach'; readonly sourceId: string }
+  // §5.9 A9: a sheet symbol for the sheet `sheet` on this sheet, its box from `at` (its lower left) `width` by `height`.
+  | { readonly op: 'sheetSymbol'; readonly sheet: string; readonly at: Vec2; readonly width: number; readonly height: number }
+  // §5.9 A9: two pins of a part swapped (again: swapped back), on every copy of the part; `handle` is one of its gates or its footprint.
+  | { readonly op: 'pinSwap'; readonly handle: string; readonly a: string; readonly b: string }
+  // §5.9 A9: two placed gates of a component's same symbol trade their parts and gates.
+  | { readonly op: 'gateSwap'; readonly a: string; readonly b: string }
+  // §5.9 A8: a keep-out area, a closed polyline on the keep-out layer.
+  | { readonly op: 'keepOut'; readonly vertices: readonly Vec2[]; readonly keepOut: KeepOutSettings }
+  // §5.9 A8: the board's teardrops made again (`add`), or all taken away.
+  | { readonly op: 'teardrops'; readonly add: boolean }
+  // §5.9 A8: a differential pair of two nets by name (`negative` empty: its partner by name), or every pair the names give (`all`).
+  | { readonly op: 'diffPair'; readonly positive: string; readonly negative: string; readonly all: boolean }
+  // §5.9 A8: a length group of nets (by name) with its target (0: the longest) and tolerance, in mm; no nets takes the group away.
+  | { readonly op: 'lengthGroup'; readonly name: string; readonly nets: readonly string[]; readonly target: number; readonly tolerance: number }
+  // §5.9 A4: the stack-up; null takes the preset's again.
+  | { readonly op: 'stackup'; readonly layers: readonly StackupLayerSettings[] | null }
+  // §5.9 A10: the variants and the active one (empty: none).
+  | { readonly op: 'variants'; readonly variants: readonly VariantSettings[]; readonly active: string }
+  // §5.9 A8: an image's dark areas on the silkscreen, as solid hatches, on the top or the bottom.
+  | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean };
 
 /** A shape OUTLINE's Drawing option picked (§5.8 J6), and what it becomes on the board. */
 export interface LinkedShapePick {
@@ -366,6 +424,8 @@ export interface RouteTrack {
   readonly copper: number;
   readonly width: number;
   readonly points: readonly number[];
+  /** A pair's other side (§5.9 A8): its own net; the route's net when absent. */
+  readonly net?: number;
 }
 
 /** A new via of a route. */
@@ -375,6 +435,10 @@ export interface RouteViaPlace {
   readonly drill: number;
   readonly from: number;
   readonly to: number;
+  /** A laser-drilled micro via (§5.9 A1). */
+  readonly micro?: boolean;
+  /** A pair's other side (§5.9 A8): its own net; the route's net when absent. */
+  readonly net?: number;
 }
 
 /** A track a route shoved, by its handle, with its new points. */

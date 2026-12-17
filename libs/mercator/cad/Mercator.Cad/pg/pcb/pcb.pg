@@ -51,6 +51,17 @@ enum PcbZoneConnection {
   None = 3
 }
 
+// A keep-out area (§5.9 A1): a closed polyline or a hatch on the keep-out layer, which forbids what its flags say on the copper layers
+// of its mask. DRC reports what is inside; the router and the autorouter go round; a pour keeps out when `noPours` is set.
+class PcbKeepOut {
+  var noTracks: bool = true
+  var noVias: bool = true
+  var noPours: bool = true
+  var noParts: bool = false
+  // The copper layers it covers, bit k = copper layer k from the top; -1 = every layer.
+  var copper: i32 = -1
+}
+
 // A pour: a hatch whose fill is computed from its outline, its net and these rules (D12). The fill is derived and never stored.
 class PcbZone {
   // A higher priority fills first, and a lower one keeps clear of it.
@@ -77,6 +88,12 @@ class PcbParameter {
   var value: string = ""
 }
 
+// Two pins of a gate whose pads a part swapped (§5.9 A9), by their numbers.
+class PcbPinSwap {
+  var a: string = ""
+  var b: string = ""
+}
+
 // A placed part (D19): the PCB side of the INSERT of a symbol (on a sheet) or of a footprint (on the board).
 class PcbPart {
   // The placed part's id, shared by its symbols on the sheets and its footprint on the board (D4): "R1"'s identity, which survives
@@ -96,6 +113,9 @@ class PcbPart {
   var parameters: List<PcbParameter> = List<PcbParameter>()
   // The board only: the net of each pad.
   var padNets: List<PcbPadNet> = List<PcbPadNet>()
+  // A symbol only: the pins of its gate swapped on this part (§5.9 A9), each pair once. The schematic keeps the swap, so the board
+  // follows through the sync (the back annotation): a swapped pin's net goes to the other pin's pads.
+  var pinSwaps: List<PcbPinSwap> = List<PcbPinSwap>()
 }
 
 // The PCB side of any entity. Null while it has none.
@@ -110,6 +130,12 @@ class PcbShape {
   var locked: bool = false
   // A LINE on a schematic sheet that is a wire (§5.5 C1): it joins at its ends. A line there without it is a drawing.
   var wire: bool = false
+  // A LINE on a schematic sheet that is a bus (§5.9 A9). It joins nothing: the labels on it and on the wires that meet it do.
+  var bus: bool = false
+  // Set on a closed polyline or a hatch that is a keep-out area (§5.9 A8).
+  var keepOut: PcbKeepOut? = null
+  // A copper hatch that TEARDROPS made (§5.9 A8): TEARDROPS removes and makes them again.
+  var teardrop: bool = false
 }
 
 // A net of the design.
@@ -129,6 +155,88 @@ class PcbNetClass {
   var trackWidth: f64 = 0.25
   var viaDiameter: f64 = 0.6
   var viaDrill: f64 = 0.3
+  // A micro via's size (§5.9 A1), used when the rules allow micro vias.
+  var microViaDiameter: f64 = 0.3
+  var microViaDrill: f64 = 0.15
+  // The target impedances in ohms (§5.9 A4), single-ended and differential; 0 = none. With a target, the class's width can follow the
+  // stack-up's answer.
+  var impedance: f64 = 0.0
+  var diffImpedance: f64 = 0.0
+  // A differential pair's track width and gap in this class; 0 = the class's track width and clearance.
+  var diffWidth: f64 = 0.0
+  var diffGap: f64 = 0.0
+}
+
+// A differential pair (§5.9 A3): two nets routed as one.
+class PcbDiffPair {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  var name: string = ""
+  // PcbNet.id of the two sides.
+  var positive: i32 = 0
+  var negative: i32 = 0
+  // 0 takes the positive net's class (diffWidth, diffGap).
+  var width: f64 = 0.0
+  var gap: f64 = 0.0
+  // How much the two sides' lengths may differ.
+  var maxSkew: f64 = 0.1
+}
+
+// Nets whose routed lengths must match or reach a target (§5.9 A3, A6).
+class PcbLengthGroup {
+  var id: i32 = 0
+  var name: string = ""
+  var nets: List<i32> = List<i32>()
+  // The length each net must have; 0 = the group's longest.
+  var target: f64 = 0.0
+  var tolerance: f64 = 0.5
+}
+
+// What a layer of the stack-up is (§5.9 A1, D9).
+enum PcbStackKind {
+  Copper = 0,
+  Prepreg = 1,
+  Core = 2,
+  SolderMask = 3,
+  Silkscreen = 4
+}
+
+// A layer of the stack-up, top to bottom.
+class PcbStackLayer {
+  var kind: PcbStackKind = PcbStackKind.Copper
+  var name: string = ""
+  var material: string = ""
+  var thickness: f64 = 0.035
+  // The relative permittivity (εr) and the loss tangent of a dielectric; 0 for copper.
+  var permittivity: f64 = 0.0
+  var lossTangent: f64 = 0.0
+  // A copper layer's index from the top; -1 for the others.
+  var copper: i32 = -1
+}
+
+// The board's full stack-up (§5.9 A1, the owner's "C in the future" of D9). Null in PcbDesign takes the copper preset's.
+class PcbStackup {
+  var layers: List<PcbStackLayer> = List<PcbStackLayer>()
+}
+
+// A gate's pins that may swap with each other (§5.9 A9, D2): equal inputs of a gate, a resistor network's ends.
+class PcbSwapGroup {
+  var gate: string = ""
+  var pins: List<string> = List<string>()
+}
+
+// A part in a design variant (§5.9 A10): whether it is fitted and the parameters the variant changes.
+class PcbVariantPart {
+  // PcbPart.id.
+  var part: i32 = 0
+  var fitted: bool = true
+  var parameters: List<PcbParameter> = List<PcbParameter>()
+}
+
+// A design variant (§5.9 A10): the parts it leaves out or changes. A part it does not list is fitted as the design has it.
+class PcbVariant {
+  var name: string = ""
+  var parts: List<PcbVariantPart> = List<PcbVariantPart>()
 }
 
 // The design's rules (D13). The fab preset fills them; "Save as my preset" keeps them.
@@ -147,6 +255,12 @@ class PcbRules {
   var boardThickness: f64 = 1.6
   // The board's surface finish (D9, §5.6 B1), by its key: hasl, haslLeadFree, enig, osp, immersionSilver, immersionTin, hardGold.
   var surfaceFinish: string = "haslLeadFree"
+  // Blind and buried vias, and micro vias (§5.9 A1): off on a plain board, where every via goes through.
+  var allowBlindBuried: bool = false
+  var allowMicroVias: bool = false
+  // How many layer pairs a micro via may span, and its smallest drill.
+  var microViaMaxSpan: i32 = 1
+  var minMicroViaDrill: f64 = 0.1
 }
 
 // A symbol a component shows, as one gate (D2): a multi-unit part has several.
@@ -212,6 +326,8 @@ class PcbComponent {
   var gates: List<PcbGate> = List<PcbGate>()
   // The first is the default.
   var footprints: List<PcbFootprintChoice> = List<PcbFootprintChoice>()
+  // The pins of each gate that may swap (§5.9 A9). Gates that show the same symbol may swap with each other.
+  var swapGroups: List<PcbSwapGroup> = List<PcbSwapGroup>()
   // The declared parameters with their defaults (Value is always one).
   var parameters: List<PcbParameter> = List<PcbParameter>()
   // The library document it was copied from, and when that was last changed then (its ModifiedAt, ISO 8601): a later one is a newer
@@ -291,4 +407,11 @@ class PcbDesign {
   var rotationOffsets: List<PcbRotationOffset> = List<PcbRotationOffset>()
   // The drawings the board's edge is linked to (§5.8 J6, D22).
   var links: List<PcbOutlineLink> = List<PcbOutlineLink>()
+  // The full stack-up (§5.9 A1); null takes the copper preset's.
+  var stackup: PcbStackup? = null
+  var diffPairs: List<PcbDiffPair> = List<PcbDiffPair>()
+  var lengthGroups: List<PcbLengthGroup> = List<PcbLengthGroup>()
+  // The design variants (§5.9 A10) and the one the outputs are made for; empty = none, every part fitted.
+  var variants: List<PcbVariant> = List<PcbVariant>()
+  var activeVariant: string = ""
 }

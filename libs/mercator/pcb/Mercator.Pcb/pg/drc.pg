@@ -25,7 +25,24 @@
 //   unroutedNet      error   one missing link of a net in more than one piece, at the link's midpoint: net
 //   short            error    two nets joined by copper: the nets (at least two)
 //   danglingVia      warning  a via that touches copper on fewer than two of its layers: net
+// P6 (docs/mercator_pcb_PRD.md §5.9 A6):
+//   keepOutTrack     error    a track inside a keep-out that forbids tracks, on a layer it covers: (items: keep-out, track)
+//   keepOutVia       error    a via inside a keep-out that forbids vias, on a layer it covers (items: keep-out, via)
+//   keepOutPour      error    a pour's fill inside a keep-out that forbids pours (a teardrop counts as a track) (items: keep-out, fill)
+//   keepOutPart      error    a part inside a keep-out that forbids parts: designator (items: keep-out, courtyard or first pad)
+//   viaSpan          error    a via's span that the rules do not allow: kind (blind, buried, micro, invalid), reason (notAllowed,
+//                             tooLong, range), fromLayer, toLayer
+//   microVia         error    a micro via under the minimum drill or diameter: drill, minimum drill, diameter, minimum diameter
+//   pairGap          error    the two nets of a differential pair closer than the pair's gap: netA, netB, actual, required
+//   pairSkew         warning  the two routed lengths of a pair differ by more than its skew: netP, netN, lengthP, lengthN, maxSkew
+//   lengthOutOfRange warning  a net of a length group off the group's target by more than its tolerance: net, length, target, tolerance
+//   teardropDetached warning  a teardrop that no longer touches a track of its net (items: the fill)
 // A finding that is on no layer has layer -1.
+//
+// A keep-out covers the copper layers of its mask. A part is in it when its courtyard (the side's outer layer: top = layer 0,
+// bottom = the last) or, with no courtyard, any of its pads (the pad's own layers) is on a covered layer and overlaps the area. An
+// overlap is a penetration of more than 5 um: copper that only touches the area's edge (a pour clipped to it) is outside.
+// A routed length is the sum of a net's track lengths plus each of its vias' `height`. A net with no copper has none and is skipped.
 
 import "std.collections"
 import "std.strings"
@@ -64,6 +81,11 @@ class BoardVia {
   // The copper layers it joins, from the top one down (a through via: 0 and copperLayers - 1).
   var fromLayer: i32 = 0
   var toLayer: i32 = 1
+  // A micro via (laser drilled, a layer or two): its kind cannot be told from its span. A through via spans every copper layer, a blind
+  // one touches exactly one outer layer, a buried one none.
+  var micro: bool = false
+  // Its length as a conductor, in mm: the stack-up's thickness between its layers, filled by the caller (0 = ignore it in a pair's length).
+  var height: f64 = 0.0
 }
 
 class BoardPad {
@@ -91,6 +113,35 @@ class BoardZoneFill {
   var net: i32 = 0
   var layer: i32 = 0
   var points: List<f64> = List<f64>()
+  // A teardrop (teardrops.ts): copper of its track's net that eases a track into a pad. It is exempt from clearance against its own
+  // net like any copper, counts as track copper for keep-outs, and is flagged when no track of its net touches it.
+  var teardrop: bool = false
+}
+
+// An area where some copper is forbidden: a closed polygon, the copper layers it covers (a bit mask) and what it forbids.
+class BoardKeepOut {
+  var id: i32 = 0
+  var points: List<f64> = List<f64>()
+  var layers: i32 = 1
+  var noTracks: bool = false
+  var noVias: bool = false
+  var noPours: bool = false
+  var noParts: bool = false
+}
+
+// A differential pair: its two nets, the clearance between them (instead of the class's) and the skew its routed lengths may have.
+class DrcPair {
+  var positive: i32 = 0
+  var negative: i32 = 0
+  var gap: f64 = 0.15
+  var maxSkew: f64 = 0.2
+}
+
+// Nets whose routed lengths must agree: with `target` 0 they match the longest of the group.
+class DrcLengthGroup {
+  var nets: List<i32> = List<i32>()
+  var target: f64 = 0.0
+  var tolerance: f64 = 0.5
 }
 
 // The board's edge: a closed polygon (a cut-out is one too).
@@ -129,6 +180,9 @@ class Board {
   var outlines: List<BoardOutline> = List<BoardOutline>()
   var silk: List<BoardSilk> = List<BoardSilk>()
   var courtyards: List<BoardCourtyard> = List<BoardCourtyard>()
+  var keepOuts: List<BoardKeepOut> = List<BoardKeepOut>()
+  var pairs: List<DrcPair> = List<DrcPair>()
+  var lengthGroups: List<DrcLengthGroup> = List<DrcLengthGroup>()
 }
 
 // Rules shared by a group of nets, as PcbNetClass (pcb.pg), reduced to what the check reads: a class can only make the rules stricter.
@@ -152,6 +206,13 @@ class DrcRules {
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var netClasses: List<DrcNetClass> = List<DrcNetClass>()
+  // Blind and buried vias, and micro vias, are off until the board's fab allows them.
+  var allowBlindBuried: bool = false
+  var allowMicro: bool = false
+  // The most copper layers a micro via may span (1 = to the next layer).
+  var microMaxSpan: i32 = 1
+  var microDrill: f64 = 0.1
+  var microDiameter: f64 = 0.25
 }
 
 class DrcMarker {
@@ -606,6 +667,62 @@ fn netNameOf(names: Map<i32, string>, net: i32): string {
 
 fn copperKind(kind: i32): bool => kind <= 3
 
+fn pairKey(a: i32, b: i32): string => "${Math.min(a, b)}|${Math.max(a, b)}"
+
+// How deep (x, y) is inside a polygon, 0 outside.
+fn depthIn(points: List<f64>, x: f64, y: f64): f64 {
+  if points.count >= 6 && inPolygon(points, x, y) {
+    return centreToEdge(points, x, y)
+  }
+  return 0.0
+}
+
+// Whether a vertex or an edge's quarter points of `a` are deeper than 5 um inside `b`.
+fn samplesDeep(a: List<f64>, b: List<f64>): bool {
+  let n = a.count / 2
+  for i in 0..n {
+    let j = (i + 1) % n
+    var t = 0.0
+    for k in 0..4 {
+      let x = a[2 * i] + (a[2 * j] - a[2 * i]) * t
+      let y = a[2 * i + 1] + (a[2 * j + 1] - a[2 * i + 1]) * t
+      if depthIn(b, x, y) > 0.005 {
+        return true
+      }
+      t += 0.25
+    }
+  }
+  return false
+}
+
+// Whether a shape's copper reaches into the area by more than 5 um (touching its edge does not count).
+fn penetrates(s: DrcShape, area: DrcShape, hit: DrcHit): bool {
+  if s.poly {
+    return samplesDeep(s.points, area.points) || samplesDeep(area.points, s.points)
+  }
+  shapeGap(s, area, hit)
+  if hit.d <= 0.0 {
+    return true
+  }
+  return s.r - hit.d > 0.005
+}
+
+// The routed length of each net: its tracks plus its vias' heights.
+fn routedLengths(board: Board): Map<i32, f64> {
+  let lengths = Map<i32, f64>()
+  for t in board.tracks {
+    let dx = t.x1 - t.x0
+    let dy = t.y1 - t.y0
+    lengths.set(t.net, (lengths.get(t.net) ?? 0.0) + Math.sqrt(dx * dx + dy * dy))
+  }
+  for v in board.vias {
+    if v.height > 0.0 {
+      lengths.set(v.net, (lengths.get(v.net) ?? 0.0) + v.height)
+    }
+  }
+  return lengths
+}
+
 // ---- The check ----
 
 fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
@@ -626,6 +743,14 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
   }
   let topBit = bitOf(0)
   let bottomBit = bitOf(Math.max(board.copperLayers - 1, 0))
+  // A differential pair's two nets keep the pair's gap from each other instead of the class's clearance.
+  let pairGapOf = Map<string, f64>()
+  for p in board.pairs {
+    if p.gap > 0.0 {
+      pairGapOf.set(pairKey(p.positive, p.negative), p.gap)
+      maxClearance = Math.max(maxClearance, p.gap)
+    }
+  }
 
   // The copper, in one list: a shape's index + 1 is its id in the connectivity engine.
   let copper = List<DrcShape>()
@@ -648,10 +773,50 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       mask = mask | bitOf(k)
     }
     copper.add(capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.diameter / 2.0))
+    // The span: through (both outer layers), blind (one), buried (none) or micro (flagged).
+    let outerLayer = Math.max(board.copperLayers - 1, 0)
+    var kind = "through"
+    var reason = ""
+    if v.fromLayer < 0 || v.toLayer > outerLayer || v.toLayer <= v.fromLayer {
+      kind = "invalid"
+      reason = "range"
+    } else if v.micro {
+      kind = "micro"
+      if !rules.allowMicro {
+        reason = "notAllowed"
+      } else if v.toLayer - v.fromLayer > rules.microMaxSpan {
+        reason = "tooLong"
+      }
+    } else if v.fromLayer == 0 && v.toLayer == outerLayer {
+      kind = "through"
+    } else {
+      kind = if v.fromLayer == 0 || v.toLayer == outerLayer { "blind" } else { "buried" }
+      if !rules.allowBlindBuried {
+        reason = "notAllowed"
+      }
+    }
+    if reason != "" {
+      let m = drcMarker("viaSpan", DrcSeverity.Error, -1, v.x, v.y)
+      m.items.add(v.id)
+      m.args.add(kind)
+      m.args.add(reason)
+      m.args.add("${v.fromLayer}")
+      m.args.add("${v.toLayer}")
+      out.add(m)
+    }
+    if kind == "micro" && (v.drill < rules.microDrill || v.diameter < rules.microDiameter) {
+      let m = drcMarker("microVia", DrcSeverity.Error, -1, v.x, v.y)
+      m.items.add(v.id)
+      m.args.add(mm(v.drill))
+      m.args.add(mm(rules.microDrill))
+      m.args.add(mm(v.diameter))
+      m.args.add(mm(rules.microDiameter))
+      out.add(m)
+    }
     if v.drill > 0.0 {
       let h = capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.drill / 2.0)
       holes.add(h)
-      if v.drill < rules.minDrill {
+      if v.drill < rules.minDrill && !v.micro {
         let m = drcMarker("drill", DrcSeverity.Error, -1, v.x, v.y)
         m.items.add(v.id)
         m.args.add(mm(v.drill))
@@ -659,7 +824,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
         out.add(m)
       }
       let ring = (v.diameter - v.drill) / 2.0
-      if ring < rules.minAnnularRing {
+      if ring < rules.minAnnularRing && !v.micro {
         let m = drcMarker("annularRing", DrcSeverity.Error, -1, v.x, v.y)
         m.items.add(v.id)
         m.args.add(mm(ring))
@@ -724,10 +889,16 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     if a.net == b.net || (a.mask & b.mask) == 0 {
       continue
     }
-    let required = Math.max(clearanceOf.get(a.net) ?? rules.minClearance, clearanceOf.get(b.net) ?? rules.minClearance)
+    var required = Math.max(clearanceOf.get(a.net) ?? rules.minClearance, clearanceOf.get(b.net) ?? rules.minClearance)
+    var code = "clearance"
+    let pairGap = pairGapOf.get(pairKey(a.net, b.net)) ?? -1.0
+    if pairGap > 0.0 {
+      required = pairGap
+      code = "pairGap"
+    }
     let gap = shapeGap(a, b, hit)
     if gap > 0.000001 && gap < required {
-      let m = drcMarker("clearance", DrcSeverity.Error, lowestLayer(a.mask & b.mask), hit.x, hit.y)
+      let m = drcMarker(code, DrcSeverity.Error, lowestLayer(a.mask & b.mask), hit.x, hit.y)
       m.items.add(a.owner)
       m.items.add(b.owner)
       m.args.add(netNameOf(names, a.net))
@@ -1031,6 +1202,155 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       m.items.add(v.owner)
       m.args.add(netNameOf(names, v.net))
       out.add(m)
+    }
+  }
+
+  // Keep-outs: copper or parts inside an area that forbids them, on a layer the area covers.
+  let teardrops = Set<i32>()
+  for z in board.zones {
+    if z.teardrop {
+      teardrops.add(z.id)
+    }
+  }
+  let partsWithYard = Set<i32>()
+  for c in board.courtyards {
+    partsWithYard.add(c.part)
+  }
+  for ko in board.keepOuts {
+    if ko.points.count < 6 {
+      continue
+    }
+    let area = polygon(ko.id, 8, 0, ko.layers, ko.points)
+    let doneParts = Set<i32>()
+    for s in copper {
+      if (s.mask & ko.layers) == 0 {
+        continue
+      }
+      var code = ""
+      if s.kind == 0 && ko.noTracks {
+        code = "keepOutTrack"
+      } else if s.kind == 1 && ko.noVias {
+        code = "keepOutVia"
+      } else if s.kind == 3 && (if teardrops.has(s.owner) { ko.noTracks } else { ko.noPours }) {
+        code = "keepOutPour"
+      }
+      if code != "" && penetrates(s, area, hit) {
+        let m = drcMarker(code, DrcSeverity.Error, lowestLayer(s.mask & ko.layers), (s.minX + s.maxX) / 2.0, (s.minY + s.maxY) / 2.0)
+        m.items.add(ko.id)
+        m.items.add(s.owner)
+        out.add(m)
+      }
+    }
+    if ko.noParts {
+      for c in board.courtyards {
+        let side = if c.side == 0 { topBit } else { bottomBit }
+        if (side & ko.layers) == 0 || c.points.count < 6 {
+          continue
+        }
+        let yard = polygon(c.id, 5, 0, side, c.points)
+        if penetrates(yard, area, hit) && doneParts.add(c.part) {
+          let m = drcMarker("keepOutPart", DrcSeverity.Error, lowestLayer(side), (yard.minX + yard.maxX) / 2.0, (yard.minY + yard.maxY) / 2.0)
+          m.items.add(ko.id)
+          m.items.add(c.id)
+          m.args.add(c.designator)
+          out.add(m)
+        }
+      }
+      // A part without a courtyard counts by its pads.
+      for pad in board.pads {
+        if partsWithYard.has(pad.part) || (pad.layers & ko.layers) == 0 {
+          continue
+        }
+        var s = capsule(pad.id, 2, pad.net, pad.layers, pad.x, pad.y, pad.x, pad.y, pad.size / 2.0)
+        if pad.shape == 1 {
+          s = polygon(pad.id, 2, pad.net, pad.layers, pad.points)
+        }
+        if penetrates(s, area, hit) && doneParts.add(pad.part) {
+          let m = drcMarker("keepOutPart", DrcSeverity.Error, lowestLayer(pad.layers & ko.layers), pad.x, pad.y)
+          m.items.add(ko.id)
+          m.items.add(pad.id)
+          m.args.add(pad.designator)
+          out.add(m)
+        }
+      }
+    }
+  }
+
+  // Teardrops that no track of their net touches any more.
+  for z in board.zones {
+    if !z.teardrop {
+      continue
+    }
+    let drop = polygon(z.id, 3, z.net, bitOf(z.layer), z.points)
+    var attached = false
+    for t in board.tracks {
+      if t.net == z.net && t.layer == z.layer && !attached {
+        let seg = capsule(t.id, 0, t.net, bitOf(t.layer), t.x0, t.y0, t.x1, t.y1, t.width / 2.0)
+        attached = shapeGap(drop, seg, hit) <= 0.000001
+      }
+    }
+    if !attached {
+      let m = drcMarker("teardropDetached", DrcSeverity.Warning, z.layer, (drop.minX + drop.maxX) / 2.0, (drop.minY + drop.maxY) / 2.0)
+      m.items.add(z.id)
+      out.add(m)
+    }
+  }
+
+  // Differential pairs' skew, and the length groups.
+  let lengths = routedLengths(board)
+  for p in board.pairs {
+    let lp = lengths.get(p.positive) ?? 0.0
+    let ln = lengths.get(p.negative) ?? 0.0
+    if lp > 0.0 && ln > 0.0 && Math.abs(lp - ln) > p.maxSkew {
+      var mx = 0.0
+      var my = 0.0
+      var found = false
+      for t in board.tracks {
+        if t.net == p.positive && !found {
+          mx = (t.x0 + t.x1) / 2.0
+          my = (t.y0 + t.y1) / 2.0
+          found = true
+        }
+      }
+      let m = drcMarker("pairSkew", DrcSeverity.Warning, -1, mx, my)
+      m.items.add(p.positive)
+      m.items.add(p.negative)
+      m.args.add(netNameOf(names, p.positive))
+      m.args.add(netNameOf(names, p.negative))
+      m.args.add(mm(lp))
+      m.args.add(mm(ln))
+      m.args.add(mm(p.maxSkew))
+      out.add(m)
+    }
+  }
+  for g in board.lengthGroups {
+    var target = g.target
+    if target <= 0.0 {
+      for net in g.nets {
+        target = Math.max(target, lengths.get(net) ?? 0.0)
+      }
+    }
+    for net in g.nets {
+      let len = lengths.get(net) ?? 0.0
+      if len > 0.0 && Math.abs(len - target) > g.tolerance {
+        var mx = 0.0
+        var my = 0.0
+        var found = false
+        for t in board.tracks {
+          if t.net == net && !found {
+            mx = (t.x0 + t.x1) / 2.0
+            my = (t.y0 + t.y1) / 2.0
+            found = true
+          }
+        }
+        let m = drcMarker("lengthOutOfRange", DrcSeverity.Warning, -1, mx, my)
+        m.items.add(net)
+        m.args.add(netNameOf(names, net))
+        m.args.add(mm(len))
+        m.args.add(mm(target))
+        m.args.add(mm(g.tolerance))
+        out.add(m)
+      }
     }
   }
 
