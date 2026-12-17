@@ -2342,6 +2342,21 @@
       "fr": "Les minimums de la carte, d'un préréglage de fabricant ou du vôtre, et les classes de nets (RULES)",
       "nl": "De minima van de printplaat uit een voorinstelling van een fabrikant of uw eigen, en de netklassen (RULES)"
     },
+    "cmdRenameDrawing": {
+      "en": "Rename drawing",
+      "fr": "Renommer le dessin",
+      "nl": "Tekening hernoemen"
+    },
+    "cmdRenameDrawingTitle": {
+      "en": "Change the drawing's name (RENAMEDRAWING), or click the name",
+      "fr": "Changer le nom du dessin (RENAMEDRAWING), ou cliquer sur le nom",
+      "nl": "De naam van de tekening wijzigen (RENAMEDRAWING), of op de naam klikken"
+    },
+    "renameFailed": {
+      "en": "The drawing could not be renamed.",
+      "fr": "Le dessin n'a pas pu être renommé.",
+      "nl": "De tekening kon niet worden hernoemd."
+    },
     "cmdPcbSaveLibrary": {
       "en": "Save to library",
       "fr": "Enregistrer dans la bibliothèque",

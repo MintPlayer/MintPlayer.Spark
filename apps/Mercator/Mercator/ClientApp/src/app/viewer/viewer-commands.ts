@@ -82,6 +82,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // PCB PRD §5.4 L6: the tools of a symbol and a footprint drawing, and the check of a symbol's pins.
   ...PCB_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Followups PRD D23 (#898): the drawing's name edited in the toolbar. Not RENAME: that is AutoCAD's, for named objects.
+  { id: 'renameDrawing', group: 'view', aliases: ['RENAMEDRAWING'], name: keyOf('cmd', 'renameDrawing') },
   { id: 'pcbPinsOnGrid', group: 'view', aliases: [], name: keyOf('cmd', 'pcbPinsOnGrid') },
   // PCB PRD §5.5: a design's schematic tools, and its electrical rules check in the Checks window.
   ...PCB_DESIGN_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

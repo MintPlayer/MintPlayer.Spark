@@ -204,7 +204,8 @@ import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-sp
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
-import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { mainPointerIsFinger } from '../finger';
 import { menuHeight } from '../menu-height';
@@ -2524,6 +2525,44 @@ export class DrawingViewerComponent {
     }
   }
 
+  /** Followups PRD D23 (#898): the drawing's name is being edited in the toolbar; the text so far, or null while it is not. */
+  readonly renaming = signal<string | null>(null);
+
+  /** A click on the name, or the RENAMEDRAWING command: the name becomes a text box. A drawing that is not editable has none. */
+  startRename(): void {
+    if (!this.editable() || this.renaming() !== null) return;
+    this.renaming.set(this.name());
+    afterNextRender(
+      () => {
+        const box = this.renameBox()?.nativeElement;
+        box?.focus();
+        box?.select();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private readonly renameBox = viewChild<ElementRef<HTMLInputElement>>('renameBox');
+
+  cancelRename(): void {
+    this.renaming.set(null);
+  }
+
+  /** Saves the new name through Spark, as the list page's Rename does; an empty or unchanged name saves nothing. */
+  async commitRename(): Promise<void> {
+    const text = this.renaming()?.trim() ?? '';
+    this.renaming.set(null);
+    if (text === '' || text === this.name()) return;
+    try {
+      const id = drawingIdOf(this.key());
+      const po = await this.spark.get('Drawing', id);
+      await this.spark.update('Drawing', id, withAttributeValues(po, { Name: text }));
+      this.name.set(text);
+    } catch (error) {
+      this.log(describeSparkError(error, this.lang, this.lang.t('app.renameFailed')));
+    }
+  }
+
   /** A marker's "Show": its sheet, and its place on it. */
   showMarker(marker: PcbMarker): void {
     if (marker.owner === null) return;
@@ -3742,6 +3781,9 @@ export class DrawingViewerComponent {
       case PCB_DRC:
         this.checksRequested.emit();
         void this.runErc(command.id === PCB_DRC);
+        return;
+      case 'renameDrawing':
+        this.startRename();
         return;
       case PCB_UPDATE:
         void this.pcbLibrary.open('update');

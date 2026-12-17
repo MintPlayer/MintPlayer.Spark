@@ -432,7 +432,29 @@
       </button>
     }
     @case ('ready') {
-      <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      @if (renaming() !== null) {
+        <input
+          #renameBox
+          class="name-edit"
+          type="text"
+          [value]="renaming()"
+          [attr.aria-label]="'app.cmdRenameDrawing' | t"
+          (input)="renaming.set(renameBox.value)"
+          (keydown.enter)="commitRename()"
+          (keydown.escape)="cancelRename()"
+          (blur)="commitRename()"
+          data-viewer-rename
+        />
+      } @else {
+        <span
+          class="name"
+          [class.renamable]="editable()"
+          [attr.title]="editable() ? ('app.cmdRenameDrawingTitle' | t) : null"
+          (click)="startRename()"
+          data-viewer-status="ready"
+          >{{ name() }}</span
+        >
+      }
       <!-- The drawing's group (the re-group, D12): Save, Undo, Redo, Import into, Report, Snapshots. The editor's toolbar
            follows it with the windows' group and the input group (`inputBar`), a separator between two groups. -->
       @if (editable()) {
