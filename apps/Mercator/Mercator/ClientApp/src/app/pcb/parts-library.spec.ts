@@ -18,6 +18,7 @@ import {
   splitRef,
   splitUpstream,
   upstreamOf,
+  withFootprint,
   type PcbUsage,
 } from './parts-library';
 
@@ -177,5 +178,38 @@ describe('parts library', () => {
     expect(overQuota(usage, { symbols: 0, footprints: 1, components: 0 })).toEqual({ kind: 'footprints', room: 0, needed: 1 });
     // A count past its limit (a limit lowered since) leaves no room, never a negative one.
     expect(overQuota({ ...usage, components: { count: 2100, max: 2000 } }, { symbols: 0, footprints: 0, components: 1 })).toEqual({ kind: 'components', room: 0, needed: 1 });
+  });
+});
+
+describe('withFootprint (D15, #901)', () => {
+  it('gives a component that names no footprint the one picked, each pin on the pad of its number, per gate', () => {
+    const component = {
+      name: '4011',
+      gates: [
+        { name: 'A', symbol: 'CMOS:4011_A' },
+        { name: 'E', symbol: 'CMOS:4011_E' },
+      ],
+      footprints: [],
+    } as unknown as PackComponent;
+    const symbols = new Map([
+      ['CMOS:4011_A', { pins: [{ number: '1' }, { number: '2' }, { number: '3' }] }],
+      // A power gate: a repeated number maps once, an unnumbered pin not at all.
+      ['CMOS:4011_E', { pins: [{ number: '14' }, { number: '7' }, { number: '7' }, { number: '' }] }],
+    ]);
+    const fitted = withFootprint(component, 'Package_DIP:DIP-14_W7.62mm', symbols);
+    expect(fitted.footprints).toEqual([
+      {
+        footprint: 'Package_DIP:DIP-14_W7.62mm',
+        device: '',
+        pinPads: [
+          { gate: 'A', pin: '1', pads: ['1'] },
+          { gate: 'A', pin: '2', pads: ['2'] },
+          { gate: 'A', pin: '3', pads: ['3'] },
+          { gate: 'E', pin: '14', pads: ['14'] },
+          { gate: 'E', pin: '7', pads: ['7'] },
+        ],
+      },
+    ]);
+    expect(component.footprints).toEqual([]);
   });
 });

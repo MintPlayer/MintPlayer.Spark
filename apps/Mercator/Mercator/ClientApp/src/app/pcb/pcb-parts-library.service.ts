@@ -17,7 +17,9 @@ import {
   splitRef,
   splitUpstream,
   upstreamOf,
+  withFootprint,
   withVariant,
+  type ComponentVariant,
   type MyCopies,
   type PartRow,
   type PartsNeeded,
@@ -156,8 +158,73 @@ export class PcbPartsLibraryService {
         : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin, models.files.get(footprint!) ?? null);
       return { id: made.key, made: true, ...this.noticeOf(models) };
     }
+    if (component.footprints.length === 0) {
+      // A KiCad component that names no footprint takes the one the user picked among those offered (D15, #901); none, as it is.
+      const offered = (await this.fittingVariants(row))[variant];
+      const fitted = offered === undefined ? component : await this.withOfferedFootprint(row.source, component, offered.footprint);
+      return this.copyComponent(row, upstream, fitted, copies, version);
+    }
     // The one variant the user chose (D14): the component's other footprint choices are not copied.
     return this.copyComponent(row, upstream, withVariant(component, variant), copies, version);
+  }
+
+  private readonly fitting = new Map<string, Promise<ComponentVariant[]>>();
+
+  /**
+   * The footprints a built-in component that names none offers (D15, #901): those its KiCad `ki_fp_filters` match whose pad count is
+   * its symbols' pin count. When none fits, those the filters match by name, marked `fits: false` (S8: 21% of the filtered symbols
+   * fit none, mostly as their supply pins are not placed in the symbol). Empty for a component with footprints, or with no filters.
+   * The index is matched by name first, so only the libraries a filter names are read.
+   */
+  fittingVariants(row: PartRow): Promise<ComponentVariant[]> {
+    const key = `${row.source}/${row.library}:${row.name}`;
+    let load = this.fitting.get(key);
+    if (load === undefined) {
+      load = this.findFitting(row).catch((error: unknown) => {
+        this.fitting.delete(key);
+        throw error;
+      });
+      this.fitting.set(key, load);
+    }
+    return load;
+  }
+
+  private async findFitting(row: PartRow): Promise<ComponentVariant[]> {
+    const { component } = await this.builtIn(row);
+    if (component === undefined || component.footprints.length > 0) return [];
+    const { footprintFilterGlobs, matchesFootprintFilters, padCount } = await import('@mintplayer/mercator-pcb');
+    if (footprintFilterGlobs(component.fpFilters).length === 0) return [];
+    const symbols = await Promise.all(component.gates.map((gate) => this.find(row.source, gate.symbol, 'symbol')));
+    const pins = new Set(symbols.flatMap((found) => found.part.pins.map((pin) => pin.number)).filter((number) => number !== '')).size;
+    const index = await this.index();
+    const named = index.entries.filter(
+      (entry) => entry.kind === 'footprint' && entry.source === row.source && matchesFootprintFilters(component.fpFilters, entry.library, entry.name),
+    );
+    const offered: { footprint: string; fits: boolean }[] = [];
+    for (const library of new Set(named.map((entry) => entry.library))) {
+      const file = fileOf(index.files, row.source, library);
+      if (file === undefined) continue;
+      const read = await this.library(file);
+      const names = new Set(named.filter((entry) => entry.library === library).map((entry) => entry.name));
+      for (const footprint of read.footprints) {
+        if (names.has(footprint.name)) offered.push({ footprint: `${library}:${footprint.name}`, fits: padCount(footprint.pads) === pins });
+      }
+    }
+    const fitting = offered.filter((choice) => choice.fits);
+    return (fitting.length > 0 ? fitting : offered).map((choice, index) => ({
+      index,
+      footprint: choice.footprint,
+      device: '',
+      label: splitRef(choice.footprint)?.name ?? choice.footprint,
+      fits: choice.fits,
+    }));
+  }
+
+  /** `component` with the offered `footprint` as its one choice, each pin on the pad of its number (D15). */
+  private async withOfferedFootprint(source: string, component: PackComponent, footprint: string): Promise<PackComponent> {
+    const symbols = new Map<string, PackSymbol>();
+    for (const gate of component.gates) symbols.set(gate.symbol, (await this.find(source, gate.symbol, 'symbol')).part);
+    return withFootprint(component, footprint, symbols);
   }
 
   /** The pack's version of a part: its entry's hash in the index, or null when the index has none (#903, D28). */

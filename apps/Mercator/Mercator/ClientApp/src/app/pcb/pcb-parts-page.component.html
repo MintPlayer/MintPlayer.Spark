@@ -165,14 +165,24 @@
                     </div>
                   }
                   @if (details(); as d) {
-                    @if (d.variants.length > 1) {
+                    @if (d.variants.length > 1 || d.variants[0]?.fits !== undefined) {
                       <div class="variants" data-pcb-parts-variants>
-                        <h3>{{ 'app.pcbPartsVariants' | t }}</h3>
+                        @if (d.variants[0]?.fits === undefined) {
+                          <h3>{{ 'app.pcbPartsVariants' | t }}</h3>
+                        } @else if (d.variants[0]?.fits) {
+                          <h3>{{ 'app.pcbPartsFitting' | t }}</h3>
+                        } @else {
+                          <h3>{{ 'app.pcbPartsFittingByName' | t }}</h3>
+                          <p class="hint" data-pcb-parts-fitting-none>{{ 'app.pcbPartsFittingNone' | t }}</p>
+                        }
                         <bs-list-group>
                           @for (v of d.variants; track v.index) {
                             <bs-list-group-item [active]="v.index === variant()">
                               <button type="button" class="part" [attr.aria-pressed]="v.index === variant()" (click)="pickVariant(v.index)" [attr.data-pcb-parts-variant]="v.index">
                                 <span class="name">{{ v.label }}</span>
+                                @if (v.fits !== undefined) {
+                                  <span class="description">{{ v.footprint }}</span>
+                                }
                               </button>
                             </bs-list-group-item>
                           }

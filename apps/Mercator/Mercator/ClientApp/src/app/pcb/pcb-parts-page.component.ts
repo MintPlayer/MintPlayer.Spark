@@ -395,7 +395,10 @@ export default class PcbPartsPageComponent {
     if (row === null) return;
     try {
       const details = row.source === MINE ? await this.ownDetails(row) : await this.builtInDetails(row);
-      if (serial === this.selectSerial) this.details.set(details);
+      if (serial !== this.selectSerial) return;
+      // Footprints offered by name only (none fits the pin count) are not picked for the user: the copy brings none unless one is.
+      if (details.variants[0]?.fits === false) this.variant.set(-1);
+      this.details.set(details);
     } catch (error) {
       if (serial === this.selectSerial) this.failed.set(failureText(error, this.lang));
     }
@@ -419,7 +422,17 @@ export default class PcbPartsPageComponent {
       if (parts[0]?.symbol) previews.push({ label: gate!.symbol, preview: symbolPreview(parts[0].symbol) });
       if (parts[1]?.footprint) previews.push({ label: choice!.footprint, preview: footprintPreview(parts[1].footprint), footprint: true });
     }
-    const variants = found.component ? componentVariants(found.component) : [];
+    // A KiCad component that names no footprint offers those that fit it (D15, #901); the first that fits is shown, as a choice is.
+    const variants = !found.component
+      ? []
+      : found.component.footprints.length > 0
+        ? componentVariants(found.component)
+        : await this.library.fittingVariants(row).catch(() => []);
+    const offered = found.component?.footprints.length === 0 && variants[0]?.fits === true ? variants[0] : null;
+    if (offered !== null) {
+      const part = await this.library.builtIn({ ...row, kind: 'footprint', ...this.refOf(offered.footprint) }).catch(() => null);
+      if (part?.footprint) previews.push({ label: offered.footprint, preview: footprintPreview(part.footprint), footprint: true });
+    }
     return { row, licence: found.file.licence, version: found.file.version, home: found.file.url || null, datasheet, previews, variants };
   }
 
@@ -485,7 +498,8 @@ export default class PcbPartsPageComponent {
     try {
       const outcome = await this.library.copy(row, this.copies(), this.variant());
       await this.loadMine();
-      if (outcome.made) this.notice.set(fillText(this.lang.t('app.pcbPartsCopied'), row.name));
+      // A copy made without its library's 3D model says so (#876): it keeps its generated body.
+      if (outcome.made) this.notice.set([fillText(this.lang.t('app.pcbPartsCopied'), row.name), outcome.notice].filter((text) => text).join(' '));
       // The copy is shown among the user's parts, selected.
       const own = this.mine().find((part) => part.kind === row.kind && part.id === outcome.id);
       if (own !== undefined) {

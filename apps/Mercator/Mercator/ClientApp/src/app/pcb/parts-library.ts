@@ -192,6 +192,23 @@ export interface ComponentVariant {
   readonly device: string;
   /** What the picker shows: the device and the land pattern, or the land pattern alone. */
   readonly label: string;
+  /**
+   * Set on a footprint offered to a component that names none (D15, #901): true when its pad count is the symbols' pin count,
+   * false for a footprint the filters match by name only, offered when none fits.
+   */
+  readonly fits?: boolean;
+}
+
+/**
+ * The component with `footprint` (`library:name`) as its one choice, for a KiCad component that names none (D15, #901): each pin goes
+ * to the pad of its number, as KiCad's reader maps them. `symbols` gives each gate's symbol (by the gate's `library:name`).
+ */
+export function withFootprint(component: PackComponent, footprint: string, symbols: ReadonlyMap<string, { readonly pins: readonly { readonly number: string }[] }>): PackComponent {
+  const pinPads = component.gates.flatMap((gate) => {
+    const numbers = [...new Set((symbols.get(gate.symbol)?.pins ?? []).map((pin) => pin.number).filter((number) => number !== ''))];
+    return numbers.map((pin) => ({ gate: gate.name, pin, pads: [pin] }));
+  });
+  return { ...component, footprints: [{ footprint, pinPads, device: '' }] } as PackComponent;
 }
 
 /** A component's variants: one per footprint choice, the default (first) first. */

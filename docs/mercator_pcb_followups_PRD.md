@@ -630,6 +630,19 @@ Each spike answers one question, records the answer here with its evidence, and 
   - #901 (D15, S8): `PackComponent.fpFilters` (`ki_fp_filters`), `footprint-filters.ts` (`fittingFootprints`). The picker in the
     copy and the wizard is not wired (the copy service and translations are another agent's): call `fittingFootprints(component,
     symbols, libraries)` for a component whose `footprints` is empty and let the user pick.
+- [x] M7 wiring (2026-12-17, main thread), after the agents' work was cherry-picked:
+  - #901's picker (D15): a built-in component that names no footprint lists, in the details, the footprints its `ki_fp_filters`
+    match with its symbols' pin count (`PcbPartsLibraryService.fittingVariants`: the index is matched by name first, so only the
+    libraries a filter names are read), the first preselected and previewed; Copy brings the one picked (`withFootprint`: each pin
+    on the pad of its number, as KiCad's reader maps them). **S8's proposal taken:** when none fits, the name matches are listed as
+    "Footprints by name" with a sentence saying none has the pin count, and none is preselected (the copy brings no footprint unless
+    the user picks one); 21% of the filtered symbols would otherwise offer nothing. The list scrolls (up to 890 in S8).
+    D15's "or choosing it in the wizard" has nothing to filter: the wizard makes its own footprint from the package the user sets,
+    and its symbol is a pin table or one of the user's symbol drawings, which carry no `ki_fp_filters` (the filters are kept on the
+    component, which is what is copied).
+  - #876: a copy made without its model says so after "copied" (`CopyOutcome.notice`).
+  - Polyglot: `drc.pg` imports `naturalKey`, `orderByKeys` from `schematic.pg`, `autoroute.pg` imports `polylineLength` from
+    `meander.pg` (the generate failed on both).
 - [ ] Spikes S3, S4, S7 (found by reading, run still to do), S8 (§5).
 - [ ] M4, M5, M7 (§6).
 

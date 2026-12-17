@@ -247,6 +247,61 @@ describe('PcbPartsLibraryService', () => {
     });
   });
 
+  describe('a component that names no footprint (D15, #901)', () => {
+    const numbered = (count: number) => Array.from({ length: count }, (_, i) => ({ number: String(i + 1) }));
+    const dip = (name: string, pads: number) => ({ ...footprint(name), pads: numbered(pads) }) as unknown as PackFootprint;
+    const opto = { ...network, name: 'Opto', gates: [{ name: '', symbol: 'Device:Opto' }], footprints: [], fpFilters: 'DIP*W7.62mm* SMDIP*', parameters: [] } as unknown as PackComponent;
+
+    /** The packs with the component's symbol at `pins` pins, and a DIP library beside the others. */
+    const packs = (pins: number) => {
+      const device = { ...libraries['kicad/Device.json.gz'], symbols: [{ ...symbol('Opto'), pins: numbered(pins) }], components: [opto] } as unknown as PackLibrary;
+      const dips = { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Package_DIP', symbols: [], components: [], footprints: [dip('DIP-4_W7.62mm', 4), dip('DIP-6_W7.62mm', 6), dip('SOIC-4', 4)] } as unknown as PackLibrary;
+      vi.spyOn(service, 'index').mockResolvedValue({
+        files: [file('kicad', 'Device'), file('kicad', 'Package_DIP'), file('kicad', 'Resistor_SMD')],
+        entries: [
+          listed('symbol', 'Device', 'Opto', stamp('o')),
+          listed('component', 'Device', 'Opto', stamp('p')),
+          listed('footprint', 'Package_DIP', 'DIP-4_W7.62mm', stamp('d')),
+          listed('footprint', 'Package_DIP', 'DIP-6_W7.62mm', stamp('e')),
+          listed('footprint', 'Package_DIP', 'SOIC-4', stamp('s')),
+          listed('footprint', 'Resistor_SMD', 'R_Array_2', stamp('f')),
+        ],
+      } as PackIndexData);
+      const read = vi.spyOn(service, 'library').mockImplementation(async (f: PackFile) => ({ 'kicad/Device.json.gz': device, 'kicad/Package_DIP.json.gz': dips })[f.path] ?? libraries[f.path]);
+      return read;
+    };
+
+    it('offers the footprints its filters match with its pin count, and the copy brings the one picked, each pin on its pad', async () => {
+      const read = packs(4);
+
+      const offered = await service.fittingVariants(row('component', 'Device', 'Opto'));
+
+      expect(offered.map((variant) => [variant.footprint, variant.fits])).toEqual([['Package_DIP:DIP-4_W7.62mm', true]]);
+      // Only the libraries a filter names by name are read.
+      expect(read.mock.calls.map(([f]) => f.path)).not.toContain('kicad/Resistor_SMD.json.gz');
+
+      await service.copy(row('component', 'Device', 'Opto'), none, 0);
+      expect(made.map((part) => part.name).sort()).toEqual(['DIP-4_W7.62mm', 'Opto']);
+    });
+
+    it('offers the name matches, marked, when none has the pin count; the copy brings none unless one is picked', async () => {
+      packs(3);
+
+      const offered = await service.fittingVariants(row('component', 'Device', 'Opto'));
+
+      expect(offered.map((variant) => [variant.footprint, variant.fits])).toEqual([
+        ['Package_DIP:DIP-4_W7.62mm', false],
+        ['Package_DIP:DIP-6_W7.62mm', false],
+      ]);
+      await service.copy(row('component', 'Device', 'Opto'), none, -1);
+      expect(made.map((part) => part.name)).toEqual(['Opto']);
+    });
+
+    it('offers nothing for a component that names a footprint', async () => {
+      expect(await service.fittingVariants(row('component', 'Device', 'R_Network02'))).toEqual([]);
+    });
+  });
+
   it('refuses a part the packs do not have, whole', async () => {
     const broken = { ...network, gates: [{ name: 'A', symbol: 'Device:Gone' }] } as PackComponent;
     libraries['kicad/Device.json.gz'].components.push({ ...broken, name: 'Broken' });
