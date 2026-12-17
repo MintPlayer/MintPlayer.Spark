@@ -1,5 +1,5 @@
 import type { Tile } from '@mintplayer/mercator-render';
-import type { AttributeSpec, AttributeTable, BlockInfo, PackedSnaps, PageSetup, SelectedEntity, TemplateText, TextStyleSpec, TitleBlockCandidate } from '@mintplayer/mercator-snap';
+import type { AttributeSpec, AttributeTable, BlockInfo, PackedSnaps, PageSetup, PinOffGrid, SelectedEntity, TemplateText, TextStyleSpec, TitleBlockCandidate } from '@mintplayer/mercator-snap';
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).
@@ -26,7 +26,9 @@ export type AnnotationQuery =
   /** The texts a sheet's template can empty (sheets PRD D24): the sheet is named by its layout block's handle. */
   | { readonly kind: 'templateTexts'; readonly owner: string }
   /** The page setup of every sheet, by name: the setup form starts from the paper the chosen sheet has (annotation PRD D10). */
-  | { readonly kind: 'pageSetups' };
+  | { readonly kind: 'pageSetups' }
+  /** A symbol's pins and which of them have their free end off the 50 mil grid (PCB PRD §5.4 L6): the owner's model space. */
+  | { readonly kind: 'pcbPins'; readonly owner: string };
 
 /** One attribute of an insert, for the values form. */
 export interface InsertValue {
@@ -41,7 +43,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'attributeTable'; readonly table: AttributeTable | null }
   | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] }
   | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] }
-  | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> };
+  | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> }
+  | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

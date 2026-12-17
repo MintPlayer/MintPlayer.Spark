@@ -25,6 +25,7 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
     [Inject] private readonly FolderService folders;
     [Inject] private readonly DrawingService drawings;
     [Inject] private readonly ITranslationsLoader? translations;
+    [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.IPermissionService permissions;
 
     /// <summary>
     /// The drawings a delete took with it, from its before-delete to its after-delete. Spark passes the same context to
@@ -63,6 +64,18 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
             // The drawings' tree only: the PCB has its own (PCB PRD D1). `!=`, as a folder stored before scopes has none.
             : session.Query<Folder>().Where(f => f.CreatedBy == userId && f.Scope != EMercatorFolderScope.Pcb);
         return Task.FromResult(query);
+    }
+
+    /// <summary>
+    /// The caller's own PCB folders, for the file manager on the PCB lists (docs/mercator_pcb_PRD.md D1, F6, §5.4 L8): the PCB
+    /// designs, symbols and footprints share one tree. None without a PCB right (D25). Source: "Custom.My_PcbFolders".
+    /// </summary>
+    public async Task<IQueryable<Folder>> My_PcbFolders(CustomQueryArgs args)
+    {
+        var userId = access.UserId;
+        return userId is null || !await PcbKinds.MayAnyAsync(permissions, CancellationToken.None)
+            ? Enumerable.Empty<Folder>().AsQueryable()
+            : session.Query<Folder>().Where(f => f.CreatedBy == userId && f.Scope == EMercatorFolderScope.Pcb);
     }
 
     /// <summary>
@@ -111,7 +124,11 @@ public partial class FolderActions : DefaultPersistentObjectActions<Folder>, IBe
         {
             if (await folders.NewFolderRefusalAsync(owner, ct) is { } full)
                 throw full.ToException(translations);
-            // In its parent's tree (PCB PRD D1): a folder's scope is set when it is made and never changes.
+            // The PCB tree is the PCB's, behind its rights until P4 (PCB PRD D25): a PCB folder needs the right of a PCB kind.
+            if (entity.Scope == EMercatorFolderScope.Pcb && !await PcbKinds.MayAnyAsync(permissions, ct))
+                throw FolderService.NoSuchFolder.ToException(translations, nameof(Folder.ParentId));
+            // In its parent's tree (PCB PRD D1): a folder's scope is set when it is made and never changes. The browser posts
+            // it on a create (§5.4 L8: the file manager of the PCB lists makes PCB folders), and it must be the parent's.
             if (!await folders.IsOwnersFolderAsync(entity.ParentId, owner, entity.Scope, ct))
                 throw FolderService.NoSuchFolder.ToException(translations, nameof(Folder.ParentId));
         }

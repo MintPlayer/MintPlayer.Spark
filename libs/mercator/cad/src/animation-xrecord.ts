@@ -103,6 +103,26 @@ export const hasAnimation = (document: CadDocument): boolean => document.header.
  * is left where it is, and the member stays empty.
  */
 export function restoreAnimations(document: CadDocument): void {
+  restoreHeadAnimations(document);
+  for (const block of document.blockRecords.entries()) for (const entity of block.entities) restoreEntityAnimation(entity);
+}
+
+/** An owner's tracks, taken out of its XRecord; null when it has none of Mercator's. */
+function restoredTracks(owner: CadObject): AnimationTrack[] | null {
+  const found = recordOf(owner.xDictionary, ANIMATION_RECORD);
+  if (found === null) return null;
+  const json = jsonOf(found) as { v?: unknown; t?: unknown } | undefined;
+  const tracks = json?.v === VERSION ? tracksFrom(json.t) : null;
+  if (tracks === null) return null;
+  detach(owner, ANIMATION_RECORD);
+  return tracks;
+}
+
+/**
+ * The head's part of `restoreAnimations`: the clips and the layers' tracks. An import that streams the drawing (docs/mercator_PRD.md
+ * D33) calls it once the head is built, and `restoreEntityAnimation` for each entity as it comes (`StreamedRestore`).
+ */
+export function restoreHeadAnimations(document: CadDocument): void {
   const root = document.rootDictionary;
   const clipsRecord = root === null ? null : root.get(ANIMATION_CLIPS_RECORD);
   if (root !== null && clipsRecord instanceof XRecord) {
@@ -113,27 +133,18 @@ export function restoreAnimations(document: CadDocument): void {
       root.remove(ANIMATION_CLIPS_RECORD);
     }
   }
-  const restore = (owner: CadObject): AnimationTrack[] | null => {
-    const found = recordOf(owner.xDictionary, ANIMATION_RECORD);
-    if (found === null) return null;
-    const json = jsonOf(found) as { v?: unknown; t?: unknown } | undefined;
-    const tracks = json?.v === VERSION ? tracksFrom(json.t) : null;
-    if (tracks === null) return null;
-    detach(owner, ANIMATION_RECORD);
-    return tracks;
-  };
   for (const layer of document.layers.entries()) {
-    const tracks = restore(layer);
+    const tracks = restoredTracks(layer);
     if (tracks === null) continue;
     layer.animation = new LayerAnimation();
     layer.animation.tracks = tracks;
   }
-  for (const block of document.blockRecords.entries()) {
-    for (const entity of block.entities) {
-      const tracks = restore(entity);
-      if (tracks === null) continue;
-      entity.animation = new EntityAnimation();
-      entity.animation.tracks = tracks;
-    }
-  }
+}
+
+/** One entity's part of `restoreAnimations`: its tracks, back in its member. */
+export function restoreEntityAnimation(entity: Entity): void {
+  const tracks = restoredTracks(entity);
+  if (tracks === null) return;
+  entity.animation = new EntityAnimation();
+  entity.animation.tracks = tracks;
 }

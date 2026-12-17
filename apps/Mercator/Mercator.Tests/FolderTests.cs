@@ -42,6 +42,9 @@ public sealed class FolderTests : MercatorTest
     private static readonly User Alice = new("users/alice");
     private static readonly User Bob = new("users/bob");
 
+    // A PCB right, so the PCB tree is the caller's (PCB PRD D25); a test takes it away to see a PCB folder refused.
+    private HeldRights rights = new($"{PcbKinds.NewPcbDesign}/Drawing");
+
     private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
     {
         var services = new ServiceCollection();
@@ -49,7 +52,7 @@ public sealed class FolderTests : MercatorTest
         services.AddLogging();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
-        services.AddSingleton<IPermissionService>(new HeldRights());
+        services.AddSingleton<IPermissionService>(rights);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -230,14 +233,16 @@ public sealed class FolderTests : MercatorTest
     // ---- M4: what the file manager lists ---------------------------------------------------------------------------
 
     /// <summary>The ids <c>My_Folders</c> lists for <paramref name="user"/>, once the store has caught up with the seeds.</summary>
-    private async Task<List<string>> MyFoldersAsync(User user)
+    private async Task<List<string>> MyFoldersAsync(User user, bool pcb = false)
     {
         await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Folder))], DrawingService.IndexWait, null, default);
         using var scope = Container(user).CreateScope();
         var actions = ActivatorUtilities.CreateInstance<FolderActions>(scope.ServiceProvider);
         var session = scope.ServiceProvider.GetRequiredService<ISparkSession>();
-        var args = new CustomQueryArgs { Query = new SparkQuery { Id = Guid.NewGuid(), Name = "My_Folders", Source = "Custom.My_Folders" } };
-        return [.. (await session.ToListAsync(await actions.My_Folders(args))).Select(f => f.Id!)];
+        var name = pcb ? "My_PcbFolders" : "My_Folders";
+        var args = new CustomQueryArgs { Query = new SparkQuery { Id = Guid.NewGuid(), Name = name, Source = $"Custom.{name}" } };
+        var query = pcb ? await actions.My_PcbFolders(args) : await actions.My_Folders(args);
+        return [.. (await session.ToListAsync(query)).Select(f => f.Id!)];
     }
 
     [Fact]
@@ -535,8 +540,16 @@ public sealed class FolderTests : MercatorTest
         var retreed = new Folder { Id = boards.Id, Name = "Boards", CreatedBy = Alice.Id };
         (await RefusalAsync(() => SaveAsync(Alice, retreed, boards))).Should().NotBeNull();
 
-        // My folders is the drawings' tree; the PCB tree has a page of its own (P1).
+        // My folders is the drawings' tree; the PCB lists' file manager has the PCB tree (§5.4 L8).
         (await MyFoldersAsync(Alice)).Should().Equal(plans.Id);
+        (await MyFoldersAsync(Alice, pcb: true)).Should().Equal(boards.Id);
+        (await MyFoldersAsync(Bob, pcb: true)).Should().BeEmpty();
+
+        // The PCB tree is behind the PCB's rights until P4 (D25): without one, no PCB folder is made or listed.
+        rights = new HeldRights();
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Filters", Scope = EMercatorFolderScope.Pcb }))).Should().NotBeNull();
+        (await RefusalAsync(() => SaveAsync(Alice, new Folder { Name = "Filters" }))).Should().BeNull();
+        (await MyFoldersAsync(Alice, pcb: true)).Should().BeEmpty();
     }
 
     [Fact]

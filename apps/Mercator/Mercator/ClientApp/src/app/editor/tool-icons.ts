@@ -385,8 +385,18 @@ const DIMENSION_ICONS: Readonly<Record<string, string>> = {
   penTables: lucide(lucidePencilRuler),
 };
 
+/** PCB PRD §5.4 L6: the tools of a symbol and of a footprint. */
+const PCB_ICONS: Readonly<Record<string, string>> = {
+  pcbPin: icon(path('M3 8H10') + ref('M10 4V12') + dot(3, 8)),
+  pcbPad: icon('<rect x="3" y="5" width="10" height="6" rx="1.5"/>' + dot(8, 8)),
+  pcbPlaceholder: icon(path('M5 3.5H3.5V12.5H5M11 3.5H12.5V12.5H11') + ref('M6.5 10L8 6L9.5 10M7 8.8H9')),
+  pcbPin1: icon('<circle cx="8" cy="8" r="4.5"/>' + dot(8, 8)),
+  pcbPinsOnGrid: icon(path('M3 3H13V13H3Z') + ref('M3 8H13M8 3V13') + dot(8, 8)),
+};
+
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */
 export const TOOL_ICONS: Readonly<Record<string, string>> = {
+  ...PCB_ICONS,
   ...DRAW_ICONS,
   ...MODIFY_ICONS,
   ...ORGANISE_ICONS,

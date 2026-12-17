@@ -1,0 +1,52 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbPin' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-pin>
+      <bs-grid stopFullWidthAt="never">
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pin-number">{{ 'app.pcbPinNumber' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pin-number" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbPinNumberTitle' | t" [value]="number()" (input)="number.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pin-number />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pin-name">{{ 'app.pcbPinName' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pin-name" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbPinNameTitle' | t" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pin-name />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pin-type">{{ 'app.pcbPinType' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="pcb-pin-type" [title]="'app.pcbPinTypeTitle' | t" [ngModel]="pinType()" (ngModelChange)="pinType.set($event)" data-pcb-pin-type>
+              @for (type of types; track type.value) {
+                <option [ngValue]="type.value">{{ 'app.pcbPinType' + type.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pin-length">{{ 'app.pcbPinLength' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <input id="pcb-pin-length" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbPinLengthTitle' | t" [value]="length()" (input)="length.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-pin-length />
+          </div>
+        </div>
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="5" for="pcb-pin-orientation">{{ 'app.pcbPinOrientation' | t }}</label>
+          <div [xxs]="12" [sm]="7">
+            <bs-select id="pcb-pin-orientation" [title]="'app.pcbPinOrientationTitle' | t" [ngModel]="orientation()" (ngModelChange)="orientation.set($event)" data-pcb-pin-orientation>
+              @for (o of orientations; track o.degrees) {
+                <option [ngValue]="o.degrees">{{ o.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      </bs-grid>
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-pin-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="choice() === null" [title]="'app.pcbPinPlaceTitle' | t" (click)="apply()" data-pcb-pin-apply>{{ 'app.pcbPlace' | t }}</button>
+  </ng-container>
+</bs-modal>

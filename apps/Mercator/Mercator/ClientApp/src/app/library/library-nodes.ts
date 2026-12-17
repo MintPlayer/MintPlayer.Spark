@@ -12,6 +12,12 @@ export const SHARED_ID = 'shared';
 export const STARTER_ID = 'starter';
 /** The parent type the URL names for an open folder: `?parentId=folders/…&parentType=Folder`. */
 export const FOLDER_TYPE = 'Folder';
+/** The PCB lists (docs/mercator_pcb_PRD.md D1, §5.4 L8): they share the PCB folder tree, and each shows its own kind in it. */
+export const PCB_LISTS: ReadonlyMap<string, string> = new Map([
+  ['My_PcbDesigns', 'PcbDesign'],
+  ['My_PcbSymbols', 'PcbSymbol'],
+  ['My_PcbFootprints', 'PcbFootprint'],
+]);
 /** Nothing may happen to or inside a node: the shared folder and the starter. */
 export const NOTHING: OperationFlags = { rename: false, delete: false, cut: false, copy: false, paste: false, newFolder: false, upload: false };
 
@@ -217,6 +223,16 @@ export function deletionOf(nodes: readonly FileSystemNode[], ids: readonly strin
   const chosen = topmost(nodes, ids);
   const below = chosen.filter((n) => n.type === 'folder').flatMap((n) => descendantsOf(nodes, n.id));
   return { chosen, below };
+}
+
+/**
+ * How many of `hidden`, the folders of the drawings the list does not show, a delete of `ids` takes with it (PCB PRD §5.4 L8):
+ * a PCB list shows its own kind, and a folder goes with every drawing in it.
+ */
+export function hiddenInside(nodes: readonly FileSystemNode[], ids: readonly string[], hidden: readonly (string | null)[]): number {
+  const { chosen, below } = deletionOf(nodes, ids);
+  const gone = new Set([...chosen, ...below].filter((n) => n.type === 'folder').map((n) => n.id));
+  return hidden.filter((folderId) => folderId !== null && gone.has(folderId)).length;
 }
 
 /** The open folder after deleting `gone`: `folderId` itself if it stays, else its nearest folder above that does (null: Home). */

@@ -4,6 +4,7 @@ import {
   currentLayer,
   Insert,
   newEntitiesCommand,
+  PcbPin,
   ownersOf,
   recordKeyValues,
   referenceKey,
@@ -36,6 +37,7 @@ import {
   holders,
   inCurrentStyle,
   insertSpec,
+  pinsOffGrid,
   makeBlockPlan,
   rescalePaperText,
   shiftShapes,
@@ -141,6 +143,11 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const layout = document === undefined ? undefined : sheetsOf(document).find((own) => own.associatedBlock !== null && hex(own.associatedBlock.handle) === query.owner);
       const listed = document === undefined || layout === undefined ? null : sheetTemplateTexts(document, layout.name);
       return { kind: 'templateTexts', sheet: layout?.name ?? null, texts: listed === null || 'refused' in listed ? [] : listed };
+    }
+    if (query.kind === 'pcbPins') {
+      const document = await host.freshDocument?.(query.owner, []);
+      const pins = (document?.modelSpace()?.entities ?? []).filter((entity): entity is PcbPin => entity instanceof PcbPin);
+      return { kind: 'pcbPins', total: pins.length, off: pinsOffGrid(pins) };
     }
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);

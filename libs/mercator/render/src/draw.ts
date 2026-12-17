@@ -769,19 +769,26 @@ function placed(m: Matrix, at: XYZ, rotation: number): Matrix {
 }
 
 /**
- * A pad (PCB PRD D18): its copper shape turned by `rotation` (radians) about the location, filled, with the outline drawn so
- * its edges snap; a plated hole or hole adds its drill (a circle, or a slot along the pad's x axis) as a hole in the fill; an
- * aperture draws its outline only. The centre is a node snap.
+ * The style of a copper or drill outline: the thinnest line (PCB PRD §5.4 L6). The outline is exact geometry, drawn so its edges
+ * snap; at the entity's pen it showed a pad a pen's width larger than its copper.
+ */
+const hairline = (style: DrawStyle): DrawStyle => ({ ...style, weight: 0 });
+
+/**
+ * A pad (PCB PRD D18): its copper shape turned by `rotation` (radians) about the location, filled, with the outline drawn as a
+ * hairline so its edges snap; a plated hole or hole adds its drill (a circle, or a slot along the pad's x axis) as a hole in the
+ * fill; an aperture draws its outline only. The centre is a node snap.
  */
 function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const pm = placed(m, pad.location, pad.rotation);
   const drilled = (pad.kind === PcbPadKind.PlatedHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
+  const outline = hairline(style);
   const loops: number[][] = [];
   if (pad.kind !== PcbPadKind.Hole) {
     const w = pad.sizeX;
     const h = pad.sizeY;
     if (pad.shape === PcbPadShape.Round && Math.abs(w - h) <= 1e-9 * Math.max(w, h)) {
-      arc(sink, pm, [0, 0], w / 2, 0, 2 * Math.PI, 0, style);
+      arc(sink, pm, [0, 0], w / 2, 0, 2 * Math.PI, 0, outline);
       loops.push(circleLoop(pm, w));
     } else {
       let shape: PcbVertex[];
@@ -798,12 +805,12 @@ function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void 
       } else {
         shape = roundRect(w, h, 0);
       }
-      polyline(sink, pm, shape, true, style);
+      polyline(sink, pm, shape, true, outline);
       loops.push(flatten(pm, shape));
     }
   }
   if (drilled) {
-    const hole = pcbHole(sink, pm, pad.drill, pad.slotLength, style);
+    const hole = pcbHole(sink, pm, pad.drill, pad.slotLength, outline);
     if (pad.kind !== PcbPadKind.Hole) loops.push(hole);
   }
   // An aperture is an outline only.
@@ -811,13 +818,14 @@ function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void 
   sink.point(apply(pm, 0, 0), style);
 }
 
-/** A via (PCB PRD D3): a filled ring of its diameter with the drill hole in it; its centre is a node snap. */
+/** A via (PCB PRD D3): a filled ring of its diameter with the drill hole in it, outlined as hairlines; its centre is a node snap. */
 function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const vm = placed(m, via.location, 0);
-  arc(sink, vm, [0, 0], via.diameter / 2, 0, 2 * Math.PI, 0, style);
+  const outline = hairline(style);
+  arc(sink, vm, [0, 0], via.diameter / 2, 0, 2 * Math.PI, 0, outline);
   const loops = [circleLoop(vm, via.diameter)];
   if (via.drill > 0) {
-    arc(sink, vm, [0, 0], via.drill / 2, 0, 2 * Math.PI, 0, style);
+    arc(sink, vm, [0, 0], via.drill / 2, 0, 2 * Math.PI, 0, outline);
     loops.push(circleLoop(vm, via.drill));
   }
   sink.fill(loops, style, null);

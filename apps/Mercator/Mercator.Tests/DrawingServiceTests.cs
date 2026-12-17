@@ -509,6 +509,41 @@ public sealed class DrawingServiceTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_symbol_or_footprint_keeps_its_library_and_the_part_it_copies_and_a_drawing_has_neither()
+    {
+        // PCB PRD D6, D8, §5.4 L8: the parts page groups a user's own parts by library, and marks the built-in parts copied.
+        var sp = Container(new User("users/1"), rights: new HeldRights($"{PcbKinds.NewPcbSymbol}/Drawing", $"{PcbKinds.NewPcbDesign}/Drawing"));
+        var made = await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "R") with { Library = "  Device  ", Upstream = "kicad/Device:R" }, default));
+        Status(made).Should().Be(200);
+        var key = Body(made).GetProperty("key").GetString()!;
+        Task<IResult> Symbols() => Call(sp, s => s.ListAsync(nameof(EMercatorDrawingKind.PcbSymbol), default));
+        Listed(await Symbols(), "library").Should().Equal("Device");
+        Listed(await Symbols(), "upstream").Should().Equal("kicad/Device:R");
+
+        // Renamed on the parts page; empty takes it out of every library. The part it copies stays.
+        Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest(null, null, null, null, "Passives"), default))).Should().Be(200);
+        Listed(await Symbols(), "library").Should().Equal("Passives");
+        Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest(null, null, null, null, "  "), default))).Should().Be(200);
+        Listed(await Symbols(), "library").Should().Equal((string?)null);
+        Listed(await Symbols(), "upstream").Should().Equal("kicad/Device:R");
+
+        // Only a symbol or a footprint has them; a library is at most 200 characters, and an upstream part is source/library:name.
+        async Task<string?> Refused(Func<DrawingService, Task<IResult>> call)
+        {
+            var result = await Call(sp, call);
+            Status(result).Should().Be(400);
+            return Body(result).GetProperty("code").GetString();
+        }
+        (await Refused(s => s.CreateAsync(new CreateDrawingRequest("Plan", null, null, null, Library: "Device"), default))).Should().Be("drawing.notPart");
+        (await Refused(s => s.CreateAsync(Made(EMercatorDrawingKind.PcbDesign, "Board") with { Upstream = "kicad/Device:R" }, default))).Should().Be("drawing.notPart");
+        (await Refused(s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "C") with { Library = new string('x', 201) }, default))).Should().Be("drawing.library");
+        (await Refused(s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "C") with { Upstream = "Device:C" }, default))).Should().Be("drawing.upstream");
+        var plan = await CreateAsync(sp);
+        (await Refused(s => s.UpdateAsync(plan, new UpdateDrawingRequest(null, null, null, null, "Device"), default))).Should().Be("drawing.notPart");
+        Listed(await Symbols(), "key").Should().Equal(key);
+    }
+
+    [Fact]
     public async Task A_PCB_kind_counts_against_its_own_quota_and_not_the_drawings()
     {
         var sp = Container(new User("users/1"), q =>

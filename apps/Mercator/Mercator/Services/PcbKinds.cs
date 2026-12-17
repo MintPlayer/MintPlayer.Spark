@@ -20,6 +20,39 @@ public static class PcbKinds
 
     public static bool IsPcb(EMercatorDrawingKind kind) => kind is PcbDesign or PcbSymbol or PcbFootprint;
 
+    /// <summary>A library part, which has a library and may have been copied from a built-in part (D6, D8): a symbol or a footprint.</summary>
+    public static bool IsPart(EMercatorDrawingKind kind) => kind is PcbSymbol or PcbFootprint;
+
+    /// <summary>The longest library name, as a folder's (D6, §5.4 L8).</summary>
+    public const int MaxLibraryLength = 200;
+
+    /// <summary>The longest upstream name, <c>source/library:name</c>.</summary>
+    public const int MaxUpstreamLength = 500;
+
+    /// <summary>A library name trimmed, or null for none; longer than <see cref="MaxLibraryLength"/> it is refused.</summary>
+    public static bool TryLibrary(string? value, out string? library)
+    {
+        library = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return library is null || library.Length <= MaxLibraryLength;
+    }
+
+    /// <summary>
+    /// A built-in part's name, <c>source/library:name</c>, split (D8, §5.4 L8): a source in lower-case letters (kicad, librepcb), then
+    /// a library and a name, neither empty. A library has no colon (KiCad's references are <c>library:name</c>), and a name may
+    /// hold one, so the first colon splits.
+    /// </summary>
+    public static bool TryUpstream(string? value, out (string Source, string Library, string Name) part)
+    {
+        part = default;
+        if (string.IsNullOrEmpty(value) || value.Length > MaxUpstreamLength) return false;
+        var slash = value.IndexOf('/');
+        if (slash <= 0 || !value[..slash].All(char.IsAsciiLetterLower)) return false;
+        var colon = value.IndexOf(':', slash + 1);
+        if (colon <= slash + 1 || colon == value.Length - 1) return false;
+        part = (value[..slash], value[(slash + 1)..colon], value[(colon + 1)..]);
+        return true;
+    }
+
     /// <summary>The custom action whose right makes and lists <paramref name="kind"/>; null for a drawing kind, which needs none.</summary>
     public static string? ActionOf(EMercatorDrawingKind kind) => kind switch
     {
@@ -32,6 +65,10 @@ public static class PcbKinds
     /// <summary>Whether the caller holds <paramref name="kind"/>'s right (D25): always for a drawing kind.</summary>
     public static async Task<bool> MayAsync(IPermissionService permissions, EMercatorDrawingKind kind, CancellationToken ct)
         => ActionOf(kind) is not { } action || await permissions.IsAllowedAsync(action, nameof(Entities.Drawing), ct);
+
+    /// <summary>Whether the caller holds the right of any PCB kind (D25): the PCB folder tree is theirs then.</summary>
+    public static async Task<bool> MayAnyAsync(IPermissionService permissions, CancellationToken ct)
+        => await MayAsync(permissions, PcbDesign, ct) || await MayAsync(permissions, PcbSymbol, ct) || await MayAsync(permissions, PcbFootprint, ct);
 
     /// <summary>How many of <paramref name="kind"/> a user may have (D24); drawings and style drawings count together.</summary>
     public static int QuotaOf(EMercatorDrawingKind kind, MercatorQuotas quotas) => kind switch

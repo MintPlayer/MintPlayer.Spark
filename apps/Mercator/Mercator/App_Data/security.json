@@ -269,6 +269,30 @@
       "resource": "QueryReadEditNewDelete/PcbComponent",
       "groupId": "3e010000-0000-4000-8000-000000000001",
       "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006e",
+      "resource": "EditNewDelete/PcbComponentFootprint",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006d",
+      "resource": "EditNewDelete/PcbComponentGate",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000070",
+      "resource": "EditNewDelete/PcbComponentParameter",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006f",
+      "resource": "EditNewDelete/PcbComponentPinPad",
+      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "isDenied": false
     }
   ]
 }

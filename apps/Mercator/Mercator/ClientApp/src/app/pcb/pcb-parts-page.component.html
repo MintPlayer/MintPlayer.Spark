@@ -1,0 +1,188 @@
+<section class="py-4 parts-page" data-pcb-parts>
+  <h1>{{ 'app.pcbPartsTitle' | t }}</h1>
+  <p class="lead">
+    {{ 'app.pcbPartsLead' | t }}
+    <a href="/licenses#pcb-libraries" target="_blank" rel="noopener" [title]="'app.pcbPartsCreditsTitle' | t" data-pcb-parts-credits>{{ 'app.pcbPartsCredits' | t }}</a>
+  </p>
+
+  <bs-form>
+    <div class="toolbar">
+      <input
+        type="search"
+        class="search"
+        spellcheck="false"
+        autocomplete="off"
+        [value]="query()"
+        [placeholder]="'app.pcbPartsSearch' | t"
+        [attr.aria-label]="'app.pcbPartsSearch' | t"
+        [title]="'app.pcbPartsSearchTitle' | t"
+        (input)="setQuery(typed($event))"
+        data-pcb-parts-search
+      />
+      <bs-select class="source" [title]="'app.pcbPartsSourceTitle' | t" [ngModel]="source()" (ngModelChange)="setSource($event)" data-pcb-parts-source>
+        @for (option of sources; track option.value) {
+          <option [ngValue]="option.value">{{ option.label | t }}</option>
+        }
+      </bs-select>
+      <input #importInput type="file" multiple hidden accept=".kicad_sym,.kicad_mod" (change)="importFiles($event)" data-pcb-parts-import-input />
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.pcbPartsImportTitle' | t" (click)="importInput.click()" data-pcb-parts-import>
+        {{ 'app.pcbPartsImport' | t }}
+      </button>
+    </div>
+  </bs-form>
+
+  @if (packs() === 'loading') {
+    <p class="working" data-pcb-parts-loading>{{ 'app.pcbPartsLoading' | t }}</p>
+  } @else if (packs() === 'failed') {
+    <bs-alert color="warning" data-pcb-parts-load-failed>
+      {{ 'app.pcbPartsLoadFailed' | t }}
+      <button type="button" [color]="colors.secondary" [title]="'app.toolsRetryTitle' | t" (click)="loadPacks()" data-pcb-parts-retry>{{ 'app.toolsRetry' | t }}</button>
+    </bs-alert>
+  }
+  @if (working()) {
+    <p class="working" data-pcb-parts-working>{{ 'app.pcbPartsWorking' | t }}</p>
+  }
+  @if (failed(); as message) {
+    <bs-alert color="danger" data-pcb-parts-error>{{ message }}</bs-alert>
+  }
+  @if (notice(); as message) {
+    <bs-alert color="success" data-pcb-parts-notice>{{ message }}</bs-alert>
+  }
+  @if (skipped().length > 0) {
+    <bs-alert color="warning" data-pcb-parts-skipped>
+      {{ 'app.pcbPartsSkipped' | t }}
+      <ul>
+        @for (line of skipped(); track $index) {
+          <li>{{ line }}</li>
+        }
+      </ul>
+    </bs-alert>
+  }
+
+  <bs-tab-control [border]="true" [activeTab]="tab()" (activeTabChange)="setTab($event)" data-pcb-parts-tabs>
+    @for (t of tabs; track t.kind) {
+      <bs-tab-page [tabId]="t.kind" [attr.data-pcb-parts-tab]="t.kind">
+        <ng-container *bsTabPageHeader>{{ t.label | t }} ({{ counts()[t.kind] }})</ng-container>
+        @if (kind() === t.kind) {
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow>
+              <div [xxs]="12" [lg]="7" class="groups" data-pcb-parts-groups>
+                @if (groups().length === 0) {
+                  <p class="empty" data-pcb-parts-empty>{{ 'app.pcbPartsNone' | t }}</p>
+                }
+                <bs-accordion [multi]="true">
+                  @for (group of groups(); track group.key) {
+                    <bs-accordion-tab [open]="isOpen(group)" (openChange)="setOpen(group, $event)" [attr.data-pcb-parts-group]="group.key">
+                      <ng-container *bsAccordionTabHeader>
+                        <span class="group-name">{{ libraryLabel(group) }}</span>
+                        <bs-badge [color]="group.source === 'mine' ? 'primary' : 'secondary'">{{ sourceLabel(group.source) }}</bs-badge>
+                        <span class="count">{{ group.rows.length }}</span>
+                      </ng-container>
+                      @if (isOpen(group)) {
+                        <bs-list-group>
+                          @for (row of rowsOf(group); track trackRow(row)) {
+                            <bs-list-group-item [active]="row === selected()">
+                              <button type="button" class="part" [attr.aria-pressed]="row === selected()" (click)="select(row)" [attr.data-pcb-parts-row]="row.name">
+                                <span class="name">{{ row.name }}</span>
+                                @if (copied(row)) {
+                                  <bs-badge color="info" data-pcb-parts-copied>{{ (row.source === 'mine' ? 'app.pcbPartsIsCopy' : 'app.pcbPartsHaveCopy') | t }}</bs-badge>
+                                }
+                                @if (row.description) {
+                                  <span class="description">{{ row.description }}</span>
+                                }
+                              </button>
+                            </bs-list-group-item>
+                          }
+                        </bs-list-group>
+                        @if (moreOf(group) > 0) {
+                          <button type="button" class="more" [color]="colors.secondary" (click)="showMore(group)" data-pcb-parts-more>
+                            {{ 'app.pcbPartsShowMore' | t }} ({{ moreOf(group) }})
+                          </button>
+                        }
+                      }
+                    </bs-accordion-tab>
+                  }
+                </bs-accordion>
+              </div>
+
+              <div [xxs]="12" [lg]="5" class="details" data-pcb-parts-details>
+                @if (selected(); as row) {
+                  <h2>{{ row.name }}</h2>
+                  <p class="where">
+                    <bs-badge [color]="row.source === 'mine' ? 'primary' : 'secondary'">{{ sourceLabel(row.source) }}</bs-badge>
+                    {{ row.library || ('app.pcbPartsNoLibrary' | t) }}
+                  </p>
+                  @if (row.description) {
+                    <p class="description">{{ row.description }}</p>
+                  }
+                  @if (row.keywords) {
+                    <p class="keywords"><strong>{{ 'app.pcbPartsKeywords' | t }}</strong> {{ row.keywords }}</p>
+                  }
+                  @if (details(); as d) {
+                    @if (d.licence) {
+                      <p class="licence" data-pcb-parts-licence>
+                        <strong>{{ 'app.pcbPartsLicence' | t }}</strong> {{ d.licence }} · {{ d.version }}
+                        @if (d.home) {
+                          · <a [href]="d.home" target="_blank" rel="noopener" data-pcb-parts-home>{{ 'app.pcbPartsHome' | t }}</a>
+                        }
+                        · <a href="/licenses#pcb-libraries" target="_blank" rel="noopener" data-pcb-parts-attribution>{{ 'app.pcbPartsAttribution' | t }}</a>
+                      </p>
+                    }
+                    @if (d.datasheet) {
+                      <p><a [href]="d.datasheet" target="_blank" rel="noopener" data-pcb-parts-datasheet>{{ 'app.pcbPartsDatasheet' | t }}</a></p>
+                    }
+                    <div class="previews">
+                      @for (p of d.previews; track $index) {
+                        <figure>
+                          <app-part-preview [preview]="p.preview" [label]="p.label" />
+                          <figcaption>{{ p.label }}</figcaption>
+                        </figure>
+                      }
+                    </div>
+                  } @else if (!failed()) {
+                    <p class="working">{{ 'app.pcbPartsReading' | t }}</p>
+                  }
+
+                  <div class="actions">
+                    @if (row.source === 'mine') {
+                      <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.pcbPartsOpenTitle' | t" (click)="open(row)" data-pcb-parts-open>{{ 'app.pcbPartsOpen' | t }}</button>
+                      @if (row.kind !== 'component' && libraryText() === null) {
+                        <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.pcbPartsLibraryTitle' | t" (click)="editLibrary(row)" data-pcb-parts-library>{{ 'app.pcbPartsLibrary' | t }}</button>
+                      }
+                    } @else {
+                      <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.pcbPartsCopyTitle' | t" (click)="copy()" data-pcb-parts-copy>
+                        {{ (copied(row) ? 'app.pcbPartsShowCopy' : 'app.pcbPartsCopy') | t }}
+                      </button>
+                    }
+                  </div>
+                  @if (libraryText() !== null) {
+                    <bs-form>
+                      <div class="library-edit">
+                        <input
+                          type="text"
+                          spellcheck="false"
+                          autocomplete="off"
+                          maxlength="200"
+                          [value]="libraryText()"
+                          [attr.aria-label]="'app.pcbPartsLibraryName' | t"
+                          [placeholder]="'app.pcbPartsLibraryName' | t"
+                          (input)="libraryText.set(typed($event))"
+                          (keydown.enter)="saveLibrary(row)"
+                          data-pcb-parts-library-name
+                        />
+                        <button type="button" [color]="colors.primary" [disabled]="working()" (click)="saveLibrary(row)" data-pcb-parts-library-save>{{ 'common.save' | t }}</button>
+                        <button type="button" [color]="colors.secondary" (click)="libraryText.set(null)" data-pcb-parts-library-cancel>{{ 'common.cancel' | t }}</button>
+                      </div>
+                    </bs-form>
+                  }
+                } @else {
+                  <p class="hint" data-pcb-parts-hint>{{ 'app.pcbPartsPick' | t }}</p>
+                }
+              </div>
+            </div>
+          </bs-grid>
+        }
+      </bs-tab-page>
+    }
+  </bs-tab-control>
+</section>

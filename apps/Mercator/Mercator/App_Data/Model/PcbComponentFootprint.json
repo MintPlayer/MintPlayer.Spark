@@ -11,10 +11,12 @@
       {
         "id": "bb3ce050-f889-4b8c-a705-6437992c267b",
         "name": "Footprint",
-        "dataType": "string",
+        "dataType": "Reference",
         "isRequired": false,
         "isReadOnly": false,
         "order": 2,
+        "query": "My_PcbFootprints",
+        "referenceType": "Mercator.Entities.Drawing",
         "isArray": false,
         "showedOn": "Query, PersistentObject",
         "rules": []

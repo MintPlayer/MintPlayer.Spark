@@ -166,6 +166,38 @@ class PcbFootprintChoice {
   var pinPads: List<PcbPinPads> = List<PcbPinPads>()
 }
 
+// How a footprint is assembled (D18): Auto derives it from the pads (all SMD, all through-hole, both, or neither); the others
+// override it. Pick-and-place lists the SMD and mixed parts, and the BOM marks the through-hole ones.
+enum PcbAssemblyType {
+  Auto = 0,
+  ThroughHole = 1,
+  Smd = 2,
+  Mixed = 3,
+  None = 4
+}
+
+// What a library part says about itself (D6, D8, D18, D19; PRD §5.4 L1): set on a symbol or a footprint drawing, never on a design.
+class PcbPartInfo {
+  // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own, and an SPDX id (CC0-1.0, CC-BY-SA-4.0).
+  // Set by the importer or the wizard, and kept through every copy and edit, so a shared part keeps its licence (#849).
+  var source: string = ""
+  var licence: string = ""
+  // The part's name where it came from (library:name), for the attribution; empty for the user's own.
+  var upstream: string = ""
+  // The library name the lists group by (D6).
+  var library: string = ""
+  var description: string = ""
+  var keywords: string = ""
+  // A link, never an uploaded file (D19).
+  var datasheet: string = ""
+  // A footprint's mask and paste expansion per side, which its pads inherit (D18). While the inherit flag is on, the board's applies.
+  var maskExpansion: f64 = 0.0
+  var pasteExpansion: f64 = 0.0
+  var inheritMask: bool = true
+  var inheritPaste: bool = true
+  var assembly: PcbAssemblyType = PcbAssemblyType.Auto
+}
+
 // The design's copy of a component (D5): what was placed, with where it came from.
 class PcbComponent {
   // Unique in the design; what PcbPart.component names.
@@ -186,6 +218,9 @@ class PcbComponent {
   // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own; the importer sets them.
   var source: string = ""
   var licence: string = ""
+  // For the BOM and the part's properties; the datasheet is a link (D19).
+  var description: string = ""
+  var datasheet: string = ""
 }
 
 // The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
@@ -200,4 +235,6 @@ class PcbDesign {
   var nextId: i32 = 1
   // The schematic-to-board sync is frozen (D4): the board keeps its netlist, and the changes wait.
   var frozen: bool = false
+  // A symbol's or a footprint's own data (L1); null in a design.
+  var part: PcbPartInfo? = null
 }

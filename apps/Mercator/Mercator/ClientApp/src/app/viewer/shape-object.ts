@@ -1,6 +1,6 @@
 import { Color } from '@mintplayer/mercator-cad';
 import { areaFromUnit, areaToUnit, fromRadians, lengthFromUnit, lengthToUnit, METRIC_SCALE, toRadians, type LengthScale } from '@mintplayer/mercator-core';
-import { EMPTY_ROWS, STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
+import { EMPTY_ROWS, PCB_LENGTH_ROWS, STYLE_MODE_GROUPS, styleModeGroupOf, type PropertyChange, type PropertyRow, type PropertyValue } from '@mintplayer/mercator-snap';
 import {
   attributeValue,
   scaffoldPersistentObject,
@@ -139,6 +139,8 @@ const LENGTH_ROWS: ReadonlySet<string> = new Set([
   // Annotation (annotation PRD F1). A view's own width and height are sizes on the paper, so they are not here.
   'insertRowSpacing', 'insertColumnSpacing', 'imageWidth', 'imageHeight', 'viewCenterX', 'viewCenterY',
   'dimensionMeasurement', 'dimensionTextX', 'dimensionTextY', 'leaderTextHeight', 'leaderArrowSize',
+  // A symbol's pin and a footprint's pad (PCB PRD §5.4 L6).
+  ...PCB_LENGTH_ROWS,
 ]);
 
 /** The number rows that are areas, in drawing units squared. */

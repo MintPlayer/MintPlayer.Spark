@@ -9,6 +9,7 @@ import {
   NODE_COMMANDS,
   ORGANISE_COMMANDS,
   PARCEL_COMMANDS,
+  PCB_COMMANDS,
   POINT_COMMANDS,
   SELECTION_COMMANDS,
   SURVEY_COMMANDS,
@@ -36,7 +37,7 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', ...READING_ANNOTATE_IDS]);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', 'pcbPinsOnGrid', ...READING_ANNOTATE_IDS]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -53,6 +54,9 @@ export const keyOf = (prefix: string, key: string): string => `app.${prefix}${ke
  */
 export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // PCB PRD §5.4 L6: the tools of a symbol and a footprint drawing, and the check of a symbol's pins.
+  ...PCB_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'pcbPinsOnGrid', group: 'view', aliases: [], name: keyOf('cmd', 'pcbPinsOnGrid') },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

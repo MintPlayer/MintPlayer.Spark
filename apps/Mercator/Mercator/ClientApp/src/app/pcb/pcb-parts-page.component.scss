@@ -1,0 +1,117 @@
+// The parts page (docs/mercator_pcb_PRD.md §5.4 L8): the search and the filter above the tabs, the groups on the left and the
+// selected part on the right (below them on a narrow screen).
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+
+  .search {
+    flex: 1 1 16rem;
+  }
+
+  .source {
+    flex: 0 0 12rem;
+  }
+}
+
+.working,
+.empty,
+.hint {
+  color: var(--bs-secondary-color);
+}
+
+.groups {
+  margin-top: 1rem;
+
+  .group-name {
+    font-weight: 500;
+    margin-right: 0.5rem;
+  }
+
+  .count {
+    margin-left: 0.5rem;
+    color: var(--bs-secondary-color);
+  }
+
+  .more {
+    margin-top: 0.5rem;
+  }
+}
+
+// A row is a button filling its list item, so the keyboard reaches it; the item draws the active one.
+.part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+
+  .name {
+    font-family: var(--bs-font-monospace);
+  }
+
+  .description {
+    flex-basis: 100%;
+    font-size: 0.875em;
+    opacity: 0.8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.details {
+  margin-top: 1rem;
+
+  h2 {
+    font-size: 1.25rem;
+    font-family: var(--bs-font-monospace);
+    overflow-wrap: anywhere;
+  }
+
+  .description {
+    white-space: pre-line;
+  }
+
+  .previews {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+
+    figure {
+      flex: 1 1 12rem;
+      margin: 0;
+    }
+
+    app-part-preview {
+      display: block;
+      height: 14rem;
+    }
+
+    figcaption {
+      font-size: 0.875em;
+      color: var(--bs-secondary-color);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .actions,
+  .library-edit {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+
+  .library-edit input {
+    flex: 1 1 12rem;
+  }
+}

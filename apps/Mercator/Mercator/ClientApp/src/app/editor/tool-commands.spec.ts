@@ -57,4 +57,14 @@ describe('toolShown (tool windows PRD D12)', () => {
     expect([toolShown('selectAdd', false, false), toolShown('selectAdd', false, true)]).toEqual([false, true]);
     expect(toolShown('somethingNewer', true, true)).toBe(false);
   });
+
+  it('shows a symbol’s and a footprint’s tools in their own kind only, and hides the survey tools there (PCB PRD §5.4 L6)', () => {
+    expect([toolShown('pcbPin', false, false), toolShown('pcbPin', false, false, 'PcbSymbol'), toolShown('pcbPin', false, false, 'PcbFootprint')]).toEqual([false, true, false]);
+    expect([toolShown('pcbPad', false, false), toolShown('pcbPad', false, false, 'PcbSymbol'), toolShown('pcbPad', false, false, 'PcbFootprint')]).toEqual([false, false, true]);
+    expect([toolShown('pcbPlaceholder', false, false, 'PcbSymbol'), toolShown('pcbPlaceholder', false, false, 'PcbFootprint'), toolShown('pcbPlaceholder', false, false, 'PcbDesign')]).toEqual([true, true, false]);
+    expect([toolShown('pcbPinsOnGrid', false, false, 'PcbSymbol'), toolShown('pcbPinsOnGrid', false, false, 'PcbFootprint')]).toEqual([true, false]);
+    expect([toolShown('pcbPin1', false, false, 'PcbFootprint'), toolShown('surveyPolar', false, false), toolShown('surveyPolar', false, false, 'PcbFootprint')]).toEqual([true, true, false]);
+    // The line, circle and text tools stay.
+    expect(toolShown('line', false, false, 'PcbFootprint')).toBe(true);
+  });
 });

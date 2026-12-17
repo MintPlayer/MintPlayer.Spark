@@ -13,6 +13,7 @@ import {
   PartEncoder,
   PartialDocument,
   type RecordObject,
+  StreamedRestore,
   streamDwg,
   streamDxf,
   streamPyt,
@@ -551,15 +552,22 @@ class StreamingImport {
     const dwg = format !== 'dxf';
     let pass: 'head' | 'entities' = 'head';
     if (!dwg) source.onRead = () => this.reporter.report(pass, source.furthest, file.size);
+    // Mercator's own members back from their XRecords as the parts come, as `readCadFile` does for a file read whole: a PCB design and
+    // its pins and pads (#851), and an animation (#850). Without it a part's pins came in as plain lines (PCB PRD §5.4 L7).
+    const restore = new StreamedRestore();
     const stream = new ImportStream({
       begin: (document) => {
+        restore.begin(document);
         this.headPassEnded = performance.now();
         this.context = new DrawContext(document, textOptions());
         if (!dwg) this.reporter.report('head', file.size, file.size, true);
         pass = 'entities';
         source.furthest = 0;
       },
-      entity: (entity, record, place) => {
+      entity: (read, record, place) => {
+        // A PCB entity's placeholder geometry is left out: its places stay empty.
+        const entity = restore.entity(read);
+        if (entity === null) return;
         this.add(entity, record, place);
         if (dwg && (this.index.count & 1023) === 0) this.reporter.report('entities', this.index.count, null);
       },

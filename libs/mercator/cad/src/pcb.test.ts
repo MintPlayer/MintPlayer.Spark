@@ -50,6 +50,8 @@ import {
   restorePcb,
   toRecords,
   transformEntity,
+  writeDocumentDxf,
+  writeDxf,
   TransformRefused,
   mirrorAcross,
   rotationAbout,
@@ -63,6 +65,7 @@ import {
   type RecordObject,
 } from './index';
 import { splitSource } from './testing/split-source';
+import { streamedImport } from './testing/stream-import';
 
 // Spike S1 of docs/mercator_pcb_PRD.md (D3): PCB data in Mercator's own model, through the records, the edit operations and a DXF and a DWG.
 
@@ -381,7 +384,35 @@ describe('a DXF and a DWG', () => {
       const read = readCadFile(await written(document, format, ACadVersion.AC1032, 10)).document;
       expect(pcbRecords(read, handles)).toEqual(pcbRecords(document, handles));
     });
+
+    // The app's import streams the file (D33) and restored nothing: the pads came back as plain geometry with inert XRecords, and the
+    // layers without their roles (found by hand in "New component", PCB PRD §5.4 L7, 2026-12-17).
+    it(`come back into the model through the app's streamed import (${format})`, async () => {
+      const { document, handles } = board();
+      const read = streamedImport(await written(document, format, ACadVersion.AC1032, 10), format);
+      expect(pcbRecords(read, handles)).toEqual(pcbRecords(document, handles));
+      expect(read.header.pcb).not.toBeNull();
+      expect(read.blockRecords.get('FP_R0603')!.entities.map((entity) => entity.constructor.name)).toEqual(['PcbPad']);
+      expect(read.modelSpace()!.entities.some((entity) => entity.xDictionary?.get(PCB_ENTITY_RECORD) instanceof Object)).toBe(false);
+    });
   }
+
+  // A new part's drawing (a template, a part from a pack) is written in memory and imported as a DXF (PCB PRD §5.4 L6, L7). The bare
+  // writer lost every pin, pad and layer role on the way in, found by hand in "New component" (2026-12-17).
+  for (const reader of ['whole', 'streamed'] as const) {
+    it(`come back into the model when a whole document is written in memory (writeDocumentDxf), read ${reader}`, () => {
+      const { document, handles } = board();
+      const bytes = writeDocumentDxf(document).data;
+      const read = reader === 'whole' ? readCadFile(bytes).document : streamedImport(bytes, 'dxf');
+      expect(pcbRecords(read, handles)).toEqual(pcbRecords(board().document, handles));
+      expect(read.header.pcb).not.toBeNull();
+      expect(read.blockRecords.get('FP_R0603')!.entities.map((entity) => entity.constructor.name)).toEqual(['PcbPad']);
+    });
+  }
+
+  it('write a document with no PCB data or animation in memory as the bare writer does, byte for byte', () => {
+    expect(writeDocumentDxf(template()).data).toEqual(writeDxf(template()).data);
+  });
 
   it('show a pad, a via and a pin as geometry a viewer draws', async () => {
     const { document } = board();

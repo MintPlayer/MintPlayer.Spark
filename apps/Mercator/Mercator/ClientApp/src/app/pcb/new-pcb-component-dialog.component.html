@@ -1,0 +1,207 @@
+<bs-modal size="lg" [open]="true" (openChange)="$event || closed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.pcbNewHeading' | t }}</ng-container>
+  <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+  <bs-form data-pcb-new>
+    <bs-grid stopFullWidthAt="never">
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-name">{{ 'app.pcbNewName' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <input id="pcb-new-name" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbNewNameTitle' | t" [value]="name()" (input)="name.set($any($event.target).value)" data-pcb-new-name />
+        </div>
+      </div>
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-prefix">{{ 'app.pcbNewPrefix' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <input id="pcb-new-prefix" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbNewPrefixTitle' | t" [value]="prefix()" (input)="prefix.set($any($event.target).value)" data-pcb-new-prefix />
+        </div>
+      </div>
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-value">{{ 'app.pcbNewValue' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <input id="pcb-new-value" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbNewValueTitle' | t" [value]="value()" (input)="value.set($any($event.target).value)" data-pcb-new-value />
+        </div>
+      </div>
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-library">{{ 'app.pcbNewLibrary' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <input id="pcb-new-library" type="text" spellcheck="false" autocomplete="off" [title]="'app.pcbNewLibraryTitle' | t" [value]="library()" (input)="library.set($any($event.target).value)" data-pcb-new-library />
+        </div>
+      </div>
+
+      <h3 class="part">{{ 'app.pcbNewPackage' | t }}</h3>
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-footprint-from">{{ 'app.pcbNewFootprintFrom' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <bs-select id="pcb-new-footprint-from" [ngModel]="footprintFrom()" (ngModelChange)="footprintFrom.set($event)" data-pcb-new-footprint-from>
+            <option [ngValue]="'wizard'">{{ 'app.pcbNewFromWizard' | t }}</option>
+            <option [ngValue]="'mine'" [disabled]="footprints().length === 0">{{ 'app.pcbNewFromMine' | t }}</option>
+          </bs-select>
+        </div>
+      </div>
+      @if (footprintFrom() === 'wizard') {
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="pcb-new-family">{{ 'app.pcbNewFamily' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="pcb-new-family" [title]="'app.pcbNewFamilyTitle' | t" [ngModel]="family()" (ngModelChange)="setFamily($event)" data-pcb-new-family>
+              @for (f of families; track f.value) {
+                <option [ngValue]="f.value">{{ 'app.pcbFamily' + f.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+        @if (familyChoice().name === 'Chip') {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="pcb-new-chip-kind">{{ 'app.pcbNewChipKind' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="pcb-new-chip-kind" [ngModel]="chipKind()" (ngModelChange)="chipKind.set($event)" data-pcb-new-chip-kind>
+                @for (k of chipKinds; track k.value) {
+                  <option [ngValue]="k.value">{{ 'app.pcbChipKind' + k.name | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="pcb-new-chip-size">{{ 'app.pcbNewChipSize' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="pcb-new-chip-size" [ngModel]="chipSize()" (ngModelChange)="chipSize.set($event)" data-pcb-new-chip-size>
+                @for (size of chipSizes; track size) {
+                  <option [ngValue]="size">{{ size }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        } @else if (familyChoice().name === 'Sod') {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="pcb-new-sod">{{ 'app.pcbNewSodCase' | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              <bs-select id="pcb-new-sod" [ngModel]="sodCode()" (ngModelChange)="sodCode.set($event)" data-pcb-new-sod>
+                @for (code of sodCodes; track code) {
+                  <option [ngValue]="code">SOD-{{ code }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        } @else {
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="4" for="pcb-new-pins">{{ (familyChoice().name === 'PinHeader' ? 'app.pcbNewPinsPerRow' : 'app.pcbNewPins') | t }}</label>
+            <div [xxs]="12" [sm]="8">
+              @if (familyChoice().pins; as counts) {
+                <bs-select id="pcb-new-pins" [ngModel]="pinsText()" (ngModelChange)="pinsText.set($event)" data-pcb-new-pins>
+                  @for (count of counts; track count) {
+                    <option [ngValue]="'' + count">{{ count }}</option>
+                  }
+                </bs-select>
+              } @else {
+                <input id="pcb-new-pins" type="text" inputmode="numeric" autocomplete="off" [title]="'app.pcbNewPinsTitle' | t" [value]="pinsText()" (input)="pinsText.set($any($event.target).value)" data-pcb-new-pins />
+                @if (pinsUsed(); as used) {
+                  <small class="note">{{ 'app.pcbNewPinsUsed' | t }} {{ used }}</small>
+                }
+              }
+            </div>
+          </div>
+          @if (familyChoice().name === 'PinHeader') {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="pcb-new-rows">{{ 'app.pcbNewRows' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <bs-select id="pcb-new-rows" [ngModel]="rows()" (ngModelChange)="rows.set($event)" data-pcb-new-rows>
+                  <option [ngValue]="1">1</option>
+                  <option [ngValue]="2">2</option>
+                </bs-select>
+              </div>
+            </div>
+          }
+          @if (familyChoice().pitch) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="4" for="pcb-new-pitch">{{ 'app.pcbNewPitch' | t }}</label>
+              <div [xxs]="12" [sm]="8">
+                <input id="pcb-new-pitch" type="text" inputmode="decimal" autocomplete="off" [placeholder]="'app.pcbNewPitchDefault' | t" [title]="'app.pcbNewPitchTitle' | t" [value]="pitchText()" (input)="pitchText.set($any($event.target).value)" data-pcb-new-pitch />
+              </div>
+            </div>
+          }
+        }
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="pcb-new-density">{{ 'app.pcbNewDensity' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="pcb-new-density" [title]="'app.pcbNewDensityTitle' | t" [ngModel]="density()" (ngModelChange)="density.set($event)" data-pcb-new-density>
+              @for (d of densities; track d.value) {
+                <option [ngValue]="d.value">{{ 'app.pcbDensity' + d.name | t }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      } @else {
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="pcb-new-my-footprint">{{ 'app.pcbNewMyFootprint' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="pcb-new-my-footprint" [ngModel]="myFootprint()" (ngModelChange)="myFootprint.set($event)" data-pcb-new-my-footprint>
+              <option [ngValue]="null">—</option>
+              @for (part of footprints(); track part.key) {
+                <option [ngValue]="part.key">{{ part.name }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      }
+
+      <h3 class="part">{{ 'app.pcbNewPinsSection' | t }}</h3>
+      <div bsRow class="field">
+        <label [xxs]="12" [sm]="4" for="pcb-new-symbol-from">{{ 'app.pcbNewSymbolFrom' | t }}</label>
+        <div [xxs]="12" [sm]="8">
+          <bs-select id="pcb-new-symbol-from" [ngModel]="symbolFrom()" (ngModelChange)="symbolFrom.set($event)" data-pcb-new-symbol-from>
+            <option [ngValue]="'table'">{{ 'app.pcbNewFromTable' | t }}</option>
+            <option [ngValue]="'mine'" [disabled]="symbols().length === 0">{{ 'app.pcbNewFromMine' | t }}</option>
+          </bs-select>
+        </div>
+      </div>
+      @if (symbolFrom() === 'table') {
+        <div bsRow class="field">
+          <label [xxs]="12" for="pcb-new-table">{{ 'app.pcbNewTable' | t }}</label>
+          <div [xxs]="12">
+            <textarea id="pcb-new-table" rows="6" spellcheck="false" [title]="'app.pcbNewTableTitle' | t" [value]="pinTable()" (input)="pinTable.set($any($event.target).value)" data-pcb-new-table></textarea>
+          </div>
+        </div>
+        @for (note of tableNotes(); track $index) {
+          <bs-alert color="warning" data-pcb-new-table-note>{{ note }}</bs-alert>
+        }
+      } @else {
+        <div bsRow class="field">
+          <label [xxs]="12" [sm]="4" for="pcb-new-my-symbol">{{ 'app.pcbNewMySymbol' | t }}</label>
+          <div [xxs]="12" [sm]="8">
+            <bs-select id="pcb-new-my-symbol" [ngModel]="mySymbol()" (ngModelChange)="mySymbol.set($event)" data-pcb-new-my-symbol>
+              <option [ngValue]="null">—</option>
+              @for (part of symbols(); track part.key) {
+                <option [ngValue]="part.key">{{ part.name }}</option>
+              }
+            </bs-select>
+          </div>
+        </div>
+      }
+    </bs-grid>
+
+    <div class="pictures">
+      <figure>
+        <app-part-preview [preview]="symbolPicture()" [label]="'app.pcbNewSymbolPreview' | t" data-pcb-new-symbol-preview />
+        <figcaption>{{ 'app.pcbNewSymbolPreview' | t }}</figcaption>
+      </figure>
+      <figure>
+        <app-part-preview [preview]="footprintPicture()" [label]="footprint()?.name ?? ''" data-pcb-new-footprint-preview />
+        <figcaption>{{ footprint()?.name || ('app.pcbNewFootprintPreview' | t) }}</figcaption>
+      </figure>
+    </div>
+    @if (map(); as mapped) {
+      @if (mapped.check.unmappedPins.length > 0) {
+        <bs-alert color="warning" data-pcb-new-unmapped>{{ 'app.pcbPinsUnmapped' | t }} {{ unmappedText() }}</bs-alert>
+      }
+      @if (mapped.check.unusedPads.length > 0) {
+        <bs-alert color="info" data-pcb-new-unused>{{ 'app.pcbPinsUnused' | t }} {{ unusedText() }}</bs-alert>
+      }
+    }
+    @if (failed(); as message) {
+      <bs-alert color="danger" data-pcb-new-failed>{{ message }}</bs-alert>
+    }
+  </bs-form>
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="busy()" [title]="'app.pcbDialogCancelTitle' | t" (click)="closed.emit()" data-pcb-new-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!canCreate()" [title]="'app.pcbNewCreateTitle' | t" (click)="create()" data-pcb-new-create>{{ (busy() ? 'app.pcbNewCreating' : 'app.pcbNewCreate') | t }}</button>
+  </ng-container>
+</bs-modal>

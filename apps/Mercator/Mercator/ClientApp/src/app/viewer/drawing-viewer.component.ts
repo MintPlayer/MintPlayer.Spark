@@ -107,6 +107,8 @@ import {
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
   PARCELS_DIALOG,
+  PCB_PAD_DIALOG,
+  PCB_PIN_DIALOG,
   RENUMBER_DIALOG,
   FIT_DIALOG,
   IDENTITY,
@@ -181,7 +183,7 @@ import { StarterService } from './starter.service';
 import { StyleDrawingHost } from './style-drawing-host';
 import { StyleLayerDialogComponent } from './style-layer-dialog.component';
 import { isStarterKey } from './local-source';
-import { isPcbKind, STYLE_DRAWING_COMMANDS } from './style-protocol';
+import { isPcbKind, STYLE_DRAWING_COMMANDS, type DrawingKind } from './style-protocol';
 import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -208,6 +210,7 @@ import type { AnimationFrameResponse } from './animation/animation.protocol';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
 import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
+import { isPartKind, pcbPartTemplate } from '../import/pcb-part-template';
 import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
@@ -222,6 +225,8 @@ import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
+import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
 import { ConvertCrsDialogComponent, type StoreDrawing } from './crs/convert-crs-dialog.component';
@@ -628,6 +633,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    PcbPadDialogComponent,
+    PcbPinDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
     ConvertCrsDialogComponent,
@@ -1009,6 +1016,8 @@ export class DrawingViewerComponent {
   protected readonly pasteSpecialOpen = signal(false);
   protected readonly quickSelectDialog = QUICK_SELECT_DIALOG;
   protected readonly renumberDialog = RENUMBER_DIALOG;
+  protected readonly pcbPinDialog = PCB_PIN_DIALOG;
+  protected readonly pcbPadDialog = PCB_PAD_DIALOG;
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -1172,10 +1181,15 @@ export class DrawingViewerComponent {
     const lang = here.queryParams['lang'];
     void this.router.navigate(['/query/my-drawings'], { queryParams: lang === undefined ? {} : { lang }, fragment: here.fragment ?? undefined });
   }
-  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24). */
-  readonly angleUnit = this.displayPreferences.angleUnit;
-  /** The unit lengths and coordinates are typed and shown in (D21, D22): the user's. */
-  readonly lengthUnit = this.displayPreferences.lengthUnit;
+  /**
+   * A PCB drawing is typed and shown in mm and degrees, whatever units the user surveys in (PCB PRD D10, §5.4 L6): a pin typed at
+   * 2.54 is 2.54 mm. P3 adds mil and the board's own display unit.
+   */
+  protected readonly pcb = computed(() => isPcbKind(this.styles.kind()));
+  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in a PCB drawing. */
+  readonly angleUnit = computed(() => (this.pcb() ? ('deg' as const) : this.displayPreferences.angleUnit()));
+  /** The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or mm in a PCB drawing. */
+  readonly lengthUnit = computed(() => (this.pcb() ? ('mm' as const) : this.displayPreferences.lengthUnit()));
   protected readonly lengthUnits = LENGTH_UNITS;
   /** The drawing's own unit, from its header (D23). */
   protected readonly drawingUnit = computed(() => drawingUnitOf(this.stylesPage.insUnits()));
@@ -1477,8 +1491,14 @@ export class DrawingViewerComponent {
    * standard tables and objects (`libs/mercator/cad/templates`). A refusal shows as the drawing's error; it does not
    * loop, because an import that went through leaves the drawing with content.
    */
-  private async startNewDrawing(version: number): Promise<void> {
+  private async startNewDrawing(version: number, kind: DrawingKind): Promise<void> {
     try {
+      // PCB PRD §5.4 L6: a symbol and a footprint start from a template of their own (mm, the kind's layers, the part's data).
+      if (isPartKind(kind)) {
+        await this.imports.import(this.key(), version, await pcbPartTemplate(kind));
+        this.reopenDrawing();
+        return;
+      }
       const response = await fetch('/templates/new-drawing.dxf');
       if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
       await this.imports.import(this.key(), version, await response.blob());
@@ -2288,6 +2308,22 @@ export class DrawingViewerComponent {
   /** The text of a clipboard message: its `{0}`, `{1}` filled in. */
   private clipText(key: string, ...values: (string | number)[]): string {
     return values.reduce<string>((text, value, i) => text.replace(`{${i}}`, String(value)), this.lang.t(keyOf('message', key)));
+  }
+
+  /**
+   * "Pins on grid" (PCB PRD §5.4 L6, D10): the symbol's pins whose free end is off the 50 mil grid, one line each, so a wire can join
+   * them. The worker reads the pins, as the drawing is only partly in memory.
+   */
+  private async checkPinsOnGrid(): Promise<void> {
+    const owner = this.activeOwner();
+    if (owner === null) return;
+    const { total, off } = await this.annotation.ask({ kind: 'pcbPins', owner });
+    if (off.length === 0) {
+      this.log(this.clipText(total === 0 ? 'pcbNoPins' : 'pcbPinsOnGrid', total));
+      return;
+    }
+    this.log(this.clipText('pcbPinsOffGrid', off.length, total));
+    for (const pin of off) this.log(this.clipText('pcbPinOffGrid', pin.number, pin.name, Math.round(pin.x * 1000) / 1000, Math.round(pin.y * 1000) / 1000));
   }
 
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
@@ -3464,6 +3500,9 @@ export class DrawingViewerComponent {
         return;
       case 'imageZone':
         this.pickImageZone();
+        return;
+      case 'pcbPinsOnGrid':
+        void this.checkPinsOnGrid();
         return;
       case 'plot':
       case 'penTables':
@@ -5718,7 +5757,7 @@ export class DrawingViewerComponent {
         if (!message.cancelled) this.exportError.set(message.message);
         return;
       case 'empty':
-        void this.startNewDrawing(message.version);
+        void this.startNewDrawing(message.version, message.kind);
         return;
       case 'failed': {
         this.metrics.failures.push(message.message);

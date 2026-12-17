@@ -124,6 +124,9 @@ public class WebhookEndpointManagementTests : AppsTestHost
         await PublishAsync(new OrderShipped("o-1", 1, null), WebhookOwner.User(ann.Id!));
         await UntilSettledAsync(endpointId, 1);
         var original = (await DeliveriesAsync(endpointId)).Single();
+        // The handler writes the endpoint's success after the delivery's own save: wait for it, or this test's edit races it and a
+        // relational store refuses the edit as a concurrent change (SQL Server leg, PR #866).
+        await UntilEndpointAsync(endpointId, e => e.LastSuccessUtc is not null, "its success recorded");
 
         using (var session = Factory.OpenSession())
         {

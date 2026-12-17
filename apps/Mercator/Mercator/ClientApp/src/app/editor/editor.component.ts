@@ -47,6 +47,7 @@ import {
 import { OverCornerDirective } from './over-corner.directive';
 import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
+import type { DrawingKind } from '../viewer/style-protocol';
 import { toolCommands, toolShown } from './tool-commands';
 import { modePressed } from './tool-modes';
 import { ToolSetService } from './tool-set.service';
@@ -160,6 +161,8 @@ export default class EditorComponent {
   protected readonly isStarter = isStarterKey;
   /** Styles PRD D23: whether the open drawing is a style drawing, which has the Styles panel and the Hotspot tools. */
   protected readonly styleDrawing = computed(() => this.viewer()?.styles.isStyleDrawing() ?? false);
+  /** The open drawing's kind, as the server says it: a symbol and a footprint have tools of their own (PCB PRD §5.4 L6). */
+  protected readonly drawingKind = computed<DrawingKind>(() => this.viewer()?.styles.kind() ?? 'Drawing');
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
@@ -213,7 +216,8 @@ export default class EditorComponent {
     this.lang.language();
     const styleDrawing = this.styleDrawing();
     const finger = this.finger();
-    const shown = this.customizing() ? undefined : (command: string) => toolShown(command, styleDrawing, finger);
+    const kind = this.drawingKind();
+    const shown = this.customizing() ? undefined : (command: string) => toolShown(command, styleDrawing, finger, kind);
     return new Map(this.tools.tree().map((window) => [window.id, barGroups(window, this.t, shown)]));
   });
   protected readonly messages = computed(() => {

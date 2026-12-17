@@ -82,6 +82,16 @@
           "alias": "my-footprints",
           "order": 4,
           "rights": [ "NewPcbFootprint/Drawing" ]
+        },
+        {
+          "_comment": "docs/mercator_pcb_PRD.md §5.4 L8: the built-in parts beside the user's own, a page of Mercator's own.",
+          "id": "3e020000-0000-4000-8000-000000000205",
+          "name": "programUnits.pcbParts",
+          "icon": "bi-collection",
+          "type": "url",
+          "url": "/pcb/parts",
+          "order": 5,
+          "rights": [ "Query/PcbComponent" ]
         }
       ]
     },

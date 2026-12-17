@@ -42,11 +42,13 @@ import {
   drawingIdOf,
   FOLDER_TYPE,
   freeFolderName,
+  hiddenInside,
   type LibraryInfo,
   libraryColumns,
   libraryIcon,
   libraryMessages,
   libraryNodes,
+  PCB_LISTS,
   rowOf,
   SHARED_ID,
   STARTER_ID,
@@ -60,7 +62,16 @@ import {
 
 /** The caller's folders (`FolderActions.My_Folders`): an administrator's row filter would list everyone's. */
 const MY_FOLDERS = 'my-folders';
-/** One request reads the whole library (D4): `QueryReadPath.MaxTake`, well above the quotas of 100 drawings and 200 folders. */
+/** The caller's PCB folders (`FolderActions.My_PcbFolders`, PCB PRD §5.4 L8), which the three PCB lists share. */
+const MY_PCB_FOLDERS = 'my-pcb-folders';
+/** A plan's list has no part library. */
+const PLAN_UNSHOWN: ReadonlySet<string> = new Set(['Library']);
+/** A part has no coordinate system or linework, and each PCB list holds one kind. */
+const PART_UNSHOWN: ReadonlySet<string> = new Set(['Crs', 'Linework', 'Kind']);
+/**
+ * One request reads the whole library (D4): `QueryReadPath.MaxTake`, well above the quotas of 100 drawings and 200 folders.
+ * A PCB kind may have 2,000 (PCB PRD D24): its list reads page by page.
+ */
 const TAKE = 1000;
 /** `/spark/po/delete-many` deletes at most this many rows in one request. */
 const DELETE_BATCH = 200;
@@ -128,7 +139,15 @@ export class LibraryViewComponent {
   private readonly pendingTasks = inject(PendingTasks);
   private readonly uploader = inject(DrawingUploadService);
 
+  /**
+   * The PCB kind this list shows, or null for My drawings (PCB PRD §5.4 L8). The PCB lists share the PCB folder tree, have no
+   * starter, and take no upload: an upload makes a drawing, which a PCB folder never holds.
+   */
+  private readonly pcbKind = computed(() => PCB_LISTS.get(this.context().query.name) ?? null);
+  private readonly foldersQuery = computed(() => (this.pcbKind() === null ? MY_FOLDERS : MY_PCB_FOLDERS));
   private readonly drawings = signal<readonly QueryResultItem[]>([]);
+  /** The folders of the caller's PCB drawings of the other PCB kinds, which this list does not show; a folder's delete takes them. */
+  private readonly hidden = signal<readonly (string | null)[]>([]);
   private readonly folders = signal<readonly QueryResultItem[]>([]);
   private readonly starter = signal<StarterInfo | null>(null);
   private readonly folderDisabled = signal<readonly string[]>([]);
@@ -183,8 +202,10 @@ export class LibraryViewComponent {
   });
   protected readonly columns = computed(() => {
     const cells = this.cells();
+    // The plans and the parts share Drawing's columns; each list leaves out what means nothing to it (§5.4 L8).
+    const unshown = this.pcbKind() === null ? PLAN_UNSHOWN : PART_UNSHOWN;
     return libraryColumns(
-      this.context().columns(),
+      this.context().columns().filter((column) => !unshown.has(column.name)),
       (column) => this.lang.resolve(column.label) || column.name,
       (row, column) => cells.get(row.id)?.get(column.name),
     );
@@ -195,7 +216,7 @@ export class LibraryViewComponent {
   protected readonly uploadName: UploadNameResolver = (file) => drawingNameOf(file.name);
   private readonly canImport = this.uploader.supported();
   /** Upload makes drawings as New does, so it follows New: the right, unless the list withholds it past a quota. */
-  protected readonly uploadable = computed(() => this.canImport && this.context().offersCreate());
+  protected readonly uploadable = computed(() => this.canImport && this.pcbKind() === null && this.context().offersCreate());
   /** The storage the drawings take, as the upload dialog said it (D29 of the main PRD). */
   protected readonly storageText = computed(() => {
     const storage = this.storage();
@@ -326,20 +347,25 @@ export class LibraryViewComponent {
     const serial = ++this.loadSerial;
     const context = this.context();
     const scope = this.scope();
-    const [folders, page, info] = await Promise.all([
-      this.spark.executeQuery(MY_FOLDERS, { take: TAKE }).catch((error: unknown) => {
+    const pcbKind = this.pcbKind();
+    const [folders, rows, info, hidden] = await Promise.all([
+      this.spark.executeQuery(this.foldersQuery(), { take: TAKE }).catch((error: unknown) => {
         context.showError(this.failure(error, 'app.libLoadFailed'));
         return null;
       }),
-      // A failure shows in the grid's alert and answers an empty page.
-      context.fetch({ parentId: null, page: 1, perPage: TAKE, sortColumns: [], filters: {}, params: undefined, signal: new AbortController().signal }),
-      // The starter, and the storage the drawings take (D16), which every upload and delete changes.
-      firstValueFrom(this.http.get<LibraryInfo>('/api/mercator/drawings')).catch(() => null),
+      this.fetchAll(context),
+      // The starter, and the storage the drawings take (D16), which every upload and delete changes. The PCB lists have neither.
+      pcbKind === null ? firstValueFrom(this.http.get<LibraryInfo>('/api/mercator/drawings')).catch(() => null) : null,
+      pcbKind === null ? [] : this.otherPcbFolders(pcbKind),
     ]);
     if (serial !== this.loadSerial) return;
 
-    this.drawings.set(page.data);
-    if (info) {
+    this.drawings.set(rows);
+    this.hidden.set(hidden);
+    if (pcbKind !== null) {
+      this.starter.set(null);
+      this.storage.set(null);
+    } else if (info) {
       this.starter.set(info.starter);
       this.storage.set({ used: info.storageBytes, max: info.maxStorageBytes });
     }
@@ -359,6 +385,33 @@ export class LibraryViewComponent {
       this.refetchWhenScopeLeaves = scope;
       void this.go(null, true);
     }
+  }
+
+  /**
+   * Every row of the list, through the grid's own fetch: one page for My drawings, more for a PCB kind past `TAKE`. A failure
+   * shows in the grid's alert and answers an empty page.
+   */
+  private async fetchAll(context: SparkQueryViewContext): Promise<QueryResultItem[]> {
+    const rows: QueryResultItem[] = [];
+    for (let page = 1; ; page++) {
+      const result = await context.fetch({ parentId: null, page, perPage: TAKE, sortColumns: [], filters: {}, params: undefined, signal: new AbortController().signal });
+      rows.push(...result.data);
+      if (result.data.length < TAKE || rows.length >= result.totalRecords) return rows;
+    }
+  }
+
+  /**
+   * The folders of the caller's drawings of the other PCB kinds (PCB PRD §5.4 L8): a PCB folder's delete takes them too, and
+   * the confirmation counts them. A kind the caller holds no right of answers 404, and has none.
+   */
+  private async otherPcbFolders(kind: string): Promise<(string | null)[]> {
+    const others = [...PCB_LISTS.values()].filter((other) => other !== kind);
+    const lists = await Promise.all(
+      others.map((other) =>
+        firstValueFrom(this.http.get<{ drawings: { folderId: string | null }[] }>(`/api/mercator/drawings?kind=${other}`)).catch(() => ({ drawings: [] })),
+      ),
+    );
+    return lists.flatMap((list) => list.drawings.map((drawing) => drawing.folderId));
   }
 
   // ─── Navigation ──────────────────────────────────────────────────────────────
@@ -559,7 +612,9 @@ export class LibraryViewComponent {
     this.folders.update((rows) => [...rows, { id, values: [{ key: 'Name', value: name }, { key: 'ParentId', value: parentId }] }]);
     this.pending.update((p) => ({ ...p, [id]: 'new-folder' }));
     const po = await this.spark.newObject(FOLDER_TYPE);
-    await this.spark.create(FOLDER_TYPE, withAttributeValues(po, { Name: name, ParentId: parentId }));
+    // A PCB list's folder is in the PCB tree (PCB PRD F6, §5.4 L8): the server takes the scope on a create, if it is the parent's.
+    const scope = this.pcbKind() === null ? {} : { Scope: 'Pcb' };
+    await this.spark.create(FOLDER_TYPE, withAttributeValues(po, { Name: name, ParentId: parentId, ...scope }));
   }
 
   private async rename(id: string, name: string): Promise<void> {
@@ -592,7 +647,7 @@ export class LibraryViewComponent {
     if (stays !== open) void this.go(stays, true);
 
     for (const batch of batches(folderRows)) {
-      await this.spark.deleteMany(FOLDER_TYPE, batch.map(version), { queryId: MY_FOLDERS });
+      await this.spark.deleteMany(FOLDER_TYPE, batch.map(version), { queryId: this.foldersQuery() });
     }
     for (const batch of batches(drawingRows)) {
       await this.spark.deleteMany(context.entityType.name, batch.map(version), { queryId: context.query.id });
@@ -680,13 +735,15 @@ export class LibraryViewComponent {
     const t = (key: string) => this.lang.t(key);
     const { chosen, below } = deletionOf(this.nodes(), ids);
     const first = chosen.length === 1 ? fillText(t('app.libDeleteOne'), chosen[0].name) : fillText(t('app.libDeleteMany'), chosen.length);
-    if (below.length === 0) return first;
+    // A PCB list counts the other PCB kinds in the folders too: the delete takes them, though the list does not show them.
+    const hidden = hiddenInside(this.nodes(), ids, this.hidden());
+    if (below.length === 0 && hidden === 0) return first;
     const folders = below.filter((n) => n.type === 'folder').length;
     const count = (n: number, one: string, many: string) => (n === 1 ? t(one) : fillText(t(many), n));
     const inside = fillText(
       t('app.libDeleteInside'),
       count(folders, 'app.libFolderCountOne', 'app.libFolderCount'),
-      count(below.length - folders, 'app.libDrawingCountOne', 'app.libDrawingCount'),
+      count(below.length - folders + hidden, 'app.libDrawingCountOne', 'app.libDrawingCount'),
     );
     return `${first} ${inside}`;
   }
