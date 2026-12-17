@@ -33,6 +33,7 @@ import {
   fillNewInsert,
   footprintPadNets,
   insertSpec,
+  fieldValues,
   isPcbDesign,
   newPart,
   refreshComponent,
@@ -162,7 +163,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       });
       if (settled !== undefined) settled.entity.pcb!.part!.boardFirst = false;
     }
-    const values = { [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
+    const values = { ...fieldValues(block, component), [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.mirrored) {
       insert.xScale = -1;
@@ -200,7 +201,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       boardFirst: true,
       padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
     });
-    const values = { [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
+    const values = { ...fieldValues(block, component), [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.bottom) {
       insert.xScale = -1;
@@ -355,7 +356,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
       padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
     });
-    const values = { [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+    const values = { ...fieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.bottom) {
       insert.xScale = -1;

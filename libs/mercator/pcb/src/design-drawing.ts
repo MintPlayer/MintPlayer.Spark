@@ -66,6 +66,15 @@ interface MadeComponent {
 const DESIGNATOR = 'DESIGNATOR';
 const VALUE = 'VALUE';
 
+/** The attribute tag a placeholder text becomes (D13): DESIGNATOR, VALUE, or FIELD:<names> for any other `{names}`, which a part without it shows empty. */
+function placeholderTag(text: string): string | null {
+  if (text === '{Designator}') return DESIGNATOR;
+  if (text === '{Value}') return VALUE;
+  const names = /^\{([^{}]+)\}$/.exec(text.trim());
+  const list = names === null ? [] : names[1].split(/\s+or\s+|\|/).map((n) => n.trim()).filter((n) => n !== '');
+  return list.length === 0 ? null : `FIELD:${list.join('|')}`;
+}
+
 /** What the sheets a design has are made with when the template has fewer layouts: A4 landscape, a 10 mm margin all round. */
 const SHEET_PAPER = 'ISO_A4_(297.00_x_210.00_MM)';
 
@@ -167,7 +176,7 @@ class Assembler {
       if (entity === null) continue;
       const role = shape.role === PackLayerRole.None ? fallback : shape.role;
       const layer = this.layerFor(role, shape.copper);
-      const tag = shape.kind === PackShapeKind.Text ? (shape.text === '{Designator}' ? DESIGNATOR : shape.text === '{Value}' ? VALUE : null) : null;
+      const tag = shape.kind === PackShapeKind.Text ? placeholderTag(shape.text) : null;
       if (tag !== null) {
         const definition = Object.assign(new AttributeDefinition(), {
           tagName: tag,

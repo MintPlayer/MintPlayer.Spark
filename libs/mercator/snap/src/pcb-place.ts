@@ -35,6 +35,7 @@ import { entityPolyline } from './entity-polyline';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
+import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
 import type { BoardSetup } from './pcb-stack';
 
@@ -55,6 +56,38 @@ export const VALUE_PARAMETER = 'Value';
 
 const TAGS: Readonly<Record<string, string>> = { [PCB_PLACEHOLDERS[0]]: DESIGNATOR_TAG, [PCB_PLACEHOLDERS[1]]: VALUE_TAG };
 
+/** The tag prefix of any other placeholder, `{MPN or DEVICE}` as `FIELD:MPN|DEVICE` (D13): a field of the component, empty when it has no value. */
+export const FIELD_TAG_PREFIX = 'FIELD:';
+
+/** The attribute tag a placeholder text becomes: DESIGNATOR, VALUE, a FIELD tag for any other `{names}`, else null. */
+export function placeholderTag(text: string): string | null {
+  const known = TAGS[text];
+  if (known !== undefined) return known;
+  const names = /^\{([^{}]+)\}$/.exec(text.trim());
+  const list = names === null ? [] : placeholderNames(names[1]);
+  return list.length === 0 ? null : `${FIELD_TAG_PREFIX}${list.join('|')}`;
+}
+
+/** The placeholder text an attribute tag stands for (the way back of `placeholderTag`), or null. */
+export function tagPlaceholder(tag: string): string | null {
+  const known = Object.entries(TAGS).find(([, t]) => t === tag.toUpperCase())?.[0];
+  if (known !== undefined) return known;
+  return tag.startsWith(FIELD_TAG_PREFIX) ? `{${tag.slice(FIELD_TAG_PREFIX.length).split('|').join(' or ')}}` : null;
+}
+
+/** The values a block's FIELD attributes take on a part of `component` (D13); a field the component lacks is empty. */
+export function fieldValues(block: BlockRecord, component: PcbComponent): Record<string, string> {
+  const fields = parameterLookup(component.parameters);
+  const lookup = (name: string): string => fields(name) || (name.toLowerCase() === 'device' ? component.name : '');
+  const values: Record<string, string> = {};
+  for (const entity of block.entities) {
+    if (entity instanceof AttributeDefinition && entity.tagName.startsWith(FIELD_TAG_PREFIX)) {
+      values[entity.tagName] = fillPlaceholders(`{${entity.tagName.slice(FIELD_TAG_PREFIX.length).split('|').join(' or ')}}`, lookup);
+    }
+  }
+  return values;
+}
+
 /**
  * The other way (§5.5 C9, "Save to library"): an entity of a design's block as its part drawing holds it, a DESIGNATOR or VALUE ATTDEF
  * as the `{Designator}` or `{Value}` TEXT it was made from; anything else as it is (null). The text keeps the definition's place, size,
@@ -62,8 +95,8 @@ const TAGS: Readonly<Record<string, string>> = { [PCB_PLACEHOLDERS[0]]: DESIGNAT
  */
 export function attributeToPlaceholder(entity: Entity): TextEntity | null {
   if (!(entity instanceof AttributeDefinition)) return null;
-  const placeholder = Object.entries(TAGS).find(([, tag]) => tag === entity.tagName.toUpperCase())?.[0];
-  if (placeholder === undefined) return null;
+  const placeholder = tagPlaceholder(entity.tagName);
+  if (placeholder === null) return null;
   const text = new TextEntity();
   text.value = placeholder;
   text.insertPoint = entity.insertPoint;
@@ -88,8 +121,8 @@ export function placeholdersToAttributes(block: BlockRecord, styles: StyleLookup
   let changed = 0;
   block.entities.forEach((entity, place) => {
     if (!(entity instanceof TextEntity)) return;
-    const tag = TAGS[entity.value];
-    if (tag === undefined) return;
+    const tag = placeholderTag(entity.value);
+    if (tag === null) return;
     const aligned = entity.horizontalAlignment !== 0 || entity.verticalAlignment !== 0;
     const definition: AttributeDefinition = defineAttribute(
       attributeSpec({
@@ -211,8 +244,8 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
   );
 }
 
-/** A component's value: its Value parameter, else its name. */
-export const componentValue = (component: PcbComponent): string => component.parameters.find((p) => p.name === VALUE_PARAMETER)?.value || component.name;
+/** A component's value: its Value parameter with its placeholders filled (D13), else its MPN, else its name. */
+export const componentValue = (component: PcbComponent): string => partValue([], component);
 
 /** What a placed gate's DESIGNATOR attribute shows: the designator, and the gate's name when the component has more than one (U1A). */
 export const designatorText = (designator: string, gate: string, component: PcbComponent): string => (component.gates.length > 1 ? `${designator}${gate}` : designator);

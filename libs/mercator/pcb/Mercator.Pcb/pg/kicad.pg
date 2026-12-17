@@ -1251,6 +1251,7 @@ fn kcConvertSymbol(node: SExpr, all: List<SExpr>, library: string, conv: PackCon
   if sheet != "~" {
     component.datasheet = sheet
   }
+  component.fpFilters = kcPropertyText(chain, "ki_fp_filters")
   let footprint = kcPropertyText(chain, "Footprint")
   let choice = PackFootprintChoice()
   choice.footprint = footprint

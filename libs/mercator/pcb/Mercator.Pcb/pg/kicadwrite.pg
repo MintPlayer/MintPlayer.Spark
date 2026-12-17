@@ -651,7 +651,8 @@ fn kwSymbolFill(filled: bool): SExpr {
 }
 
 // A symbol's text that is not its reference or its value (those are properties).
-fn kwIsFieldText(text: string): bool => text == "{Designator}" || text == "{Value}"
+// Any other {FIELD} placeholder prints nothing (D13, #887): a part without the field shows empty, so it is not written.
+fn kwIsFieldText(text: string): bool => text == "{Designator}" || text == "{Value}" || (text.startsWith("{") && text.endsWith("}") && text.len() > 2)
 
 // One unit's drawing and pins as the nested symbol NAME_<unit>_1 (y up as it is).
 fn kwUnit(name: string, unit: PackSymbol, index: i32): SExpr {
@@ -1041,7 +1042,7 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
   for s in fp.shapes {
     let layer = kwShapeLayer(s)
     if s.kind == PackShapeKind.Text {
-      if s.points.count >= 2 && s.text != "{Designator}" && s.text != "{Value}" && layer != "" {
+      if s.points.count >= 2 && !kwIsFieldText(s.text) && layer != "" {
         node.addList(kwFpText(s, c, layer))
       }
       continue

@@ -261,6 +261,8 @@ class PackComponent {
   var description: string = ""
   var keywords: string = ""
   var datasheet: string = ""
+  // KiCad's ki_fp_filters (D15, #901): the footprint name globs ('*' and '?', separated by spaces) a symbol without a footprint lists.
+  var fpFilters: string = ""
   var gates: List<PackGate> = List<PackGate>()
   var footprints: List<PackFootprintChoice> = List<PackFootprintChoice>()
   var parameters: List<PackParameter> = List<PackParameter>()

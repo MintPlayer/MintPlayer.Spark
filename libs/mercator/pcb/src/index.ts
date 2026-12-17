@@ -14,6 +14,7 @@ export * from './part-preview';
 export * from './component-map';
 export * from './new-component';
 export * from './pours';
+export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
 export * from './fab';

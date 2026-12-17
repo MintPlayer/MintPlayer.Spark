@@ -79,6 +79,8 @@ class LpSymbol {
   var reference: string = ""
   // Pin UUID to the PackPin.number it got.
   var pinNumbers: Map<string, string> = Map<string, string>()
+  // Pin UUID to the converted pin: a component's gate says whether its pin shows a text (S7, D27).
+  var pinsByUuid: Map<string, PackPin> = Map<string, PackPin>()
 }
 
 class LpFootprint {
@@ -207,7 +209,7 @@ fn lpNumber(el: SExpr, name: string, index: i32, fallback: f64): f64 {
 }
 
 // {{NAME}} is {Designator} and {{VALUE}} is {Value}; any other {{ATTR}} is {ATTR}. LibrePCB's fallbacks and conditions
-// ({{MPN or DEVICE}}) keep only their first name.
+// ({{MPN or DEVICE}}) keep all their names (D13).
 fn lpPlaceholders(text: string): string {
   var out = ""
   var i = 0
@@ -225,21 +227,44 @@ fn lpPlaceholders(text: string): string {
     }
     out = out + text.substring(i, opening)
     let inner = text.substring(opening + 2, closing).trimAscii()
-    var stop = 0
-    while stop < inner.len() {
-      let c = inner.codePointAt(stop)
-      if c == 32 || c == 124 || c == 63 || c == 58 {
-        break
+    // D13: every name of a fallback chain stays ({{MPN or DEVICE}} is {MPN or DEVICE}); the part takes the first with a value.
+    // A condition (? or :) ends the list, and a quoted literal is no name.
+    var names = ""
+    var count = 0
+    var start = 0
+    let length = inner.len()
+    var done = false
+    while !done {
+      var stop = start
+      while stop < length {
+        let c = inner.codePointAt(stop)
+        if c == 32 || c == 124 || c == 63 || c == 58 {
+          break
+        }
+        stop = stop + 1
       }
-      stop = stop + 1
+      var word = inner.substring(start, stop)
+      if stop < length && inner.codePointAt(stop) != 32 && inner.codePointAt(stop) != 124 {
+        done = true
+      }
+      if word == "NAME" {
+        word = "Designator"
+      } else if word == "VALUE" {
+        word = "Value"
+      }
+      if word != "" && word != "or" && inner.codePointAt(start) != 39 && inner.codePointAt(start) != 34 {
+        if count > 0 {
+          names = names + " or "
+        }
+        names = names + word
+        count = count + 1
+      }
+      start = stop + 1
+      if start >= length {
+        done = true
+      }
     }
-    var word = inner.substring(0, stop)
-    if word == "NAME" {
-      word = "Designator"
-    } else if word == "VALUE" {
-      word = "Value"
-    }
-    out = out + "{" + word + "}"
+    out = out + "{" + names + "}"
     i = closing + 2
   }
   return out
@@ -983,6 +1008,10 @@ class LibrepcbReader {
       }
       pin.number = number
       pin.showNumber = false
+      // LibrePCB draws a pin's text only where the component's gate asks for one ((text none) is the usual): the pins start
+      // without and the gate turns a name on. LED's "C" and "A" sat over its diode (S7, #895).
+      pin.showName = false
+      info.pinsByUuid.set(p.text(1), pin)
       let rot = lpNumber(p, "rotation", 1, 0.0)
       let len = lpNumber(p, "length", 1, 0.0)
       pin.length = len
@@ -1132,6 +1161,13 @@ class LibrepcbReader {
         if number == null {
           result.reason = "a gate pin " + p.text(1) + " that is not in its symbol"
           return result
+        }
+        let display = p.childText("text")
+        if display == "pin_name" || display == "component_signal" {
+          let drawn = sym.pinsByUuid.get(p.text(1))
+          if drawn != null {
+            drawn.showName = true
+          }
         }
         let gp = LpGatePin()
         gp.number = number

@@ -451,8 +451,37 @@ Each spike answers one question, records the answer here with its evidence, and 
   none (no maximise or full screen in its declarations or README).
 - **S7 (#895): LibrePCB's LED, converted.** Convert the LED symbol and compare each text's place with LibrePCB's own
   drawing of it.
+  - **Found by reading (M5, 2026-12-17), not by running: the branch's generated twins do not build.** `polyglot-generate`
+    stops on `autoroute.pg:1698` (`polylineLength` is in `meander.pg`, which `autoroute.pg` does not import) and on
+    `drc.pg:686` (`naturalKey`, `orderByKeys` undeclared), both from other work on this branch; the LED was not converted
+    by the reader itself, so the finding rests on the archive's file and the code.
+  - **The two texts are right.** LibrePCB Base's LED (`sym/cb442e56-0ec7-4486-8c43-7bdfa9b47d9a`, read from the pinned
+    archive with `unzip -p`) has `{{NAME}}` `(align left bottom) (position 1.7 0.0) (rotation 0.0)` and `{{VALUE}}`
+    `(align left top)` at the same point, 0.43 mm clear of the diode's right corner (1.27). `lpAlign` (left and bottom
+    -1, right and top +1), the y sense (LibrePCB's y is up, as the pack's), the rotation (counter-clockwise degrees to
+    radians) and the DXF mapping (`alignY` -1/0/1 to bottom/middle/top, `design-drawing.ts`, `pack-drawing.ts`) all agree
+    with LibrePCB's own rules, so the name stands above the line and the value hangs below it, right of the body.
+  - **What does lie over the diode is the pin names.** Each LED pin has `(name_position 2.54 0.0)`, which LibrePCB measures
+    along the pin from its free end: the middle of the body. LibrePCB draws it only when the component's gate says so, and the
+    LED's gate says `(pin ... (text none))` (`cmp/...`, gate 80e56299...). The reader ignored `(text ...)` and left every
+    pin's `showName` on, so "C" and "A" were drawn inside the diode, beside the designator and the value.
+  - **Fix (D27):** the reader's pins start with `showName` off (`pinsByUuid` on `LpSymbol`), and a gate pin with
+    `(text pin_name)` or `(text component_signal)` turns it on. Test: a hand-written LED-shaped symbol and its two gates
+    (`librepcb.test.ts`, "where a symbol's texts and pin names sit").
 - **S8 (#901): footprint filters.** How many KiCad symbols name no footprint, and how often their `ki_fp_filters` with the
   pin count give a short, right list.
+  - **Measured (M5, 2026-12-17)** on the built pack set (356 KiCad libraries, 22,937 components, 15,226 footprints) and the
+    pinned symbol archive (`ki_fp_filters` and `Footprint` read from the files, through `extends`); the script is not committed
+    (KiCad's files are CC-BY-SA), and the globs are matched as `footprint-filters.ts` does:
+    - 4,704 components (20.5%) name no footprint; 4,641 of them have pins (the rest are power flags and the like).
+    - 3,525 of those 4,641 (76%) have `ki_fp_filters`; 1,116 have none and offer nothing.
+    - With the pin count as well, the 3,525 give: no footprint 727 (21%), exactly one 147 (4%), two to twenty 1,981 (56%), more
+      than twenty 670 (19%). The median list has 7 footprints, the 90th percentile 42, the longest 890.
+    - **Reading:** the filters plus the pin count give a list a user can choose from for 60% of the filtered symbols (1 to 20),
+      and for the large lists (`DIP?24*` with 24 pins: 23 footprints, all DIP-24 widths) the choice is the package's width.
+      The empty lists are mostly symbols whose pin count differs from the package (4xxx `DIP?14*` with 12 pins: the supply pins
+      are unplaced in the symbol), so D15 lists them without the pin count as a second step: **proposal for the owner**, if
+      no footprint fits, offer the matches with any pin count and mark them as not fitting. Not built.
 - **S9 (#889): the footprint editor's redraw.** Reproduce it in the browser and find which mode change drops the tiles.
   - **Found by reading (M6, 2026-12-17), not yet in the browser; the hypothesis is half right.**
     - Refuted, for the drawing: the baked tiles and the edit layer are both built with `layers: 'all'` (`view.worker.ts:594`,
@@ -592,7 +621,16 @@ Each spike answers one question, records the answer here with its evidence, and 
   - Left out, to decide: the wizard's offer as a third source of a row (D31's "then the wizard": the wizard builds a footprint,
     it is no index entry), merged component rows by function (only the footprints merge), and the same component copied again
     with another variant (the copy the user has is answered).
-- [ ] Spikes S3, S4, S7, S8 (§5).
+- [x] M5 readers (2026-12-17, the readers agent): written, not yet type-checked or run:
+  - #887 (D13): `fillPlaceholders`, `partValue` (`pcb-placeholders.ts`): the BOM's Comment, KiCad's value and `componentValue` are the
+    value with its placeholders filled, else the MPN, else the component's name. LibrePCB's `{{MPN or DEVICE}}` stays `{MPN or
+    DEVICE}`; any other `{names}` text of a part drawing becomes an attribute `FIELD:<names>` (`placeholderTag`, `fieldValues`),
+    empty when the component has no such parameter; KiCad's export writes none of them.
+  - #895 (D27, S7): see §5 S7: the pin names, not the texts, lay over the diode.
+  - #901 (D15, S8): `PackComponent.fpFilters` (`ki_fp_filters`), `footprint-filters.ts` (`fittingFootprints`). The picker in the
+    copy and the wizard is not wired (the copy service and translations are another agent's): call `fittingFootprints(component,
+    symbols, libraries)` for a component whose `footprints` is empty and let the user pick.
+- [ ] Spikes S3, S4, S7 (found by reading, run still to do), S8 (§5).
 - [ ] M4, M5, M7 (§6).
 
 ## 8. Risks
