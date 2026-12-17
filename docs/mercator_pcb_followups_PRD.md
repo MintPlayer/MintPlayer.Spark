@@ -669,8 +669,9 @@ Each spike answers one question, records the answer here with its evidence, and 
   1654 by default). Without it the mirror answers 503, and a copy keeps its generated body and says so.
 - **The Docker `packs` stage needs network** (#876): KiCad's model blob ids come from GitLab's tree API per `.3dshapes`
   folder, cached in `.cache`, even under `--offline`.
-- **KiCad's model licence** (CC-BY-SA-4.0 with the design exception) needs its notice beside the footprints' on the
-  attribution page. LibrePCB's are CC0.
+- **KiCad's model licence** (CC-BY-SA-4.0 with the design exception) is credited on the licences page beside the
+  footprints': "KiCad · kicad-packages3D" at the footprints' tag (`MercatorLegalPages.PcbPackages`, tested). LibrePCB's
+  models are inside its libraries' archives, credited with them.
 - **One pull request for 26 issues** is a large review. The milestones are separate commits so it can be read in parts.
 
 ## 9. Log
