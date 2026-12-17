@@ -1,6 +1,7 @@
 # Mercator PCB: the follow-ups from the production demo (#876–#901) — PRD and plan
 
-**Status (2026-12-17):** investigated; decisions proposed; the owner's questions are in §4. No code yet.
+**Status (2026-12-17):** investigated and grilled (Q1–Q9, §4.1); D1–D31 in §3, where "owner" marks the owner's answers and
+the rest are Claude's, open to the owner's override. No code yet.
 
 - **Where it comes from:** the PCB unit (#851, `docs/mercator_pcb_PRD.md`) is merged in full (P0–P8, #864–#875). On
   2026-12-17 Claude demonstrated it on production, from a schematic to the board in 3D. Every problem and missing feature
@@ -13,7 +14,9 @@
 
 ## 0. Resume here
 
-- **NOW:** waiting for the owner's answers to §4. Then the spikes (§5), then M1–M7 (§6), on `feat/851-pcb-followups`.
+- **NOW:** the spikes (§5), then M1–M7 (§6), on `feat/851-pcb-followups` (draft pull request #902). The grill is done
+  (§4.1). Issues added by it: #903 (copies' versions, D28), #904 (package catalogue, D30), and
+  MintPlayer/mintplayer-ng-bootstrap#507 (the dock's maximise, D10), which comes first: #900 waits for its ui-core release.
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored
   `tmp/pcb-demo/` (`attention.md`, `findings.md`). Nothing from there enters the repository.
 
@@ -138,12 +141,79 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
 - **D9 (#886): covered copper reads like a real board.** Covered copper is drawn copper-toned under the mask (a blend of
   the mask colour and copper), slightly raised, with a lower mask alpha over it, so tracks and pours show as lighter ridges
   under every mask colour. Checked by eye under green, matte black and white.
-- **D10 (#900): the 3D window can be maximised.** Where it lives is Q3.
-- **D11 (#876): LibrePCB's models ship with the packs.** The reader keeps each footprint's model (id, name, and the
-  footprint's offset, rotation and scale). The pack build copies the model files beside the packs (content-addressed,
-  served compressed like the packs). "Copy to my parts" copies the model as a file of the user's footprint drawing and
-  sets its BODY3D, so a copied part needs nothing from the pack afterwards and the viewer stays as it is (Q2). D20 of
-  #851 is amended: LibrePCB is the first source (CC0, already downloaded, 36.5 MB). KiCad's models are Q1.
+- **D10 (owner, grill Q6, 2026-12-17: "A + C", the dock first) (#900): the dock maximises, and the 3D view goes full
+  screen.**
+  - **A maximise in the dock itself**, for every pane of every app: a docked pane or document takes the whole docked
+    area, a floating window the dock's room inside the trays, and restore puts back exactly what was there.
+    Filed as MintPlayer/mintplayer-ng-bootstrap#507 (the dock is `@mintplayer/ui-core/dock`, 1.20.0, from that
+    repository; it is changed there, not from here). The owner: "we'll do that first", so this pull request bumps ui-core
+    to the release with #507 and closes #900 itself.
+  - **Full screen** for the 3D view, through the browser's Fullscreen API (Esc returns); the button hides itself where
+    the API is missing (iPhone Safari offers it for video only).
+  - **Fit gets another icon:** Zoom Extents uses Bootstrap's `arrows-fullscreen` (`editor/tool-icons.ts:247`), the 3D
+    window's Fit button with it, and in the demo it read as a maximise.
+  - **Why (the owner asked):** only the 3D window needs to be big; it opens at a list window's size (`LIST_WINDOW`,
+    `tool-windows.ts:313-316`), and making it big took dragging two corners, after which it covered the toolbar. Nothing
+    in Mercator maximises, hides all tool windows or goes full screen today.
+- **D11 (owner, grill Q1, 2026-12-17: a copy, never a link) (#876): LibrePCB's models ship with the packs, and a copied
+  footprint gets its own copy of its model.** The reader keeps each footprint's model (id, name, and the footprint's
+  offset, rotation and scale). The pack build copies the model files beside the packs (content-addressed, served
+  compressed like the packs). "Copy to my parts" copies the model as a file of the user's footprint drawing and sets its
+  BODY3D, so a copied part needs nothing from the pack afterwards and the viewer stays as it is. D20 of #851 is amended:
+  LibrePCB is the first source (CC0, already downloaded, 36.5 MB). KiCad's come too, through the mirror (D29, D31);
+  "beside the packs" became "in the mirror" (D29).
+  - **Why a copy (the owner's case):** "when userA shares a pcb design with userB, userB decides to fork/copy it to his
+    account, personA modifies the component (footprint/3d model/schema symbol), personB should probably initially keep his
+    own footprint/3D model/schema symbol, and perhaps just get a notification that asks whether he wants to update his
+    symbols accordingly. Sharing is not yet in scope, not by a long shot. But if we make the wrong decision here, we'll
+    never be able to provide such a feature." A link would make every copy follow its origin at once and unasked.
+  - **Evidence:** PLACE takes components of the user's own library only (`ComponentSource.libraryId`, `pcb-place.ts:148`),
+    so a pack part is always copied first; the body points to a file of the footprint drawing.
+- **D28 (owner, grill Q1, 2026-12-17: A2 and an issue for it, #903): every copy remembers its origin's version, and My
+  parts offers the origin's newer version.**
+  - **The stamp:** a copied symbol, footprint (with its model) and component record their origin and a content hash of
+    the origin at copy time. Today a copy records only which part (`upstream`, `source/library:name`,
+    `pcb-parts-library.service.ts:126-162`, `DrawingService.cs:434`), not which version, and packs keep no history: the
+    version is the one thing that can't be added later.
+  - **The notification, now:** when a new pack build changes a copied part, My parts says so ("LibrePCB has a newer
+    version of 3 of your parts") and offers the update; nothing changes until the user says so.
+  - **The update** reuses Update from library's path one level up (pack → my parts, as PCBUPDATE is my parts → design),
+    which D1–D3 make keep names and nets.
+  - **Ready for sharing (#849):** a fork's origin is another user's drawing; the origin reference takes "drawing `<id>`"
+    beside `source/library:name` without changing shape.
+  - **The hash is of the converted part**, so a fix of a reader (e.g. #895) also reaches the users who copied the part,
+    as a newer version. Copies made before have no stamp: "version unknown" (no backward compatibility for Mercator's
+    data).
+- **D29 (owner, grill Q2 and Q3, 2026-12-17): the libraries' 3D models live in a mirror on a volume, downloaded once.**
+  - **The owner's three options:** (1) "Not in the docker-image since that would make the docker-image massively large";
+    (2) not "downloading them at runtime, even once on each reboot", which "slows down the container massively" and
+    "increase[s] the network traffic on each reboot"; (3) "Downloading them at runtime/boot, one single time, and perhaps
+    incremental, and storing them in a docker volume mapped folder": a single download, persisted between reboots,
+    checked. Then: "either in a docker volume or in the ravendb database". Q3's answer: **a volume (A)**.
+  - **Why not RavenDB:** the mirror is a cache that can always be downloaded again, not user data. On production the
+    shared RavenDB's volumes already take 101.9 GB, and its storage and backups would grow by gigabytes for nothing.
+    What a user copies still goes into their own drawing through `IFileStore` (D11, D28).
+  - **Like the `tiles` cache** (`TileStore`, `/var/lib/mercator/tiles`): rebuildable, served as static files, with a disk
+    guard that stops downloading when the disk is low and says so.
+  - **Where (production, measured 2026-12-17):** the root disk has 22 GB free of 150 GB (85 % used). The attached 10 GB
+    Hetzner volume `/mnt/HC_Volume_105198417` is empty and unused (only `lost+found` from March 2026; mounted by
+    `/etc/fstab`, mounted by no container, named by no compose file, script or cron job; the owner: "I think so"). The
+    mirror goes there. A Hetzner volume grows on its own without rescaling the server, so the grandfathered CPX32 rate is
+    kept; S4 measures KiCad's models before the volume is sized.
+  - **Checked:** the pins are content hashes, so every download is verified; a changed pin fetches only what changed.
+  - **The mirror holds the 3D models only, LibrePCB's and KiCad's (owner, grill Q4: A).** The packs stay in the image
+    (592 MB on production, of which the packs are 22 MB, `/app/packs`), built and checked in the Docker `packs` stage, so
+    a broken pin or reader fails the build, never production, and the running container converts nothing. One path for
+    every model; D11's "model files beside the packs" becomes "in the mirror".
+  - **When it fetches (owner, grill Q5: C):** LibrePCB's models **eagerly**, in the background at first boot (36.5 MB),
+    checked complete against the pins, so the main library never depends on GitHub at copy time. KiCad's **lazily**: a
+    model is fetched the first time anyone copies a part that names it, then kept for every later copy, so the volume holds
+    what users use, not several GB nobody copies. If gitlab.com can't be reached then, the part is copied with the
+    generated body and the model is added when it can be fetched (D28's stamp). Only STEP files: the 3D view reads STEP,
+    and KiCad's WRL files are its own render format.
+  - **One `pins.txt` ties them:** after a deploy that changes a pin, the packs may name models the mirror has not
+    fetched yet. A copy then waits for its model or says "the 3D model is still being downloaded", never copies without
+    it silently; D28's stamp lets the model be added later.
 - **D12 (#877): the wizard's footprints get generated bodies.** D20 of #851 already says so ("Our own gap parts get
   generated 3D bodies"). The wizard stores its family and dimensions on the footprint; BOARD3D builds the body from them:
   a chip with its end terminals, SOT, SOD and SOIC with gull-wing leads, QFN with its pads, a THT LED with dome and legs,
@@ -151,9 +221,54 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
 - **D13 (#887): a placeholder without a value prints nothing.** An unknown or empty field renders empty, on the sheet, the
   silkscreen and every output. LibrePCB's `{{MPN or DEVICE}}` keeps all its names and takes the first one with a value.
   The BOM's Comment is the value, else the MPN, else the component's name (JLCPCB's Comment is the value).
-- **D14 (#897): Copy to my parts copies the variant the user wants.** The parts page shows a component's footprints and
-  copies the one chosen (the one shown by default); the others stay in the pack. The copies run batched, not one at a
-  time (Q4).
+- **D14 (#897): Copy to my parts copies the variant the user wants**, through the package catalogue (D30): a component is
+  a function plus one package, and the copy brings the land pattern chosen, not every variant. The copies run batched,
+  not one at a time.
+  - **Why 45:** a LibrePCB *component* ("LED") is generic; the parts a user picks are its *devices* ("LED 5mm red,
+    vertical"), each with one package. The reader merges every device of a component into one pack component and adds
+    each device's package footprints as choices (`librepcb.pg:1287-1329`, `addChoices` `:1129`). LED packages are per
+    colour, because the model's colour sits in the package. In LibrePCB Base, 96 components have 129 devices (most
+    one; "Capacitor Unipolar" 32, "Resistor" 14).
+  - A LibrePCB device becomes a variant of its package's row, under its own name, which is also the `{{DEVICE}}`
+    fallback of `{{MPN or DEVICE}}` (D13) and keeps its package's model colour (D11).
+- **D30 (owner, grill Q7, 2026-12-17: A; #904): the parts page is a package catalogue, merged across the libraries.**
+  - **The owner:** "Can we not merge part-packages, footprints and symbols from several libraries? When the user searches
+    for 0805 or 0402, he only wants to see a single item."
+  - **One row per package**, e.g. "0805 (2012 metric)", which opens to its land patterns: per kind (resistor, capacitor,
+    inductor, diode, LED, fuse; their pads differ slightly), per source (LibrePCB, KiCad, the wizard) and per variant
+    (nominal, hand-solder, density level), one preferred by default. Symbols merge by function (one "Resistor", IEC or
+    ANSI style); a component is a function plus a package.
+  - **The merge key comes from systematic names, for the standard families only:** chip sizes 01005–2512, SOD, SOT,
+    SOIC/SSOP/TSSOP, QFP/QFN, DIP, TO, pin headers. A parser per source reads KiCad's names (`R_0805_2012Metric`,
+    `SOT-23-3`, `SOIC-8_3.9x4.9mm_P1.27mm`) and LibrePCB's IPC-7351 names (`RESC2012X…`) into one key, imperial and
+    metric resolved. A name it can't parse with certainty stays a row of its own. Not by geometry (KiCad's and
+    LibrePCB's 0805 pads differ by hundredths of a millimetre, so real equivalents would not merge), not by a hand-kept
+    table (maintenance on every pin bump).
+  - **Evidence (production pack index, 71,640 entries, 2026-12-17):** "0805" matches 35 rows (18 KiCad footprints, 7
+    LibrePCB footprints, 5 KiCad symbols, 5 KiCad components); "0402" matches 69, among them KiCad's
+    `C_01005_0402Metric`, the *metric* 0402 (imperial 01005, four times smaller): the case a careless parser gets wrong.
+  - **Safety:** the parser is tested against every footprint name in the pinned packs; imperial/metric pairs never meet.
+    Each variant keeps its own source, licence and origin stamp (D28).
+  - **The source catalogues stay (owner, after Q7):** "Maybe we could still ship several catalogs: kicad, ..., ..., and
+    then the unified catalog (which is the default). Then the user can still select the correct one if the merge turns up
+    an error." The parts page has a selector, **Unified** (default) · **KiCad** · **LibrePCB**; a source view shows its raw
+    rows as today. The unified catalogue is a view over the same index entries, not a second copy, so this costs a
+    selector. A copy from either view is the same copy with the same origin stamp (the stamp names the raw item). It is
+    the escape hatch for a wrong merge, for whoever knows KiCad's names, and the parser's check while it is built; it
+    helps only who notices, so the parser stays strict.
+- **D31 (owner, grill Q8, 2026-12-17: B): a merged row offers KiCad first**, then LibrePCB, then the wizard. KiCad is the
+  largest library and the one people know. Within the row, the kind follows the context (a resistor symbol chosen →
+  the resistor land pattern).
+  - **The consequence for models (owner, grill Q9: A):** KiCad's are fetched on first use (D29), so the default part's
+    model would depend on gitlab.com exactly when someone first tries it. So the mirror fetches the models of the
+    standard families' KiCad footprints (below) **eagerly** at first boot, like LibrePCB's; the other 11,585 KiCad
+    footprints stay lazy. Estimated at a few hundred MB, one time (chip and SOT models of 20–150 KB, QFN/QFP and long
+    headers up to 1–2 MB); S4 measures it first, and above about 1 GB it falls back to the merged rows' defaults only,
+    reported in S4 rather than asked again.
+  - **Counted (production pack index):** of 15,226 KiCad footprints, the standard families' libraries hold 3,641
+    (3,546 without the hand-solder and pad variants, which share their nominal's model): DFN/QFN 764, inductors 694,
+    SO 403, DIP 281, 2.54 mm headers and sockets 278 each, TO/SOT THT 237, TO/SOT SMD 128, fuses 123, capacitors 103,
+    QFP 102, LEDs 100, diodes 83, resistors 67.
 - **D15 (#901): a KiCad symbol without a footprint offers the ones that fit.** The reader keeps `ki_fp_filters`; copying
   such a symbol (or choosing it in the wizard) lists the KiCad footprints the filters match with the right pin count, and
   the user picks one. S8 measures how well the filters match.
@@ -183,13 +298,29 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
 
 ## 4. Questions for the owner
 
+The first list, as written before the grill; the grill (§4.1, its own numbering) answered every one.
+
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | **KiCad's 3D models too, or LibrePCB's only?** KiCad's are several GB (STEP and WRL); LibrePCB's are 36.5 MB and cover the common packages. | **LibrePCB now; KiCad's for the footprints our KiCad pack ships that no LibrePCB model covers, as a measured subset** (S4). The trap: KiCad footprints in the pack stay boxes until S4's subset lands. |
-| Q2 | **Does a copied footprint get its own copy of the model, or refer to the pack's?** | **Its own copy** (D11): the part is self-contained, works if the pack changes, and the viewer stays as it is. The cost is storage, about 37 KB per copied footprint. |
-| Q3 | **Maximise the 3D window: in the dock (`@mintplayer/ui-core`, every tool window gets it) or in the 3D panel only?** | **In the dock**, since it is generic (the rule "generic code in its own library"). The trap: a second repository in the same task, and a ui-core release before this pull request can use it. |
-| Q4 | **Copy to my parts: the one footprint shown, or let the user pick several?** | **The one shown, with a picker to choose another**; nobody wants 45. |
-| Q5 | **The sidebar fix (#899) goes into ng-spark in this pull request?** It is in a published package, not in Mercator. | **Yes**, one pull request per task; a minor release of ng-spark follows. |
+| Q1 | **KiCad's 3D models too, or LibrePCB's only?** | **Answered (grill Q2–Q5): both, through a mirror on a volume** (D29): LibrePCB's eagerly, KiCad's on first use, STEP only. (A LibrePCB model can't stand in for a KiCad footprint: a model is placed against its own library's footprint.) |
+| Q2 | **Does a copied footprint get its own copy of the model, or refer to the pack's?** | **Answered (grill Q1): a copy, with a version stamp and the pack notification now** (D11, D28, #903). |
+| Q3 | **Maximise the 3D window: in the dock (`@mintplayer/ui-core`, every tool window gets it) or in the 3D panel only?** | **Answered (grill Q6): in the dock, first (mintplayer-ng-bootstrap#507), plus full screen** (D10). |
+| Q4 | **Copy to my parts: the one footprint shown, or let the user pick several?** | **Answered (grill Q7): through a package catalogue merged across the libraries** (D14, D30, #904). |
+| Q5 | **The sidebar fix (#899) goes into ng-spark in this pull request?** It is in a published package, not in Mercator. | **Answered by the owner's standing rule** ("one pull request per task, including fixes found along the way"): yes. ng-spark is in this repository (`libs/node_packages/ng-spark`); its release follows from the merge, as a minor. |
+
+### 4.1 Grill (2026-12-17)
+
+| # | Question | Answer | Decision |
+|---|---|---|---|
+| Q1 | Where does a library part's 3D model live once the user has it: a copy, a link, or both? | A copy (the owner's case: a fork keeps its own parts and is told of the origin's changes); then A2: a version stamp on every copy **and** the pack notification now, with an issue (#903) | D11, D28 |
+| Q2 | KiCad's models: none, fetched at copy time, or shipped? | None of those: a mirror, downloaded once, persisted, checked, incremental; "either in a docker volume or in the ravendb database" | D29 |
+| Q3 | The mirror on a volume or in RavenDB? | A volume (the empty, unused 10 GB Hetzner volume; "I think so") | D29 |
+| Q4 | Models only in the mirror, or the packs too? | Models only; the packs stay in the image | D29 |
+| Q5 | When does the mirror fetch: eagerly, lazily, or mixed? | Mixed: LibrePCB eagerly, KiCad lazily | D29 |
+| Q6 | How does the 3D window get big? | "A + C": a maximise in the dock (mintplayer-ng-bootstrap#507, done first) and full screen | D10 |
+| Q7 | What is a part on the parts page? | Not per device: "merge part-packages, footprints and symbols from several libraries" into a package catalogue, keyed by systematic names (A); and keep the source catalogues beside the unified one | D14, D30 |
+| Q8 | Which source does a merged row offer first? | KiCad (B) | D31 |
+| Q9 | Are KiCad's standard families' models fetched up front? | Yes (A); above about 1 GB only the rows' defaults | D31 |
 
 ## 5. Spikes
 
@@ -204,12 +335,13 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **S3 (#876): the models in the packs.** Measure LibrePCB's models across every pinned library (Base, Connectors, the
   vendor libraries): count, size, compressed size, how many footprints name one. Confirm the footprint's model transform
   against BOARD3D (the demo's turned SOT-23 and SOD-123 were our footprints, not LibrePCB's).
-- **S4 (#876, Q1): KiCad's models.** The size of `kicad-packages3D`, how many models the KiCad pack's footprints name, and
-  how many of those LibrePCB already covers; the `(model ...)` transform in KiCad's axes, checked on a rendered part.
+- **S4 (#876, D29, D31): KiCad's models for the mirror.** The size of the STEP files the standard families' 3,641
+  footprints name (the eager set; above about 1 GB, only the merged rows' defaults), how the mirror fetches one file at
+  the pinned commit and checks it, and the `(model ...)` transform in KiCad's axes, checked on a rendered part.
 - **S5 (#882): a via into a pour.** Where the router may place it (beside the pad, inside the fill, clear of the rest), and
   how the fill's thermal relief and clearance treat it.
-- **S6 (#900, Q3): what the dock offers.** Whether `@mintplayer/ui-core/dock` can set a pane's bounds or has a layout API;
-  what a maximise there costs.
+- **S6 (#900): not needed.** The dock gets its own maximise (mintplayer-ng-bootstrap#507, D10); the 1.20.0 dock has
+  none (no maximise or full screen in its declarations or README).
 - **S7 (#895): LibrePCB's LED, converted.** Convert the LED symbol and compare each text's place with LibrePCB's own
   drawing of it.
 - **S8 (#901): footprint filters.** How many KiCad symbols name no footprint, and how often their `ki_fp_filters` with the
@@ -223,11 +355,15 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **M2, the router and the board's tools (#882, #893, #884, #881, #894, #892):** S5; D5–D7, D19–D21. Tests: autoroute with
   a pour on the other layer routes every connection; pull-tight keeps clearances; RIPUP all / net / picked; Quick select
   finds tracks, vias, zones.
-- **M3, the 3D view (#885, #886, #900):** S2, S6; D8–D10.
-- **M4, 3D models (#876, #877):** S3, S4; D11, D12. The pack build reads and checks the models; Copy to my parts gives the
-  footprint its model; the wizard's families get bodies. A test per body family; the pack checks fail on a model that
-  doesn't resolve.
-- **M5, the library and parts (#887, #897, #901, #895, #883, #890):** S7, S8; D13–D16, D22, D27.
+- **M3, the 3D view (#885, #886, #900):** S2; D8–D10. The maximise waits for the ui-core release with
+  mintplayer-ng-bootstrap#507; full screen and the Fit icon don't.
+- **M4, 3D models and the copies' versions (#876, #877, #903):** S3, S4; D11, D12, D28. The pack build reads and checks
+  the models; Copy to my parts gives the footprint its model and stamps every copy; My parts offers a newer pack version;
+  the wizard's families get bodies. A test per body family; the pack checks fail on a model that doesn't resolve; the
+  update from a pack keeps the user's names.
+- **M5, the library and parts (#904, #887, #897, #901, #895, #883, #890):** S7, S8; D13–D16, D22, D27, D30. The package
+  catalogue first: the name parsers and their test over every pinned footprint name, then the catalogue rows, then the
+  copy of one variant.
 - **M6, the editors and the app (#889, #891, #896, #898, #899, #888):** S9; D17, D18, D23–D26.
 - **M7, the whole:** the model sync and security verify if the model changed; translations in three languages; E2E for the
   update (#878) and the 3D models (#876); then push, the checks, and ready for review. Afterwards on production: the
@@ -239,7 +375,8 @@ Each spike answers one question, records the answer here with its evidence, and 
 - [x] One issue per finding: #876–#901 (2026-12-17).
 - [x] Six agents investigated (2026-12-17); causes in §2, the central ones checked.
 - [x] This PRD and plan, on `feat/851-pcb-followups`.
-- [ ] The owner's answers to §4.
+- [x] Grill (2026-12-17): Q1–Q9 answered (§4.1); issues #903 and #904 filed, and mintplayer-ng-bootstrap#507.
+- [ ] mintplayer-ng-bootstrap#507 released in ui-core (the dock's maximise), for #900.
 - [ ] Spikes S1–S9 (§5).
 - [ ] M1–M7 (§6).
 
@@ -259,3 +396,6 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **2026-12-17:** the demo on production, from schematic symbols and footprints to the board in 3D with LibrePCB's models
   attached by hand. Update from library then broke the routed board (#878), which a freeze, rip-up and route repaired.
 - **2026-12-17:** issues #876–#901 filed; six agents investigated; this file written.
+- **2026-12-17:** grilled (§4.1). Measured for it: production's disk (22 GB free of 150 GB; an empty 10 GB volume), the
+  image (592 MB, packs 22 MB), the pack index (71,640 entries; "0805" 35 rows, "0402" 69), LibrePCB Base (96 components,
+  129 devices, 713 packages) and KiCad's standard families (3,641 of 15,226 footprints).
