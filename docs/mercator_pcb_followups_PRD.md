@@ -150,8 +150,13 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
     main region), docked tool windows and floating windows all maximise; never toolbars or an auto-hidden slide-out. The
     gesture works wherever the user put the pane, so it never seems to break at random.
     - **The caption button is opt-in (D of the scope question):** a double-click on the caption or tab, the context menu
-      and Shift+Alt+Enter work on every pane that allows it; the button appears where the app asks for it. Mercator asks
-      for it on the 3D view and the drawing, which keeps a third button off the small palettes (Draw, Modify, Layers).
+      and Shift+Alt+Enter work on every pane that allows it; the button appears where the app asks for it
+      (`maximizeButton: true`). Mercator asks for it on the **3D view only**, which keeps a third button off the small
+      palettes (Draw, Modify, Layers).
+    - **Not on the drawing (found reviewing mintplayer-ng-bootstrap#508, which implements #507):** the dock never
+      maximises a stack that is the whole docked tree (its D5, `dockStackCanMaximize`), and on a wide screen Mercator's
+      tool windows float by default (`tool-windows.ts`, `defaultWindows`), so the drawing is the whole tree and there is
+      nothing for it to take. A docked maximise also leaves floating windows where they are.
     - **The 3D view stays a floating tool window** (`tool-windows.ts:125`), as P7 made it.
     - Briefly decided as "the main region only" with the 3D view moved to a document pane (the owner had said "I was
       gonna pick A, but I'll let you decide"); the owner's "I'll let them all be maximized" replaced that the same hour,
