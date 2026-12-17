@@ -1,7 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4): L1–L8 are done,
-L9 and L10 are left. P0:
+**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4): L1–L9 are done,
+L10 is left. P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
@@ -1383,7 +1383,8 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
 
       - The packs are 22 MB, and the index is 0.98 MB gzipped. Every pin ends on the 1.27 mm grid.
       - The gap list has 2 entries: chip capacitors in 2010 and 2512. They are rare parts, and L9 decides whether the wizard
-        makes them or the gap is closed with a reason.
+        makes them or the gap is closed with a reason. (L9: closed. They are resistor cases, which the probe gave capacitors
+        too.)
     - **What the real libraries showed:**
       - **KiCad 10 keeps its symbols as `.kicad_symdir` folders**, one file per symbol, and a derived symbol extends a parent
         in another file. The first run therefore read 0 symbols. `kicad.pg` gained `readKicadSymbolFiles(texts, library)`,
@@ -1645,11 +1646,37 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
       - "1 parts imported." now reads "Parts imported: 1.".
       - The import left the page on the tab and search it had, out of sight of what it made.
       - A part showed a coordinate system and linework, and a plan an empty Library column.
-- [ ] **L9, the datasheet gap seed (S8, D7).**
+- [x] **L9, the datasheet gap seed (S8, D7).**
   - For each family on L5's gap list, the dimensions come from the manufacturer's datasheet or the JEDEC outline, with the source
     cited per package, and the wizard makes the footprint.
   - Each is checked against the datasheet's recommended land pattern: within 0.05 mm, or the reason is recorded.
   - Standard families first, then the manufacturer-specific connectors.
+  - **Done (Claude, 2026-12-17): both gaps are closed with a reason, and nothing is seeded.**
+    - **The gaps:** L5's list named chip capacitors in 2010 and 2512. They are thick-film resistor cases, and no capacitor in
+      either was found:
+      - Neither pack has one. Both cover capacitors from 0201 to 3640, KiCad by name (0201–1210, 1808, 1812, 1825, 2220, 2225,
+        3640) and LibrePCB in IPC-7351's names (01005–1210, 1808, 1812, 1825, 2220, 3640).
+      - [Kyocera's recommended land patterns](https://ele.kyocera.com/en/product/capacitor/ceramic/mlcc-handling/mounting-01),
+        one row per MLCC case, end at 1210 (3225).
+      - The case lists of [Knowles](https://blog.knowlescapacitors.com/blog/eia-mlcc-case-sizes-past-and-future) and the
+        [Passive Components Blog](https://passive-components.eu/mlcc-case-sizes-standards-explained/) name neither.
+      - A Samsung Electro-Mechanics file named "MLCC 2512" turned up in a search. Beside "MLCC 2408", it reads as a catalogue
+        edition (year and month), not a case.
+    - **The cause:** the probe gave every chip kind the resistor's cases. `PackGaps` now probes capacitors in their own large
+      cases (1808, 1812, 1825, 2220, 2225); resistors, inductors and LEDs keep 2010 and 2512. The packs build then reports 0
+      gaps.
+    - **The connectors:** the probe gained 16 manufacturer connector families in KiCad's naming:
+      - JST PH, XH, SH and GH;
+      - Molex PicoBlade, Micro-Fit 3.0 and KK 254;
+      - the IDC box header;
+      - USB-C, Micro-B and Type-A;
+      - RJ45, the DC barrel jack, the 3.5 mm jack, microSD and SMA.
+
+      Each has footprints, from 6 (microSD) to 149 (Micro-Fit 3.0), so a pack update that loses one reports it.
+    - **A capacitor that does come in such a case** still has the wizard. Its chip preset makes a 2010 or 2512 capacitor with
+      the resistor case's dimensions, which the part's own datasheet then corrects.
+    - **Not checked:** the wizard's land patterns against Kyocera's table. The table's a, b and c are defined by a drawing that
+      could not be read, and S8 asks the check of the gaps only.
 - [ ] **L10, the gates.**
   - The model, security and translations synchronize (en, fr, nl).
   - The touched suites run once: the pcb library, Mercator's tests, and the app's specs through Nx.

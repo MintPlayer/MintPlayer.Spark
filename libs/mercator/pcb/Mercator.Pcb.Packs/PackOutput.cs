@@ -21,7 +21,7 @@ internal sealed class PackReport
             $"{source.Source}: {source.Libraries} libraries, {source.Symbols} symbols, {source.Footprints} footprints, " +
             $"{source.Components} components; {source.Skipped} left out or trimmed");
         return string.Join(Environment.NewLine, lines.Append(
-            $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the wizard's families, {Seconds:0.0} s."));
+            $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
     }
 }
 
