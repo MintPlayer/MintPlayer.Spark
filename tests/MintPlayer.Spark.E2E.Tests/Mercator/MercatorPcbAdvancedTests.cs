@@ -18,9 +18,22 @@ public class MercatorPcbAdvancedTests : MercatorBrowserTest
     {
     }
 
-    /// <summary>The prompt is back to idle: the command ended.</summary>
-    private static Task IdleAsync(IPage page)
-        => Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
+    /// <summary>
+    /// The prompt is back to idle: the command ended. If it does not, the failure carries what the command line showed, line by line with
+    /// its prompt and time (<see cref="MercatorBrowserTest.RecordCommandLinesAsync"/>): CI saw HLABEL's prompt where SHEETSYMBOL's end
+    /// was waited for, which no local run showed (PRD §9).
+    /// </summary>
+    private static async Task IdleAsync(IPage page)
+    {
+        try
+        {
+            await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToHaveTextAsync("›", new() { Timeout = Timeout });
+        }
+        catch (PlaywrightException exception)
+        {
+            throw new PlaywrightException($"The command did not end. The command line showed: {await RecordedCommandLinesAsync(page)}", exception);
+        }
+    }
 
     /// <summary>The prompt asks something: the command waits for an answer.</summary>
     private static Task AskingAsync(IPage page)
@@ -49,6 +62,7 @@ public class MercatorPcbAdvancedTests : MercatorBrowserTest
         await RunActionAsync(page, "NewPcbDesign");
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
+        await RecordCommandLinesAsync(page);
 
         // The board's edge, and A8's keep-out in it: two corners, its flags as KEEPOUT starts them.
         await LayoutTab(page, "Model").ClickAsync();

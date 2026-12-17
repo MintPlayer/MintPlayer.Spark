@@ -281,6 +281,38 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         await input.PressAsync("Enter");
     }
 
+    /// <summary>
+    /// Starts recording what the command line shows: each change of its last lines or its prompt, with the page's time in ms. The strip
+    /// keeps three lines on screen, too few to say what led to a failure; <see cref="RecordedCommandLinesAsync"/> reads the record. It
+    /// lives in the page's window, so it lasts until the page reloads.
+    /// </summary>
+    protected static Task RecordCommandLinesAsync(IPage page)
+        => page.EvaluateAsync(
+            """
+            () => {
+              if (window.__commandLines) return;
+              const record = (window.__commandLines = []);
+              let last = '';
+              const take = () => {
+                const lines = [...document.querySelectorAll('[data-viewer-command-lines] > *')].map((line) => line.textContent.trim());
+                const prompt = document.querySelector('[data-viewer-command-prompt]')?.textContent?.trim() ?? '';
+                const now = `${lines.at(-1) ?? ''} || ${prompt}`;
+                if (now === last) return;
+                last = now;
+                record.push(`${Math.round(performance.now())} ${now}`);
+                if (record.length > 200) record.shift();
+              };
+              new MutationObserver(take).observe(document.body, { subtree: true, childList: true, characterData: true });
+            }
+            """);
+
+    /// <summary>The command line's recorded changes (<see cref="RecordCommandLinesAsync"/>), the last 24, for a failure's message.</summary>
+    protected static async Task<string> RecordedCommandLinesAsync(IPage page)
+    {
+        var record = await page.EvaluateAsync<string[]>("() => (window.__commandLines ?? []).slice(-24)");
+        return record.Length == 0 ? "(nothing recorded)" : string.Join(" ¦ ", record);
+    }
+
     /// <summary>What the page shows of the command strip and its button, for a failure's message.</summary>
     private static Task<string> CommandStripStateAsync(IPage page)
         => page.EvaluateAsync<string>(

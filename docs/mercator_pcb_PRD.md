@@ -2724,14 +2724,21 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
       track" for good: the desktop failure.
     - A typed point was an unknown command.
 
-    - On P6's shard, HLABEL's finishing Enter came while HLABEL waited on the page, and ran HLABEL again. `MercatorPcbAdvancedTests`
-      then typed "SHEETSYMBOL" as the new label's name, its points placed labels, and line 110 found "Place the label" where it
-      waited for the idle prompt.
-
     The prompt shown is the request's, so the test, and a user, type at it. P5 asks the worker more after each edit (the links), which
     made that wait long enough to hit. **Fixed in the page:** a line typed there is held (`type-ahead.ts`, with a spec) and answers the
     command's next prompt; what is left when the command ends is the page's input, but an empty line left over is dropped, since it
     answered the command and would run the last command again; Escape drops them all. AutoCAD keeps type-ahead the same way.
+  - **`MercatorPcbAdvancedTests` found HLABEL's prompt where it waited for SHEETSYMBOL's end** (its line 110, "Place the label"), on
+    CI only, on P6's first head and again with the type-ahead (#872). **The cause is not located.**
+    - The prompt is cleared only when a command ends, so HLABEL had ended (the test waited for that) and started again before
+      SHEETSYMBOL; the test then typed "SHEETSYMBOL" as a label's name, and its points placed labels.
+    - An empty line at the idle prompt repeats the last command, which would start HLABEL again; the type-ahead holds the lines typed
+      while a command waits, and drops an empty one left over, yet CI still failed.
+    - Two local runs passed, one of them with the browser's CPU slowed six times (CDP); its record of the command line showed HLABEL
+      ending and SHEETSYMBOL refused, as meant.
+
+    The test now records each change of the command line and its prompt (`RecordCommandLinesAsync`), and a command that does not end
+    puts the last 24 in the failure's message, so CI's next failure says what ran.
   - **The test helper for the action bar decided once.** The bar's priority nav measures again after its first layout, so "More" can
     show at first and go once every button fits. The helper then waited 30 s for a "More" that never came back: the local tablet
     failure (line 65, both local runs). It now decides again until a click lands.
