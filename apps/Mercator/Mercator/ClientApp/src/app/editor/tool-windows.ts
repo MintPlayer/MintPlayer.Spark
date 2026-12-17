@@ -60,8 +60,12 @@ export const CHECKS_PANE = 'checks';
 /** The Board window (docs/mercator_pcb_PRD.md §5.6 B2): the sync's Freeze switch, what waits, and the unplaced tray. Only a design has it. */
 export const BOARD_PANE = 'board';
 
+/** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
+export const LINKS_PANE = 'links';
+
 /** Whether a window is a list, as large as the user makes it rather than as its bar. */
-const isListPane = (pane: string): boolean => pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === TIMELINE_PANE || pane === CHECKS_PANE || pane === BOARD_PANE;
+const isListPane = (pane: string): boolean =>
+  pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === TIMELINE_PANE || pane === CHECKS_PANE || pane === BOARD_PANE || pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
 export const CUSTOMIZE_PANE = 'customize';
@@ -87,6 +91,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
         ]
       : []),
+    { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
 }
@@ -296,7 +301,7 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     const size = { width: Math.min(TIMELINE_WINDOW.width, width - 2 * MARGIN), height: Math.min(TIMELINE_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
   }
-  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE || pane === BOARD_PANE) {
+  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE || pane === BOARD_PANE || pane === LINKS_PANE) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: TOP, ...size } };
   }

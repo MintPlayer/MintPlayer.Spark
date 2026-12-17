@@ -29,6 +29,7 @@ import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
+import { LinksPanelComponent } from '../viewer/links/links-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import { TimelineComponent } from './timeline/timeline.component';
@@ -73,6 +74,7 @@ import {
   TIMELINE_PANE,
   BOARD_PANE,
   CHECKS_PANE,
+  LINKS_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -135,6 +137,7 @@ const SIZE_TOOL = 'cycleSize';
     TypedNumbersPanelComponent,
     PcbBoardPanelComponent,
     PcbChecksPanelComponent,
+    LinksPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -165,6 +168,7 @@ export default class EditorComponent {
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
   protected readonly checksPane = CHECKS_PANE;
   protected readonly boardPane = BOARD_PANE;
+  protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;

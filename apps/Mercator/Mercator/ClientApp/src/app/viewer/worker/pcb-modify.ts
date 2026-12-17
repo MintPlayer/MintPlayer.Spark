@@ -47,7 +47,15 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { boardPlan, padNetsOf, padNumbers, placedParts } from './pcb-board';
-import { applyRules, flipCommand as flipEdit, holeCommand as holeEdit, routeCommand as routeEdit, zoneCommand as zoneEdit } from './pcb-board-edits';
+import {
+  applyRules,
+  flipCommand as flipEdit,
+  holeCommand as holeEdit,
+  outlineLinkCommand,
+  outlineUpdateCommand,
+  routeCommand as routeEdit,
+  zoneCommand as zoneEdit,
+} from './pcb-board-edits';
 import { outlineCommand, stackCommand } from './pcb-board-setup';
 
 // The worker's side of a PCB design's own changes (docs/mercator_pcb_PRD.md §5.5 C3, C6, C7): the copy of a component with its blocks,
@@ -296,6 +304,32 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'hole') {
     // §5.6 B8: a mounting hole.
     return finish(host, request, holeEdit(host, documentOf(view), name, op.at, op.drill), started, said);
+  }
+
+  if (op.op === 'outlineLink') {
+    // §5.8 J6 (D22): the board's edge, cut-outs and holes from a drawing's shapes, and the link, as one step.
+    const made = outlineLinkCommand(host, documentOf(view), design, name, op.source, op.shapes);
+    if (made.operations.length === 0) return nothing('pcbOutlineLinkedAlready');
+    return finish(host, request, joined(made, designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'outlineUpdate') {
+    // §5.8 J6: the copies follow the drawing; one step of the board's own undo.
+    const link = design.links.find((candidate) => candidate.sourceId === op.sourceId);
+    if (link === undefined || link.frozen || link.modified === op.modified) return nothing();
+    const moved = await outlineUpdateCommand(host, documentOf(view), design, name, op.sourceId, op.modified, op.shapes);
+    said.push('pcbOutlineUpdated');
+    return finish(host, request, joined(moved, designCommand(name, header, design)), started, said);
+  }
+
+  if (op.op === 'outlineFreeze' || op.op === 'outlineDetach') {
+    // §5.8 J5, J7: the link frozen or taken up again, or let go with its copies left as the board's own.
+    const link = design.links.find((candidate) => candidate.sourceId === op.sourceId);
+    if (link === undefined) return nothing();
+    if (op.op === 'outlineDetach') design.links = design.links.filter((candidate) => candidate !== link);
+    else if (link.frozen === op.frozen) return nothing();
+    else link.frozen = op.frozen;
+    return finish(host, request, designCommand(name, header, design), started, said);
   }
 
   if (op.op === 'rules') {

@@ -269,6 +269,8 @@ import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
+import { statedLinks } from './worker/document-links';
+import { linkModify } from './worker/reference-links';
 import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures, viewFollowersInCommand } from './worker/annotations/worker-glue';
 import type { TransformedDimension } from './worker/annotations/transform-pictures';
 import type { RelaidCell } from './annotate/annotation.protocol';
@@ -1118,6 +1120,11 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // PCB PRD §5.5: a design's own changes, a component's copy, a placed gate, ANNOTATE, an excluded check (./worker/pcb-modify.ts).
   if (request.change.kind === 'pcb') {
     await pcbModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // PCB PRD §5.8 J5, J7: a drawing's references to other documents (./worker/reference-links.ts).
+  if (request.change.kind === 'link') {
+    await linkModify(stylesHost(view), request, request.change);
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.
@@ -3072,7 +3079,9 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 async function takeSave(view: Opened): Promise<void> {
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
-  post({ type: 'save', batch, unsaved: view.saves.unsaved });
+  // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).
+  const links = batch === null ? null : statedLinks(view.builder.entities([]).document);
+  post({ type: 'save', batch, unsaved: view.saves.unsaved, links });
 }
 
 /**

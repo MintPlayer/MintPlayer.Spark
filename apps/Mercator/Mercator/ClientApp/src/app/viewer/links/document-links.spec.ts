@@ -1,0 +1,198 @@
+import { CadDocument } from '@mintplayer/mercator-cad';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AnnotationHost } from '../annotate/annotation-host';
+import type { LinkFacts } from '../annotate/annotation.protocol';
+import { changesEntities, DocumentLinks, hasConflict, isLater, linkIdOf, linkKeyOf, linkRow, type LinkSourceRow, type LinksHost } from './document-links';
+import { linkState } from './links-panel.component';
+
+// docs/mercator_pcb_PRD.md §5.8 J5-J7: the page's side of a drawing's links. A link pulls, updates only for a source's entity changes
+// (the settle rule), and an output asks first when a link is not up to date.
+
+const facts = (over: Partial<LinkFacts> = {}): LinkFacts => ({
+  kind: 'reference',
+  sourceId: 'drawings/board',
+  sourceName: 'Board',
+  modified: '2026-12-17T10:00:00.000Z',
+  frozen: false,
+  block: '1F',
+  handles: [],
+  conflicts: [],
+  ...over,
+});
+
+const source = (modifiedAt: string | null): LinkSourceRow => ({ id: 'drawings/board', key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt });
+
+describe('the links’ state', () => {
+  it('names a source by its key and its key by the id', () => {
+    expect(linkKeyOf('drawings/9f1c')).toBe('9f1c');
+    expect(linkIdOf('9f1c')).toBe('drawings/9f1c');
+  });
+
+  it('waits for updates only when the source’s entities changed after the copy', () => {
+    expect(isLater('2026-12-17T10:00:01.000Z', '2026-12-17T10:00:00.000Z')).toBe(true);
+    expect(isLater('2026-12-17T10:00:00.000Z', '2026-12-17T10:00:00.000Z')).toBe(false);
+    expect(isLater(null, '2026-12-17T10:00:00.000Z')).toBe(false);
+    // A copy without a time takes any source as later.
+    expect(isLater('2026-12-17T10:00:00.000Z', '')).toBe(true);
+  });
+
+  it('marks a source gone when the user’s list no longer has it, and the worst state first', () => {
+    const sources = new Map([['board', source('2026-12-17T11:00:00.000Z')]]);
+    const waiting = linkRow(facts(), sources);
+    expect(waiting).toMatchObject({ waiting: true, gone: false });
+    expect(linkState(waiting)).toBe('waiting');
+    expect(linkState(linkRow(facts({ frozen: true }), sources))).toBe('frozen');
+    expect(linkState(linkRow(facts(), new Map()))).toBe('gone');
+    const settled = linkRow(facts({ conflicts: [{ kind: 'tieOff', anchor: 'J1', shape: 'B2', moved: 2 }] }), new Map([['board', source('2026-12-17T10:00:00.000Z')]]));
+    expect(linkState(settled)).toBe('conflicts');
+    expect(hasConflict(settled)).toBe(true);
+    expect(hasConflict(linkRow(facts(), new Map([['board', source('2026-12-17T09:00:00.000Z')]])))).toBe(false);
+  });
+
+  it('reads a source again only for a save that changes drawn entities (the settle rule)', () => {
+    expect(changesEntities([{ op: 'head' }, { op: 'upsert', cell: null }])).toBe(false);
+    expect(changesEntities([{ op: 'upsert', cell: 'c12' }])).toBe(true);
+    expect(changesEntities([{ op: 'delete', cell: 'b1F' }])).toBe(true);
+    expect(changesEntities([])).toBe(false);
+  });
+});
+
+describe('DocumentLinks', () => {
+  let links: readonly LinkFacts[];
+  let modified: unknown[];
+  let answered: unknown[];
+  const host = (editing = true): LinksHost => ({
+    annotation: { ask: async () => ({ kind: 'links', links }) } as unknown as AnnotationHost,
+    modify: (_name, _entities, change) => modified.push(change),
+    editing: () => editing,
+    say: () => undefined,
+    drawingKey: () => 'enclosure',
+    unitsPerMetre: () => 1000,
+    answerDialog: (answer) => answered.push(answer),
+  });
+  const list = (rows: { key: string; name: string; kind: string; modifiedAt: string; entitiesModifiedAt?: string }[]) => (url: string) =>
+    Promise.resolve(new Response(JSON.stringify({ drawings: rows.filter((row) => url.endsWith(`kind=${row.kind}`)) }), { status: 200 }));
+
+  /** The sources' live channels the links open, by URL. */
+  let sockets: string[];
+
+  beforeEach(() => {
+    links = [];
+    modified = [];
+    answered = [];
+    sockets = [];
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        constructor(url: string) {
+          sockets.push(url);
+        }
+        addEventListener(): void {}
+        close(): void {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('compares a link with the source’s entity time, not its last save', async () => {
+    links = [facts({ modified: '2026-12-17T10:00:00.000Z' })];
+    // Saved at 11:00, but only a link's own bookkeeping: its entities last changed at 10:00.
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T11:00:00.000Z', entitiesModifiedAt: '2026-12-17T10:00:00.000Z' }])));
+    const subject = new DocumentLinks(host());
+    await subject.refresh();
+    subject.stop();
+    expect(subject.rows().map(linkState)).toEqual(['upToDate']);
+    // The source's saves are listened to, once.
+    expect(sockets).toEqual([expect.stringMatching(/\/api\/mercator\/drawings\/board\/live$/)]);
+  });
+
+  it('goes on with an output at once when every link is up to date, and asks first otherwise', async () => {
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' }])));
+    const subject = new DocumentLinks(host());
+    expect(await subject.askBefore('app.linkOutputPlot')).toBe(true);
+
+    links = [facts()];
+    const asked = subject.askBefore('app.linkOutputPlot');
+    await vi.waitFor(() => expect(subject.asking()).not.toBeNull());
+    expect(subject.asking()).toMatchObject({ action: 'app.linkOutputPlot', rows: [{ sourceName: 'Board', waiting: true }] });
+    subject.answerAsk(false);
+    expect(await asked).toBe(false);
+    expect(subject.asking()).toBeNull();
+    subject.stop();
+  });
+
+  it('updates the references of a source in one change, with its records, and an outline link with its shapes as they are now', async () => {
+    links = [facts(), facts({ block: '2A' }), facts({ kind: 'boardOutline', block: null, handles: ['100'] })];
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'Drawing', modifiedAt: '2026-12-17T12:00:00.000Z' }])));
+    const subject = new DocumentLinks(host());
+    // The source as the page read it: a drawing that no longer has the linked shape 100.
+    const records = { schema: 4, document: { $t: 'CadDocument' }, records: new Map() };
+    vi.spyOn(subject as unknown as { readSource: (key: string) => Promise<unknown> }, 'readSource').mockResolvedValue({ records, document: new CadDocument() });
+    await subject.update('drawings/board', true);
+    subject.stop();
+    expect(modified).toEqual([
+      { kind: 'pcb', op: { op: 'outlineUpdate', sourceId: 'drawings/board', modified: '2026-12-17T12:00:00.000Z', shapes: [{ handle: '100', shape: null }] } },
+      { kind: 'link', op: { op: 'update', sourceId: 'drawings/board', modified: '2026-12-17T12:00:00.000Z', records } },
+    ]);
+  });
+
+  it('takes no update when the copy is as late as the source', async () => {
+    links = [facts({ modified: '2026-12-17T12:00:00.000Z' })];
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' }])));
+    const subject = new DocumentLinks(host());
+    await subject.update('drawings/board', true);
+    subject.stop();
+    expect(modified).toEqual([]);
+  });
+
+  it('changes nothing without the lease', async () => {
+    links = [facts()];
+    const subject = new DocumentLinks(host(false));
+    subject.setFrozen(linkRow(facts(), new Map()), true);
+    subject.detach(linkRow(facts(), new Map()));
+    await subject.update('drawings/board', false);
+    subject.stop();
+    expect(modified).toEqual([]);
+  });
+
+  it('freezes and detaches a reference through the link changes, and the board’s edge through the design’s', () => {
+    const subject = new DocumentLinks(host());
+    vi.stubGlobal('fetch', vi.fn(list([])));
+    subject.setFrozen(linkRow(facts(), new Map()), true);
+    subject.detach(linkRow(facts({ kind: 'boardOutline' }), new Map()));
+    subject.stop();
+    expect(modified).toEqual([
+      { kind: 'link', op: { op: 'freeze', sourceId: 'drawings/board', frozen: true } },
+      { kind: 'pcb', op: { op: 'outlineDetach', sourceId: 'drawings/board' } },
+    ]);
+  });
+
+  it('keeps the rows, and closes the picker with null, when the user’s documents cannot be listed', async () => {
+    links = [facts()];
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' }])));
+    const said: string[] = [];
+    const subject = new DocumentLinks({ ...host(), say: (key) => said.push(key) });
+    await subject.refresh();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('offline'))));
+    // A refresh, an update and an edit's re-read that fail leave the rows as they were, and none rejects.
+    await subject.refresh();
+    await subject.update('drawings/board', false);
+    await subject.afterEdit();
+    expect(subject.rows().map(linkState)).toEqual(['waiting']);
+    subject.pickReferenceSource();
+    await vi.waitFor(() => expect(answered).toEqual([null]));
+    expect(subject.picker()).toBeNull();
+    expect(said).toEqual(['linkSourcesUnreadable']);
+    subject.stop();
+    expect(modified).toEqual([]);
+  });
+
+  it('answers the command’s form with null when the picker is dismissed', () => {
+    const subject = new DocumentLinks(host());
+    vi.stubGlobal('fetch', vi.fn(list([])));
+    subject.pickReferenceSource();
+    subject.dismissed();
+    subject.stop();
+    expect(answered).toEqual([null]);
+  });
+});

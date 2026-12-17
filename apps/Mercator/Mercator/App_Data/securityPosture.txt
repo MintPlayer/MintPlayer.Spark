@@ -47,6 +47,7 @@ Signed-in users | grant | EditNewDelete/PcbComponentFootprint | 3e01ffff-0000-40
 Signed-in users | grant | EditNewDelete/PcbComponentGate | 3e01ffff-0000-4000-8000-00000000006d | app
 Signed-in users | grant | EditNewDelete/PcbComponentParameter | 3e01ffff-0000-4000-8000-000000000070 | app
 Signed-in users | grant | EditNewDelete/PcbComponentPinPad | 3e01ffff-0000-4000-8000-00000000006f | app
+Signed-in users | grant | EditNewDelete/ProjectMember | 3e01ffff-0000-4000-8000-000000000072 | app
 Signed-in users | grant | ImportCodeLibrary/CodeLibrary | 3e01ffff-0000-4000-8000-000000000067 | app
 Signed-in users | grant | New/Drawing | 3e01ffff-0000-4000-8000-000000000012 | app
 Signed-in users | grant | New/Folder | 3e01ffff-0000-4000-8000-000000000053 | app
@@ -65,6 +66,7 @@ Signed-in users | grant | QueryReadEditNewDelete/CodeFeature | 3e01ffff-0000-400
 Signed-in users | grant | QueryReadEditNewDelete/CodeLibrary | 3e01ffff-0000-4000-8000-000000000068 | app
 Signed-in users | grant | QueryReadEditNewDelete/CodeWord | 3e01ffff-0000-4000-8000-000000000063 | app
 Signed-in users | grant | QueryReadEditNewDelete/PcbComponent | 3e01ffff-0000-4000-8000-00000000006c | app
+Signed-in users | grant | QueryReadEditNewDelete/Project | 3e01ffff-0000-4000-8000-000000000071 | app
 Signed-in users | grant | ReportFile/Drawing | 3e01ffff-0000-4000-8000-000000000014 | app
 Signed-in users (@authenticated) | grant | AddPasskey/Passkeys | authorization:passkeys-add | authorization
 Signed-in users (@authenticated) | grant | Query/PasskeyRow | authorization:passkey-rows-query | authorization

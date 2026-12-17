@@ -1,7 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-17):** researched and grilled. P0 is merged (#864), P1, the library, is merged (#866), and P2, the schematic, is
-done (§5.5): C1–C10, in one pull request.
+**Status (2026-12-17):** researched and grilled. P0 (#864), P1, the library (#866), P2, the schematic (#867), P3, the board
+(#868), and P4, the outputs (#869), are merged; P5, projects and links, is done (§5.8): J1–J9, in one pull request.
 P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
@@ -15,7 +15,13 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
+- **NOW: P5, projects and links**, on `feat/851-mercator-pcb-p5`, from P4's head `ca24a21d1` until #869 merges, then
+  `git rebase --onto origin/master ca24a21d1`. Its steps J1–J9 are §5.8. P4 is pull request #869.
+  - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
+    J5–J7 from the main thread: `snap/document-link-commands.ts` (XREF, TIE), `snap/link-shapes.ts` (OUTLINE's Drawing option),
+    `worker/reference-links.ts` and `worker/document-links.ts` (the worker's side), and `viewer/links/` (the page's side: updates, the
+    picker, the Links window, the question before an output). Next: the gates' results, J9's hand check, then P5's pull request.
+- **P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
   Its steps F1–F10 are §5.7. P0 merged as #864, P1 as #866, P2 as #867, P3 as #868 (the owner, 2026-12-17: a pull request per
   stage, each squashed into master).
   - **P4's progress (§5.7):** F1–F10 are written and the hand check is done. It found that a placed part lost its attributes on a
@@ -2116,6 +2122,175 @@ In the running app, on B10's design, at 1520 × 860 and at 390 × 844:
   - A survey point's labels and a comment's attribute have no handle and are written inside the insert's record: not affected.
   - Inserts placed before the fix keep their blank attributes. The values were never saved and cannot come back.
 
+### 5.8 P5, projects and links: the steps (2026-12-17)
+
+P5 groups a job's documents in a project (D21) and links documents to each other (D22): a generic reference that shows another
+document's content read-only, and the board's outline taken from a drawing. The server never reads a drawing's content (D32), so the
+browser does every update, and states the links a document holds on each save, as it states the entity count. S14 is the proof.
+
+**The shape of a link.** A link is one-way and pulls: the document that shows the content holds the link, and updates itself. The
+enclosure link of D22 is two of them: the board holds a link to the drawing's shapes (its outline), the drawing holds a reference
+to the board. Neither reads what the other copied: a link copies only its source's own content, never the content of a reference in
+it, so no content goes round (the loop guard), whatever links the documents hold. A copy keeps its source's modified time; a newer
+source means updates are waiting.
+
+- [x] **J1, projects on the server (agent; D21, D24).**
+  - `Project` (Mercator.Library): name, description and members. A member row names one document: a drawing of any kind (a
+    drawing, a style drawing, a PCB design, a symbol, a footprint), a component or a code library, each through its own typed
+    reference. The owner is `CreatedBy`, as for a drawing; administrators read every one.
+  - `ProjectActions`: the row filter, `My_Projects`, and the checks before a save: every member is the caller's own and listed once,
+    at most 500. The quota is 100 projects (`Mercator:Quotas:Projects`), with New disabled past it as for components.
+  - Deleting a project deletes no document. A deleted document leaves its row, which the page shows as no longer available.
+  - The menu's first group, Projects, with the unit My projects (`my-projects`); the rights to signed-in users in `security.json`.
+- [x] **J2, the links a document holds, stated by the editor (agent; D22, D32).**
+  - `Drawing.Links`: each link's source drawing, its kind (`reference` or `boardOutline`), the source's modified time the copy was
+    taken at, whether it is frozen, and its number of conflicts.
+  - The content save states the whole list (`ApplyOpsRequest.Links`; none sent leaves it), so undo keeps it true. A source that
+    exists must be the caller's; a deleted source stays, as no longer available. At most 100 links.
+- [x] **J3, the project page (agent; D21).** `/projects/:id`:
+  - the members by kind, each opening its document; Add (a picker of the user's documents by kind); Remove from project, which
+    deletes nothing; New drawing, New PCB design and New component inside the project, which make the document and add it;
+  - the links between its members, each with its state (up to date, updates waiting, frozen, no longer available) and conflicts.
+    The page reads only what the server holds: names, kinds, modified times, and `Links`.
+- [x] **J4, the generic reference in the libraries (agent; D22).**
+  - `DocumentLink` (cad, generic, no PCB type: D3): the source's id and name, its modified time, frozen, and what is shown (a
+    drawing's layers by name, or the `board` preset of a PCB design). A block record holds it as `link`, kept in the records
+    (the golden moves) and dropped by DXF and DWG export, so an export binds the reference into a plain block.
+  - What a reference copies: a drawing's entities on the chosen layers, never those inside another reference; the `board` preset
+    copies the outline, the holes and each connector (a designator starting with J, P, X or CN): its footprint's outline
+    (fabrication, else courtyard), its origin and its designator. Units are scaled from the source's to the drawing's, at the same
+    coordinates, so the reference lies on the shapes it came from.
+  - DRC's `partOutsideOutline` (error, `drc.pg`): a part's courtyard, or its pads when it has none, not inside the board outline.
+- [x] **J5, XREF and the update (main; D22).** As built, a reference is AutoCAD's XREF rather than a locked insert, and an update
+  compares the source's entity time (the settle rule): see "P5's decisions, J5–J8" below.
+  - XREF attaches a drawing or a PCB design (not itself), picks what it shows, and inserts the reference at the origin.
+  - A reference is locked: its entities and its insert can't be moved, edited, exploded or picked as an outline's source.
+  - The update: when the drawing opens, each link whose source is newer is updated, with a notice; while it is open, each source's
+    live channel is listened to and a saved change shows within a second. Each update is one step in the drawing's own undo. A
+    frozen link takes no update and says it has updates waiting.
+- [x] **J6, the board's outline from a drawing (main; D22, S14).** As built, keep-out areas moved to P6 (below). OUTLINE's Drawing option: choose a drawing, and its closed
+  shapes show over the board; each shape clicked becomes the outline, a cut-out, a mounting hole or a keep-out area (the first the
+  outline, inner shapes cut-outs, small circles holes, by default; a keyword changes it). The design keeps the link
+  (`PcbDesign.links`: the source, its modified time, frozen, each source shape's handle, role and copies), and updates as J5 does,
+  as one step of the design's undo. A source shape that is gone keeps its copy and is a conflict.
+- [x] **J7, ties, conflicts, and printing (main; D22).** As built, a tie keeps the connector's position rather than an offset, and
+  conflicts when the connector moves (below).
+  - TIE in a drawing ties one of its shapes to a connector of a board reference; the tie keeps their offset.
+  - The conflicts: updates waiting; a source no longer available; a linked shape gone; a part outside the outline (the board's
+    DRC); a tie that no longer lines up (more than 0.01 mm off after an update).
+  - The Links window lists each link (Update now, Freeze, Detach) and the conflicts; the board's Checks window lists them too.
+  - PLOT, EXPORT, the image export, FAB and BOARDEXPORT ask first when there are conflicts.
+- [x] **J8, the gates.** Translations (en, fr, nl), the model synchronize, the security synchronize and verify, the route snapshot,
+  the touched suites once, and the E2E `MercatorPcbLinksTests` (S14's flow on desktop).
+- [x] **J9, the hand check (S14).** Done: "P5's hand check" below; a tie that stops lining up is the unit tests', the board having no
+  connector. In the running app: a project with an enclosure drawing and a 2-layer board; the outline taken
+  from the drawing, then changed in it, with both open and with the board closed; the board reference in the drawing, locked; a tie
+  that stops lining up; the conflicts listed; PLOT asking first.
+
+**Order.** J1–J3 by one agent (server and page), J4 by a second (the libraries); the main thread writes J5–J7 against J4's API,
+then J8 and J9.
+
+**P5's decisions, J4 (Claude, 2026-12-17).**
+- **`DocumentLink` is a plain class in `cad/pg/blocks/documentlink.pg`,** next to the block record that holds it (`BlockRecord.link`, null for
+  an ordinary block). Its members: `sourceId`, `sourceName`, `sourceModified` (ISO string), `frozen`, `layers` (a drawing's layer names)
+  and `preset` (`board`). A drawing source and a PCB source are told apart by which of the two is filled, so no PCB type enters the CAD
+  library (D3). The records golden moved by additions only (`BlockRecord.link`, the class `DocumentLink`), so `recordSchema` stays 4.
+- **No DXF or DWG code on `link`,** so both writers leave it out: an exported reference is a plain block with its entities, and the
+  XRef block flags and path stay empty (a real xref would need the source file beside the export). Tests write a document through
+  `writeDocumentDxf` and `writeDocumentDwg` and read it back.
+- **`cloneEntity` (cad) is a reflective deep copy,** not a records round trip: the worker holds entities, not records, and a fresh
+  entity must have handle 0 also for what travels with it (an insert's attributes). It copies what the entity owns and shares what it
+  only refers to (layer, line type, block); the extension dictionary and reactors are dropped.
+- **A drawing source (`drawingReferenceEntities`)** takes the source's model space entities as an argument, since the worker reads them by
+  cell. Layers match by name, ignoring case; a layer the target lacks puts the copy on its layer "0". Nothing is expanded: an insert
+  stays an insert of the target's block of that name; an insert of another reference, or of a block the target lacks, is left out and
+  listed in `skipped` (kinds `reference`, `block`, `scale`), so J5 can tell the user. Scaling uses `unitFactor(source, target)`; a
+  unitless side keeps the numbers.
+- **The `board` preset (`boardReference`, pcb)** reads the board's entities and the footprint blocks, not a `FabBoard`: the FabBoard's
+  strokes carry no designator, so a connector's outline could not be told from the rest. It reads each part's outline from the
+  block (fabrication layers, else courtyard) and places it with the insert's matrix, mirrored for a part on the bottom (`xScale` -1, as
+  the flip makes it). The holes are the board's own pads with a drill and each footprint's `Hole` pads. The origin and text are on a layer
+  named in `BOARD_REFERENCE_LAYERS`, which J5 creates in the drawing first. It also returns the connectors' designators and origins, in the
+  drawing's unit, for J7's TIE.
+- **`partOutsideOutline`** takes the outline of the largest area as the board's edge and the others as cut-outs (as the fab reader does). A
+  part is outside when a courtyard corner is outside the material, or a courtyard side properly crosses an outline side (so a notch
+  between two inside corners is caught); touching is inside. A part with no courtyard uses its pads (a round pad as four points). One
+  marker per part, with no layer. No outline, no check (as `copperToEdge`).
+
+**P5's decisions, J1–J3 (agent, 2026-12-17).**
+- **`Project`** is its own collection, owned through `CreatedBy` as a drawing is; the members are typed references, one list per kind
+  of document. `ProjectActions` refuses a member that is not the caller's, one listed twice, and more than 500; the quota is
+  `Mercator:Quotas:Projects` (100), New disabled past it.
+- **The page's three endpoints** (`ProjectService`): `GET /api/mercator/projects/{key}` (the members, with each one's name, kind, modified
+  time and links, and the links' states), `GET …/candidates` (the user's documents by kind, for Add) and `POST …/members` (Add, Remove,
+  and New inside the project). The page reads no content (D32).
+- **`ApplyOpsRequest.Links`:** absent leaves the stored links; a list replaces them. It is refused with `links.count` (over 100),
+  `links.shape` (an unknown kind or an empty id), `links.self` (a link to the drawing itself) and `links.source` (a source that exists and is
+  another user's). A save with links and no operation is refused (`ops.empty`), as before: the links always come with the change that moved them.
+
+**P5's decisions, J5–J8 (Claude, 2026-12-17).**
+- **The settle rule: a link compares its source's `EntitiesModifiedAt`, not `ModifiedAt`.** The server sets it on a save with a cell
+  operation, an upload and a restored snapshot, and lists it (`entitiesModifiedAt`, falling back to `modifiedAt`). A link's own
+  bookkeeping (the time it copied at, its digest, a tie) is head data, so it never makes the other side look changed. A reference keeps a
+  digest (FNV-1a over the copied records, normalized without handles, plus the anchors), and an update whose digest is the same writes only
+  the time. The board's outline compares each copy with the shape (`sameEdge`, `sameHole`) and writes only the changed ones. So a drawing
+  that shows a board whose edge comes from that drawing updates each side at most once, and the two then settle. The live watcher reads a
+  source again only for a save with a cell operation or a restore.
+- **A reference is AutoCAD's XREF, not a locked insert.** Its insert moves and turns like any insert; its content, the block, is read-only:
+  the reference blocks are left out of the user's blocks (no INSERT of them, no block edit, which Mercator has no command for anyway), and
+  EXPLODE leaves a reference whole and says why (`explodeReference`). J5's "locked insert" would have kept a user from placing the board in
+  the enclosure where it goes.
+- **What a reference shows** is chosen once, at XREF: a drawing's layers (all checked to start with), or a PCB design's `board` preset. The
+  reference's layers are made in the drawing first, with the source layer's colour and line weight; the board's three layers get colours 3, 1
+  and 5. The insert goes at the origin on the current layer, so the reference lies on the shapes it came from.
+- **TIE keeps where the connector was** (`DocumentTie`: the shape's handle, the anchor's name and position at the tie). A tie conflicts when
+  that anchor moved since (by more than 1e-6 drawing units) or is gone. Reading the tied shape back to measure its offset would have meant
+  reading a cell per tie at each save; the anchor's move is what makes the shape stop lining up, and tying again clears it.
+- **Keep-out areas moved to P6:** OUTLINE's Drawing option takes the edge, cut-outs and holes (C and H choose); keep-outs belong with the
+  copper rules P6 brings.
+- **The conflicts' surfaces:** the Links window (each link's state, worst first: source gone, frozen, updates waiting, conflicts, up to date;
+  Update now, Freeze or Thaw, Detach, with the lease only); the Checks window counts the links that need a look and opens the Links window;
+  PLOT (which holds the image export), EXPORT, FAB and BOARDEXPORT ask first, with "Show the links" and "Go on".
+- **Where an update runs:** on the page, which reads the source's records (D32) and hands the worker the copy: for the outline, the shapes as
+  the source has them now; for references, the source's records once per source. Opening a drawing with the lease updates every unfrozen
+  link whose source is newer; without the lease the links only show that updates wait.
+- **The links' reads never reject.** The page starts a refresh, an update and an edit's re-read without waiting for them, so a list of the
+  user's documents that fails to come (offline, a restart of the server) keeps the rows as they were, and the next edit or save reads them
+  again; the source picker closes, answers the command as dismissed, and says `linkSourcesUnreadable`. Nothing runs once the drawing
+  closed. Found by `document-links.spec.ts`, whose freeze and detach left a refresh that outlived the test's `fetch`.
+
+**P5's hand check (J9, 2026-12-17).** In the running app, at 1520 × 860, as the check account:
+- **The project:** "Sensor enclosure" made from My projects, then New drawing and New PCB design on its page, each made and listed by
+  kind; a member opens its document with `?lang` kept.
+- **The outline from the drawing:** in the enclosure drawing (metres), a 60 × 40 mm rectangle, a 1.6 mm hole at 5,5 and a 10 mm
+  cut-out. In the board, OUTLINE's Drawing option listed the drawing; a click inside the rectangle, then in the hole and the cut-out,
+  gave the board its edge, cut-out and mounting hole, saved, and the Links window said "Up to date".
+- **Changed with both open:** the cut-out moved 3 mm in the drawing's tab; the board's tab followed by itself (its copy took the
+  drawing's save time, and the cut-out stood at 27.9–38.0 mm, from 25–35).
+- **Changed with the board closed:** the hole moved 2 mm, 1 mm; on opening, the board updated itself ("The board's edge follows the
+  drawing"), as one step of its undo.
+- **The settle rule:** XREF of the board in the drawing moved the drawing's entity time; the open board took only the time (its
+  `modifiedAt` moved, its `entitiesModifiedAt` stayed), so the drawing's reference stayed up to date. A line drawn on the board, off
+  the reference's layers, reached the open drawing in about 1.4 s, and its reference took only the time (the digest matched): the
+  drawing's entity time stayed. Nothing went round.
+- **TIE** on the reference said "That is not a board reference with connectors": this board has no part. A tie that stops lining up
+  is the unit tests' (`document-link-commands.test.ts`, `document-links.spec.ts`), not the hand check's.
+- **The conflicts:** the reference frozen, then the board changed: the row said "Frozen" and that the source changed since; PLOT asked
+  first ("These links need a look before printing: New PCB design: Frozen", with Show the links, Cancel and Go on). The board's
+  outline frozen, then the drawing changed: the Checks window said "1 link(s) need a look", with Show the links.
+- **Found and fixed:**
+  - **The page dropped every reference change.** A change that names no shape goes to the worker only when `addsWithoutShapes`
+    lets it; `pcb` was there, `link` was not, so XREF's attach (and an update, a freeze, a detach and a tie of a reference) ended
+    without a word. The outline worked because its changes are `pcb`. `DocumentLinks`' spec fakes `modify`, and the E2E had not run
+    yet. `link` is let through now, with a spec.
+  - **A frozen link did not say that its source changed** (J5: "says it has updates waiting"): the row shows it now
+    (`linkFrozenWaiting`).
+  - **DRC's summary said "Electrical check"** (P2's ERC text, which DRC shared since P3): DRC has its own two now.
+  - Not a fault: the project's `/po/project/new` opened from `?lang=en` without it, because a page in the default language carries
+    no `?lang` (`SparkUrlSerializer`, #604 D4); another language keeps it on every link.
+- The drawing made in a project is a survey drawing at 1:500, so its 0.25 mm pens draw 125 mm wide over a 60 mm enclosure: the canvas
+  showed one colour. The geometry was checked through the commands and the board's view.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2226,7 +2401,7 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6. Pull request #868.
 - [x] P3 merged as #868 (2026-12-17, `530e74fc8`).
 - [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
-- [ ] P5: projects and links (S14).
+- [ ] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8.
 - [ ] P6: advanced layout (S9).
 - [ ] P7: 3D.
 - [ ] P8: interchange.
@@ -2345,3 +2520,17 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     `number-insert.spec.ts` for the hand check's fix; the E2E `MercatorPcbOutputsTests` compiles and runs first on CI.
   - **The hand check** (§5.7) found that a placed part lost its attributes on a reload, and that BOM's toggle takes its click on
     its label; both fixed. It took S2's timings and routing by touch, which P3 left to P4.
+- **2026-12-17, #869's CI faults fixed, P5 built (§5.8):**
+  - **#869 (P4)** failed CI on three counts, fixed on its branch (§5.7, "#869's CI found three faults"), and once more on a spec
+    that lists the draw bar's groups (`tool-tree.spec.ts`), which P4's Outputs group had moved.
+  - **J1–J9** are written: J1–J3 by an agent (projects, the links a save states, the project page), J4 by a second (the generic
+    reference in the libraries), J5–J8 in the main thread; "P5's decisions" records what was decided on the way.
+  - **The gates:** 144 keys in three languages (J1–J3's project page among them), and the model's labels and texts; the model synchronize and verify; the
+    security verify; the route snapshot (the three project endpoints); the records golden (additions only); the suites once:
+    cad, pcb, snap (1441), the Mercator app's specs (1476, 172 files, whose build type-checks every spec and the worker), the
+    production build and its test, and the touched .NET classes (140). The E2E `MercatorPcbLinksTests` compiles and runs first on CI.
+  - **Two text-scan specs timed out once** (`command-prompts.spec.ts`, `text-keys.spec.ts`, 5 s) beside a `dotnet run` of the app.
+    Timed: their 779 files read in 150–200 ms alone and up to 3.2 s while the build ran (44 laps); the walk itself stayed at 15 ms.
+    The two runs were one after the other from then on.
+  - **The hand check** (above) found that the page dropped every reference change, that a frozen link did not say its source
+    changed, and that DRC's summary named the electrical check; all three fixed.

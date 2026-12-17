@@ -223,6 +223,7 @@ BlockRecord
   layoutHandle = 0
   preview = null
   units = 0
+  link = null
   begin = {"$h":"0"}
   end = {"$h":"0"}
 Body
@@ -1099,6 +1100,25 @@ DimensionStyle
   altMzs = ""
   mzf = 100
   mzs = ""
+DocumentAnchor
+  name = ""
+  x = 0
+  y = 0
+DocumentLink
+  sourceId = ""
+  sourceName = ""
+  sourceModified = ""
+  frozen = false
+  layers = []
+  preset = ""
+  digest = ""
+  anchors = []
+  ties = []
+DocumentTie
+  shape = ""
+  anchor = ""
+  x = 0
+  y = 0
 DxfClass
   applicationName = "ObjectDBX Classes"
   classNumber = 500
@@ -1961,6 +1981,7 @@ PcbDesign
   displayUnit = "mm"
   fab = "jlcpcb"
   rotationOffsets = []
+  links = []
 PcbExclusion
   key = ""
   reason = ""
@@ -2018,6 +2039,11 @@ PcbLayer
   role = 0
   copper = -1
   copperThickness = 0
+PcbLinkedShape
+  source = ""
+  role = ""
+  copy = ""
+  gone = false
 PcbNet
   id = 0
   name = ""
@@ -2049,6 +2075,12 @@ PcbNoConnect
   pcb = null
   location = {"$t":"XYZ","x":0,"y":0,"z":0}
   size = 1.27
+PcbOutlineLink
+  sourceId = ""
+  sourceName = ""
+  modified = ""
+  frozen = false
+  shapes = []
 PcbPad
   handle = 0
   owner = null

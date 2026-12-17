@@ -17,6 +17,13 @@
       }
     </div>
 
+    @if (links() > 0) {
+      <p class="links" data-pcb-checks-links>
+        <span>{{ linksText() }}</span>
+        <button type="button" [color]="colors.secondary" [title]="'app.linkAskShowTitle' | t" (click)="showLinks.emit()" data-pcb-checks-links-show>{{ 'app.linkAskShow' | t }}</button>
+      </p>
+    }
+
     @if (checking()) {
       <p class="none" data-pcb-checks-checking>{{ 'app.pcbChecksChecking' | t }}</p>
     } @else if (markers() === null) {

@@ -52,6 +52,7 @@ export interface PropertyCorner {
   readonly linked: boolean;
 }
 import type { ImportIntoViewRequest, ImportPlacedResponse } from '../import/import-into.protocol';
+import type { StatedLink } from './annotate/annotation.protocol';
 import type { PointReading } from './points/drawing-points';
 import type { ImportPointsViewRequest, ImportPointsViewResponse } from './points/import-points.protocol';
 import type { PointLabelNames } from './points/point-label-names';
@@ -422,7 +423,7 @@ export type ViewResponse =
   /** A command that could do nothing, by its message's key: the command line says why (§5.41). */
   | { type: 'said'; message: string }
   /** The next save (§5.36), or null when nothing waits or a save is on its way; `unsaved` is whether edits wait at all. */
-  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean }
+  | { type: 'save'; batch: SaveBatch | null; unsaved: boolean; links: readonly StatedLink[] | null }
   /**
    * A layout's rasters after a save's redraw (§5.36), by `cellKey`: those stored anew, which the page fetches again, and
    * those removed, whose cells it draws instead; `error` when the redraw stopped early.

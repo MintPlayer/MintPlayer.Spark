@@ -137,7 +137,7 @@ public sealed partial class MercatorSnapshotContent : IEditorSnapshotContent
         if (frozen.Crs is not null) drawing = await drawings.ReloadAsync(drawing, cancellationToken) ?? throw new InvalidOperationException("The drawing is gone.");
         drawing.EntityCount = entities;
         drawing.ContentBytes = frozen.Bytes;
-        drawings.Touch(drawing);
+        drawings.Touch(drawing, entities: true);
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(documentKey, old, cancellationToken);
         channels.PublishRestored(documentKey, version);

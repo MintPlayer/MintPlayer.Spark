@@ -1,0 +1,117 @@
+<section class="py-4 project-page" data-project-page>
+  @if (overview(); as project) {
+    <h1 data-project-name>{{ project.name }}</h1>
+    @if (project.description) {
+      <p class="lead">{{ project.description }}</p>
+    }
+  } @else {
+    <h1>{{ 'app.projectTitle' | t }}</h1>
+  }
+
+  @if (failed(); as message) {
+    <bs-alert color="danger" data-project-error>{{ message }}</bs-alert>
+  }
+  @if (notice(); as message) {
+    <bs-alert color="success" data-project-notice>{{ message }}</bs-alert>
+  }
+  @if (loading() && overview() === null) {
+    <p class="working" data-project-loading>{{ 'app.projectLoading' | t }}</p>
+  }
+
+  @if (overview(); as project) {
+    <div class="toolbar">
+      <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.projectAddTitle' | t" (click)="startAdd()" data-project-add>
+        {{ 'app.projectAdd' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewDrawingTitle' | t" (click)="make('drawing')" data-project-new-drawing>
+        {{ 'app.projectNewDrawing' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewPcbDesignTitle' | t" (click)="make('pcbDesign')" data-project-new-pcb-design>
+        {{ 'app.projectNewPcbDesign' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectNewComponentTitle' | t" (click)="make('component')" data-project-new-component>
+        {{ 'app.projectNewComponent' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" [title]="'app.projectEditTitle' | t" (click)="edit()" data-project-edit>
+        {{ 'app.projectEdit' | t }}
+      </button>
+    </div>
+
+    @if (adding()) {
+      <div class="picker" data-project-picker>
+        <h2>{{ 'app.projectAdd' | t }}</h2>
+        <bs-form>
+          <bs-select [title]="'app.projectPickKindTitle' | t" [ngModel]="pickKind()" (ngModelChange)="setPickKind($event)" data-project-pick-kind>
+            @for (g of pickerKinds; track g.kind) {
+              <option [ngValue]="g.kind">{{ g.label | t }}</option>
+            }
+          </bs-select>
+        </bs-form>
+        @if (candidates().length === 0) {
+          <p class="empty" data-project-pick-empty>{{ 'app.projectPickNone' | t }}</p>
+        } @else {
+          <bs-list-group>
+            @for (c of candidates(); track c.id) {
+              <bs-list-group-item>
+                <bs-checkbox [checked]="picked().has(c.id)" (checkedChange)="toggle(c.id, $event)" [attr.data-project-pick]="c.name">{{ c.name }}</bs-checkbox>
+              </bs-list-group-item>
+            }
+          </bs-list-group>
+        }
+        <div class="toolbar">
+          <button type="button" [color]="colors.primary" [disabled]="working() || picked().size === 0" (click)="addPicked()" data-project-pick-add>
+            {{ 'app.projectPickAdd' | t }} ({{ picked().size }})
+          </button>
+          <button type="button" [color]="colors.secondary" (click)="cancelAdd()" data-project-pick-cancel>{{ 'app.projectPickCancel' | t }}</button>
+        </div>
+      </div>
+    }
+
+    @if (groups().length === 0) {
+      <p class="empty" data-project-empty>{{ 'app.projectEmpty' | t }}</p>
+    }
+    @for (entry of groups(); track entry.group.kind) {
+      <h2 [attr.data-project-group]="entry.group.kind">{{ entry.group.label | t }} <bs-badge color="secondary">{{ entry.members.length }}</bs-badge></h2>
+      <bs-list-group>
+        @for (member of entry.members; track member.id) {
+          <bs-list-group-item>
+            <div class="member" [attr.data-project-member]="member.name ?? member.id">
+              <button type="button" class="name" [disabled]="!member.available" (click)="open(member)" data-project-open>{{ labelOf(member) }}</button>
+              @if (!member.available) {
+                <bs-badge color="secondary" data-project-gone>{{ 'app.projectLinkUnavailable' | t }}</bs-badge>
+              }
+              <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.projectRemoveTitle' | t" (click)="remove(member)" data-project-remove>
+                {{ 'app.projectRemove' | t }}
+              </button>
+            </div>
+          </bs-list-group-item>
+        }
+      </bs-list-group>
+    }
+
+    <h2>{{ 'app.projectLinks' | t }}</h2>
+    @if (links().length === 0) {
+      <p class="empty" data-project-links-empty>{{ 'app.projectLinksNone' | t }}</p>
+    } @else {
+      <bs-list-group>
+        @for (link of links(); track $index) {
+          <bs-list-group-item>
+            <div class="link" [attr.data-project-link]="link.state">
+              <span class="holder">{{ link.holderName }}</span>
+              <span class="arrow">&larr;</span>
+              <span class="source">{{ link.sourceName ?? ('app.projectGone' | t) }}</span>
+              <bs-badge color="secondary">{{ kindLabel(link.kind) | t }}</bs-badge>
+              <bs-badge [color]="stateColor(link.state)" data-project-link-state>{{ stateLabel(link.state) | t }}</bs-badge>
+              @if (link.state === 'frozen' && link.updatesWaiting) {
+                <bs-badge color="warning" data-project-link-waiting>{{ 'app.projectLinkUpdatesWaiting' | t }}</bs-badge>
+              }
+              @if (link.conflicts > 0) {
+                <bs-badge color="danger" data-project-link-conflicts>{{ 'app.projectLinkConflicts' | t }}: {{ link.conflicts }}</bs-badge>
+              }
+            </div>
+          </bs-list-group-item>
+        }
+      </bs-list-group>
+    }
+  }
+</section>

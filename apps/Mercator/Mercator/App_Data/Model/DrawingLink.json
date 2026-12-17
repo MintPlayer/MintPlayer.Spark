@@ -1,0 +1,72 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "4f7aa77e-b342-4e30-a2f5-4ceb8a1bd5d7",
+    "name": "DrawingLink",
+    "clrType": "Mercator.Entities.DrawingLink",
+    "breadcrumb": "{Kind}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "d84d0fb8-3821-4e44-addf-c221a30d5762",
+        "name": "Conflicts",
+        "dataType": "number",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "cfd9247e-da57-409f-b129-23af05cb386f",
+        "name": "Frozen",
+        "dataType": "boolean",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "ffc2c4d0-4186-44c2-9f03-a92639263ee9",
+        "name": "Kind",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "b62b28c4-0cef-494a-9688-ee8728b3e7ee",
+        "name": "SourceId",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "query": "GetDrawings",
+        "referenceType": "Mercator.Entities.Drawing",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "241791a4-bf1c-4f6f-9d56-3aa51d772c1a",
+        "name": "SourceModified",
+        "dataType": "datetime",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 3,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

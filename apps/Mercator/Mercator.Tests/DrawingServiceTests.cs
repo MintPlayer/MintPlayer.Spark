@@ -904,6 +904,36 @@ public sealed class DrawingServiceTests : MercatorTest
     }
 
     [Fact]
+    public async Task Only_a_save_that_changes_an_entity_moves_when_the_entities_last_changed()
+    {
+        // docs/mercator_pcb_PRD.md §5.8, the settle rule: a link compares this time, so a save of head records only (a link's own
+        // bookkeeping) never makes the drawing look changed to a drawing that links it.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, UpsertIn("1F:0:0:0", "20"))).Should().Be(200);
+        DateTimeOffset? entities;
+        using (var session = Store.OpenSession())
+        {
+            var drawing = (await session.LoadAsync<Drawing>($"Drawings/{key}"))!;
+            drawing.EntitiesModifiedAt.HasValue.Should().BeTrue("a save with an entity sets it");
+            (drawing.EntitiesModifiedAt == drawing.ModifiedAt).Should().BeTrue("a save with an entity moves both");
+            entities = drawing.EntitiesModifiedAt;
+        }
+
+        Status(await ApplyAsync(sp, key, 2, new DrawingOp("head", null, null, Json("""{"schema":1,"document":{"$t":"CadDocument"}}""")))).Should().Be(200);
+        using (var session = Store.OpenSession())
+        {
+            var drawing = (await session.LoadAsync<Drawing>($"Drawings/{key}"))!;
+            (drawing.EntitiesModifiedAt == entities).Should().BeTrue("a save of head records only leaves it");
+            (drawing.ModifiedAt > entities).Should().BeTrue("the head save is a save");
+        }
+
+        // The list states it, so a link's page compares it.
+        var list = Body(await Call(sp, s => s.ListAsync(null, default)));
+        list.GetProperty("drawings")[0].GetProperty("entitiesModifiedAt").GetDateTimeOffset().Should().Be(entities!.Value);
+    }
+
+    [Fact]
     public async Task The_head_operation_replaces_the_head()
     {
         var sp = Container(new User("users/1"));

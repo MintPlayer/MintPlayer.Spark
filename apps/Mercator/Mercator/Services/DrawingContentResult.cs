@@ -39,6 +39,20 @@ internal sealed class DrawingContentResult(ISparkStore store, string key, Drawin
         writer.WriteNumber("version", content.Version);
         writer.WriteString("generation", content.Generation);
         writer.WriteNumber("entityCount", drawing.EntityCount);
+        // The links the drawing holds (docs/mercator_pcb_PRD.md D22, §5.8 J2), as the editor states them with a save: the source by
+        // its key.
+        writer.WriteStartArray("links");
+        foreach (var link in drawing.Links)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("sourceId", link.SourceId is { } source ? source[(source.LastIndexOf('/') + 1)..] : null);
+            writer.WriteString("kind", link.Kind);
+            writer.WriteString("sourceModified", link.SourceModified);
+            writer.WriteBoolean("frozen", link.Frozen);
+            writer.WriteNumber("conflicts", link.Conflicts);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
         writer.WriteNumber("headRecords", content.HeadRecords);
         writer.WriteNumber("cellCount", content.Cells);
         // As raw bytes: JsonSerializer.Serialize into the writer flushes it synchronously, which Kestrel refuses.

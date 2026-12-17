@@ -12,6 +12,7 @@ import type { AnnotationChange } from './annotation-ops';
 import type { SheetChange } from './sheet-ops';
 import type { AnnotateChange, AnnotationHost } from './dimension-ops';
 import type { PcbChange } from './pcb-place';
+import type { LinkChange } from './document-link-ops';
 import type { AnnotationSpace } from './annotation-space';
 import type { FieldContext } from './attribute-fields';
 import type { BlockInfo } from './block-plans';
@@ -367,6 +368,8 @@ export type Modification =
   | { readonly kind: 'divide'; readonly rings: readonly (readonly DividedCorner[])[] }
   // A PCB design's own changes (PCB PRD §5.5): the component's copy, a placed part, ANNOTATE, an excluded check.
   | PcbChange
+  // A drawing's references to other documents (PCB PRD §5.8 J5, J7): attach, update, freeze, detach, tie.
+  | LinkChange
   | OrganiseChange;
 
 /** A height typed for a corner, by its number in the shape (`vertexSlots`); null takes it away. */
