@@ -27,9 +27,9 @@ internal sealed class PackReport
             $"{source.Source}: {source.Libraries} libraries, {source.Symbols} symbols, {source.Footprints} footprints, " +
             $"{source.Components} components; {source.Skipped} left out or trimmed");
         lines = lines.Concat(Packages.Select(p => $"packages: {p.Keyed} of {p.Footprints} footprints have a package key, in {p.Keys} keys"));
-        return string.Join(Environment.NewLine, lines.Append(
-            $"{Models} 3D models ({ModelBytes / 1_000_000.0:0.0} MB of LibrePCB's), {ModelsMissing.Count} named by a KiCad footprint and not in kicad-packages3D.",
-            $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
+        return string.Join(Environment.NewLine, lines
+            .Append($"{Models} 3D models ({ModelBytes / 1_000_000.0:0.0} MB of LibrePCB's), {ModelsMissing.Count} named by a KiCad footprint and not in kicad-packages3D.")
+            .Append($"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
     }
 }
 
