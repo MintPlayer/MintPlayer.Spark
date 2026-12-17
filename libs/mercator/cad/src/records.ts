@@ -43,7 +43,7 @@ import { Entity } from './generated/entities/entity';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 
 /** The records' schema; see the migrations below. */
-export const recordSchema = 3;
+export const recordSchema = 4;
 
 /** A JSON value in a record. */
 export type RecordValue = null | boolean | number | string | RecordValue[] | { [key: string]: RecordValue };
@@ -156,6 +156,23 @@ const migrations: ((records: CadRecords) => void)[] = [
         table['$p'] = positions;
       }
     }
+  },
+  // 3 → 4 (docs/mercator_pcb_PRD.md §5.5 C9): a design's copy of a library component keeps when the library changed it
+  // (`libraryModified`, an ISO time) instead of a revision number, which a Spark document does not have. The old member goes;
+  // the copy then looks older than any library version, so the design offers the update once.
+  (records) => {
+    const strip = (value: RecordValue): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) strip(item);
+        return;
+      }
+      if (value === null || typeof value !== 'object') return;
+      const members = value as { [key: string]: RecordValue };
+      if (members['$t'] === 'PcbComponent') delete members['libraryRevision'];
+      for (const member of Object.values(members)) strip(member);
+    };
+    strip(records.document);
+    for (const [, record] of records.records) strip(record);
   },
 ];
 
@@ -821,6 +838,14 @@ export class PartEncoder {
     }
     return { schema: recordSchema, document: head, records: records() };
   }
+}
+
+/**
+ * A member's value as the head's record stores it: what a header command sets (`headerCommand`), such as the PCB design a part's placing
+ * changes (PCB PRD §5.5 C3). An object with a handle stands as a reference to its record, as it does in the head.
+ */
+export function recordValueOf(value: unknown): RecordValue {
+  return new Encoding(false).encode(value);
 }
 
 /** A stub (D33): an object of the stored class, with only its handle, standing in for one stored elsewhere. */

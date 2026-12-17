@@ -108,6 +108,10 @@ import {
   QUICK_SELECT_DIALOG,
   PARCELS_DIALOG,
   PCB_PAD_DIALOG,
+  PCB_PLACE_DIALOG,
+  PCB_ERC,
+  PCB_SAVE_LIBRARY,
+  PCB_UPDATE,
   PCB_PIN_DIALOG,
   RENUMBER_DIALOG,
   FIT_DIALOG,
@@ -210,7 +214,7 @@ import type { AnimationFrameResponse } from './animation/animation.protocol';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
 import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
-import { isPartKind, pcbPartTemplate } from '../import/pcb-part-template';
+import { isPartKind, pcbDesignTemplate, pcbPartTemplate } from '../import/pcb-part-template';
 import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
@@ -226,6 +230,11 @@ import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
 import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
+import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
+import { PcbLibrarySync } from './pcb/pcb-library-sync';
+import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
+import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
+import type { PcbMarker } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
@@ -502,6 +511,8 @@ interface MeasureOverlay {
   linkDots: [number, number][];
   /** Annotation PRD D23: a typed number that differs from the measured length and nobody settled, marked where its text stands. Never plotted. */
   typedMarks: [number, number][];
+  /** PCB PRD §5.5 C9: the active sheet's wire ends that touch nothing, in CSS pixels. Never plotted. */
+  danglingMarks: [number, number][];
   /** The selection's grips (§5.38), in CSS pixels: cold (blue), under the cursor (green) or hot (red). */
   grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
@@ -540,6 +551,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   selectedDots: [],
   linkDots: [],
   typedMarks: [],
+  danglingMarks: [],
   grips: [],
   window: null,
   lasso: null,
@@ -634,6 +646,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PropertiesPanelComponent,
     QuickSelectComponent,
     PcbPadDialogComponent,
+    PcbLibraryDialogComponent,
+    PcbPlaceDialogComponent,
     PcbPinDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
@@ -995,6 +1009,12 @@ export class DrawingViewerComponent {
   readonly typedNumbersRequested = output<void>();
   /** The Timeline command asks the host for its window (D17, M7). */
   readonly timelineRequested = output<void>();
+  /** PCB PRD §5.5 C7: ERC ran; the page that docks the windows opens the Checks window. */
+  readonly checksRequested = output<void>();
+  /** The ERC's markers of the last check (C7); null before the first. */
+  readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
+  /** The worker is checking the design. */
+  readonly pcbChecking = signal(false);
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1018,6 +1038,7 @@ export class DrawingViewerComponent {
   protected readonly renumberDialog = RENUMBER_DIALOG;
   protected readonly pcbPinDialog = PCB_PIN_DIALOG;
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
+  protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -1312,6 +1333,22 @@ export class DrawingViewerComponent {
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
+  /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
+  private pcbDesign = false;
+  /** C9: the wire ends of a design's sheet that touch nothing, drawn red; asked again on each edit and when the sheet changes. */
+  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[] } | null>(null);
+  private readonly danglingFollowsSheet = effect(() => {
+    const owner = this.activeOwner();
+    untracked(() => void this.refreshDangling(owner));
+  });
+  readonly pcbLibrary = new PcbLibrarySync({
+    annotation: this.annotation,
+    spark: this.spark,
+    imports: this.imports,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+  });
   /** Styles PRD D34: the built-in patterns' lookup, fetched once the style drawings have patterns to list beside them. */
   private readonly builtInPatterns = signal<PatternOption[] | null>(null);
 
@@ -1494,8 +1531,10 @@ export class DrawingViewerComponent {
   private async startNewDrawing(version: number, kind: DrawingKind): Promise<void> {
     try {
       // PCB PRD §5.4 L6: a symbol and a footprint start from a template of their own (mm, the kind's layers, the part's data).
-      if (isPartKind(kind)) {
-        await this.imports.import(this.key(), version, await pcbPartTemplate(kind));
+      if (isPartKind(kind) || kind === 'PcbDesign') {
+        // §5.5 C2: a design starts from its own too: its layers, and "Sheet 1" with a frame and a title block in the user's language.
+        const template = kind === 'PcbDesign' ? await pcbDesignTemplate((key) => this.lang.t(key)) : await pcbPartTemplate(kind);
+        await this.imports.import(this.key(), version, template);
         this.reopenDrawing();
         return;
       }
@@ -1787,8 +1826,10 @@ export class DrawingViewerComponent {
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
       document.addEventListener('keydown', editKeys, true);
       // Leaving with edits not saved asks first (§5.36); a hidden page saves at once.
+      // PCB PRD §5.5 C9: so does leaving a design with a component changed and not saved to the library.
       const unload = (e: BeforeUnloadEvent): void => {
-        if (this.editSession.save() !== 'saved') e.preventDefault();
+        const saved = this.editSession.save() === 'saved';
+        if (!saved || this.pcbLibrary.unsaved()) e.preventDefault();
       };
       const hidden = (): void => {
         if (document.visibilityState === 'hidden') {
@@ -2324,6 +2365,38 @@ export class DrawingViewerComponent {
     }
     this.log(this.clipText('pcbPinsOffGrid', off.length, total));
     for (const pin of off) this.log(this.clipText('pcbPinOffGrid', pin.number, pin.name, Math.round(pin.x * 1000) / 1000, Math.round(pin.y * 1000) / 1000));
+  }
+
+  /** ERC (PCB PRD §5.5 C7, D13): the worker checks every sheet of the design; the Checks window lists what it found. */
+  async runErc(): Promise<void> {
+    if (this.pcbChecking()) return;
+    this.pcbChecking.set(true);
+    try {
+      const { markers } = await this.annotation.ask({ kind: 'pcbErc' });
+      this.pcbMarkers.set(markers);
+      const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
+      const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
+      this.log(this.clipText(errors + warnings === 0 ? 'pcbErcClean' : 'pcbErcFound', errors, warnings));
+    } finally {
+      this.pcbChecking.set(false);
+    }
+  }
+
+  /** A marker's "Show": its sheet, and its place on it. */
+  showMarker(marker: PcbMarker): void {
+    if (marker.owner === null) return;
+    this.showLayout(marker.owner);
+    this.showAt([marker.x, marker.y]);
+  }
+
+  /** A marker excluded with a reason the design keeps, or taken back (C7): one undoable change; the list shows it at once. */
+  excludeMarker({ marker, reason }: PcbExclusionAction): void {
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason } });
+    this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key ? { ...m, excluded: reason } : m)) ?? null);
   }
 
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
@@ -3504,6 +3577,16 @@ export class DrawingViewerComponent {
       case 'pcbPinsOnGrid':
         void this.checkPinsOnGrid();
         return;
+      case PCB_ERC:
+        this.checksRequested.emit();
+        void this.runErc();
+        return;
+      case PCB_UPDATE:
+        void this.pcbLibrary.open('update');
+        return;
+      case PCB_SAVE_LIBRARY:
+        void this.pcbLibrary.open('save');
+        return;
       case 'plot':
       case 'penTables':
         // Annotation PRD M7, M13: the dialog holds the pen tables' editor too.
@@ -4594,7 +4677,7 @@ export class DrawingViewerComponent {
     const planned = this.plannedLines();
     if (planned !== null) this.plannedPlace.set(plannedTransform(planned.origin, cssMapper(view, canvas)));
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.typedMarks.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.typedMarks.length + selected.danglingMarks.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -4808,12 +4891,36 @@ export class DrawingViewerComponent {
     return found;
   }
 
+  /** PCB PRD §5.5 C9: the active sheet's wire ends that touch nothing, in CSS pixels, in view; the overlay's alone. */
+  private danglingOnScreen(view: View, canvas: HTMLCanvasElement): [number, number][] {
+    const dangling = this.pcbDangling();
+    if (dangling === null || dangling.owner !== this.activeOwner() || dangling.ends.length === 0) return [];
+    const css = cssMapper(view, canvas);
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    return dangling.ends.map(([x, y]) => css([x, y])).filter(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height).map(([x, y]) => [x, y]);
+  }
+
+  /** Asks the worker for a design's sheet's wire ends that touch nothing, and draws them (C9). */
+  private async refreshDangling(owner: string | null): Promise<void> {
+    if (!this.pcbDesign || owner === null) {
+      if (this.pcbDangling() !== null) this.pcbDangling.set(null);
+      return;
+    }
+    try {
+      const { ends } = await this.annotation.ask({ kind: 'pcbDangling', owner });
+      this.pcbDangling.set({ owner, ends });
+      this.updateMeasure();
+    } catch {
+      // A drawing closed or opened again meanwhile: the next edit or sheet asks again.
+    }
+  }
+
   /**
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
    * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
    * nodes.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'typedMarks' | 'grips' | 'window' | 'lasso'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'typedMarks' | 'danglingMarks' | 'grips' | 'window' | 'lasso'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -4924,7 +5031,7 @@ export class DrawingViewerComponent {
         controls: this.lassoControls(points[points.length - 1], canvas, points.length >= 3),
       };
     }
-    return { selected, selectedDots, linkDots, typedMarks: this.typedMarksOnScreen(view, canvas), grips, window, lasso };
+    return { selected, selectedDots, linkDots, typedMarks: this.typedMarksOnScreen(view, canvas), danglingMarks: this.danglingOnScreen(view, canvas), grips, window, lasso };
   }
 
   /**
@@ -5320,6 +5427,9 @@ export class DrawingViewerComponent {
         this.storedLink.set(message.linkMode);
         // Styles PRD D23: a style drawing has its Styles panel and its Hotspot and Snap point commands.
         this.styles.opened(message.kind);
+        // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
+        this.pcbDesign = message.kind === 'PcbDesign';
+        if (this.pcbDesign) void this.pcbLibrary.opened();
         void this.loadLinkedByDefault();
         this.renderer = renderer;
         this.layouts.set(message.layouts);
@@ -5505,6 +5615,11 @@ export class DrawingViewerComponent {
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);
+        // PCB PRD §5.5 C9: whether a component is changed in the design now, for the reminder on leaving.
+        if (this.pcbDesign) {
+          void this.pcbLibrary.edited();
+          void this.refreshDangling(this.activeOwner());
+        }
         // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
         this.refreshSelectionData();
         this.updateMeasure();

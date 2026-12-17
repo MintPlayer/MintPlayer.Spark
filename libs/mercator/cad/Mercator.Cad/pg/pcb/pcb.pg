@@ -108,6 +108,8 @@ class PcbShape {
   var part: PcbPart? = null
   // A locked shape moves only by an explicit unlock (placed connectors, mounting holes).
   var locked: bool = false
+  // A LINE on a schematic sheet that is a wire (§5.5 C1): it joins at its ends. A line there without it is a drawing.
+  var wire: bool = false
 }
 
 // A net of the design.
@@ -210,9 +212,10 @@ class PcbComponent {
   var footprints: List<PcbFootprintChoice> = List<PcbFootprintChoice>()
   // The declared parameters with their defaults (Value is always one).
   var parameters: List<PcbParameter> = List<PcbParameter>()
-  // The library document it was copied from, and its revision then; empty when it was made in the design.
+  // The library document it was copied from, and when that was last changed then (its ModifiedAt, ISO 8601): a later one is a newer
+  // library version (§5.5 C9). Empty when it was made in the design.
   var libraryId: string = ""
-  var libraryRevision: i32 = 0
+  var libraryModified: string = ""
   // Changed in the design since it was copied ("changed locally", D5).
   var changedLocally: bool = false
   // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own; the importer sets them.
@@ -221,6 +224,13 @@ class PcbComponent {
   // For the BOM and the part's properties; the datasheet is a link (D19).
   var description: string = ""
   var datasheet: string = ""
+}
+
+// A check's marker the user excluded, with the reason (D13): ERC's now, DRC's in P3. The key names the marker by its code and the
+// handles of the shapes it is about, so it stays excluded while those shapes are there.
+class PcbExclusion {
+  var key: string = ""
+  var reason: string = ""
 }
 
 // The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
@@ -237,4 +247,6 @@ class PcbDesign {
   var frozen: bool = false
   // A symbol's or a footprint's own data (L1); null in a design.
   var part: PcbPartInfo? = null
+  // The check markers the user excluded (D13).
+  var exclusions: List<PcbExclusion> = List<PcbExclusion>()
 }

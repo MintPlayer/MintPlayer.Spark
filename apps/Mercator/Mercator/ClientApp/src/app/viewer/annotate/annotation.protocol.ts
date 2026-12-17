@@ -28,7 +28,53 @@ export type AnnotationQuery =
   /** The page setup of every sheet, by name: the setup form starts from the paper the chosen sheet has (annotation PRD D10). */
   | { readonly kind: 'pageSetups' }
   /** A symbol's pins and which of them have their free end off the 50 mil grid (PCB PRD §5.4 L6): the owner's model space. */
-  | { readonly kind: 'pcbPins'; readonly owner: string };
+  | { readonly kind: 'pcbPins'; readonly owner: string }
+  /** ERC (PCB PRD §5.5 C7): the design's markers, over every sheet. */
+  | { readonly kind: 'pcbErc' }
+  /** C9: the design's components, and its blocks' names. */
+  | { readonly kind: 'pcbComponents' }
+  /** C9: a sheet's wire ends that touch nothing, drawn red. */
+  | { readonly kind: 'pcbDangling'; readonly owner: string }
+  /** C9, "Save to library": a component's blocks as part drawings. */
+  | { readonly kind: 'pcbExport'; readonly libraryId: string };
+
+/** A design's copy of a library component (PCB PRD §5.5 C9). */
+export interface PcbComponentFacts {
+  readonly id: number;
+  readonly libraryId: string;
+  /** The library component's ModifiedAt when the design copied it. */
+  readonly libraryModified: string;
+  readonly name: string;
+  readonly changedLocally: boolean;
+}
+
+/** A block of a design's component written out as a part drawing (DXF), for "Save to library". */
+export interface PcbPartExport {
+  readonly block: string;
+  readonly kind: 'PcbSymbol' | 'PcbFootprint';
+  /** The gate a symbol is of; empty for a footprint. */
+  readonly gate: string;
+  /** A footprint's place among the component's footprints (the library's packages that have one, in order); a symbol's gate's place. */
+  readonly index: number;
+  readonly dxf: Uint8Array | string;
+}
+
+/** One ERC marker (PCB PRD §5.5 C7): its rule, where it is, the shapes it is about, and the reason it is excluded, if it is. */
+export interface PcbMarker {
+  readonly code: string;
+  readonly severity: 'error' | 'warning';
+  /** The sheet's name; empty for a marker on no sheet (a part with no pins). */
+  readonly sheet: string;
+  /** The sheet's layout block, by handle. */
+  readonly owner: string | null;
+  readonly x: number;
+  readonly y: number;
+  readonly args: readonly string[];
+  readonly handles: readonly string[];
+  /** What the design's exclusions name it by. */
+  readonly key: string;
+  readonly excluded: string | null;
+}
 
 /** One attribute of an insert, for the values form. */
 export interface InsertValue {
@@ -44,7 +90,11 @@ export type AnnotationAnswer =
   | { readonly kind: 'sheetTexts'; readonly candidates: readonly TitleBlockCandidate[] }
   | { readonly kind: 'templateTexts'; readonly sheet: string | null; readonly texts: readonly TemplateText[] }
   | { readonly kind: 'pageSetups'; readonly setups: Readonly<Record<string, PageSetup>> }
-  | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] };
+  | { readonly kind: 'pcbPins'; readonly total: number; readonly off: readonly PinOffGrid[] }
+  | { readonly kind: 'pcbErc'; readonly markers: readonly PcbMarker[] }
+  | { readonly kind: 'pcbComponents'; readonly components: readonly PcbComponentFacts[]; readonly blocks: readonly string[] }
+  | { readonly kind: 'pcbDangling'; readonly owner: string; readonly ends: readonly (readonly [number, number])[] }
+  | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

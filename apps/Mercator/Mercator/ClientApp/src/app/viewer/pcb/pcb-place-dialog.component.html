@@ -1,0 +1,67 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbPlace' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-place>
+      <input
+        type="search"
+        class="search"
+        spellcheck="false"
+        autocomplete="off"
+        [value]="query()"
+        [placeholder]="'app.pcbPlaceSearch' | t"
+        [attr.aria-label]="'app.pcbPlaceSearch' | t"
+        [title]="'app.pcbPlaceSearchTitle' | t"
+        (input)="setQuery(typed($event))"
+        data-pcb-place-search
+      />
+    </bs-form>
+    @if (components() === 'loading') {
+      <p class="working" data-pcb-place-loading>{{ 'app.pcbPlaceLoading' | t }}</p>
+    } @else if (components() === 'failed') {
+      <bs-alert color="warning" data-pcb-place-load-failed>{{ 'app.pcbPlaceLoadFailed' | t }}</bs-alert>
+    } @else if (shown().length === 0) {
+      <p class="working" data-pcb-place-none>{{ 'app.pcbPlaceNone' | t }}</p>
+    } @else {
+      <div class="list">
+        <bs-table [hover]="true">
+          <thead>
+            <tr>
+              <th>{{ 'app.pcbPlaceName' | t }}</th>
+              <th>{{ 'app.pcbPlacePrefix' | t }}</th>
+              <th>{{ 'app.pcbPlaceDescription' | t }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (component of shown(); track component.id) {
+              <tr [attr.data-pcb-place-row]="component.name">
+                <td>{{ component.name }}</td>
+                <td>{{ component.prefix }}</td>
+                <td class="description">{{ component.description }}</td>
+                <td>
+                  <button
+                    type="button"
+                    [color]="colors.primary"
+                    [disabled]="reading() !== null"
+                    [title]="'app.pcbPlaceChooseTitle' | t"
+                    (click)="choose(component)"
+                    data-pcb-place-choose
+                  >
+                    {{ (reading() === component.id ? 'app.pcbPlaceReading' : 'app.pcbPlaceChoose') | t }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      </div>
+    }
+    @if (failed(); as message) {
+      <bs-alert color="danger" data-pcb-place-error>{{ message }}</bs-alert>
+    }
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-place-cancel>{{ 'common.cancel' | t }}</button>
+  </ng-container>
+</bs-modal>

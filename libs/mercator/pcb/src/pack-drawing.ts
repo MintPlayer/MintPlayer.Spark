@@ -11,6 +11,7 @@ import {
   PcbDesign,
   PcbLayer,
   PcbLayerRole,
+  PCB_WIRE_LAYER,
   PcbPad,
   PcbPadLayerShape,
   PcbPartInfo,
@@ -60,6 +61,43 @@ const FOOTPRINT_LAYERS: readonly PartLayer[] = [
 /** The layers a kind's template has. */
 export const partLayers = (kind: PartKind): readonly PartLayer[] => (kind === 'Symbol' ? SYMBOL_LAYERS : FOOTPRINT_LAYERS);
 
+/**
+ * A PCB design's layers (§5.5 C2, D9): the schematic's (its shapes, and the wires apart), then the board's, a 2-layer board's copper with
+ * a footprint's layers and the outline. The first of each role is where a tool's shape of that role goes (`layerOfRole`).
+ */
+export const DESIGN_LAYERS: readonly PartLayer[] = [
+  ...SYMBOL_LAYERS,
+  { name: PCB_WIRE_LAYER, role: PcbLayerRole.Schematic, copper: -1 },
+  ...FOOTPRINT_LAYERS,
+  { name: 'Edge.Cuts', role: PcbLayerRole.Outline, copper: -1 },
+];
+
+/**
+ * Makes a PCB design of `document`, a bare template (§5.5 C2): units mm at 1:1, `header.pcb` a design, and the design's layers by role.
+ * The schematic's sheets are the page's to add (`addSchematicFrame` in the snap library), as the board is model space.
+ */
+export function designTemplate(document: CadDocument): CadDocument {
+  document.header.insUnits = UnitsType.Millimeters;
+  const design = new PcbDesign();
+  design.kind = 'Design';
+  document.header.pcb = design;
+  addLayers(document, DESIGN_LAYERS);
+  document.header.currentLayerName = DESIGN_LAYERS[0].name;
+  return atFullSize(document);
+}
+
+function addLayers(document: CadDocument, layers: readonly PartLayer[]): void {
+  let seed = document.header.handleSeed;
+  for (const spec of layers) {
+    if (document.layers.get(spec.name) !== null) continue;
+    const layer = new Layer(spec.name);
+    layer.handle = seed++;
+    layer.pcb = Object.assign(new PcbLayer(), { role: spec.role, copper: spec.copper });
+    document.layers.add(layer);
+  }
+  document.header.handleSeed = seed;
+}
+
 /** The part info a new drawing starts with: the user's own, empty. */
 export function newPartInfo(overrides: Partial<PcbPartInfo> = {}): PcbPartInfo {
   return Object.assign(new PcbPartInfo(), { source: 'own' }, overrides);
@@ -75,15 +113,7 @@ export function partTemplate(document: CadDocument, kind: PartKind, info: PcbPar
   design.kind = kind;
   design.part = info;
   document.header.pcb = design;
-  let seed = document.header.handleSeed;
-  for (const spec of partLayers(kind)) {
-    if (document.layers.get(spec.name) !== null) continue;
-    const layer = new Layer(spec.name);
-    layer.handle = seed++;
-    layer.pcb = Object.assign(new PcbLayer(), { role: spec.role, copper: spec.copper });
-    document.layers.add(layer);
-  }
-  document.header.handleSeed = seed;
+  addLayers(document, partLayers(kind));
   document.header.currentLayerName = partLayers(kind)[0].name;
   return atFullSize(document);
 }

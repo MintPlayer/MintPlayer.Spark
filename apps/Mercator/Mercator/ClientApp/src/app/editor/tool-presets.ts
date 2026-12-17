@@ -74,6 +74,8 @@ const ALL: ToolTree = [
     ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
     // PCB PRD §5.4 L6: the tools of a symbol and of a footprint drawing; no other drawing shows them (`toolShown`).
     ['pcb', 'app.toolGroupPcb', ['pcbPin', 'pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbPinsOnGrid']],
+    // PCB PRD §5.5 C2: a design's schematic tools; no other drawing shows them.
+    ['pcbSchematic', 'app.toolGroupPcbSchematic', ['pcbPlace', 'pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbPower', 'pcbNoConnect', 'pcbJunction', 'pcbAnnotate', 'pcbErc', 'pcbUpdate', 'pcbSaveLibrary']],
   ]),
   // Annotation PRD D4 to D8, D23 (and M2): what is written on the plan. The texts keep the window's first group (its id stays), with
   // the text styles beside them; dimensions, leaders, labels and tables follow. The sheets and the inserted things have windows of

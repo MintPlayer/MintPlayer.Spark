@@ -11,5 +11,8 @@ export * from './new-component';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
 export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';
 export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxsymbol';
+// The netlist and the electrical rules check (docs/mercator_pcb_PRD.md §5.5 C5, C7), by name: both modules have small helpers of common names.
+export { netlist, junctionsNeeded, Schematic, SchematicNet, SchematicPinType, Netlist, DanglingEnd, JunctionPoint, SheetWire, SheetPin, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect } from './generated/schematic';
+export { erc, ErcMarker, ErcPart, ErcSeverity } from './generated/erc';
 // L3's KiCad reader, for the parts page's "Import KiCad parts…" (docs/mercator_pcb_PRD.md §5.4 L8).
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';

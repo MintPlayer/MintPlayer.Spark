@@ -1917,6 +1917,66 @@
       "fr": "Coller le style",
       "nl": "Stijl plakken"
     },
+    "cmdPcbAnnotate": {
+      "en": "Annotate",
+      "fr": "Annoter",
+      "nl": "Annoteren"
+    },
+    "cmdPcbAnnotateTitle": {
+      "en": "Number the parts per prefix (R1, R2, U1…), sheet by sheet, top to bottom and left to right",
+      "fr": "Numéroter les composants par préfixe (R1, R2, U1…), feuille par feuille, de haut en bas et de gauche à droite",
+      "nl": "De onderdelen per prefix nummeren (R1, R2, U1…), blad per blad, van boven naar onder en van links naar rechts"
+    },
+    "cmdPcbErc": {
+      "en": "Electrical check",
+      "fr": "Vérification électrique",
+      "nl": "Elektrische controle"
+    },
+    "cmdPcbErcTitle": {
+      "en": "Check the design's connections (ERC); the Checks window lists what it finds",
+      "fr": "Vérifier les connexions de la conception (ERC) ; la fenêtre Contrôles liste ce qu'elle trouve",
+      "nl": "De verbindingen van het ontwerp controleren (ERC); het venster Controles toont wat ze vindt"
+    },
+    "cmdPcbGlobalLabel": {
+      "en": "Global label",
+      "fr": "Étiquette globale",
+      "nl": "Globaal label"
+    },
+    "cmdPcbGlobalLabelTitle": {
+      "en": "Name a net on every sheet: global labels of the same name are joined",
+      "fr": "Nommer un net sur toutes les feuilles : les étiquettes globales de même nom sont reliées",
+      "nl": "Een net op alle bladen benoemen: globale labels met dezelfde naam zijn verbonden"
+    },
+    "cmdPcbJunction": {
+      "en": "Junction",
+      "fr": "Jonction",
+      "nl": "Knooppunt"
+    },
+    "cmdPcbJunctionTitle": {
+      "en": "Join wires that cross with a dot; a T-junction gets its dot by itself",
+      "fr": "Relier des fils qui se croisent par un point ; une jonction en T reçoit son point d'elle-même",
+      "nl": "Draden die elkaar kruisen met een punt verbinden; een T-verbinding krijgt haar punt vanzelf"
+    },
+    "cmdPcbLabel": {
+      "en": "Net label",
+      "fr": "Étiquette de net",
+      "nl": "Netlabel"
+    },
+    "cmdPcbLabelTitle": {
+      "en": "Name a net on this sheet: wires with the same label are joined",
+      "fr": "Nommer un net sur cette feuille : les fils de même étiquette sont reliés",
+      "nl": "Een net op dit blad benoemen: draden met hetzelfde label zijn verbonden"
+    },
+    "cmdPcbNoConnect": {
+      "en": "No connect",
+      "fr": "Non connecté",
+      "nl": "Niet verbonden"
+    },
+    "cmdPcbNoConnectTitle": {
+      "en": "Mark a pin that is left open on purpose, so the electrical check does not report it",
+      "fr": "Marquer une broche laissée ouverte exprès, pour que la vérification électrique ne la signale pas",
+      "nl": "Een pin markeren die bewust open blijft, zodat de elektrische controle hem niet meldt"
+    },
     "cmdPcbPad": {
       "en": "Pad",
       "fr": "Pastille",
@@ -1957,6 +2017,16 @@
       "fr": "Lister les broches dont l'extrémité libre est hors de la grille de 50 mil",
       "nl": "De pinnen tonen waarvan het vrije uiteinde naast het 50 mil-raster ligt"
     },
+    "cmdPcbPlace": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
+    },
+    "cmdPcbPlaceTitle": {
+      "en": "Place a component of your library on the sheet, gate by gate",
+      "fr": "Placer un composant de votre bibliothèque sur la feuille, porte par porte",
+      "nl": "Een component uit je bibliotheek op het blad plaatsen, poort per poort"
+    },
     "cmdPcbPlaceholder": {
       "en": "Placeholder",
       "fr": "Espace réservé",
@@ -1966,6 +2036,46 @@
       "en": "Place the {Designator} or {Value} text, which each placed part fills in",
       "fr": "Placer le texte {Designator} ou {Value}, que chaque pièce placée remplit",
       "nl": "De tekst {Designator} of {Value} plaatsen, die elk geplaatst onderdeel invult"
+    },
+    "cmdPcbPower": {
+      "en": "Power port",
+      "fr": "Port d'alimentation",
+      "nl": "Voedingspunt"
+    },
+    "cmdPcbPowerTitle": {
+      "en": "Place a supply or ground symbol, which joins its net on every sheet",
+      "fr": "Placer un symbole d'alimentation ou de masse, qui relie son net sur toutes les feuilles",
+      "nl": "Een voedings- of massasymbool plaatsen, dat zijn net op alle bladen verbindt"
+    },
+    "cmdPcbSaveLibrary": {
+      "en": "Save to library",
+      "fr": "Enregistrer dans la bibliothèque",
+      "nl": "Opslaan in bibliotheek"
+    },
+    "cmdPcbSaveLibraryTitle": {
+      "en": "Write a component changed in this design back to your library",
+      "fr": "Réécrire dans votre bibliothèque un composant modifié dans cette conception",
+      "nl": "Een component dat in dit ontwerp gewijzigd is terugschrijven naar je bibliotheek"
+    },
+    "cmdPcbUpdate": {
+      "en": "Update from library",
+      "fr": "Mettre à jour depuis la bibliothèque",
+      "nl": "Bijwerken uit bibliotheek"
+    },
+    "cmdPcbUpdateTitle": {
+      "en": "Make the design's components the newer version your library has",
+      "fr": "Mettre les composants de la conception à la version plus récente de votre bibliothèque",
+      "nl": "De componenten van het ontwerp de nieuwere versie uit je bibliotheek geven"
+    },
+    "cmdPcbWire": {
+      "en": "Wire",
+      "fr": "Fil",
+      "nl": "Draad"
+    },
+    "cmdPcbWireTitle": {
+      "en": "Draw wires on the 50 mil grid, with a corner between two points",
+      "fr": "Dessiner des fils sur la grille de 50 mil, avec un coin entre deux points",
+      "nl": "Draden tekenen op het 50 mil-raster, met een hoek tussen twee punten"
     },
     "cmdPdfAdjust": {
       "en": "Adjust PDF",
@@ -4333,6 +4443,66 @@
       "en": "Show, hide or rearrange the tool windows",
       "fr": "Afficher, masquer ou réorganiser les fenêtres d'outils",
       "nl": "De werkvensters tonen, verbergen of herschikken"
+    },
+    "ercCodeDanglingWire": {
+      "en": "A wire end touches nothing",
+      "fr": "Une extrémité de fil ne touche rien",
+      "nl": "Een draaduiteinde raakt niets"
+    },
+    "ercCodeDuplicateDesignator": {
+      "en": "{0} is used by more than one part",
+      "fr": "{0} est utilisé par plus d'un composant",
+      "nl": "{0} wordt door meer dan één onderdeel gebruikt"
+    },
+    "ercCodeMultipleNames": {
+      "en": "One net has several names: {0}",
+      "fr": "Un même net a plusieurs noms : {0}",
+      "nl": "Eén net heeft meerdere namen: {0}"
+    },
+    "ercCodeNoConnectAlone": {
+      "en": "A no-connect flag is on no pin",
+      "fr": "Un marqueur non connecté n'est sur aucune broche",
+      "nl": "Een niet-verbonden-markering staat op geen enkele pin"
+    },
+    "ercCodeNoConnectConnected": {
+      "en": "Pin {0}-{1} is marked not connected but is connected",
+      "fr": "La broche {0}-{1} est marquée non connectée mais est connectée",
+      "nl": "Pin {0}-{1} is als niet verbonden gemarkeerd maar is verbonden"
+    },
+    "ercCodeNoFootprint": {
+      "en": "{0} has no footprint",
+      "fr": "{0} n'a pas d'empreinte",
+      "nl": "{0} heeft geen footprint"
+    },
+    "ercCodePinConflict": {
+      "en": "{0} and {1} conflict: {2} with {3}",
+      "fr": "{0} et {1} sont en conflit : {2} avec {3}",
+      "nl": "{0} en {1} botsen: {2} met {3}"
+    },
+    "ercCodeSingleLabel": {
+      "en": "The label {0} occurs only once",
+      "fr": "L'étiquette {0} n'apparaît qu'une fois",
+      "nl": "Het label {0} komt maar één keer voor"
+    },
+    "ercCodeUnannotated": {
+      "en": "{0} is not numbered: run Annotate",
+      "fr": "{0} n'est pas numéroté : lancez Annoter",
+      "nl": "{0} is niet genummerd: voer Annoteren uit"
+    },
+    "ercCodeUnconnectedPin": {
+      "en": "Pin {0}-{1} ({2}) is not connected",
+      "fr": "La broche {0}-{1} ({2}) n'est pas connectée",
+      "nl": "Pin {0}-{1} ({2}) is niet verbonden"
+    },
+    "ercCodeUndrivenInput": {
+      "en": "Input {0}-{1} has no output driving it",
+      "fr": "L'entrée {0}-{1} n'est pilotée par aucune sortie",
+      "nl": "Ingang {0}-{1} wordt door geen enkele uitgang aangestuurd"
+    },
+    "ercCodeUndrivenPowerInput": {
+      "en": "Power input {0}-{1} has no power output or power port on its net",
+      "fr": "L'entrée d'alimentation {0}-{1} n'a ni sortie d'alimentation ni port d'alimentation sur son net",
+      "nl": "Voedingsingang {0}-{1} heeft geen voedingsuitgang of voedingspunt op zijn net"
     },
     "export": {
       "en": "Export",
@@ -8089,10 +8259,60 @@
       "fr": "Aucun objet en double ou qui se chevauche.",
       "nl": "Geen dubbele of overlappende objecten gevonden."
     },
+    "messagePcbAnnotateNothing": {
+      "en": "Every part is numbered already.",
+      "fr": "Tous les composants sont déjà numérotés.",
+      "nl": "Alle onderdelen zijn al genummerd."
+    },
+    "messagePcbAnnotated": {
+      "en": "{0} placed gates numbered.",
+      "fr": "{0} portes placées numérotées.",
+      "nl": "{0} geplaatste poorten genummerd."
+    },
+    "messagePcbComponentMissing": {
+      "en": "The design has no copy of that component.",
+      "fr": "La conception n'a pas de copie de ce composant.",
+      "nl": "Het ontwerp heeft geen kopie van dat component."
+    },
+    "messagePcbErcClean": {
+      "en": "Electrical check: no errors or warnings.",
+      "fr": "Vérification électrique : aucune erreur ni avertissement.",
+      "nl": "Elektrische controle: geen fouten of waarschuwingen."
+    },
+    "messagePcbErcFound": {
+      "en": "Electrical check: {0} errors, {1} warnings (see Checks).",
+      "fr": "Vérification électrique : {0} erreurs, {1} avertissements (voir Contrôles).",
+      "nl": "Elektrische controle: {0} fouten, {1} waarschuwingen (zie Controles)."
+    },
+    "messagePcbLibraryFailed": {
+      "en": "The library could not be changed: {0}",
+      "fr": "La bibliothèque n'a pas pu être modifiée : {0}",
+      "nl": "De bibliotheek kon niet gewijzigd worden: {0}"
+    },
+    "messagePcbLibraryNewer": {
+      "en": "Your library has a newer version of {0} components: {1}. Update from library (PCBUPDATE) takes it.",
+      "fr": "Votre bibliothèque a une version plus récente de {0} composants : {1}. Mettre à jour depuis la bibliothèque (PCBUPDATE) la reprend.",
+      "nl": "Je bibliotheek heeft een nieuwere versie van {0} componenten: {1}. Bijwerken uit bibliotheek (PCBUPDATE) neemt die over."
+    },
+    "messagePcbLibraryNotEditing": {
+      "en": "This tab is not editing the design: open it for editing first.",
+      "fr": "Cet onglet ne modifie pas la conception : ouvrez-la d'abord pour la modifier.",
+      "nl": "Dit tabblad bewerkt het ontwerp niet: open het eerst om te bewerken."
+    },
+    "messagePcbLibrarySaved": {
+      "en": "{0} saved to your library.",
+      "fr": "{0} enregistré dans votre bibliothèque.",
+      "nl": "{0} opgeslagen in je bibliotheek."
+    },
     "messagePcbNoPins": {
       "en": "The symbol has no pins.",
       "fr": "Le symbole n'a pas de broches.",
       "nl": "Het symbool heeft geen pinnen."
+    },
+    "messagePcbNotDesign": {
+      "en": "This drawing is no PCB design.",
+      "fr": "Ce dessin n'est pas une conception de circuit imprimé.",
+      "nl": "Deze tekening is geen printontwerp."
     },
     "messagePcbPinOffGrid": {
       "en": "Pin {0} ({1}) ends at {2}, {3}",
@@ -8113,6 +8333,11 @@
       "en": "This command would break the tracks or parts of a PCB drawing.",
       "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
       "nl": "Dit commando zou de sporen of componenten van een PCB-tekening breken."
+    },
+    "messagePcbUpdated": {
+      "en": "{0} components updated from the library, {1} placed gates with them.",
+      "fr": "{0} composants mis à jour depuis la bibliothèque, avec {1} portes placées.",
+      "nl": "{0} componenten bijgewerkt uit de bibliotheek, met {1} geplaatste poorten."
     },
     "messagePictureNotPasted": {
       "en": "Some pictures could not be pasted: their file could not be copied.",
@@ -8584,6 +8809,11 @@
       "fr": "Ajuster au fond",
       "nl": "Aanpassen aan achtergrond"
     },
+    "optionBar": {
+      "en": "Bar",
+      "fr": "Barre",
+      "nl": "Balk"
+    },
     "optionBase": {
       "en": "Base point",
       "fr": "Point de base",
@@ -8643,6 +8873,11 @@
       "en": "Copy",
       "fr": "Copier",
       "nl": "Kopiëren"
+    },
+    "optionCorner": {
+      "en": "Other corner",
+      "fr": "Autre coin",
+      "nl": "Andere hoek"
     },
     "optionCurrent": {
       "en": "Current",
@@ -8754,6 +8989,11 @@
       "fr": "Premier plan",
       "nl": "Voorgrond"
     },
+    "optionGround": {
+      "en": "Ground",
+      "fr": "Masse",
+      "nl": "Massa"
+    },
     "optionHalf": {
       "en": "Half",
       "fr": "Moitié",
@@ -8828,6 +9068,11 @@
       "en": "Middle right",
       "fr": "Milieu droite",
       "nl": "Midden rechts"
+    },
+    "optionMirror": {
+      "en": "Mirror",
+      "fr": "Miroir",
+      "nl": "Spiegelen"
     },
     "optionName": {
       "en": "By name",
@@ -9014,6 +9259,11 @@
       "fr": "Espacement",
       "nl": "Tussenafstand"
     },
+    "optionStraight": {
+      "en": "Straight",
+      "fr": "Droit",
+      "nl": "Recht"
+    },
     "optionStyle": {
       "en": "Style",
       "fr": "Style",
@@ -9103,6 +9353,11 @@
       "en": "Type a number",
       "fr": "Taper un nombre",
       "nl": "Getal typen"
+    },
+    "optionUnannotated": {
+      "en": "Not numbered yet",
+      "fr": "Pas encore numérotés",
+      "nl": "Nog niet genummerd"
     },
     "optionUnder": {
       "en": "Under objects",
@@ -9684,6 +9939,106 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "pcbChecksAgain": {
+      "en": "Check again",
+      "fr": "Vérifier à nouveau",
+      "nl": "Opnieuw controleren"
+    },
+    "pcbChecksChecking": {
+      "en": "Checking…",
+      "fr": "Vérification…",
+      "nl": "Bezig met controleren…"
+    },
+    "pcbChecksClean": {
+      "en": "No errors or warnings.",
+      "fr": "Aucune erreur ni avertissement.",
+      "nl": "Geen fouten of waarschuwingen."
+    },
+    "pcbChecksError": {
+      "en": "Error",
+      "fr": "Erreur",
+      "nl": "Fout"
+    },
+    "pcbChecksErrors": {
+      "en": "errors",
+      "fr": "erreurs",
+      "nl": "fouten"
+    },
+    "pcbChecksExclude": {
+      "en": "Exclude",
+      "fr": "Exclure",
+      "nl": "Uitsluiten"
+    },
+    "pcbChecksExcludeTitle": {
+      "en": "Exclude this marker with a reason the design keeps",
+      "fr": "Exclure ce marqueur avec une raison que la conception garde",
+      "nl": "Deze markering uitsluiten met een reden die het ontwerp bewaart"
+    },
+    "pcbChecksExcludedBecause": {
+      "en": "Excluded:",
+      "fr": "Exclu :",
+      "nl": "Uitgesloten:"
+    },
+    "pcbChecksInclude": {
+      "en": "Include",
+      "fr": "Inclure",
+      "nl": "Opnemen"
+    },
+    "pcbChecksIncludeTitle": {
+      "en": "Take the exclusion back",
+      "fr": "Annuler l'exclusion",
+      "nl": "De uitsluiting intrekken"
+    },
+    "pcbChecksNever": {
+      "en": "Not checked yet.",
+      "fr": "Pas encore vérifié.",
+      "nl": "Nog niet gecontroleerd."
+    },
+    "pcbChecksNoDesign": {
+      "en": "Checks are for PCB designs.",
+      "fr": "Les contrôles sont réservés aux conceptions de circuits imprimés.",
+      "nl": "Controles zijn er voor printontwerpen."
+    },
+    "pcbChecksReason": {
+      "en": "Reason",
+      "fr": "Raison",
+      "nl": "Reden"
+    },
+    "pcbChecksRun": {
+      "en": "Check",
+      "fr": "Vérifier",
+      "nl": "Controleren"
+    },
+    "pcbChecksRunTitle": {
+      "en": "Run the electrical rules check over every sheet",
+      "fr": "Lancer la vérification des règles électriques sur toutes les feuilles",
+      "nl": "De controle van de elektrische regels over alle bladen uitvoeren"
+    },
+    "pcbChecksShowExcluded": {
+      "en": "Show excluded",
+      "fr": "Afficher les exclus",
+      "nl": "Uitgesloten tonen"
+    },
+    "pcbChecksShowExcludedTitle": {
+      "en": "Also list the markers excluded with a reason",
+      "fr": "Lister aussi les marqueurs exclus avec une raison",
+      "nl": "Ook de markeringen tonen die met een reden uitgesloten zijn"
+    },
+    "pcbChecksShowTitle": {
+      "en": "Show on its sheet",
+      "fr": "Afficher sur sa feuille",
+      "nl": "Tonen op zijn blad"
+    },
+    "pcbChecksWarning": {
+      "en": "Warning",
+      "fr": "Avertissement",
+      "nl": "Waarschuwing"
+    },
+    "pcbChecksWarnings": {
+      "en": "warnings",
+      "fr": "avertissements",
+      "nl": "waarschuwingen"
+    },
     "pcbChipKindCapacitor": {
       "en": "Capacitor",
       "fr": "Condensateur",
@@ -9799,10 +10154,100 @@
       "fr": "TSSOP",
       "nl": "TSSOP"
     },
+    "pcbFirstSheet": {
+      "en": "Sheet 1",
+      "fr": "Feuille 1",
+      "nl": "Blad 1"
+    },
     "pcbGridOff": {
       "en": "Off",
       "fr": "Désactivée",
       "nl": "Uit"
+    },
+    "pcbLibraryBoth": {
+      "en": "Newer in the library, and changed here",
+      "fr": "Plus récent dans la bibliothèque, et modifié ici",
+      "nl": "Nieuwer in de bibliotheek, en hier gewijzigd"
+    },
+    "pcbLibraryChanged": {
+      "en": "Changed in this design",
+      "fr": "Modifié dans cette conception",
+      "nl": "Gewijzigd in dit ontwerp"
+    },
+    "pcbLibraryChooseTitle": {
+      "en": "Include this component",
+      "fr": "Inclure ce composant",
+      "nl": "Dit component meenemen"
+    },
+    "pcbLibraryGone": {
+      "en": "No longer in your library",
+      "fr": "Plus dans votre bibliothèque",
+      "nl": "Niet meer in je bibliotheek"
+    },
+    "pcbLibraryLoading": {
+      "en": "Reading your library…",
+      "fr": "Lecture de votre bibliothèque…",
+      "nl": "Je bibliotheek wordt gelezen…"
+    },
+    "pcbLibraryNewer": {
+      "en": "Newer in the library",
+      "fr": "Plus récent dans la bibliothèque",
+      "nl": "Nieuwer in de bibliotheek"
+    },
+    "pcbLibraryNone": {
+      "en": "This design has no components from your library.",
+      "fr": "Cette conception n'a aucun composant de votre bibliothèque.",
+      "nl": "Dit ontwerp heeft geen componenten uit je bibliotheek."
+    },
+    "pcbLibraryOverwrite": {
+      "en": "Saving replaces the library's version: a component the library changed since overwrites that change.",
+      "fr": "L'enregistrement remplace la version de la bibliothèque : un composant que la bibliothèque a modifié depuis écrase cette modification.",
+      "nl": "Opslaan vervangt de versie in de bibliotheek: een component dat de bibliotheek sindsdien wijzigde, overschrijft die wijziging."
+    },
+    "pcbLibrarySame": {
+      "en": "The same as the library",
+      "fr": "Identique à la bibliothèque",
+      "nl": "Gelijk aan de bibliotheek"
+    },
+    "pcbLibrarySave": {
+      "en": "Save",
+      "fr": "Enregistrer",
+      "nl": "Opslaan"
+    },
+    "pcbLibrarySaveNote": {
+      "en": "The ticked components' symbols and footprints, as this design has them, replace the part drawings of your library.",
+      "fr": "Les symboles et empreintes des composants cochés, tels que cette conception les a, remplacent les dessins de pièces de votre bibliothèque.",
+      "nl": "De symbolen en footprints van de aangevinkte componenten, zoals dit ontwerp ze heeft, vervangen de onderdeeltekeningen in je bibliotheek."
+    },
+    "pcbLibrarySaveTitle": {
+      "en": "Save the ticked components to your library",
+      "fr": "Enregistrer les composants cochés dans votre bibliothèque",
+      "nl": "De aangevinkte componenten opslaan in je bibliotheek"
+    },
+    "pcbLibraryState": {
+      "en": "Library",
+      "fr": "Bibliothèque",
+      "nl": "Bibliotheek"
+    },
+    "pcbLibraryUpdate": {
+      "en": "Update",
+      "fr": "Mettre à jour",
+      "nl": "Bijwerken"
+    },
+    "pcbLibraryUpdateNote": {
+      "en": "The ticked components take your library's newer version, in one step you can undo; their placed gates keep their places, designators and values.",
+      "fr": "Les composants cochés prennent la version plus récente de votre bibliothèque, en une étape que vous pouvez annuler ; leurs portes placées gardent leur place, leur repère et leur valeur.",
+      "nl": "De aangevinkte componenten krijgen de nieuwere versie uit je bibliotheek, in één stap die je ongedaan kunt maken; hun geplaatste poorten behouden hun plaats, aanduiding en waarde."
+    },
+    "pcbLibraryUpdateTitle": {
+      "en": "Update the ticked components from your library",
+      "fr": "Mettre à jour les composants cochés depuis votre bibliothèque",
+      "nl": "De aangevinkte componenten bijwerken uit je bibliotheek"
+    },
+    "pcbLibraryWorking": {
+      "en": "Working…",
+      "fr": "En cours…",
+      "nl": "Bezig…"
     },
     "pcbNewCancelled": {
       "en": "The component was not made.",
@@ -10798,6 +11243,101 @@
       "en": "Place",
       "fr": "Placer",
       "nl": "Plaatsen"
+    },
+    "pcbPlaceChoose": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
+    },
+    "pcbPlaceChooseTitle": {
+      "en": "Place this component",
+      "fr": "Placer ce composant",
+      "nl": "Dit component plaatsen"
+    },
+    "pcbPlaceDescription": {
+      "en": "Description",
+      "fr": "Description",
+      "nl": "Beschrijving"
+    },
+    "pcbPlaceLoadFailed": {
+      "en": "Your components could not be read. Try again later.",
+      "fr": "Vos composants n'ont pas pu être lus. Réessayez plus tard.",
+      "nl": "Je componenten konden niet gelezen worden. Probeer het later opnieuw."
+    },
+    "pcbPlaceLoading": {
+      "en": "Reading your components…",
+      "fr": "Lecture de vos composants…",
+      "nl": "Je componenten worden gelezen…"
+    },
+    "pcbPlaceName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "pcbPlaceNoGate": {
+      "en": "This component has no gate: give it one on the Components page.",
+      "fr": "Ce composant n'a pas de porte : donnez-lui-en une sur la page Composants.",
+      "nl": "Dit component heeft geen poort: geef het er een op de pagina Componenten."
+    },
+    "pcbPlaceNoSymbol": {
+      "en": "A gate of this component has no symbol: give it one on the Components page.",
+      "fr": "Une porte de ce composant n'a pas de symbole : donnez-lui-en un sur la page Composants.",
+      "nl": "Een poort van dit component heeft geen symbool: geef ze er een op de pagina Componenten."
+    },
+    "pcbPlaceNone": {
+      "en": "No component matches. Make one on the Components page, or copy a built-in one there.",
+      "fr": "Aucun composant ne correspond. Créez-en un sur la page Composants, ou copiez-y un composant intégré.",
+      "nl": "Geen enkel component past. Maak er een op de pagina Componenten, of kopieer daar een ingebouwd component."
+    },
+    "pcbPlacePrefix": {
+      "en": "Prefix",
+      "fr": "Préfixe",
+      "nl": "Prefix"
+    },
+    "pcbPlaceReading": {
+      "en": "Reading…",
+      "fr": "Lecture…",
+      "nl": "Lezen…"
+    },
+    "pcbPlaceSearch": {
+      "en": "Search the components",
+      "fr": "Chercher dans les composants",
+      "nl": "Zoeken in de componenten"
+    },
+    "pcbPlaceSearchTitle": {
+      "en": "Search by name, prefix or description",
+      "fr": "Chercher par nom, préfixe ou description",
+      "nl": "Zoeken op naam, prefix of beschrijving"
+    },
+    "pcbTitleBlockCompany": {
+      "en": "Company",
+      "fr": "Société",
+      "nl": "Bedrijf"
+    },
+    "pcbTitleBlockDate": {
+      "en": "Date",
+      "fr": "Date",
+      "nl": "Datum"
+    },
+    "pcbTitleBlockDrawnBy": {
+      "en": "Drawn by",
+      "fr": "Dessiné par",
+      "nl": "Getekend door"
+    },
+    "pcbTitleBlockRevision": {
+      "en": "Revision",
+      "fr": "Révision",
+      "nl": "Revisie"
+    },
+    "pcbTitleBlockSheet": {
+      "en": "Sheet",
+      "fr": "Feuille",
+      "nl": "Blad"
+    },
+    "pcbTitleBlockTitle": {
+      "en": "Title",
+      "fr": "Titre",
+      "nl": "Titel"
     },
     "pdfFileAdd": {
       "en": "Use this page",
@@ -13619,6 +14159,31 @@
       "fr": "Coller au point",
       "nl": "Plakken op punt"
     },
+    "promptPcbAnnotate": {
+      "en": "Number which parts?",
+      "fr": "Numéroter quels composants ?",
+      "nl": "Welke onderdelen nummeren?"
+    },
+    "promptPcbJunctionAt": {
+      "en": "Place the junction [Enter to finish]",
+      "fr": "Placer la jonction [Entrée pour terminer]",
+      "nl": "Plaats het knooppunt [Enter om te stoppen]"
+    },
+    "promptPcbLabelAt": {
+      "en": "Place the label [Enter to finish]",
+      "fr": "Placer l'étiquette [Entrée pour terminer]",
+      "nl": "Plaats het label [Enter om te stoppen]"
+    },
+    "promptPcbLabelName": {
+      "en": "The net's name",
+      "fr": "Le nom du net",
+      "nl": "De naam van het net"
+    },
+    "promptPcbNoConnectAt": {
+      "en": "Place the flag on the pin's end [Enter to finish]",
+      "fr": "Placer le marqueur sur l'extrémité de la broche [Entrée pour terminer]",
+      "nl": "Plaats de markering op het uiteinde van de pin [Enter om te stoppen]"
+    },
     "promptPcbPad": {
       "en": "Pad",
       "fr": "Pastille",
@@ -13644,6 +14209,16 @@
       "fr": "Placer la broche [Entrée pour terminer]",
       "nl": "Plaats de pin [Enter om te stoppen]"
     },
+    "promptPcbPlaceAt": {
+      "en": "Place the gate [Enter to finish]",
+      "fr": "Placer la porte [Entrée pour terminer]",
+      "nl": "Plaats de poort [Enter om te stoppen]"
+    },
+    "promptPcbPlaceChoose": {
+      "en": "Choose a component",
+      "fr": "Choisissez un composant",
+      "nl": "Kies een component"
+    },
     "promptPcbPlaceholder": {
       "en": "Placeholder",
       "fr": "Espace réservé",
@@ -13653,6 +14228,31 @@
       "en": "Place the text [Enter to finish]",
       "fr": "Placer le texte [Entrée pour terminer]",
       "nl": "Plaats de tekst [Enter om te stoppen]"
+    },
+    "promptPcbPowerAt": {
+      "en": "Place the power port [Enter to finish]",
+      "fr": "Placer le port d'alimentation [Entrée pour terminer]",
+      "nl": "Plaats het voedingspunt [Enter om te stoppen]"
+    },
+    "promptPcbPowerName": {
+      "en": "The net's name",
+      "fr": "Le nom du net",
+      "nl": "De naam van het net"
+    },
+    "promptPcbPowerStyle": {
+      "en": "The power port's symbol",
+      "fr": "Le symbole du port d'alimentation",
+      "nl": "Het symbool van het voedingspunt"
+    },
+    "promptPcbWireFrom": {
+      "en": "Start of the wire",
+      "fr": "Début du fil",
+      "nl": "Begin van de draad"
+    },
+    "promptPcbWireTo": {
+      "en": "Next point [Enter to finish]",
+      "fr": "Point suivant [Entrée pour terminer]",
+      "nl": "Volgend punt [Enter om te stoppen]"
     },
     "promptPdfContrast": {
       "en": "Contrast (0 to 100)",
@@ -17289,6 +17889,11 @@
       "fr": "Symbole et empreinte",
       "nl": "Symbool en footprint"
     },
+    "toolGroupPcbSchematic": {
+      "en": "Schematic",
+      "fr": "Schéma",
+      "nl": "Schema"
+    },
     "toolGroupPictures": {
       "en": "Pictures and PDFs",
       "fr": "Images et PDF",
@@ -18305,6 +18910,11 @@
       "en": "Annotate",
       "fr": "Annoter",
       "nl": "Annoteren"
+    },
+    "windowChecks": {
+      "en": "Checks",
+      "fr": "Contrôles",
+      "nl": "Controles"
     },
     "windowClose": {
       "en": "Close {titles}",
@@ -19521,11 +20131,53 @@
             "nl": "Rijen"
           }
         },
+        "JunctionDiameter": {
+          "label": {
+            "en": "Junction diameter",
+            "fr": "Diamètre de la jonction",
+            "nl": "Diameter van het knooppunt"
+          }
+        },
         "Justification": {
           "label": {
             "en": "Justification",
             "fr": "Justification",
             "nl": "Uitlijning"
+          }
+        },
+        "LabelHeight": {
+          "label": {
+            "en": "Text height",
+            "fr": "Hauteur du texte",
+            "nl": "Teksthoogte"
+          }
+        },
+        "LabelKind": {
+          "label": {
+            "en": "Label kind",
+            "fr": "Type d'étiquette",
+            "nl": "Soort label"
+          }
+        },
+        "LabelName": {
+          "label": {
+            "en": "Net name",
+            "fr": "Nom du net",
+            "nl": "Netnaam"
+          }
+        },
+        "LabelRotation": {
+          "label": {
+            "en": "Label rotation",
+            "fr": "Rotation de l'étiquette",
+            "nl": "Rotatie van het label"
+          }
+        },
+        "LabelStyle": {
+          "label": {
+            "en": "Power symbol",
+            "fr": "Symbole d'alimentation",
+            "nl": "Voedingssymbool"
           }
         },
         "Layer": {
@@ -19703,6 +20355,13 @@
             "nl": "Hoekpunten"
           }
         },
+        "NoConnectSize": {
+          "label": {
+            "en": "Flag size",
+            "fr": "Taille du marqueur",
+            "nl": "Grootte van de markering"
+          }
+        },
         "PadBottom": {
           "label": {
             "en": "On the bottom",
@@ -19820,6 +20479,20 @@
             "en": "Height on paper (mm)",
             "fr": "Hauteur sur papier (mm)",
             "nl": "Hoogte op papier (mm)"
+          }
+        },
+        "PartDesignator": {
+          "label": {
+            "en": "Designator",
+            "fr": "Repère",
+            "nl": "Aanduiding"
+          }
+        },
+        "PartFootprint": {
+          "label": {
+            "en": "Footprint",
+            "fr": "Empreinte",
+            "nl": "Footprint"
           }
         },
         "PatternAngle": {
