@@ -491,8 +491,13 @@ Each spike answers one question, records the answer here with its evidence, and 
   - #882 (D5, S5): see §5 S5. `ratsnestConnections` gives each line to a pour a via spot (`viaSpot`) that stands in the router's
     input as a pad on every layer, and `pourVias` places the via when its connection is routed. A line no connection stands for
     has its net in `ratsnestLeft`, which AUTOROUTE adds to its total.
+  - #893 (D6): the router's last step (`tighten`, `autoroute.pg`), after everything is kept and rescued, so a pulled track is
+    checked against all the copper kept after it too. From each point it takes the farthest later point that the shortest
+    octilinear way reaches (one leg, or a 45° and a straight one in either order), clear by `trackOk` and the kernel's
+    `violates` under the track's own id, and no longer than the run it replaces (as long only when it saves points: a
+    zig-zag). The ends stay where the pads and vias are.
 - [ ] Spikes S3, S4, S7, S8 (§5).
-- [ ] M2's #893, M4, M5, M7 (§6).
+- [ ] M4, M5, M7 (§6).
 
 ## 8. Risks
 
