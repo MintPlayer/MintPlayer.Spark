@@ -122,6 +122,10 @@ import {
   type InputSettings,
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
+  PCB_OUTLINE_SOURCE_DIALOG,
+  LINK_REFERENCE_DIALOG,
+  LINK_ANCHORS_DIALOG,
+  LINKS_WINDOW,
   PCB_UPDATE,
   PCB_PIN_DIALOG,
   PCB_BOARD_SETUP_DIALOG,
@@ -251,6 +255,9 @@ import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
 import { PcbOutputs } from './pcb/pcb-outputs';
+import { DocumentLinks, hasConflict } from './links/document-links';
+import { LinkOutputAskComponent } from './links/link-output-ask.component';
+import { LinkSourceDialogComponent } from './links/link-source-dialog.component';
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
 import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
@@ -682,6 +689,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbFabDialogComponent,
     PcbBomDialogComponent,
     PcbBoardExportDialogComponent,
+    LinkSourceDialogComponent,
+    LinkOutputAskComponent,
     PcbZoneDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
@@ -1047,6 +1056,8 @@ export class DrawingViewerComponent {
   readonly checksRequested = output<void>();
   /** §5.6 B2: FREEZE ran; the page that docks the windows opens the Board window. */
   readonly boardRequested = output<void>();
+  /** §5.8 J7: the Links command, or the question before an output, asks the page that docks the windows for the Links window. */
+  readonly linksRequested = output<void>();
   /** The ERC's markers of the last check (C7); null before the first. */
   readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
   /** The worker is checking the design. */
@@ -1417,6 +1428,20 @@ export class DrawingViewerComponent {
     drawingName: () => this.name(),
     download: (file, name) => downloadFile(file, name),
   });
+  /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
+  readonly links = new DocumentLinks({
+    annotation: this.annotation,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    drawingKey: () => this.key(),
+    unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
+    answerDialog: (answer) => this.answerDialog(answer),
+  });
+  /** Whether this tab holds the edit lease, for the windows the editor docks (the Links window's buttons). */
+  readonly holdsLease = computed(() => this.editSession.lease() === 'editing');
+  /** The links that need a look (PCB PRD §5.8 J7): the Checks window counts them beside its markers. */
+  readonly linkIssues = computed(() => this.links.rows().filter(hasConflict).length);
   /** Styles PRD D34: the built-in patterns' lookup, fetched once the style drawings have patterns to list beside them. */
   private readonly builtInPatterns = signal<PatternOption[] | null>(null);
 
@@ -1822,6 +1847,14 @@ export class DrawingViewerComponent {
       );
     });
     destroyRef.onDestroy(() => this.commandFlash.dispose());
+    // PCB PRD §5.8 J5: once the tab holds the lease on the open drawing, each link whose source changed meanwhile is updated.
+    let linksLeased = false;
+    effect(() => {
+      const leased = this.editSession.lease() === 'editing' && this.layouts().length > 0;
+      if (leased && !linksLeased) untracked(() => void this.links.updateWaiting());
+      linksLeased = leased;
+    });
+    destroyRef.onDestroy(() => this.links.stop());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
     destroyRef.onDestroy(
@@ -2435,8 +2468,11 @@ export class DrawingViewerComponent {
     for (const pin of off) this.log(this.clipText('pcbPinOffGrid', pin.number, pin.name, Math.round(pin.x * 1000) / 1000, Math.round(pin.y * 1000) / 1000));
   }
 
-  /** ERC (PCB PRD §5.5 C7, D13): the worker checks every sheet of the design; the Checks window lists what it found. */
-  async runErc(): Promise<void> {
+  /**
+   * ERC (PCB PRD §5.5 C7, D13) and DRC (§5.6): the worker checks every sheet of the design and the board; the Checks window lists what
+   * it found. The summary names the check the user ran (`drc`): DRC's said "Electrical check" until P5's hand check.
+   */
+  async runErc(drc = false): Promise<void> {
     if (this.pcbChecking()) return;
     this.pcbChecking.set(true);
     try {
@@ -2444,7 +2480,9 @@ export class DrawingViewerComponent {
       this.pcbMarkers.set(markers);
       const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
       const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
-      this.log(this.clipText(errors + warnings === 0 ? 'pcbErcClean' : 'pcbErcFound', errors, warnings));
+      const clean = drc ? 'pcbDrcClean' : 'pcbErcClean';
+      const found = drc ? 'pcbDrcFound' : 'pcbErcFound';
+      this.log(this.clipText(errors + warnings === 0 ? clean : found, errors, warnings));
     } finally {
       this.pcbChecking.set(false);
     }
@@ -3137,6 +3175,22 @@ export class DrawingViewerComponent {
     this.setView({ ...view, x: at[0], y: at[1], pixel: Math.min(view.pixel, Math.max(MIN_PIXEL, this.stylesPage.scale() / (400 * devicePixelRatio))) });
   }
 
+  /** Runs an output once the links' question is answered yes, or at once when nothing is wrong with them (PCB PRD §5.8 J7). */
+  private async afterLinks(action: string, go: () => void): Promise<void> {
+    if (await this.links.askBefore(action)) go();
+  }
+
+  /** The export button: asks first about the links, as PLOT does. */
+  protected openExport(): void {
+    void this.afterLinks('app.linkOutputExport', () => this.exportOpen.set(true));
+  }
+
+  /** The question before an output asked to see the links: no output, and the Links window shows. */
+  protected showLinksFromAsk(): void {
+    this.links.answerAsk(false);
+    this.linksRequested.emit();
+  }
+
   /** Annotation PRD M7: what the screen shows in model space is a plot's area; the dialog opens on the drawing's sheets. */
   private openPlot(): void {
     const canvas = this.sketch.elements?.canvas;
@@ -3649,7 +3703,7 @@ export class DrawingViewerComponent {
       case PCB_ERC:
       case PCB_DRC:
         this.checksRequested.emit();
-        void this.runErc();
+        void this.runErc(command.id === PCB_DRC);
         return;
       case PCB_UPDATE:
         void this.pcbLibrary.open('update');
@@ -3662,19 +3716,27 @@ export class DrawingViewerComponent {
       case PCB_SAVE_LIBRARY:
         void this.pcbLibrary.open('save');
         return;
+      // PCB PRD §5.8 J7: an output of a drawing whose links have conflicts or wait for updates asks first.
       case PCB_FAB:
-        void this.pcbOutputs.openFab();
+        void this.afterLinks('app.linkOutputFab', () => void this.pcbOutputs.openFab());
         return;
       case PCB_BOM:
         void this.pcbOutputs.openBom();
         return;
       case PCB_BOARD_EXPORT:
-        void this.pcbOutputs.openExport();
+        void this.afterLinks('app.linkOutputBoardExport', () => void this.pcbOutputs.openExport());
         return;
       case 'plot':
+        // Annotation PRD M7: the dialog holds the image export too, so the question covers it.
+        void this.afterLinks('app.linkOutputPlot', () => this.openPlot());
+        return;
       case 'penTables':
-        // Annotation PRD M7, M13: the dialog holds the pen tables' editor too.
+        // Annotation PRD M13: the dialog holds the pen tables' editor too.
         this.openPlot();
+        return;
+      case LINKS_WINDOW:
+        this.linksRequested.emit();
+        void this.links.refresh();
         return;
       case 'importInto':
         this.importMessage.set(null);
@@ -3965,6 +4027,20 @@ export class DrawingViewerComponent {
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
       void this.answerTray();
+      return;
+    }
+    // PCB PRD §5.8 J5, J6: OUTLINE's Drawing option and XREF ask for a document; the links' picker answers with what it read of it.
+    if (request.kind === 'dialog' && request.dialog === PCB_OUTLINE_SOURCE_DIALOG) {
+      this.links.pickOutlineSource();
+      return;
+    }
+    if (request.kind === 'dialog' && request.dialog === LINK_REFERENCE_DIALOG) {
+      this.links.pickReferenceSource();
+      return;
+    }
+    // §5.8 J7: TIE's anchors are the picked reference's, where it draws them now, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === LINK_ANCHORS_DIALOG) {
+      void this.annotation.ask({ kind: 'linkAnchors', entity: request.data as SelectedEntity }).then(({ anchors }) => this.answerDialog(anchors));
       return;
     }
     // Annotation PRD D12: the check before plotting reads the parcels among the selection, and its form shows what it found.
@@ -5675,6 +5751,8 @@ export class DrawingViewerComponent {
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
         if (this.pcbDesign) void this.pcbLibrary.opened();
+        // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
+        void this.links.refresh();
         void this.refreshBoard();
         void this.loadLinkedByDefault();
         this.renderer = renderer;
@@ -5861,6 +5939,8 @@ export class DrawingViewerComponent {
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);
+        // PCB PRD §5.8 J7: the links' rows follow the edit (a link made, updated, frozen; a tie).
+        void this.links.afterEdit();
         // PCB PRD §5.5 C9: whether a component is changed in the design now, for the reminder on leaving.
         if (this.pcbDesign) {
           void this.pcbLibrary.edited();
@@ -6061,7 +6141,7 @@ export class DrawingViewerComponent {
         return;
       }
       case 'save':
-        void this.editSession.send(message.batch, message.unsaved);
+        void this.editSession.send(message.batch, message.unsaved, message.links);
         return;
       case 'rasters': {
         // A save's redraw (§5.36): a raster stored anew is fetched again, a removed one's cells draw instead. The layout

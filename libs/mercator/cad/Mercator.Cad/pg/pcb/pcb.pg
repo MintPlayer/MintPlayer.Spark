@@ -242,6 +242,29 @@ class PcbRotationOffset {
   var degrees: f64 = 0.0
 }
 
+// A drawing the board's edge is linked to (docs/mercator_pcb_PRD.md §5.8 J6, D22): an enclosure whose panel, cut-outs and holes the
+// board copies. The board pulls: when the drawing changed later than `modified`, its shapes are read again and the copies follow,
+// unless the link is frozen. The board copies only the drawing's own shapes, never a reference it shows, so nothing goes round.
+class PcbOutlineLink {
+  // The drawing's id, and its name when the link was made or last updated.
+  var sourceId: string = ""
+  var sourceName: string = ""
+  // When the drawing was last changed as the copies have it (ISO 8601).
+  var modified: string = ""
+  // The board takes no update from the drawing; a later change waits, and says so.
+  var frozen: bool = false
+  var shapes: List<PcbLinkedShape> = List<PcbLinkedShape>()
+}
+
+// A shape of the linked drawing and its copy on the board (§5.8 J6): the drawing's handle (hex), what the copy is (outline, cutout or
+// hole), the copy's handle (hex), and whether the drawing no longer has the shape, when the copy stays as it was.
+class PcbLinkedShape {
+  var source: string = ""
+  var role: string = ""
+  var copy: string = ""
+  var gone: bool = false
+}
+
 // The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
 class PcbDesign {
   // Design, Symbol or Footprint: what the drawing is, as the server's drawing kind says.
@@ -266,4 +289,6 @@ class PcbDesign {
   // The fab the files were last made for (§5.7 F4), and the pick-and-place file's turn per footprint.
   var fab: string = "jlcpcb"
   var rotationOffsets: List<PcbRotationOffset> = List<PcbRotationOffset>()
+  // The drawings the board's edge is linked to (§5.8 J6, D22).
+  var links: List<PcbOutlineLink> = List<PcbOutlineLink>()
 }

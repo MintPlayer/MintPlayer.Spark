@@ -20,4 +20,26 @@ class DocumentLink {
   var layers: List<string> = List<string>()
   // What is shown of a PCB design: a preset's name ("board"). Empty for a drawing.
   var preset: string = ""
+  // A digest of the copy: an update that would copy the same again writes the time only (section 5.8, the settle rule).
+  var digest: string = ""
+  // The named points of the copy, where the source has some (a board's connectors, by designator), in the drawing's units.
+  var anchors: List<DocumentAnchor> = List<DocumentAnchor>()
+  // The drawing's own shapes tied to an anchor (TIE, section 5.8 J7): a shape that no longer lines up after an update is a conflict.
+  var ties: List<DocumentTie> = List<DocumentTie>()
+}
+
+// A named point of a reference's copy (section 5.8 J7): a board connector's origin by its designator.
+class DocumentAnchor {
+  var name: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// A shape of the drawing tied to an anchor of the reference (section 5.8 J7): the shape's handle (hex), the anchor's name, and where
+// the anchor was in the copy when tied. An update that moves the anchor makes the tie a conflict, until the shape is tied again.
+class DocumentTie {
+  var shape: string = ""
+  var anchor: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
 }

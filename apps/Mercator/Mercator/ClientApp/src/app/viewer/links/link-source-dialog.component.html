@@ -1,0 +1,59 @@
+<bs-modal [open]="picker() !== null" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ (picker()?.purpose === 'outline' ? 'app.linkSourceOutline' : 'app.linkSourceReference') | t }}</ng-container>
+  @if (picker(); as p) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-link-source>
+      @if (p.layers; as layers) {
+        <p class="note">{{ 'app.linkSourceLayersNote' | t }} <strong>{{ layers.source.name }}</strong></p>
+        <div class="list" data-link-source-layers>
+          @for (layer of layers.names; track layer) {
+            <bs-checkbox [checked]="checked().has(layer)" (checkedChange)="toggle(layer, $event === true)" [attr.data-link-source-layer]="layer">{{ layer }}</bs-checkbox>
+          }
+        </div>
+      } @else {
+        <p class="note">{{ (p.purpose === 'outline' ? 'app.linkSourceOutlineNote' : 'app.linkSourceReferenceNote') | t }}</p>
+        @if (p.rows === null) {
+          <p data-link-source-reading>{{ 'app.linkSourceReading' | t }}</p>
+        } @else if (p.rows.length === 0) {
+          <p data-link-source-none>{{ 'app.linkSourceNone' | t }}</p>
+        } @else {
+          <input
+            type="search"
+            class="form-control"
+            autocomplete="off"
+            [value]="filter()"
+            [placeholder]="'app.linkSourceFilter' | t"
+            [attr.aria-label]="'app.linkSourceFilter' | t"
+            (input)="filter.set(typed($event))"
+            data-link-source-filter
+          />
+          <div class="list">
+            <bs-table [hover]="true">
+              <tbody>
+                @for (row of shown(); track row.key) {
+                  <tr [attr.data-link-source-row]="row.name">
+                    <td class="name">{{ row.name }}</td>
+                    <td class="kind">{{ (row.kind === 'PcbDesign' ? 'app.linkKindDesign' : 'app.linkKindDrawing') | t }}</td>
+                    <td class="when">{{ when(row) }}</td>
+                    <td class="choose">
+                      <button type="button" [color]="colors.primary" [disabled]="busy()" [title]="'app.linkSourceChooseTitle' | t" (click)="chosen.emit(row)" data-link-source-choose>{{ 'app.linkSourceChoose' | t }}</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </bs-table>
+          </div>
+        }
+      }
+      @if (busy()) {
+        <p data-link-source-busy>{{ 'app.linkSourceReadingOne' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.linkSourceCancelTitle' | t" (click)="dismissed.emit()" data-link-source-cancel>{{ 'common.cancel' | t }}</button>
+    @if (picker()?.layers) {
+      <button type="button" [color]="colors.primary" [disabled]="checked().size === 0" [title]="'app.linkSourceAttachTitle' | t" (click)="applyLayers()" data-link-source-attach>{{ 'app.linkSourceAttach' | t }}</button>
+    }
+  </ng-container>
+</bs-modal>

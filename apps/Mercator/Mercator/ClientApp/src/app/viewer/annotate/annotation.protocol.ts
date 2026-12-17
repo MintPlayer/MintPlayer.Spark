@@ -15,6 +15,7 @@ import type {
   TitleBlockCandidate,
   RouteBoard,
   TrayChoice,
+  LinkAnchorChoice,
 } from '@mintplayer/mercator-snap';
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
@@ -74,7 +75,45 @@ export type AnnotationQuery =
   /** §5.7 F5: the design's parts, for the BOM editor. */
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
-  | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null };
+  | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null }
+  /** §5.8 J5–J7 (D22): the links the drawing holds, each with the conflicts the drawing knows of. */
+  | { readonly kind: 'links' }
+  /** §5.8 J7 (TIE): the named points of the reference `entity` is (a board's connectors), where the reference draws them now. */
+  | { readonly kind: 'linkAnchors'; readonly entity: SelectedEntity };
+
+/** What a link of the drawing copies (§5.8, D22): another document shown as a reference, or the board's edge from a drawing. */
+export type LinkKind = 'reference' | 'boardOutline';
+
+/** What the drawing itself knows is wrong with a link (§5.8 J7); updates that wait are the page's to know, from the source's time. */
+export type LinkConflict =
+  /** A shape of the linked drawing is gone from it: its copy stays as it was. */
+  | { readonly kind: 'shapeGone'; readonly role: string; readonly copy: string }
+  /** A connector of a board reference a shape is tied to moved `moved` drawing units since the tie, or is gone (`moved` null). */
+  | { readonly kind: 'tieOff'; readonly anchor: string; readonly shape: string; readonly moved: number | null };
+
+/** A link the drawing holds (§5.8), as the Links window lists it. */
+export interface LinkFacts {
+  readonly kind: LinkKind;
+  readonly sourceId: string;
+  readonly sourceName: string;
+  /** When the source was last changed as the copy has it (ISO 8601). */
+  readonly modified: string;
+  readonly frozen: boolean;
+  /** A reference's block, by handle (hex); null for the board's edge. */
+  readonly block: string | null;
+  /** The board's edge: the linked shapes' handles in the drawing (hex), so an update can say which are gone; none for a reference. */
+  readonly handles: readonly string[];
+  readonly conflicts: readonly LinkConflict[];
+}
+
+/** A link as a save states it to the server (§5.8 J2, D32: the server reads no content, so the editor says what links it holds). */
+export interface StatedLink {
+  readonly sourceId: string;
+  readonly kind: LinkKind;
+  readonly sourceModified: string;
+  readonly frozen: boolean;
+  readonly conflicts: number;
+}
 
 /** The formats BOARDEXPORT writes (§5.7 F6). */
 export type PcbBoardFormat = 'dxf' | 'dwg' | 'pdf';
@@ -233,7 +272,9 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
-  | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null };
+  | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
+  | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
+  | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

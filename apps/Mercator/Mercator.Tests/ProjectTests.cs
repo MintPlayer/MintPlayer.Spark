@@ -96,11 +96,11 @@ public sealed class ProjectTests : MercatorTest
 
     private static JsonElement Body(IResult result) => JsonSerializer.SerializeToElement(((IValueHttpResult)result).Value, JsonSerializerOptions.Web);
 
-    private async Task<string> SeedDrawingAsync(string owner, string name, EMercatorDrawingKind kind = EMercatorDrawingKind.Drawing, DateTimeOffset? modified = null)
+    private async Task<string> SeedDrawingAsync(string owner, string name, EMercatorDrawingKind kind = EMercatorDrawingKind.Drawing, DateTimeOffset? modified = null, DateTimeOffset? entitiesModified = null)
     {
         var key = Guid.NewGuid().ToString("D");
         using var session = Store.OpenSession();
-        var drawing = new Drawing { Id = $"Drawings/{key}", Name = name, Kind = kind, CreatedBy = owner, ModifiedAt = modified ?? DateTimeOffset.UtcNow };
+        var drawing = new Drawing { Id = $"Drawings/{key}", Name = name, Kind = kind, CreatedBy = owner, ModifiedAt = modified ?? DateTimeOffset.UtcNow, EntitiesModifiedAt = entitiesModified };
         await session.StoreAsync(drawing, drawing.Id);
         await session.SaveChangesAsync();
         return key;
@@ -216,6 +216,8 @@ public sealed class ProjectTests : MercatorTest
         var enclosure = await SeedDrawingAsync(Alice.Id!, "Enclosure", modified: t0.AddHours(1));
         var frozen = await SeedDrawingAsync(Alice.Id!, "Frozen source", modified: t0.AddHours(1));
         var fresh = await SeedDrawingAsync(Alice.Id!, "Fresh source", modified: t0);
+        // Saved later, but only its head (a link's own bookkeeping): its entities are as the copy has them (§5.8, the settle rule).
+        var bookkept = await SeedDrawingAsync(Alice.Id!, "Bookkept source", modified: t0.AddHours(1), entitiesModified: t0);
         var deleted = Guid.NewGuid().ToString("D");
         var elsewhere = await SeedDrawingAsync(Alice.Id!, "Outside", modified: t0);
 
@@ -227,6 +229,7 @@ public sealed class ProjectTests : MercatorTest
                 new DrawingLink { Kind = "boardOutline", SourceId = $"Drawings/{enclosure}", SourceModified = t0 },
                 new DrawingLink { Kind = "reference", SourceId = $"Drawings/{frozen}", SourceModified = t0, Frozen = true, Conflicts = 2 },
                 new DrawingLink { Kind = "reference", SourceId = $"Drawings/{fresh}", SourceModified = t0 },
+                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{bookkept}", SourceModified = t0 },
                 new DrawingLink { Kind = "reference", SourceId = $"Drawings/{deleted}", SourceModified = t0 },
                 new DrawingLink { Kind = "reference", SourceId = $"Drawings/{elsewhere}", SourceModified = t0 },
             ];
@@ -252,6 +255,7 @@ public sealed class ProjectTests : MercatorTest
         links[frozen].GetProperty("updatesWaiting").GetBoolean().Should().BeTrue();
         links[frozen].GetProperty("conflicts").GetInt32().Should().Be(2);
         links[fresh].GetProperty("state").GetString().Should().Be("upToDate");
+        links[bookkept].GetProperty("state").GetString().Should().Be("upToDate");
         links[deleted].GetProperty("state").GetString().Should().Be("unavailable");
         links[deleted].GetProperty("sourceName").ValueKind.Should().Be(JsonValueKind.Null);
         links[elsewhere].GetProperty("sourceInProject").GetBoolean().Should().BeFalse();

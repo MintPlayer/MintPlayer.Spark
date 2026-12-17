@@ -15,5 +15,8 @@ export function addsWithoutShapes(change: Modification): boolean {
   if (change.kind === 'attribute') return ['define', 'sync', 'updateFields'].includes(change.op.op);
   // PCB PRD §5.5: a design's own changes add a component or a part, number the parts or keep an exclusion, and name no shape.
   if (change.kind === 'pcb') return true;
+  // §5.8 J5, J7: a reference attached, updated, frozen, detached or tied names no shape of the drawing either (the hand check found
+  // XREF's attach dropped here).
+  if (change.kind === 'link') return true;
   return false;
 }

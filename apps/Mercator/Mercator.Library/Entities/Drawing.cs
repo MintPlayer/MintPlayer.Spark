@@ -73,6 +73,13 @@ public partial class Drawing : IAuditable
     // count is, because the server never reads a record (D32). Not on the drawing's form (showedOn None): only the editor and the
     // project page read it.
     public List<DrawingLink> Links { get; set; } = [];
+
+    /// <summary>When the drawing's entities last changed; null before the first such save.</summary>
+    // docs/mercator_pcb_PRD.md §5.8 (the settle rule): a link compares its copy with this time, not ModifiedAt. A save of head
+    // records only (a link's own bookkeeping: the time it copied at, its digest) changes ModifiedAt and not this, so a drawing and a
+    // design that link each other settle: each one's bookkeeping never makes the other look changed. Set by a save with a cell
+    // operation, an upload and a restored snapshot. Not on the drawing's form (showedOn None).
+    public DateTimeOffset? EntitiesModifiedAt { get; set; }
 }
 
 /// <summary>

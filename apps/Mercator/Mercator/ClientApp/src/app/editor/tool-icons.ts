@@ -427,6 +427,10 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbFab: icon(path('M2 5H10V13H2Z') + ref('M9 7L14 2M10.5 2H14V5.5')),
   pcbBom: icon(path('M6 4H14M6 8H14M6 12H14') + ref('M2 3H4V5H2ZM2 7H4V9H2ZM2 11H4V13H2Z')),
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
+  // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.
+  linkReference: icon(path('M2 2H10V10H2Z') + ref('M6 6H14V14H6Z')),
+  linkTie: icon(path('M3 3H9V9H3Z') + ref('M9 9L13 13') + dot(13, 13)),
+  links: icon(path('M6.5 9.5L9.5 6.5M7 4.5L8.5 3A2.5 2.5 0 0 1 13 7.5L11.5 9M9 11.5L7.5 13A2.5 2.5 0 0 1 3 8.5L4.5 7')),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */

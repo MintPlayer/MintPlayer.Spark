@@ -1,7 +1,8 @@
 import type { Draft } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
-import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
-import type { PcbRulesSettings, ZoneSettings } from './pcb-place';
+import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PointAnswer } from './command-session';
+import { defaultRole, inRing, ringOf, shapeAt, type LinkShape, type OutlineRole } from './link-shapes';
+import type { LinkedShapePick, PcbRulesSettings, ZoneSettings } from './pcb-place';
 import type { BoardSetup } from './pcb-stack';
 
 // The board's own commands (docs/mercator_pcb_PRD.md §5.6): BOARDSETUP, the stack in a form, and OUTLINE, the board's edge (B1); ZONE,
@@ -26,21 +27,110 @@ export const boardSetupCommand: CommandRun = async (io) => {
 const corners = (a: Vec2, b: Vec2): Vec2[] => [a, [b[0], a[1]], b, [a[0], b[1]]];
 const outlineDraft = (points: readonly Vec2[], closed: boolean): Draft => ({ kind: 'polyline', vertices: points.map(([x, y]) => [x, y, 0] as const), closed });
 
+/** The dialog that answers OUTLINE's Drawing option (§5.8 J6): the drawing chosen, read by the page, as an {@link OutlineSource}. */
+export const PCB_OUTLINE_SOURCE_DIALOG = 'pcbOutlineSource';
+
+/** The drawing a board's edge is linked to (§5.8 J6, D22), as the page read it. */
+export interface OutlineSource {
+  readonly sourceId: string;
+  readonly sourceName: string;
+  /** When the drawing was last changed (ISO 8601): the link keeps it, and a later one means updates wait. */
+  readonly modified: string;
+  /** The board's units in a millimetre, for the size a hole is taken at by default. */
+  readonly unitsPerMm: number;
+  /** Its closed shapes in model space, in the board's units. */
+  readonly shapes: readonly LinkShape[];
+}
+
+const DRAWING = option('drawing', 'D');
+const CUTOUT = option('cutout', 'C');
+const HOLE = option('hole', 'H');
+
 /**
  * OUTLINE (B1): the board's edge, a closed polyline on the outline layer. Two corners give a rectangle, the default answer; P draws a
- * polygon corner by corner, C (or Enter, with three corners) closes it. A second outline inside the first is a cut-out.
+ * polygon corner by corner, C (or Enter, with three corners) closes it. A second outline inside the first is a cut-out. D takes the
+ * edge from a drawing's shapes and keeps them linked (§5.8 J6).
  */
 export const outlineCommand: CommandRun = async (io) => {
-  const vertices = await closedOutline(io, 'pcbOutline');
+  const first = await io.point({ prompt: 'pcbOutlineFirst', options: [POLYGON, DRAWING] });
+  if (isOption(first, 'drawing')) return linkedOutline(io);
+  const vertices = await outlineFrom(io, 'pcbOutline', first);
   if (vertices !== null) io.modify('pcbOutline', [], { kind: 'pcb', op: { op: 'outline', vertices } });
 };
+
+/**
+ * OUTLINE's Drawing option (§5.8 J6, D22): a drawing's closed shapes show over the board, and each one clicked is copied to it. The
+ * first is the board's edge; after it, a small circle is a mounting hole and any other shape a cut-out, unless C or H says which the
+ * next one is. U takes the last back; Enter ends. The board keeps the link, so a change to the shapes in the drawing follows.
+ */
+async function linkedOutline(io: CommandIo): Promise<void> {
+  const source = await io.dialog<OutlineSource>({ prompt: 'pcbOutlineDrawing', dialog: PCB_OUTLINE_SOURCE_DIALOG });
+  if (source === null) return;
+  if (source.shapes.length === 0) {
+    io.say('pcbOutlineNoShapes');
+    return;
+  }
+  const offered: Draft[] = source.shapes.map((shape) => ({ kind: 'polyline', vertices: shape.polyline.vertices, closed: true }));
+  const picks: LinkedShapePick[] = [];
+  let role: OutlineRole | null = null;
+  for (;;) {
+    const answer = await io.point({
+      prompt: picks.length === 0 ? 'pcbOutlinePickEdge' : role === null ? 'pcbOutlinePick' : role === 'hole' ? 'pcbOutlinePickHole' : 'pcbOutlinePickCutout',
+      options: picks.length === 0 ? [] : [CUTOUT, HOLE, UNDO],
+      enter: picks.length > 0,
+      preview: () => offered,
+    });
+    if (isOption(answer, 'undo')) {
+      picks.pop();
+      continue;
+    }
+    if (isOption(answer, 'cutout') || isOption(answer, 'hole')) {
+      role = isOption(answer, 'hole') ? 'hole' : 'cutout';
+      continue;
+    }
+    if (!isPoint(answer)) break;
+    const shape = shapeAt(source.shapes, answer);
+    if (shape === null) {
+      io.say('pcbOutlineNoShape');
+      continue;
+    }
+    if (picks.some((pick) => pick.shape.handle === shape.handle)) {
+      io.say('pcbOutlinePicked');
+      continue;
+    }
+    const edge = picks[0];
+    if (edge !== undefined) {
+      const [x, y] = shape.polyline.vertices[0]!;
+      if (!inRing(ringOf(edge.shape.polyline), [x, y])) {
+        io.say('pcbOutlineOutside');
+        continue;
+      }
+    }
+    const taken = role ?? defaultRole(shape, picks.length, source.unitsPerMm);
+    if (taken === 'hole' && shape.circle === null) {
+      io.say('pcbOutlineHoleCircle');
+      continue;
+    }
+    picks.push({ shape, role: taken });
+    role = null;
+  }
+  if (picks.length === 0) return;
+  io.modify('pcbOutline', [], {
+    kind: 'pcb',
+    op: { op: 'outlineLink', source: { id: source.sourceId, name: source.sourceName, modified: source.modified }, shapes: picks },
+  });
+}
 
 /**
  * A closed outline, as OUTLINE and ZONE ask for one: two corners of a rectangle, or with P a polygon corner by corner, which C (or
  * Enter, with three corners) closes. Null when it is given up. `prompts` starts the prompts' keys: First, Other, Next.
  */
 async function closedOutline(io: CommandIo, prompts: string): Promise<Vec2[] | null> {
-  const first = await io.point({ prompt: `${prompts}First`, options: [POLYGON] });
+  return outlineFrom(io, prompts, await io.point({ prompt: `${prompts}First`, options: [POLYGON] }));
+}
+
+/** The rest of a closed outline after its first answer: a corner, or P for a polygon. */
+async function outlineFrom(io: CommandIo, prompts: string, first: PointAnswer): Promise<Vec2[] | null> {
   if (isOption(first, 'polygon')) return polygonOutline(io, prompts);
   if (!isPoint(first)) return null;
   const other = await io.point({ prompt: `${prompts}Other`, from: first, preview: (to) => [outlineDraft(corners(first, to), true)] });

@@ -55,6 +55,17 @@
         "rules": []
       },
       {
+        "id": "e8e077b3-3760-4e8c-a811-5ab3a87f0183",
+        "name": "EntitiesModifiedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "06c2557b-f7e3-42a6-b721-c423b9060c37",
         "name": "EntityCount",
         "dataType": "number",

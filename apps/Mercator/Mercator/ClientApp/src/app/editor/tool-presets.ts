@@ -1,5 +1,5 @@
 import { DIMENSION_EDIT_GROUP, DIMENSION_GROUP, LABEL_GROUP, PLOT_CHECK_GROUP, TABLE_GROUP } from '../viewer/dimensions/annotate-commands';
-import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, LEADER_COMMANDS, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, LEADER_COMMANDS, LINK_COMMANDS, LINKS_WINDOW, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
@@ -102,6 +102,8 @@ const ALL: ToolTree = [
   grouped('insert', 'app.windowInsert', 'tool-insertBlock', [
     ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
     ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
+    // PCB PRD §5.8 J5, J7: references to other documents, ties, and the Links window.
+    ['references', 'app.toolGroupReferences', [...LINK_COMMANDS.map((c) => c.id), LINKS_WINDOW]],
   ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [

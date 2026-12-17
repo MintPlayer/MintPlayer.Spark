@@ -32,6 +32,8 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
+import type { LinkSource } from './document-link-ops';
+import type { LinkShape, OutlineRole } from './link-shapes';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
 import type { BoardSetup } from './pcb-stack';
 
@@ -330,7 +332,27 @@ export type PcbOp =
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
   // §5.7 F4: the fab the files are made for, and the pick-and-place file's turn per footprint.
-  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] };
+  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
+  // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
+  | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }
+  // §5.8 J6: the linked shapes as their drawing has them now (`shape` null: gone from it), at the drawing's `modified` time.
+  | { readonly op: 'outlineUpdate'; readonly sourceId: string; readonly modified: string; readonly shapes: readonly LinkedShapeNow[] }
+  // §5.8 J5 (D22): the link takes no update from its drawing while frozen; the board's own Freeze (the sync's) is another.
+  | { readonly op: 'outlineFreeze'; readonly sourceId: string; readonly frozen: boolean }
+  // §5.8 J7: the link let go; its copies stay on the board as the board's own shapes.
+  | { readonly op: 'outlineDetach'; readonly sourceId: string };
+
+/** A shape OUTLINE's Drawing option picked (§5.8 J6), and what it becomes on the board. */
+export interface LinkedShapePick {
+  readonly shape: LinkShape;
+  readonly role: OutlineRole;
+}
+
+/** A linked shape as its drawing has it at an update (§5.8 J6): null when the drawing no longer has it. */
+export interface LinkedShapeNow {
+  readonly handle: string;
+  readonly shape: LinkShape | null;
+}
 
 /** A parameter of a placed part set by the BOM editor (§5.7 F5): the part's id, the parameter's name and its new value. */
 export interface PartParameterChange {

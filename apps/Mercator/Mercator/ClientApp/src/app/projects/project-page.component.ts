@@ -98,7 +98,7 @@ export default class ProjectPageComponent {
   protected kindLabel = linkKindLabel;
 
   /** A link's state as a badge colour. */
-  protected stateColor(state: string): string {
+  protected stateColor(state: string): 'success' | 'warning' | 'info' | 'secondary' {
     return state === 'upToDate' ? 'success' : state === 'updatesWaiting' ? 'warning' : state === 'frozen' ? 'info' : 'secondary';
   }
 

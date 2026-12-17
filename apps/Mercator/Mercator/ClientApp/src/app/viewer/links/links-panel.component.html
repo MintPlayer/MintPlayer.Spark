@@ -1,0 +1,37 @@
+@if (rows().length === 0) {
+  <p class="none" data-links-none>{{ 'app.linksNone' | t }}</p>
+} @else {
+  <div class="list" data-links>
+    <bs-table [hover]="true">
+      <tbody>
+        @for (row of rows(); track row.kind + row.sourceId + (row.block ?? '')) {
+          <tr [attr.data-link-row]="row.sourceName" [attr.data-link-kind]="row.kind" [attr.data-link-state]="state(row)">
+            <td class="what">
+              <span class="name">{{ row.sourceName }}</span>
+              <span class="kind">{{ (row.kind === 'boardOutline' ? 'app.linkKindOutline' : 'app.linkKindReference') | t }}</span>
+              <span class="when">{{ 'app.linkCopied' | t }} {{ when(row.modified) }}</span>
+              @if (row.frozen && row.waiting && !row.gone) {
+                <span class="frozen-waiting" data-link-frozen-waiting>{{ 'app.linkFrozenWaiting' | t }}</span>
+              }
+              @for (conflict of row.conflicts; track $index) {
+                <span class="conflict" data-link-conflict>{{ conflictText(conflict) }}</span>
+              }
+            </td>
+            <td class="state">
+              <bs-badge [color]="stateColour(row)" data-link-state-badge>{{ 'app.linkState_' + state(row) | t }}</bs-badge>
+            </td>
+            <td class="actions">
+              @if (editing()) {
+                <button type="button" [color]="colors.primary" [disabled]="busy() || row.gone || row.frozen" [title]="'app.linkUpdateNowTitle' | t" (click)="updateNow.emit(row)" data-link-update>{{ 'app.linkUpdateNow' | t }}</button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" [title]="(row.frozen ? 'app.linkThawTitle' : 'app.linkFreezeTitle') | t" (click)="freeze.emit({ row, frozen: !row.frozen })" data-link-freeze>
+                  {{ (row.frozen ? 'app.linkThaw' : 'app.linkFreeze') | t }}
+                </button>
+                <button type="button" [color]="colors.secondary" [disabled]="busy()" [title]="'app.linkDetachTitle' | t" (click)="detach.emit(row)" data-link-detach>{{ 'app.linkDetach' | t }}</button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </bs-table>
+  </div>
+}

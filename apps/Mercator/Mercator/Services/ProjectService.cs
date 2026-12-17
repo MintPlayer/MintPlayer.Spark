@@ -201,7 +201,9 @@ public sealed partial class ProjectService
         var links = held.Select(h =>
         {
             var found = h.Link.SourceId is { } sid && sources.TryGetValue(sid, out var s) ? s : null;
-            var waiting = found is not null && found.ModifiedAt > h.Link.SourceModified;
+            // The source's entities, not its last save (PCB PRD §5.8, the settle rule): a link's own bookkeeping changes nothing a copy shows.
+            var current = found?.EntitiesModifiedAt ?? found?.ModifiedAt;
+            var waiting = current is not null && current > h.Link.SourceModified;
             var state = found is null ? "unavailable" : h.Link.Frozen ? "frozen" : waiting ? "updatesWaiting" : "upToDate";
             return new
             {
@@ -214,7 +216,7 @@ public sealed partial class ProjectService
                 sourceInProject = h.Link.SourceId is { } mine && drawings.ContainsKey(mine),
                 kind = h.Link.Kind,
                 sourceModified = h.Link.SourceModified,
-                currentModified = found?.ModifiedAt,
+                currentModified = current,
                 frozen = h.Link.Frozen,
                 updatesWaiting = waiting,
                 conflicts = h.Link.Conflicts,

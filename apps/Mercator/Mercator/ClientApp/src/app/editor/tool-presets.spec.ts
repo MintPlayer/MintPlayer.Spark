@@ -1,4 +1,4 @@
-import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS } from '@mintplayer/mercator-snap';
+import { DRAFTING_COMMANDS, MODIFY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS, LINK_COMMANDS, LINKS_WINDOW } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
 import { ANNOTATE_COMMANDS } from '../viewer/dimensions/annotate-commands';
 import translations from '../../../../App_Data/translations.json';
@@ -35,6 +35,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'sheets/plot': 'plotCheck plot penTables',
   'insert/blocks': 'makeBlock insertBlock blockBase blockRename blockPurge attdef attdefEdit attedit attsync attributeTable titleBlock updateField replacedFonts',
   'insert/pictures': 'imagePlace imageClip imageAdjust imageFrame imageToBack imageReplace imageManager pdfPlace pdfClip pdfAdjust pdfScale pdfLayers pdfReplace',
+  'insert/references': 'linkReference linkTie links',
   'survey/main': 'points importPoints redrawCodes renumber arrangeLabels fitPoints',
   'survey/constructions': 'surveyPolar surveyIntersectBearings surveyIntersectDistances surveyIntersectBearingDistance surveyPerpendicularFoot surveyStation surveyInverse',
   'survey/parcels': 'divideParcel parcels',
@@ -82,8 +83,9 @@ describe('the tool sets', () => {
       'toggleGroups', 'quickSelect', 'matchProperties', 'updateFromLibrary', 'layers', 'properties', 'points', 'importPoints', 'redrawCodes',
       'measureDistance', 'measureArea', 'measureAngle', 'measurePoint', 'replacedFonts',
   'plot', 'penTables', 'pcbPinsOnGrid', 'pcbErc', 'pcbDrc', 'pcbUpdate', 'pcbSaveLibrary', 'pcbFreeze', 'pcbFab', 'pcbBom', 'pcbBoardExport',
+      LINKS_WINDOW,
     ];
-    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
+    const libraries = [DRAFTING_COMMANDS, MODIFY_COMMANDS, ORGANISE_COMMANDS, NODE_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, PARCEL_COMMANDS, UCS_COMMANDS, BLOCK_COMMANDS, TEXT_STYLE_COMMANDS, SHEET_COMMANDS, IMAGE_COMMANDS, UNDERLAY_COMMANDS, PCB_COMMANDS, PCB_DESIGN_COMMANDS, LINK_COMMANDS, ANNOTATE_COMMANDS].flatMap((commands) => commands.map((c) => c.id));
     expect([...shown].sort()).toEqual([...libraries, ...own].sort());
     // The size toggle and Import into live in the bars, not a window.
     expect(shown).not.toContain('cycleSize');

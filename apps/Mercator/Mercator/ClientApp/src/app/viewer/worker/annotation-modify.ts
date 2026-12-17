@@ -78,6 +78,8 @@ import { pcbCheck, pcbDangling } from './pcb-check';
 import { exportComponent, pcbComponents } from './pcb-library';
 import { pcbBoardState, pcbTrayChoice } from './pcb-board';
 import { boardStack } from './pcb-board-setup';
+import { linkFacts } from './document-links';
+import { referenceAnchors } from './reference-links';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 
@@ -98,7 +100,8 @@ const stylesOf =
     documentOf(view).textStyles.get(name) ?? null;
 
 /** The blocks a user inserts: no anonymous one (`*`), as AutoCAD's own list. */
-const userBlocks = (view: Opened): BlockRecord[] => documentOf(view).blockRecords.entries().filter((block) => !block.name.startsWith('*'));
+// A reference's block (PCB PRD §5.8 J5) is not the user's to insert or edit: its content is another document's.
+const userBlocks = (view: Opened): BlockRecord[] => documentOf(view).blockRecords.entries().filter((block) => !block.name.startsWith('*') && block.link === null);
 
 export { isAnnotationChange };
 
@@ -186,6 +189,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
+    if (query.kind === 'links') return { kind: 'links', links: linkFacts(host.view.builder.entities([]).document) };
+    if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };

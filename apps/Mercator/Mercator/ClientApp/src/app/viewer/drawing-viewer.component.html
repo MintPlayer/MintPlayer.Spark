@@ -474,7 +474,7 @@
           <spark-icon name="tool-importInto" />
         </button>
       }
-      <button type="button" class="tool" [title]="'app.viewerExportTitle' | t" [attr.aria-label]="'app.export' | t" (click)="exportOpen.set(true)" data-viewer-export>
+      <button type="button" class="tool" [title]="'app.viewerExportTitle' | t" [attr.aria-label]="'app.export' | t" (click)="openExport()" data-viewer-export>
         <spark-icon name="download" />
       </button>
       <button type="button" class="tool" [title]="'app.viewerReportTitle' | t" [attr.aria-label]="'app.reportViewer' | t" (click)="reportFile()" data-viewer-report>
@@ -884,6 +884,9 @@
 <!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->
 <app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
 <app-pcb-bom-dialog [open]="pcbOutputs.bomOpen()" [parts]="pcbOutputs.bomParts()" (submitted)="pcbOutputs.editBom($event)" (dismissed)="pcbOutputs.bomOpen.set(false)" />
+<!-- PCB PRD §5.8 J5-J7: the document a link copies from, and the question before an output of a drawing whose links are not up to date. -->
+<app-link-source-dialog [picker]="links.picker()" [busy]="links.busy()" (chosen)="links.chosen($event)" (layersChosen)="links.layersChosen($event)" (dismissed)="links.dismissed()" />
+<app-link-output-ask [ask]="links.asking()" (answered)="links.answerAsk($event)" (showLinks)="showLinksFromAsk()" />
 <app-pcb-board-export-dialog [open]="pcbOutputs.exportOpen()" [facts]="pcbOutputs.fabFacts()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.exportBoard($event)" (dismissed)="pcbOutputs.exportOpen.set(false)" />
 <!-- PCB PRD §5.5 C9: "Update parts from library" and "Save to library". -->
 <app-pcb-library-dialog [mode]="pcbLibrary.mode()" [rows]="pcbLibrary.rows()" [busy]="pcbLibrary.busy()" (submitted)="pcbLibrary.apply($event)" (dismissed)="pcbLibrary.close()" />

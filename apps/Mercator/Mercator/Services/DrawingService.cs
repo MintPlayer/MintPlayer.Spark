@@ -366,6 +366,9 @@ public sealed partial class DrawingService
                 d.EntityCount,
                 d.ContentBytes,
                 d.ModifiedAt,
+                // When its entities last changed (PCB PRD §5.8, the settle rule): what a link to it compares with. A drawing saved
+                // before that time was kept takes its last change.
+                entitiesModifiedAt = d.EntitiesModifiedAt ?? d.ModifiedAt,
                 folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
                 // The folder's id (PCB PRD §5.4 L8): the PCB lists share one tree and each shows its own kind, so a folder's
                 // delete counts the other kinds in it from here.
@@ -685,7 +688,7 @@ public sealed partial class DrawingService
                 if (request.EntityCount is { } entities) drawing.EntityCount = entities;
                 if (links is not null) drawing.Links = links;
                 drawing.ContentBytes = content.Bytes;
-                Touch(drawing);
+                Touch(drawing, entities: cellChanges.Count > 0);
                 await session.SaveChangesAsync(ct);
 
                 channels.Publish(
@@ -1245,10 +1248,15 @@ public sealed partial class DrawingService
         return await session.LoadAsync<Drawing>(drawing.Id!, ct);
     }
 
-    internal void Touch(Drawing drawing)
+    /// <summary>
+    /// The drawing changed now, by the caller; with <paramref name="entities"/>, its entities did (<see cref="Drawing.EntitiesModifiedAt"/>,
+    /// what a link to it compares with).
+    /// </summary>
+    internal void Touch(Drawing drawing, bool entities = false)
     {
         drawing.ModifiedAt = DateTimeOffset.UtcNow;
         drawing.ModifiedBy = access.UserId;
+        if (entities) drawing.EntitiesModifiedAt = drawing.ModifiedAt;
     }
 
     private static string CleanName(string? name)
