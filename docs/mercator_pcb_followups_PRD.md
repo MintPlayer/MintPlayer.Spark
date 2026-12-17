@@ -14,9 +14,11 @@ the rest are Claude's, open to the owner's override. No code yet.
 
 ## 0. Resume here
 
-- **NOW:** the spikes (§5), then M1–M7 (§6), on `feat/851-pcb-followups` (draft pull request #902). The grill is done
-  (§4.1). Issues added by it: #903 (copies' versions, D28), #904 (package catalogue, D30), and
-  MintPlayer/mintplayer-ng-bootstrap#507 (the dock's maximise, D10), which comes first: #900 waits for its ui-core release.
+- **NOW (2026-12-17):** every spike and milestone is written, on `feat/851-pcb-followups` (pull request #902), and checked
+  locally (§7, "Checked locally"). The grill (§4.1) added #903 (copies' versions, D28), #904 (package catalogue, D30), and
+  MintPlayer/mintplayer-ng-bootstrap#507 (the dock's maximise, D10), released as ui-core 1.21.0.
+- **Left to the owner:** the server's model folder (§8), and the checks by hand: both transforms of a library model on a
+  rendered part (S3, S4), #895 by eye (S7 was found by reading), #889's redraw, D9's look, and I8 from #851.
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored
   `tmp/pcb-demo/` (`attention.md`, `findings.md`). Nothing from there enters the repository.
 
@@ -643,16 +645,30 @@ Each spike answers one question, records the answer here with its evidence, and 
   - #876: a copy made without its model says so after "copied" (`CopyOutcome.notice`).
   - Polyglot: `drc.pg` imports `naturalKey`, `orderByKeys` from `schematic.pg`, `autoroute.pg` imports `polylineLength` from
     `meander.pg` (the generate failed on both).
-- [ ] Spikes S3, S4, S7 (found by reading, run still to do), S8 (§5).
-- [ ] M4, M5, M7 (§6).
+- [x] Spikes S3, S4, S7 (found by reading; the eye check is the owner's), S8 (§5).
+- [x] M4, M5, M7 (§6). The E2E host has no packs (they are built in the image only), so #876's copy is proven by the service
+  spec (the model fetched and stored, waited for, left out with a notice), not by an E2E; #878's E2E is
+  `MercatorPcbBoardTests.An_update_from_the_library_keeps_the_board`, compiled, run by CI.
+- [x] Checked locally (2026-12-17), once, after the agents' work was in:
+  - the libraries: pcb 520 passed, snap 1,468, cad 963 (the stored-records golden gained PcbBody3D's six members), render;
+  - the app: 1,544 specs, its production build and the spec type-check;
+  - Mercator.Tests' touched classes (PackHash, PackChecks, ModelMirror, DrawingService, PcbComponent, RouteTableSnapshot with
+    the models route, MercatorRefusal): 137 passed;
+  - `--spark-verify-model` and `--spark-verify-security`; the Polyglot generate.
+  - What the run caught, fixed by cause: the pack summary's `Append` (a merge leftover), a nullable block in `pcb-board.ts`,
+    two `fieldValues` in snap's index (the readers' is `partFieldValues`), the rename box outside a `<bs-form>`, and tests
+    that had not followed D9, the QFN's paste windows, RIPUP and D10's one maximise button.
 
 ## 8. Risks
 
 - **The board sync is the riskiest change** (M1): it runs on every edit of a schematic with a board. D2 makes its errors
   visible instead of swallowed, which may surface failures that were silent before. The tests of P3 (#868) must stay
   green.
-- **Model files grow the app image** (M4): LibrePCB's are about 36.5 MB before compression. S3 measures the real number;
-  if it is too large, the models can be fetched once at first use instead of shipped.
+- **The models are not in the image** (M4, D29): the server mirrors them on the volume. **One-time server step, the
+  owner's:** create `/mnt/HC_Volume_105198417/mercator-models` and `chown` it to the app's uid (`id app` in the container;
+  1654 by default). Without it the mirror answers 503, and a copy keeps its generated body and says so.
+- **The Docker `packs` stage needs network** (#876): KiCad's model blob ids come from GitLab's tree API per `.3dshapes`
+  folder, cached in `.cache`, even under `--offline`.
 - **KiCad's model licence** (CC-BY-SA-4.0 with the design exception) needs its notice beside the footprints' on the
   attribution page. LibrePCB's are CC0.
 - **One pull request for 26 issues** is a large review. The milestones are separate commits so it can be read in parts.
