@@ -1,0 +1,178 @@
+import { Insert, PcbLayerRole, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
+import { genericStackup } from '@mintplayer/mercator-pcb';
+import { componentValue, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type PartGates, type UnitsChoice } from '@mintplayer/mercator-snap';
+import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbImageFacts, PcbLengthRow, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
+import type { StylesHost } from '../styles/styles-host';
+import { collectPictureItems } from './pictures';
+import { boardOwner, placedParts } from './pcb-board';
+import { readBoard, type BoardModel } from './pcb-board-items';
+import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
+
+// What P6's commands and forms read of the design (docs/mercator_pcb_PRD.md §5.9): ADDUNIT's gates not placed, SILKIMAGE's image, the
+// stack-up, the variants and the Lengths window.
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** The answer to a P6 question; null when the drawing is no design or the question finds nothing. */
+export async function pcbAdvancedAnswer(host: StylesHost, ask: PcbAdvancedAsk): Promise<PcbAdvancedAnswer> {
+  const document: CadDocument = host.view.builder.entities([]).document;
+  const design = document.header.pcb;
+  if (design === null || !isPcbDesign(document)) return null;
+  switch (ask.q) {
+    case 'units':
+      return unitsOf(host, document, design, ask.handle);
+    case 'image':
+      return imageOf(host, document, ask.handle);
+    case 'stackup':
+      return stackupFacts(document, design);
+    case 'variants':
+      return variantsFacts(host, design);
+    case 'lengths':
+      return lengthRows(await readBoard(host, document), design);
+    case 'child':
+      return childOf(host, document, ask.handle, ask.cell);
+    case 'waiting':
+      return (await waitingParts(host, document, design)).map(({ part, designator, component }) => ({ part, designator, name: component.name }));
+    case 'waitingGates':
+      return waitingGates(host, document, design, ask.part);
+  }
+}
+
+const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/**
+ * The parts placed on the board first (PCB PRD D26) that no sheet shows a gate of yet, with a gate to place: PLACE's form on a sheet
+ * offers them, in designator order.
+ */
+async function waitingParts(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<{ part: number; designator: string; component: PcbComponent }[]> {
+  const board = boardOwner(document);
+  const placed = await placedParts(host);
+  const onBoard = (entity: (typeof placed)[number]['entity']): boolean => entity.owner !== null && hex(entity.owner.handle) === board;
+  const onSheets = new Set(placed.filter(({ entity }) => !onBoard(entity)).map(({ entity }) => entity.pcb?.part?.id));
+  const components = new Map(design.components.map((component) => [component.id, component]));
+  return placed
+    .flatMap(({ entity }) => {
+      const part = entity.pcb?.part;
+      if (!(entity instanceof Insert) || part === null || part === undefined || !part.boardFirst || !onBoard(entity) || onSheets.has(part.id)) return [];
+      const component = components.get(part.component);
+      return component === undefined || component.gates.length === 0 ? [] : [{ part: part.id, designator: part.designator, component }];
+    })
+    .sort((a, b) => naturalOrder.compare(a.designator, b.designator) || a.part - b.part);
+}
+
+/** A waiting part's gates (D26), with their symbols' outlines for PLACE's preview; null when it waits no more. */
+async function waitingGates(host: StylesHost, document: CadDocument, design: PcbDesign, part: number): Promise<PartGates | null> {
+  const waiting = (await waitingParts(host, document, design)).find((candidate) => candidate.part === part);
+  if (waiting === undefined) return null;
+  const gates = waiting.component.gates.map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
+  return { libraryId: waiting.component.libraryId, part, gates };
+}
+
+/** The sheet a sheet symbol stands for (§5.9 A9), by its layout's owner; null when it names no other sheet. */
+async function childOf(host: StylesHost, document: CadDocument, handle: string, cell: number | null): Promise<{ owner: string } | null> {
+  const [shape] = await host.readShapes([{ handle, cell }], false);
+  if (shape === undefined || !(shape.entity instanceof PcbSheetSymbol)) return null;
+  const name = shape.entity.sheet.toUpperCase();
+  const layout = sheetsOf(document).find((candidate) => candidate.name.toUpperCase() === name && candidate.associatedBlock !== null);
+  return layout === undefined ? null : { owner: hex(layout.associatedBlock!.handle) };
+}
+
+/** ADDUNIT (§5.9 A9): the part of a placed gate on a sheet, and its component's gates no sheet shows yet. */
+async function unitsOf(host: StylesHost, document: CadDocument, design: PcbDesign, handle: string): Promise<UnitsChoice | null> {
+  const board = boardOwner(document);
+  const copies = (await placedParts(host)).filter(({ entity }) => entity instanceof Insert && entity.owner !== null && hex(entity.owner.handle) !== board);
+  const picked = copies.find((copy) => copy.records[0][0] === handle)?.entity.pcb?.part;
+  if (picked === null || picked === undefined) return null;
+  const component = design.components.find((candidate) => candidate.id === picked.component);
+  if (component === undefined) return null;
+  const placed = new Set(copies.map(({ entity }) => entity.pcb?.part).filter((part): part is PcbPart => part !== null && part !== undefined && part.id === picked.id).map((part) => part.gate));
+  const gates = component.gates
+    .filter((gate) => !placed.has(gate.name))
+    .map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
+  return { libraryId: component.libraryId, part: picked.id, designator: picked.designator, gates };
+}
+
+/** SILKIMAGE (§5.9 A8): an IMAGE on the board, its file and where it lies; null for anything else. */
+async function imageOf(host: StylesHost, document: CadDocument, handle: string): Promise<PcbImageFacts | null> {
+  const { cellOf } = await readBoard(host, document);
+  const [shape] = await host.readShapes([{ handle, cell: cellOf.get(handle) ?? null }], false);
+  if (shape === undefined || !(shape.entity instanceof RasterImage)) return null;
+  const [item] = collectPictureItems([[handle, shape.entity]], document, null);
+  if (item === undefined || item.fileId === null) return null;
+  return { fileId: item.fileId, matrix: item.matrix };
+}
+
+/** STACKUP's form (§5.9 A4): the stack-up as the design has it, or the preset's for its copper and thickness. */
+function stackupFacts(document: CadDocument, design: PcbDesign): PcbStackupFacts {
+  const copperCount = Math.max(1, document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length);
+  const settings = (stored: ReturnType<typeof storedStackup>) =>
+    stored.layers.map(({ kind, name, material, thickness, permittivity, lossTangent }) => ({ kind, name, material, thickness, permittivity, lossTangent }));
+  const own = design.stackup !== null && design.stackup.layers.filter((layer) => layer.kind === PcbStackKind.Copper).length === copperCount;
+  return {
+    own,
+    copperCount,
+    thickness: design.rules.boardThickness,
+    layers: settings(storedStackup(boardStackup(design, copperCount))),
+    preset: settings(storedStackup(genericStackup(copperCount, design.rules.boardThickness))),
+    classes: design.netClasses.map((netClass) => ({ name: netClass.name, width: netClass.trackWidth, impedance: netClass.impedance, diffImpedance: netClass.diffImpedance })),
+  };
+}
+
+/** VARIANTS' form (§5.9 A10): the variants and the design's parts, each once, with its own value. */
+async function variantsFacts(host: StylesHost, design: PcbDesign): Promise<PcbVariantsFacts> {
+  const parts = new Map<number, { part: number; designator: string; value: string }>();
+  for (const { entity } of await placedParts(host)) {
+    const part = entity.pcb?.part;
+    if (part === null || part === undefined || parts.has(part.id)) continue;
+    const own = part.parameters.find((parameter) => parameter.name.toUpperCase() === VALUE_PARAMETER.toUpperCase())?.value ?? '';
+    const component = design.components.find((candidate) => candidate.id === part.component);
+    parts.set(part.id, { part: part.id, designator: part.designator, value: own !== '' ? own : component === undefined ? '' : componentValue(component) });
+  }
+  return {
+    variants: design.variants.map((variant) => ({
+      name: variant.name,
+      parts: variant.parts.map((part) => ({ part: part.part, fitted: part.fitted, parameters: part.parameters.map(({ name, value }) => ({ name, value })) })),
+    })),
+    active: design.activeVariant,
+    parts: [...parts.values()].sort((a, b) => a.designator.localeCompare(b.designator, 'en', { numeric: true })),
+  };
+}
+
+/** Each net's length on the board (§5.9 A3): its tracks, and each via's span through the stack-up. */
+export function netLengths(model: BoardModel, design: PcbDesign): Map<number, number> {
+  const stackup = boardStackup(design, model.copperCount);
+  const lengths = new Map<number, number>();
+  const add = (net: number, length: number): void => {
+    if (net !== 0) lengths.set(net, (lengths.get(net) ?? 0) + length);
+  };
+  for (const track of model.tracks) {
+    let length = 0;
+    for (let i = 0; i + 3 < track.points.length; i += 2) length += Math.hypot(track.points[i + 2] - track.points[i], track.points[i + 3] - track.points[i + 1]);
+    add(track.net, length);
+  }
+  for (const via of model.vias) add(via.net, viaHeight(stackup, via.from, via.to));
+  return lengths;
+}
+
+/**
+ * The Lengths window (§5.9 A8): each net of a length group with its group's target (its own, or the longest of the group) and how far
+ * off it is, then each differential pair with its skew against its allowance. Nets in no group and no pair are left out.
+ */
+export function lengthRows(model: BoardModel, design: PcbDesign): PcbLengthRow[] {
+  const lengths = netLengths(model, design);
+  const nameOf = new Map(design.nets.map((net) => [net.id, net.name]));
+  const rows: PcbLengthRow[] = [];
+  for (const group of design.lengthGroups) {
+    const target = group.target > 0 ? group.target : Math.max(0, ...group.nets.map((net) => lengths.get(net) ?? 0));
+    for (const net of group.nets) {
+      const length = lengths.get(net) ?? 0;
+      rows.push({ kind: 'net', name: nameOf.get(net) ?? String(net), group: group.name, length, skew: 0, target, tolerance: group.tolerance, off: length - target });
+    }
+  }
+  for (const pair of design.diffPairs) {
+    const [positive, negative] = [lengths.get(pair.positive) ?? 0, lengths.get(pair.negative) ?? 0];
+    const skew = positive - negative;
+    rows.push({ kind: 'pair', name: pair.name, group: '', length: Math.max(positive, negative), skew, target: null, tolerance: pair.maxSkew, off: Math.abs(skew) > pair.maxSkew ? skew : 0 });
+  }
+  return rows;
+}

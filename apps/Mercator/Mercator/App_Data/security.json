@@ -15,7 +15,9 @@
     "unique among sibling folders, holds the folder quota (D4) and files folders and drawings only into the owner's folders.",
     "A code library is its creator's as well (docs/mercator_surveying_PRD.md D13): CodeLibraryActions.GetRowFilterAsync",
     "narrows its rights to the caller's own, and to reading the starters (D32), which nobody edits or deletes. CodeFeature and",
-    "CodeWord are its rows: they have no page or data of their own, and their rights only show the buttons of its two lists."
+    "CodeWord are its rows: they have no page or data of their own, and their rights only show the buttons of its two lists.",
+    "A project is its creator's too (docs/mercator_pcb_PRD.md D21): ProjectActions.GetRowFilterAsync narrows the Project rights to",
+    "the caller's own (an administrator reads all), its before-save hook holds the members' rules and its quota is MaxProjects (D24)."
   ],
   "wellKnown": {
     "anonymous": "00000000-0000-0000-0000-000000000000",
@@ -97,24 +99,6 @@
       "isDenied": false
     },
     {
-      "key": "3e01ffff-0000-4000-8000-000000000069",
-      "resource": "NewPcbDesign/Drawing",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-00000000006b",
-      "resource": "NewPcbFootprint/Drawing",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
-      "isDenied": false
-    },
-    {
-      "key": "3e01ffff-0000-4000-8000-00000000006a",
-      "resource": "NewPcbSymbol/Drawing",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
-      "isDenied": false
-    },
-    {
       "key": "3e01ffff-0000-4000-8000-000000000002",
       "resource": "QueryReadEdit/Drawing",
       "groupId": "3e010000-0000-4000-8000-000000000001",
@@ -129,6 +113,24 @@
     {
       "key": "3e01ffff-0000-4000-8000-000000000012",
       "resource": "New/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000069",
+      "resource": "NewPcbDesign/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006b",
+      "resource": "NewPcbFootprint/Drawing",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-00000000006a",
+      "resource": "NewPcbSymbol/Drawing",
       "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
@@ -267,31 +269,43 @@
     {
       "key": "3e01ffff-0000-4000-8000-00000000006c",
       "resource": "QueryReadEditNewDelete/PcbComponent",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
     {
       "key": "3e01ffff-0000-4000-8000-00000000006e",
       "resource": "EditNewDelete/PcbComponentFootprint",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
     {
       "key": "3e01ffff-0000-4000-8000-00000000006d",
       "resource": "EditNewDelete/PcbComponentGate",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
     {
       "key": "3e01ffff-0000-4000-8000-000000000070",
       "resource": "EditNewDelete/PcbComponentParameter",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     },
     {
       "key": "3e01ffff-0000-4000-8000-00000000006f",
       "resource": "EditNewDelete/PcbComponentPinPad",
-      "groupId": "3e010000-0000-4000-8000-000000000001",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000071",
+      "resource": "QueryReadEditNewDelete/Project",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
+      "isDenied": false
+    },
+    {
+      "key": "3e01ffff-0000-4000-8000-000000000072",
+      "resource": "EditNewDelete/ProjectMember",
+      "groupId": "3e010000-0000-4000-8000-00000000000f",
       "isDenied": false
     }
   ]

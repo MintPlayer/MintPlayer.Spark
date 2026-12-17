@@ -63,6 +63,10 @@ const SHX_NAMES = new Set([
   'symeteo', 'symusic', 'sasf', 'gdt', 'ltypeshp', 'whgdtxt', 'vertical', 'bigfont', 'gbcbig', 'extfont', 'extfont2', 'unifont',
 ]);
 
+/** The font name (a text style's file) that asks for Newstroke itself, as KiCad's own text uses it (#883, followups PRD D16). */
+export const NEWSTROKE_FONT = 'Newstroke';
+const NEWSTROKE_NAME = 'newstroke';
+
 const LEANING_SHX = new Set(['italic', 'italicc', 'italict']);
 
 /** Lower case, no folders, no extension, no spaces or dashes. */
@@ -77,6 +81,8 @@ function stemOf(name: string): { stem: string; extension: string } {
 /** What a request resolves to, before anything is loaded. */
 type Plan =
   | { kind: 'stroke'; key: string; stroke: 'txt' | 'italic'; asked: string }
+  /** Newstroke asked for by its own name (#883): the font itself, so nothing is replaced and nothing is reported. */
+  | { kind: 'newstroke'; key: string; asked: string }
   | { kind: 'standin'; key: string; family: Family; bold: boolean; italic: boolean; cap: number; asked: string; sameWidths: boolean };
 
 const styleSuffix = (bold: boolean, italic: boolean): string => (bold && italic ? 'BoldItalic' : bold ? 'Bold' : italic ? 'Italic' : 'Regular');
@@ -94,6 +100,7 @@ function plan(request: FontRequest): Plan {
   let bold = request.bold === true;
   let italic = request.italic === true;
   const shxLike = extension === 'shx' || (request.bigFont !== undefined && request.bigFont !== '') || (extension === '' && SHX_NAMES.has(rawStem));
+  if (rawStem === NEWSTROKE_NAME && !shxLike) return { kind: 'newstroke', key: 'newstroke', asked: request.name };
   if (rawStem === '' || shxLike) {
     // A style without a font is AutoCAD's own `txt`.
     const stroke = LEANING_SHX.has(rawStem) ? 'italic' : 'txt';
@@ -165,6 +172,10 @@ export function createFontSet(loader: FontLoader, userFonts: readonly UserFont[]
     return f;
   };
 
+  let own: Font | undefined;
+  /** Newstroke as it is, at its own widths: not tuned to a program's `txt`. */
+  const newstrokeFont = (): Font => (own ??= createStrokeFont({ id: 'newstroke', name: 'Newstroke', widthFactor: 1, oblique: 0 }));
+
   const users = new Map<string, UserFont>();
   for (const u of userFonts) users.set(stemOf(u.name).stem, u);
   const userCache = new Map<UserFont, Font | null>();
@@ -234,6 +245,7 @@ export function createFontSet(loader: FontLoader, userFonts: readonly UserFont[]
     const user = userFontFor(request);
     if (user !== undefined) return user;
     const p = plan(request);
+    if (p.kind === 'newstroke') return newstrokeFont();
     if (p.kind === 'stroke') {
       noteReplaced({ asked: p.asked, used: 'Newstroke', sameWidths: false });
       return strokeFont(p.stroke);

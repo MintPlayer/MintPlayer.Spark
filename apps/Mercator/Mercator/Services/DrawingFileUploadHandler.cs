@@ -154,7 +154,7 @@ public sealed partial class DrawingFileUploadHandler : ISparkUploadSessionHandle
         if (joined.Length != bytes) return SparkUploadResult.Refused(400, "file.bytes", $"The parts hold {joined.Length} bytes, not {bytes}.");
 
         var sniffed = MercatorFileSniffer.SniffDrawingFile(joined);
-        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP) and PDF files.");
+        if (sniffed is null) return SparkUploadResult.Refused(415, "file.type", "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files and 3D models (glTF, GLB, OBJ, STEP).");
         if ((long)sniffed.Width * sniffed.Height > Q.MaxFilePixels)
             return SparkUploadResult.Refused(400, "file.pixels", $"The picture claims {sniffed.Width} x {sniffed.Height} pixels, more than the {Q.MaxFilePixels / 1_000_000} megapixels allowed.");
 

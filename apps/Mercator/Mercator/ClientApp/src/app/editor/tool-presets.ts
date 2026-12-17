@@ -1,5 +1,5 @@
 import { DIMENSION_EDIT_GROUP, DIMENSION_GROUP, LABEL_GROUP, PLOT_CHECK_GROUP, TABLE_GROUP } from '../viewer/dimensions/annotate-commands';
-import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, LEADER_COMMANDS, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
+import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, LEADER_COMMANDS, LINK_COMMANDS, LINKS_WINDOW, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
@@ -73,7 +73,63 @@ const ALL: ToolTree = [
     ['shapes', 'app.toolGroupShapes', ['rectangle', 'polygon', 'plane']],
     ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
     // PCB PRD §5.4 L6: the tools of a symbol and of a footprint drawing; no other drawing shows them (`toolShown`).
-    ['pcb', 'app.toolGroupPcb', ['pcbPin', 'pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbPinsOnGrid']],
+    ['pcb', 'app.toolGroupPcb', ['pcbPin', 'pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbBody3d', 'pcbPinsOnGrid']],
+    // PCB PRD §5.5 C2: a design's schematic tools; no other drawing shows them.
+    // §5.9 A9: the sheet symbols, hierarchical labels and buses, the multi-unit parts and the swaps.
+    [
+      'pcbSchematic',
+      'app.toolGroupPcbSchematic',
+      [
+        'pcbPlace',
+        'pcbAddUnit',
+        'pcbWire',
+        'pcbBus',
+        'pcbLabel',
+        'pcbGlobalLabel',
+        'pcbHierLabel',
+        'pcbSheetSymbol',
+        'pcbPower',
+        'pcbNoConnect',
+        'pcbJunction',
+        'pcbAnnotate',
+        'pcbPinSwap',
+        'pcbGateSwap',
+        'pcbErc',
+        'pcbUpdate',
+        'pcbSaveLibrary',
+      ],
+    ],
+    // PCB PRD §5.6: a design's board tools; no other drawing shows them. §5.9 A2, A3, A6, A8: the autorouter, pairs, lengths,
+    // keep-outs and teardrops, the stack-up.
+    [
+      'pcbBoard',
+      'app.toolGroupPcbBoard',
+      [
+        'pcbBoardSetup',
+        'pcbStackup',
+        'pcbOutline',
+        'pcbKeepOut',
+        'pcbPlaceBoard',
+        'pcbFlip',
+        'pcbRoute',
+        'pcbAutoroute',
+        'pcbRipup',
+        'pcbDrag',
+        'pcbDiffPair',
+        'pcbLengthGroup',
+        'pcbTune',
+        'pcbLengths',
+        'pcbZone',
+        'pcbTeardrops',
+        'pcbHole',
+        'pcbSilkImage',
+        'pcbRules',
+        'pcbDrc',
+        'pcbFreeze',
+      ],
+    ],
+    // §5.7 F4-F6: what the board makes: the BOM, the fab's files, the board as a drawing. §5.9 A10: the assembly variants.
+    ['pcbOutputs', 'app.toolGroupPcbOutputs', ['pcbBom', 'pcbVariants', 'pcbFab', 'pcbBoardExport', 'pcbBoard3d', 'pcbKicadExport']],
   ]),
   // Annotation PRD D4 to D8, D23 (and M2): what is written on the plan. The texts keep the window's first group (its id stays), with
   // the text styles beside them; dimensions, leaders, labels and tables follow. The sheets and the inserted things have windows of
@@ -96,6 +152,8 @@ const ALL: ToolTree = [
   grouped('insert', 'app.windowInsert', 'tool-insertBlock', [
     ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
     ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
+    // PCB PRD §5.8 J5, J7: references to other documents, ties, and the Links window.
+    ['references', 'app.toolGroupReferences', [...LINK_COMMANDS.map((c) => c.id), LINKS_WINDOW]],
   ]),
   // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
   grouped('survey', 'app.windowSurvey', 'tool-survey', [

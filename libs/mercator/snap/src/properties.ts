@@ -15,6 +15,8 @@ import {
   LineType,
   LwPolyline,
   MText,
+  PcbLayerRole,
+  PcbVia,
   Point,
   Polyline2D,
   Polyline3D,
@@ -45,7 +47,7 @@ import { elevationOf, turnedHeight } from './heights';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
 import { ANNOTATION_GEOMETRY, INSERT_GRID_ROWS, insertAttributeRows, textStyleRow, type PropertyDef, type RowGeometry } from './properties-annotation';
-import { PCB_GEOMETRY } from './properties-pcb';
+import { PCB_GEOMETRY, PCB_PART_ROWS } from './properties-pcb';
 import type { StyleDisplay, StyleSize } from './styles-library';
 import { clearPaperHeight, paperHeightOf, setPaperHeight } from './text-styles';
 
@@ -507,6 +509,8 @@ const GEOMETRY: readonly RowGeometry[] = [
       surveyRow('pointNumber', (e) => (isSurveyPoint(e) ? surveyPointOf(e).number : ''), (v) => (typeof v === 'string' ? { number: v.trim() } : null)),
       surveyRow('pointHeight', (e) => surveyPointOf(e).height ?? '', (v) => (v === '' ? { height: null } : finite(v) ? { height: v } : null)),
       { key: 'block', kind: 'text', readOnly: true, get: (e: Insert) => e.block?.name ?? '' },
+      // A placed gate's designator and footprint (PCB PRD §5.5 C6).
+      ...PCB_PART_ROWS,
       positionRow('positionX', 0, (e: Insert) => e.insertPoint),
       positionRow('positionY', 1, (e: Insert) => e.insertPoint),
       // A survey point or a symbol has `pointHeight` (it is its Z, and its label says it); another block has this one.
@@ -693,14 +697,39 @@ export interface QuickSelectQuery {
   readonly value: string;
 }
 
-/** The entity types a quick select can look for (their `objectName`s), besides any type. */
-export const QUICK_SELECT_TYPES: readonly string[] = [...new Set(GEOMETRY.map((g) => g.name))];
+/** A board's items as quick select names them (followups PRD D7, #884): a track, a via, a pour. */
+export const PCB_QUICK_SELECT_TYPES: readonly string[] = ['PCB_TRACK', 'PCB_VIA', 'PCB_ZONE'];
+
+/**
+ * The net a board item is on, by its name (`#id` for a net without one), as quick select asks for it (D7). It is a query's property
+ * alone, no row of the properties sidebar, so the shape's model has no attribute for it.
+ */
+export const PCB_NET_PROPERTY = 'pcbNet';
+
+/** What a board item is to quick select: a via, a pour, or a track (a polyline on a copper layer); null for anything else. */
+export function pcbItemType(entity: Entity): string | null {
+  if (entity instanceof PcbVia) return 'PCB_VIA';
+  // A keep-out is a polyline or a hatch too, but no copper.
+  if (entity.pcb?.keepOut !== null && entity.pcb?.keepOut !== undefined) return null;
+  if (entity instanceof Hatch && entity.pcb?.zone !== null && entity.pcb?.zone !== undefined) return 'PCB_ZONE';
+  if (entity instanceof LwPolyline && entity.layer?.pcb?.role === PcbLayerRole.Copper) return 'PCB_TRACK';
+  return null;
+}
+
+/** The entity types a quick select can look for (their `objectName`s, and the board's items), besides any type. */
+export const QUICK_SELECT_TYPES: readonly string[] = [...new Set(GEOMETRY.map((g) => g.name)), ...PCB_QUICK_SELECT_TYPES];
 
 /** The properties a query can compare for a type (or for any type, null): the general ones, then the type's own. */
 export function quickSelectProperties(type: string | null): { key: string; kind: PropertyKind }[] {
   // A name can have more than one entry (a 2D and a 3D polyline are both POLYLINE): their rows together, each key once.
   const defs = [...GENERAL.filter((d) => d.key !== 'type'), ...(type === null ? [] : GEOMETRY.filter((g) => g.name === type).flatMap((g) => g.defs))];
   return [...new Map(defs.map((d) => [d.key, { key: d.key, kind: d.kind }])).values()];
+}
+
+/** What the Quick select dialog offers for a type: its properties, and a board item's Net (D7), which is a query's alone. */
+export function quickSelectQueryProperties(type: string | null): { key: string; kind: PropertyKind }[] {
+  const own = quickSelectProperties(type);
+  return type === null || PCB_QUICK_SELECT_TYPES.includes(type) ? [...own, { key: PCB_NET_PROPERTY, kind: 'text' }] : own;
 }
 
 /** A colour as typed: ByLayer, ByBlock, an index 0 to 255, or #rrggbb; its value, or null. */
@@ -819,11 +848,19 @@ function compare(kind: PropertyKind, actual: PropertyValue, operator: QueryOpera
   }
 }
 
-/** Whether an entity answers a quick select query (§5.38). An entity without the property, or an unknown one, does not. */
-export function matchesQuery(entity: Entity, query: QuickSelectQuery): boolean {
-  if (query.type !== null && entity.objectName() !== query.type) return false;
+/**
+ * Whether an entity answers a quick select query (§5.38). An entity without the property, or an unknown one, does not. `nets` names a
+ * design's nets for a board item's Net (followups PRD D7).
+ */
+export function matchesQuery(entity: Entity, query: QuickSelectQuery, nets: ReadonlyMap<number, string> = new Map()): boolean {
+  if (query.type !== null && entity.objectName() !== query.type && pcbItemType(entity) !== query.type) return false;
   if (query.property === null) return true;
   if (query.property === STALE_NODES_PROPERTY) return hasStaleLinks(entity, GEOMETRY_TOLERANCE);
+  if (query.property === PCB_NET_PROPERTY) {
+    const net = entity.pcb?.net ?? 0;
+    if (pcbItemType(entity) === null || net === 0) return false;
+    return compare('text', nets.get(net) || `#${net}`, query.operator, query.value);
+  }
   const def = definitionOf(entity, query.property);
   return def !== undefined && compare(def.kind, def.get(entity), query.operator, query.value);
 }

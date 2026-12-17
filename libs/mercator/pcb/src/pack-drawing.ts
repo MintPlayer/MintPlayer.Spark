@@ -1,21 +1,26 @@
 import {
   Arc,
   Circle,
+  Color,
   drawingScaleCommand,
   fromRecords,
   Layer,
+  LineWeightType,
   Line,
   LwPolyline,
   LwPolylineVertex,
   layerOfRole,
+  PcbBody3D,
   PcbDesign,
   PcbLayer,
   PcbLayerRole,
+  PCB_WIRE_LAYER,
   PcbPad,
   PcbPadLayerShape,
   PcbPartInfo,
   PcbPin,
   TextEntity,
+  TextStyle,
   toRecords,
   UnitsType,
   XY,
@@ -23,7 +28,8 @@ import {
   type CadDocument,
   type Entity,
 } from '@mintplayer/mercator-cad';
-import { PackFootprint, PackPad, PackPadLayerShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
+import { boardLayerColor } from './board-document';
+import { PackBody, PackFootprint, PackPad, PackPadLayerShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 
 // A library part as a drawing (docs/mercator_pcb_PRD.md §5.4 L6, S12): the browser turns a pack's symbol or footprint into the entities of
 // a symbol or footprint drawing, on a minimal template, and back. The pack enums equal the CAD ones by value (pack-enums.test.ts), so
@@ -37,6 +43,25 @@ export interface PartLayer {
   readonly name: string;
   readonly role: PcbLayerRole;
   readonly copper: number;
+}
+
+/**
+ * The line weight a part layer gets (#891, D17): silkscreen and fabrication 0.12 mm (the nearest standard weight is 0.13), the
+ * courtyard 0.05 mm. Other layers keep the default.
+ */
+export function partLayerLineWeight(role: PcbLayerRole): LineWeightType | null {
+  switch (role) {
+    case PcbLayerRole.SilkTop:
+    case PcbLayerRole.SilkBottom:
+    case PcbLayerRole.FabTop:
+    case PcbLayerRole.FabBottom:
+      return LineWeightType.W13;
+    case PcbLayerRole.CourtyardTop:
+    case PcbLayerRole.CourtyardBottom:
+      return LineWeightType.W5;
+    default:
+      return null;
+  }
 }
 
 const SYMBOL_LAYERS: readonly PartLayer[] = [{ name: 'Schematic', role: PcbLayerRole.Schematic, copper: -1 }];
@@ -60,6 +85,67 @@ const FOOTPRINT_LAYERS: readonly PartLayer[] = [
 /** The layers a kind's template has. */
 export const partLayers = (kind: PartKind): readonly PartLayer[] => (kind === 'Symbol' ? SYMBOL_LAYERS : FOOTPRINT_LAYERS);
 
+/**
+ * A PCB design's layers (§5.5 C2, D9): the schematic's (its shapes, and the wires apart), then the board's, a 2-layer board's copper with
+ * a footprint's layers and the outline. The first of each role is where a tool's shape of that role goes (`layerOfRole`).
+ */
+export const DESIGN_LAYERS: readonly PartLayer[] = [
+  ...SYMBOL_LAYERS,
+  { name: PCB_WIRE_LAYER, role: PcbLayerRole.Schematic, copper: -1 },
+  ...FOOTPRINT_LAYERS,
+  { name: 'Edge.Cuts', role: PcbLayerRole.Outline, copper: -1 },
+];
+
+/**
+ * Makes a PCB design of `document`, a bare template (§5.5 C2): units mm at 1:1, `header.pcb` a design, and the design's layers by role.
+ * The schematic's sheets are the page's to add (`addSchematicFrame` in the snap library), as the board is model space.
+ */
+export function designTemplate(document: CadDocument): CadDocument {
+  document.header.insUnits = UnitsType.Millimeters;
+  const design = new PcbDesign();
+  design.kind = 'Design';
+  document.header.pcb = design;
+  addLayers(document, DESIGN_LAYERS);
+  addNewstrokeStyle(document);
+  document.header.currentLayerName = DESIGN_LAYERS[0].name;
+  return atFullSize(document);
+}
+
+export function addLayers(document: CadDocument, layers: readonly PartLayer[]): void {
+  let seed = document.header.handleSeed;
+  for (const spec of layers) {
+    if (document.layers.get(spec.name) !== null) continue;
+    const layer = new Layer(spec.name);
+    layer.handle = seed++;
+    layer.pcb = Object.assign(new PcbLayer(), { role: spec.role, copper: spec.copper });
+    const color = boardLayerColor(spec.name);
+    if (color !== null) layer.color = Color.fromRgb(color[0], color[1], color[2]);
+    const weight = partLayerLineWeight(spec.role);
+    if (weight !== null) layer.lineWeight = weight;
+    document.layers.add(layer);
+  }
+  document.header.handleSeed = seed;
+}
+
+/**
+ * The text style of what Mercator generates (#883, followups PRD D16): on Newstroke, the font KiCad itself draws with, which Mercator
+ * ships (the text library's `NEWSTROKE_FONT`). A drawing from elsewhere keeps its own fonts and the notice for the missing ones.
+ */
+export const NEWSTROKE_STYLE = 'Newstroke';
+
+/** Adds the Newstroke style to `document` (once) and makes it the current one; returns it. */
+export function addNewstrokeStyle(document: CadDocument): TextStyle {
+  let style = document.textStyles.get(NEWSTROKE_STYLE);
+  if (style === null || style === undefined) {
+    style = new TextStyle(NEWSTROKE_STYLE);
+    style.filename = NEWSTROKE_STYLE;
+    style.handle = document.header.handleSeed++;
+    document.textStyles.add(style);
+  }
+  document.header.currentTextStyleName = NEWSTROKE_STYLE;
+  return style;
+}
+
 /** The part info a new drawing starts with: the user's own, empty. */
 export function newPartInfo(overrides: Partial<PcbPartInfo> = {}): PcbPartInfo {
   return Object.assign(new PcbPartInfo(), { source: 'own' }, overrides);
@@ -75,15 +161,8 @@ export function partTemplate(document: CadDocument, kind: PartKind, info: PcbPar
   design.kind = kind;
   design.part = info;
   document.header.pcb = design;
-  let seed = document.header.handleSeed;
-  for (const spec of partLayers(kind)) {
-    if (document.layers.get(spec.name) !== null) continue;
-    const layer = new Layer(spec.name);
-    layer.handle = seed++;
-    layer.pcb = Object.assign(new PcbLayer(), { role: spec.role, copper: spec.copper });
-    document.layers.add(layer);
-  }
-  document.header.handleSeed = seed;
+  addLayers(document, partLayers(kind));
+  addNewstrokeStyle(document);
   document.header.currentLayerName = partLayers(kind)[0].name;
   return atFullSize(document);
 }
@@ -127,6 +206,7 @@ class Sheet {
     entity.handle = this.seed++;
     entity.owner = this.model;
     entity.layer = layer ?? this.fallback ?? this.document.layers.get('0');
+    if (entity instanceof TextEntity && entity.style === null) entity.style = this.document.textStyles.get(NEWSTROKE_STYLE);
     this.model.entities.push(entity);
     return entity;
   }
@@ -136,7 +216,7 @@ class Sheet {
   }
 }
 
-function shapeEntity(shape: PackShape): Entity | null {
+export function shapeEntity(shape: PackShape): Entity | null {
   const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = shape.points;
   switch (shape.kind) {
     case PackShapeKind.Line:
@@ -183,7 +263,7 @@ function addShapes(sheet: Sheet, document: CadDocument, shapes: readonly PackSha
   }
 }
 
-function pinEntity(pin: PackPin): PcbPin {
+export function pinEntity(pin: PackPin): PcbPin {
   return Object.assign(new PcbPin(), {
     number: pin.number,
     name: pin.name,
@@ -196,7 +276,7 @@ function pinEntity(pin: PackPin): PcbPin {
   });
 }
 
-function padEntity(pad: PackPad): PcbPad {
+export function padEntity(pad: PackPad): PcbPad {
   return Object.assign(new PcbPad(), {
     number: pad.number,
     kind: pad.kind,
@@ -258,6 +338,11 @@ export function footprintToDrawing(document: CadDocument, footprint: PackFootpri
     },
     info,
   );
+  // The wizard's generated 3D body (D12, #877): the family and its dimensions, which BOARD3D builds the body from.
+  if (footprint.body !== null && footprint.body !== undefined) {
+    const { family, height, sizeX, sizeY, centerY, leadLength, leadWidth } = footprint.body;
+    part.body = Object.assign(new PcbBody3D(), { family, height, sizeX, sizeY, centerY, leadLength, leadWidth });
+  }
   if (document.header.pcb !== null) document.header.pcb.part = part;
   return document;
 }
@@ -366,6 +451,18 @@ export function drawingToFootprint(document: CadDocument, name: string): { footp
       inheritPaste: part.inheritPaste,
       assembly: part.assembly,
     });
+    const body = part.body;
+    if (body !== null && body.family !== '') {
+      footprint.body = Object.assign(new PackBody(), {
+        family: body.family,
+        height: body.height,
+        sizeX: body.sizeX,
+        sizeY: body.sizeY,
+        centerY: body.centerY,
+        leadLength: body.leadLength,
+        leadWidth: body.leadWidth,
+      });
+    }
   }
   footprint.shapes = shapes;
   footprint.pads = entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) =>

@@ -6,7 +6,7 @@ import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstra
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
-import { QUICK_SELECT_TYPES, quickSelectProperties, type QueryOperator, type QuickSelectMode, type QuickSelectRequest } from '@mintplayer/mercator-snap';
+import { QUICK_SELECT_TYPES, quickSelectQueryProperties, type QueryOperator, type QuickSelectMode, type QuickSelectRequest } from '@mintplayer/mercator-snap';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
 /** The operators, with the key of the name each is shown by. */
@@ -67,7 +67,8 @@ export class QuickSelectComponent {
   protected readonly operator = signal<QueryOperator>('equals');
   protected readonly value = signal('');
   protected readonly mode = signal<QuickSelectMode>('replace');
-  protected readonly properties = computed(() => quickSelectProperties(this.type()));
+  // A board item's Net too (followups PRD D7, #884), which is a query's alone.
+  protected readonly properties = computed(() => quickSelectQueryProperties(this.type()));
 
   protected chooseType(name: string | null): void {
     this.type.set(name);

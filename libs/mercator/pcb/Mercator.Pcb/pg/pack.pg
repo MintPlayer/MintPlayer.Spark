@@ -169,6 +169,44 @@ class PackSymbol {
   var pins: List<PackPin> = List<PackPin>()
 }
 
+// A footprint's generated 3D body (followups PRD D12, #877): the family and the dimensions BOARD3D builds the body from, as
+// PcbBody3D has them. Empty family: a plain box of `height`.
+class PackBody {
+  // chip, sod, sot, soic, qfp, qfn, dip, header or led; empty for a plain box.
+  var family: string = ""
+  var height: f64 = 0.0
+  // The body's size along x and along y, and where its centre is along y.
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+  var centerY: f64 = 0.0
+  // A chip's terminal length, a QFN's terminal depth.
+  var leadLength: f64 = 0.0
+  // A header's pin: the side of its square.
+  var leadWidth: f64 = 0.0
+}
+
+// A footprint's 3D model (#876, D11, D29): which file of the library the footprint names, and how it sits on the footprint, in
+// BODY3D's terms (PcbBody3D: mm in the footprint's coordinates with z up from the board, degrees about x, y, z, one scale).
+// The model's bytes are never in a pack: the server's mirror holds them, by `sha256`.
+class PackModel {
+  // librepcb or kicad.
+  var source: string = ""
+  // The file in its library: LibrePCB's pkg/<package uuid>/<model uuid>.step in the library's archive, KiCad's
+  // <library>.3dshapes/<name>.step in kicad-packages3D. Always STEP.
+  var path: string = ""
+  // The model's id in the mirror. The readers leave it empty; the pack build fills it. LibrePCB: the SHA-256 of the file
+  // (64 hex digits). KiCad: the file's git blob id at the pinned commit (40 hex digits), which the lazily fetched file is checked
+  // against.
+  var sha256: string = ""
+  var offsetX: f64 = 0.0
+  var offsetY: f64 = 0.0
+  var offsetZ: f64 = 0.0
+  var rotateX: f64 = 0.0
+  var rotateY: f64 = 0.0
+  var rotateZ: f64 = 0.0
+  var scale: f64 = 1.0
+}
+
 // A footprint (D18).
 class PackFootprint {
   // Unique in its library; a starter's name gives both sizes, as R_0603_1608Metric (D19).
@@ -182,6 +220,10 @@ class PackFootprint {
   var inheritMask: bool = true
   var inheritPaste: bool = true
   var assembly: PackAssembly = PackAssembly.Auto
+  // The generated 3D body (D12); null for none (a pack's footprint: the assembly type's box).
+  var body: PackBody? = null
+  // The 3D model the library names for it; null for none (#876).
+  var model: PackModel? = null
 }
 
 // A gate of a component, and its symbol by reference ("library:name" in the component's source).
@@ -201,6 +243,9 @@ class PackPinPads {
 class PackFootprintChoice {
   var footprint: string = ""
   var pinPads: List<PackPinPads> = List<PackPinPads>()
+  // The LibrePCB device this choice comes from ("Resistor 2012 (0805)", "LED 5mm red, vertical"; D14): a variant of its package's
+  // row under its own name, and the {{DEVICE}} of {{MPN or DEVICE}}. "" for a KiCad component, which has no devices.
+  var device: string = ""
 }
 
 // A declared parameter and its default (D19); Value is always one.
@@ -216,6 +261,8 @@ class PackComponent {
   var description: string = ""
   var keywords: string = ""
   var datasheet: string = ""
+  // KiCad's ki_fp_filters (D15, #901): the footprint name globs ('*' and '?', separated by spaces) a symbol without a footprint lists.
+  var fpFilters: string = ""
   var gates: List<PackGate> = List<PackGate>()
   var footprints: List<PackFootprintChoice> = List<PackFootprintChoice>()
   var parameters: List<PackParameter> = List<PackParameter>()
@@ -260,6 +307,16 @@ class PackIndexEntry {
   var name: string = ""
   var description: string = ""
   var keywords: string = ""
+  // The part's version (#903, D28): 32 lower-case hex digits of the SHA-256 of its converted, canonical JSON, so a fix of a
+  // reader makes a newer version. A component's covers its own data, not its symbols' and footprints'. A copy records it.
+  var hash: string = ""
+  // A footprint's package key (packagename.pg, D30): chip:0805, soic:8:1270:3900. The unified catalogue merges the entries of
+  // one key into one row. "" for a part that is not a footprint of a standard family, which stays a row of its own.
+  var packageKey: string = ""
+  // The land pattern's kind for a chip: resistor, capacitor, inductor, diode, led or fuse; "" otherwise.
+  var landKind: string = ""
+  // nominal, hand-solder, reflow, density-a, density-b, density-c, thermal-vias or the name's own tail; "" without a package.
+  var variant: string = ""
 }
 
 // A library file of the packs, for the attribution page and the loader.

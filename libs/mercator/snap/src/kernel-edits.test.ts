@@ -4,6 +4,7 @@ import {
   Block,
   BlockRecord,
   Circle,
+  DocumentLink,
   Insert,
   Layer,
   Line,
@@ -351,6 +352,18 @@ describe('EXPLODE', () => {
     insert.yScale = 3;
     expect(runKernel([insert], { op: 'explode' }, () => []).refused).toEqual(['INSERT']);
     expect(runKernel([insert], { op: 'explode' }).refused).toEqual(['INSERT']);
+  });
+
+  it('leaves a reference whole and says why: its content is another document’s (PCB PRD §5.8 J5)', () => {
+    const record = new BlockRecord();
+    record.name = 'Board';
+    record.link = Object.assign(new DocumentLink(), { sourceId: 'drawings/board', sourceName: 'Board' });
+    const insert = new Insert();
+    insert.block = record;
+    const outcome = runKernel([insert], { op: 'explode' }, () => [line(1, 0, 3, 0)]);
+    expect(outcome.replaced).toEqual([]);
+    expect(outcome.refused).toEqual([]);
+    expect(outcome.said).toEqual(['explodeReference']);
   });
 });
 

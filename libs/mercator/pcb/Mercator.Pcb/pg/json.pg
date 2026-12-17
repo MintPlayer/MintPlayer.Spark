@@ -1,0 +1,430 @@
+// A JSON reader (docs/mercator_pcb_PRD.md §2.4, §5.11 I4). EasyEDA's files are JSON, and a file is read in a web worker, so the reader is
+// written once here, as xml.pg's is, and builds into C# and TypeScript.
+//
+// What it reads: RFC 8259's JSON: objects, arrays, strings with every escape (\uXXXX with surrogate pairs), numbers, true, false and
+// null, with whitespace and a byte order mark around the value. Nothing else: no comments, no trailing commas, nothing after the
+// value. A nesting deeper than 256 is refused, so a hostile file cannot exhaust the stack. A name given twice keeps its last value
+// (the first one found by `get`).
+//
+// It never throws. A malformed text gives an error with its offset, and no value.
+
+import "std.collections"
+import "std.strings"
+
+enum JsonKind {
+  Null = 0,
+  Bool = 1,
+  Number = 2,
+  String = 3,
+  Array = 4,
+  Object = 5
+}
+
+class JsonMember {
+  var name: string = ""
+  var value: JsonValue = JsonValue()
+}
+
+// One value. Only the members of its kind are filled in; the readers below answer a fallback for the other kinds.
+class JsonValue {
+  var kind: JsonKind = JsonKind.Null
+  var flag: bool = false
+  var number: f64 = 0.0
+  var text: string = ""
+  var items: List<JsonValue> = List<JsonValue>()
+  var members: List<JsonMember> = List<JsonMember>()
+
+  fn isObject(): bool => this.kind == JsonKind.Object
+
+  fn isArray(): bool => this.kind == JsonKind.Array
+
+  fn isString(): bool => this.kind == JsonKind.String
+
+  fn isNumber(): bool => this.kind == JsonKind.Number
+
+  // The member of that name, or null (also when this is not an object).
+  fn get(name: string): JsonValue? {
+    if this.kind != JsonKind.Object {
+      return null
+    }
+    for m in this.members {
+      if m.name == name {
+        return m.value
+      }
+    }
+    return null
+  }
+
+  fn has(name: string): bool {
+    let found = this.get(name)
+    return found != null
+  }
+
+  // The item at that index, or null.
+  fn at(index: i32): JsonValue? {
+    if this.kind != JsonKind.Array || index < 0 || index >= this.items.count {
+      return null
+    }
+    return this.items[index]
+  }
+
+  // The member as text: a string as it is, a number or a boolean as written, else "".
+  fn str(name: string): string {
+    let found = this.get(name)
+    if found == null {
+      return ""
+    }
+    return found.asText()
+  }
+
+  // The member as a number (a string that holds one counts), or the fallback.
+  fn num(name: string, fallback: f64): f64 {
+    let found = this.get(name)
+    if found == null {
+      return fallback
+    }
+    return found.asNumber(fallback)
+  }
+
+  fn asText(): string {
+    if this.kind == JsonKind.String {
+      return this.text
+    }
+    if this.kind == JsonKind.Number {
+      let shown = this.number
+      return "${shown}"
+    }
+    if this.kind == JsonKind.Bool {
+      if this.flag {
+        return "true"
+      }
+      return "false"
+    }
+    return ""
+  }
+
+  fn asNumber(fallback: f64): f64 {
+    if this.kind == JsonKind.Number {
+      return this.number
+    }
+    if this.kind == JsonKind.String {
+      let parsed = f64.tryParse(this.text)
+      if parsed == null {
+        return fallback
+      }
+      return parsed
+    }
+    return fallback
+  }
+}
+
+// What parseJson made of a text: the value, or why there is none.
+class JsonParse {
+  var value: JsonValue? = null
+  var error: string = ""
+  // The offset in the text where the error was found; 0 without an error.
+  var errorAt: i32 = 0
+}
+
+class JsonReader {
+  var text: string = ""
+  var pos: i32 = 0
+  var error: string = ""
+  var errorAt: i32 = 0
+}
+
+fn jsSpace(code: i32): bool => code == 32 || code == 9 || code == 10 || code == 13
+
+fn jsFail(r: JsonReader, at: i32, message: string) {
+  if r.error == "" {
+    r.error = message + " (offset " + "${at}" + ")"
+    r.errorAt = at
+  }
+}
+
+fn jsSkip(r: JsonReader) {
+  while r.pos < r.text.len() && jsSpace(r.text.codePointAt(r.pos)) {
+    r.pos = r.pos + 1
+  }
+}
+
+fn jsHex(code: i32): i32 {
+  if code >= 48 && code <= 57 {
+    return code - 48
+  }
+  if code >= 97 && code <= 102 {
+    return code - 87
+  }
+  if code >= 65 && code <= 70 {
+    return code - 55
+  }
+  return -1
+}
+
+// Four hex digits at `at`, or -1.
+fn jsHex4(text: string, at: i32): i32 {
+  if at + 4 > text.len() {
+    return -1
+  }
+  var v = 0
+  for k in 0..4 {
+    let d = jsHex(text.codePointAt(at + k))
+    if d < 0 {
+      return -1
+    }
+    v = v * 16 + d
+  }
+  return v
+}
+
+// A string, from its opening quote.
+fn jsString(r: JsonReader): string {
+  let text = r.text
+  let n = text.len()
+  let start = r.pos
+  var i = r.pos + 1
+  var out = ""
+  var from = i
+  while i < n {
+    let c = text.codePointAt(i)
+    if c == 34 {
+      r.pos = i + 1
+      return out + text.substring(from, i)
+    }
+    if c < 32 {
+      jsFail(r, i, "A control character in a string")
+      return ""
+    }
+    if c != 92 {
+      i = i + 1
+    } else {
+      out = out + text.substring(from, i)
+      if i + 1 >= n {
+        jsFail(r, i, "A string that does not end")
+        return ""
+      }
+      let e = text.codePointAt(i + 1)
+      i = i + 2
+      if e == 34 {
+        out = out + "\""
+      } else if e == 92 {
+        out = out + "\\"
+      } else if e == 47 {
+        out = out + "/"
+      } else if e == 98 {
+        out = out + string.fromCodePoint(8)
+      } else if e == 102 {
+        out = out + string.fromCodePoint(12)
+      } else if e == 110 {
+        out = out + string.fromCodePoint(10)
+      } else if e == 114 {
+        out = out + string.fromCodePoint(13)
+      } else if e == 116 {
+        out = out + string.fromCodePoint(9)
+      } else if e == 117 {
+        var code = jsHex4(text, i)
+        if code < 0 {
+          jsFail(r, i - 2, "A \\u escape without four hex digits")
+          return ""
+        }
+        i = i + 4
+        if code >= 55296 && code <= 56319 {
+          // A high surrogate: its low half must follow.
+          var low = -1
+          if i + 1 < n && text.codePointAt(i) == 92 && text.codePointAt(i + 1) == 117 {
+            low = jsHex4(text, i + 2)
+          }
+          if low >= 56320 && low <= 57343 {
+            code = 65536 + (code - 55296) * 1024 + (low - 56320)
+            i = i + 6
+          } else {
+            code = 65533
+          }
+        } else if code >= 56320 && code <= 57343 {
+          code = 65533
+        }
+        if code == 0 {
+          code = 65533
+        }
+        out = out + string.fromCodePoint(code)
+      } else {
+        jsFail(r, i - 2, "An unknown escape in a string")
+        return ""
+      }
+      from = i
+    }
+  }
+  jsFail(r, start, "A string that does not end")
+  return ""
+}
+
+fn jsLiteral(r: JsonReader, word: string): bool {
+  let n = word.len()
+  if r.pos + n <= r.text.len() && r.text.substring(r.pos, r.pos + n) == word {
+    r.pos = r.pos + n
+    return true
+  }
+  return false
+}
+
+fn jsNumberChar(c: i32): bool => (c >= 48 && c <= 57) || c == 45 || c == 43 || c == 46 || c == 101 || c == 69
+
+fn jsValue(r: JsonReader, depth: i32): JsonValue? {
+  jsSkip(r)
+  let text = r.text
+  let n = text.len()
+  if r.pos >= n {
+    jsFail(r, r.pos, "The text ends where a value should be")
+    return null
+  }
+  if depth > 256 {
+    jsFail(r, r.pos, "Nested deeper than 256 levels")
+    return null
+  }
+  let c = text.codePointAt(r.pos)
+  let v = JsonValue()
+  if c == 123 {
+    v.kind = JsonKind.Object
+    r.pos = r.pos + 1
+    jsSkip(r)
+    if r.pos < n && text.codePointAt(r.pos) == 125 {
+      r.pos = r.pos + 1
+      return v
+    }
+    var more = true
+    while more {
+      jsSkip(r)
+      if r.pos >= n || text.codePointAt(r.pos) != 34 {
+        jsFail(r, r.pos, "A member name should be a string")
+        return null
+      }
+      let m = JsonMember()
+      m.name = jsString(r)
+      if r.error != "" {
+        return null
+      }
+      jsSkip(r)
+      if r.pos >= n || text.codePointAt(r.pos) != 58 {
+        jsFail(r, r.pos, "A ':' is missing after the name " + m.name)
+        return null
+      }
+      r.pos = r.pos + 1
+      let inner = jsValue(r, depth + 1)
+      if inner == null {
+        return null
+      }
+      m.value = inner
+      v.members.add(m)
+      jsSkip(r)
+      if r.pos >= n {
+        jsFail(r, r.pos, "An object that does not end")
+        return null
+      }
+      let d = text.codePointAt(r.pos)
+      r.pos = r.pos + 1
+      if d == 125 {
+        more = false
+      } else if d != 44 {
+        jsFail(r, r.pos - 1, "A ',' or '}' was expected")
+        return null
+      }
+    }
+    return v
+  }
+  if c == 91 {
+    v.kind = JsonKind.Array
+    r.pos = r.pos + 1
+    jsSkip(r)
+    if r.pos < n && text.codePointAt(r.pos) == 93 {
+      r.pos = r.pos + 1
+      return v
+    }
+    var more = true
+    while more {
+      let inner = jsValue(r, depth + 1)
+      if inner == null {
+        return null
+      }
+      v.items.add(inner)
+      jsSkip(r)
+      if r.pos >= n {
+        jsFail(r, r.pos, "An array that does not end")
+        return null
+      }
+      let d = text.codePointAt(r.pos)
+      r.pos = r.pos + 1
+      if d == 93 {
+        more = false
+      } else if d != 44 {
+        jsFail(r, r.pos - 1, "A ',' or ']' was expected")
+        return null
+      }
+    }
+    return v
+  }
+  if c == 34 {
+    v.kind = JsonKind.String
+    v.text = jsString(r)
+    if r.error != "" {
+      return null
+    }
+    return v
+  }
+  if jsLiteral(r, "true") {
+    v.kind = JsonKind.Bool
+    v.flag = true
+    return v
+  }
+  if jsLiteral(r, "false") {
+    v.kind = JsonKind.Bool
+    return v
+  }
+  if jsLiteral(r, "null") {
+    return v
+  }
+  if c == 45 || (c >= 48 && c <= 57) {
+    var j = r.pos
+    while j < n && jsNumberChar(text.codePointAt(j)) {
+      j = j + 1
+    }
+    let parsed = f64.tryParse(text.substring(r.pos, j))
+    if parsed == null {
+      jsFail(r, r.pos, "Not a number")
+      return null
+    }
+    v.kind = JsonKind.Number
+    v.number = parsed
+    r.pos = j
+    return v
+  }
+  jsFail(r, r.pos, "An unexpected character")
+  return null
+}
+
+// Reads one JSON document.
+fn parseJson(text: string): JsonParse {
+  let result = JsonParse()
+  let r = JsonReader()
+  r.text = text
+  if text.len() > 0 && text.codePointAt(0) == 65279 {
+    r.pos = 1
+  }
+  let value = jsValue(r, 0)
+  if value == null || r.error != "" {
+    result.error = r.error
+    if result.error == "" {
+      result.error = "Not JSON"
+    }
+    result.errorAt = r.errorAt
+    return result
+  }
+  jsSkip(r)
+  if r.pos < text.len() {
+    let stop = r.pos
+    result.error = "Text after the value (offset " + "${stop}" + ")"
+    result.errorAt = stop
+    return result
+  }
+  result.value = value
+  return result
+}

@@ -1,0 +1,31 @@
+/* BOM (PCB PRD §5.7 F5): the groups as a compact table, a value cell picks its parameter, and the setter under it. */
+.note {
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+.designators {
+  min-width: 6rem;
+}
+
+.value {
+  cursor: pointer;
+  min-width: 4rem;
+}
+
+.unplaced {
+  opacity: 0.65;
+}
+
+.set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.75rem;
+
+  input {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+}

@@ -369,7 +369,7 @@ public sealed partial class DrawingUploadHandler : ISparkUploadSessionHandler
         if (crs is not null && (drawing = await drawings.ReloadAsync(drawing, cancellationToken)) is null) return Missing();
         drawing.EntityCount = entities;
         drawing.ContentBytes = bytes;
-        drawings.Touch(drawing);
+        drawings.Touch(drawing, entities: true);
         await session.SaveChangesAsync(cancellationToken);
         if (old != generation) await drawings.DeleteGenerationAsync(key, old, cancellationToken);
         // The content is another generation: every tab of this drawing opens it again, as after a restored snapshot

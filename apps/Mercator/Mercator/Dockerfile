@@ -8,6 +8,9 @@ RUN mkdir -p /var/lib/mercator/dataprotection-keys && chown app:app /var/lib/mer
 # The tiles of large scans (annotation PRD D27): regenerable, so a volume of their own, kept off the backups. Set
 # Mercator__Tiles__Root to this folder in the deployment.
 RUN mkdir -p /var/lib/mercator/tiles && chown app:app /var/lib/mercator/tiles
+# The libraries' 3D models (#876, D29): LibrePCB's and KiCad's, downloaded once and checked, so a folder on the server's attached
+# volume (a bind mount in the compose file). Set Mercator__Models__Root to this folder in the deployment.
+RUN mkdir -p /var/lib/mercator/models && chown app:app /var/lib/mercator/models
 USER app
 WORKDIR /app
 # 8080 only: Traefik's port detection picks the single exposed port (see apps/CodeCoverage/CodeCoverage/Dockerfile).

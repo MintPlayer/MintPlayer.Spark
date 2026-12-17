@@ -541,6 +541,24 @@ describe('readKicadFootprint', () => {
     expect(fp.pads[0].kind).toBe(PackPadKind.Smd);
   });
 
+  it('keeps the model as the STEP of the same name, with the offset as it is and the angles turned (#876)', () => {
+    const text = `(footprint "T_1" (layer "F.Cu") (attr smd)
+      (model "\${KICAD10_3DMODEL_DIR}/Test_SMD.3dshapes/T_1.wrl" (offset (xyz 0.5 -1 0.25)) (scale (xyz 0.3937 0.3937 0.3937)) (rotate (xyz 90 0 -180))))`;
+    const model = readKicadFootprint(text, 'Test_SMD').library.footprints[0].model!;
+    expect(model.source).toBe('kicad');
+    expect(model.path).toBe('Test_SMD.3dshapes/T_1.step');
+    expect(model.sha256).toBe('');
+    expect([model.offsetX, model.offsetY, model.offsetZ]).toEqual([0.5, -1, 0.25]);
+    expect([model.rotateX, model.rotateY, model.rotateZ]).toEqual([-90, 0, 180]);
+    expect(model.scale).toBe(1);
+  });
+
+  it('keeps no model for a footprint without one or one outside the library\'s 3D folder', () => {
+    expect(readKicadFootprint('(footprint "T_2" (attr smd))', 'Test_SMD').library.footprints[0].model).toBeNull();
+    const outside = '(footprint "T_3" (model "/home/me/T_3.step" (offset (xyz 0 0 0))))';
+    expect(readKicadFootprint(outside, 'Test_SMD').library.footprints[0].model).toBeNull();
+  });
+
   it('never throws on malformed input, and says why', () => {
     for (const bad of ['', '(footprint "R" (pad', 'nothing', '(kicad_symbol_lib)', '(footprint)', '())(']) {
       const { library, skipped } = readKicadFootprint(bad, 'Broken');

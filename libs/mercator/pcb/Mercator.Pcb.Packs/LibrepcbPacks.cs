@@ -71,7 +71,7 @@ internal static class LibrepcbPacks
             conversion.library.licence = Licence;
             conversion.library.version = pin.Version;
             conversion.skipped.AddRange(refused.Where(skip => skip.library == name));
-            libraries.Add(new SourcedLibrary(conversion, pin.Home));
+            libraries.Add(new SourcedLibrary(conversion, pin.Home, pin));
         }
 
         return libraries;

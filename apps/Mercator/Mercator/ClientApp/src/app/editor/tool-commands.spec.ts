@@ -67,4 +67,11 @@ describe('toolShown (tool windows PRD D12)', () => {
     // The line, circle and text tools stay.
     expect(toolShown('line', false, false, 'PcbFootprint')).toBe(true);
   });
+
+  it('shows a design’s schematic, check and library tools in a design only (PCB PRD §5.5 C2, C7, C9)', () => {
+    for (const tool of ['pcbPlace', 'pcbWire', 'pcbPower', 'pcbAnnotate', 'pcbErc', 'pcbUpdate', 'pcbSaveLibrary']) {
+      expect([tool, toolShown(tool, false, false), toolShown(tool, false, false, 'PcbSymbol'), toolShown(tool, false, false, 'PcbDesign')]).toEqual([tool, false, false, true]);
+    }
+    expect([toolShown('pcbPin', false, false, 'PcbDesign'), toolShown('surveyPolar', false, false, 'PcbDesign'), toolShown('line', false, false, 'PcbDesign')]).toEqual([false, false, true]);
+  });
 });

@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import type { CellNumbers, RemoteSave, SaveBatch, SaveOp } from '@mintplayer/mercator-render';
+import type { StatedLink } from './annotate/annotation.protocol';
 import { firstValueFrom } from 'rxjs';
 
 // The editing lease, the live channel and the saves of an open drawing (docs/mercator_PRD.md D4, §5.36). The worker
@@ -124,7 +125,7 @@ export class DrawingEditSession {
   }
 
   /** The worker's batch: sent, or, without one, the edits are all saved (or one is on its way). */
-  async send(batch: SaveBatch | null, unsaved: boolean): Promise<void> {
+  async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null = null): Promise<void> {
     this.unsaved = unsaved;
     if (batch === null) {
       if (!unsaved) {
@@ -141,6 +142,8 @@ export class DrawingEditSession {
           ops: batch.ops,
           cells: batch.cells,
           entityCount: batch.entityCount,
+          // PCB PRD §5.8 J2: the links the drawing holds, stated with every save; none sent leaves the server's as they are.
+          ...(links === null ? {} : { links }),
           origin: this.origin,
         }),
       );

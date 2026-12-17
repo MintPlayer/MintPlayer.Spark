@@ -1,0 +1,637 @@
+// The electrical rules check of a design's sheets (docs/mercator_pcb_PRD.md D13, §5.5 C7): what is wrong with the schematic as drawn,
+// as markers the app shows on the sheet and lists in the ERC panel. It reads the netlist (schematic.pg) and gives each finding a code
+// the app translates; `args` are the texts its message shows.
+//
+// Codes: unconnectedPin, noConnectConnected, noConnectAlone, pinConflict, undrivenPowerInput, undrivenInput, duplicateDesignator,
+// unannotated, noFootprint, singleLabel, multipleNames, danglingWire, and for hierarchy, buses and multi-unit parts (P6, A5):
+// - sheetPinUnmatched (error; args: sheet pin name, child sheet index): a sheet symbol pin with no hierarchical label of its name on
+//   the child sheet.
+// - hierarchicalLabelUnmatched (error; args: label name, sheet): a hierarchical label on a child sheet whose sheet symbol has no pin of
+//   that name. A sheet that no symbol uses has no parent to match, so it is not checked.
+// - sheetUsedTwice (error; args: child sheet index): a second sheet symbol of a child sheet; the netlist ignores it (one use per sheet).
+// - busMemberUnknown (error; args: label name): a label on a wire that ends on a bus, whose name no label of that bus lists. A bus
+//   with no member label names nothing to compare with, so it is not checked. Only the wire the label sits on is looked at.
+// - busLabelNotOnBus (error; args: label name): a label naming members (`D[0..7]`) on a plain wire.
+// - unitNotPlaced (warning; args: designator, gate): a gate of a multi-unit part that is not on a sheet, though its pins have pads.
+// Severities follow KiCad: a mismatch that breaks the connection is an error (its "hierarchical label mismatch" and bus conflicts),
+// a missing unit a warning (its "missing unit").
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { Schematic, Netlist, SchematicNet, SheetPin, SheetLabel, SheetLabelKind, SheetNoConnect, SheetWire, SheetSymbol, SheetBus, busMembers, symbolsInOrder, usedSymbols, onBus } from "./schematic"
+import { pointSegment } from "./connectivity"
+
+enum ErcSeverity {
+  Error = 0,
+  Warning = 1
+}
+
+// One gate (unit) of a part.
+class ErcGate {
+  var name: string = ""
+  // True when the gate is on a sheet.
+  var placed: bool = true
+  // True when the gate's pins have pads on the footprint (a gate that only carries nothing physical is never missing).
+  var hasPads: bool = true
+}
+
+// One placed part (a part's gates are one part): the caller gives one per part id.
+class ErcPart {
+  var part: i32 = 0
+  var designator: string = ""
+  var hasFootprint: bool = true
+  // Every gate of the part with whether it is placed; empty for a single-unit part.
+  var gates: List<ErcGate> = List<ErcGate>()
+}
+
+class ErcMarker {
+  var code: string = ""
+  var severity: ErcSeverity = ErcSeverity.Error
+  // 0 for a marker that is on no sheet (a part without a pin).
+  var sheet: i32 = 0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // The ids involved (a part's id for the part rules).
+  var items: List<i32> = List<i32>()
+  var args: List<string> = List<string>()
+}
+
+// The pin types (SchematicPinType's values).
+let PASSIVE: i32 = 0
+let INPUT: i32 = 1
+let OUTPUT: i32 = 2
+let BIDIRECTIONAL: i32 = 3
+let TRISTATE: i32 = 4
+let POWER_IN: i32 = 5
+let POWER_OUT: i32 = 6
+let OPEN_COLLECTOR: i32 = 7
+let OPEN_EMITTER: i32 = 8
+let NOT_CONNECTED: i32 = 9
+let UNSPECIFIED: i32 = 10
+
+fn pinTypeName(t: i32): string {
+  if t == PASSIVE {
+    return "Passive"
+  }
+  if t == INPUT {
+    return "Input"
+  }
+  if t == OUTPUT {
+    return "Output"
+  }
+  if t == BIDIRECTIONAL {
+    return "Bidirectional"
+  }
+  if t == TRISTATE {
+    return "TriState"
+  }
+  if t == POWER_IN {
+    return "PowerIn"
+  }
+  if t == POWER_OUT {
+    return "PowerOut"
+  }
+  if t == OPEN_COLLECTOR {
+    return "OpenCollector"
+  }
+  if t == OPEN_EMITTER {
+    return "OpenEmitter"
+  }
+  if t == NOT_CONNECTED {
+    return "NotConnected"
+  }
+  return "Unspecified"
+}
+
+// Two pin types on one net: -1 fine, 0 an error, 1 a warning. The rules, from what each type does to the wire:
+// - Something that drives a net hard (Output, PowerOut) must be the only one: two of them fight, whatever their kind.
+// - An open collector or emitter only pulls, so it may share with its own kind (wired-OR) but not with a hard driver.
+// - A tri-state output may share a bus with its own kind, but fights a hard driver when it is enabled: a warning against an Output,
+//   an error against a power output.
+// - A bidirectional pin may sit under an Output, and is a warning under a power output.
+// - A pin marked not connected must be alone; an unspecified pin cannot be judged, so it is a warning.
+fn pinConflict(a: i32, b: i32): i32 {
+  let lo = Math.min(a, b)
+  let hi = Math.max(a, b)
+  if lo == NOT_CONNECTED || hi == NOT_CONNECTED {
+    return 0
+  }
+  if lo == UNSPECIFIED || hi == UNSPECIFIED {
+    return 1
+  }
+  if lo == OUTPUT {
+    if hi == OUTPUT || hi == POWER_OUT || hi == OPEN_COLLECTOR || hi == OPEN_EMITTER {
+      return 0
+    }
+    if hi == TRISTATE {
+      return 1
+    }
+    return -1
+  }
+  if lo == POWER_OUT {
+    if hi == POWER_OUT {
+      return 0
+    }
+    if hi == OPEN_COLLECTOR || hi == OPEN_EMITTER || hi == BIDIRECTIONAL {
+      return 1
+    }
+    return -1
+  }
+  // Here the lower type is not a hard driver; the pairs left with a hard driver were handled above (Output = 2 < every type but
+  // Input/Passive/Bidirectional/TriState, which are lower, so those meet a hard driver as `hi`).
+  if hi == OUTPUT {
+    if lo == TRISTATE {
+      return 1
+    }
+    if lo == OPEN_COLLECTOR || lo == OPEN_EMITTER {
+      return 0
+    }
+    return -1
+  }
+  if hi == POWER_OUT {
+    if lo == TRISTATE {
+      return 0
+    }
+    if lo == BIDIRECTIONAL || lo == OPEN_COLLECTOR || lo == OPEN_EMITTER {
+      return 1
+    }
+    return -1
+  }
+  if (lo == OPEN_COLLECTOR && hi == OPEN_EMITTER) {
+    return 1
+  }
+  return -1
+}
+
+fn marker(code: string, severity: ErcSeverity, sheet: i32, x: f64, y: f64): ErcMarker {
+  let m = ErcMarker()
+  m.code = code
+  m.severity = severity
+  m.sheet = sheet
+  m.x = x
+  m.y = y
+  return m
+}
+
+fn atPin(code: string, severity: ErcSeverity, pin: SheetPin): ErcMarker => marker(code, severity, pin.sheet, pin.x, pin.y)
+
+fn endsWithQuestion(text: string): bool => text.len() > 0 && text.endsWith("?")
+
+fn markerBefore(a: ErcMarker, b: ErcMarker): bool {
+  if a.severity != b.severity {
+    return a.severity < b.severity
+  }
+  if a.sheet != b.sheet {
+    return a.sheet < b.sheet
+  }
+  if a.y != b.y {
+    return a.y > b.y
+  }
+  return a.x < b.x
+}
+
+// Stable.
+fn mergeMarkers(items: List<ErcMarker>): List<ErcMarker> {
+  let n = items.count
+  if n < 2 {
+    return items
+  }
+  let half = n / 2
+  let left = List<ErcMarker>()
+  let right = List<ErcMarker>()
+  for i in 0..half {
+    left.add(items[i])
+  }
+  for i in half..n {
+    right.add(items[i])
+  }
+  let a = mergeMarkers(left)
+  let b = mergeMarkers(right)
+  let merged = List<ErcMarker>()
+  var x = 0
+  var y = 0
+  while x < a.count && y < b.count {
+    if markerBefore(b[y], a[x]) {
+      merged.add(b[y])
+      y += 1
+    } else {
+      merged.add(a[x])
+      x += 1
+    }
+  }
+  while x < a.count {
+    merged.add(a[x])
+    x += 1
+  }
+  while y < b.count {
+    merged.add(b[y])
+    y += 1
+  }
+  return merged
+}
+
+fn pinLabel(pin: SheetPin): string => "${pin.designator}-${pin.number}"
+
+// The rules, over the design and its netlist. `parts` has one entry per placed part id.
+fn erc(schematic: Schematic, netlist: Netlist, parts: List<ErcPart>): List<ErcMarker> {
+  let tol = schematic.tolerance
+  let out = List<ErcMarker>()
+  let pinOf = Map<i32, SheetPin>()
+  for pin in schematic.pins {
+    pinOf.set(pin.id, pin)
+  }
+  let labelOf = Map<i32, SheetLabel>()
+  for label in schematic.labels {
+    labelOf.set(label.id, label)
+  }
+  let flagOf = Map<i32, SheetNoConnect>()
+  for flag in schematic.noConnects {
+    flagOf.set(flag.id, flag)
+  }
+  let wireOf = Map<i32, SheetWire>()
+  for wire in schematic.wires {
+    wireOf.set(wire.id, wire)
+  }
+
+  for net in netlist.nets {
+    let pins = List<SheetPin>()
+    for id in net.pins {
+      let pin = pinOf.get(id)
+      if pin != null {
+        pins.add(pin)
+      }
+    }
+    var hasPowerOut = false
+    var onlyInputs = pins.count > 0
+    for pin in pins {
+      if pin.pinType == POWER_OUT {
+        hasPowerOut = true
+      }
+      if pin.pinType != INPUT {
+        onlyInputs = false
+      }
+    }
+    let powerLabel = net.topRank == 2
+
+    // No-connect flags.
+    for id in net.noConnects {
+      let flag = flagOf.get(id)
+      if flag == null {
+        continue
+      }
+      var under: SheetPin? = null
+      for pin in pins {
+        if pin.sheet == flag.sheet && Math.abs(pin.x - flag.x) <= tol && Math.abs(pin.y - flag.y) <= tol {
+          under = pin
+          break
+        }
+      }
+      if under == null {
+        let m = marker("noConnectAlone", ErcSeverity.Warning, flag.sheet, flag.x, flag.y)
+        m.items.add(flag.id)
+        out.add(m)
+      } else if pins.count > 1 || net.wires.count > 0 || net.labels.count > 0 {
+        let m = marker("noConnectConnected", ErcSeverity.Warning, flag.sheet, flag.x, flag.y)
+        m.items.add(flag.id)
+        m.items.add(under.id)
+        m.args.add(under.designator)
+        m.args.add(under.number)
+        out.add(m)
+      }
+    }
+
+    // A pin alone in its net.
+    if pins.count == 1 && net.noConnects.count == 0 && pins[0].pinType != NOT_CONNECTED {
+      let pin = pins[0]
+      let m = atPin("unconnectedPin", ErcSeverity.Error, pin)
+      m.items.add(pin.id)
+      m.args.add(pin.designator)
+      m.args.add(pin.number)
+      m.args.add(pin.name)
+      out.add(m)
+    }
+
+    // Pin types that do not go together, one marker per pair of pins, at the second.
+    for i in 0..pins.count {
+      for j in (i + 1)..pins.count {
+        let level = pinConflict(pins[i].pinType, pins[j].pinType)
+        if level >= 0 {
+          let severity = if level == 0 { ErcSeverity.Error } else { ErcSeverity.Warning }
+          let m = atPin("pinConflict", severity, pins[j])
+          m.items.add(pins[i].id)
+          m.items.add(pins[j].id)
+          m.args.add(pinLabel(pins[i]))
+          m.args.add(pinLabel(pins[j]))
+          m.args.add(pinTypeName(pins[i].pinType))
+          m.args.add(pinTypeName(pins[j].pinType))
+          out.add(m)
+        }
+      }
+    }
+
+    // A power input that nothing drives.
+    if !hasPowerOut && !powerLabel {
+      for pin in pins {
+        if pin.pinType == POWER_IN {
+          let m = atPin("undrivenPowerInput", ErcSeverity.Error, pin)
+          m.items.add(pin.id)
+          m.args.add(pin.designator)
+          m.args.add(pin.number)
+          out.add(m)
+        }
+      }
+    }
+
+    // Inputs only. A net with a no-connect flag was left open on purpose.
+    if onlyInputs && !powerLabel && net.noConnects.count == 0 {
+      let pin = pins[0]
+      let m = atPin("undrivenInput", ErcSeverity.Warning, pin)
+      for p in pins {
+        m.items.add(p.id)
+      }
+      m.args.add(pin.designator)
+      m.args.add(pin.number)
+      out.add(m)
+    }
+
+    // Two names of the same rank.
+    if net.topNames.count >= 2 {
+      var first: SheetLabel? = null
+      let m = ErcMarker()
+      for id in net.labels {
+        let label = labelOf.get(id)
+        if label != null && label.kind == kindOfRank(net.topRank) {
+          if first == null {
+            first = label
+          }
+          m.items.add(label.id)
+        }
+      }
+      if first != null {
+        m.code = "multipleNames"
+        m.severity = ErcSeverity.Warning
+        m.sheet = first.sheet
+        m.x = first.x
+        m.y = first.y
+        for name in net.topNames {
+          m.args.add(name)
+        }
+        out.add(m)
+      }
+    }
+  }
+
+  // Parts: the designators, and what a part lacks. A marker sits at one of the part's pins, else on no sheet.
+  let seen = Map<string, i32>()
+  for part in sortedParts(parts) {
+    let at = firstPinOf(schematic, part.part)
+    if endsWithQuestion(part.designator) {
+      out.add(partMarker("unannotated", ErcSeverity.Warning, part, at))
+    } else {
+      let owner = seen.get(part.designator)
+      if owner == null {
+        seen.set(part.designator, part.part)
+      } else {
+        out.add(partMarker("duplicateDesignator", ErcSeverity.Error, part, at))
+      }
+    }
+    if !part.hasFootprint {
+      out.add(partMarker("noFootprint", ErcSeverity.Warning, part, at))
+    }
+    for gate in part.gates {
+      if !gate.placed && gate.hasPads {
+        let m = partMarker("unitNotPlaced", ErcSeverity.Warning, part, at)
+        m.args.add(gate.name)
+        out.add(m)
+      }
+    }
+  }
+
+  hierarchyChecks(schematic, out)
+  busChecks(schematic, out)
+
+  // A label name that occurs once. A power port is exempt: one GND is normal.
+  let counts = Map<string, i32>()
+  for label in schematic.labels {
+    let key = labelKey(label)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  for label in schematic.labels {
+    // A hierarchical label is matched by its sheet pin (hierarchicalLabelUnmatched), a bus label by its members.
+    if label.kind != SheetLabelKind.Power && label.kind != SheetLabelKind.Hierarchical && busMembers(label.name).count == 0 && (counts.get(labelKey(label)) ?? 0) == 1 {
+      let m = marker("singleLabel", ErcSeverity.Warning, label.sheet, label.x, label.y)
+      m.items.add(label.id)
+      m.args.add(label.name)
+      out.add(m)
+    }
+  }
+
+  for end in netlist.dangling {
+    let m = marker("danglingWire", ErcSeverity.Warning, end.sheet, end.x, end.y)
+    m.items.add(end.wire)
+    out.add(m)
+  }
+  return mergeMarkers(out)
+}
+
+// ---- Hierarchy ----
+
+fn hasHierarchicalLabel(schematic: Schematic, sheet: i32, name: string): bool {
+  for label in schematic.labels {
+    if label.kind == SheetLabelKind.Hierarchical && label.sheet == sheet && label.name == name {
+      return true
+    }
+  }
+  return false
+}
+
+fn hierarchyChecks(schematic: Schematic, out: List<ErcMarker>) {
+  let used = usedSymbols(schematic)
+  let usedIds = Map<i32, i32>()
+  let parentOf = Map<i32, SheetSymbol>()
+  for symbol in used {
+    usedIds.set(symbol.id, 1)
+    parentOf.set(symbol.child, symbol)
+  }
+  for symbol in symbolsInOrder(schematic) {
+    if symbol.child == symbol.sheet {
+      continue
+    }
+    if usedIds.get(symbol.id) == null {
+      let m = marker("sheetUsedTwice", ErcSeverity.Error, symbol.sheet, symbol.x, symbol.y)
+      m.items.add(symbol.id)
+      m.args.add("${symbol.child}")
+      out.add(m)
+    }
+    for sp in symbol.pins {
+      if !hasHierarchicalLabel(schematic, symbol.child, sp.name) {
+        let m = marker("sheetPinUnmatched", ErcSeverity.Error, symbol.sheet, sp.x, sp.y)
+        m.items.add(sp.id)
+        m.args.add(sp.name)
+        m.args.add("${symbol.child}")
+        out.add(m)
+      }
+    }
+  }
+  for label in schematic.labels {
+    if label.kind != SheetLabelKind.Hierarchical {
+      continue
+    }
+    let parent = parentOf.get(label.sheet)
+    if parent == null {
+      continue
+    }
+    var found = false
+    for sp in parent.pins {
+      if sp.name == label.name {
+        found = true
+      }
+    }
+    if !found {
+      let m = marker("hierarchicalLabelUnmatched", ErcSeverity.Error, label.sheet, label.x, label.y)
+      m.items.add(label.id)
+      m.args.add(label.name)
+      m.args.add("${label.sheet}")
+      out.add(m)
+    }
+  }
+}
+
+// ---- Buses ----
+
+fn touchesBus(bus: SheetBus, x: f64, y: f64, tol: f64): bool {
+  for seg in bus.segments {
+    if pointSegment(x, y, seg.x0, seg.y0, seg.x1, seg.y1) <= tol {
+      return true
+    }
+  }
+  return false
+}
+
+// The members named by the labels that sit on the bus.
+fn memberNamesOf(schematic: Schematic, bus: SheetBus): List<string> {
+  let names = List<string>()
+  for label in schematic.labels {
+    if label.sheet == bus.sheet && touchesBus(bus, label.x, label.y, schematic.tolerance) {
+      for member in busMembers(label.name) {
+        names.add(member)
+      }
+    }
+  }
+  return names
+}
+
+fn contains(list: List<string>, value: string): bool {
+  for item in list {
+    if item == value {
+      return true
+    }
+  }
+  return false
+}
+
+fn busChecks(schematic: Schematic, out: List<ErcMarker>) {
+  let tol = schematic.tolerance
+  for label in schematic.labels {
+    if label.kind == SheetLabelKind.Power || label.kind == SheetLabelKind.Hierarchical {
+      continue
+    }
+    let isVector = busMembers(label.name).count > 0
+    var reported = false
+    for wire in schematic.wires {
+      if reported || wire.sheet != label.sheet || pointSegment(label.x, label.y, wire.x0, wire.y0, wire.x1, wire.y1) > tol {
+        continue
+      }
+      if isVector {
+        if !onBus(schematic, label.sheet, label.x, label.y) {
+          let m = marker("busLabelNotOnBus", ErcSeverity.Error, label.sheet, label.x, label.y)
+          m.items.add(label.id)
+          m.args.add(label.name)
+          out.add(m)
+          reported = true
+        }
+        continue
+      }
+      for bus in schematic.buses {
+        if reported || bus.sheet != label.sheet {
+          continue
+        }
+        if touchesBus(bus, wire.x0, wire.y0, tol) || touchesBus(bus, wire.x1, wire.y1, tol) {
+          let members = memberNamesOf(schematic, bus)
+          if members.count > 0 && !contains(members, label.name) {
+            let m = marker("busMemberUnknown", ErcSeverity.Error, label.sheet, label.x, label.y)
+            m.items.add(label.id)
+            m.args.add(label.name)
+            out.add(m)
+            reported = true
+          }
+        }
+      }
+    }
+  }
+}
+
+fn kindOfRank(rank: i32): SheetLabelKind {
+  if rank == 2 {
+    return SheetLabelKind.Power
+  }
+  if rank == 1 {
+    return SheetLabelKind.Global
+  }
+  return SheetLabelKind.Local
+}
+
+// A local label joins its name on its own sheet; a global label and a power port join it everywhere.
+fn labelKey(label: SheetLabel): string {
+  if label.kind == SheetLabelKind.Local {
+    return "${label.sheet}:${label.name}"
+  }
+  if label.kind == SheetLabelKind.Hierarchical {
+    return "H:${label.sheet}:${label.name}"
+  }
+  return "*:${label.name}"
+}
+
+// The parts in part id order, so the first of two with one designator is the lower id.
+fn sortedParts(parts: List<ErcPart>): List<ErcPart> {
+  let sorted = List<ErcPart>()
+  for part in parts {
+    sorted.add(part)
+  }
+  for i in 1..sorted.count {
+    var j = i
+    while j > 0 && sorted[j].part < sorted[j - 1].part {
+      let swap = sorted[j]
+      sorted[j] = sorted[j - 1]
+      sorted[j - 1] = swap
+      j -= 1
+    }
+  }
+  return sorted
+}
+
+// The part's pin with the lowest id, or null.
+fn firstPinOf(schematic: Schematic, part: i32): SheetPin? {
+  var best: SheetPin? = null
+  for pin in schematic.pins {
+    if pin.part == part && (best == null || pin.id < best.id) {
+      best = pin
+    }
+  }
+  return best
+}
+
+fn partMarker(code: string, severity: ErcSeverity, part: ErcPart, at: SheetPin?): ErcMarker {
+  let m = ErcMarker()
+  m.code = code
+  m.severity = severity
+  if at != null {
+    m.sheet = at.sheet
+    m.x = at.x
+    m.y = at.y
+  }
+  m.items.add(part.part)
+  m.args.add(part.designator)
+  return m
+}

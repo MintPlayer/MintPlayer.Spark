@@ -28,14 +28,18 @@ public sealed record CreateDrawingRequest(
     string? FolderId = null,
     // A PCB symbol's or footprint's library, and the built-in part it copies (docs/mercator_pcb_PRD.md D6, D8, §5.4 L8).
     string? Library = null,
-    string? Upstream = null);
+    string? Upstream = null,
+    // The version of the origin the copy was made from (#903, D28): the pack's hash of the part. Only with an Upstream.
+    string? UpstreamVersion = null);
 public sealed record UpdateDrawingRequest(
     string? Name,
     string? Crs,
     string? VerticalDatum,
     [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
     // A PCB symbol's or footprint's library; empty takes it out of every library (PCB PRD §5.4 L8).
-    string? Library = null);
+    string? Library = null,
+    // The origin's version a copy now stands at, after "update from the pack" (#903, D28). Only a part that has an Upstream.
+    string? UpstreamVersion = null);
 
 /// <summary>
 /// One change to a drawing's content (D12, D13, D32, D33): <c>upsert</c> or <c>delete</c> a record by its
@@ -56,7 +60,19 @@ public sealed record DrawingCellState(string? Cell, long? Entities, double[]? Bo
 /// of entities after them, which the drawing list shows. <see cref="Origin"/> names the editor's tab, so it skips its own
 /// echo on the live channel.
 /// </summary>
-public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin);
+/// <remarks>
+/// <see cref="Links"/> is the whole list of links the drawing holds after the save (docs/mercator_pcb_PRD.md D22, §5.8 J2): none
+/// sent leaves the stored list as it is, an empty list takes every link away. The editor states it with every save, so undo keeps
+/// it true.
+/// </remarks>
+public sealed record ApplyOpsRequest(long Version, List<DrawingOp>? Ops, List<DrawingCellState>? Cells, long? EntityCount, string? Origin, List<DrawingLinkState>? Links = null);
+
+/// <summary>
+/// One link as the editor states it (docs/mercator_pcb_PRD.md D22): the source drawing (its key or its id), the kind
+/// (<c>reference</c> or <c>boardOutline</c>), the source's modified time the copy was taken at, whether it is frozen, and its
+/// number of conflicts.
+/// </summary>
+public sealed record DrawingLinkState(string? SourceId, string? Kind, DateTimeOffset? SourceModified, bool? Frozen, int? Conflicts);
 
 /// <summary>A call about the editing lease (D4, §5.36): <see cref="Origin"/> names the tab, as a save's does.</summary>
 public sealed record LeaseRequest(string? Origin);
@@ -208,7 +224,7 @@ public sealed partial class DrawingService
         if (!Enum.IsDefined(kind) || !await PcbKinds.MayAsync(permissions, kind, ct))
             return (null, UnknownKind());
         // Only a library part has a library and an upstream part (PCB PRD D6, D8, §5.4 L8).
-        if (PartFieldsRefusal(kind, request.Library, request.Upstream, out var library) is { } partRefusal)
+        if (PartFieldsRefusal(kind, request.Library, request.Upstream, out var library, request.UpstreamVersion) is { } partRefusal)
             return (null, partRefusal.ToResult());
 
         if (await DrawingQuotaRefusalAsync(userId, kind, ct) is { } refusal)
@@ -232,6 +248,7 @@ public sealed partial class DrawingService
             FolderId = request.FolderId,
             Library = library,
             Upstream = request.Upstream,
+            UpstreamVersion = request.Upstream is null ? null : request.UpstreamVersion,
             // The owner (D26): what History stamps on a drawing Spark's New stores; this write is not Spark's.
             CreatedBy = userId,
             CreatedAt = now,
@@ -354,6 +371,9 @@ public sealed partial class DrawingService
                 d.EntityCount,
                 d.ContentBytes,
                 d.ModifiedAt,
+                // When its entities last changed (PCB PRD §5.8, the settle rule): what a link to it compares with. A drawing saved
+                // before that time was kept takes its last change.
+                entitiesModifiedAt = d.EntitiesModifiedAt ?? d.ModifiedAt,
                 folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
                 // The folder's id (PCB PRD §5.4 L8): the PCB lists share one tree and each shows its own kind, so a folder's
                 // delete counts the other kinds in it from here.
@@ -362,6 +382,8 @@ public sealed partial class DrawingService
                 // marks copied parts by the other.
                 d.Library,
                 d.Upstream,
+                // The origin's version the copy stands at (#903, D28): null for a copy made before, "version unknown".
+                d.UpstreamVersion,
             }),
             // Every kind's bytes, the PCB kinds' too: they share the storage quota (PCB PRD D24).
             storageBytes = await StorageBytesAsync(userId, ct),
@@ -408,6 +430,14 @@ public sealed partial class DrawingService
             if (PartFieldsRefusal(drawing.Kind, request.Library, null, out var library) is { } refusal) return refusal.ToResult();
             drawing.Library = library;
         }
+        if (request.UpstreamVersion is not null)
+        {
+            // Only a copy has an origin to be at a version of; empty forgets the stamp.
+            if (drawing.Upstream is null) return new MercatorRefusal(400, "drawing.notPart", "Only a copy of a built-in part has an origin version.").ToResult();
+            if (request.UpstreamVersion.Length > 0 && !PcbKinds.TryVersion(request.UpstreamVersion))
+                return new MercatorRefusal(400, "drawing.upstreamVersion", "An origin's version is a hash of hexadecimal digits.").ToResult();
+            drawing.UpstreamVersion = request.UpstreamVersion.Length > 0 ? request.UpstreamVersion : null;
+        }
         Touch(drawing);
         await session.SaveChangesAsync(ct);
         // Every tab reads the drawing with its system once, when it opens: it opens the drawing again (surveying PRD D25).
@@ -420,16 +450,18 @@ public sealed partial class DrawingService
     /// footprint has them; a library is at most 200 characters, and an upstream part is <c>source/library:name</c>. An empty
     /// library is none.
     /// </summary>
-    private static MercatorRefusal? PartFieldsRefusal(EMercatorDrawingKind kind, string? library, string? upstream, out string? cleaned)
+    private static MercatorRefusal? PartFieldsRefusal(EMercatorDrawingKind kind, string? library, string? upstream, out string? cleaned, string? upstreamVersion = null)
     {
         cleaned = null;
-        if (library is null && upstream is null) return null;
+        if (library is null && upstream is null && upstreamVersion is null) return null;
         if (!PcbKinds.IsPart(kind))
             return new MercatorRefusal(400, "drawing.notPart", "Only a schematic symbol or a footprint has a library.");
         if (!PcbKinds.TryLibrary(library, out cleaned))
             return new MercatorRefusal(400, "drawing.library", $"A library's name has at most {PcbKinds.MaxLibraryLength} characters.", PcbKinds.MaxLibraryLength);
         if (upstream is not null && !PcbKinds.TryUpstream(upstream, out _))
             return new MercatorRefusal(400, "drawing.upstream", "A built-in part is named as source/library:name.");
+        if (upstreamVersion is not null && (upstream is null || !PcbKinds.TryVersion(upstreamVersion)))
+            return new MercatorRefusal(400, "drawing.upstreamVersion", "An origin's version is a hash of hexadecimal digits, and a part that is no copy has none.");
         return null;
     }
 
@@ -611,6 +643,13 @@ public sealed partial class DrawingService
             if (Validate(state) is { } invalid) return invalid;
         }
         if (request.EntityCount is < 0) return Problem(400, "content.entityCount", "The entity count is a number of entities.");
+        List<DrawingLink>? links = null;
+        if (request.Links is not null)
+        {
+            var (checkedLinks, linksRefusal) = await CheckLinksAsync(drawing, request.Links, ct);
+            if (linksRefusal is not null) return linksRefusal.ToResult();
+            links = checkedLinks;
+        }
         // D4: while a tab holds the lease, only that tab saves. A free lease leaves the version as the only guard.
         if (leases.HeldByAnother(key, request.Origin))
             return TypedResults.Json(new { code = "lease", message = LeaseHeldMessage, held = false, expires = leases.Expiry(key) }, statusCode: 409);
@@ -664,8 +703,9 @@ public sealed partial class DrawingService
                 }
 
                 if (request.EntityCount is { } entities) drawing.EntityCount = entities;
+                if (links is not null) drawing.Links = links;
                 drawing.ContentBytes = content.Bytes;
-                Touch(drawing);
+                Touch(drawing, entities: cellChanges.Count > 0);
                 await session.SaveChangesAsync(ct);
 
                 channels.Publish(
@@ -682,6 +722,54 @@ public sealed partial class DrawingService
         {
             foreach (var stream in streams) await stream.DisposeAsync();
         }
+    }
+
+    /// <summary>The most links one drawing holds (docs/mercator_pcb_PRD.md D22, §5.8 J2).</summary>
+    public const int MaxLinks = 100;
+
+    /// <summary>The kinds of link (D22): a reference shows the source's content; a board outline is taken from it.</summary>
+    public static readonly string[] LinkKinds = ["reference", "boardOutline"];
+
+    /// <summary>
+    /// The links a save states, checked (docs/mercator_pcb_PRD.md D22, §5.8 J2): at most <see cref="MaxLinks"/>, a known kind, a
+    /// source that is a drawing's key or id and never the drawing itself. A source that exists must be the caller's own drawing
+    /// (404-like refusal for another user's, so ids stay private, D26); one that does not exist is kept, shown as no longer
+    /// available. The server reads no content (D32): only whether the source exists and whose it is.
+    /// </summary>
+    private async Task<(List<DrawingLink>? Links, MercatorRefusal? Refusal)> CheckLinksAsync(Drawing holder, List<DrawingLinkState> states, CancellationToken ct)
+    {
+        if (states.Count > MaxLinks)
+            return (null, new MercatorRefusal(400, "links.count", $"A drawing holds at most {MaxLinks} links.", MaxLinks));
+        var ids = new List<string>();
+        foreach (var state in states)
+        {
+            var key = state.SourceId is { } raw ? raw[(raw.LastIndexOf('/') + 1)..].ToLowerInvariant() : null;
+            if (key is null || !DrawingKey().IsMatch(key) || !LinkKinds.Contains(state.Kind) || state.SourceModified is null)
+                return (null, new MercatorRefusal(400, "links.shape", "A link names its source drawing, its kind and the source's modified time."));
+            var id = DrawingId(key);
+            if (string.Equals(id, holder.Id, StringComparison.OrdinalIgnoreCase))
+                return (null, new MercatorRefusal(400, "links.self", "A drawing cannot link to itself."));
+            ids.Add(id);
+        }
+        var userId = access.UserId;
+        var existing = ids.Count == 0 ? [] : (await session.LoadAsync<Drawing>(ids.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), ct)).Values.OfType<Drawing>().ToList();
+        var links = new List<DrawingLink>();
+        for (var n = 0; n < states.Count; n++)
+        {
+            var found = existing.FirstOrDefault(d => string.Equals(d.Id, ids[n], StringComparison.OrdinalIgnoreCase));
+            if (found is not null && !MercatorAccess.CanEdit(found, userId))
+                return (null, new MercatorRefusal(400, "links.source", "A link's source is one of your own drawings."));
+            links.Add(new DrawingLink
+            {
+                Kind = states[n].Kind!,
+                // Lower case, as every store keeps an id (a relational one keeps a reference so), so a link reads the same on each.
+                SourceId = (found?.Id ?? ids[n]).ToLowerInvariant(),
+                SourceModified = states[n].SourceModified!.Value,
+                Frozen = states[n].Frozen ?? false,
+                Conflicts = Math.Max(0, states[n].Conflicts ?? 0),
+            });
+        }
+        return (links, null);
     }
 
     // ---------------------------------------------------------------- the rasters after a save (D33, §5.36)
@@ -1178,10 +1266,15 @@ public sealed partial class DrawingService
         return await session.LoadAsync<Drawing>(drawing.Id!, ct);
     }
 
-    internal void Touch(Drawing drawing)
+    /// <summary>
+    /// The drawing changed now, by the caller; with <paramref name="entities"/>, its entities did (<see cref="Drawing.EntitiesModifiedAt"/>,
+    /// what a link to it compares with).
+    /// </summary>
+    internal void Touch(Drawing drawing, bool entities = false)
     {
         drawing.ModifiedAt = DateTimeOffset.UtcNow;
         drawing.ModifiedBy = access.UserId;
+        if (entities) drawing.EntitiesModifiedAt = drawing.ModifiedAt;
     }
 
     private static string CleanName(string? name)

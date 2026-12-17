@@ -14,6 +14,14 @@
   opacity: 0.85;
 }
 
+// PCB PRD §5.5 C9: a wire end that touches nothing, a red ring until it joins something; never plotted.
+.measure-overlay .dangling-mark {
+  pointer-events: none;
+  fill: rgb(224 49 49 / 0.25);
+  stroke: #e03131;
+  stroke-width: 2;
+}
+
 // A typed number that differs from its measured length (D23): a red ring, never plotted.
 .measure-overlay .typed-mark {
   pointer-events: none;

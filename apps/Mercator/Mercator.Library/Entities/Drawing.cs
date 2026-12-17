@@ -62,9 +62,51 @@ public partial class Drawing : IAuditable
     // create and never changed, so a second copy of a component reuses the part, and the parts page marks what is copied.
     public string? Upstream { get; set; }
 
+    // The version of the built-in part the copy was made from, or last updated to (#903, D28): the pack build's hash of the
+    // converted part. Null on a copy made before it existed ("version unknown"). Upstream is source/library:name today and
+    // takes "drawing <id>" beside it for a fork (#849) without changing shape; this stays the origin's version either way.
+    public string? UpstreamVersion { get; set; }
+
     // The folder the drawing is filed in, or null at the top level (docs/mercator_drawing_folders_PRD.md D1). Always a folder
     // of the drawing's owner (D2). Drawings stored before folders have no such field: never select the top level with
     // `FolderId == null` in a query, which RavenDB does not match on an absent field.
     [Reference(typeof(Folder))]
     public string? FolderId { get; set; }
+
+    /// <summary>The links the drawing holds to other drawings.</summary>
+    // docs/mercator_pcb_PRD.md D22, §5.8 J2: stated by the editor with each content save (ApplyOpsRequest.Links), as the entity
+    // count is, because the server never reads a record (D32). Not on the drawing's form (showedOn None): only the editor and the
+    // project page read it.
+    public List<DrawingLink> Links { get; set; } = [];
+
+    /// <summary>When the drawing's entities last changed; null before the first such save.</summary>
+    // docs/mercator_pcb_PRD.md §5.8 (the settle rule): a link compares its copy with this time, not ModifiedAt. A save of head
+    // records only (a link's own bookkeeping: the time it copied at, its digest) changes ModifiedAt and not this, so a drawing and a
+    // design that link each other settle: each one's bookkeeping never makes the other look changed. Set by a save with a cell
+    // operation, an upload and a restored snapshot. Not on the drawing's form (showedOn None).
+    public DateTimeOffset? EntitiesModifiedAt { get; set; }
+}
+
+/// <summary>
+/// A link a document holds (docs/mercator_pcb_PRD.md D22): the document that shows another one's content holds the link and updates
+/// itself. A deleted source keeps its link, shown as no longer available.
+/// </summary>
+[ValueObject]
+public partial class DrawingLink
+{
+    /// <summary>What the link is: <c>reference</c> (the source's content shown read-only) or <c>boardOutline</c> (a board's outline taken from it).</summary>
+    public string Kind { get; set; } = "reference";
+
+    /// <summary>The drawing the content comes from.</summary>
+    [Reference(typeof(Drawing))]
+    public string? SourceId { get; set; }
+
+    /// <summary>The source's modified time the copy was taken at. A newer source means updates are waiting.</summary>
+    public DateTimeOffset SourceModified { get; set; }
+
+    /// <summary>Whether the link takes no updates.</summary>
+    public bool Frozen { get; set; }
+
+    /// <summary>The conflicts the link has, as the editor counted them.</summary>
+    public int Conflicts { get; set; }
 }

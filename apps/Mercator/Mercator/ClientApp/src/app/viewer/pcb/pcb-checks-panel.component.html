@@ -1,0 +1,96 @@
+@if (!design()) {
+  <p class="none" data-pcb-checks-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
+} @else {
+  <bs-form class="checks" data-pcb-checks>
+    <div class="tools">
+      <button type="button" [color]="colors.primary" [disabled]="checking()" [title]="'app.pcbChecksRunTitle' | t" (click)="run.emit()" data-pcb-checks-run>
+        {{ (markers() === null ? 'app.pcbChecksRun' : 'app.pcbChecksAgain') | t }}
+      </button>
+      @if (markers() !== null) {
+        <bs-badge color="danger" [unit]="'app.pcbChecksErrors' | t" data-pcb-checks-errors>{{ counts().errors }}</bs-badge>
+        <bs-badge color="warning" [unit]="'app.pcbChecksWarnings' | t" data-pcb-checks-warnings>{{ counts().warnings }}</bs-badge>
+        @if (counts().excluded > 0) {
+          <bs-checkbox [checked]="showExcluded()" (checkedChange)="showExcluded.set($event)" [title]="'app.pcbChecksShowExcludedTitle' | t" data-pcb-checks-show-excluded>
+            {{ 'app.pcbChecksShowExcluded' | t }} ({{ counts().excluded }})
+          </bs-checkbox>
+        }
+      }
+    </div>
+
+    @if (links() > 0) {
+      <p class="links" data-pcb-checks-links>
+        <span>{{ linksText() }}</span>
+        <button type="button" [color]="colors.secondary" [title]="'app.linkAskShowTitle' | t" (click)="showLinks.emit()" data-pcb-checks-links-show>{{ 'app.linkAskShow' | t }}</button>
+      </p>
+    }
+
+    @if (checking()) {
+      <p class="none" data-pcb-checks-checking>{{ 'app.pcbChecksChecking' | t }}</p>
+    } @else if (markers() === null) {
+      <p class="none" data-pcb-checks-never>{{ 'app.pcbChecksNever' | t }}</p>
+    } @else if (shown().length === 0) {
+      <p class="none" data-pcb-checks-clean>{{ 'app.pcbChecksClean' | t }}</p>
+    } @else {
+      <div class="list" data-pcb-checks-list>
+        <bs-table [hover]="true">
+          <tbody>
+            @for (marker of shown(); track marker.key) {
+              <!-- Followups PRD D19 (#881): the whole row shows its check, by click or Enter. -->
+              <tr
+                tabindex="0"
+                [class.error]="marker.severity === 'error'"
+                [class.excluded]="marker.excluded !== null"
+                [attr.data-pcb-marker]="marker.code"
+                [attr.data-pcb-marker-severity]="marker.severity"
+                (click)="rowShown(marker, $event)"
+                (keydown.enter)="rowShown(marker, $event)"
+              >
+                <td class="severity">
+                  <spark-icon [name]="marker.severity === 'error' ? 'tool-pcbErc' : 'tool-pcbErcWarning'" [title]="(marker.severity === 'error' ? 'app.pcbChecksError' : 'app.pcbChecksWarning') | t" />
+                </td>
+                <td class="message">
+                  <span data-pcb-marker-text>{{ text(marker) }}</span>
+                  @if (marker.sheet !== '') {
+                    <span class="sheet">{{ marker.sheet }}</span>
+                  }
+                  @if (marker.excluded !== null) {
+                    <span class="reason" data-pcb-marker-reason>{{ 'app.pcbChecksExcludedBecause' | t }} {{ marker.excluded }}</span>
+                  }
+                  @if (excluding() === marker.key) {
+                    <span class="exclude">
+                      <input
+                        type="text"
+                        spellcheck="true"
+                        autocomplete="off"
+                        [value]="reason()"
+                        [placeholder]="'app.pcbChecksReason' | t"
+                        [attr.aria-label]="'app.pcbChecksReason' | t"
+                        (input)="reason.set(typed($event))"
+                        (keydown.enter)="$event.preventDefault(); confirmExclude(marker)"
+                        (keydown.escape)="excluding.set(null)"
+                        data-pcb-marker-reason-input
+                      />
+                      <button type="button" [color]="colors.primary" [disabled]="reason().trim() === ''" (click)="confirmExclude(marker)" data-pcb-marker-exclude-ok>{{ 'app.pcbChecksExclude' | t }}</button>
+                    </span>
+                  }
+                </td>
+                <td class="buttons">
+                  @if (marker.owner !== null) {
+                    <button type="button" [color]="colors.secondary" [title]="'app.pcbChecksShowTitle' | t" [attr.aria-label]="'app.pcbChecksShowTitle' | t" (click)="show.emit(marker)" data-pcb-marker-show>
+                      <spark-icon name="tool-zoomWindow" />
+                    </button>
+                  }
+                  @if (marker.excluded === null) {
+                    <button type="button" [color]="colors.secondary" [title]="'app.pcbChecksExcludeTitle' | t" (click)="startExclude(marker)" data-pcb-marker-exclude>{{ 'app.pcbChecksExclude' | t }}</button>
+                  } @else {
+                    <button type="button" [color]="colors.secondary" [title]="'app.pcbChecksIncludeTitle' | t" (click)="include(marker)" data-pcb-marker-include>{{ 'app.pcbChecksInclude' | t }}</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      </div>
+    }
+  </bs-form>
+}

@@ -15,6 +15,10 @@
     (pointsRequested)="showWindow(pointsPane)"
     (typedNumbersRequested)="showWindow(typedNumbersPane)"
     (timelineRequested)="showWindow(timelinePane)"
+    (checksRequested)="showWindow(checksPane)"
+    (boardRequested)="showWindow(boardPane)"
+    (board3dRequested)="showWindow(board3dPane)"
+    (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
 }
@@ -138,6 +142,44 @@
       <!-- Annotation PRD D23: the dimensions with a typed number; the viewer reads them while the window is open. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-typed-numbers-panel [rows]="v.annotate.rows()" [reading]="v.annotate.reading()" [styleDrawing]="styleDrawing()" (zoom)="v.typedZoom($event)" (act)="v.typedAct($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === checksPane) {
+      <!-- PCB PRD §5.5 C7: the ERC's markers of the open design; the viewer keeps them, and checks again on request. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-checks-panel
+          [markers]="v.pcbMarkers()"
+          [checking]="v.pcbChecking()"
+          [design]="drawingKind() === 'PcbDesign' || drawingKind() === 'PcbFootprint'"
+          [links]="v.linkIssues()"
+          (run)="v.runErc()"
+          (show)="v.showMarker($event)"
+          (exclude)="v.excludeMarker($event)"
+          (showLinks)="showWindow(linksPane)"
+          [attr.data-tool-window]="pane"
+        />
+      }
+    } @else if (pane === boardPane) {
+      <!-- PCB PRD §5.6 B2: the board's sync (Freeze, what waits) and the unplaced tray; the viewer asks the worker after each edit. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-board-panel [state]="v.pcbBoard()" (freeze)="v.setFrozen($event)" (place)="v.placeFromTray($event)" (units)="v.setBoardUnits($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === board3dPane) {
+      <!-- PCB PRD §5.10 T7: the board in 3D; the panel asks the viewer for the board again after each edit of the design. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-board3d-panel [viewer]="v" [edits]="v.pcbEdits()" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === linksPane) {
+      <!-- PCB PRD §5.8 J7: the links the drawing holds; the viewer keeps their rows, read again after each edit. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-links-panel
+          [rows]="v.links.rows()"
+          [editing]="v.holdsLease()"
+          [busy]="v.links.busy()"
+          (updateNow)="v.links.updateNow($event)"
+          (freeze)="v.links.setFrozen($event.row, $event.frozen)"
+          (detach)="v.links.detach($event)"
+          [attr.data-tool-window]="pane"
+        />
       }
     } @else if (pane === timelinePane) {
       <!-- D17 (image and icon export PRD, M7): the clips, the time and the keys of the open clip; the dock keeps a closed window's content. -->

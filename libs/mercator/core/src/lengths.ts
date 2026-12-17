@@ -2,10 +2,16 @@
  * Length units (docs/mercator_line_tools_PRD.md D21–D25). The model stays in the drawing's own units; the unit the user
  * chose (kept per user) converts what is typed and what is shown, at the edge only. Nothing here reaches a file.
  */
-export type LengthUnit = 'mm' | 'cm' | 'm' | 'km' | 'in' | 'ft' | 'yd' | 'mi';
+export type LengthUnit = 'mm' | 'cm' | 'm' | 'km' | 'in' | 'ft' | 'yd' | 'mi' | 'mil';
 
 /** The units offered, smallest first. */
 export const LENGTH_UNITS: readonly LengthUnit[] = ['mm', 'cm', 'm', 'km', 'in', 'ft', 'yd', 'mi'];
+
+/** The units a PCB design offers (PCB PRD D10): a thousandth of an inch is the board's own. Not among a surveyor's. */
+export const BOARD_UNITS: readonly LengthUnit[] = ['mm', 'mil', 'in'];
+
+/** The decimals a PCB design shows: a micrometre or finer. */
+export const BOARD_DECIMALS: Readonly<Partial<Record<LengthUnit, number>>> = { mm: 3, mil: 1, in: 4 };
 
 export const DEFAULT_LENGTH_UNIT: LengthUnit = 'm';
 
@@ -19,6 +25,7 @@ export const METRES_PER_UNIT: Record<LengthUnit, number> = {
   ft: 0.3048,
   yd: 0.9144,
   mi: 1609.344,
+  mil: 0.0000254,
 };
 
 /** The decimals that show a millimetre or finer (D22): `152008.123` m, `152008123` mm, `152.008123` km. */
@@ -31,15 +38,18 @@ export const LENGTH_DECIMALS: Record<LengthUnit, number> = {
   ft: 3,
   yd: 3,
   mi: 7,
+  mil: 0,
 };
 
 export const isLengthUnit = (value: unknown): value is LengthUnit => LENGTH_UNITS.includes(value as LengthUnit);
 
+export const isBoardUnit = (value: unknown): value is LengthUnit => BOARD_UNITS.includes(value as LengthUnit);
+
 const NUMBER = String.raw`[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?`;
-const WITH_UNIT = new RegExp(String.raw`^(${NUMBER})\s*(mm|cm|km|m|in|ft|yd|mi|"|')?$`, 'i');
+const WITH_UNIT = new RegExp(String.raw`^(${NUMBER})\s*(mm|cm|km|m|in|ft|yd|mil|mi|"|')?$`, 'i');
 
 /** What a suffix names. `m` is metres, `mi` miles; a quote is inches and an apostrophe feet. */
-const SUFFIXES: Record<string, LengthUnit> = { mm: 'mm', cm: 'cm', m: 'm', km: 'km', in: 'in', '"': 'in', ft: 'ft', "'": 'ft', yd: 'yd', mi: 'mi' };
+const SUFFIXES: Record<string, LengthUnit> = { mm: 'mm', cm: 'cm', m: 'm', km: 'km', in: 'in', '"': 'in', ft: 'ft', "'": 'ft', yd: 'yd', mi: 'mi', mil: 'mil' };
 
 /**
  * Reads a length as a user types it and returns metres, or null: a plain number in `unit`, or a number with its own
@@ -74,7 +84,7 @@ export function formatArea(squareMetres: number, unit: LengthUnit, options: { su
 }
 
 /** `$INSUNITS` values (`UnitsType`) that are a unit offered here, and the other way round. */
-const INSUNITS_OF_UNIT: Record<LengthUnit, number> = { in: 1, ft: 2, mi: 3, mm: 4, cm: 5, m: 6, km: 7, yd: 10 };
+const INSUNITS_OF_UNIT: Record<LengthUnit, number> = { in: 1, ft: 2, mi: 3, mm: 4, cm: 5, m: 6, km: 7, mil: 9, yd: 10 };
 const UNIT_OF_INSUNITS = new Map<number, LengthUnit>(LENGTH_UNITS.map((unit) => [INSUNITS_OF_UNIT[unit], unit]));
 
 /** Metres in one drawing unit, for every `UnitsType` the format has; Unitless (0) has none of its own. */
@@ -129,6 +139,8 @@ export interface LengthScale {
   readonly unit: LengthUnit;
   /** Metres in one drawing unit. */
   readonly metresPerDrawingUnit: number;
+  /** The decimals a length shows in place of the unit's own: a PCB design's (BOARD_DECIMALS). */
+  readonly decimals?: number;
 }
 
 export const METRIC_SCALE: LengthScale = { unit: 'm', metresPerDrawingUnit: 1 };
@@ -159,12 +171,12 @@ export function parseDrawingArea(text: string, scale: LengthScale): number | nul
 
 /** A length in drawing units, as the number in the user's unit (D22), or with the unit after it. */
 export function formatDrawingLength(value: number, scale: LengthScale, options: { suffix?: boolean; decimals?: number } = {}): string {
-  return formatLength(value * scale.metresPerDrawingUnit, scale.unit, options);
+  return formatLength(value * scale.metresPerDrawingUnit, scale.unit, { ...options, decimals: options.decimals ?? scale.decimals });
 }
 
 /** An area in drawing units squared, in the user's unit squared. */
 export function formatDrawingArea(value: number, scale: LengthScale, options: { suffix?: boolean; decimals?: number } = {}): string {
-  return formatArea(value * scale.metresPerDrawingUnit * scale.metresPerDrawingUnit, scale.unit, options);
+  return formatArea(value * scale.metresPerDrawingUnit * scale.metresPerDrawingUnit, scale.unit, { ...options, decimals: options.decimals ?? scale.decimals });
 }
 
 /** A length in drawing units as a number in the user's unit: the value a box holds. */

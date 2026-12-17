@@ -3,7 +3,7 @@ using System.IO.Compression;
 namespace Mercator.Pcb.Packs;
 
 /// <summary>A converted library with its upstream's home page, for the attribution.</summary>
-internal sealed record SourcedLibrary(PackConversion Conversion, string Url)
+internal sealed record SourcedLibrary(PackConversion Conversion, string Url, Pin? Pin = null)
 {
     public PackLibrary Library => Conversion.library;
 }

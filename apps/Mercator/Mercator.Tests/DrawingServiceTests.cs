@@ -509,6 +509,35 @@ public sealed class DrawingServiceTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_copy_remembers_the_version_of_its_origin_and_an_update_moves_it()
+    {
+        // #903, D28: the pack build's hash of the part, stored beside Upstream; a copy made before has none ("version unknown").
+        var sp = Container(new User("users/1"), rights: new HeldRights($"{PcbKinds.NewPcbSymbol}/Drawing"));
+        const string v1 = "0123456789abcdef0123456789abcdef";
+        const string v2 = "fedcba9876543210fedcba9876543210";
+        var made = await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "R") with { Upstream = "kicad/Device:R", UpstreamVersion = v1 }, default));
+        Status(made).Should().Be(200);
+        var key = Body(made).GetProperty("key").GetString()!;
+        var old = await Call(sp, s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "C") with { Upstream = "kicad/Device:C" }, default));
+        Status(old).Should().Be(200);
+        Task<IResult> Symbols() => Call(sp, s => s.ListAsync(nameof(EMercatorDrawingKind.PcbSymbol), default));
+        Listed(await Symbols(), "upstreamVersion").Should().BeEquivalentTo([v1, (string?)null]);
+
+        Status(await Call(sp, s => s.UpdateAsync(key, new UpdateDrawingRequest(null, null, null, null, null, v2), default))).Should().Be(200);
+        Listed(await Symbols(), "upstreamVersion").Should().BeEquivalentTo([v2, (string?)null]);
+
+        async Task<string?> Refused(Func<DrawingService, Task<IResult>> call)
+        {
+            var result = await Call(sp, call);
+            Status(result).Should().Be(400);
+            return Body(result).GetProperty("code").GetString();
+        }
+        (await Refused(s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "X") with { Upstream = "kicad/Device:X", UpstreamVersion = "nope" }, default))).Should().Be("drawing.upstreamVersion");
+        (await Refused(s => s.CreateAsync(Made(EMercatorDrawingKind.PcbSymbol, "Y") with { UpstreamVersion = v1 }, default))).Should().Be("drawing.upstreamVersion");
+        (await Refused(s => s.UpdateAsync(key, new UpdateDrawingRequest(null, null, null, null, null, "nope"), default))).Should().Be("drawing.upstreamVersion");
+    }
+
+    [Fact]
     public async Task A_symbol_or_footprint_keeps_its_library_and_the_part_it_copies_and_a_drawing_has_neither()
     {
         // PCB PRD D6, D8, §5.4 L8: the parts page groups a user's own parts by library, and marks the built-in parts copied.
@@ -901,6 +930,36 @@ public sealed class DrawingServiceTests : MercatorTest
         Status(stale).Should().Be(409);
         Body(stale).GetProperty("version").GetInt64().Should().Be(2);
         Records(await ReadAsync(sp, key)).Keys.Should().BeEquivalentTo(["1"]);
+    }
+
+    [Fact]
+    public async Task Only_a_save_that_changes_an_entity_moves_when_the_entities_last_changed()
+    {
+        // docs/mercator_pcb_PRD.md §5.8, the settle rule: a link compares this time, so a save of head records only (a link's own
+        // bookkeeping) never makes the drawing look changed to a drawing that links it.
+        var sp = Container(new User("users/1"));
+        var key = await CreateAsync(sp);
+        Status(await ApplyAsync(sp, key, 1, UpsertIn("1F:0:0:0", "20"))).Should().Be(200);
+        DateTimeOffset? entities;
+        using (var session = Store.OpenSession())
+        {
+            var drawing = (await session.LoadAsync<Drawing>($"Drawings/{key}"))!;
+            drawing.EntitiesModifiedAt.HasValue.Should().BeTrue("a save with an entity sets it");
+            (drawing.EntitiesModifiedAt == drawing.ModifiedAt).Should().BeTrue("a save with an entity moves both");
+            entities = drawing.EntitiesModifiedAt;
+        }
+
+        Status(await ApplyAsync(sp, key, 2, new DrawingOp("head", null, null, Json("""{"schema":1,"document":{"$t":"CadDocument"}}""")))).Should().Be(200);
+        using (var session = Store.OpenSession())
+        {
+            var drawing = (await session.LoadAsync<Drawing>($"Drawings/{key}"))!;
+            (drawing.EntitiesModifiedAt == entities).Should().BeTrue("a save of head records only leaves it");
+            (drawing.ModifiedAt > entities).Should().BeTrue("the head save is a save");
+        }
+
+        // The list states it, so a link's page compares it.
+        var list = Body(await Call(sp, s => s.ListAsync(null, default)));
+        list.GetProperty("drawings")[0].GetProperty("entitiesModifiedAt").GetDateTimeOffset().Should().Be(entities!.Value);
     }
 
     [Fact]

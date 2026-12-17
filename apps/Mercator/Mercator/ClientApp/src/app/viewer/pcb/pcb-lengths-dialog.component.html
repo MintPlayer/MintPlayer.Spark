@@ -1,0 +1,41 @@
+<!-- Five columns and a long list: wide, and the list scrolls inside the window. -->
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbLengths' | t }}</ng-container>
+  @if (open()) {
+    <div data-pcb-lengths>
+      @if (rows(); as list) {
+        @if (list.length === 0) {
+          <p class="note" data-pcb-lengths-none>{{ 'app.pcbLengthsNone' | t }}</p>
+        } @else {
+          <bs-table [responsive]="true">
+            <thead>
+              <tr>
+                <th>{{ 'app.pcbLengthsName' | t }}</th>
+                <th>{{ 'app.pcbLengthsGroup' | t }}</th>
+                <th class="number">{{ 'app.pcbLengthsLength' | t }}</th>
+                <th class="number">{{ 'app.pcbLengthsTarget' | t }}</th>
+                <th class="number">{{ 'app.pcbLengthsOff' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of list; track row.kind + row.name + row.group) {
+                <tr [class.off]="off(row)" [attr.data-pcb-length-row]="row.name">
+                  <td>{{ row.name }}</td>
+                  <td>{{ row.kind === 'pair' ? ('app.pcbLengthsPair' | t) : row.group }}</td>
+                  <td class="number">{{ text(row.length) }}</td>
+                  <td class="number">{{ row.kind === 'pair' ? '±' + text(row.tolerance) : text(row.target) + ' ±' + text(row.tolerance) }}</td>
+                  <td class="number">{{ row.kind === 'pair' ? text(row.skew) : text(row.off) }}</td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        }
+      } @else {
+        <p class="note" data-pcb-lengths-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.primary" (click)="dismissed.emit()" data-pcb-lengths-close>{{ 'app.pcbLengthsClose' | t }}</button>
+  </ng-container>
+</bs-modal>

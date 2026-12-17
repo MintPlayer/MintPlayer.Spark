@@ -1,0 +1,123 @@
+// An Excellon drill file writer (docs/mercator_pcb_PRD.md §5.7 F1, D15, D16, spike S7): metric, absolute, decimal coordinates, one file
+// for the plated holes (PTH: a pad's hole and a via) and one for the others (NPTH), each with the X2 attributes as comments
+// (`; #@! TF.FileFunction,Plated,1,4,PTH`) and each tool's `.AperFunction`.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { decimalText } from "./gerber"
+
+// What a hole is for, as the tool's .AperFunction names it: via, component or mechanical.
+class DrillHole {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var diameter: f64 = 0.0
+  var kind: string = "component"
+}
+
+class ExcellonWriter {
+  // Plated holes (PTH) or not (NPTH).
+  var plated: bool = true
+  // The copper layers the holes go through, from and to as 1-based numbers: 1 and the board's layer count.
+  var fromLayer: i32 = 1
+  var toLayer: i32 = 2
+  // The span's kind in the file function of a plated file: "PTH" (through), "Blind" or "Buried" (Gerber job spec, TF.FileFunction).
+  // Its tools keep `Plated,PTH,ViaDrill` as their aperture function, as KiCad writes them for the span files.
+  var span: string = "PTH"
+  var software: string = ""
+  var version: string = ""
+  var date: string = ""
+  var projectName: string = ""
+  var projectGuid: string = ""
+  var holes: List<DrillHole> = List<DrillHole>()
+
+  fn add(x: f64, y: f64, diameter: f64, kind: string) {
+    let hole = DrillHole()
+    hole.x = x
+    hole.y = y
+    hole.diameter = diameter
+    hole.kind = kind
+    this.holes.add(hole)
+  }
+
+  private fn functionName(kind: string): string {
+    var what = "ComponentDrill"
+    if kind == "via" {
+      what = "ViaDrill"
+    } else if kind == "mechanical" {
+      what = "MechanicalDrill"
+    }
+    if this.plated {
+      return "Plated,PTH," + what
+    }
+    return "NonPlated,NPTH," + what
+  }
+
+  // The tools: one per diameter and kind, the smallest diameter first (T1).
+  private fn tools(): List<DrillHole> {
+    let found = List<DrillHole>()
+    for h in this.holes {
+      var known = false
+      for t in found {
+        if t.kind == h.kind && decimalText(t.diameter, 4) == decimalText(h.diameter, 4) {
+          known = true
+        }
+      }
+      if !known {
+        found.add(h)
+      }
+    }
+    // An insertion sort: by diameter, then by kind.
+    for i in 1..found.count {
+      let item = found[i]
+      var j = i - 1
+      while j >= 0 && (found[j].diameter > item.diameter || (found[j].diameter == item.diameter && compareOrdinal(found[j].kind, item.kind) > 0)) {
+        found[j + 1] = found[j]
+        j = j - 1
+      }
+      found[j + 1] = item
+    }
+    return found
+  }
+
+  fn text(): string {
+    let lines = List<string>()
+    var what = "NonPlated," + "${this.fromLayer}" + "," + "${this.toLayer}" + ",NPTH"
+    if this.plated {
+      what = "Plated," + "${this.fromLayer}" + "," + "${this.toLayer}" + "," + this.span
+    }
+    lines.add("M48")
+    lines.add("; DRILL file {" + this.software + " " + this.version + "}")
+    lines.add("; FORMAT={-:-/ absolute / metric / decimal}")
+    lines.add("; #@! TF.GenerationSoftware," + this.software + "," + this.version)
+    lines.add("; #@! TF.CreationDate," + this.date)
+    lines.add("; #@! TF.ProjectId," + this.projectName + "," + this.projectGuid + ",1")
+    lines.add("; #@! TF.FileFunction," + what)
+    lines.add("; #@! TF.FilePolarity,Positive")
+    lines.add("FMAT,2")
+    lines.add("METRIC")
+    let tools = this.tools()
+    for i in 0..tools.count {
+      lines.add("; #@! TA.AperFunction," + this.functionName(tools[i].kind))
+      lines.add("T${i + 1}C" + decimalText(tools[i].diameter, 4))
+      lines.add("; #@! TD")
+    }
+    lines.add("%")
+    lines.add("G90")
+    lines.add("G05")
+    for i in 0..tools.count {
+      lines.add("T${i + 1}")
+      for h in this.holes {
+        if h.kind == tools[i].kind && decimalText(h.diameter, 4) == decimalText(tools[i].diameter, 4) {
+          lines.add("X" + decimalText(h.x, 6) + "Y" + decimalText(h.y, 6))
+        }
+      }
+    }
+    lines.add("M30")
+    var result = ""
+    for i in 0..lines.count {
+      result = result + lines[i] + "\n"
+    }
+    return result
+  }
+}

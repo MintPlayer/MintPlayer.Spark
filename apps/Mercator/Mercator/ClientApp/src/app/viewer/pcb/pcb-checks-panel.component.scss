@@ -1,0 +1,119 @@
+/*
+ * The Checks window's list takes what its window leaves and scrolls inside, so "Check again" stays in view; as the typed numbers' window
+ * does (typed-numbers-panel.component.scss).
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+/* The links that need a look (PCB PRD §5.8 J7): one line above the markers, its button to the Links window. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.checks {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  > ::ng-deep form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem;
+  }
+}
+
+.none {
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.tools {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  button {
+    min-height: 2.25rem;
+  }
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 6rem;
+  overflow: auto;
+
+  td {
+    vertical-align: middle;
+  }
+
+  /* Followups PRD D19 (#881): a row shows its check. */
+  tr {
+    cursor: pointer;
+  }
+
+  .severity {
+    width: 1.75rem;
+    color: var(--bs-warning-text-emphasis);
+  }
+
+  .message {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .sheet,
+  .reason {
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+  }
+
+  .exclude {
+    display: flex;
+    gap: 0.25rem;
+
+    input {
+      flex: 1 1 auto;
+      min-width: 6rem;
+    }
+  }
+
+  .buttons {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+// An error has its own colour and bold words, not a colour alone.
+.error {
+  .severity {
+    color: var(--bs-danger-text-emphasis);
+  }
+
+  [data-pcb-marker-text] {
+    font-weight: 600;
+  }
+}
+
+.excluded {
+  opacity: 0.65;
+}

@@ -23,6 +23,8 @@ public sealed partial class MercatorAccessTests
         "MercatorAccountHooks.cs",
         "PcbComponentActions.cs",
         "PcbComponentService.cs",
+        "ProjectActions.cs",
+        "ProjectService.cs",
         "Storage_ByOwner.cs",
     ];
 

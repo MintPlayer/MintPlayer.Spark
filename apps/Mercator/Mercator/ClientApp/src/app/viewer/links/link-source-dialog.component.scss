@@ -1,0 +1,20 @@
+/* The source picker's list scrolls inside the modal, so the filter stays in view (§5.8 J5, J6). */
+.note {
+  margin-bottom: 0.5rem;
+}
+
+.list {
+  max-height: 50vh;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+}
+
+.kind,
+.when {
+  color: var(--bs-secondary-color);
+  white-space: nowrap;
+}
+
+.choose {
+  text-align: end;
+}

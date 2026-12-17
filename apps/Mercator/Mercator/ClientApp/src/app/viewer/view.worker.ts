@@ -20,6 +20,7 @@ import {
   type ClipboardPayload,
   type ClipboardRow,
   type ClipboardShape,
+  type CurrentBlock,
   type HeadTargets,
   type SkippedShapes,
   type BlockDefinition,
@@ -219,7 +220,7 @@ import { isPcbKind, type DrawingKind } from './style-protocol';
 import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { boundaryChange, remapCopies } from './associative-change';
-import { editLayerFor, isMercatorAppId, layerModeEdit } from './layer-mode-edit';
+import { editLayerFor, isMercatorAppId, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
@@ -265,7 +266,12 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
+import { pcbModify } from './worker/pcb-modify';
+import { pcbFollowersInCommand } from './worker/pcb-followers';
+import { statedLinks } from './worker/document-links';
+import { linkModify } from './worker/reference-links';
 import { annotateChange, answerAnnotateQuery, dimensionEditModify, followInCommand, noteCellRecords, noteFollowOperations, postAnnotateSnapshot, releaseInCommand, transformPictures, viewFollowersInCommand } from './worker/annotations/worker-glue';
 import type { TransformedDimension } from './worker/annotations/transform-pictures';
 import type { RelaidCell } from './annotate/annotation.protocol';
@@ -408,6 +414,13 @@ const stylesHost = (view: Opened): StylesHost => ({
   freshDocument: (owner, handles) => freshDocument(view, owner, handles),
   placeLoaded: (owners, handles) => placeLoaded(view, owners, handles),
   pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
+  payloadBlocks: (payload, name, redefine) => {
+    const { document } = view.builder.entities([]);
+    const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false, redefine);
+    // As a paste does: the rows go into the document at once, so what the same command still does finds them.
+    if (command.operations.length > 0) view.builder.apply(command.operations);
+    return command;
+  },
 });
 
 let current: Opened | null = null;
@@ -983,6 +996,8 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
     // The first link of a drawing registers its application id (§5.42): in the same command, so undo takes it back.
     if (linked.length > 0 || entities.some((entity) => linksOf(entity).size > 0)) command = withAppId(view, command);
+    // PCB PRD §5.5 C4: a wire drawn onto another's middle gets its junction in the same command.
+    command = await pcbFollowersInCommand(stylesHost(view), request.owner, command);
     command = recorded(view, command);
     operations = command.operations;
   } else if (request.type === 'undo') {
@@ -1101,6 +1116,16 @@ async function modify(view: Opened, request: Extract<ViewRequest, { type: 'modif
   // Styles PRD D27, D28: Insert symbol, Hotspot, Snap point and a point's symbol, with copy on use in the same command.
   if (request.change.kind === 'symbol') {
     await symbolModify(stylesHost(view), { name: request.name, owner: request.owner, entities: request.entities, op: request.change.op, uses: request.styles, scale: modelPrintScaleOf(view), current: request.current, pointLabels: request.pointLabels });
+    return;
+  }
+  // PCB PRD §5.5: a design's own changes, a component's copy, a placed gate, ANNOTATE, an excluded check (./worker/pcb-modify.ts).
+  if (request.change.kind === 'pcb') {
+    await pcbModify(stylesHost(view), request, request.change);
+    return;
+  }
+  // PCB PRD §5.8 J5, J7: a drawing's references to other documents (./worker/reference-links.ts).
+  if (request.change.kind === 'link') {
+    await linkModify(stylesHost(view), request, request.change);
     return;
   }
   // Surveying PRD D5: each point gets a number of its own.
@@ -1291,6 +1316,8 @@ async function withAssociates(view: Opened, owner: string, command: Command): Pr
     const object = view.builder.detached([[handle, record], ...parts.filter(([key]) => key !== handle)])[0];
     return object instanceof Entity ? object : null;
   };
+  // PCB PRD §5.5 C4: the wires stay on what they ended on, and the junctions follow; first, so the planes and dimensions see them.
+  command = await pcbFollowersInCommand(stylesHost(view), owner, command);
   const change = boundaryChange(command, decode);
   // Annotation PRD D6, D28: the dimensions that follow the changed shapes move in the same command.
   command = await followInCommand(stylesHost(view), owner, command, change.changed, change.removed);
@@ -1751,11 +1778,13 @@ async function answerStyleOf(view: Opened, request: Extract<ViewRequest, { type:
 async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { type: 'quickSelect' }>): Promise<void> {
   const cells = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length);
   const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
-  const { entities } = view.builder.entities(keyed);
+  const { entities, document } = view.builder.entities(keyed);
   const hidden = new Set(request.hidden);
   const matches = new Map<string, number | null>();
+  // A board item's Net is asked by its name (followups PRD D7, #884).
+  const nets = new Map((document.header.pcb?.nets ?? []).map((net) => [net.id, net.name] as const));
   const take = (handle: string, entity: Entity, cell: number | null) => {
-    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query)) matches.set(handle, cell);
+    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query, nets)) matches.set(handle, cell);
   };
   entities.forEach((own, i) => own.forEach(([handle, entity]) => take(handle, entity, cells[i])));
   // An entity a command changed is the edit layer's now, whichever cell it began in.
@@ -2325,7 +2354,10 @@ async function setLayerMode(view: Opened, request: Extract<ViewRequest, { type: 
     view.saves.placed(edit.registered, HEAD_PLACE);
   }
   view.history.record(edit.command);
-  await applyEdit(view, edit.command.operations, [], started);
+  // Followups PRD D26 (#889): the owners with entities on the layer have their edit layers and snaps built again, so the page's copy
+  // follows the layer's new state rather than the one it was built in.
+  const owners = ownersOnLayer([...view.layoutOwners, ...view.cells.map((cell) => cell.owner)], request.layer, (owner) => view.builder.editEntities(owner).entities.map(([, entity]) => entity));
+  await applyEdit(view, edit.command.operations, owners, started);
 }
 
 /**
@@ -2482,60 +2514,20 @@ async function duplicateShapes(view: Opened, request: Extract<ViewRequest, { typ
 }
 
 /**
- * Writes a payload into the layout `owner` as one command, one undo step (D30): the linetypes, text styles and layers the
- * drawing lacks, the shapes with their head references mapped by name (D31) under new handles, their links kept among
- * themselves (D33), and the MERCATOR application id when a link survived. The source drawing keeps its handles.
+ * The head rows a payload names that the drawing lacks (D31; styles PRD D45, S7), made: the application ids, linetypes, text styles and
+ * layers, then the blocks from their definitions, each one's command composed into one; nothing when the payload is the drawing's own
+ * (`same`). With the target handles by kind and name, which the shapes' references are led to. The caller applies the command. A paste
+ * uses it, and so does a PCB design's copy of a component, whose payloads are a block each (PCB PRD §5.5 C3).
  */
-async function pastePayload(
+function payloadHeads(
   view: Opened,
   payload: ClipboardPayload,
-  seq: number,
-  owner: string,
   name: string,
-  [dx, dy]: readonly [number, number],
-  copySkipped: readonly SkippedShapes[] = [],
-  // Styles PRD D45: an import into the drawing places its shapes by a matrix (the CRS transformed, or the active system), and
-  // is no paste from another drawing, so the CRS refusal does not apply.
-  placement: Similarity | null = null,
-  // Surveying PRD D31: paste special with exchanged axes, shape by shape; its `placement` stays null then.
-  special: SpecialPaste | null = null,
-  // Paste special is a paste from the clipboard, not an import: another coordinate system still refuses it. A preview records
-  // nothing, and answers with the outlines.
-  purpose: 'paste' | 'special' | 'preview' = 'paste',
-): Promise<void> {
-  const started = performance.now();
-  // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
-  // made, a template's paper has no coordinate system to warn of, and its shapes are on the new sheet, not on the one on screen
-  // (annotation PRD, found by hand 2026-12-15: they were selected there, and "no coordinate system" was said).
-  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void => {
-    if (seq < 0) return;
-    post({
-      type: 'shapesPasted',
-      seq,
-      handles,
-      count: handles.length,
-      skipped,
-      refused,
-      sourceCrs: payload.source.crs,
-      targetCrs: view.crs,
-      crsUnknown: crsUnknown(payload.source.crs, view.crs),
-    });
-  };
-  // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
-  if (payload.version !== CLIPBOARD_VERSION) {
-    answer([], [], 'empty');
-    return;
-  }
-  if ((placement === null || purpose !== 'paste') && crsRefusal(payload.source.crs, view.crs) !== null) {
-    answer([], [], 'crs');
-    return;
-  }
-  const { document } = view.builder.entities([]);
-  const ownerRecord = document.blockRecords.entries().find((record) => hexKey(record.handle) === owner);
-  if (ownerRecord === undefined) throw new Error(`The drawing has no block record ${owner}.`);
-  const blocks = document.blockRecords.entries();
-  const { shapes, skipped } = skipUnsupported(payload, blocks.map((block) => block.name));
-  const same = payload.source.drawingKey === view.key;
+  document: CadDocument,
+  blocks: readonly BlockRecord[],
+  same: boolean,
+  redefine?: ReadonlyMap<string, CurrentBlock>,
+) {
   const upper = (text: string): string => text.toUpperCase();
   const namedHandles = (records: Iterable<readonly [string, RecordObject]>, types: readonly string[]): [string, string][] =>
     [...records].filter(([, record]) => types.includes(record.$t) && typeof record['name'] === 'string').map(([handle, record]) => [record['name'] as string, handle]);
@@ -2618,6 +2610,7 @@ async function pastePayload(
       const made = createBlocks({
         payload,
         missing: missing.blocks,
+        redefine,
         targets,
         commandName: name,
         table: [document.blockRecords.handle.toString(16).toUpperCase(), blockTableRecord(blockTable, blockEntries)],
@@ -2631,6 +2624,67 @@ async function pastePayload(
       if (made !== null) command = withReplaced(command, made);
     }
   }
+  return { command, targets };
+}
+
+/**
+ * Writes a payload into the layout `owner` as one command, one undo step (D30): the linetypes, text styles and layers the
+ * drawing lacks, the shapes with their head references mapped by name (D31) under new handles, their links kept among
+ * themselves (D33), and the MERCATOR application id when a link survived. The source drawing keeps its handles.
+ */
+async function pastePayload(
+  view: Opened,
+  payload: ClipboardPayload,
+  seq: number,
+  owner: string,
+  name: string,
+  [dx, dy]: readonly [number, number],
+  copySkipped: readonly SkippedShapes[] = [],
+  // Styles PRD D45: an import into the drawing places its shapes by a matrix (the CRS transformed, or the active system), and
+  // is no paste from another drawing, so the CRS refusal does not apply.
+  placement: Similarity | null = null,
+  // Surveying PRD D31: paste special with exchanged axes, shape by shape; its `placement` stays null then.
+  special: SpecialPaste | null = null,
+  // Paste special is a paste from the clipboard, not an import: another coordinate system still refuses it. A preview records
+  // nothing, and answers with the outlines.
+  purpose: 'paste' | 'special' | 'preview' = 'paste',
+): Promise<void> {
+  const started = performance.now();
+  // A sheet's own paste (`pasteInto`, seq -1: a template's paper, a copied sheet) answers nothing. The sheet's command says what it
+  // made, a template's paper has no coordinate system to warn of, and its shapes are on the new sheet, not on the one on screen
+  // (annotation PRD, found by hand 2026-12-15: they were selected there, and "no coordinate system" was said).
+  const answer = (handles: SelectedEntity[], skipped: SkippedShapes[], refused: 'crs' | 'empty' | null): void => {
+    if (seq < 0) return;
+    post({
+      type: 'shapesPasted',
+      seq,
+      handles,
+      count: handles.length,
+      skipped,
+      refused,
+      sourceCrs: payload.source.crs,
+      targetCrs: view.crs,
+      crsUnknown: crsUnknown(payload.source.crs, view.crs),
+    });
+  };
+  // A payload of another format (a copy kept from before an update) is not read: the clipboard is as good as empty.
+  if (payload.version !== CLIPBOARD_VERSION) {
+    answer([], [], 'empty');
+    return;
+  }
+  if ((placement === null || purpose !== 'paste') && crsRefusal(payload.source.crs, view.crs) !== null) {
+    answer([], [], 'crs');
+    return;
+  }
+  const { document } = view.builder.entities([]);
+  const ownerRecord = document.blockRecords.entries().find((record) => hexKey(record.handle) === owner);
+  if (ownerRecord === undefined) throw new Error(`The drawing has no block record ${owner}.`);
+  const blocks = document.blockRecords.entries();
+  const { shapes, skipped } = skipUnsupported(payload, blocks.map((block) => block.name));
+  const same = payload.source.drawingKey === view.key;
+  const heads = payloadHeads(view, payload, name, document, blocks, same);
+  const targets = heads.targets;
+  let command = heads.command;
   // The decoding below resolves its references against the document, so the new rows go in first.
   if (command.operations.length > 0) view.builder.apply(command.operations);
 
@@ -3040,7 +3094,9 @@ function measurerOf(document: CadDocument): EntityMeasurer {
 async function takeSave(view: Opened): Promise<void> {
   const batch = view.saves.take((seed) => headWithSeed(view.contentHead, seed));
   view.tightened = batch === null ? [] : await tightenCells(view, batch);
-  post({ type: 'save', batch, unsaved: view.saves.unsaved });
+  // PCB PRD §5.8 J2: the links the drawing holds go with each save, so the server knows them without reading the content (D32).
+  const links = batch === null ? null : statedLinks(view.builder.entities([]).document);
+  post({ type: 'save', batch, unsaved: view.saves.unsaved, links });
 }
 
 /**
@@ -3813,7 +3869,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                   : data.type === 'styles'
                     ? styles(view, data)
                     : data.type === 'annotation'
-                      ? answerAnnotation(stylesHost(view), data)
+                      ? isPcbOutputQuery(data.query)
+                        ? answerPcbOutputs(stylesHost(view), data, data.query)
+                        : answerAnnotation(stylesHost(view), data)
                       : data.type === 'annotate'
                         ? answerAnnotateQuery(stylesHost(view), data)
                         : answerQuickSelect(view, data),

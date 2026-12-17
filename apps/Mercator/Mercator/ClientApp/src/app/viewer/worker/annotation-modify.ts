@@ -55,6 +55,8 @@ import {
   titleBlockCandidates,
   titleBlockShapes,
   unitsPerMetreOf,
+  isPcbDesign,
+  body3dSettings,
   type AnnotationChange,
   type AttributeSpec,
   type BlockOp,
@@ -73,6 +75,16 @@ import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/sty
 import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue } from '../annotate/annotation.protocol';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
+import { pcbCheck, pcbDangling } from './pcb-check';
+import { exportComponent, pcbComponents } from './pcb-library';
+import { pcbBoardState, pcbTrayChoice } from './pcb-board';
+import { boardStack } from './pcb-board-setup';
+import { linkFacts } from './document-links';
+import { referenceAnchors } from './reference-links';
+import { pcbBoardView, pcbDrc } from './pcb-board-view';
+import { pcbFootprintCheck } from './pcb-footprint-check';
+import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
+import { pcbAdvancedAnswer } from './pcb-advanced-query';
 
 // The worker's handling of the blocks, attributes and text styles (annotation PRD D17, M2, M6). The planners are in the snap library
 // (`block-plans.ts`, `attributes.ts`, `text-styles.ts`, `title-block.ts`); this file reads the records they need, over all the cells
@@ -91,7 +103,8 @@ const stylesOf =
     documentOf(view).textStyles.get(name) ?? null;
 
 /** The blocks a user inserts: no anonymous one (`*`), as AutoCAD's own list. */
-const userBlocks = (view: Opened): BlockRecord[] => documentOf(view).blockRecords.entries().filter((block) => !block.name.startsWith('*'));
+// A reference's block (PCB PRD §5.8 J5) is not the user's to insert or edit: its content is another document's.
+const userBlocks = (view: Opened): BlockRecord[] => documentOf(view).blockRecords.entries().filter((block) => !block.name.startsWith('*') && block.link === null);
 
 export { isAnnotationChange };
 
@@ -149,6 +162,46 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const pins = (document?.modelSpace()?.entities ?? []).filter((entity): entity is PcbPin => entity instanceof PcbPin);
       return { kind: 'pcbPins', total: pins.length, off: pinsOffGrid(pins) };
     }
+    if (query.kind === 'pcbErc') {
+      // §5.6 B7: one check, ERC and DRC together; a design without a board item has no DRC markers.
+      const document = host.view.builder.entities([]).document;
+      // #896: a footprint drawing runs the footprint-level checks instead.
+      if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document) };
+      const design = isPcbDesign(document) ? document.header.pcb : null;
+      const board = design === null ? [] : await pcbDrc(host, document, design);
+      return { kind: 'pcbErc', markers: [...(await pcbCheck(host)), ...board] };
+    }
+    if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
+    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
+    if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
+    if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host) };
+    if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part) };
+    if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, query.ask) };
+    // §5.10 T6: BODY3D's form opens with the footprint's body as it is.
+    if (query.kind === 'pcbBody3d') {
+      const pcb = host.view.builder.entities([]).document.header.pcb;
+      return { kind: 'pcbBody3d', footprint: pcb?.kind === 'Footprint', body: body3dSettings(pcb?.part?.body) };
+    }
+    if (query.kind === 'pcbStack') {
+      const document = host.view.builder.entities([]).document;
+      const design = document.header.pcb;
+      return { kind: 'pcbStack', stack: design === null || !isPcbDesign(document) ? null : await boardStack(host, document, design) };
+    }
+    if (query.kind === 'pcbBoardView' || query.kind === 'pcbRouteBoard' || query.kind === 'pcbProbe' || query.kind === 'pcbRules') {
+      const document = host.view.builder.entities([]).document;
+      const design = isPcbDesign(document) ? document.header.pcb : null;
+      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design) };
+      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true) };
+      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design) };
+      const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
+      return { kind: 'pcbProbe', probe };
+    }
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
+      // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
+      throw new Error(`${query.kind} is answered by answerPcbOutputs`);
+    }
+    if (query.kind === 'links') return { kind: 'links', links: linkFacts(host.view.builder.entities([]).document) };
+    if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };
@@ -192,17 +245,22 @@ interface Context {
   readonly said: string[];
 }
 
-/** Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. */
+/**
+ * Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. Both are the insert's own, as
+ * DXF's ATTRIB and SEQEND are: a record travels with its entity only when the entity owns it (`PartEncoder`), so an attribute owned by
+ * the layout was never saved and came back blank after a reload (docs/mercator_pcb_PRD.md §5.7, the hand check).
+ */
 export function numberInsert(insert: Insert, take: () => number): void {
   for (const attribute of insert.attributes) {
     if (attribute.handle === 0) attribute.handle = take();
     if (attribute.layer === null) attribute.layer = insert.layer;
-    if (attribute.owner === null) attribute.owner = insert.owner;
+    attribute.owner = insert;
   }
   if (insert.seqend !== null && insert.seqend.handle === 0) {
     insert.seqend.handle = take();
     insert.seqend.layer = insert.layer;
   }
+  if (insert.seqend !== null) insert.seqend.owner = insert;
 }
 
 /** Records a replaced insert made new: the saves need to know in which cell they are saved, beside their entity. */

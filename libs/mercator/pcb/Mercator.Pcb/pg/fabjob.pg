@@ -1,0 +1,258 @@
+// The files around the Gerbers and drills (docs/mercator_pcb_PRD.md §5.7 F1, D15, D16): the Gerber job file (`.gbrjob`, JSON) that
+// says what the files are, the bill of materials and the pick-and-place (CPL) as CSV. JSON and CSV are escaped here, once.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { decimalText } from "./gerber"
+import { Stackup } from "./stackup"
+
+// A JSON string with its quotes: the quote, the backslash and the control characters are escaped.
+fn jsonText(text: string): string {
+  var t = text.replaceAll("\\", "\\\\")
+  t = t.replaceAll("\"", "\\\"")
+  t = t.replaceAll("\n", "\\n")
+  t = t.replaceAll("\r", "\\r")
+  t = t.replaceAll("\t", "\\t")
+  return "\"" + t + "\""
+}
+
+// A CSV field: quoted, with its quotes doubled, when it holds a comma, a quote, a line break or an edge space.
+fn csvField(text: string): string {
+  let needs = text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")
+  if needs || text.startsWith(" ") || text.endsWith(" ") {
+    return "\"" + text.replaceAll("\"", "\"\"") + "\""
+  }
+  return text
+}
+
+fn csvLine(fields: List<string>): string {
+  var line = ""
+  for i in 0..fields.count {
+    if i > 0 {
+      line = line + ","
+    }
+    line = line + csvField(fields[i])
+  }
+  return line + "\r\n"
+}
+
+// One file of the job: its name, its .FileFunction and its .FilePolarity.
+class JobFile {
+  var path: string = ""
+  var role: string = ""
+  var polarity: string = "Positive"
+}
+
+class JobWriter {
+  var vendor: string = "MintPlayer"
+  var software: string = ""
+  var version: string = ""
+  var date: string = ""
+  var projectName: string = ""
+  var projectGuid: string = ""
+  var projectRevision: string = "1"
+  // The board's size in mm, from its outline.
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+  var layers: i32 = 2
+  var thickness: f64 = 1.6
+  var finish: string = ""
+  var clearance: f64 = 0.2
+  var minWidth: f64 = 0.2
+  var files: List<JobFile> = List<JobFile>()
+  // The stack-up for the job's `MaterialStackup`, written only when `hasStackup`.
+  var hasStackup: bool = false
+  var stackup: Stackup = Stackup()
+
+  fn add(path: string, role: string, polarity: string) {
+    let f = JobFile()
+    f.path = path
+    f.role = role
+    f.polarity = polarity
+    this.files.add(f)
+  }
+
+  fn text(): string {
+    var s = "{\n"
+    s = s + "  \"Header\": {\n"
+    s = s + "    \"GenerationSoftware\": {\n"
+    s = s + "      \"Vendor\": " + jsonText(this.vendor) + ",\n"
+    s = s + "      \"Application\": " + jsonText(this.software) + ",\n"
+    s = s + "      \"Version\": " + jsonText(this.version) + "\n"
+    s = s + "    },\n"
+    s = s + "    \"CreationDate\": " + jsonText(this.date) + "\n"
+    s = s + "  },\n"
+    s = s + "  \"GeneralSpecs\": {\n"
+    s = s + "    \"ProjectId\": {\n"
+    s = s + "      \"Name\": " + jsonText(this.projectName) + ",\n"
+    s = s + "      \"GUID\": " + jsonText(this.projectGuid) + ",\n"
+    s = s + "      \"Revision\": " + jsonText(this.projectRevision) + "\n"
+    s = s + "    },\n"
+    s = s + "    \"Size\": {\n"
+    s = s + "      \"X\": " + decimalText(this.sizeX, 6) + ",\n"
+    s = s + "      \"Y\": " + decimalText(this.sizeY, 6) + "\n"
+    s = s + "    },\n"
+    s = s + "    \"LayerNumber\": ${this.layers},\n"
+    s = s + "    \"BoardThickness\": " + decimalText(this.thickness, 6) + ",\n"
+    s = s + "    \"Finish\": " + jsonText(this.finish) + "\n"
+    s = s + "  },\n"
+    s = s + "  \"DesignRules\": [\n"
+    s = s + "    {\n"
+    s = s + "      \"Layers\": \"Outer\",\n"
+    s = s + "      \"PadToPad\": " + decimalText(this.clearance, 6) + ",\n"
+    s = s + "      \"PadToTrack\": " + decimalText(this.clearance, 6) + ",\n"
+    s = s + "      \"TrackToTrack\": " + decimalText(this.clearance, 6) + ",\n"
+    s = s + "      \"MinLineWidth\": " + decimalText(this.minWidth, 6) + "\n"
+    s = s + "    }\n"
+    s = s + "  ],\n"
+    s = s + "  \"FilesAttributes\": [\n"
+    for i in 0..this.files.count {
+      let f = this.files[i]
+      s = s + "    {\n"
+      s = s + "      \"Path\": " + jsonText(f.path) + ",\n"
+      s = s + "      \"FileFunction\": " + jsonText(f.role) + ",\n"
+      s = s + "      \"FilePolarity\": " + jsonText(f.polarity) + "\n"
+      if i < this.files.count - 1 {
+        s = s + "    },\n"
+      } else {
+        s = s + "    }\n"
+      }
+    }
+    if this.hasStackup {
+      s = s + "  ],\n"
+      s = s + this.stackupText()
+    } else {
+      s = s + "  ]\n"
+    }
+    s = s + "}\n"
+    return s
+  }
+
+  // The job file's `MaterialStackup` (Ucamco's Gerber job format), top to bottom: each layer's Type (Legend, SolderMask, Copper,
+  // Dielectric), Thickness, Material, Name and for the non-copper ones DielectricConstant and LossTangent (as text, as KiCad writes
+  // them). The silkscreens, which have no thickness in the stack-up, open and close the list.
+  private fn stackupText(): string {
+    var s = "  \"MaterialStackup\": [\n"
+    s = s + "    {\n      \"Type\": \"Legend\",\n      \"Name\": \"Top Silk Screen\"\n    },\n"
+    for i in 0..this.stackup.layers.count {
+      let l = this.stackup.layers[i]
+      var layerType = "Dielectric"
+      if l.kind == "copper" {
+        layerType = "Copper"
+      } else if l.kind == "soldermask" {
+        layerType = "SolderMask"
+      }
+      s = s + "    {\n"
+      s = s + "      \"Type\": " + jsonText(layerType) + ",\n"
+      s = s + "      \"Thickness\": " + decimalText(l.thickness, 6) + ",\n"
+      if l.kind != "copper" {
+        s = s + "      \"Material\": " + jsonText(l.material) + ",\n"
+        s = s + "      \"DielectricConstant\": " + jsonText(decimalText(l.epsilonR, 4)) + ",\n"
+        s = s + "      \"LossTangent\": " + jsonText(decimalText(l.lossTangent, 4)) + ",\n"
+      }
+      s = s + "      \"Name\": " + jsonText(l.name) + "\n"
+      s = s + "    },\n"
+    }
+    s = s + "    {\n      \"Type\": \"Legend\",\n      \"Name\": \"Bottom Silk Screen\"\n    }\n"
+    s = s + "  ]\n"
+    return s
+  }
+}
+
+// One line of the bill of materials: the parts that share a value, a footprint and an LCSC number.
+class BomLine {
+  var value: string = ""
+  var footprint: string = ""
+  var partNumber: string = ""
+  var designators: List<string> = List<string>()
+}
+
+fn joinTexts(items: List<string>, separator: string): string {
+  var result = ""
+  for i in 0..items.count {
+    if i > 0 {
+      result = result + separator
+    }
+    result = result + items[i]
+  }
+  return result
+}
+
+// JLCPCB's columns (Comment, Designator, Footprint, LCSC Part #); any other style the same plus the quantity.
+fn bomCsv(lines: List<BomLine>, style: string): string {
+  let header = List<string>()
+  header.add("Comment")
+  header.add("Designator")
+  header.add("Footprint")
+  if style != "jlcpcb" {
+    header.add("Quantity")
+  }
+  header.add("LCSC Part #")
+  var result = csvLine(header)
+  for l in lines {
+    let row = List<string>()
+    row.add(l.value)
+    row.add(joinTexts(l.designators, ","))
+    row.add(l.footprint)
+    if style != "jlcpcb" {
+      row.add("${l.designators.count}")
+    }
+    row.add(l.partNumber)
+    result = result + csvLine(row)
+  }
+  return result
+}
+
+// One part of the pick-and-place file: its centre, its rotation (already with the footprint's offset) and its side.
+class CplRow {
+  var designator: string = ""
+  var value: string = ""
+  var footprint: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  var bottom: bool = false
+}
+
+// JLCPCB's columns (Designator, Mid X, Mid Y, Layer, Rotation); any other style the older Designator, Val, Package, Mid X, Mid Y,
+// Rotation, Layer. Millimetres, the side as Top or Bottom.
+fn cplCsv(rows: List<CplRow>, style: string): string {
+  let header = List<string>()
+  if style == "jlcpcb" {
+    header.add("Designator")
+    header.add("Mid X")
+    header.add("Mid Y")
+    header.add("Layer")
+    header.add("Rotation")
+  } else {
+    header.add("Designator")
+    header.add("Val")
+    header.add("Package")
+    header.add("Mid X")
+    header.add("Mid Y")
+    header.add("Rotation")
+    header.add("Layer")
+  }
+  var result = csvLine(header)
+  for r in rows {
+    let side = if r.bottom { "Bottom" } else { "Top" }
+    let row = List<string>()
+    row.add(r.designator)
+    if style != "jlcpcb" {
+      row.add(r.value)
+      row.add(r.footprint)
+    }
+    row.add(decimalText(r.x, 4))
+    row.add(decimalText(r.y, 4))
+    if style == "jlcpcb" {
+      row.add(side)
+      row.add(decimalText(r.rotation, 3))
+    } else {
+      row.add(decimalText(r.rotation, 3))
+      row.add(side)
+    }
+    result = result + csvLine(row)
+  }
+  return result
+}

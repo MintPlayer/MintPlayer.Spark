@@ -21,6 +21,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- The checks' own test (apps/Mercator/Mercator.Tests, PackChecksTests). -->
+		<InternalsVisibleTo Include="Mercator.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<None Include="pins.txt;fetch.sh;packs.nuget.config" />
 	</ItemGroup>
 

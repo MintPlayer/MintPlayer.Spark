@@ -27,6 +27,10 @@ import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
+import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
+import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
+import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
+import { LinksPanelComponent } from '../viewer/links/links-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import { TimelineComponent } from './timeline/timeline.component';
@@ -49,10 +53,11 @@ import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import type { DrawingKind } from '../viewer/style-protocol';
 import { toolCommands, toolShown } from './tool-commands';
+import type { ToolTree } from './tool-presets';
 import { modePressed } from './tool-modes';
 import { ToolSetService } from './tool-set.service';
 import { whenStill } from './when-still';
-import { barGroups, isOwn, withBarChange, type ToolBarGroup } from './tool-tree';
+import { barGroups, isOwn, shownTree, withBarChange, type ToolBarGroup } from './tool-tree';
 import {
   AIDS_PANE,
   arrangedLayout,
@@ -68,6 +73,10 @@ import {
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
+  BOARD_PANE,
+  BOARD3D_PANE,
+  CHECKS_PANE,
+  LINKS_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -128,6 +137,10 @@ const SIZE_TOOL = 'cycleSize';
     PointsPanelComponent,
     TimelineComponent,
     TypedNumbersPanelComponent,
+    PcbBoardPanelComponent,
+    PcbBoard3dPanelComponent,
+    PcbChecksPanelComponent,
+    LinksPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -156,6 +169,10 @@ export default class EditorComponent {
   protected readonly stylesPane = STYLES_PANE;
   protected readonly pointsPane = POINTS_PANE;
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
+  protected readonly checksPane = CHECKS_PANE;
+  protected readonly boardPane = BOARD_PANE;
+  protected readonly board3dPane = BOARD3D_PANE;
+  protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
@@ -166,7 +183,7 @@ export default class EditorComponent {
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
-    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t);
+    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint');
   });
 
   /**
@@ -174,7 +191,7 @@ export default class EditorComponent {
    * dimension's menu and from the Windows menu. With a toggle of its own, the toolbar took a fourth row on a phone, beside the Sheets and Insert
    * windows' toggles, and the drawing kept 25 pixels of height while the tools were customized (found by the E2E tests on CI, 2026-12-15).
    */
-  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE));
+  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE && window.pane !== CHECKS_PANE));
   protected readonly reset = RESET;
   protected readonly customize = CUSTOMIZE;
   protected readonly retry = RETRY;
@@ -231,6 +248,18 @@ export default class EditorComponent {
   protected readonly labels = computed<Partial<DockLabels>>(() => ({
     dock: this.lang.t('app.windows'),
     close: this.lang.t('app.windowClose'),
+    // Maximise and the pane menu (followups PRD D10, mintplayer-ng-bootstrap#507): the words a user sees and hears.
+    maximize: this.lang.t('app.windowMaximize'),
+    restore: this.lang.t('app.windowRestore'),
+    maximized: this.lang.t('app.windowMaximized'),
+    restored: this.lang.t('app.windowRestored'),
+    paneMenu: this.lang.t('app.windowMenu'),
+    menuMaximize: this.lang.t('app.windowMenuMaximize'),
+    menuRestore: this.lang.t('app.windowMenuRestore'),
+    menuMove: this.lang.t('app.windowMenuMove'),
+    menuFloat: this.lang.t('app.windowMenuFloat'),
+    menuAutoHide: this.lang.t('app.windowMenuAutoHide'),
+    menuClose: this.lang.t('app.windowMenuClose'),
     locale: this.lang.language(),
   }));
 
@@ -459,7 +488,16 @@ export default class EditorComponent {
   }
 
   private toolDock(): ToolDock {
-    return { tree: this.tools.tree(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
+    return { tree: this.shownTools(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
+  }
+
+  /** The tree the dock lays the windows out by: the buttons this drawing shows, as the bars do; all of them while customizing. */
+  private shownTools(): ToolTree {
+    if (this.customizing()) return this.tools.tree();
+    const styleDrawing = this.styleDrawing();
+    const finger = this.finger();
+    const kind = this.drawingKind();
+    return shownTree(this.tools.tree(), (command) => toolShown(command, styleDrawing, finger, kind));
   }
 
   /**

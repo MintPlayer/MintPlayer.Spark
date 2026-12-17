@@ -18,3 +18,20 @@ export async function pcbPartTemplate(kind: 'PcbSymbol' | 'PcbFootprint'): Promi
   const document = partTemplate(await newDrawingTemplate(), kind === 'PcbSymbol' ? 'Symbol' : 'Footprint');
   return new Blob([writeDocumentDxf(document).data as BlobPart]);
 }
+
+/**
+ * What "New PCB design" starts from (§5.5 C2): the new-drawing template in mm with the design's `PcbDesign` and the layers of the schematic
+ * and a 2-layer board (D9), and its first sheet, "Sheet 1" in the user's language: A4 landscape with a frame and a title block. The board
+ * is model space (S2). `text` translates the sheet's name and the title block's labels.
+ */
+export async function pcbDesignTemplate(text: (key: string) => string): Promise<Blob> {
+  const [{ writeDocumentDxf }, { designTemplate }, { firstSchematicSheet }, { newDrawingTemplate }] = await Promise.all([
+    import('@mintplayer/mercator-cad'),
+    import('@mintplayer/mercator-pcb'),
+    import('@mintplayer/mercator-snap'),
+    import('./new-drawing-template'),
+  ]);
+  const document = designTemplate(await newDrawingTemplate());
+  firstSchematicSheet(document, text('app.pcbFirstSheet'), undefined, text);
+  return new Blob([writeDocumentDxf(document).data as BlobPart]);
+}

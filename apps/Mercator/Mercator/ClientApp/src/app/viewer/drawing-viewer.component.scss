@@ -109,61 +109,6 @@ canvas.loupe {
   }
 }
 
-/* The grid (§5.39): under the overlay, over the canvas. */
-/* The axes of the active system drawn on the drawing (styles PRD D38): X red, Y green, labelled. */
-.axes-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-
-  path {
-    fill: none;
-    stroke-width: 1.5;
-    opacity: 0.85;
-  }
-
-  .axis-x {
-    stroke: #d9302c;
-  }
-
-  .axis-y {
-    stroke: #2a9d3f;
-  }
-
-  text {
-    font-size: 13px;
-    font-weight: 700;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    stroke: none;
-  }
-
-  text.axis-x {
-    fill: #d9302c;
-  }
-
-  text.axis-y {
-    fill: #2a9d3f;
-  }
-}
-
-.grid-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-
-  path {
-    fill: none;
-    stroke: rgb(255 255 255 / 0.25);
-    stroke-width: 1;
-    shape-rendering: crispEdges;
-  }
-}
-
 /* A shape's comment on hover (styles PRD D42): over the canvas, never in the way of its pointer. */
 .comment-tip {
   position: absolute;
@@ -674,6 +619,26 @@ canvas.loupe {
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0 0.5rem 0 0.25rem;
+}
+
+/* A click on the name edits it (followups PRD D23, #898). */
+.name.renamable {
+  cursor: text;
+}
+
+// The rename box's form is one item of the bar (a <bs-form> holds every text field, with Bootstrap's look).
+.rename-form {
+  display: block;
+}
+
+.name-edit {
+  min-width: 8rem;
+  margin: 0 0.5rem 0 0.25rem;
+  padding: 0 0.25rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #6ea8fe;
+  border-radius: 0.25rem;
 }
 
 .failed {

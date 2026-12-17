@@ -90,6 +90,8 @@ class PcbVia : Entity {
   // The copper layers it joins, by index from the top: 0 to the bottom (-1) for a through via (D9; blind and buried in P6).
   var fromCopper: i32 = 0
   var toCopper: i32 = -1
+  // A laser-drilled micro via (§5.9 A1): one layer pair, its own size and drill rules.
+  var micro: bool = false
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_VIA"
@@ -125,4 +127,85 @@ class PcbPin : Entity {
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_PIN"
+}
+
+// The schematic's own shapes (docs/mercator_pcb_PRD.md §5.5 C1): what a sheet holds beside its wires (LINEs whose PcbShape.wire
+// is set) and its placed parts (INSERTs with a PcbPart). Each joins what touches its location.
+
+// A dot where wires join: kept by the editor where three ends meet or a wire ends on another wire's middle (C4).
+class PcbJunction : Entity {
+  var location: XYZ = xyzZero
+  var diameter: f64 = 0.9
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_JUNCTION"
+}
+
+// The flag on a pin left open on purpose: ERC does not report the pin (D13).
+class PcbNoConnect : Entity {
+  var location: XYZ = xyzZero
+  // The cross's width and height.
+  var size: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_NO_CONNECT"
+}
+
+// Where a label's name reaches (D4): a local label joins its name on its own sheet; a global label and a power port on every sheet.
+enum PcbLabelKind {
+  Local = 0,
+  Global = 1,
+  Power = 2,
+  // A child sheet's port (§5.9 A9): it joins the pin of the same name on the sheet symbol that shows this sheet, and is local otherwise.
+  Hierarchical = 3
+}
+
+// The glyph a power port shows.
+enum PcbPowerStyle {
+  // Three bars getting shorter: ground.
+  Ground = 0,
+  // A bar across: a supply.
+  Bar = 1,
+  // An arrow pointing away: a supply.
+  Arrow = 2,
+  // A small circle: a supply.
+  Circle = 3
+}
+
+// A net's name at a point (D4). The point is where it joins; the text runs from it along the rotation.
+class PcbLabel : Entity {
+  var location: XYZ = xyzZero
+  var name: string = ""
+  var kind: PcbLabelKind = PcbLabelKind.Local
+  // A power port's glyph; ignored by the other kinds.
+  var style: PcbPowerStyle = PcbPowerStyle.Ground
+  var rotation: f64 = 0.0
+  var height: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_LABEL"
+}
+
+// A pin of a sheet symbol (§5.9 A9): where a wire on the parent sheet joins the child sheet's hierarchical label of the same name.
+class PcbSheetPort {
+  var name: string = ""
+  // Its place from the symbol's bottom-left corner, on the symbol's edge.
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// A block on a sheet that stands for a child sheet (§5.9 A9): a hierarchical sheet. It does not turn: it moves, and its ports move
+// with it. The child sheet is a layout of the design, by its name; one sheet symbol uses it (P6's decision).
+class PcbSheetSymbol : Entity {
+  // The bottom-left corner.
+  var location: XYZ = xyzZero
+  var width: f64 = 25.4
+  var height: f64 = 15.24
+  // The child sheet's layout name.
+  var sheet: string = ""
+  var ports: List<PcbSheetPort> = List<PcbSheetPort>()
+  var textHeight: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_SHEET_SYMBOL"
 }

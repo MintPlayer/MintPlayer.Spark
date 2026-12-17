@@ -1,6 +1,8 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is done (§5.4): L1–L10, in one pull request.
+**Status (2026-12-17):** researched and grilled. P0 (#864), P1, the library (#866), P2, the schematic (#867), P3, the board
+(#868), P4, the outputs (#869), P5, projects and links (#870), P6, advanced layout (#872), and P7, the board in 3D (#873), are
+merged. P8, interchange, closes the stages.
 P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
@@ -14,10 +16,48 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P1, the library, is done** on `feat/851-mercator-pcb-p1` from master `57645dadf` (2026-12-16; P0 merged as #864). Its
-  steps L1–L10 are §5.4, all checked off. Its pull request goes through the merge queue (`/queue`; the owner, 2026-12-17: a
-  pull request per stage, each squashed into master). **Next: P2**, on its own branch once P1 is merged (§6). Everything below this line is
-  P0's record.
+- **NOW: the follow-ups from the production demo** (2026-12-17), issues #876–#901, in one pull request from
+  `feat/851-pcb-followups`. Their PRD and plan: `docs/mercator_pcb_followups_PRD.md`. P0–P8 are all merged; P8 as #875
+  (`78a2efc53`).
+- **P8, interchange**, merged as #875; it was on `feat/851-mercator-pcb-p8`, rebased onto master after P7 merged (`fbe278e3f`). Its steps I1–I8 are
+  §5.11. I1, I2–I3, I4 and I5 came from agents, each in its own worktree; I6 and I7 are the main thread's.
+- **D26, PLACE on the board** (the owner's report from production, 2026-12-17): its own pull request, #874, from
+  `fix/851-pcb-sheet-tools`. D26 itself is in §3 there.
+- **P7, the board in 3D**, merged as #873 (`fbe278e3f`). Its steps T1–T9 are §5.10.
+- **P6, advanced layout**, merged as #872 (`08bbc436e`). Its steps A1–A12 are §5.9. It replaced #871: rebased onto master after P5
+  merged, it went out under a new branch name rather than by a force-push.
+- **P5, projects and links**, on `feat/851-mercator-pcb-p5`, rebased onto master after P4 merged (`98d156084`). Its steps J1–J9
+  are §5.8.
+  - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
+    J5–J7 from the main thread: `snap/document-link-commands.ts` (XREF, TIE), `snap/link-shapes.ts` (OUTLINE's Drawing option),
+    `worker/reference-links.ts` and `worker/document-links.ts` (the worker's side), and `viewer/links/` (the page's side: updates, the
+    picker, the Links window, the question before an output). Next: the gates' results, J9's hand check, then P5's pull request.
+- **P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
+  Its steps F1–F10 are §5.7. P0 merged as #864, P1 as #866, P2 as #867, P3 as #868 (the owner, 2026-12-17: a pull request per
+  stage, each squashed into master).
+  - **P4's progress (§5.7):** F1–F10 are written and the hand check is done. It found that a placed part lost its attributes on a
+    reload (every part since P2, every INSERT with attributes since #852), fixed in `numberInsert` and the PCB followers (§5.7,
+    "The hand check"). Next: P4's pull request, then P5.
+- **P3, the board kept in step**, on `feat/851-mercator-pcb-p3`, rebased onto master after P2 merged (`8eb243ab0`). Its steps
+  B1–B11 are §5.6.
+  - **P3's progress (§5.6):** B1–B9 are written; the decisions taken while writing them are in §5.6, "P3's decisions".
+    - B1, B2: the stack and the outline, the live sync, FREEZE, PLACEBOARD and the Board window, as before.
+    - B3: `worker/pcb-probe.ts` (`pcbProbe`), drawn by `viewer/pcb/pcb-board-overlay.ts` in each pane's overlay.
+    - B4: FLIP (`worker/pcb-board-edits.ts`), and the ratsnest from the board's connectivity (`worker/pcb-board-view.ts`).
+    - B5: ROUTE and DRAG in `snap/pcb-route.ts`, over B5's router kernel. Drag p95 fixed: walkaround drag 9.4 ms, shove drag 13.1 ms,
+      shove nudge 11.1 ms, through a bus 11.7 ms (the agent's benchmark, on a loaded machine). **Open:** the 16-track bus cascade
+      (the walk goes the long way round nested hulls; the second pushed track grows 44 mm; the fix is likely in `walkCore`, stopping
+      the boundary walk at the exit point) and the zero-margin neck. The fuzz is unchanged: 776 of 960 routed, 0 clearance faults.
+    - B6: ZONE with its dialog, the fill cached per zone (`PourCache`) and drawn by the page; `holeFreePieces` cuts a fill with holes
+      into solid pieces for DRC. The 100 × 100 mm benchmark's 627–773 ms (a loaded machine) is still to measure idle.
+    - B7: DRC with ERC in the Checks window; RULES' dialog with the fabs' dated presets (`snap/pcb-rules.ts`), the net classes and
+      which nets are in them, and "Save as my preset" in the user's settings (`MercatorUserSettings.PcbPresets`, D13).
+    - B8: HOLE, a loose non-plated pad on the outline layer.
+    - B9: the board's grid (50 mil, presets 25/10/5/1 mil and 0.1/0.05 mm) and the design's display unit (mm, mil or in), both
+      stored in `PcbDesign` and set in the Board window; `mil` joined core's units, outside the surveyors' list.
+    - B10, the hand check (2026-12-17), in the running app on desktop and at 390 × 844: it found three defects, fixed (§5.6,
+      "P3's decisions"). B11's gates are run; the E2E runs first on CI.
+  Everything below this line is P0's record.
 - P0's branch was `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
 - **Done:** research (§2), this PRD, and the grill (§4.1).
 - **Terms:**
@@ -646,6 +686,27 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **The Spark change it needs:** the PCB lists are queries on `Drawing`, which every user may query. A program unit (or a
     group) therefore names the extra rights it needs: `"rights": ["NewPcbDesign/Drawing"]`. Spark shows it only when the caller
     holds the type's right and each named right. The check fails closed, and the field is optional and generic.
+- **D26 (owner, 2026-12-17, after P7: "Schematic follows"): PLACE on the board places the footprint, and the schematic follows.**
+  - **The report:** on production the owner placed an op-amp twice on the Model tab, and the first one vanished. A design opens
+    on the board (S2), and PLACE put the gate's symbol there. The board's sync takes every part in model space for a footprint,
+    and a footprint whose part is on no sheet goes. The production drawing's records showed one symbol insert left in model space
+    and none on Sheet 1.
+  - **The owner's expectation:** "on the Model tab, when I place a component on the drawing, I should see the footprint
+    instead of the symbol." Three answers were offered: a board-only part (KiCad's "not in schematic"), the schematic follows,
+    or refusing the board. The owner chose the schematic follows.
+  - **On the board:** PLACE places the component's first footprint, a new part, one click each (R turns, F sends it to the
+    bottom). The part takes the next free number at once (R1, R2), so the list on a sheet tells the parts apart. Its pads have no
+    net yet.
+  - **The flag:** the footprint's `PcbPart.boardFirst` marks it. The sync keeps a flagged footprint while no sheet shows a gate
+    of its part. PLACEBOARD's tray leaves it out, because it is on the board already.
+  - **On a sheet:** PLACE's form lists the waiting parts above the components. "Place symbols" places that part's gates, one
+    click each, as that part (its designator, its footprint). The first gate clears the flag in the same undoable step, and
+    from then on the part is like any other: delete its gates and the sync takes its footprint away.
+  - **ANNOTATE** counts a waiting part as a part, after the sheets. ANNOTATE all then never gives its number to a sheet's
+    part.
+  - **The schematic's other tools refuse the board** (WIRE, LABEL, GLABEL, HLABEL, SHEETSYMBOL, BUS, ADDUNIT, POWER, NC,
+    JUNCTION) and say where they work. The worker refuses a gate in model space too.
+  - **A component without a footprint** cannot go on the board: PLACE says so and copies nothing.
 - **D16, original proposal: the PCB code lives in its own places.**
   - **`libs/mercator/pcb`:** the model types, connectivity, ERC, DRC, pours, the footprint wizard and output.
   - **The app:** the program units, entities, editors, tool sets and the pin-to-pad form.
@@ -1686,8 +1747,9 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - The PRD and the log are brought up to date.
   - **Done (Claude, 2026-12-17):**
     - **Synchronize:** the model and security synchronize, and the security verify, pass with L8's model (the translations are
-      not part of the model's hash). No records-schema golden exists, so L1's note on one is moot: the model synchronize, which CI
-      checks, covers the model.
+      not part of the model's hash). *Corrected in P2:* the records-schema golden does exist
+      (`libs/mercator/cad/conformance/records-schema.golden.txt`, checked by `records.test.ts`); P1 added no stored member, so it
+      did not move. P2 renames one and moves it (C9).
     - **The touched suites, run once:**
       - Mercator's touched classes passed (96 tests), and the route snapshot gained `GET /api/mercator/library/pcb-usage`;
       - the app's three touched specs passed through Nx;
@@ -1705,6 +1767,919 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
         checkout, so the test uses the user's own parts.
 
       They were written without a local run: the pull request's E2E job is their first run.
+
+### 5.5 P2, the schematic: the steps (2026-12-17)
+
+Branch `feat/851-mercator-pcb-p2`, from P1's head while #866 waits in the queue; it is rebased onto master once #866 merges
+(`rebase --onto`). One pull request (D23), still behind D25's rights. The owner (2026-12-17): a pull request per stage, each
+squashed into master through `/queue` once the stage is fully built. Code and tests first; the build and the touched suites run
+once at the end; CI is the sweep.
+
+**What exists to build on** (a survey of the editor, 2026-12-17):
+- **Sheets:** a layout per sheet with its own paper block record, `newSheetPlan` and `renameSheetPlan` (`sheet-plans.ts`),
+  NEWSHEET and the sheet forms, `PAPER_SIZES` and page setups, title blocks (`title-block.ts`, the plain sheet templates), and a
+  dock pane per layout (`sketch:<paper block handle>`).
+- **Blocks:** `makeBlockPlan`, `buildInsert` and the worker's `addInsert`; ATTDEFs and ATTRIBs (`fillNewInsert`, `syncInsert`).
+- **The page:** the dialogs a command asks (`io.dialog`), the worker's reads (`annotation.ask`), the properties panel's rows
+  (`properties-pcb.ts`), and the plot to PDF, SVG and PNG (`plotPdf`, `plotSvg`).
+- **Not there:** nothing moves a line's end when the shape it touches moves (only hatches and dimensions follow), and there is no
+  marker window (the plot check is a modal list with zoom).
+
+**Order.** C1 comes first, because the commands draw its entities. C5 and C7 are inside `libs/mercator/pcb` and need nothing
+else, so an agent writes them beside C1–C4. C2–C4, C6 and C8–C9 are the app's and the snap library's, in the main thread.
+
+- [x] **C1, the schematic's own entities (main thread), in the CAD library.**
+  - `pcbentities.pg` gains `PcbJunction` (a dot where wires join), `PcbNoConnect` (the flag on a pin left open on purpose) and
+    `PcbLabel` (a net's name at a point: local to its sheet, global, or a power port with its glyph: ground, bar, arrow or
+    circle). Each is UNLISTED, as `PcbPin` is.
+  - `PcbShape.wire` marks a LINE on a sheet as a wire. A plain line there stays a drawing.
+  - Each new entity is drawn (`draw.ts`), moves, turns and mirrors (`transform.ts`), is lowered to plain geometry with its
+    XRecord for DXF and DWG (`pcb-xrecord.ts`), and has its rows in the properties panel. `PcbDraft` gains them.
+  - Tests: the XRecord round trip, the transform, the drawing.
+  - **Done (2026-12-17):** the three entities and `PcbShape.wire` (`pcbentities.pg`), their marks (`pcb-schematic-marks.ts`: a
+    label's text stays upright, so one pointing left or down is turned half round and ends at its point), the transform, the
+    XRecord lowering, the drawing, and their rows in the properties panel. Tests: `cad/src/pcb-schematic.test.ts`.
+- [x] **C2, a design's template and its sheets (app).**
+  - A new design opens on its template (`startNewDrawing` gains the design, as the parts have theirs): mm, the schematic's
+    layers and the 2-layer board's (D9), the design's `PcbDesign`, and "Sheet 1", an A4 landscape layout with a frame and a title
+    block. The board is model space (S2).
+  - NEWSHEET in a design makes a sheet the same way. The schematic tools act on a sheet; in model space they say so.
+  - The tools a design shows (`PCB_DESIGN_TOOLS`): Place, Wire, Label, Global label, Power, No-connect, Junction, Annotate, ERC.
+  - *Done so far (2026-12-17):*
+    - `designTemplate` (pcb, `pack-drawing.ts`): the layers are `DESIGN_LAYERS`, the symbol's "Schematic", then "Wires" (Schematic role
+      too), the footprint's 12 and "Edge.Cuts".
+    - `firstSchematicSheet` and `addSchematicFrame` (snap, `schematic-sheets.ts`) make "Sheet 1" from the template's Layout1;
+      `pcbDesignTemplate` (app) builds the DXF; and `startNewDrawing` takes it for `PcbDesign`.
+    - The worker's NEWSHEET (`sheet-modify.ts`) uses `newSchematicSheetPlan` when `isPcbDesign`. The title block's labels are the
+      language the design was made in (the block is made once). "In model space they say so" is dropped: the board is model space,
+      and P3's tools act there.
+    - `recordValueOf` (cad, `records.ts`) encodes a header member, such as the design a command changes, for `headerCommand`.
+- [x] **C3, placing parts (D5, D19).**
+  - PLACE asks for a component in a picker of the user's components (search; the parts page copies a built-in one first).
+  - The page reads the component with its symbols and footprints, and the worker copies it into the design once (D5): a
+    `PcbComponent` with its library id and revision, a block per gate's symbol and per footprint. `{Designator}` and `{Value}`
+    become ATTDEFs, so each placed part moves or hides its own texts (D19).
+  - Each click places a part: an INSERT with `PcbPart` (a new id, the prefix with `?`, the gate), its gates one after another.
+    R turns it 90° and M mirrors it while it follows the cursor.
+  - Rotate, mirror, move, copy and erase are the editor's own commands.
+  - The footprint per placed part is a choice in the properties panel (D19).
+  - *Done so far (2026-12-17):*
+    - PLACE's form (`pcb-place-dialog`) lists `My_PcbComponents`; a choice reads the component and its part drawings (`placeChoice`,
+      `place-component.ts`): one `partBlockPayload` per drawing (a symbol two gates share is one block) and each gate's outline.
+    - The command sends op `component` first, then one `place` per click. The worker (`worker/pcb-modify.ts`) copies the component
+      once (`host.payloadBlocks`, the paste's block creation, then a header command with the design), and places an INSERT with its
+      `PcbPart` on the Schematic layer. The edits run in order, so a place finds the copy.
+    - The copy keeps the library component's `ModifiedAt` (`libraryModified`, which replaces P0's `libraryRevision`: a Spark document
+      has no revision number, and C9 compares the times).
+- [x] **C4, wiring.**
+  - WIRE draws wires on the 50 mil grid (D10), at right angles with the corner side switchable, or at any angle. It snaps to pin
+    ends and wires, and ends at Enter or on a connection.
+  - LABEL, GLABEL, POWER, NC and JUNCTION place the C1 entities.
+  - **Junctions keep themselves:** after every command on a sheet, a junction is added where three or more ends meet or a wire
+    ends on another wire's middle, and removed where it no longer joins anything (C5's `junctionsNeeded`).
+  - **Rubber-banding:** when a placed part, a label or a junction moves, turns or mirrors, the wire ends on its connection points
+    follow in the same command, as dimensions follow their shapes.
+  - *Done so far (2026-12-17):* `worker/pcb-followers.ts`, called first in `withAssociates` (every modify) and in the draw path. It
+    reads the sheet read-only (`sheetItems`: the cells without what the edit layer stands for, and the edit layer), puts the command's
+    records on top, and tracks only what it changes (`readShapes(…, true)`). The junction rules act only where the command changed
+    something: a dot is added where `junctionsNeeded` lists one, and a dot goes when it is not needed and fewer than two wires cross
+    through it (the user's dot at a crossing joins them, and stays). A failure returns the command alone.
+- [x] **C5, the netlist (agent, `libs/mercator/pcb`, Polyglot).** `schematic.pg` over the connectivity engine (D11):
+  - In: a design's sheets as plain items: wire segments, pin ends (part, designator, gate, number, name, type), junctions, labels
+    (local, global, power) and no-connect flags.
+  - Out: the nets with their pins, wires and labels; a net's name from a power port, a global label or a local label, in that
+    order, else `Net-(R1-2)` from its first pin; the wire ends that touch nothing; and where junctions are needed.
+  - The page asks the worker for it to highlight a net, and ERC reads it.
+  - **Done (2026-12-17):** `schematic.pg` and its tests, with shared helpers in `schematic.testing.ts`. The worker reads it for
+    ERC (C7) and for the red ends (C9).
+- [x] **C6, designators and parameters (D19).**
+  - ANNOTATE numbers the parts per prefix, sheet by sheet, top to bottom and left to right: all of them, or only those still `?`.
+    The gates of one part share its number (U1A, U1B).
+  - The properties panel edits a placed part's designator, its value and the component's other parameters. The ATTRIBs follow.
+  - **Done (2026-12-17):** ANNOTATE (`pcb-annotate.ts`) says how many placed gates it numbered ("{0} placed gates numbered.").
+    The panel's part rows (`PCB_PART_ROWS`) edit the designator, whose gate suffix stays, and the footprint; the attributes follow
+    through `numberInsert`. The rows' labels are new `MercatorShape` attributes (PartDesignator, PartFootprint, and the C1
+    entities' seven), hand-added as P1 added its own, with two lookups (`MercatorPcbLabelKind`, `MercatorPcbPowerStyle`).
+- [x] **C7, ERC (D13; agent for the checks, main thread for the window).** `erc.pg` checks:
+  - unconnected pins, unless flagged no-connect, and a no-connect flag on a connected pin;
+  - pin-type conflicts, from a matrix of our own;
+  - a power input without a power output or a power port on its net;
+  - duplicate and unannotated designators;
+  - a part without a footprint;
+  - a label whose name occurs only once, a net with two names, and a wire end that touches nothing.
+
+  The app's marker window is a dock window ("Checks", which P3's DRC shares): the markers by severity, a click shows the marker
+  on its sheet, and a marker can be excluded with a reason, kept in the design.
+  - *Done so far (2026-12-17):* the worker's `pcbErc` read (`worker/pcb-check.ts`) builds every sheet's items into one `Schematic`
+    (`addSheet`, `worker/pcb-sheet.ts`), runs `netlist` and `erc`, and gives each marker its sheet, the handles it is about and its
+    key (code, sheet, place to a thousandth of a mm, arguments). `CHECKS_PANE` is a list window of designs only, opened by ERC and
+    the Windows menu, with no toggle in the top bar. An exclusion is op `exclude` (one undoable change of the design's
+    `exclusions`); the list shows it at once.
+- [x] **C8, prints.** The plot's PDF and SVG print a design's sheets, PCB entities included; checked on a sheet with every C1
+  entity.
+  - **Done (2026-12-17):** the plot draws through render's `drawEntity`, which knows the C1 entities, so nothing in the plot
+    changed. `plot/src/pcb-schematic.test.ts` plots a sheet with a wire, a junction, a no-connect, a local label and a ground
+    port, and finds each one's strokes and texts.
+- [x] **C9, library changes (D5).**
+  - On open, a notice says how many of the design's components have a newer library version; "Update from library" shows what
+    changed and applies it as one undoable step.
+  - Red: a wire end that touches nothing is drawn red until it is fixed (C5's dangling ends).
+  - A component whose blocks were edited in the design is "changed locally"; "Save to library" writes it back to the user's
+    library, and leaving the design reminds of unsaved local changes.
+  - **Done (2026-12-17):**
+    - **A library version** is the latest `ModifiedAt` of the component and of its part drawings (`libraryVersion`,
+      `place-component.ts`): editing a symbol changes the drawing alone. The copy keeps it as `libraryModified`, which replaces
+      P0's `libraryRevision`. That is a stored member removed, so the records schema moves to 4, with a migration that drops the
+      old member (the copy then looks older than its library once, and the design offers the update).
+    - **Update from library** (PCBUPDATE, a dialog of the design's copies: newer, changed locally, gone) sends op `update` with
+      every chosen component at once: new blocks, the copy refreshed with its id kept (`refreshComponent`), and each placed part
+      moved to its gate's new block, keeping its attribute values and its footprint by index. One undoable step.
+    - **Changed locally:** an edit inside a copy's block marks the copy (`pcb-followers.ts`, in the same command).
+    - **Save to library** (PCBSAVELIB) needs the drawing's lease. It exports each block to its own part drawing's DXF, the
+      `{Designator}` and `{Value}` ATTDEFs turned back into placeholder texts (`attributeToPlaceholder`), and imports it over the
+      library drawing; then op `saved` records the new version. Leaving the page asks while a copy is changed locally.
+    - **Red ends:** the worker's `pcbDangling` read gives the active sheet's loose wire ends, redrawn after every edit and on a
+      sheet change, as red rings in the measure overlay.
+- [x] **C10, the gates.** Translations (en, fr, nl), the touched suites once, the E2E (place, wire, annotate, ERC; and S2's
+  measurement of how long a sheet's tab takes to show and hide), and the PRD and the log.
+  - **Done (2026-12-17):**
+    - **Translations:** 131 keys in en, fr and nl (commands, prompts, options, the dialogs, the Checks window, the ERC codes, the
+      messages and the panel's labels). Mercator has no translations golden, so the layering goldens did not move.
+    - **The touched suites, once:** the cad, pcb, snap, render and plot libraries through Nx. The first run failed three tests,
+      each fixed by its cause: a test that assumed a copy's id, a label-mark test that expected a downward label to read upside
+      down, and the records schema (above). The app's spec build found what no other check sees, the worker's types (the dev
+      server does not check the worker bundle): the netlist and the rubber-banding read a wire's ends as `start` and `end`, which
+      a CAD `Line` does not have (`startPoint`, `endPoint`), so every wire would have joined at nothing; and a version string went
+      to the import as its number. Both fixed, then the specs ran.
+    - **The model:** the nine new `MercatorShape` attributes move its hash; `--spark-synchronize-model` wrote `modelHashes.json`
+      and left the JSON and the translations as they were.
+    - **The E2E,** `MercatorPcbSchematicTests`: a wizard resistor placed on Sheet 1, a loose wire with its two red ends,
+      ANNOTATE, ERC in the Checks window with one marker excluded, and the library dialog with nothing to update. It times each
+      sheet tab switch and writes it to the test output (S2). Written without a local run: the pull request's E2E job is its first.
+
+### 5.6 P3, the board kept in step: the steps (2026-12-17)
+
+Branch `feat/851-mercator-pcb-p3`, from P2's head (`a4da89804`) while #867 waits in the queue; rebased onto master once #867
+merges (`rebase --onto`). One pull request (D23), still behind D25's rights.
+
+**What exists to build on:**
+- **The model (P0):**
+  - layers with roles and copper indices (`PcbLayer`);
+  - nets, net classes and rules (`PcbNet`, `PcbNetClass`, `PcbRules`);
+  - a placed part's `bottom` and `padNets` (`PcbPart`), a zone's rules (`PcbShape.zone`);
+  - `PcbPad`, `PcbVia`, and a track as an `LwPolyline` with a width and `pcb.net`;
+  - the design's `frozen` flag.
+- **The pcb library (P0, P2):**
+  - `connectivity.pg`: board connectivity and the ratsnest (S3);
+  - `router.pg`: walkaround, push and segment drag (S6), with its failing shove cases listed in §5.1;
+  - `schematic.pg`: the netlist (C5);
+  - `spikes/pours.ts`: the pour fill on clipper2-ts (S5), with its limits listed in §5.1.
+- **The app (P2):**
+  - the design's board is model space, its sheets are layouts, and each is a dock pane over one session (S2);
+  - a component's copy holds its footprints as blocks;
+  - `pcb-followers.ts` runs inside every command, which is where the sync goes (D4);
+  - the Checks window takes DRC's markers too (C7).
+
+**Identity:** a part is one id across the design. Its gates on the sheets and its footprint on the board are INSERTs whose
+`PcbPart` carries the same `id`. The board's insert is the footprint block the part chose (D19), with `padNets` from the netlist.
+A net keeps its `PcbNet.id` across edits: the new netlist's nets are matched to the old ones by the pads they share, most first,
+so a track keeps its net while a label is renamed or a pin moves.
+
+- [x] **B1, the board and its stack (main thread, app and snap).**
+  - The design's template gets the board's layers from a preset: 1, 2, 4 or 6 copper layers, each with its silkscreen, mask, paste,
+    fabrication and courtyard layers by side, the outline (Edge.Cuts) and the user layers (D9).
+  - BOARDSETUP: a dialog with the copper preset, the board's thickness, the copper weight per layer and the surface finish (D9).
+    Changing the preset adds or removes inner layers; a layer that still holds anything is kept, and the dialog says so.
+  - OUTLINE draws the board's edge, a closed polyline on the outline layer; a rectangle is the default answer.
+- [x] **B2, the live sync (main thread, worker; D4).**
+  - After every command in a design, a follower compares the schematic's parts and netlist with the board, in the same command:
+    - a part with a footprint and no board insert waits in the **unplaced tray**, a list window (no insert until it is placed);
+    - a part deleted from the schematic leaves the board;
+    - a part's new footprint choice swaps its block, keeping its place, rotation and side;
+    - changed nets rewrite the board inserts' `padNets`, and `design.nets` follows (matched by shared pads, above).
+  - **Freeze:** while `design.frozen`, the follower changes nothing on the board; each pane shows a banner with the number of
+    changes waiting. UNFREEZE applies them as one command (D4).
+  - **Place from the tray:** PLACEBOARD (or a click on a tray row) places a waiting part's footprint at a point, R turning it and
+    F flipping it, as PLACE does on a sheet.
+- [x] **B3, cross-probing (main thread).** Selecting a placed gate, a pin or a wire on a sheet highlights its part or net on the
+  board, and the other way round, through a worker read (`pcbProbe`) drawn in the other pane's overlay. The E2E measures it.
+- [x] **B4, placement and the ratsnest (main thread).**
+  - FLIP sends a placed footprint to the other side: mirrored, with its layers swapped by role (D9), as one command.
+  - The ratsnest: the worker builds the board's connectivity after every edit and returns each net's missing links (Prim's tree,
+    D11), drawn as thin lines in the board pane's overlay. A net's links follow a dragged part.
+- [x] **B5, the interactive router (agent for the kernel, main thread for the command; D14).**
+  - **Kernel (agent, `router.pg`):** the shove's failing cases from S6, each with its test, and its p95 under 16 ms on the benchmark.
+  - **ROUTE (main thread):** from a pad or a track end, a head follows the pointer at 45° or 90° with a mitred corner
+    (`/` switches); modes Highlight collisions, Walkaround and Shove (the option, or a key); V puts a via and goes on, on the
+    other layer of the pair; the width is the net class's; Enter or a click on a pad of the same net ends.
+  - The page asks the worker's router for each head position and draws the proposal; the click commits it as one command.
+  - DRAG moves a track segment with its neighbours' angles kept (the kernel's segment drag).
+- [x] **B6, pours (agent for the fill, main thread for the rest; D12).**
+  - **The fill (agent, `libs/mercator/pcb/src/pours.ts`, from the spike):** zone priority, rotated pads, thermal spokes, island
+    removal on the geometry, and the reason the two fill orders differed (S5).
+  - **ZONE (main thread):** draws a zone's outline on a copper layer and asks its net and rules. The fill is derived, never stored:
+    the worker refills only the zones an edit meets, debounced, with the old fill shown meanwhile, and refills all of them,
+    blocking, before DRC and before export.
+- [x] **B7, rules and DRC (agent for the checks, main thread for the window).**
+  - **`drc.pg` (agent):** clearance, track width, drill, annular ring and hole to hole; copper to edge, silk over a pad, and
+    overlapping courtyards; unrouted nets, shorts and dangling vias (D13). In: the board as plain items, as `schematic.pg` takes the
+    sheets.
+  - **Net classes:** a dialog edits the classes and which nets are in them.
+  - **Presets:** JLCPCB, PCBWay, Eurocircuits and Aisler, each with the date it was checked (a year old asks to be checked again);
+    "Save as my preset" keeps the rules in the user's settings (D13).
+  - DRC runs as ERC does and fills the same Checks window, exclusions included.
+- [x] **B8, board graphics (main thread).** Text and graphics on the silkscreen layers are the editor's own tools on those
+  layers. HOLE places a mounting hole: a non-plated pad with no net, its drill and its keep-out.
+- [x] **B9, grids (main thread; D10).** The board's default grid is 50 mil, with 25, 10, 5 and 1 mil and 0.1 and 0.05 mm presets.
+  The display unit and the grid unit are separate settings of the design. Pads snap by their centres and edges, off the grid.
+- [x] **B10, the hand check (S10; 2026-12-17).** In the running app, on a new design: a part placed on Sheet 1 and from the tray
+  onto the board, the outline, two routes (one Undo took a whole route back), DRC (536 ms; "copper 0.075 mm from the edge, the rule
+  asks 0.3 mm"), a pour (one piece on F.Cu), RULES with JLCPCB and "Save as my preset" (stored and read back from the settings),
+  FREEZE and Unfreeze, the grid at 25 mil and the unit at mil (the status bar followed, the design saved). At 390 × 844 the rules and
+  zone forms and the Board window fit, after one fix. **Not done:** routing and placing by touch on the phone; the three-viewport
+  E2E of P4 takes them.
+- [ ] **B11, the gates.** Translations (en, fr, nl), the touched suites once, the E2E (S2's three: a draw on a sheet and on the
+  board each redrawn in the other pane with one Ctrl+Z each, the sync's command undone at once, and the cross-probe's cost; then
+  place from the tray, route a track, pour a zone and run DRC), and the PRD and the log.
+
+**P3's decisions (2026-12-17, taken while writing B1–B9):**
+
+- **The router runs in the page, inside the command.** A command's preview is synchronous (`io.point`'s `preview`), so a round trip to
+  the worker per pointer move cannot answer it. ROUTE and DRAG read the board once at their start (`pcbRouteBoard`: tracks, vias, pads,
+  the nets' classes) into a `Router` of their own; the worker writes what they commit.
+- **A route is one undoable command**, from its start to Enter or its end pad, not one per click: a click keeps the head's committed
+  part in the command's preview, and Ctrl+Z after Enter takes the whole route back. Tracks are LWPOLYLINEs with a constant width and
+  `pcb.net` on a copper layer, merged per layer run; a via is a `PcbVia`. The pair layer of a via is top↔bottom, and an inner layer's
+  is the top.
+- **DRC is one check with ERC.** "Check" (ERC or DRC) runs both and fills the same Checks window; a board marker names no sheet, and
+  its owner is model space, where "Show" goes. Its texts are `app.ercCode<Code>`, as ERC's.
+- **A pour's fill is derived, cached and drawn by the page.** The worker's `PourCache` keys each zone by JSON of the zone, the copper
+  near it, the other zones on its layer and the board's edge, and refills only the stale ones. The page asks for the board's view
+  150 ms after the edits stop and keeps the old fill meanwhile (D12). The zone's own hatch draws only its outline.
+- **Cross-probing matches a part by its id and a net by its name**, the board's names being the netlist's (B2).
+- **HOLE is a loose `PcbPad`** (kind Hole, round) on the outline layer: no net, so no ratsnest, and DRC checks its hole to hole and
+  its copper to edge.
+- **A footprint on the bottom:** FLIP mirrors the insert (its X scale and rotation negated) and swaps its fab layer; the board's reader
+  swaps each pad's and each graphic's side by role. **Known gap:** the drawing does not yet swap the block's own layers, so a flipped
+  footprint's silkscreen still draws on the top silkscreen layer's colour. P4's fabrication outputs read the reader's sides, so they
+  are right; the drawing follows in P4.
+- **The fabs' presets carry their sources and the date they were checked** (`snap/pcb-rules.ts`, checked 2026-12-17 against
+  jlcpcb.com/capabilities, pcbway.com/capabilities.html, eurocircuits.com's design guidelines, and Aisler's "2 Layer 1.6mm HASL"
+  rules). Where a fab gives two values (a via's and a component hole's), the stricter goes in, so DRC never passes what the fab
+  refuses. Proposed, not stated by the fab: PCBWay's silk to pad (0.15), Eurocircuits' copper to edge (0.25, from its legend page).
+- **A user's own presets are a typed member of their settings** (`PcbPresets`: at most 20, a name of 1 to 40 characters unique
+  without case, each minimum between 0 and 10 mm, a `yyyy-MM-dd` date), stored, returned and exported with the rest.
+- **`mil` is a length unit of core**, offered only by a PCB design (`BOARD_UNITS`: mm, mil, in), never in a surveyor's list; a PCB
+  drawing shows a micrometre or finer (`BOARD_DECIMALS`: mm 3, mil 1, in 4), where a survey shows a millimetre.
+- **The grid a design snaps to is the board's on the board and 50 mil on a sheet;** F7 shows it and F9 snaps to it, as before. An
+  object snap comes before the grid's, so a pad's centre (a node) and its edges' corners and midpoints snap off the grid: the pad's
+  drawing gave them already.
+- **The dock lays the windows out by the buttons a drawing shows** (`shownTree`), not the whole tool set: the board's eleven tools
+  in the Draw window pushed a plain drawing's windows into three columns (the spec of annotation PRD D30's two columns failed), though
+  no plain drawing shows them. The bars were already filtered by `toolShown`; only the default layout's estimate of a bar's height
+  counted every button.
+- **The hand check's three fixes (B10).**
+  - **Enter ends ROUTE, DRAG and HOLE at their first prompts** (`enter: true`). The prompts said "[Enter to finish]" and took no
+    Enter. ROUTE now reads the board again before each route, so the next one meets the tracks the last one laid and shoved.
+    `pcb-route.test.ts` drives the three commands the way the page does; no test drove them before.
+  - **A new zone takes the current copper layer**, as KiCad's form does, not the bottom. A pour removes the islands its net's copper
+    does not reach, so on a board of surface-mount parts a bottom pour came out empty, with nothing said.
+  - **The rules form's class table scrolls on a phone** (`bs-table [responsive]`; it was 474 px in a 326 px form), and its name
+    column is 7 rem wide ("Default" showed cut).
+
+**Order.** B2 comes first: the board's parts and nets come from it. B5's kernel, B6's fill and B7's checks are inside
+`libs/mercator/pcb` and need nothing else, so agents write them beside B1–B4 in the main thread; the commands that use them come
+after.
+
+### 5.7 P4, manufacturing and the MVP live: the steps (2026-12-17)
+
+P4 makes the files a fab needs, and opens the PCB app to every signed-in user (D23, D25). The fab files are written in the browser,
+in the worker (D15); their formats are Polyglot (D16). Agents write F1, F2, F6's library half and F7; the main thread the rest.
+
+- [x] **F1, the fab writers (agent; D15, D16).** `gerber.pg`, `excellon.pg` and `fabjob.pg` in `libs/mercator/pcb`:
+  - Gerber X2: format 4.6 in mm, the file attributes (`.FileFunction`, `.FilePolarity`, `.GenerationSoftware`, `.CreationDate`),
+    the aperture attributes (pads, conductors, via pads, profile), pads flashed, tracks and strokes drawn, pours as regions;
+  - Excellon: plated and non-plated holes in two files, metric, with the X2 attributes as comments;
+  - the `.gbrjob` (JSON): the board's size, layer count, thickness and finish, and each file's function;
+  - the BOM and the pick-and-place (CPL) CSVs, in the columns JLCPCB asks for.
+- [x] **F2, the fab set (agent).** `fab.ts`: a `FabBoard` (plain items, `fab-board.ts`) becomes the files of each layer, named
+  as the chosen fab expects (JLCPCB, PCBWay, Eurocircuits, Aisler, or plain X2 names). The CPL takes a rotation offset per
+  footprint. S7's read-back runs in the tests: every Gerber parsed by `@tracespace/parser` (MIT, a dev dependency), each pad's
+  flash where the pad is, each drill where its hole is, every layer inside the profile. The agent checks each fab's current
+  naming and CSV columns on the fab's own pages, with the date.
+- [x] **F3, the board as a fab set (main).** The worker reads the board (`readBoard`), each pour's fill cut into solid pieces
+  (`holeFreePieces`, one region each, so no region has a hole), and the silkscreen through the renderer with texts drawn as
+  strokes (designators, values, arcs and circles included), into a `FabBoard`.
+- [x] **F4, FAB (main).** A command and its form: the fab, the layers, the BOM and CPL, the rotation offsets of the footprints
+  used (kept in the design). DRC runs first and its errors are said, without stopping the files. One zip is downloaded.
+- [x] **F5, the BOM editor (main; D19).** BOM: the placed parts grouped by component, value, footprint and parameters, each
+  group's designators; a parameter set for a whole group at once (an LCSC number for every 10k 0603), as one step.
+- [x] **F6, the board as a drawing (agent and main).** `board-document.ts`: the `FabBoard` as a CAD document, one layer per board
+  layer (the outline, each copper layer, mask, paste, silk, and the plated and non-plated drills). BOARDEXPORT writes it as DXF
+  or DWG, or plots the chosen layers to PDF through the plot library.
+- [x] **F7, a footprint on the bottom draws on the bottom's layers (agent).** The renderer swaps a flipped footprint's layers by
+  role (top silk to bottom silk, copper k to the mirrored copper), which P3 left open (§5.6). The fab set reads the same.
+- [x] **F8, the flag comes off (main; D25).** `security.json` grants the PCB rights to signed-in users; the model synchronize and
+  the security verify.
+- [x] **F9, the E2E at three viewports (main).** The board flow on desktop, tablet and phone (`Devices`), routing by touch on
+  the phone, the zip's file names, and S2's timings of a redraw in the other pane and of the cross-probe.
+- [x] **F10, the gates.** Translations (en, fr, nl), the touched suites once, the PRD and the log. Deployment is master's:
+  merging P4 deploys it. The owner's upload of a zip to a fab's viewer is S7's last check, after the merge.
+
+**Order.** F1 and F2 first, by an agent, beside F7 and F6's library half by a second; meanwhile the main thread writes F3–F5 and
+F8 against `fab-board.ts`. F9 and F10 come last.
+
+**P4's decisions (2026-12-17).**
+- **The fabs' names,** read on each fab's own page on 2026-12-17 (the sources are in `fab.ts`'s header):
+  - JLCPCB and PCBWay take Protel names (`.GTL`, `.GBL`, `.GTS`, `.GTO`, `.GKO`; inner `.G2L` at JLCPCB, `.G1` at
+    PCBWay); Eurocircuits and the plain set take KiCad's X2 names (`-F_Cu.gbr`); AISLER takes `<name>.toplayer.ger`.
+  - The drills are `-PTH.drl` and `-NPTH.drl` everywhere but AISLER (`drills_pth.xln`, `holes_npth.xln`).
+  - **Gaps, open:** JLCPCB's page names `.XLN` drills and its KiCad article answered 404, so `.drl` rests on KiCad's flow,
+    which JLCPCB documents; JLCPCB says nothing of a bottom part's turn, so the CPL gives the turn as seen from the top plus the
+    footprint's offset; AISLER's paste and silk ids are guessed by its pattern, and it asks for inch drills where ours are metric.
+    The owner's upload of a zip to each fab's viewer after the merge is the check (F10).
+- **What the files leave out:** slots, and blind or buried vias (a via is a full-depth plated hole); the fab and courtyard
+  layers are drawn (BOARDEXPORT) but not sent to a fab.
+- **The CPL's turn is the footprint insert's own,** not the placement matrix's: a part on the bottom is mirrored, so the
+  matrix's angle is off by 180°.
+- **FAB's fab and turns stay in the design:** `PcbDesign.fab` and `rotationOffsets` (`PcbRotationOffset`). Both have
+  defaults, so the records schema gains them without a migration; the golden moves.
+- **BOM's edit is one op on every copy** (`parameters` in `pcb-modify.ts`): a part's gates on the sheets and its footprint on
+  the board, as one step; Value also sets the VALUE attribute, and an empty value drops the part's own.
+- **BOARDEXPORT** writes the `FabBoard` as a drawing (`board-document.ts`). The CAD library gained `writeDocumentDwg` beside
+  `writeDocumentDxf`; the PDF is a zone sheet of the plot library at the board's real size, one model unit to one millimetre.
+- **F7, found in review:** the agent's swap covered the footprint's block, but a part's designator and value are its INSERT's
+  attributes, drawn outside the block, so they stayed on the top silk. They swap too now, with a test.
+- **The touch route and S2's timings are the hand check's,** not the E2E's: a tap needs the view's transform, which the page
+  does not expose, and S2's cross-probe needs two panes side by side. The E2E types its points on every viewport.
+- **#869's CI found three faults, fixed in #869:**
+  - **The E2E expected a plated drill file** from a board with only the 0603's surface pads. FAB writes a drill file per kind of
+    hole the board has (the unit test "leaves out … the NPTH file when there is no such hole", and the hand check's zip had none),
+    so the E2E now expects no `.drl` there.
+  - **The production build emitted pdf-lib as a script that nothing loads** (`production-build.test.mjs`), its shared scripts
+    removed by the chunk optimizer. The page imports some worker modules (`annotation-modify.ts` among them, through
+    `sheet-modify.ts` and `scale-change.ts`), and `annotation-modify.ts` imported `pcb-fab.ts`, which brings the plot and PDF
+    libraries; the PDF writer's dynamic import of pdf-lib then made esbuild emit it for the page too, with no loader once its
+    caller was shaken out. esbuild's metafile (`--statsJson`) showed the chain. `pcb-fab.ts` now answers its four questions itself
+    (`answerPcbOutputs`), and only the worker's entry (`view.worker.ts`) imports it.
+  - **BOM's Close button said `common.close`,** a key no translations file holds; it has its own text now (`app.pcbBomClose`).
+
+**The hand check (2026-12-17).**
+In the running app, on B10's design, at 1520 × 860 and at 390 × 844:
+- **BOM** listed the part's line; an LCSC number set on it showed its own column and saved as one step. The row's toggle has no
+  box of its own (its host is 0 × 0): its label takes the click, which the E2E now does.
+- **FAB** with JLCPCB and a turn of −90° for the SOIC: a zip of 12 files in 137 ms (`.GTL .GBL .GTS .GBS .GTP .GBP .GTO .GBO .GKO`,
+  `.gbrjob`, `-BOM.csv`, `-CPL.csv`; no NPTH file, the board has no such hole). The checks ran first and said so ("11 errors,
+  5 warnings … the files are made all the same"). The CPL gave the turn 270 (0 plus the offset), the BOM the LCSC column
+  (`LCSC Part #`), and the job its size (40 × 30), layer count and finish. The fab and the turn came back in the next FAB.
+- **BOARDEXPORT:** DXF in 114 ms, on KiCad's layer names (`Edge.Cuts`, `F.Cu`, `F.Mask`, `F.Paste`, `F.SilkS`, `F.Fab`,
+  `F.CrtYd`); DWG (AC1032, 17 kB) in 71 ms; PDF, one page, 7.7 kB, in 972 ms.
+- **The phone:** ROUTE by taps. The first tap showed its point, a tap on it held it, the next tap was the corner, and Enter twice
+  ended it; the track saved and the pour opened around it (undone after). Floating windows kept from the desktop's layout covered
+  the command line's toggle at 390 px until closed by hand: the dock's, not P4's.
+- **S2's timings,** with Sheet 1 beside the board: the cross-probe of a footprint picked on the board drew its marks in both panes
+  28 ms after the click, painted 47 ms after it. BOM's Value set on a part is one command on its sheet copy and its footprint: the
+  other pane (the sheet) redrew 58 ms after the click, and one Ctrl+Z took it back from both, the sheet redrawn in 46 ms.
+- **Found and fixed: a placed part lost its attributes.** The designator and value were on no sheet, on no board and in no silk
+  Gerber. `numberInsert` gave a new insert's attributes the insert's owner (the layout) as theirs. `PartEncoder` keeps a record
+  with an entity only when the entity owns it, so it wrote them as bare typed references and their records were never saved:
+  after a reload they were blank stubs (no tag, no value, owner 0). This hit every part placed on a sheet or the board, and
+  since #852 (2026-12-15) every block with attributes placed by INSERT.
+  - Fix: the insert owns its attributes and its SEQEND, as DXF's ATTRIB does and as the title blocks always did.
+  - That brought out a second fault: the PCB followers decoded each record of a command alone, and a new insert's record names
+    its attributes by handle, so PLACE stopped on "Record B5 is referred to, but missing". The followers now decode a record
+    with the parts the command holds of it, by their owner.
+  - Checked: a new part's DESIGNATOR (`U?`) and VALUE (`LM358`) came back after a reload; its footprint's designator drew on
+    the top silk Gerber (26 strokes above it). `number-insert.spec.ts` holds the encoding.
+  - A survey point's labels and a comment's attribute have no handle and are written inside the insert's record: not affected.
+  - Inserts placed before the fix keep their blank attributes. The values were never saved and cannot come back.
+
+### 5.8 P5, projects and links: the steps (2026-12-17)
+
+P5 groups a job's documents in a project (D21) and links documents to each other (D22): a generic reference that shows another
+document's content read-only, and the board's outline taken from a drawing. The server never reads a drawing's content (D32), so the
+browser does every update, and states the links a document holds on each save, as it states the entity count. S14 is the proof.
+
+**The shape of a link.** A link is one-way and pulls: the document that shows the content holds the link, and updates itself. The
+enclosure link of D22 is two of them: the board holds a link to the drawing's shapes (its outline), the drawing holds a reference
+to the board. Neither reads what the other copied: a link copies only its source's own content, never the content of a reference in
+it, so no content goes round (the loop guard), whatever links the documents hold. A copy keeps its source's modified time; a newer
+source means updates are waiting.
+
+- [x] **J1, projects on the server (agent; D21, D24).**
+  - `Project` (Mercator.Library): name, description and members. A member row names one document: a drawing of any kind (a
+    drawing, a style drawing, a PCB design, a symbol, a footprint), a component or a code library, each through its own typed
+    reference. The owner is `CreatedBy`, as for a drawing; administrators read every one.
+  - `ProjectActions`: the row filter, `My_Projects`, and the checks before a save: every member is the caller's own and listed once,
+    at most 500. The quota is 100 projects (`Mercator:Quotas:Projects`), with New disabled past it as for components.
+  - Deleting a project deletes no document. A deleted document leaves its row, which the page shows as no longer available.
+  - The menu's first group, Projects, with the unit My projects (`my-projects`); the rights to signed-in users in `security.json`.
+- [x] **J2, the links a document holds, stated by the editor (agent; D22, D32).**
+  - `Drawing.Links`: each link's source drawing, its kind (`reference` or `boardOutline`), the source's modified time the copy was
+    taken at, whether it is frozen, and its number of conflicts.
+  - The content save states the whole list (`ApplyOpsRequest.Links`; none sent leaves it), so undo keeps it true. A source that
+    exists must be the caller's; a deleted source stays, as no longer available. At most 100 links.
+- [x] **J3, the project page (agent; D21).** `/projects/:id`:
+  - the members by kind, each opening its document; Add (a picker of the user's documents by kind); Remove from project, which
+    deletes nothing; New drawing, New PCB design and New component inside the project, which make the document and add it;
+  - the links between its members, each with its state (up to date, updates waiting, frozen, no longer available) and conflicts.
+    The page reads only what the server holds: names, kinds, modified times, and `Links`.
+- [x] **J4, the generic reference in the libraries (agent; D22).**
+  - `DocumentLink` (cad, generic, no PCB type: D3): the source's id and name, its modified time, frozen, and what is shown (a
+    drawing's layers by name, or the `board` preset of a PCB design). A block record holds it as `link`, kept in the records
+    (the golden moves) and dropped by DXF and DWG export, so an export binds the reference into a plain block.
+  - What a reference copies: a drawing's entities on the chosen layers, never those inside another reference; the `board` preset
+    copies the outline, the holes and each connector (a designator starting with J, P, X or CN): its footprint's outline
+    (fabrication, else courtyard), its origin and its designator. Units are scaled from the source's to the drawing's, at the same
+    coordinates, so the reference lies on the shapes it came from.
+  - DRC's `partOutsideOutline` (error, `drc.pg`): a part's courtyard, or its pads when it has none, not inside the board outline.
+- [x] **J5, XREF and the update (main; D22).** As built, a reference is AutoCAD's XREF rather than a locked insert, and an update
+  compares the source's entity time (the settle rule): see "P5's decisions, J5–J8" below.
+  - XREF attaches a drawing or a PCB design (not itself), picks what it shows, and inserts the reference at the origin.
+  - A reference is locked: its entities and its insert can't be moved, edited, exploded or picked as an outline's source.
+  - The update: when the drawing opens, each link whose source is newer is updated, with a notice; while it is open, each source's
+    live channel is listened to and a saved change shows within a second. Each update is one step in the drawing's own undo. A
+    frozen link takes no update and says it has updates waiting.
+- [x] **J6, the board's outline from a drawing (main; D22, S14).** As built, keep-out areas moved to P6 (below). OUTLINE's Drawing option: choose a drawing, and its closed
+  shapes show over the board; each shape clicked becomes the outline, a cut-out, a mounting hole or a keep-out area (the first the
+  outline, inner shapes cut-outs, small circles holes, by default; a keyword changes it). The design keeps the link
+  (`PcbDesign.links`: the source, its modified time, frozen, each source shape's handle, role and copies), and updates as J5 does,
+  as one step of the design's undo. A source shape that is gone keeps its copy and is a conflict.
+- [x] **J7, ties, conflicts, and printing (main; D22).** As built, a tie keeps the connector's position rather than an offset, and
+  conflicts when the connector moves (below).
+  - TIE in a drawing ties one of its shapes to a connector of a board reference; the tie keeps their offset.
+  - The conflicts: updates waiting; a source no longer available; a linked shape gone; a part outside the outline (the board's
+    DRC); a tie that no longer lines up (more than 0.01 mm off after an update).
+  - The Links window lists each link (Update now, Freeze, Detach) and the conflicts; the board's Checks window lists them too.
+  - PLOT, EXPORT, the image export, FAB and BOARDEXPORT ask first when there are conflicts.
+- [x] **J8, the gates.** Translations (en, fr, nl), the model synchronize, the security synchronize and verify, the route snapshot,
+  the touched suites once, and the E2E `MercatorPcbLinksTests` (S14's flow on desktop).
+- [x] **J9, the hand check (S14).** Done: "P5's hand check" below; a tie that stops lining up is the unit tests', the board having no
+  connector. In the running app: a project with an enclosure drawing and a 2-layer board; the outline taken
+  from the drawing, then changed in it, with both open and with the board closed; the board reference in the drawing, locked; a tie
+  that stops lining up; the conflicts listed; PLOT asking first.
+
+**Order.** J1–J3 by one agent (server and page), J4 by a second (the libraries); the main thread writes J5–J7 against J4's API,
+then J8 and J9.
+
+**P5's decisions, J4 (Claude, 2026-12-17).**
+- **`DocumentLink` is a plain class in `cad/pg/blocks/documentlink.pg`,** next to the block record that holds it (`BlockRecord.link`, null for
+  an ordinary block). Its members: `sourceId`, `sourceName`, `sourceModified` (ISO string), `frozen`, `layers` (a drawing's layer names)
+  and `preset` (`board`). A drawing source and a PCB source are told apart by which of the two is filled, so no PCB type enters the CAD
+  library (D3). The records golden moved by additions only (`BlockRecord.link`, the class `DocumentLink`), so `recordSchema` stays 4.
+- **No DXF or DWG code on `link`,** so both writers leave it out: an exported reference is a plain block with its entities, and the
+  XRef block flags and path stay empty (a real xref would need the source file beside the export). Tests write a document through
+  `writeDocumentDxf` and `writeDocumentDwg` and read it back.
+- **`cloneEntity` (cad) is a reflective deep copy,** not a records round trip: the worker holds entities, not records, and a fresh
+  entity must have handle 0 also for what travels with it (an insert's attributes). It copies what the entity owns and shares what it
+  only refers to (layer, line type, block); the extension dictionary and reactors are dropped.
+- **A drawing source (`drawingReferenceEntities`)** takes the source's model space entities as an argument, since the worker reads them by
+  cell. Layers match by name, ignoring case; a layer the target lacks puts the copy on its layer "0". Nothing is expanded: an insert
+  stays an insert of the target's block of that name; an insert of another reference, or of a block the target lacks, is left out and
+  listed in `skipped` (kinds `reference`, `block`, `scale`), so J5 can tell the user. Scaling uses `unitFactor(source, target)`; a
+  unitless side keeps the numbers.
+- **The `board` preset (`boardReference`, pcb)** reads the board's entities and the footprint blocks, not a `FabBoard`: the FabBoard's
+  strokes carry no designator, so a connector's outline could not be told from the rest. It reads each part's outline from the
+  block (fabrication layers, else courtyard) and places it with the insert's matrix, mirrored for a part on the bottom (`xScale` -1, as
+  the flip makes it). The holes are the board's own pads with a drill and each footprint's `Hole` pads. The origin and text are on a layer
+  named in `BOARD_REFERENCE_LAYERS`, which J5 creates in the drawing first. It also returns the connectors' designators and origins, in the
+  drawing's unit, for J7's TIE.
+- **`partOutsideOutline`** takes the outline of the largest area as the board's edge and the others as cut-outs (as the fab reader does). A
+  part is outside when a courtyard corner is outside the material, or a courtyard side properly crosses an outline side (so a notch
+  between two inside corners is caught); touching is inside. A part with no courtyard uses its pads (a round pad as four points). One
+  marker per part, with no layer. No outline, no check (as `copperToEdge`).
+
+**P5's decisions, J1–J3 (agent, 2026-12-17).**
+- **`Project`** is its own collection, owned through `CreatedBy` as a drawing is; the members are typed references, one list per kind
+  of document. `ProjectActions` refuses a member that is not the caller's, one listed twice, and more than 500; the quota is
+  `Mercator:Quotas:Projects` (100), New disabled past it.
+- **The page's three endpoints** (`ProjectService`): `GET /api/mercator/projects/{key}` (the members, with each one's name, kind, modified
+  time and links, and the links' states), `GET …/candidates` (the user's documents by kind, for Add) and `POST …/members` (Add, Remove,
+  and New inside the project). The page reads no content (D32).
+- **`ApplyOpsRequest.Links`:** absent leaves the stored links; a list replaces them. It is refused with `links.count` (over 100),
+  `links.shape` (an unknown kind or an empty id), `links.self` (a link to the drawing itself) and `links.source` (a source that exists and is
+  another user's). A save with links and no operation is refused (`ops.empty`), as before: the links always come with the change that moved them.
+
+**P5's decisions, J5–J8 (Claude, 2026-12-17).**
+- **The settle rule: a link compares its source's `EntitiesModifiedAt`, not `ModifiedAt`.** The server sets it on a save with a cell
+  operation, an upload and a restored snapshot, and lists it (`entitiesModifiedAt`, falling back to `modifiedAt`). A link's own
+  bookkeeping (the time it copied at, its digest, a tie) is head data, so it never makes the other side look changed. A reference keeps a
+  digest (FNV-1a over the copied records, normalized without handles, plus the anchors), and an update whose digest is the same writes only
+  the time. The board's outline compares each copy with the shape (`sameEdge`, `sameHole`) and writes only the changed ones. So a drawing
+  that shows a board whose edge comes from that drawing updates each side at most once, and the two then settle. The live watcher reads a
+  source again only for a save with a cell operation or a restore.
+- **A reference is AutoCAD's XREF, not a locked insert.** Its insert moves and turns like any insert; its content, the block, is read-only:
+  the reference blocks are left out of the user's blocks (no INSERT of them, no block edit, which Mercator has no command for anyway), and
+  EXPLODE leaves a reference whole and says why (`explodeReference`). J5's "locked insert" would have kept a user from placing the board in
+  the enclosure where it goes.
+- **What a reference shows** is chosen once, at XREF: a drawing's layers (all checked to start with), or a PCB design's `board` preset. The
+  reference's layers are made in the drawing first, with the source layer's colour and line weight; the board's three layers get colours 3, 1
+  and 5. The insert goes at the origin on the current layer, so the reference lies on the shapes it came from.
+- **TIE keeps where the connector was** (`DocumentTie`: the shape's handle, the anchor's name and position at the tie). A tie conflicts when
+  that anchor moved since (by more than 1e-6 drawing units) or is gone. Reading the tied shape back to measure its offset would have meant
+  reading a cell per tie at each save; the anchor's move is what makes the shape stop lining up, and tying again clears it.
+- **Keep-out areas moved to P6:** OUTLINE's Drawing option takes the edge, cut-outs and holes (C and H choose); keep-outs belong with the
+  copper rules P6 brings.
+- **The conflicts' surfaces:** the Links window (each link's state, worst first: source gone, frozen, updates waiting, conflicts, up to date;
+  Update now, Freeze or Thaw, Detach, with the lease only); the Checks window counts the links that need a look and opens the Links window;
+  PLOT (which holds the image export), EXPORT, FAB and BOARDEXPORT ask first, with "Show the links" and "Go on".
+- **Where an update runs:** on the page, which reads the source's records (D32) and hands the worker the copy: for the outline, the shapes as
+  the source has them now; for references, the source's records once per source. Opening a drawing with the lease updates every unfrozen
+  link whose source is newer; without the lease the links only show that updates wait.
+- **The links' reads never reject.** The page starts a refresh, an update and an edit's re-read without waiting for them, so a list of the
+  user's documents that fails to come (offline, a restart of the server) keeps the rows as they were, and the next edit or save reads them
+  again; the source picker closes, answers the command as dismissed, and says `linkSourcesUnreadable`. Nothing runs once the drawing
+  closed. Found by `document-links.spec.ts`, whose freeze and detach left a refresh that outlived the test's `fetch`.
+
+**P5's hand check (J9, 2026-12-17).** In the running app, at 1520 × 860, as the check account:
+- **The project:** "Sensor enclosure" made from My projects, then New drawing and New PCB design on its page, each made and listed by
+  kind; a member opens its document with `?lang` kept.
+- **The outline from the drawing:** in the enclosure drawing (metres), a 60 × 40 mm rectangle, a 1.6 mm hole at 5,5 and a 10 mm
+  cut-out. In the board, OUTLINE's Drawing option listed the drawing; a click inside the rectangle, then in the hole and the cut-out,
+  gave the board its edge, cut-out and mounting hole, saved, and the Links window said "Up to date".
+- **Changed with both open:** the cut-out moved 3 mm in the drawing's tab; the board's tab followed by itself (its copy took the
+  drawing's save time, and the cut-out stood at 27.9–38.0 mm, from 25–35).
+- **Changed with the board closed:** the hole moved 2 mm, 1 mm; on opening, the board updated itself ("The board's edge follows the
+  drawing"), as one step of its undo.
+- **The settle rule:** XREF of the board in the drawing moved the drawing's entity time; the open board took only the time (its
+  `modifiedAt` moved, its `entitiesModifiedAt` stayed), so the drawing's reference stayed up to date. A line drawn on the board, off
+  the reference's layers, reached the open drawing in about 1.4 s, and its reference took only the time (the digest matched): the
+  drawing's entity time stayed. Nothing went round.
+- **TIE** on the reference said "That is not a board reference with connectors": this board has no part. A tie that stops lining up
+  is the unit tests' (`document-link-commands.test.ts`, `document-links.spec.ts`), not the hand check's.
+- **The conflicts:** the reference frozen, then the board changed: the row said "Frozen" and that the source changed since; PLOT asked
+  first ("These links need a look before printing: New PCB design: Frozen", with Show the links, Cancel and Go on). The board's
+  outline frozen, then the drawing changed: the Checks window said "1 link(s) need a look", with Show the links.
+- **Found and fixed:**
+  - **The page dropped every reference change.** A change that names no shape goes to the worker only when `addsWithoutShapes`
+    lets it; `pcb` was there, `link` was not, so XREF's attach (and an update, a freeze, a detach and a tie of a reference) ended
+    without a word. The outline worked because its changes are `pcb`. `DocumentLinks`' spec fakes `modify`, and the E2E had not run
+    yet. `link` is let through now, with a spec.
+  - **A frozen link did not say that its source changed** (J5: "says it has updates waiting"): the row shows it now
+    (`linkFrozenWaiting`).
+  - **DRC's summary said "Electrical check"** (P2's ERC text, which DRC shared since P3): DRC has its own two now.
+  - Not a fault: the project's `/po/project/new` opened from `?lang=en` without it, because a page in the default language carries
+    no `?lang` (`SparkUrlSerializer`, #604 D4); another language keeps it on every link.
+- The drawing made in a project is a survey drawing at 1:500, so its 0.25 mm pens draw 125 mm wide over a 60 mm enclosure: the canvas
+  showed one colour. The geometry was checked through the commands and the board's view.
+
+### 5.9 P6, advanced layout: the steps (2026-12-17)
+
+P6 brings what a dense or fast board needs, on the board and in the schematic (§6): our own autorouter (D14, S9), blind, buried and
+micro vias with the full stack-up (D9's "C in the future"), differential pairs, length tuning, teardrops, keep-out areas, dimensions and
+images on the silkscreen; and in the schematic, pin and gate swaps with back annotation, units placed later, hierarchical sheets, buses
+and design variants.
+
+The kernels are the pcb library's, as before: Polyglot where the code is the PCB core (D16), plain TypeScript where it is geometry on
+clipper2-ts (as the pours are). A generic piece goes in a generic library: the bitmap tracer is core's, not the pcb library's.
+
+- [x] **A1, the model (main; D3, D9, D13).** In `pcb.pg` and `pcbentities.pg`, the records golden moves (additions only):
+  - **The stack-up:** `PcbStackup` with its `PcbStackLayer`s, top to bottom: copper, prepreg, core, solder mask, each with its
+    material, thickness, relative permittivity (εr) and loss tangent. `PcbDesign.stackup`; null takes the copper preset's (§5.6 B1).
+  - **Vias:** `PcbVia.fromCopper` and `toCopper` (P0) name the span; `PcbRules` gains whether blind and buried vias and micro vias are
+    allowed, and the micro via's diameter, drill and the most layers it may span (1). `PcbNetClass` gains the micro via's size.
+  - **Impedance:** `PcbNetClass` gains a target impedance (Ω, 0 = none) and a differential target; its track width may follow the
+    stack-up's answer.
+  - **Differential pairs:** `PcbDiffPair` (positive and negative net, width and gap, 0 = the class's), `PcbDesign.diffPairs`.
+  - **Length tuning:** `PcbLengthGroup` (nets, a target length or "match the longest", a tolerance), `PcbDesign.lengthGroups`; a pair's
+    skew is its own group's tolerance.
+  - **Keep-outs:** `PcbKeepOut` on a closed polyline or a hatch on the keep-out layer: no tracks, no vias, no pours, no parts, each a
+    flag, on a set of copper layers. `PcbShape.keepOut`.
+  - **Teardrops:** `PcbShape.teardrop`, set on the copper hatch TEARDROPS makes.
+  - **The schematic:** `PcbShape.bus` on a LINE that is a bus; `PcbLabelKind.Hierarchical` (a sheet's port); `PcbSheetSymbol`, the
+    block on a parent sheet that stands for a child sheet (the child's layout name, its size, and its pins, each a name and a point on
+    its edge); `PcbPart.pinSwaps`, the pin pairs swapped on this part.
+  - **Swaps:** `PcbComponent.swapGroups`: per gate, the pins that may swap with each other (D2); gates of a component that show the
+    same symbol may swap.
+  - **Variants:** `PcbVariant` (a name, and per part whether it is fitted and the parameters it overrides), `PcbDesign.variants` and
+    the active one (empty: none, every part fitted).
+- [x] **A2, the autorouter (agent W1; D14, S9).** `autoroute.pg` on the router kernel, in a worker:
+  - a maze router on a grid of the clearance's pitch over every copper layer, A* with a cost per via and per wrong-way step, and
+    negotiated congestion (rip up and reroute, PathFinder's way) until no two nets share a cell or the passes run out;
+  - each net's path becomes octilinear tracks and vias, checked by the kernel's walkaround before it is kept; what it cannot route
+    stays as ratsnest;
+  - progress per pass and a stop that keeps what is routed;
+  - **S9:** a generated 2-layer test board with 40 parts routes 100 % in under 2 minutes and passes DRC.
+- [x] **A3, differential pairs and length tuning (agent W2; D14).** In the kernel:
+  - `routePair`: the pair routed as one, two lines at the pair's gap, walked round and shoving as one line; the pair splits round a
+    pad and joins again;
+  - `tune`: an accordion (or trombone) meander on a track's segment up to a target length, with the amplitude and the spacing the
+    clearance allows, never crossing another net's hull;
+  - the length of a net (tracks, plus the via's span through the stack-up) and of a pair's two sides.
+- [x] **A4, the stack-up and the via spans in the files (agent W3; D9, D15).**
+  - `stackup.pg`: the stack-up's height and order; impedance from IPC-2141's closed forms (microstrip, stripline, edge-coupled
+    microstrip and stripline), and the width for a target (bisection); generic FR-4 stack-ups for 2, 4 and 6 layers. A fab's own
+    stack-up is the user's to type: the product codes change.
+  - The `.gbrjob`'s `MaterialStackup` from the stack-up; an Excellon file per drill span (`-PTH`, `-NPTH`, and one per blind or buried
+    pair, as `Drill_1_2`), each named in the job file.
+- [x] **A5, hierarchical sheets, buses and swaps in the netlist (agent W4; D4, D13).** In `schematic.pg` and `erc.pg`:
+  - a sheet symbol's pin joins the wires on the parent sheet at its point, and its child sheet's hierarchical label of the same name;
+    a local label stays on its sheet; a child sheet is used by one sheet symbol;
+  - a bus joins nothing by itself: a wire's label that names a member (`D3` on a bus `D[0..7]`, or a member of `{SDA SCL}`) joins that
+    member's net; labels that name the same member join, as any label does;
+  - a part's pin swaps change which pad each pin's net goes to;
+  - ERC: a sheet pin with no hierarchical label in its child (and the reverse), a child sheet used twice, a bus label whose member
+    the bus does not have, a part with a gate not placed whose pins have pads.
+- [x] **A6, keep-outs, teardrops and the new rules in DRC (agent W5; D12, D13).**
+  - DRC: a track, a via, a pour or a part inside a keep-out it forbids; a via whose span the rules do not allow (a blind via not from
+    an outer layer, a micro via over more layers than allowed, a buried via when they are off); a pair's gap and its skew; a length
+    group outside its tolerance.
+  - The pours keep out of keep-outs that forbid pours.
+  - `teardrops.ts`: the teardrop at each track end on a pad or a via, as a polygon of the track's net, sized from the pad (a share of
+    its width and length, as KiCad's defaults), clipped to the pad's own copper and never closer than the clearance to another net.
+- [x] **A7, the bitmap tracer (agent W6).** In core, generic: a bitmap's dark pixels (a threshold) traced into polygons with their
+  holes (marching squares), simplified to a tolerance, with a pixel size in drawing units. SILKIMAGE (A8) puts it on the silkscreen.
+- [x] **A8, the board's commands (main).**
+  - AUTOROUTE (all, or the selected nets) with its progress in the command line and Esc to stop, as one undo step.
+  - ROUTE's via kind (through, blind or buried, micro) by the layers it joins; the via's size from the class.
+  - DIFFPAIR (make a pair from two nets, or from `+`/`-` and `_P`/`_N` names) and ROUTE's pair mode; TUNE on a track or a pair.
+  - The Lengths window: each net and pair with its length, its group's target, and how far off.
+  - KEEPOUT draws a keep-out area with its flags and layers.
+  - TEARDROPS adds or removes them on the whole board.
+  - SILKIMAGE: an attached raster image (IMAGEATTACH) traced onto the silkscreen at its place and size, as hatches.
+  - STACKUP: the stack-up editor (each layer's material, thickness, εr, loss tangent; the total height; the impedance of a width and
+    the width for an impedance).
+  - Dimensions on the board measure in the design's display unit.
+  - OUTLINE's Drawing option gains K, a keep-out (moved from J6).
+- [x] **A9, the schematic's commands (main).**
+  - SHEETSYMBOL makes a child sheet and its block on this sheet; a hierarchical label (HLABEL) on the child adds its pin to the
+    block; opening the block opens the child.
+  - BUS draws a bus; a bus label names its members.
+  - PINSWAP and GATESWAP on the board or on a sheet, among the pins or gates the component allows; the schematic keeps the swap, so
+    the board follows through the sync (back annotation).
+  - ADDUNIT places a part's next unplaced gate.
+- [x] **A10, design variants (main).** VARIANTS: the variants, which parts each fits and the values it changes, and the active one.
+  The BOM, the pick-and-place file and the fab zip are made for the active variant; a part not fitted is crossed out on its sheet and on
+  the board's fabrication layer, and stays on the board.
+- [x] **A11, the gates.** Translations (en, fr, nl), the model synchronize (if the server's model moves), the library suites once, the
+  touched app specs and the app's spec build, the production build and its test, the E2E `MercatorPcbAdvancedTests`.
+- [x] **A12, the hand check** (in part: §9, 2026-12-17, says what was tried). In the running app: AUTOROUTE on a two-layer board; a
+  4-layer board with a blind via and a pair routed and tuned; the stack-up's impedance; a keep-out and teardrops; an image on the
+  silkscreen; a hierarchical sheet with a bus; a pin and a gate swap that the other side shows; a variant's BOM.
+
+**P6's decisions, as planned (Claude's, open to the owner's override):**
+- **A child sheet is used once.** A sheet used by two sheet symbols (repeated channels) needs each part numbered per use and the board
+  to hold a copy per use; that is a design of its own, so ERC reports a second use.
+- **A bus carries no connection.** Its labels do, as in KiCad: what a bus shows is a drawing of the wires' labels.
+- **Swaps are kept on the schematic,** so the board follows through the live sync (D4): that is the back annotation. A pin swap keeps
+  the symbol as drawn and changes which pad a pin's net reaches.
+- **Teardrops are shapes,** made and removed by TEARDROPS, not derived on every redraw: the fab files take them as copper, and a change
+  of the tracks asks for TEARDROPS again (DRC says when a teardrop no longer touches its track).
+- **The stack-ups are generic.** The fabs' own stack-ups change their product codes and their numbers; the user types theirs.
+- **A part not fitted stays on the board,** with its copper and paste; only the BOM and the pick-and-place file leave it out.
+
+**P6's decisions, taken on the way (2026-12-17):**
+- **SHEETSYMBOL names a sheet that exists** (NEWSHEET makes it) rather than making one. A sheet is made by the sheets' own command,
+  through another worker path (its page setup, its view), and a symbol that made its own sheet would do that twice over. A name the
+  design has no sheet of is refused, and so is the sheet the symbol is drawn on.
+- **A sheet symbol's ports follow its child's hierarchical labels** in the command that changes them (`portFollowers`): a new label
+  adds a port in the first free place at 2.54 mm pitch, down the left edge and then the right, a renamed or erased one takes its
+  port away, and the ports that stay keep their place. A double click on a sheet symbol opens its child.
+- **A pin swap without swap groups is allowed within one gate,** the pins of the same gate's pin map; with swap groups, only within
+  a group. A swap is kept on every copy of the part (`PcbPart.pinSwaps`), and PINSWAP of the same two pins again takes it back.
+- **GATESWAP trades the two copies' part objects** (designator, gate, parameters), and their DESIGNATOR attributes with them: the
+  symbols stay where they are drawn, so the wires stay on their pins, and the board follows through the sync (D4).
+- **AUTOROUTE runs on the page, in the command,** not in a worker of its own: the kernel works in steps (`step()`), the command yields
+  between them and says each pass's progress, and Esc ends the run through a pending prompt and keeps what is routed. It routes from
+  the ratsnest as the board's connectivity has it (the pours' fills included), which only AUTOROUTE asks the route board for.
+- **The Lengths window is a modal form** (LENGTHS), not a docked window: it is read and closed, and TUNE is a command of the board.
+- **KEEPOUT's flags are the command line's toggles** (T, V, O, A, and L for the current copper layer only), said as they change;
+  a keep-out that forbids nothing is not drawn. OUTLINE's Drawing option K makes a linked keep-out with KEEPOUT's defaults.
+- **SILKIMAGE reads the image's pixels in the page:** the worker says which file it is and where it lies (the unit square's matrix,
+  as the picture items have it); the page downloads the file, draws it to a canvas and answers with its RGBA, and the command traces
+  it with core's tracer and adds hatches on the silkscreen. Tracing at half a pixel's tolerance keeps a logo's corners.
+- **A micro via's diameter is its drill plus 0.1 mm,** from the rules' smallest micro via drill; its span is the rules' most layers.
+- **The variants' crosses are an overlay,** not entities: a part the active variant leaves off (or whose DNP parameter is set) is
+  crossed on its sheet and on the board over its extent, and on its side's fabrication layer in the fab files. Nothing is written in
+  the drawing, so changing the active variant changes no shape.
+- **Board dimensions follow the display unit through the dimension styles:** a change of the unit sets every style's linear factor
+  (DIMLFAC, 1/0.0254 for mil) and suffix (DIMPOST), and the dimensions are made again, in the same undo step.
+
+### 5.10 P7, the board in 3D: the steps (2026-12-17)
+
+P7 shows the board with its parts in 3D, in the browser (§6, D20), and builds the 3D library that the point clouds (Mercator Stage 7)
+will share. It is a nice-to-have stage (D20, D23).
+
+The pieces, and where each lives:
+- **The 3D library** is generic, so it is a library of its own from day one: `libs/mercator/view3d`, `@mintplayer/mercator-view3d`.
+- **The board's 3D description** is PCB knowledge, so it is the pcb library's: `libs/mercator/pcb/src/board-3d.ts`. It holds plain
+  geometry only (slabs, flats, cylinders, bodies), so it needs no WebGL and its tests run in node.
+- **The page** joins the two, and the worker reads the board for it as the fab files read it (`pcbFabBoard`).
+
+Coordinates are in mm, right-handed, z up. The board's bottom is at z = 0 and its top at z = its thickness. x and y are the board's,
+seen from the top.
+
+- [x] **T1, the 3D library (agent; D20).** Framework-free, on WebGL2. Done as listed, but without quaternions: the orbit camera keeps
+  a yaw and a pitch, which is all an orbit needs.
+  - **Math:** vectors, 4 × 4 matrices and quaternions; bounds; a ray.
+  - **Geometry:** meshes (positions, normals, indices, optional vertex colours); line sets; point chunks.
+  - **Builders:**
+    - a polygon with holes extruded between two heights (earcut for the caps);
+    - a flat polygon at a height, facing up or down;
+    - a cylinder or tube;
+    - a thick stroke with round ends;
+    - a box.
+  - **A scene:** nodes with a transform, a colour, an opacity and visibility, which can be grouped.
+  - **An orbit camera:**
+    - perspective or orthographic;
+    - fit to bounds;
+    - the views top, bottom, front, back, left, right and iso.
+  - **Controls:**
+    - with a mouse, the left button orbits, the right or middle button pans and the wheel zooms to the pointer;
+    - on touch, one finger orbits and two pan and pinch;
+    - a double click centres on the point under the pointer.
+  - **The renderer:**
+    - a directional light with ambient light and depth;
+    - transparent nodes drawn after the opaque ones, back to front;
+    - lines;
+    - points sized in pixels;
+    - rendering only when something changed;
+    - an image of the view (PNG).
+  - **Ready for the point clouds:**
+    - points come in chunks with bounds;
+    - chunks outside the view are skipped;
+    - a point budget draws the nearest chunks first.
+- [x] **T2, models in and out (agent, with T1; D20).** The loader is a script the page adds on demand, from the app's `occt/` assets,
+  rather than a chunk: the package is an Emscripten build with its own `.wasm`, and the copied files keep it out of the bundle (D1).
+  - **Readers to the library's meshes:**
+    - glTF 2.0, as `.glb` or as `.gltf` with its buffers embedded, in metres as the spec says, read into mm;
+    - OBJ in mm, with `usemtl` colours from an MTL file when one is given.
+  - **A writer of the scene as `.glb`.**
+  - **STEP** through `occt-import-js` (LGPL-2.1): an interface, and a loader that imports the package on demand into a chunk of its
+    own (D1, D20). The main thread adds the dependency.
+- [x] **T3, the board's 3D description (agent).** `board3d(board: FabBoard, options)` in the pcb library gives what follows. A part
+  with a model also keeps its body, named by the model, which the page draws while the model is not read or cannot be; such a part
+  has no generated leads (the model has its own).
+  - **The board:** its edge and cut-outs extruded to its thickness. The thickness is the stack-up's sum when there is one, else
+    the rules' thickness.
+  - **Holes:** each drill is a hole through it, and a plated hole gets a copper barrel.
+  - **The outer layers:**
+    - the copper: tracks, pads, pours and teardrops, a few µm above the surface and coloured by the finish (ENIG gold, HASL and
+      silver or tin silver, OSP copper);
+    - the solder mask, in the design's colour, with its openings over the pads;
+    - the silkscreen, in its colour.
+  - **Parts:** a body each, from what the caller gives per part: a model, or a generated body.
+    - The generated body is the footprint's fab outline as a box of its height: the body. Its through-hole pins are cylinders through
+      the board: the leads (D7).
+    - A part on the bottom hangs below the board, mirrored.
+    - A part the active variant leaves off is not there (§5.9 A10).
+- [x] **T4, the model (main).** The records golden moves, with additions only.
+  - `PcbBody3D`: a body's height (0 takes the assembly type's), the model file (the footprint drawing's key and the file's id,
+    empty for none), its format, and the model's offset, rotation (degrees about x, y and z) and scale.
+  - `PcbPartInfo.body` belongs to the footprint drawing; `PcbFootprintChoice.body` is the design's copy, made at placement and
+    refreshed by "Update from library".
+  - `PcbRules.maskColor` and `silkColor`.
+- [x] **T5, model files on the server (main).** A drawing's files take 3D models: `.glb` by its magic, `.gltf` by its JSON's
+  `asset.version`, OBJ by its statements and STEP by `ISO-10303-21;`. They are of kind `model`, and they are served for download
+  only, like every file that is not a picture.
+- [x] **T6, a footprint's body (main).** BODY3D in the footprint editor:
+  - choose a model file of the drawing, or upload one;
+  - set its offset, rotation and scale, or the generated body's height;
+  - ~~its preview is the footprint in 3D~~: **not done.** The 3D window draws a design's board, so a footprint is seen in 3D once it
+    is placed. A preview of the footprint alone is left for later.
+
+  PLACE copies the body into the design's footprint choice, and "Update from library" refreshes it.
+- [x] **T7, the view (main).** BOARD3D opens the board in a 3D pane of the dock, the "3D board" tool window. Beyond the list, the
+  pane chooses the mask's and the silkscreen's colours (`PcbRules`, one undo step), and an orthographic view. The `.glb` is written
+  from the pane's own scene, so it needs no WebGL; the PNG does. The parts whose model could not be read are named under the view.
+  - orbit, pan and zoom;
+  - the views;
+  - toggles for the parts, the silkscreen, the mask and the copper;
+  - the parts' models are loaded once and cached;
+  - the pane follows the board's changes;
+  - its exports: the view as PNG, and the board as `.glb`.
+- [x] **T8, the gates.** Locally, on the branch rebased onto P6's head:
+  - Translations (en, fr, nl): the translation and layer goldens unchanged (25 of 25); Mercator has no translations golden of its
+    own. The records golden moved with additions only (cad, 963 tests).
+  - The library suites: view3d 77, pcb 388, snap 1441.
+  - The app's specs (1490 in 176 files) and their build.
+  - The production build and its test (4 of 4).
+  - The server's sniffer tests (`DrawingFileTests`, 17 of 17), and the model synchronize, which changed nothing.
+  - The E2E `MercatorPcb3dTests`: BOARD3D shows a drawn canvas, and the `.glb` export starts with `glTF`.
+- [x] **T9, the hand check.** In the running app:
+  - ~~a two-layer board with SMD and through-hole parts, top and bottom~~: **partly.** The board checked had two SOIC parts on the top.
+    Through-hole leads, the barrels and a bottom part are covered by `board-3d.test.ts`, not by eye.
+  - the views and the toggles: top, bottom, iso, fit; the parts off; a red mask (saved as a step of the design); orthographic.
+  - a footprint with a glTF model and one with a STEP model:
+    - a glTF box drew on both parts after "Update from library", z-up, with no leads and no part named missing;
+    - a STEP cube (300 mm in its file) loaded through `occt/`, and drew at BODY3D's scale 0.01 in the file's own colour;
+    - BODY3D's "No body" took the model off again.
+  - the GLB in another viewer: Khronos's glTF validator read the export with no error, no warning and no info.
+  - a phone (390 × 844): the board shows in the docked pane, and the tools scroll under it.
+
+  **What it found, all fixed in this pull request:**
+  - **The picture was squashed:** a 552 × 286 drawing buffer in a 248 px box. The buffer followed the pane's host, not the canvas,
+    and the notes under the stage took room from it. The canvas now fills its stage absolutely, and the buffer follows the canvas.
+  - **The fit was loose:** the board filled about a third of the view. It framed the bounds' sphere; `fitCamera` now frames the
+    bounds' eight corners along the camera's axes, with a 10 % margin (a test per view, projection and aspect).
+  - **An empty board showed as an empty picture.** The pane now says how to start one (OUTLINE or PLACEBOARD), and the exports wait.
+  - **The upload was the browser's own file input**, in the browser's language ("Bestand kiezen"). It is a button of the app now.
+  - **On a phone the tools filled the pane**, and the picture was under them. The picture comes first now, and the tools under it.
+  - **The pane framed the board once**, at its first size, and the dock settles its panes a frame later. The pane frames it again at
+    each resize until the user turns, pans or zooms the view.
+
+**P7's decisions, as planned (Claude's, open to the owner's override):**
+- **Our own library, not three.js.** D20 asks for a framework-free library, and the point clouds need a renderer whose chunks and
+  point budget we control. A board needs only lit meshes, lines and points. three.js would add about 600 kB that the page cannot
+  split as finely.
+- **A model file stays a file of its footprint drawing.** A design names it by the drawing's key and the file's id, and does not copy
+  it, which departs from D5's copies:
+  - a model is often several MB, and a copy in every design would multiply the storage each user's quota counts;
+  - when the file can no longer be read (deleted, or the footprint drawing gone), the part shows its generated body, and the view
+    says which parts these are.
+- **STEP is read in the browser** by `occt-import-js`, loaded only when a STEP model is shown. The server never parses a model.
+- **The mask and the silkscreen have a colour of the design** (`PcbRules`): the fabs offer several, and a board that is red in the
+  3D view looks like the board that will arrive.
+
+**P7's decisions, taken on the way:**
+- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read. OBJ and STEP come as the ECAD tools
+  write them, z-up, and are taken as they are. A model that comes turned is set right with BODY3D's rotation.
+- **A modelled part keeps its body as a stand-in.** `board3d` gives a part with a model both the model and its generated body, named
+  by the model. The page draws the body until the model is read, and keeps it when the model cannot be read (deleted, or not a
+  model), naming those parts under the view. Such a part gets no generated leads: its model has its own.
+- **The 3D pane owns its scene.** The pane keeps its board in a scene node of its own, added to the viewer's root, so the `.glb`
+  export reads the scene without WebGL; only the PNG needs the canvas.
+- **The pane follows the design** through a count of the design's edits on the viewer (`pcbEdits`), 300 ms after the last, and draws
+  only the newest answer when two overlap.
+- **STEP's loader is a script tag**, not an `import()`: `occt-import-js` is an Emscripten build that finds its `.wasm` beside it, so
+  the app copies its `dist` to `occt/` (with both licences) and the service worker fetches it lazily. It is never in a bundle (D1).
+- **BODY3D answers in a form**, as the other PCB forms do: the model (one of the footprint drawing's files, or a new upload), the
+  height, the offset, the rotation and the scale. A stored file that is not a model is refused there.
+
+### 5.11 P8, interchange: the steps (2026-12-17)
+
+P8 opens a design to the other tools: KiCad gets a design out, EAGLE's and EasyEDA's files come in, and the fab job gains the
+formats a fab or an assembler may ask for besides Gerber (§6, §2.4). It closes #851's stages.
+
+Where each piece lives (D16): the readers and writers are Polyglot in `libs/mercator/pcb/Mercator.Pcb/pg`, as the KiCad reader (P1)
+and the Gerber and Excellon writers (P4) are. The TypeScript beside them joins them to the CAD model (`pack-drawing.ts`, `fab.ts`),
+and the worker and the page join them to the editor.
+
+- [x] **I1, KiCad export (agent).** `kicadwrite.pg`, on the S-expression code the reader has (`sexpr.pg`), writes a design as a KiCad 8
+  project, zipped by the page:
+  - `<name>.kicad_pro`: the smallest project JSON KiCad opens;
+  - `<name>.kicad_sch`, and a file per child sheet: the symbols the design uses (`lib_symbols`), their instances with reference,
+    value, footprint and fields, wires, junctions, labels (local, global and hierarchical), buses, sheet symbols and no-connects;
+  - `<name>.kicad_pcb`: the stack-up and its layers, the nets and net classes, the footprints with their pads, the tracks, arcs and
+    vias, the zones (their outlines; KiCad pours them itself), keep-outs, the edge and the cut-outs, text on the silkscreen;
+  - the design's parts as `<name>.kicad_sym` and `<name>.pretty/*.kicad_mod`, so the project opens without our library.
+
+  The worker reads the open design into the writer's input (`viewer/worker/pcb-kicad.ts`). KiCad's code is GPL-3: written from the
+  published format docs, porting nothing (§2.4). Tested by reading the libraries back with the KiCad reader, and the board and
+  sheets with the S-expression reader.
+- [x] **I2, an XML reader (agent, with I3).** `xml.pg`: elements, attributes, text, CDATA, comments, the five entities and numeric
+  references; no DTD, no namespaces beyond the name. EAGLE needs nothing more. A web worker has no `DOMParser`, so the reader is
+  needed in the browser too.
+- [x] **I3, EAGLE import (agent).** `eagle.pg` reads EAGLE's XML (6 and later; the binary files of 5 and before are refused, with
+  the reason):
+  - `.lbr`: symbols, packages and device sets to parts, as the KiCad import does (`PackConversion`, P1), with its report of what
+    was skipped;
+  - `.sch` and `.brd`: a design (`ImportedDesign`, `importdesign.pg`). EAGLE keeps the two consistent by name, so either one alone
+    or both. The parts become the design's copies (D5); the sheets their sheets, with nets as wires and labels; the board its
+    outline (layer 20), placed parts, signals (wires, vias, polygons as zones), holes and the design rules that map (clearances, the
+    drill and ring minimums).
+  - EAGLE's layers map to ours by number (1 top, 16 bottom, 2–15 inner; 21/22 silkscreen, 29/30 mask, 31/32 paste, 39–43 keep-outs).
+  - `design-drawing.ts` builds a design drawing from an `ImportedDesign`, as `pack-drawing.ts` builds a part's.
+
+  The DTD's licence was not found (§2.4), so the reader is built from the files' structure, and the fixtures are files of our own.
+- [x] **I4, EasyEDA import (agent, after I3).** A user's own files (§2.4: the terms restrict the format, so no library of theirs is
+  mirrored):
+  - EasyEDA Standard's source JSON of a symbol, a footprint, a schematic or a board: the symbol and the footprint to parts; the
+    schematic and the board to an `ImportedDesign`;
+  - EasyEDA Pro's project (`.epro`), when its files can be read the same way; else refused with the reason.
+
+  **Done:** `json.pg` and `easyeda.pg`. `easyedaKind` tells what a file is. `.epro` is refused with the reason, because only
+  Standard's JSON is documented.
+- [x] **I5, the fab job's new files (agent).** Each is a choice on the fab form, off by default, and listed in the job file:
+  - **IPC-D-356A**: the netlist for the fab's electrical test: a 317 record per pad and via, with its net, position, side, drill and
+    size; 999 at the end;
+  - **Gerber X3**: a component layer per side (`%TF.FileFunction,Component,L1,Top*%`), each part flashed at its position with its
+    reference, rotation, value, footprint, mount type and height (`%TO.C`, `%TO.CRot`, ...), its outline and its pins (`%TO.P`);
+  - **IPC-2581 (revision C)**, with an XML writer: the stack-up, the layers' features, the drills, the parts and their packages,
+    the nets, and the BOM. Export only (§2.4).
+- [x] **I6, the page (main).**
+  - KICADEXPORT in a design: the zip, named after the design.
+  - "Import a design" on the PCB designs page: EAGLE `.sch`/`.brd` and EasyEDA files; it opens the new design with the import's
+    report.
+  - The parts page's import also takes `.lbr` and EasyEDA symbol and footprint files.
+  - The fab form's three new choices.
+- [x] **I7, the gates.** Translations (en, fr, nl); the library suites (pcb, snap); the app's specs and spec build; the production
+  build and its test; the E2E `MercatorPcbInterchangeTests`: an EAGLE design of our own imported and opened, its KiCad zip's entries,
+  and the fab zip with the three new files.
+- [ ] **I8, the hand check.** In the running app: an EAGLE `.lbr` and a design; a KiCad export opened by `kicad-cli` (KiCad's image,
+  as a separate test tool, D1), its ERC and DRC run there; the X3 file in a Gerber viewer.
+
+  **Open, left to the owner.** This machine has no KiCad, and Docker was not running, so `kicad-cli` was not started unasked. No
+  Gerber viewer read the X3 file. The E2E covers the page's side with files of our own: an EAGLE board imported and opened, the
+  KiCad zip's entries, and the fab zip's three new files. Real EAGLE and EasyEDA files have not been tried.
+
+**P8's decisions, as planned (Claude's, open to the owner's override):**
+- **Formats in Polyglot, the CAD model in TypeScript.** The readers and writers are `.pg` (D16). What builds or reads a CAD drawing
+  stays in TypeScript, as `pack-drawing.ts` and the worker's `pcb-fab.ts` do: the CAD model's builders are TypeScript.
+- **An imported design is a new design.** It never merges into an open one; its parts are its copies (D5), and the parts page is
+  not filled with them unless the user imports the library too.
+- **KiCad export is the design as it is**, not a round trip: a KiCad project made here and read back by the P1 reader gives the
+  parts back; the sheets and the board are checked with `kicad-cli`, by hand (I8).
 
 ## 6. Stages
 
@@ -1809,14 +2784,21 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] Grill (2026-12-16): every question answered (§4.1), D1–D24.
 - [x] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6). Pull request #864 (2026-12-16).
 - [x] P0 merged as #864 (2026-12-16, `9f1b073d5`).
-- [ ] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4.
-- [ ] P2: the schematic.
-- [ ] P3: the board and live sync (S10).
-- [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
-- [ ] P5: projects and links (S14).
-- [ ] P6: advanced layout (S9).
-- [ ] P7: 3D.
-- [ ] P8: interchange.
+- [x] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4. Pull request #866.
+- [x] P1 merged as #866 (2026-12-17, `84ca26321`).
+- [x] P2: the schematic, on `feat/851-mercator-pcb-p2`. The steps are §5.5. Pull request #867.
+- [x] P2 merged as #867 (2026-12-17, `8eb243ab0`).
+- [x] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6. Pull request #868.
+- [x] P3 merged as #868 (2026-12-17, `530e74fc8`).
+- [x] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
+  Pull request #869.
+- [x] P4 merged as #869 (2026-12-17, `98d156084`).
+- [x] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8. Pull request #870.
+- [x] P5 merged as #870 (2026-12-17, `ee087d4c5`).
+- [x] P6: advanced layout (S9). The steps are §5.9. Merged as #872 (`08bbc436e`), which replaced #871.
+- [x] P7: the board in 3D. The steps are §5.10. Merged as #873 (`fbe278e3f`).
+- [x] P8: interchange. The steps are §5.11. Merged as #875 (`78a2efc53`), which closes the stages.
+- [ ] The follow-ups from the production demo (#876–#901), one pull request: `docs/mercator_pcb_followups_PRD.md`.
 
 ## 8. Risks
 
@@ -1893,3 +2875,176 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   - **The owner (2026-12-17):** "create a pull-request for each stage. You can already squash the pull-requests", and a stage's
     pull request is merged by commenting `/queue` once it is fully implemented. The goal: every PCB stage implemented and
     squashed into master.
+- **2026-12-17, P1 merged (#866), P2 done (§5.5):**
+  - **C1–C4:** the schematic's junctions, no-connect flags and labels in the CAD library; a design's template with Sheet 1; PLACE
+    with the component copied once (D5); WIRE, the label tools, and the junctions and wire ends that follow their parts.
+  - **C5 and C7:** the netlist and the ERC in `libs/mercator/pcb`, and the Checks window with exclusions kept in the design.
+  - **C6:** ANNOTATE, and the designator and footprint rows in the properties panel.
+  - **C8:** the plot prints the PCB entities through render's drawing; a test proves it.
+  - **C9:** "Update from library" and "Save to library", one dialog; a copy changed locally is marked, and leaving reminds of
+    it; loose wire ends are drawn red. The copy's `libraryRevision` became `libraryModified`, so the records schema moves to 4
+    with a migration.
+  - **C10:** 131 keys in three languages, the touched suites once, and the E2E with S2's tab timing.
+  - **A correction:** P1's L10 note said no records-schema golden exists. It does
+    (`libs/mercator/cad/conformance/records-schema.golden.txt`), and P2 moves it.
+- **2026-12-17, P2 merged (#867), P3 built (§5.6):**
+  - **B1–B9** are written (§0 lists them); "P3's decisions" in §5.6 records what was decided on the way.
+  - **The agents' kernels:** B5's router (drag p95 now 9.4–13.1 ms; the bus cascade stays open), B6's fill (`pours.ts`, 16 tests)
+    and B7's checks (`drc.pg`).
+  - **The fabs' presets** were checked against each fab's own pages on 2026-12-17 by a research agent; its sources are in §5.6.
+  - **The gates:** 106 keys in three languages; the library suites once (core 234, render 439, pcb 240, cad 945, and snap 1427
+    with the two tests B10 added; all green; the records golden gained the four new fields); the touched app specs, which caught
+    four worker type errors and two layout and tool-set expectations, fixed at their cause; the settings test (94 green); the E2E
+    `MercatorPcbBoardTests`.
+  - **B10, the hand check,** found three defects (§5.6, "The hand check's three fixes"): Enter did not end ROUTE, DRAG or HOLE;
+    a new zone went to the bottom layer and came out empty on surface-mount parts; the rules form's class table ran off a phone.
+  - **Not in P3's E2E:** the S2 timings of a redraw in the other pane and of the cross-probe. P4's three-viewport E2E takes them,
+    with routing by touch.
+  - **The production build's style budget:** a component's styles may have 8 kB (`project.json`), and the PCB overlay's rules
+    took the viewer's own sheet to 8.45 kB, which only a production build checks. The drawn overlays (the axes, the PCB board's and
+    the grid) moved to a sheet of their own, `drawing-viewer-overlays.scss`, as the marks had (`drawing-viewer-marks.scss`).
+- **2026-12-17, P3 merged (#868), P4 built (§5.7):**
+  - **F1–F10** are written; "P4's decisions" in §5.7 records what was decided on the way.
+  - **The agents' halves:** F1 and F2's writers (`gerber.pg`, `excellon.pg`, `fabjob.pg`, `fab.ts`; 27 tests that read every
+    file back with `@tracespace/parser`), and F6 and F7's library halves (`board-document.ts`, 7 tests; the renderer's mirror, 6
+    tests, and one more after review, for the attributes).
+  - **The gates:** 52 keys in three languages; the security synchronize and verify; the library suites once (pcb 275, render 446,
+    cad 945 with the records golden moved by the design's two new fields, snap 1427; all green); the touched app specs (21,
+    after two type errors, a `vi.mock` the runner refuses and three missing tooltips, fixed at their cause), and
+    `number-insert.spec.ts` for the hand check's fix; the E2E `MercatorPcbOutputsTests` compiles and runs first on CI.
+  - **The hand check** (§5.7) found that a placed part lost its attributes on a reload, and that BOM's toggle takes its click on
+    its label; both fixed. It took S2's timings and routing by touch, which P3 left to P4.
+- **2026-12-17, #869's CI faults fixed, P5 built (§5.8):**
+  - **#869 (P4)** failed CI on three counts, fixed on its branch (§5.7, "#869's CI found three faults"), and once more on a spec
+    that lists the draw bar's groups (`tool-tree.spec.ts`), which P4's Outputs group had moved.
+  - **J1–J9** are written: J1–J3 by an agent (projects, the links a save states, the project page), J4 by a second (the generic
+    reference in the libraries), J5–J8 in the main thread; "P5's decisions" records what was decided on the way.
+  - **The gates:** 144 keys in three languages (J1–J3's project page among them), and the model's labels and texts; the model synchronize and verify; the
+    security verify; the route snapshot (the three project endpoints); the records golden (additions only); the suites once:
+    cad, pcb, snap (1441), the Mercator app's specs (1476, 172 files, whose build type-checks every spec and the worker), the
+    production build and its test, and the touched .NET classes (140). The E2E `MercatorPcbLinksTests` compiles and runs first on CI.
+  - **Two text-scan specs timed out once** (`command-prompts.spec.ts`, `text-keys.spec.ts`, 5 s) beside a `dotnet run` of the app.
+    Timed: their 779 files read in 150–200 ms alone and up to 3.2 s while the build ran (44 laps); the walk itself stayed at 15 ms.
+    The two runs were one after the other from then on.
+  - **The hand check** (above) found that the page dropped every reference change, that a frozen link did not say its source
+    changed, and that DRC's summary named the electrical check; all three fixed.
+- **2026-12-17, #870's CI faults fixed, P6 built (§5.9):**
+  - **#870 (P5)** failed CI on two counts, fixed on its branch: `Drawing.EntitiesModifiedAt` and `Drawing.Links` were drawn nowhere
+    and writable through the edit form (`HiddenAttributesStayProtectedTests`), so both are read-only in the model, as the entity
+    count is; and on PostgreSQL a project's members and a drawing's links were stored lower case, as a relational store keeps a
+    reference, and as given on RavenDB (`ProjectTests`), so the service stores both lower case and the tests seed lower-case ids.
+  - **A1–A10 are written:** A2–A7 by six agents (the autorouter, pairs and tuning, the stack-up and the via spans in the files,
+    hierarchical sheets and buses, keep-outs and teardrops in DRC, the bitmap tracer), A1 and A8–A10 in the main thread. "P6's
+    decisions, taken on the way" records what was decided.
+  - **What the agents left open:**
+    - A2 routes 99 % of the benchmark's connections, not all of them; a fine-pitch QFP's escape is the open case, so S9 is not
+      fully met. AUTOROUTE says what it left unrouted.
+    - A4's drill attributes for blind and buried spans are written as the Gerber X2 spec has them, but no fab's viewer has read them.
+    - A5's `busMemberUnknown` looks at the bus the label sits on, not at the buses it joins.
+    - A7's simplification may make two rings touch at a large tolerance; SILKIMAGE traces at half a pixel.
+  - **The gates:** 192 keys in three languages; the records golden (`PcbVia.micro`, an addition); the library suites once (snap,
+    with the 16 new tools in the design tool set; pcb, 376); the Mercator app's specs (1476, 172 files, whose build type-checks every
+    spec and the worker); the production build and its test. No server model moved in P6. The E2E `MercatorPcbAdvancedTests`
+    compiles and runs first on CI.
+  - **The hand check (A12)**, in the running app on a two-part board:
+    - **What worked:**
+      - AUTOROUTE routed both connections in one pass, in about 1.5 s, as one undo step, and says "There is nothing left to route"
+        on a routed board.
+      - The stack-up's impedance: 0.2 mm on the outer layer is 137.7 Ω, 50 Ω asks 2.785 mm, the pair 155.1 Ω.
+      - A variant that leaves U2 off crosses it out on the board and on its sheet.
+      - LENGTHGROUP with `*` takes all 14 nets, and the Lengths window shows each against the target.
+      - KEEPOUT and TEARDROPS (4 made).
+      - NEWSHEET, HLABEL and SHEETSYMBOL; the symbol's port follows the label, and a double click on the symbol opens its child.
+    - **Not tried by hand, left to their specs and the E2E:** the 4-layer board with a blind via and a pair routed and tuned, SILKIMAGE,
+      a bus, the pin and gate swaps, and the variant's BOM.
+    - **What it found, all fixed in this pull request:**
+      - **NEWSHEET stopped in every design** ("Record 82 is referred to, but missing"), from P3 on. The new sheet's title block
+        insert names its block by handle alone, and that block is new in the same command. The followers decoded the insert from the
+        command without it, and outside their `try`, so the whole command failed. They now decode a record with the command's
+        records it refers to, in turn (`withReferredRecords`, with a spec); and a decode failure inside them returns the command
+        alone, as they document.
+      - **A sheet's coordinate readout in a mil design was in mm** under the label "mil", from P3 on, while a typed point on a sheet
+        is read in the design's unit. A design's sheet now reads in its unit.
+      - **The forms:**
+        - The stack-up form was too narrow to read its kinds and numbers; it is the widest modal now.
+        - The variants' "fitted" toggle looked the same on and off; it is a switch.
+        - The Lengths window is wide and scrolls.
+    - **Left as it is:** a sheet symbol is picked by its outline, as every shape is, so the double click that opens the child is on its
+      border, not inside it.
+- **2026-12-17, the PCB E2E faults behind #870's red shard, fixed in P6's pull request:** E2E 2/2 failed three PCB tests twice on
+  P5's head (run 50018871920 and its re-run), and P6's shard failed the same way. The queue's own run then passed, and P5 merged
+  (ee087d4c5) while the faults were being located, so the fixes ride here. Three faults, located from the logs and two local runs
+  with CI's browser coverage:
+  - **The page lost a line typed while a command waited on it.** Between two prompts (`request` null), and at a request the page
+    answers itself (a form, or a question to the worker: ROUTE asks for the board before each track), a typed line was not the
+    command's:
+    - Enter ran the last command again, since a dialog request ignores Enter. ROUTE then waited at "Start at a pad or at the end of a
+      track" for good: the desktop failure.
+    - A typed point was an unknown command.
+
+    The prompt shown is the request's, so the test, and a user, type at it. P5 asks the worker more after each edit (the links), which
+    made that wait long enough to hit. **Fixed in the page:** a line typed there is held (`type-ahead.ts`, with a spec) and answers the
+    command's next prompt; what is left when the command ends is the page's input, but an empty line left over is dropped, since it
+    answered the command and would run the last command again; Escape drops them all. AutoCAD keeps type-ahead the same way.
+  - **`MercatorPcbAdvancedTests` found HLABEL's prompt where it waited for SHEETSYMBOL's end** (its line 110, "Place the label"), on
+    CI only, on P6's first head and again with the type-ahead (#872). **Located, a race in the test:**
+    - Two local runs passed, one of them with the browser's CPU slowed six times (CDP). The test then recorded each change of the
+      command line and its prompt (`RecordCommandLinesAsync`), and a command that does not end puts the last 24 in its failure.
+    - CI's next failure (run 50038963638) showed HLABEL ending, then "Hierarchical label" again where the test typed SHEETSYMBOL. The
+      typed text was gone, and the empty line ran the last command (an empty line at the idle prompt repeats it).
+    - Before SHEETSYMBOL the test clicked the "Sheet 1" tab: a press outside the strip while no command runs hides the strip. The
+      strip only hides at the page's next render, and a strip that hides lets go of what was typed. Read before that render, the strip
+      still looked shown: the test typed into it, the render cleared the field, and Enter sent an empty line.
+
+    **Fixed in the test:** `CommandAsync` reads the strip only after two animation frames (`RenderedAsync`), by when Angular's zoneless
+    scheduler has rendered what the last press changed. A user does not meet this: a key typed outside the field shows the strip and
+    lands in it.
+  - **The test helper for the action bar decided once.** The bar's priority nav measures again after its first layout, so "More" can
+    show at first and go once every button fits. The helper then waited 30 s for a "More" that never came back: the local tablet
+    failure (line 65, both local runs). It now decides again until a click lands.
+  - **The command strip's button left the strip hidden**, on CI only, on the tablet and the phone, right after a layout switch (line 82
+    of the outputs test, line 84 of the board test). **The cause is not located.**
+    - Ruled out: the viewer's state (a layout switch keeps it `ready`, so the strip stays in the page), the strip's own
+      outside-press handler (it leaves the button alone), a second viewer (the editor has one), and the dock's long press (touch
+      pointers only; Playwright's clicks are mouse events).
+    - Three local runs with coverage did not show it.
+
+    The helper now presses again only while the strip stays hidden (never hiding a shown one), up to three times. If it still fails,
+    its message carries the strip's state (buttons, strips, prompt, status, focus) for the next look. These failures came right after
+    a layout tab's press too, so the strip's late hide (the HLABEL case above) may be their cause as well; `RenderedAsync` covers both.
+- **2026-12-17, P7, the board in 3D, written (§5.10, T1–T9):**
+  - **The pieces:**
+    - `@mintplayer/mercator-view3d`, our own WebGL2 library;
+    - the board's 3D description in the pcb library;
+    - `PcbBody3D` and the mask's and silkscreen's colours in the model;
+    - model files on the server;
+    - BODY3D, and the BOARD3D window.
+  - **The decisions taken on the way** are in §5.10.
+  - **The hand check** found five faults in the window, all fixed in the pull request: a squashed picture, a loose fit, an empty board
+    drawn as an empty picture, the browser's own file input, and a phone's pane full of tools (§5.10 T9).
+  - **A check-only lesson:** after a template's hot update, the pane's viewer still holds the old canvas, so the picture stays blank
+    until the page is loaded again. The production build has no hot update.
+- **2026-12-17, P8, interchange, written (§5.11, I1–I7; I8 open):**
+  - **The pieces:**
+    - in the pcb library's Polyglot: `kicadwrite.pg` (the KiCad 8 project), `xml.pg`, `eagle.pg`, `json.pg`, `easyeda.pg`,
+      `importdesign.pg` (the imported design), `ipc356.pg` and `ipc2581.pg`, and the Gerber X3 component layers;
+    - `design-drawing.ts`, which builds a design drawing from an imported design;
+    - KICADEXPORT, "Import a design…" on the PCB designs list, the parts import's `.lbr` and EasyEDA files, and the fab form's three
+      new choices.
+  - **Decisions taken on the way:**
+    - **One format per import:** when EAGLE's files are among those picked, EasyEDA's are left out, and the report names them.
+    - **A file sent to the wrong page says so.** An EasyEDA part given to "Import a design…" names "Import parts…". An EasyEDA design
+      given to the parts import names "Import a design…".
+    - **`.epro` is refused** with the reason: only EasyEDA Standard's JSON is documented.
+  - **The first production build failed its 2 MB budget:** the initial bundle had grown from 1.64 to 3.44 MB.
+    - **The cause:** the "Import a design…" action is drawn on the app's first page. It imported its service and `pcb-parts.ts`
+      statically, and they pull in the CAD and render libraries.
+    - **The fix:** the action now loads both on first use, and the initial bundle is 1.65 MB. The E2E host builds the production
+      bundle too, so the same budget failed both interchange tests before any test step ran.
+  - **What the agents assumed and nothing has checked yet**, for the owner's look with real files:
+    - **EasyEDA's frame:** a part's shapes are about its origin and unrotated, with the part's rotation applied to the placement.
+    - **EasyEDA's design rules:** which `DRCRULE` keys the reader maps.
+    - **IPC-2581:** the file has not been validated against the standard's XSD.
+    - **IPC-D-356A:** the 317 record's columns follow the standard's description; no fab's test reader has read the file.
+  - **The owner's report from production, the same day:** a second op-amp placed on the Model tab removed the first. That fix is its
+    own pull request, #874, with its decision, D26: PLACE on the board places the footprint, and the schematic follows.

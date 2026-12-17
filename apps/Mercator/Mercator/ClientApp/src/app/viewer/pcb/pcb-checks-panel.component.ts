@@ -1,0 +1,89 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
+import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { SparkLanguageService } from '@mintplayer/ng-spark/services';
+import type { PcbMarker } from '../annotate/annotation.protocol';
+import { markerCounts, markerText, visibleMarkers } from './pcb-checks-state';
+
+/** A marker excluded with its reason, or taken back (reason null). */
+export interface PcbExclusionAction {
+  readonly marker: PcbMarker;
+  readonly reason: string | null;
+}
+
+/**
+ * The Checks window (docs/mercator_pcb_PRD.md §5.5 C7, D13): the ERC's markers, errors first. A marker's button shows it on its sheet; a
+ * marker can be excluded with a reason, which the design keeps, and taken back. "Check again" runs the rules on the design as it is.
+ * P3's DRC lists its markers here too.
+ */
+@Component({
+  selector: 'app-pcb-checks-panel',
+  imports: [BsBadgeComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsFormControlDirective, BsTableComponent, SparkIconComponent, TranslateKeyPipe],
+  templateUrl: './pcb-checks-panel.component.html',
+  styleUrl: './pcb-checks-panel.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  // The rest goes to the drawing: Ctrl+Z takes a change back, a letter starts a command.
+  host: { 'data-own-keys': 'ArrowDown ArrowUp Enter Space' },
+})
+export class PcbChecksPanelComponent {
+  private readonly lang = inject(SparkLanguageService);
+
+  /** The markers of the last check; null before the first. */
+  readonly markers = input.required<readonly PcbMarker[] | null>();
+  /** The worker is checking. */
+  readonly checking = input(false);
+  /** The drawing is a design: the rules check a design only. */
+  readonly design = input(true);
+  /** The design's links that need a look (§5.8 J7): conflicts, a source gone, updates waiting. The Links window has the rest. */
+  readonly links = input(0);
+  readonly run = output<void>();
+  readonly show = output<PcbMarker>();
+  readonly exclude = output<PcbExclusionAction>();
+  readonly showLinks = output<void>();
+
+  protected readonly colors = Color;
+  protected readonly showExcluded = signal(false);
+  /** The marker whose reason is being typed, by key, and the reason so far. */
+  protected readonly excluding = signal<string | null>(null);
+  protected readonly reason = signal('');
+
+  protected readonly counts = computed(() => markerCounts(this.markers() ?? []));
+  protected readonly shown = computed(() => visibleMarkers(this.markers() ?? [], this.showExcluded()));
+  protected readonly linksText = computed(() => this.lang.t('app.pcbChecksLinks').replace('{0}', String(this.links())));
+
+  /** A click or Enter on a row shows its check (followups PRD D19, #881); one on its buttons or its reason box is theirs. */
+  protected rowShown(marker: PcbMarker, event: Event): void {
+    if (event.target instanceof Element && event.target.closest('button, input') !== null) return;
+    this.show.emit(marker);
+  }
+
+  protected text(marker: PcbMarker): string {
+    return markerText(marker, (key) => this.lang.t(key));
+  }
+
+  protected typed(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected startExclude(marker: PcbMarker): void {
+    this.excluding.set(marker.key);
+    this.reason.set('');
+  }
+
+  protected confirmExclude(marker: PcbMarker): void {
+    const reason = this.reason().trim();
+    if (reason === '') return;
+    this.excluding.set(null);
+    this.exclude.emit({ marker, reason });
+  }
+
+  protected include(marker: PcbMarker): void {
+    this.exclude.emit({ marker, reason: null });
+  }
+}

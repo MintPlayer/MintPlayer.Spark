@@ -428,6 +428,47 @@ internal sealed partial class GetTileEndpoint : IGetEndpoint
     }
 }
 
+internal sealed class MercatorModelsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/models";
+}
+
+/// <summary>
+/// <c>GET /api/mercator/models/{id}</c>: a library footprint's 3D model (STEP) from the mirror (#876, D29), by the id the pack gives it
+/// (<c>model.sha256</c>: 64 hex digits for LibrePCB's, 40 for KiCad's). 200 with the file, which never changes (immutable); 202
+/// <c>{"state":"downloading"}</c> with Retry-After while the mirror has not got it yet (and a KiCad model's first request starts the
+/// fetch); 503 <c>{"state":"unavailable"}</c> when it cannot (no folder, a full disk, a failed download); 404 for an id the packs do not name.
+/// </summary>
+[MemberOf<MercatorModelsGroup>]
+internal sealed partial class GetModelEndpoint : IGetEndpoint
+{
+    public static string Path => "/{id}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Id { get; set; } = "";
+    [Inject] private readonly ModelStore models;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        var id = Id.ToLowerInvariant();
+        switch (models.StateOf(id))
+        {
+            case ModelState.Ready:
+                httpContext.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                return Task.FromResult<IResult>(TypedResults.PhysicalFile(models.PathOf(id)!, "model/step"));
+            case ModelState.Downloading:
+                httpContext.Response.Headers.RetryAfter = "5";
+                return Task.FromResult<IResult>(TypedResults.Json(new ModelStateAnswer("downloading"), statusCode: StatusCodes.Status202Accepted));
+            case ModelState.Unavailable:
+                return Task.FromResult<IResult>(TypedResults.Json(new ModelStateAnswer("unavailable"), statusCode: StatusCodes.Status503ServiceUnavailable));
+            default:
+                return Task.FromResult<IResult>(TypedResults.NotFound());
+        }
+    }
+}
+
+/// <summary>What the model endpoint says when it has no file to send.</summary>
+internal sealed record ModelStateAnswer(string State);
+
 /// <summary>The account's own fonts and pen tables (annotation PRD D2, D15).</summary>
 internal sealed class MercatorAssetsGroup : IEndpointGroup
 {
@@ -525,6 +566,58 @@ internal sealed partial class PcbUsageEndpoint : IGetEndpoint
     [Inject] private readonly PcbComponentService components;
 
     public Task<IResult> HandleAsync(HttpContext httpContext) => components.UsageAsync(httpContext.RequestAborted);
+}
+
+/// <summary>The caller's projects (docs/mercator_pcb_PRD.md D21): what the project page reads and changes beside Spark's own saves.</summary>
+internal sealed class MercatorProjectsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/projects";
+}
+
+/// <summary>
+/// <c>GET /api/mercator/projects/{key}</c>: a project's members by kind and the links its drawings hold, with their state
+/// (§5.8 J3). Metadata only: the server never reads a drawing's content (D32).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class GetProjectEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}";
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => projects.OverviewAsync(Key, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>GET /api/mercator/projects/{key}/candidates?type=drawing|component|codeLibrary[&amp;kind=Drawing|StyleDrawing|PcbDesign|PcbSymbol|PcbFootprint]</c>:
+/// the caller's documents that the project does not list yet, for its Add picker.
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class ListProjectCandidatesEndpoint : IGetEndpoint
+{
+    public static string Path => "/{key}/candidates";
+    [RouteParam] public string Key { get; set; } = "";
+    [QueryParam("type")] public string? Type { get; set; }
+    [QueryParam("kind")] public string? Kind { get; set; }
+    [Inject] private readonly ProjectService projects;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => projects.CandidatesAsync(Key, Type, Kind, httpContext.RequestAborted);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/projects/{key}/members</c> with <c>{ add: [{ type, id }], remove: [{ type, id }] }</c>: adds documents to
+/// the project and takes others out. Removing deletes nothing.
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<ProjectMembersRequest>
+{
+    public static string Path => "/{key}/members";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [RouteParam] public string Key { get; set; } = "";
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectMembersRequest request, CancellationToken cancellationToken)
+        => projects.ChangeMembersAsync(Key, request, cancellationToken);
 }
 
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>

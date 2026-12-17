@@ -188,6 +188,17 @@
         "isArray": false,
         "showedOn": "Query",
         "rules": []
+      },
+      {
+        "id": "f4cdeb25-13ba-44a9-8260-8e2c9395caa4",
+        "name": "UpstreamVersion",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 17,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
       }
     ],
     "queries": []

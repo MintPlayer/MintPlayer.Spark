@@ -1,0 +1,54 @@
+/* The Links window's list takes what its window leaves and scrolls inside, as the Checks window does (pcb-checks-panel.component.scss). */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.none {
+  margin: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+}
+
+.kind,
+.when {
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.conflict {
+  color: var(--bs-danger-text-emphasis);
+  font-size: 0.8125rem;
+}
+
+.frozen-waiting {
+  color: var(--bs-warning-text-emphasis);
+  font-size: 0.8125rem;
+}
+
+.state {
+  white-space: nowrap;
+}
+
+.actions {
+  white-space: nowrap;
+  text-align: end;
+
+  button + button {
+    margin-inline-start: 0.25rem;
+  }
+}

@@ -1,0 +1,90 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbFab' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-fab>
+      @if (facts(); as f) {
+        <p class="note">{{ 'app.pcbFabNote' | t }}</p>
+        @if (!f.outlined) {
+          <bs-alert color="warning" data-pcb-fab-no-outline>{{ 'app.pcbFabNoOutline' | t }}</bs-alert>
+        }
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-fab-house">{{ 'app.pcbFabHouse' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-fab-house" [title]="'app.pcbFabHouseTitle' | t" [ngModel]="fab()" (ngModelChange)="fab.set($event)" data-pcb-fab-house>
+                @for (house of houses; track house) {
+                  <option [ngValue]="house">{{ house === 'generic' ? ('app.pcbFabGeneric' | t) : names[house] }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="job()" (checkedChange)="job.set($event === true)" [title]="'app.pcbFabJobTitle' | t" data-pcb-fab-job>{{ 'app.pcbFabJob' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="bom()" (checkedChange)="bom.set($event === true)" [title]="'app.pcbFabBomTitle' | t" data-pcb-fab-bom>{{ 'app.pcbFabBom' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="cpl()" (checkedChange)="cpl.set($event === true)" [title]="'app.pcbFabCplTitle' | t" data-pcb-fab-cpl>{{ 'app.pcbFabCpl' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <!-- §5.11 I5: the files a fab or an assembler may ask for besides Gerber, each off until chosen. -->
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="ipcD356()" (checkedChange)="ipcD356.set($event === true)" [title]="'app.pcbFabIpcD356Title' | t" data-pcb-fab-ipc356>{{ 'app.pcbFabIpcD356' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="gerberX3()" (checkedChange)="gerberX3.set($event === true)" [title]="'app.pcbFabGerberX3Title' | t" data-pcb-fab-x3>{{ 'app.pcbFabGerberX3' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="ipc2581()" (checkedChange)="ipc2581.set($event === true)" [title]="'app.pcbFabIpc2581Title' | t" data-pcb-fab-ipc2581>{{ 'app.pcbFabIpc2581' | t }}</bs-checkbox>
+            </div>
+          </div>
+        </bs-grid>
+        @if (cpl() && f.footprints.length > 0) {
+          <h6>{{ 'app.pcbFabOffsets' | t }}</h6>
+          <p class="note">{{ 'app.pcbFabOffsetsNote' | t }}</p>
+          <bs-table class="classes" [responsive]="true" data-pcb-fab-offsets>
+            <thead>
+              <tr>
+                <th>{{ 'app.pcbFabFootprint' | t }}</th>
+                <th>{{ 'app.pcbFabDegrees' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (footprint of f.footprints; track footprint) {
+                <tr [attr.data-pcb-fab-offset]="footprint">
+                  <td>{{ footprint }}</td>
+                  <td>
+                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        }
+        @if (checks(); as c) {
+          @if (c.errors + c.warnings > 0) {
+            <bs-alert [color]="c.errors > 0 ? 'danger' : 'warning'" data-pcb-fab-checks>{{ 'app.pcbFabChecksFound' | t }} ({{ c.errors }} / {{ c.warnings }})</bs-alert>
+          }
+        }
+      } @else {
+        <p data-pcb-fab-reading>{{ 'app.pcbReadingBoard' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbOutputCancelTitle' | t" (click)="dismissed.emit()" data-pcb-fab-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null || !valid() || busy()" [title]="'app.pcbFabMakeTitle' | t" (click)="apply()" data-pcb-fab-make>{{ 'app.pcbFabMake' | t }}</button>
+  </ng-container>
+</bs-modal>

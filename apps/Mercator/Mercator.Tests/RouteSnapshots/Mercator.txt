@@ -37,6 +37,10 @@ POST /api/mercator/drawings/{key}/snapshots/{id}/restore | antiforgery=required 
 POST /api/mercator/legal-notice | antiforgery=required
 POST /api/mercator/library/move | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/library/pcb-usage
+GET /api/mercator/models/{id} | rate-limit=budget:mercator-content
+GET /api/mercator/projects/{key}
+GET /api/mercator/projects/{key}/candidates
+POST /api/mercator/projects/{key}/members | antiforgery=required | rate-limit=policy:mercator-save
 GET /api/mercator/reports/{key}/file | rate-limit=budget:mercator-content
 GET /api/mercator/settings
 PUT /api/mercator/settings | antiforgery=required

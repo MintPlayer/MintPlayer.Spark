@@ -2,6 +2,8 @@ import type { CommandInfo } from '@mintplayer/mercator-core';
 import {
   BLOCK_COMMANDS,
   IMAGE_COMMANDS,
+  LINK_COMMANDS,
+  LINKS_WINDOW,
   SHEET_COMMANDS,
   UNDERLAY_COMMANDS,
   DRAFTING_COMMANDS,
@@ -10,6 +12,17 @@ import {
   ORGANISE_COMMANDS,
   PARCEL_COMMANDS,
   PCB_COMMANDS,
+  PCB_BOARD_EXPORT,
+  PCB_BOARD3D,
+  PCB_BOM,
+  PCB_KICAD_EXPORT,
+  PCB_DESIGN_COMMANDS,
+  PCB_DRC,
+  PCB_ERC,
+  PCB_FAB,
+  PCB_FREEZE,
+  PCB_SAVE_LIBRARY,
+  PCB_UPDATE,
   POINT_COMMANDS,
   SELECTION_COMMANDS,
   SURVEY_COMMANDS,
@@ -37,7 +50,20 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', 'pcbPinsOnGrid', ...READING_ANNOTATE_IDS]);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([
+  ...UCS_COMMANDS.map((command) => command.id),
+  'surveyInverse',
+  'parcels',
+  'attributeTable',
+  'replacedFonts',
+  'plot',
+  'penTables',
+  'imageZone',
+  'pcbPinsOnGrid',
+  // PCB PRD §5.8 J7: the Links window shows without the lease; its buttons ask for it.
+  LINKS_WINDOW,
+  ...READING_ANNOTATE_IDS,
+]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -56,7 +82,27 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // PCB PRD §5.4 L6: the tools of a symbol and a footprint drawing, and the check of a symbol's pins.
   ...PCB_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // Followups PRD D23 (#898): the drawing's name edited in the toolbar. Not RENAME: that is AutoCAD's, for named objects.
+  { id: 'renameDrawing', group: 'view', aliases: ['RENAMEDRAWING'], name: keyOf('cmd', 'renameDrawing') },
   { id: 'pcbPinsOnGrid', group: 'view', aliases: [], name: keyOf('cmd', 'pcbPinsOnGrid') },
+  // PCB PRD §5.5: a design's schematic tools, and its electrical rules check in the Checks window.
+  ...PCB_DESIGN_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: PCB_ERC, group: 'view', aliases: ['ERC'], name: keyOf('cmd', PCB_ERC) },
+  // §5.6 B7: the same check from the board's side; ERC and DRC fill the Checks window together.
+  { id: PCB_DRC, group: 'view', aliases: ['DRC'], name: keyOf('cmd', PCB_DRC) },
+  // §5.5 C9: the library's newer versions into the design, and the design's changes to a component back into the library.
+  { id: PCB_UPDATE, group: 'view', aliases: ['PCBUPDATE'], name: keyOf('cmd', PCB_UPDATE) },
+  { id: PCB_SAVE_LIBRARY, group: 'view', aliases: ['PCBSAVELIB'], name: keyOf('cmd', PCB_SAVE_LIBRARY) },
+  // §5.6 B2 (D4): the board's sync stopped, or started again with what waited.
+  { id: PCB_FREEZE, group: 'view', aliases: ['FREEZE'], name: keyOf('cmd', PCB_FREEZE) },
+  // §5.7 F4-F6: the fab's files, the BOM, and the board as a drawing.
+  { id: PCB_FAB, group: 'view', aliases: ['FAB'], name: keyOf('cmd', PCB_FAB) },
+  { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
+  { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
+  // §5.10 T7: the board in 3D, in a window of its own.
+  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
+  // §5.11 I6: the design as a KiCad project.
+  { id: PCB_KICAD_EXPORT, group: 'view', aliases: ['KICADEXPORT'], name: keyOf('cmd', PCB_KICAD_EXPORT) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
@@ -75,6 +121,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...ANNOTATE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // Annotation PRD D2: which fonts stand in for others, read again.
   { id: 'replacedFonts', group: 'view', aliases: [], name: keyOf('cmd', 'replacedFonts') },
+  // PCB PRD §5.8 J5, J7: another document's content shown and kept up to date, a shape tied to it, and the Links window.
+  ...LINK_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: LINKS_WINDOW, group: 'view', aliases: ['LINKS', 'XREFMANAGER'], name: keyOf('cmd', LINKS_WINDOW) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },

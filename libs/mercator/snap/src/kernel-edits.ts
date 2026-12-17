@@ -115,13 +115,15 @@ export function like<T extends Entity>(target: T, original: Entity): T {
 
 /**
  * The PCB side a piece of a shape keeps (docs/mercator_pcb_PRD.md S1d): a trimmed or broken track stays on its net and keeps its
- * lock. A piece of a pour or of a placed part is neither, so the zone and the part stay behind. A copy, never the original's.
+ * lock, and a piece of a wire is a wire (§5.5 C1). A piece of a pour or of a placed part is neither, so the zone and the part stay
+ * behind. A copy, never the original's.
  */
 function pcbPiece(original: PcbShape): PcbShape | null {
-  if (original.net === 0 && !original.locked) return null;
+  if (original.net === 0 && !original.locked && !original.wire) return null;
   const piece = new PcbShape();
   piece.net = original.net;
   piece.locked = original.locked;
+  piece.wire = original.wire;
   return piece;
 }
 
@@ -513,6 +515,12 @@ function explode(entities: readonly Entity[], contents?: (insert: Insert) => Ent
     // A survey point is a point, not a block: exploded, it would be loose texts without a number (surveying PRD D1).
     if (isSurveyPoint(entity)) {
       if (!outcome.said.includes('explodePoint')) outcome.said.push('explodePoint');
+      continue;
+    }
+    // A reference (PCB PRD §5.8 J5) shows another document's content: exploded, the copies would be the drawing's own and never update.
+    // Detach is how a reference becomes the drawing's own.
+    if (entity instanceof Insert && entity.block?.link != null) {
+      if (!outcome.said.includes('explodeReference')) outcome.said.push('explodeReference');
       continue;
     }
     if (entity instanceof Insert) {

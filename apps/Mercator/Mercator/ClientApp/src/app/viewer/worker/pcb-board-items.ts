@@ -1,0 +1,378 @@
+import {
+  Hatch,
+  Insert,
+  Line,
+  LwPolyline,
+  PcbLayerRole,
+  PcbPad,
+  PcbPadKind,
+  PcbPadShape,
+  PcbVia,
+  PcbZoneConnection,
+  XYZ,
+  type CadDocument,
+  type Entity,
+  type PcbPart,
+  type PcbZone,
+  type Similarity,
+} from '@mintplayer/mercator-cad';
+import { hatchLoops } from '@mintplayer/mercator-render';
+import { insertSimilarity } from '@mintplayer/mercator-snap';
+import type { StylesHost } from '../styles/styles-host';
+
+// The board as plain items (docs/mercator_pcb_PRD.md §5.6 B4–B7): what the board's model space holds, read once and handed to the pcb
+// library's kernels: the ratsnest (connectivity.pg), the router (router.pg), the pours (pours.ts) and DRC (drc.pg). Coordinates in mm,
+// a copper layer by its place from the top, a set of layers as a bit mask (bit i: copper layer i).
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** A track: a polyline on a copper layer with a width and a net; each straight run between two vertices is a segment. */
+export interface BoardTrackItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly layer: number;
+  readonly net: number;
+  readonly width: number;
+  /** x, y pairs. */
+  readonly points: readonly number[];
+}
+
+export interface BoardViaItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly net: number;
+  readonly x: number;
+  readonly y: number;
+  readonly diameter: number;
+  readonly drill: number;
+  readonly from: number;
+  readonly to: number;
+  /** A laser-drilled micro via (§5.9 A1). */
+  readonly micro: boolean;
+}
+
+/** A keep-out area (§5.9 A8): its outline, the copper layers it covers as a mask, and what it forbids. */
+export interface BoardKeepOutItem {
+  readonly id: number;
+  readonly handle: string;
+  /** x, y pairs. */
+  readonly points: readonly number[];
+  readonly layers: number;
+  readonly noTracks: boolean;
+  readonly noVias: boolean;
+  readonly noPours: boolean;
+  readonly noParts: boolean;
+}
+
+/** A teardrop TEARDROPS made (§5.9 A8): copper of its net on one layer. */
+export interface BoardTeardropItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly net: number;
+  readonly layer: number;
+  /** x, y pairs. */
+  readonly points: readonly number[];
+}
+
+/** A footprint's pad where the board has it: its copper as a circle or a polygon, the layers it is on, and its hole. */
+export interface BoardPadItem {
+  readonly id: number;
+  /** The footprint's insert. */
+  readonly handle: string;
+  readonly part: number;
+  readonly designator: string;
+  readonly number: string;
+  readonly net: number;
+  readonly x: number;
+  readonly y: number;
+  /** The pad's size and its rotation on the board, in degrees, for the pours; `round` for a circle of diameter `w`. */
+  readonly w: number;
+  readonly h: number;
+  readonly rotation: number;
+  readonly round: boolean;
+  readonly oval: boolean;
+  /** The copper's outline, x, y pairs; empty for a round pad. */
+  readonly polygon: readonly number[];
+  readonly layers: number;
+  readonly drill: number;
+  readonly plated: boolean;
+  readonly connection: PcbZoneConnection;
+  /** What the fab files need (§5.7 F3): its kind and shape, a round rectangle's corner ratio, and its mask and paste expansions
+   * (its own, or 0 when it inherits the footprint's or the board's, which have none yet). */
+  readonly kind: PcbPadKind;
+  readonly shape: PcbPadShape;
+  readonly cornerRatio: number;
+  readonly maskExpansion: number;
+  readonly pasteExpansion: number;
+  readonly pinInPaste: boolean;
+}
+
+/** A footprint on the board, for the BOM and the pick-and-place file: its part, its origin and its turn as seen from the top. */
+export interface BoardFootprintItem {
+  readonly handle: string;
+  readonly part: PcbPart;
+  readonly block: string;
+  readonly x: number;
+  readonly y: number;
+  /** The insert's own turn, counter-clockwise in degrees (a part on the bottom is mirrored as well). */
+  readonly rotation: number;
+}
+
+/** A pour: its outline on one copper layer, its net, and its rules. */
+export interface BoardZoneItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly net: number;
+  readonly layer: number;
+  readonly outline: readonly (readonly [number, number])[];
+  readonly zone: PcbZone;
+}
+
+export interface BoardModel {
+  readonly copperCount: number;
+  readonly tracks: readonly BoardTrackItem[];
+  readonly vias: readonly BoardViaItem[];
+  readonly pads: readonly BoardPadItem[];
+  readonly zones: readonly BoardZoneItem[];
+  readonly keepOuts: readonly BoardKeepOutItem[];
+  readonly teardrops: readonly BoardTeardropItem[];
+  /** The board's edge and cut-outs, x, y pairs each. */
+  readonly outlines: readonly { readonly id: number; readonly handle: string; readonly points: readonly number[] }[];
+  /** Silkscreen strokes: side 0 the top, 1 the bottom. */
+  readonly silk: readonly { readonly id: number; readonly side: number; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly width: number }[];
+  readonly courtyards: readonly { readonly id: number; readonly part: number; readonly designator: string; readonly side: number; readonly points: readonly number[] }[];
+  readonly footprints: readonly BoardFootprintItem[];
+  /** The item behind an id: the handle of its entity (a pad's is its footprint's). */
+  readonly handleOf: ReadonlyMap<number, string>;
+  /** Where each entity is: its cell's number, or null for one this session added (what `readShapes` takes). */
+  readonly cellOf: ReadonlyMap<string, number | null>;
+}
+
+/** All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. */
+export async function ownerEntities(host: StylesHost, owner: string): Promise<Map<string, { entity: Entity; cell: number | null }>> {
+  const { view } = host;
+  const cells = view.cells.map((cell, number) => ({ cell, number })).filter(({ cell }) => cell.owner === owner && view.cellVersions.has(cell.name));
+  const keyed = await Promise.all(cells.map(async ({ cell }) => ({ key: cell.name, records: await host.cellRecords(cell.name) })));
+  const items = new Map<string, { entity: Entity; cell: number | null }>();
+  view.builder.entities(keyed).entities.forEach((list, at) => list.forEach(([handle, entity]) => items.set(handle, { entity, cell: cells[at].number })));
+  for (const [handle, entity] of view.builder.editEntities(owner).entities) items.set(handle, { entity, cell: null });
+  return items;
+}
+
+const apply = (m: Similarity, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+/** A pad's copper outline in the block, before the insert's placement: a rectangle turned by its rotation, or its custom polygon. */
+function padOutline(pad: PcbPad): number[] {
+  const [x, y] = [pad.location.x, pad.location.y];
+  const [c, s] = [Math.cos(pad.rotation), Math.sin(pad.rotation)];
+  const corner = (u: number, v: number): number[] => [x + u * c - v * s, y + u * s + v * c];
+  if (pad.shape === PcbPadShape.Custom && pad.outline.length >= 6) {
+    const points: number[] = [];
+    for (let i = 0; i + 1 < pad.outline.length; i += 2) points.push(...corner(pad.outline[i], pad.outline[i + 1]));
+    return points;
+  }
+  const [hx, hy] = [pad.sizeX / 2, pad.sizeY / 2];
+  return [...corner(-hx, -hy), ...corner(hx, -hy), ...corner(hx, hy), ...corner(-hx, hy)];
+}
+
+/** A pad's kind, shape and expansions as the fab files take them (§5.7 F3); a length scaled with its insert. */
+function padFacts(pad: PcbPad, scale: number) {
+  return {
+    kind: pad.kind,
+    shape: pad.shape,
+    cornerRatio: pad.cornerRatio,
+    maskExpansion: pad.inheritMask ? 0 : pad.maskExpansion * scale,
+    pasteExpansion: pad.inheritPaste ? 0 : pad.pasteExpansion * scale,
+    pinInPaste: pad.pinInPaste,
+  };
+}
+
+/** The copper layers a pad of `kind` is on, as a mask: every layer for a plated hole, the top or the bottom for a surface pad. */
+function padLayers(kind: PcbPadKind, onBottom: boolean, copperCount: number): number {
+  const all = copperCount >= 31 ? 0x7fffffff : (1 << copperCount) - 1;
+  if (kind === PcbPadKind.PlatedHole) return all;
+  if (kind === PcbPadKind.Hole || kind === PcbPadKind.Aperture) return 0;
+  return onBottom ? 1 << Math.max(0, copperCount - 1) : 1;
+}
+
+/**
+ * Reads the board (model space) as plain items, a footprint's pads with its part's nets; ids are dense from 1, one per item, and
+ * `handleOf` maps them back.
+ */
+export async function readBoard(host: StylesHost, document: CadDocument): Promise<BoardModel> {
+  const board = document.modelSpace();
+  const copperLayers = document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper);
+  const copperCount = Math.max(1, copperLayers.length);
+  const copperOf = new Map(copperLayers.map((layer) => [layer.handle, layer.pcb!.copper]));
+  const roleOf = (entity: Entity): PcbLayerRole => entity.layer?.pcb?.role ?? PcbLayerRole.None;
+  const bottomCopper = copperCount - 1;
+  const copperIndex = (entity: Entity): number => {
+    const copper = entity.layer === null ? undefined : copperOf.get(entity.layer.handle);
+    return copper === undefined || copper < 0 ? bottomCopper : Math.min(copper, bottomCopper);
+  };
+
+  const model = {
+    copperCount,
+    tracks: [] as BoardTrackItem[],
+    vias: [] as BoardViaItem[],
+    pads: [] as BoardPadItem[],
+    zones: [] as BoardZoneItem[],
+    keepOuts: [] as BoardKeepOutItem[],
+    teardrops: [] as BoardTeardropItem[],
+    outlines: [] as { id: number; handle: string; points: number[] }[],
+    silk: [] as { id: number; side: number; x0: number; y0: number; x1: number; y1: number; width: number }[],
+    courtyards: [] as { id: number; part: number; designator: string; side: number; points: number[] }[],
+    footprints: [] as BoardFootprintItem[],
+    handleOf: new Map<number, string>(),
+    cellOf: new Map<string, number | null>(),
+  };
+  if (board === null) return model;
+  let next = 1;
+  const idOf = (handle: string): number => {
+    const id = next++;
+    model.handleOf.set(id, handle);
+    return id;
+  };
+  const strokes = (entity: Entity, m: Similarity | null): number[][] => {
+    const at = (x: number, y: number) => (m === null ? [x, y] : apply(m, x, y));
+    if (entity instanceof Line) return [[...at(entity.startPoint.x, entity.startPoint.y), ...at(entity.endPoint.x, entity.endPoint.y)]];
+    if (entity instanceof LwPolyline) {
+      const points = entity.vertices.flatMap((vertex) => at(vertex.location.x, vertex.location.y));
+      if (entity.isClosed && points.length >= 4) points.push(points[0], points[1]);
+      const runs: number[][] = [];
+      for (let i = 0; i + 3 < points.length; i += 2) runs.push(points.slice(i, i + 4));
+      return runs;
+    }
+    return [];
+  };
+
+  for (const [handle, { entity, cell }] of await ownerEntities(host, hex(board.handle))) {
+    model.cellOf.set(handle, cell);
+    const role = roleOf(entity);
+    if (entity instanceof PcbVia) {
+      const to = entity.toCopper < 0 ? bottomCopper : Math.min(entity.toCopper, bottomCopper);
+      model.vias.push({ id: idOf(handle), handle, net: entity.pcb?.net ?? 0, x: entity.location.x, y: entity.location.y, diameter: entity.diameter, drill: entity.drill, from: entity.fromCopper, to, micro: entity.micro });
+      continue;
+    }
+    const keepOut = entity.pcb?.keepOut;
+    if (keepOut !== null && keepOut !== undefined && (entity instanceof LwPolyline || entity instanceof Hatch)) {
+      // §5.9 A8: a keep-out area, on whatever layer it is drawn; its mask says which copper it covers.
+      const points = entity instanceof LwPolyline ? entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]) : [...(hatchLoops(entity)[0] ?? [])];
+      const all = copperCount >= 31 ? 0x7fffffff : (1 << copperCount) - 1;
+      const layers = keepOut.copper < 0 ? all : keepOut.copper & all;
+      if (points.length >= 6) model.keepOuts.push({ id: idOf(handle), handle, points, layers, noTracks: keepOut.noTracks, noVias: keepOut.noVias, noPours: keepOut.noPours, noParts: keepOut.noParts });
+      continue;
+    }
+    if (entity instanceof Hatch && entity.pcb?.teardrop === true && role === PcbLayerRole.Copper) {
+      const points = [...(hatchLoops(entity)[0] ?? [])];
+      if (points.length >= 6) model.teardrops.push({ id: idOf(handle), handle, net: entity.pcb.net, layer: copperIndex(entity), points });
+      continue;
+    }
+    if (entity instanceof Hatch && entity.pcb?.zone !== null && entity.pcb?.zone !== undefined && role === PcbLayerRole.Copper) {
+      const loop = hatchLoops(entity)[0] ?? [];
+      const outline: [number, number][] = [];
+      for (let i = 0; i + 1 < loop.length; i += 2) outline.push([loop[i], loop[i + 1]]);
+      if (outline.length >= 3) model.zones.push({ id: idOf(handle), handle, net: entity.pcb.net, layer: copperIndex(entity), outline, zone: entity.pcb.zone });
+      continue;
+    }
+    if (entity instanceof LwPolyline && role === PcbLayerRole.Copper) {
+      const points = entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]);
+      const width = entity.constantWidth > 0 ? entity.constantWidth : (entity.vertices[0]?.startWidth ?? 0);
+      if (points.length >= 4) model.tracks.push({ id: idOf(handle), handle, layer: copperIndex(entity), net: entity.pcb?.net ?? 0, width: width > 0 ? width : 0.25, points });
+      continue;
+    }
+    if (role === PcbLayerRole.Outline && (entity instanceof LwPolyline || entity instanceof Line)) {
+      const runs = strokes(entity, null);
+      const points = entity instanceof LwPolyline ? entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]) : runs.flat();
+      if (points.length >= 4) model.outlines.push({ id: idOf(handle), handle, points });
+      continue;
+    }
+    if (role === PcbLayerRole.SilkTop || role === PcbLayerRole.SilkBottom) {
+      const width = entity instanceof LwPolyline && entity.constantWidth > 0 ? entity.constantWidth : 0.15;
+      for (const [x0, y0, x1, y1] of strokes(entity, null)) model.silk.push({ id: idOf(handle), side: role === PcbLayerRole.SilkTop ? 0 : 1, x0, y0, x1, y1, width });
+      continue;
+    }
+    if (entity instanceof PcbPad) {
+      // A pad of the board's own (HOLE's mounting hole, B8): no part, and the net of its shape.
+      const round = entity.shape === PcbPadShape.Round;
+      model.pads.push({
+        id: idOf(handle),
+        handle,
+        part: 0,
+        designator: '',
+        number: entity.number,
+        net: entity.pcb?.net ?? 0,
+        x: entity.location.x,
+        y: entity.location.y,
+        w: entity.sizeX,
+        h: entity.sizeY,
+        rotation: (entity.rotation * 180) / Math.PI,
+        round,
+        oval: entity.shape === PcbPadShape.Oblong,
+        polygon: round ? [] : padOutline(entity),
+        layers: padLayers(entity.kind, entity.bottom, copperCount),
+        drill: entity.drill,
+        plated: entity.kind === PcbPadKind.PlatedHole,
+        connection: PcbZoneConnection.Inherit,
+        ...padFacts(entity, 1),
+      });
+      continue;
+    }
+    if (!(entity instanceof Insert) || entity.pcb?.part === null || entity.pcb?.part === undefined || entity.block === null) continue;
+
+    // A footprint: its pads, silkscreen and courtyard where the insert puts them; a part on the bottom has its sides swapped (D9).
+    const part = entity.pcb.part;
+    const m = insertSimilarity(entity, entity.block.begin?.basePoint ?? new XYZ(0, 0, 0));
+    const mirrored = m[0] * m[3] - m[1] * m[2] < 0;
+    const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+    const scale = Math.hypot(m[0], m[1]);
+    const netOf = new Map(part.padNets.map((padNet) => [padNet.pad, padNet.net]));
+    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360 });
+    for (const inner of entity.block.entities) {
+      if (inner instanceof PcbPad) {
+        const [x, y] = apply(m, inner.location.x, inner.location.y);
+        const round = inner.shape === PcbPadShape.Round || (inner.shape === PcbPadShape.Oblong && inner.sizeX === inner.sizeY);
+        const polygon = round ? [] : (() => {
+          const local = padOutline(inner);
+          const placed: number[] = [];
+          for (let i = 0; i + 1 < local.length; i += 2) placed.push(...apply(m, local[i], local[i + 1]));
+          return placed;
+        })();
+        const rotation = turn + ((mirrored ? -1 : 1) * inner.rotation * 180) / Math.PI;
+        model.pads.push({
+          id: idOf(handle),
+          handle,
+          part: part.id,
+          designator: part.designator,
+          number: inner.number,
+          net: netOf.get(inner.number) ?? 0,
+          x,
+          y,
+          w: inner.sizeX * scale,
+          h: inner.sizeY * scale,
+          rotation,
+          round,
+          oval: inner.shape === PcbPadShape.Oblong,
+          polygon,
+          layers: padLayers(inner.kind, inner.bottom !== part.bottom, copperCount),
+          drill: inner.drill * scale,
+          plated: inner.kind === PcbPadKind.PlatedHole,
+          connection: PcbZoneConnection.Inherit,
+          ...padFacts(inner, scale),
+        });
+        continue;
+      }
+      const innerRole = roleOf(inner);
+      // The side it is on: the block's top layer is the board's top unless the part is on the bottom.
+      const sideOf = (top: PcbLayerRole): number => ((innerRole === top) !== part.bottom ? 0 : 1);
+      if (innerRole === PcbLayerRole.SilkTop || innerRole === PcbLayerRole.SilkBottom) {
+        const width = inner instanceof LwPolyline && inner.constantWidth > 0 ? inner.constantWidth : 0.15;
+        for (const [x0, y0, x1, y1] of strokes(inner, m)) model.silk.push({ id: idOf(handle), side: sideOf(PcbLayerRole.SilkTop), x0, y0, x1, y1, width: width * scale });
+      } else if ((innerRole === PcbLayerRole.CourtyardTop || innerRole === PcbLayerRole.CourtyardBottom) && inner instanceof LwPolyline && inner.vertices.length >= 3) {
+        const points = inner.vertices.flatMap((vertex) => apply(m, vertex.location.x, vertex.location.y));
+        model.courtyards.push({ id: idOf(handle), part: part.id, designator: part.designator, side: sideOf(PcbLayerRole.CourtyardTop), points });
+      }
+    }
+  }
+  return model;
+}

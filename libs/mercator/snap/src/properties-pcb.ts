@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, XYZ } from '@mintplayer/mercator-cad';
+import {
+  Insert, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbPinType, PcbPowerStyle, XYZ, type Entity,
+} from '@mintplayer/mercator-cad';
+
+/** The attribute tag a placed gate shows its designator in (as `pcb-place.ts` makes it). */
+const DESIGNATOR_TAG = 'DESIGNATOR';
 import type { PropertyKind, PropertyValue } from './properties';
 import type { PropertyDef, RowGeometry } from './properties-annotation';
 
@@ -64,11 +69,13 @@ const choice = (key: string, names: readonly string[], get: (e: any) => number, 
   },
 });
 
+type Located = { location: XYZ };
+
 const place = (key: string, axis: 0 | 1): PropertyDef =>
   number(
     key,
-    (e: PcbPin | PcbPad) => (axis === 0 ? e.location.x : e.location.y),
-    (e: PcbPin | PcbPad, v) => (e.location = new XYZ(axis === 0 ? v : e.location.x, axis === 1 ? v : e.location.y, e.location.z)),
+    (e: Located) => (axis === 0 ? e.location.x : e.location.y),
+    (e: Located, v) => (e.location = new XYZ(axis === 0 ? v : e.location.x, axis === 1 ? v : e.location.y, e.location.z)),
   );
 
 const PIN: RowGeometry = {
@@ -112,8 +119,95 @@ const PAD: RowGeometry = {
   ],
 };
 
-/** The rows of a pin and a pad. */
-export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD];
+/** A label's kind and a power port's glyph as the panel's lookups list them (§5.5 C1). */
+export const PCB_LABEL_KINDS: readonly string[] = namesOf(PcbLabelKind);
+export const PCB_POWER_STYLES: readonly string[] = namesOf(PcbPowerStyle);
 
-/** The row keys of a pin and a pad that are lengths in the drawing's unit: the page shows and types them in the length unit. */
-export const PCB_LENGTH_ROWS: readonly string[] = ['pinLength', 'padSizeX', 'padSizeY', 'padDrill', 'padSlotLength', 'padMaskExpansion', 'padPasteExpansion'];
+const JUNCTION: RowGeometry = {
+  name: 'MERCATOR_PCB_JUNCTION',
+  test: (e) => e instanceof PcbJunction,
+  defs: [
+    number('junctionDiameter', (e: PcbJunction) => e.diameter, (e: PcbJunction, v) => (e.diameter = v), positive),
+    place('positionX', 0),
+    place('positionY', 1),
+  ],
+};
+
+const NO_CONNECT: RowGeometry = {
+  name: 'MERCATOR_PCB_NO_CONNECT',
+  test: (e) => e instanceof PcbNoConnect,
+  defs: [
+    number('noConnectSize', (e: PcbNoConnect) => e.size, (e: PcbNoConnect, v) => (e.size = v), positive),
+    place('positionX', 0),
+    place('positionY', 1),
+  ],
+};
+
+const LABEL: RowGeometry = {
+  name: 'MERCATOR_PCB_LABEL',
+  test: (e) => e instanceof PcbLabel,
+  defs: [
+    // A label without a name joins nothing by name; it is refused.
+    { key: 'labelName', kind: 'text', get: (e: PcbLabel) => e.name, set: (e: PcbLabel, v) => (typeof v === 'string' && v.trim() !== '' ? ((e.name = v.trim()), true) : false) },
+    choice('labelKind', PCB_LABEL_KINDS, (e: PcbLabel) => e.kind, (e: PcbLabel, v) => (e.kind = v)),
+    choice('labelStyle', PCB_POWER_STYLES, (e: PcbLabel) => e.style, (e: PcbLabel, v) => (e.style = v)),
+    angle('labelRotation', (e: PcbLabel) => e.rotation, (e: PcbLabel, v) => (e.rotation = v)),
+    number('labelHeight', (e: PcbLabel) => e.height, (e: PcbLabel, v) => (e.height = v), positive),
+    place('positionX', 0),
+    place('positionY', 1),
+  ],
+};
+
+const isPart = (e: Entity): boolean => e instanceof Insert && e.pcb?.part !== null && e.pcb?.part !== undefined;
+
+/**
+ * A placed gate's own rows (§5.5 C6, D19), among the INSERT's: its designator, which its DESIGNATOR attribute follows (with the gate's
+ * letter: U1A), and its footprint, the block of one of the component's packages. Its value is its VALUE attribute's row. A designator
+ * cannot be empty, nor can a footprint be taken away here: the ERC names a part without one.
+ */
+export const PCB_PART_ROWS: readonly PropertyDef[] = [
+  {
+    key: 'partDesignator',
+    kind: 'text',
+    applies: isPart,
+    get: (e: Insert) => e.pcb?.part?.designator ?? '',
+    set: (e: Insert, v) => {
+      const part = e.pcb?.part;
+      if (part === null || part === undefined || typeof v !== 'string' || v.trim() === '') return false;
+      const old = part.designator;
+      part.designator = v.trim();
+      for (const attribute of e.attributes) {
+        if (attribute.tagName.toUpperCase() !== DESIGNATOR_TAG) continue;
+        // The gate's letter the attribute shows after the designator (U1A) stays; a part of one gate shows none.
+        const shown = part.designator + (attribute.value.startsWith(old) ? attribute.value.slice(old.length) : '');
+        attribute.value = shown;
+        if (attribute.mText !== null) attribute.mText.value = shown;
+      }
+      return true;
+    },
+  },
+  {
+    key: 'partFootprint',
+    kind: 'text',
+    applies: isPart,
+    get: (e: Insert) => e.pcb?.part?.footprint ?? '',
+    set: (e: Insert, v) => {
+      const part = e.pcb?.part;
+      if (part === null || part === undefined || typeof v !== 'string' || v.trim() === '') return false;
+      part.footprint = v.trim();
+      return true;
+    },
+  },
+];
+
+/** The attribute a placed gate shows its designator in: its own row edits it (`PCB_PART_ROWS`), so the attribute rows leave it out. */
+export const isPartDesignator = (entity: Entity, tag: string): boolean => isPart(entity) && tag.toUpperCase() === DESIGNATOR_TAG;
+
+/** The rows of a pin and a pad, and of the schematic's junction, no-connect flag and label. */
+export const PCB_GEOMETRY: readonly RowGeometry[] = [PIN, PAD, JUNCTION, NO_CONNECT, LABEL];
+
+/** The row keys of the PCB shapes that are lengths in the drawing's unit: the page shows and types them in the length unit. */
+export const PCB_LENGTH_ROWS: readonly string[] = [
+  'pinLength', 'padSizeX', 'padSizeY', 'padDrill', 'padSlotLength', 'padMaskExpansion', 'padPasteExpansion', 'junctionDiameter', 'noConnectSize',
+  'labelHeight',
+];

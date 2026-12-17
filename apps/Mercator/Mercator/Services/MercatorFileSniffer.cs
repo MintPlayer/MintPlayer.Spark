@@ -11,11 +11,11 @@ public sealed record SniffedFile(string Kind, string ContentType, int Width, int
 
 /// <summary>
 /// Decides what a file is from its bytes, never from its name or the type the browser sent (annotation PRD D17, D25): a
-/// drawing's picture or PDF, and an account's font or pen table. Nothing else is stored. A name is only a label.
+/// drawing's picture, PDF or 3D model, and an account's font or pen table. Nothing else is stored. A name is only a label.
 /// </summary>
 public static class MercatorFileSniffer
 {
-    /// <summary>A picture or a PDF, or null when the bytes are neither. <paramref name="file"/> is seekable.</summary>
+    /// <summary>A picture, a PDF or a 3D model, or null when the bytes are none of them. <paramref name="file"/> is seekable.</summary>
     public static SniffedFile? SniffDrawingFile(Stream file)
     {
         file.Position = 0;
@@ -29,6 +29,10 @@ public static class MercatorFileSniffer
         }
         if (read == 5 && head.SequenceEqual("%PDF-"u8)) return new SniffedFile(DrawingFile.KindPdf, "application/pdf", 0, 0);
 
+        // PCB PRD §5.10 T5: a footprint's 3D model. Served for download only, as every type that is not a picture is.
+        if (SniffModel(file) is { } model) return new SniffedFile(DrawingFile.KindModel, model, 0, 0);
+
+        file.Position = 0;
         var header = ImageHeader.Read(file);
         if (header is null) return null;
         var type = header.Format switch
@@ -42,6 +46,97 @@ public static class MercatorFileSniffer
             _ => null,
         };
         return type is null ? null : new SniffedFile(DrawingFile.KindImage, type, header.Width, header.Height);
+    }
+
+    /// <summary>How much of a file the model sniffing reads: a model says what it is in its first lines.</summary>
+    private const int ModelHeadBytes = 64 * 1024;
+
+    /// <summary>The statements an OBJ file is made of, by their keyword (Wavefront's specification).</summary>
+    private static readonly HashSet<string> ObjKeywords =
+    [
+        "v", "vt", "vn", "vp", "f", "l", "p", "o", "g", "s", "mtllib", "usemtl", "cstype", "deg", "bmat", "step", "curv", "curv2",
+        "surf", "parm", "trim", "hole", "scrv", "sp", "end", "con", "mg", "lod", "maplib", "usemap", "shadow_obj", "trace_obj",
+    ];
+
+    /// <summary>
+    /// The type of a 3D model (PCB PRD §5.10 T5), or null: a binary glTF by its magic and version, a glTF by its JSON's
+    /// <c>asset.version</c> 2, a STEP file by its first statement, an OBJ file by statements that are all OBJ's with a vertex among them.
+    /// </summary>
+    private static string? SniffModel(Stream file)
+    {
+        file.Position = 0;
+        var buffer = new byte[ModelHeadBytes];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = file.Read(buffer, read, buffer.Length - read);
+            if (n == 0) break;
+            read += n;
+        }
+        var head = buffer.AsSpan(0, read);
+        if (head.Length >= 12 && head[..4].SequenceEqual("glTF"u8) && BinaryPrimitives.ReadUInt32LittleEndian(head[4..8]) == 2) return "model/gltf-binary";
+
+        var text = head;
+        if (text.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) text = text[3..];
+        // Text only: a NUL byte is a binary file, whatever its first letters say.
+        if (text.IndexOf((byte)0) >= 0) return null;
+        var start = 0;
+        while (start < text.Length && text[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') start++;
+        text = text[start..];
+        if (text.StartsWith("ISO-10303-21;"u8)) return "model/step";
+        if (text.Length > 0 && text[0] == (byte)'{') return IsGltfJson(text, read < buffer.Length) ? "model/gltf+json" : null;
+        return IsObj(text, read < buffer.Length) ? "model/obj" : null;
+    }
+
+    /// <summary>Whether JSON text is a glTF 2: its top-level <c>asset</c> names a <c>version</c> that starts with 2.</summary>
+    private static bool IsGltfJson(ReadOnlySpan<byte> text, bool whole)
+    {
+        var reader = new System.Text.Json.Utf8JsonReader(text, whole, default);
+        try
+        {
+            var inAsset = false;
+            while (reader.Read())
+            {
+                if (reader.TokenType != System.Text.Json.JsonTokenType.PropertyName) continue;
+                if (reader.CurrentDepth == 1)
+                {
+                    inAsset = reader.ValueTextEquals("asset"u8);
+                    continue;
+                }
+                if (inAsset && reader.CurrentDepth == 2 && reader.ValueTextEquals("version"u8))
+                {
+                    if (!reader.Read() || reader.TokenType != System.Text.Json.JsonTokenType.String) return false;
+                    return reader.GetString()?.StartsWith('2') == true;
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether text is an OBJ file: every line read is blank, a comment or an OBJ statement, and one is a vertex. When the head is not
+    /// the whole file, its last line may be cut, so it is not judged.
+    /// </summary>
+    private static bool IsObj(ReadOnlySpan<byte> text, bool whole)
+    {
+        var content = Encoding.UTF8.GetString(text);
+        var lines = content.Split('\n');
+        var count = whole ? lines.Length : lines.Length - 1;
+        var vertex = false;
+        for (var i = 0; i < count; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            var end = line.IndexOfAny([' ', '\t']);
+            var keyword = end < 0 ? line : line[..end];
+            if (!ObjKeywords.Contains(keyword)) return false;
+            if (keyword == "v") vertex = true;
+        }
+        return vertex;
     }
 
     /// <summary>Whether a picture of this type may be shown inline by a browser (the others download).</summary>

@@ -1,0 +1,99 @@
+<!-- Six columns of fields: the widest modal, which a phone still shows full width. -->
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="xl" scrollable>
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbStackup' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-stackup>
+      @if (stack(); as s) {
+        <p class="note">{{ (s.own ? 'app.pcbStackupOwn' : 'app.pcbStackupPresetNote') | t }}</p>
+        <bs-table [responsive]="true">
+          <thead>
+            <tr>
+              <th>{{ 'app.pcbStackupKind' | t }}</th>
+              <th>{{ 'app.pcbStackupName' | t }}</th>
+              <th>{{ 'app.pcbStackupMaterial' | t }}</th>
+              <th>{{ 'app.pcbStackupThickness' | t }}</th>
+              <th>{{ 'app.pcbStackupPermittivity' | t }}</th>
+              <th>{{ 'app.pcbStackupLossTangent' | t }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track $index; let at = $index) {
+              <tr [attr.data-pcb-stackup-row]="at">
+                <td>
+                  <bs-select [title]="'app.pcbStackupKind' | t" [ngModel]="row.kind" (ngModelChange)="update(at, { kind: $event })">
+                    @for (k of kinds; track k.value) {
+                      <option [ngValue]="k.value">{{ k.key | t }}</option>
+                    }
+                  </bs-select>
+                </td>
+                <td><input type="text" autocomplete="off" [value]="row.name" (input)="update(at, { name: $any($event.target).value })" /></td>
+                <td><input type="text" autocomplete="off" [value]="row.material" (input)="update(at, { material: $any($event.target).value })" /></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" [value]="row.thickness" (input)="update(at, { thickness: $any($event.target).value })" data-pcb-stackup-thickness /></td>
+                <td>
+                  @if (row.kind !== copperKind) {
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="row.permittivity" (input)="update(at, { permittivity: $any($event.target).value })" />
+                  }
+                </td>
+                <td>
+                  @if (row.kind !== copperKind) {
+                    <input type="text" inputmode="decimal" autocomplete="off" [value]="row.lossTangent" (input)="update(at, { lossTangent: $any($event.target).value })" />
+                  }
+                </td>
+                <td class="actions">
+                  <button type="button" [color]="colors.light" [title]="'app.pcbStackupAddTitle' | t" (click)="add(at)">+</button>
+                  <button type="button" [color]="colors.light" [title]="'app.pcbStackupRemoveTitle' | t" (click)="remove(at)">−</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+        <p class="note" data-pcb-stackup-total>
+          {{ 'app.pcbStackupTotal' | t }}: {{ total() === null ? '–' : fixed(total()!) }} mm
+          @if (!copperMatches()) {
+            <span class="warning" data-pcb-stackup-copper-count>{{ 'app.pcbStackupCopperCount' | t }}</span>
+          }
+        </p>
+        <h6>{{ 'app.pcbStackupImpedance' | t }}</h6>
+        <div class="calculator">
+          <label>
+            {{ 'app.pcbStackupLayer' | t }}
+            <bs-select [title]="'app.pcbStackupLayer' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-stackup-layer>
+              @for (c of copperLayers(); track c.at) {
+                <option [ngValue]="c.at">{{ c.name }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbStackupWidth' | t }}
+            <input type="text" inputmode="decimal" autocomplete="off" [value]="width()" (input)="width.set($any($event.target).value)" data-pcb-stackup-width />
+          </label>
+          <label>
+            {{ 'app.pcbStackupTarget' | t }}
+            <input type="text" inputmode="decimal" autocomplete="off" [value]="target()" (input)="target.set($any($event.target).value)" data-pcb-stackup-target />
+          </label>
+          <label>
+            {{ 'app.pcbStackupGap' | t }}
+            <input type="text" inputmode="decimal" autocomplete="off" [value]="gap()" (input)="gap.set($any($event.target).value)" />
+          </label>
+        </div>
+        @if (impedance(); as z) {
+          <p class="note" data-pcb-stackup-answer>
+            {{ 'app.pcbStackupSingle' | t }}: {{ z.single.toFixed(1) }} Ω ·
+            {{ 'app.pcbStackupForTarget' | t }}: {{ z.forTarget === null ? '–' : z.forTarget.toFixed(3) + ' mm' }} ·
+            {{ 'app.pcbStackupDifferential' | t }}: {{ z.differential === null ? '–' : z.differential.toFixed(1) + ' Ω' }}
+          </p>
+        }
+      } @else {
+        <p class="note">{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbStackupPresetTitle' | t" [disabled]="stack() === null" (click)="preset()" data-pcb-stackup-preset>{{ 'app.pcbStackupPreset' | t }}</button>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbStackupUsePresetTitle' | t" [disabled]="stack() === null" (click)="usePreset()">{{ 'app.pcbStackupUsePreset' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="layers() === null || !copperMatches()" (click)="apply()" data-pcb-stackup-apply>{{ 'app.pcbStackupApply' | t }}</button>
+  </ng-container>
+</bs-modal>

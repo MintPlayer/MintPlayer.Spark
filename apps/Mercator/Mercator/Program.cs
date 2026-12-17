@@ -104,6 +104,10 @@ builder.Services.Configure<MercatorPcbPacks>(packs => packs.Folder = Path.Combin
 // The tiles of large scans (annotation PRD D27): where they are kept, when none are made, and the one job at a time.
 builder.Services.Configure<MercatorTileOptions>(builder.Configuration.GetSection("Mercator:Tiles"));
 builder.Services.AddHostedService<TileWorker>();
+// The libraries' 3D models (#876, D29): a mirror on a volume, LibrePCB's and KiCad's standard families' fetched at the first boot, the
+// rest on first use. Unset Root: no mirror, and a copy of a part takes the generated body.
+builder.Services.Configure<MercatorModelOptions>(builder.Configuration.GetSection("Mercator:Models"));
+builder.Services.AddHostedService<ModelMirror>();
 builder.Services.AddMercatorRateLimits(builder.Configuration);
 builder.Services.AddHealthChecks();
 

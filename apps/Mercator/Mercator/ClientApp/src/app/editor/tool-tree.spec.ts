@@ -32,11 +32,25 @@ const groupOf = (bars: Map<string, readonly ToolBarGroup[]>, pane: string, id: s
 
 describe('what a bar draws', () => {
   it('names the groups and leaves out what is not shown', () => {
-    // A survey drawing: no style-drawing tools, and none of a PCB part's (PCB PRD §5.4 L6), whose group then draws empty.
+    // A survey drawing: no style-drawing tools, and none of a PCB part's (PCB PRD §5.4 L6) or a design's (§5.5 C2), whose groups
+    // then draw empty.
     const groups = barGroups(windowOf(ALL, 'draw'), t, (command) => command !== 'hotspot' && command !== 'snapPoint' && !command.startsWith('pcb'));
-    expect(groups.map((group) => group.label)).toEqual(['<app.toolGroupLines>', '<app.toolGroupCircles>', '<app.toolGroupConstructions>', '<app.toolGroupShapes>', '<app.toolGroupPoints>', '<app.toolGroupPcb>']);
+    expect(groups.map((group) => group.label)).toEqual([
+      '<app.toolGroupLines>',
+      '<app.toolGroupCircles>',
+      '<app.toolGroupConstructions>',
+      '<app.toolGroupShapes>',
+      '<app.toolGroupPoints>',
+      '<app.toolGroupPcb>',
+      '<app.toolGroupPcbSchematic>',
+      '<app.toolGroupPcbBoard>',
+      '<app.toolGroupPcbOutputs>',
+    ]);
     expect(groups[4].buttons.map((button) => button.command)).toEqual(['point', 'insertSymbol']);
     expect(groups[5].buttons).toEqual([]);
+    expect(groups[6].buttons).toEqual([]);
+    expect(groups[7].buttons).toEqual([]);
+    expect(groups[8].buttons).toEqual([]);
   });
 });
 
