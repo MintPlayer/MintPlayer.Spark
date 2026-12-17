@@ -14,6 +14,7 @@ import { XYZ, xyzZero } from "../math/points"
 import { TableEntry } from "../cadobject"
 import { Entity } from "../entities/entity"
 import { DxfCodeValue, DxfReferenceType, DxfSubClass } from "../attributes"
+import { DocumentLink } from "./documentlink"
 
 // A block's flags (DXF 70).
 enum BlockTypeFlags {
@@ -122,6 +123,9 @@ class BlockRecord : TableEntry {
   var preview: Bytes? = null
   // DXF 70.
   var units: UnitsType = UnitsType.Unitless
+  // The document this block shows a copy of (documentlink.pg); null for an ordinary block. Kept in the records; a DXF or DWG
+  // leaves it out.
+  var link: DocumentLink? = null
   private var begin: Block
   private var end: BlockEnd
 

@@ -13,6 +13,7 @@ export * from './pours';
 export * from './fab-board';
 export * from './fab';
 export * from './board-document';
+export * from './board-reference';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
 export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';
 export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxsymbol';

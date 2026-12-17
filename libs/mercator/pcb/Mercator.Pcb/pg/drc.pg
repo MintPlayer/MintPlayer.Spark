@@ -21,7 +21,8 @@
 //   silkOverPad      warning  silk too close to or over a pad on its side: pad (designator-number), gap, minimum
 //   silkWidth        warning  silk under the minimum width: width, minimum
 //   courtyardOverlap warning  two parts' courtyards on one side overlap: designatorA, designatorB
-//   unroutedNet      error    one missing link of a net in more than one piece, at the link's midpoint: net
+//   partOutsideOutline error  a part's courtyard (its pads when it has none) not inside the board outline: designator
+//   unroutedNet      error   one missing link of a net in more than one piece, at the link's midpoint: net
 //   short            error    two nets joined by copper: the nets (at least two)
 //   danglingVia      warning  a via that touches copper on fewer than two of its layers: net
 // A finding that is on no layer has layer -1.
@@ -372,6 +373,75 @@ fn centreToEdge(points: List<f64>, x: f64, y: f64): f64 {
     pointToSegment(x, y, points[2 * i], points[2 * i + 1], points[2 * j], points[2 * j + 1], hit)
   }
   return hit.d
+}
+
+// ---- Parts inside the outline ----
+
+fn polygonArea(points: List<f64>): f64 {
+  let n = points.count / 2
+  var sum = 0.0
+  for i in 0..n {
+    let j = (i + 1) % n
+    sum += points[2 * i] * points[2 * j + 1] - points[2 * j] * points[2 * i + 1]
+  }
+  return Math.abs(sum / 2.0)
+}
+
+// Whether two segments cross at a point inside both: touching, and running along one another, do not count.
+fn properCross(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64): bool {
+  let eps = 0.000000001
+  let d1 = turn(cx, cy, dx, dy, ax, ay)
+  let d2 = turn(cx, cy, dx, dy, bx, by)
+  let d3 = turn(ax, ay, bx, by, cx, cy)
+  let d4 = turn(ax, ay, bx, by, dx, dy)
+  return ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
+}
+
+// Whether a point is in the board's material: inside the edge, or on it, and not inside a cut-out (its edge is material).
+fn inMaterial(outlines: List<BoardOutline>, edgeAt: i32, x: f64, y: f64): bool {
+  let tolerance = 0.000001
+  let edge = outlines[edgeAt].points
+  if centreToEdge(edge, x, y) > tolerance && !inPolygon(edge, x, y) {
+    return false
+  }
+  for oi in 0..outlines.count {
+    if oi == edgeAt {
+      continue
+    }
+    let hole = outlines[oi].points
+    if centreToEdge(hole, x, y) > tolerance && inPolygon(hole, x, y) {
+      return false
+    }
+  }
+  return true
+}
+
+// Where a closed ring first leaves the board's material: a corner outside it, or where a side crosses an outline; empty when it lies inside.
+fn outsideOutline(outlines: List<BoardOutline>, edgeAt: i32, ring: List<f64>): List<f64> {
+  let found = List<f64>()
+  let n = ring.count / 2
+  for i in 0..n {
+    if !inMaterial(outlines, edgeAt, ring[2 * i], ring[2 * i + 1]) {
+      found.add(ring[2 * i])
+      found.add(ring[2 * i + 1])
+      return found
+    }
+  }
+  for i in 0..n {
+    let j = (i + 1) % n
+    for o in outlines {
+      let m = o.points.count / 2
+      for k in 0..m {
+        let l = (k + 1) % m
+        if properCross(ring[2 * i], ring[2 * i + 1], ring[2 * j], ring[2 * j + 1], o.points[2 * k], o.points[2 * k + 1], o.points[2 * l], o.points[2 * l + 1]) {
+          found.add((ring[2 * i] + ring[2 * j]) / 2.0)
+          found.add((ring[2 * i + 1] + ring[2 * j + 1]) / 2.0)
+          return found
+        }
+      }
+    }
+  }
+  return found
 }
 
 // ---- Ordering ----
@@ -796,6 +866,67 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       m.args.add(na)
       m.args.add(nb)
       out.add(m)
+    }
+  }
+
+  // Parts inside the outline: a part's courtyard, or its pads when it has none, lies in the board's material (docs/mercator_pcb_PRD.md
+  // D22, §5.8 J4). The board's edge is the outline of the largest area; the others are cut-outs.
+  if board.outlines.count > 0 {
+    var edgeAt = 0
+    var edgeArea = -1.0
+    for oi in 0..board.outlines.count {
+      let a = polygonArea(board.outlines[oi].points)
+      if a > edgeArea {
+        edgeArea = a
+        edgeAt = oi
+      }
+    }
+    let hasYard = Set<i32>()
+    for c in board.courtyards {
+      hasYard.add(c.part)
+    }
+    let reported = Set<i32>()
+    for c in board.courtyards {
+      if reported.has(c.part) || c.points.count < 6 {
+        continue
+      }
+      let spot = outsideOutline(board.outlines, edgeAt, c.points)
+      if spot.count == 2 {
+        reported.add(c.part)
+        let m = drcMarker("partOutsideOutline", DrcSeverity.Error, -1, spot[0], spot[1])
+        m.items.add(c.id)
+        m.args.add(c.designator)
+        out.add(m)
+      }
+    }
+    for p in board.pads {
+      if p.part == 0 || hasYard.has(p.part) || reported.has(p.part) {
+        continue
+      }
+      var ring = p.points
+      if p.shape == 0 {
+        let r = p.size / 2.0
+        ring = List<f64>()
+        ring.add(p.x + r)
+        ring.add(p.y)
+        ring.add(p.x)
+        ring.add(p.y + r)
+        ring.add(p.x - r)
+        ring.add(p.y)
+        ring.add(p.x)
+        ring.add(p.y - r)
+      }
+      if ring.count < 6 {
+        continue
+      }
+      let spot = outsideOutline(board.outlines, edgeAt, ring)
+      if spot.count == 2 {
+        reported.add(p.part)
+        let m = drcMarker("partOutsideOutline", DrcSeverity.Error, -1, spot[0], spot[1])
+        m.items.add(p.id)
+        m.args.add(p.designator)
+        out.add(m)
+      }
     }
   }
 

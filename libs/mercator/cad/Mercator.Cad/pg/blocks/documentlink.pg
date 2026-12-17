@@ -1,0 +1,23 @@
+// A block that shows another document's content, read-only (docs/mercator_pcb_PRD.md D22, D3, section 5.8 J4): Mercator's
+// own generic reference, as AutoCAD's XREF is. It has no PCB type, so a survey drawing stays free of PCB data; what a PCB design
+// shows is the preset's name.
+//
+// The records store it as it is. A DXF or DWG drops it, so an export binds the reference into a plain block with the entities
+// it holds (no XRef block flags, the file is then a drawing that opens anywhere).
+
+import "std.collections"
+
+// What a reference's block was copied from.
+class DocumentLink {
+  // The source document's id, and its name when the copy was taken.
+  var sourceId: string = ""
+  var sourceName: string = ""
+  // The source's modified time the copy was taken at (ISO 8601); a newer source means updates are waiting.
+  var sourceModified: string = ""
+  // Whether the link takes no updates.
+  var frozen: bool = false
+  // What is shown of a drawing: the names of the layers copied.
+  var layers: List<string> = List<string>()
+  // What is shown of a PCB design: a preset's name ("board"). Empty for a drawing.
+  var preset: string = ""
+}

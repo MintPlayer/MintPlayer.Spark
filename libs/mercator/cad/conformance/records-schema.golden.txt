@@ -223,6 +223,7 @@ BlockRecord
   layoutHandle = 0
   preview = null
   units = 0
+  link = null
   begin = {"$h":"0"}
   end = {"$h":"0"}
 Body
@@ -1099,6 +1100,13 @@ DimensionStyle
   altMzs = ""
   mzf = 100
   mzs = ""
+DocumentLink
+  sourceId = ""
+  sourceName = ""
+  sourceModified = ""
+  frozen = false
+  layers = []
+  preset = ""
 DxfClass
   applicationName = "ObjectDBX Classes"
   classNumber = 500

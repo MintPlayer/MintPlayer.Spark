@@ -2148,7 +2148,7 @@ source means updates are waiting.
     deletes nothing; New drawing, New PCB design and New component inside the project, which make the document and add it;
   - the links between its members, each with its state (up to date, updates waiting, frozen, no longer available) and conflicts.
     The page reads only what the server holds: names, kinds, modified times, and `Links`.
-- [ ] **J4, the generic reference in the libraries (agent; D22).**
+- [x] **J4, the generic reference in the libraries (agent; D22).**
   - `DocumentLink` (cad, generic, no PCB type: D3): the source's id and name, its modified time, frozen, and what is shown (a
     drawing's layers by name, or the `board` preset of a PCB design). A block record holds it as `link`, kept in the records
     (the golden moves) and dropped by DXF and DWG export, so an export binds the reference into a plain block.
@@ -2182,6 +2182,33 @@ source means updates are waiting.
 
 **Order.** J1–J3 by one agent (server and page), J4 by a second (the libraries); the main thread writes J5–J7 against J4's API,
 then J8 and J9.
+
+**P5's decisions, J4 (Claude, 2026-12-17).**
+- **`DocumentLink` is a plain class in `cad/pg/blocks/documentlink.pg`,** next to the block record that holds it (`BlockRecord.link`, null for
+  an ordinary block). Its members: `sourceId`, `sourceName`, `sourceModified` (ISO string), `frozen`, `layers` (a drawing's layer names)
+  and `preset` (`board`). A drawing source and a PCB source are told apart by which of the two is filled, so no PCB type enters the CAD
+  library (D3). The records golden moved by additions only (`BlockRecord.link`, the class `DocumentLink`), so `recordSchema` stays 4.
+- **No DXF or DWG code on `link`,** so both writers leave it out: an exported reference is a plain block with its entities, and the
+  XRef block flags and path stay empty (a real xref would need the source file beside the export). Tests write a document through
+  `writeDocumentDxf` and `writeDocumentDwg` and read it back.
+- **`cloneEntity` (cad) is a reflective deep copy,** not a records round trip: the worker holds entities, not records, and a fresh
+  entity must have handle 0 also for what travels with it (an insert's attributes). It copies what the entity owns and shares what it
+  only refers to (layer, line type, block); the extension dictionary and reactors are dropped.
+- **A drawing source (`drawingReferenceEntities`)** takes the source's model space entities as an argument, since the worker reads them by
+  cell. Layers match by name, ignoring case; a layer the target lacks puts the copy on its layer "0". Nothing is expanded: an insert
+  stays an insert of the target's block of that name; an insert of another reference, or of a block the target lacks, is left out and
+  listed in `skipped` (kinds `reference`, `block`, `scale`), so J5 can tell the user. Scaling uses `unitFactor(source, target)`; a
+  unitless side keeps the numbers.
+- **The `board` preset (`boardReference`, pcb)** reads the board's entities and the footprint blocks, not a `FabBoard`: the FabBoard's
+  strokes carry no designator, so a connector's outline could not be told from the rest. It reads each part's outline from the
+  block (fabrication layers, else courtyard) and places it with the insert's matrix, mirrored for a part on the bottom (`xScale` -1, as
+  the flip makes it). The holes are the board's own pads with a drill and each footprint's `Hole` pads. The origin and text are on a layer
+  named in `BOARD_REFERENCE_LAYERS`, which J5 creates in the drawing first. It also returns the connectors' designators and origins, in the
+  drawing's unit, for J7's TIE.
+- **`partOutsideOutline`** takes the outline of the largest area as the board's edge and the others as cut-outs (as the fab reader does). A
+  part is outside when a courtyard corner is outside the material, or a courtyard side properly crosses an outline side (so a notch
+  between two inside corners is caught); touching is inside. A part with no courtyard uses its pads (a round pad as four points). One
+  marker per part, with no layer. No outline, no check (as `copperToEdge`).
 
 ## 6. Stages
 
