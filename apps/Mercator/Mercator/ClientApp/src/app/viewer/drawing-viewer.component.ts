@@ -1892,6 +1892,7 @@ export class DrawingViewerComponent {
       linksLeased = leased;
     });
     destroyRef.onDestroy(() => this.links.stop());
+    destroyRef.onDestroy(() => this.stylesPage.detach());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
     destroyRef.onDestroy(

@@ -116,13 +116,23 @@ export class StylesPage {
    * read now (#811 D7), so the linetype and pattern lists hold the style drawings' items from the start.
    */
   attach(): void {
+    // The library's reads end with this page (#888): a new drawing's renderer, or the viewer going, ends the last one's.
+    this.detach();
+    this.page = new AbortController();
     this.blocks.clear();
     this.byBlock.clear();
     this.blockOf.clear();
     this.lastSelected = new Set();
     this.applySizing();
     this.updates.attach(this.host.drawing());
-    void this.library.refresh();
+    void this.library.refresh(this.page.signal);
+  }
+
+  /** The page is going: the library reads started for it stop, and say nothing (#888). */
+  private page = new AbortController();
+
+  detach(): void {
+    this.page.abort();
   }
 
   /**
@@ -130,7 +140,7 @@ export class StylesPage {
    * hidden, and the library reads only the drawings whose stamp changed.
    */
   shown(): void {
-    void this.library.refresh();
+    void this.library.refresh(this.page.signal);
   }
 
   /** The worker's styles messages: the scale, the print-size symbols' blocks and instances, what the drawing has of the libraries. */
