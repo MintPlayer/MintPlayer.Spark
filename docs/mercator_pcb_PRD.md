@@ -15,7 +15,9 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
+- **NOW: P5, projects and links**, on `feat/851-mercator-pcb-p5`, from P4's head `ca24a21d1` until #869 merges, then
+  `git rebase --onto origin/master ca24a21d1`. Its steps J1–J9 are §5.8. P4 is pull request #869.
+- **P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
   Its steps F1–F10 are §5.7. P0 merged as #864, P1 as #866, P2 as #867, P3 as #868 (the owner, 2026-12-17: a pull request per
   stage, each squashed into master).
   - **P4's progress (§5.7):** F1–F10 are written and the hand check is done. It found that a placed part lost its attributes on a
@@ -2116,6 +2118,71 @@ In the running app, on B10's design, at 1520 × 860 and at 390 × 844:
   - A survey point's labels and a comment's attribute have no handle and are written inside the insert's record: not affected.
   - Inserts placed before the fix keep their blank attributes. The values were never saved and cannot come back.
 
+### 5.8 P5, projects and links: the steps (2026-12-17)
+
+P5 groups a job's documents in a project (D21) and links documents to each other (D22): a generic reference that shows another
+document's content read-only, and the board's outline taken from a drawing. The server never reads a drawing's content (D32), so the
+browser does every update, and states the links a document holds on each save, as it states the entity count. S14 is the proof.
+
+**The shape of a link.** A link is one-way and pulls: the document that shows the content holds the link, and updates itself. The
+enclosure link of D22 is two of them: the board holds a link to the drawing's shapes (its outline), the drawing holds a reference
+to the board. Neither reads what the other copied: a link copies only its source's own content, never the content of a reference in
+it, so no content goes round (the loop guard), whatever links the documents hold. A copy keeps its source's modified time; a newer
+source means updates are waiting.
+
+- [ ] **J1, projects on the server (agent; D21, D24).**
+  - `Project` (Mercator.Library): name, description and members. A member row names one document: a drawing of any kind (a
+    drawing, a style drawing, a PCB design, a symbol, a footprint), a component or a code library, each through its own typed
+    reference. The owner is `CreatedBy`, as for a drawing; administrators read every one.
+  - `ProjectActions`: the row filter, `My_Projects`, and the checks before a save: every member is the caller's own and listed once,
+    at most 500. The quota is 100 projects (`Mercator:Quotas:Projects`), with New disabled past it as for components.
+  - Deleting a project deletes no document. A deleted document leaves its row, which the page shows as no longer available.
+  - The menu's first group, Projects, with the unit My projects (`my-projects`); the rights to signed-in users in `security.json`.
+- [ ] **J2, the links a document holds, stated by the editor (agent; D22, D32).**
+  - `Drawing.Links`: each link's source drawing, its kind (`reference` or `boardOutline`), the source's modified time the copy was
+    taken at, whether it is frozen, and its number of conflicts.
+  - The content save states the whole list (`ApplyOpsRequest.Links`; none sent leaves it), so undo keeps it true. A source that
+    exists must be the caller's; a deleted source stays, as no longer available. At most 100 links.
+- [ ] **J3, the project page (agent; D21).** `/projects/:id`:
+  - the members by kind, each opening its document; Add (a picker of the user's documents by kind); Remove from project, which
+    deletes nothing; New drawing, New PCB design and New component inside the project, which make the document and add it;
+  - the links between its members, each with its state (up to date, updates waiting, frozen, no longer available) and conflicts.
+    The page reads only what the server holds: names, kinds, modified times, and `Links`.
+- [ ] **J4, the generic reference in the libraries (agent; D22).**
+  - `DocumentLink` (cad, generic, no PCB type: D3): the source's id and name, its modified time, frozen, and what is shown (a
+    drawing's layers by name, or the `board` preset of a PCB design). A block record holds it as `link`, kept in the records
+    (the golden moves) and dropped by DXF and DWG export, so an export binds the reference into a plain block.
+  - What a reference copies: a drawing's entities on the chosen layers, never those inside another reference; the `board` preset
+    copies the outline, the holes and each connector (a designator starting with J, P, X or CN): its footprint's outline
+    (fabrication, else courtyard), its origin and its designator. Units are scaled from the source's to the drawing's, at the same
+    coordinates, so the reference lies on the shapes it came from.
+  - DRC's `partOutsideOutline` (error, `drc.pg`): a part's courtyard, or its pads when it has none, not inside the board outline.
+- [ ] **J5, XREF and the update (main; D22).**
+  - XREF attaches a drawing or a PCB design (not itself), picks what it shows, and inserts the reference at the origin.
+  - A reference is locked: its entities and its insert can't be moved, edited, exploded or picked as an outline's source.
+  - The update: when the drawing opens, each link whose source is newer is updated, with a notice; while it is open, each source's
+    live channel is listened to and a saved change shows within a second. Each update is one step in the drawing's own undo. A
+    frozen link takes no update and says it has updates waiting.
+- [ ] **J6, the board's outline from a drawing (main; D22, S14).** OUTLINE's Drawing option: choose a drawing, and its closed
+  shapes show over the board; each shape clicked becomes the outline, a cut-out, a mounting hole or a keep-out area (the first the
+  outline, inner shapes cut-outs, small circles holes, by default; a keyword changes it). The design keeps the link
+  (`PcbDesign.links`: the source, its modified time, frozen, each source shape's handle, role and copies), and updates as J5 does,
+  as one step of the design's undo. A source shape that is gone keeps its copy and is a conflict.
+- [ ] **J7, ties, conflicts, and printing (main; D22).**
+  - TIE in a drawing ties one of its shapes to a connector of a board reference; the tie keeps their offset.
+  - The conflicts: updates waiting; a source no longer available; a linked shape gone; a part outside the outline (the board's
+    DRC); a tie that no longer lines up (more than 0.01 mm off after an update).
+  - The Links window lists each link (Update now, Freeze, Detach) and the conflicts; the board's Checks window lists them too.
+  - PLOT, EXPORT, the image export, FAB and BOARDEXPORT ask first when there are conflicts.
+- [ ] **J8, the gates.** Translations (en, fr, nl), the model synchronize, the security synchronize and verify, the route snapshot,
+  the touched suites once, and the E2E `MercatorPcbLinksTests` (S14's flow on desktop).
+- [ ] **J9, the hand check (S14).** In the running app: a project with an enclosure drawing and a 2-layer board; the outline taken
+  from the drawing, then changed in it, with both open and with the board closed; the board reference in the drawing, locked; a tie
+  that stops lining up; the conflicts listed; PLOT asking first.
+
+**Order.** J1–J3 by one agent (server and page), J4 by a second (the libraries); the main thread writes J5–J7 against J4's API,
+then J8 and J9.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2226,7 +2293,7 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6. Pull request #868.
 - [x] P3 merged as #868 (2026-12-17, `530e74fc8`).
 - [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
-- [ ] P5: projects and links (S14).
+- [ ] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8.
 - [ ] P6: advanced layout (S9).
 - [ ] P7: 3D.
 - [ ] P8: interchange.
