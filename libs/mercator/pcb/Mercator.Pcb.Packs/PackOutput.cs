@@ -13,6 +13,7 @@ internal sealed class PackReport
     public SortedDictionary<string, List<PackSkip>> Skipped { get; } = new(StringComparer.Ordinal);
     public List<string> OffGridPins { get; } = [];
     public List<PackGap> Gaps { get; } = [];
+    public List<PackageCoverage> Packages { get; } = [];
     public double Seconds { get; set; }
 
     /// <summary>The 3D models the footprints name (#876): how many, and the bytes of those of LibrePCB (KiCad's size is not known to the build).</summary>
@@ -25,11 +26,15 @@ internal sealed class PackReport
         var lines = Sources.Select(source =>
             $"{source.Source}: {source.Libraries} libraries, {source.Symbols} symbols, {source.Footprints} footprints, " +
             $"{source.Components} components; {source.Skipped} left out or trimmed");
+        lines = lines.Concat(Packages.Select(p => $"packages: {p.Keyed} of {p.Footprints} footprints have a package key, in {p.Keys} keys"));
         return string.Join(Environment.NewLine, lines.Append(
             $"{Models} 3D models ({ModelBytes / 1_000_000.0:0.0} MB of LibrePCB's), {ModelsMissing.Count} named by a KiCad footprint and not in kicad-packages3D.",
             $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
     }
 }
+
+/// <summary>How many footprints got a package key (packagename.pg), and how many distinct keys that made.</summary>
+internal sealed record PackageCoverage(int Footprints, int Keyed, int Keys);
 
 internal sealed record PackSourceCount(string Source, int Libraries, int Symbols, int Footprints, int Components, int Skipped);
 
@@ -92,7 +97,7 @@ internal static class PackOutput
             foreach (var symbol in library.symbols)
                 index.entries.Add(Entry("symbol", library, symbol.name, symbol.description, symbol.keywords, PackHash.Of(symbol)));
             foreach (var footprint in library.footprints)
-                index.entries.Add(Entry("footprint", library, footprint.name, footprint.description, footprint.keywords, PackHash.Of(footprint)));
+                index.entries.Add(FootprintEntry(library, footprint));
             foreach (var component in library.components)
                 index.entries.Add(Entry("component", library, component.name, component.description, component.keywords, PackHash.Of(component)));
         }
@@ -113,6 +118,21 @@ internal static class PackOutput
         report.Seconds = clock.Elapsed.TotalSeconds;
         File.WriteAllText(Path.Combine(building, "report.json"), JsonSerializer.Serialize(report, ReportJson));
         Replace(target, building);
+    }
+
+    /// <summary>A footprint's entry with its package (packagename.pg, D30): the key the unified catalogue merges by, the land kind and the variant; all empty without a key.</summary>
+    private static PackIndexEntry FootprintEntry(PackLibrary library, PackFootprint footprint)
+    {
+        var entry = Entry("footprint", library, footprint.name, footprint.description, footprint.keywords, PackHash.Of(footprint));
+        var package = PackagenameModule.parsePackage(library.source, footprint.name);
+        if (package.key.Length > 0)
+        {
+            entry.packageKey = package.key;
+            entry.landKind = package.landKind;
+            entry.variant = package.variant;
+        }
+
+        return entry;
     }
 
     private static PackIndexEntry Entry(string kind, PackLibrary library, string name, string description, string keywords, string hash)

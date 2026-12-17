@@ -43,6 +43,8 @@
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.RavenDB\MintPlayer.Spark.Testing.RavenDB.csproj" />
     <ProjectReference Include="..\..\..\libs\testing\MintPlayer.Spark.Testing.PostgreSql\MintPlayer.Spark.Testing.PostgreSql.csproj" />
     <ProjectReference Include="..\Mercator\Mercator.csproj" />
+    <!-- The built-in packs' builder, for PackChecksTests (its checks are internal). -->
+    <ProjectReference Include="..\..\..\libs\mercator\pcb\Mercator.Pcb.Packs\Mercator.Pcb.Packs.csproj" />
     <!-- Our DWG/DXF library's C# build, for S4's conformance (docs/mercator_PRD.md D9); the server never parses DWG or
          DXF, so only the tests reference it. -->
     <ProjectReference Include="..\..\..\libs\mercator\cad\Mercator.Cad\Mercator.Cad.csproj" />

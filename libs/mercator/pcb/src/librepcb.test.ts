@@ -328,6 +328,8 @@ describe('LibrepcbReader: the resistor of the Base library', () => {
 
     const both = c.footprints[0].pinPads.map((m: any) => [m.pin, [...m.pads]]);
     expect(both).toEqual([['2', ['2']], ['1', ['1']]]);
+    // Each choice keeps the device it comes from (D14).
+    expect(c.footprints.map((f: any) => f.device)).toEqual(['Resistor 2012 (0805)', 'Resistor 2012 (0805)']);
     expect(c.footprints[1].footprint).toBe('LibrePCB Base:RESC2012 (0805)_One pad');
     expect(c.footprints[1].pinPads.map((m: any) => [m.pin, [...m.pads]])).toEqual([['1', ['1']]]);
   });
@@ -797,6 +799,27 @@ describe('LibrepcbReader: what does not convert', () => {
     // The fourth device is fine and gives the component its footprint.
     expect(result[0].library.components[0].footprints.map((f: any) => f.footprint)).toEqual(['L:P']);
     expect(result[0].library.components[0].footprints[0].pinPads.length).toBe(0);
+  });
+
+  it('keeps two devices of one package as two choices, each under its own name (D14)', () => {
+    const reader = new LibrepcbReader();
+    const P = '00000000-0000-4000-8000-0000000000b8';
+    const C = '00000000-0000-4000-8000-0000000000c8';
+    reader.addSymbol(symbolWith(S, 'S', pin('a0000000-0000-4000-8000-000000000001', 'X', 0, 0, 0, 1)), 'L');
+    reader.addComponent(component(C, 'C', '', gate(S)), 'L');
+    reader.addPackage(
+      `(librepcb_package ${P}\n (name "P")\n (description "")\n (keywords "")\n (assembly_type smt)\n (pad 9ad00001-0000-4000-8000-000000000000 (name "1"))\n (footprint f0000000-0000-4000-8000-000000000031\n  (name "f")\n  (description "")\n${pad('9ad00001-0000-4000-8000-000000000000', '')}\n )\n)`,
+      'L',
+    );
+    const dev = (n: string, name: string) =>
+      `(librepcb_device ${n}\n (name "${name}")\n (description "")\n (keywords "")\n (component ${C})\n (package ${P})\n (pad 9ad00001-0000-4000-8000-000000000000 (optional false) (signal none))\n)`;
+    reader.addDevice(dev('d0000000-0000-4000-8000-000000000011', 'LED red'), 'L');
+    reader.addDevice(dev('d0000000-0000-4000-8000-000000000012', 'LED green'), 'L');
+    const choices = reader.finish()[0].library.components[0].footprints;
+    expect(choices.map((f: any) => [f.footprint, f.device])).toEqual([
+      ['L:P', 'LED red'],
+      ['L:P', 'LED green'],
+    ]);
   });
 
   it('answers malformed input with a reason, lists it and never throws', () => {

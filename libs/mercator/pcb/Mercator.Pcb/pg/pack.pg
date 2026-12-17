@@ -243,6 +243,9 @@ class PackPinPads {
 class PackFootprintChoice {
   var footprint: string = ""
   var pinPads: List<PackPinPads> = List<PackPinPads>()
+  // The LibrePCB device this choice comes from ("Resistor 2012 (0805)", "LED 5mm red, vertical"; D14): a variant of its package's
+  // row under its own name, and the {{DEVICE}} of {{MPN or DEVICE}}. "" for a KiCad component, which has no devices.
+  var device: string = ""
 }
 
 // A declared parameter and its default (D19); Value is always one.
@@ -305,6 +308,13 @@ class PackIndexEntry {
   // The part's version (#903, D28): 32 lower-case hex digits of the SHA-256 of its converted, canonical JSON, so a fix of a
   // reader makes a newer version. A component's covers its own data, not its symbols' and footprints'. A copy records it.
   var hash: string = ""
+  // A footprint's package key (packagename.pg, D30): chip:0805, soic:8:1270:3900. The unified catalogue merges the entries of
+  // one key into one row. "" for a part that is not a footprint of a standard family, which stays a row of its own.
+  var packageKey: string = ""
+  // The land pattern's kind for a chip: resistor, capacitor, inductor, diode, led or fuse; "" otherwise.
+  var landKind: string = ""
+  // nominal, hand-solder, reflow, density-a, density-b, density-c, thermal-vias or the name's own tail; "" without a package.
+  var variant: string = ""
 }
 
 // A library file of the packs, for the attribution page and the loader.

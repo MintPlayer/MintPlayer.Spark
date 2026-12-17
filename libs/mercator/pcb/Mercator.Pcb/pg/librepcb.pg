@@ -1191,7 +1191,7 @@ class LibrepcbReader {
       converted = converted + 1
       var present = false
       for existing in comp.component.footprints {
-        if existing.footprint == fp.reference {
+        if existing.footprint == fp.reference && existing.device == dev.name {
           present = true
         }
       }
@@ -1200,6 +1200,8 @@ class LibrepcbReader {
       }
       let choice = PackFootprintChoice()
       choice.footprint = fp.reference
+      // The device is a variant of its package's row under its own name (D14): two devices on one footprint are two choices.
+      choice.device = dev.name
       for gate in comp.gates {
         for gp in gate.pins {
           if gp.signal == "" {
