@@ -75,6 +75,23 @@ WORKDIR /src
 RUN npm ci
 RUN npx nx run @spark-apps/mercator:build --configuration=production --skip-nx-cache
 
+# The built-in PCB part packs (docs/mercator_pcb_PRD.md §5.4 L5): LibrePCB's and KiCad's libraries at the versions pins.txt
+# pins, converted by the PCB library's readers. Never committed, so built here, in a stage of its own:
+# - the pins and fetch.sh come first, so Docker keeps the ~100 MB of downloads while the pins hold;
+# - then the PCB library and the builder, restored from nuget.org alone (the image has no GitHub Packages token, and
+#   Directory.Build.* stay out: the two projects build on their own).
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS packs
+# Directory.Build.* stay out of this stage, so the versioning targets are never imported; the skip is set anyway, as in every
+# stage that runs the dotnet CLI (#565, DockerfileVersioningSkipTests).
+ENV MintPlayerVersioningSkip=true
+WORKDIR /src
+COPY ["libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt", "libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh", "libs/mercator/pcb/Mercator.Pcb.Packs/"]
+RUN sh libs/mercator/pcb/Mercator.Pcb.Packs/fetch.sh libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt /packs-cache
+COPY ["libs/mercator/pcb/Mercator.Pcb/", "libs/mercator/pcb/Mercator.Pcb/"]
+COPY ["libs/mercator/pcb/Mercator.Pcb.Packs/", "libs/mercator/pcb/Mercator.Pcb.Packs/"]
+RUN dotnet restore libs/mercator/pcb/Mercator.Pcb.Packs --configfile libs/mercator/pcb/Mercator.Pcb.Packs/packs.nuget.config
+RUN dotnet run --project libs/mercator/pcb/Mercator.Pcb.Packs -c Release --no-restore -- --pins libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt --cache /packs-cache --out /packs --offline
+
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
 ARG TARGETARCH
@@ -87,4 +104,5 @@ FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
 COPY --from=build /src/apps/Mercator/Mercator/ClientApp/dist ./ClientApp/dist
+COPY --from=packs /packs ./packs
 ENTRYPOINT ["dotnet", "Mercator.dll"]

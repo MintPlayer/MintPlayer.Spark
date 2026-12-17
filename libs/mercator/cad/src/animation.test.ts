@@ -58,6 +58,7 @@ import {
   type Similarity,
 } from './index';
 import { splitSource } from './testing/split-source';
+import { streamedImport } from './testing/stream-import';
 
 // M6 (docs/mercator_image_icon_export_PRD.md D13 to D16, S5): the animation in the model, its evaluation from the rest pose, its
 // following the shape through a transform (R2), and its way through the records, a DXF and a DWG.
@@ -478,6 +479,19 @@ describe('a DXF and a DWG', () => {
       await exportDrawing(splitSource(document, 10), { format, version: ACadVersion.AC1032 }, out.sink);
       const read = readCadFile(out.bytes()).document;
       expect(read.header.animationClips).toEqual(document.header.animationClips);
+      expect(read.modelSpace()!.entities.map((shape) => shape.animation)).toEqual(document.modelSpace()!.entities.map((shape) => shape.animation));
+      expect(read.rootDictionary!.get(ANIMATION_CLIPS_RECORD)).toBeNull();
+    });
+
+    // The app's import streams the file (D33) and restored nothing: an exported animation came back as inert XRecords (found with
+    // the PCB parts, docs/mercator_pcb_PRD.md §5.4 L7, 2026-12-17).
+    it(`come back into the model through the app's streamed import (${format})`, async () => {
+      const document = drawing();
+      const out = collect();
+      await exportDrawing(splitSource(document, 10), { format, version: ACadVersion.AC1032 }, out.sink);
+      const read = streamedImport(out.bytes(), format);
+      expect(read.header.animationClips).toEqual(document.header.animationClips);
+      expect(read.layer('0')!.animation).toEqual(document.layer('0')!.animation);
       expect(read.modelSpace()!.entities.map((shape) => shape.animation)).toEqual(document.modelSpace()!.entities.map((shape) => shape.animation));
       expect(read.rootDictionary!.get(ANIMATION_CLIPS_RECORD)).toBeNull();
     });

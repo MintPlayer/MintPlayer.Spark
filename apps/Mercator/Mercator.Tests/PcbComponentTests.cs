@@ -3,12 +3,15 @@ using System.Text.Json;
 using Mercator.Actions;
 using Mercator.Entities;
 using Mercator.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -43,14 +46,17 @@ public sealed class PcbComponentTests : MercatorTest
     private static readonly User Alice = new("users/alice");
     private static readonly User Bob = new("users/bob");
     private static readonly User Admin = new("users/admin", MercatorAccess.AdministratorGroup);
+    private static readonly User Anonymous = new(null);
 
-    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null)
+    private ServiceProvider Container(User user, Action<MercatorQuotas>? quotas = null, string? packs = null, HeldRights? rights = null)
     {
         var services = new ServiceCollection();
         AddAppStore(services);
+        services.Configure<MercatorPcbPacks>(p => p.Folder = packs);
+        services.AddSingleton<PcbPackIndex>();
         services.AddSingleton<ISparkCurrentPrincipal>(user);
         services.AddSingleton<IGroupMembershipProvider>(user);
-        services.AddSingleton<IPermissionService>(new HeldRights());
+        services.AddSingleton<IPermissionService>(rights ?? new HeldRights());
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.Configure<MercatorQuotas>(q => quotas?.Invoke(q));
         services.AddSingleton<DrawingChannels>();
@@ -138,6 +144,142 @@ public sealed class PcbComponentTests : MercatorTest
         submit.Disabled.Should().Equal("New");
         using var bobs = Container(Bob, q => q.MaxPcbComponents = 2).CreateScope();
         (await bobs.ServiceProvider.GetRequiredService<PcbComponentService>().NewComponentRefusalAsync(Bob.Id!, default)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_component_made_in_the_form_is_the_users_own_and_an_edit_keeps_its_source()
+    {
+        // §5.4 L7, D8: Source and Licence are read-only, so the save stamps a new component's, and leaves an existing one's.
+        using var scope = Container(Alice).CreateScope();
+        IBeforeSave<PcbComponent> actions = ActivatorUtilities.CreateInstance<PcbComponentActions>(scope.ServiceProvider);
+        SaveContext Save(PcbComponent component, PersistentObjectOperation operation) => new()
+        {
+            EntityType = typeof(PcbComponent),
+            Operation = operation,
+            PersistentObject = new PersistentObject { Name = nameof(PcbComponent), ObjectTypeId = Guid.NewGuid() },
+            Entity = component,
+        };
+
+        var made = new PcbComponent { Name = "Mine" };
+        await actions.OnBeforeSaveAsync(made, Save(made, PersistentObjectOperation.New));
+        (made.Source, made.Licence).Should().Be((PcbComponentActions.OwnSource, (string?)null));
+
+        var copied = new PcbComponent { Name = "R_0603", Source = "kicad", Licence = "CC-BY-SA-4.0" };
+        await actions.OnBeforeSaveAsync(copied, Save(copied, PersistentObjectOperation.Save));
+        (copied.Source, copied.Licence).Should().Be(("kicad", "CC-BY-SA-4.0"));
+    }
+
+    [Fact]
+    public async Task A_copy_takes_its_source_and_licence_from_the_servers_index_and_keeps_the_part_it_copies()
+    {
+        // §5.4 L8, D8: the copy names the built-in part; the server, not the browser, says where it comes from and under which licence.
+        var packs = System.IO.Directory.CreateTempSubdirectory("mercator-packs-");
+        try
+        {
+            await using (var file = File.Create(Path.Combine(packs.FullName, "index.json.gz")))
+            await using (var zipped = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Fastest))
+                await JsonSerializer.SerializeAsync(zipped, new
+                {
+                    files = new[]
+                    {
+                        new { source = "kicad", library = "Device", licence = "CC-BY-SA-4.0", version = "10.0.9", path = "kicad/Device.json.gz", parts = 2, url = "https://gitlab.com/kicad/libraries/kicad-symbols" },
+                        new { source = "librepcb", library = "LibrePCB Base", licence = "CC0-1.0", version = "abc", path = "librepcb/LibrePCB_Base.json.gz", parts = 1, url = "https://github.com/LibrePCB-Libraries/LibrePCB_Base.lplib" },
+                    },
+                    entries = new[]
+                    {
+                        new { kind = "component", source = "kicad", library = "Device", name = "R", description = "Resistor", keywords = "" },
+                        new { kind = "symbol", source = "kicad", library = "Device", name = "C", description = "", keywords = "" },
+                        new { kind = "component", source = "librepcb", library = "LibrePCB Base", name = "Op-Amp: Dual", description = "", keywords = "" },
+                    },
+                });
+
+            using var scope = Container(Alice, packs: packs.FullName).CreateScope();
+            IBeforeSave<PcbComponent> actions = ActivatorUtilities.CreateInstance<PcbComponentActions>(scope.ServiceProvider);
+            SaveContext Save(PcbComponent component, PersistentObjectOperation operation, PcbComponent? before = null) => new()
+            {
+                EntityType = typeof(PcbComponent),
+                Operation = operation,
+                PersistentObject = new PersistentObject { Name = nameof(PcbComponent), ObjectTypeId = Guid.NewGuid() },
+                Entity = component,
+                Before = before,
+            };
+
+            var resistor = new PcbComponent { Name = "R", Upstream = "kicad/Device:R" };
+            await actions.OnBeforeSaveAsync(resistor, Save(resistor, PersistentObjectOperation.New));
+            (resistor.Source, resistor.Licence).Should().Be(("kicad", "CC-BY-SA-4.0"));
+
+            // The first colon splits the library from the name, so a name keeps its own colons.
+            var opAmp = new PcbComponent { Name = "Op-Amp", Upstream = "librepcb/LibrePCB Base:Op-Amp: Dual" };
+            await actions.OnBeforeSaveAsync(opAmp, Save(opAmp, PersistentObjectOperation.New));
+            (opAmp.Source, opAmp.Licence).Should().Be(("librepcb", "CC0-1.0"));
+
+            // A part the index lacks, a symbol named as a component, and a name that is no upstream name are all refused.
+            foreach (var upstream in new[] { "kicad/Device:Q", "kicad/Device:C", "kicad-Device-R", "KiCad/Device:R", "kicad/Device:" })
+            {
+                var unknown = new PcbComponent { Name = "X", Upstream = upstream, Source = "own" };
+                var save = () => actions.OnBeforeSaveAsync(unknown, Save(unknown, PersistentObjectOperation.New)).AsTask();
+                (await save.Should().ThrowAsync<SparkValidationException>(upstream)).Which.AttributeName.Should().Be(nameof(PcbComponent.Upstream));
+            }
+
+            // An edit keeps the part it copies: changing or dropping it is refused, keeping it is not.
+            var stored = new PcbComponent { Name = "R", Upstream = "kicad/Device:R", Source = "kicad", Licence = "CC-BY-SA-4.0" };
+            var kept = new PcbComponent { Name = "R 1%", Upstream = "kicad/Device:R", Source = "kicad", Licence = "CC-BY-SA-4.0" };
+            await actions.OnBeforeSaveAsync(kept, Save(kept, PersistentObjectOperation.Save, stored));
+            foreach (var upstream in new[] { null, "kicad/Device:C" })
+            {
+                var moved = new PcbComponent { Name = "R", Upstream = upstream, Source = "kicad", Licence = "CC-BY-SA-4.0" };
+                var save = () => actions.OnBeforeSaveAsync(moved, Save(moved, PersistentObjectOperation.Save, stored)).AsTask();
+                (await save.Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(PcbComponent.Upstream));
+            }
+        }
+        finally
+        {
+            packs.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_usage_counts_the_callers_own_parts_against_each_kinds_limit()
+    {
+        // §5.4 L8: the parts page asks before a copy or an import, so one that does not fit never stops halfway (D24).
+        await SeedAsync(Alice.Id!, 2);
+        await SeedAsync(Bob.Id!, 1);
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(new Drawing { Name = "R", CreatedBy = Alice.Id, Kind = LookupReferences.EMercatorDrawingKind.PcbSymbol }, "drawings/alice-r");
+            await session.StoreAsync(new Drawing { Name = "C", CreatedBy = Alice.Id, Kind = LookupReferences.EMercatorDrawingKind.PcbSymbol }, "drawings/alice-c");
+            await session.StoreAsync(new Drawing { Name = "Plan", CreatedBy = Alice.Id }, "drawings/alice-plan");
+            await session.StoreAsync(new Drawing { Name = "0603", CreatedBy = Bob.Id, Kind = LookupReferences.EMercatorDrawingKind.PcbFootprint }, "drawings/bob-0603");
+            await session.SaveChangesAsync();
+        }
+
+        async Task<IResult> UsageAsync(User user, HeldRights rights)
+        {
+            using var scope = Container(user, q => q.MaxPcbSymbols = 7, rights: rights).CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<PcbComponentService>().UsageAsync(default);
+        }
+
+        var pcb = new HeldRights($"{PcbKinds.NewPcbSymbol}/Drawing");
+        var usage = JsonSerializer.SerializeToElement(((IValueHttpResult)await UsageAsync(Alice, pcb)).Value, JsonSerializerOptions.Web);
+        usage.GetProperty("symbols").GetProperty("count").GetInt32().Should().Be(2);
+        usage.GetProperty("symbols").GetProperty("max").GetInt32().Should().Be(7);
+        usage.GetProperty("footprints").GetProperty("count").GetInt32().Should().Be(0);
+        usage.GetProperty("components").GetProperty("count").GetInt32().Should().Be(2);
+        usage.GetProperty("components").GetProperty("max").GetInt32().Should().Be(new MercatorQuotas().MaxPcbComponents);
+
+        // Without a PCB right (D25) the address is not there; signed out, it asks for a sign-in.
+        (await UsageAsync(Alice, new HeldRights())).Should().BeOfType<NotFound>();
+        (await UsageAsync(Anonymous, pcb)).Should().BeOfType<UnauthorizedHttpResult>();
+    }
+
+    [Fact]
+    public void Without_the_packs_there_is_no_built_in_component()
+    {
+        // A development checkout before `Mercator.Pcb.Packs:packs`, or a folder that is not there: every copy is refused.
+        using var provider = Container(Alice, packs: Path.Combine(Path.GetTempPath(), $"mercator-no-packs-{Guid.NewGuid():N}"));
+        var index = provider.GetRequiredService<PcbPackIndex>();
+        index.Files.Should().BeEmpty();
+        index.ComponentFile("kicad", "Device", "R").Should().BeNull();
     }
 
     [Fact]

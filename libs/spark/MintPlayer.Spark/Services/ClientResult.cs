@@ -10,7 +10,20 @@ namespace MintPlayer.Spark.Services;
 /// </summary>
 internal static class ClientResult
 {
+    /// <remarks>
+    /// A 204 may carry no body, and Kestrel throws on the write after the work is done: the browser then reports a failed
+    /// request for a delete that happened (#803, again on <c>po/delete</c> in #851). So a 204 with nothing to say is answered
+    /// without a body, which every client reads as "done, nothing to report"; one that carries client operations (a hook
+    /// that notified on its way out) is answered 200, so they still arrive.
+    /// </remarks>
     public static IResult Envelope(IClientAccessor client, object? result, int statusCode)
+        => statusCode == StatusCodes.Status204NoContent
+            ? result is null && client.Operations.Count == 0
+                ? Results.StatusCode(StatusCodes.Status204NoContent)
+                : Json(client, result, StatusCodes.Status200OK)
+            : Json(client, result, statusCode);
+
+    private static IResult Json(IClientAccessor client, object? result, int statusCode)
         => Results.Json(
             new ClientOperationEnvelope
             {

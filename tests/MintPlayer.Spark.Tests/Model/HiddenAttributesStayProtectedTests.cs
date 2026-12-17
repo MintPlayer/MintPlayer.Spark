@@ -22,7 +22,7 @@ namespace MintPlayer.Spark.Tests.Model;
 /// and writable, because being writable is their fix.</item>
 /// </list>
 /// The forward-looking half: any attribute a model says is drawn nowhere (<c>showedOn: None</c>) is held to
-/// the same rule unless it is one of the two allow-listed attributes, so the next "hide it in the model"
+/// the same rule unless it is allow-listed with the reason it is user input, so the next "hide it in the model"
 /// cannot quietly reintroduce a writable-but-undrawn field.
 /// </para>
 /// <para>
@@ -70,6 +70,12 @@ public class HiddenAttributesStayProtectedTests
     [
         ("Fleet", "Car", "PoliceReportNumber"),
         ("HR", "Person", "LastName"),
+        // Mercator's PCB library (docs/mercator_pcb_PRD.md §5.4): user input written by the app's own screens, not the edit form.
+        // The library view makes a PCB folder with its scope (L8); the parts page's copy names the built-in part it came from (L8);
+        // the "Pins and pads" panel edits a component's pin-to-pad map (L7).
+        ("Mercator", "Folder", "Scope"),
+        ("Mercator", "Drawing", "Upstream"),
+        ("Mercator", "PcbComponent", "PinPads"),
     ];
 
     [Theory]

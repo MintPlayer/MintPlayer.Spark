@@ -1,4 +1,4 @@
-import { BlockRecord, blockModelSpaceName, CadDocument, Entity, Layer, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, XYZ } from '@mintplayer/mercator-cad';
+import { BlockRecord, blockModelSpaceName, CadDocument, Entity, Layer, LineWeightType, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, XYZ } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type FillPattern, type Matrix, type Vec2 } from './draw';
 
@@ -10,18 +10,24 @@ class Recorder implements DrawSink {
   arcs: { center: Vec2; radius: number }[] = [];
   points: Vec2[] = [];
   fills: { loops: number[][] }[] = [];
-  segment(a: Vec2, b: Vec2, _dist: number, _style: DrawStyle, chord?: boolean): void {
+  /** The weight of every line and arc, and of every fill, in the order drawn. */
+  lineWeights: number[] = [];
+  fillWeights: number[] = [];
+  segment(a: Vec2, b: Vec2, _dist: number, style: DrawStyle, chord?: boolean): void {
     this.segments.push({ a, b, chord });
+    this.lineWeights.push(style.weight);
   }
-  arc(center: Vec2, radius: number): void {
+  arc(center: Vec2, radius: number, _start: number, _sweep: number, _dist: number, style: DrawStyle): void {
     this.arcs.push({ center, radius });
+    this.lineWeights.push(style.weight);
   }
   point(at: Vec2): void {
     this.points.push(at);
   }
   glyph(_matrix: Matrix): void {}
-  fill(loops: number[][], _style: DrawStyle, _pattern: FillPattern | null): void {
+  fill(loops: number[][], style: DrawStyle, _pattern: FillPattern | null): void {
     this.fills.push({ loops });
+    this.fillWeights.push(style.weight);
   }
 }
 
@@ -145,6 +151,19 @@ describe('PcbPad', () => {
     expect(drawn.points[0][0]).toBeCloseTo(10, 9);
     expect(drawn.points[0][1]).toBeCloseTo(5, 9);
   });
+
+  it('outlines its copper and its drill as hairlines, so a thick pen does not show the pad larger, and fills in its own style', () => {
+    for (const shape of [PcbPadShape.Rect, PcbPadShape.Round]) {
+      const plated = pad(shape, 2, 2);
+      plated.kind = PcbPadKind.PlatedHole;
+      plated.drill = 1;
+      plated.lineWeight = LineWeightType.W50;
+      const drawn = record(plated);
+      expect(drawn.lineWeights.length).toBeGreaterThan(1);
+      expect(drawn.lineWeights.every((weight) => weight === 0)).toBe(true);
+      expect(drawn.fillWeights).toEqual([0.5]);
+    }
+  });
 });
 
 describe('PcbVia', () => {
@@ -158,6 +177,14 @@ describe('PcbVia', () => {
     expect(drawn.fills[0].loops).toHaveLength(2);
     expect(drawn.arcs.map((a) => a.radius)).toEqual([0.4, 0.2]);
     expect(drawn.points).toEqual([[3, 4]]);
+  });
+
+  it('outlines its ring and its drill as hairlines', () => {
+    const via = new PcbVia();
+    via.diameter = 0.8;
+    via.drill = 0.4;
+    via.lineWeight = LineWeightType.W50;
+    expect(record(via).lineWeights).toEqual([0, 0]);
   });
 });
 

@@ -1944,6 +1944,8 @@ PcbComponent
   changedLocally = false
   source = ""
   licence = ""
+  description = ""
+  datasheet = ""
 PcbDesign
   kind = ""
   nets = []
@@ -1952,6 +1954,7 @@ PcbDesign
   components = []
   nextId = 1
   frozen = false
+  part = null
 PcbFootprintChoice
   block = ""
   pinPads = []
@@ -2030,6 +2033,19 @@ PcbPart
   bottom = false
   parameters = []
   padNets = []
+PcbPartInfo
+  source = ""
+  licence = ""
+  upstream = ""
+  library = ""
+  description = ""
+  keywords = ""
+  datasheet = ""
+  maskExpansion = 0
+  pasteExpansion = 0
+  inheritMask = true
+  inheritPaste = true
+  assembly = 0
 PcbPin
   handle = 0
   owner = null

@@ -16,6 +16,7 @@ import {
   PcbPadNet,
   PcbParameter,
   PcbPart,
+  PcbPartInfo,
   PcbPinPads,
   PcbRules,
   PcbShape,
@@ -54,7 +55,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbShape, { zone: PcbZone, part: PcbPart }],
   [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet }],
-  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent }],
+  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo }],
   [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter }],
   [PcbFootprintChoice, { pinPads: PcbPinPads }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],
@@ -272,6 +273,19 @@ function memberOf<T extends object>(owner: CadObject, key: string, make: new () 
  * shape) is left where it is, and the drawing keeps what it was read with.
  */
 export function restorePcb(document: CadDocument): void {
+  restoreHeadPcb(document);
+  for (const block of document.blockRecords.entries()) {
+    const dropped = new Set<number>();
+    for (let at = 0; at < block.entities.length; at++) block.entities[at] = raiseEntityPcb(block.entities[at], dropped);
+    if (dropped.size > 0) block.entities = block.entities.filter((entity) => !dropped.has(entity.handle));
+  }
+}
+
+/**
+ * The head's part of `restorePcb`: the design (in the root dictionary) and the layers' members. An import that streams the drawing
+ * (docs/mercator_PRD.md D33) calls it once the head is built, and `raiseEntityPcb` for each entity as it comes (`StreamedRestore`).
+ */
+export function restoreHeadPcb(document: CadDocument): void {
   const root = document.rootDictionary;
   const designRecord = root === null ? null : root.get(PCB_DESIGN_RECORD);
   if (root !== null && designRecord instanceof XRecord) {
@@ -287,24 +301,25 @@ export function restorePcb(document: CadDocument): void {
     const pcb = memberOf(layer, PCB_RECORD, PcbLayer);
     if (pcb !== null) layer.pcb = pcb;
   }
-  for (const block of document.blockRecords.entries()) {
-    let dropped: Set<number> | null = null;
-    for (let at = 0; at < block.entities.length; at++) {
-      const carrier = block.entities[at];
-      const pcb = memberOf(carrier, PCB_RECORD, PcbShape);
-      if (pcb !== null) carrier.pcb = pcb;
-      const record = recordOf(carrier, PCB_ENTITY_RECORD);
-      if (record === null) continue;
-      const json = jsonOf(record) as { v?: unknown; k?: unknown; m?: Json; x?: unknown } | undefined;
-      const kind = KINDS.find((candidate) => candidate.name === json?.k);
-      if (json?.v !== VERSION || kind === undefined || json.m === undefined || !Array.isArray(json.x)) continue;
-      const raised = kind.make();
-      takeBase(raised, carrier);
-      fill(raised, json.m);
-      detach(raised, PCB_ENTITY_RECORD);
-      block.entities[at] = raised;
-      for (const handle of json.x) (dropped ??= new Set()).add(handle as number);
-    }
-    if (dropped !== null) block.entities = block.entities.filter((entity) => !dropped!.has(entity.handle));
-  }
+}
+
+/**
+ * One entity's part of `restorePcb`: its PCB member, and a PCB entity in place of the placeholder geometry it was written as. Gives
+ * the entity to keep (the PCB entity takes the placeholder's handle, owner and place), and adds the handles of the placeholder's extra
+ * geometry to `dropped`, which the caller leaves out.
+ */
+export function raiseEntityPcb(carrier: Entity, dropped: Set<number>): Entity {
+  const pcb = memberOf(carrier, PCB_RECORD, PcbShape);
+  if (pcb !== null) carrier.pcb = pcb;
+  const record = recordOf(carrier, PCB_ENTITY_RECORD);
+  if (record === null) return carrier;
+  const json = jsonOf(record) as { v?: unknown; k?: unknown; m?: Json; x?: unknown } | undefined;
+  const kind = KINDS.find((candidate) => candidate.name === json?.k);
+  if (json?.v !== VERSION || kind === undefined || json.m === undefined || !Array.isArray(json.x)) return carrier;
+  const raised = kind.make();
+  takeBase(raised, carrier);
+  fill(raised, json.m);
+  detach(raised, PCB_ENTITY_RECORD);
+  for (const handle of json.x) dropped.add(handle as number);
+  return raised;
 }

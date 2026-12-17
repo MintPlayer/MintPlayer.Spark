@@ -1,0 +1,13 @@
+{
+  "name": "Mercator.Pcb.Packs",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "targets": {
+    "packs": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "dotnet run --project libs/mercator/pcb/Mercator.Pcb.Packs -c Release -- --pins libs/mercator/pcb/Mercator.Pcb.Packs/pins.txt --cache libs/mercator/pcb/Mercator.Pcb.Packs/.cache --out apps/Mercator/Mercator/packs"
+      },
+      "cache": false
+    }
+  }
+}

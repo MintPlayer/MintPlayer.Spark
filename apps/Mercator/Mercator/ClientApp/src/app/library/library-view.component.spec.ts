@@ -102,8 +102,13 @@ describe('LibraryViewComponent', () => {
   let fixture: ComponentFixture<LibraryViewComponent>;
   let view: View;
 
-  const makeContext = (parent: SparkQueryViewContext['parent']): SparkQueryViewContext => ({
-    query: { id: 'q-drawings', name: 'My_Drawings', source: 'Custom.My_Drawings', sortColumns: [] } as SparkQuery,
+  type Fetched = { data: QueryResultItem[]; totalRecords: number };
+  const makeContext = (
+    parent: SparkQueryViewContext['parent'],
+    query = { id: 'q-drawings', name: 'My_Drawings', source: 'Custom.My_Drawings', sortColumns: [] } as SparkQuery,
+    fetched: (request: { page: number }) => Fetched = () => ({ data: drawings, totalRecords: drawings.length }),
+  ): SparkQueryViewContext => ({
+    query,
     entityType: { id: 't-drawing', name: 'Drawing' } as EntityType,
     permissions: { canQuery: true, canRead: true, canCreate: true, canEdit: true, canDelete: true },
     offersCreate,
@@ -112,9 +117,9 @@ describe('LibraryViewComponent', () => {
     selectionMode: signal('multiple'),
     selection,
     setSelection: vi.fn((rows: readonly QueryResultItem[]) => selection.set([...rows])),
-    fetch: vi.fn(async () => ({ data: drawings, totalRecords: drawings.length })),
+    fetch: vi.fn(async (request: { page: number }) => fetched(request)),
     reloadToken,
-    columns: signal([column('Kind', 12), column('Name', 1), column('Crs', 3), column('EntityCount', 6), column('ModifiedAt', 11), column('FolderId', 13)]),
+    columns: signal([column('Kind', 12), column('Name', 1), column('Crs', 3), column('EntityCount', 6), column('ModifiedAt', 11), column('FolderId', 13), column('Library', 14)]),
     cellValue: (r: QueryResultItem, c: QueryColumn) => (c.name === 'Kind' ? (rowValue(r, 'Kind') === 'StyleDrawing' ? 'Style drawing' : 'Drawing') : rowValue(r, c.name)),
     showError: vi.fn(),
     rowLink: (r: QueryResultItem) => (r.href ? TestBed.inject(Router).parseUrl(r.href) : null),
@@ -127,7 +132,13 @@ describe('LibraryViewComponent', () => {
     fixture.detectChanges();
   };
 
-  const mount = async (parent: SparkQueryViewContext['parent'] = null, url = '/', template = ''): Promise<void> => {
+  const mount = async (
+    parent: SparkQueryViewContext['parent'] = null,
+    url = '/',
+    template = '',
+    query?: SparkQuery,
+    fetched?: (request: { page: number }) => Fetched,
+  ): Promise<void> => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -140,7 +151,7 @@ describe('LibraryViewComponent', () => {
     // The file manager is a web component; the spec drives the view's own logic, not its rendering.
     TestBed.overrideComponent(LibraryViewComponent, { set: { template, imports: [] } });
     await TestBed.inject(Router).navigateByUrl(url);
-    context = makeContext(parent);
+    context = makeContext(parent, query, fetched);
     fixture = TestBed.createComponent(LibraryViewComponent);
     fixture.componentRef.setInput('context', context);
     view = fixture.componentInstance as unknown as View;
@@ -187,7 +198,7 @@ describe('LibraryViewComponent', () => {
     expect(node('drawings/d3')?.parentId).toBeNull();
   });
 
-  it("draws the query's columns: Name and ModifiedAt as the file manager's own, FolderId as none, each cell as the grid draws it", async () => {
+  it("draws the query's columns: Name and ModifiedAt as the file manager's own, FolderId and a part's Library as none, each cell as the grid draws it", async () => {
     await mount();
 
     const columns = view.columns();
@@ -359,6 +370,43 @@ describe('LibraryViewComponent', () => {
       ['Folder', [{ id: 'folders/f1', etag: 'etag-folders/f1' }], { queryId: 'my-folders' }],
       ['Drawing', [{ id: 'drawings/d3', etag: 'etag-drawings/d3' }], { queryId: 'q-drawings' }],
     ]);
+  });
+
+  it('serves a PCB list in the PCB tree: its folders, every page, no starter or upload, and a delete counts the kinds it hides', async () => {
+    // PCB PRD §5.4 L8: the three PCB lists share the PCB folders, and each shows its own kind in them.
+    const symbols = Array.from({ length: 1000 }, (_, n) => row(`drawings/s${n}`, { Name: `Symbol ${n}`, FolderId: n === 0 ? 'folders/f2' : null, Kind: 'PcbSymbol' }));
+    const more = [row('drawings/s1000', { Name: 'Symbol 1000', FolderId: null, Kind: 'PcbSymbol' })];
+    http.get = vi.fn((url: string) =>
+      url === '/api/mercator/drawings?kind=PcbFootprint'
+        ? of({ drawings: [{ folderId: 'folders/f2' }, { folderId: 'folders/f1' }, { folderId: null }] })
+        : throwError(() => new HttpErrorResponse({ status: 404 })),
+    );
+    spark.newObject = vi.fn(async (type: string) => po(type, '', { Name: null, ParentId: null, Scope: null }));
+    await mount(null, '/', '', { id: 'q-symbols', name: 'My_PcbSymbols', source: 'Custom.My_PcbSymbols', sortColumns: [] } as SparkQuery, (request) =>
+      request.page === 1 ? { data: symbols, totalRecords: 1001 } : { data: more, totalRecords: 1001 },
+    );
+
+    expect(spark.executeQuery).toHaveBeenLastCalledWith('my-pcb-folders', { take: 1000 });
+    expect((context.fetch as ReturnType<typeof vi.fn>).mock.calls.map(([request]) => request.page)).toEqual([1, 2]);
+    expect(node('drawings/s1000')?.parentId).toBeNull();
+    expect(node(SHARED_ID)).toBeUndefined();
+    expect(node(STARTER_ID)).toBeUndefined();
+    expect(http.get.mock.calls.map(([url]) => url)).toEqual(['/api/mercator/drawings?kind=PcbDesign', '/api/mercator/drawings?kind=PcbFootprint']);
+    expect(view.allowOperations().upload).toBe(false);
+    // A part has no coordinate system or linework, and the list holds one kind; its library is a column (the plans' list has none).
+    expect(view.columns().map((c) => (typeof c === 'string' ? c : c.name))).toEqual(['name', 'EntityCount', 'modifiedAt', 'Library']);
+
+    // Two footprints are in the folders, out of sight: the delete takes them, and says so.
+    void view.dialogResolver({ kind: 'confirm', intent: 'delete', message: '', nodeIds: ['folders/f1'] });
+    expect(view.dialog()?.message).toBe('Delete "One"? Inside: 1 folder and 3 drawings.');
+    view.closeDialog(false);
+    await view.apply({ kind: 'delete', nodeIds: ['folders/f1'] });
+    expect(spark.deleteMany.mock.calls[0]).toEqual(['Folder', [{ id: 'folders/f1', etag: 'etag-folders/f1' }], { queryId: 'my-pcb-folders' }]);
+
+    // A new folder goes into the PCB tree.
+    await view.apply({ kind: 'new-folder', parentId: null, name: 'Amplifiers' });
+    const created = spark.create.mock.calls[0][1] as PersistentObject;
+    expect(Object.fromEntries(created.attributes.map((a) => [a.name, a.value]))).toEqual({ Name: 'Amplifiers', ParentId: null, Scope: 'Pcb' });
   });
 
   it('opens the nearest folder that stays when the open folder is deleted', async () => {

@@ -411,4 +411,26 @@ public class ClientOperationTests
         navigate.Id.Should().Be("cars/1");
         navigate.RouteName.Should().BeNull();
     }
+
+    // A create an interceptor cancelled (#482) answers 204, or 200 with a null result when the cancel carries client operations: a
+    // 204 has no body to carry them in, and Kestrel refused to write one (#803, found again for a delete in #851's P1 L7).
+    public static TheoryData<int> CancelledCreateStatuses => [204, 200];
+
+    [Theory]
+    [MemberData(nameof(CancelledCreateStatuses))]
+    public async Task A_cancelled_create_throws_cancelled_whether_or_not_it_carries_operations(int status)
+    {
+        var (client, handler) = NewClientWithWarmup();
+        handler.Enqueue(status == 204
+            ? new HttpResponseMessage(HttpStatusCode.NoContent)
+            : Envelope("null", """{"type":"notify","message":"Not now","kind":2,"durationMs":3000}"""));
+
+        using (client)
+        {
+            var act = () => client.CreatePersistentObjectAsync(Car(Guid.NewGuid(), id: null!));
+
+            (await act.Should().ThrowAsync<SparkClientException>())
+                .Which.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        }
+    }
 }

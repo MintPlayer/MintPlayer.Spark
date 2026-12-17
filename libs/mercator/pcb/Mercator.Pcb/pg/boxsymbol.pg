@@ -1,0 +1,437 @@
+// The pin table and the box symbol (docs/mercator_pcb_PRD.md D17; §5.4 L2). A user pastes the pins of a part from a datasheet or a
+// spreadsheet, one per line: the pin's number, its name and, optionally, its electrical type. makeBoxSymbol draws the part as a box on
+// the 100 mil grid, as the pack format's PackSymbol (pack.pg).
+//
+// The parser never throws: a line it cannot read is reported in `errors`, with its line number, and the rest is still read.
+//
+// The box: inputs on the left, outputs on the right, power supplies on top and grounds at the bottom, and every other pin on the
+// side that has fewer, the left one first. A side keeps the table's order, top to bottom or left to right. Pins are 2.54 mm long. The
+// body's lower left corner is the origin and its width and height are whole grid steps, so every pin's free end is on the grid.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { PackSymbol, PackPin, PackShape, PackShapeKind, PackLayerRole, PackPinType } from "./pack"
+
+// One line of a pin table.
+class PinRow {
+  var number: string = ""
+  var name: string = ""
+  var pinType: PackPinType = PackPinType.Unspecified
+  // Whether the line gave the type, or it was guessed from the name.
+  var typed: bool = false
+}
+
+class PinTable {
+  var rows: List<PinRow> = List<PinRow>()
+  // One message per line that could not be read, or was read with a guess: "Line 3: ...".
+  var errors: List<string> = List<string>()
+}
+
+// What a type word means, if it is one.
+class PinTypeWord {
+  var known: bool = false
+  var pinType: PackPinType = PackPinType.Unspecified
+}
+
+const GRID: f64 = 2.54
+const PI_VALUE: f64 = 3.141592653589793
+// The width of a character of a 1.27 mm text, and the margin inside the body.
+const CHAR_WIDTH: f64 = 0.9
+const TEXT_MARGIN: f64 = 1.5
+
+fn gridAt(k: i32): f64 => (k * 254) / 100.0
+
+fn ceilOf(v: f64): f64 {
+  let f = Math.floor(v)
+  if f < v {
+    return f + 1.0
+  }
+  return f
+}
+
+fn typeWord(text: string): PinTypeWord {
+  let result = PinTypeWord()
+  let w = text.trimAscii().toLowerAscii()
+  result.known = true
+  if w == "in" || w == "input" || w == "i" {
+    result.pinType = PackPinType.Input
+  } else if w == "out" || w == "output" || w == "o" {
+    result.pinType = PackPinType.Output
+  } else if w == "io" || w == "i/o" || w == "bidir" || w == "bidirectional" || w == "b" || w == "inout" {
+    result.pinType = PackPinType.Bidirectional
+  } else if w == "pwr" || w == "power" || w == "power_in" || w == "pwr_in" || w == "powerin" || w == "supply" || w == "power in" || w == "power input" {
+    result.pinType = PackPinType.PowerIn
+  } else if w == "power_out" || w == "pwr_out" || w == "powerout" || w == "power out" || w == "power output" {
+    result.pinType = PackPinType.PowerOut
+  } else if w == "passive" || w == "pas" {
+    result.pinType = PackPinType.Passive
+  } else if w == "tristate" || w == "tri-state" || w == "tri_state" || w == "3state" || w == "tri" {
+    result.pinType = PackPinType.TriState
+  } else if w == "oc" || w == "open collector" || w == "open_collector" || w == "opencollector" || w == "open-collector" {
+    result.pinType = PackPinType.OpenCollector
+  } else if w == "oe" || w == "open emitter" || w == "open_emitter" || w == "openemitter" || w == "open-emitter" {
+    result.pinType = PackPinType.OpenEmitter
+  } else if w == "nc" || w == "n/c" || w == "not connected" || w == "no connect" || w == "no_connect" {
+    result.pinType = PackPinType.NotConnected
+  } else if w == "unspecified" || w == "unknown" || w == "u" {
+    result.pinType = PackPinType.Unspecified
+  } else {
+    result.known = false
+  }
+  return result
+}
+
+// A name in capitals with only its letters, digits and '+' kept: "~{RESET}" is "RESET", "V_DD" is "VDD".
+fn compactName(name: string): string {
+  let upper = name.toUpperAscii()
+  var out = ""
+  for i in 0..upper.len() {
+    let c = upper.codePointAt(i)
+    if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || c == 43 {
+      out = out + upper.charAt(i)
+    }
+  }
+  return out
+}
+
+fn isGroundName(name: string): bool {
+  let u = compactName(name)
+  return u.contains("GND") || u.startsWith("VSS") || u.startsWith("AVSS") || u.startsWith("DVSS") || u.startsWith("VEE") || u == "0V"
+}
+
+// A supply by its name: VCC, VDD, VBAT, VIN, VBUS, VPP, or a voltage such as 3V3, 5V or +12V.
+fn isSupplyName(name: string): bool {
+  let u = compactName(name)
+  if u.startsWith("VCC") || u.startsWith("VDD") || u.startsWith("AVCC") || u.startsWith("AVDD") || u.startsWith("DVDD") || u.startsWith("DVCC") {
+    return true
+  }
+  if u.startsWith("VBAT") || u.startsWith("VIN") || u.startsWith("VBUS") || u.startsWith("VPP") || u.startsWith("VSUP") {
+    return true
+  }
+  if u.len() < 2 || !u.contains("V") {
+    return false
+  }
+  for i in 0..u.len() {
+    let c = u.codePointAt(i)
+    if !((c >= 48 && c <= 57) || c == 86 || c == 43) {
+      return false
+    }
+  }
+  return true
+}
+
+fn isNotConnectedName(name: string): bool {
+  let u = compactName(name)
+  if u == "NC" || u == "DNC" {
+    return true
+  }
+  if !u.startsWith("NC") || u.len() < 3 {
+    return false
+  }
+  for i in 2..u.len() {
+    let c = u.codePointAt(i)
+    if c < 48 || c > 57 {
+      return false
+    }
+  }
+  return true
+}
+
+// The type a pin has when the table does not give one: a supply or a ground is a power input, NC is not connected.
+fn guessPinType(name: string): PackPinType {
+  if isGroundName(name) || isSupplyName(name) {
+    return PackPinType.PowerIn
+  }
+  if isNotConnectedName(name) {
+    return PackPinType.NotConnected
+  }
+  return PackPinType.Unspecified
+}
+
+fn stripQuotes(text: string): string {
+  let t = text.trimAscii()
+  if t.len() >= 2 && t.startsWith("\"") && t.endsWith("\"") {
+    return t.substring(1, t.len() - 1).trimAscii()
+  }
+  return t
+}
+
+// The fields of a line: split at the separator, or at runs of spaces and tabs when it is empty. A trailing empty field is dropped.
+fn splitFields(line: string, sep: string): List<string> {
+  let fields = List<string>()
+  if sep == "" {
+    var start = -1
+    for i in 0..line.len() {
+      let c = line.codePointAt(i)
+      if c == 32 || c == 9 {
+        if start >= 0 {
+          fields.add(line.substring(start, i))
+          start = -1
+        }
+      } else if start < 0 {
+        start = i
+      }
+    }
+    if start >= 0 {
+      fields.add(line.substring(start, line.len()))
+    }
+    return fields
+  }
+  for piece in line.split(sep) {
+    fields.add(stripQuotes(piece))
+  }
+  while fields.count > 0 && fields[fields.count - 1] == "" {
+    fields.removeAt(fields.count - 1)
+  }
+  return fields
+}
+
+fn listHas(items: List<string>, value: string): bool {
+  for item in items {
+    if item == value {
+      return true
+    }
+  }
+  return false
+}
+
+fn joinFields(fields: List<string>, from: i32, to: i32): string {
+  var out = ""
+  for i in from..to {
+    if i > from {
+      out = out + " "
+    }
+    out = out + fields[i]
+  }
+  return out
+}
+
+// Whether the first line of a table is a header: "Pin, Name, Type", "No. Name", "# Signal".
+fn isHeader(fields: List<string>): bool {
+  if fields.count == 0 {
+    return false
+  }
+  let first = fields[0].toLowerAscii()
+  if first == "pin" || first == "no" || first == "no." || first == "number" || first == "num" || first == "#" || first == "pad" || first == "pin number" || first == "pin no" || first == "pin no." || first == "pin#" || first == "nr" {
+    return true
+  }
+  if fields.count >= 2 {
+    let second = fields[1].toLowerAscii()
+    return second == "name" || second == "pin name" || second == "signal" || second == "function" || second == "pin function"
+  }
+  return false
+}
+
+// Reads a pasted pin table. The separator is found once for the whole text: tabs if any line has one, else semicolons, else commas,
+// else runs of spaces (where the number is the first word, a last word that is a type word is the type, and the rest is the name).
+fn parsePinTable(text: string): PinTable {
+  let table = PinTable()
+  let lines = text.replaceAll("\r", "").split("\n")
+  var sep = ""
+  if text.contains("\t") {
+    sep = "\t"
+  } else if text.contains(";") {
+    sep = ";"
+  } else if text.contains(",") {
+    sep = ","
+  }
+  let seen = List<string>()
+  var first = true
+  for li in 0..lines.count {
+    let line = lines[li].trimAscii()
+    if line.len() == 0 {
+      continue
+    }
+    let fields = splitFields(line, sep)
+    if first {
+      first = false
+      if isHeader(fields) {
+        continue
+      }
+    }
+    let at = "Line ${li + 1}: "
+    if fields.count < 2 {
+      table.errors.add(at + "a pin needs a number and a name.")
+      continue
+    }
+    let row = PinRow()
+    row.number = fields[0]
+    var typeText = ""
+    if sep == "" {
+      var nameEnd = fields.count
+      if fields.count >= 4 && typeWord(fields[fields.count - 2] + " " + fields[fields.count - 1]).known {
+        typeText = fields[fields.count - 2] + " " + fields[fields.count - 1]
+        nameEnd = fields.count - 2
+      } else if fields.count >= 3 && typeWord(fields[fields.count - 1]).known {
+        typeText = fields[fields.count - 1]
+        nameEnd = fields.count - 1
+      }
+      row.name = joinFields(fields, 1, nameEnd)
+    } else {
+      row.name = fields[1]
+      if fields.count >= 3 {
+        typeText = fields[2]
+      }
+    }
+    if row.number == "" {
+      table.errors.add(at + "the pin has no number.")
+      continue
+    }
+    if row.name == "" {
+      table.errors.add(at + "pin ${row.number} has no name.")
+      continue
+    }
+    if listHas(seen, row.number) {
+      table.errors.add(at + "pin ${row.number} is there twice; the second one is left out.")
+      continue
+    }
+    seen.add(row.number)
+    row.pinType = guessPinType(row.name)
+    if typeText != "" {
+      let word = typeWord(typeText)
+      if word.known {
+        row.pinType = word.pinType
+        row.typed = true
+      } else {
+        table.errors.add(at + "pin ${row.number} has the unknown type '${typeText}'; the type is taken from the name.")
+      }
+    }
+    table.rows.add(row)
+  }
+  return table
+}
+
+// Where a pin goes: 0 left, 1 right, 2 top, 3 bottom, 4 either side.
+fn pinSide(row: PinRow): i32 {
+  let t = row.pinType
+  if t == PackPinType.PowerIn || t == PackPinType.PowerOut {
+    if isGroundName(row.name) {
+      return 3
+    }
+    return 2
+  }
+  if t == PackPinType.Input {
+    return 0
+  }
+  if t == PackPinType.Output || t == PackPinType.OpenCollector || t == PackPinType.OpenEmitter || t == PackPinType.TriState {
+    return 1
+  }
+  return 4
+}
+
+fn longestName(rows: List<PinRow>): i32 {
+  var longest = 0
+  for row in rows {
+    longest = Math.max(longest, row.name.len())
+  }
+  return longest
+}
+
+fn addPin(symbol: PackSymbol, row: PinRow, x: f64, y: f64, rotation: f64) {
+  let pin = PackPin()
+  pin.number = row.number
+  pin.name = row.name
+  pin.pinType = row.pinType
+  pin.x = x
+  pin.y = y
+  pin.rotation = rotation
+  pin.length = GRID
+  symbol.pins.add(pin)
+}
+
+fn addText(symbol: PackSymbol, text: string, x: f64, y: f64) {
+  let s = PackShape()
+  s.kind = PackShapeKind.Text
+  s.role = PackLayerRole.Schematic
+  s.text = text
+  s.points.add(x)
+  s.points.add(y)
+  s.height = 1.27
+  s.alignX = 0
+  s.alignY = 0
+  symbol.shapes.add(s)
+}
+
+// The box symbol of a part. The origin is the body's lower left corner.
+fn makeBoxSymbol(name: string, rows: List<PinRow>): PackSymbol {
+  let symbol = PackSymbol()
+  symbol.name = name
+  symbol.description = "Box symbol of ${rows.count} pins"
+  symbol.keywords = name
+
+  let lefts = List<PinRow>()
+  let rights = List<PinRow>()
+  let tops = List<PinRow>()
+  let bottoms = List<PinRow>()
+  for row in rows {
+    let side = pinSide(row)
+    if side == 0 {
+      lefts.add(row)
+    } else if side == 1 {
+      rights.add(row)
+    } else if side == 2 {
+      tops.add(row)
+    } else if side == 3 {
+      bottoms.add(row)
+    }
+  }
+  // The pins that may go either way, in the table's order, to the side with fewer.
+  for row in rows {
+    if pinSide(row) == 4 {
+      if lefts.count <= rights.count {
+        lefts.add(row)
+      } else {
+        rights.add(row)
+      }
+    }
+  }
+
+  // The body's size in grid steps: wide enough for the names on its two sides and the pins on top and at the bottom, and high enough
+  // for the pins on its sides and the names of the top and bottom pins (written along them).
+  let textWidth = CHAR_WIDTH * (longestName(lefts) + longestName(rights)) + TEXT_MARGIN
+  var cols = Math.max(3, (i32)ceilOf(textWidth / GRID))
+  cols = Math.max(cols, Math.max(tops.count, bottoms.count) + 1)
+  let textHeight = CHAR_WIDTH * (longestName(tops) + longestName(bottoms)) + TEXT_MARGIN
+  var sideRows = Math.max(1, Math.max(lefts.count, rights.count))
+  sideRows = Math.max(sideRows, (i32)ceilOf(textHeight / GRID) - 1)
+  let width = gridAt(cols)
+  let height = gridAt(sideRows + 1)
+
+  for i in 0..lefts.count {
+    addPin(symbol, lefts[i], 0.0, gridAt(sideRows - i), PI_VALUE)
+  }
+  for i in 0..rights.count {
+    addPin(symbol, rights[i], width, gridAt(sideRows - i), 0.0)
+  }
+  let topStart = 1 + (cols - 1 - tops.count) / 2
+  for i in 0..tops.count {
+    addPin(symbol, tops[i], gridAt(topStart + i), height, PI_VALUE / 2.0)
+  }
+  let bottomStart = 1 + (cols - 1 - bottoms.count) / 2
+  for i in 0..bottoms.count {
+    addPin(symbol, bottoms[i], gridAt(bottomStart + i), 0.0, -PI_VALUE / 2.0)
+  }
+
+  let body = PackShape()
+  body.kind = PackShapeKind.Rect
+  body.role = PackLayerRole.Schematic
+  body.width = 0.254
+  body.points.add(0.0)
+  body.points.add(0.0)
+  body.points.add(width)
+  body.points.add(height)
+  symbol.shapes.add(body)
+
+  var above = 1.27
+  if tops.count > 0 {
+    above = GRID + 1.27
+  }
+  var below = -1.27
+  if bottoms.count > 0 {
+    below = -GRID - 1.27
+  }
+  addText(symbol, "{Designator}", width / 2.0, height + above)
+  addText(symbol, "{Value}", width / 2.0, below)
+  return symbol
+}

@@ -25,8 +25,17 @@ public sealed record CreateDrawingRequest(
     string? VerticalDatum,
     [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
     [property: JsonConverter(typeof(JsonStringEnumConverter<EMercatorDrawingKind>))] EMercatorDrawingKind? Kind = null,
-    string? FolderId = null);
-public sealed record UpdateDrawingRequest(string? Name, string? Crs, string? VerticalDatum, [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework);
+    string? FolderId = null,
+    // A PCB symbol's or footprint's library, and the built-in part it copies (docs/mercator_pcb_PRD.md D6, D8, §5.4 L8).
+    string? Library = null,
+    string? Upstream = null);
+public sealed record UpdateDrawingRequest(
+    string? Name,
+    string? Crs,
+    string? VerticalDatum,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
+    // A PCB symbol's or footprint's library; empty takes it out of every library (PCB PRD §5.4 L8).
+    string? Library = null);
 
 /// <summary>
 /// One change to a drawing's content (D12, D13, D32, D33): <c>upsert</c> or <c>delete</c> a record by its
@@ -198,6 +207,9 @@ public sealed partial class DrawingService
         // A PCB kind needs its right (docs/mercator_pcb_PRD.md D25), and answers as an unknown kind without it.
         if (!Enum.IsDefined(kind) || !await PcbKinds.MayAsync(permissions, kind, ct))
             return (null, UnknownKind());
+        // Only a library part has a library and an upstream part (PCB PRD D6, D8, §5.4 L8).
+        if (PartFieldsRefusal(kind, request.Library, request.Upstream, out var library) is { } partRefusal)
+            return (null, partRefusal.ToResult());
 
         if (await DrawingQuotaRefusalAsync(userId, kind, ct) is { } refusal)
             return (null, refusal.ToResult());
@@ -218,6 +230,8 @@ public sealed partial class DrawingService
             VerticalDatum = request.VerticalDatum is { Length: > 0 } v ? v : null,
             Linework = request.Linework ?? LineworkMode.Linked,
             FolderId = request.FolderId,
+            Library = library,
+            Upstream = request.Upstream,
             // The owner (D26): what History stamps on a drawing Spark's New stores; this write is not Spark's.
             CreatedBy = userId,
             CreatedAt = now,
@@ -341,6 +355,13 @@ public sealed partial class DrawingService
                 d.ContentBytes,
                 d.ModifiedAt,
                 folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
+                // The folder's id (PCB PRD §5.4 L8): the PCB lists share one tree and each shows its own kind, so a folder's
+                // delete counts the other kinds in it from here.
+                folderId = d.FolderId,
+                // A PCB part's library and the built-in part it copies (PCB PRD §5.4 L8): the parts page groups by the one and
+                // marks copied parts by the other.
+                d.Library,
+                d.Upstream,
             }),
             // Every kind's bytes, the PCB kinds' too: they share the storage quota (PCB PRD D24).
             storageBytes = await StorageBytesAsync(userId, ct),
@@ -382,11 +403,34 @@ public sealed partial class DrawingService
         }
         if (request.Name is not null) drawing.Name = CleanName(request.Name);
         if (request.Linework is { } linework) drawing.Linework = linework;
+        if (request.Library is not null)
+        {
+            if (PartFieldsRefusal(drawing.Kind, request.Library, null, out var library) is { } refusal) return refusal.ToResult();
+            drawing.Library = library;
+        }
         Touch(drawing);
         await session.SaveChangesAsync(ct);
         // Every tab reads the drawing with its system once, when it opens: it opens the drawing again (surveying PRD D25).
         if (drawing.Crs != system) channels.PublishRestored(key, await CurrentVersionAsync(key, ct));
-        return TypedResults.Ok(new { drawing.Name, drawing.Crs, drawing.VerticalDatum, linework = drawing.Linework.ToString() });
+        return TypedResults.Ok(new { drawing.Name, drawing.Crs, drawing.VerticalDatum, linework = drawing.Linework.ToString(), drawing.Library });
+    }
+
+    /// <summary>
+    /// A library and an upstream part, for a drawing of <paramref name="kind"/> (PCB PRD D6, D8, §5.4 L8): only a symbol or a
+    /// footprint has them; a library is at most 200 characters, and an upstream part is <c>source/library:name</c>. An empty
+    /// library is none.
+    /// </summary>
+    private static MercatorRefusal? PartFieldsRefusal(EMercatorDrawingKind kind, string? library, string? upstream, out string? cleaned)
+    {
+        cleaned = null;
+        if (library is null && upstream is null) return null;
+        if (!PcbKinds.IsPart(kind))
+            return new MercatorRefusal(400, "drawing.notPart", "Only a schematic symbol or a footprint has a library.");
+        if (!PcbKinds.TryLibrary(library, out cleaned))
+            return new MercatorRefusal(400, "drawing.library", $"A library's name has at most {PcbKinds.MaxLibraryLength} characters.", PcbKinds.MaxLibraryLength);
+        if (upstream is not null && !PcbKinds.TryUpstream(upstream, out _))
+            return new MercatorRefusal(400, "drawing.upstream", "A built-in part is named as source/library:name.");
+        return null;
     }
 
     public async Task<IResult> DeleteAsync(string key, CancellationToken ct)

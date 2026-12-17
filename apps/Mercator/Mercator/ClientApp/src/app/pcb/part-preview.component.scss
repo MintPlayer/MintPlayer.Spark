@@ -1,0 +1,86 @@
+// A part's preview (PCB PRD §5.4 L7): the colours of the usual board editors, readable on the light and the dark theme.
+:host {
+  display: block;
+  min-height: 8rem;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 8rem;
+  max-height: 22rem;
+}
+
+.stroked {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.filled {
+  stroke: none;
+}
+
+text {
+  font-family: var(--bs-font-sans-serif);
+  fill: var(--bs-body-color);
+  stroke: none;
+}
+
+.layer-body.stroked,
+.layer-other.stroked {
+  stroke: var(--bs-body-color);
+}
+
+.layer-body.filled,
+.layer-other.filled {
+  fill: var(--bs-secondary-bg);
+}
+
+.layer-pin.stroked {
+  stroke: #c0392b;
+}
+
+.layer-pinText {
+  fill: var(--bs-secondary-color);
+}
+
+.layer-copperTop {
+  fill: #c8463a;
+  stroke: #c8463a;
+}
+
+.layer-copperBottom {
+  fill: #3a6fc8;
+  stroke: #3a6fc8;
+}
+
+.layer-hole {
+  fill: var(--bs-body-bg);
+  stroke: none;
+}
+
+.layer-silk.stroked {
+  stroke: #d6c832;
+}
+
+.layer-fab.stroked {
+  stroke: #8a8f98;
+}
+
+.layer-courtyard.stroked {
+  stroke: #c832c8;
+}
+
+// A pin or pad the pointed-at row names.
+.marked {
+  &.stroked {
+    stroke: var(--bs-warning);
+  }
+
+  &.filled,
+  &:is(text) {
+    fill: var(--bs-warning);
+  }
+}

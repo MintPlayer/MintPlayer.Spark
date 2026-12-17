@@ -91,6 +91,17 @@
         "rules": []
       },
       {
+        "id": "6b3bc594-26ff-4c6c-84eb-aad3b7bc7b61",
+        "name": "Library",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 14,
+        "isArray": false,
+        "showedOn": "Query",
+        "rules": []
+      },
+      {
         "id": "45b0f6fb-aa88-4892-9b4f-2b58faacb852",
         "name": "Linework",
         "dataType": "string",
@@ -132,6 +143,17 @@
         "order": 1,
         "isArray": false,
         "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "da37ef1b-f5b9-40e3-8513-36817373aecd",
+        "name": "Upstream",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 15,
+        "isArray": false,
+        "showedOn": "None",
         "rules": []
       },
       {

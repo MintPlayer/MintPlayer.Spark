@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import {
   addEntitiesCommand,
+  pcbDraftLayer,
   appIdCommand,
   arrangeLabels,
   BlockRecord,
@@ -73,6 +74,7 @@ import {
   type Draft,
   type CadRecords,
   type Command,
+  type Layer,
   type ContentHead,
   Entity,
   Hatch,
@@ -479,7 +481,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
   const indexMs = performance.now() - at;
   // A drawing made with New has no content yet: the page imports the new-drawing template into it and opens it again.
   if (isEmptyContent(index)) {
-    post({ type: 'empty', version: index.version });
+    post({ type: 'empty', version: index.version, kind: index.kind ?? 'Drawing' });
     return;
   }
 
@@ -964,7 +966,18 @@ async function edit(view: Opened, request: Extract<ViewRequest, { type: 'draw' |
       const sheetPrint = await printScaleOfOwner(stylesHost(view), request.owner);
       for (const entity of entities) settleLineTypeScale(entity, sheetLineTypeFactor(sheetPrint, modelPrintScaleOf(view)));
     }
-    command = addEntitiesCommand(request.name, entities, owner, layer, view.seed);
+    // PCB PRD §5.4 L6: a pin, a pad and the pin 1 marker go on the layer of their PCB role, whatever the current layer is. The entities of
+    // the drafts come first and in their order (a survey's do not, and it has no PCB drafts), so a draft's entity is the one at its place.
+    const byLayer = new Map<Layer | null, Entity[]>();
+    entities.forEach((entity, place) => {
+      const own = surveyed || place >= request.drafts.length ? null : pcbDraftLayer(document, request.drafts[place]);
+      const key = own ?? layer;
+      byLayer.set(key, [...(byLayer.get(key) ?? []), entity]);
+    });
+    command = [...byLayer].reduce<Command | null>((all, [own, group]) => {
+      const made = addEntitiesCommand(request.name, group, owner, own, view.seed);
+      return all === null ? made : joined(all, made);
+    }, null)!;
     placeNew(view, request.owner, document, entities, command.operations);
     if (setup !== null) command = joined(setup.command, command);
     if (linked.length > 0) command = withReplaced(command, replaceCommand(request.name, linked));
