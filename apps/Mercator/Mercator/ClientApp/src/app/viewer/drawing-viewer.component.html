@@ -125,6 +125,10 @@
       @for (d of o.linkDots; track $index) {
         <circle class="link-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-link-dot />
       }
+      <!-- PCB PRD §5.5 C9: a wire end that touches nothing, red until it joins something; on the screen only. -->
+      @for (d of o.danglingMarks; track $index) {
+        <circle class="dangling-mark" [attr.cx]="d[0]" [attr.cy]="d[1]" r="4" data-viewer-dangling />
+      }
       <!-- A typed number that differs from the measured length (annotation PRD D23): a ring with an exclamation mark, on the screen only. -->
       @for (m of o.typedMarks; track $index) {
         <g class="typed-mark" [attr.transform]="'translate(' + m[0] + ' ' + m[1] + ')'" data-viewer-typed-mark>
@@ -852,6 +856,9 @@
 <app-renumber-dialog [open]="dialog() === renumberDialog" [chosen]="hasSelection()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-pin-dialog [open]="dialog() === pcbPinDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-pad-dialog [open]="dialog() === pcbPadDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-place-dialog [open]="dialog() === pcbPlaceDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.5 C9: "Update parts from library" and "Save to library". -->
+<app-pcb-library-dialog [mode]="pcbLibrary.mode()" [rows]="pcbLibrary.rows()" [busy]="pcbLibrary.busy()" (submitted)="pcbLibrary.apply($event)" (dismissed)="pcbLibrary.close()" />
 <app-parcels-dialog [open]="dialog() === parcelsDialog" [data]="dialogData()" [host]="parcels" (dismissed)="answerDialog(null)" />
 <app-fit-dialog [open]="dialog() === fitDialog" [data]="dialogData()" [candidates]="fitting.candidates()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- Annotation PRD F1, D1, D11, D17: the forms of the blocks, attributes and text styles commands. -->

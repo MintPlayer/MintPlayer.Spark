@@ -73,6 +73,8 @@ import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/sty
 import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue } from '../annotate/annotation.protocol';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
+import { pcbCheck, pcbDangling } from './pcb-check';
+import { exportComponent, pcbComponents } from './pcb-library';
 
 // The worker's handling of the blocks, attributes and text styles (annotation PRD D17, M2, M6). The planners are in the snap library
 // (`block-plans.ts`, `attributes.ts`, `text-styles.ts`, `title-block.ts`); this file reads the records they need, over all the cells
@@ -149,6 +151,10 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const pins = (document?.modelSpace()?.entities ?? []).filter((entity): entity is PcbPin => entity instanceof PcbPin);
       return { kind: 'pcbPins', total: pins.length, off: pinsOffGrid(pins) };
     }
+    if (query.kind === 'pcbErc') return { kind: 'pcbErc', markers: await pcbCheck(host) };
+    if (query.kind === 'pcbComponents') return { kind: 'pcbComponents', ...pcbComponents(host) };
+    if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
+    if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };

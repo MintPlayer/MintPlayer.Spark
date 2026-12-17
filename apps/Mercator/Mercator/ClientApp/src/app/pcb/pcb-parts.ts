@@ -26,6 +26,8 @@ export function failureText(error: unknown, lang: SparkLanguageService): string 
 export interface ListedPart {
   readonly key: string;
   readonly name: string;
+  /** When the drawing was last changed (ISO 8601): a later one than a design's copy is a newer library version (PCB PRD §5.5 C9). */
+  readonly modifiedAt?: string;
 }
 
 /** A part drawing's kind, as the server's drawing kind says it. */

@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia,
+  PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, markTextEntity, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -688,6 +688,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     pcbVia(entity, sink, m, style);
   } else if (entity instanceof PcbPin) {
     pcbPin(entity, sink, m, style);
+  } else if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel) {
+    schematicEntity(entity, sink, context, m, style);
   }
   // Shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
 }
@@ -836,6 +838,24 @@ function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void 
 function pcbPin(pin: PcbPin, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const end = [pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation)] as const;
   sink.segment(apply(m, pin.location.x, pin.location.y), apply(m, end[0], end[1]), 0, style);
+}
+
+/**
+ * A schematic entity (PCB PRD §5.5 C1) as its mark (`schematicMark`, which the DXF lowering draws too): strokes, circles, filled dots
+ * and a text. Its point, where it joins a wire, is a node snap.
+ */
+function schematicEntity(entity: PcbJunction | PcbNoConnect | PcbLabel, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
+  const mark = schematicMark(entity);
+  if (mark === null) return;
+  for (const [x0, y0, x1, y1] of mark.lines) sink.segment(apply(m, x0, y0), apply(m, x1, y1), 0, style);
+  for (const round of mark.circles) arc(sink, m, [round.x, round.y], round.radius, 0, 2 * Math.PI, 0, style);
+  for (const dot of mark.dots) {
+    const dm = placed(m, new XYZ(dot.x, dot.y, 0), 0);
+    arc(sink, dm, [0, 0], dot.radius, 0, 2 * Math.PI, 0, hairline(style));
+    sink.fill([circleLoop(dm, dot.radius * 2)], style, null, 1);
+  }
+  if (mark.text !== null) text(markTextEntity(mark.text), sink, context, m, style);
+  sink.point(apply(m, entity.location.x, entity.location.y), style);
 }
 
 /**

@@ -1,6 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is done (§5.4): L1–L10, in one pull request.
+**Status (2026-12-17):** researched and grilled. P0 is merged (#864), P1, the library, is merged (#866), and P2, the schematic, is
+done (§5.5): C1–C10, in one pull request.
 P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
@@ -1686,8 +1687,9 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
   - The PRD and the log are brought up to date.
   - **Done (Claude, 2026-12-17):**
     - **Synchronize:** the model and security synchronize, and the security verify, pass with L8's model (the translations are
-      not part of the model's hash). No records-schema golden exists, so L1's note on one is moot: the model synchronize, which CI
-      checks, covers the model.
+      not part of the model's hash). *Corrected in P2:* the records-schema golden does exist
+      (`libs/mercator/cad/conformance/records-schema.golden.txt`, checked by `records.test.ts`); P1 added no stored member, so it
+      did not move. P2 renames one and moves it (C9).
     - **The touched suites, run once:**
       - Mercator's touched classes passed (96 tests), and the route snapshot gained `GET /api/mercator/library/pcb-usage`;
       - the app's three touched specs passed through Nx;
@@ -1705,6 +1707,155 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
         checkout, so the test uses the user's own parts.
 
       They were written without a local run: the pull request's E2E job is their first run.
+
+### 5.5 P2, the schematic: the steps (2026-12-17)
+
+Branch `feat/851-mercator-pcb-p2`, from P1's head while #866 waits in the queue; it is rebased onto master once #866 merges
+(`rebase --onto`). One pull request (D23), still behind D25's rights. The owner (2026-12-17): a pull request per stage, each
+squashed into master through `/queue` once the stage is fully built. Code and tests first; the build and the touched suites run
+once at the end; CI is the sweep.
+
+**What exists to build on** (a survey of the editor, 2026-12-17):
+- **Sheets:** a layout per sheet with its own paper block record, `newSheetPlan` and `renameSheetPlan` (`sheet-plans.ts`),
+  NEWSHEET and the sheet forms, `PAPER_SIZES` and page setups, title blocks (`title-block.ts`, the plain sheet templates), and a
+  dock pane per layout (`sketch:<paper block handle>`).
+- **Blocks:** `makeBlockPlan`, `buildInsert` and the worker's `addInsert`; ATTDEFs and ATTRIBs (`fillNewInsert`, `syncInsert`).
+- **The page:** the dialogs a command asks (`io.dialog`), the worker's reads (`annotation.ask`), the properties panel's rows
+  (`properties-pcb.ts`), and the plot to PDF, SVG and PNG (`plotPdf`, `plotSvg`).
+- **Not there:** nothing moves a line's end when the shape it touches moves (only hatches and dimensions follow), and there is no
+  marker window (the plot check is a modal list with zoom).
+
+**Order.** C1 comes first, because the commands draw its entities. C5 and C7 are inside `libs/mercator/pcb` and need nothing
+else, so an agent writes them beside C1–C4. C2–C4, C6 and C8–C9 are the app's and the snap library's, in the main thread.
+
+- [x] **C1, the schematic's own entities (main thread), in the CAD library.**
+  - `pcbentities.pg` gains `PcbJunction` (a dot where wires join), `PcbNoConnect` (the flag on a pin left open on purpose) and
+    `PcbLabel` (a net's name at a point: local to its sheet, global, or a power port with its glyph: ground, bar, arrow or
+    circle). Each is UNLISTED, as `PcbPin` is.
+  - `PcbShape.wire` marks a LINE on a sheet as a wire. A plain line there stays a drawing.
+  - Each new entity is drawn (`draw.ts`), moves, turns and mirrors (`transform.ts`), is lowered to plain geometry with its
+    XRecord for DXF and DWG (`pcb-xrecord.ts`), and has its rows in the properties panel. `PcbDraft` gains them.
+  - Tests: the XRecord round trip, the transform, the drawing.
+  - **Done (2026-12-17):** the three entities and `PcbShape.wire` (`pcbentities.pg`), their marks (`pcb-schematic-marks.ts`: a
+    label's text stays upright, so one pointing left or down is turned half round and ends at its point), the transform, the
+    XRecord lowering, the drawing, and their rows in the properties panel. Tests: `cad/src/pcb-schematic.test.ts`.
+- [x] **C2, a design's template and its sheets (app).**
+  - A new design opens on its template (`startNewDrawing` gains the design, as the parts have theirs): mm, the schematic's
+    layers and the 2-layer board's (D9), the design's `PcbDesign`, and "Sheet 1", an A4 landscape layout with a frame and a title
+    block. The board is model space (S2).
+  - NEWSHEET in a design makes a sheet the same way. The schematic tools act on a sheet; in model space they say so.
+  - The tools a design shows (`PCB_DESIGN_TOOLS`): Place, Wire, Label, Global label, Power, No-connect, Junction, Annotate, ERC.
+  - *Done so far (2026-12-17):*
+    - `designTemplate` (pcb, `pack-drawing.ts`): the layers are `DESIGN_LAYERS`, the symbol's "Schematic", then "Wires" (Schematic role
+      too), the footprint's 12 and "Edge.Cuts".
+    - `firstSchematicSheet` and `addSchematicFrame` (snap, `schematic-sheets.ts`) make "Sheet 1" from the template's Layout1;
+      `pcbDesignTemplate` (app) builds the DXF; and `startNewDrawing` takes it for `PcbDesign`.
+    - The worker's NEWSHEET (`sheet-modify.ts`) uses `newSchematicSheetPlan` when `isPcbDesign`. The title block's labels are the
+      language the design was made in (the block is made once). "In model space they say so" is dropped: the board is model space,
+      and P3's tools act there.
+    - `recordValueOf` (cad, `records.ts`) encodes a header member, such as the design a command changes, for `headerCommand`.
+- [x] **C3, placing parts (D5, D19).**
+  - PLACE asks for a component in a picker of the user's components (search; the parts page copies a built-in one first).
+  - The page reads the component with its symbols and footprints, and the worker copies it into the design once (D5): a
+    `PcbComponent` with its library id and revision, a block per gate's symbol and per footprint. `{Designator}` and `{Value}`
+    become ATTDEFs, so each placed part moves or hides its own texts (D19).
+  - Each click places a part: an INSERT with `PcbPart` (a new id, the prefix with `?`, the gate), its gates one after another.
+    R turns it 90° and M mirrors it while it follows the cursor.
+  - Rotate, mirror, move, copy and erase are the editor's own commands.
+  - The footprint per placed part is a choice in the properties panel (D19).
+  - *Done so far (2026-12-17):*
+    - PLACE's form (`pcb-place-dialog`) lists `My_PcbComponents`; a choice reads the component and its part drawings (`placeChoice`,
+      `place-component.ts`): one `partBlockPayload` per drawing (a symbol two gates share is one block) and each gate's outline.
+    - The command sends op `component` first, then one `place` per click. The worker (`worker/pcb-modify.ts`) copies the component
+      once (`host.payloadBlocks`, the paste's block creation, then a header command with the design), and places an INSERT with its
+      `PcbPart` on the Schematic layer. The edits run in order, so a place finds the copy.
+    - The copy keeps the library component's `ModifiedAt` (`libraryModified`, which replaces P0's `libraryRevision`: a Spark document
+      has no revision number, and C9 compares the times).
+- [x] **C4, wiring.**
+  - WIRE draws wires on the 50 mil grid (D10), at right angles with the corner side switchable, or at any angle. It snaps to pin
+    ends and wires, and ends at Enter or on a connection.
+  - LABEL, GLABEL, POWER, NC and JUNCTION place the C1 entities.
+  - **Junctions keep themselves:** after every command on a sheet, a junction is added where three or more ends meet or a wire
+    ends on another wire's middle, and removed where it no longer joins anything (C5's `junctionsNeeded`).
+  - **Rubber-banding:** when a placed part, a label or a junction moves, turns or mirrors, the wire ends on its connection points
+    follow in the same command, as dimensions follow their shapes.
+  - *Done so far (2026-12-17):* `worker/pcb-followers.ts`, called first in `withAssociates` (every modify) and in the draw path. It
+    reads the sheet read-only (`sheetItems`: the cells without what the edit layer stands for, and the edit layer), puts the command's
+    records on top, and tracks only what it changes (`readShapes(…, true)`). The junction rules act only where the command changed
+    something: a dot is added where `junctionsNeeded` lists one, and a dot goes when it is not needed and fewer than two wires cross
+    through it (the user's dot at a crossing joins them, and stays). A failure returns the command alone.
+- [x] **C5, the netlist (agent, `libs/mercator/pcb`, Polyglot).** `schematic.pg` over the connectivity engine (D11):
+  - In: a design's sheets as plain items: wire segments, pin ends (part, designator, gate, number, name, type), junctions, labels
+    (local, global, power) and no-connect flags.
+  - Out: the nets with their pins, wires and labels; a net's name from a power port, a global label or a local label, in that
+    order, else `Net-(R1-2)` from its first pin; the wire ends that touch nothing; and where junctions are needed.
+  - The page asks the worker for it to highlight a net, and ERC reads it.
+  - **Done (2026-12-17):** `schematic.pg` and its tests, with shared helpers in `schematic.testing.ts`. The worker reads it for
+    ERC (C7) and for the red ends (C9).
+- [x] **C6, designators and parameters (D19).**
+  - ANNOTATE numbers the parts per prefix, sheet by sheet, top to bottom and left to right: all of them, or only those still `?`.
+    The gates of one part share its number (U1A, U1B).
+  - The properties panel edits a placed part's designator, its value and the component's other parameters. The ATTRIBs follow.
+  - **Done (2026-12-17):** ANNOTATE (`pcb-annotate.ts`) says how many placed gates it numbered ("{0} placed gates numbered.").
+    The panel's part rows (`PCB_PART_ROWS`) edit the designator, whose gate suffix stays, and the footprint; the attributes follow
+    through `numberInsert`. The rows' labels are new `MercatorShape` attributes (PartDesignator, PartFootprint, and the C1
+    entities' seven), hand-added as P1 added its own, with two lookups (`MercatorPcbLabelKind`, `MercatorPcbPowerStyle`).
+- [x] **C7, ERC (D13; agent for the checks, main thread for the window).** `erc.pg` checks:
+  - unconnected pins, unless flagged no-connect, and a no-connect flag on a connected pin;
+  - pin-type conflicts, from a matrix of our own;
+  - a power input without a power output or a power port on its net;
+  - duplicate and unannotated designators;
+  - a part without a footprint;
+  - a label whose name occurs only once, a net with two names, and a wire end that touches nothing.
+
+  The app's marker window is a dock window ("Checks", which P3's DRC shares): the markers by severity, a click shows the marker
+  on its sheet, and a marker can be excluded with a reason, kept in the design.
+  - *Done so far (2026-12-17):* the worker's `pcbErc` read (`worker/pcb-check.ts`) builds every sheet's items into one `Schematic`
+    (`addSheet`, `worker/pcb-sheet.ts`), runs `netlist` and `erc`, and gives each marker its sheet, the handles it is about and its
+    key (code, sheet, place to a thousandth of a mm, arguments). `CHECKS_PANE` is a list window of designs only, opened by ERC and
+    the Windows menu, with no toggle in the top bar. An exclusion is op `exclude` (one undoable change of the design's
+    `exclusions`); the list shows it at once.
+- [x] **C8, prints.** The plot's PDF and SVG print a design's sheets, PCB entities included; checked on a sheet with every C1
+  entity.
+  - **Done (2026-12-17):** the plot draws through render's `drawEntity`, which knows the C1 entities, so nothing in the plot
+    changed. `plot/src/pcb-schematic.test.ts` plots a sheet with a wire, a junction, a no-connect, a local label and a ground
+    port, and finds each one's strokes and texts.
+- [x] **C9, library changes (D5).**
+  - On open, a notice says how many of the design's components have a newer library version; "Update from library" shows what
+    changed and applies it as one undoable step.
+  - Red: a wire end that touches nothing is drawn red until it is fixed (C5's dangling ends).
+  - A component whose blocks were edited in the design is "changed locally"; "Save to library" writes it back to the user's
+    library, and leaving the design reminds of unsaved local changes.
+  - **Done (2026-12-17):**
+    - **A library version** is the latest `ModifiedAt` of the component and of its part drawings (`libraryVersion`,
+      `place-component.ts`): editing a symbol changes the drawing alone. The copy keeps it as `libraryModified`, which replaces
+      P0's `libraryRevision`. That is a stored member removed, so the records schema moves to 4, with a migration that drops the
+      old member (the copy then looks older than its library once, and the design offers the update).
+    - **Update from library** (PCBUPDATE, a dialog of the design's copies: newer, changed locally, gone) sends op `update` with
+      every chosen component at once: new blocks, the copy refreshed with its id kept (`refreshComponent`), and each placed part
+      moved to its gate's new block, keeping its attribute values and its footprint by index. One undoable step.
+    - **Changed locally:** an edit inside a copy's block marks the copy (`pcb-followers.ts`, in the same command).
+    - **Save to library** (PCBSAVELIB) needs the drawing's lease. It exports each block to its own part drawing's DXF, the
+      `{Designator}` and `{Value}` ATTDEFs turned back into placeholder texts (`attributeToPlaceholder`), and imports it over the
+      library drawing; then op `saved` records the new version. Leaving the page asks while a copy is changed locally.
+    - **Red ends:** the worker's `pcbDangling` read gives the active sheet's loose wire ends, redrawn after every edit and on a
+      sheet change, as red rings in the measure overlay.
+- [x] **C10, the gates.** Translations (en, fr, nl), the touched suites once, the E2E (place, wire, annotate, ERC; and S2's
+  measurement of how long a sheet's tab takes to show and hide), and the PRD and the log.
+  - **Done (2026-12-17):**
+    - **Translations:** 131 keys in en, fr and nl (commands, prompts, options, the dialogs, the Checks window, the ERC codes, the
+      messages and the panel's labels). Mercator has no translations golden, so the layering goldens did not move.
+    - **The touched suites, once:** the cad, pcb, snap, render and plot libraries through Nx. The first run failed three tests,
+      each fixed by its cause: a test that assumed a copy's id, a label-mark test that expected a downward label to read upside
+      down, and the records schema (above). The app's spec build found what no other check sees, the worker's types (the dev
+      server does not check the worker bundle): the netlist and the rubber-banding read a wire's ends as `start` and `end`, which
+      a CAD `Line` does not have (`startPoint`, `endPoint`), so every wire would have joined at nothing; and a version string went
+      to the import as its number. Both fixed, then the specs ran.
+    - **The model:** the nine new `MercatorShape` attributes move its hash; `--spark-synchronize-model` wrote `modelHashes.json`
+      and left the JSON and the translations as they were.
+    - **The E2E,** `MercatorPcbSchematicTests`: a wizard resistor placed on Sheet 1, a loose wire with its two red ends,
+      ANNOTATE, ERC in the Checks window with one marker excluded, and the library dialog with nothing to update. It times each
+      sheet tab switch and writes it to the test output (S2). Written without a local run: the pull request's E2E job is its first.
 
 ## 6. Stages
 
@@ -1809,8 +1960,8 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] Grill (2026-12-16): every question answered (§4.1), D1–D24.
 - [x] P0: S1–S6 and S12; revise D3, D4, D6, D11 and D12 from them; the foundations (§6). Pull request #864 (2026-12-16).
 - [x] P0 merged as #864 (2026-12-16, `9f1b073d5`).
-- [ ] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4.
-- [ ] P2: the schematic.
+- [x] P1: the library and the packs (S8, S11, S13), on `feat/851-mercator-pcb-p1`. The steps are §5.4. Pull request #866.
+- [ ] P2: the schematic, on `feat/851-mercator-pcb-p2`. The steps are §5.5.
 - [ ] P3: the board and live sync (S10).
 - [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
 - [ ] P5: projects and links (S14).
@@ -1893,3 +2044,15 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   - **The owner (2026-12-17):** "create a pull-request for each stage. You can already squash the pull-requests", and a stage's
     pull request is merged by commenting `/queue` once it is fully implemented. The goal: every PCB stage implemented and
     squashed into master.
+- **2026-12-17, P1 merged (#866), P2 done (§5.5):**
+  - **C1–C4:** the schematic's junctions, no-connect flags and labels in the CAD library; a design's template with Sheet 1; PLACE
+    with the component copied once (D5); WIRE, the label tools, and the junctions and wire ends that follow their parts.
+  - **C5 and C7:** the netlist and the ERC in `libs/mercator/pcb`, and the Checks window with exclusions kept in the design.
+  - **C6:** ANNOTATE, and the designator and footprint rows in the properties panel.
+  - **C8:** the plot prints the PCB entities through render's drawing; a test proves it.
+  - **C9:** "Update from library" and "Save to library", one dialog; a copy changed locally is marked, and leaving reminds of
+    it; loose wire ends are drawn red. The copy's `libraryRevision` became `libraryModified`, so the records schema moves to 4
+    with a migration.
+  - **C10:** 131 keys in three languages, the touched suites once, and the E2E with S2's tab timing.
+  - **A correction:** P1's L10 note said no records-schema golden exists. It does
+    (`libs/mercator/cad/conformance/records-schema.golden.txt`), and P2 moves it.

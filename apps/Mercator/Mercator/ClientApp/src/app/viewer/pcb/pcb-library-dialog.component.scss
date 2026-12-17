@@ -1,0 +1,15 @@
+.list {
+  max-height: 50vh;
+  overflow: auto;
+  margin-top: 0.5rem;
+}
+
+.note,
+.working {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.newer,
+.changed {
+  font-weight: 600;
+}

@@ -1,0 +1,327 @@
+import {
+  AttributeDefinition,
+  buildClipboardPayload,
+  composeSimilarity,
+  mirrorAcross,
+  PartEncoder,
+  PcbComponent,
+  PcbFootprintChoice,
+  PcbGate,
+  PcbParameter,
+  PcbPart,
+  PcbPin,
+  PcbPinPads,
+  PcbShape,
+  rotationAbout,
+  TextEntity,
+  transformDraft,
+  translation,
+  type BlockRecord,
+  type CadDocument,
+  type ClipboardPayload,
+  type ClipboardShape,
+  type Draft,
+  type Entity,
+  type PcbDesign,
+  type RecordObject,
+  type Similarity,
+} from '@mintplayer/mercator-cad';
+import type { Vec2 } from '@mintplayer/mercator-core';
+import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
+import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import { entityPolyline } from './entity-polyline';
+import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
+
+// Placing parts on a schematic sheet (docs/mercator_pcb_PRD.md §5.5 C3, D5, D19). PLACE asks for one of the user's components; the
+// page reads it with its symbols and footprints and the worker copies it into the design once: a `PcbComponent` in the design's
+// `components` with its library id and revision, and a block per symbol and per footprint, which the paste's head creation makes from
+// one-block payloads (`partBlockPayload`). Each click then places a gate: an INSERT of its symbol's block with a `PcbPart`.
+
+/** The form PLACE asks in: the user's components, with a search. */
+export const PCB_PLACE_DIALOG = 'pcbPlace';
+
+/** The attribute tags of a placed part's designator and value (D19): the placeholders of the part drawings. */
+export const DESIGNATOR_TAG = 'DESIGNATOR';
+export const VALUE_TAG = 'VALUE';
+
+/** The parameter a component's value is (what `{Value}` shows); its name when it has none. */
+export const VALUE_PARAMETER = 'Value';
+
+const TAGS: Readonly<Record<string, string>> = { [PCB_PLACEHOLDERS[0]]: DESIGNATOR_TAG, [PCB_PLACEHOLDERS[1]]: VALUE_TAG };
+
+/**
+ * The other way (§5.5 C9, "Save to library"): an entity of a design's block as its part drawing holds it, a DESIGNATOR or VALUE ATTDEF
+ * as the `{Designator}` or `{Value}` TEXT it was made from; anything else as it is (null). The text keeps the definition's place, size,
+ * turn, alignment, style, layer and colour.
+ */
+export function attributeToPlaceholder(entity: Entity): TextEntity | null {
+  if (!(entity instanceof AttributeDefinition)) return null;
+  const placeholder = Object.entries(TAGS).find(([, tag]) => tag === entity.tagName.toUpperCase())?.[0];
+  if (placeholder === undefined) return null;
+  const text = new TextEntity();
+  text.value = placeholder;
+  text.insertPoint = entity.insertPoint;
+  text.alignmentPoint = entity.alignmentPoint;
+  text.height = entity.height;
+  text.rotation = entity.rotation;
+  text.widthFactor = entity.widthFactor;
+  text.obliqueAngle = entity.obliqueAngle;
+  text.horizontalAlignment = entity.horizontalAlignment;
+  text.verticalAlignment = entity.verticalAlignment;
+  text.style = entity.style;
+  text.layer = entity.layer;
+  text.color = entity.color;
+  return text;
+}
+
+/**
+ * A block's placeholder texts, `{Designator}` and `{Value}`, become attribute definitions of the same look (D19), so each placed part
+ * moves, turns or hides its own texts. Returns how many changed. In place: each keeps the text's handle, owner and layer.
+ */
+export function placeholdersToAttributes(block: BlockRecord, styles: StyleLookup): number {
+  let changed = 0;
+  block.entities.forEach((entity, place) => {
+    if (!(entity instanceof TextEntity)) return;
+    const tag = TAGS[entity.value];
+    if (tag === undefined) return;
+    const aligned = entity.horizontalAlignment !== 0 || entity.verticalAlignment !== 0;
+    const definition: AttributeDefinition = defineAttribute(
+      attributeSpec({
+        tag,
+        prompt: tag,
+        value: tag === DESIGNATOR_TAG ? '?' : '',
+        style: entity.style?.name ?? null,
+        height: entity.height,
+        rotation: entity.rotation,
+        widthFactor: entity.widthFactor,
+        oblique: entity.obliqueAngle,
+        at: [entity.insertPoint.x, entity.insertPoint.y],
+        alignAt: aligned ? [entity.alignmentPoint.x, entity.alignmentPoint.y] : null,
+        horizontal: entity.horizontalAlignment,
+        vertical: entity.verticalAlignment,
+      }),
+      styles,
+    );
+    definition.handle = entity.handle;
+    definition.owner = entity.owner;
+    definition.layer = entity.layer;
+    definition.color = entity.color;
+    block.entities[place] = definition;
+    changed++;
+  });
+  return changed;
+}
+
+/**
+ * A part drawing as a payload of one block (§5.5 C3): its model space's entities, the placeholders made attribute definitions, as the
+ * definition of a block named `blockName` with its base at the origin, and the layers, styles and application ids they use. The worker
+ * makes the block from it as a paste makes the blocks its shapes insert (styles PRD D45); the payload has no shapes of its own. Changes
+ * `document` (the placeholders): give it one read for the purpose.
+ */
+export function partBlockPayload(document: CadDocument, blockName: string, key: string): ClipboardPayload {
+  const model = document.modelSpace();
+  if (model === null) throw new Error('A part drawing has a model space.');
+  placeholdersToAttributes(model, (name) => document.textStyles.get(name));
+  const encoder = new PartEncoder();
+  const shapes: ClipboardShape[] = model.entities.map((entity, place) => encoder.entity(entity, place));
+  const heads = new Map<string, RecordObject>();
+  const head = encoder.head(document);
+  for (const [handle, record] of head.records) heads.set(handle, record);
+  // The block the payload's one stand-in insert names, by a handle the part drawing does not use.
+  const blockKey = (document.header.handleSeed + 1).toString(16).toUpperCase();
+  const insertKey = (document.header.handleSeed + 2).toString(16).toUpperCase();
+  heads.set(blockKey, { $t: 'BlockRecord', name: blockName });
+  const standIn: ClipboardShape = [[insertKey, { $t: 'Insert', block: { $h: blockKey } }]];
+  const payload = buildClipboardPayload(`pcb-${key}`, { drawingKey: key, crs: '' }, null, [standIn], heads, (handle) =>
+    handle === blockKey ? { base: [0, 0], entities: shapes } : undefined,
+  );
+  return { ...payload, shapes: [], count: 0 };
+}
+
+/** What the page reads of a component of the user's library for PLACE (§5.5 C3). */
+export interface ComponentSource {
+  /** The component's id in the user's library: the design copies it once (D5). */
+  readonly libraryId: string;
+  /** When the library component was last changed (ISO 8601): the copy keeps it, and a later one is a newer version (C9). */
+  readonly modified: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly description: string;
+  readonly datasheet: string;
+  readonly source: string;
+  readonly licence: string;
+  readonly parameters: readonly { readonly name: string; readonly value: string }[];
+  /** Each gate's name and the block of its symbol (the symbol drawing's name). */
+  readonly gates: readonly { readonly name: string; readonly block: string }[];
+  /** Each footprint's block (the footprint drawing's name) and its pin-to-pad map. */
+  readonly footprints: readonly { readonly block: string; readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[] }[];
+  /** The blocks the gates and footprints name, each a payload of one block (`partBlockPayload`). */
+  readonly blocks: readonly ClipboardPayload[];
+}
+
+/** The design's copy of a library component, if it has one (D5). */
+export const componentOf = (design: PcbDesign, libraryId: string): PcbComponent | undefined => design.components.find((component) => component.libraryId === libraryId);
+
+/** Copies a component into the design (D5): a new id from the design's counter, its gates, footprints and parameters. In place. */
+export function addComponentCopy(design: PcbDesign, source: ComponentSource): PcbComponent {
+  const component = new PcbComponent();
+  component.id = design.nextId++;
+  fillComponent(component, source);
+  design.components.push(component);
+  return component;
+}
+
+/**
+ * The design's copy of a component made the library's version again (§5.5 C9, D5): its data and its blocks' names from `source`, its id
+ * kept, and no longer changed locally. The old blocks stay until a purge; the placed gates are pointed at the new ones by the caller.
+ */
+export function refreshComponent(component: PcbComponent, source: ComponentSource): void {
+  fillComponent(component, source);
+  component.changedLocally = false;
+}
+
+function fillComponent(component: PcbComponent, source: ComponentSource): void {
+  component.name = source.name;
+  component.prefix = source.prefix;
+  component.libraryId = source.libraryId;
+  component.libraryModified = source.modified;
+  component.description = source.description;
+  component.datasheet = source.datasheet;
+  component.source = source.source;
+  component.licence = source.licence;
+  component.parameters = source.parameters.map((p) => Object.assign(new PcbParameter(), { name: p.name, value: p.value }));
+  component.gates = source.gates.map((g) => Object.assign(new PcbGate(), { name: g.name, symbolBlock: g.block }));
+  component.footprints = source.footprints.map((f) =>
+    Object.assign(new PcbFootprintChoice(), {
+      block: f.block,
+      pinPads: f.pinPads.map((p) => Object.assign(new PcbPinPads(), { gate: p.gate, pin: p.pin, pads: [...p.pads] })),
+    }),
+  );
+}
+
+/** A component's value: its Value parameter, else its name. */
+export const componentValue = (component: PcbComponent): string => component.parameters.find((p) => p.name === VALUE_PARAMETER)?.value || component.name;
+
+/** What a placed gate's DESIGNATOR attribute shows: the designator, and the gate's name when the component has more than one (U1A). */
+export const designatorText = (designator: string, gate: string, component: PcbComponent): string => (component.gates.length > 1 ? `${designator}${gate}` : designator);
+
+/**
+ * A placed gate's part data (D19): the part's id (a new one from the design's counter for its first gate; the gates of one part share
+ * it), the prefix with `?` until ANNOTATE numbers it, the gate and the first footprint.
+ */
+export function newPart(design: PcbDesign, component: PcbComponent, gate: string, partId?: number): PcbShape {
+  const part = new PcbPart();
+  part.id = partId ?? design.nextId++;
+  part.component = component.id;
+  part.designator = `${component.prefix}?`;
+  part.gate = gate;
+  part.footprint = component.footprints[0]?.block ?? '';
+  const shape = new PcbShape();
+  shape.part = part;
+  return shape;
+}
+
+/** Where a placed symbol lies: mirrored across its vertical axis first, then turned, then moved to its point. */
+export function placement(at: Vec2, rotation: number, mirrored: boolean): Similarity {
+  const turned = rotationAbout([0, 0], rotation);
+  const flipped = mirrored ? composeSimilarity(turned, mirrorAcross([0, 0], [0, 1])) : turned;
+  return composeSimilarity(translation(at[0], at[1]), flipped);
+}
+
+/**
+ * The outline of a symbol drawing (PLACE's preview): its curves as drafts and each pin as the line to its free end. The texts are left out:
+ * the preview follows the cursor, and a symbol's shape is in its lines.
+ */
+export function symbolOutline(document: CadDocument): Draft[] {
+  const drafts: Draft[] = [];
+  for (const entity of document.modelSpace()?.entities ?? []) {
+    if (entity instanceof PcbPin) {
+      const from: Vec2 = [entity.location.x, entity.location.y];
+      drafts.push({ kind: 'line', from, to: pinEnd(from, entity.rotation, entity.length) });
+      continue;
+    }
+    const polyline = entityPolyline(entity);
+    if (polyline !== null) drafts.push({ kind: 'polyline', vertices: polyline.vertices.map(([x, y, bulge]) => [x, y, bulge] as const), closed: polyline.closed });
+  }
+  return drafts;
+}
+
+/** What PLACE's form answers: the component as the design copies it, and its gates' outlines for the preview. */
+export interface PlaceChoice {
+  readonly libraryId: string;
+  readonly source: ComponentSource;
+  readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
+}
+
+/** A place on the sheet for one gate: the worker makes the INSERT with its `PcbPart`. */
+export interface PcbPlaceOp {
+  readonly op: 'place';
+  readonly libraryId: string;
+  readonly gate: string;
+  /** The first gate of a part: a new part. The gates after it are of the part placed last. */
+  readonly first: boolean;
+  readonly at: Vec2;
+  readonly rotation: number;
+  readonly mirrored: boolean;
+}
+
+/** The PCB design's own changes (§5.5): the component's copy, a placed gate, ANNOTATE. */
+export type PcbOp =
+  | { readonly op: 'component'; readonly source: ComponentSource }
+  | PcbPlaceOp
+  | { readonly op: 'annotate'; readonly all: boolean }
+  | { readonly op: 'exclude'; readonly key: string; readonly reason: string | null }
+  /** C9: the copies made the library's version again, their placed gates on the new blocks: one undoable step for them all. */
+  | { readonly op: 'update'; readonly sources: readonly ComponentSource[] }
+  /** C9: the copy was written back to the library, which was changed then. */
+  | { readonly op: 'saved'; readonly libraryId: string; readonly modified: string };
+
+/** The modification that carries them. */
+export interface PcbChange {
+  readonly kind: 'pcb';
+  readonly op: PcbOp;
+}
+
+const option = (key: string, alias: string): CommandOption => ({ key, alias });
+const ROTATE = option('rotate', 'R');
+const MIRROR = option('mirror', 'M');
+
+/**
+ * PLACE (§5.5 C3): a component from the form, then a click per gate, on the 50 mil grid; the gates come one after another and start again
+ * with a new part. R turns it 90° and M mirrors it while it follows the cursor. Enter ends.
+ */
+export const placeCommand: CommandRun = async (io) => {
+  const choice = await io.dialog<PlaceChoice>({ prompt: 'pcbPlaceChoose', dialog: PCB_PLACE_DIALOG });
+  if (choice === null || choice.gates.length === 0) return;
+  // D5: the design's copy of the component and its blocks, once (the worker leaves a component it has); its edits run in order, so
+  // the places below find them.
+  io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
+  let rotation = 0;
+  let mirrored = false;
+  let gate = 0;
+  for (;;) {
+    const current = choice.gates[gate];
+    const answer = await io.point({
+      prompt: 'pcbPlaceAt',
+      options: [ROTATE, MIRROR],
+      enter: true,
+      constrain: (point) => onGrid(point, PIN_GRID),
+      preview: (cursor) => {
+        const m = placement(onGrid(cursor, PIN_GRID), rotation, mirrored);
+        return current.outline.map((draft) => transformDraft(draft, m));
+      },
+    });
+    if (isOption(answer, 'rotate')) {
+      rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+      continue;
+    }
+    if (isOption(answer, 'mirror')) {
+      mirrored = !mirrored;
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    const op: PcbPlaceOp = { op: 'place', libraryId: choice.libraryId, gate: current.name, first: gate === 0, at: onGrid(answer, PIN_GRID), rotation, mirrored };
+    io.modify('pcbPlace', [], { kind: 'pcb', op });
+    gate = (gate + 1) % choice.gates.length;
+  }
+};

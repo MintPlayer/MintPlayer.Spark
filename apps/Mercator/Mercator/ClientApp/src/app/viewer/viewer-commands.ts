@@ -10,6 +10,10 @@ import {
   ORGANISE_COMMANDS,
   PARCEL_COMMANDS,
   PCB_COMMANDS,
+  PCB_DESIGN_COMMANDS,
+  PCB_ERC,
+  PCB_SAVE_LIBRARY,
+  PCB_UPDATE,
   POINT_COMMANDS,
   SELECTION_COMMANDS,
   SURVEY_COMMANDS,
@@ -57,6 +61,12 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   // PCB PRD §5.4 L6: the tools of a symbol and a footprint drawing, and the check of a symbol's pins.
   ...PCB_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   { id: 'pcbPinsOnGrid', group: 'view', aliases: [], name: keyOf('cmd', 'pcbPinsOnGrid') },
+  // PCB PRD §5.5: a design's schematic tools, and its electrical rules check in the Checks window.
+  ...PCB_DESIGN_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: PCB_ERC, group: 'view', aliases: ['ERC'], name: keyOf('cmd', PCB_ERC) },
+  // §5.5 C9: the library's newer versions into the design, and the design's changes to a component back into the library.
+  { id: PCB_UPDATE, group: 'view', aliases: ['PCBUPDATE'], name: keyOf('cmd', PCB_UPDATE) },
+  { id: PCB_SAVE_LIBRARY, group: 'view', aliases: ['PCBSAVELIB'], name: keyOf('cmd', PCB_SAVE_LIBRARY) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

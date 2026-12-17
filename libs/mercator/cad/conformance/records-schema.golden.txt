@@ -1,4 +1,4 @@
-schema 3
+schema 4
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -1940,7 +1940,7 @@ PcbComponent
   footprints = []
   parameters = []
   libraryId = ""
-  libraryRevision = 0
+  libraryModified = ""
   changedLocally = false
   source = ""
   licence = ""
@@ -1955,12 +1955,60 @@ PcbDesign
   nextId = 1
   frozen = false
   part = null
+  exclusions = []
+PcbExclusion
+  key = ""
+  reason = ""
 PcbFootprintChoice
   block = ""
   pinPads = []
 PcbGate
   name = ""
   symbolBlock = ""
+PcbJunction
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  diameter = 0.9
+PcbLabel
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  name = ""
+  kind = 0
+  style = 0
+  rotation = 0
+  height = 1.27
 PcbLayer
   role = 0
   copper = -1
@@ -1976,6 +2024,26 @@ PcbNetClass
   trackWidth = 0.25
   viaDiameter = 0.6
   viaDrill = 0.3
+PcbNoConnect
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  size = 1.27
 PcbPad
   handle = 0
   owner = null
@@ -2093,6 +2161,7 @@ PcbShape
   zone = null
   part = null
   locked = false
+  wire = false
 PcbVia
   handle = 0
   owner = null

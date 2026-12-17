@@ -27,6 +27,7 @@ import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
+import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
 import { TimelineComponent } from './timeline/timeline.component';
@@ -68,6 +69,7 @@ import {
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
+  CHECKS_PANE,
   STYLES_PANE,
   TAB_FONT,
   TOOLBAR_PANE,
@@ -128,6 +130,7 @@ const SIZE_TOOL = 'cycleSize';
     PointsPanelComponent,
     TimelineComponent,
     TypedNumbersPanelComponent,
+    PcbChecksPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
     ToolBarComponent,
@@ -156,6 +159,7 @@ export default class EditorComponent {
   protected readonly stylesPane = STYLES_PANE;
   protected readonly pointsPane = POINTS_PANE;
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
+  protected readonly checksPane = CHECKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
@@ -166,7 +170,7 @@ export default class EditorComponent {
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
-    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t);
+    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign');
   });
 
   /**
@@ -174,7 +178,7 @@ export default class EditorComponent {
    * dimension's menu and from the Windows menu. With a toggle of its own, the toolbar took a fourth row on a phone, beside the Sheets and Insert
    * windows' toggles, and the drawing kept 25 pixels of height while the tools were customized (found by the E2E tests on CI, 2026-12-15).
    */
-  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE));
+  protected readonly toggles = computed(() => this.windows().filter((window) => window.pane !== TYPED_NUMBERS_PANE && window.pane !== CHECKS_PANE));
   protected readonly reset = RESET;
   protected readonly customize = CUSTOMIZE;
   protected readonly retry = RETRY;

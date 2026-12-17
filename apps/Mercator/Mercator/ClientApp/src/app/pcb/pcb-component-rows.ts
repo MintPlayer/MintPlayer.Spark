@@ -64,6 +64,11 @@ export function packagesOf(item: PersistentObject): ComponentPackage[] {
   });
 }
 
+/** The component's parameters (the value, the part number), in order. */
+export function parametersOf(item: PersistentObject): { name: string; value: string }[] {
+  return rows(item, 'Parameters').map((row) => ({ name: column(row, 'Name').value, value: column(row, 'Value').value }));
+}
+
 /** The component's pin-to-pad map, every package's. */
 export function pinPadsOf(item: PersistentObject): PackageRow[] {
   return rows(item, 'PinPads').map((row) => ({

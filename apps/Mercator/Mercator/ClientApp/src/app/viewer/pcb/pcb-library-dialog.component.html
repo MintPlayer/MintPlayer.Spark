@@ -1,0 +1,59 @@
+<bs-modal [open]="mode() !== null" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ title() | t }}</ng-container>
+  @if (mode(); as current) {
+    <p class="note">{{ (current === 'save' ? 'app.pcbLibrarySaveNote' : 'app.pcbLibraryUpdateNote') | t }}</p>
+    @if (rows(); as list) {
+      @if (list.length === 0) {
+        <p class="working" data-pcb-library-none>{{ 'app.pcbLibraryNone' | t }}</p>
+      } @else {
+        <div class="list">
+          <bs-table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>{{ 'app.pcbPlaceName' | t }}</th>
+                <th>{{ 'app.pcbLibraryState' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of list; track row.libraryId) {
+                <tr [attr.data-pcb-library-row]="row.name">
+                  <td>
+                    <bs-toggle-button
+                      [name]="'pcb-library-' + row.libraryId"
+                      [title]="'app.pcbLibraryChooseTitle' | t"
+                      [checked]="chosen().has(row.libraryId)"
+                      [disabled]="!applies(row) || busy()"
+                      (checkedChange)="toggle(row, $event === true)"
+                      data-pcb-library-choose
+                    ></bs-toggle-button>
+                  </td>
+                  <td>{{ row.name }}</td>
+                  <td [class.newer]="row.newer && current === 'update'" [class.changed]="row.changed && current === 'save'">{{ stateOf(row) | t }}</td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+        @if (current === 'save' && anyApplies()) {
+          <bs-alert color="warning" data-pcb-library-overwrite>{{ 'app.pcbLibraryOverwrite' | t }}</bs-alert>
+        }
+      }
+    } @else {
+      <p class="working" data-pcb-library-loading>{{ 'app.pcbLibraryLoading' | t }}</p>
+    }
+  }
+  <ng-container *bsModalFooter>
+    <button
+      type="button"
+      [color]="colors.primary"
+      [disabled]="busy() || chosen().size === 0"
+      [title]="(mode() === 'save' ? 'app.pcbLibrarySaveTitle' : 'app.pcbLibraryUpdateTitle') | t"
+      (click)="submit()"
+      data-pcb-library-apply
+    >
+      {{ (busy() ? 'app.pcbLibraryWorking' : mode() === 'save' ? 'app.pcbLibrarySave' : 'app.pcbLibraryUpdate') | t }}
+    </button>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-library-cancel>{{ 'common.cancel' | t }}</button>
+  </ng-container>
+</bs-modal>

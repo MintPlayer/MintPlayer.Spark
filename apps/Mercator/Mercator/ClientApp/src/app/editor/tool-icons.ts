@@ -392,6 +392,21 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbPlaceholder: icon(path('M5 3.5H3.5V12.5H5M11 3.5H12.5V12.5H11') + ref('M6.5 10L8 6L9.5 10M7 8.8H9')),
   pcbPin1: icon('<circle cx="8" cy="8" r="4.5"/>' + dot(8, 8)),
   pcbPinsOnGrid: icon(path('M3 3H13V13H3Z') + ref('M3 8H13M8 3V13') + dot(8, 8)),
+  // PCB PRD §5.5: a design's schematic tools.
+  pcbPlace: icon(path('M5 4H11V12H5Z') + ref('M2 6H5M2 10H5M11 6H14M11 10H14')),
+  pcbWire: icon(path('M2 12H8V4H14') + dot(2, 12) + dot(14, 4)),
+  pcbLabel: icon(path('M2 12H6') + ref('M6 9H12L14 12L12 15H6Z') + dot(2, 12)),
+  pcbGlobalLabel: icon(path('M2 8H4') + ref('M4 8L6 5H13V11H6Z') + dot(2, 8)),
+  pcbPower: icon(path('M8 13V6') + ref('M4 6H12M5.5 4H10.5M7 2H9')),
+  pcbNoConnect: icon(path('M2 8H8') + ref('M5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5')),
+  pcbJunction: icon(path('M2 8H14M8 8V14') + dot(8, 8)),
+  pcbAnnotate: icon(path('M3 4H13V12H3Z') + ref('M5 10L6.5 6L8 10M5.5 8.8H7.5M9.5 6H11V10')),
+  pcbErc: icon(path('M8 2L14 13H2Z') + ref('M8 6V9.5M8 11V11.2')),
+  // The Checks window's warning (§5.5 C7): a circle, so it differs from an error's triangle by its shape, not its colour alone.
+  pcbErcWarning: icon(path('M8 2A6 6 0 1 0 8.01 2Z') + ref('M8 5V8.5M8 10.5V10.7')),
+  // §5.5 C9: a book (the library) with an arrow out of it into the design, and one back into it.
+  pcbUpdate: icon(path('M2 3H7V13H2Z') + ref('M9 8H14M11.5 5.5L14 8L11.5 10.5')),
+  pcbSaveLibrary: icon(path('M9 3H14V13H9Z') + ref('M2 8H7M4.5 5.5L7 8L4.5 10.5')),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */

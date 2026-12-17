@@ -1,6 +1,6 @@
 import type { ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
 import { pcbUseOf } from '@mintplayer/mercator-core';
-import { PCB_PART_TOOLS, PCB_PART_TOOL_IDS } from '@mintplayer/mercator-snap';
+import { PCB_DESIGN_TOOLS, PCB_PART_TOOLS, PCB_PART_TOOL_IDS } from '@mintplayer/mercator-snap';
 import { isPcbKind, STYLE_DRAWING_COMMANDS, type DrawingKind } from '../viewer/style-protocol';
 import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
 import { TOOL_ICONS } from './tool-icons';
@@ -57,5 +57,7 @@ export function toolShown(command: string, styleDrawing: boolean, finger: boolea
   if (tool === undefined || !(styleDrawing || !STYLE_DRAWING_COMMANDS.includes(command)) || !(finger || tool.touchOnly !== true)) return false;
   // PCB PRD §5.4 L6: a symbol and a footprint have their own tools, which no other drawing shows; the survey tools are of no use in them.
   if (PCB_PART_TOOL_IDS.has(command)) return (kind === 'PcbSymbol' || kind === 'PcbFootprint') && PCB_PART_TOOLS[kind].includes(command);
+  // PCB PRD §5.5 C2: a design's schematic tools, which no other drawing shows.
+  if (PCB_DESIGN_TOOLS.includes(command)) return kind === 'PcbDesign';
   return !(isPcbKind(kind) && tool.group === 'survey');
 }

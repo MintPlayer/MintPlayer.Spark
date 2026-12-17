@@ -15,6 +15,7 @@
     (pointsRequested)="showWindow(pointsPane)"
     (typedNumbersRequested)="showWindow(typedNumbersPane)"
     (timelineRequested)="showWindow(timelinePane)"
+    (checksRequested)="showWindow(checksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
 }
@@ -138,6 +139,19 @@
       <!-- Annotation PRD D23: the dimensions with a typed number; the viewer reads them while the window is open. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-typed-numbers-panel [rows]="v.annotate.rows()" [reading]="v.annotate.reading()" [styleDrawing]="styleDrawing()" (zoom)="v.typedZoom($event)" (act)="v.typedAct($event)" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === checksPane) {
+      <!-- PCB PRD §5.5 C7: the ERC's markers of the open design; the viewer keeps them, and checks again on request. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-checks-panel
+          [markers]="v.pcbMarkers()"
+          [checking]="v.pcbChecking()"
+          [design]="drawingKind() === 'PcbDesign'"
+          (run)="v.runErc()"
+          (show)="v.showMarker($event)"
+          (exclude)="v.excludeMarker($event)"
+          [attr.data-tool-window]="pane"
+        />
       }
     } @else if (pane === timelinePane) {
       <!-- D17 (image and icon export PRD, M7): the clips, the time and the keys of the open clip; the dock keeps a closed window's content. -->

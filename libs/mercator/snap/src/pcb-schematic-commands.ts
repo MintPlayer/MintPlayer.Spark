@@ -1,0 +1,146 @@
+import { PcbLabelKind, PcbPowerStyle, type Draft, type PcbDraft } from '@mintplayer/mercator-cad';
+import type { Vec2 } from '@mintplayer/mercator-core';
+import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import type { DraftingCommand } from './drafting-commands';
+import { onGrid, PIN_GRID } from './pcb-commands';
+import { placeCommand } from './pcb-place';
+
+// The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
+// no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
+// keeps the junctions (C4) and lets the wire ends on a moved part follow it.
+
+const option = (key: string, alias: string): CommandOption => ({ key, alias });
+const grid = (point: Vec2): Vec2 => onGrid(point, PIN_GRID);
+const at = (point: Vec2, pcb: PcbDraft): Draft => ({ kind: 'point', at: grid(point), pcb });
+
+/** How WIRE goes from one point to the next: across then up or down, up or down then across, or straight. */
+export type WireRoute = 'horizontalFirst' | 'verticalFirst' | 'straight';
+
+/** The segments a wire takes from `from` to `to` (one, or two at a right angle); none for the same point. */
+export function wireSegments(from: Vec2, to: Vec2, route: WireRoute): [Vec2, Vec2][] {
+  if (from[0] === to[0] && from[1] === to[1]) return [];
+  if (route === 'straight' || from[0] === to[0] || from[1] === to[1]) return [[from, to]];
+  const corner: Vec2 = route === 'horizontalFirst' ? [to[0], from[1]] : [from[0], to[1]];
+  return [
+    [from, corner],
+    [corner, to],
+  ];
+}
+
+const CORNER = option('corner', 'C');
+const STRAIGHT = option('straight', 'S');
+
+/**
+ * WIRE (§5.5 C4): from a point, segment by segment, at right angles (C switches the corner's side) or straight (S); on the grid. A segment
+ * that ends on a connection (a pin end, a wire, a label: what the cursor snapped to) ends the wire; Enter ends it too.
+ */
+const wire: CommandRun = async (io) => {
+  const first = await io.point({ prompt: 'pcbWireFrom', constrain: grid });
+  if (!isPoint(first)) return;
+  let from = grid(first);
+  let route: WireRoute = 'horizontalFirst';
+  for (;;) {
+    const answer = await io.point({
+      prompt: 'pcbWireTo',
+      from,
+      options: [CORNER, STRAIGHT],
+      enter: true,
+      constrain: grid,
+      preview: (cursor) => wireSegments(from, grid(cursor), route).map(([a, b]): Draft => ({ kind: 'line', from: a, to: b })),
+    });
+    if (isOption(answer, 'corner')) {
+      route = route === 'horizontalFirst' ? 'verticalFirst' : 'horizontalFirst';
+      continue;
+    }
+    if (isOption(answer, 'straight')) {
+      route = route === 'straight' ? 'horizontalFirst' : 'straight';
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    const to = grid(answer);
+    const segments = wireSegments(from, to, route);
+    if (segments.length === 0) continue;
+    io.draw('pcbWire', segments.map(([a, b]) => at(a, { kind: 'wire', to: b })));
+    if (io.snapped?.() != null) return;
+    from = to;
+  }
+};
+
+const ROTATE = option('rotate', 'R');
+
+/** Places one kind of point entity click by click, with R to turn it a quarter (labels and power ports). Enter ends. */
+async function placePoints(io: Parameters<CommandRun>[0], name: string, prompt: string, draft: (rotation: number) => PcbDraft, turns: boolean): Promise<void> {
+  let rotation = 0;
+  for (;;) {
+    const answer = await io.point({ prompt, enter: true, constrain: grid, options: turns ? [ROTATE] : [] });
+    if (isOption(answer, 'rotate')) {
+      rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    io.draw(name, [at(answer, draft(rotation))]);
+  }
+}
+
+/** LABEL and GLABEL: a net's name, then the points it names. */
+function labelCommand(kind: PcbLabelKind, name: string, prompt: string): CommandRun {
+  return async (io) => {
+    const text = (await io.text({ prompt: 'pcbLabelName' })).trim();
+    if (text === '') return;
+    await placePoints(io, name, prompt, (rotation) => ({ kind: 'label', members: { name: text, kind, rotation } }), true);
+  };
+}
+
+const GROUND = option('ground', 'G');
+const BAR = option('bar', 'B');
+const ARROW = option('arrow', 'A');
+const CIRCLE = option('circle', 'C');
+
+/** The net a power port's style names by default. */
+export const POWER_NAMES: Readonly<Record<string, string>> = { ground: 'GND', bar: 'VCC', arrow: '+5V', circle: '+3V3' };
+
+const POWER_STYLES: Readonly<Record<string, PcbPowerStyle>> = { ground: PcbPowerStyle.Ground, bar: PcbPowerStyle.Bar, arrow: PcbPowerStyle.Arrow, circle: PcbPowerStyle.Circle };
+
+/** POWER: the glyph (ground, bar, arrow or circle), the net's name (the style's usual one by default), then the points. */
+const power: CommandRun = async (io) => {
+  const style = await io.choice({ prompt: 'pcbPowerStyle', options: [GROUND, BAR, ARROW, CIRCLE], default: 'ground' });
+  if (style === null) return;
+  const typed = (await io.text({ prompt: 'pcbPowerName', default: POWER_NAMES[style] })).trim();
+  const text = typed === '' ? POWER_NAMES[style] : typed;
+  await placePoints(io, 'pcbPower', 'pcbPowerAt', (rotation) => ({ kind: 'label', members: { name: text, kind: PcbLabelKind.Power, style: POWER_STYLES[style], rotation } }), true);
+};
+
+const noConnect: CommandRun = (io) => placePoints(io, 'pcbNoConnect', 'pcbNoConnectAt', () => ({ kind: 'noConnect' }), false);
+const junction: CommandRun = (io) => placePoints(io, 'pcbJunction', 'pcbJunctionAt', () => ({ kind: 'junction' }), false);
+
+const ALL = option('all', 'A');
+const UNANNOTATED = option('unannotated', 'U');
+
+/** ANNOTATE (§5.5 C6): every part, or only those still `?`, numbered per prefix sheet by sheet, top to bottom and left to right. */
+const annotate: CommandRun = async (io) => {
+  const which = await io.choice({ prompt: 'pcbAnnotate', options: [UNANNOTATED, ALL], default: 'unannotated' });
+  if (which === null) return;
+  io.modify('pcbAnnotate', [], { kind: 'pcb', op: { op: 'annotate', all: which === 'all' } });
+};
+
+/** The commands of a PCB design's schematic. */
+export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
+  { id: 'pcbPlace', group: 'draw', aliases: ['PLACE'], run: placeCommand },
+  { id: 'pcbWire', group: 'draw', aliases: ['WIRE'], run: wire },
+  { id: 'pcbLabel', group: 'draw', aliases: ['LABEL'], run: labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt') },
+  { id: 'pcbGlobalLabel', group: 'draw', aliases: ['GLABEL'], run: labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt') },
+  { id: 'pcbPower', group: 'draw', aliases: ['POWER'], run: power },
+  { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: noConnect },
+  { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: junction },
+  { id: 'pcbAnnotate', group: 'draw', aliases: ['ANNOTATE'], run: annotate },
+];
+
+/** The page's own check of a design: ERC, in the Checks window (§5.5 C7). */
+export const PCB_ERC = 'pcbErc';
+
+/** The page's own library commands (§5.5 C9): the design's copies made the library's newer version, and its changes saved there. */
+export const PCB_UPDATE = 'pcbUpdate';
+export const PCB_SAVE_LIBRARY = 'pcbSaveLibrary';
+
+/** The tools a design shows; no other drawing shows them. */
+export const PCB_DESIGN_TOOLS: readonly string[] = [...PCB_DESIGN_COMMANDS.map((command) => command.id), PCB_ERC, PCB_UPDATE, PCB_SAVE_LIBRARY];

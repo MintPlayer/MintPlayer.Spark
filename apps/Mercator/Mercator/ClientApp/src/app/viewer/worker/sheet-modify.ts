@@ -9,7 +9,9 @@ import {
   deleteViewPlan,
   imageFramePlan,
   imagesToBackPlan,
+  isPcbDesign,
   moveSheetPlan,
+  newSchematicSheetPlan,
   newSheetPlan,
   pageSetupPlan,
   placeImagePlan,
@@ -306,7 +308,9 @@ export async function sheetModify(host: StylesHost, request: ModifyRequest, chan
     let command: Command | { readonly refused: string };
     switch (op.op) {
       case 'new':
-        command = newSheetPlan(document, op.name, op.setup);
+        // PCB PRD §5.5 C2: a design's new sheet is a schematic sheet, with the frame and the design's title block (made with the design,
+        // so its labels are in the language the design was made in).
+        command = isPcbDesign(document) ? newSchematicSheetPlan(document, op.name, op.setup) : newSheetPlan(document, op.name, op.setup);
         break;
       case 'fromTemplate':
         command = sheetFromTemplatePlan(document, op.template, op.name, op.scale, { look: middleOfModel(context.host) });

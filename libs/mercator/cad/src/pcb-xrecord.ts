@@ -8,6 +8,7 @@ import { XRecord } from './generated/objects/xrecord';
 import {
   PcbComponent,
   PcbDesign,
+  PcbExclusion,
   PcbFootprintChoice,
   PcbGate,
   PcbLayer,
@@ -22,7 +23,8 @@ import {
   PcbShape,
   PcbZone,
 } from './generated/pcb/pcb';
-import { PcbPad, PcbPadKind, PcbPadLayerShape, PcbPadShape, PcbPin, PcbVia } from './generated/pcb/pcbentities';
+import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPadKind, PcbPadLayerShape, PcbPadShape, PcbPin, PcbVia } from './generated/pcb/pcbentities';
+import { markTextEntity, schematicMark, type SchematicMark } from './pcb-schematic-marks';
 import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textRecord } from './xrecord-json';
 
 // The PCB data in a DXF or DWG (docs/mercator_pcb_PRD.md D3, spike S1), on the animation's pattern (animation-xrecord.ts): the model
@@ -30,9 +32,10 @@ import { attachRecord as attach, detachRecord as detach, jsonOf, recordIn, textR
 // export each member becomes an XRecord named MERCATOR_PCB in the object's extension dictionary (the design: MERCATOR_PCB_DESIGN in
 // the root dictionary), and on import `restorePcb` puts them back and takes the records out again.
 //
-// The PCB entities (PcbPad, PcbVia, PcbPin) have no DXF or DWG form (their objectType is UNLISTED, which the DXF writer cannot name and
-// the DWG writer writes as a class). On export each is LOWERED to plain geometry a DWG viewer shows (a pad: its outline as a closed
-// polyline, and a circle for its drill; a via: two circles; a pin: a line), the polyline, circle or line taking the entity's handle,
+// The PCB entities (PcbPad, PcbVia, PcbPin, and the schematic's PcbJunction, PcbNoConnect and PcbLabel) have no DXF or DWG form (their
+// objectType is UNLISTED, which the DXF writer cannot name and the DWG writer writes as a class). On export each is LOWERED to plain
+// geometry a DWG viewer shows (a pad: its outline as a closed polyline, and a circle for its drill; a via: two circles; a pin: a line;
+// a schematic entity: its mark, pcb-schematic-marks.ts), the first shape taking the entity's handle,
 // layer and colour, and carrying an XRecord (MERCATOR_PCB_ENTITY) with the entity's own members. On import the entity is RAISED again
 // and the placeholder geometry dropped. A drawing without a design (every survey drawing) is written as before: nothing is added.
 
@@ -55,7 +58,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbShape, { zone: PcbZone, part: PcbPart }],
   [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet }],
-  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo }],
+  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo, exclusions: PcbExclusion }],
   [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter }],
   [PcbFootprintChoice, { pinPads: PcbPinPads }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],
@@ -116,6 +119,9 @@ const KINDS: { name: string; make: () => Entity; test: (entity: Entity) => boole
   { name: 'pad', make: () => new PcbPad(), test: (entity) => entity instanceof PcbPad },
   { name: 'via', make: () => new PcbVia(), test: (entity) => entity instanceof PcbVia },
   { name: 'pin', make: () => new PcbPin(), test: (entity) => entity instanceof PcbPin },
+  { name: 'junction', make: () => new PcbJunction(), test: (entity) => entity instanceof PcbJunction },
+  { name: 'noConnect', make: () => new PcbNoConnect(), test: (entity) => entity instanceof PcbNoConnect },
+  { name: 'label', make: () => new PcbLabel(), test: (entity) => entity instanceof PcbLabel },
 ];
 
 const takeBase = (to: Entity, from: Entity): void => {
@@ -196,11 +202,50 @@ function lowerGeometry(entity: Entity): { carrier: Entity; extras: Entity[] } {
     hole.radius = entity.drill / 2;
     return { carrier, extras: [hole] };
   }
+  const mark = schematicMark(entity);
+  if (mark !== null) return markGeometry(mark);
   const pin = entity as PcbPin;
   const carrier = new Line();
   carrier.startPoint = pin.location;
   carrier.endPoint = new XYZ(pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation), pin.location.z);
   return { carrier, extras: [] };
+}
+
+/**
+ * A schematic mark as plain geometry (§5.5 C1): a junction's dot is a ring polyline as wide as its radius (a viewer fills it), the
+ * strokes are lines, a no-connect's cross one polyline through its centre, and a label's text a TEXT. The text carries the record
+ * when there is one, else the first shape.
+ */
+function markGeometry(mark: SchematicMark): { carrier: Entity; extras: Entity[] } {
+  const shapes: Entity[] = [];
+  for (const dot of mark.dots) {
+    const disc = ring(dot.x, dot.y, dot.radius / 2, 0);
+    disc.constantWidth = dot.radius;
+    shapes.push(disc);
+  }
+  if (mark.text === null && mark.lines.length === 2 && mark.dots.length === 0 && mark.circles.length === 0) {
+    // A no-connect's cross: one stroke from corner to corner, back to the centre, then the other diagonal.
+    const [[ax, ay, bx, by], [cx, cy, dx, dy]] = mark.lines;
+    const cross = new LwPolyline();
+    cross.vertices = [[ax, ay], [bx, by], [(ax + bx) / 2, (ay + by) / 2], [cx, cy], [dx, dy]].map(([x, y]) => new LwPolylineVertex(new XY(x, y)));
+    shapes.push(cross);
+  } else {
+    for (const [x0, y0, x1, y1] of mark.lines) {
+      const stroke = new Line();
+      stroke.startPoint = new XYZ(x0, y0, 0);
+      stroke.endPoint = new XYZ(x1, y1, 0);
+      shapes.push(stroke);
+    }
+  }
+  for (const round of mark.circles) {
+    const circle = new Circle();
+    circle.center = new XYZ(round.x, round.y, 0);
+    circle.radius = round.radius;
+    shapes.push(circle);
+  }
+  if (mark.text !== null) shapes.unshift(markTextEntity(mark.text));
+  const [carrier, ...extras] = shapes;
+  return { carrier, extras };
 }
 
 /**

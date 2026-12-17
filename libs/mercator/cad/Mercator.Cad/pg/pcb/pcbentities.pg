@@ -126,3 +126,58 @@ class PcbPin : Entity {
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_PIN"
 }
+
+// The schematic's own shapes (docs/mercator_pcb_PRD.md §5.5 C1): what a sheet holds beside its wires (LINEs whose PcbShape.wire
+// is set) and its placed parts (INSERTs with a PcbPart). Each joins what touches its location.
+
+// A dot where wires join: kept by the editor where three ends meet or a wire ends on another wire's middle (C4).
+class PcbJunction : Entity {
+  var location: XYZ = xyzZero
+  var diameter: f64 = 0.9
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_JUNCTION"
+}
+
+// The flag on a pin left open on purpose: ERC does not report the pin (D13).
+class PcbNoConnect : Entity {
+  var location: XYZ = xyzZero
+  // The cross's width and height.
+  var size: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_NO_CONNECT"
+}
+
+// Where a label's name reaches (D4): a local label joins its name on its own sheet; a global label and a power port on every sheet.
+enum PcbLabelKind {
+  Local = 0,
+  Global = 1,
+  Power = 2
+}
+
+// The glyph a power port shows.
+enum PcbPowerStyle {
+  // Three bars getting shorter: ground.
+  Ground = 0,
+  // A bar across: a supply.
+  Bar = 1,
+  // An arrow pointing away: a supply.
+  Arrow = 2,
+  // A small circle: a supply.
+  Circle = 3
+}
+
+// A net's name at a point (D4). The point is where it joins; the text runs from it along the rotation.
+class PcbLabel : Entity {
+  var location: XYZ = xyzZero
+  var name: string = ""
+  var kind: PcbLabelKind = PcbLabelKind.Local
+  // A power port's glyph; ignored by the other kinds.
+  var style: PcbPowerStyle = PcbPowerStyle.Ground
+  var rotation: f64 = 0.0
+  var height: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_LABEL"
+}
