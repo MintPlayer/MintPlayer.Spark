@@ -51,6 +51,48 @@ const R0603 = `(footprint "R_0603" (version 20240108) (generator "pcbnew") (laye
   (pad "2" smd roundrect (at 0.8 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25))
 )`;
 
+/** An EAGLE library of our own: a resistor's symbol, its 0603 package, and the device set that joins them. */
+const EAGLE_LBR = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE eagle SYSTEM "eagle.dtd">
+<eagle version="9.6.2">
+<drawing>
+<layers>
+<layer number="1" name="Top" color="4" fill="1" visible="yes" active="yes"/>
+<layer number="94" name="Symbols" color="4" fill="1" visible="yes" active="yes"/>
+</layers>
+<library>
+<packages>
+<package name="R0603">
+<smd name="1" x="-0.8" y="0" dx="0.9" dy="0.95" layer="1"/>
+<smd name="2" x="0.8" y="0" dx="0.9" dy="0.95" layer="1"/>
+</package>
+</packages>
+<symbols>
+<symbol name="R">
+<wire x1="-2.54" y1="-0.889" x2="2.54" y2="-0.889" width="0.254" layer="94"/>
+<wire x1="2.54" y1="0.889" x2="-2.54" y2="0.889" width="0.254" layer="94"/>
+<pin name="1" x="-5.08" y="0" visible="off" length="short" direction="pas" swaplevel="1"/>
+<pin name="2" x="5.08" y="0" visible="off" length="short" direction="pas" swaplevel="1" rot="R180"/>
+</symbol>
+</symbols>
+<devicesets>
+<deviceset name="R" prefix="R" uservalue="yes">
+<gates><gate name="G$1" symbol="R" x="0" y="0"/></gates>
+<devices><device name="0603" package="R0603"><connects><connect gate="G$1" pin="1" pad="1"/><connect gate="G$1" pin="2" pad="2"/></connects><technologies><technology name=""/></technologies></device></devices>
+</deviceset>
+</devicesets>
+</library>
+</drawing>
+</eagle>
+`;
+
+/** EasyEDA Standard's source, written by hand from its published format (no file of EasyEDA's is in the repository): 10 mil units, y down. */
+const easyeda = (docType: string, shape: string[], para: Record<string, string> = {}) =>
+  JSON.stringify({ editorVersion: '6.5.0', docType, head: { docType, c_para: para, x: 4000, y: 3000 }, canvas: 'CA~1000~1000~#FFFFFF~yes~#CCCCCC~10~1000~1000~line~10~pixel~5~400~300', shape });
+
+/** A footprint of two pads, its package R0603. */
+const EASYEDA_FOOTPRINT = easyeda('4', ['PAD~RECT~3990~3000~10~12~1~~1~0~~0~gge1~0~~Y~0', 'PAD~RECT~4010~3000~10~12~1~~2~0~~0~gge2~0~~Y~0'], { package: 'R0603', pre: 'R?' });
+
 describe('PcbPartsLibraryService', () => {
   let usage: PcbUsage;
   let made: { name: string; kind: string; origin: PartOrigin }[];
@@ -139,9 +181,45 @@ describe('PcbPartsLibraryService', () => {
   });
 
   it("imports KiCad's footprints as the user's own, and names a file it cannot read", async () => {
-    const outcome = await service.importKicad([new File([R0603], 'R_0603.kicad_mod'), new File(['hello'], 'notes.txt')]);
+    const outcome = await service.importParts([new File([R0603], 'R_0603.kicad_mod'), new File(['hello'], 'notes.txt')]);
 
     expect(outcome).toEqual({ made: 1, kind: 'footprint', libraries: [''], skipped: ['app.pcbPartsNotKicad'] });
     expect(made).toEqual([{ name: 'R_0603', kind: 'PcbFootprint', origin: { library: null } }]);
+  });
+
+  it("imports an EAGLE library's symbols and packages as the user's own, under the file's name (§5.11 I6)", async () => {
+    const outcome = await service.importParts([new File([EAGLE_LBR], 'passives.lbr')]);
+
+    expect(outcome).toEqual({ made: 2, kind: 'symbol', libraries: ['passives'], skipped: [] });
+    expect(made).toEqual([
+      { name: 'R', kind: 'PcbSymbol', origin: { library: 'passives' } },
+      { name: 'R0603', kind: 'PcbFootprint', origin: { library: 'passives' } },
+    ]);
+  });
+
+  it('names an EAGLE file that is not a library, and makes nothing of it', async () => {
+    const outcome = await service.importParts([new File(['\u0010\u0080\u0000\u0000binary'], 'old.lbr')]);
+
+    expect(outcome.made).toBe(0);
+    expect(outcome.skipped).toHaveLength(1);
+    expect(outcome.skipped[0]).toContain('old.lbr');
+    expect(made).toEqual([]);
+  });
+
+  it("imports an EasyEDA footprint as the user's own, under the file's name, and sends a design's file to the design import (§5.11 I4)", async () => {
+    const board = easyeda('3', ['TRACK~1~10~~4000 3000 4100 3000 4100 3100 4000 3100 4000 3000~g1~0']);
+    const outcome = await service.importParts([new File([EASYEDA_FOOTPRINT], 'passives.json'), new File([board], 'Divider.json')]);
+
+    expect(outcome.made).toBe(1);
+    expect(outcome.kind).toBe('footprint');
+    expect(outcome.libraries).toEqual(['passives']);
+    expect(outcome.skipped).toContain('app.pcbPartsEasyedaDesign');
+    expect(made).toEqual([{ name: 'R0603', kind: 'PcbFootprint', origin: { library: 'passives' } }]);
+  });
+
+  it('names a JSON file that is not EasyEDA\'s as not read', async () => {
+    const outcome = await service.importParts([new File(['{"a":1}'], 'package.json')]);
+
+    expect(outcome).toEqual({ made: 0, kind: null, libraries: [], skipped: ['app.pcbPartsNotKicad'] });
   });
 });

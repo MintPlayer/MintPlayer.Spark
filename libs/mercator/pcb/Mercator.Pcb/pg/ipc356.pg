@@ -1,0 +1,122 @@
+// An IPC-D-356A writer (docs/mercator_pcb_PRD.md §5.7, D15, D16): the board's netlist for the fab's bare-board electrical test. One
+// `317` record per through-hole or surface pad and per via, with its net, its part and pin, its place, the side it is reached from,
+// its drill and its size. Fixed columns (1-based), as the standard lays them out:
+//
+//   1-3    record code, 317
+//   4-17   net name (14, left; a longer name is cut; no net: N/C)
+//   18     blank
+//   19-24  reference designator (6, left; a via: VIA)
+//   25     -
+//   26-31  pin (6, left; a via: blank)
+//   32     M for a via's midpoint, else blank
+//   33     D when there is a hole, else blank
+//   34-37  the hole's diameter, 4 digits
+//   38     P plated, U not plated (blank without a hole)
+//   39     A
+//   40-41  the access side: 01 top, 02 bottom, 00 both
+//   42     X
+//   43-49  x: a sign and 6 digits
+//   50     Y
+//   51-57  y: a sign and 6 digits
+//   58     X
+//   59-62  the feature's width, 4 digits
+//   63     Y
+//   64-67  the feature's height, 4 digits
+//   68     R
+//   69-71  its rotation in degrees, 3 digits
+//
+// Units are metric (`P  UNITS CUST 1`): every length is an integer count of micrometres. The mask field (`S`) is left out: the
+// standard makes it optional. The file ends with `999`.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+
+// A whole number as `digits` digits, zero filled; a number that needs more is cut to the digits it can hold (9999 stays 9999).
+fn digitsText(value: f64, digits: i32): string {
+  var limit = 1.0
+  for i in 0..digits {
+    limit = limit * 10.0
+  }
+  var n = Math.round(Math.abs(value))
+  if n > limit - 1.0 {
+    n = limit - 1.0
+  }
+  var text = "${(i53)n}"
+  while text.len() < digits {
+    text = "0" + text
+  }
+  return text
+}
+
+// A signed coordinate: a sign and 6 digits of micrometres.
+fn signedText(mm: f64): string {
+  let um = Math.round(mm * 1000.0)
+  var sign = "+"
+  if um < 0.0 {
+    sign = "-"
+  }
+  return sign + digitsText(um, 6)
+}
+
+// A text cut to `width` characters, or padded with blanks on the right to it.
+fn fieldText(text: string, width: i32): string {
+  var t = text
+  if t.len() > width {
+    t = t.substring(0, width)
+  }
+  while t.len() < width {
+    t = t + " "
+  }
+  return t
+}
+
+class Ipc356Writer {
+  var job: string = ""
+  var software: string = ""
+  var version: string = ""
+  private var records: List<string> = List<string>()
+
+  // One test point. `side` is the access code: 1 the top, 2 the bottom, 0 both; `drill` is 0 for a surface pad. `via` writes the
+  // via's record: the reference VIA, no pin, and the midpoint mark.
+  fn add(net: string, reference: string, pin: string, x: f64, y: f64, drill: f64, plated: bool, side: i32, w: f64, h: f64, rotation: f64, via: bool) {
+    var netName = net
+    if netName == "" {
+      netName = "N/C"
+    }
+    var refName = reference
+    var pinName = pin
+    var mid = " "
+    if via {
+      refName = "VIA"
+      pinName = ""
+      mid = "M"
+    }
+    var hole = "      "
+    if drill > 0.0 {
+      var kind = "U"
+      if plated {
+        kind = "P"
+      }
+      hole = "D" + digitsText(drill * 1000.0, 4) + kind
+    }
+    var turn = rotation - Math.floor(rotation / 360.0) * 360.0
+    var line = "317" + fieldText(netName, 14) + " " + fieldText(refName, 6) + "-" + fieldText(pinName, 6) + mid + hole
+    line = line + "A" + digitsText((f64)side, 2) + "X" + signedText(x) + "Y" + signedText(y)
+    line = line + "X" + digitsText(w * 1000.0, 4) + "Y" + digitsText(h * 1000.0, 4) + "R" + digitsText(turn, 3)
+    this.records.add(line)
+  }
+
+  fn text(): string {
+    var result = "C  IPC-D-356A written by " + this.software + " " + this.version + "\r\n"
+    result = result + "C  Fixed columns: net 4-17, reference 19-24, pin 26-31, hole 33-38, side 39-41, X 42-49, Y 50-57\r\n"
+    result = result + "P  JOB   " + this.job + "\r\n"
+    result = result + "P  UNITS CUST 1\r\n"
+    result = result + "P  CODE 00\r\n"
+    for r in this.records {
+      result = result + r + "\r\n"
+    }
+    result = result + "999\r\n"
+    return result
+  }
+}

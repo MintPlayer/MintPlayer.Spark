@@ -102,14 +102,14 @@ describe('FAB’s run', () => {
   it('says what the checks found, makes the files all the same, and keeps the fab and the turns in the design', async () => {
     const { outputs, said, modified, asked, downloaded } = host(true, [marker('error'), marker('warning'), marker('error', 'accepted')]);
     outputs.fabOpen.set(true);
-    const files = await outputs.makeFab({ fab: 'jlcpcb', job: true, bom: true, cpl: true, rotationOffsets: { SOT23: 90 } }, new Date('2026-12-17T10:00:00.123Z'));
+    const files = await outputs.makeFab({ fab: 'jlcpcb', job: true, bom: true, cpl: true, ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 } }, new Date('2026-12-17T10:00:00.123Z'));
     expect(files!.map((file) => file.name)).toEqual(['Amp-F_Cu.gbr', 'Amp-PTH.drl']);
     expect(outputs.fabChecks()).toEqual({ errors: 1, warnings: 1 });
     expect(said).toEqual([
       ['pcbFabChecks', 1, 1],
       ['pcbFabMade', 2, 'Amp-jlcpcb.zip'],
     ]);
-    expect(asked[1]).toMatchObject({ kind: 'pcbFab', request: { fab: 'jlcpcb', name: 'Amp', date: '2026-12-17T10:00:00Z', rotationOffsets: { SOT23: 90 } } });
+    expect(asked[1]).toMatchObject({ kind: 'pcbFab', request: { fab: 'jlcpcb', name: 'Amp', date: '2026-12-17T10:00:00Z', ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 } } });
     expect(modified).toEqual([{ kind: 'pcb', op: { op: 'fab', fab: 'jlcpcb', rotationOffsets: [{ footprint: 'SOT23', degrees: 90 }] } }]);
     expect(downloaded).toEqual(['Amp-jlcpcb.zip']);
     expect(outputs.fabOpen()).toBe(false);
@@ -117,8 +117,49 @@ describe('FAB’s run', () => {
 
   it('changes nothing in a design this tab does not edit, and says nothing of clean checks', async () => {
     const { outputs, said, modified } = host(false, []);
-    await outputs.makeFab({ fab: 'generic', job: false, bom: false, cpl: false, rotationOffsets: {} });
+    await outputs.makeFab({ fab: 'generic', job: false, bom: false, cpl: false, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {} });
     expect(modified).toEqual([]);
     expect(said.map(([key]) => key)).toEqual(['pcbFabMade']);
+  });
+});
+
+describe('KICADEXPORT’s run', () => {
+  function host(files: { name: string; text: string }[]) {
+    const said: [string, ...(string | number)[]][] = [];
+    const asked: unknown[] = [];
+    const downloaded: string[] = [];
+    const outputs: OutputsHost = {
+      annotation: {
+        ask: async (query: { kind: string }) => {
+          asked.push(query);
+          return { kind: 'pcbKicad', files };
+        },
+      } as never,
+      modify: () => undefined,
+      editing: () => true,
+      say: (key, ...values) => said.push([key, ...values]),
+      drawingName: () => 'Amp.dwg',
+      download: (_file, name) => downloaded.push(name),
+    };
+    return { outputs: new PcbOutputs(outputs), said, asked, downloaded };
+  }
+
+  it('asks for the project by the drawing’s stem and downloads it as one zip', async () => {
+    const { outputs, said, asked, downloaded } = host([
+      { name: 'Amp.kicad_pro', text: '{}' },
+      { name: 'Amp.kicad_sch', text: '(kicad_sch)' },
+    ]);
+    const files = await outputs.exportKicad();
+    expect(files!.length).toBe(2);
+    expect(asked).toEqual([{ kind: 'pcbKicad', name: 'Amp' }]);
+    expect(downloaded).toEqual(['Amp-kicad.zip']);
+    expect(said).toEqual([['pcbKicadMade', 2, 'Amp-kicad.zip']]);
+  });
+
+  it('says the board is empty and downloads nothing when the drawing is no design', async () => {
+    const { outputs, said, downloaded } = host([]);
+    await outputs.exportKicad();
+    expect(downloaded).toEqual([]);
+    expect(said).toEqual([['pcbFabEmpty']]);
   });
 });

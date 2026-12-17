@@ -1,0 +1,1818 @@
+// EAGLE's XML files, read into the pack format and into an imported design (docs/mercator_pcb_PRD.md §2.4, §5.4, D5; issue #851 P8).
+//
+// readEagleLibrary reads a .lbr (symbols, packages and device sets as PackSymbol, PackFootprint and PackComponent, as kicad.pg does for
+// KiCad's files), readEagleDesign a .sch, a .brd or both (an ImportedDesign, importdesign.pg). Both never throw. A part that does not
+// convert is listed in `skipped` with a reason; a part that converts but leaves a detail out is listed too, with a reason that starts
+// "converted without", and is in the result as well.
+//
+// Written from the files' structure, which is plain XML: no DTD, no EAGLE library file and no EAGLE source was used, and no file of an
+// EAGLE library is part of this repository (the DTD's licence was not found). Version 6 and later write XML; a binary file of EAGLE 5
+// or before is refused with the reason.
+//
+// The mapping:
+// - Lengths are mm in the file, y up, as the pack format has them. An angle is "R90", "MR180" (M: mirrored across the vertical axis
+//   before it is turned) or "SR45" (spin: the S is dropped); counter-clockwise, in degrees.
+// - EAGLE's layers by number: 1 top copper, 16 bottom copper, 2-15 inner copper; 20 dimension (the board's edge); 21/22 silkscreen;
+//   25/26 names (silkscreen), 27/28 values and 51/52 documentation (fabrication drawing); 29/30 stop (mask); 31/32 cream (paste);
+//   39/40 keep-out (a package's is read as its courtyard, as EAGLE libraries draw it there; on a board it keeps parts off the side), 41/42
+//   restrict (no tracks or pours on the side) and 43 via restrict (no vias): the board's become PcbKeepOut areas. Anything else is a user layer.
+//   A symbol's graphics are all schematic, whatever their layer.
+// - A pin's x, y is its free end and its rotation points towards the body, as in KiCad's: the pack's pin is where it meets the body,
+//   and points to the free end. A pin's number is its name (EAGLE has no pin numbers; the pad comes from the device's connects), and
+//   a name's "@2" suffix, which EAGLE adds to tell equal names apart, is dropped from what is shown.
+// - A supply symbol (every pin is a supply pin, and the device has no package) becomes a power label of the pin's name, not a part.
+// - Net names: a segment's labels, and a name EAGLE gave a net and a segment shows no label for, become labels (global on a design
+//   of several sheets: EAGLE joins equal names across sheets).
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { XmlNode, parseXml } from "./xml"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
+import { ImportedLabelKind, ImportedPart, ImportedInstance, ImportedWire, ImportedJunction, ImportedLabel, ImportedSheet, ImportedPlacement, ImportedTrack, ImportedVia, ImportedZone, ImportedHole, ImportedPolygon, ImportedKeepOut, ImportedPadNet, ImportedRules, ImportedBoard, ImportedDesign, ImportedConversion } from "./importdesign"
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Small helpers.
+
+fn egRad(degrees: f64): f64 => degrees * Math.PI / 180.0
+
+fn egSnap(v: f64): f64 {
+  let r = Math.round(v * 1000000.0) / 1000000.0
+  if r == 0.0 {
+    return 0.0
+  }
+  return r
+}
+
+fn egCos(deg: f64): f64 {
+  let m = ((deg % 360.0) + 360.0) % 360.0
+  if m == 0.0 {
+    return 1.0
+  }
+  if m == 90.0 || m == 270.0 {
+    return 0.0
+  }
+  if m == 180.0 {
+    return -1.0
+  }
+  return Math.cos(egRad(deg))
+}
+
+fn egSin(deg: f64): f64 {
+  let m = ((deg % 360.0) + 360.0) % 360.0
+  if m == 0.0 || m == 180.0 {
+    return 0.0
+  }
+  if m == 90.0 {
+    return 1.0
+  }
+  if m == 270.0 {
+    return -1.0
+  }
+  return Math.sin(egRad(deg))
+}
+
+// What an angle attribute says: "R90", "MR180", "SR45", "SMR10"; the degrees, and whether it is mirrored.
+class EgRot {
+  var degrees: f64 = 0.0
+  var mirrored: bool = false
+}
+
+fn egRot(text: string): EgRot {
+  let r = EgRot()
+  var i = 0
+  while i < text.len() {
+    let c = text.codePointAt(i)
+    if c == 77 {
+      r.mirrored = true
+    } else if c != 82 && c != 83 {
+      break
+    }
+    i = i + 1
+  }
+  let n = f64.tryParse(text.substring(i, text.len()))
+  if n != null {
+    r.degrees = n
+  }
+  return r
+}
+
+fn egTrim(text: string): string {
+  var a = 0
+  var b = text.len()
+  while a < b && (text.codePointAt(a) <= 32) {
+    a = a + 1
+  }
+  while b > a && (text.codePointAt(b - 1) <= 32) {
+    b = b - 1
+  }
+  return text.substring(a, b)
+}
+
+// A description as plain text: EAGLE writes HTML in it.
+fn egPlain(text: string): string {
+  var out = ""
+  var inTag = false
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if c == 60 {
+      inTag = true
+      out = out + " "
+    } else if c == 62 && inTag {
+      inTag = false
+    } else if !inTag {
+      out = out + text.substring(i, i + 1)
+    }
+  }
+  var spaced = ""
+  var blank = false
+  for i in 0..out.len() {
+    let c = out.codePointAt(i)
+    if c <= 32 {
+      blank = true
+    } else {
+      if blank && spaced != "" {
+        spaced = spaced + " "
+      }
+      blank = false
+      spaced = spaced + out.substring(i, i + 1)
+    }
+  }
+  return spaced
+}
+
+// A length with its unit: "6mil", "0.2mm", "0.01inch", "10mic". A bare number is mm. 0 when it is none.
+fn egLength(text: string): f64 {
+  let t = egTrim(text)
+  var i = 0
+  while i < t.len() {
+    let c = t.codePointAt(i)
+    if (c >= 48 && c <= 57) || c == 46 || c == 45 || c == 43 {
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  let n = f64.tryParse(t.substring(0, i))
+  if n == null {
+    return 0.0
+  }
+  let unit = t.substring(i, t.len())
+  if unit == "mil" {
+    return n * 0.0254
+  }
+  if unit == "inch" {
+    return n * 25.4
+  }
+  if unit == "mic" || unit == "micron" {
+    return n * 0.001
+  }
+  return n
+}
+
+fn egNewConversion(library: string): PackConversion {
+  let conv = PackConversion()
+  conv.library.source = "own"
+  conv.library.licence = ""
+  conv.library.name = library
+  return conv
+}
+
+fn egSkip(conv: PackConversion, library: string, name: string, kind: string, reason: string) {
+  let skip = PackSkip()
+  skip.library = library
+  skip.name = name
+  skip.kind = kind
+  skip.reason = reason
+  conv.skipped.add(skip)
+}
+
+// Lists each distinct detail a converted part is without.
+fn egPartial(conv: PackConversion, library: string, name: string, kind: string, issues: List<string>) {
+  let seen = List<string>()
+  for issue in issues {
+    var known = false
+    for s in seen {
+      if s == issue {
+        known = true
+      }
+    }
+    if !known {
+      seen.add(issue)
+      egSkip(conv, library, name, kind, "converted without " + issue)
+    }
+  }
+}
+
+fn egHas(list: List<string>, value: string): bool {
+  for s in list {
+    if s == value {
+      return true
+    }
+  }
+  return false
+}
+
+fn egNewShape(kind: PackShapeKind, role: PackLayerRole, copper: i32): PackShape {
+  let s = PackShape()
+  s.kind = kind
+  s.role = role
+  s.copper = copper
+  return s
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Layers.
+
+class EgLayer {
+  var role: PackLayerRole = PackLayerRole.User
+  var copper: i32 = 0
+}
+
+fn egLayer(n: i32): EgLayer {
+  let l = EgLayer()
+  if n == 1 {
+    l.role = PackLayerRole.Copper
+    l.copper = 0
+  } else if n == 16 {
+    l.role = PackLayerRole.Copper
+    l.copper = -1
+  } else if n >= 2 && n <= 15 {
+    l.role = PackLayerRole.Copper
+    l.copper = n - 1
+  } else if n == 20 {
+    l.role = PackLayerRole.Outline
+  } else if n == 21 || n == 25 {
+    l.role = PackLayerRole.SilkTop
+  } else if n == 22 || n == 26 {
+    l.role = PackLayerRole.SilkBottom
+  } else if n == 27 || n == 51 {
+    l.role = PackLayerRole.FabTop
+  } else if n == 28 || n == 52 {
+    l.role = PackLayerRole.FabBottom
+  } else if n == 29 {
+    l.role = PackLayerRole.MaskTop
+  } else if n == 30 {
+    l.role = PackLayerRole.MaskBottom
+  } else if n == 31 {
+    l.role = PackLayerRole.PasteTop
+  } else if n == 32 {
+    l.role = PackLayerRole.PasteBottom
+  } else if n == 39 {
+    l.role = PackLayerRole.CourtyardTop
+  } else if n == 40 {
+    l.role = PackLayerRole.CourtyardBottom
+  } else if n >= 41 && n <= 43 {
+    l.role = PackLayerRole.KeepOut
+  }
+  return l
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Geometry: arcs, polygons, texts.
+
+// An arc as EAGLE writes it on a wire or a polygon vertex: from p1 to p2, `curve` degrees counter-clockwise (negative: clockwise).
+class EgArc {
+  var cx: f64 = 0.0
+  var cy: f64 = 0.0
+  var radius: f64 = 0.0
+  // The angle of p1 about the centre, in radians.
+  var start: f64 = 0.0
+  // The signed sweep to p2, in radians.
+  var sweep: f64 = 0.0
+}
+
+fn egArc(x1: f64, y1: f64, x2: f64, y2: f64, curve: f64): EgArc {
+  let a = EgArc()
+  let dx = x2 - x1
+  let dy = y2 - y1
+  let d = Math.sqrt(dx * dx + dy * dy)
+  let half = egRad(curve) / 2.0
+  let s = Math.sin(half)
+  if d == 0.0 || Math.abs(s) < 0.000000000001 {
+    a.cx = x1
+    a.cy = y1
+    return a
+  }
+  a.radius = Math.abs(d / 2.0 / s)
+  // The centre lies on the chord's left for a counter-clockwise arc (h > 0) and on its right for a clockwise one.
+  let h = d / 2.0 * Math.cos(half) / s
+  a.cx = (x1 + x2) / 2.0 + (0.0 - dy) / d * h
+  a.cy = (y1 + y2) / 2.0 + dx / d * h
+  a.start = Math.atan2(y1 - a.cy, x1 - a.cx)
+  a.sweep = egRad(curve)
+  return a
+}
+
+// The points of a curve after its start, ending exactly on (x2, y2): one for a straight run, more for an arc (a step of 10 degrees).
+fn egFlatten(points: List<f64>, x1: f64, y1: f64, x2: f64, y2: f64, curve: f64) {
+  if curve == 0.0 {
+    points.add(x2)
+    points.add(y2)
+    return
+  }
+  let a = egArc(x1, y1, x2, y2, curve)
+  if a.radius == 0.0 {
+    points.add(x2)
+    points.add(y2)
+    return
+  }
+  var steps = (i32)(Math.abs(curve) / 10.0) + 1
+  if steps < 2 {
+    steps = 2
+  }
+  for k in 1..steps {
+    let t = a.start + a.sweep * (f64)k / (f64)steps
+    points.add(a.cx + a.radius * Math.cos(t))
+    points.add(a.cy + a.radius * Math.sin(t))
+  }
+  points.add(x2)
+  points.add(y2)
+}
+
+// A polygon's vertices (x, y, curve towards the next vertex) as x, y pairs with its arcs flattened.
+fn egPolygonPoints(node: XmlNode): List<f64> {
+  let points = List<f64>()
+  let vertices = node.all("vertex")
+  let n = vertices.count
+  for i in 0..n {
+    let v = vertices[i]
+    let x = v.number("x", 0.0)
+    let y = v.number("y", 0.0)
+    points.add(x)
+    points.add(y)
+    let curve = v.number("curve", 0.0)
+    if curve != 0.0 && n > 1 {
+      let next = vertices[(i + 1) % n]
+      let part = List<f64>()
+      egFlatten(part, x, y, next.number("x", 0.0), next.number("y", 0.0), curve)
+      // The last point is the next vertex, which has its own turn (or is the first, which closes the polygon).
+      for k in 0..(part.count - 2) {
+        points.add(part[k])
+      }
+    }
+  }
+  return points
+}
+
+fn egSignedArea(points: List<f64>): f64 {
+  let n = points.count / 2
+  var sum = 0.0
+  for i in 0..n {
+    let j = (i + 1) % n
+    sum = sum + points[2 * i] * points[2 * j + 1] - points[2 * j] * points[2 * i + 1]
+  }
+  return sum / 2.0
+}
+
+// A text's content: the placeholders EAGLE puts in a package or a symbol.
+fn egPlaceholder(text: string): string {
+  let t = egTrim(text)
+  if t == ">NAME" {
+    return "{Designator}"
+  }
+  if t == ">VALUE" {
+    return "{Value}"
+  }
+  if t.startsWith(">") && t.len() > 1 {
+    return "{" + t.substring(1, t.len()) + "}"
+  }
+  return text
+}
+
+fn egApplyAlign(s: PackShape, align: string) {
+  s.alignX = -1
+  s.alignY = -1
+  if align == "" {
+    return
+  }
+  let parts = align.split("-")
+  var index = 0
+  for p in parts {
+    if p == "bottom" {
+      s.alignY = -1
+    } else if p == "top" {
+      s.alignY = 1
+    } else if p == "left" {
+      s.alignX = -1
+    } else if p == "right" {
+      s.alignX = 1
+    } else if p == "center" {
+      if parts.count == 1 {
+        s.alignX = 0
+        s.alignY = 0
+      } else if index == 0 {
+        s.alignY = 0
+      } else {
+        s.alignX = 0
+      }
+    }
+    index = index + 1
+  }
+}
+
+fn egTextShape(node: XmlNode, role: PackLayerRole, copper: i32): PackShape {
+  let s = egNewShape(PackShapeKind.Text, role, copper)
+  s.points.add(node.number("x", 0.0))
+  s.points.add(node.number("y", 0.0))
+  s.text = egPlaceholder(node.text)
+  s.height = node.number("size", 1.27)
+  s.width = s.height * node.number("ratio", 8.0) / 100.0
+  s.rotation = egRad(egRot(node.attr("rot")).degrees)
+  egApplyAlign(s, node.attr("align"))
+  return s
+}
+
+// A wire as a line, or as an arc when it is curved.
+fn egWireShape(node: XmlNode, role: PackLayerRole, copper: i32): PackShape {
+  let x1 = node.number("x1", 0.0)
+  let y1 = node.number("y1", 0.0)
+  let x2 = node.number("x2", 0.0)
+  let y2 = node.number("y2", 0.0)
+  let curve = node.number("curve", 0.0)
+  let width = node.number("width", 0.0)
+  let a = egArc(x1, y1, x2, y2, curve)
+  if curve == 0.0 || a.radius == 0.0 {
+    let s = egNewShape(PackShapeKind.Line, role, copper)
+    s.points.add(x1)
+    s.points.add(y1)
+    s.points.add(x2)
+    s.points.add(y2)
+    s.width = width
+    return s
+  }
+  let s = egNewShape(PackShapeKind.Arc, role, copper)
+  s.points.add(a.cx)
+  s.points.add(a.cy)
+  s.radius = a.radius
+  s.width = width
+  if curve > 0.0 {
+    s.startAngle = a.start
+    s.endAngle = a.start + a.sweep
+  } else {
+    s.startAngle = a.start + a.sweep
+    s.endAngle = a.start
+  }
+  return s
+}
+
+fn egRectangleShape(node: XmlNode, role: PackLayerRole, copper: i32): PackShape {
+  let x1 = node.number("x1", 0.0)
+  let y1 = node.number("y1", 0.0)
+  let x2 = node.number("x2", 0.0)
+  let y2 = node.number("y2", 0.0)
+  let degrees = egRot(node.attr("rot")).degrees
+  if egSnap(degrees) == 0.0 {
+    let s = egNewShape(PackShapeKind.Rect, role, copper)
+    s.points.add(x1)
+    s.points.add(y1)
+    s.points.add(x2)
+    s.points.add(y2)
+    s.filled = true
+    return s
+  }
+  // A turned rectangle is a polygon about its centre.
+  let cx = (x1 + x2) / 2.0
+  let cy = (y1 + y2) / 2.0
+  let s = egNewShape(PackShapeKind.Polygon, role, copper)
+  let c = egCos(degrees)
+  let sn = egSin(degrees)
+  let corners = List<f64>()
+  corners.add(x1 - cx)
+  corners.add(y1 - cy)
+  corners.add(x2 - cx)
+  corners.add(y1 - cy)
+  corners.add(x2 - cx)
+  corners.add(y2 - cy)
+  corners.add(x1 - cx)
+  corners.add(y2 - cy)
+  for i in 0..4 {
+    let u = corners[2 * i]
+    let v = corners[2 * i + 1]
+    s.points.add(egSnap(cx + u * c - v * sn))
+    s.points.add(egSnap(cy + u * sn + v * c))
+  }
+  s.filled = true
+  return s
+}
+
+// A circle of width 0 is a disc.
+fn egCircleShape(node: XmlNode, role: PackLayerRole, copper: i32): PackShape {
+  let s = egNewShape(PackShapeKind.Circle, role, copper)
+  s.points.add(node.number("x", 0.0))
+  s.points.add(node.number("y", 0.0))
+  s.radius = node.number("radius", 0.0)
+  s.width = node.number("width", 0.0)
+  s.filled = s.width == 0.0
+  return s
+}
+
+fn egPolygonShape(node: XmlNode, role: PackLayerRole, copper: i32): PackShape {
+  let s = egNewShape(PackShapeKind.Polygon, role, copper)
+  s.points = egPolygonPoints(node)
+  s.width = node.number("width", 0.0)
+  s.filled = true
+  return s
+}
+
+// Adds a drawing element as a shape. A symbol's graphics are all schematic, a package's and a board's go by their layer. False for an
+// element that is not a drawing one.
+fn egAddGraphic(node: XmlNode, shapes: List<PackShape>, schematic: bool): bool {
+  let n = node.name
+  if n != "wire" && n != "rectangle" && n != "circle" && n != "polygon" && n != "text" && n != "frame" {
+    return false
+  }
+  var role = PackLayerRole.Schematic
+  var copper = 0
+  if !schematic {
+    let l = egLayer((i32)node.number("layer", 0.0))
+    role = l.role
+    copper = l.copper
+  }
+  if n == "wire" {
+    shapes.add(egWireShape(node, role, copper))
+  } else if n == "rectangle" {
+    shapes.add(egRectangleShape(node, role, copper))
+  } else if n == "circle" {
+    shapes.add(egCircleShape(node, role, copper))
+  } else if n == "polygon" {
+    shapes.add(egPolygonShape(node, role, copper))
+  } else if n == "text" {
+    shapes.add(egTextShape(node, role, copper))
+  } else {
+    // A drawing frame: its outline.
+    let s = egNewShape(PackShapeKind.Rect, role, copper)
+    s.points.add(node.number("x1", 0.0))
+    s.points.add(node.number("y1", 0.0))
+    s.points.add(node.number("x2", 0.0))
+    s.points.add(node.number("y2", 0.0))
+    shapes.add(s)
+  }
+  return true
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Symbols.
+
+fn egPinType(t: string): PackPinType {
+  if t == "nc" {
+    return PackPinType.NotConnected
+  }
+  if t == "in" {
+    return PackPinType.Input
+  }
+  if t == "out" {
+    return PackPinType.Output
+  }
+  if t == "oc" {
+    return PackPinType.OpenCollector
+  }
+  if t == "pwr" || t == "sup" {
+    return PackPinType.PowerIn
+  }
+  if t == "pas" {
+    return PackPinType.Passive
+  }
+  if t == "hiz" {
+    return PackPinType.TriState
+  }
+  // io, and a pin that says nothing.
+  return PackPinType.Bidirectional
+}
+
+fn egPinLength(t: string): f64 {
+  if t == "point" {
+    return 0.0
+  }
+  if t == "short" {
+    return 2.54
+  }
+  if t == "long" {
+    return 7.62
+  }
+  // middle, and a pin that says nothing.
+  return 5.08
+}
+
+fn egShownName(name: string): string {
+  let at = name.indexOf("@")
+  if at > 0 {
+    return name.substring(0, at)
+  }
+  return name
+}
+
+fn egSymbolOf(node: XmlNode, issues: List<string>): PackSymbol {
+  let symbol = PackSymbol()
+  symbol.name = node.attr("name")
+  symbol.description = egPlain(node.childText("description"))
+  for child in node.children {
+    if child.name == "pin" {
+      let pin = PackPin()
+      pin.number = child.attr("name")
+      pin.name = egShownName(pin.number)
+      pin.pinType = egPinType(child.attr("direction"))
+      pin.length = egPinLength(child.attr("length"))
+      let turn = egRot(child.attr("rot"))
+      // The pin's x, y is its free end and the pin runs towards the body; the pack's pin is where it meets the body.
+      pin.x = egSnap(child.number("x", 0.0) + pin.length * egCos(turn.degrees))
+      pin.y = egSnap(child.number("y", 0.0) + pin.length * egSin(turn.degrees))
+      pin.rotation = egRad(((turn.degrees + 180.0) % 360.0 + 360.0) % 360.0)
+      let visible = child.attr("visible")
+      pin.showName = visible != "off" && visible != "pad"
+      pin.showNumber = false
+      symbol.pins.add(pin)
+    } else if child.name != "description" && !egAddGraphic(child, symbol.shapes, true) {
+      issues.add("a '" + child.name + "' element")
+    }
+  }
+  return symbol
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Packages.
+
+// EAGLE's restring for a pad or via without a diameter: a quarter of the drill, within 10 and 20 mil.
+fn egAutoDiameter(drill: f64): f64 {
+  var ring = drill * 0.25
+  if ring < 0.254 {
+    ring = 0.254
+  }
+  if ring > 0.508 {
+    ring = 0.508
+  }
+  return drill + 2.0 * ring
+}
+
+fn egPadOf(node: XmlNode, issues: List<string>): PackPad {
+  let pad = PackPad()
+  pad.number = node.attr("name")
+  pad.x = node.number("x", 0.0)
+  pad.y = node.number("y", 0.0)
+  let turn = egRot(node.attr("rot"))
+  pad.rotation = egRad(turn.degrees)
+  if node.name == "hole" {
+    pad.kind = PackPadKind.Hole
+    pad.shape = PackPadShape.Round
+    pad.drill = node.number("drill", 0.0)
+    pad.sizeX = pad.drill
+    pad.sizeY = pad.drill
+    pad.number = ""
+    return pad
+  }
+  if node.attr("stop") == "no" || node.attr("cream") == "no" {
+    issues.add("a pad's stop or cream flag")
+  }
+  if node.name == "smd" {
+    pad.kind = PackPadKind.Smd
+    pad.sizeX = node.number("dx", 1.0)
+    pad.sizeY = node.number("dy", 1.0)
+    let roundness = node.number("roundness", 0.0)
+    if roundness > 0.0 {
+      pad.shape = PackPadShape.RoundRect
+      pad.cornerRatio = Math.min(roundness, 100.0) / 200.0
+    } else {
+      pad.shape = PackPadShape.Rect
+    }
+    pad.bottom = (i32)node.number("layer", 1.0) == 16
+    return pad
+  }
+  pad.kind = PackPadKind.PlatedHole
+  pad.drill = node.number("drill", 0.0)
+  var diameter = node.number("diameter", 0.0)
+  if diameter <= 0.0 {
+    diameter = egAutoDiameter(pad.drill)
+  }
+  pad.sizeX = diameter
+  pad.sizeY = diameter
+  let shape = node.attr("shape")
+  if shape == "square" {
+    pad.shape = PackPadShape.Rect
+  } else if shape == "octagon" {
+    pad.shape = PackPadShape.Octagon
+  } else if shape == "long" || shape == "offset" {
+    pad.shape = PackPadShape.Oblong
+    pad.sizeX = diameter * 2.0
+  } else {
+    pad.shape = PackPadShape.Round
+  }
+  return pad
+}
+
+fn egFootprintOf(node: XmlNode, issues: List<string>): PackFootprint {
+  let footprint = PackFootprint()
+  footprint.name = node.attr("name")
+  footprint.description = egPlain(node.childText("description"))
+  for child in node.children {
+    if child.name == "smd" || child.name == "pad" || child.name == "hole" {
+      footprint.pads.add(egPadOf(child, issues))
+    } else if child.name != "description" && !egAddGraphic(child, footprint.shapes, false) {
+      issues.add("a '" + child.name + "' element")
+    }
+  }
+  return footprint
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Device sets.
+
+// Whether a device set is a supply: no device has a package, and every pin of its symbols is a supply pin.
+fn egIsSupply(set: XmlNode, library: XmlNode): bool {
+  let devices = set.child("devices")
+  if devices == null {
+    return false
+  }
+  for device in devices.all("device") {
+    if device.attr("package") != "" {
+      return false
+    }
+  }
+  let gates = set.child("gates")
+  if gates == null || gates.all("gate").count == 0 {
+    return false
+  }
+  var pins = 0
+  for gate in gates.all("gate") {
+    let symbol = egFindSymbol(library, gate.attr("symbol"))
+    if symbol == null {
+      return false
+    }
+    for pin in symbol.all("pin") {
+      pins = pins + 1
+      if pin.attr("direction") != "sup" {
+        return false
+      }
+    }
+  }
+  return pins > 0
+}
+
+fn egFindSymbol(library: XmlNode, name: string): XmlNode? {
+  let symbols = library.child("symbols")
+  if symbols == null {
+    return null
+  }
+  for s in symbols.all("symbol") {
+    if s.attr("name") == name {
+      return s
+    }
+  }
+  return null
+}
+
+fn egFindSet(library: XmlNode, name: string): XmlNode? {
+  let sets = library.child("devicesets")
+  if sets == null {
+    return null
+  }
+  for s in sets.all("deviceset") {
+    if s.attr("name") == name {
+      return s
+    }
+  }
+  return null
+}
+
+fn egFindDevice(set: XmlNode, name: string): XmlNode? {
+  let devices = set.child("devices")
+  if devices == null {
+    return null
+  }
+  for d in devices.all("device") {
+    if d.attr("name") == name {
+      return d
+    }
+  }
+  return null
+}
+
+fn egHasPackage(library: XmlNode, name: string): bool {
+  let packages = library.child("packages")
+  if packages == null {
+    return false
+  }
+  for p in packages.all("package") {
+    if p.attr("name") == name {
+      return true
+    }
+  }
+  return false
+}
+
+fn egComponentOf(set: XmlNode, library: XmlNode, name: string, conv: PackConversion) {
+  let issues = List<string>()
+  let component = PackComponent()
+  component.name = set.attr("name")
+  component.prefix = set.attr("prefix")
+  if component.prefix == "" {
+    component.prefix = "U"
+  }
+  component.description = egPlain(set.childText("description"))
+  let value = PackParameter()
+  value.name = "Value"
+  component.parameters.add(value)
+
+  let gates = set.child("gates")
+  if gates != null {
+    for gate in gates.all("gate") {
+      if egFindSymbol(library, gate.attr("symbol")) == null {
+        egSkip(conv, name, component.name, "component", "the gate '" + gate.attr("name") + "' names the symbol '" + gate.attr("symbol") + "', which the library does not have")
+        return
+      }
+      let g = PackGate()
+      g.name = gate.attr("name")
+      g.symbol = name + ":" + gate.attr("symbol")
+      component.gates.add(g)
+    }
+  }
+  let devices = set.child("devices")
+  if devices != null {
+    for device in devices.all("device") {
+      let pkg = device.attr("package")
+      if pkg != "" && !egHas(egFootprintNames(component), name + ":" + pkg) {
+        if !egHasPackage(library, pkg) {
+          issues.add("a device whose package '" + pkg + "' the library does not have")
+        } else {
+          let choice = PackFootprintChoice()
+          choice.footprint = name + ":" + pkg
+          let connects = device.child("connects")
+          if connects != null {
+            for connect in connects.all("connect") {
+              let pp = PackPinPads()
+              pp.gate = connect.attr("gate")
+              pp.pin = connect.attr("pin")
+              for pad in connect.attr("pad").split(" ") {
+                if pad != "" {
+                  pp.pads.add(pad)
+                }
+              }
+              choice.pinPads.add(pp)
+            }
+          }
+          component.footprints.add(choice)
+        }
+      }
+      let technologies = device.child("technologies")
+      if technologies != null {
+        for technology in technologies.all("technology") {
+          for attribute in technology.all("attribute") {
+            let key = attribute.attr("name")
+            var known = false
+            for p in component.parameters {
+              if p.name == key {
+                known = true
+              }
+            }
+            if !known && key != "" {
+              let p = PackParameter()
+              p.name = key
+              p.value = attribute.attr("value")
+              component.parameters.add(p)
+            }
+          }
+        }
+      }
+    }
+  }
+  conv.library.components.add(component)
+  egPartial(conv, name, component.name, "component", issues)
+}
+
+fn egFootprintNames(component: PackComponent): List<string> {
+  let out = List<string>()
+  for f in component.footprints {
+    out.add(f.footprint)
+  }
+  return out
+}
+
+// One <library> element (of a .lbr, or embedded in a .sch or .brd): its symbols, packages and device sets.
+fn egLibraryOf(node: XmlNode, name: string): PackConversion {
+  let conv = egNewConversion(name)
+  let symbols = node.child("symbols")
+  if symbols != null {
+    for s in symbols.all("symbol") {
+      let issues = List<string>()
+      let symbol = egSymbolOf(s, issues)
+      if symbol.name == "" {
+        egSkip(conv, name, "", "symbol", "a symbol has no name")
+      } else {
+        conv.library.symbols.add(symbol)
+        egPartial(conv, name, symbol.name, "symbol", issues)
+      }
+    }
+  }
+  let packages = node.child("packages")
+  if packages != null {
+    for p in packages.all("package") {
+      let issues = List<string>()
+      let footprint = egFootprintOf(p, issues)
+      if footprint.name == "" {
+        egSkip(conv, name, "", "footprint", "a package has no name")
+      } else {
+        conv.library.footprints.add(footprint)
+        egPartial(conv, name, footprint.name, "footprint", issues)
+      }
+    }
+  }
+  let sets = node.child("devicesets")
+  if sets != null {
+    for set in sets.all("deviceset") {
+      if set.attr("name") == "" {
+        egSkip(conv, name, "", "component", "a device set has no name")
+      } else {
+        egComponentOf(set, node, name, conv)
+      }
+    }
+  }
+  return conv
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Files.
+
+// The version's major number: "9.6.2" is 9; 0 when there is none.
+fn egMajor(version: string): i32 {
+  var i = 0
+  var n = 0
+  while i < version.len() {
+    let c = version.codePointAt(i)
+    if c >= 48 && c <= 57 {
+      n = n * 10 + (c - 48)
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  return n
+}
+
+// An opened file: the section it holds (library, schematic or board), or why there is none.
+class EgFile {
+  var section: XmlNode? = null
+  var layers: XmlNode? = null
+  var error: string = ""
+}
+
+fn egOpen(text: string, section: string): EgFile {
+  let file = EgFile()
+  var first = 0
+  if text.len() > 0 && text.codePointAt(0) == 65279 {
+    first = 1
+  }
+  if text.len() <= first {
+    file.error = "The file is empty."
+    return file
+  }
+  let c = text.codePointAt(first)
+  if (c < 32 && c != 9 && c != 10 && c != 13) || c == 65533 {
+    file.error = "This is a binary EAGLE file, from EAGLE 5 or before. Open it in EAGLE 6 or later and save it again, which writes XML."
+    return file
+  }
+  let parsed = parseXml(text)
+  let root = parsed.root
+  if root == null {
+    file.error = "The file is not XML: " + parsed.error
+    return file
+  }
+  if root.name != "eagle" {
+    file.error = "The file is not an EAGLE file: it starts with '" + root.name + "'."
+    return file
+  }
+  let major = egMajor(root.attr("version"))
+  if major > 0 && major < 6 {
+    file.error = "This is an EAGLE " + root.attr("version") + " file. Only version 6 and later write XML; open it in EAGLE 6 or later and save it again."
+    return file
+  }
+  let drawing = root.child("drawing")
+  if drawing == null {
+    file.error = "The file has no drawing."
+    return file
+  }
+  file.layers = drawing.child("layers")
+  file.section = drawing.child(section)
+  if file.section == null {
+    file.error = "The file is not an EAGLE " + section + " file."
+  }
+  return file
+}
+
+// One .lbr file: its symbols, packages and device sets. `library` names the file, as in "rcl".
+fn readEagleLibrary(text: string, library: string): PackConversion {
+  let file = egOpen(text, "library")
+  let section = file.section
+  if section == null {
+    let conv = egNewConversion(library)
+    egSkip(conv, library, "", "symbol", file.error)
+    return conv
+  }
+  return egLibraryOf(section, library)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Designs.
+
+fn egNote(conv: ImportedConversion, reason: string) {
+  let skip = PackSkip()
+  skip.kind = "design"
+  skip.reason = reason
+  conv.skipped.add(skip)
+}
+
+fn egNoteAll(conv: ImportedConversion, issues: List<string>) {
+  let seen = List<string>()
+  for issue in issues {
+    if !egHas(seen, issue) {
+      seen.add(issue)
+      egNote(conv, "converted without " + issue)
+    }
+  }
+}
+
+fn egLibraryIndex(design: ImportedDesign, name: string): i32 {
+  for i in 0..design.libraries.count {
+    if design.libraries[i].name == name {
+      return i
+    }
+  }
+  return -1
+}
+
+fn egPartIndex(design: ImportedDesign, designator: string): i32 {
+  for i in 0..design.parts.count {
+    if design.parts[i].designator == designator {
+      return i
+    }
+  }
+  return -1
+}
+
+// A schematic part's pin end where an instance puts it: the free end of the symbol's pin turned and moved with the instance.
+fn egPoint(x: f64, y: f64, instance: ImportedInstance): List<f64> {
+  let out = List<f64>()
+  var px = x
+  if instance.mirrored {
+    px = 0.0 - x
+  }
+  let degrees = instance.rotation * 180.0 / Math.PI
+  let c = egCos(degrees)
+  let s = egSin(degrees)
+  out.add(egSnap(instance.x + px * c - y * s))
+  out.add(egSnap(instance.y + px * s + y * c))
+  return out
+}
+
+// What a schematic's parts need of its libraries: the <part> and <library> elements.
+class EgSource {
+  var parts: List<XmlNode> = List<XmlNode>()
+  var libraries: List<XmlNode> = List<XmlNode>()
+}
+
+fn egLibraryNode(source: EgSource, name: string): XmlNode? {
+  for l in source.libraries {
+    if l.attr("name") == name {
+      return l
+    }
+  }
+  return null
+}
+
+fn egPartNode(source: EgSource, designator: string): XmlNode? {
+  for p in source.parts {
+    if p.attr("name") == designator {
+      return p
+    }
+  }
+  return null
+}
+
+// The symbol of a part's gate, or null.
+fn egSupplySymbol(source: EgSource, designator: string, gate: string): XmlNode? {
+  let part = egPartNode(source, designator)
+  if part == null {
+    return null
+  }
+  let library = egLibraryNode(source, part.attr("library"))
+  if library == null {
+    return null
+  }
+  let set = egFindSet(library, part.attr("deviceset"))
+  if set == null {
+    return null
+  }
+  let gates = set.child("gates")
+  if gates == null {
+    return null
+  }
+  for g in gates.all("gate") {
+    if g.attr("name") == gate {
+      return egFindSymbol(library, g.attr("symbol"))
+    }
+  }
+  return null
+}
+
+fn egSheetOf(node: XmlNode, source: EgSource, supplies: List<string>, index: i32, issues: List<string>): ImportedSheet {
+  let sheet = ImportedSheet()
+  sheet.name = "Sheet " + "${index + 1}"
+  let plain = node.child("plain")
+  if plain != null {
+    for g in plain.children {
+      if !egAddGraphic(g, sheet.graphics, true) {
+        issues.add("a '" + g.name + "' element on the sheet's drawing")
+      }
+    }
+  }
+  let instances = node.child("instances")
+  if instances != null {
+    for inst in instances.all("instance") {
+      let turn = egRot(inst.attr("rot"))
+      let placed = ImportedInstance()
+      placed.part = inst.attr("part")
+      placed.gate = inst.attr("gate")
+      placed.x = inst.number("x", 0.0)
+      placed.y = inst.number("y", 0.0)
+      placed.rotation = egRad(turn.degrees)
+      placed.mirrored = turn.mirrored
+      if egHas(supplies, placed.part) {
+        // A supply symbol is a power label of each pin's name.
+        let at = egSupplySymbol(source, placed.part, placed.gate)
+        if at != null {
+          for pin in at.all("pin") {
+            let label = ImportedLabel()
+            label.name = egShownName(pin.attr("name"))
+            let p = egPoint(pin.number("x", 0.0), pin.number("y", 0.0), placed)
+            label.x = p[0]
+            label.y = p[1]
+            label.rotation = placed.rotation
+            label.kind = ImportedLabelKind.Power
+            sheet.labels.add(label)
+          }
+        }
+      } else {
+        sheet.instances.add(placed)
+      }
+    }
+  }
+  let busses = node.child("busses")
+  if busses != null && busses.children.count > 0 {
+    issues.add("a bus")
+  }
+  let nets = node.child("nets")
+  if nets != null {
+    for net in nets.all("net") {
+      let name = net.attr("name")
+      let named = name != "" && !name.startsWith("N$")
+      for segment in net.all("segment") {
+        var labelled = false
+        var first = true
+        var fx = 0.0
+        var fy = 0.0
+        for item in segment.children {
+          if item.name == "wire" {
+            let x1 = item.number("x1", 0.0)
+            let y1 = item.number("y1", 0.0)
+            let x2 = item.number("x2", 0.0)
+            let y2 = item.number("y2", 0.0)
+            if first {
+              fx = x1
+              fy = y1
+              first = false
+            }
+            let curve = item.number("curve", 0.0)
+            if curve == 0.0 {
+              let w = ImportedWire()
+              w.x1 = x1
+              w.y1 = y1
+              w.x2 = x2
+              w.y2 = y2
+              sheet.wires.add(w)
+            } else {
+              let flat = List<f64>()
+              flat.add(x1)
+              flat.add(y1)
+              egFlatten(flat, x1, y1, x2, y2, curve)
+              for k in 0..(flat.count / 2 - 1) {
+                let w = ImportedWire()
+                w.x1 = flat[2 * k]
+                w.y1 = flat[2 * k + 1]
+                w.x2 = flat[2 * k + 2]
+                w.y2 = flat[2 * k + 3]
+                sheet.wires.add(w)
+              }
+            }
+          } else if item.name == "junction" {
+            let j = ImportedJunction()
+            j.x = item.number("x", 0.0)
+            j.y = item.number("y", 0.0)
+            sheet.junctions.add(j)
+          } else if item.name == "label" {
+            let label = ImportedLabel()
+            label.name = name
+            label.x = item.number("x", 0.0)
+            label.y = item.number("y", 0.0)
+            label.rotation = egRad(egRot(item.attr("rot")).degrees)
+            sheet.labels.add(label)
+            labelled = true
+          } else if item.name != "pinref" {
+            issues.add("a '" + item.name + "' in a net")
+          }
+        }
+        if !labelled && named && !first {
+          // The name is the net's: kept as a label where its first wire starts.
+          let label = ImportedLabel()
+          label.name = name
+          label.x = fx
+          label.y = fy
+          sheet.labels.add(label)
+        }
+      }
+    }
+  }
+  return sheet
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The board.
+
+// The copper layers the board uses: EAGLE's 1 and 16, and the inner ones that a signal draws on, numbered from the top.
+class EgCopper {
+  var inner: List<i32> = List<i32>()
+  var count: i32 = 2
+
+  fn indexOf(eagle: i32): i32 {
+    if eagle == 1 {
+      return 0
+    }
+    if eagle == 16 {
+      return this.count - 1
+    }
+    for i in 0..this.inner.count {
+      if this.inner[i] == eagle {
+        return i + 1
+      }
+    }
+    return 0
+  }
+
+  fn note(eagle: i32) {
+    if eagle < 2 || eagle > 15 {
+      return
+    }
+    for n in this.inner {
+      if n == eagle {
+        return
+      }
+    }
+    // Kept sorted, so the layers run from the top down.
+    var at = this.inner.count
+    for i in 0..this.inner.count {
+      if this.inner[i] > eagle && at == this.inner.count {
+        at = i
+      }
+    }
+    let sorted = List<i32>()
+    for i in 0..this.inner.count {
+      if i == at {
+        sorted.add(eagle)
+      }
+      sorted.add(this.inner[i])
+    }
+    if at == this.inner.count {
+      sorted.add(eagle)
+    }
+    this.inner = sorted
+    this.count = 2 + this.inner.count
+  }
+}
+
+fn egIsCopper(n: i32): bool => n >= 1 && n <= 16
+
+// Chains the board edge's pieces (each a polyline of x, y pairs) into closed loops. Returns the closed ones; an open chain is
+// counted in `open`.
+class EgLoops {
+  var loops: List<List<f64>> = List<List<f64>>()
+  var open: i32 = 0
+}
+
+fn egNear(ax: f64, ay: f64, bx: f64, by: f64): bool => Math.abs(ax - bx) < 0.001 && Math.abs(ay - by) < 0.001
+
+fn egChain(pieces: List<List<f64>>): EgLoops {
+  let result = EgLoops()
+  let used = List<bool>()
+  for p in pieces {
+    used.add(false)
+  }
+  for start in 0..pieces.count {
+    if used[start] {
+      continue
+    }
+    used[start] = true
+    let chain = List<f64>()
+    for v in pieces[start] {
+      chain.add(v)
+    }
+    var grew = true
+    while grew {
+      grew = false
+      let n = chain.count
+      if n >= 6 && egNear(chain[0], chain[1], chain[n - 2], chain[n - 1]) {
+        break
+      }
+      for k in 0..pieces.count {
+        if used[k] {
+          continue
+        }
+        let p = pieces[k]
+        let m = p.count
+        if egNear(chain[n - 2], chain[n - 1], p[0], p[1]) {
+          for i in 1..(m / 2) {
+            chain.add(p[2 * i])
+            chain.add(p[2 * i + 1])
+          }
+          used[k] = true
+          grew = true
+          break
+        } else if egNear(chain[n - 2], chain[n - 1], p[m - 2], p[m - 1]) {
+          var i = m / 2 - 2
+          while i >= 0 {
+            chain.add(p[2 * i])
+            chain.add(p[2 * i + 1])
+            i = i - 1
+          }
+          used[k] = true
+          grew = true
+          break
+        }
+      }
+    }
+    let n = chain.count
+    if n >= 8 && egNear(chain[0], chain[1], chain[n - 2], chain[n - 1]) {
+      chain.removeAt(n - 1)
+      chain.removeAt(n - 2)
+      result.loops.add(chain)
+    } else {
+      result.open = result.open + 1
+    }
+  }
+  return result
+}
+
+fn egCirclePolygon(cx: f64, cy: f64, r: f64): List<f64> {
+  let out = List<f64>()
+  for i in 0..32 {
+    let t = 2.0 * Math.PI * (f64)i / 32.0
+    out.add(egSnap(cx + r * Math.cos(t)))
+    out.add(egSnap(cy + r * Math.sin(t)))
+  }
+  return out
+}
+
+fn egRectanglePolygon(node: XmlNode): List<f64> {
+  let out = List<f64>()
+  let x1 = node.number("x1", 0.0)
+  let y1 = node.number("y1", 0.0)
+  let x2 = node.number("x2", 0.0)
+  let y2 = node.number("y2", 0.0)
+  out.add(x1)
+  out.add(y1)
+  out.add(x2)
+  out.add(y1)
+  out.add(x2)
+  out.add(y2)
+  out.add(x1)
+  out.add(y2)
+  return out
+}
+
+// The net a signal name is: the board's signals are named, an unnamed one "".
+fn egRulesOf(board: XmlNode, rules: ImportedRules) {
+  let designrules = board.child("designrules")
+  if designrules == null {
+    return
+  }
+  for param in designrules.all("param") {
+    let key = param.attr("name")
+    let value = egLength(param.attr("value"))
+    if key == "mdWireWire" {
+      rules.clearance = value
+    } else if key == "msWidth" {
+      rules.minTrackWidth = value
+    } else if key == "msDrill" {
+      rules.minDrill = value
+    } else if key == "rlMinPadTop" {
+      rules.minAnnularRing = value
+    } else if key == "rlMinViaOuter" && rules.minAnnularRing == 0.0 {
+      rules.minAnnularRing = value
+    }
+  }
+}
+
+// The via's layers: "1-16" runs from the top to the bottom.
+fn egExtent(text: string, copper: EgCopper, via: ImportedVia) {
+  via.fromCopper = 0
+  via.toCopper = copper.count - 1
+  let dash = text.indexOf("-")
+  if dash > 0 {
+    let a = f64.tryParse(text.substring(0, dash))
+    let b = f64.tryParse(text.substring(dash + 1, text.len()))
+    if a != null && b != null {
+      let from = copper.indexOf((i32)a)
+      let to = copper.indexOf((i32)b)
+      via.fromCopper = (i32)Math.min((f64)from, (f64)to)
+      via.toCopper = (i32)Math.max((f64)from, (f64)to)
+    }
+  }
+}
+
+fn egPrefixOf(designator: string): string {
+  var i = 0
+  while i < designator.len() {
+    let c = designator.codePointAt(i)
+    if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) {
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  if i == 0 {
+    return "U"
+  }
+  return designator.substring(0, i)
+}
+
+fn egBoardOf(node: XmlNode, design: ImportedDesign, boardLibs: List<PackConversion>, hasSchematic: bool, conv: ImportedConversion, issues: List<string>) {
+  let board = ImportedBoard()
+  design.board = board
+  egRulesOf(node, board.rules)
+  let copper = EgCopper()
+  let signals = node.child("signals")
+  if signals != null {
+    for signal in signals.all("signal") {
+      for item in signal.children {
+        if item.name == "wire" || item.name == "polygon" {
+          copper.note((i32)item.number("layer", 1.0))
+        } else if item.name == "via" {
+          let extent = item.attr("extent")
+          let dash = extent.indexOf("-")
+          if dash > 0 {
+            let a = f64.tryParse(extent.substring(0, dash))
+            let b = f64.tryParse(extent.substring(dash + 1, extent.len()))
+            if a != null {
+              copper.note((i32)a)
+            }
+            if b != null {
+              copper.note((i32)b)
+            }
+          }
+        }
+      }
+    }
+  }
+  board.copperCount = copper.count
+
+  // The libraries: the footprints a part may name. A library the schematic had keeps its own, and takes the packages it lacks.
+  for lc in boardLibs {
+    let at = egLibraryIndex(design, lc.library.name)
+    if at < 0 {
+      design.libraries.add(lc.library)
+    } else {
+      let own = design.libraries[at]
+      for f in lc.library.footprints {
+        var known = false
+        for g in own.footprints {
+          if g.name == f.name {
+            known = true
+          }
+        }
+        if !known {
+          own.footprints.add(f)
+        }
+      }
+    }
+    for s in lc.skipped {
+      conv.skipped.add(s)
+    }
+  }
+
+  // The parts on the board.
+  let elements = node.child("elements")
+  if elements != null {
+    for element in elements.all("element") {
+      let designator = element.attr("name")
+      let libraryName = element.attr("library")
+      let footprint = libraryName + ":" + element.attr("package")
+      var at = egPartIndex(design, designator)
+      if at < 0 {
+        // A part the schematic does not have (or there is no schematic): a footprint only, with a component of its own.
+        let part = ImportedPart()
+        part.designator = designator
+        part.value = element.attr("value")
+        part.footprint = footprint
+        let libAt = egLibraryIndex(design, libraryName)
+        if libAt >= 0 {
+          let library = design.libraries[libAt]
+          let componentName = element.attr("package")
+          var known = false
+          for c in library.components {
+            if c.name == componentName {
+              known = true
+            }
+          }
+          if !known {
+            let c = PackComponent()
+            c.name = componentName
+            c.prefix = egPrefixOf(designator)
+            let v = PackParameter()
+            v.name = "Value"
+            c.parameters.add(v)
+            let choice = PackFootprintChoice()
+            choice.footprint = footprint
+            c.footprints.add(choice)
+            library.components.add(c)
+          }
+          part.component = libraryName + ":" + componentName
+        }
+        design.parts.add(part)
+        at = design.parts.count - 1
+      } else {
+        design.parts[at].footprint = footprint
+      }
+      let turn = egRot(element.attr("rot"))
+      let placement = ImportedPlacement()
+      placement.part = designator
+      placement.x = element.number("x", 0.0)
+      placement.y = element.number("y", 0.0)
+      placement.rotation = egRad(turn.degrees)
+      placement.bottom = turn.mirrored
+      placement.locked = element.attr("locked") == "yes"
+      board.placements.add(placement)
+    }
+  }
+
+  // The signals.
+  if signals != null {
+    for signal in signals.all("signal") {
+      let net = signal.attr("name")
+      for item in signal.children {
+        if item.name == "contactref" {
+          let pn = ImportedPadNet()
+          pn.net = net
+          pn.part = item.attr("element")
+          pn.pad = item.attr("pad")
+          board.padNets.add(pn)
+        } else if item.name == "wire" {
+          let layer = (i32)item.number("layer", 1.0)
+          if egIsCopper(layer) {
+            let track = ImportedTrack()
+            track.net = net
+            track.copper = copper.indexOf(layer)
+            track.width = item.number("width", 0.25)
+            let x1 = item.number("x1", 0.0)
+            let y1 = item.number("y1", 0.0)
+            track.points.add(x1)
+            track.points.add(y1)
+            egFlatten(track.points, x1, y1, item.number("x2", 0.0), item.number("y2", 0.0), item.number("curve", 0.0))
+            board.tracks.add(track)
+          }
+        } else if item.name == "via" {
+          let via = ImportedVia()
+          via.net = net
+          via.x = item.number("x", 0.0)
+          via.y = item.number("y", 0.0)
+          via.drill = item.number("drill", 0.3)
+          via.diameter = item.number("diameter", 0.0)
+          if via.diameter <= 0.0 {
+            via.diameter = egAutoDiameter(via.drill)
+          }
+          egExtent(item.attr("extent"), copper, via)
+          board.vias.add(via)
+        } else if item.name == "polygon" {
+          let layer = (i32)item.number("layer", 1.0)
+          let pour = item.attr("pour")
+          if !egIsCopper(layer) {
+            issues.add("a polygon of a signal on a layer that is not copper")
+          } else if pour == "cutout" {
+            issues.add("a copper pour's cut-out")
+          } else {
+            if pour == "hatch" {
+              issues.add("a hatched pour (it is poured solid)")
+            }
+            let zone = ImportedZone()
+            zone.net = net
+            zone.copper = copper.indexOf(layer)
+            zone.points = egPolygonPoints(item)
+            zone.clearance = item.number("isolate", 0.0)
+            zone.minWidth = item.number("width", 0.0)
+            zone.priority = (i32)item.number("rank", 0.0)
+            zone.thermal = item.attr("thermals") != "no"
+            board.zones.add(zone)
+          }
+        } else {
+          issues.add("a '" + item.name + "' in a signal")
+        }
+      }
+    }
+  }
+
+  // The board's own drawing: its edge, its holes and its keep-outs, and the silkscreen and text.
+  let pieces = List<List<f64>>()
+  let plain = node.child("plain")
+  if plain != null {
+    for item in plain.children {
+      let layer = (i32)item.number("layer", 0.0)
+      if item.name == "hole" {
+        let h = ImportedHole()
+        h.x = item.number("x", 0.0)
+        h.y = item.number("y", 0.0)
+        h.drill = item.number("drill", 0.0)
+        board.holes.add(h)
+      } else if layer == 20 && item.name == "wire" {
+        let piece = List<f64>()
+        let x1 = item.number("x1", 0.0)
+        let y1 = item.number("y1", 0.0)
+        piece.add(x1)
+        piece.add(y1)
+        egFlatten(piece, x1, y1, item.number("x2", 0.0), item.number("y2", 0.0), item.number("curve", 0.0))
+        pieces.add(piece)
+      } else if layer == 20 && item.name == "circle" {
+        let poly = ImportedPolygon()
+        poly.points = egCirclePolygon(item.number("x", 0.0), item.number("y", 0.0), item.number("radius", 0.0))
+        board.cutouts.add(poly)
+      } else if layer >= 39 && layer <= 43 && (item.name == "polygon" || item.name == "rectangle" || item.name == "circle") {
+        let keepout = ImportedKeepOut()
+        if item.name == "polygon" {
+          keepout.points = egPolygonPoints(item)
+        } else if item.name == "rectangle" {
+          keepout.points = egRectanglePolygon(item)
+        } else {
+          keepout.points = egCirclePolygon(item.number("x", 0.0), item.number("y", 0.0), item.number("radius", 0.0))
+        }
+        // 39 and 40 keep parts off a side, 41 and 42 keep tracks and pours off a side, 43 keeps vias off every layer.
+        keepout.noTracks = layer == 41 || layer == 42
+        keepout.noPours = layer == 41 || layer == 42
+        keepout.noVias = layer == 43
+        keepout.noParts = layer == 39 || layer == 40
+        if layer == 39 || layer == 41 {
+          keepout.copper = 1
+        } else if layer == 40 || layer == 42 {
+          var mask = 1
+          for k in 1..board.copperCount {
+            mask = mask * 2
+          }
+          keepout.copper = mask
+        }
+        board.keepouts.add(keepout)
+      } else if !egAddGraphic(item, board.graphics, false) {
+        issues.add("a '" + item.name + "' on the board's drawing")
+      }
+    }
+  }
+  let chained = egChain(pieces)
+  var bestArea = 0.0
+  var best = -1
+  for i in 0..chained.loops.count {
+    let a = Math.abs(egSignedArea(chained.loops[i]))
+    if a > bestArea {
+      bestArea = a
+      best = i
+    }
+  }
+  for i in 0..chained.loops.count {
+    if i == best {
+      board.outline = chained.loops[i]
+    } else {
+      let poly = ImportedPolygon()
+      poly.points = chained.loops[i]
+      board.cutouts.add(poly)
+    }
+  }
+  if chained.open > 0 {
+    issues.add("a line of the board's edge that is not closed")
+  }
+  let classes = node.child("classes")
+  if classes != null {
+    for c in classes.all("class") {
+      if c.number("width", 0.0) > 0.0 || c.number("drill", 0.0) > 0.0 || c.children.count > 0 {
+        issues.add("the net classes' widths, drills and clearances")
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The schematic's parts.
+
+fn egSchematicParts(node: XmlNode, design: ImportedDesign, source: EgSource, supplies: List<string>) {
+  let parts = node.child("parts")
+  if parts == null {
+    return
+  }
+  for p in parts.all("part") {
+    let designator = p.attr("name")
+    source.parts.add(p)
+    let library = egLibraryNode(source, p.attr("library"))
+    if library == null {
+      continue
+    }
+    let set = egFindSet(library, p.attr("deviceset"))
+    if set == null {
+      continue
+    }
+    if egIsSupply(set, library) {
+      supplies.add(designator)
+      continue
+    }
+    let part = ImportedPart()
+    part.designator = designator
+    part.value = p.attr("value")
+    if part.value == "" {
+      part.value = p.attr("deviceset") + p.attr("device")
+    }
+    part.component = p.attr("library") + ":" + p.attr("deviceset")
+    let device = egFindDevice(set, p.attr("device"))
+    if device != null && device.attr("package") != "" {
+      part.footprint = p.attr("library") + ":" + device.attr("package")
+    }
+    for attribute in p.all("attribute") {
+      let parameter = PackParameter()
+      parameter.name = attribute.attr("name")
+      parameter.value = attribute.attr("value")
+      part.parameters.add(parameter)
+    }
+    design.parts.add(part)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// A design from its files.
+
+// A schematic file and a board file, either of them or both ("" for the one that is not given), as one design. `name` is the design's.
+fn readEagleDesign(schematic: string, board: string, name: string): ImportedConversion {
+  let conv = ImportedConversion()
+  conv.design.name = name
+  if schematic == "" && board == "" {
+    conv.error = "There is no file to read."
+    return conv
+  }
+  let design = conv.design
+  let issues = List<string>()
+  let source = EgSource()
+  let supplies = List<string>()
+
+  if schematic != "" {
+    let file = egOpen(schematic, "schematic")
+    let node = file.section
+    if node == null {
+      conv.error = "The schematic: " + file.error
+      return conv
+    }
+    let libraries = node.child("libraries")
+    if libraries != null {
+      for lib in libraries.all("library") {
+        source.libraries.add(lib)
+        let lc = egLibraryOf(lib, lib.attr("name"))
+        design.libraries.add(lc.library)
+        for s in lc.skipped {
+          conv.skipped.add(s)
+        }
+      }
+    }
+    egSchematicParts(node, design, source, supplies)
+    let sheets = node.child("sheets")
+    if sheets != null {
+      let all = sheets.all("sheet")
+      for i in 0..all.count {
+        design.sheets.add(egSheetOf(all[i], source, supplies, i, issues))
+      }
+    }
+    // EAGLE joins equal net names across sheets.
+    if design.sheets.count > 1 {
+      for sheet in design.sheets {
+        for label in sheet.labels {
+          if label.kind == ImportedLabelKind.Local {
+            label.kind = ImportedLabelKind.Global
+          }
+        }
+      }
+    }
+  }
+  if board != "" {
+    let file = egOpen(board, "board")
+    let node = file.section
+    if node == null {
+      conv.error = "The board: " + file.error
+      return conv
+    }
+    let boardLibs = List<PackConversion>()
+    let libraries = node.child("libraries")
+    if libraries != null {
+      for lib in libraries.all("library") {
+        boardLibs.add(egLibraryOf(lib, lib.attr("name")))
+      }
+    }
+    egBoardOf(node, design, boardLibs, schematic != "", conv, issues)
+  }
+  egNoteAll(conv, issues)
+  return conv
+}

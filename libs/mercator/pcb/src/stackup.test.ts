@@ -119,6 +119,9 @@ const options = (over: Partial<FabOptions> = {}): FabOptions => ({
   job: true,
   bom: false,
   cpl: false,
+  ipcD356: false,
+  gerberX3: false,
+  ipc2581: false,
   rotationOffsets: {},
   ...over
 });

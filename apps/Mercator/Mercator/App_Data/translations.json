@@ -2172,6 +2172,16 @@
       "fr": "Dessiner une zone d'exclusion où pistes, vias, plans ou composants ne peuvent aller (KEEPOUT)",
       "nl": "Een verbodszone tekenen waar sporen, via’s, kopervlakken of onderdelen niet mogen komen (KEEPOUT)"
     },
+    "cmdPcbKicadExport": {
+      "en": "Export to KiCad",
+      "fr": "Exporter vers KiCad",
+      "nl": "Exporteren naar KiCad"
+    },
+    "cmdPcbKicadExportTitle": {
+      "en": "Write the design as a KiCad project, its sheets, its board and its parts, in one zip (KICADEXPORT)",
+      "fr": "Écrire la conception en projet KiCad, ses feuilles, sa carte et ses composants, dans un zip (KICADEXPORT)",
+      "nl": "Het ontwerp als KiCad-project schrijven, met zijn bladen, zijn printplaat en zijn onderdelen, in één zip (KICADEXPORT)"
+    },
     "cmdPcbLabel": {
       "en": "Net label",
       "fr": "Étiquette de net",
@@ -8039,6 +8049,11 @@
       "fr": "la création des fichiers de fabrication",
       "nl": "het maken van de fabricagebestanden"
     },
+    "linkOutputKicad": {
+      "en": "exporting to KiCad",
+      "fr": "l’export vers KiCad",
+      "nl": "het exporteren naar KiCad"
+    },
     "linkOutputPlot": {
       "en": "printing",
       "fr": "l’impression",
@@ -9233,6 +9248,11 @@
       "en": "The keep-out forbids vias.",
       "fr": "La zone d'exclusion interdit les vias.",
       "nl": "De verbodszone verbiedt via’s."
+    },
+    "messagePcbKicadMade": {
+      "en": "KiCad project written, {0} files, downloaded as {1}.",
+      "fr": "Projet KiCad écrit, {0} fichiers, téléchargé dans {1}.",
+      "nl": "KiCad-project geschreven, {0} bestanden, gedownload als {1}."
     },
     "messagePcbLengthGroupMade": {
       "en": "Length group made with {0} nets.",
@@ -11874,6 +11894,71 @@
       "fr": "Nominale",
       "nl": "Nominaal"
     },
+    "pcbDesignImport": {
+      "en": "Import a design…",
+      "fr": "Importer une conception…",
+      "nl": "Een ontwerp importeren…"
+    },
+    "pcbDesignImportClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "pcbDesignImportEpro": {
+      "en": "{0}: EasyEDA Pro's .epro is not read. Export the design from EasyEDA Standard as its JSON source, and import that",
+      "fr": "{0} : le .epro d’EasyEDA Pro n’est pas lu. Exportez la conception depuis EasyEDA Standard en source JSON, et importez celle-ci",
+      "nl": "{0}: het .epro-bestand van EasyEDA Pro wordt niet gelezen. Exporteer het ontwerp uit EasyEDA Standard als JSON-bron, en importeer die"
+    },
+    "pcbDesignImportFailed": {
+      "en": "The design could not be imported: {0}",
+      "fr": "La conception n’a pas pu être importée : {0}",
+      "nl": "Het ontwerp kon niet worden geïmporteerd: {0}"
+    },
+    "pcbDesignImportHeading": {
+      "en": "Design imported",
+      "fr": "Conception importée",
+      "nl": "Ontwerp geïmporteerd"
+    },
+    "pcbDesignImportNone": {
+      "en": "None of the files is a design: {0}",
+      "fr": "Aucun des fichiers n’est une conception : {0}",
+      "nl": "Geen van de bestanden is een ontwerp: {0}"
+    },
+    "pcbDesignImportNotRead": {
+      "en": "{0}: not an EAGLE schematic or board, nor an EasyEDA file, so it was left out",
+      "fr": "{0} : ni un schéma ou une carte EAGLE, ni un fichier EasyEDA ; il a été laissé de côté",
+      "nl": "{0}: geen schema of printplaat van EAGLE, en geen bestand van EasyEDA; het is weggelaten"
+    },
+    "pcbDesignImportOpen": {
+      "en": "Open the design",
+      "fr": "Ouvrir la conception",
+      "nl": "Het ontwerp openen"
+    },
+    "pcbDesignImportPart": {
+      "en": "{0}: an EasyEDA symbol or footprint, not a design. Import it with “Import parts…” in the Parts library",
+      "fr": "{0} : un symbole ou une empreinte EasyEDA, pas une conception. Importez-le avec « Importer des composants… » dans la Bibliothèque de composants",
+      "nl": "{0}: een symbool of footprint van EasyEDA, geen ontwerp. Importeer het met “Onderdelen importeren…” in de Onderdelenbibliotheek"
+    },
+    "pcbDesignImportSkipped": {
+      "en": "Left out",
+      "fr": "Laissé de côté",
+      "nl": "Weggelaten"
+    },
+    "pcbDesignImportTitle": {
+      "en": "Make a new design from an EAGLE schematic and board (.sch, .brd, one or both) or an EasyEDA file (.json)",
+      "fr": "Créer une conception à partir d’un schéma et d’une carte EAGLE (.sch, .brd, l’un ou les deux) ou d’un fichier EasyEDA (.json)",
+      "nl": "Een nieuw ontwerp maken van een EAGLE-schema en -printplaat (.sch, .brd, een van beide of allebei) of een EasyEDA-bestand (.json)"
+    },
+    "pcbDesignImported": {
+      "en": "The design {0} was made. Some of the file could not be taken over:",
+      "fr": "La conception {0} a été créée. Une partie du fichier n’a pas pu être reprise :",
+      "nl": "Het ontwerp {0} is gemaakt. Een deel van het bestand kon niet worden overgenomen:"
+    },
+    "pcbDesignImporting": {
+      "en": "Importing…",
+      "fr": "Import en cours…",
+      "nl": "Bezig met importeren…"
+    },
     "pcbDialogCancelTitle": {
       "en": "Close without placing anything",
       "fr": "Fermer sans rien placer",
@@ -11924,6 +12009,16 @@
       "fr": "Autre (noms X2 simples)",
       "nl": "Andere (gewone X2-namen)"
     },
+    "pcbFabGerberX3": {
+      "en": "Gerber X3 component layers",
+      "fr": "Couches de composants Gerber X3",
+      "nl": "Gerber X3-componentlagen"
+    },
+    "pcbFabGerberX3Title": {
+      "en": "A Gerber file per side with each part: its reference, position, rotation, value, footprint, outline and pins, for the assembler",
+      "fr": "Un fichier Gerber par face avec chaque composant : sa référence, sa position, sa rotation, sa valeur, son empreinte, son contour et ses broches, pour l’assembleur",
+      "nl": "Een Gerber-bestand per zijde met elk onderdeel: zijn referentie, positie, rotatie, waarde, footprint, omtrek en pinnen, voor de assembleur"
+    },
     "pcbFabHouse": {
       "en": "Fab",
       "fr": "Fabricant",
@@ -11933,6 +12028,26 @@
       "en": "The fab whose file names the set takes",
       "fr": "Le fabricant dont le jeu prend les noms de fichiers",
       "nl": "De fabrikant van wie de set de bestandsnamen neemt"
+    },
+    "pcbFabIpc2581": {
+      "en": "IPC-2581",
+      "fr": "IPC-2581",
+      "nl": "IPC-2581"
+    },
+    "pcbFabIpc2581Title": {
+      "en": "The whole board in one IPC-2581 file: the stack-up, the layers, the drills, the parts, the nets and the BOM",
+      "fr": "Toute la carte dans un fichier IPC-2581 : l’empilage, les couches, les perçages, les composants, les réseaux et la nomenclature",
+      "nl": "De hele print in één IPC-2581-bestand: de opbouw, de lagen, de boringen, de onderdelen, de netten en de stuklijst"
+    },
+    "pcbFabIpcD356": {
+      "en": "IPC-D-356A netlist",
+      "fr": "Netlist IPC-D-356A",
+      "nl": "IPC-D-356A-netlijst"
+    },
+    "pcbFabIpcD356Title": {
+      "en": "The netlist the fab tests the bare board against: each pad and via with its net, position and drill",
+      "fr": "La netlist avec laquelle le fabricant teste la carte nue : chaque pastille et via avec son réseau, sa position et son perçage",
+      "nl": "De netlijst waarmee de fabrikant de kale print test: elke pad en via met zijn net, positie en boring"
     },
     "pcbFabJob": {
       "en": "Job file (.gbrjob)",
@@ -12759,6 +12874,11 @@
       "fr": "Fiche technique",
       "nl": "Datasheet"
     },
+    "pcbPartsEasyedaDesign": {
+      "en": "{0}: an EasyEDA design, not a part. Import it with “Import a design…” in the list of PCB designs",
+      "fr": "{0} : une conception EasyEDA, pas un composant. Importez-la avec « Importer une conception… » dans la liste des circuits imprimés",
+      "nl": "{0}: een ontwerp van EasyEDA, geen onderdeel. Importeer het met “Een ontwerp importeren…” in de lijst met printplaatontwerpen"
+    },
     "pcbPartsFootprints": {
       "en": "Footprints",
       "fr": "Empreintes",
@@ -12775,9 +12895,9 @@
       "nl": "Bron"
     },
     "pcbPartsImport": {
-      "en": "Import KiCad parts…",
-      "fr": "Importer des composants KiCad…",
-      "nl": "KiCad-onderdelen importeren…"
+      "en": "Import parts…",
+      "fr": "Importer des composants…",
+      "nl": "Onderdelen importeren…"
     },
     "pcbPartsImportFailed": {
       "en": "The import failed: {0}",
@@ -12785,9 +12905,9 @@
       "nl": "Het importeren is mislukt: {0}"
     },
     "pcbPartsImportTitle": {
-      "en": "Read KiCad's symbol libraries (.kicad_sym) and footprints (.kicad_mod) into your own parts",
-      "fr": "Lire les bibliothèques de symboles (.kicad_sym) et les empreintes (.kicad_mod) de KiCad dans vos propres composants",
-      "nl": "De symboolbibliotheken (.kicad_sym) en footprints (.kicad_mod) van KiCad inlezen als je eigen onderdelen"
+      "en": "Read KiCad's symbol libraries (.kicad_sym) and footprints (.kicad_mod), EAGLE's libraries (.lbr) and EasyEDA's symbols and footprints (.json) into your own parts",
+      "fr": "Lire les bibliothèques de symboles (.kicad_sym) et les empreintes (.kicad_mod) de KiCad, les bibliothèques d’EAGLE (.lbr) et les symboles et empreintes d’EasyEDA (.json) dans vos propres composants",
+      "nl": "De symboolbibliotheken (.kicad_sym) en footprints (.kicad_mod) van KiCad, de bibliotheken van EAGLE (.lbr) en de symbolen en footprints van EasyEDA (.json) inlezen als je eigen onderdelen"
     },
     "pcbPartsImported": {
       "en": "Parts imported: {0}.",
@@ -12870,9 +12990,9 @@
       "nl": "Geen enkel onderdeel komt overeen."
     },
     "pcbPartsNotKicad": {
-      "en": "{0}: not a KiCad symbol library or footprint",
-      "fr": "{0} : ni une bibliothèque de symboles ni une empreinte KiCad",
-      "nl": "{0}: geen symboolbibliotheek of footprint van KiCad"
+      "en": "{0}: not a KiCad symbol library or footprint, an EAGLE library, or an EasyEDA symbol or footprint",
+      "fr": "{0} : ni une bibliothèque de symboles ou une empreinte KiCad, ni une bibliothèque EAGLE, ni un symbole ou une empreinte EasyEDA",
+      "nl": "{0}: geen symboolbibliotheek of footprint van KiCad, geen bibliotheek van EAGLE, en geen symbool of footprint van EasyEDA"
     },
     "pcbPartsOpen": {
       "en": "Open",

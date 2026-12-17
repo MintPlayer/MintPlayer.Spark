@@ -2,6 +2,7 @@ import { EndType, inflatePaths, JoinType, makePath, type Path64 } from 'clipper2
 import { GerberWriter } from './generated/gerber';
 import { ExcellonWriter } from './generated/excellon';
 import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
+import { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 import type { FabBoard, FabFile, FabOptions, FabPad, FabPart, FabVia } from './fab-board';
 
 // The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
@@ -457,6 +458,29 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
   if (options.stackup) {
     job.hasStackup = true;
     job.stackup = options.stackup;
+  }
+
+  // The choices, each off by default. The job file lists each one it writes: the component layers by their X3 function, the others as "Other".
+  if (options.gerberX3) {
+    const n = board.copperCount;
+    for (const side of [0, 1]) {
+      const fileFunction = side === 0 ? 'Component,L1,Top' : `Component,L${n},Bot`;
+      const slot: LayerSlot = { fileFunction, role: 'silk', index: side, name: `${stem}-component-${side === 0 ? 'top' : 'bottom'}.gbr` };
+      const text = fabComponentLayer(board, side, () => newGerber(board, options, slot, stem, guid));
+      if (text === null) continue;
+      files.push({ name: slot.name, text });
+      job.add(slot.name, fileFunction, 'Positive');
+    }
+  }
+  if (options.ipcD356) {
+    const name = `${stem}-ipc356.ipc`;
+    files.push({ name, text: fabIpc356(board, stem, options.software, options.version) });
+    job.add(name, 'Other,IPC-D-356A', 'Positive');
+  }
+  if (options.ipc2581) {
+    const name = `${stem}.ipc2581.xml`;
+    files.push({ name, text: fabIpc2581(board, stem, options.software, options.version, options.date) });
+    job.add(name, 'Other,IPC-2581C', 'Positive');
   }
 
   if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });

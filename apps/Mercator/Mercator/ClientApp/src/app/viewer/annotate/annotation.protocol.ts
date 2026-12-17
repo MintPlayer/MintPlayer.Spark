@@ -175,6 +175,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
   | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null }
+  /** §5.11 I1: the design as a KiCad project, its files named after `name`. */
+  | { readonly kind: 'pcbKicad'; readonly name: string }
   /** §5.10 T6: BODY3D's form: the footprint drawing's 3D body. */
   | { readonly kind: 'pcbBody3d' }
   /** §5.10 T7: the board in 3D, and the model files its parts name. */
@@ -230,6 +232,10 @@ export interface PcbFabRequest {
   readonly job: boolean;
   readonly bom: boolean;
   readonly cpl: boolean;
+  /** More files, each off by default (§5.7): IPC-D-356A, Gerber X3 component layers, IPC-2581 revision C. */
+  readonly ipcD356: boolean;
+  readonly gerberX3: boolean;
+  readonly ipc2581: boolean;
   readonly rotationOffsets: Readonly<Record<string, number>>;
 }
 
@@ -379,6 +385,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
+  /** The project's files, by their paths in the zip; none: the drawing is no design. */
+  | { readonly kind: 'pcbKicad'; readonly files: readonly FabFile[] }
   /** `footprint`: the drawing is a footprint, which has a body; `body` null: none. */
   | { readonly kind: 'pcbBody3d'; readonly footprint: boolean; readonly body: Body3DSettings | null }
   /** `board` null: the drawing is no design. */

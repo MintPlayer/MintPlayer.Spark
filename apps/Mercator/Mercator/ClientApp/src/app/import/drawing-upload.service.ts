@@ -366,6 +366,29 @@ export class DrawingUploadService {
     return { key: created.key, name: free };
   }
 
+  /**
+   * A new PCB design of `build`'s drawing at the top level (PCB PRD §5.11 I6, an imported design): under `name`, or the first free
+   * " (n)" after it among the user's designs. `build` gets the empty drawing template and returns the design made in it. A failed
+   * import deletes the drawing it made.
+   */
+  async makePcbDesign(
+    name: string,
+    build: (template: CadDocument) => CadDocument,
+    { signal, progress }: ImportOptions = {},
+  ): Promise<{ key: string; name: string }> {
+    const [{ writeDocumentDxf }, { newDrawingTemplate }, listed] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[] }>('/api/mercator/drawings?kind=PcbDesign')),
+    ]);
+    signal?.throwIfAborted();
+    const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
+    const document = build(await newDrawingTemplate());
+    const created = await this.createDrawing({ name: free, kind: 'PcbDesign', folderId: null });
+    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
+    return { key: created.key, name: free };
+  }
+
   /** Deletes a drawing this upload made, when what it was made for failed. */
   async discard(key: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(key)}`)).catch(() => undefined);
@@ -399,7 +422,7 @@ export class DrawingUploadService {
   private async createDrawing(body: {
     name: string;
     crs?: string;
-    kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint';
+    kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint' | 'PcbDesign';
     folderId?: string | null;
     library?: string | null;
     upstream?: string | null;

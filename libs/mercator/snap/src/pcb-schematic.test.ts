@@ -150,6 +150,7 @@ describe('WIRE routes', () => {
       'pcbBom',
       'pcbBoardExport',
       'pcbBoard3d',
+      'pcbKicadExport',
     ]);
   });
 });

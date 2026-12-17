@@ -23,6 +23,7 @@ import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
 import { board3dFacts } from './pcb-board-3d';
+import { pcbKicadProject } from './pcb-kicad';
 import { boardWithFills } from './pcb-board-view';
 import { boardStackup } from './pcb-stackup';
 import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-variant';
@@ -37,10 +38,15 @@ import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-varian
 // production-build.test.mjs).
 
 /** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
-export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' }>;
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' | 'pcbKicad' }>;
 
 export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
-  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d';
+  query.kind === 'pcbFabFacts' ||
+  query.kind === 'pcbFab' ||
+  query.kind === 'pcbBom' ||
+  query.kind === 'pcbBoardExport' ||
+  query.kind === 'pcbBoard3d' ||
+  query.kind === 'pcbKicad';
 
 /** The board's manufacturing outputs and the BOM, from the session as it is now. */
 export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequest, query: PcbOutputQuery): Promise<void> {
@@ -55,6 +61,8 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
       if (design === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
       return { kind: 'pcbBoard3d', ...(await board3dFacts(host, document, design, await pcbFabBoard(host, document, design, ''))) };
     }
+    // §5.11 I1: the design as a KiCad project.
+    if (query.kind === 'pcbKicad') return { kind: 'pcbKicad', files: design === null ? [] : await pcbKicadProject(host, document, design, query.name) };
     return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
@@ -240,11 +248,15 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     const { fitted, parameters } = variantPart(design, part, variant);
     const own = parameterOf(parameters, VALUE_PARAMETER);
     const value = own !== '' ? own : parameterOf(component?.parameters ?? [], VALUE_PARAMETER) || (component?.name ?? '');
+    const footprint = part.footprint !== '' ? part.footprint : block;
+    // §5.11 I5: Gerber X3's height is the body's (§5.10 T4), when the footprint sets one; its mount and outline come from the pads.
+    const height = component?.footprints.find((choice) => choice.block === footprint)?.body?.height ?? 0;
     return {
+      ...(height > 0 ? { height } : {}),
       designator: part.designator,
       component: component?.name ?? '',
       value,
-      footprint: part.footprint !== '' ? part.footprint : block,
+      footprint,
       x,
       y,
       rotation,
@@ -310,6 +322,9 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     job: request.job,
     bom: request.bom,
     cpl: request.cpl,
+    ipcD356: request.ipcD356,
+    gerberX3: request.gerberX3,
+    ipc2581: request.ipc2581,
     rotationOffsets: request.rotationOffsets,
     // §5.9 A4: the job file's MaterialStackup, the design's own or the generic one.
     stackup: boardStackup(design, board.copperCount),
