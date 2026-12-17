@@ -19,7 +19,17 @@ export type Item3D =
   /** Faces up on side 0 (the top) and down on side 1. */
   | { readonly kind: 'flat'; readonly layer: Board3DLayer; readonly side: number; readonly pieces: readonly Piece3D[]; readonly z: number; readonly color: Rgba3D }
   | { readonly kind: 'tube'; readonly layer: Board3DLayer; readonly x: number; readonly y: number; readonly outer: number; readonly inner: number; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
-  | { readonly kind: 'body'; readonly layer: 'parts'; readonly designator: string; readonly pieces: readonly Piece3D[]; readonly z0: number; readonly z1: number; readonly color: Rgba3D }
+  /** `model`: the key of the model that replaces this box once it is read; the box stands in while it is not (or cannot be). */
+  | {
+      readonly kind: 'body';
+      readonly layer: 'parts';
+      readonly designator: string;
+      readonly pieces: readonly Piece3D[];
+      readonly z0: number;
+      readonly z1: number;
+      readonly color: Rgba3D;
+      readonly model?: string;
+    }
   /** `matrix` is 16 numbers, column-major, in mm. */
   | { readonly kind: 'model'; readonly layer: 'parts'; readonly designator: string; readonly key: string; readonly matrix: readonly number[] };
 
@@ -330,7 +340,6 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
     if (part.model) {
       items.push({ kind: 'model', layer: 'parts', designator: part.designator, key: part.model.key, matrix: modelMatrix(part, part.model, T) });
       grow(e, f);
-      continue;
     }
     const mine = board.pads.filter((p) => p.designator === part.designator);
     let outline = part.outline;
@@ -349,10 +358,12 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
     const placed: number[] = [];
     for (let i = 0; i + 1 < outline.length; i += 2) placed.push(a * outline[i] + c * outline[i + 1] + e, b * outline[i] + d * outline[i + 1] + f);
     const [z0, z1] = part.side === 0 ? [T + Z_BODY, T + Z_BODY + part.height] : [-Z_BODY - part.height, -Z_BODY];
-    items.push({ kind: 'body', layer: 'parts', designator: part.designator, pieces: [[placed]], z0, z1, color: BODY_GREY });
+    items.push({ kind: 'body', layer: 'parts', designator: part.designator, pieces: [[placed]], z0, z1, color: BODY_GREY, ...(part.model ? { model: part.model.key } : {}) });
     for (let i = 0; i + 1 < placed.length; i += 2) grow(placed[i], placed[i + 1]);
     grow(placed[0], placed[1], z0);
     grow(placed[0], placed[1], z1);
+    // A model has its own leads.
+    if (part.model) continue;
 
     // The leads of a through-hole part: from past the far side into the body.
     for (const p of mine.filter(drilled)) {

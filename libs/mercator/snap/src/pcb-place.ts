@@ -32,6 +32,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
+import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
@@ -158,8 +159,12 @@ export interface ComponentSource {
   readonly parameters: readonly { readonly name: string; readonly value: string }[];
   /** Each gate's name and the block of its symbol (the symbol drawing's name). */
   readonly gates: readonly { readonly name: string; readonly block: string }[];
-  /** Each footprint's block (the footprint drawing's name) and its pin-to-pad map. */
-  readonly footprints: readonly { readonly block: string; readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[] }[];
+  /** Each footprint's block (the footprint drawing's name), its pin-to-pad map, and its 3D body (§5.10 T6; null or absent: none). */
+  readonly footprints: readonly {
+    readonly block: string;
+    readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[];
+    readonly body?: Body3DSettings | null;
+  }[];
   /** The blocks the gates and footprints name, each a payload of one block (`partBlockPayload`). */
   readonly blocks: readonly ClipboardPayload[];
 }
@@ -200,6 +205,8 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
     Object.assign(new PcbFootprintChoice(), {
       block: f.block,
       pinPads: f.pinPads.map((p) => Object.assign(new PcbPinPads(), { gate: p.gate, pin: p.pin, pads: [...p.pads] })),
+      // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
+      body: storedBody3d(f.body),
     }),
   );
 }
@@ -398,7 +405,11 @@ export type PcbOp =
   // §5.9 A10: the variants and the active one (empty: none).
   | { readonly op: 'variants'; readonly variants: readonly VariantSettings[]; readonly active: string }
   // §5.9 A8: an image's dark areas on the silkscreen, as solid hatches, on the top or the bottom.
-  | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean };
+  | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean }
+  // §5.10 T6: a footprint drawing's 3D body; null for none. The only op of a footprint drawing: every other is a design's.
+  | { readonly op: 'body3d'; readonly body: Body3DSettings | null }
+  // §5.10 T7: the board's solder mask and silkscreen colours, by name or #rrggbb (the 3D view's).
+  | { readonly op: 'boardColors'; readonly mask: string; readonly silk: string };
 
 /** A shape OUTLINE's Drawing option picked (§5.8 J6), and what it becomes on the board. */
 export interface LinkedShapePick {

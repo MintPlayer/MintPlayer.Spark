@@ -56,6 +56,7 @@ import {
   titleBlockShapes,
   unitsPerMetreOf,
   isPcbDesign,
+  body3dSettings,
   type AnnotationChange,
   type AttributeSpec,
   type BlockOp,
@@ -173,6 +174,11 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host) };
     if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part) };
     if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, query.ask) };
+    // §5.10 T6: BODY3D's form opens with the footprint's body as it is.
+    if (query.kind === 'pcbBody3d') {
+      const pcb = host.view.builder.entities([]).document.header.pcb;
+      return { kind: 'pcbBody3d', footprint: pcb?.kind === 'Footprint', body: body3dSettings(pcb?.part?.body) };
+    }
     if (query.kind === 'pcbStack') {
       const document = host.view.builder.entities([]).document;
       const design = document.header.pcb;
@@ -187,7 +193,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }
-    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport') {
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d') {
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }

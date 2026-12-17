@@ -392,6 +392,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbPlaceholder: icon(path('M5 3.5H3.5V12.5H5M11 3.5H12.5V12.5H11') + ref('M6.5 10L8 6L9.5 10M7 8.8H9')),
   pcbPin1: icon('<circle cx="8" cy="8" r="4.5"/>' + dot(8, 8)),
   pcbPinsOnGrid: icon(path('M3 3H13V13H3Z') + ref('M3 8H13M8 3V13') + dot(8, 8)),
+  // §5.10 T6: a footprint's 3D body, a box seen from a corner.
+  pcbBody3d: icon(path('M8 2L14 5V11L8 14L2 11V5Z') + ref('M2 5L8 8L14 5M8 8V14')),
   // PCB PRD §5.5: a design's schematic tools.
   pcbPlace: icon(path('M5 4H11V12H5Z') + ref('M2 6H5M2 10H5M11 6H14M11 10H14')),
   pcbWire: icon(path('M2 12H8V4H14') + dot(2, 12) + dot(14, 4)),
@@ -427,6 +429,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbFab: icon(path('M2 5H10V13H2Z') + ref('M9 7L14 2M10.5 2H14V5.5')),
   pcbBom: icon(path('M6 4H14M6 8H14M6 12H14') + ref('M2 3H4V5H2ZM2 7H4V9H2ZM2 11H4V13H2Z')),
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
+  // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
+  pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
   // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with
   // wires leaving it; another gate added beside a placed one; two pins crossing; two gates trading places.
   pcbHierLabel: icon(path('M2 8H4') + ref('M4 8L6.5 5.5H11.5L14 8L11.5 10.5H6.5Z') + dot(2, 8)),

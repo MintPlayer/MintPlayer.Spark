@@ -1,4 +1,4 @@
-import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Board3D, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
   AttributeSpec,
@@ -20,7 +20,27 @@ import type {
   UnitsChoice,
   StackupLayerSettings,
   VariantSettings,
+  Body3DSettings,
 } from '@mintplayer/mercator-snap';
+
+/** A model file a part of the board names (§5.10 T7): the footprint drawing's key, the file's id and its format; `key` joins them. */
+export interface PcbModelFile {
+  readonly key: string;
+  readonly drawing: string;
+  readonly file: string;
+  readonly format: string;
+}
+
+/**
+ * §5.10 T7: the board in 3D (null: the drawing is no design), the model files it names, and the mask's and silkscreen's colours the
+ * design sets, which the 3D window offers to change.
+ */
+export interface Board3DFacts {
+  readonly board: Board3D | null;
+  readonly models: readonly PcbModelFile[];
+  readonly maskColor: string;
+  readonly silkColor: string;
+}
 
 /** What P6's page asks the worker (§5.9): a command's query, or what a form opens with. */
 export type PcbAdvancedAsk =
@@ -133,6 +153,10 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
   | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null }
+  /** §5.10 T6: BODY3D's form: the footprint drawing's 3D body. */
+  | { readonly kind: 'pcbBody3d' }
+  /** §5.10 T7: the board in 3D, and the model files its parts name. */
+  | { readonly kind: 'pcbBoard3d' }
   /** §5.8 J5–J7 (D22): the links the drawing holds, each with the conflicts the drawing knows of. */
   | { readonly kind: 'links' }
   /** §5.8 J7 (TIE): the named points of the reference `entity` is (a board's connectors), where the reference draws them now. */
@@ -333,6 +357,10 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
+  /** `footprint`: the drawing is a footprint, which has a body; `body` null: none. */
+  | { readonly kind: 'pcbBody3d'; readonly footprint: boolean; readonly body: Body3DSettings | null }
+  /** `board` null: the drawing is no design. */
+  | ({ readonly kind: 'pcbBoard3d' } & Board3DFacts)
   | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
   | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] };
 

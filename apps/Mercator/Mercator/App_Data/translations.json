@@ -1977,6 +1977,21 @@
       "fr": "Router le chevelu, en entier ou les nets sélectionnés, passe après passe ; Échap arrête et garde ce qui est routé (AUTOROUTE)",
       "nl": "De ratsnest routeren, helemaal of de geselecteerde nets, ronde na ronde; Esc stopt en houdt wat gerouteerd is (AUTOROUTE)"
     },
+    "cmdPcbBoard3d": {
+      "en": "Board in 3D",
+      "fr": "Carte en 3D",
+      "nl": "Printplaat in 3D"
+    },
+    "cmdPcbBoard3dTitle": {
+      "en": "Show the board in 3D, with its parts: turn it, see it from each side, and save the view as PNG or the board as GLB (BOARD3D, 3D)",
+      "fr": "Montrer la carte en 3D, avec ses composants : la tourner, la voir de chaque côté, et enregistrer la vue en PNG ou la carte en GLB (BOARD3D, 3D)",
+      "nl": "De printplaat in 3D tonen, met zijn onderdelen: draaien, van elke kant bekijken, en het beeld als PNG of de print als GLB bewaren (BOARD3D, 3D)"
+    },
+    "cmdPcbBoardColors": {
+      "en": "Board colours",
+      "fr": "Couleurs de la carte",
+      "nl": "Kleuren van de print"
+    },
     "cmdPcbBoardExport": {
       "en": "Board as a drawing",
       "fr": "Carte en dessin",
@@ -1996,6 +2011,16 @@
       "en": "The copper layers (1, 2, 4 or 6), the board's thickness, the copper weight per layer and the surface finish",
       "fr": "Les couches de cuivre (1, 2, 4 ou 6), l'épaisseur de la carte, le grammage de cuivre par couche et la finition de surface",
       "nl": "De koperlagen (1, 2, 4 of 6), de dikte van de printplaat, het kopergewicht per laag en de oppervlakteafwerking"
+    },
+    "cmdPcbBody3d": {
+      "en": "3D body",
+      "fr": "Corps 3D",
+      "nl": "3D-behuizing"
+    },
+    "cmdPcbBody3dTitle": {
+      "en": "Give the footprint its 3D body: a model file of this drawing (glTF, GLB, OBJ or STEP) placed by its offset, rotation and scale, or a box of a height (BODY3D)",
+      "fr": "Donner à l'empreinte son corps 3D : un fichier de modèle de ce dessin (glTF, GLB, OBJ ou STEP) placé par son décalage, sa rotation et son échelle, ou une boîte d'une hauteur (BODY3D)",
+      "nl": "De footprint zijn 3D-behuizing geven: een modelbestand van deze tekening (glTF, GLB, OBJ of STEP), geplaatst met zijn verschuiving, draaiing en schaal, of een blok van een hoogte (BODY3D)"
     },
     "cmdPcbBom": {
       "en": "Bill of materials",
@@ -9254,6 +9279,11 @@
       "fr": "Ce dessin n'est pas une conception de circuit imprimé.",
       "nl": "Deze tekening is geen printontwerp."
     },
+    "messagePcbNotFootprint": {
+      "en": "This drawing is no footprint: only a footprint has a 3D body.",
+      "fr": "Ce dessin n'est pas une empreinte : seule une empreinte a un corps 3D.",
+      "nl": "Deze tekening is geen footprint: alleen een footprint heeft een 3D-behuizing."
+    },
     "messagePcbOutlineHoleCircle": {
       "en": "A hole is a circle: that shape becomes a cut-out",
       "fr": "Un trou est un cercle : cette forme devient une découpe",
@@ -11159,6 +11189,146 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "pcbBoard3dFitTitle": {
+      "en": "Frame the whole board",
+      "fr": "Cadrer toute la carte",
+      "nl": "De hele print in beeld brengen"
+    },
+    "pcbBoard3dGlb": {
+      "en": "GLB",
+      "fr": "GLB",
+      "nl": "GLB"
+    },
+    "pcbBoard3dGlbTitle": {
+      "en": "Save the board as a 3D file (.glb), with the layers shown, for another 3D program",
+      "fr": "Enregistrer la carte en fichier 3D (.glb), avec les couches affichées, pour un autre programme 3D",
+      "nl": "De print als 3D-bestand (.glb) bewaren, met de getoonde lagen, voor een ander 3D-programma"
+    },
+    "pcbBoard3dLayerBoard": {
+      "en": "Board",
+      "fr": "Carte",
+      "nl": "Print"
+    },
+    "pcbBoard3dLayerCopper": {
+      "en": "Copper",
+      "fr": "Cuivre",
+      "nl": "Koper"
+    },
+    "pcbBoard3dLayerMask": {
+      "en": "Solder mask",
+      "fr": "Vernis épargne",
+      "nl": "Soldeermasker"
+    },
+    "pcbBoard3dLayerParts": {
+      "en": "Parts",
+      "fr": "Composants",
+      "nl": "Onderdelen"
+    },
+    "pcbBoard3dLayerSilk": {
+      "en": "Silkscreen",
+      "fr": "Sérigraphie",
+      "nl": "Zeefdruk"
+    },
+    "pcbBoard3dLoadingModels": {
+      "en": "Reading the parts' models…",
+      "fr": "Lecture des modèles des composants…",
+      "nl": "De modellen van de onderdelen worden gelezen…"
+    },
+    "pcbBoard3dMask": {
+      "en": "Mask",
+      "fr": "Vernis",
+      "nl": "Masker"
+    },
+    "pcbBoard3dMaskTitle": {
+      "en": "The solder mask's colour, as the fab offers it; set in the design (one step to undo)",
+      "fr": "La couleur du vernis épargne, telle que le fabricant la propose ; réglée dans la conception (une étape à annuler)",
+      "nl": "De kleur van het soldeermasker, zoals de fabrikant ze aanbiedt; ingesteld in het ontwerp (één stap om ongedaan te maken)"
+    },
+    "pcbBoard3dMissing": {
+      "en": "These parts show a box, as their model could not be read:",
+      "fr": "Ces composants montrent une boîte, car leur modèle n'a pas pu être lu :",
+      "nl": "Deze onderdelen tonen een blok, omdat hun model niet gelezen kon worden:"
+    },
+    "pcbBoard3dNoWebgl": {
+      "en": "This browser cannot draw in 3D (WebGL 2 is off or missing).",
+      "fr": "Ce navigateur ne sait pas dessiner en 3D (WebGL 2 est désactivé ou absent).",
+      "nl": "Deze browser kan niet in 3D tekenen (WebGL 2 staat uit of ontbreekt)."
+    },
+    "pcbBoard3dOrthographic": {
+      "en": "Orthographic",
+      "fr": "Orthographique",
+      "nl": "Orthografisch"
+    },
+    "pcbBoard3dOrthographicTitle": {
+      "en": "Without perspective: parallel edges stay parallel, as on a drawing",
+      "fr": "Sans perspective : les arêtes parallèles restent parallèles, comme sur un dessin",
+      "nl": "Zonder perspectief: evenwijdige randen blijven evenwijdig, zoals op een tekening"
+    },
+    "pcbBoard3dPng": {
+      "en": "PNG",
+      "fr": "PNG",
+      "nl": "PNG"
+    },
+    "pcbBoard3dPngTitle": {
+      "en": "Save the view as a PNG picture",
+      "fr": "Enregistrer la vue en image PNG",
+      "nl": "Het beeld als PNG-afbeelding bewaren"
+    },
+    "pcbBoard3dSilk": {
+      "en": "Silkscreen",
+      "fr": "Sérigraphie",
+      "nl": "Zeefdruk"
+    },
+    "pcbBoard3dSilkTitle": {
+      "en": "The silkscreen's colour; set in the design (one step to undo)",
+      "fr": "La couleur de la sérigraphie ; réglée dans la conception (une étape à annuler)",
+      "nl": "De kleur van de zeefdruk; ingesteld in het ontwerp (één stap om ongedaan te maken)"
+    },
+    "pcbBoard3dViewBack": {
+      "en": "Back",
+      "fr": "Arrière",
+      "nl": "Achter"
+    },
+    "pcbBoard3dViewBottom": {
+      "en": "Bottom",
+      "fr": "Dessous",
+      "nl": "Onder"
+    },
+    "pcbBoard3dViewFront": {
+      "en": "Front",
+      "fr": "Avant",
+      "nl": "Voor"
+    },
+    "pcbBoard3dViewIso": {
+      "en": "Iso",
+      "fr": "Iso",
+      "nl": "Iso"
+    },
+    "pcbBoard3dViewLeft": {
+      "en": "Left",
+      "fr": "Gauche",
+      "nl": "Links"
+    },
+    "pcbBoard3dViewRight": {
+      "en": "Right",
+      "fr": "Droite",
+      "nl": "Rechts"
+    },
+    "pcbBoard3dViewTitle": {
+      "en": "See the board from this side, framed whole",
+      "fr": "Voir la carte de ce côté, cadrée entière",
+      "nl": "De print van deze kant bekijken, helemaal in beeld"
+    },
+    "pcbBoard3dViewTop": {
+      "en": "Top",
+      "fr": "Dessus",
+      "nl": "Boven"
+    },
+    "pcbBoard3dViews": {
+      "en": "Views",
+      "fr": "Vues",
+      "nl": "Aanzichten"
+    },
     "pcbBoardExportApply": {
       "en": "Export",
       "fr": "Exporter",
@@ -11323,6 +11493,106 @@
       "en": "waiting",
       "fr": "en attente",
       "nl": "wachtend"
+    },
+    "pcbBody3dAdd": {
+      "en": "Add a model",
+      "fr": "Ajouter un modèle",
+      "nl": "Een model toevoegen"
+    },
+    "pcbBody3dAddTitle": {
+      "en": "Add a model file to this drawing: glTF (.gltf with its buffers inside, or .glb), OBJ or STEP",
+      "fr": "Ajouter un fichier de modèle à ce dessin : glTF (.gltf avec ses tampons inclus, ou .glb), OBJ ou STEP",
+      "nl": "Een modelbestand aan deze tekening toevoegen: glTF (.gltf met zijn buffers erin, of .glb), OBJ of STEP"
+    },
+    "pcbBody3dApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "pcbBody3dApplyTitle": {
+      "en": "Give the footprint this body (one step to undo)",
+      "fr": "Donner ce corps à l'empreinte (une étape à annuler)",
+      "nl": "De footprint deze behuizing geven (één stap om ongedaan te maken)"
+    },
+    "pcbBody3dHeight": {
+      "en": "Height (mm)",
+      "fr": "Hauteur (mm)",
+      "nl": "Hoogte (mm)"
+    },
+    "pcbBody3dHeightTitle": {
+      "en": "The box's height above the board when there is no model; 0 takes the assembly type's",
+      "fr": "La hauteur de la boîte au-dessus de la carte quand il n'y a pas de modèle ; 0 prend celle du type d'assemblage",
+      "nl": "De hoogte van het blok boven de print als er geen model is; 0 neemt die van het montagetype"
+    },
+    "pcbBody3dModel": {
+      "en": "Model",
+      "fr": "Modèle",
+      "nl": "Model"
+    },
+    "pcbBody3dModelTitle": {
+      "en": "The model file of this drawing that the 3D view shows for the footprint",
+      "fr": "Le fichier de modèle de ce dessin que la vue 3D montre pour l'empreinte",
+      "nl": "Het modelbestand van deze tekening dat het 3D-beeld voor de footprint toont"
+    },
+    "pcbBody3dNoModel": {
+      "en": "None: a box",
+      "fr": "Aucun : une boîte",
+      "nl": "Geen: een blok"
+    },
+    "pcbBody3dNotModel": {
+      "en": "That file is no 3D model: it was kept with the drawing's files as what it is.",
+      "fr": "Ce fichier n'est pas un modèle 3D : il a été gardé parmi les fichiers du dessin pour ce qu'il est.",
+      "nl": "Dat bestand is geen 3D-model: het is bij de bestanden van de tekening bewaard als wat het is."
+    },
+    "pcbBody3dNote": {
+      "en": "Without a model, the 3D view draws a box over the footprint's fabrication outline, of the height below (0 takes 1 mm for a surface-mount part and 5 mm for a through-hole one). A model is a file of this drawing; a design names it and does not copy it.",
+      "fr": "Sans modèle, la vue 3D dessine une boîte sur le contour de fabrication de l'empreinte, de la hauteur ci-dessous (0 prend 1 mm pour un composant CMS et 5 mm pour un composant traversant). Un modèle est un fichier de ce dessin ; une conception le nomme sans le copier.",
+      "nl": "Zonder model tekent het 3D-beeld een blok over de fabricagecontour van de footprint, van de hoogte hieronder (0 neemt 1 mm voor een SMD-onderdeel en 5 mm voor een doorsteekonderdeel). Een model is een bestand van deze tekening; een ontwerp noemt het zonder het te kopiëren."
+    },
+    "pcbBody3dOffset": {
+      "en": "Offset x, y, z (mm)",
+      "fr": "Décalage x, y, z (mm)",
+      "nl": "Verschuiving x, y, z (mm)"
+    },
+    "pcbBody3dOffsetTitle": {
+      "en": "Where the model's origin stands in the footprint, z up from the board",
+      "fr": "Où l'origine du modèle se trouve dans l'empreinte, z vers le haut depuis la carte",
+      "nl": "Waar de oorsprong van het model in de footprint staat, z omhoog vanaf de print"
+    },
+    "pcbBody3dRemove": {
+      "en": "No body",
+      "fr": "Aucun corps",
+      "nl": "Geen behuizing"
+    },
+    "pcbBody3dRemoveTitle": {
+      "en": "Take the footprint's body away: the 3D view draws the assembly type's box",
+      "fr": "Retirer le corps de l'empreinte : la vue 3D dessine la boîte du type d'assemblage",
+      "nl": "De behuizing van de footprint weghalen: het 3D-beeld tekent het blok van het montagetype"
+    },
+    "pcbBody3dRotation": {
+      "en": "Rotation x, y, z (°)",
+      "fr": "Rotation x, y, z (°)",
+      "nl": "Draaiing x, y, z (°)"
+    },
+    "pcbBody3dRotationTitle": {
+      "en": "The model's turn about x, then y, then z, in degrees",
+      "fr": "La rotation du modèle autour de x, puis y, puis z, en degrés",
+      "nl": "De draaiing van het model om x, dan y, dan z, in graden"
+    },
+    "pcbBody3dScale": {
+      "en": "Scale",
+      "fr": "Échelle",
+      "nl": "Schaal"
+    },
+    "pcbBody3dScaleTitle": {
+      "en": "The model's scale: 1 takes it as it is, in mm (glTF in metres is read into mm)",
+      "fr": "L'échelle du modèle : 1 le prend tel quel, en mm (un glTF en mètres est lu en mm)",
+      "nl": "De schaal van het model: 1 neemt het zoals het is, in mm (glTF in meter wordt in mm gelezen)"
+    },
+    "pcbBody3dUploading": {
+      "en": "Adding the model…",
+      "fr": "Ajout du modèle…",
+      "nl": "Het model wordt toegevoegd…"
     },
     "pcbBomChooseTitle": {
       "en": "Set the parameter on this line's parts",
@@ -11523,6 +11793,51 @@
       "en": "Resistor",
       "fr": "Résistance",
       "nl": "Weerstand"
+    },
+    "pcbColorBlack": {
+      "en": "Black",
+      "fr": "Noir",
+      "nl": "Zwart"
+    },
+    "pcbColorBlue": {
+      "en": "Blue",
+      "fr": "Bleu",
+      "nl": "Blauw"
+    },
+    "pcbColorGreen": {
+      "en": "Green",
+      "fr": "Vert",
+      "nl": "Groen"
+    },
+    "pcbColorMatteBlack": {
+      "en": "Matte black",
+      "fr": "Noir mat",
+      "nl": "Mat zwart"
+    },
+    "pcbColorMatteGreen": {
+      "en": "Matte green",
+      "fr": "Vert mat",
+      "nl": "Mat groen"
+    },
+    "pcbColorPurple": {
+      "en": "Purple",
+      "fr": "Violet",
+      "nl": "Paars"
+    },
+    "pcbColorRed": {
+      "en": "Red",
+      "fr": "Rouge",
+      "nl": "Rood"
+    },
+    "pcbColorWhite": {
+      "en": "White",
+      "fr": "Blanc",
+      "nl": "Wit"
+    },
+    "pcbColorYellow": {
+      "en": "Yellow",
+      "fr": "Jaune",
+      "nl": "Geel"
     },
     "pcbDensityLeast": {
       "en": "Least (dense board)",
@@ -16554,6 +16869,11 @@
       "fr": "Configurer la carte",
       "nl": "De printplaat instellen"
     },
+    "promptPcbBody3d": {
+      "en": "3D body",
+      "fr": "Corps 3D",
+      "nl": "3D-behuizing"
+    },
     "promptPcbDiffPairNegative": {
       "en": "Negative net",
       "fr": "Net négatif",
@@ -18250,9 +18570,9 @@
       "nl": "Deze afbeelding is groter dan Mercator kan bewaren."
     },
     "refusalFileType": {
-      "en": "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP) and PDF files.",
-      "fr": "Mercator conserve les images (JPEG, PNG, TIFF, WebP, GIF, BMP) et les fichiers PDF.",
-      "nl": "Mercator bewaart afbeeldingen (JPEG, PNG, TIFF, WebP, GIF, BMP) en pdf-bestanden."
+      "en": "Mercator keeps pictures (JPEG, PNG, TIFF, WebP, GIF, BMP), PDF files and 3D models (glTF, GLB, OBJ, STEP).",
+      "fr": "Mercator conserve les images (JPEG, PNG, TIFF, WebP, GIF, BMP), les fichiers PDF et les modèles 3D (glTF, GLB, OBJ, STEP).",
+      "nl": "Mercator bewaart afbeeldingen (JPEG, PNG, TIFF, WebP, GIF, BMP), pdf-bestanden en 3D-modellen (glTF, GLB, OBJ, STEP)."
     },
     "refusalFolderCycle": {
       "en": "\"{0}\" can't be moved into itself or a folder inside it.",
@@ -21635,6 +21955,11 @@
       "en": "Board",
       "fr": "Carte",
       "nl": "Printplaat"
+    },
+    "windowBoard3d": {
+      "en": "3D",
+      "fr": "3D",
+      "nl": "3D"
     },
     "windowChecks": {
       "en": "Checks",

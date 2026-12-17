@@ -2442,7 +2442,8 @@ The pieces, and where each lives:
 Coordinates are in mm, right-handed, z up. The board's bottom is at z = 0 and its top at z = its thickness. x and y are the board's,
 seen from the top.
 
-- [ ] **T1, the 3D library (agent; D20).** Framework-free, on WebGL2:
+- [x] **T1, the 3D library (agent; D20).** Framework-free, on WebGL2. Done as listed, but without quaternions: the orbit camera keeps
+  a yaw and a pitch, which is all an orbit needs.
   - **Math:** vectors, 4 × 4 matrices and quaternions; bounds; a ray.
   - **Geometry:** meshes (positions, normals, indices, optional vertex colours); line sets; point chunks.
   - **Builders:**
@@ -2471,14 +2472,17 @@ seen from the top.
     - points come in chunks with bounds;
     - chunks outside the view are skipped;
     - a point budget draws the nearest chunks first.
-- [ ] **T2, models in and out (agent, with T1; D20).**
+- [x] **T2, models in and out (agent, with T1; D20).** The loader is a script the page adds on demand, from the app's `occt/` assets,
+  rather than a chunk: the package is an Emscripten build with its own `.wasm`, and the copied files keep it out of the bundle (D1).
   - **Readers to the library's meshes:**
     - glTF 2.0, as `.glb` or as `.gltf` with its buffers embedded, in metres as the spec says, read into mm;
     - OBJ in mm, with `usemtl` colours from an MTL file when one is given.
   - **A writer of the scene as `.glb`.**
   - **STEP** through `occt-import-js` (LGPL-2.1): an interface, and a loader that imports the package on demand into a chunk of its
     own (D1, D20). The main thread adds the dependency.
-- [ ] **T3, the board's 3D description (agent).** `board3d(board: FabBoard, options)` in the pcb library gives:
+- [x] **T3, the board's 3D description (agent).** `board3d(board: FabBoard, options)` in the pcb library gives what follows. A part
+  with a model also keeps its body, named by the model, which the page draws while the model is not read or cannot be; such a part
+  has no generated leads (the model has its own).
   - **The board:** its edge and cut-outs extruded to its thickness. The thickness is the stack-up's sum when there is one, else
     the rules' thickness.
   - **Holes:** each drill is a hole through it, and a plated hole gets a copper barrel.
@@ -2492,22 +2496,25 @@ seen from the top.
       the board: the leads (D7).
     - A part on the bottom hangs below the board, mirrored.
     - A part the active variant leaves off is not there (§5.9 A10).
-- [ ] **T4, the model (main).** The records golden moves, with additions only.
+- [x] **T4, the model (main).** The records golden moves, with additions only.
   - `PcbBody3D`: a body's height (0 takes the assembly type's), the model file (the footprint drawing's key and the file's id,
     empty for none), its format, and the model's offset, rotation (degrees about x, y and z) and scale.
   - `PcbPartInfo.body` belongs to the footprint drawing; `PcbFootprintChoice.body` is the design's copy, made at placement and
     refreshed by "Update from library".
   - `PcbRules.maskColor` and `silkColor`.
-- [ ] **T5, model files on the server (main).** A drawing's files take 3D models: `.glb` by its magic, `.gltf` by its JSON's
+- [x] **T5, model files on the server (main).** A drawing's files take 3D models: `.glb` by its magic, `.gltf` by its JSON's
   `asset.version`, OBJ by its statements and STEP by `ISO-10303-21;`. They are of kind `model`, and they are served for download
   only, like every file that is not a picture.
-- [ ] **T6, a footprint's body (main).** BODY3D in the footprint editor:
+- [x] **T6, a footprint's body (main).** BODY3D in the footprint editor:
   - choose a model file of the drawing, or upload one;
   - set its offset, rotation and scale, or the generated body's height;
-  - its preview is the footprint in 3D.
+  - ~~its preview is the footprint in 3D~~: **not done.** The 3D window draws a design's board, so a footprint is seen in 3D once it
+    is placed. A preview of the footprint alone is left for later.
 
-  PLACE copies the body into the design's footprint choice.
-- [ ] **T7, the view (main).** BOARD3D opens the board in a 3D pane of the dock:
+  PLACE copies the body into the design's footprint choice, and "Update from library" refreshes it.
+- [x] **T7, the view (main).** BOARD3D opens the board in a 3D pane of the dock, the "3D board" tool window. Beyond the list, the
+  pane chooses the mask's and the silkscreen's colours (`PcbRules`, one undo step), and an orthographic view. The `.glb` is written
+  from the pane's own scene, so it needs no WebGL; the PNG does. The parts whose model could not be read are named under the view.
   - orbit, pan and zoom;
   - the views;
   - toggles for the parts, the silkscreen, the mask and the copper;
@@ -2540,6 +2547,21 @@ seen from the top.
 - **STEP is read in the browser** by `occt-import-js`, loaded only when a STEP model is shown. The server never parses a model.
 - **The mask and the silkscreen have a colour of the design** (`PcbRules`): the fabs offer several, and a board that is red in the
   3D view looks like the board that will arrive.
+
+**P7's decisions, taken on the way:**
+- **A model's axes.** glTF is y-up by its spec, so a glTF model is turned to z-up as it is read. OBJ and STEP come as the ECAD tools
+  write them, z-up, and are taken as they are. A model that comes turned is set right with BODY3D's rotation.
+- **A modelled part keeps its body as a stand-in.** `board3d` gives a part with a model both the model and its generated body, named
+  by the model. The page draws the body until the model is read, and keeps it when the model cannot be read (deleted, or not a
+  model), naming those parts under the view. Such a part gets no generated leads: its model has its own.
+- **The 3D pane owns its scene.** The pane keeps its board in a scene node of its own, added to the viewer's root, so the `.glb`
+  export reads the scene without WebGL; only the PNG needs the canvas.
+- **The pane follows the design** through a count of the design's edits on the viewer (`pcbEdits`), 300 ms after the last, and draws
+  only the newest answer when two overlap.
+- **STEP's loader is a script tag**, not an `import()`: `occt-import-js` is an Emscripten build that finds its `.wasm` beside it, so
+  the app copies its `dist` to `occt/` (with both licences) and the service worker fetches it lazily. It is never in a bundle (D1).
+- **BODY3D answers in a form**, as the other PCB forms do: the model (one of the footprint drawing's files, or a new upload), the
+  height, the offset, the rotation and the scale. A stored file that is not a model is refused there.
 
 ## 6. Stages
 

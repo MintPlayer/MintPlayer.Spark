@@ -1,0 +1,85 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbBody3d' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-body3d>
+      @if (facts(); as f) {
+        @if (!f.footprint) {
+          <p data-pcb-body3d-not-footprint>{{ 'app.messagePcbNotFootprint' | t }}</p>
+        } @else {
+          <p class="note">{{ 'app.pcbBody3dNote' | t }}</p>
+          <bs-grid stopFullWidthAt="never">
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-body3d-model">{{ 'app.pcbBody3dModel' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="pcb-body3d-model" [title]="'app.pcbBody3dModelTitle' | t" [ngModel]="model()" (ngModelChange)="model.set($event)" data-pcb-body3d-model>
+                  <option [ngValue]="''">{{ 'app.pcbBody3dNoModel' | t }}</option>
+                  @for (m of models() ?? []; track m.id) {
+                    <option [ngValue]="m.id" [attr.data-pcb-body3d-file]="m.name">{{ m.name }}</option>
+                  }
+                </bs-select>
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-body3d-upload">{{ 'app.pcbBody3dAdd' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input
+                  id="pcb-body3d-upload"
+                  type="file"
+                  [accept]="accept"
+                  [disabled]="uploading()"
+                  [title]="'app.pcbBody3dAddTitle' | t"
+                  (change)="upload($event)"
+                  data-pcb-body3d-upload
+                />
+                @if (uploading()) {
+                  <small data-pcb-body3d-uploading>{{ 'app.pcbBody3dUploading' | t }}</small>
+                }
+              </div>
+            </div>
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-body3d-height">{{ 'app.pcbBody3dHeight' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input id="pcb-body3d-height" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbBody3dHeightTitle' | t" [value]="height()" (input)="height.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-body3d-height />
+              </div>
+            </div>
+            @if (model() !== '') {
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="5" for="pcb-body3d-offset-0">{{ 'app.pcbBody3dOffset' | t }}</label>
+                <div [xxs]="12" [sm]="7" class="triple">
+                  @for (axis of axes; track axis) {
+                    <input [id]="'pcb-body3d-offset-' + axis" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbBody3dOffsetTitle' | t" [value]="offset()[axis]" (input)="setOffset(axis, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" [attr.data-pcb-body3d-offset]="axis" />
+                  }
+                </div>
+              </div>
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="5" for="pcb-body3d-rotation-0">{{ 'app.pcbBody3dRotation' | t }}</label>
+                <div [xxs]="12" [sm]="7" class="triple">
+                  @for (axis of axes; track axis) {
+                    <input [id]="'pcb-body3d-rotation-' + axis" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbBody3dRotationTitle' | t" [value]="rotation()[axis]" (input)="setRotation(axis, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" [attr.data-pcb-body3d-rotation]="axis" />
+                  }
+                </div>
+              </div>
+              <div bsRow class="field">
+                <label [xxs]="12" [sm]="5" for="pcb-body3d-scale">{{ 'app.pcbBody3dScale' | t }}</label>
+                <div [xxs]="12" [sm]="7">
+                  <input id="pcb-body3d-scale" type="text" inputmode="decimal" autocomplete="off" [title]="'app.pcbBody3dScaleTitle' | t" [value]="scale()" (input)="scale.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-body3d-scale />
+                </div>
+              </div>
+            }
+          </bs-grid>
+          @if (error(); as e) {
+            <p class="error" role="alert" data-pcb-body3d-error>{{ e }}</p>
+          }
+        }
+      } @else {
+        <p data-pcb-body3d-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-body3d-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="facts()?.footprint !== true || facts()?.body === null || uploading()" [title]="'app.pcbBody3dRemoveTitle' | t" (click)="remove()" data-pcb-body3d-remove>{{ 'app.pcbBody3dRemove' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts()?.footprint !== true || !valid() || uploading() || models() === null" [title]="'app.pcbBody3dApplyTitle' | t" (click)="apply()" data-pcb-body3d-apply>{{ 'app.pcbBody3dApply' | t }}</button>
+  </ng-container>
+</bs-modal>

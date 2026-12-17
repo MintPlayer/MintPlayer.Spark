@@ -1952,6 +1952,18 @@ PaperMargin
   bottom = 0
   right = 0
   top = 0
+PcbBody3D
+  height = 0
+  drawing = ""
+  file = ""
+  format = ""
+  offsetX = 0
+  offsetY = 0
+  offsetZ = 0
+  rotateX = 0
+  rotateY = 0
+  rotateZ = 0
+  scale = 1
 PcbComponent
   id = 0
   name = ""
@@ -2002,6 +2014,7 @@ PcbExclusion
 PcbFootprintChoice
   block = ""
   pinPads = []
+  body = null
 PcbGate
   name = ""
   symbolBlock = ""
@@ -2184,6 +2197,7 @@ PcbPartInfo
   inheritMask = true
   inheritPaste = true
   assembly = 0
+  body = null
 PcbPin
   handle = 0
   owner = null
@@ -2237,6 +2251,8 @@ PcbRules
   allowMicroVias = false
   microViaMaxSpan = 1
   minMicroViaDrill = 0.1
+  maskColor = "green"
+  silkColor = "white"
 PcbShape
   net = 0
   zone = null

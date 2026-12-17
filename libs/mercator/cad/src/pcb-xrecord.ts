@@ -6,6 +6,7 @@ import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { XY, XYZ } from './generated/math/points';
 import { XRecord } from './generated/objects/xrecord';
 import {
+  PcbBody3D,
   PcbComponent,
   PcbDesign,
   PcbDiffPair,
@@ -101,7 +102,8 @@ const children = new Map<Ctor, Record<string, Ctor>>([
   ],
   [PcbOutlineLink, { shapes: PcbLinkedShape }],
   [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter, swapGroups: PcbSwapGroup }],
-  [PcbFootprintChoice, { pinPads: PcbPinPads }],
+  [PcbFootprintChoice, { pinPads: PcbPinPads, body: PcbBody3D }],
+  [PcbPartInfo, { body: PcbBody3D }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],
   [PcbStackup, { layers: PcbStackLayer }],
   [PcbVariant, { parts: PcbVariantPart }],

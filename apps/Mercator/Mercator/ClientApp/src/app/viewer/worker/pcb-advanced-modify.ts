@@ -33,7 +33,7 @@ import {
   type PcbDesign,
   type PcbPart,
 } from '@mintplayer/mercator-cad';
-import { makeTeardrops, type TeardropInput } from '@mintplayer/mercator-pcb';
+import { makeTeardrops, MASK_COLORS, SILK_COLORS, type TeardropInput } from '@mintplayer/mercator-pcb';
 import { DESIGNATOR_TAG, designatorText, fillEntity, sheetsOf, type PcbOp } from '@mintplayer/mercator-snap';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { joined, type StylesHost } from '../styles/styles-host';
@@ -49,7 +49,7 @@ import { sheetItems } from './pcb-sheet';
 /** The ops this file makes. */
 export type AdvancedOp = Extract<
   PcbOp,
-  { readonly op: 'sheetSymbol' | 'pinSwap' | 'gateSwap' | 'keepOut' | 'teardrops' | 'diffPair' | 'lengthGroup' | 'stackup' | 'variants' | 'silkImage' }
+  { readonly op: 'sheetSymbol' | 'pinSwap' | 'gateSwap' | 'keepOut' | 'teardrops' | 'diffPair' | 'lengthGroup' | 'stackup' | 'variants' | 'silkImage' | 'boardColors' }
 >;
 
 export interface AdvancedContext {
@@ -66,6 +66,13 @@ export interface AdvancedContext {
 }
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** A board colour as stored (§5.10 T7): one of the table's names, or #rrggbb in lower case; null for anything else. */
+export function boardColor(value: string, names: readonly string[]): string | null {
+  const trimmed = value.trim();
+  if (names.includes(trimmed)) return trimmed;
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : null;
+}
 
 /** The pitch of a sheet symbol's ports along its edge: the schematic's 100 mil (D10). */
 export const PORT_PITCH = 2.54;
@@ -341,6 +348,16 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
         }),
       );
     design.activeVariant = design.variants.some((variant) => variant.name === op.active) ? op.active : '';
+    return context.designCommand();
+  }
+
+  // §5.10 T7: the mask's and the silkscreen's colours, a name of the 3D view's tables or #rrggbb; anything else keeps the colour.
+  if (op.op === 'boardColors') {
+    const mask = boardColor(op.mask, MASK_COLORS) ?? design.rules.maskColor;
+    const silk = boardColor(op.silk, SILK_COLORS) ?? design.rules.silkColor;
+    if (mask === design.rules.maskColor && silk === design.rules.silkColor) return null;
+    design.rules.maskColor = mask;
+    design.rules.silkColor = silk;
     return context.designCommand();
   }
 

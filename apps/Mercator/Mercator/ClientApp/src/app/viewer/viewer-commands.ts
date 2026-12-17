@@ -13,6 +13,7 @@ import {
   PARCEL_COMMANDS,
   PCB_COMMANDS,
   PCB_BOARD_EXPORT,
+  PCB_BOARD3D,
   PCB_BOM,
   PCB_DESIGN_COMMANDS,
   PCB_DRC,
@@ -95,6 +96,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_FAB, group: 'view', aliases: ['FAB'], name: keyOf('cmd', PCB_FAB) },
   { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
   { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
+  // §5.10 T7: the board in 3D, in a window of its own.
+  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

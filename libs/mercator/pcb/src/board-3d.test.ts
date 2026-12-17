@@ -205,6 +205,17 @@ describe('board3d', () => {
     near(apply(m.matrix, 0, 0, 1), [10, 6, 1.6 + 2.5]);
   });
 
+  it('keeps a modelled part its box, named by the model, as the stand-in while the model is not read, without leads', () => {
+    const model = { key: 'k', offset: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: 1 };
+    const board = boardOf({ pads: [pad({ designator: 'C1', x: 10, y: 5, shape: 'circle', w: 2, h: 2, drill: 1, plated: true, layers: 3 })] });
+    const out = board3d(board, options({ parts: [part({ designator: 'C1', placement: [1, 0, 0, 1, 10, 5], model })] }));
+    const body = out.items.find((i) => i.kind === 'body') as Extract<Item3D, { kind: 'body' }>;
+    expect(body.designator).toBe('C1');
+    expect(body.model).toBe('k');
+    expect(out.items.some((i) => i.kind === 'model' && i.key === 'k')).toBe(true);
+    expect(out.items.some((i) => i.kind === 'tube' && i.layer === 'parts')).toBe(false);
+  });
+
   it('hangs a mirrored bottom model below the board, turned and not mirrored', () => {
     const model = { key: 'k', offset: [0, 0, 1] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: 1 };
     const out = board3d(boardOf(), options({ parts: [part({ designator: 'C1', side: 1, placement: [-1, 0, 0, 1, 10, 5], model })] }));

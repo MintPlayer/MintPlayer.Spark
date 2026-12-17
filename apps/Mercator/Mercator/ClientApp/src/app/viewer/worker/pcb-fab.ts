@@ -22,6 +22,7 @@ import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
+import { board3dFacts } from './pcb-board-3d';
 import { boardWithFills } from './pcb-board-view';
 import { boardStackup } from './pcb-stackup';
 import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-variant';
@@ -36,10 +37,10 @@ import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-varian
 // production-build.test.mjs).
 
 /** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
-export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' }>;
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' }>;
 
 export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
-  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport';
+  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d';
 
 /** The board's manufacturing outputs and the BOM, from the session as it is now. */
 export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequest, query: PcbOutputQuery): Promise<void> {
@@ -49,6 +50,11 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null ? null : await pcbFabFacts(host, document, design) };
     if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null ? [] : await pcbFab(host, document, design, query.request) };
     if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
+    // §5.10 T7: the board in 3D, from the same board the fab files take.
+    if (query.kind === 'pcbBoard3d') {
+      if (design === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
+      return { kind: 'pcbBoard3d', ...(await board3dFacts(host, document, design, await pcbFabBoard(host, document, design, ''))) };
+    }
     return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });

@@ -2,6 +2,7 @@ import { PcbLayerRole, type Draft, type PcbDraft, type PcbPad, type PcbPin } fro
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { DraftingCommand } from './drafting-commands';
+import { body3dCommand } from './pcb-body3d';
 
 // The tools of a symbol and of a footprint drawing (docs/mercator_pcb_PRD.md §5.4 L6, D10, D18, D19): a pin, a pad, the placeholders
 // and the pin 1 marker. Each draws its entity through a point draft that carries a `PcbDraft`, so it is one undoable command like any
@@ -146,6 +147,8 @@ export const PCB_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbPad', group: 'draw', aliases: ['PAD'], run: pad },
   { id: 'pcbPlaceholder', group: 'draw', aliases: ['PLACEHOLDER'], run: placeholder },
   { id: 'pcbPin1', group: 'draw', aliases: ['PIN1'], run: pin1 },
+  // §5.10 T6: the footprint's 3D body.
+  { id: 'pcbBody3d', group: 'draw', aliases: ['BODY3D'], run: body3dCommand },
 ];
 
 /** The page's own check, which lists the pins off the grid (it reads the drawing's pins from the worker). */
@@ -154,7 +157,7 @@ export const PCB_PINS_ON_GRID = 'pcbPinsOnGrid';
 /** Which tools each part kind shows (the others are hidden there), by the drawing kind. A design shows none: its tools come with P2. */
 export const PCB_PART_TOOLS: Readonly<Record<'PcbSymbol' | 'PcbFootprint', readonly string[]>> = {
   PcbSymbol: ['pcbPin', 'pcbPlaceholder', PCB_PINS_ON_GRID],
-  PcbFootprint: ['pcbPad', 'pcbPlaceholder', 'pcbPin1'],
+  PcbFootprint: ['pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbBody3d'],
 };
 
 /** Every PCB part tool: hidden in any other kind of drawing. */
