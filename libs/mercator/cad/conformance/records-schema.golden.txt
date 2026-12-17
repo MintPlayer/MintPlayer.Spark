@@ -2184,6 +2184,7 @@ PcbPart
   parameters = []
   padNets = []
   pinSwaps = []
+  boardFirst = false
 PcbPartInfo
   source = ""
   licence = ""

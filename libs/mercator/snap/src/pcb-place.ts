@@ -30,7 +30,7 @@ import {
 } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
-import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
@@ -297,7 +297,12 @@ export interface PlaceChoice {
   readonly libraryId: string;
   readonly source: ComponentSource;
   readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
+  /** The outline of the component's first footprint, PLACE's preview on the board (D26); absent for a component without one. */
+  readonly footprintOutline?: readonly Draft[];
 }
+
+/** What the PLACE form answers: a component, or a part waiting on the board for its gates (D26). */
+export type PlaceAnswer = PlaceChoice | { readonly waiting: number };
 
 /** A place on the sheet for one gate: the worker makes the INSERT with its `PcbPart`. */
 export interface PcbPlaceOp {
@@ -358,6 +363,8 @@ export type PcbOp =
   | { readonly op: 'freeze'; readonly frozen: boolean }
   /** §5.6 B2: a part from the unplaced tray, its footprint placed on the board at `at`. */
   | { readonly op: 'placeBoard'; readonly part: number; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
+  /** D26: PLACE on the board, a new part of the component, its first footprint at `at`; the sheets get its gates later. */
+  | { readonly op: 'placeFirst'; readonly libraryId: string; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
   /** §5.6 B1 (D9): the copper preset, the thickness, the weights and the finish (BOARDSETUP). */
   | { readonly op: 'stack'; readonly setup: BoardSetup }
   /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE). */
@@ -492,14 +499,67 @@ export interface PcbChange {
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
 const ROTATE = option('rotate', 'R');
 const MIRROR = option('mirror', 'M');
+const FLIP = option('flip', 'F');
+
+/** A part's gates to place, one click each, of a part that has its id already: ADDUNIT's (§5.9 A9), or a part waiting on the board (D26). */
+export interface PartGates {
+  readonly libraryId: string;
+  readonly part: number;
+  readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
+}
+
+/** The gates of a part that has its id, one click each in order (R turns, M mirrors, Enter ends): each a `place` of that part. */
+export async function placeGatesOf(io: CommandIo, choice: PartGates, command: string, prompt: string): Promise<void> {
+  let rotation = 0;
+  let mirrored = false;
+  for (const gate of choice.gates) {
+    for (;;) {
+      const answer = await io.point({
+        prompt,
+        options: [ROTATE, MIRROR],
+        enter: true,
+        constrain: (point) => onGrid(point, PIN_GRID),
+        preview: (cursor) => gate.outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, mirrored))),
+      });
+      if (isOption(answer, 'rotate')) {
+        rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+        continue;
+      }
+      if (isOption(answer, 'mirror')) {
+        mirrored = !mirrored;
+        continue;
+      }
+      if (!isPoint(answer)) return;
+      const op: PcbPlaceOp = { op: 'place', libraryId: choice.libraryId, gate: gate.name, first: false, at: onGrid(answer, PIN_GRID), rotation, mirrored, part: choice.part };
+      io.modify(command, [], { kind: 'pcb', op });
+      break;
+    }
+  }
+}
 
 /**
  * PLACE (§5.5 C3): a component from the form, then a click per gate, on the 50 mil grid; the gates come one after another and start again
- * with a new part. R turns it 90° and M mirrors it while it follows the cursor. Enter ends.
+ * with a new part. R turns it 90° and M mirrors it while it follows the cursor. Enter ends. On the board (model space, S2) it places the
+ * component's footprint instead, a part the schematic gets later (D26); on a sheet the form offers those parts too, their gates to place.
  */
 export const placeCommand: CommandRun = async (io) => {
-  const choice = await io.dialog<PlaceChoice>({ prompt: 'pcbPlaceChoose', dialog: PCB_PLACE_DIALOG });
-  if (choice === null || choice.gates.length === 0) return;
+  const answer = await io.dialog<PlaceAnswer>({ prompt: 'pcbPlaceChoose', dialog: PCB_PLACE_DIALOG });
+  if (answer === null) return;
+  if ('waiting' in answer) {
+    const gates = await io.dialog<PartGates>({ prompt: 'pcbPlaceChoose', dialog: PCB_WAITING_DIALOG, data: { part: answer.waiting } });
+    if (gates === null || gates.gates.length === 0) {
+      io.say('pcbPlaceWaitingGone');
+      return;
+    }
+    await placeGatesOf(io, gates, 'pcbPlace', 'pcbPlaceAt');
+    return;
+  }
+  const choice = answer;
+  if (io.inModel?.() === true) {
+    await placeFootprint(io, choice);
+    return;
+  }
+  if (choice.gates.length === 0) return;
   // D5: the design's copy of the component and its blocks, once (the worker leaves a component it has); its edits run in order, so
   // the places below find them.
   io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
@@ -533,6 +593,43 @@ export const placeCommand: CommandRun = async (io) => {
   }
 };
 
+/** The dialog that answers a waiting part's gates (D26): the page asks the worker, without a form. */
+export const PCB_WAITING_DIALOG = 'pcbWaiting';
+
+/**
+ * PLACE on the board (D26): the component's first footprint, a new part, one click each (R turns, F sends it to the bottom, Enter ends).
+ * The part waits on the board for its gates: the sync keeps it, and PLACE on a sheet offers it.
+ */
+async function placeFootprint(io: CommandIo, choice: PlaceChoice): Promise<void> {
+  const outline = choice.footprintOutline;
+  if (outline === undefined) {
+    io.say('pcbPlaceNoFootprint');
+    return;
+  }
+  io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
+  let rotation = 0;
+  let bottom = false;
+  for (;;) {
+    const answer = await io.point({
+      prompt: 'pcbPlaceBoardAt',
+      options: [ROTATE, FLIP],
+      enter: true,
+      constrain: (point) => onGrid(point, PIN_GRID),
+      preview: (cursor) => outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, bottom))),
+    });
+    if (isOption(answer, 'rotate')) {
+      rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+      continue;
+    }
+    if (isOption(answer, 'flip')) {
+      bottom = !bottom;
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    io.modify('pcbPlace', [], { kind: 'pcb', op: { op: 'placeFirst', libraryId: choice.libraryId, at: onGrid(answer, PIN_GRID), rotation, bottom } });
+  }
+}
+
 /** The dialog that answers PLACEBOARD: the unplaced tray (§5.6 B2). */
 export const PCB_TRAY_DIALOG = 'pcbTray';
 
@@ -542,8 +639,6 @@ export interface TrayChoice {
   readonly designator: string;
   readonly outline: readonly Draft[];
 }
-
-const FLIP = option('flip', 'F');
 
 /**
  * PLACEBOARD (§5.6 B2): a part from the unplaced tray, its footprint on the board at a point on the grid; R turns it, F sends it to

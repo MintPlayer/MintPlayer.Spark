@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import type { PlaceChoice } from '@mintplayer/mercator-snap';
+import type { PlaceAnswer } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -10,6 +10,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { failureText } from '../../pcb/pcb-parts';
 import { placeChoice, PlaceRefused } from '../../pcb/place-component';
+import type { PcbWaitingPart } from '../annotate/annotation.protocol';
 
 /** A component of the user's library, as the list shows it. */
 interface ListedComponent {
@@ -24,7 +25,8 @@ const COMPONENT_TYPE = 'pcbcomponent';
 
 /**
  * PLACE's form (docs/mercator_pcb_PRD.md §5.5 C3): the user's components with a search. A choice reads the component with its symbols
- * and footprints (`placeChoice`) and answers with what the design copies; a built-in part is copied on the parts page first.
+ * and footprints (`placeChoice`) and answers with what the design copies; a built-in part is copied on the parts page first. On a sheet
+ * it lists the parts waiting on the board for their gates first (D26); on the board it says the footprint is what goes there.
  */
 @Component({
   selector: 'app-pcb-place-dialog',
@@ -35,7 +37,11 @@ const COMPONENT_TYPE = 'pcbcomponent';
 })
 export class PcbPlaceDialogComponent {
   readonly open = input.required<boolean>();
-  readonly submitted = output<PlaceChoice>();
+  /** PLACE on the board (D26): the choice places the component's footprint, a part its sheet gets later. */
+  readonly board = input(false);
+  /** On a sheet: the parts placed on the board first, waiting for their gates (D26); null while the worker reads them. */
+  readonly waiting = input<readonly PcbWaitingPart[] | null>(null);
+  readonly submitted = output<PlaceAnswer>();
   readonly dismissed = output<void>();
 
   private readonly spark = inject(SparkService);
@@ -82,6 +88,12 @@ export class PcbPlaceDialogComponent {
     } catch {
       this.components.set('failed');
     }
+  }
+
+  /** A part waiting on the board: its gates are placed next, as that part (D26). */
+  protected chooseWaiting(part: PcbWaitingPart): void {
+    if (this.reading() !== null) return;
+    this.submitted.emit({ waiting: part.part });
   }
 
   protected async choose(component: ListedComponent): Promise<void> {

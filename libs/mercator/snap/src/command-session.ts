@@ -531,6 +531,8 @@ export interface CommandIo {
   annotation?(): AnnotationHost | null;
   /** Where the active layout is drawn: model space (scale, unit) or a sheet (millimetres per unit). Sizes on paper are made through it (`sizingOf`); null without a page. */
   annotationSpace?(): AnnotationSpace | null;
+  /** Whether the active layout is model space: in a PCB design, the board (S2). False on a sheet, and without a page. */
+  inModel?(): boolean;
   /** Whether a point drawn here is a survey point, with a number (surveying PRD D1); in a style drawing or on a sheet it is not. */
   surveyPoints?(): boolean;
   /** A message on the command line, by its key ("No circle fits."). */
@@ -629,6 +631,7 @@ export interface CommandHost {
   fieldContext?(): FieldContext | null;
   annotation?(): AnnotationHost | null;
   annotationSpace?(): AnnotationSpace | null;
+  inModel?(): boolean;
   /** Whether points drawn now are survey points (`CommandIo.surveyPoints`); not without it. What is drawn there has heights. */
   surveyPoints?(): boolean;
   /** The different heights that the drawing's shapes have at a place, a survey point's first (D28); none without it. */
@@ -876,6 +879,7 @@ export class CommandSession {
       fieldContext: () => host.fieldContext?.() ?? null,
       annotation: () => host.annotation?.() ?? null,
       annotationSpace: () => host.annotationSpace?.() ?? null,
+      inModel: () => host.inModel?.() === true,
       surveyPoints: () => host.surveyPoints?.() === true,
       say: (message) => host.say?.(message),
       apply: (op) => host.apply?.(op),

@@ -9359,6 +9359,16 @@
       "fr": "Les {0} broches se terminent sur la grille de 50 mil.",
       "nl": "Alle {0} pinnen eindigen op het 50 mil-raster."
     },
+    "messagePcbPlaceNoFootprint": {
+      "en": "This component has no footprint, so it cannot go on the board. Give one of its packages a footprint on the Components page, or place it on a sheet.",
+      "fr": "Ce composant n’a pas d’empreinte : il ne peut pas aller sur la carte. Donnez une empreinte à l’un de ses boîtiers sur la page Composants, ou placez-le sur une feuille.",
+      "nl": "Dit component heeft geen footprint en kan dus niet op de printplaat. Geef een van zijn behuizingen een footprint op de pagina Componenten, of plaats het op een blad."
+    },
+    "messagePcbPlaceWaitingGone": {
+      "en": "That part no longer waits on the board: it was removed, or its symbols are on a sheet already.",
+      "fr": "Ce composant n’attend plus sur la carte : il a été supprimé, ou ses symboles sont déjà sur une feuille.",
+      "nl": "Dat onderdeel wacht niet meer op de printplaat: het is verwijderd, of zijn symbolen staan al op een blad."
+    },
     "messagePcbRefused": {
       "en": "This command would break the tracks or parts of a PCB drawing.",
       "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
@@ -9393,6 +9403,11 @@
       "en": "The board has one copper layer: a via has no other side to go to.",
       "fr": "La carte n'a qu'une couche de cuivre : un via n'a pas d'autre face où aller.",
       "nl": "De printplaat heeft één koperlaag: een via kan nergens anders heen."
+    },
+    "messagePcbSheetOnly": {
+      "en": "Wires, labels and the schematic's other tools work on a schematic sheet: open its tab (Sheet 1). The Model tab is the board, where PLACE puts a component's footprint.",
+      "fr": "Les fils, les étiquettes et les autres outils du schéma s’utilisent sur une feuille du schéma : ouvrez son onglet (Feuille 1). L’onglet Objet est la carte, où PLACE pose l’empreinte d’un composant.",
+      "nl": "Draden, labels en de andere schemagereedschappen werken op een schemablad: open het tabblad ervan (Blad 1). Het tabblad Model is de printplaat, waar PLACE de footprint van een component plaatst."
     },
     "messagePcbSheetSymbolNoSheet": {
       "en": "There is no sheet of that name: make it with NEWSHEET first.",
@@ -13249,6 +13264,11 @@
       "fr": "Aucun composant ne correspond. Créez-en un sur la page Composants, ou copiez-y un composant intégré.",
       "nl": "Geen enkel component past. Maak er een op de pagina Componenten, of kopieer daar een ingebouwd component."
     },
+    "pcbPlaceOnBoard": {
+      "en": "This is the board: PLACE puts the component's footprint here, one click each. Its symbols follow: PLACE on a sheet lists the part at the top.",
+      "fr": "Ceci est la carte : PLACE y pose l’empreinte du composant, un clic chacune. Ses symboles suivent : PLACE sur une feuille affiche le composant en haut.",
+      "nl": "Dit is de printplaat: PLACE zet hier de footprint van het component, één klik per stuk. De symbolen volgen: PLACE op een blad toont het onderdeel bovenaan."
+    },
     "pcbPlacePrefix": {
       "en": "Prefix",
       "fr": "Préfixe",
@@ -13268,6 +13288,21 @@
       "en": "Search by name, prefix or description",
       "fr": "Chercher par nom, préfixe ou description",
       "nl": "Zoeken op naam, prefix of beschrijving"
+    },
+    "pcbPlaceWaitingChoose": {
+      "en": "Place symbols",
+      "fr": "Placer les symboles",
+      "nl": "Symbolen plaatsen"
+    },
+    "pcbPlaceWaitingChooseTitle": {
+      "en": "Place this part's symbols on the sheet, one click each",
+      "fr": "Placer les symboles de ce composant sur la feuille, un clic chacun",
+      "nl": "De symbolen van dit onderdeel op het blad plaatsen, één klik per symbool"
+    },
+    "pcbPlaceWaitingHeading": {
+      "en": "On the board, waiting for their symbols",
+      "fr": "Sur la carte, en attente de leurs symboles",
+      "nl": "Op de printplaat, wachtend op hun symbolen"
     },
     "pcbReadingBoard": {
       "en": "Reading the board…",
