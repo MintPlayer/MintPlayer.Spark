@@ -1,10 +1,37 @@
 import type { PackComponent, PackFile, PackIndexEntry } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
-import { builtInRow, componentValues, copiesOf, fileOf, filterParts, groupParts, MINE, overQuota, ownRow, searchWords, splitRef, upstreamOf, type PcbUsage } from './parts-library';
+import {
+  builtInRow,
+  componentValues,
+  copiesOf,
+  fileOf,
+  filterParts,
+  groupParts,
+  MINE,
+  newerCopies,
+  originStatus,
+  overQuota,
+  ownRow,
+  packVersions,
+  searchWords,
+  sourceOfUpstream,
+  splitRef,
+  splitUpstream,
+  upstreamOf,
+  type PcbUsage,
+} from './parts-library';
 
 // The parts page's pure half (docs/mercator_pcb_PRD.md §5.4 L8): the rows, the search, the filter and the groups.
 
-const entry = (kind: string, source: string, library: string, name: string, description = '', keywords = ''): PackIndexEntry => ({ kind, source, library, name, description, keywords });
+const entry = (kind: string, source: string, library: string, name: string, description = '', keywords = '', hash = ''): PackIndexEntry => ({
+  kind,
+  source,
+  library,
+  name,
+  description,
+  keywords,
+  hash,
+});
 
 const rows = [
   builtInRow(entry('symbol', 'kicad', 'Device', 'R', 'Resistor', 'R res resistor')),
@@ -112,7 +139,31 @@ describe('parts library', () => {
       ],
       Parameters: [{ Name: 'Value', Value: 'R_Network02' }],
       Upstream: 'kicad/Device:R_Network02',
+      UpstreamVersion: null,
     });
+  });
+
+  it('says when the packs have a newer version of a copy, never changing what it cannot compare (#903, D28)', () => {
+    const v1 = 'a'.repeat(32);
+    const v2 = 'b'.repeat(32);
+    const packs = [builtInRow(entry('symbol', 'kicad', 'Device', 'R', '', '', v2)), builtInRow(entry('symbol', 'kicad', 'Device', 'C', '', '', v1))];
+    const versions = packVersions(packs);
+    const copy = (name: string, upstream: string, upstreamVersion: string | null) => ownRow('symbol', { id: name, name, upstream, upstreamVersion });
+
+    const old = copy('My R', 'kicad/Device:R', v1);
+    expect(originStatus(old, versions)).toBe('newer');
+    expect(originStatus(copy('My C', 'kicad/Device:C', v1), versions)).toBe('current');
+    // Copied before versions were stamped: nothing to compare. An origin the packs lost, and a part that is no copy, are told apart.
+    expect(originStatus(copy('Old R', 'kicad/Device:R', null), versions)).toBe('unknown');
+    expect(originStatus(copy('Gone', 'kicad/Device:Q', v1), versions)).toBe('missing');
+    expect(originStatus(ownRow('symbol', { id: 'x', name: 'Own' }), versions)).toBe('none');
+    // The kind is part of the key: a footprint named like the symbol is another part.
+    expect(originStatus(ownRow('footprint', { id: 'f', name: 'R', upstream: 'kicad/Device:R', upstreamVersion: v1 }), versions)).toBe('missing');
+
+    expect(newerCopies([old, copy('My C', 'kicad/Device:C', v1), copy('Old R', 'kicad/Device:R', null)], versions).map((row) => row.name)).toEqual(['My R']);
+    expect(sourceOfUpstream('librepcb/LibrePCB Base:Op-Amp')).toBe('librepcb');
+    expect(splitUpstream('librepcb/LibrePCB Base:Op-Amp: Dual')).toEqual({ source: 'librepcb', library: 'LibrePCB Base', name: 'Op-Amp: Dual' });
+    expect(splitUpstream('drawing abc')).toBeNull();
   });
 
   it('refuses before anything is made what does not fit, naming the first kind short', () => {

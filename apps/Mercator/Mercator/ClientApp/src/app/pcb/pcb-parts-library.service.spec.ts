@@ -44,7 +44,18 @@ const libraries: Record<string, PackLibrary> = {
   'kicad/Device.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Device', symbols: [symbol('R_Net'), symbol('C')], footprints: [], components: [network] } as PackLibrary,
   'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2')], components: [] } as PackLibrary,
 };
-const index: PackIndexData = { files: [file('kicad', 'Device'), file('kicad', 'Resistor_SMD')], entries: [] };
+const stamp = (letter: string): string => letter.repeat(32);
+const listed = (kind: string, library: string, name: string, hash: string) => ({ kind, source: 'kicad', library, name, description: '', keywords: '', hash });
+// The pack's version of each part (#903, D28): what a copy records.
+const index: PackIndexData = {
+  files: [file('kicad', 'Device'), file('kicad', 'Resistor_SMD')],
+  entries: [
+    listed('symbol', 'Device', 'C', stamp('c')),
+    listed('symbol', 'Device', 'R_Net', stamp('a')),
+    listed('footprint', 'Resistor_SMD', 'R_Array_2', stamp('f')),
+    listed('component', 'Device', 'R_Network02', stamp('b')),
+  ],
+};
 
 const R0603 = `(footprint "R_0603" (version 20240108) (generator "pcbnew") (layer "F.Cu") (descr "Resistor SMD 0603")
   (pad "1" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25))
@@ -117,7 +128,7 @@ describe('PcbPartsLibraryService', () => {
         {
           id: 'component',
           name: 'PcbComponent',
-          attributes: ['Name', 'Upstream'].map((name, order) => ({ id: name, name, dataType: 'string', isArray: false, isRequired: false, isReadOnly: false, order, rules: [] })),
+          attributes: ['Name', 'Upstream', 'UpstreamVersion'].map((name, order) => ({ id: name, name, dataType: 'string', isArray: false, isRequired: false, isReadOnly: false, order, rules: [] })),
         } as unknown as EntityType,
       ]),
       create: vi.fn(async () => ({ id: 'pcbcomponents/1', href: '/po/pcbcomponent/pcbcomponents%2F1' })),
@@ -141,7 +152,7 @@ describe('PcbPartsLibraryService', () => {
     const outcome = await service.copy(row('symbol', 'Device', 'C'), none);
 
     expect(outcome).toEqual({ id: 'k1', made: true });
-    expect(made).toEqual([{ name: 'C', kind: 'PcbSymbol', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Device:C', library: 'Device' } }]);
+    expect(made).toEqual([{ name: 'C', kind: 'PcbSymbol', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Device:C', library: 'Device', upstreamVersion: stamp('c') } }]);
 
     const again = await service.copy(row('symbol', 'Device', 'C'), { ...none, symbols: new Map([['kicad/Device:C', 'k1']]) });
     expect(again).toEqual({ id: 'k1', made: false });
@@ -153,10 +164,15 @@ describe('PcbPartsLibraryService', () => {
 
     expect(outcome).toEqual({ id: 'pcbcomponents/1', made: true, href: '/po/pcbcomponent/pcbcomponents%2F1' });
     // Two gates of one symbol the user has a copy of: only the footprint is new.
-    expect(made).toEqual([{ name: 'R_Array_2', kind: 'PcbFootprint', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Resistor_SMD:R_Array_2', library: 'Resistor_SMD' } }]);
+    expect(made).toEqual([{ name: 'R_Array_2', kind: 'PcbFootprint', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Resistor_SMD:R_Array_2', library: 'Resistor_SMD', upstreamVersion: stamp('f') } }]);
     const [typeId, po] = spark.create.mock.calls[0] as [string, PersistentObject];
     expect(typeId).toBe('component');
-    expect(Object.fromEntries(po.attributes.map((a) => [a.name, a.value]))).toEqual({ Name: 'R_Network02', Upstream: 'kicad/Device:R_Network02' });
+    expect(Object.fromEntries(po.attributes.map((a) => [a.name, a.value]))).toEqual({
+      Name: 'R_Network02',
+      Upstream: 'kicad/Device:R_Network02',
+      // The component's own version, not its parts' (#903, D28).
+      UpstreamVersion: stamp('b'),
+    });
   });
 
   it('refuses a component that does not fit before it makes anything, and deletes what it made when the component is refused', async () => {

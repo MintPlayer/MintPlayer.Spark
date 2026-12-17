@@ -8,7 +8,7 @@ import { fillText } from '../fill-text';
 import { DrawingUploadService } from '../import/drawing-upload.service';
 import { rowTypeResolver } from './pcb-component-rows';
 import { partId } from './pcb-parts';
-import { componentValues, fileOf, overQuota, splitRef, upstreamOf, type MyCopies, type PartRow, type PartsNeeded, type PcbUsage } from './parts-library';
+import { componentValues, fileOf, MINE, overQuota, splitRef, splitUpstream, upstreamOf, type MyCopies, type PartRow, type PartsNeeded, type PcbUsage } from './parts-library';
 
 /** The pack index as the server serves it (`/packs/index.json.gz`): the files, and a line per part. */
 export interface PackIndexData {
@@ -41,6 +41,8 @@ interface FoundPart<T> {
   readonly file: PackFile;
   readonly library: string;
   readonly upstream: string;
+  /** The pack's version of it (its index hash), which a copy records (#903, D28); null when the index has none. */
+  readonly version: string | null;
 }
 
 /**
@@ -127,51 +129,94 @@ export class PcbPartsLibraryService {
     const had = (row.kind === 'symbol' ? copies.symbols : row.kind === 'footprint' ? copies.footprints : copies.components).get(upstream);
     if (had !== undefined) return { id: had, made: false };
     const { file, symbol, footprint, component } = await this.builtIn(row);
+    const version = await this.versionOf(row.kind, row.source, row.library, row.name);
     if (component === undefined) {
       await this.ensureRoom({ symbols: symbol ? 1 : 0, footprints: footprint ? 1 : 0, components: 0 });
-      const origin = { source: file.source, licence: file.licence, upstream, library: row.library };
+      const origin = { source: file.source, licence: file.licence, upstream, library: row.library, upstreamVersion: version };
       const made = symbol
         ? await this.uploads.makePcbPart(row.name, { kind: 'PcbSymbol', symbol }, {}, origin)
         : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin);
       return { id: made.key, made: true };
     }
-    return this.copyComponent(row, upstream, component, copies);
+    return this.copyComponent(row, upstream, component, copies, version);
   }
 
-  private async copyComponent(row: PartRow, upstream: string, component: PackComponent, copies: MyCopies): Promise<CopyOutcome> {
-    // Every part first, before anything is made: a part the packs do not have refuses the copy whole.
-    const symbols = new Map<string, FoundPart<PackSymbol>>();
-    for (const gate of component.gates) {
-      const found = await this.find(row.source, gate.symbol, 'symbol');
-      symbols.set(gate.symbol, found);
-    }
-    const footprints = new Map<string, FoundPart<PackFootprint>>();
-    for (const choice of component.footprints) footprints.set(choice.footprint, await this.find(row.source, choice.footprint, 'footprint'));
-    const newSymbols = new Set([...symbols.values()].map((found) => found.upstream).filter((id) => !copies.symbols.has(id)));
-    const newFootprints = new Set([...footprints.values()].map((found) => found.upstream).filter((id) => !copies.footprints.has(id)));
-    await this.ensureRoom({ symbols: newSymbols.size, footprints: newFootprints.size, components: 1 });
+  /** The pack's version of a part: its entry's hash in the index, or null when the index has none (#903, D28). */
+  async versionOf(kind: string, source: string, library: string, name: string): Promise<string | null> {
+    const { entries } = await this.index();
+    return entries.find((entry) => entry.kind === kind && entry.source === source && entry.library === library && entry.name === name)?.hash || null;
+  }
 
+  /**
+   * "Update from the pack" (#903, D28), one level up from a design's Update from library: the user's copy takes the pack's current
+   * part, and keeps its name, its id, its library and its folder. Nothing is changed until the user asks for it; a copy that is
+   * open for editing, or whose snapshot cannot be made, is left as it is.
+   * - A symbol or footprint's drawing content is replaced (a snapshot first), and re-stamped.
+   * - A component keeps its name, library and the parts it points at; its prefix, description, datasheet, gates, packages, pin map and
+   *   parameters are the pack's, with every symbol and footprint it names found among the user's copies (copied when there is none).
+   */
+  async update(row: PartRow): Promise<void> {
+    if (row.source !== MINE || row.id === null || row.upstream === null) throw new Error(this.missing(row.library, row.name));
+    const origin = splitUpstream(row.upstream);
+    if (origin === null) throw new Error(this.missing(row.library, row.name));
+    const version = await this.versionOf(row.kind, origin.source, origin.library, origin.name);
+    const found = await this.builtIn({ ...row, source: origin.source, library: origin.library, name: origin.name });
+    if (row.kind === 'component') {
+      await this.updateComponent(row, origin, found.component!, version);
+      return;
+    }
+    const part = found.symbol
+      ? ({ kind: 'PcbSymbol', symbol: found.symbol } as const)
+      : ({ kind: 'PcbFootprint', footprint: found.footprint! } as const);
+    await this.uploads.replacePcbPart(row.id, row.name, part, { source: found.file.source, licence: found.file.licence, upstream: row.upstream, library: origin.library });
+    await this.uploads.setUpstreamVersion(row.id, version);
+  }
+
+  private async updateComponent(row: PartRow, origin: { source: string; library: string; name: string }, component: PackComponent, version: string | null): Promise<void> {
+    const copies = await this.copiesNow();
     const made: string[] = [];
     try {
-      const keys = new Map<string, string>();
-      const own = async <T extends PackSymbol | PackFootprint>(found: FoundPart<T>, have: ReadonlyMap<string, string>, kind: 'PcbSymbol' | 'PcbFootprint'): Promise<string> => {
-        const known = have.get(found.upstream) ?? keys.get(`${kind} ${found.upstream}`);
-        if (known !== undefined) return known;
-        const origin = { source: found.file.source, licence: found.file.licence, upstream: found.upstream, library: found.library };
-        const part = kind === 'PcbSymbol' ? { kind, symbol: found.part as PackSymbol } : { kind, footprint: found.part as PackFootprint };
-        const drawing = await this.uploads.makePcbPart(found.part.name, part as Parameters<DrawingUploadService['makePcbPart']>[1], {}, origin);
-        made.push(drawing.key);
-        keys.set(`${kind} ${found.upstream}`, drawing.key);
-        return drawing.key;
-      };
-      // The drawing id of the user's copy of each part the component names.
-      const ids = new Map<string, string>();
-      for (const [ref, found] of symbols) ids.set(ref, partId(await own(found, copies.symbols, 'PcbSymbol')));
-      for (const [ref, found] of footprints) ids.set(ref, partId(await own(found, copies.footprints, 'PcbFootprint')));
+      const ids = await this.ownParts(origin.source, component, copies, made, 0);
       const types = await this.spark.getEntityTypes();
       const componentType = types.find((type) => type.name === 'PcbComponent');
       if (componentType === undefined) throw new Error('The model has no PcbComponent.');
-      const po = dictToNestedPo(componentValues(component, row.library, upstream, ids), componentType, rowTypeResolver(componentType, types));
+      const stored = await this.spark.get(componentType.id, row.id!);
+      const values = componentValues(component, origin.library, row.upstream!, ids, version);
+      const fresh = dictToNestedPo(values, componentType, rowTypeResolver(componentType, types));
+      // The user's own Name, Library and Upstream stay; everything else the pack says.
+      const kept = new Set(['Name', 'Library', 'Upstream']);
+      await this.spark.update(componentType.id, row.id!, {
+        id: stored.id,
+        etag: stored.etag,
+        name: stored.name,
+        objectTypeId: stored.objectTypeId,
+        attributes: fresh.attributes.filter((attribute) => !kept.has(attribute.name)),
+      });
+    } catch (error) {
+      for (const key of made) await this.uploads.discard(key);
+      throw error;
+    }
+  }
+
+  /** The user's copies as they are stored now (a second update in one visit must not copy a part twice). */
+  private async copiesNow(): Promise<MyCopies> {
+    const listed = async (kind: 'PcbSymbol' | 'PcbFootprint') =>
+      new Map(
+        (await firstValueFrom(this.http.get<{ drawings: { key: string; upstream: string | null }[] }>(`/api/mercator/drawings?kind=${kind}`))).drawings
+          .filter((drawing) => drawing.upstream !== null)
+          .map((drawing) => [drawing.upstream!, drawing.key] as const),
+      );
+    return { symbols: await listed('PcbSymbol'), footprints: await listed('PcbFootprint'), components: new Map() };
+  }
+
+  private async copyComponent(row: PartRow, upstream: string, component: PackComponent, copies: MyCopies, version: string | null): Promise<CopyOutcome> {
+    const made: string[] = [];
+    try {
+      const ids = await this.ownParts(row.source, component, copies, made);
+      const types = await this.spark.getEntityTypes();
+      const componentType = types.find((type) => type.name === 'PcbComponent');
+      if (componentType === undefined) throw new Error('The model has no PcbComponent.');
+      const po = dictToNestedPo(componentValues(component, row.library, upstream, ids, version), componentType, rowTypeResolver(componentType, types));
       const created = await this.spark.create(componentType.id, po);
       if (created === null) throw new Error(this.lang.t('app.pcbNewCancelled'));
       return { id: created.id ?? '', made: true, href: created.href };
@@ -179,6 +224,41 @@ export class PcbPartsLibraryService {
       for (const key of made) await this.uploads.discard(key);
       throw error;
     }
+  }
+
+  /**
+   * The drawing id of the user's copy of each symbol and footprint `component` names (by `library:name`), copying the ones the user
+   * has no copy of (each pushed to `made`, for the caller to delete when it fails after). Every part is found first and the quota
+   * asked before anything is made: a part the packs do not have refuses the whole. A new component counts against its quota only
+   * when `copies.components` is not the stored one being updated.
+   */
+  private async ownParts(source: string, component: PackComponent, copies: MyCopies, made: string[], newComponents = 1): Promise<Map<string, string>> {
+    const symbols = new Map<string, FoundPart<PackSymbol>>();
+    for (const gate of component.gates) {
+      const found = await this.find(source, gate.symbol, 'symbol');
+      symbols.set(gate.symbol, found);
+    }
+    const footprints = new Map<string, FoundPart<PackFootprint>>();
+    for (const choice of component.footprints) footprints.set(choice.footprint, await this.find(source, choice.footprint, 'footprint'));
+    const newSymbols = new Set([...symbols.values()].map((found) => found.upstream).filter((id) => !copies.symbols.has(id)));
+    const newFootprints = new Set([...footprints.values()].map((found) => found.upstream).filter((id) => !copies.footprints.has(id)));
+    await this.ensureRoom({ symbols: newSymbols.size, footprints: newFootprints.size, components: newComponents });
+
+    const keys = new Map<string, string>();
+    const own = async <T extends PackSymbol | PackFootprint>(found: FoundPart<T>, have: ReadonlyMap<string, string>, kind: 'PcbSymbol' | 'PcbFootprint'): Promise<string> => {
+      const known = have.get(found.upstream) ?? keys.get(`${kind} ${found.upstream}`);
+      if (known !== undefined) return known;
+      const origin = { source: found.file.source, licence: found.file.licence, upstream: found.upstream, library: found.library, upstreamVersion: found.version };
+      const part = kind === 'PcbSymbol' ? { kind, symbol: found.part as PackSymbol } : { kind, footprint: found.part as PackFootprint };
+      const drawing = await this.uploads.makePcbPart(found.part.name, part as Parameters<DrawingUploadService['makePcbPart']>[1], {}, origin);
+      made.push(drawing.key);
+      keys.set(`${kind} ${found.upstream}`, drawing.key);
+      return drawing.key;
+    };
+    const ids = new Map<string, string>();
+    for (const [ref, found] of symbols) ids.set(ref, partId(await own(found, copies.symbols, 'PcbSymbol')));
+    for (const [ref, found] of footprints) ids.set(ref, partId(await own(found, copies.footprints, 'PcbFootprint')));
+    return ids;
   }
 
   /** A component's symbol or footprint, `library:name`, in the same source's packs. */
@@ -191,7 +271,8 @@ export class PcbPartsLibraryService {
     const parts: readonly (PackSymbol | PackFootprint)[] = kind === 'symbol' ? library.symbols : library.footprints;
     const part = parts.find((candidate) => candidate.name === split.name);
     if (part === undefined) throw new Error(this.missing(split.library, split.name));
-    return { part: part as K extends 'symbol' ? PackSymbol : PackFootprint, file, library: split.library, upstream: upstreamOf(source, split.library, split.name) };
+    const version = await this.versionOf(kind, source, split.library, split.name);
+    return { part: part as K extends 'symbol' ? PackSymbol : PackFootprint, file, library: split.library, upstream: upstreamOf(source, split.library, split.name), version };
   }
 
   /**

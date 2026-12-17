@@ -24,6 +24,15 @@ export interface PartRow {
   readonly id: string | null;
   /** The built-in part an own part was copied from (`source/library:name`), or null. */
   readonly upstream: string | null;
+  /**
+   * The version of a built-in part (the pack build's hash of it); null for an own part. #903, D28.
+   */
+  readonly hash: string | null;
+  /**
+   * The version of the origin an own copy stands at (the hash the pack had when it was copied or last updated), or null: a copy
+   * made before the stamp existed, "version unknown". Always null for a built-in part.
+   */
+  readonly upstreamVersion: string | null;
   /** What the search looks in, lower case: the name, the description, the keywords and the library. */
   readonly text: string;
 }
@@ -44,6 +53,8 @@ export function builtInRow(entry: PackIndexEntry): PartRow {
     keywords: entry.keywords,
     id: null,
     upstream: null,
+    hash: entry.hash || null,
+    upstreamVersion: null,
     text: textOf(entry.name, entry.description, entry.keywords, entry.library),
   };
 }
@@ -54,6 +65,7 @@ export interface OwnPart {
   readonly name: string;
   readonly library?: string | null;
   readonly upstream?: string | null;
+  readonly upstreamVersion?: string | null;
   readonly description?: string | null;
 }
 
@@ -61,7 +73,59 @@ export interface OwnPart {
 export function ownRow(kind: PartKind, part: OwnPart): PartRow {
   const library = part.library ?? '';
   const description = part.description ?? '';
-  return { kind, source: MINE, library, name: part.name, description, keywords: '', id: part.id, upstream: part.upstream ?? null, text: textOf(part.name, description, library) };
+  return {
+    kind,
+    source: MINE,
+    library,
+    name: part.name,
+    description,
+    keywords: '',
+    id: part.id,
+    upstream: part.upstream ?? null,
+    hash: null,
+    upstreamVersion: part.upstreamVersion || null,
+    text: textOf(part.name, description, library),
+  };
+}
+
+/**
+ * How a copy stands against its origin in the packs (#903, D28): `current` has the origin's version, `newer` means the packs
+ * have a newer one, `unknown` is a copy made before versions were stamped (nothing to compare), `missing` is an origin the packs no
+ * longer have, and `none` is a part that is no copy.
+ */
+export type OriginStatus = 'none' | 'current' | 'newer' | 'unknown' | 'missing';
+
+/** A built-in part's version by kind and `source/library:name`: what a copy's stamp is compared with. */
+export function packVersions(rows: readonly PartRow[]): ReadonlyMap<string, string> {
+  return new Map(rows.filter((row) => row.source !== MINE && row.hash !== null).map((row) => [`${row.kind} ${upstreamOf(row.source, row.library, row.name)}`, row.hash!] as const));
+}
+
+/** Where an own part stands against its origin, given {@link packVersions}. */
+export function originStatus(row: PartRow, versions: ReadonlyMap<string, string>): OriginStatus {
+  if (row.source !== MINE || row.upstream === null) return 'none';
+  const current = versions.get(`${row.kind} ${row.upstream}`);
+  if (current === undefined) return 'missing';
+  if (row.upstreamVersion === null) return 'unknown';
+  return row.upstreamVersion === current ? 'current' : 'newer';
+}
+
+/** The user's copies that the packs have a newer version of, by the page's count: "LibrePCB has a newer version of 3 of your parts". */
+export function newerCopies(rows: readonly PartRow[], versions: ReadonlyMap<string, string>): PartRow[] {
+  return rows.filter((row) => originStatus(row, versions) === 'newer');
+}
+
+/** A built-in part's reference split, `source/library:name` (as `PcbKinds.TryUpstream`): the library has no colon, the name may. Null for another reference. */
+export function splitUpstream(upstream: string): { source: string; library: string; name: string } | null {
+  const slash = upstream.indexOf('/');
+  const colon = upstream.indexOf(':', slash + 1);
+  if (slash <= 0 || colon <= slash + 1 || colon === upstream.length - 1) return null;
+  return { source: upstream.slice(0, slash), library: upstream.slice(slash + 1, colon), name: upstream.slice(colon + 1) };
+}
+
+/** The source of a copy's origin (`librepcb` of `librepcb/Lib:name`), or null for a part that is no copy. */
+export function sourceOfUpstream(upstream: string | null): string | null {
+  const slash = upstream?.indexOf('/') ?? -1;
+  return upstream === null || slash <= 0 ? null : upstream.slice(0, slash);
 }
 
 /** The words a search looks for, lower case: each must be found in a part's text (D8: "search on every word"). */
@@ -111,9 +175,16 @@ export function splitRef(ref: string): { library: string; name: string } | null 
  * copy of each symbol and footprint the component names (`library:name`).
  * - A package is named by its footprint; two of one name, from two libraries, take " (2)".
  * - A pin on several pads is a row per pad.
- * - `Upstream` names the part it copies: the server sets the source and licence from its own index (D8).
+ * - `Upstream` names the part it copies: the server sets the source and licence from its own index (D8). `UpstreamVersion` is the
+ *   pack's hash of it (#903, D28).
  */
-export function componentValues(component: PackComponent, library: string, upstream: string, ids: ReadonlyMap<string, string>): Record<string, unknown> {
+export function componentValues(
+  component: PackComponent,
+  library: string,
+  upstream: string,
+  ids: ReadonlyMap<string, string>,
+  upstreamVersion: string | null = null,
+): Record<string, unknown> {
   const packages: { name: string; choice: PackComponent['footprints'][number] }[] = [];
   for (const choice of component.footprints) {
     const base = splitRef(choice.footprint)?.name ?? choice.footprint;
@@ -132,6 +203,7 @@ export function componentValues(component: PackComponent, library: string, upstr
     PinPads: packages.flatMap(({ name, choice }) => choice.pinPads.flatMap((map) => map.pads.map((pad) => ({ Package: name, Gate: map.gate, Pin: map.pin, Pad: pad })))),
     Parameters: component.parameters.map((parameter) => ({ Name: parameter.name, Value: parameter.value })),
     Upstream: upstream,
+    UpstreamVersion: upstreamVersion,
   };
 }
 

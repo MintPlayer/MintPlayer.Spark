@@ -61,6 +61,13 @@ public partial class PcbComponentActions : DefaultPersistentObjectActions<PcbCom
     /// </summary>
     public ValueTask OnBeforeSaveAsync(PcbComponent entity, SaveContext context)
     {
+        // The origin's version (#903, D28): a pack build's hash, and only on a copy; empty is "version unknown".
+        if (string.IsNullOrEmpty(entity.UpstreamVersion))
+            entity.UpstreamVersion = null;
+        else if (string.IsNullOrEmpty(entity.Upstream) || !PcbKinds.TryVersion(entity.UpstreamVersion))
+            throw new MercatorRefusal(400, "pcbComponent.upstreamVersion", "An origin's version is a hash, and only a copy has one.")
+                .ToException(translations, nameof(PcbComponent.UpstreamVersion));
+
         if (context.Operation == PersistentObjectOperation.New)
         {
             if (string.IsNullOrEmpty(entity.Upstream))

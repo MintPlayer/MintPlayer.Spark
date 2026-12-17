@@ -231,6 +231,23 @@ public sealed class PcbComponentTests : MercatorTest
                 var save = () => actions.OnBeforeSaveAsync(moved, Save(moved, PersistentObjectOperation.Save, stored)).AsTask();
                 (await save.Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(PcbComponent.Upstream));
             }
+
+            // The origin's version (#903, D28): a pack hash on a copy, kept by the copy and moved by an update from the pack;
+            // empty is "version unknown"; a malformed one, or one on a part that is no copy, is refused.
+            var stamp = "0123456789abcdef0123456789abcdef";
+            var stamped = new PcbComponent { Name = "R", Upstream = "kicad/Device:R", UpstreamVersion = stamp };
+            await actions.OnBeforeSaveAsync(stamped, Save(stamped, PersistentObjectOperation.New));
+            stamped.UpstreamVersion.Should().Be(stamp);
+            var updated = new PcbComponent { Name = "R", Upstream = "kicad/Device:R", Source = "kicad", Licence = "CC-BY-SA-4.0", UpstreamVersion = "fedcba9876543210fedcba9876543210" };
+            await actions.OnBeforeSaveAsync(updated, Save(updated, PersistentObjectOperation.Save, stamped));
+            var unknownVersion = new PcbComponent { Name = "R", Upstream = "kicad/Device:R", UpstreamVersion = "" };
+            await actions.OnBeforeSaveAsync(unknownVersion, Save(unknownVersion, PersistentObjectOperation.New));
+            unknownVersion.UpstreamVersion.Should().BeNull();
+            foreach (var bad in new[] { new PcbComponent { Name = "R", Upstream = "kicad/Device:R", UpstreamVersion = "ABC" }, new PcbComponent { Name = "Own", UpstreamVersion = stamp } })
+            {
+                var save = () => actions.OnBeforeSaveAsync(bad, Save(bad, PersistentObjectOperation.New)).AsTask();
+                (await save.Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(PcbComponent.UpstreamVersion));
+            }
         }
         finally
         {

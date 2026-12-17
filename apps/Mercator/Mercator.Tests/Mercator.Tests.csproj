@@ -46,6 +46,8 @@
     <!-- Our DWG/DXF library's C# build, for S4's conformance (docs/mercator_PRD.md D9); the server never parses DWG or
          DXF, so only the tests reference it. -->
     <ProjectReference Include="..\..\..\libs\mercator\cad\Mercator.Cad\Mercator.Cad.csproj" />
+    <!-- The pack builder's part hash (#903, D28): a copy's version stamp. -->
+    <ProjectReference Include="..\..\..\libs\mercator\pcb\Mercator.Pcb.Packs\Mercator.Pcb.Packs.csproj" />
   </ItemGroup>
 
   <!--

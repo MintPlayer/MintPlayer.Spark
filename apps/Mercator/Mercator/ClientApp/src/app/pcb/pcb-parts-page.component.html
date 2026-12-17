@@ -48,6 +48,9 @@
   @if (notice(); as message) {
     <bs-alert color="success" data-pcb-parts-notice>{{ message }}</bs-alert>
   }
+  @for (entry of newer(); track entry.source) {
+    <bs-alert color="info" [attr.data-pcb-parts-newer]="entry.source">{{ newerLabel(entry) }}</bs-alert>
+  }
   @if (skipped().length > 0) {
     <bs-alert color="warning" data-pcb-parts-skipped>
       {{ 'app.pcbPartsSkipped' | t }}
@@ -118,6 +121,11 @@
                   @if (row.keywords) {
                     <p class="keywords"><strong>{{ 'app.pcbPartsKeywords' | t }}</strong> {{ row.keywords }}</p>
                   }
+                  @if (origin(row) === 'newer') {
+                    <p class="origin" data-pcb-parts-origin="newer">{{ 'app.pcbPartsOriginNewer' | t }}</p>
+                  } @else if (origin(row) === 'unknown') {
+                    <p class="origin" data-pcb-parts-origin="unknown">{{ 'app.pcbPartsOriginUnknown' | t }}</p>
+                  }
                   @if (details(); as d) {
                     @if (d.licence) {
                       <p class="licence" data-pcb-parts-licence>
@@ -146,6 +154,9 @@
                   <div class="actions">
                     @if (row.source === 'mine') {
                       <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.pcbPartsOpenTitle' | t" (click)="open(row)" data-pcb-parts-open>{{ 'app.pcbPartsOpen' | t }}</button>
+                      @if (origin(row) === 'newer') {
+                        <button type="button" [color]="colors.warning" [disabled]="working()" [title]="'app.pcbPartsUpdateTitle' | t" (click)="update()" data-pcb-parts-update>{{ 'app.pcbPartsUpdate' | t }}</button>
+                      }
                       @if (row.kind !== 'component' && libraryText() === null) {
                         <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.pcbPartsLibraryTitle' | t" (click)="editLibrary(row)" data-pcb-parts-library>{{ 'app.pcbPartsLibrary' | t }}</button>
                       }

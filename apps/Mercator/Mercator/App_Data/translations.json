@@ -12914,6 +12914,46 @@
       "fr": "Composants",
       "nl": "Componenten"
     },
+    "pcbPartsNewer": {
+      "en": "{0} has a newer version of {1} of your parts.",
+      "fr": "{0} a une version plus récente de {1} de vos composants.",
+      "nl": "{0} heeft een nieuwere versie van {1} van je onderdelen."
+    },
+    "pcbPartsOriginNewer": {
+      "en": "The built-in library has a newer version of this part. Nothing changes until you update it.",
+      "fr": "La bibliothèque intégrée a une version plus récente de ce composant. Rien ne change tant que vous ne le mettez pas à jour.",
+      "nl": "De ingebouwde bibliotheek heeft een nieuwere versie van dit onderdeel. Er verandert niets tot je het bijwerkt."
+    },
+    "pcbPartsOriginUnknown": {
+      "en": "Copied before versions were kept: it is not known whether the built-in library has a newer version.",
+      "fr": "Copié avant que les versions soient conservées : on ne sait pas si la bibliothèque intégrée a une version plus récente.",
+      "nl": "Gekopieerd voordat versies werden bijgehouden: het is niet bekend of de ingebouwde bibliotheek een nieuwere versie heeft."
+    },
+    "pcbPartsUpdate": {
+      "en": "Update from the library",
+      "fr": "Mettre à jour depuis la bibliothèque",
+      "nl": "Bijwerken vanuit de bibliotheek"
+    },
+    "pcbPartsUpdateTitle": {
+      "en": "Replace this part's content with the built-in library's newer version. Its name stays, and a snapshot is kept first.",
+      "fr": "Remplace le contenu de ce composant par la version plus récente de la bibliothèque intégrée. Son nom reste, et un instantané est d'abord conservé.",
+      "nl": "Vervangt de inhoud van dit onderdeel door de nieuwere versie uit de ingebouwde bibliotheek. De naam blijft, en eerst wordt een momentopname bewaard."
+    },
+    "pcbPartsUpdated": {
+      "en": "{0} is up to date with the built-in library.",
+      "fr": "{0} est à jour avec la bibliothèque intégrée.",
+      "nl": "{0} is bijgewerkt met de ingebouwde bibliotheek."
+    },
+    "pcbPartsUpdateFailed": {
+      "en": "The update did not happen: {0}",
+      "fr": "La mise à jour n'a pas eu lieu : {0}",
+      "nl": "De update is niet uitgevoerd: {0}"
+    },
+    "pcbPartsSnapshot": {
+      "en": "Before updating {0} from the built-in library",
+      "fr": "Avant la mise à jour de {0} depuis la bibliothèque intégrée",
+      "nl": "Voor het bijwerken van {0} vanuit de ingebouwde bibliotheek"
+    },
     "pcbPartsCopied": {
       "en": "{0} is one of your parts now.",
       "fr": "{0} fait maintenant partie de vos composants.",

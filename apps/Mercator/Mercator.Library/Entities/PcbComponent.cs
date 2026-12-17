@@ -59,6 +59,11 @@ public partial class PcbComponent : IAuditable
     // D8, §5.4 L8: the copy names it, the before-save hook looks it up in the server's index of the packs and sets Source and
     // Licence from it, and it never changes after the create. Not on the form: the copy writes it.
     public string? Upstream { get; set; }
+
+    /// <summary>The version of the built-in part this was copied from or last updated to. Empty when it is not known.</summary>
+    // #903, D28: the pack build's hash of the part's own data (not its symbols' and footprints'). Written by the copy and by
+    // "update from the pack"; never on the form. Null on a copy made before it existed ("version unknown").
+    public string? UpstreamVersion { get; set; }
 }
 
 /// <summary>One gate of a component: its name and its symbol (D6).</summary>

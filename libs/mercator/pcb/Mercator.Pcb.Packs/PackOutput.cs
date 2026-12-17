@@ -34,7 +34,7 @@ internal sealed record PackSourceCount(string Source, int Libraries, int Symbols
 /// </summary>
 internal static class PackOutput
 {
-    private static readonly JsonSerializerOptions PackJson = new()
+    internal static readonly JsonSerializerOptions PackJson = new()
     {
         IncludeFields = true,
         Converters = { new RoundedDouble() },
@@ -84,11 +84,11 @@ internal static class PackOutput
                 url = sourced.Url,
             });
             foreach (var symbol in library.symbols)
-                index.entries.Add(Entry("symbol", library, symbol.name, symbol.description, symbol.keywords));
+                index.entries.Add(Entry("symbol", library, symbol.name, symbol.description, symbol.keywords, PackHash.Of(symbol)));
             foreach (var footprint in library.footprints)
-                index.entries.Add(Entry("footprint", library, footprint.name, footprint.description, footprint.keywords));
+                index.entries.Add(Entry("footprint", library, footprint.name, footprint.description, footprint.keywords, PackHash.Of(footprint)));
             foreach (var component in library.components)
-                index.entries.Add(Entry("component", library, component.name, component.description, component.keywords));
+                index.entries.Add(Entry("component", library, component.name, component.description, component.keywords, PackHash.Of(component)));
         }
 
         foreach (var source in libraries.GroupBy(library => library.Library.source).OrderBy(group => group.Key, StringComparer.Ordinal))
@@ -108,8 +108,8 @@ internal static class PackOutput
         Replace(target, building);
     }
 
-    private static PackIndexEntry Entry(string kind, PackLibrary library, string name, string description, string keywords)
-        => new() { kind = kind, source = library.source, library = library.name, name = name, description = description, keywords = keywords };
+    private static PackIndexEntry Entry(string kind, PackLibrary library, string name, string description, string keywords, string hash)
+        => new() { kind = kind, source = library.source, library = library.name, name = name, description = description, keywords = keywords, hash = hash };
 
     /// <summary>A file name from the library's name (LibrePCB's have spaces, slashes and ampersands), unique in the packs even on a case-blind disk.</summary>
     private static string UniquePath(HashSet<string> paths, string source, string library)

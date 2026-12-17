@@ -496,6 +496,15 @@ Each spike answers one question, records the answer here with its evidence, and 
     octilinear way reaches (one leg, or a 45° and a straight one in either order), clear by `trackOk` and the kernel's
     `violates` under the track's own id, and no longer than the run it replaces (as long only when it saves points: a
     zig-zag). The ends stay where the pads and vias are.
+- [x] #903 (D28) written (2026-12-17), not yet type-checked or run:
+  - The pack build stamps each index entry with `PackIndexEntry.hash` (`PackHash`, C#): 32 hex digits of the SHA-256 of the part's
+    own pack JSON (declaration order, numbers rounded to six decimals), a component's covering its own data only.
+  - A copy records it: `Drawing.UpstreamVersion` and `PcbComponent.UpstreamVersion` beside `Upstream` (`upstreamVersion` in the
+    create request, the list and `PUT .../meta`); a copy made before has none, "version unknown". `Upstream` stays one string, so
+    "drawing <id>" can sit beside `source/library:name` for #849.
+  - My parts says when a pack has a newer version ("`pcbPartsNewer`") and offers "Update from the library" per part
+    (`PcbPartsLibraryService.update`): a snapshot, the drawing's content replaced at its version (`replacePcbPart`), re-stamped; a
+    component keeps its name and library and takes the pack's other data, pointing at the user's copies of its symbols and footprints.
 - [ ] Spikes S3, S4, S7, S8 (§5).
 - [ ] M4, M5, M7 (§6).
 

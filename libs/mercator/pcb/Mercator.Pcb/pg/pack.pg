@@ -260,6 +260,9 @@ class PackIndexEntry {
   var name: string = ""
   var description: string = ""
   var keywords: string = ""
+  // The part's version (#903, D28): 32 lower-case hex digits of the SHA-256 of its converted, canonical JSON, so a fix of a
+  // reader makes a newer version. A component's covers its own data, not its symbols' and footprints'. A copy records it.
+  var hash: string = ""
 }
 
 // A library file of the packs, for the attribution page and the loader.

@@ -53,6 +53,10 @@ public static class PcbKinds
         return true;
     }
 
+    /// <summary>The hash a pack build stamps on a part (#903, D28): lower-case hexadecimal, 32 digits. Its own shape is the build's.</summary>
+    public static bool TryVersion(string? value)
+        => value is { Length: 32 } && value.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'f');
+
     /// <summary>The custom action whose right makes and lists <paramref name="kind"/>; null for a drawing kind, which needs none.</summary>
     public static string? ActionOf(EMercatorDrawingKind kind) => kind switch
     {

@@ -27,10 +27,15 @@ import {
   filterParts,
   groupParts,
   MINE,
+  newerCopies,
+  originStatus,
   ownRow,
+  packVersions,
   searchWords,
+  sourceOfUpstream,
   splitRef,
   upstreamOf,
+  type OriginStatus,
   type PartGroup,
   type PartKind,
   type PartRow,
@@ -132,6 +137,17 @@ export default class PcbPartsPageComponent {
   private readonly words = computed(() => searchWords(this.query()));
   private readonly rows = computed(() => [...this.mine(), ...this.builtIn()]);
   private readonly filtered = computed(() => filterParts(this.rows(), this.kind(), this.source(), this.words()));
+  /** Each built-in part's version in the packs, which the copies are compared with (#903, D28). */
+  private readonly versions = computed(() => packVersions(this.builtIn()));
+  /** The sources whose packs have a newer version of copies the user holds, with how many: "LibrePCB has a newer version of 3 of your parts". */
+  protected readonly newer = computed(() => {
+    const counts = new Map<string, number>();
+    for (const row of newerCopies(this.mine(), this.versions())) {
+      const source = sourceOfUpstream(row.upstream) ?? '';
+      counts.set(source, (counts.get(source) ?? 0) + 1);
+    }
+    return [...counts].map(([source, count]) => ({ source, count }));
+  });
   protected readonly groups = computed(() => groupParts(this.filtered()));
   protected readonly counts = computed(() => {
     const words = this.words();
@@ -193,9 +209,13 @@ export default class PcbPartsPageComponent {
   private async loadMine(): Promise<void> {
     const drawings = async (kind: 'PcbSymbol' | 'PcbFootprint', part: PartKind): Promise<PartRow[]> => {
       const listed = await firstValueFrom(
-        this.http.get<{ drawings: { key: string; name: string; library: string | null; upstream: string | null }[] }>(`/api/mercator/drawings?kind=${kind}`),
+        this.http.get<{ drawings: { key: string; name: string; library: string | null; upstream: string | null; upstreamVersion?: string | null }[] }>(
+          `/api/mercator/drawings?kind=${kind}`,
+        ),
       ).catch(() => ({ drawings: [] }));
-      return listed.drawings.map((drawing) => ownRow(part, { id: drawing.key, name: drawing.name, library: drawing.library, upstream: drawing.upstream }));
+      return listed.drawings.map((drawing) =>
+        ownRow(part, { id: drawing.key, name: drawing.name, library: drawing.library, upstream: drawing.upstream, upstreamVersion: drawing.upstreamVersion }),
+      );
     };
     const components = async (): Promise<PartRow[]> => {
       const items: QueryResultItem[] = [];
@@ -211,7 +231,14 @@ export default class PcbPartsPageComponent {
       const text = (item: QueryResultItem, key: string) => (rowValue(item, key) as string | null | undefined) ?? null;
       this.hrefs.set(new Map(items.flatMap((item) => (item.href ? [[item.id, item.href] as const] : []))));
       return items.map((item) =>
-        ownRow('component', { id: item.id, name: text(item, 'Name') ?? '', library: text(item, 'Library'), upstream: text(item, 'Upstream'), description: text(item, 'Description') }),
+        ownRow('component', {
+          id: item.id,
+          name: text(item, 'Name') ?? '',
+          library: text(item, 'Library'),
+          upstream: text(item, 'Upstream'),
+          upstreamVersion: text(item, 'UpstreamVersion'),
+          description: text(item, 'Description'),
+        }),
       );
     };
     const [symbols, footprints, mine] = await Promise.all([drawings('PcbSymbol', 'symbol'), drawings('PcbFootprint', 'footprint'), components()]);
@@ -259,6 +286,37 @@ export default class PcbPartsPageComponent {
     const copies = this.copies();
     const id = upstreamOf(row.source, row.library, row.name);
     return (row.kind === 'symbol' ? copies.symbols : row.kind === 'footprint' ? copies.footprints : copies.components).has(id);
+  }
+
+  /** How a copy stands against its origin in the packs (#903, D28). */
+  protected origin(row: PartRow): OriginStatus {
+    return originStatus(row, this.versions());
+  }
+
+  protected newerLabel(entry: { source: string; count: number }): string {
+    return fillText(this.lang.t('app.pcbPartsNewer'), this.sourceLabel(entry.source), entry.count);
+  }
+
+  /**
+   * "Update from the pack": the selected copy takes the pack's newer part, keeping its name and id. Only when the user asks; the
+   * parts are read again afterwards, and the copy stays selected.
+   */
+  protected async update(): Promise<void> {
+    const row = this.selected();
+    if (row === null || row.source !== MINE || this.working()) return;
+    this.working.set(true);
+    this.failed.set(null);
+    this.notice.set(null);
+    try {
+      await this.library.update(row);
+      await this.loadMine();
+      this.notice.set(fillText(this.lang.t('app.pcbPartsUpdated'), row.name));
+      await this.select(this.mine().find((part) => part.kind === row.kind && part.id === row.id) ?? null);
+    } catch (error) {
+      this.failed.set(fillText(this.lang.t('app.pcbPartsUpdateFailed'), failureText(error, this.lang)));
+    } finally {
+      this.working.set(false);
+    }
   }
 
   protected trackRow(row: PartRow): string {
