@@ -59,33 +59,40 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
   const gates = gatesOf(item);
   if (gates.length === 0) throw new PlaceRefused('pcbPlaceNoGate');
   if (gates.some((gate) => gate.symbol === null)) throw new PlaceRefused('pcbPlaceNoSymbol');
-  const [{ fromRecords }, { body3dSettings, partBlockPayload, symbolOutline }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
+  const [{ fromRecords }, { body3dSettings, footprintOutline, partBlockPayload, symbolOutline }] = await Promise.all([
+    import('@mintplayer/mercator-cad'),
+    import('@mintplayer/mercator-snap'),
+  ]);
   const blocks: ClipboardPayload[] = [];
   const outlines = new Map<string, Draft[]>();
   const blockNames = new Map<string, string>();
   // §5.10 T6: each footprint drawing's 3D body, which the design's copy keeps.
   const bodies = new Map<string, Body3DSettings | null>();
   const used = new Set(taken);
-  // Each part drawing once, as the block named by the drawing's name: a symbol two gates share is one block.
-  const take = async (id: string, wanted: string, outline: boolean): Promise<string> => {
+  // Each part drawing once, as the block named by the drawing's name: a symbol two gates share is one block. A symbol's outline is
+  // PLACE's preview on a sheet, the first footprint's on the board (D26).
+  const take = async (id: string, wanted: string, outline: 'symbol' | 'footprint' | null): Promise<string> => {
     const known = blockNames.get(id);
     if (known !== undefined) return known;
     const name = freeOf(wanted, used);
     used.add(name);
     const document = fromRecords((await recordsOfDrawing(partKey(id))).records);
-    if (outline) outlines.set(id, symbolOutline(document));
+    if (outline === 'symbol') outlines.set(id, symbolOutline(document));
     else bodies.set(id, body3dSettings(document.header.pcb?.part?.body));
+    if (outline === 'footprint') outlines.set(id, footprintOutline(document.modelSpace()?.entities ?? []));
     blocks.push(partBlockPayload(document, name, partKey(id)));
     blockNames.set(id, name);
     return name;
   };
   const gateBlocks: { name: string; block: string; symbol: string }[] = [];
-  for (const gate of gates) gateBlocks.push({ name: gate.name, block: await take(gate.symbol!, gate.symbolName ?? gate.name, true), symbol: gate.symbol! });
+  for (const gate of gates) gateBlocks.push({ name: gate.name, block: await take(gate.symbol!, gate.symbolName ?? gate.name, 'symbol'), symbol: gate.symbol! });
   const map = pinPadsOf(item);
   const footprints: { block: string; pinPads: { gate: string; pin: string; pads: string[] }[]; body: Body3DSettings | null }[] = [];
+  let firstFootprint: string | null = null;
   for (const pack of packagesOf(item)) {
     if (pack.footprint === null) continue;
-    const block = await take(pack.footprint, pack.footprintName ?? pack.name, false);
+    firstFootprint ??= pack.footprint;
+    const block = await take(pack.footprint, pack.footprintName ?? pack.name, pack.footprint === firstFootprint ? 'footprint' : null);
     // A pin on several pads (a ground pin on three) is one row per pad in the table: here they are one pin with its pads.
     const pins = new Map<string, { gate: string; pin: string; pads: string[] }>();
     for (const row of map.filter((r) => r.package === pack.name)) {
@@ -110,5 +117,6 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
     footprints,
     blocks,
   };
-  return { libraryId: item.id, source, gates: gateBlocks.map(({ name, symbol }) => ({ name, outline: outlines.get(symbol) ?? [] })) };
+  const boardOutline = firstFootprint === null ? undefined : (outlines.get(firstFootprint) ?? []);
+  return { libraryId: item.id, source, gates: gateBlocks.map(({ name, symbol }) => ({ name, outline: outlines.get(symbol) ?? [] })), footprintOutline: boardOutline };
 }

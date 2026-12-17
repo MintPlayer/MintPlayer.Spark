@@ -62,6 +62,11 @@ public partial class Drawing : IAuditable
     // create and never changed, so a second copy of a component reuses the part, and the parts page marks what is copied.
     public string? Upstream { get; set; }
 
+    // The version of the built-in part the copy was made from, or last updated to (#903, D28): the pack build's hash of the
+    // converted part. Null on a copy made before it existed ("version unknown"). Upstream is source/library:name today and
+    // takes "drawing <id>" beside it for a fork (#849) without changing shape; this stays the origin's version either way.
+    public string? UpstreamVersion { get; set; }
+
     // The folder the drawing is filed in, or null at the top level (docs/mercator_drawing_folders_PRD.md D1). Always a folder
     // of the drawing's owner (D2). Drawings stored before folders have no such field: never select the top level with
     // `FolderId == null` in a query, which RavenDB does not match on an absent field.

@@ -44,6 +44,17 @@ describe('the board kept in step (§5.6 B2)', () => {
     expect(plan.unplaced).toEqual([]);
   });
 
+  it('keeps a part placed on the board first while no sheet has it, and treats it as any part once one does (D26)', () => {
+    const waiting = (handle: string, id: number): BoardPartFacts => ({ ...onBoard(handle, id, []), waiting: true });
+    // The owner's report (2026-12-17): two parts placed on the board, none on a sheet; both stay, the second's place took nothing away.
+    const first = boardSync(design(), [], [waiting('B1', 6), waiting('B2', 7)], []);
+    expect([first.remove, first.swap, first.padNets, first.unplaced]).toEqual([[], [], [], []]);
+    // Its gate placed on a sheet: its pads take the schematic's nets, as any part's do.
+    const placed = boardSync(design(), [part(6)], [waiting('B1', 6)], [net('VCC', pin(6, '1'))]);
+    expect(placed.remove).toEqual([]);
+    expect(placed.padNets).toEqual([{ handle: 'B1', padNets: [['1', 1]] }]);
+  });
+
   it('swaps a footprint for the one the part chose, and maps its pins to the new pads', () => {
     const plan = boardSync(design([[1, 'VCC']]), [part(1, 'R_0805')], [onBoard('A1', 1, [['1', 1], ['2', 0]])], [net('VCC', pin(1, '1'))]);
     expect(plan.swap).toEqual([{ handle: 'A1', footprint: 'R_0805' }]);
@@ -69,6 +80,40 @@ describe('the board kept in step (§5.6 B2)', () => {
     const plan = boardSync(design([[5, 'N']]), [part(1), part(2), part(3)], board, [net('N', pin(1, '1'), pin(2, '1')), net('M', pin(3, '1'))]);
     expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[5, 'N'], [6, 'M']]);
     expect(plan.padNets).toEqual([{ handle: 'A3', padNets: [['1', 6], ['2', 0]] }]);
+  });
+
+  it('keeps every net\'s id through a library update that leaves the pads as they were (followups PRD D1, #878)', () => {
+    // The demo's board: two parts on two nets, routed. The update gives the same footprints again; the pads keep their nets.
+    const pads = (one: number, two: number): [string, number][] => [['1', one], ['2', two]];
+    const board = [onBoard('A1', 1, pads(55, 46)), onBoard('A2', 2, pads(55, 46))];
+    const nets = [net('', pin(1, '1'), pin(2, '1')), net('GND', pin(1, '2'), pin(2, '2'))];
+    const plan = boardSync(design([[46, 'GND'], [55, '']]), [part(1), part(2)], board, nets);
+    expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[46, 'GND'], [55, '']]);
+    expect([plan.netsChanged, plan.padNets, plan.renumbered.size]).toEqual([false, [], 0]);
+  });
+
+  it('moves the copper of a net merged into another to the net that took its pads, and of a net that is gone to none (D1)', () => {
+    // Nets 5 and 6 joined by a wire: 5 has more of the pads and keeps its id; 6's copper follows to 5. Net 9's part was deleted.
+    const board = [onBoard('A1', 1, [['1', 5], ['2', 0]]), onBoard('A2', 2, [['1', 5], ['2', 0]]), onBoard('A3', 3, [['1', 6], ['2', 9]])];
+    const plan = boardSync(design([[5, 'A'], [6, 'B'], [9, 'C']]), [part(1), part(2), part(3)], board, [net('A', pin(1, '1'), pin(2, '1'), pin(3, '1'))]);
+    expect(plan.nets.map((n) => n.id)).toEqual([5]);
+    expect([...plan.renumbered]).toEqual([
+      [6, 5],
+      [9, 0],
+    ]);
+  });
+
+  it('gives an old net of the same name its id when two old nets share as many pads (D1)', () => {
+    const board = [onBoard('A1', 1, [['1', 3], ['2', 0]]), onBoard('A2', 2, [['1', 4], ['2', 0]])];
+    const plan = boardSync(design([[3, 'X'], [4, 'GND']]), [part(1), part(2)], board, [net('GND', pin(1, '1'), pin(2, '1'))]);
+    expect(plan.nets.map((n) => [n.id, n.name])).toEqual([[4, 'GND']]);
+    expect([...plan.renumbered]).toEqual([[3, 4]]);
+  });
+
+  it('gives a footprint the pads its block has now: a pad an update took away goes, a new one takes its net (D3)', () => {
+    const now: BoardPartFacts = { ...onBoard('A1', 1, [['1', 1], ['2', 0], ['3', 0]]), pads: ['1', '2'] };
+    const plan = boardSync(design([[1, 'VCC'], [2, 'GND']]), [part(1)], [now], [net('VCC', pin(1, '1')), net('GND', pin(1, '2'))]);
+    expect(plan.padNets).toEqual([{ handle: 'A1', padNets: [['1', 1], ['2', 2]] }]);
   });
 
   it('reads a pin\'s pads from the footprint\'s map, else the pad of its number', () => {

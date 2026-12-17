@@ -90,6 +90,13 @@ function copperColor(copper: number, copperCount: number): [number, number, numb
   return INNER_COPPER[(copper - 1) % INNER_COPPER.length];
 }
 
+/** The colour the board gives the layer `name` (a two-layer board's copper, or a fixed layer), or null for a layer it does not know. */
+export function boardLayerColor(name: string): readonly [number, number, number] | null {
+  if (name === 'F.Cu') return copperColor(0, 2);
+  if (name === 'B.Cu') return copperColor(1, 2);
+  return FIXED[name]?.color ?? null;
+}
+
 const xyz = (x: number, y: number, bulge = 0): XYZ => new XYZ(x, y, bulge);
 
 /** Adds layers and entities to the document's model space, with handles. */

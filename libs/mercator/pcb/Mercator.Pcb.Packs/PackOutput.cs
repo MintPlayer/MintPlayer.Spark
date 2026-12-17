@@ -13,17 +13,28 @@ internal sealed class PackReport
     public SortedDictionary<string, List<PackSkip>> Skipped { get; } = new(StringComparer.Ordinal);
     public List<string> OffGridPins { get; } = [];
     public List<PackGap> Gaps { get; } = [];
+    public List<PackageCoverage> Packages { get; } = [];
     public double Seconds { get; set; }
+
+    /// <summary>The 3D models the footprints name (#876): how many, and the bytes of those of LibrePCB (KiCad's size is not known to the build).</summary>
+    public int Models { get; set; }
+    public long ModelBytes { get; set; }
+    public List<string> ModelsMissing { get; } = [];
 
     public string Summary()
     {
         var lines = Sources.Select(source =>
             $"{source.Source}: {source.Libraries} libraries, {source.Symbols} symbols, {source.Footprints} footprints, " +
             $"{source.Components} components; {source.Skipped} left out or trimmed");
-        return string.Join(Environment.NewLine, lines.Append(
-            $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
+        lines = lines.Concat(Packages.Select(p => $"packages: {p.Keyed} of {p.Footprints} footprints have a package key, in {p.Keys} keys"));
+        return string.Join(Environment.NewLine, lines
+            .Append($"{Models} 3D models ({ModelBytes / 1_000_000.0:0.0} MB of LibrePCB's), {ModelsMissing.Count} named by a KiCad footprint and not in kicad-packages3D.")
+            .Append($"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
     }
 }
+
+/// <summary>How many footprints got a package key (packagename.pg), and how many distinct keys that made.</summary>
+internal sealed record PackageCoverage(int Footprints, int Keyed, int Keys);
 
 internal sealed record PackSourceCount(string Source, int Libraries, int Symbols, int Footprints, int Components, int Skipped);
 
@@ -34,7 +45,7 @@ internal sealed record PackSourceCount(string Source, int Libraries, int Symbols
 /// </summary>
 internal static class PackOutput
 {
-    private static readonly JsonSerializerOptions PackJson = new()
+    internal static readonly JsonSerializerOptions PackJson = new()
     {
         IncludeFields = true,
         Converters = { new RoundedDouble() },
@@ -48,7 +59,7 @@ internal static class PackOutput
         Converters = { new RoundedDouble() },
     };
 
-    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock)
+    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock, ModelManifest models)
     {
         var target = Path.GetFullPath(folder);
         var building = target + ".building";
@@ -84,11 +95,11 @@ internal static class PackOutput
                 url = sourced.Url,
             });
             foreach (var symbol in library.symbols)
-                index.entries.Add(Entry("symbol", library, symbol.name, symbol.description, symbol.keywords));
+                index.entries.Add(Entry("symbol", library, symbol.name, symbol.description, symbol.keywords, PackHash.Of(symbol)));
             foreach (var footprint in library.footprints)
-                index.entries.Add(Entry("footprint", library, footprint.name, footprint.description, footprint.keywords));
+                index.entries.Add(FootprintEntry(library, footprint));
             foreach (var component in library.components)
-                index.entries.Add(Entry("component", library, component.name, component.description, component.keywords));
+                index.entries.Add(Entry("component", library, component.name, component.description, component.keywords, PackHash.Of(component)));
         }
 
         foreach (var source in libraries.GroupBy(library => library.Library.source).OrderBy(group => group.Key, StringComparer.Ordinal))
@@ -103,13 +114,29 @@ internal static class PackOutput
         }
 
         WriteGzip(Path.Combine(building, "index.json.gz"), index);
+        WriteGzip(Path.Combine(building, ModelsFile), models, ModelsJson);
         report.Seconds = clock.Elapsed.TotalSeconds;
         File.WriteAllText(Path.Combine(building, "report.json"), JsonSerializer.Serialize(report, ReportJson));
         Replace(target, building);
     }
 
-    private static PackIndexEntry Entry(string kind, PackLibrary library, string name, string description, string keywords)
-        => new() { kind = kind, source = library.source, library = library.name, name = name, description = description, keywords = keywords };
+    /// <summary>A footprint's entry with its package (packagename.pg, D30): the key the unified catalogue merges by, the land kind and the variant; all empty without a key.</summary>
+    private static PackIndexEntry FootprintEntry(PackLibrary library, PackFootprint footprint)
+    {
+        var entry = Entry("footprint", library, footprint.name, footprint.description, footprint.keywords, PackHash.Of(footprint));
+        var package = PackagenameModule.parsePackage(library.source, footprint.name);
+        if (package.key.Length > 0)
+        {
+            entry.packageKey = package.key;
+            entry.landKind = package.landKind;
+            entry.variant = package.variant;
+        }
+
+        return entry;
+    }
+
+    private static PackIndexEntry Entry(string kind, PackLibrary library, string name, string description, string keywords, string hash)
+        => new() { kind = kind, source = library.source, library = library.name, name = name, description = description, keywords = keywords, hash = hash };
 
     /// <summary>A file name from the library's name (LibrePCB's have spaces, slashes and ampersands), unique in the packs even on a case-blind disk.</summary>
     private static string UniquePath(HashSet<string> paths, string source, string library)
@@ -123,12 +150,17 @@ internal static class PackOutput
         return path;
     }
 
-    private static void WriteGzip<T>(string file, T value)
+    /// <summary>The model manifest (#876), read by the server's mirror: camelCase, as the server's web options read it.</summary>
+    public const string ModelsFile = "models.json.gz";
+
+    private static readonly JsonSerializerOptions ModelsJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private static void WriteGzip<T>(string file, T value, JsonSerializerOptions? options = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         using var stream = File.Create(file);
         using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize);
-        JsonSerializer.Serialize(gzip, value, PackJson);
+        JsonSerializer.Serialize(gzip, value, options ?? PackJson);
     }
 
     /// <summary>Swaps the new packs in. Refuses to delete a folder that is neither empty nor a packs folder (one with index.json.gz).</summary>

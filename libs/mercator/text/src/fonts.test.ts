@@ -169,4 +169,14 @@ describe('Newstroke', () => {
     expect(STROKE_TEXT.italic.numberFactor).toBeLessThan(STROKE_TEXT.italic.widthFactor);
     expect(createStrokeFont({ id: 'x', name: 'x', widthFactor: 1, numberFactor: 0.5, oblique: 0 }).advance('1')).toBeCloseTo(font.advance('1') * 0.5, 9);
   });
+
+  it('a style on "Newstroke" is Newstroke itself: no replacement is reported (#883)', () => {
+    const fonts = createFontSet(diskLoader);
+    const font = fonts.font({ name: 'Newstroke' });
+    expect(font.name).toBe('Newstroke');
+    expect(font.advance('1')).toBeCloseTo(createStrokeFont({ id: 'x', name: 'x', widthFactor: 1, oblique: 0 }).advance('1'), 9);
+    expect(fonts.replaced).toEqual([]);
+    fonts.font({ name: 'txt.shx' });
+    expect(fonts.replaced).toHaveLength(1);
+  });
 });

@@ -2172,6 +2172,16 @@
       "fr": "Dessiner une zone d'exclusion où pistes, vias, plans ou composants ne peuvent aller (KEEPOUT)",
       "nl": "Een verbodszone tekenen waar sporen, via’s, kopervlakken of onderdelen niet mogen komen (KEEPOUT)"
     },
+    "cmdPcbKicadExport": {
+      "en": "Export to KiCad",
+      "fr": "Exporter vers KiCad",
+      "nl": "Exporteren naar KiCad"
+    },
+    "cmdPcbKicadExportTitle": {
+      "en": "Write the design as a KiCad project, its sheets, its board and its parts, in one zip (KICADEXPORT)",
+      "fr": "Écrire la conception en projet KiCad, ses feuilles, sa carte et ses composants, dans un zip (KICADEXPORT)",
+      "nl": "Het ontwerp als KiCad-project schrijven, met zijn bladen, zijn printplaat en zijn onderdelen, in één zip (KICADEXPORT)"
+    },
     "cmdPcbLabel": {
       "en": "Net label",
       "fr": "Étiquette de net",
@@ -2311,6 +2321,16 @@
       "en": "Place a supply or ground symbol, which joins its net on every sheet",
       "fr": "Placer un symbole d'alimentation ou de masse, qui relie son net sur toutes les feuilles",
       "nl": "Een voedings- of massasymbool plaatsen, dat zijn net op alle bladen verbindt"
+    },
+    "cmdPcbRipup": {
+      "en": "Rip up",
+      "fr": "Dérouter",
+      "nl": "Routering weghalen"
+    },
+    "cmdPcbRipupTitle": {
+      "en": "Take tracks and vias off the board: all of them, of a net, or the ones you pick; pours and parts stay (RIPUP)",
+      "fr": "Retirer des pistes et des vias de la carte : toutes, celles d'un net ou celles choisies ; les zones et les composants restent (RIPUP)",
+      "nl": "Sporen en via's van de printplaat halen: alle, die van een net of de gekozen; vlakken en onderdelen blijven (RIPUP)"
     },
     "cmdPcbRoute": {
       "en": "Route",
@@ -2656,6 +2676,16 @@
       "en": "Cut the stretch of an object between two places out of it",
       "fr": "Retirer d'un objet le tronçon entre deux endroits",
       "nl": "Het stuk van een object tussen twee plaatsen wegknippen"
+    },
+    "cmdRenameDrawing": {
+      "en": "Rename drawing",
+      "fr": "Renommer le dessin",
+      "nl": "Tekening hernoemen"
+    },
+    "cmdRenameDrawingTitle": {
+      "en": "Change the drawing's name (RENAMEDRAWING), or click the name",
+      "fr": "Changer le nom du dessin (RENAMEDRAWING), ou cliquer sur le nom",
+      "nl": "De naam van de tekening wijzigen (RENAMEDRAWING), of op de naam klikken"
     },
     "cmdRenumber": {
       "en": "Renumber points",
@@ -4824,6 +4854,11 @@
       "fr": "Du cuivre à {0} mm du bord de la carte ; la règle demande {1} mm",
       "nl": "Koper op {0} mm van de rand van de printplaat; de regel vraagt {1} mm"
     },
+    "ercCodeCourtyardMissing": {
+      "en": "The footprint has pads but no courtyard",
+      "fr": "L'empreinte a des pastilles mais pas de zone d'occupation",
+      "nl": "De footprint heeft pads maar geen courtyard"
+    },
     "ercCodeCourtyardOverlap": {
       "en": "The courtyards of {0} and {1} overlap",
       "fr": "Les zones d'encombrement de {0} et {1} se chevauchent",
@@ -4908,6 +4943,11 @@
       "en": "{0} has no footprint",
       "fr": "{0} n'a pas d'empreinte",
       "nl": "{0} heeft geen footprint"
+    },
+    "ercCodePadOutsideCourtyard": {
+      "en": "Pad {0} sticks out of the courtyard",
+      "fr": "La pastille {0} dépasse de la zone d'occupation",
+      "nl": "Pad {0} steekt buiten de courtyard uit"
     },
     "ercCodePairGap": {
       "en": "{0} and {1} are {2} mm apart; the pair asks {3} mm",
@@ -8039,6 +8079,11 @@
       "fr": "la création des fichiers de fabrication",
       "nl": "het maken van de fabricagebestanden"
     },
+    "linkOutputKicad": {
+      "en": "exporting to KiCad",
+      "fr": "l’export vers KiCad",
+      "nl": "het exporteren naar KiCad"
+    },
     "linkOutputPlot": {
       "en": "printing",
       "fr": "l’impression",
@@ -9094,6 +9139,11 @@
       "fr": "Carte écrite : {0}.",
       "nl": "Printplaat geschreven: {0}."
     },
+    "messagePcbBoardFollowFailed": {
+      "en": "The board could not follow this change, and is not in step with the schematic: {0}",
+      "fr": "La carte n'a pas pu suivre cette modification et ne correspond plus au schéma : {0}",
+      "nl": "De print kon deze wijziging niet volgen en loopt niet meer gelijk met het schema: {0}"
+    },
     "messagePcbComponentMissing": {
       "en": "The design has no copy of that component.",
       "fr": "La conception n'a pas de copie de ce composant.",
@@ -9234,6 +9284,11 @@
       "fr": "La zone d'exclusion interdit les vias.",
       "nl": "De verbodszone verbiedt via’s."
     },
+    "messagePcbKicadMade": {
+      "en": "KiCad project written, {0} files, downloaded as {1}.",
+      "fr": "Projet KiCad écrit, {0} fichiers, téléchargé dans {1}.",
+      "nl": "KiCad-project geschreven, {0} bestanden, gedownload als {1}."
+    },
     "messagePcbLengthGroupMade": {
       "en": "Length group made with {0} nets.",
       "fr": "Groupe de longueur créé avec {0} nets.",
@@ -9359,10 +9414,30 @@
       "fr": "Les {0} broches se terminent sur la grille de 50 mil.",
       "nl": "Alle {0} pinnen eindigen op het 50 mil-raster."
     },
+    "messagePcbPlaceNoFootprint": {
+      "en": "This component has no footprint, so it cannot go on the board. Give one of its packages a footprint on the Components page, or place it on a sheet.",
+      "fr": "Ce composant n’a pas d’empreinte : il ne peut pas aller sur la carte. Donnez une empreinte à l’un de ses boîtiers sur la page Composants, ou placez-le sur une feuille.",
+      "nl": "Dit component heeft geen footprint en kan dus niet op de printplaat. Geef een van zijn behuizingen een footprint op de pagina Componenten, of plaats het op een blad."
+    },
+    "messagePcbPlaceWaitingGone": {
+      "en": "That part no longer waits on the board: it was removed, or its symbols are on a sheet already.",
+      "fr": "Ce composant n’attend plus sur la carte : il a été supprimé, ou ses symboles sont déjà sur une feuille.",
+      "nl": "Dat onderdeel wacht niet meer op de printplaat: het is verwijderd, of zijn symbolen staan al op een blad."
+    },
     "messagePcbRefused": {
       "en": "This command would break the tracks or parts of a PCB drawing.",
       "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
       "nl": "Dit commando zou de sporen of componenten van een PCB-tekening breken."
+    },
+    "messagePcbRipupDone": {
+      "en": "{0} tracks and vias taken up.",
+      "fr": "{0} pistes et vias retirées.",
+      "nl": "{0} sporen en via's weggehaald."
+    },
+    "messagePcbRipupNothing": {
+      "en": "There are no tracks or vias to take up there.",
+      "fr": "Il n'y a là aucune piste ni via à retirer.",
+      "nl": "Daar zijn geen sporen of via's om weg te halen."
     },
     "messagePcbRouteBlindOff": {
       "en": "The rules allow no blind or buried vias.",
@@ -9393,6 +9468,11 @@
       "en": "The board has one copper layer: a via has no other side to go to.",
       "fr": "La carte n'a qu'une couche de cuivre : un via n'a pas d'autre face où aller.",
       "nl": "De printplaat heeft één koperlaag: een via kan nergens anders heen."
+    },
+    "messagePcbSheetOnly": {
+      "en": "Wires, labels and the schematic's other tools work on a schematic sheet: open its tab (Sheet 1). The Model tab is the board, where PLACE puts a component's footprint.",
+      "fr": "Les fils, les étiquettes et les autres outils du schéma s’utilisent sur une feuille du schéma : ouvrez son onglet (Feuille 1). L’onglet Objet est la carte, où PLACE pose l’empreinte d’un composant.",
+      "nl": "Draden, labels en de andere schemagereedschappen werken op een schemablad: open het tabblad ervan (Blad 1). Het tabblad Model is de printplaat, waar PLACE de footprint van een component plaatst."
     },
     "messagePcbSheetSymbolNoSheet": {
       "en": "There is no sheet of that name: make it with NEWSHEET first.",
@@ -10273,6 +10353,11 @@
       "en": "Named",
       "fr": "Nommé",
       "nl": "Benoemd"
+    },
+    "optionNet": {
+      "en": "Net",
+      "fr": "Net",
+      "nl": "Net"
     },
     "optionNo": {
       "en": "No",
@@ -11194,6 +11279,16 @@
       "fr": "Cadrer toute la carte",
       "nl": "De hele print in beeld brengen"
     },
+    "pcbBoard3dFullScreen": {
+      "en": "Show the board on the whole screen",
+      "fr": "Afficher la carte en plein écran",
+      "nl": "De print schermvullend tonen"
+    },
+    "pcbBoard3dFullScreenExit": {
+      "en": "Leave full screen",
+      "fr": "Quitter le plein écran",
+      "nl": "Volledig scherm verlaten"
+    },
     "pcbBoard3dGlb": {
       "en": "GLB",
       "fr": "GLB",
@@ -11739,6 +11834,11 @@
       "fr": "Les contrôles sont réservés aux conceptions de circuits imprimés.",
       "nl": "Controles zijn er voor printontwerpen."
     },
+    "pcbChecksNowhere": {
+      "en": "This check has no place on a sheet or the board to show.",
+      "fr": "Cette vérification n'a pas de place à montrer sur une feuille ou sur la carte.",
+      "nl": "Deze controle heeft geen plaats op een blad of de printplaat om te tonen."
+    },
     "pcbChecksReason": {
       "en": "Reason",
       "fr": "Raison",
@@ -11859,10 +11959,80 @@
       "fr": "Nominale",
       "nl": "Nominaal"
     },
+    "pcbDesignImport": {
+      "en": "Import a design…",
+      "fr": "Importer une conception…",
+      "nl": "Een ontwerp importeren…"
+    },
+    "pcbDesignImportClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "pcbDesignImportEpro": {
+      "en": "{0}: EasyEDA Pro's .epro is not read. Export the design from EasyEDA Standard as its JSON source, and import that",
+      "fr": "{0} : le .epro d’EasyEDA Pro n’est pas lu. Exportez la conception depuis EasyEDA Standard en source JSON, et importez celle-ci",
+      "nl": "{0}: het .epro-bestand van EasyEDA Pro wordt niet gelezen. Exporteer het ontwerp uit EasyEDA Standard als JSON-bron, en importeer die"
+    },
+    "pcbDesignImportFailed": {
+      "en": "The design could not be imported: {0}",
+      "fr": "La conception n’a pas pu être importée : {0}",
+      "nl": "Het ontwerp kon niet worden geïmporteerd: {0}"
+    },
+    "pcbDesignImportHeading": {
+      "en": "Design imported",
+      "fr": "Conception importée",
+      "nl": "Ontwerp geïmporteerd"
+    },
+    "pcbDesignImportNone": {
+      "en": "None of the files is a design: {0}",
+      "fr": "Aucun des fichiers n’est une conception : {0}",
+      "nl": "Geen van de bestanden is een ontwerp: {0}"
+    },
+    "pcbDesignImportNotRead": {
+      "en": "{0}: not an EAGLE schematic or board, nor an EasyEDA file, so it was left out",
+      "fr": "{0} : ni un schéma ou une carte EAGLE, ni un fichier EasyEDA ; il a été laissé de côté",
+      "nl": "{0}: geen schema of printplaat van EAGLE, en geen bestand van EasyEDA; het is weggelaten"
+    },
+    "pcbDesignImportOpen": {
+      "en": "Open the design",
+      "fr": "Ouvrir la conception",
+      "nl": "Het ontwerp openen"
+    },
+    "pcbDesignImportPart": {
+      "en": "{0}: an EasyEDA symbol or footprint, not a design. Import it with “Import parts…” in the Parts library",
+      "fr": "{0} : un symbole ou une empreinte EasyEDA, pas une conception. Importez-le avec « Importer des composants… » dans la Bibliothèque de composants",
+      "nl": "{0}: een symbool of footprint van EasyEDA, geen ontwerp. Importeer het met “Onderdelen importeren…” in de Onderdelenbibliotheek"
+    },
+    "pcbDesignImportSkipped": {
+      "en": "Left out",
+      "fr": "Laissé de côté",
+      "nl": "Weggelaten"
+    },
+    "pcbDesignImportTitle": {
+      "en": "Make a new design from an EAGLE schematic and board (.sch, .brd, one or both) or an EasyEDA file (.json)",
+      "fr": "Créer une conception à partir d’un schéma et d’une carte EAGLE (.sch, .brd, l’un ou les deux) ou d’un fichier EasyEDA (.json)",
+      "nl": "Een nieuw ontwerp maken van een EAGLE-schema en -printplaat (.sch, .brd, een van beide of allebei) of een EasyEDA-bestand (.json)"
+    },
+    "pcbDesignImported": {
+      "en": "The design {0} was made. Some of the file could not be taken over:",
+      "fr": "La conception {0} a été créée. Une partie du fichier n’a pas pu être reprise :",
+      "nl": "Het ontwerp {0} is gemaakt. Een deel van het bestand kon niet worden overgenomen:"
+    },
+    "pcbDesignImporting": {
+      "en": "Importing…",
+      "fr": "Import en cours…",
+      "nl": "Bezig met importeren…"
+    },
     "pcbDialogCancelTitle": {
       "en": "Close without placing anything",
       "fr": "Fermer sans rien placer",
       "nl": "Sluiten zonder iets te plaatsen"
+    },
+    "pcbDrcNoNet": {
+      "en": "copper without a net",
+      "fr": "du cuivre sans net",
+      "nl": "koper zonder net"
     },
     "pcbFabBom": {
       "en": "Bill of materials (CSV)",
@@ -11909,6 +12079,16 @@
       "fr": "Autre (noms X2 simples)",
       "nl": "Andere (gewone X2-namen)"
     },
+    "pcbFabGerberX3": {
+      "en": "Gerber X3 component layers",
+      "fr": "Couches de composants Gerber X3",
+      "nl": "Gerber X3-componentlagen"
+    },
+    "pcbFabGerberX3Title": {
+      "en": "A Gerber file per side with each part: its reference, position, rotation, value, footprint, outline and pins, for the assembler",
+      "fr": "Un fichier Gerber par face avec chaque composant : sa référence, sa position, sa rotation, sa valeur, son empreinte, son contour et ses broches, pour l’assembleur",
+      "nl": "Een Gerber-bestand per zijde met elk onderdeel: zijn referentie, positie, rotatie, waarde, footprint, omtrek en pinnen, voor de assembleur"
+    },
     "pcbFabHouse": {
       "en": "Fab",
       "fr": "Fabricant",
@@ -11918,6 +12098,26 @@
       "en": "The fab whose file names the set takes",
       "fr": "Le fabricant dont le jeu prend les noms de fichiers",
       "nl": "De fabrikant van wie de set de bestandsnamen neemt"
+    },
+    "pcbFabIpc2581": {
+      "en": "IPC-2581",
+      "fr": "IPC-2581",
+      "nl": "IPC-2581"
+    },
+    "pcbFabIpc2581Title": {
+      "en": "The whole board in one IPC-2581 file: the stack-up, the layers, the drills, the parts, the nets and the BOM",
+      "fr": "Toute la carte dans un fichier IPC-2581 : l’empilage, les couches, les perçages, les composants, les réseaux et la nomenclature",
+      "nl": "De hele print in één IPC-2581-bestand: de opbouw, de lagen, de boringen, de onderdelen, de netten en de stuklijst"
+    },
+    "pcbFabIpcD356": {
+      "en": "IPC-D-356A netlist",
+      "fr": "Netlist IPC-D-356A",
+      "nl": "IPC-D-356A-netlijst"
+    },
+    "pcbFabIpcD356Title": {
+      "en": "The netlist the fab tests the bare board against: each pad and via with its net, position and drill",
+      "fr": "La netlist avec laquelle le fabricant teste la carte nue : chaque pastille et via avec son réseau, sa position et son perçage",
+      "nl": "De netlijst waarmee de fabrikant de kale print test: elke pad en via met zijn net, positie en boring"
     },
     "pcbFabJob": {
       "en": "Job file (.gbrjob)",
@@ -11968,6 +12168,11 @@
       "en": "DIP",
       "fr": "DIP",
       "nl": "DIP"
+    },
+    "pcbFamilyLed": {
+      "en": "LED (through-hole, with dome)",
+      "fr": "LED (traversante, avec dôme)",
+      "nl": "LED (doorsteek, met koepel)"
     },
     "pcbFamilyPinHeader": {
       "en": "Pin header",
@@ -12203,6 +12408,16 @@
       "en": "Working…",
       "fr": "En cours…",
       "nl": "Bezig…"
+    },
+    "pcbModelDownloading": {
+      "en": "The 3D model is still being downloaded. Try again in a moment; nothing was copied.",
+      "fr": "Le modèle 3D est encore en cours de téléchargement. Réessayez dans un instant ; rien n'a été copié.",
+      "nl": "Het 3D-model wordt nog gedownload. Probeer het zo opnieuw; er is niets gekopieerd."
+    },
+    "pcbModelUnavailable": {
+      "en": "The 3D model could not be fetched, so the part was copied with the generated body.",
+      "fr": "Le modèle 3D n'a pas pu être récupéré ; le composant a été copié avec le corps généré.",
+      "nl": "Het 3D-model kon niet worden opgehaald; het onderdeel is gekopieerd met het gegenereerde blok."
     },
     "pcbNewCancelled": {
       "en": "The component was not made.",
@@ -12744,6 +12959,26 @@
       "fr": "Fiche technique",
       "nl": "Datasheet"
     },
+    "pcbPartsEasyedaDesign": {
+      "en": "{0}: an EasyEDA design, not a part. Import it with “Import a design…” in the list of PCB designs",
+      "fr": "{0} : une conception EasyEDA, pas un composant. Importez-la avec « Importer une conception… » dans la liste des circuits imprimés",
+      "nl": "{0}: een ontwerp van EasyEDA, geen onderdeel. Importeer het met “Een ontwerp importeren…” in de lijst met printplaatontwerpen"
+    },
+    "pcbPartsFitting": {
+      "en": "Footprints that fit",
+      "fr": "Empreintes qui conviennent",
+      "nl": "Passende footprints"
+    },
+    "pcbPartsFittingByName": {
+      "en": "Footprints by name",
+      "fr": "Empreintes par nom",
+      "nl": "Footprints op naam"
+    },
+    "pcbPartsFittingNone": {
+      "en": "None of the footprints this symbol names has as many pads as it has pins. Pick one to copy it with, or copy it without a footprint.",
+      "fr": "Aucune des empreintes que ce symbole nomme n’a autant de pastilles qu’il a de broches. Choisissez-en une à copier avec lui, ou copiez-le sans empreinte.",
+      "nl": "Geen van de footprints die dit symbool noemt heeft evenveel pads als het pinnen heeft. Kies er een om mee te kopiëren, of kopieer het zonder footprint."
+    },
     "pcbPartsFootprints": {
       "en": "Footprints",
       "fr": "Empreintes",
@@ -12760,9 +12995,9 @@
       "nl": "Bron"
     },
     "pcbPartsImport": {
-      "en": "Import KiCad parts…",
-      "fr": "Importer des composants KiCad…",
-      "nl": "KiCad-onderdelen importeren…"
+      "en": "Import parts…",
+      "fr": "Importer des composants…",
+      "nl": "Onderdelen importeren…"
     },
     "pcbPartsImportFailed": {
       "en": "The import failed: {0}",
@@ -12770,9 +13005,9 @@
       "nl": "Het importeren is mislukt: {0}"
     },
     "pcbPartsImportTitle": {
-      "en": "Read KiCad's symbol libraries (.kicad_sym) and footprints (.kicad_mod) into your own parts",
-      "fr": "Lire les bibliothèques de symboles (.kicad_sym) et les empreintes (.kicad_mod) de KiCad dans vos propres composants",
-      "nl": "De symboolbibliotheken (.kicad_sym) en footprints (.kicad_mod) van KiCad inlezen als je eigen onderdelen"
+      "en": "Read KiCad's symbol libraries (.kicad_sym) and footprints (.kicad_mod), EAGLE's libraries (.lbr) and EasyEDA's symbols and footprints (.json) into your own parts",
+      "fr": "Lire les bibliothèques de symboles (.kicad_sym) et les empreintes (.kicad_mod) de KiCad, les bibliothèques d’EAGLE (.lbr) et les symboles et empreintes d’EasyEDA (.json) dans vos propres composants",
+      "nl": "De symboolbibliotheken (.kicad_sym) en footprints (.kicad_mod) van KiCad, de bibliotheken van EAGLE (.lbr) en de symbolen en footprints van EasyEDA (.json) inlezen als je eigen onderdelen"
     },
     "pcbPartsImported": {
       "en": "Parts imported: {0}.",
@@ -12789,20 +13024,55 @@
       "fr": "Mots-clés :",
       "nl": "Trefwoorden:"
     },
+    "pcbPartsKindCapacitor": {
+      "en": "Capacitor",
+      "fr": "Condensateur",
+      "nl": "Condensator"
+    },
     "pcbPartsKindComponents": {
       "en": "components",
       "fr": "composants",
       "nl": "componenten"
+    },
+    "pcbPartsKindDiode": {
+      "en": "Diode",
+      "fr": "Diode",
+      "nl": "Diode"
     },
     "pcbPartsKindFootprints": {
       "en": "footprints",
       "fr": "empreintes",
       "nl": "footprints"
     },
+    "pcbPartsKindFuse": {
+      "en": "Fuse",
+      "fr": "Fusible",
+      "nl": "Zekering"
+    },
+    "pcbPartsKindInductor": {
+      "en": "Inductor",
+      "fr": "Inductance",
+      "nl": "Spoel"
+    },
+    "pcbPartsKindLed": {
+      "en": "LED",
+      "fr": "LED",
+      "nl": "LED"
+    },
+    "pcbPartsKindResistor": {
+      "en": "Resistor",
+      "fr": "Résistance",
+      "nl": "Weerstand"
+    },
     "pcbPartsKindSymbols": {
       "en": "symbols",
       "fr": "symboles",
       "nl": "symbolen"
+    },
+    "pcbPartsLandPatterns": {
+      "en": "Land patterns",
+      "fr": "Empreintes",
+      "nl": "Soldeerpatronen"
     },
     "pcbPartsLead": {
       "en": "The built-in parts from KiCad's and LibrePCB's libraries, beside your own. Copy a built-in part to use it and change it.",
@@ -12844,6 +13114,11 @@
       "fr": "{0} ne figure pas dans les bibliothèques intégrées.",
       "nl": "{0} staat niet in de ingebouwde bibliotheken."
     },
+    "pcbPartsNewer": {
+      "en": "{0} has a newer version of {1} of your parts.",
+      "fr": "{0} a une version plus récente de {1} de vos composants.",
+      "nl": "{0} heeft een nieuwere versie van {1} van je onderdelen."
+    },
     "pcbPartsNoLibrary": {
       "en": "No library",
       "fr": "Sans bibliothèque",
@@ -12855,9 +13130,9 @@
       "nl": "Geen enkel onderdeel komt overeen."
     },
     "pcbPartsNotKicad": {
-      "en": "{0}: not a KiCad symbol library or footprint",
-      "fr": "{0} : ni une bibliothèque de symboles ni une empreinte KiCad",
-      "nl": "{0}: geen symboolbibliotheek of footprint van KiCad"
+      "en": "{0}: not a KiCad symbol library or footprint, an EAGLE library, or an EasyEDA symbol or footprint",
+      "fr": "{0} : ni une bibliothèque de symboles ou une empreinte KiCad, ni une bibliothèque EAGLE, ni un symbole ou une empreinte EasyEDA",
+      "nl": "{0}: geen symboolbibliotheek of footprint van KiCad, geen bibliotheek van EAGLE, en geen symbool of footprint van EasyEDA"
     },
     "pcbPartsOpen": {
       "en": "Open",
@@ -12869,10 +13144,25 @@
       "fr": "Ouvrir ce composant à vous",
       "nl": "Dit onderdeel van jou openen"
     },
+    "pcbPartsOriginNewer": {
+      "en": "The built-in library has a newer version of this part. Nothing changes until you update it.",
+      "fr": "La bibliothèque intégrée a une version plus récente de ce composant. Rien ne change tant que vous ne le mettez pas à jour.",
+      "nl": "De ingebouwde bibliotheek heeft een nieuwere versie van dit onderdeel. Er verandert niets tot je het bijwerkt."
+    },
+    "pcbPartsOriginUnknown": {
+      "en": "Copied before versions were kept: it is not known whether the built-in library has a newer version.",
+      "fr": "Copié avant que les versions soient conservées : on ne sait pas si la bibliothèque intégrée a une version plus récente.",
+      "nl": "Gekopieerd voordat versies werden bijgehouden: het is niet bekend of de ingebouwde bibliotheek een nieuwere versie heeft."
+    },
     "pcbPartsOverQuota": {
       "en": "This needs {0} more {1}, and there is room for {2}. Delete some first.",
       "fr": "Il faut {0} {1} de plus, et il y a de la place pour {2}. Supprimez-en d’abord.",
       "nl": "Hiervoor zijn {0} {1} meer nodig, en er is plaats voor {2}. Verwijder er eerst enkele."
+    },
+    "pcbPartsPackages": {
+      "en": "Packages",
+      "fr": "Boîtiers",
+      "nl": "Behuizingen"
     },
     "pcbPartsPick": {
       "en": "Pick a part to see it, where it comes from, and what you can do with it.",
@@ -12909,6 +13199,11 @@
       "fr": "Tout n’a pas pu être lu :",
       "nl": "Niet alles kon gelezen worden:"
     },
+    "pcbPartsSnapshot": {
+      "en": "Before updating {0} from the built-in library",
+      "fr": "Avant la mise à jour de {0} depuis la bibliothèque intégrée",
+      "nl": "Voor het bijwerken van {0} vanuit de ingebouwde bibliotheek"
+    },
     "pcbPartsSourceAll": {
       "en": "All parts",
       "fr": "Tous les composants",
@@ -12934,6 +13229,11 @@
       "fr": "Quels composants afficher",
       "nl": "Welke onderdelen tonen"
     },
+    "pcbPartsSourceUnified": {
+      "en": "Unified",
+      "fr": "Unifié",
+      "nl": "Verenigd"
+    },
     "pcbPartsSymbols": {
       "en": "Symbols",
       "fr": "Symboles",
@@ -12943,6 +13243,66 @@
       "en": "Parts library",
       "fr": "Bibliothèque de composants",
       "nl": "Onderdelenbibliotheek"
+    },
+    "pcbPartsUpdate": {
+      "en": "Update from the library",
+      "fr": "Mettre à jour depuis la bibliothèque",
+      "nl": "Bijwerken vanuit de bibliotheek"
+    },
+    "pcbPartsUpdateFailed": {
+      "en": "The update did not happen: {0}",
+      "fr": "La mise à jour n'a pas eu lieu : {0}",
+      "nl": "De update is niet uitgevoerd: {0}"
+    },
+    "pcbPartsUpdateTitle": {
+      "en": "Replace this part's content with the built-in library's newer version. Its name stays, and a snapshot is kept first.",
+      "fr": "Remplace le contenu de ce composant par la version plus récente de la bibliothèque intégrée. Son nom reste, et un instantané est d'abord conservé.",
+      "nl": "Vervangt de inhoud van dit onderdeel door de nieuwere versie uit de ingebouwde bibliotheek. De naam blijft, en eerst wordt een momentopname bewaard."
+    },
+    "pcbPartsUpdated": {
+      "en": "{0} is up to date with the built-in library.",
+      "fr": "{0} est à jour avec la bibliothèque intégrée.",
+      "nl": "{0} is bijgewerkt met de ingebouwde bibliotheek."
+    },
+    "pcbPartsVariantDensityA": {
+      "en": "Density level A (most)",
+      "fr": "Niveau de densité A (maximum)",
+      "nl": "Dichtheidsniveau A (maximaal)"
+    },
+    "pcbPartsVariantDensityB": {
+      "en": "Density level B (median)",
+      "fr": "Niveau de densité B (médian)",
+      "nl": "Dichtheidsniveau B (gemiddeld)"
+    },
+    "pcbPartsVariantDensityC": {
+      "en": "Density level C (least)",
+      "fr": "Niveau de densité C (minimum)",
+      "nl": "Dichtheidsniveau C (minimaal)"
+    },
+    "pcbPartsVariantHandSolder": {
+      "en": "Hand soldering",
+      "fr": "Soudure manuelle",
+      "nl": "Handsolderen"
+    },
+    "pcbPartsVariantNominal": {
+      "en": "Nominal",
+      "fr": "Nominale",
+      "nl": "Nominaal"
+    },
+    "pcbPartsVariantReflow": {
+      "en": "Reflow",
+      "fr": "Refusion",
+      "nl": "Reflow"
+    },
+    "pcbPartsVariantThermalVias": {
+      "en": "Thermal vias",
+      "fr": "Vias thermiques",
+      "nl": "Thermische via’s"
+    },
+    "pcbPartsVariants": {
+      "en": "Footprint variants",
+      "fr": "Variantes d’empreinte",
+      "nl": "Footprintvarianten"
     },
     "pcbPartsWorking": {
       "en": "Working…",
@@ -13249,6 +13609,11 @@
       "fr": "Aucun composant ne correspond. Créez-en un sur la page Composants, ou copiez-y un composant intégré.",
       "nl": "Geen enkel component past. Maak er een op de pagina Componenten, of kopieer daar een ingebouwd component."
     },
+    "pcbPlaceOnBoard": {
+      "en": "This is the board: PLACE puts the component's footprint here, one click each. Its symbols follow: PLACE on a sheet lists the part at the top.",
+      "fr": "Ceci est la carte : PLACE y pose l’empreinte du composant, un clic chacune. Ses symboles suivent : PLACE sur une feuille affiche le composant en haut.",
+      "nl": "Dit is de printplaat: PLACE zet hier de footprint van het component, één klik per stuk. De symbolen volgen: PLACE op een blad toont het onderdeel bovenaan."
+    },
     "pcbPlacePrefix": {
       "en": "Prefix",
       "fr": "Préfixe",
@@ -13268,6 +13633,21 @@
       "en": "Search by name, prefix or description",
       "fr": "Chercher par nom, préfixe ou description",
       "nl": "Zoeken op naam, prefix of beschrijving"
+    },
+    "pcbPlaceWaitingChoose": {
+      "en": "Place symbols",
+      "fr": "Placer les symboles",
+      "nl": "Symbolen plaatsen"
+    },
+    "pcbPlaceWaitingChooseTitle": {
+      "en": "Place this part's symbols on the sheet, one click each",
+      "fr": "Placer les symboles de ce composant sur la feuille, un clic chacun",
+      "nl": "De symbolen van dit onderdeel op het blad plaatsen, één klik per symbool"
+    },
+    "pcbPlaceWaitingHeading": {
+      "en": "On the board, waiting for their symbols",
+      "fr": "Sur la carte, en attente de leurs symboles",
+      "nl": "Op de printplaat, wachtend op hun symbolen"
     },
     "pcbReadingBoard": {
       "en": "Reading the board…",
@@ -17075,9 +17455,19 @@
       "nl": "Plaats de poort [Enter om te stoppen]"
     },
     "promptPcbPlaceBoardAt": {
-      "en": "Place the footprint on the board",
-      "fr": "Placer l'empreinte sur la carte",
-      "nl": "Plaats de footprint op de printplaat"
+      "en": "Place {0} ({1}) on the board, {2} more waiting",
+      "fr": "Placer {0} ({1}) sur la carte, encore {2} en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog {2} wachtend"
+    },
+    "promptPcbPlaceBoardAtLast": {
+      "en": "Place {0} ({1}) on the board, the last one waiting",
+      "fr": "Placer {0} ({1}) sur la carte, le dernier en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, de laatste die wacht"
+    },
+    "promptPcbPlaceBoardAtOne": {
+      "en": "Place {0} ({1}) on the board, 1 more waiting",
+      "fr": "Placer {0} ({1}) sur la carte, encore 1 en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog 1 wachtend"
     },
     "promptPcbPlaceBoardChoose": {
       "en": "Choose the part",
@@ -17113,6 +17503,21 @@
       "en": "The power port's symbol",
       "fr": "Le symbole du port d'alimentation",
       "nl": "Het symbool van het voedingspunt"
+    },
+    "promptPcbRipup": {
+      "en": "Take up the routing of",
+      "fr": "Retirer le routage de",
+      "nl": "De routering weghalen van"
+    },
+    "promptPcbRipupNet": {
+      "en": "Select an item of each net to take up",
+      "fr": "Sélectionner un élément de chaque net à retirer",
+      "nl": "Selecteer een item van elk net om weg te halen"
+    },
+    "promptPcbRipupSelect": {
+      "en": "Select the tracks and vias to take up",
+      "fr": "Sélectionner les pistes et les vias à retirer",
+      "nl": "Selecteer de sporen en via's om weg te halen"
     },
     "promptPcbRouteNext": {
       "en": "Next point [Enter to finish]",
@@ -18139,6 +18544,11 @@
       "fr": "Échelle du motif",
       "nl": "Patroonschaal"
     },
+    "propPcbNet": {
+      "en": "Net",
+      "fr": "Net",
+      "nl": "Net"
+    },
     "propPointHeight": {
       "en": "Height",
       "fr": "Altitude",
@@ -18748,6 +19158,11 @@
       "en": "The server has too little disk space to prepare this picture, so it is shown at a reduced size.",
       "fr": "Le serveur manque d'espace disque pour préparer cette image, elle est donc affichée en taille réduite.",
       "nl": "De server heeft te weinig schijfruimte om deze afbeelding voor te bereiden, dus ze wordt verkleind getoond."
+    },
+    "renameFailed": {
+      "en": "The drawing could not be renamed.",
+      "fr": "Le dessin n'a pas pu être renommé.",
+      "nl": "De tekening kon niet worden hernoemd."
     },
     "renumberApply": {
       "en": "Renumber",
@@ -22006,6 +22421,51 @@
       "fr": "Liens",
       "nl": "Koppelingen"
     },
+    "windowMaximize": {
+      "en": "Maximize {title}",
+      "fr": "Agrandir {title}",
+      "nl": "{title} maximaliseren"
+    },
+    "windowMaximized": {
+      "en": "{title} fills the window",
+      "fr": "{title} occupe toute la fenêtre",
+      "nl": "{title} vult het venster"
+    },
+    "windowMenu": {
+      "en": "{title}: menu",
+      "fr": "{title} : menu",
+      "nl": "{title}: menu"
+    },
+    "windowMenuAutoHide": {
+      "en": "Auto-hide",
+      "fr": "Masquer automatiquement",
+      "nl": "Automatisch verbergen"
+    },
+    "windowMenuClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "windowMenuFloat": {
+      "en": "Float",
+      "fr": "Détacher",
+      "nl": "Losmaken"
+    },
+    "windowMenuMaximize": {
+      "en": "Maximize",
+      "fr": "Agrandir",
+      "nl": "Maximaliseren"
+    },
+    "windowMenuMove": {
+      "en": "Move",
+      "fr": "Déplacer",
+      "nl": "Verplaatsen"
+    },
+    "windowMenuRestore": {
+      "en": "Restore",
+      "fr": "Restaurer",
+      "nl": "Herstellen"
+    },
     "windowOrganise": {
       "en": "Organise",
       "fr": "Organiser",
@@ -22020,6 +22480,16 @@
       "en": "Properties",
       "fr": "Propriétés",
       "nl": "Eigenschappen"
+    },
+    "windowRestore": {
+      "en": "Restore {title}",
+      "fr": "Restaurer {title}",
+      "nl": "{title} herstellen"
+    },
+    "windowRestored": {
+      "en": "{title} is back in its place",
+      "fr": "{title} reprend sa place",
+      "nl": "{title} staat weer op zijn plaats"
     },
     "windowSelect": {
       "en": "Select",
@@ -22490,6 +22960,13 @@
             "en": "Copied from",
             "fr": "Copié de",
             "nl": "Gekopieerd van"
+          }
+        },
+        "UpstreamVersion": {
+          "label": {
+            "en": "Copied version",
+            "fr": "Version copiée",
+            "nl": "Gekopieerde versie"
           }
         },
         "VerticalDatum": {
@@ -24218,6 +24695,18 @@
             "en": "Copied from",
             "fr": "Copié de",
             "nl": "Gekopieerd van"
+          }
+        },
+        "UpstreamVersion": {
+          "description": {
+            "en": "The version of the built-in part this was copied from or last updated to. Empty when it is not known.",
+            "fr": "La version du composant intégré dont celui-ci a été copié ou mis à jour en dernier. Vide si elle n'est pas connue.",
+            "nl": "De versie van het ingebouwde onderdeel waarvan dit gekopieerd of laatst bijgewerkt is. Leeg als die niet bekend is."
+          },
+          "label": {
+            "en": "Copied version",
+            "fr": "Version copiée",
+            "nl": "Gekopieerde versie"
           }
         }
       },

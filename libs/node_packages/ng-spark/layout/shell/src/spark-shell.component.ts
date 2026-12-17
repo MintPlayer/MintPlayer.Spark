@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, contentChild, contentChildren, ElementRef, inject, input, signal, TemplateRef } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, contentChild, contentChildren, ElementRef, inject, input, signal, TemplateRef, viewChild } from '@angular/core';
+import { isShellOpen } from '@mintplayer/ui-core/shell';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router } from '@angular/router';
@@ -128,6 +129,12 @@ export class SparkShellComponent {
     // .nav-links outside any .nav root. Since ng-bootstrap 22.32 (#452) a part styles only its own stamped
     // components and their descendants (#458), so raw markup like this needs the page variant.
     useBootstrap(bootstrapNavPage);
+
+    // The state the shell starts in, read once it has rendered (nothing on the server: it has no screen).
+    afterNextRender(() => {
+      const root = this.shell()?.elementRef.nativeElement;
+      if (root !== undefined) this.startedOpen.set(isShellOpen(root));
+    });
   }
 
   /** The toggle's cycle with Spark's translated labels (`theme.*` keys); icons stay ng-bootstrap's. */
@@ -187,17 +194,28 @@ export class SparkShellComponent {
   ]);
 
   protected readonly shellState = signal<ShellState>('auto');
-  protected readonly isSidebarVisible = signal(false);
+
+  /**
+   * The shell's own screen: `bs-shell` reports changes made THROUGH it, never the state it starts in, so the
+   * toggler read "closed" while a wide screen's sidebar stood open and its first click "opened" it (#899).
+   * `ui-core`'s `isShellOpen` reads what the media queries resolved (nothing here re-derives a width).
+   */
+  private readonly shell = viewChild(BsShellComponent);
+  private readonly startedOpen = signal(false);
+  /** The state the last toggle left the sidebar in; null until the user (or the shell) has toggled it. */
+  private readonly toggled = signal<boolean | null>(null);
+  protected readonly isSidebarVisible = computed(() => this.toggled() ?? this.startedOpen());
 
   // Explicit toggles force show/hide; 'auto' responsive behavior is otherwise preserved by
   // never writing state on our own. The mirror below keeps the toggler icon truthful when the
   // shell opens/closes itself at the breakpoint.
   protected toggleSidebar(open: boolean): void {
+    this.toggled.set(open);
     this.shellState.set(open ? 'show' : 'hide');
   }
 
   protected onShellToggle(detail: ShellStateChange): void {
-    this.isSidebarVisible.set(detail.open);
+    this.toggled.set(detail.open);
   }
 
   /** The skip link: focus the main area in place (a #fragment would resolve against <base href> and leave the page). */

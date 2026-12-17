@@ -231,16 +231,31 @@ public static class MercatorLegalPages
     /// The built-in PCB part libraries, for the licences page (PCB PRD D8, §5.4 L8): one line per upstream repository and version,
     /// since KiCad's 356 libraries come from two repositories and LibrePCB's 39 each from its own.
     /// </summary>
-    internal static IEnumerable<SparkLicensedPackage> PcbPackages(IEnumerable<PcbPackIndex.PackFile> files) => files
-        .GroupBy(f => (f.Source, f.Url, f.Version, f.Licence))
-        .OrderBy(g => g.Key.Source, StringComparer.Ordinal)
-        .ThenBy(g => g.Key.Url, StringComparer.Ordinal)
-        .Select(g =>
-        {
-            var name = g.Count() == 1 ? g.First().Library : g.Key.Url.TrimEnd('/').Split('/')[^1];
-            var source = g.Key.Source switch { "kicad" => "KiCad", "librepcb" => "LibrePCB", var other => other };
-            return new SparkLicensedPackage($"{source} · {name}", g.Key.Version, g.Key.Licence, null, null, g.Key.Url, null);
-        });
+    internal static IEnumerable<SparkLicensedPackage> PcbPackages(IEnumerable<PcbPackIndex.PackFile> files)
+    {
+        var list = files.ToList();
+        var libraries = list
+            .GroupBy(f => (f.Source, f.Url, f.Version, f.Licence))
+            .OrderBy(g => g.Key.Source, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.Url, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var name = g.Count() == 1 ? g.First().Library : g.Key.Url.TrimEnd('/').Split('/')[^1];
+                var source = g.Key.Source switch { "kicad" => "KiCad", "librepcb" => "LibrePCB", var other => other };
+                return (g.Key.Source, Package: new SparkLicensedPackage($"{source} · {name}", g.Key.Version, g.Key.Licence, null, null, g.Key.Url, null));
+            })
+            .ToList();
+        // KiCad's 3D models (followups #876) come from a repository of their own, at the tag the footprints are pinned to and under
+        // the same licence; LibrePCB's are inside its libraries' archives, credited above.
+        var kicad = list.FirstOrDefault(f => f.Source == "kicad");
+        var models = kicad is null
+            ? []
+            : new[] { (Source: "kicad", Package: new SparkLicensedPackage("KiCad · kicad-packages3D", kicad.Version, kicad.Licence, null, null, "https://gitlab.com/kicad/libraries/kicad-packages3D", null)) };
+        return libraries.Where(l => l.Source == "kicad")
+            .Concat(models)
+            .Concat(libraries.Where(l => l.Source != "kicad"))
+            .Select(l => l.Package);
+    }
 
     /// <summary>
     /// The open-source licences page (§5.54): the app's own credits (data and fonts), then the server's NuGet packages and

@@ -30,11 +30,12 @@ import {
 } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
-import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
+import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
 import type { BoardSetup } from './pcb-stack';
 
@@ -55,6 +56,38 @@ export const VALUE_PARAMETER = 'Value';
 
 const TAGS: Readonly<Record<string, string>> = { [PCB_PLACEHOLDERS[0]]: DESIGNATOR_TAG, [PCB_PLACEHOLDERS[1]]: VALUE_TAG };
 
+/** The tag prefix of any other placeholder, `{MPN or DEVICE}` as `FIELD:MPN|DEVICE` (D13): a field of the component, empty when it has no value. */
+export const FIELD_TAG_PREFIX = 'FIELD:';
+
+/** The attribute tag a placeholder text becomes: DESIGNATOR, VALUE, a FIELD tag for any other `{names}`, else null. */
+export function placeholderTag(text: string): string | null {
+  const known = TAGS[text];
+  if (known !== undefined) return known;
+  const names = /^\{([^{}]+)\}$/.exec(text.trim());
+  const list = names === null ? [] : placeholderNames(names[1]);
+  return list.length === 0 ? null : `${FIELD_TAG_PREFIX}${list.join('|')}`;
+}
+
+/** The placeholder text an attribute tag stands for (the way back of `placeholderTag`), or null. */
+export function tagPlaceholder(tag: string): string | null {
+  const known = Object.entries(TAGS).find(([, t]) => t === tag.toUpperCase())?.[0];
+  if (known !== undefined) return known;
+  return tag.startsWith(FIELD_TAG_PREFIX) ? `{${tag.slice(FIELD_TAG_PREFIX.length).split('|').join(' or ')}}` : null;
+}
+
+/** The values a block's FIELD attributes take on a part of `component` (D13); a field the component lacks is empty. */
+export function partFieldValues(block: BlockRecord, component: PcbComponent): Record<string, string> {
+  const fields = parameterLookup(component.parameters);
+  const lookup = (name: string): string => fields(name) || (name.toLowerCase() === 'device' ? component.name : '');
+  const values: Record<string, string> = {};
+  for (const entity of block.entities) {
+    if (entity instanceof AttributeDefinition && entity.tagName.startsWith(FIELD_TAG_PREFIX)) {
+      values[entity.tagName] = fillPlaceholders(`{${entity.tagName.slice(FIELD_TAG_PREFIX.length).split('|').join(' or ')}}`, lookup);
+    }
+  }
+  return values;
+}
+
 /**
  * The other way (§5.5 C9, "Save to library"): an entity of a design's block as its part drawing holds it, a DESIGNATOR or VALUE ATTDEF
  * as the `{Designator}` or `{Value}` TEXT it was made from; anything else as it is (null). The text keeps the definition's place, size,
@@ -62,8 +95,8 @@ const TAGS: Readonly<Record<string, string>> = { [PCB_PLACEHOLDERS[0]]: DESIGNAT
  */
 export function attributeToPlaceholder(entity: Entity): TextEntity | null {
   if (!(entity instanceof AttributeDefinition)) return null;
-  const placeholder = Object.entries(TAGS).find(([, tag]) => tag === entity.tagName.toUpperCase())?.[0];
-  if (placeholder === undefined) return null;
+  const placeholder = tagPlaceholder(entity.tagName);
+  if (placeholder === null) return null;
   const text = new TextEntity();
   text.value = placeholder;
   text.insertPoint = entity.insertPoint;
@@ -88,8 +121,8 @@ export function placeholdersToAttributes(block: BlockRecord, styles: StyleLookup
   let changed = 0;
   block.entities.forEach((entity, place) => {
     if (!(entity instanceof TextEntity)) return;
-    const tag = TAGS[entity.value];
-    if (tag === undefined) return;
+    const tag = placeholderTag(entity.value);
+    if (tag === null) return;
     const aligned = entity.horizontalAlignment !== 0 || entity.verticalAlignment !== 0;
     const definition: AttributeDefinition = defineAttribute(
       attributeSpec({
@@ -211,8 +244,8 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
   );
 }
 
-/** A component's value: its Value parameter, else its name. */
-export const componentValue = (component: PcbComponent): string => component.parameters.find((p) => p.name === VALUE_PARAMETER)?.value || component.name;
+/** A component's value: its Value parameter with its placeholders filled (D13), else its MPN, else its name. */
+export const componentValue = (component: PcbComponent): string => partValue([], component);
 
 /** What a placed gate's DESIGNATOR attribute shows: the designator, and the gate's name when the component has more than one (U1A). */
 export const designatorText = (designator: string, gate: string, component: PcbComponent): string => (component.gates.length > 1 ? `${designator}${gate}` : designator);
@@ -297,7 +330,12 @@ export interface PlaceChoice {
   readonly libraryId: string;
   readonly source: ComponentSource;
   readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
+  /** The outline of the component's first footprint, PLACE's preview on the board (D26); absent for a component without one. */
+  readonly footprintOutline?: readonly Draft[];
 }
+
+/** What the PLACE form answers: a component, or a part waiting on the board for its gates (D26). */
+export type PlaceAnswer = PlaceChoice | { readonly waiting: number };
 
 /** A place on the sheet for one gate: the worker makes the INSERT with its `PcbPart`. */
 export interface PcbPlaceOp {
@@ -358,6 +396,8 @@ export type PcbOp =
   | { readonly op: 'freeze'; readonly frozen: boolean }
   /** §5.6 B2: a part from the unplaced tray, its footprint placed on the board at `at`. */
   | { readonly op: 'placeBoard'; readonly part: number; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
+  /** D26: PLACE on the board, a new part of the component, its first footprint at `at`; the sheets get its gates later. */
+  | { readonly op: 'placeFirst'; readonly libraryId: string; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
   /** §5.6 B1 (D9): the copper preset, the thickness, the weights and the finish (BOARDSETUP). */
   | { readonly op: 'stack'; readonly setup: BoardSetup }
   /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE). */
@@ -368,6 +408,11 @@ export type PcbOp =
   | { readonly op: 'zone'; readonly vertices: readonly Vec2[]; readonly zone: ZoneSettings }
   /** §5.6 B4 (D9): footprints sent to the other side of the board, mirrored, their layers swapped by role (FLIP). */
   | { readonly op: 'flip'; readonly handles: readonly string[] }
+  /**
+   * Followups PRD D7 (#884): tracks and vias taken off the board, as one step (RIPUP): all of them, those of the nets the picked items
+   * are on, or the picked ones. Zones and parts stay.
+   */
+  | { readonly op: 'ripup'; readonly scope: 'all' | 'nets' | 'picked' }
   /** §5.6 B8: a mounting hole, a pad of the board's own without copper or net (HOLE). */
   | { readonly op: 'hole'; readonly at: Vec2; readonly drill: number }
   /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */
@@ -492,14 +537,67 @@ export interface PcbChange {
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
 const ROTATE = option('rotate', 'R');
 const MIRROR = option('mirror', 'M');
+const FLIP = option('flip', 'F');
+
+/** A part's gates to place, one click each, of a part that has its id already: ADDUNIT's (§5.9 A9), or a part waiting on the board (D26). */
+export interface PartGates {
+  readonly libraryId: string;
+  readonly part: number;
+  readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
+}
+
+/** The gates of a part that has its id, one click each in order (R turns, M mirrors, Enter ends): each a `place` of that part. */
+export async function placeGatesOf(io: CommandIo, choice: PartGates, command: string, prompt: string): Promise<void> {
+  let rotation = 0;
+  let mirrored = false;
+  for (const gate of choice.gates) {
+    for (;;) {
+      const answer = await io.point({
+        prompt,
+        options: [ROTATE, MIRROR],
+        enter: true,
+        constrain: (point) => onGrid(point, PIN_GRID),
+        preview: (cursor) => gate.outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, mirrored))),
+      });
+      if (isOption(answer, 'rotate')) {
+        rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+        continue;
+      }
+      if (isOption(answer, 'mirror')) {
+        mirrored = !mirrored;
+        continue;
+      }
+      if (!isPoint(answer)) return;
+      const op: PcbPlaceOp = { op: 'place', libraryId: choice.libraryId, gate: gate.name, first: false, at: onGrid(answer, PIN_GRID), rotation, mirrored, part: choice.part };
+      io.modify(command, [], { kind: 'pcb', op });
+      break;
+    }
+  }
+}
 
 /**
  * PLACE (§5.5 C3): a component from the form, then a click per gate, on the 50 mil grid; the gates come one after another and start again
- * with a new part. R turns it 90° and M mirrors it while it follows the cursor. Enter ends.
+ * with a new part. R turns it 90° and M mirrors it while it follows the cursor. Enter ends. On the board (model space, S2) it places the
+ * component's footprint instead, a part the schematic gets later (D26); on a sheet the form offers those parts too, their gates to place.
  */
 export const placeCommand: CommandRun = async (io) => {
-  const choice = await io.dialog<PlaceChoice>({ prompt: 'pcbPlaceChoose', dialog: PCB_PLACE_DIALOG });
-  if (choice === null || choice.gates.length === 0) return;
+  const answer = await io.dialog<PlaceAnswer>({ prompt: 'pcbPlaceChoose', dialog: PCB_PLACE_DIALOG });
+  if (answer === null) return;
+  if ('waiting' in answer) {
+    const gates = await io.dialog<PartGates>({ prompt: 'pcbPlaceChoose', dialog: PCB_WAITING_DIALOG, data: { part: answer.waiting } });
+    if (gates === null || gates.gates.length === 0) {
+      io.say('pcbPlaceWaitingGone');
+      return;
+    }
+    await placeGatesOf(io, gates, 'pcbPlace', 'pcbPlaceAt');
+    return;
+  }
+  const choice = answer;
+  if (io.inModel?.() === true) {
+    await placeFootprint(io, choice);
+    return;
+  }
+  if (choice.gates.length === 0) return;
   // D5: the design's copy of the component and its blocks, once (the worker leaves a component it has); its edits run in order, so
   // the places below find them.
   io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
@@ -533,6 +631,43 @@ export const placeCommand: CommandRun = async (io) => {
   }
 };
 
+/** The dialog that answers a waiting part's gates (D26): the page asks the worker, without a form. */
+export const PCB_WAITING_DIALOG = 'pcbWaiting';
+
+/**
+ * PLACE on the board (D26): the component's first footprint, a new part, one click each (R turns, F sends it to the bottom, Enter ends).
+ * The part waits on the board for its gates: the sync keeps it, and PLACE on a sheet offers it.
+ */
+async function placeFootprint(io: CommandIo, choice: PlaceChoice): Promise<void> {
+  const outline = choice.footprintOutline;
+  if (outline === undefined) {
+    io.say('pcbPlaceNoFootprint');
+    return;
+  }
+  io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
+  let rotation = 0;
+  let bottom = false;
+  for (;;) {
+    const answer = await io.point({
+      prompt: 'pcbPlaceBoardAt',
+      options: [ROTATE, FLIP],
+      enter: true,
+      constrain: (point) => onGrid(point, PIN_GRID),
+      preview: (cursor) => outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, bottom))),
+    });
+    if (isOption(answer, 'rotate')) {
+      rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
+      continue;
+    }
+    if (isOption(answer, 'flip')) {
+      bottom = !bottom;
+      continue;
+    }
+    if (!isPoint(answer)) return;
+    io.modify('pcbPlace', [], { kind: 'pcb', op: { op: 'placeFirst', libraryId: choice.libraryId, at: onGrid(answer, PIN_GRID), rotation, bottom } });
+  }
+}
+
 /** The dialog that answers PLACEBOARD: the unplaced tray (§5.6 B2). */
 export const PCB_TRAY_DIALOG = 'pcbTray';
 
@@ -541,13 +676,15 @@ export interface TrayChoice {
   readonly part: number;
   readonly designator: string;
   readonly outline: readonly Draft[];
+  /** Its component's name, and how many other parts wait in the tray: the prompt names them (followups PRD D21). */
+  readonly component: string;
+  readonly waiting: number;
 }
-
-const FLIP = option('flip', 'F');
 
 /**
  * PLACEBOARD (§5.6 B2): a part from the unplaced tray, its footprint on the board at a point on the grid; R turns it, F sends it to
- * the bottom (mirrored, D9). One footprint each run: the tray offers the next.
+ * the bottom (mirrored, D9). One footprint each run: the tray offers the next. The prompt names the part and its component, and how
+ * many more wait (followups PRD D21): "Place C1 (Demo capacitor 0805) on the board, 3 more waiting".
  */
 export const placeBoardCommand: CommandRun = async (io) => {
   const choice = await io.dialog<TrayChoice>({ prompt: 'pcbPlaceBoardChoose', dialog: PCB_TRAY_DIALOG });
@@ -556,7 +693,8 @@ export const placeBoardCommand: CommandRun = async (io) => {
   let bottom = false;
   for (;;) {
     const answer = await io.point({
-      prompt: 'pcbPlaceBoardAt',
+      prompt: choice.waiting === 0 ? 'pcbPlaceBoardAtLast' : choice.waiting === 1 ? 'pcbPlaceBoardAtOne' : 'pcbPlaceBoardAt',
+      fills: [choice.designator, choice.component, String(choice.waiting)],
       options: [ROTATE, FLIP],
       constrain: (point) => onGrid(point, PIN_GRID),
       preview: (cursor) => {

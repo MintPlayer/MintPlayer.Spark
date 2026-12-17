@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { board3d, MASK_COLORS, SILK_COLORS, type Board3DOptions, type FabBoard, type FabPad, type Item3D, type Part3D } from './index';
+import { flatPolygon } from '@mintplayer/mercator-view3d';
+import { makePath } from 'clipper2-ts';
+import { board3d, coveredCopperColor, holeFreePieces, MASK_ALPHA, MASK_ALPHA_OVER_COPPER, maskedLooks, MASK_COLORS, SILK_COLORS, SCALE, type PourPolygon, type Board3DOptions, type FabBoard, type FabPad, type Item3D, type Part3D } from './index';
 
 // The board's 3D description (docs/mercator_pcb_PRD.md §5.10 T3), from small boards made by hand.
 
@@ -112,11 +114,12 @@ describe('board3d', () => {
     const items = board3d(board, options()).items;
     const [topExposed, topCovered] = [flats(items, 'copper', 0).find((i) => i.z > 1.6 + 0.03)!, flats(items, 'copper', 0).find((i) => i.z < 1.6 + 0.03)!];
     expect(topExposed.z).toBeCloseTo(1.635, 6);
-    expect(topCovered.z).toBeCloseTo(1.618, 6);
+    // Covered copper sits a little higher than it did, so it reads as a ridge under the mask (followups PRD D9, #886).
+    expect(topCovered.z).toBeCloseTo(1.624, 6);
     expect(total(topExposed)).toBeCloseTo(1, 2); // the pad itself, inside its opening
     expect(total(topCovered)).toBeCloseTo(4 * 0.4 + Math.PI * 0.04, 1);
     const bottom = flats(items, 'copper', 1);
-    expect(bottom.map((i) => i.z).sort()).toEqual([-0.035, -0.018].sort());
+    expect(bottom.map((i) => i.z).sort()).toEqual([-0.035, -0.024].sort());
     expect(bottom.every((i) => i.z < 0)).toBe(true);
     // The top shows no pad of the bottom (at x 15).
     expect([topExposed].flatMap((i) => i.pieces).every((p) => p[0].every((v, k) => k % 2 === 1 || v < 10))).toBe(true);
@@ -127,7 +130,13 @@ describe('board3d', () => {
     const items = board3d(board, options()).items;
     expect(flats(items, 'copper', 0).filter((i) => i.z > 1.63)).toHaveLength(0);
     expect(flats(items, 'copper', 0)).toHaveLength(1);
-    expect(total(flats(items, 'mask', 0)[0])).toBeCloseTo(200, 3);
+    // The mask is whole: the part over the covered copper (more transparent) and the rest.
+    const mask = flats(items, 'mask', 0);
+    expect(mask).toHaveLength(2);
+    expect(mask[0].color[3]).toBeCloseTo(MASK_ALPHA, 6);
+    expect(mask[1].color[3]).toBeCloseTo(MASK_ALPHA_OVER_COPPER, 6);
+    expect(total(mask[0]) + total(mask[1])).toBeCloseTo(200, 3);
+    expect(total(mask[1])).toBeCloseTo(1, 3);
   });
 
   it('opens the mask by the pad grown by its expansion, and clips the silk off it', () => {
@@ -255,5 +264,59 @@ describe('board3d', () => {
     const mask = flats(items, 'mask', 0)[0].color;
     expect([mask[0], mask[1], mask[2]].map((v) => Math.round(v * 255))).toEqual([255, 128, 0]);
     expect(flats(items, 'silk', 0)[0].color).toEqual([0, 0, 1, 1]);
+  });
+
+  // Followups PRD D8 (#885): a full-board pour with a grid of clearance holes reaches the mesh whole.
+  it('keeps a full-board pour with many clearance holes, down to its triangles', () => {
+    const circleHole = (cx: number, cy: number, r: number) => {
+      const flat: number[] = [];
+      for (let i = 0; i < 24; i++) flat.push(Math.round((cx + Math.cos((i / 24) * Math.PI * 2) * r) * SCALE), Math.round((cy + Math.sin((i / 24) * Math.PI * 2) * r) * SCALE));
+      return makePath(flat);
+    };
+    const holes: ReturnType<typeof makePath>[] = [];
+    // 13 x 10 = 130 holes of 0.8 mm radius on a 3.5 mm grid.
+    for (let i = 0; i < 13; i++) for (let j = 0; j < 10; j++) holes.push(circleHole(4 + i * 3.5, 4.5 + j * 3.5, 0.8));
+    const polygon: PourPolygon = { outer: makePath([1, 1, 49, 1, 49, 39, 1, 39].map((v) => v * SCALE)), holes };
+    const circleArea = (24 / 2) * 0.8 * 0.8 * Math.sin((2 * Math.PI) / 24);
+    const expected = 48 * 38 - holes.length * circleArea;
+
+    const pieces = holeFreePieces([polygon]);
+    expect(pieces.length).toBeGreaterThan(holes.length / 10);
+    const board = boardOf({ outlines: [rect(0, 0, 50, 40)], regions: pieces.map((points) => ({ net: 'GND', layer: 0, points })) });
+    const covered = flats(board3d(board, options()).items, 'copper', 0);
+    expect(covered).toHaveLength(1);
+    // The pieces that reach the builders: their area is the pour's, and the holes are holes.
+    expect(total(covered[0])).toBeCloseTo(expected, 0);
+    expect(covered[0].pieces.reduce((n, p) => n + p.length - 1, 0)).toBeGreaterThanOrEqual(holes.length);
+
+    // The triangles that reach the mesh: none of a piece is dropped, so their area is the same.
+    let triangles = 0;
+    let meshArea = 0;
+    for (const piece of covered[0].pieces) {
+      const mesh = flatPolygon(piece, covered[0].z, true);
+      triangles += mesh.indices.length / 3;
+      for (let i = 0; i < mesh.indices.length; i += 3) {
+        const [a, b, c] = [mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]];
+        meshArea += Math.abs((mesh.positions[b * 3] - mesh.positions[a * 3]) * (mesh.positions[c * 3 + 1] - mesh.positions[a * 3 + 1]) - (mesh.positions[c * 3] - mesh.positions[a * 3]) * (mesh.positions[b * 3 + 1] - mesh.positions[a * 3 + 1])) / 2;
+      }
+    }
+    expect(triangles).toBeGreaterThan(holes.length * 12);
+    expect(meshArea).toBeCloseTo(expected, 0);
+  });
+
+  it('draws covered copper copper-toned and lets it show under every mask colour', () => {
+    for (const name of MASK_COLORS) {
+      const look = maskedLooks(name);
+      const dist = Math.hypot(look.overCopper[0] - look.plain[0], look.overCopper[1] - look.plain[1], look.overCopper[2] - look.plain[2]);
+      expect(dist, name).toBeGreaterThan(0.04);
+    }
+    const mask = flats(board3d(boardOf({ tracks: [{ net: '', layer: 0, width: 1, points: [2, 5, 18, 5] }] }), options({ maskColor: 'green' })).items, 'mask', 0);
+    const copper = flats(board3d(boardOf({ tracks: [{ net: '', layer: 0, width: 1, points: [2, 5, 18, 5] }] }), options({ maskColor: 'green' })).items, 'copper', 0)[0];
+    // The copper is a blend of the mask's colour and copper (more red than the green mask), below the mask, and the mask over it is lighter.
+    expect(copper.color[0]).toBeGreaterThan(mask[0].color[0] + 0.3);
+    expect(copper.color).toEqual(coveredCopperColor(mask[0].color));
+    expect(copper.z).toBeLessThan(mask[0].z);
+    expect(mask).toHaveLength(2);
+    expect(mask[1].color[3]).toBeLessThan(mask[0].color[3]);
   });
 });

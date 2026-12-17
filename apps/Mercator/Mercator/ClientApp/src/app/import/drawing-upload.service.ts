@@ -1,11 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { CadDocument } from '@mintplayer/mercator-cad';
-import type { PackFootprint, PackSymbol } from '@mintplayer/mercator-pcb';
+import type { PackFootprint, PackModel, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
@@ -85,6 +86,14 @@ export interface PartOrigin {
   readonly licence?: string;
   readonly upstream?: string | null;
   readonly library?: string | null;
+  /** The origin's version the copy is made from: the pack's hash of the part (#903, D28). Stored beside `upstream`, not in the part info. */
+  readonly upstreamVersion?: string | null;
+}
+
+/** A library footprint's 3D model as "Copy to my parts" fetched it (#876): the STEP bytes and how the library places them. */
+export interface PartModel {
+  readonly file: Blob;
+  readonly model: PackModel;
 }
 
 /** `name`, or the first " (n)" after it that is not `taken`, ignoring case. */
@@ -119,6 +128,7 @@ export class DrawingUploadService {
   private readonly http = inject(HttpClient);
   private readonly imports = inject(DrawingImportService);
   private readonly lang = inject(SparkLanguageService);
+  private readonly files = inject(DrawingFilesService);
 
   /** Whether this browser can import: workers and OPFS. */
   supported(): boolean {
@@ -278,8 +288,8 @@ export class DrawingUploadService {
   }
 
   /** The snapshot a replacement keeps the drawing's old content in; the refusal is said as Convert coordinates says it. */
-  private async snapshot(existing: ListedStyleDrawing, origin: string): Promise<void> {
-    const name = fillText(this.lang.t('app.uploadLibrarySnapshot'), existing.name);
+  private async snapshot(existing: ListedStyleDrawing, origin: string, labelKey = 'app.uploadLibrarySnapshot'): Promise<void> {
+    const name = fillText(this.lang.t(labelKey), existing.name);
     try {
       await firstValueFrom(this.http.post(`/api/mercator/drawings/${encodeURIComponent(existing.key)}/snapshots`, { name, origin }));
     } catch (error) {
@@ -346,22 +356,108 @@ export class DrawingUploadService {
     part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint },
     { signal, progress }: ImportOptions = {},
     origin: PartOrigin = {},
+    model: PartModel | null = null,
   ): Promise<{ key: string; name: string }> {
-    const [{ writeDocumentDxf }, pcb, { newDrawingTemplate }, listed] = await Promise.all([
+    const [{ writeDocumentDxf }, pcb, snap, { newDrawingTemplate }, { modelBody, modelFileName }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-pcb'),
+      import('@mintplayer/mercator-snap'),
       import('./new-drawing-template'),
+      import('../pcb/pcb-model-fetch'),
       firstValueFrom(this.http.get<{ drawings: { name: string }[] }>(`/api/mercator/drawings?kind=${part.kind}`)),
     ]);
     signal?.throwIfAborted();
     const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
     const template = await newDrawingTemplate();
-    const info = Object.fromEntries(Object.entries(origin).filter(([, value]) => typeof value === 'string' && value !== ''));
+    const { upstreamVersion, ...described } = origin;
+    const info: Record<string, unknown> = Object.fromEntries(Object.entries(described).filter(([, value]) => typeof value === 'string' && value !== ''));
+    const created = await this.createDrawing({
+      name: free,
+      kind: part.kind,
+      folderId: null,
+      library: origin.library || null,
+      upstream: origin.upstream || null,
+      upstreamVersion: origin.upstream ? upstreamVersion || null : null,
+    });
+    if (part.kind === 'PcbFootprint' && model !== null) {
+      // The library's model becomes a file of the copy, and the copy's body names it (#876, D11): the copy needs nothing from the pack.
+      try {
+        const stored = await this.files.upload(created.key, model.file, modelFileName(part.footprint.name), { signal });
+        if (stored.kind !== 'model') throw new Error(this.lang.t('app.pcbBody3dNotModel'));
+        info['body'] = snap.storedBody3d(modelBody(model.model, created.key, stored.id));
+      } catch (error) {
+        await this.discard(created.key);
+        throw error;
+      }
+    }
     const document =
       part.kind === 'PcbSymbol'
         ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol, info)
         : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint, info);
-    const created = await this.createDrawing({ name: free, kind: part.kind, folderId: null, library: origin.library || null, upstream: origin.upstream || null });
+    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
+    return { key: created.key, name: free };
+  }
+
+  /**
+   * Replaces the content of a copy of the user's with the pack's newer part (#903, D28): the same drawing, so its key, name, library and
+   * folder stay. The drawing is taken for editing first (one open elsewhere is refused), a snapshot is made (a failure stops here, with
+   * nothing changed), and the new content is imported at the version the drawing stands at.
+   */
+  async replacePcbPart(
+    key: string,
+    name: string,
+    part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint },
+    origin: PartOrigin,
+  ): Promise<void> {
+    const [{ writeDocumentDxf }, pcb, { newDrawingTemplate }] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('@mintplayer/mercator-pcb'),
+      import('./new-drawing-template'),
+    ]);
+    const lease = `update-${crypto.randomUUID()}`;
+    const held: string[] = [];
+    const existing = { key, name };
+    await this.hold(existing, lease, held);
+    try {
+      await this.snapshot(existing, lease, 'app.pcbPartsSnapshot');
+      const { version } = await this.stored(key);
+      const { upstreamVersion: _version, ...described } = origin;
+      const info = Object.fromEntries(Object.entries(described).filter(([, value]) => typeof value === 'string' && value !== ''));
+      const template = await newDrawingTemplate();
+      const document =
+        part.kind === 'PcbSymbol'
+          ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol, info)
+          : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint, info);
+      await this.imports.import(key, version, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
+    } finally {
+      await Promise.all(held.map((held) => this.lease(held, lease, 'lease/release').catch(() => undefined)));
+    }
+  }
+
+  /** Says which version of its origin a copy stands at, after an update from the pack (#903, D28). */
+  async setUpstreamVersion(key: string, upstreamVersion: string | null): Promise<void> {
+    await firstValueFrom(this.http.put(`/api/mercator/drawings/${encodeURIComponent(key)}/meta`, { upstreamVersion: upstreamVersion ?? '' }));
+  }
+
+  /**
+   * A new PCB design of `build`'s drawing at the top level (PCB PRD §5.11 I6, an imported design): under `name`, or the first free
+   * " (n)" after it among the user's designs. `build` gets the empty drawing template and returns the design made in it. A failed
+   * import deletes the drawing it made.
+   */
+  async makePcbDesign(
+    name: string,
+    build: (template: CadDocument) => CadDocument,
+    { signal, progress }: ImportOptions = {},
+  ): Promise<{ key: string; name: string }> {
+    const [{ writeDocumentDxf }, { newDrawingTemplate }, listed] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[] }>('/api/mercator/drawings?kind=PcbDesign')),
+    ]);
+    signal?.throwIfAborted();
+    const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
+    const document = build(await newDrawingTemplate());
+    const created = await this.createDrawing({ name: free, kind: 'PcbDesign', folderId: null });
     await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
     return { key: created.key, name: free };
   }
@@ -399,10 +495,11 @@ export class DrawingUploadService {
   private async createDrawing(body: {
     name: string;
     crs?: string;
-    kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint';
+    kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint' | 'PcbDesign';
     folderId?: string | null;
     library?: string | null;
     upstream?: string | null;
+    upstreamVersion?: string | null;
   }): Promise<{ key: string; version: number }> {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));

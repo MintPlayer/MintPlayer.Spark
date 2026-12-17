@@ -35,6 +35,7 @@ import {
   insertSpec,
   isPcbDesign,
   newPart,
+  partFieldValues,
   refreshComponent,
   sheetsOf,
   storedBody3d,
@@ -44,6 +45,7 @@ import {
   type PlacedGate,
   type StyleLookup,
 } from '@mintplayer/mercator-snap';
+import { currentBlocks } from '../styles/block-records';
 import { type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
@@ -56,6 +58,7 @@ import {
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
+  ripupCommand as ripupEdit,
   routeCommand as routeEdit,
   zoneCommand as zoneEdit,
 } from './pcb-board-edits';
@@ -73,6 +76,7 @@ type ModifyRequest = Extract<ViewRequest, { type: 'modify' }>;
 const documentOf = (view: Opened): CadDocument => view.builder.entities([]).document;
 const stylesOf = (view: Opened): StyleLookup => (name) => documentOf(view).textStyles.get(name) ?? null;
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
+const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 // The part the gates of the PLACE that is going on belong to, by component: a gate after the first is of the part placed last.
 const lastParts = new WeakMap<Opened, Map<string, number>>();
@@ -133,23 +137,33 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (component === undefined || gate === undefined || block === null) return nothing('pcbComponentMissing');
     const owner = document.blockRecords.entries().find((record) => hex(record.handle) === request.owner);
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
+    // A gate goes on a sheet: model space is the board, whose sync takes a placed part for a footprint (PLACE puts the footprint there, D26).
+    const board = document.modelSpace()?.handle;
+    if (owner.handle === board) return nothing('pcbSheetOnly');
     const parts = lastParts.get(view) ?? new Map<string, number>();
     lastParts.set(view, parts);
     const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(op.libraryId)));
     parts.set(op.libraryId, shape.part!.id);
+    // A part's footprint placed on the board first (D26) waits no more once its first gate is on a sheet: the same step clears its flag.
+    let settled: PlacedCopy | undefined;
     if (op.part !== undefined) {
       // ADDUNIT (§5.9 A9): the gate is of a part on a sheet already, so it takes that part's designator, footprint, parameters and swaps.
-      const copy = (await placedParts(host)).find(({ entity }) => entity.pcb?.part?.id === op.part)?.entity.pcb?.part;
+      // A part waiting on the board (D26) gives its footprint's.
+      const copies = (await placedParts(host)).filter(({ entity }) => entity.pcb?.part?.id === op.part);
+      const onSheet = copies.find(({ entity }) => entity.owner?.handle !== board);
+      settled = onSheet === undefined ? copies.find(({ entity }) => entity.owner?.handle === board && entity.pcb?.part?.boardFirst === true) : undefined;
+      const copy = (onSheet ?? settled)?.entity.pcb?.part;
       if (copy === undefined || copy === null) return nothing('pcbAddUnitNoPart');
       Object.assign(shape.part!, {
         designator: copy.designator,
         footprint: copy.footprint,
-        bottom: copy.bottom,
+        bottom: onSheet === undefined ? false : copy.bottom,
         parameters: copy.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
         pinSwaps: copy.pinSwaps.map((swap) => Object.assign(new PcbPinSwap(), { a: swap.a, b: swap.b })),
       });
+      if (settled !== undefined) settled.entity.pcb!.part!.boardFirst = false;
     }
-    const values = { [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.mirrored) {
       insert.xScale = -1;
@@ -162,6 +176,43 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     numberInsert(insert, () => view.seed.take());
     const added = newEntitiesCommand(name, [insert]);
     host.placeNew(request.owner, document, [insert], added.operations);
+    let command = joined(added, designCommand(name, header, design));
+    if (settled !== undefined) command = joined(command, replaceCommand(name, [settled]));
+    return finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'placeFirst') {
+    // D26: PLACE on the board, a new part of the component with its first footprint and the next free number. Its pads have no net yet: it
+    // waits for its gates, which PLACE on a sheet offers, and the sync keeps it meanwhile.
+    const document = documentOf(view);
+    const board = document.modelSpace();
+    if (board === null) throw new Error('A design has a model space.');
+    const component = componentOf(design, op.libraryId);
+    const footprint = component?.footprints[0]?.block;
+    const block = footprint === undefined ? null : document.blockRecords.get(footprint);
+    if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
+    const used = new Set((await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator));
+    let number = 1;
+    while (used.has(`${component.prefix}${number}`)) number++;
+    const shape = newPart(design, component, '');
+    Object.assign(shape.part!, {
+      designator: `${component.prefix}${number}`,
+      bottom: op.bottom,
+      boardFirst: true,
+      padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
+    });
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
+    const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
+    if (op.bottom) {
+      insert.xScale = -1;
+      fillNewInsert(insert, stylesOf(view), new Map(Object.entries(values)));
+    }
+    insert.pcb = shape;
+    const layer = layerOfRole(document, op.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
+    addEntitiesCommand(name, [insert], board, layer, view.seed);
+    numberInsert(insert, () => view.seed.take());
+    const added = newEntitiesCommand(name, [insert]);
+    host.placeNew(hex(board.handle), document, [insert], added.operations);
     return finish(host, request, joined(added, designCommand(name, header, design)), started, said);
   }
 
@@ -174,8 +225,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       const part = entity.pcb?.part;
       const component = part === undefined || part === null ? undefined : components.get(part.component);
       if (!(entity instanceof Insert) || part === null || part === undefined || component === undefined) return [];
-      // The board's footprints are numbered with their part's gates, not by where they lie.
-      if (entity.owner?.handle === document.modelSpace()?.handle) return [];
+      // The board's footprints are numbered with their part's gates, not by where they lie; a part waiting on the board for its gates
+      // (D26) is numbered as itself, after the sheets, so ANNOTATE all never gives a sheet's part its number.
+      if (entity.owner?.handle === document.modelSpace()?.handle && !part.boardFirst) return [];
       const sheet = sheets.get(entity.owner === null ? '' : hex(entity.owner.handle)) ?? Number.MAX_SAFE_INTEGER;
       return [{ part: part.id, sheet, x: entity.insertPoint.x, y: entity.insertPoint.y, prefix: component.prefix, designator: part.designator }];
     });
@@ -187,22 +239,33 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       part.designator = designators.get(part.id)!;
       setDesignator(entity as Insert, designatorText(part.designator, part.gate, components.get(part.component)!));
     }
-    // A part's footprint on the board takes its number too (§5.6 B2); the message counts the gates.
+    // A part's footprint on the board takes its number too (§5.6 B2); the message counts the gates, and the parts waiting for theirs (D26).
     const board = document.modelSpace()?.handle;
-    said.push(`pcbAnnotated:${changed.filter(({ entity }) => entity.owner?.handle !== board).length}`);
+    said.push(`pcbAnnotated:${changed.filter(({ entity }) => entity.owner?.handle !== board || entity.pcb?.part?.boardFirst === true).length}`);
     return finish(host, request, replaceCommand(name, changed), started, said);
   }
 
   if (op.op === 'update') {
-    // C9: each library version under new block names (the page chose free ones), its copy pointed at them, and every placed gate of it
-    // on its gate's new block, with its attributes made again from the new ATTDEFs, keeping their values. One command for them all.
+    // C9: each library version into the design, its copy pointed at its blocks, and every placed gate of it on its gate's block, with
+    // its attributes made again from the new ATTDEFs, keeping their values. One command for them all. A block of the copy's own that
+    // the library version names alike is redefined in place (followups PRD D3, #879): it keeps its name and handle, so the board's
+    // footprints show the new definition where they stand and the BOM keeps its names; the page chose free names for the others.
     let command = emptyCommand(name);
     const updated = new Map<number, { oldFootprints: string[] }>();
     for (const source of op.sources) {
       const component = componentOf(design, source.libraryId);
       if (component === undefined) continue;
+      const ownNames = new Set([...component.gates.map((gate) => gate.symbolBlock), ...component.footprints.map((choice) => choice.block)].map((block) => block.toUpperCase()));
+      const own = documentOf(view)
+        .blockRecords.entries()
+        .filter((block) => ownNames.has(block.name.toUpperCase()));
+      const current = await currentBlocks(host, own.map((block) => hex(block.handle)));
+      const redefine = new Map(own.flatMap((block) => {
+        const found = current.get(hex(block.handle));
+        return found === undefined ? [] : [[block.name.toUpperCase(), found] as const];
+      }));
       for (const payload of source.blocks) {
-        const made = host.payloadBlocks?.(payload, name);
+        const made = host.payloadBlocks?.(payload, name, redefine);
         if (made === undefined) continue;
         // In the open document ahead of the command, so the inserts below find the new definitions (as BLOCK's insert does).
         host.prepare(made);
@@ -213,6 +276,10 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     }
     if (updated.size === 0) return nothing('pcbComponentMissing');
     const document = documentOf(view);
+    // A redefined block opens the document again from its records (`CellSceneBuilder.apply`), whose header is the head's: the design
+    // as it was. The design changes in place ahead of its command, as every op here does, so the board's sync in the same command
+    // plans against the refreshed components (followups PRD D2, S1).
+    document.header.pcb = design;
     const changed: PlacedCopy[] = [];
     const board = document.modelSpace()?.handle;
     for (const copy of await placedParts(host)) {
@@ -289,7 +356,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
       padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
     });
-    const values = { [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.bottom) {
       insert.xScale = -1;
@@ -325,6 +392,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B4 (D9): footprints to the other side.
     const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
     return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'ripup') {
+    // Followups PRD D7 (#884): tracks and vias taken off, as one step.
+    const { command, removed } = await ripupEdit(host, documentOf(view), name, op.scope, request.entities);
+    return removed === 0 ? nothing('pcbRipupNothing') : finish(host, request, command, started, [...said, `pcbRipupDone:${removed}`]);
   }
 
   if (op.op === 'hole') {

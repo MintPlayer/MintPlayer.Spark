@@ -1,6 +1,6 @@
-import { Insert, PcbLayerRole, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
+import { Insert, PcbLayerRole, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
 import { genericStackup } from '@mintplayer/mercator-pcb';
-import { componentValue, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type UnitsChoice } from '@mintplayer/mercator-snap';
+import { componentValue, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type PartGates, type UnitsChoice } from '@mintplayer/mercator-snap';
 import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbImageFacts, PcbLengthRow, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { collectPictureItems } from './pictures';
@@ -31,7 +31,41 @@ export async function pcbAdvancedAnswer(host: StylesHost, ask: PcbAdvancedAsk): 
       return lengthRows(await readBoard(host, document), design);
     case 'child':
       return childOf(host, document, ask.handle, ask.cell);
+    case 'waiting':
+      return (await waitingParts(host, document, design)).map(({ part, designator, component }) => ({ part, designator, name: component.name }));
+    case 'waitingGates':
+      return waitingGates(host, document, design, ask.part);
   }
+}
+
+const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/**
+ * The parts placed on the board first (PCB PRD D26) that no sheet shows a gate of yet, with a gate to place: PLACE's form on a sheet
+ * offers them, in designator order.
+ */
+async function waitingParts(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<{ part: number; designator: string; component: PcbComponent }[]> {
+  const board = boardOwner(document);
+  const placed = await placedParts(host);
+  const onBoard = (entity: (typeof placed)[number]['entity']): boolean => entity.owner !== null && hex(entity.owner.handle) === board;
+  const onSheets = new Set(placed.filter(({ entity }) => !onBoard(entity)).map(({ entity }) => entity.pcb?.part?.id));
+  const components = new Map(design.components.map((component) => [component.id, component]));
+  return placed
+    .flatMap(({ entity }) => {
+      const part = entity.pcb?.part;
+      if (!(entity instanceof Insert) || part === null || part === undefined || !part.boardFirst || !onBoard(entity) || onSheets.has(part.id)) return [];
+      const component = components.get(part.component);
+      return component === undefined || component.gates.length === 0 ? [] : [{ part: part.id, designator: part.designator, component }];
+    })
+    .sort((a, b) => naturalOrder.compare(a.designator, b.designator) || a.part - b.part);
+}
+
+/** A waiting part's gates (D26), with their symbols' outlines for PLACE's preview; null when it waits no more. */
+async function waitingGates(host: StylesHost, document: CadDocument, design: PcbDesign, part: number): Promise<PartGates | null> {
+  const waiting = (await waitingParts(host, document, design)).find((candidate) => candidate.part === part);
+  if (waiting === undefined) return null;
+  const gates = waiting.component.gates.map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
+  return { libraryId: waiting.component.libraryId, part, gates };
 }
 
 /** The sheet a sheet symbol stands for (§5.9 A9), by its layout's owner; null when it names no other sheet. */

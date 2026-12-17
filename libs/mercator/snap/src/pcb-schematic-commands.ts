@@ -12,6 +12,7 @@ import {
   lengthGroupCommand,
   lengthsCommand,
   pinSwapCommand,
+  ripupCommand,
   sheetSymbolCommand,
   silkImageCommand,
   stackupCommand,
@@ -147,22 +148,37 @@ const annotate: CommandRun = async (io) => {
   io.modify('pcbAnnotate', [], { kind: 'pcb', op: { op: 'annotate', all: which === 'all' } });
 };
 
+/**
+ * A command that draws on a schematic sheet, refused on the board. A design's model space is its board (S2), where the board's sync takes
+ * every placed part for a footprint: a gate placed there was removed by the next part's placing, its part being on no sheet (the owner's
+ * report, 2026-12-17). PLACE is not one of them: on the board it places the footprint (D26). With no page to ask (a test), the command runs.
+ */
+export const onSheet =
+  (run: CommandRun): CommandRun =>
+  async (io) => {
+    if (io.inModel?.() === true) {
+      io.say('pcbSheetOnly');
+      return;
+    }
+    await run(io);
+  };
+
 /** The commands of a PCB design's schematic. */
 export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbPlace', group: 'draw', aliases: ['PLACE'], run: placeCommand },
-  { id: 'pcbWire', group: 'draw', aliases: ['WIRE'], run: wire },
-  { id: 'pcbLabel', group: 'draw', aliases: ['LABEL'], run: labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt') },
-  { id: 'pcbGlobalLabel', group: 'draw', aliases: ['GLABEL'], run: labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt') },
+  { id: 'pcbWire', group: 'draw', aliases: ['WIRE'], run: onSheet(wire) },
+  { id: 'pcbLabel', group: 'draw', aliases: ['LABEL'], run: onSheet(labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt')) },
+  { id: 'pcbGlobalLabel', group: 'draw', aliases: ['GLABEL'], run: onSheet(labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt')) },
   // P6 (§5.9 A9): hierarchical sheets, buses, units placed later and the swaps.
-  { id: 'pcbHierLabel', group: 'draw', aliases: ['HLABEL'], run: labelCommand(PcbLabelKind.Hierarchical, 'pcbHierLabel', 'pcbLabelAt') },
-  { id: 'pcbSheetSymbol', group: 'draw', aliases: ['SHEETSYMBOL'], run: sheetSymbolCommand },
-  { id: 'pcbBus', group: 'draw', aliases: ['BUS'], run: bus },
-  { id: 'pcbAddUnit', group: 'draw', aliases: ['ADDUNIT'], run: addUnitCommand },
+  { id: 'pcbHierLabel', group: 'draw', aliases: ['HLABEL'], run: onSheet(labelCommand(PcbLabelKind.Hierarchical, 'pcbHierLabel', 'pcbLabelAt')) },
+  { id: 'pcbSheetSymbol', group: 'draw', aliases: ['SHEETSYMBOL'], run: onSheet(sheetSymbolCommand) },
+  { id: 'pcbBus', group: 'draw', aliases: ['BUS'], run: onSheet(bus) },
+  { id: 'pcbAddUnit', group: 'draw', aliases: ['ADDUNIT'], run: onSheet(addUnitCommand) },
   { id: 'pcbPinSwap', group: 'draw', aliases: ['PINSWAP'], run: pinSwapCommand },
   { id: 'pcbGateSwap', group: 'draw', aliases: ['GATESWAP'], run: gateSwapCommand },
-  { id: 'pcbPower', group: 'draw', aliases: ['POWER'], run: power },
-  { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: noConnect },
-  { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: junction },
+  { id: 'pcbPower', group: 'draw', aliases: ['POWER'], run: onSheet(power) },
+  { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: onSheet(noConnect) },
+  { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: onSheet(junction) },
   { id: 'pcbAnnotate', group: 'draw', aliases: ['ANNOTATE'], run: annotate },
   // The board (§5.6 B1, B2): its stack and edge, and a part from the unplaced tray.
   { id: 'pcbBoardSetup', group: 'draw', aliases: ['BOARDSETUP'], run: boardSetupCommand },
@@ -177,6 +193,8 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbHole', group: 'draw', aliases: ['HOLE'], run: holeCommand },
   // P6 (§5.9 A2, A4, A8, A10): advanced layout.
   { id: 'pcbAutoroute', group: 'draw', aliases: ['AUTOROUTE'], run: autorouteCommand },
+  // Followups PRD D7 (#884): the routing taken off again.
+  { id: 'pcbRipup', group: 'draw', aliases: ['RIPUP'], run: ripupCommand },
   { id: 'pcbKeepOut', group: 'draw', aliases: ['KEEPOUT'], run: keepOutCommand },
   { id: 'pcbTeardrops', group: 'draw', aliases: ['TEARDROPS'], run: teardropsCommand },
   { id: 'pcbDiffPair', group: 'draw', aliases: ['DIFFPAIR'], run: diffPairCommand },
@@ -205,6 +223,8 @@ export const PCB_FREEZE = 'pcbFreeze';
 export const PCB_FAB = 'pcbFab';
 export const PCB_BOM = 'pcbBom';
 export const PCB_BOARD_EXPORT = 'pcbBoardExport';
+/** The page's own KiCad export (§5.11 I6): the design as a KiCad project, zipped. */
+export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
@@ -218,4 +238,5 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BOM,
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
+  PCB_KICAD_EXPORT,
 ];

@@ -48,6 +48,7 @@ import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
 import { Connectivity, inPolygon } from "./connectivity"
+import { naturalKey, orderByKeys } from "./schematic"
 
 enum DrcSeverity {
   Error = 0,
@@ -657,12 +658,44 @@ fn drcMarker(code: string, severity: DrcSeverity, layer: i32, x: f64, y: f64): D
   return m
 }
 
+// A net as a marker names it (followups PRD D4, #880): its name; one without, after its first pad, as KiCad names it (Net-(U1-2));
+// copper on no net, `noNetName()`, which the page puts in its own words. An id that neither the design nor a pad has is "#" and it.
 fn netNameOf(names: Map<i32, string>, net: i32): string {
+  if net == 0 {
+    return noNetName()
+  }
   let name = names.get(net)
   if name == null || name == "" {
-    return "${net}"
+    return "#${net}"
   }
   return name
+}
+
+// What a marker says for copper on no net (net 0): the page shows its words for it instead. Not "~", KiCad's empty pin name.
+fn noNetName(): string => "∅"
+
+// Each net's name for the markers: the design's, and a net without one after its first pad in natural order (R2 before R10).
+fn markerNetNames(board: Board): Map<i32, string> {
+  let names = Map<i32, string>()
+  for net in board.nets {
+    names.set(net.id, net.name)
+  }
+  let keys = List<string>()
+  let pads = List<BoardPad>()
+  for p in board.pads {
+    if p.net != 0 && p.designator != "" {
+      keys.add(naturalKey(p.designator) + "!" + naturalKey(p.number))
+      pads.add(p)
+    }
+  }
+  for i in orderByKeys(keys) {
+    let p = pads[i]
+    let name = names.get(p.net)
+    if name == null || name == "" {
+      names.set(p.net, "Net-(${p.designator}-${p.number})")
+    }
+  }
+  return names
 }
 
 fn copperKind(kind: i32): bool => kind <= 3
@@ -727,10 +760,7 @@ fn routedLengths(board: Board): Map<i32, f64> {
 
 fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
   let out = List<DrcMarker>()
-  let names = Map<i32, string>()
-  for net in board.nets {
-    names.set(net.id, net.name)
-  }
+  let names = markerNetNames(board)
   let clearanceOf = Map<i32, f64>()
   let widthOf = Map<i32, f64>()
   var maxClearance = rules.minClearance

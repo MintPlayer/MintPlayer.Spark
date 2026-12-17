@@ -196,6 +196,9 @@ function optionsFor(fab: FabHouse, over: Partial<FabOptions> = {}): FabOptions {
     job: true,
     bom: true,
     cpl: true,
+    ipcD356: false,
+    gerberX3: false,
+    ipc2581: false,
     rotationOffsets: { R_0603: 180, 'QFN-16': -90 },
     ...over
   };

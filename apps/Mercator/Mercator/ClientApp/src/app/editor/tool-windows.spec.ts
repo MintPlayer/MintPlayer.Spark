@@ -93,7 +93,9 @@ describe('toolWindows', () => {
     expect(design.find((window) => window.pane === BOARD3D_PANE)).toEqual({ pane: BOARD3D_PANE, title: 'app.windowBoard3d', icon: 'tool-pcbBoard3d' });
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
-    expect(untitled(BOARD3D_PANE)).toEqual(untitled(POINTS_PANE));
+    // Only the 3D view has the maximise button on its caption (followups PRD D10); every window maximises otherwise.
+    expect(untitled(BOARD3D_PANE)).toEqual({ ...untitled(POINTS_PANE), maximizeButton: true });
+    expect(options[POINTS_PANE]).not.toHaveProperty('maximizeButton');
   });
 
   it('has the Customize window only while customizing (D18)', () => {

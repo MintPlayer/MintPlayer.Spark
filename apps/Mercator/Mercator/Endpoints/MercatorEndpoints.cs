@@ -428,6 +428,47 @@ internal sealed partial class GetTileEndpoint : IGetEndpoint
     }
 }
 
+internal sealed class MercatorModelsGroup : IEndpointGroup
+{
+    public static string Prefix => "/api/mercator/models";
+}
+
+/// <summary>
+/// <c>GET /api/mercator/models/{id}</c>: a library footprint's 3D model (STEP) from the mirror (#876, D29), by the id the pack gives it
+/// (<c>model.sha256</c>: 64 hex digits for LibrePCB's, 40 for KiCad's). 200 with the file, which never changes (immutable); 202
+/// <c>{"state":"downloading"}</c> with Retry-After while the mirror has not got it yet (and a KiCad model's first request starts the
+/// fetch); 503 <c>{"state":"unavailable"}</c> when it cannot (no folder, a full disk, a failed download); 404 for an id the packs do not name.
+/// </summary>
+[MemberOf<MercatorModelsGroup>]
+internal sealed partial class GetModelEndpoint : IGetEndpoint
+{
+    public static string Path => "/{id}";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
+    [RouteParam] public string Id { get; set; } = "";
+    [Inject] private readonly ModelStore models;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext)
+    {
+        var id = Id.ToLowerInvariant();
+        switch (models.StateOf(id))
+        {
+            case ModelState.Ready:
+                httpContext.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                return Task.FromResult<IResult>(TypedResults.PhysicalFile(models.PathOf(id)!, "model/step"));
+            case ModelState.Downloading:
+                httpContext.Response.Headers.RetryAfter = "5";
+                return Task.FromResult<IResult>(TypedResults.Json(new ModelStateAnswer("downloading"), statusCode: StatusCodes.Status202Accepted));
+            case ModelState.Unavailable:
+                return Task.FromResult<IResult>(TypedResults.Json(new ModelStateAnswer("unavailable"), statusCode: StatusCodes.Status503ServiceUnavailable));
+            default:
+                return Task.FromResult<IResult>(TypedResults.NotFound());
+        }
+    }
+}
+
+/// <summary>What the model endpoint says when it has no file to send.</summary>
+internal sealed record ModelStateAnswer(string State);
+
 /// <summary>The account's own fonts and pen tables (annotation PRD D2, D15).</summary>
 internal sealed class MercatorAssetsGroup : IEndpointGroup
 {

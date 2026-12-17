@@ -1,4 +1,4 @@
-import type { ClipboardPayload, Command, Entity, Operation, RecordObject, CadDocument } from '@mintplayer/mercator-cad';
+import type { ClipboardPayload, Command, CurrentBlock, Entity, Operation, RecordObject, CadDocument } from '@mintplayer/mercator-cad';
 import type { SelectedEntity } from '@mintplayer/mercator-snap';
 import type { Opened } from '../view.worker';
 import type { ViewResponse } from '../view.protocol';
@@ -69,8 +69,10 @@ export interface StylesHost {
   /**
    * The head rows and blocks a payload names that the drawing lacks, made and put in the document, as a paste makes them, without its
    * shapes: a PCB design's copy of a component makes its blocks this way (PCB PRD §5.5 C3). The command is the caller's to record.
+   * The drawing's blocks in `redefine` (by upper-cased name) take the payload's definition of the same name instead: an update from
+   * the library (PCB followups PRD D3).
    */
-  payloadBlocks?(payload: ClipboardPayload, name: string): Command;
+  payloadBlocks?(payload: ClipboardPayload, name: string, redefine?: ReadonlyMap<string, CurrentBlock>): Command;
 }
 
 /** One command after another: the second's operations follow the first's, the inverses run in reverse. */

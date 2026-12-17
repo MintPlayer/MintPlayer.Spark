@@ -7,6 +7,7 @@ import type {
   BoardStack,
   PackedSnaps,
   PageSetup,
+  PartGates,
   PcbRulesSettings,
   PinOffGrid,
   SelectedEntity,
@@ -49,7 +50,19 @@ export type PcbAdvancedAsk =
   | { readonly q: 'variants' }
   | { readonly q: 'lengths' }
   /** The sheet a sheet symbol stands for, by its layout's owner: a double click opens it (§5.9 A9). */
-  | { readonly q: 'child'; readonly handle: string; readonly cell: number | null };
+  | { readonly q: 'child'; readonly handle: string; readonly cell: number | null }
+  /** PLACE's form on a sheet (PCB PRD D26): the parts placed on the board first, waiting for their gates. */
+  | { readonly q: 'waiting' }
+  /** PLACE (D26): a waiting part's gates, with their symbols' outlines; null when the part waits no more. */
+  | { readonly q: 'waitingGates'; readonly part: number };
+
+/** A part placed on the board first, waiting for its gates (D26), as PLACE's form lists it. */
+export interface PcbWaitingPart {
+  readonly part: number;
+  readonly designator: string;
+  /** Its component's name. */
+  readonly name: string;
+}
 
 /** An attached image's file and where it lies: the unit square ((0, 0) its lower left) onto the world (SILKIMAGE, §5.9 A8). */
 export interface PcbImageFacts {
@@ -91,7 +104,16 @@ export interface PcbLengthRow {
 }
 
 /** The answers to {@link PcbAdvancedAsk}, by its `q`. */
-export type PcbAdvancedAnswer = UnitsChoice | PcbImageFacts | PcbStackupFacts | PcbVariantsFacts | readonly PcbLengthRow[] | { readonly owner: string } | null;
+export type PcbAdvancedAnswer =
+  | UnitsChoice
+  | PartGates
+  | PcbImageFacts
+  | PcbStackupFacts
+  | PcbVariantsFacts
+  | readonly PcbLengthRow[]
+  | readonly PcbWaitingPart[]
+  | { readonly owner: string }
+  | null;
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).
@@ -153,6 +175,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
   | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null }
+  /** §5.11 I1: the design as a KiCad project, its files named after `name`. */
+  | { readonly kind: 'pcbKicad'; readonly name: string }
   /** §5.10 T6: BODY3D's form: the footprint drawing's 3D body. */
   | { readonly kind: 'pcbBody3d' }
   /** §5.10 T7: the board in 3D, and the model files its parts name. */
@@ -208,6 +232,10 @@ export interface PcbFabRequest {
   readonly job: boolean;
   readonly bom: boolean;
   readonly cpl: boolean;
+  /** More files, each off by default (§5.7): IPC-D-356A, Gerber X3 component layers, IPC-2581 revision C. */
+  readonly ipcD356: boolean;
+  readonly gerberX3: boolean;
+  readonly ipc2581: boolean;
   readonly rotationOffsets: Readonly<Record<string, number>>;
 }
 
@@ -245,6 +273,8 @@ export interface PcbComponentFacts {
   readonly libraryModified: string;
   readonly name: string;
   readonly changedLocally: boolean;
+  /** The names of its own blocks, its gates' symbols and its footprints: an update from the library redefines them (followups PRD D3). */
+  readonly blocks: readonly string[];
 }
 
 /** A part waiting in the unplaced tray (§5.6 B2): its designator, its component's name and its footprint. */
@@ -271,6 +301,11 @@ export interface PcbBoardView {
   readonly copperCount: number;
   readonly ratsnest: readonly number[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];
+  /**
+   * The fills drawn, as tiles the renderer lays under the board's vectors (followups PRD D20, #894): the other sides' first, then the
+   * current layer's, so the active side lies on top and every track over them.
+   */
+  readonly fillTiles: { readonly below: readonly Tile[]; readonly active: readonly Tile[] };
   /** §5.9 A10: the crosses over the parts the active variant leaves off, as runs, by owner (the board's or a sheet's block). */
   readonly unfitted: readonly { readonly owner: string; readonly segments: readonly number[] }[];
 }
@@ -357,6 +392,8 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
+  /** The project's files, by their paths in the zip; none: the drawing is no design. */
+  | { readonly kind: 'pcbKicad'; readonly files: readonly FabFile[] }
   /** `footprint`: the drawing is a footprint, which has a body; `body` null: none. */
   | { readonly kind: 'pcbBody3d'; readonly footprint: boolean; readonly body: Body3DSettings | null }
   /** `board` null: the drawing is no design. */

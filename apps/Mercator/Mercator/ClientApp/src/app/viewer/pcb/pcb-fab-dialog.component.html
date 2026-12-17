@@ -34,6 +34,22 @@
               <bs-checkbox [checked]="cpl()" (checkedChange)="cpl.set($event === true)" [title]="'app.pcbFabCplTitle' | t" data-pcb-fab-cpl>{{ 'app.pcbFabCpl' | t }}</bs-checkbox>
             </div>
           </div>
+          <!-- §5.11 I5: the files a fab or an assembler may ask for besides Gerber, each off until chosen. -->
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="ipcD356()" (checkedChange)="ipcD356.set($event === true)" [title]="'app.pcbFabIpcD356Title' | t" data-pcb-fab-ipc356>{{ 'app.pcbFabIpcD356' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="gerberX3()" (checkedChange)="gerberX3.set($event === true)" [title]="'app.pcbFabGerberX3Title' | t" data-pcb-fab-x3>{{ 'app.pcbFabGerberX3' | t }}</bs-checkbox>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12">
+              <bs-checkbox [checked]="ipc2581()" (checkedChange)="ipc2581.set($event === true)" [title]="'app.pcbFabIpc2581Title' | t" data-pcb-fab-ipc2581>{{ 'app.pcbFabIpc2581' | t }}</bs-checkbox>
+            </div>
+          </div>
         </bs-grid>
         @if (cpl() && f.footprints.length > 0) {
           <h6>{{ 'app.pcbFabOffsets' | t }}</h6>

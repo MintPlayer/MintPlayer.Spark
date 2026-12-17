@@ -136,6 +136,90 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         await SavedAsync(page);
     }
 
+    /// <summary>
+    /// The production demo's PCBUPDATE (followups PRD #878, D1–D3): a library component changed after its parts were on the board,
+    /// and the update took them. The redefined block used to be decoded without its entities, so every gate lost its pins: the
+    /// netlist came out empty, the tray waited for every part again, and the board's copper kept stale nets. After the update the
+    /// gates keep their pins (ERC still finds both parts' pins), nothing waits, and DRC finds no short.
+    /// </summary>
+    [Fact]
+    public async Task An_update_from_the_library_keeps_the_board()
+    {
+        const string updated = "E2E update resistor";
+        var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-update", Administrators)).Page;
+
+        await page.GotoAsync("/query/my-components");
+        await ClickInActionBarAsync(page, "[data-pcb-new-open]");
+        await Pw.Expect(page.Locator("[data-pcb-new]")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator("[data-pcb-new-name]").FillAsync(updated);
+        var create = page.Locator("[data-pcb-new-create]");
+        await Pw.Expect(create).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await create.ClickAsync();
+        await page.WaitForURLAsync(new Regex("/po/pcbcomponent/", RegexOptions.IgnoreCase), new() { Timeout = Timeout });
+        // The page's URL ends in the name's slug (/po/pcbcomponent/{id}/e2e-update-resistor); the edit route is /po/{type}/{id}/edit.
+        var component = Regex.Match(new Uri(page.Url).AbsolutePath, "^/po/pcbcomponent/[^/]+", RegexOptions.IgnoreCase).Value;
+
+        // Two parts of it on Sheet 1, and both on the board.
+        await page.GotoAsync("/query/my-pcb-designs");
+        await RunActionAsync(page, "NewPcbDesign");
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        var design = new Uri(page.Url).PathAndQuery;
+        await WaitForViewerAsync(page);
+        await LayoutTab(page, "Sheet 1").ClickAsync();
+        await WaitForViewerAsync(page);
+        foreach (var at in new[] { "100,100", "150,100" })
+        {
+            await CommandAsync(page, "PLACE");
+            var place = page.Locator("[data-pcb-place]");
+            await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
+            await page.Locator("[data-pcb-place-search]").FillAsync(updated);
+            await page.Locator($"[data-pcb-place-row='{updated}'] [data-pcb-place-choose]").ClickAsync();
+            await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
+            await AnswerAsync(page, at, "");
+            await SavedAsync(page);
+        }
+        await LayoutTab(page, "Model").ClickAsync();
+        await WaitForViewerAsync(page);
+        foreach (var at in new[] { "20.32,20.32", "30.48,20.32" })
+        {
+            await CommandAsync(page, "PLACEBOARD");
+            await AnswerAsync(page, at);
+            await SavedAsync(page);
+        }
+
+        // The library's component changes: its description, which makes it newer than the design's copy.
+        await page.GotoAsync($"{component}/edit");
+        var description = page.Locator("spark-po-form [data-spark-attribute='Description']").Locator("input, textarea").First;
+        await Pw.Expect(description).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await description.FillAsync("A resistor, changed after its parts were placed");
+        await page.Locator("spark-po-form button[type='submit']", new() { HasTextString = "Save" }).ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("/edit", StringComparison.Ordinal), new() { Timeout = Timeout });
+
+        // PCBUPDATE takes the newer version.
+        await page.GotoAsync(design);
+        await WaitForViewerAsync(page);
+        await LayoutTab(page, "Model").ClickAsync();
+        await WaitForViewerAsync(page);
+        await CommandAsync(page, "PCBUPDATE");
+        var row = page.Locator($"[data-pcb-library-row='{updated}']");
+        await Pw.Expect(row).ToContainTextAsync("Newer in the library", new() { Timeout = Timeout });
+        var apply = page.Locator("[data-pcb-library-apply]");
+        await Pw.Expect(apply).ToBeEnabledAsync(new() { Timeout = Timeout });
+        await apply.ClickAsync();
+        await Pw.Expect(row).ToHaveCountAsync(0, new() { Timeout = Timeout });
+        await IdleAsync(page);
+        await SavedAsync(page);
+
+        // Nothing waits for the board again, and the gates kept their pins: ERC finds the two parts' four pins, alone in their nets.
+        await CommandAsync(page, "PLACEBOARD");
+        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Every part is on the board.", new() { Timeout = Timeout });
+        await IdleAsync(page);
+        await CommandAsync(page, "ERC");
+        await Pw.Expect(page.Locator("[data-pcb-marker='unconnectedPin']")).ToHaveCountAsync(4, new() { Timeout = Timeout });
+        await CommandAsync(page, "DRC");
+        await Pw.Expect(page.Locator("[data-pcb-marker='short']")).ToHaveCountAsync(0, new() { Timeout = Timeout });
+    }
+
     /// <summary>Chooses an option of a bs-select by its text.</summary>
     private static async Task SelectAsync(IPage page, ILocator select, string text)
     {

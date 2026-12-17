@@ -1964,6 +1964,12 @@ PcbBody3D
   rotateY = 0
   rotateZ = 0
   scale = 1
+  family = ""
+  sizeX = 0
+  sizeY = 0
+  centerY = 0
+  leadLength = 0
+  leadWidth = 0
 PcbComponent
   id = 0
   name = ""
@@ -2184,6 +2190,7 @@ PcbPart
   parameters = []
   padNets = []
   pinSwaps = []
+  boardFirst = false
 PcbPartInfo
   source = ""
   licence = ""

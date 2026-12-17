@@ -96,7 +96,9 @@ public partial class MercatorLegalPagesTests
         html.Should().Contain("<h2 id=\"pcb-libraries\">PCB part libraries</h2>");
         html.Should().Contain("<strong>KiCad · kicad-symbols</strong> 10.0.9").And.Contain("<a href=\"https://spdx.org/licenses/CC-BY-SA-4.0.html\">CC-BY-SA-4.0</a>");
         html.Should().Contain("<strong>LibrePCB · LibrePCB Base</strong> 0123abc").And.Contain("<a href=\"https://spdx.org/licenses/CC0-1.0.html\">CC0-1.0</a>");
-        Regex.Count(html, "KiCad · ").Should().Be(1);
+        // KiCad's 3D models are a repository of their own, at the footprints' tag (#876).
+        html.Should().Contain("<strong>KiCad · kicad-packages3D</strong> 10.0.9");
+        Regex.Count(html, "KiCad · ").Should().Be(2);
         html.Should().Contain("<a href=\"https://www.kicad.org/libraries/license/\">KiCad Libraries Exception</a>");
 
         // A build without the packs credits none, and says nothing of them.

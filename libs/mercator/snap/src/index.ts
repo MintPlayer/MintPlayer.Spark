@@ -38,6 +38,7 @@ export * from './pcb-commands';
 export * from './properties-pcb';
 export * from './schematic-sheets';
 export * from './pcb-place';
+export * from './pcb-placeholders';
 export * from './pcb-body3d';
 export * from './pcb-annotate';
 export * from './pcb-schematic-commands';

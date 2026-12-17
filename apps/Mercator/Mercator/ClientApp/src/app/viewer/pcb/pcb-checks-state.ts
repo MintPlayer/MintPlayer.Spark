@@ -1,3 +1,4 @@
+import { noNetName } from '@mintplayer/mercator-pcb';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 
 // The Checks window's state (docs/mercator_pcb_PRD.md §5.5 C7): what a marker says, the counts and which markers show. Pure, so the
@@ -9,9 +10,16 @@ export const markerKey = (code: string): string => `app.ercCode${code.charAt(0).
 /** The pin types a pin-type conflict names, as the pin form names them. */
 const PIN_TYPE_ARGS = new Set([2, 3]);
 
-/** What a marker says, its `{0}`, `{1}` filled in: a net's names as one list, a pin type in the page's language. */
+/**
+ * What a marker says, its `{0}`, `{1}` filled in: a net's names as one list, a pin type in the page's language, and copper on no net
+ * in words (`noNetName`, followups PRD D4).
+ */
 export function markerText(marker: PcbMarker, t: (key: string) => string): string {
-  const args = marker.code === 'multipleNames' ? [marker.args.join(', ')] : marker.args.map((arg, i) => (marker.code === 'pinConflict' && PIN_TYPE_ARGS.has(i) ? t(`app.pcbPinType${arg}`) : arg));
+  const word = (arg: string, i: number): string => {
+    if (marker.code === 'pinConflict' && PIN_TYPE_ARGS.has(i)) return t(`app.pcbPinType${arg}`);
+    return marker.sheet === '' && arg === noNetName() ? t('app.pcbDrcNoNet') : arg;
+  };
+  const args = marker.code === 'multipleNames' ? [marker.args.join(', ')] : marker.args.map(word);
   return args.reduce<string>((text, value, i) => text.replaceAll(`{${i}}`, value), t(markerKey(marker.code)));
 }
 

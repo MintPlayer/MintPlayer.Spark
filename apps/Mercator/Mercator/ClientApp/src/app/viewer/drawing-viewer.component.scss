@@ -621,6 +621,26 @@ canvas.loupe {
   margin: 0 0.5rem 0 0.25rem;
 }
 
+/* A click on the name edits it (followups PRD D23, #898). */
+.name.renamable {
+  cursor: text;
+}
+
+// The rename box's form is one item of the bar (a <bs-form> holds every text field, with Bootstrap's look).
+.rename-form {
+  display: block;
+}
+
+.name-edit {
+  min-width: 8rem;
+  margin: 0 0.5rem 0 0.25rem;
+  padding: 0 0.25rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #6ea8fe;
+  border-radius: 0.25rem;
+}
+
 .failed {
   color: #f88;
 }

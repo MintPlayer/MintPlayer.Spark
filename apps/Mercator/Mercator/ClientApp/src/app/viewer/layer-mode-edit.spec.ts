@@ -1,6 +1,6 @@
 import { Layer, LAYER_APP, LayerFlags, layerModeOf, type RecordObject } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { editLayerFor, layerModeEdit } from './layer-mode-edit';
+import { editLayerFor, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 
 // Styles PRD D43: a layer's state is an edit; Frozen registers MERCATOR_LAYER in the same command.
 
@@ -36,6 +36,13 @@ describe('layerModeEdit', () => {
     expect(editLayerFor(locked, [locked, open])).toBe(open);
     expect(editLayerFor(locked, [locked])).toBeUndefined();
     expect(editLayerFor(null, [locked])).toBeNull();
+  });
+
+  it('names the owners with an entity on the layer, once each (#889)', () => {
+    const held: Record<string, { layer: { name: string } | null }[]> = { A: [{ layer: { name: 'Walls' } }], B: [{ layer: { name: 'Roads' } }, { layer: null }], C: [] };
+    expect(ownersOnLayer(['A', 'B', 'C', 'A'], 'Walls', (owner) => held[owner])).toEqual(['A']);
+    expect(ownersOnLayer(['A', 'B'], 'Roads', (owner) => held[owner])).toEqual(['B']);
+    expect(ownersOnLayer(['C'], 'Walls', (owner) => held[owner])).toEqual([]);
   });
 
   it('does not register it twice', () => {

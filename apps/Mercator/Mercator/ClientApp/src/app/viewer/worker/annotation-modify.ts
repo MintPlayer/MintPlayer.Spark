@@ -82,6 +82,7 @@ import { boardStack } from './pcb-board-setup';
 import { linkFacts } from './document-links';
 import { referenceAnchors } from './reference-links';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
+import { pcbFootprintCheck } from './pcb-footprint-check';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
 
@@ -164,6 +165,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbErc') {
       // §5.6 B7: one check, ERC and DRC together; a design without a board item has no DRC markers.
       const document = host.view.builder.entities([]).document;
+      // #896: a footprint drawing runs the footprint-level checks instead.
+      if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document) };
       const design = isPcbDesign(document) ? document.header.pcb : null;
       const board = design === null ? [] : await pcbDrc(host, document, design);
       return { kind: 'pcbErc', markers: [...(await pcbCheck(host)), ...board] };
@@ -193,7 +196,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }
-    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d') {
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }

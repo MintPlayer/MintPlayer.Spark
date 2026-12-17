@@ -116,6 +116,9 @@ class PcbPart {
   // A symbol only: the pins of its gate swapped on this part (§5.9 A9), each pair once. The schematic keeps the swap, so the board
   // follows through the sync (the back annotation): a swapped pin's net goes to the other pin's pads.
   var pinSwaps: List<PcbPinSwap> = List<PcbPinSwap>()
+  // A footprint only: placed on the board before any sheet had the part (PLACE on the board, PCB PRD D26). The sync keeps it while no
+  // sheet shows a gate of the part, and PLACE on a sheet offers it; placing its first gate clears it.
+  var boardFirst: bool = false
 }
 
 // The PCB side of any entity. Null while it has none.
@@ -300,6 +303,16 @@ class PcbBody3D {
   var rotateY: f64 = 0.0
   var rotateZ: f64 = 0.0
   var scale: f64 = 1.0
+  // A generated body of a package family (followups PRD D12, #877), which the footprint wizard stores with its dimensions and BOARD3D
+  // builds: chip, sod, sot, soic, qfp, qfn, dip, header or led; empty for the plain box of `height`. A model replaces it.
+  var family: string = ""
+  // The body's size along x and along y, and where its centre is along y, in the footprint's coordinates (mm).
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+  var centerY: f64 = 0.0
+  // A chip's terminal length, a QFN's terminal depth; a header's pin is leadWidth square.
+  var leadLength: f64 = 0.0
+  var leadWidth: f64 = 0.0
 }
 
 // A footprint a component allows, with its pin-to-pad map (D2, D19).

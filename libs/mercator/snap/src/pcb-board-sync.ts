@@ -20,6 +20,13 @@ export interface BoardPartFacts {
   readonly id: number;
   readonly footprint: string;
   readonly padNets: readonly (readonly [pad: string, net: number])[];
+  /** Placed on the board first (`PcbPart.boardFirst`, D26): kept while the schematic has no gate of its part. */
+  readonly waiting?: boolean;
+  /**
+   * The pad numbers its block has now. Given, the footprint's pads are exactly these: a pad a library update took away loses its
+   * entry, a new one gets its net (followups PRD D3). Without it, the pads its nets list.
+   */
+  readonly pads?: readonly string[];
 }
 
 /** A pin of the netlist as the sync reads it: its part, its gate and its number. */
@@ -51,6 +58,12 @@ export interface BoardSyncPlan {
   readonly unplaced: readonly number[];
   /** Each pad's net by `padKey`, for a footprint placed or swapped: its block's pads take their nets from here (0: none). */
   readonly netOfPad: ReadonlyMap<string, number>;
+  /**
+   * The copper's new net, by the old net it is on, for each old net that is no net any more (followups PRD D1): the net that took
+   * most of its pads, or 0 (copper without a net) when none did. Tracks, vias and pours follow it, so a merge or a renumbering never
+   * leaves copper on a net that does not exist.
+   */
+  readonly renumbered: ReadonlyMap<number, number>;
 }
 
 /** A footprint's pads with their nets, from its block's pad numbers: what a placed or swapped footprint stores. */
@@ -75,7 +88,7 @@ const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base
 /**
  * The plan that brings the board in step: footprints to take away or swap, the pads' nets, the design's nets and the tray. The
  * design is only read. A new net takes the id of the old net it shares the most pads with (each old id once, the largest shares
- * first), else a new id past every id the design has used.
+ * first, an old net of the same name first among equal shares: followups PRD D1), else a new id past every id the design has used.
  */
 export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[], board: readonly BoardPartFacts[], nets: readonly NetFacts[]): BoardSyncPlan {
   const components = new Map(design.components.map((component) => [component.id, component]));
@@ -106,7 +119,9 @@ export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[
   });
   // Old nets the design names but no pad holds (a board with no footprints yet) match by name.
   const byName = new Map(design.nets.map((net) => [net.name, net.id]));
-  shares.sort((a, b) => b.count - a.count || a.index - b.index || a.old - b.old);
+  const nameOfOld = new Map(design.nets.map((net) => [net.id, net.name]));
+  const sameName = (share: { index: number; old: number }): number => (nameOfOld.get(share.old) === netPads[share.index].name ? 1 : 0);
+  shares.sort((a, b) => b.count - a.count || sameName(b) - sameName(a) || a.index - b.index || a.old - b.old);
   const idOf = new Map<number, number>();
   const taken = new Set<number>();
   for (const { index, old } of shares) {
@@ -137,6 +152,14 @@ export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[
     for (const pad of pads) netOfPad.set(pad, id);
   });
   newNets.sort((a, b) => a.id - b.id);
+  // The copper of each old net that is no net now: the net that took most of its pads (the shares are sorted), else none.
+  const kept = new Set(newNets.map((net) => net.id));
+  const renumbered = new Map<number, number>();
+  for (const old of new Set([...design.nets.map((net) => net.id), ...oldNetOfPad.values()])) {
+    if (kept.has(old)) continue;
+    const heir = shares.find((share) => share.old === old && idOf.has(share.index));
+    renumbered.set(old, heir === undefined ? 0 : idOf.get(heir.index)!);
+  }
   const netsChanged =
     newNets.length !== design.nets.length ||
     newNets.some((net, i) => {
@@ -151,14 +174,16 @@ export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[
   const onBoard = new Set<number>();
   for (const footprint of board) {
     const part = partsById.get(footprint.id);
+    // A part placed on the board first waits for its gates (D26): the schematic does not have it yet, and its pads have no net.
+    if (part === undefined && footprint.waiting === true) continue;
     if (part === undefined || part.footprint === '') {
       remove.push(footprint.handle);
       continue;
     }
     onBoard.add(part.id);
     if (part.footprint !== footprint.footprint) swap.push({ handle: footprint.handle, footprint: part.footprint });
-    const pads = new Set<string>([...footprint.padNets.map(([pad]) => pad)]);
-    for (const key of netOfPad.keys()) if (key.startsWith(`${part.id}:`)) pads.add(key.slice(`${part.id}:`.length));
+    const pads = new Set<string>(footprint.pads ?? footprint.padNets.map(([pad]) => pad));
+    if (footprint.pads === undefined) for (const key of netOfPad.keys()) if (key.startsWith(`${part.id}:`)) pads.add(key.slice(`${part.id}:`.length));
     const now = [...pads].sort((a, b) => naturalOrder.compare(a, b)).map((pad): readonly [string, number] => [pad, netOfPad.get(padKey(part.id, pad)) ?? 0]);
     const was = new Map(footprint.padNets);
     const changed = now.length !== footprint.padNets.length || now.some(([pad, net]) => was.get(pad) !== net);
@@ -168,5 +193,5 @@ export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[
     .filter((part) => part.footprint !== '' && !onBoard.has(part.id))
     .sort((a, b) => naturalOrder.compare(a.designator, b.designator) || a.id - b.id)
     .map((part) => part.id);
-  return { remove, swap, padNets, nets: newNets, netsChanged, unplaced, netOfPad };
+  return { remove, swap, padNets, nets: newNets, netsChanged, unplaced, netOfPad, renumbered };
 }

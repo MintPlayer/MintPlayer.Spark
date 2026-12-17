@@ -431,6 +431,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
   // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
   pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
+  // §5.11 I6: the design out to KiCad, a sheet with an arrow leaving it.
+  pcbKicadExport: icon(path('M3 2H10V14H3Z') + ref('M7 8H15M12 5L15 8L12 11')),
   // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with
   // wires leaving it; another gate added beside a placed one; two pins crossing; two gates trading places.
   pcbHierLabel: icon(path('M2 8H4') + ref('M4 8L6.5 5.5H11.5L14 8L11.5 10.5H6.5Z') + dot(2, 8)),
@@ -443,6 +445,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   // whose track widens into it; a differential pair, two tracks side by side; a length group, tracks with a bracket; tuning, a
   // meander; the Lengths window, a ruler beside a list; the stack-up, layers of two thicknesses; an image traced to silkscreen.
   pcbAutoroute: icon(path('M2 12H6L9 9H14') + ref('M2 6H5L7 4H14') + path('M11 12.5L12 14L13 12.5')),
+  // Followups PRD D7: rip-up, a track with a gap torn out of it.
+  pcbRipup: icon(path('M2 11H5L7 9M10 6L12 4H14') + ref('M7.5 5.5L9.5 7.5M9.5 5.5L7.5 7.5')),
   pcbKeepOut: icon(path('M2 3H14V13H2Z') + ref('M2 3L14 13M14 3L2 13')),
   pcbTeardrops: icon('<circle cx="10.5" cy="8" r="3"/>' + ref('M2 7.5H5L8 5.5M2 8.5H5L8 10.5')),
   pcbDiffPair: icon(path('M2 6H8L11 3H14M2 10H8L11 7H14') + dot(2, 6) + dot(2, 10)),

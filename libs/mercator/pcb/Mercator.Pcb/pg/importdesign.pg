@@ -1,0 +1,200 @@
+// A design read from another tool's files (docs/mercator_pcb_PRD.md D3-D5, §2.4): the plain model every design importer (EAGLE's
+// .sch and .brd today, EasyEDA's next) fills in, and src/design-drawing.ts turns into a PCB design drawing. It holds no drawing:
+// the CAD model's builders are TypeScript, so this stays plain data, as pack.pg does for a part.
+//
+// A design keeps its own copies of the parts it uses (D5): `libraries` holds, per source library, the symbols, footprints and
+// components the design places, in the pack format, and a part names its component and footprint as "library:name", as a pack
+// component names its symbols and footprints.
+//
+// Lengths in mm, angles in radians counter-clockwise, y up, as pack.pg has them. A copper layer is its index from the top: 0 the top,
+// the board's copperCount - 1 the bottom.
+
+import "std.collections"
+import { PackLibrary, PackParameter, PackShape, PackSkip } from "./pack"
+
+// Where a label's name reaches, as PcbLabelKind.
+enum ImportedLabelKind {
+  Local = 0,
+  Global = 1,
+  Power = 2
+}
+
+// A placed part, once: its designator and what it is. Its gates are the sheets' instances, its footprint the board's placement.
+class ImportedPart {
+  // R1, U3: what the instances and the placement name it by.
+  var designator: string = ""
+  var value: string = ""
+  // "library:name" of the component in `libraries`, or "" for a part that has only a footprint (a board without its schematic).
+  var component: string = ""
+  // "library:name" of the footprint in `libraries`, or "" for a part without one (a symbol only).
+  var footprint: string = ""
+  // The values of the component's parameters for this part, beside the value.
+  var parameters: List<PackParameter> = List<PackParameter>()
+}
+
+// A gate of a part, placed on a sheet.
+class ImportedInstance {
+  var part: string = ""
+  // The gate's name in the component.
+  var gate: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  // Mirrored across its vertical axis before it is turned.
+  var mirrored: bool = false
+}
+
+class ImportedWire {
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var x2: f64 = 0.0
+  var y2: f64 = 0.0
+}
+
+class ImportedJunction {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// A net's name at a point.
+class ImportedLabel {
+  var name: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  var kind: ImportedLabelKind = ImportedLabelKind.Local
+}
+
+class ImportedSheet {
+  var name: string = ""
+  var instances: List<ImportedInstance> = List<ImportedInstance>()
+  var wires: List<ImportedWire> = List<ImportedWire>()
+  var junctions: List<ImportedJunction> = List<ImportedJunction>()
+  var labels: List<ImportedLabel> = List<ImportedLabel>()
+  // The sheet's own drawing: lines, text and shapes that are not electrical.
+  var graphics: List<PackShape> = List<PackShape>()
+}
+
+// A part's footprint on the board.
+class ImportedPlacement {
+  var part: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  // On the bottom of the board: mirrored, its layers swapped by role.
+  var bottom: bool = false
+  var locked: bool = false
+}
+
+// A track: a polyline on one copper layer.
+class ImportedTrack {
+  // The net's name, or "" for a track without one.
+  var net: string = ""
+  var copper: i32 = 0
+  var width: f64 = 0.25
+  // x, y pairs.
+  var points: List<f64> = List<f64>()
+}
+
+class ImportedVia {
+  var net: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var diameter: f64 = 0.6
+  var drill: f64 = 0.3
+  // The copper layers it joins: 0 to copperCount - 1 for a through via.
+  var fromCopper: i32 = 0
+  var toCopper: i32 = 0
+}
+
+// A pour: a polygon on one copper layer with its net.
+class ImportedZone {
+  var net: string = ""
+  var copper: i32 = 0
+  // x, y pairs.
+  var points: List<f64> = List<f64>()
+  // 0 takes the net class's clearance.
+  var clearance: f64 = 0.0
+  var minWidth: f64 = 0.0
+  var priority: i32 = 0
+  // Pads join it by thermal spokes (otherwise solid).
+  var thermal: bool = true
+}
+
+// A hole of the board itself: a mounting hole.
+class ImportedHole {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var drill: f64 = 0.0
+}
+
+// A closed polygon, x, y pairs.
+class ImportedPolygon {
+  var points: List<f64> = List<f64>()
+}
+
+// A keep-out area, as PcbKeepOut: what it forbids, on which copper layers.
+class ImportedKeepOut {
+  // x, y pairs, closed.
+  var points: List<f64> = List<f64>()
+  var noTracks: bool = false
+  var noVias: bool = false
+  var noPours: bool = false
+  var noParts: bool = false
+  // The copper layers it covers, bit k = copper layer k from the top; -1 = every layer.
+  var copper: i32 = -1
+}
+
+// The net a placed footprint's pad is on.
+class ImportedPadNet {
+  var net: string = ""
+  var part: string = ""
+  var pad: string = ""
+}
+
+// The design rules that map to Mercator's; 0 is a rule the file does not state.
+class ImportedRules {
+  var clearance: f64 = 0.0
+  var minTrackWidth: f64 = 0.0
+  var minDrill: f64 = 0.0
+  var minAnnularRing: f64 = 0.0
+}
+
+class ImportedBoard {
+  // The number of copper layers: 2, or more with inner layers.
+  var copperCount: i32 = 2
+  // The board's edge as x, y pairs (empty when the file draws none), and the cut-outs inside it.
+  var outline: List<f64> = List<f64>()
+  var cutouts: List<ImportedPolygon> = List<ImportedPolygon>()
+  var placements: List<ImportedPlacement> = List<ImportedPlacement>()
+  var padNets: List<ImportedPadNet> = List<ImportedPadNet>()
+  var tracks: List<ImportedTrack> = List<ImportedTrack>()
+  var vias: List<ImportedVia> = List<ImportedVia>()
+  var zones: List<ImportedZone> = List<ImportedZone>()
+  var holes: List<ImportedHole> = List<ImportedHole>()
+  // Areas where no copper, via or part may be (PcbKeepOut).
+  var keepouts: List<ImportedKeepOut> = List<ImportedKeepOut>()
+  // Silkscreen, fabrication drawing and text of the board itself, by role.
+  var graphics: List<PackShape> = List<PackShape>()
+  var rules: ImportedRules = ImportedRules()
+}
+
+// A design: what a schematic file and a board file hold, or either of them.
+class ImportedDesign {
+  var name: string = ""
+  // The unit the source file's lengths are in; the model's are always mm.
+  var unit: string = "mm"
+  var libraries: List<PackLibrary> = List<PackLibrary>()
+  var parts: List<ImportedPart> = List<ImportedPart>()
+  var sheets: List<ImportedSheet> = List<ImportedSheet>()
+  // Null when no board file was read.
+  var board: ImportedBoard? = null
+}
+
+// What a design importer made of its files: the design, or why there is none, and what it left out (PackSkip, as the part readers
+// report it: library "", kind "design", and a reason that starts "converted without" for a detail that is lost).
+class ImportedConversion {
+  var design: ImportedDesign = ImportedDesign()
+  var skipped: List<PackSkip> = List<PackSkip>()
+  var error: string = ""
+}

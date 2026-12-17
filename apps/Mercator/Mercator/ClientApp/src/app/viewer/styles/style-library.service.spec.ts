@@ -59,6 +59,23 @@ describe('the style library', () => {
     expect(library.symbolChoice(oldest, 500).item).toBe(oldest.id);
   });
 
+  it('says nothing about a read the page aborted, and still logs one that failed (#888)', async () => {
+    list = [listed('styles/1')];
+    const library = new StyleLibraryService();
+    const page = new AbortController();
+    page.abort();
+    vi.stubGlobal('fetch', async () => {
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    });
+    await library.refresh(page.signal);
+    expect(console.error).not.toHaveBeenCalled();
+
+    // The next page starts a run of its own, though the aborted one was the last to start.
+    vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
+    await library.refresh(new AbortController().signal);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps what it had when the list cannot be read, and says the list is not complete (D4)', async () => {
     list = [listed('styles/1')];
     const library = new StyleLibraryService();

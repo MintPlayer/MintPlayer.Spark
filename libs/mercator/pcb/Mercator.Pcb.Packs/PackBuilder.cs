@@ -37,7 +37,8 @@ internal static class PackBuilder
         var report = new PackReport();
         PackChecks.Run(libraries, report);
         PackGaps.Find(libraries, report);
-        PackOutput.Write(libraries, options.Out, report, clock);
+        var models = await PackModels.ResolveAsync(libraries, archives, options, report, cancellationToken);
+        PackOutput.Write(libraries, options.Out, report, clock, models);
         return report;
     }
 }

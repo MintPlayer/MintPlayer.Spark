@@ -112,12 +112,14 @@ import {
   PARCELS_DIALOG,
   PCB_PAD_DIALOG,
   PCB_PLACE_DIALOG,
+  PCB_WAITING_DIALOG,
   PCB_ERC,
   BOARD_GRID,
   PCB_BOARD_EXPORT,
   PCB_BOM,
   PCB_FAB,
   PCB_FREEZE,
+  PCB_KICAD_EXPORT,
   PIN_GRID,
   type InputSettings,
   PCB_SAVE_LIBRARY,
@@ -193,6 +195,7 @@ import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
+import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
@@ -202,7 +205,8 @@ import { NotificationKind, type CustomActionDefinition } from '@mintplayer/ng-sp
 import { ResolveTranslationPipe, TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { shapeName } from './shape-names';
 import { shapeActions, type PatternOption, type StyleCopyContext } from './shape-object';
-import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
 import { DrawingImportService } from '../import/drawing-import.service';
 import { mainPointerIsFinger } from '../finger';
 import { menuHeight } from '../menu-height';
@@ -273,10 +277,10 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
-import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
+import { PCB_FILLS_ACTIVE, PCB_FILLS_BELOW, PcbBoardOverlay } from './pcb/pcb-board-overlay';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -674,6 +678,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     BsDropdownItemComponent,
     BsDropdownMenuComponent,
     BsContextMenuDirective,
+    BsFormComponent,
+    BsFormControlDirective,
     CommandHelpComponent,
     CommandLineComponent,
     CommandPaletteComponent,
@@ -1127,6 +1133,10 @@ export class DrawingViewerComponent {
   protected readonly pcbOverlay = new PcbBoardOverlay();
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
   protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
+  /** PCB PRD D26: PLACE runs on the board, where it places footprints; set when its form opens. */
+  protected readonly pcbPlaceOnBoard = signal(false);
+  /** D26: on a sheet, the parts waiting on the board for their gates, which PLACE's form lists; null while the worker reads them. */
+  protected readonly pcbWaiting = signal<readonly PcbWaitingPart[] | null>(null);
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -1885,6 +1895,7 @@ export class DrawingViewerComponent {
       linksLeased = leased;
     });
     destroyRef.onDestroy(() => this.links.stop());
+    destroyRef.onDestroy(() => this.stylesPage.detach());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
     destroyRef.onDestroy(
@@ -2189,6 +2200,8 @@ export class DrawingViewerComponent {
       (e) => {
         this.lastPointerType = e.pointerType;
         this.focusAtPress = document.activeElement;
+        // A check's mark (followups PRD D19) stays until the next click on a pane.
+        if (this.pcbOverlay.shown() !== null) this.pcbOverlay.shown.set(null);
         if (e.target !== canvas || this.state() !== 'ready') return;
         sketch.fitting = false;
         this.pressed(sketch, e.button);
@@ -2518,11 +2531,55 @@ export class DrawingViewerComponent {
     }
   }
 
+  /** Followups PRD D23 (#898): the drawing's name is being edited in the toolbar; the text so far, or null while it is not. */
+  readonly renaming = signal<string | null>(null);
+
+  /** A click on the name, or the RENAMEDRAWING command: the name becomes a text box. A drawing that is not editable has none. */
+  startRename(): void {
+    if (!this.editable() || this.renaming() !== null) return;
+    this.renaming.set(this.name());
+    afterNextRender(
+      () => {
+        const box = this.renameBox()?.nativeElement;
+        box?.focus();
+        box?.select();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private readonly renameBox = viewChild<ElementRef<HTMLInputElement>>('renameBox');
+
+  cancelRename(): void {
+    this.renaming.set(null);
+  }
+
+  /** Saves the new name through Spark, as the list page's Rename does; an empty or unchanged name saves nothing. */
+  async commitRename(): Promise<void> {
+    const text = this.renaming()?.trim() ?? '';
+    this.renaming.set(null);
+    if (text === '' || text === this.name()) return;
+    try {
+      const id = drawingIdOf(this.key());
+      const po = await this.spark.get('Drawing', id);
+      await this.spark.update('Drawing', id, withAttributeValues(po, { Name: text }));
+      this.name.set(text);
+    } catch (error) {
+      this.log(describeSparkError(error, this.lang, this.lang.t('app.renameFailed')));
+    }
+  }
+
   /** A marker's "Show": its sheet, and its place on it. */
   showMarker(marker: PcbMarker): void {
-    if (marker.owner === null) return;
+    if (marker.owner === null) {
+      this.log(this.lang.t('app.pcbChecksNowhere'));
+      return;
+    }
     this.showLayout(marker.owner);
     this.showAt([marker.x, marker.y]);
+    // Followups PRD D19 (#881): its place is marked until the next click on a pane.
+    this.pcbOverlay.shown.set({ owner: marker.owner, x: marker.x, y: marker.y });
+    this.placePcbOverlays();
   }
 
   /** A marker excluded with a reason the design keeps, or taken back (C7): one undoable change; the list shows it at once. */
@@ -3737,6 +3794,9 @@ export class DrawingViewerComponent {
         this.checksRequested.emit();
         void this.runErc(command.id === PCB_DRC);
         return;
+      case 'renameDrawing':
+        this.startRename();
+        return;
       case PCB_UPDATE:
         void this.pcbLibrary.open('update');
         return;
@@ -3757,6 +3817,10 @@ export class DrawingViewerComponent {
         return;
       case PCB_BOARD_EXPORT:
         void this.afterLinks('app.linkOutputBoardExport', () => void this.pcbOutputs.openExport());
+        return;
+      case PCB_KICAD_EXPORT:
+        // §5.11 I6: the design as a KiCad project, after the links' question as the other outputs.
+        void this.afterLinks('app.linkOutputKicad', () => void this.pcbOutputs.exportKicad());
         return;
       case PCB_BOARD3D:
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
@@ -3976,6 +4040,7 @@ export class DrawingViewerComponent {
       drawingScale: this.annotation.drawingScale,
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       annotationSpace: () => this.annotationSpace(),
+      inModel: () => !this.inPaper(),
       fieldContext: this.annotation.fieldContext,
       // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
       annotation: () => this.annotate.host,
@@ -4120,6 +4185,26 @@ export class DrawingViewerComponent {
       this.pcbRules.set(null);
       void this.annotation.ask({ kind: 'pcbRules' }).then(({ facts }) => this.pcbRules.set(facts));
     }
+    // PCB PRD D26: PLACE's form says what goes on the board, and lists on a sheet the parts waiting there for their gates.
+    if (request.kind === 'dialog' && request.dialog === PCB_PLACE_DIALOG) {
+      const board = !this.inPaper();
+      this.pcbPlaceOnBoard.set(board);
+      this.pcbWaiting.set(board ? [] : null);
+      if (!board)
+        void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waiting' } }).then(
+          ({ answer }) => this.pcbWaiting.set(Array.isArray(answer) ? (answer as readonly PcbWaitingPart[]) : []),
+          () => this.pcbWaiting.set([]),
+        );
+    }
+    // D26: a waiting part's gates, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_WAITING_DIALOG) {
+      const { part } = request.data as { part: number };
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waitingGates', part } }).then(
+        ({ answer }) => this.answerDialog(answer),
+        () => this.answerDialog(null),
+      );
+      return;
+    }
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
       void this.answerTray();
@@ -4169,7 +4254,7 @@ export class DrawingViewerComponent {
 
   /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`, a default as `<4>` or `<I>`. */
   private promptOf(request: CommandRequest): string {
-    const prompt = this.lang.t(keyOf('prompt', request.prompt));
+    const prompt = (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
     const options = (request.options ?? []).map((option) => {
       const name = this.lang.t(keyOf('option', option.key));
       return name.toUpperCase() === option.alias.toUpperCase() ? name : `${name} (${option.alias})`;
@@ -5227,6 +5312,7 @@ export class DrawingViewerComponent {
     if (!this.pcbDesign) {
       if (this.pcbBoard() !== null) this.pcbBoard.set(null);
       this.pcbOverlay.clear();
+      this.showPcbFills(null);
       return;
     }
     this.refreshBoardView();
@@ -5252,10 +5338,28 @@ export class DrawingViewerComponent {
         .ask({ kind: 'pcbBoardView' })
         .then(({ view }) => {
           this.pcbOverlay.view.set(view);
+          this.showPcbFills(view);
           this.placePcbOverlays();
         })
         .catch(() => undefined);
     }, BOARD_VIEW_DELAY);
+  }
+
+  /**
+   * The pours' fills to the renderer, which lays them under the board's vectors (followups PRD D20, #894): the other sides', then the
+   * active side's. Null takes them away.
+   */
+  private showPcbFills(view: PcbBoardView | null): void {
+    const renderer = this.renderer;
+    if (renderer === undefined) return;
+    for (const [key, tiles] of [
+      [PCB_FILLS_BELOW, view?.fillTiles.below ?? []],
+      [PCB_FILLS_ACTIVE, view?.fillTiles.active ?? []],
+    ] as const) {
+      if (tiles.length === 0) renderer.deleteTileSet(key);
+      else renderer.setTileSet(key, tiles);
+    }
+    this.schedule();
   }
 
   /** The overlay's paths changed while the panes may be still: each one places them now. */
@@ -6572,10 +6676,15 @@ export class DrawingViewerComponent {
     this.pictureLabels.set(missing.map((entry) => ({ key: entry.key, x: Math.round(css(entry.at)[0]), y: Math.round(css(entry.at)[1]), text: entry.name })));
   }
 
-  /** Model space's frame, with its edit layer over it (§5.33). */
+  /** Model space's frame, with its edit layer over it (§5.33), and a board's pour fills under it (followups PRD D20). */
   private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
     this.writeMissingNames(sketch, sketch.layout.owner);
-    return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])] });
+    return renderer.renderTiles({
+      ...own.frame,
+      images: this.pictures.placementsOf(sketch.layout.owner),
+      underlay: [PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
+      overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])],
+    });
   }
 
   /**

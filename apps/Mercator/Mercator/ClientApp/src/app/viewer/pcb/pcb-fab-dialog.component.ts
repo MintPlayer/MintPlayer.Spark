@@ -74,6 +74,10 @@ export class PcbFabDialogComponent {
   protected readonly job = signal(true);
   protected readonly bom = signal(true);
   protected readonly cpl = signal(true);
+  /** §5.11 I5: the electrical test's netlist, the component layers, and IPC-2581; off until chosen. */
+  protected readonly ipcD356 = signal(false);
+  protected readonly gerberX3 = signal(false);
+  protected readonly ipc2581 = signal(false);
   /** The turns as typed, by footprint. */
   protected readonly offsets = signal<Readonly<Record<string, string>>>({});
   protected readonly valid = computed(() => Object.values(this.offsets()).every((text) => text.trim() === '' || Number.isFinite(typedLength(text))));
@@ -97,6 +101,15 @@ export class PcbFabDialogComponent {
 
   protected apply(): void {
     if (this.facts() === null || !this.valid() || this.busy()) return;
-    this.submitted.emit({ fab: this.fab(), job: this.job(), bom: this.bom(), cpl: this.cpl(), rotationOffsets: typedOffsets(this.offsets()) });
+    this.submitted.emit({
+      fab: this.fab(),
+      job: this.job(),
+      bom: this.bom(),
+      cpl: this.cpl(),
+      ipcD356: this.ipcD356(),
+      gerberX3: this.gerberX3(),
+      ipc2581: this.ipc2581(),
+      rotationOffsets: typedOffsets(this.offsets()),
+    });
   }
 }

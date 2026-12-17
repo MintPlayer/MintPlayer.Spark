@@ -6,6 +6,7 @@
 
 import "std.collections"
 import "std.strings"
+import { decimalText } from "./gerber"
 
 // A node of the tree: a list, or an atom.
 class SExpr {
@@ -81,7 +82,109 @@ class SExpr {
     }
     return found.text(1)
   }
+
+  // The builders below make a tree for the writer (kicadwrite.pg); each returns the list itself, so a call chains: (at 1 2) is
+  // sxList("at").addNumber(1.0).addNumber(2.0).
+  // Adds a bare atom: a symbol, a keyword or a flag.
+  fn addAtom(value: string): SExpr {
+    let node = SExpr()
+    node.atom = value
+    this.items.add(node)
+    return this
+  }
+
+  // Adds a quoted string.
+  fn addText(value: string): SExpr {
+    let node = SExpr()
+    node.atom = value
+    node.quoted = true
+    this.items.add(node)
+    return this
+  }
+
+  // Adds a number, in at most six places and with no trailing zeros.
+  fn addNumber(value: f64): SExpr {
+    let node = SExpr()
+    node.atom = decimalText(value, 6)
+    this.items.add(node)
+    return this
+  }
+
+  // Adds a list as the next item.
+  fn addList(child: SExpr): SExpr {
+    this.items.add(child)
+    return this
+  }
 }
+
+// A list whose first item is the bare atom head.
+fn sxList(head: string): SExpr {
+  let node = SExpr()
+  node.isList = true
+  return node.addAtom(head)
+}
+
+// A string as the text writes it between quotes.
+fn sxEscape(text: string): string {
+  var t = text.replaceAll("\\", "\\\\")
+  t = t.replaceAll("\"", "\\\"")
+  t = t.replaceAll("\n", "\\n")
+  t = t.replaceAll("\r", "\\r")
+  t = t.replaceAll("\t", "\\t")
+  return t
+}
+
+// A tree on one line.
+fn sxFlat(node: SExpr): string {
+  if !node.isList {
+    if node.quoted || node.atom == "" {
+      return "\"" + sxEscape(node.atom) + "\""
+    }
+    return node.atom
+  }
+  var text = "("
+  var first = true
+  for item in node.items {
+    if !first {
+      text = text + " "
+    }
+    text = text + sxFlat(item)
+    first = false
+  }
+  return text + ")"
+}
+
+// A tree as lines: a list that fits in 110 columns stays on one, a longer one puts each child list on a line of its own, two columns
+// deeper. The parser reads either the same.
+fn sxPretty(node: SExpr, indent: string): string {
+  let flat = sxFlat(node)
+  if !node.isList || flat.len() + indent.len() <= 110 {
+    return flat
+  }
+  let inner = indent + "  "
+  var text = "("
+  var broke = false
+  var first = true
+  for item in node.items {
+    if item.isList || broke {
+      text = text + "\n" + inner + sxPretty(item, inner)
+      broke = true
+    } else {
+      if !first {
+        text = text + " "
+      }
+      text = text + sxFlat(item)
+    }
+    first = false
+  }
+  if broke {
+    return text + "\n" + indent + ")"
+  }
+  return text + ")"
+}
+
+// A file's text: the tree, and a final newline.
+fn writeSExpr(root: SExpr): string => sxPretty(root, "") + "\n"
 
 // What parseSExpr made of a text: the top-level list, or why there is none.
 class SExprParse {

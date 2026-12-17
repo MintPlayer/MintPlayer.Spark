@@ -42,31 +42,13 @@
   }
 }
 
-/* PCB PRD §5.6 B3, B4, B6: the pours' fills by side, the ratsnest's thin links and the cross-probe's highlight. */
+/* PCB PRD §5.6 B3, B4: the ratsnest's thin links and the cross-probe's highlight (the renderer draws the fills, followups PRD D20). */
 .pcb-overlay {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-
-  .fill {
-    fill-rule: evenodd;
-    stroke: none;
-    opacity: 0.45;
-  }
-
-  .top {
-    fill: #c83434;
-  }
-
-  .bottom {
-    fill: #3c5ccf;
-  }
-
-  .inner {
-    fill: #c2a33a;
-  }
 
   .ratsnest {
     fill: none;
@@ -88,6 +70,14 @@
     fill: none;
     stroke: #e5533d;
     stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* Followups PRD D19 (#881): the check shown from the Checks window, until the next click. */
+  .shown {
+    fill: none;
+    stroke: #ff3df5;
+    stroke-width: 3;
     vector-effect: non-scaling-stroke;
   }
 }

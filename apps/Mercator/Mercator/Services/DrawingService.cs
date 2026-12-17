@@ -28,14 +28,18 @@ public sealed record CreateDrawingRequest(
     string? FolderId = null,
     // A PCB symbol's or footprint's library, and the built-in part it copies (docs/mercator_pcb_PRD.md D6, D8, §5.4 L8).
     string? Library = null,
-    string? Upstream = null);
+    string? Upstream = null,
+    // The version of the origin the copy was made from (#903, D28): the pack's hash of the part. Only with an Upstream.
+    string? UpstreamVersion = null);
 public sealed record UpdateDrawingRequest(
     string? Name,
     string? Crs,
     string? VerticalDatum,
     [property: JsonConverter(typeof(JsonStringEnumConverter<LineworkMode>))] LineworkMode? Linework,
     // A PCB symbol's or footprint's library; empty takes it out of every library (PCB PRD §5.4 L8).
-    string? Library = null);
+    string? Library = null,
+    // The origin's version a copy now stands at, after "update from the pack" (#903, D28). Only a part that has an Upstream.
+    string? UpstreamVersion = null);
 
 /// <summary>
 /// One change to a drawing's content (D12, D13, D32, D33): <c>upsert</c> or <c>delete</c> a record by its
@@ -220,7 +224,7 @@ public sealed partial class DrawingService
         if (!Enum.IsDefined(kind) || !await PcbKinds.MayAsync(permissions, kind, ct))
             return (null, UnknownKind());
         // Only a library part has a library and an upstream part (PCB PRD D6, D8, §5.4 L8).
-        if (PartFieldsRefusal(kind, request.Library, request.Upstream, out var library) is { } partRefusal)
+        if (PartFieldsRefusal(kind, request.Library, request.Upstream, out var library, request.UpstreamVersion) is { } partRefusal)
             return (null, partRefusal.ToResult());
 
         if (await DrawingQuotaRefusalAsync(userId, kind, ct) is { } refusal)
@@ -244,6 +248,7 @@ public sealed partial class DrawingService
             FolderId = request.FolderId,
             Library = library,
             Upstream = request.Upstream,
+            UpstreamVersion = request.Upstream is null ? null : request.UpstreamVersion,
             // The owner (D26): what History stamps on a drawing Spark's New stores; this write is not Spark's.
             CreatedBy = userId,
             CreatedAt = now,
@@ -377,6 +382,8 @@ public sealed partial class DrawingService
                 // marks copied parts by the other.
                 d.Library,
                 d.Upstream,
+                // The origin's version the copy stands at (#903, D28): null for a copy made before, "version unknown".
+                d.UpstreamVersion,
             }),
             // Every kind's bytes, the PCB kinds' too: they share the storage quota (PCB PRD D24).
             storageBytes = await StorageBytesAsync(userId, ct),
@@ -423,6 +430,14 @@ public sealed partial class DrawingService
             if (PartFieldsRefusal(drawing.Kind, request.Library, null, out var library) is { } refusal) return refusal.ToResult();
             drawing.Library = library;
         }
+        if (request.UpstreamVersion is not null)
+        {
+            // Only a copy has an origin to be at a version of; empty forgets the stamp.
+            if (drawing.Upstream is null) return new MercatorRefusal(400, "drawing.notPart", "Only a copy of a built-in part has an origin version.").ToResult();
+            if (request.UpstreamVersion.Length > 0 && !PcbKinds.TryVersion(request.UpstreamVersion))
+                return new MercatorRefusal(400, "drawing.upstreamVersion", "An origin's version is a hash of hexadecimal digits.").ToResult();
+            drawing.UpstreamVersion = request.UpstreamVersion.Length > 0 ? request.UpstreamVersion : null;
+        }
         Touch(drawing);
         await session.SaveChangesAsync(ct);
         // Every tab reads the drawing with its system once, when it opens: it opens the drawing again (surveying PRD D25).
@@ -435,16 +450,18 @@ public sealed partial class DrawingService
     /// footprint has them; a library is at most 200 characters, and an upstream part is <c>source/library:name</c>. An empty
     /// library is none.
     /// </summary>
-    private static MercatorRefusal? PartFieldsRefusal(EMercatorDrawingKind kind, string? library, string? upstream, out string? cleaned)
+    private static MercatorRefusal? PartFieldsRefusal(EMercatorDrawingKind kind, string? library, string? upstream, out string? cleaned, string? upstreamVersion = null)
     {
         cleaned = null;
-        if (library is null && upstream is null) return null;
+        if (library is null && upstream is null && upstreamVersion is null) return null;
         if (!PcbKinds.IsPart(kind))
             return new MercatorRefusal(400, "drawing.notPart", "Only a schematic symbol or a footprint has a library.");
         if (!PcbKinds.TryLibrary(library, out cleaned))
             return new MercatorRefusal(400, "drawing.library", $"A library's name has at most {PcbKinds.MaxLibraryLength} characters.", PcbKinds.MaxLibraryLength);
         if (upstream is not null && !PcbKinds.TryUpstream(upstream, out _))
             return new MercatorRefusal(400, "drawing.upstream", "A built-in part is named as source/library:name.");
+        if (upstreamVersion is not null && (upstream is null || !PcbKinds.TryVersion(upstreamVersion)))
+            return new MercatorRefusal(400, "drawing.upstreamVersion", "An origin's version is a hash of hexadecimal digits, and a part that is no copy has none.");
         return null;
     }
 

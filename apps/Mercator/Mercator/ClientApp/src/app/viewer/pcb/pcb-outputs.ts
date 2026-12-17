@@ -17,6 +17,10 @@ export interface FabChoice {
   readonly job: boolean;
   readonly bom: boolean;
   readonly cpl: boolean;
+  /** §5.11 I5: IPC-D-356A, the Gerber X3 component layers and IPC-2581, each written only when chosen. */
+  readonly ipcD356: boolean;
+  readonly gerberX3: boolean;
+  readonly ipc2581: boolean;
   /** Degrees per footprint; a footprint with 0 has none. */
   readonly rotationOffsets: Readonly<Record<string, number>>;
 }
@@ -149,7 +153,19 @@ export class PcbOutputs {
       const stem = fileStem(this.host.drawingName());
       const { files } = await this.host.annotation.ask({
         kind: 'pcbFab',
-        request: { fab: choice.fab, name: stem, date: now.toISOString().replace(/\.\d{3}Z$/, 'Z'), version: '1', job: choice.job, bom: choice.bom, cpl: choice.cpl, rotationOffsets: choice.rotationOffsets },
+        request: {
+          fab: choice.fab,
+          name: stem,
+          date: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          version: '1',
+          job: choice.job,
+          bom: choice.bom,
+          cpl: choice.cpl,
+          ipcD356: choice.ipcD356,
+          gerberX3: choice.gerberX3,
+          ipc2581: choice.ipc2581,
+          rotationOffsets: choice.rotationOffsets,
+        },
       });
       if (files.length === 0) {
         this.host.say('pcbFabEmpty');
@@ -190,6 +206,29 @@ export class PcbOutputs {
     if (name === '' || edit.parts.length === 0) return;
     this.host.modify('pcbBom', [], { kind: 'pcb', op: { op: 'parameters', changes: edit.parts.map((part) => ({ part, name, value: edit.value })) } });
     await this.readBom();
+  }
+
+  /**
+   * KICADEXPORT (§5.11 I6): the design as a KiCad project, one zip with the project's folder in it, named after the drawing. Its parts
+   * go with it (a symbol library and a footprint folder), so KiCad opens it without our library.
+   */
+  async exportKicad(): Promise<readonly FabFile[] | null> {
+    if (this.busy()) return null;
+    this.busy.set(true);
+    try {
+      const stem = fileStem(this.host.drawingName());
+      const { files } = await this.host.annotation.ask({ kind: 'pcbKicad', name: stem });
+      if (files.length === 0) {
+        this.host.say('pcbFabEmpty');
+        return files;
+      }
+      const zip = await zipOf(files.map((file) => ({ name: `${stem}/${file.name}`, blob: new Blob([file.text], { type: 'text/plain' }) })));
+      this.host.download(zip, `${stem}-kicad.zip`);
+      this.host.say('pcbKicadMade', files.length, `${stem}-kicad.zip`);
+      return files;
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async openExport(): Promise<void> {

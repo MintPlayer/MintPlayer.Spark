@@ -1,8 +1,8 @@
 # Mercator: PCB design (#851) — PRD and plan
 
 **Status (2026-12-17):** researched and grilled. P0 (#864), P1, the library (#866), P2, the schematic (#867), P3, the board
-(#868), P4, the outputs (#869), P5, projects and links (#870), and P6, advanced layout (#872), are merged. P7, the board in
-3D, follows them.
+(#868), P4, the outputs (#869), P5, projects and links (#870), P6, advanced layout (#872), and P7, the board in 3D (#873), are
+merged. P8, interchange, closes the stages.
 P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
@@ -16,11 +16,16 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P7, the board in 3D**, on `feat/851-mercator-pcb-p7`, rebased onto master after P6 merged (`08bbc436e`). Its steps T1–T9
-  are §5.10, all done.
+- **NOW: the follow-ups from the production demo** (2026-12-17), issues #876–#901, in one pull request from
+  `feat/851-pcb-followups`. Their PRD and plan: `docs/mercator_pcb_followups_PRD.md`. P0–P8 are all merged; P8 as #875
+  (`78a2efc53`).
+- **P8, interchange**, merged as #875; it was on `feat/851-mercator-pcb-p8`, rebased onto master after P7 merged (`fbe278e3f`). Its steps I1–I8 are
+  §5.11. I1, I2–I3, I4 and I5 came from agents, each in its own worktree; I6 and I7 are the main thread's.
+- **D26, PLACE on the board** (the owner's report from production, 2026-12-17): its own pull request, #874, from
+  `fix/851-pcb-sheet-tools`. D26 itself is in §3 there.
+- **P7, the board in 3D**, merged as #873 (`fbe278e3f`). Its steps T1–T9 are §5.10.
 - **P6, advanced layout**, merged as #872 (`08bbc436e`). Its steps A1–A12 are §5.9. It replaced #871: rebased onto master after P5
   merged, it went out under a new branch name rather than by a force-push.
-- **NEXT: P8, interchange**, from P7's branch. Its steps go into §5.11.
 - **P5, projects and links**, on `feat/851-mercator-pcb-p5`, rebased onto master after P4 merged (`98d156084`). Its steps J1–J9
   are §5.8.
   - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
@@ -681,6 +686,27 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **The Spark change it needs:** the PCB lists are queries on `Drawing`, which every user may query. A program unit (or a
     group) therefore names the extra rights it needs: `"rights": ["NewPcbDesign/Drawing"]`. Spark shows it only when the caller
     holds the type's right and each named right. The check fails closed, and the field is optional and generic.
+- **D26 (owner, 2026-12-17, after P7: "Schematic follows"): PLACE on the board places the footprint, and the schematic follows.**
+  - **The report:** on production the owner placed an op-amp twice on the Model tab, and the first one vanished. A design opens
+    on the board (S2), and PLACE put the gate's symbol there. The board's sync takes every part in model space for a footprint,
+    and a footprint whose part is on no sheet goes. The production drawing's records showed one symbol insert left in model space
+    and none on Sheet 1.
+  - **The owner's expectation:** "on the Model tab, when I place a component on the drawing, I should see the footprint
+    instead of the symbol." Three answers were offered: a board-only part (KiCad's "not in schematic"), the schematic follows,
+    or refusing the board. The owner chose the schematic follows.
+  - **On the board:** PLACE places the component's first footprint, a new part, one click each (R turns, F sends it to the
+    bottom). The part takes the next free number at once (R1, R2), so the list on a sheet tells the parts apart. Its pads have no
+    net yet.
+  - **The flag:** the footprint's `PcbPart.boardFirst` marks it. The sync keeps a flagged footprint while no sheet shows a gate
+    of its part. PLACEBOARD's tray leaves it out, because it is on the board already.
+  - **On a sheet:** PLACE's form lists the waiting parts above the components. "Place symbols" places that part's gates, one
+    click each, as that part (its designator, its footprint). The first gate clears the flag in the same undoable step, and
+    from then on the part is like any other: delete its gates and the sync takes its footprint away.
+  - **ANNOTATE** counts a waiting part as a part, after the sheets. ANNOTATE all then never gives its number to a sheet's
+    part.
+  - **The schematic's other tools refuse the board** (WIRE, LABEL, GLABEL, HLABEL, SHEETSYMBOL, BUS, ADDUNIT, POWER, NC,
+    JUNCTION) and say where they work. The worker refuses a gate in model space too.
+  - **A component without a footprint** cannot go on the board: PLACE says so and copies nothing.
 - **D16, original proposal: the PCB code lives in its own places.**
   - **`libs/mercator/pcb`:** the model types, connectivity, ERC, DRC, pours, the footprint wizard and output.
   - **The app:** the program units, entities, editors, tool sets and the pin-to-pad form.
@@ -2580,6 +2606,81 @@ seen from the top.
 - **BODY3D answers in a form**, as the other PCB forms do: the model (one of the footprint drawing's files, or a new upload), the
   height, the offset, the rotation and the scale. A stored file that is not a model is refused there.
 
+### 5.11 P8, interchange: the steps (2026-12-17)
+
+P8 opens a design to the other tools: KiCad gets a design out, EAGLE's and EasyEDA's files come in, and the fab job gains the
+formats a fab or an assembler may ask for besides Gerber (§6, §2.4). It closes #851's stages.
+
+Where each piece lives (D16): the readers and writers are Polyglot in `libs/mercator/pcb/Mercator.Pcb/pg`, as the KiCad reader (P1)
+and the Gerber and Excellon writers (P4) are. The TypeScript beside them joins them to the CAD model (`pack-drawing.ts`, `fab.ts`),
+and the worker and the page join them to the editor.
+
+- [x] **I1, KiCad export (agent).** `kicadwrite.pg`, on the S-expression code the reader has (`sexpr.pg`), writes a design as a KiCad 8
+  project, zipped by the page:
+  - `<name>.kicad_pro`: the smallest project JSON KiCad opens;
+  - `<name>.kicad_sch`, and a file per child sheet: the symbols the design uses (`lib_symbols`), their instances with reference,
+    value, footprint and fields, wires, junctions, labels (local, global and hierarchical), buses, sheet symbols and no-connects;
+  - `<name>.kicad_pcb`: the stack-up and its layers, the nets and net classes, the footprints with their pads, the tracks, arcs and
+    vias, the zones (their outlines; KiCad pours them itself), keep-outs, the edge and the cut-outs, text on the silkscreen;
+  - the design's parts as `<name>.kicad_sym` and `<name>.pretty/*.kicad_mod`, so the project opens without our library.
+
+  The worker reads the open design into the writer's input (`viewer/worker/pcb-kicad.ts`). KiCad's code is GPL-3: written from the
+  published format docs, porting nothing (§2.4). Tested by reading the libraries back with the KiCad reader, and the board and
+  sheets with the S-expression reader.
+- [x] **I2, an XML reader (agent, with I3).** `xml.pg`: elements, attributes, text, CDATA, comments, the five entities and numeric
+  references; no DTD, no namespaces beyond the name. EAGLE needs nothing more. A web worker has no `DOMParser`, so the reader is
+  needed in the browser too.
+- [x] **I3, EAGLE import (agent).** `eagle.pg` reads EAGLE's XML (6 and later; the binary files of 5 and before are refused, with
+  the reason):
+  - `.lbr`: symbols, packages and device sets to parts, as the KiCad import does (`PackConversion`, P1), with its report of what
+    was skipped;
+  - `.sch` and `.brd`: a design (`ImportedDesign`, `importdesign.pg`). EAGLE keeps the two consistent by name, so either one alone
+    or both. The parts become the design's copies (D5); the sheets their sheets, with nets as wires and labels; the board its
+    outline (layer 20), placed parts, signals (wires, vias, polygons as zones), holes and the design rules that map (clearances, the
+    drill and ring minimums).
+  - EAGLE's layers map to ours by number (1 top, 16 bottom, 2–15 inner; 21/22 silkscreen, 29/30 mask, 31/32 paste, 39–43 keep-outs).
+  - `design-drawing.ts` builds a design drawing from an `ImportedDesign`, as `pack-drawing.ts` builds a part's.
+
+  The DTD's licence was not found (§2.4), so the reader is built from the files' structure, and the fixtures are files of our own.
+- [x] **I4, EasyEDA import (agent, after I3).** A user's own files (§2.4: the terms restrict the format, so no library of theirs is
+  mirrored):
+  - EasyEDA Standard's source JSON of a symbol, a footprint, a schematic or a board: the symbol and the footprint to parts; the
+    schematic and the board to an `ImportedDesign`;
+  - EasyEDA Pro's project (`.epro`), when its files can be read the same way; else refused with the reason.
+
+  **Done:** `json.pg` and `easyeda.pg`. `easyedaKind` tells what a file is. `.epro` is refused with the reason, because only
+  Standard's JSON is documented.
+- [x] **I5, the fab job's new files (agent).** Each is a choice on the fab form, off by default, and listed in the job file:
+  - **IPC-D-356A**: the netlist for the fab's electrical test: a 317 record per pad and via, with its net, position, side, drill and
+    size; 999 at the end;
+  - **Gerber X3**: a component layer per side (`%TF.FileFunction,Component,L1,Top*%`), each part flashed at its position with its
+    reference, rotation, value, footprint, mount type and height (`%TO.C`, `%TO.CRot`, ...), its outline and its pins (`%TO.P`);
+  - **IPC-2581 (revision C)**, with an XML writer: the stack-up, the layers' features, the drills, the parts and their packages,
+    the nets, and the BOM. Export only (§2.4).
+- [x] **I6, the page (main).**
+  - KICADEXPORT in a design: the zip, named after the design.
+  - "Import a design" on the PCB designs page: EAGLE `.sch`/`.brd` and EasyEDA files; it opens the new design with the import's
+    report.
+  - The parts page's import also takes `.lbr` and EasyEDA symbol and footprint files.
+  - The fab form's three new choices.
+- [x] **I7, the gates.** Translations (en, fr, nl); the library suites (pcb, snap); the app's specs and spec build; the production
+  build and its test; the E2E `MercatorPcbInterchangeTests`: an EAGLE design of our own imported and opened, its KiCad zip's entries,
+  and the fab zip with the three new files.
+- [ ] **I8, the hand check.** In the running app: an EAGLE `.lbr` and a design; a KiCad export opened by `kicad-cli` (KiCad's image,
+  as a separate test tool, D1), its ERC and DRC run there; the X3 file in a Gerber viewer.
+
+  **Open, left to the owner.** This machine has no KiCad, and Docker was not running, so `kicad-cli` was not started unasked. No
+  Gerber viewer read the X3 file. The E2E covers the page's side with files of our own: an EAGLE board imported and opened, the
+  KiCad zip's entries, and the fab zip's three new files. Real EAGLE and EasyEDA files have not been tried.
+
+**P8's decisions, as planned (Claude's, open to the owner's override):**
+- **Formats in Polyglot, the CAD model in TypeScript.** The readers and writers are `.pg` (D16). What builds or reads a CAD drawing
+  stays in TypeScript, as `pack-drawing.ts` and the worker's `pcb-fab.ts` do: the CAD model's builders are TypeScript.
+- **An imported design is a new design.** It never merges into an open one; its parts are its copies (D5), and the parts page is
+  not filled with them unless the user imports the library too.
+- **KiCad export is the design as it is**, not a round trip: a KiCad project made here and read back by the P1 reader gives the
+  parts back; the sheets and the board are checked with `kicad-cli`, by hand (I8).
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2695,8 +2796,9 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8. Pull request #870.
 - [x] P5 merged as #870 (2026-12-17, `ee087d4c5`).
 - [x] P6: advanced layout (S9). The steps are §5.9. Merged as #872 (`08bbc436e`), which replaced #871.
-- [x] P7: the board in 3D, on `feat/851-mercator-pcb-p7`. The steps are §5.10.
-- [ ] P8: interchange.
+- [x] P7: the board in 3D. The steps are §5.10. Merged as #873 (`fbe278e3f`).
+- [x] P8: interchange. The steps are §5.11. Merged as #875 (`78a2efc53`), which closes the stages.
+- [ ] The follow-ups from the production demo (#876–#901), one pull request: `docs/mercator_pcb_followups_PRD.md`.
 
 ## 8. Risks
 
@@ -2922,3 +3024,27 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     drawn as an empty picture, the browser's own file input, and a phone's pane full of tools (§5.10 T9).
   - **A check-only lesson:** after a template's hot update, the pane's viewer still holds the old canvas, so the picture stays blank
     until the page is loaded again. The production build has no hot update.
+- **2026-12-17, P8, interchange, written (§5.11, I1–I7; I8 open):**
+  - **The pieces:**
+    - in the pcb library's Polyglot: `kicadwrite.pg` (the KiCad 8 project), `xml.pg`, `eagle.pg`, `json.pg`, `easyeda.pg`,
+      `importdesign.pg` (the imported design), `ipc356.pg` and `ipc2581.pg`, and the Gerber X3 component layers;
+    - `design-drawing.ts`, which builds a design drawing from an imported design;
+    - KICADEXPORT, "Import a design…" on the PCB designs list, the parts import's `.lbr` and EasyEDA files, and the fab form's three
+      new choices.
+  - **Decisions taken on the way:**
+    - **One format per import:** when EAGLE's files are among those picked, EasyEDA's are left out, and the report names them.
+    - **A file sent to the wrong page says so.** An EasyEDA part given to "Import a design…" names "Import parts…". An EasyEDA design
+      given to the parts import names "Import a design…".
+    - **`.epro` is refused** with the reason: only EasyEDA Standard's JSON is documented.
+  - **The first production build failed its 2 MB budget:** the initial bundle had grown from 1.64 to 3.44 MB.
+    - **The cause:** the "Import a design…" action is drawn on the app's first page. It imported its service and `pcb-parts.ts`
+      statically, and they pull in the CAD and render libraries.
+    - **The fix:** the action now loads both on first use, and the initial bundle is 1.65 MB. The E2E host builds the production
+      bundle too, so the same budget failed both interchange tests before any test step ran.
+  - **What the agents assumed and nothing has checked yet**, for the owner's look with real files:
+    - **EasyEDA's frame:** a part's shapes are about its origin and unrotated, with the part's rotation applied to the placement.
+    - **EasyEDA's design rules:** which `DRCRULE` keys the reader maps.
+    - **IPC-2581:** the file has not been validated against the standard's XSD.
+    - **IPC-D-356A:** the 317 record's columns follow the standard's description; no fab's test reader has read the file.
+  - **The owner's report from production, the same day:** a second op-amp placed on the Model tab removed the first. That fix is its
+    own pull request, #874, with its decision, D26: PLACE on the board places the footprint, and the schematic follows.
