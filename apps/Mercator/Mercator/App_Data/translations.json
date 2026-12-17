@@ -21091,15 +21091,15 @@
           }
         },
         "EntitiesModifiedAt": {
-          "label": {
-            "en": "Entities modified",
-            "fr": "Entités modifiées",
-            "nl": "Entiteiten gewijzigd"
-          },
           "description": {
             "en": "When the drawing's entities last changed; null before the first such save.",
             "fr": "Quand les entités du dessin ont changé pour la dernière fois ; vide avant le premier tel enregistrement.",
             "nl": "Wanneer de entiteiten van de tekening het laatst veranderden; leeg vóór de eerste zulke opslag."
+          },
+          "label": {
+            "en": "Entities modified",
+            "fr": "Entités modifiées",
+            "nl": "Entiteiten gewijzigd"
           }
         },
         "EntityCount": {
@@ -21158,15 +21158,15 @@
           }
         },
         "Links": {
-          "label": {
-            "en": "Links",
-            "fr": "Liens",
-            "nl": "Koppelingen"
-          },
           "description": {
             "en": "The links the drawing holds to other drawings.",
             "fr": "Les liens du dessin vers d'autres dessins.",
             "nl": "De koppelingen van de tekening naar andere tekeningen."
+          },
+          "label": {
+            "en": "Links",
+            "fr": "Liens",
+            "nl": "Koppelingen"
           }
         },
         "ModifiedAt": {
