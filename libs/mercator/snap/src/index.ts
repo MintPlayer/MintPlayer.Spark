@@ -42,6 +42,7 @@ export * from './pcb-annotate';
 export * from './pcb-schematic-commands';
 export * from './pcb-board-sync';
 export * from './pcb-board-commands';
+export * from './pcb-advanced-commands';
 export * from './link-shapes';
 export * from './document-link-ops';
 export * from './document-link-commands';

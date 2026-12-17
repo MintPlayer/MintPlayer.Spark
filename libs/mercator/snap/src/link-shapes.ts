@@ -18,8 +18,8 @@ export interface LinkShape {
   readonly circle: { readonly center: Vec2; readonly radius: number } | null;
 }
 
-/** What a linked shape becomes on the board: its edge, a cut-out in it, or a mounting hole (a circle). */
-export type OutlineRole = 'outline' | 'cutout' | 'hole';
+/** What a linked shape becomes on the board: its edge, a cut-out in it, a mounting hole (a circle), or a keep-out (§5.9 A8). */
+export type OutlineRole = 'outline' | 'cutout' | 'hole' | 'keepOut';
 
 /** The largest circle taken for a mounting hole by default, in millimetres: an M5 screw's clearance with room to spare. */
 export const HOLE_MAX_MM = 6;

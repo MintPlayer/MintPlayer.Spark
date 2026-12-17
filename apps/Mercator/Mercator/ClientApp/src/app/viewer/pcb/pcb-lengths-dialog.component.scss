@@ -1,0 +1,13 @@
+/* The Lengths window (PCB PRD §5.9 A8): numbers right-aligned, a row outside its tolerance in the danger colour. */
+.note {
+  font-size: 0.875rem;
+}
+
+.number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.off td {
+  color: var(--bs-danger);
+}

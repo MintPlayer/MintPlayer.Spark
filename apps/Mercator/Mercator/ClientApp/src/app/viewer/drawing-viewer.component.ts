@@ -133,6 +133,13 @@ import {
   PCB_ROUTE_DIALOG,
   PCB_RULES_DIALOG,
   PCB_ZONE_DIALOG,
+  PCB_QUERY_DIALOG,
+  PCB_SILK_IMAGE_DIALOG,
+  PCB_STACKUP_DIALOG,
+  PCB_VARIANTS_DIALOG,
+  PCB_LENGTHS_DIALOG,
+  type PcbQuery,
+  type SilkImagePixels,
   RENUMBER_DIALOG,
   FIT_DIALOG,
   IDENTITY,
@@ -263,11 +270,14 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { PcbBoardState, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
+import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
+import { PcbLengthsDialogComponent } from './pcb/pcb-lengths-dialog.component';
+import { PcbVariantsDialogComponent } from './pcb/pcb-variants-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
@@ -686,6 +696,9 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
     PcbRulesDialogComponent,
+    PcbStackupDialogComponent,
+    PcbLengthsDialogComponent,
+    PcbVariantsDialogComponent,
     PcbFabDialogComponent,
     PcbBomDialogComponent,
     PcbBoardExportDialogComponent,
@@ -1093,6 +1106,11 @@ export class DrawingViewerComponent {
   protected readonly pcbRulesDialog = PCB_RULES_DIALOG;
   /** §5.6 B6, B7: the rules, nets and copper layers RULES and ZONE open with; null while the worker reads them. */
   protected readonly pcbRules = signal<PcbRulesFacts | null>(null);
+  /** What STACKUP's, VARIANTS' and the Lengths window's forms open with (§5.9); null while the worker reads it. */
+  protected readonly pcbAdvancedFacts = signal<PcbAdvancedAnswer>(null);
+  protected readonly pcbStackupDialog = PCB_STACKUP_DIALOG;
+  protected readonly pcbVariantsDialog = PCB_VARIANTS_DIALOG;
+  protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
   protected readonly pcbOverlay = new PcbBoardOverlay();
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
@@ -4016,8 +4034,26 @@ export class DrawingViewerComponent {
     }
     // PCB PRD §5.6 B5: ROUTE and DRAG take the board as the worker reads it; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_ROUTE_DIALOG) {
-      void this.answerRouteBoard();
+      void this.answerRouteBoard((request.data as { ratsnest?: boolean } | undefined)?.ratsnest === true);
       return;
+    }
+    // PCB PRD §5.9: what P6's commands ask of the worker, answered without a form; SILKIMAGE's image read to its pixels.
+    if (request.kind === 'dialog' && request.dialog === PCB_QUERY_DIALOG) {
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: request.data as PcbQuery }).then(
+        ({ answer }) => this.answerDialog(answer),
+        () => this.answerDialog(null),
+      );
+      return;
+    }
+    if (request.kind === 'dialog' && request.dialog === PCB_SILK_IMAGE_DIALOG) {
+      void this.answerSilkImage(request.data as PcbQuery);
+      return;
+    }
+    // PCB PRD §5.9 A4, A8, A10: STACKUP's, VARIANTS' and the Lengths window's forms open with what the worker reads.
+    if (request.kind === 'dialog' && (request.dialog === PCB_STACKUP_DIALOG || request.dialog === PCB_VARIANTS_DIALOG || request.dialog === PCB_LENGTHS_DIALOG)) {
+      this.pcbAdvancedFacts.set(null);
+      const q = request.dialog === PCB_STACKUP_DIALOG ? 'stackup' : request.dialog === PCB_VARIANTS_DIALOG ? 'variants' : 'lengths';
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q } }).then(({ answer }) => this.pcbAdvancedFacts.set(answer));
     }
     // PCB PRD §5.6 B6, B7: ZONE's and RULES' forms open with the nets, the copper layers and the rules, which only the worker can read.
     if (request.kind === 'dialog' && (request.dialog === PCB_ZONE_DIALOG || request.dialog === PCB_RULES_DIALOG)) {
@@ -4333,6 +4369,15 @@ export class DrawingViewerComponent {
     const shape = this.probedShape;
     this.probedShape = null;
     const row = (key: string): PropertyRow | undefined => rows.find((r) => r.key === key);
+    // PCB PRD §5.9 A9: a sheet symbol opens the sheet it stands for.
+    if (shape !== null && row('type')?.value === 'MERCATOR_PCB_SHEET_SYMBOL') {
+      this.probedEvent = null;
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'child', handle: shape.handle, cell: shape.cell } }).then(({ answer }) => {
+        const owner = (answer as { owner: string } | null)?.owner;
+        if (owner !== undefined) this.showLayout(owner);
+      });
+      return;
+    }
     const contents = row('contents');
     const x = row('positionX')?.value;
     const y = row('positionY')?.value;
@@ -5161,10 +5206,38 @@ export class DrawingViewerComponent {
 
   private probeSeq = 0;
 
-  /** §5.6 B5: ROUTE and DRAG's board, read by the worker; the board's pane is shown for the route. */
-  private async answerRouteBoard(): Promise<void> {
+  /**
+   * SILKIMAGE's image (§5.9 A8): where the worker says it lies, its file downloaded and drawn to a canvas, its pixels the answer. Null
+   * when it is no image of the board or its file cannot be read.
+   */
+  private async answerSilkImage(ask: PcbQuery): Promise<void> {
     try {
-      const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard' });
+      const { answer } = await this.annotation.ask({ kind: 'pcbAdvanced', ask });
+      const facts = answer as PcbImageFacts | null;
+      if (facts === null) {
+        this.answerDialog(null);
+        return;
+      }
+      const bitmap = await createImageBitmap(await this.drawingFiles.download(this.key(), facts.fileId));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      if (context === null) {
+        this.answerDialog(null);
+        return;
+      }
+      context.drawImage(bitmap, 0, 0);
+      const pixels: SilkImagePixels = { width: bitmap.width, height: bitmap.height, rgba: context.getImageData(0, 0, bitmap.width, bitmap.height).data, matrix: facts.matrix };
+      bitmap.close();
+      this.answerDialog(pixels);
+    } catch {
+      this.answerDialog(null);
+    }
+  }
+
+  /** §5.6 B5: ROUTE and DRAG's board, read by the worker; the board's pane is shown for the route. AUTOROUTE's has the ratsnest too. */
+  private async answerRouteBoard(ratsnest = false): Promise<void> {
+    try {
+      const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard', ratsnest });
       const model = this.layouts().find((layout) => layout.model);
       if (board !== null && model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
       this.answerDialog(board);

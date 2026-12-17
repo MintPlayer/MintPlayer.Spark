@@ -13,10 +13,13 @@ export interface PcbOverlayPaths {
   readonly fills: readonly { readonly side: 'top' | 'bottom' | 'inner'; readonly d: string }[];
   readonly ratsnest: string;
   readonly probe: string;
-  /** For the end-to-end tests: the ratsnest's links, the fills' polygons and the probe's marks. */
+  /** §5.9 A10: the crosses over the parts the active variant leaves off. */
+  readonly unfitted: string;
+  /** For the end-to-end tests: the ratsnest's links, the fills' polygons, the probe's marks and the crosses. */
   readonly links: number;
   readonly polygons: number;
   readonly marks: number;
+  readonly crosses: number;
 }
 
 const place = (value: number): string => String(Math.round(value * 1e4) / 1e4);
@@ -79,18 +82,27 @@ export class PcbBoardOverlay {
     for (const sheet of probe.sheets) byOwner.set(sheet.owner, { d: marksPath(sheet), marks: sheet.segments.length / 4 + sheet.dots.length / 3 });
     return { board: { d: marksPath(probe.board), marks: probe.board.segments.length / 4 + probe.board.dots.length / 3 }, byOwner };
   });
+  /** The crosses by owner: two runs a part. */
+  private readonly crosses = computed(() => {
+    const byOwner = new Map<string, { d: string; crosses: number }>();
+    for (const { owner, segments } of this.view()?.unfitted ?? []) byOwner.set(owner, { d: marksPath({ segments, dots: [] }), crosses: segments.length / 8 });
+    return byOwner;
+  });
 
   /** A pane's paths, or null when it has nothing to draw. */
   paths(sketch: SketchView): PcbOverlayPaths | null {
+    const owner = sketch.layout?.owner;
+    const crossed = owner === undefined ? undefined : this.crosses().get(owner);
+    const [unfitted, crosses] = [crossed?.d ?? '', crossed?.crosses ?? 0];
     if (sketch.model) {
       const board = this.board();
       const probe = this.probes().board;
-      if (board === null && probe.d === '') return null;
-      return { fills: board?.fills ?? [], ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks };
+      if (board === null && probe.d === '' && unfitted === '') return null;
+      return { fills: board?.fills ?? [], ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses };
     }
-    const owner = sketch.layout?.owner;
     const probe = owner === undefined ? undefined : this.probes().byOwner.get(owner);
-    return probe === undefined ? null : { fills: [], ratsnest: '', links: 0, polygons: 0, probe: probe.d, marks: probe.marks };
+    if (probe === undefined && unfitted === '') return null;
+    return { fills: [], ratsnest: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */

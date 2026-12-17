@@ -70,6 +70,12 @@ export interface PourObstacles {
   pads: PourPad[];
   vias: PourVia[];
   tracks: PourTrack[];
+  /** Copper of any shape on the layer (§5.9 A8: a teardrop), each with its net. */
+  polygons?: PourCopperPolygon[];
+}
+export interface PourCopperPolygon {
+  net: number;
+  outline: PourPoint[];
 }
 export interface PourZoneInput {
   id: string;
@@ -315,6 +321,7 @@ function sameNetCopper(zone: PourZoneInput, obs: PourObstacles, arc: number): Co
     list.push(makePath([u(t.a[0]), u(t.a[1]), u(t.b[0]), u(t.b[1])]));
   }
   for (const [w, segs] of byWidth) paths.push(...inflatePaths(segs, u(w / 2), JoinType.Round, EndType.Round, 2, arc));
+  for (const p of obs.polygons ?? []) if (p.net === zone.net && p.outline.length >= 3) paths.push(orient(polygonOf(p.outline)));
   return paths.map((path) => ({ path, box: bboxOf([path]) }));
 }
 
@@ -362,6 +369,9 @@ function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, hig
   }
   if (otherPads.length) blocked.push(...inflatePaths(otherPads, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   for (const v of obs.vias) if (!sameNet(v.net)) blocked.push(circle(v.x, v.y, v.diameter / 2 + c + h));
+  // Copper of any shape (a teardrop): another net's keeps the clearance; the zone's own net's joins the fill as its pads do.
+  const otherPolygons = (obs.polygons ?? []).filter((p) => !sameNet(p.net) && p.outline.length >= 3).map((p) => orient(polygonOf(p.outline)));
+  if (otherPolygons.length) blocked.push(...inflatePaths(otherPolygons, u(c + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   // Higher-priority zones: another net's fill keeps the clearance, the same net's abuts (the re-inflate by h would overlap it otherwise).
   for (const hz of higher) {
     if (!hz.fill.length) continue;

@@ -21,9 +21,11 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/shapes': 'rectangle polygon plane',
   'draw/points': 'point insertSymbol hotspot snapPoint',
   'draw/pcb': 'pcbPin pcbPad pcbPlaceholder pcbPin1 pcbPinsOnGrid',
-  'draw/pcbSchematic': 'pcbPlace pcbWire pcbLabel pcbGlobalLabel pcbPower pcbNoConnect pcbJunction pcbAnnotate pcbErc pcbUpdate pcbSaveLibrary',
-  'draw/pcbBoard': 'pcbBoardSetup pcbOutline pcbPlaceBoard pcbFlip pcbRoute pcbDrag pcbZone pcbHole pcbRules pcbDrc pcbFreeze',
-  'draw/pcbOutputs': 'pcbBom pcbFab pcbBoardExport',
+  'draw/pcbSchematic':
+    'pcbPlace pcbAddUnit pcbWire pcbBus pcbLabel pcbGlobalLabel pcbHierLabel pcbSheetSymbol pcbPower pcbNoConnect pcbJunction pcbAnnotate pcbPinSwap pcbGateSwap pcbErc pcbUpdate pcbSaveLibrary',
+  'draw/pcbBoard':
+    'pcbBoardSetup pcbStackup pcbOutline pcbKeepOut pcbPlaceBoard pcbFlip pcbRoute pcbAutoroute pcbDrag pcbDiffPair pcbLengthGroup pcbTune pcbLengths pcbZone pcbTeardrops pcbHole pcbSilkImage pcbRules pcbDrc pcbFreeze',
+  'draw/pcbOutputs': 'pcbBom pcbVariants pcbFab pcbBoardExport',
   'annotate/main': 'text mtext textStyle textStyleCurrent',
   'annotate/dimensions': 'dimLinear dimAligned dimBaseline dimContinue dimRadius dimDiameter dimAngular dimOrdinate dimArc quickDim',
   'annotate/dimensionEdit': 'dimText dimTextEdit dimFlip dimStyle dimApplyStyle dimOverride dimDissociate dimReassociate typedNumbers',

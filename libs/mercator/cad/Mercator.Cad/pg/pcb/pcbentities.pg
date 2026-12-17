@@ -90,6 +90,8 @@ class PcbVia : Entity {
   // The copper layers it joins, by index from the top: 0 to the bottom (-1) for a through via (D9; blind and buried in P6).
   var fromCopper: i32 = 0
   var toCopper: i32 = -1
+  // A laser-drilled micro via (§5.9 A1): one layer pair, its own size and drill rules.
+  var micro: bool = false
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_VIA"

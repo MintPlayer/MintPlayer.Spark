@@ -2317,6 +2317,7 @@ PcbVia
   drill = 0.3
   fromCopper = 0
   toCopper = -1
+  micro = false
 PcbZone
   priority = 0
   clearance = 0

@@ -2,6 +2,7 @@ import { PcbZoneConnection, type CadDocument, type PcbDesign } from '@mintplayer
 import {
   Board,
   BoardCourtyard,
+  BoardKeepOut,
   BoardNet,
   BoardOutline,
   BoardPad,
@@ -11,7 +12,9 @@ import {
   BoardZoneFill,
   Connectivity,
   drc,
+  DrcLengthGroup,
   DrcNetClass,
+  DrcPair,
   DrcRules,
   DrcSeverity,
   fillZones,
@@ -23,10 +26,14 @@ import {
   type PourPolygon,
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
+import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
+import { placedParts } from './pcb-board';
 import { readBoard, type BoardModel, type BoardZoneItem } from './pcb-board-items';
 import { markerKey } from './pcb-check';
+import { boardStackup, viaHeight } from './pcb-stackup';
+import { unfittedCrosses } from './pcb-variant';
 
 // What the board pane draws over the drawing and what DRC checks (docs/mercator_pcb_PRD.md §5.6 B4, B6, B7): the ratsnest, the pours'
 // fills, and the design rule check. The fill is derived, never stored (D12): it is worked out here from the zones' outlines and rules
@@ -76,13 +83,23 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
           }
           return runs;
         }),
+      // §5.9 A8: the teardrops, copper the other nets' pours keep clear of and their own net's join.
+      polygons: model.teardrops.filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
     };
   }
   const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), design));
   // The board's edge is its largest outline; the others are cut-outs, which the zones' own outlines keep clear of.
   const edge = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points))[0];
   const outline = edge === undefined ? null : pairs(edge.points);
-  return { zones, layers, board: { outline, edgeClearance: design.rules.copperToEdge } };
+  // §5.9 A6: the keep-outs that forbid pours, by the layers they cover.
+  const keepOuts = model.keepOuts
+    .filter((keepOut) => keepOut.noPours)
+    .map((keepOut) => ({
+      outline: pairs(keepOut.points),
+      layers: Array.from({ length: model.copperCount }, (_, copper) => copper).filter((copper) => (keepOut.layers & (1 << copper)) !== 0).map(String),
+      noPours: true,
+    }));
+  return { zones, keepOuts, layers, board: { outline, edgeClearance: design.rules.copperToEdge } };
 }
 
 function zoneInput(zone: BoardZoneItem, rules: NetRules, design: PcbDesign): PourZoneInput {
@@ -164,10 +181,13 @@ export class PourCache {
       pads: layer.pads.filter((pad) => near(pad.x, pad.y)),
       vias: layer.vias.filter((via) => near(via.x, via.y)),
       tracks: layer.tracks.filter((track) => near(track.a[0], track.a[1]) || near(track.b[0], track.b[1])),
+      polygons: (layer.polygons ?? []).filter((polygon) => polygon.outline.some(([x, y]) => near(x, y))),
     };
     const others = input.zones.filter((other) => other.layer === zone.layer && other.id !== zone.id).map(({ id: _, ...rest }) => rest);
     const { id: _, ...own } = zone;
-    return JSON.stringify([own, copper, others, input.board]);
+    // A keep-out moved over the zone refills it (§5.9 A6).
+    const keepOuts = (input.keepOuts ?? []).filter((keepOut) => keepOut.layers.includes(zone.layer));
+    return JSON.stringify([own, copper, others, input.board, keepOuts]);
   }
 }
 
@@ -184,7 +204,7 @@ export async function boardWithFills(host: StylesHost, document: CadDocument, de
 }
 
 /** The board's copper as connectivity sees it: pads, tracks, vias and the pours' fills, each with its net. */
-function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>): Connectivity {
+export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>): Connectivity {
   const connectivity = new Connectivity();
   for (const pad of model.pads) {
     if (pad.layers === 0) continue;
@@ -212,7 +232,7 @@ function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygo
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, ratsnest: [], fills: [] };
+  if (design === null) return { copperCount: 0, ratsnest: [], fills: [], unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
   const nets = new Set<number>();
@@ -220,7 +240,19 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
   const ratsnest: number[] = [];
   for (const net of [...nets].sort((a, b) => a - b)) for (const line of connectivity.ratsnest(net)) ratsnest.push(line.x0, line.y0, line.x1, line.y1);
   const drawn = model.zones.flatMap((zone) => (fills.get(String(zone.id)) ?? []).map((polygon) => ({ copper: zone.layer, net: zone.net, loops: loopsOf(polygon) })));
-  return { copperCount: model.copperCount, ratsnest, fills: drawn };
+  return { copperCount: model.copperCount, ratsnest, fills: drawn, unfitted: await unfittedMarks(host, document, design) };
+}
+
+/** §5.9 A10: the crosses over the copies of the parts the active variant leaves off, on the board and on each sheet. */
+async function unfittedMarks(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<{ owner: string; segments: number[] }[]> {
+  const copies = (await placedParts(host)).map(({ entity }) => entity);
+  const context = new DrawContext(document);
+  const byOwner = new Map<string, number[]>();
+  for (const { entity, runs } of unfittedCrosses(design, copies, (copy) => entityBounds(copy, context))) {
+    const owner = entity.owner!.handle.toString(16).toUpperCase();
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), ...runs]);
+  }
+  return [...byOwner].map(([owner, segments]) => ({ owner, segments }));
 }
 
 /** The board as DRC takes it: the model's items, and each fill as polygons without holes. */
@@ -234,9 +266,32 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
       board.tracks.push(Object.assign(new BoardTrack(), { id: track.id, layer: track.layer, net: track.net, x0, y0, x1, y1, width: track.width }));
     }
   }
+  // §5.9 A6: a via's span counts in a net's length by its height through the stack-up.
+  const stackup = boardStackup(design, model.copperCount);
   for (const via of model.vias) {
-    board.vias.push(Object.assign(new BoardVia(), { id: via.id, net: via.net, x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, fromLayer: via.from, toLayer: via.to }));
+    board.vias.push(
+      Object.assign(new BoardVia(), {
+        id: via.id,
+        net: via.net,
+        x: via.x,
+        y: via.y,
+        diameter: via.diameter,
+        drill: via.drill,
+        fromLayer: via.from,
+        toLayer: via.to,
+        micro: via.micro,
+        height: viaHeight(stackup, via.from, via.to),
+      }),
+    );
   }
+  for (const keepOut of model.keepOuts) board.keepOuts.push(Object.assign(new BoardKeepOut(), { ...keepOut, points: [...keepOut.points] }));
+  for (const drop of model.teardrops) board.zones.push(Object.assign(new BoardZoneFill(), { id: drop.id, net: drop.net, layer: drop.layer, points: [...drop.points], teardrop: true }));
+  for (const pair of design.diffPairs) {
+    const netClass = design.netClasses.find((candidate) => candidate.id === design.nets.find((net) => net.id === pair.positive)?.netClass);
+    const gap = pair.gap > 0 ? pair.gap : netClass !== undefined && netClass.diffGap > 0 ? netClass.diffGap : (netClass?.clearance ?? design.rules.minClearance);
+    board.pairs.push(Object.assign(new DrcPair(), { positive: pair.positive, negative: pair.negative, gap, maxSkew: pair.maxSkew }));
+  }
+  for (const group of design.lengthGroups) board.lengthGroups.push(Object.assign(new DrcLengthGroup(), { nets: [...group.nets], target: group.target, tolerance: group.tolerance }));
   for (const pad of model.pads) {
     const polygon = !pad.round && pad.polygon.length >= 6;
     board.pads.push(
@@ -278,6 +333,13 @@ export function drcRules(design: PcbDesign): DrcRules {
     copperToEdge: rules.copperToEdge,
     silkToPad: rules.silkToPad,
     minSilkWidth: rules.minSilkWidth,
+    // §5.9 A6: blind, buried and micro vias as the rules allow them. A micro via's pad is its drill and a 0.05 mm ring each side, as
+    // the laser-drilled vias of the fabs' HDI services.
+    allowBlindBuried: rules.allowBlindBuried,
+    allowMicro: rules.allowMicroVias,
+    microMaxSpan: rules.microViaMaxSpan,
+    microDrill: rules.minMicroViaDrill,
+    microDiameter: rules.minMicroViaDrill + 0.1,
   });
   for (const netClass of design.netClasses) {
     const nets = design.nets.filter((net) => net.netClass === netClass.id).map((net) => net.id);

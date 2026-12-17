@@ -1,0 +1,83 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbVariants' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-variants>
+      @if (read(); as facts) {
+        <p class="note">{{ 'app.pcbVariantsNote' | t }}</p>
+        <div class="bar">
+          <label>
+            {{ 'app.pcbVariantsActive' | t }}
+            <bs-select [title]="'app.pcbVariantsActive' | t" [ngModel]="active()" (ngModelChange)="active.set($event)" data-pcb-variants-active>
+              <option [ngValue]="''">{{ 'app.pcbVariantsAsDrawn' | t }}</option>
+              @for (draft of drafts(); track $index) {
+                <option [ngValue]="draft.name.trim()">{{ draft.name }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbVariantsEdit' | t }}
+            <bs-select [title]="'app.pcbVariantsEdit' | t" [ngModel]="shown()" (ngModelChange)="shown.set($event)" data-pcb-variants-shown>
+              @for (draft of drafts(); track $index; let at = $index) {
+                <option [ngValue]="at">{{ draft.name }}</option>
+              }
+            </bs-select>
+          </label>
+          <span class="add">
+            <input type="text" autocomplete="off" [placeholder]="'app.pcbVariantsNewName' | t" [value]="newName()" (input)="newName.set($any($event.target).value)" data-pcb-variants-new-name />
+            <button type="button" [color]="colors.secondary" (click)="add()" data-pcb-variants-add>{{ 'app.pcbVariantsAdd' | t }}</button>
+          </span>
+        </div>
+        @if (current(); as draft) {
+          <div class="bar">
+            <label>
+              {{ 'app.pcbVariantsName' | t }}
+              <input type="text" autocomplete="off" [value]="draft.name" (input)="rename($any($event.target).value)" data-pcb-variants-name />
+            </label>
+            <button type="button" [color]="colors.danger" (click)="remove()" data-pcb-variants-remove>{{ 'app.pcbVariantsRemove' | t }}</button>
+          </div>
+          @if (facts.parts.length === 0) {
+            <p class="note">{{ 'app.pcbVariantsNoParts' | t }}</p>
+          } @else {
+            <bs-table [responsive]="true">
+              <thead>
+                <tr>
+                  <th>{{ 'app.pcbVariantsFitted' | t }}</th>
+                  <th>{{ 'app.pcbBomDesignators' | t }}</th>
+                  <th>{{ 'app.pcbVariantsValue' | t }}</th>
+                  <th>{{ 'app.pcbVariantsOwnValue' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (part of facts.parts; track part.part) {
+                  <tr [attr.data-pcb-variant-part]="part.designator" [class.unfitted]="!rowOf(draft, part.part).fitted">
+                    <td>
+                      <bs-toggle-button
+                        [name]="'pcb-variant-' + part.part"
+                        [title]="'app.pcbVariantsFittedTitle' | t"
+                        [checked]="rowOf(draft, part.part).fitted"
+                        (checkedChange)="setRow(part.part, { fitted: $event === true })"
+                        data-pcb-variant-fitted
+                      ></bs-toggle-button>
+                    </td>
+                    <td>{{ part.designator }}</td>
+                    <td>{{ part.value }}</td>
+                    <td><input type="text" autocomplete="off" [value]="rowOf(draft, part.part).value" (input)="setRow(part.part, { value: $any($event.target).value })" /></td>
+                  </tr>
+                }
+              </tbody>
+            </bs-table>
+          }
+        } @else {
+          <p class="note">{{ 'app.pcbVariantsNone' | t }}</p>
+        }
+      } @else {
+        <p class="note">{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="read() === null || !valid()" (click)="apply()" data-pcb-variants-apply>{{ 'app.pcbVariantsApply' | t }}</button>
+  </ng-container>
+</bs-modal>
