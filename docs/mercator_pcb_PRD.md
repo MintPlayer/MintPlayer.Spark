@@ -2074,6 +2074,17 @@ F8 against `fab-board.ts`. F9 and F10 come last.
   attributes, drawn outside the block, so they stayed on the top silk. They swap too now, with a test.
 - **The touch route and S2's timings are the hand check's,** not the E2E's: a tap needs the view's transform, which the page
   does not expose, and S2's cross-probe needs two panes side by side. The E2E types its points on every viewport.
+- **#869's CI found three faults, fixed in #869:**
+  - **The E2E expected a plated drill file** from a board with only the 0603's surface pads. FAB writes a drill file per kind of
+    hole the board has (the unit test "leaves out … the NPTH file when there is no such hole", and the hand check's zip had none),
+    so the E2E now expects no `.drl` there.
+  - **The production build emitted pdf-lib as a script that nothing loads** (`production-build.test.mjs`), its shared scripts
+    removed by the chunk optimizer. The page imports some worker modules (`annotation-modify.ts` among them, through
+    `sheet-modify.ts` and `scale-change.ts`), and `annotation-modify.ts` imported `pcb-fab.ts`, which brings the plot and PDF
+    libraries; the PDF writer's dynamic import of pdf-lib then made esbuild emit it for the page too, with no loader once its
+    caller was shaken out. esbuild's metafile (`--statsJson`) showed the chain. `pcb-fab.ts` now answers its four questions itself
+    (`answerPcbOutputs`), and only the worker's entry (`view.worker.ts`) imports it.
+  - **BOM's Close button said `common.close`,** a key no translations file holds; it has its own text now (`app.pcbBomClose`).
 
 **The hand check (2026-12-17).**
 In the running app, on B10's design, at 1520 × 860 and at 390 × 844:

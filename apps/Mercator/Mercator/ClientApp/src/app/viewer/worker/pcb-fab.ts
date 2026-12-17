@@ -16,8 +16,8 @@ import {
 } from '@mintplayer/mercator-pcb';
 import { documentSource, plotPdf } from '@mintplayer/mercator-plot';
 import { DrawContext, drawEntity, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
-import { VALUE_PARAMETER } from '@mintplayer/mercator-snap';
-import type { PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
+import { isPcbDesign, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
@@ -27,6 +27,30 @@ import { boardWithFills } from './pcb-board-view';
 // The board as the fab files take it (docs/mercator_pcb_PRD.md §5.7 F3): the copper from the board's reader (pads, tracks, vias, and
 // each pour's fill cut into solid pieces), the graphics (silkscreen, fab drawing, courtyards) as the renderer draws them, texts as
 // strokes or filled outlines, and the placed parts for the BOM and the pick-and-place file. The fab library (fab.ts) writes the files.
+//
+// Only the worker's entry (view.worker.ts) imports this file. It brings the plot and PDF libraries, and the PDF writer's dynamic import
+// of pdf-lib: a page module that reached it (the page imports some worker modules, annotation-modify.ts among them) made the page's
+// build emit pdf-lib as a script that nothing loads, with shared scripts the chunk optimizer then removed (#869's CI,
+// production-build.test.mjs).
+
+/** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' }>;
+
+export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
+  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport';
+
+/** The board's manufacturing outputs and the BOM, from the session as it is now. */
+export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequest, query: PcbOutputQuery): Promise<void> {
+  const document = host.view.builder.entities([]).document;
+  const design = isPcbDesign(document) ? document.header.pcb : null;
+  const answer = async (): Promise<AnnotationAnswer> => {
+    if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null ? null : await pcbFabFacts(host, document, design) };
+    if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null ? [] : await pcbFab(host, document, design, query.request) };
+    if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
+    return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
+  };
+  host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
+}
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 

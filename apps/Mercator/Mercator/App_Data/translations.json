@@ -10409,6 +10409,11 @@
       "fr": "Appliquer le paramètre aux composants de cette ligne",
       "nl": "De parameter op de onderdelen van deze regel zetten"
     },
+    "pcbBomClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
     "pcbBomCloseTitle": {
       "en": "Close the bill of materials",
       "fr": "Fermer la nomenclature",

@@ -106,7 +106,7 @@ public class MercatorPcbOutputsTests : MercatorBrowserTest
         await Pw.Expect(bom).ToBeHiddenAsync(new() { Timeout = Timeout });
         await SavedAsync(page);
 
-        // F4: FAB, JLCPCB's names, one zip: the copper, mask, silk and outline Gerbers, the drills, the job, the BOM and the CPL.
+        // F4: FAB, JLCPCB's names, one zip: the copper, mask, silk and outline Gerbers, the job, the BOM and the CPL.
         await CommandAsync(page, "FAB");
         var fab = page.Locator("[data-pcb-fab]");
         await Pw.Expect(fab).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -117,8 +117,10 @@ public class MercatorPcbOutputsTests : MercatorBrowserTest
         output.WriteLine($"FAB on the {device} in {clock.ElapsedMilliseconds} ms");
         download.SuggestedFilename.Should().EndWith("-jlcpcb.zip");
         var names = Entries(await File.ReadAllBytesAsync(await download.PathAsync()));
-        foreach (var extension in new[] { ".GTL", ".GBL", ".GTS", ".GBS", ".GTO", ".GKO", "-PTH.drl", ".gbrjob", "-BOM.csv", "-CPL.csv" })
+        foreach (var extension in new[] { ".GTL", ".GBL", ".GTS", ".GBS", ".GTO", ".GKO", ".gbrjob", "-BOM.csv", "-CPL.csv" })
             names.Any(name => name.EndsWith(extension, StringComparison.Ordinal)).Should().BeTrue($"the zip holds the {extension} file");
+        // The board has only the 0603's surface pads and a track: no hole, so no drill file (fab.ts writes one per kind of hole there is).
+        names.Any(name => name.EndsWith(".drl", StringComparison.Ordinal)).Should().BeFalse("the board has no hole");
         await Pw.Expect(fab).ToBeHiddenAsync(new() { Timeout = Timeout });
         // The fab chosen stays in the design.
         await SavedAsync(page);

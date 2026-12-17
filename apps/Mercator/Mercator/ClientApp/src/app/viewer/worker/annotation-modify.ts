@@ -78,7 +78,6 @@ import { pcbCheck, pcbDangling } from './pcb-check';
 import { exportComponent, pcbComponents } from './pcb-library';
 import { pcbBoardState, pcbTrayChoice } from './pcb-board';
 import { boardStack } from './pcb-board-setup';
-import { pcbBom, pcbBoardExport, pcbFab, pcbFabFacts } from './pcb-fab';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 
@@ -184,13 +183,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       return { kind: 'pcbProbe', probe };
     }
     if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport') {
-      // §5.7 F4-F6: the board's manufacturing outputs and the BOM, from the session as it is now.
-      const document = host.view.builder.entities([]).document;
-      const design = isPcbDesign(document) ? document.header.pcb : null;
-      if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null ? null : await pcbFabFacts(host, document, design) };
-      if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null ? [] : await pcbFab(host, document, design, query.request) };
-      if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
-      return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
+      // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
+      throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
