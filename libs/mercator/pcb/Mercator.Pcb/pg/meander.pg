@@ -1,0 +1,159 @@
+// The pure geometry of differential pairs and length tuning (docs/mercator_pcb_PRD.md §5.9 A3, D14). router.pg holds the part that needs the
+// world (the clearance, the grid, the shove); this file holds what is plain lists of x, y pairs, so it can be tested and reused on its own.
+//
+// - A pair is routed as one fat centre line; the two lines are its offsets at +-(gap + width) / 2. Where the centre line turns by 45 or 90
+//   degrees the two offsets are mitred: each offset line is the intersection of its two neighbouring offset lines, so the inner and outer
+//   lines stay parallel to the centre line and the gap between them is constant all along.
+// - A meander is a series of bumps on a straight segment. An accordion bump has 45 degree ramps (trapezoid: up, across, down), a trombone
+//   bump has square corners. A bump adds `bumpGain * amplitude` to the length of the track.
+// Lengths are in mm.
+
+import "std.collections"
+import { Math } from "std.math"
+
+// The extra length of one accordion bump per mm of amplitude: two 45 degree ramps (sqrt(2) each) instead of two legs along the segment.
+let accordionGain: f64 = 0.8284271247461903
+// The extra length of one trombone bump per mm of amplitude: two legs out and back.
+let trombonGain: f64 = 2.0
+
+// The length of a polyline given as x, y pairs.
+fn polylineLength(points: List<f64>): f64 {
+  var total = 0.0
+  for i in 0..(points.count / 2 - 1) {
+    let dx = points[2 * i + 2] - points[2 * i]
+    let dy = points[2 * i + 3] - points[2 * i + 1]
+    total += Math.sqrt(dx * dx + dy * dy)
+  }
+  return total
+}
+
+// The lengths of a pair's two sides and their skew: [a, b, a - b].
+fn pairLengths(a: List<f64>, b: List<f64>): List<f64> {
+  let out = List<f64>()
+  let la = polylineLength(a)
+  let lb = polylineLength(b)
+  out.add(la)
+  out.add(lb)
+  out.add(la - lb)
+  return out
+}
+
+// The polyline without repeated points.
+fn dedupePoints(points: List<f64>): List<f64> {
+  let out = List<f64>()
+  for i in 0..(points.count / 2) {
+    let n = out.count
+    if n < 2 || Math.abs(out[n - 2] - points[2 * i]) > 0.000000001 || Math.abs(out[n - 1] - points[2 * i + 1]) > 0.000000001 {
+      out.add(points[2 * i])
+      out.add(points[2 * i + 1])
+    }
+  }
+  return out
+}
+
+// The polyline moved by `distance` to the left of its direction (to the right when negative), with mitred corners. The input must have no
+// repeated points. Returns an empty list when a corner turns back on itself, or when a segment is shorter than its two corners' trims, so
+// that the offset would run backwards.
+fn offsetPolyline(points: List<f64>, distance: f64): List<f64> {
+  let out = List<f64>()
+  let n = points.count / 2
+  if n < 2 {
+    return out
+  }
+  // Unit direction and left normal of every segment.
+  let dxs = List<f64>()
+  let dys = List<f64>()
+  for i in 0..(n - 1) {
+    let dx = points[2 * i + 2] - points[2 * i]
+    let dy = points[2 * i + 3] - points[2 * i + 1]
+    let len = Math.sqrt(dx * dx + dy * dy)
+    if len < 0.000000001 {
+      return out
+    }
+    dxs.add(dx / len)
+    dys.add(dy / len)
+  }
+  out.add(points[0] - dys[0] * distance)
+  out.add(points[1] + dxs[0] * distance)
+  for i in 1..(n - 1) {
+    let n1x = -dys[i - 1]
+    let n1y = dxs[i - 1]
+    let n2x = -dys[i]
+    let n2y = dxs[i]
+    let denom = 1.0 + n1x * n2x + n1y * n2y
+    if denom < 0.000001 {
+      return List<f64>()
+    }
+    out.add(points[2 * i] + distance * (n1x + n2x) / denom)
+    out.add(points[2 * i + 1] + distance * (n1y + n2y) / denom)
+  }
+  out.add(points[2 * n - 2] - dys[n - 2] * distance)
+  out.add(points[2 * n - 1] + dxs[n - 2] * distance)
+  // A segment that now runs against its original direction was eaten by the corners' trims.
+  for i in 0..(n - 1) {
+    let ex = out[2 * i + 2] - out[2 * i]
+    let ey = out[2 * i + 3] - out[2 * i + 1]
+    if ex * dxs[i] + ey * dys[i] < -0.000000001 {
+      return List<f64>()
+    }
+  }
+  return out
+}
+
+// The two octilinear segments from (px, py) to (tx, ty): a diagonal and a straight one, the diagonal first or last. The start is included,
+// the end too; repeated points are left out.
+fn octilinearPath(px: f64, py: f64, tx: f64, ty: f64, diagFirst: bool): List<f64> {
+  let out = List<f64>()
+  out.add(px)
+  out.add(py)
+  let dx = tx - px
+  let dy = ty - py
+  let adx = Math.abs(dx)
+  let ady = Math.abs(dy)
+  let m = Math.min(adx, ady)
+  let sx = if dx < 0.0 { -1.0 } else { 1.0 }
+  let sy = if dy < 0.0 { -1.0 } else { 1.0 }
+  if m > 0.000000001 && Math.abs(adx - ady) > 0.000000001 {
+    if diagFirst {
+      out.add(px + sx * m)
+      out.add(py + sy * m)
+    } else {
+      out.add(tx - sx * m)
+      out.add(ty - sy * m)
+    }
+  }
+  if adx > 0.000000001 || ady > 0.000000001 {
+    out.add(tx)
+    out.add(ty)
+  }
+  return out
+}
+
+// One bump on a segment from (ax, ay) along the unit vector (ux, uy): it starts `at` along the segment, rises by `amplitude` to the side
+// given by `side` (+1 left, -1 right), runs `top` along, and comes back. Accordion (style 0) has 45 degree ramps, trombone (style 1) square
+// corners. Returns the four corners as x, y pairs.
+fn bumpPoints(ax: f64, ay: f64, ux: f64, uy: f64, at: f64, amplitude: f64, top: f64, side: f64, style: i32): List<f64> {
+  let nx = -uy * side
+  let ny = ux * side
+  let ramp = if style == 0 { amplitude } else { 0.0 }
+  let out = List<f64>()
+  out.add(ax + ux * at)
+  out.add(ay + uy * at)
+  out.add(ax + ux * (at + ramp) + nx * amplitude)
+  out.add(ay + uy * (at + ramp) + ny * amplitude)
+  out.add(ax + ux * (at + ramp + top) + nx * amplitude)
+  out.add(ay + uy * (at + ramp + top) + ny * amplitude)
+  out.add(ax + ux * (at + 2.0 * ramp + top))
+  out.add(ay + uy * (at + 2.0 * ramp + top))
+  return out
+}
+
+// The length a bump of this style adds per mm of amplitude.
+fn bumpGain(style: i32): f64 {
+  return if style == 0 { accordionGain } else { trombonGain }
+}
+
+// How far along the segment a bump of this amplitude reaches: its start to its end.
+fn bumpSpan(style: i32, amplitude: f64, top: f64): f64 {
+  return if style == 0 { 2.0 * amplitude + top } else { top }
+}
