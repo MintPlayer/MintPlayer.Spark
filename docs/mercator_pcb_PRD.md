@@ -16,7 +16,10 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P8, interchange**, on `feat/851-mercator-pcb-p8`, rebased onto master after P7 merged (`fbe278e3f`). Its steps I1–I8 are
+- **NOW: the follow-ups from the production demo** (2026-12-17), issues #876–#901, in one pull request from
+  `feat/851-pcb-followups`. Their PRD and plan: `docs/mercator_pcb_followups_PRD.md`. P0–P8 are all merged; P8 as #875
+  (`78a2efc53`).
+- **P8, interchange**, merged as #875; it was on `feat/851-mercator-pcb-p8`, rebased onto master after P7 merged (`fbe278e3f`). Its steps I1–I8 are
   §5.11. I1, I2–I3, I4 and I5 came from agents, each in its own worktree; I6 and I7 are the main thread's.
 - **D26, PLACE on the board** (the owner's report from production, 2026-12-17): its own pull request, #874, from
   `fix/851-pcb-sheet-tools`. D26 itself is in §3 there.
@@ -2794,7 +2797,8 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P5 merged as #870 (2026-12-17, `ee087d4c5`).
 - [x] P6: advanced layout (S9). The steps are §5.9. Merged as #872 (`08bbc436e`), which replaced #871.
 - [x] P7: the board in 3D. The steps are §5.10. Merged as #873 (`fbe278e3f`).
-- [ ] P8: interchange, on `feat/851-mercator-pcb-p8`. The steps are §5.11.
+- [x] P8: interchange. The steps are §5.11. Merged as #875 (`78a2efc53`), which closes the stages.
+- [ ] The follow-ups from the production demo (#876–#901), one pull request: `docs/mercator_pcb_followups_PRD.md`.
 
 ## 8. Risks
 
