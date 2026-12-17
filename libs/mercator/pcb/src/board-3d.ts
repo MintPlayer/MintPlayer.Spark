@@ -92,11 +92,35 @@ const FR4: Rgba3D = [0.62, 0.56, 0.34, 1];
 const BODY_GREY: Rgba3D = [0.16, 0.16, 0.17, 1];
 const LEAD_GREY: Rgba3D = [0.7, 0.7, 0.72, 1];
 
-/** The covered copper shows through the mask: a lighter shade of the mask's colour. */
-const lighter = (c: Rgba3D): Rgba3D => [c[0] + (1 - c[0]) * 0.3, c[1] + (1 - c[1]) * 0.3, c[2] + (1 - c[2]) * 0.3, 1];
+const COPPER: Rgba3D = [0.72, 0.45, 0.2, 1];
+/** How much of the covered copper's colour is copper (followups PRD D9); the rest is the mask's colour. */
+const COVERED_COPPER_SHARE = 0.7;
+/** The mask's opacity over bare board, and over covered copper (lower, so the copper shows as a lighter ridge; followups PRD D9). */
+export const MASK_ALPHA = 0.9;
+export const MASK_ALPHA_OVER_COPPER = 0.6;
+
+/** Covered copper is copper-toned under the mask: a blend of the mask's colour and copper (followups PRD D9, #886). */
+export const coveredCopperColor = (c: Rgba3D): Rgba3D => [
+  c[0] * (1 - COVERED_COPPER_SHARE) + COPPER[0] * COVERED_COPPER_SHARE,
+  c[1] * (1 - COVERED_COPPER_SHARE) + COPPER[1] * COVERED_COPPER_SHARE,
+  c[2] * (1 - COVERED_COPPER_SHARE) + COPPER[2] * COVERED_COPPER_SHARE,
+  1,
+];
+
+/** What the eye sees of a mask colour over bare board and over covered copper: the two composites (followups PRD D9). */
+export function maskedLooks(maskName: string): { readonly plain: Rgba3D; readonly overCopper: Rgba3D } {
+  const m = colorOf(MASKS, maskName);
+  const over = (top: Rgba3D, alpha: number, under: Rgba3D): Rgba3D => [
+    top[0] * alpha + under[0] * (1 - alpha),
+    top[1] * alpha + under[1] * (1 - alpha),
+    top[2] * alpha + under[2] * (1 - alpha),
+    1,
+  ];
+  return { plain: over(m, MASK_ALPHA, FR4), overCopper: over(m, MASK_ALPHA_OVER_COPPER, coveredCopperColor(m)) };
+}
 
 // The heights above the board's surface (mm), mirrored below the bottom.
-const Z_COVERED = 0.018;
+const Z_COVERED = 0.024;
 const Z_MASK = 0.03;
 const Z_EXPOSED = 0.035;
 const Z_SILK = 0.045;
@@ -319,11 +343,15 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
       const pieces = piecesOf(paths);
       if (pieces.length) items.push({ kind: 'flat', layer: layerName, side, pieces, z: zOn(side, T, offset), color });
     };
-    flat('copper', covered, Z_COVERED, lighter(maskColor));
+    flat('copper', covered, Z_COVERED, coveredCopperColor(maskColor));
     flat('copper', exposed, Z_EXPOSED, finishColor);
 
     // The mask: the board's area minus the openings (the drills are already out of the area).
-    flat('mask', minus(area, open), Z_MASK, [maskColor[0], maskColor[1], maskColor[2], 0.9]);
+    // Over the covered copper the mask is more transparent, so tracks and pours read as ridges (followups PRD D9, #886).
+    const masked = minus(area, open);
+    const overCopper = masked.length && covered.length ? intersect(masked, covered, FillRule.NonZero) : [];
+    flat('mask', overCopper.length ? minus(masked, covered) : masked, Z_MASK, [maskColor[0], maskColor[1], maskColor[2], MASK_ALPHA]);
+    flat('mask', overCopper, Z_MASK, [maskColor[0], maskColor[1], maskColor[2], MASK_ALPHA_OVER_COPPER]);
 
     // The silkscreen, kept off the openings as the fabs do.
     const ink: Paths64 = [];

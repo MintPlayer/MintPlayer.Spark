@@ -373,6 +373,15 @@ Each spike answers one question, records the answer here with its evidence, and 
     space. Fills are derived: the page fills each zone (`boardWithFills`).
 - **S2 (#885): pours in 3D, reproduced.** A unit test that builds `board3d` from a fab board with a full-board pour and
   many clearance holes, counting the pieces and triangles that reach the mesh. Answers: where the pour is lost.
+  - **Done (M3, written without running code; the owner's final run is the proof):** `board-3d.test.ts` "keeps a full-board
+    pour with many clearance holes, down to its triangles" feeds a 48 x 38 mm pour with 130 round holes through
+    `holeFreePieces` (`pours.ts:266`), `board3d` (`board-3d.ts` regions union) and `flatPolygon` (`view3d/src/mesh.ts`, earcut),
+    and compares the area of the pieces and of the triangles with the pour's. If a stage drops the pour, that test names it.
+  - **Reading found no loss in the geometry:** the strips abut along their cuts, the non-zero union merges them, and
+    `collect` keeps every hole. What reading did find is why a pour that does reach the mesh is invisible: covered copper
+    was a 30 % tint of the mask colour, 0.012 mm under a 0.9-alpha mask (`Z_COVERED` 0.018, `Z_MASK` 0.03), so a pour (always
+    under the mask) was close to indistinguishable from the bare mask. That is #886's cause too, and D9's colours and mask
+    alpha (over copper 0.6) are the fix for what the eye sees. If the test fails, the failing stage is the cause: record it here.
 - **S3 (#876): the models in the packs.** Measure LibrePCB's models across every pinned library (Base, Connectors, the
   vendor libraries): count, size, compressed size, how many footprints name one. Confirm the footprint's model transform
   against BOARD3D (the demo's turned SOT-23 and SOD-123 were our footprints, not LibrePCB's).
