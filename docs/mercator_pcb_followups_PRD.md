@@ -397,6 +397,18 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **S8 (#901): footprint filters.** How many KiCad symbols name no footprint, and how often their `ki_fp_filters` with the
   pin count give a short, right list.
 - **S9 (#889): the footprint editor's redraw.** Reproduce it in the browser and find which mode change drops the tiles.
+  - **Found by reading (M6, 2026-12-17), not yet in the browser; the hypothesis is half right.**
+    - Refuted, for the drawing: the baked tiles and the edit layer are both built with `layers: 'all'` (`view.worker.ts:594`,
+      `:2242`), so every layer's primitives are in them, each carrying its layer index. Whether a layer draws is the layer
+      texture (`renderer.setLayers`, `renderer.ts:410`), which the worker re-posts on any layer put (`noteLayers`,
+      `view.worker.ts:2807`, message `layers`, handled at `drawing-viewer.component.ts:6318`). A mode change moves no entity between
+      tiles and edit layer, so no tile needs rebuilding to be drawn.
+    - Confirmed, for the rest: `setLayerMode` passed no owners to `applyEdit`, so `postEdited` posted no `layers` for any owner and
+      the page kept the edit layer's tiles **and snaps** (`snaps.setEdits`) it had built before the change. Snap geometry follows the
+      layer's state, so the page's copy of the session's own shapes went stale on exactly the layer that changed.
+    - Fix (D26): `setLayerMode` now passes the owners that hold an entity on that layer (`ownersOnLayer`, `layer-mode-edit.ts`), so
+      their edit layers and snaps are rebuilt and posted with the change. Left for the hand check: whether this alone cures the
+      reported blank footprint editor; if not, the page's `layers` handler (`sessionModes`) is the next place to look.
 
 ## 6. Milestones (one pull request)
 
@@ -444,8 +456,19 @@ Each spike answers one question, records the answer here with its evidence, and 
     the Checks window words (`app.pcbDrcNoNet`).
   - Tests: `pcb-board-sync.test.ts` (ids kept through an update, a merge, the name tie, the block's pads), `drc.test.ts` and
     `pcb-checks-state.spec.ts` (the words).
+- [x] M6 written (2026-12-17) on `m6-pcb-editors`, not yet type-checked or run:
+  - #891 (D17): `addLayers` gives each part layer the board's colour (`boardLayerColor`) and silk and fab 0.13 mm (the nearest
+    standard weight to 0.12), the courtyard 0.05 mm; a symbol's one layer is left as it was.
+  - #896 (D18): a footprint has the Checks window; `pcbFootprintCheck` reads it as a board of one part and runs DRC's silk-to-pad
+    and silk-width passes, plus `courtyardAroundPads` (new: DRC had no such pass, only courtyard against courtyard).
+  - #898 (D23): a click on the name in the toolbar edits it, saved through Spark's `get` and `update` of the `Drawing`. The
+    command is `renameDrawing` with the alias RENAMEDRAWING: RENAME is AutoCAD's, for named objects, and is no Mercator alias yet.
+  - #899 (D24): `spark-shell` reads the state `bs-shell` starts in (`isShellOpen`) after the first render. Not the width: the
+    shell's doc says nothing there re-derives a pixel width. ng-spark minor release.
+  - #888 (D25): `refresh(signal)`, tied to the viewer by `StylesPage.detach`; an abort is not logged.
+  - #889 (D26): S9 above; `ownersOnLayer`.
 - [ ] Spikes S2–S9 (§5).
-- [ ] M2–M7 (§6).
+- [ ] M2–M5, M7 (§6).
 
 ## 8. Risks
 

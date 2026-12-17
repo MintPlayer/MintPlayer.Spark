@@ -38,6 +38,13 @@ describe('layerModeEdit', () => {
     expect(editLayerFor(null, [locked])).toBeNull();
   });
 
+  it('names the owners with an entity on the layer, once each (#889)', () => {
+    const held: Record<string, { layer: { name: string } | null }[]> = { A: [{ layer: { name: 'Walls' } }], B: [{ layer: { name: 'Roads' } }, { layer: null }], C: [] };
+    expect(ownersOnLayer(['A', 'B', 'C', 'A'], 'Walls', (owner) => held[owner])).toEqual(['A']);
+    expect(ownersOnLayer(['A', 'B'], 'Roads', (owner) => held[owner])).toEqual(['B']);
+    expect(ownersOnLayer(['C'], 'Walls', (owner) => held[owner])).toEqual([]);
+  });
+
   it('does not register it twice', () => {
     const known: [string, RecordObject] = ['99', { $t: 'AppId', name: LAYER_APP }];
     const edit = layerModeEdit('layerMode', layer, 'frozen', { table, records: [known] }, () => 0x100)!;

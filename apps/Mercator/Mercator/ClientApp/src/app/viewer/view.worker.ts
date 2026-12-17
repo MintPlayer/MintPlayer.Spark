@@ -220,7 +220,7 @@ import { isPcbKind, type DrawingKind } from './style-protocol';
 import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { boundaryChange, remapCopies } from './associative-change';
-import { editLayerFor, isMercatorAppId, layerModeEdit } from './layer-mode-edit';
+import { editLayerFor, isMercatorAppId, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
@@ -2352,7 +2352,10 @@ async function setLayerMode(view: Opened, request: Extract<ViewRequest, { type: 
     view.saves.placed(edit.registered, HEAD_PLACE);
   }
   view.history.record(edit.command);
-  await applyEdit(view, edit.command.operations, [], started);
+  // Followups PRD D26 (#889): the owners with entities on the layer have their edit layers and snaps built again, so the page's copy
+  // follows the layer's new state rather than the one it was built in.
+  const owners = ownersOnLayer([...view.layoutOwners, ...view.cells.map((cell) => cell.owner)], request.layer, (owner) => view.builder.editEntities(owner).entities.map(([, entity]) => entity));
+  await applyEdit(view, edit.command.operations, owners, started);
 }
 
 /**
