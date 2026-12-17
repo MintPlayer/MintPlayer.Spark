@@ -1,0 +1,23 @@
+{
+  "name": "@mintplayer/mercator-view3d",
+  "version": "0.0.0-PLACEHOLDER",
+  "private": true,
+  "description": "Mercator's framework-free 3D library on WebGL2 (docs/mercator_pcb_PRD.md D20, §5.10): meshes, lines and point chunks, an orbit camera, glTF, OBJ and STEP models, and a GLB writer. Made for boards and for large point sets.",
+  "keywords": ["3d", "webgl2", "gltf", "obj", "step", "point-cloud", "mintplayer"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MintPlayer/MintPlayer.Spark",
+    "directory": "libs/mercator/view3d"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "earcut": "3.2.4"
+  },
+  "scripts": {
+    "test": "vitest run"
+  }
+}
