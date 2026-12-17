@@ -2,10 +2,12 @@ import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnaps
 import { describe, expect, it } from 'vitest';
 import { sketchPaneOptions } from './sketch-panes';
 import { toolSetOf, type ToolTree } from './tool-presets';
-import { withNewWindow, withoutWindow } from './tool-tree';
+import { toolShown } from './tool-commands';
+import { shownTree, withNewWindow, withoutWindow } from './tool-tree';
 import {
   AIDS_PANE,
   arrangedLayout,
+  BOARD_PANE,
   CHECKS_PANE,
   CUSTOMIZE_PANE,
   defaultToolLayout,
@@ -63,11 +65,21 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-3)).toEqual([TYPED_NUMBERS_PANE, CHECKS_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-4)).toEqual([TYPED_NUMBERS_PANE, CHECKS_PANE, BOARD_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
     expect(untitled(CHECKS_PANE)).toEqual(untitled(POINTS_PANE));
+  });
+
+  it('has the Board window in a PCB design only, a list window (PCB PRD §5.6 B2)', () => {
+    const { tree } = own();
+    expect(toolWindows(tree, false, t).some((window) => window.pane === BOARD_PANE)).toBe(false);
+    const design = toolWindows(tree, false, t, true);
+    expect(design.find((window) => window.pane === BOARD_PANE)).toEqual({ pane: BOARD_PANE, title: 'app.windowBoard', icon: 'tool-pcbPlaceBoard' });
+    const options = toolPaneOptions(design, false, t);
+    const untitled = (pane: string) => ({ ...options[pane], title: '' });
+    expect(untitled(BOARD_PANE)).toEqual(untitled(POINTS_PANE));
   });
 
   it('has the Customize window only while customizing (D18)', () => {
@@ -280,10 +292,12 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
 
   it('opens the windows in two columns on the end-to-end tests’ screen, as before the stage’s tools (annotation PRD D30)', () => {
     // 1520 × 860 less the side menu and the header. The Annotate window with every tool of the stage was 820 px high, and pushed
-    // the windows into three columns over the drawing.
-    const windows = defaultToolLayout(dockOf(ALL, { width: 1280, height: 750 })).floating;
+    // the windows into three columns over the drawing. The tests' drawings are plain ones: the dock counts the buttons they show
+    // (PCB PRD §5.6), never a PCB design's groups.
+    const plain = shownTree(ALL, (command) => toolShown(command, false, false, 'Drawing'));
+    const windows = defaultToolLayout(dockOf(plain, { width: 1280, height: 750 })).floating;
     expect(new Set(windows.map((window) => window.bounds.left)).size).toBe(2);
-    expect(stacks(defaultToolLayout(dockOf(ALL, { width: 1280, height: 750 })))).toEqual([
+    expect(stacks(defaultToolLayout(dockOf(plain, { width: 1280, height: 750 })))).toEqual([
       ['select', 'navigate', 'measure'],
       ['draw', 'annotate', 'survey'],
       ['modify', 'organise'],

@@ -27,6 +27,7 @@ import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
+import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
 import { StylesPanelComponent } from '../viewer/styles-panel.component';
 import { CustomizePanelComponent } from './customize-panel.component';
@@ -50,10 +51,11 @@ import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import type { DrawingKind } from '../viewer/style-protocol';
 import { toolCommands, toolShown } from './tool-commands';
+import type { ToolTree } from './tool-presets';
 import { modePressed } from './tool-modes';
 import { ToolSetService } from './tool-set.service';
 import { whenStill } from './when-still';
-import { barGroups, isOwn, withBarChange, type ToolBarGroup } from './tool-tree';
+import { barGroups, isOwn, shownTree, withBarChange, type ToolBarGroup } from './tool-tree';
 import {
   AIDS_PANE,
   arrangedLayout,
@@ -69,6 +71,7 @@ import {
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
+  BOARD_PANE,
   CHECKS_PANE,
   STYLES_PANE,
   TAB_FONT,
@@ -130,6 +133,7 @@ const SIZE_TOOL = 'cycleSize';
     PointsPanelComponent,
     TimelineComponent,
     TypedNumbersPanelComponent,
+    PcbBoardPanelComponent,
     PcbChecksPanelComponent,
     SparkIconComponent,
     StylesPanelComponent,
@@ -160,6 +164,7 @@ export default class EditorComponent {
   protected readonly pointsPane = POINTS_PANE;
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
   protected readonly checksPane = CHECKS_PANE;
+  protected readonly boardPane = BOARD_PANE;
   protected readonly timelinePane = TIMELINE_PANE;
   protected readonly customizePane = CUSTOMIZE_PANE;
   protected readonly isStarter = isStarterKey;
@@ -463,7 +468,16 @@ export default class EditorComponent {
   }
 
   private toolDock(): ToolDock {
-    return { tree: this.tools.tree(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
+    return { tree: this.shownTools(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
+  }
+
+  /** The tree the dock lays the windows out by: the buttons this drawing shows, as the bars do; all of them while customizing. */
+  private shownTools(): ToolTree {
+    if (this.customizing()) return this.tools.tree();
+    const styleDrawing = this.styleDrawing();
+    const finger = this.finger();
+    const kind = this.drawingKind();
+    return shownTree(this.tools.tree(), (command) => toolShown(command, styleDrawing, finger, kind));
   }
 
   /**

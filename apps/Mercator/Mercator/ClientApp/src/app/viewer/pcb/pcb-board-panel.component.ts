@@ -1,0 +1,55 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { BOARD_UNITS } from '@mintplayer/mercator-core';
+import { BOARD_GRIDS, boardGridLabel, boardGridOf, type BoardGrid } from '@mintplayer/mercator-snap';
+import { Color } from '@mintplayer/ng-bootstrap';
+import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
+import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsFormComponent } from '@mintplayer/ng-bootstrap/form';
+import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
+import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
+import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
+import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import type { PcbBoardState } from '../annotate/annotation.protocol';
+
+/**
+ * The Board window (docs/mercator_pcb_PRD.md §5.6 B2, D4): the board follows the schematic as it changes; Freeze stops that, and the
+ * window counts what waits until Unfreeze applies it, as one step. The unplaced tray lists the parts whose footprint is not on the
+ * board yet, by designator: "Place" starts PLACEBOARD with that part. The grid and the unit (§5.6 B9, D10) are the design's own settings.
+ */
+@Component({
+  selector: 'app-pcb-board-panel',
+  imports: [BsBadgeComponent, BsButtonTypeDirective, BsFormComponent, BsSelectComponent, BsSelectOption, BsTableComponent, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  templateUrl: './pcb-board-panel.component.html',
+  styleUrl: './pcb-board-panel.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  // The rest goes to the drawing: Ctrl+Z takes a change back, a letter starts a command.
+  host: { 'data-own-keys': 'ArrowDown ArrowUp Enter Space' },
+})
+export class PcbBoardPanelComponent {
+  /** The board's state; null when the drawing is no design. */
+  readonly state = input.required<PcbBoardState | null>();
+  readonly freeze = output<boolean>();
+  readonly place = output<number>();
+  /** §5.6 B9: a grid or a unit chosen; the page stores it in the design, as one step. */
+  readonly units = output<{ grid?: number; gridUnit?: string; displayUnit?: string }>();
+
+  protected readonly colors = Color;
+  protected readonly gridLabel = boardGridLabel;
+  protected readonly unitList = BOARD_UNITS;
+  /** The presets, and the design's own grid when it is none of them. */
+  protected readonly grids = computed((): readonly BoardGrid[] => {
+    const state = this.state();
+    if (state === null || boardGridOf(state.grid) !== null) return BOARD_GRIDS;
+    const unit = state.gridUnit === 'mm' ? 'mm' : 'mil';
+    return [...BOARD_GRIDS, { mm: state.grid, unit, value: Math.round((unit === 'mm' ? state.grid : state.grid / 0.0254) * 1e4) / 1e4 }];
+  });
+  protected readonly grid = computed(() => {
+    const state = this.state();
+    return state === null ? null : (this.grids().find((grid) => Math.abs(grid.mm - state.grid) < 1e-6) ?? null);
+  });
+
+  protected chooseGrid(grid: BoardGrid | null): void {
+    if (grid !== null) this.units.emit({ grid: grid.mm, gridUnit: grid.unit });
+  }
+}

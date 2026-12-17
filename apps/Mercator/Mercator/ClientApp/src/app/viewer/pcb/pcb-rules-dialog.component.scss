@@ -1,0 +1,41 @@
+/* RULES' form (PCB PRD §5.6 B7): the preset's date, the user's own preset, and the classes and nets as compact tables. */
+.note {
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+.stale strong {
+  color: var(--bs-warning-text-emphasis, #997404);
+}
+
+.save-mine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+
+  input {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+}
+
+h6 {
+  margin-top: 0.75rem;
+}
+
+.classes input {
+  width: 100%;
+  min-width: 4rem;
+}
+
+/* The class's name is text, wider than its numbers: "Default" showed cut at 4rem. */
+.classes td:first-child input {
+  min-width: 7rem;
+}
+
+.nets td:first-child {
+  font-family: var(--bs-font-monospace, monospace);
+  vertical-align: middle;
+}

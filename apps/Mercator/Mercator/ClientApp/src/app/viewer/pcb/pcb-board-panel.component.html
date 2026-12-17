@@ -1,0 +1,68 @@
+@let board = state();
+@if (board === null) {
+  <p class="none" data-pcb-board-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
+} @else {
+  <div class="board" data-pcb-board>
+    <div class="tools">
+      @if (board.frozen) {
+        <span class="frozen" data-pcb-board-frozen>
+          <spark-icon name="tool-pcbFreeze" />
+          {{ 'app.pcbBoardFrozen' | t }}
+          <bs-badge color="warning" [unit]="'app.pcbBoardWaiting' | t" data-pcb-board-pending>{{ board.pending }}</bs-badge>
+        </span>
+        <button type="button" [color]="colors.primary" [title]="'app.pcbBoardUnfreezeTitle' | t" (click)="freeze.emit(false)" data-pcb-board-unfreeze>
+          {{ 'app.pcbBoardUnfreeze' | t }}
+        </button>
+      } @else {
+        <span class="live" data-pcb-board-live>{{ 'app.pcbBoardLive' | t }}</span>
+        <button type="button" [color]="colors.secondary" [title]="'app.pcbBoardFreezeTitle' | t" (click)="freeze.emit(true)" data-pcb-board-freeze>
+          {{ 'app.pcbBoardFreeze' | t }}
+        </button>
+      }
+    </div>
+
+    <!-- §5.6 B9 (D10): the board's grid and the unit the design shows its lengths in, each its own setting. -->
+    <bs-form class="units">
+      <label for="pcb-board-grid">{{ 'app.pcbBoardGrid' | t }}</label>
+      <bs-select id="pcb-board-grid" [title]="'app.pcbBoardGridTitle' | t" [ngModel]="grid()" (ngModelChange)="chooseGrid($event)" data-pcb-board-grid>
+        @for (g of grids(); track g.mm) {
+          <option [ngValue]="g" [attr.data-pcb-grid]="gridLabel(g)">{{ gridLabel(g) }}</option>
+        }
+      </bs-select>
+      <label for="pcb-board-unit">{{ 'app.pcbBoardUnit' | t }}</label>
+      <bs-select id="pcb-board-unit" [title]="'app.pcbBoardUnitTitle' | t" [ngModel]="board.displayUnit" (ngModelChange)="units.emit({ displayUnit: $event })" data-pcb-board-unit>
+        @for (unit of unitList; track unit) {
+          <option [ngValue]="unit">{{ unit }}</option>
+        }
+      </bs-select>
+    </bs-form>
+
+    @if (!board.frozen) {
+      <h6 class="heading">{{ 'app.pcbBoardTray' | t }} <bs-badge color="secondary" data-pcb-board-unplaced>{{ board.unplaced.length }}</bs-badge></h6>
+      @if (board.unplaced.length === 0) {
+        <p class="none" data-pcb-board-tray-empty>{{ 'app.pcbBoardTrayEmpty' | t }}</p>
+      } @else {
+        <div class="list" data-pcb-board-tray>
+          <bs-table [hover]="true">
+            <tbody>
+              @for (part of board.unplaced; track part.part) {
+                <tr [attr.data-pcb-tray-row]="part.designator">
+                  <td class="designator">{{ part.designator }}</td>
+                  <td class="component">
+                    <span>{{ part.component }}</span>
+                    <span class="footprint">{{ part.footprint }}</span>
+                  </td>
+                  <td class="buttons">
+                    <button type="button" [color]="colors.secondary" [title]="'app.pcbBoardPlaceTitle' | t" (click)="place.emit(part.part)" data-pcb-tray-place>
+                      {{ 'app.pcbBoardPlace' | t }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+      }
+    }
+  </div>
+}

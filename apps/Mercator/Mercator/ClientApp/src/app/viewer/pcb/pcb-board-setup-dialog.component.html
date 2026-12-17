@@ -1,0 +1,71 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbBoardSetup' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-board-setup>
+      @if (stack() === null) {
+        <p data-pcb-board-setup-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      } @else {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-board-copper">{{ 'app.pcbBoardSetupCopper' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-board-copper" [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-board-copper>
+                @for (count of presets; track count) {
+                  <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          @for (layer of layers(); track layer.name) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" [attr.for]="'pcb-board-weight-' + layer.name">{{ layer.name }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select
+                  [id]="'pcb-board-weight-' + layer.name"
+                  [title]="'app.pcbBoardSetupWeightTitle' | t"
+                  [ngModel]="layer.ounces"
+                  (ngModelChange)="setWeight(layer.name, $event)"
+                  [attr.data-pcb-board-weight]="layer.name"
+                >
+                  @for (ounces of weightsOffered; track ounces) {
+                    <option [ngValue]="ounces">{{ ounces }} oz</option>
+                  }
+                </bs-select>
+              </div>
+            </div>
+          }
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-board-thickness">{{ 'app.pcbBoardSetupThickness' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-board-thickness" [title]="'app.pcbBoardSetupThicknessTitle' | t" [ngModel]="thickness()" (ngModelChange)="thickness.set($event)" data-pcb-board-thickness>
+                @for (mm of thicknessChoices(); track mm) {
+                  <option [ngValue]="mm">{{ mm }} mm</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-board-finish">{{ 'app.pcbBoardSetupFinish' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-board-finish" [title]="'app.pcbBoardSetupFinishTitle' | t" [ngModel]="finish()" (ngModelChange)="finish.set($event)" data-pcb-board-finish>
+                @for (key of finishes; track key) {
+                  <option [ngValue]="key">{{ finishName(key) | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+        </bs-grid>
+        @if (kept().length > 0) {
+          <p data-pcb-board-setup-kept>{{ 'app.pcbBoardSetupKept' | t }} {{ kept().join(', ') }}</p>
+        }
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-board-setup-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="stack() === null" [title]="'app.pcbBoardSetupApplyTitle' | t" (click)="apply()" data-pcb-board-setup-apply>
+      {{ 'app.pcbBoardSetupApply' | t }}
+    </button>
+  </ng-container>
+</bs-modal>

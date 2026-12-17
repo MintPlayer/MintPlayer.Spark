@@ -4,6 +4,8 @@ import { coordinateRows } from './coordinates';
 import { BELGIAN_LAMBERT_72 } from './crs';
 import { measureReadout } from './measure';
 import {
+  BOARD_DECIMALS,
+  BOARD_UNITS,
   drawingUnitOf,
   formatArea,
   formatDrawingArea,
@@ -43,6 +45,19 @@ describe('parseLength', () => {
     expect(parseLength('abc', 'm')).toBeNull();
     expect(parseLength('5 parsec', 'm')).toBeNull();
     expect(parseLength('1,2', 'm')).toBe(1.2);
+  });
+});
+
+describe('a PCB design\'s mil (PCB PRD D10)', () => {
+  it('reads and shows mil, which a mile never takes', () => {
+    expect(parseDrawingLength('50mil', lengthScaleOf('mm', 4))).toBeCloseTo(1.27, 12);
+    expect(parseDrawingLength('50', { unit: 'mil', metresPerDrawingUnit: 0.001 })).toBeCloseTo(1.27, 12);
+    expect(parseLength('1mi', 'mm')).toBe(1609.344);
+    expect(formatDrawingLength(1.27, { unit: 'mil', metresPerDrawingUnit: 0.001, decimals: BOARD_DECIMALS.mil })).toBe('50.0');
+    expect(formatDrawingLength(1.27, { unit: 'mm', metresPerDrawingUnit: 0.001, decimals: BOARD_DECIMALS.mm })).toBe('1.270');
+    expect(insUnitsOf('mil')).toBe(9);
+    expect(LENGTH_UNITS).not.toContain('mil');
+    expect(BOARD_UNITS).toEqual(['mm', 'mil', 'in']);
   });
 });
 

@@ -1433,6 +1433,17 @@ function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, conte
   const om = multiply(m, ocs(entity.normal, entity.elevation));
   const loops = hatchLoops(entity, om);
   if (loops.length === 0) return;
+  // A PCB pour (docs/mercator_pcb_PRD.md D12, §5.6 B6): its fill is derived from its outline, net and rules, and the page draws it; the
+  // hatch shows its outline alone, so the fill is never covered by the whole outline filled.
+  if (entity.pcb?.zone !== null && entity.pcb?.zone !== undefined) {
+    for (const loop of loops) {
+      for (let i = 0; i + 1 < loop.length; i += 2) {
+        const j = (i + 2) % loop.length;
+        sink.segment([loop[i], loop[i + 1]], [loop[j], loop[j + 1]], 0, style);
+      }
+    }
+    return;
+  }
   const item = readKeyValues(entity, STYLE_APP);
   const opacity = opacityOf(entity.transparency);
   if (entity.isSolid) {

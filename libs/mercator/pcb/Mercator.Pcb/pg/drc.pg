@@ -1,0 +1,916 @@
+// The design rule check of a board (docs/mercator_pcb_PRD.md D13, §5.6 B7): what is wrong with the board as drawn, as markers the app
+// shows on the board and lists in the Checks window, as erc.pg does for the schematic. It reads the board as plain items (below,
+// gathered in a `Board`, as schematic.pg gathers the sheets) and gives each finding a code the app translates; `args` are the texts
+// its message shows.
+//
+// - Coordinates are in mm. A copper layer is its index (0 = top, copperLayers - 1 = bottom); a pad's `layers` is a bit mask of them
+//   (bit k = copper layer k). Ids are the caller's own, i32, and need not be unique across kinds (a track and a via may both be 1).
+// - A pad's copper is a circle (`shape` 0, `size` its diameter) or the polygon `points` (x, y pairs, absolute: the app has rotated and
+//   placed it). A zone's fill is one polygon per `BoardZoneFill` (the app gives one item per island). A non-plated pad with a drill is
+//   a hole with no copper, so only the hole checks see it.
+// - Connectivity (unrouted nets, shorts, dangling vias) comes from connectivity.pg, as the board's copper items by net.
+// - A copper item of net 0 has no net: two items of equal net (0 included) never conflict, and an item of net 0 against a net does.
+//
+// Codes (args are in mm to three decimals, nets by name when the board names them):
+//   clearance        error    two nets closer than required: netA, netB, actual, required (layer = the first shared copper layer)
+//   trackWidth       error    a track under the minimum: width, minimum
+//   drill            error    a hole under the minimum: drill, minimum
+//   annularRing      error    a plated hole's ring under the minimum: ring, minimum
+//   holeToHole       error    two holes' edges too close: gap, minimum
+//   copperToEdge     error    copper too close to the board outline: gap, minimum
+//   silkOverPad      warning  silk too close to or over a pad on its side: pad (designator-number), gap, minimum
+//   silkWidth        warning  silk under the minimum width: width, minimum
+//   courtyardOverlap warning  two parts' courtyards on one side overlap: designatorA, designatorB
+//   unroutedNet      error    one missing link of a net in more than one piece, at the link's midpoint: net
+//   short            error    two nets joined by copper: the nets (at least two)
+//   danglingVia      warning  a via that touches copper on fewer than two of its layers: net
+// A finding that is on no layer has layer -1.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { Connectivity, inPolygon } from "./connectivity"
+
+enum DrcSeverity {
+  Error = 0,
+  Warning = 1
+}
+
+class BoardNet {
+  var id: i32 = 0
+  var name: string = ""
+}
+
+class BoardTrack {
+  var id: i32 = 0
+  // The copper layer's index.
+  var layer: i32 = 0
+  var net: i32 = 0
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var width: f64 = 0.25
+}
+
+class BoardVia {
+  var id: i32 = 0
+  var net: i32 = 0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var diameter: f64 = 0.6
+  var drill: f64 = 0.3
+  // The copper layers it joins, from the top one down (a through via: 0 and copperLayers - 1).
+  var fromLayer: i32 = 0
+  var toLayer: i32 = 1
+}
+
+class BoardPad {
+  var id: i32 = 0
+  var part: i32 = 0
+  var designator: string = ""
+  var number: string = ""
+  var net: i32 = 0
+  // The hole's centre, and the round pad's.
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // 0 = a circle of diameter `size`; 1 = the polygon `points`.
+  var shape: i32 = 0
+  var size: f64 = 1.0
+  var points: List<f64> = List<f64>()
+  // A bit mask of the copper layers it is on.
+  var layers: i32 = 1
+  // 0 for a surface-mount pad.
+  var drill: f64 = 0.0
+  var plated: bool = true
+}
+
+class BoardZoneFill {
+  var id: i32 = 0
+  var net: i32 = 0
+  var layer: i32 = 0
+  var points: List<f64> = List<f64>()
+}
+
+// The board's edge: a closed polygon (a cut-out is one too).
+class BoardOutline {
+  var id: i32 = 0
+  var points: List<f64> = List<f64>()
+}
+
+class BoardSilk {
+  var id: i32 = 0
+  // 0 = the top side, 1 = the bottom side.
+  var side: i32 = 0
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var width: f64 = 0.15
+}
+
+// A part's courtyard: a closed polygon on a side.
+class BoardCourtyard {
+  var id: i32 = 0
+  var part: i32 = 0
+  var designator: string = ""
+  var side: i32 = 0
+  var points: List<f64> = List<f64>()
+}
+
+class Board {
+  var copperLayers: i32 = 2
+  var nets: List<BoardNet> = List<BoardNet>()
+  var tracks: List<BoardTrack> = List<BoardTrack>()
+  var vias: List<BoardVia> = List<BoardVia>()
+  var pads: List<BoardPad> = List<BoardPad>()
+  var zones: List<BoardZoneFill> = List<BoardZoneFill>()
+  var outlines: List<BoardOutline> = List<BoardOutline>()
+  var silk: List<BoardSilk> = List<BoardSilk>()
+  var courtyards: List<BoardCourtyard> = List<BoardCourtyard>()
+}
+
+// Rules shared by a group of nets, as PcbNetClass (pcb.pg), reduced to what the check reads: a class can only make the rules stricter.
+class DrcNetClass {
+  var id: i32 = 0
+  // The clearance its nets need, when above the board's minimum; 0 = the minimum.
+  var clearance: f64 = 0.0
+  // The narrowest track its nets may have, when above the board's minimum; 0 = the minimum.
+  var trackWidth: f64 = 0.0
+  var nets: List<i32> = List<i32>()
+}
+
+// The rules, as PcbRules (pcb.pg).
+class DrcRules {
+  var minClearance: f64 = 0.127
+  var minTrackWidth: f64 = 0.127
+  var minDrill: f64 = 0.3
+  var minAnnularRing: f64 = 0.13
+  var minHoleToHole: f64 = 0.5
+  var copperToEdge: f64 = 0.3
+  var silkToPad: f64 = 0.15
+  var minSilkWidth: f64 = 0.15
+  var netClasses: List<DrcNetClass> = List<DrcNetClass>()
+}
+
+class DrcMarker {
+  var code: string = ""
+  var severity: DrcSeverity = DrcSeverity.Error
+  // The copper layer, or -1 when the finding is on none.
+  var layer: i32 = -1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // The ids involved (tracks, vias, pads, zone fills and courtyards by their own ids; a net's id for a net finding with no item).
+  var items: List<i32> = List<i32>()
+  var args: List<string> = List<string>()
+}
+
+// A shape of the check: a capsule (a segment with a radius, a round pad or a via as a zero-length one) or a closed polygon.
+class DrcShape {
+  var owner: i32 = 0
+  // 0 track, 1 via, 2 pad, 3 zone fill, 4 silk, 5 courtyard, 6 hole.
+  var kind: i32 = 0
+  var net: i32 = 0
+  var part: i32 = 0
+  var mask: i32 = 0
+  var poly: bool = false
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var r: f64 = 0.0
+  var points: List<f64> = List<f64>()
+  var minX: f64 = 0.0
+  var minY: f64 = 0.0
+  var maxX: f64 = 0.0
+  var maxY: f64 = 0.0
+}
+
+// The closest pair of points found so far: its distance and the midpoint.
+class DrcHit {
+  var d: f64 = 1.0e300
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// ---- Geometry ----
+
+fn bitOf(k: i32): i32 {
+  var m = 1
+  for i in 0..k {
+    m = m * 2
+  }
+  return m
+}
+
+fn lowestLayer(mask: i32): i32 {
+  var k = 0
+  while k < 30 {
+    if (mask & bitOf(k)) != 0 {
+      return k
+    }
+    k += 1
+  }
+  return -1
+}
+
+fn countBits(mask: i32): i32 {
+  var n = 0
+  for k in 0..30 {
+    if (mask & bitOf(k)) != 0 {
+      n += 1
+    }
+  }
+  return n
+}
+
+fn consider(hit: DrcHit, d: f64, x: f64, y: f64) {
+  if d < hit.d {
+    hit.d = d
+    hit.x = x
+    hit.y = y
+  }
+}
+
+fn projection(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64): f64 {
+  let dx = bx - ax
+  let dy = by - ay
+  let length2 = dx * dx + dy * dy
+  if length2 <= 0.0 {
+    return 0.0
+  }
+  let t = ((px - ax) * dx + (py - ay) * dy) / length2
+  return Math.max(0.0, Math.min(1.0, t))
+}
+
+// A point against a segment.
+fn pointToSegment(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64, hit: DrcHit) {
+  let t = projection(px, py, ax, ay, bx, by)
+  let qx = ax + t * (bx - ax)
+  let qy = ay + t * (by - ay)
+  let dx = qx - px
+  let dy = qy - py
+  consider(hit, Math.sqrt(dx * dx + dy * dy), (px + qx) / 2.0, (py + qy) / 2.0)
+}
+
+fn turn(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64): f64 => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+// Two segments: 0 at the crossing when they cross, else the closest endpoint pair.
+fn segmentToSegment(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64, dx: f64, dy: f64, hit: DrcHit) {
+  let d1 = turn(cx, cy, dx, dy, ax, ay)
+  let d2 = turn(cx, cy, dx, dy, bx, by)
+  let d3 = turn(ax, ay, bx, by, cx, cy)
+  let d4 = turn(ax, ay, bx, by, dx, dy)
+  if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
+    let t = d3 / (d3 - d4)
+    consider(hit, 0.0, cx + (dx - cx) * t, cy + (dy - cy) * t)
+    return
+  }
+  pointToSegment(ax, ay, cx, cy, dx, dy, hit)
+  pointToSegment(bx, by, cx, cy, dx, dy, hit)
+  pointToSegment(cx, cy, ax, ay, bx, by, hit)
+  pointToSegment(dx, dy, ax, ay, bx, by, hit)
+}
+
+// The edge `i` of a polygon as (x0, y0, x1, y1) is read in place: points[2i], points[2i+1] to the next corner.
+fn segmentToPolygon(ax: f64, ay: f64, bx: f64, by: f64, points: List<f64>, hit: DrcHit) {
+  let n = points.count / 2
+  for i in 0..n {
+    let j = (i + 1) % n
+    segmentToSegment(ax, ay, bx, by, points[2 * i], points[2 * i + 1], points[2 * j], points[2 * j + 1], hit)
+  }
+}
+
+// The gap between two shapes' edges (their radii taken off), 0 when they touch or overlap. The midpoint of the closest pair is in `hit`.
+fn shapeGap(a: DrcShape, b: DrcShape, hit: DrcHit): f64 {
+  hit.d = 1.0e300
+  if !a.poly && !b.poly {
+    segmentToSegment(a.x0, a.y0, a.x1, a.y1, b.x0, b.y0, b.x1, b.y1, hit)
+  } else if a.poly && b.poly {
+    let n = a.points.count / 2
+    for i in 0..n {
+      let j = (i + 1) % n
+      segmentToPolygon(a.points[2 * i], a.points[2 * i + 1], a.points[2 * j], a.points[2 * j + 1], b.points, hit)
+    }
+    if b.points.count >= 2 && inPolygon(a.points, b.points[0], b.points[1]) {
+      consider(hit, 0.0, b.points[0], b.points[1])
+    }
+    if a.points.count >= 2 && inPolygon(b.points, a.points[0], a.points[1]) {
+      consider(hit, 0.0, a.points[0], a.points[1])
+    }
+  } else {
+    var cap = a
+    var poly = b
+    if a.poly {
+      cap = b
+      poly = a
+    }
+    segmentToPolygon(cap.x0, cap.y0, cap.x1, cap.y1, poly.points, hit)
+    if inPolygon(poly.points, cap.x0, cap.y0) {
+      consider(hit, 0.0, cap.x0, cap.y0)
+    }
+    if inPolygon(poly.points, cap.x1, cap.y1) {
+      consider(hit, 0.0, cap.x1, cap.y1)
+    }
+  }
+  return Math.max(0.0, hit.d - a.r - b.r)
+}
+
+fn capsule(owner: i32, kind: i32, net: i32, mask: i32, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64): DrcShape {
+  let s = DrcShape()
+  s.owner = owner
+  s.kind = kind
+  s.net = net
+  s.mask = mask
+  s.x0 = x0
+  s.y0 = y0
+  s.x1 = x1
+  s.y1 = y1
+  s.r = radius
+  s.minX = Math.min(x0, x1) - radius
+  s.maxX = Math.max(x0, x1) + radius
+  s.minY = Math.min(y0, y1) - radius
+  s.maxY = Math.max(y0, y1) + radius
+  return s
+}
+
+fn polygon(owner: i32, kind: i32, net: i32, mask: i32, points: List<f64>): DrcShape {
+  let s = DrcShape()
+  s.owner = owner
+  s.kind = kind
+  s.net = net
+  s.mask = mask
+  s.poly = true
+  s.minX = 1.0e300
+  s.minY = 1.0e300
+  s.maxX = -1.0e300
+  s.maxY = -1.0e300
+  for v in points {
+    s.points.add(v)
+  }
+  for i in 0..(points.count / 2) {
+    s.minX = Math.min(s.minX, points[2 * i])
+    s.maxX = Math.max(s.maxX, points[2 * i])
+    s.minY = Math.min(s.minY, points[2 * i + 1])
+    s.maxY = Math.max(s.maxY, points[2 * i + 1])
+  }
+  if points.count >= 2 {
+    s.x0 = points[0]
+    s.y0 = points[1]
+    s.x1 = points[0]
+    s.y1 = points[1]
+  }
+  return s
+}
+
+// The distance from a point to a polygon's nearest edge.
+fn centreToEdge(points: List<f64>, x: f64, y: f64): f64 {
+  let hit = DrcHit()
+  let n = points.count / 2
+  for i in 0..n {
+    let j = (i + 1) % n
+    pointToSegment(x, y, points[2 * i], points[2 * i + 1], points[2 * j], points[2 * j + 1], hit)
+  }
+  return hit.d
+}
+
+// ---- Ordering ----
+
+// The ids sorted by key, stable.
+fn sortByKey(ids: List<i32>, keys: List<f64>): List<i32> {
+  let n = ids.count
+  if n < 2 {
+    return ids
+  }
+  let half = n / 2
+  let left = List<i32>()
+  let right = List<i32>()
+  for i in 0..half {
+    left.add(ids[i])
+  }
+  for i in half..n {
+    right.add(ids[i])
+  }
+  let a = sortByKey(left, keys)
+  let b = sortByKey(right, keys)
+  let merged = List<i32>()
+  var x = 0
+  var y = 0
+  while x < a.count && y < b.count {
+    if keys[b[y]] < keys[a[x]] {
+      merged.add(b[y])
+      y += 1
+    } else {
+      merged.add(a[x])
+      x += 1
+    }
+  }
+  while x < a.count {
+    merged.add(a[x])
+    x += 1
+  }
+  while y < b.count {
+    merged.add(b[y])
+    y += 1
+  }
+  return merged
+}
+
+// Every pair of shapes whose boxes, grown by `margin`, overlap, as (i, j) with i < j, flat: a sweep along x.
+fn candidatePairs(shapes: List<DrcShape>, margin: f64): List<i32> {
+  let pairs = List<i32>()
+  let ids = List<i32>()
+  let keys = List<f64>()
+  for i in 0..shapes.count {
+    ids.add(i)
+    keys.add(shapes[i].minX)
+  }
+  let order = sortByKey(ids, keys)
+  for ii in 0..order.count {
+    let a = shapes[order[ii]]
+    var jj = ii + 1
+    while jj < order.count && shapes[order[jj]].minX <= a.maxX + margin {
+      let b = shapes[order[jj]]
+      if b.minY <= a.maxY + margin && b.maxY + margin >= a.minY {
+        pairs.add(Math.min(order[ii], order[jj]))
+        pairs.add(Math.max(order[ii], order[jj]))
+      }
+      jj += 1
+    }
+  }
+  return pairs
+}
+
+fn severityRank(s: DrcSeverity): i32 => if s == DrcSeverity.Error { 0 } else { 1 }
+
+fn markerBefore(a: DrcMarker, b: DrcMarker): bool {
+  if a.severity != b.severity {
+    return severityRank(a.severity) < severityRank(b.severity)
+  }
+  if a.layer != b.layer {
+    return a.layer < b.layer
+  }
+  if a.y != b.y {
+    return a.y > b.y
+  }
+  if a.x != b.x {
+    return a.x < b.x
+  }
+  let n = Math.min(a.items.count, b.items.count)
+  for i in 0..n {
+    if a.items[i] != b.items[i] {
+      return a.items[i] < b.items[i]
+    }
+  }
+  return a.items.count < b.items.count
+}
+
+// Stable.
+fn mergeDrcMarkers(items: List<DrcMarker>): List<DrcMarker> {
+  let n = items.count
+  if n < 2 {
+    return items
+  }
+  let half = n / 2
+  let left = List<DrcMarker>()
+  let right = List<DrcMarker>()
+  for i in 0..half {
+    left.add(items[i])
+  }
+  for i in half..n {
+    right.add(items[i])
+  }
+  let a = mergeDrcMarkers(left)
+  let b = mergeDrcMarkers(right)
+  let merged = List<DrcMarker>()
+  var x = 0
+  var y = 0
+  while x < a.count && y < b.count {
+    if markerBefore(b[y], a[x]) {
+      merged.add(b[y])
+      y += 1
+    } else {
+      merged.add(a[x])
+      x += 1
+    }
+  }
+  while x < a.count {
+    merged.add(a[x])
+    x += 1
+  }
+  while y < b.count {
+    merged.add(b[y])
+    y += 1
+  }
+  return merged
+}
+
+// The same finding twice (code, layer and items) is one marker.
+fn markerKey(m: DrcMarker): string {
+  var key = "${m.code}|${m.layer}"
+  for id in m.items {
+    key = "${key}|${id}"
+  }
+  return key
+}
+
+fn mm(v: f64): string => "${Math.round(v * 1000.0) / 1000.0}"
+
+fn drcMarker(code: string, severity: DrcSeverity, layer: i32, x: f64, y: f64): DrcMarker {
+  let m = DrcMarker()
+  m.code = code
+  m.severity = severity
+  m.layer = layer
+  m.x = x
+  m.y = y
+  return m
+}
+
+fn netNameOf(names: Map<i32, string>, net: i32): string {
+  let name = names.get(net)
+  if name == null || name == "" {
+    return "${net}"
+  }
+  return name
+}
+
+fn copperKind(kind: i32): bool => kind <= 3
+
+// ---- The check ----
+
+fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
+  let out = List<DrcMarker>()
+  let names = Map<i32, string>()
+  for net in board.nets {
+    names.set(net.id, net.name)
+  }
+  let clearanceOf = Map<i32, f64>()
+  let widthOf = Map<i32, f64>()
+  var maxClearance = rules.minClearance
+  for cls in rules.netClasses {
+    maxClearance = Math.max(maxClearance, cls.clearance)
+    for net in cls.nets {
+      clearanceOf.set(net, Math.max(rules.minClearance, cls.clearance))
+      widthOf.set(net, Math.max(rules.minTrackWidth, cls.trackWidth))
+    }
+  }
+  let topBit = bitOf(0)
+  let bottomBit = bitOf(Math.max(board.copperLayers - 1, 0))
+
+  // The copper, in one list: a shape's index + 1 is its id in the connectivity engine.
+  let copper = List<DrcShape>()
+  let holes = List<DrcShape>()
+  let nets = Set<i32>()
+  for t in board.tracks {
+    let s = capsule(t.id, 0, t.net, bitOf(t.layer), t.x0, t.y0, t.x1, t.y1, t.width / 2.0)
+    copper.add(s)
+    if t.width < (widthOf.get(t.net) ?? rules.minTrackWidth) {
+      let m = drcMarker("trackWidth", DrcSeverity.Error, t.layer, (t.x0 + t.x1) / 2.0, (t.y0 + t.y1) / 2.0)
+      m.items.add(t.id)
+      m.args.add(mm(t.width))
+      m.args.add(mm(widthOf.get(t.net) ?? rules.minTrackWidth))
+      out.add(m)
+    }
+  }
+  for v in board.vias {
+    var mask = 0
+    for k in v.fromLayer..(v.toLayer + 1) {
+      mask = mask | bitOf(k)
+    }
+    copper.add(capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.diameter / 2.0))
+    if v.drill > 0.0 {
+      let h = capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.drill / 2.0)
+      holes.add(h)
+      if v.drill < rules.minDrill {
+        let m = drcMarker("drill", DrcSeverity.Error, -1, v.x, v.y)
+        m.items.add(v.id)
+        m.args.add(mm(v.drill))
+        m.args.add(mm(rules.minDrill))
+        out.add(m)
+      }
+      let ring = (v.diameter - v.drill) / 2.0
+      if ring < rules.minAnnularRing {
+        let m = drcMarker("annularRing", DrcSeverity.Error, -1, v.x, v.y)
+        m.items.add(v.id)
+        m.args.add(mm(ring))
+        m.args.add(mm(rules.minAnnularRing))
+        out.add(m)
+      }
+    }
+  }
+  for p in board.pads {
+    let hasCopper = p.plated || p.drill <= 0.0
+    if hasCopper {
+      var s = capsule(p.id, 2, p.net, p.layers, p.x, p.y, p.x, p.y, p.size / 2.0)
+      if p.shape == 1 {
+        s = polygon(p.id, 2, p.net, p.layers, p.points)
+      }
+      s.part = p.part
+      copper.add(s)
+    }
+    if p.drill > 0.0 {
+      let h = capsule(p.id, 2, p.net, p.layers, p.x, p.y, p.x, p.y, p.drill / 2.0)
+      holes.add(h)
+      if p.drill < rules.minDrill {
+        let m = drcMarker("drill", DrcSeverity.Error, -1, p.x, p.y)
+        m.items.add(p.id)
+        m.args.add(mm(p.drill))
+        m.args.add(mm(rules.minDrill))
+        out.add(m)
+      }
+      if p.plated {
+        var edge = p.size / 2.0
+        if p.shape == 1 {
+          edge = centreToEdge(p.points, p.x, p.y)
+        }
+        let ring = edge - p.drill / 2.0
+        if ring < rules.minAnnularRing {
+          let m = drcMarker("annularRing", DrcSeverity.Error, -1, p.x, p.y)
+          m.items.add(p.id)
+          m.args.add(mm(ring))
+          m.args.add(mm(rules.minAnnularRing))
+          out.add(m)
+        }
+      }
+    }
+  }
+  for z in board.zones {
+    copper.add(polygon(z.id, 3, z.net, bitOf(z.layer), z.points))
+  }
+  for s in copper {
+    if s.net != 0 {
+      nets.add(s.net)
+    }
+  }
+
+  // Clearance: different nets on a shared layer, closer than the larger of the two nets' clearances. Items that touch are a short.
+  let pairs = candidatePairs(copper, maxClearance)
+  let hit = DrcHit()
+  var pi = 0
+  while pi < pairs.count {
+    let a = copper[pairs[pi]]
+    let b = copper[pairs[pi + 1]]
+    pi += 2
+    if a.net == b.net || (a.mask & b.mask) == 0 {
+      continue
+    }
+    let required = Math.max(clearanceOf.get(a.net) ?? rules.minClearance, clearanceOf.get(b.net) ?? rules.minClearance)
+    let gap = shapeGap(a, b, hit)
+    if gap > 0.000001 && gap < required {
+      let m = drcMarker("clearance", DrcSeverity.Error, lowestLayer(a.mask & b.mask), hit.x, hit.y)
+      m.items.add(a.owner)
+      m.items.add(b.owner)
+      m.args.add(netNameOf(names, a.net))
+      m.args.add(netNameOf(names, b.net))
+      m.args.add(mm(gap))
+      m.args.add(mm(required))
+      out.add(m)
+    }
+  }
+
+  // Copper to the board's edge.
+  if board.outlines.count > 0 {
+    for s in copper {
+      for o in board.outlines {
+        let n = o.points.count / 2
+        let edge = DrcHit()
+        for i in 0..n {
+          let j = (i + 1) % n
+          let ax = o.points[2 * i]
+          let ay = o.points[2 * i + 1]
+          let bx = o.points[2 * j]
+          let by = o.points[2 * j + 1]
+          if Math.max(ax, bx) + rules.copperToEdge < s.minX || Math.min(ax, bx) - rules.copperToEdge > s.maxX || Math.max(ay, by) + rules.copperToEdge < s.minY || Math.min(ay, by) - rules.copperToEdge > s.maxY {
+            continue
+          }
+          let seg = capsule(o.id, 7, 0, 0, ax, ay, bx, by, 0.0)
+          let gap = shapeGap(s, seg, hit)
+          if gap < rules.copperToEdge && gap < edge.d {
+            edge.d = gap
+            edge.x = hit.x
+            edge.y = hit.y
+          }
+        }
+        if edge.d < rules.copperToEdge {
+          let m = drcMarker("copperToEdge", DrcSeverity.Error, lowestLayer(s.mask), edge.x, edge.y)
+          m.items.add(s.owner)
+          m.args.add(mm(edge.d))
+          m.args.add(mm(rules.copperToEdge))
+          out.add(m)
+        }
+      }
+    }
+  }
+
+  // Hole to hole.
+  let holePairs = candidatePairs(holes, rules.minHoleToHole)
+  pi = 0
+  while pi < holePairs.count {
+    let a = holes[holePairs[pi]]
+    let b = holes[holePairs[pi + 1]]
+    pi += 2
+    let gap = shapeGap(a, b, hit)
+    if gap < rules.minHoleToHole {
+      let m = drcMarker("holeToHole", DrcSeverity.Error, -1, hit.x, hit.y)
+      m.items.add(a.owner)
+      m.items.add(b.owner)
+      m.args.add(mm(gap))
+      m.args.add(mm(rules.minHoleToHole))
+      out.add(m)
+    }
+  }
+
+  // Silk: too thin, and over a pad of its own side.
+  let silkAndPads = List<DrcShape>()
+  for s in board.silk {
+    if s.width < rules.minSilkWidth {
+      let m = drcMarker("silkWidth", DrcSeverity.Warning, if s.side == 0 { 0 } else { board.copperLayers - 1 }, (s.x0 + s.x1) / 2.0, (s.y0 + s.y1) / 2.0)
+      m.items.add(s.id)
+      m.args.add(mm(s.width))
+      m.args.add(mm(rules.minSilkWidth))
+      out.add(m)
+    }
+    let side = if s.side == 0 { topBit } else { bottomBit }
+    silkAndPads.add(capsule(s.id, 4, 0, side, s.x0, s.y0, s.x1, s.y1, s.width / 2.0))
+  }
+  let padDesignator = Map<i32, string>()
+  for pad in board.pads {
+    padDesignator.set(pad.id, "${pad.designator}-${pad.number}")
+  }
+  for s in copper {
+    if s.kind == 2 {
+      silkAndPads.add(s)
+    }
+  }
+  let silkPairs = candidatePairs(silkAndPads, rules.silkToPad)
+  pi = 0
+  while pi < silkPairs.count {
+    var a = silkAndPads[silkPairs[pi]]
+    var b = silkAndPads[silkPairs[pi + 1]]
+    pi += 2
+    if a.kind == 2 {
+      let swap = a
+      a = b
+      b = swap
+    }
+    if a.kind != 4 || b.kind != 2 || (a.mask & b.mask) == 0 {
+      continue
+    }
+    let gap = shapeGap(a, b, hit)
+    if gap < rules.silkToPad {
+      let m = drcMarker("silkOverPad", DrcSeverity.Warning, lowestLayer(a.mask), hit.x, hit.y)
+      m.items.add(a.owner)
+      m.items.add(b.owner)
+      m.args.add(padDesignator.get(b.owner) ?? "")
+      m.args.add(mm(gap))
+      m.args.add(mm(rules.silkToPad))
+      out.add(m)
+    }
+  }
+
+  // Courtyards: two parts' on one side that overlap.
+  let yards = List<DrcShape>()
+  let yardName = List<string>()
+  for c in board.courtyards {
+    let s = polygon(c.id, 5, 0, if c.side == 0 { topBit } else { bottomBit }, c.points)
+    s.part = c.part
+    yards.add(s)
+    yardName.add(c.designator)
+  }
+  let yardPairs = candidatePairs(yards, 0.0)
+  pi = 0
+  while pi < yardPairs.count {
+    let a = yards[yardPairs[pi]]
+    let b = yards[yardPairs[pi + 1]]
+    let na = yardName[yardPairs[pi]]
+    let nb = yardName[yardPairs[pi + 1]]
+    pi += 2
+    if a.mask != b.mask || a.part == b.part {
+      continue
+    }
+    let gap = shapeGap(a, b, hit)
+    if gap <= 0.000001 {
+      let m = drcMarker("courtyardOverlap", DrcSeverity.Warning, lowestLayer(a.mask), hit.x, hit.y)
+      m.items.add(a.owner)
+      m.items.add(b.owner)
+      m.args.add(na)
+      m.args.add(nb)
+      out.add(m)
+    }
+  }
+
+  // Connectivity: the copper by net.
+  let conn = Connectivity()
+  for i in 0..copper.count {
+    let s = copper[i]
+    if s.poly {
+      conn.addPolygon(i + 1, 0, s.mask, s.points, s.net)
+    } else {
+      conn.addCapsule(i + 1, 0, s.mask, s.x0, s.y0, s.x1, s.y1, s.r * 2.0, s.net)
+    }
+  }
+
+  // Shorts: a piece of copper that joins two nets, at where two of them touch.
+  for cluster in conn.shorts() {
+    let members = conn.clusterItems(cluster)
+    let joined = conn.netsOf(cluster)
+    var found = false
+    var mx = 0.0
+    var my = 0.0
+    var ia = 0
+    var ib = 0
+    for id in members {
+      if found {
+        break
+      }
+      let a = copper[id - 1]
+      if a.net == 0 {
+        continue
+      }
+      for other in conn.neighbours(id) {
+        let b = copper[other - 1]
+        if b.net != 0 && b.net != a.net {
+          shapeGap(a, b, hit)
+          mx = hit.x
+          my = hit.y
+          ia = Math.min(a.owner, b.owner)
+          ib = Math.max(a.owner, b.owner)
+          if a.owner > b.owner {
+            ia = b.owner
+            ib = a.owner
+          }
+          found = true
+          break
+        }
+      }
+    }
+    if !found {
+      let first = copper[members[0] - 1]
+      mx = first.x0
+      my = first.y0
+      ia = first.owner
+      ib = first.owner
+    }
+    let m = drcMarker("short", DrcSeverity.Error, -1, mx, my)
+    m.items.add(ia)
+    if ib != ia {
+      m.items.add(ib)
+    }
+    for net in joined {
+      m.args.add(netNameOf(names, net))
+    }
+    out.add(m)
+  }
+
+  // Unrouted nets: each missing link of a net that is in more than one piece.
+  // `nets` is a set: go through it in id order, so the markers do not depend on its order.
+  let netList = List<i32>()
+  for net in nets.toList() {
+    var at = netList.count
+    netList.add(net)
+    while at > 0 && netList[at - 1] > net {
+      netList[at] = netList[at - 1]
+      at -= 1
+    }
+    netList[at] = net
+  }
+  for net in netList {
+    for line in conn.ratsnest(net) {
+      let m = drcMarker("unroutedNet", DrcSeverity.Error, -1, (line.x0 + line.x1) / 2.0, (line.y0 + line.y1) / 2.0)
+      m.items.add(copper[line.fromId - 1].owner)
+      m.items.add(copper[line.toId - 1].owner)
+      m.args.add(netNameOf(names, net))
+      out.add(m)
+    }
+  }
+
+  // Dangling vias: touching copper on fewer than two of its layers.
+  for i in 0..copper.count {
+    let v = copper[i]
+    if v.kind != 1 {
+      continue
+    }
+    var touched = 0
+    for other in conn.neighbours(i + 1) {
+      let b = copper[other - 1]
+      touched = touched | (b.mask & v.mask)
+    }
+    if countBits(touched) < 2 {
+      let m = drcMarker("danglingVia", DrcSeverity.Warning, -1, v.x0, v.y0)
+      m.items.add(v.owner)
+      m.args.add(netNameOf(names, v.net))
+      out.add(m)
+    }
+  }
+
+  // Sorted, and the same finding once.
+  let sorted = mergeDrcMarkers(out)
+  let seen = Set<string>()
+  let result = List<DrcMarker>()
+  for m in sorted {
+    if seen.add(markerKey(m)) {
+      result.add(m)
+    }
+  }
+  return result
+}

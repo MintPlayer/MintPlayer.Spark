@@ -21,6 +21,7 @@ import {
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign } from '@mintplayer/mercator-snap';
 import { joined, type StylesHost } from '../styles/styles-host';
+import { applyBoardPlan, boardOwner, boardPlan } from './pcb-board';
 import { componentBlocks } from './pcb-library';
 import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
 
@@ -43,12 +44,56 @@ function finalStates(operations: readonly Operation[]): Map<string, RecordObject
   return states;
 }
 
-/** The command with the sheet's followers in it; the command alone when it changes nothing of a schematic, or the drawing is no design. */
+/**
+ * The command with its followers in it: the sheet's (wires and junctions), then the board's (§5.6 B2, D4). The command alone when it
+ * changes nothing of a schematic, or the drawing is no design.
+ */
 export async function pcbFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
-  const { view } = host;
-  const document: CadDocument = view.builder.entities([]).document;
+  const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
   command = changedLocally(host, document, owner, command);
+  const followed = owner === boardOwner(document) ? command : await sheetFollowers(host, document, owner, command);
+  return boardFollowers(host, document, followed);
+}
+
+/**
+ * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
+ * go, a part's new footprint choice swaps its block, the pads take their new nets and the design's nets follow, in the same command.
+ * Nothing while the design is frozen (D4): the page counts what waits. A failure returns the command alone.
+ */
+async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
+  const design = document.header.pcb;
+  if (design === null || design.frozen) return command;
+  const board = document.modelSpace()?.handle;
+  const decode = (handle: string, record: RecordObject | null): Entity | null => {
+    if (record === null || !SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
+    const entity = host.view.builder.detached([[handle, record]])[0];
+    return entity === undefined ? null : (entity as Entity);
+  };
+  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
+  const after = finalStates(command.operations);
+  const was = finalStates(command.inverses);
+  const header = command.operations.some((operation) => operation.op === 'header');
+  const overlay = new Map<string, Entity | null>();
+  for (const [handle, record] of after) {
+    const entity = decode(handle, record);
+    if (record === null || entity !== null) overlay.set(handle, entity);
+  }
+  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decode(handle, record)));
+  if (!header && !touched) return command;
+  try {
+    const { plan, footprints } = await boardPlan(host, document, design, overlay);
+    const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
+    const sync = applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name);
+    return sync.operations.length === 0 ? command : joined(command, sync);
+  } catch {
+    return command;
+  }
+}
+
+/** The sheet's followers: rubber-banding and junctions, on the sheet `owner` (§5.5 C4). */
+async function sheetFollowers(host: StylesHost, document: CadDocument, owner: string, command: Command): Promise<Command> {
+  const { view } = host;
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
   const decode = (handle: string, record: RecordObject): Entity | null => {

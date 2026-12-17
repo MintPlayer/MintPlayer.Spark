@@ -1927,6 +1927,36 @@
       "fr": "Numéroter les composants par préfixe (R1, R2, U1…), feuille par feuille, de haut en bas et de gauche à droite",
       "nl": "De onderdelen per prefix nummeren (R1, R2, U1…), blad per blad, van boven naar onder en van links naar rechts"
     },
+    "cmdPcbBoardSetup": {
+      "en": "Board setup",
+      "fr": "Configuration de la carte",
+      "nl": "Printplaatinstellingen"
+    },
+    "cmdPcbBoardSetupTitle": {
+      "en": "The copper layers (1, 2, 4 or 6), the board's thickness, the copper weight per layer and the surface finish",
+      "fr": "Les couches de cuivre (1, 2, 4 ou 6), l'épaisseur de la carte, le grammage de cuivre par couche et la finition de surface",
+      "nl": "De koperlagen (1, 2, 4 of 6), de dikte van de printplaat, het kopergewicht per laag en de oppervlakteafwerking"
+    },
+    "cmdPcbDrag": {
+      "en": "Drag track",
+      "fr": "Glisser une piste",
+      "nl": "Spoor verslepen"
+    },
+    "cmdPcbDragTitle": {
+      "en": "Drag a segment of a track, shoving the tracks next to it (DRAG)",
+      "fr": "Glisser un segment de piste en poussant les pistes voisines (DRAG)",
+      "nl": "Een segment van een spoor verslepen en de sporen ernaast opzij duwen (DRAG)"
+    },
+    "cmdPcbDrc": {
+      "en": "Design rules check",
+      "fr": "Vérification des règles",
+      "nl": "Ontwerpregelcontrole"
+    },
+    "cmdPcbDrcTitle": {
+      "en": "Check the board against its rules: clearances, widths, drills, the edge, silkscreen, shorts and unrouted nets (DRC)",
+      "fr": "Vérifier la carte selon ses règles : isolements, largeurs, perçages, bord, sérigraphie, courts-circuits et nets non routés (DRC)",
+      "nl": "De printplaat aan haar regels toetsen: afstanden, breedtes, boringen, de rand, zeefdruk, kortsluitingen en niet-gerouteerde nets (DRC)"
+    },
     "cmdPcbErc": {
       "en": "Electrical check",
       "fr": "Vérification électrique",
@@ -1937,6 +1967,26 @@
       "fr": "Vérifier les connexions de la conception (ERC) ; la fenêtre Contrôles liste ce qu'elle trouve",
       "nl": "De verbindingen van het ontwerp controleren (ERC); het venster Controles toont wat ze vindt"
     },
+    "cmdPcbFlip": {
+      "en": "Flip",
+      "fr": "Retourner",
+      "nl": "Omdraaien"
+    },
+    "cmdPcbFlipTitle": {
+      "en": "Turn footprints over to the other side of the board (FLIP)",
+      "fr": "Retourner des empreintes vers l'autre face de la carte (FLIP)",
+      "nl": "Footprints naar de andere kant van de printplaat omdraaien (FLIP)"
+    },
+    "cmdPcbFreeze": {
+      "en": "Freeze board",
+      "fr": "Geler la carte",
+      "nl": "Printplaat bevriezen"
+    },
+    "cmdPcbFreezeTitle": {
+      "en": "Stop the board following the schematic, or let it follow again: what waited is applied as one step",
+      "fr": "Arrêter que la carte suive le schéma, ou la laisser le suivre à nouveau : ce qui attendait est appliqué en une étape",
+      "nl": "De printplaat het schema niet meer laten volgen, of weer wel: wat wachtte wordt in één stap toegepast"
+    },
     "cmdPcbGlobalLabel": {
       "en": "Global label",
       "fr": "Étiquette globale",
@@ -1946,6 +1996,16 @@
       "en": "Name a net on every sheet: global labels of the same name are joined",
       "fr": "Nommer un net sur toutes les feuilles : les étiquettes globales de même nom sont reliées",
       "nl": "Een net op alle bladen benoemen: globale labels met dezelfde naam zijn verbonden"
+    },
+    "cmdPcbHole": {
+      "en": "Mounting hole",
+      "fr": "Trou de fixation",
+      "nl": "Montagegat"
+    },
+    "cmdPcbHoleTitle": {
+      "en": "Place unplated holes, such as mounting holes (HOLE)",
+      "fr": "Placer des trous non métallisés, comme des trous de fixation (HOLE)",
+      "nl": "Niet-gemetalliseerde gaten plaatsen, zoals montagegaten (HOLE)"
     },
     "cmdPcbJunction": {
       "en": "Junction",
@@ -1976,6 +2036,16 @@
       "en": "Mark a pin that is left open on purpose, so the electrical check does not report it",
       "fr": "Marquer une broche laissée ouverte exprès, pour que la vérification électrique ne la signale pas",
       "nl": "Een pin markeren die bewust open blijft, zodat de elektrische controle hem niet meldt"
+    },
+    "cmdPcbOutline": {
+      "en": "Board outline",
+      "fr": "Contour de la carte",
+      "nl": "Printplaatomtrek"
+    },
+    "cmdPcbOutlineTitle": {
+      "en": "Draw the board's edge: two corners make a rectangle, P draws a polygon; an outline inside another is a cut-out",
+      "fr": "Dessiner le bord de la carte : deux coins font un rectangle, P dessine un polygone ; un contour dans un autre est une découpe",
+      "nl": "De rand van de printplaat tekenen: twee hoeken maken een rechthoek, P tekent een veelhoek; een omtrek binnen een andere is een uitsparing"
     },
     "cmdPcbPad": {
       "en": "Pad",
@@ -2022,6 +2092,16 @@
       "fr": "Placer",
       "nl": "Plaatsen"
     },
+    "cmdPcbPlaceBoard": {
+      "en": "Place on board",
+      "fr": "Placer sur la carte",
+      "nl": "Op printplaat plaatsen"
+    },
+    "cmdPcbPlaceBoardTitle": {
+      "en": "Place the footprint of an unplaced part on the board (R turns it, F puts it on the bottom)",
+      "fr": "Placer l'empreinte d'un composant non placé sur la carte (R la tourne, F la met dessous)",
+      "nl": "De footprint van een niet-geplaatst onderdeel op de printplaat zetten (R draait, F zet hem aan de onderkant)"
+    },
     "cmdPcbPlaceTitle": {
       "en": "Place a component of your library on the sheet, gate by gate",
       "fr": "Placer un composant de votre bibliothèque sur la feuille, porte par porte",
@@ -2046,6 +2126,26 @@
       "en": "Place a supply or ground symbol, which joins its net on every sheet",
       "fr": "Placer un symbole d'alimentation ou de masse, qui relie son net sur toutes les feuilles",
       "nl": "Een voedings- of massasymbool plaatsen, dat zijn net op alle bladen verbindt"
+    },
+    "cmdPcbRoute": {
+      "en": "Route",
+      "fr": "Router",
+      "nl": "Routeren"
+    },
+    "cmdPcbRouteTitle": {
+      "en": "Route a track from a pad: walk round or shove what is in the way; V places a via (ROUTE)",
+      "fr": "Router une piste depuis une pastille : contourner ou pousser ce qui gêne ; V place un via (ROUTE)",
+      "nl": "Een spoor vanaf een pad routeren: om wat in de weg ligt heen lopen of het opzij duwen; V plaatst een via (ROUTE)"
+    },
+    "cmdPcbRules": {
+      "en": "Design rules",
+      "fr": "Règles de conception",
+      "nl": "Ontwerpregels"
+    },
+    "cmdPcbRulesTitle": {
+      "en": "The board's minimums from a fab's preset or your own, and the net classes (RULES)",
+      "fr": "Les minimums de la carte, d'un préréglage de fabricant ou du vôtre, et les classes de nets (RULES)",
+      "nl": "De minima van de printplaat uit een voorinstelling van een fabrikant of uw eigen, en de netklassen (RULES)"
     },
     "cmdPcbSaveLibrary": {
       "en": "Save to library",
@@ -2076,6 +2176,16 @@
       "en": "Draw wires on the 50 mil grid, with a corner between two points",
       "fr": "Dessiner des fils sur la grille de 50 mil, avec un coin entre deux points",
       "nl": "Draden tekenen op het 50 mil-raster, met een hoek tussen twee punten"
+    },
+    "cmdPcbZone": {
+      "en": "Copper pour",
+      "fr": "Plan de cuivre",
+      "nl": "Kopervlak"
+    },
+    "cmdPcbZoneTitle": {
+      "en": "Draw a copper pour for a net, filled round the copper of the other nets (ZONE)",
+      "fr": "Dessiner un plan de cuivre pour un net, rempli autour du cuivre des autres nets (ZONE)",
+      "nl": "Een kopervlak voor een net tekenen, gevuld rond het koper van de andere nets (ZONE)"
     },
     "cmdPdfAdjust": {
       "en": "Adjust PDF",
@@ -4444,15 +4554,50 @@
       "fr": "Afficher, masquer ou réorganiser les fenêtres d'outils",
       "nl": "De werkvensters tonen, verbergen of herschikken"
     },
+    "ercCodeAnnularRing": {
+      "en": "An annular ring of {0} mm; the smallest is {1} mm",
+      "fr": "Une couronne de {0} mm ; la plus petite est {1} mm",
+      "nl": "Een ringbreedte van {0} mm; de kleinste is {1} mm"
+    },
+    "ercCodeClearance": {
+      "en": "{0} and {1} are {2} mm apart; the rule asks {3} mm",
+      "fr": "{0} et {1} sont à {2} mm ; la règle demande {3} mm",
+      "nl": "{0} en {1} liggen {2} mm uit elkaar; de regel vraagt {3} mm"
+    },
+    "ercCodeCopperToEdge": {
+      "en": "Copper {0} mm from the board's edge; the rule asks {1} mm",
+      "fr": "Du cuivre à {0} mm du bord de la carte ; la règle demande {1} mm",
+      "nl": "Koper op {0} mm van de rand van de printplaat; de regel vraagt {1} mm"
+    },
+    "ercCodeCourtyardOverlap": {
+      "en": "The courtyards of {0} and {1} overlap",
+      "fr": "Les zones d'encombrement de {0} et {1} se chevauchent",
+      "nl": "De courtyards van {0} en {1} overlappen"
+    },
+    "ercCodeDanglingVia": {
+      "en": "A via of {0} connects to nothing",
+      "fr": "Un via de {0} n'est relié à rien",
+      "nl": "Een via van {0} is nergens mee verbonden"
+    },
     "ercCodeDanglingWire": {
       "en": "A wire end touches nothing",
       "fr": "Une extrémité de fil ne touche rien",
       "nl": "Een draaduiteinde raakt niets"
     },
+    "ercCodeDrill": {
+      "en": "A drill of {0} mm; the smallest is {1} mm",
+      "fr": "Un perçage de {0} mm ; le plus petit est {1} mm",
+      "nl": "Een boring van {0} mm; de kleinste is {1} mm"
+    },
     "ercCodeDuplicateDesignator": {
       "en": "{0} is used by more than one part",
       "fr": "{0} est utilisé par plus d'un composant",
       "nl": "{0} wordt door meer dan één onderdeel gebruikt"
+    },
+    "ercCodeHoleToHole": {
+      "en": "Holes {0} mm apart; the rule asks {1} mm",
+      "fr": "Des trous à {0} mm l'un de l'autre ; la règle demande {1} mm",
+      "nl": "Gaten {0} mm uit elkaar; de regel vraagt {1} mm"
     },
     "ercCodeMultipleNames": {
       "en": "One net has several names: {0}",
@@ -4479,10 +4624,30 @@
       "fr": "{0} et {1} sont en conflit : {2} avec {3}",
       "nl": "{0} en {1} botsen: {2} met {3}"
     },
+    "ercCodeShort": {
+      "en": "A short between {0} and {1}",
+      "fr": "Un court-circuit entre {0} et {1}",
+      "nl": "Een kortsluiting tussen {0} en {1}"
+    },
+    "ercCodeSilkOverPad": {
+      "en": "Silkscreen {1} mm from a pad of {0}; the rule asks {2} mm",
+      "fr": "Sérigraphie à {1} mm d'une pastille de {0} ; la règle demande {2} mm",
+      "nl": "Zeefdruk op {1} mm van een pad van {0}; de regel vraagt {2} mm"
+    },
+    "ercCodeSilkWidth": {
+      "en": "A silkscreen line {0} mm wide; the smallest is {1} mm",
+      "fr": "Une ligne de sérigraphie de {0} mm de large ; la plus fine est {1} mm",
+      "nl": "Een zeefdruklijn van {0} mm breed; de dunste is {1} mm"
+    },
     "ercCodeSingleLabel": {
       "en": "The label {0} occurs only once",
       "fr": "L'étiquette {0} n'apparaît qu'une fois",
       "nl": "Het label {0} komt maar één keer voor"
+    },
+    "ercCodeTrackWidth": {
+      "en": "A track {0} mm wide; the rule asks {1} mm",
+      "fr": "Une piste de {0} mm de large ; la règle demande {1} mm",
+      "nl": "Een spoor van {0} mm breed; de regel vraagt {1} mm"
     },
     "ercCodeUnannotated": {
       "en": "{0} is not numbered: run Annotate",
@@ -4503,6 +4668,11 @@
       "en": "Power input {0}-{1} has no power output or power port on its net",
       "fr": "L'entrée d'alimentation {0}-{1} n'a ni sortie d'alimentation ni port d'alimentation sur son net",
       "nl": "Voedingsingang {0}-{1} heeft geen voedingsuitgang of voedingspunt op zijn net"
+    },
+    "ercCodeUnroutedNet": {
+      "en": "{0} is not routed here",
+      "fr": "{0} n'est pas routé ici",
+      "nl": "{0} is hier niet gerouteerd"
     },
     "export": {
       "en": "Export",
@@ -8274,6 +8444,11 @@
       "fr": "La conception n'a pas de copie de ce composant.",
       "nl": "Het ontwerp heeft geen kopie van dat component."
     },
+    "messagePcbDragNoTrack": {
+      "en": "There is no track there.",
+      "fr": "Il n'y a pas de piste à cet endroit.",
+      "nl": "Daar ligt geen spoor."
+    },
     "messagePcbErcClean": {
       "en": "Electrical check: no errors or warnings.",
       "fr": "Vérification électrique : aucune erreur ni avertissement.",
@@ -8283,6 +8458,16 @@
       "en": "Electrical check: {0} errors, {1} warnings (see Checks).",
       "fr": "Vérification électrique : {0} erreurs, {1} avertissements (voir Contrôles).",
       "nl": "Elektrische controle: {0} fouten, {1} waarschuwingen (zie Controles)."
+    },
+    "messagePcbFlipNothing": {
+      "en": "Nothing selected is a footprint on the board.",
+      "fr": "Rien de la sélection n'est une empreinte sur la carte.",
+      "nl": "Niets in de selectie is een footprint op de printplaat."
+    },
+    "messagePcbFrozen": {
+      "en": "The board is frozen: unfreeze it in the Board window first.",
+      "fr": "La carte est gelée : dégelez-la d'abord dans la fenêtre Carte.",
+      "nl": "De printplaat is bevroren: ontdooi hem eerst in het venster Printplaat."
     },
     "messagePcbLibraryFailed": {
       "en": "The library could not be changed: {0}",
@@ -8304,6 +8489,11 @@
       "fr": "{0} enregistré dans votre bibliothèque.",
       "nl": "{0} opgeslagen in je bibliotheek."
     },
+    "messagePcbNetMissing": {
+      "en": "That net is not in the design.",
+      "fr": "Ce net n'est pas dans la conception.",
+      "nl": "Dat net zit niet in het ontwerp."
+    },
     "messagePcbNoPins": {
       "en": "The symbol has no pins.",
       "fr": "Le symbole n'a pas de broches.",
@@ -8313,6 +8503,11 @@
       "en": "This drawing is no PCB design.",
       "fr": "Ce dessin n'est pas une conception de circuit imprimé.",
       "nl": "Deze tekening is geen printontwerp."
+    },
+    "messagePcbPartPlaced": {
+      "en": "That part is on the board already.",
+      "fr": "Ce composant est déjà sur la carte.",
+      "nl": "Dat onderdeel staat al op de printplaat."
     },
     "messagePcbPinOffGrid": {
       "en": "Pin {0} ({1}) ends at {2}, {3}",
@@ -8333,6 +8528,31 @@
       "en": "This command would break the tracks or parts of a PCB drawing.",
       "fr": "Cette commande casserait les pistes ou les composants d'un dessin PCB.",
       "nl": "Dit commando zou de sporen of componenten van een PCB-tekening breken."
+    },
+    "messagePcbRouteBlocked": {
+      "en": "The track cannot get there without breaking the clearance.",
+      "fr": "La piste ne peut pas y arriver sans enfreindre l'isolement.",
+      "nl": "Het spoor kan daar niet komen zonder de afstand te schenden."
+    },
+    "messagePcbRouteNoStart": {
+      "en": "Start at a pad or at the end of a track.",
+      "fr": "Commencez à une pastille ou au bout d'une piste.",
+      "nl": "Begin bij een pad of aan het eind van een spoor."
+    },
+    "messagePcbRouteOneLayer": {
+      "en": "The board has one copper layer: a via has no other side to go to.",
+      "fr": "La carte n'a qu'une couche de cuivre : un via n'a pas d'autre face où aller.",
+      "nl": "De printplaat heeft één koperlaag: een via kan nergens anders heen."
+    },
+    "messagePcbStackKept": {
+      "en": "Kept because they hold shapes: {0}.",
+      "fr": "Conservées car elles contiennent des formes : {0}.",
+      "nl": "Behouden omdat ze vormen bevatten: {0}."
+    },
+    "messagePcbTrayEmpty": {
+      "en": "Every part is on the board.",
+      "fr": "Tous les composants sont sur la carte.",
+      "nl": "Alle onderdelen staan op de printplaat."
     },
     "messagePcbUpdated": {
       "en": "{0} components updated from the library, {1} placed gates with them.",
@@ -8979,6 +9199,11 @@
       "fr": "Ajusté",
       "nl": "Passend"
     },
+    "optionFlip": {
+      "en": "Flip",
+      "fr": "Retourner",
+      "nl": "Omdraaien"
+    },
     "optionFreeze": {
       "en": "Freeze",
       "fr": "Geler",
@@ -8998,6 +9223,11 @@
       "en": "Half",
       "fr": "Moitié",
       "nl": "Half"
+    },
+    "optionHighlight": {
+      "en": "Highlight",
+      "fr": "Signaler",
+      "nl": "Markeren"
     },
     "optionHome": {
       "en": "Home",
@@ -9164,6 +9394,11 @@
       "fr": "Polyligne",
       "nl": "Polylijn"
     },
+    "optionPosture": {
+      "en": "Posture",
+      "fr": "Posture",
+      "nl": "Houding"
+    },
     "optionPrevious": {
       "en": "Previous",
       "fr": "Précédent",
@@ -9253,6 +9488,11 @@
       "en": "Whole sheet",
       "fr": "Toute la feuille",
       "nl": "Heel het blad"
+    },
+    "optionShove": {
+      "en": "Shove",
+      "fr": "Pousser",
+      "nl": "Duwen"
     },
     "optionSpacing": {
       "en": "Spacing",
@@ -9383,6 +9623,16 @@
       "en": "Vertical",
       "fr": "Vertical",
       "nl": "Verticaal"
+    },
+    "optionVia": {
+      "en": "Via",
+      "fr": "Via",
+      "nl": "Via"
+    },
+    "optionWalkaround": {
+      "en": "Walk around",
+      "fr": "Contourner",
+      "nl": "Omheen"
     },
     "optionWindow": {
       "en": "Window",
@@ -9939,6 +10189,141 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "pcbBoardFreeze": {
+      "en": "Freeze",
+      "fr": "Geler",
+      "nl": "Bevriezen"
+    },
+    "pcbBoardFreezeTitle": {
+      "en": "Keep the board as it is while the schematic changes; Unfreeze applies the changes as one step",
+      "fr": "Garder la carte telle quelle pendant que le schéma change ; Dégeler applique les changements en une étape",
+      "nl": "De printplaat laten zoals hij is terwijl het schema verandert; Ontdooien past de wijzigingen in één stap toe"
+    },
+    "pcbBoardFrozen": {
+      "en": "Frozen: the board keeps its parts and nets.",
+      "fr": "Gelée : la carte garde ses composants et ses réseaux.",
+      "nl": "Bevroren: de printplaat houdt haar onderdelen en netten."
+    },
+    "pcbBoardGrid": {
+      "en": "Grid",
+      "fr": "Grille",
+      "nl": "Raster"
+    },
+    "pcbBoardGridTitle": {
+      "en": "The board's grid: what the grid shows and what F9 snaps to. Pads snap by their centres and edges whatever it is",
+      "fr": "La grille de la carte : ce qu'affiche la grille et ce sur quoi F9 accroche. Les pastilles s'accrochent par leur centre et leurs bords quelle qu'elle soit",
+      "nl": "Het raster van de printplaat: wat het raster toont en waarop F9 vastklikt. Pads klikken altijd vast op hun midden en randen"
+    },
+    "pcbBoardLive": {
+      "en": "The board follows the schematic.",
+      "fr": "La carte suit le schéma.",
+      "nl": "De printplaat volgt het schema."
+    },
+    "pcbBoardPlace": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
+    },
+    "pcbBoardPlaceTitle": {
+      "en": "Place this part's footprint on the board",
+      "fr": "Placer l'empreinte de ce composant sur la carte",
+      "nl": "De footprint van dit onderdeel op de printplaat plaatsen"
+    },
+    "pcbBoardSetupApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "pcbBoardSetupApplyTitle": {
+      "en": "Make the stack this one, as one step",
+      "fr": "Appliquer cet empilement, en une étape",
+      "nl": "Deze opbouw toepassen, in één stap"
+    },
+    "pcbBoardSetupCopper": {
+      "en": "Copper layers",
+      "fr": "Couches de cuivre",
+      "nl": "Koperlagen"
+    },
+    "pcbBoardSetupCopperTitle": {
+      "en": "How many copper layers the board has; an inner layer that still holds shapes stays",
+      "fr": "Combien de couches de cuivre la carte a ; une couche interne qui contient encore des formes reste",
+      "nl": "Hoeveel koperlagen de printplaat heeft; een binnenlaag die nog vormen bevat blijft"
+    },
+    "pcbBoardSetupFinish": {
+      "en": "Surface finish",
+      "fr": "Finition de surface",
+      "nl": "Oppervlakteafwerking"
+    },
+    "pcbBoardSetupFinishTitle": {
+      "en": "What covers the exposed copper, as the fab's order asks",
+      "fr": "Ce qui couvre le cuivre exposé, comme la commande au fabricant le demande",
+      "nl": "Wat het blootliggende koper bedekt, zoals de bestelling bij de fabrikant vraagt"
+    },
+    "pcbBoardSetupKept": {
+      "en": "These layers hold shapes and stay:",
+      "fr": "Ces couches contiennent des formes et restent :",
+      "nl": "Deze lagen bevatten vormen en blijven:"
+    },
+    "pcbBoardSetupLayers": {
+      "en": "layers",
+      "fr": "couches",
+      "nl": "lagen"
+    },
+    "pcbBoardSetupReading": {
+      "en": "Reading the board's stack…",
+      "fr": "Lecture de l'empilement de la carte…",
+      "nl": "De opbouw van de printplaat wordt gelezen…"
+    },
+    "pcbBoardSetupThickness": {
+      "en": "Board thickness",
+      "fr": "Épaisseur de la carte",
+      "nl": "Dikte van de printplaat"
+    },
+    "pcbBoardSetupThicknessTitle": {
+      "en": "The finished board's thickness, copper included",
+      "fr": "L'épaisseur de la carte finie, cuivre compris",
+      "nl": "De dikte van de afgewerkte printplaat, koper inbegrepen"
+    },
+    "pcbBoardSetupWeightTitle": {
+      "en": "The layer's copper weight: 1 oz is 35 µm",
+      "fr": "Le grammage de cuivre de la couche : 1 oz fait 35 µm",
+      "nl": "Het kopergewicht van de laag: 1 oz is 35 µm"
+    },
+    "pcbBoardTray": {
+      "en": "Unplaced parts",
+      "fr": "Composants non placés",
+      "nl": "Niet-geplaatste onderdelen"
+    },
+    "pcbBoardTrayEmpty": {
+      "en": "Every part is on the board.",
+      "fr": "Tous les composants sont sur la carte.",
+      "nl": "Alle onderdelen staan op de printplaat."
+    },
+    "pcbBoardUnfreeze": {
+      "en": "Unfreeze",
+      "fr": "Dégeler",
+      "nl": "Ontdooien"
+    },
+    "pcbBoardUnfreezeTitle": {
+      "en": "Let the board follow the schematic again: what waited is applied as one step",
+      "fr": "Laisser la carte suivre à nouveau le schéma : ce qui attendait est appliqué en une étape",
+      "nl": "De printplaat het schema weer laten volgen: wat wachtte wordt in één stap toegepast"
+    },
+    "pcbBoardUnit": {
+      "en": "Unit",
+      "fr": "Unité",
+      "nl": "Eenheid"
+    },
+    "pcbBoardUnitTitle": {
+      "en": "The unit the design's lengths and coordinates are shown and typed in",
+      "fr": "L'unité dans laquelle les longueurs et les coordonnées de la conception sont affichées et saisies",
+      "nl": "De eenheid waarin de lengtes en coördinaten van het ontwerp getoond en getypt worden"
+    },
+    "pcbBoardWaiting": {
+      "en": "waiting",
+      "fr": "en attente",
+      "nl": "wachtend"
+    },
     "pcbChecksAgain": {
       "en": "Check again",
       "fr": "Vérifier à nouveau",
@@ -10153,6 +10538,41 @@
       "en": "TSSOP",
       "fr": "TSSOP",
       "nl": "TSSOP"
+    },
+    "pcbFinishEnig": {
+      "en": "ENIG (gold)",
+      "fr": "ENIG (or)",
+      "nl": "ENIG (goud)"
+    },
+    "pcbFinishHardGold": {
+      "en": "Hard gold",
+      "fr": "Or dur",
+      "nl": "Hard goud"
+    },
+    "pcbFinishHasl": {
+      "en": "HASL (with lead)",
+      "fr": "HASL (avec plomb)",
+      "nl": "HASL (met lood)"
+    },
+    "pcbFinishHaslLeadFree": {
+      "en": "HASL lead-free",
+      "fr": "HASL sans plomb",
+      "nl": "HASL loodvrij"
+    },
+    "pcbFinishImmersionSilver": {
+      "en": "Immersion silver",
+      "fr": "Argent chimique",
+      "nl": "Chemisch zilver"
+    },
+    "pcbFinishImmersionTin": {
+      "en": "Immersion tin",
+      "fr": "Étain chimique",
+      "nl": "Chemisch tin"
+    },
+    "pcbFinishOsp": {
+      "en": "OSP",
+      "fr": "OSP",
+      "nl": "OSP"
     },
     "pcbFirstSheet": {
       "en": "Sheet 1",
@@ -11309,6 +11729,166 @@
       "fr": "Chercher par nom, préfixe ou description",
       "nl": "Zoeken op naam, prefix of beschrijving"
     },
+    "pcbRuleCopperToEdge": {
+      "en": "Copper to edge (mm)",
+      "fr": "Cuivre au bord (mm)",
+      "nl": "Koper tot rand (mm)"
+    },
+    "pcbRuleMinAnnularRing": {
+      "en": "Annular ring (mm)",
+      "fr": "Couronne (mm)",
+      "nl": "Ringbreedte (mm)"
+    },
+    "pcbRuleMinClearance": {
+      "en": "Clearance (mm)",
+      "fr": "Isolement (mm)",
+      "nl": "Afstand (mm)"
+    },
+    "pcbRuleMinDrill": {
+      "en": "Drill (mm)",
+      "fr": "Perçage (mm)",
+      "nl": "Boring (mm)"
+    },
+    "pcbRuleMinHoleToHole": {
+      "en": "Hole to hole (mm)",
+      "fr": "Trou à trou (mm)",
+      "nl": "Gat tot gat (mm)"
+    },
+    "pcbRuleMinSilkWidth": {
+      "en": "Silkscreen width (mm)",
+      "fr": "Largeur de sérigraphie (mm)",
+      "nl": "Zeefdrukbreedte (mm)"
+    },
+    "pcbRuleMinTrackWidth": {
+      "en": "Track width (mm)",
+      "fr": "Largeur de piste (mm)",
+      "nl": "Spoorbreedte (mm)"
+    },
+    "pcbRuleSilkToPad": {
+      "en": "Silkscreen to pad (mm)",
+      "fr": "Sérigraphie à pastille (mm)",
+      "nl": "Zeefdruk tot pad (mm)"
+    },
+    "pcbRulesAddClass": {
+      "en": "Add a class",
+      "fr": "Ajouter une classe",
+      "nl": "Klasse toevoegen"
+    },
+    "pcbRulesAddClassTitle": {
+      "en": "Add a net class with its own clearance, track and via",
+      "fr": "Ajouter une classe de nets avec son propre isolement, sa piste et son via",
+      "nl": "Een netklasse toevoegen met haar eigen afstand, spoor en via"
+    },
+    "pcbRulesApply": {
+      "en": "Apply",
+      "fr": "Appliquer",
+      "nl": "Toepassen"
+    },
+    "pcbRulesApplyTitle": {
+      "en": "Store the rules in the design as one step",
+      "fr": "Enregistrer les règles dans la conception en une étape",
+      "nl": "De regels in één stap in het ontwerp opslaan"
+    },
+    "pcbRulesChecked": {
+      "en": "Checked on",
+      "fr": "Vérifié le",
+      "nl": "Gecontroleerd op"
+    },
+    "pcbRulesClassClearance": {
+      "en": "Clearance",
+      "fr": "Isolement",
+      "nl": "Afstand"
+    },
+    "pcbRulesClassDrill": {
+      "en": "Via drill",
+      "fr": "Perçage du via",
+      "nl": "Viaboring"
+    },
+    "pcbRulesClassName": {
+      "en": "Class",
+      "fr": "Classe",
+      "nl": "Klasse"
+    },
+    "pcbRulesClassTrack": {
+      "en": "Track",
+      "fr": "Piste",
+      "nl": "Spoor"
+    },
+    "pcbRulesClassVia": {
+      "en": "Via",
+      "fr": "Via",
+      "nl": "Via"
+    },
+    "pcbRulesClasses": {
+      "en": "Net classes",
+      "fr": "Classes de nets",
+      "nl": "Netklassen"
+    },
+    "pcbRulesCustom": {
+      "en": "Custom",
+      "fr": "Personnalisé",
+      "nl": "Aangepast"
+    },
+    "pcbRulesMm": {
+      "en": "In millimetres",
+      "fr": "En millimètres",
+      "nl": "In millimeter"
+    },
+    "pcbRulesMyName": {
+      "en": "Name of your preset",
+      "fr": "Nom de votre préréglage",
+      "nl": "Naam van uw voorinstelling"
+    },
+    "pcbRulesNetClassTitle": {
+      "en": "The class whose rules this net follows",
+      "fr": "La classe dont ce net suit les règles",
+      "nl": "De klasse waarvan dit net de regels volgt"
+    },
+    "pcbRulesNets": {
+      "en": "Nets",
+      "fr": "Nets",
+      "nl": "Nets"
+    },
+    "pcbRulesPreset": {
+      "en": "Preset",
+      "fr": "Préréglage",
+      "nl": "Voorinstelling"
+    },
+    "pcbRulesPresetTitle": {
+      "en": "A fab's minimums, or a preset of your own",
+      "fr": "Les minimums d'un fabricant, ou un préréglage à vous",
+      "nl": "De minima van een fabrikant, of een eigen voorinstelling"
+    },
+    "pcbRulesRemoveClass": {
+      "en": "Remove",
+      "fr": "Supprimer",
+      "nl": "Verwijderen"
+    },
+    "pcbRulesRemoveClassTitle": {
+      "en": "Remove the class; its nets go to the default class",
+      "fr": "Supprimer la classe ; ses nets passent à la classe par défaut",
+      "nl": "De klasse verwijderen; haar nets gaan naar de standaardklasse"
+    },
+    "pcbRulesSaveMine": {
+      "en": "Save as my preset",
+      "fr": "Enregistrer comme mon préréglage",
+      "nl": "Bewaren als mijn voorinstelling"
+    },
+    "pcbRulesSaveMineTitle": {
+      "en": "Keep these minimums in your settings, under this name, for your other designs",
+      "fr": "Garder ces minimums dans vos paramètres, sous ce nom, pour vos autres conceptions",
+      "nl": "Deze minima onder deze naam in uw instellingen bewaren, voor uw andere ontwerpen"
+    },
+    "pcbRulesSaved": {
+      "en": "Saved.",
+      "fr": "Enregistré.",
+      "nl": "Bewaard."
+    },
+    "pcbRulesStale": {
+      "en": "More than a year ago: check them against the fab's own pages.",
+      "fr": "Il y a plus d'un an : vérifiez-les sur les pages du fabricant.",
+      "nl": "Meer dan een jaar geleden: controleer ze op de pagina's van de fabrikant."
+    },
     "pcbTitleBlockCompany": {
       "en": "Company",
       "fr": "Société",
@@ -11338,6 +11918,111 @@
       "en": "Title",
       "fr": "Titre",
       "nl": "Titel"
+    },
+    "pcbZoneApply": {
+      "en": "Draw the pour",
+      "fr": "Dessiner le plan",
+      "nl": "Vlak tekenen"
+    },
+    "pcbZoneApplyTitle": {
+      "en": "Close the form and draw the pour's outline",
+      "fr": "Fermer le formulaire et dessiner le contour du plan",
+      "nl": "Het formulier sluiten en de omtrek van het vlak tekenen"
+    },
+    "pcbZoneClearance": {
+      "en": "Clearance (mm)",
+      "fr": "Isolement (mm)",
+      "nl": "Afstand (mm)"
+    },
+    "pcbZoneClearanceTitle": {
+      "en": "The gap round the copper of other nets; empty takes the net class's",
+      "fr": "L'écart autour du cuivre des autres nets ; vide prend celui de la classe du net",
+      "nl": "De afstand rond het koper van andere nets; leeg neemt die van de netklasse"
+    },
+    "pcbZoneConnection": {
+      "en": "Pads join by",
+      "fr": "Pastilles reliées par",
+      "nl": "Pads verbonden met"
+    },
+    "pcbZoneConnectionTitle": {
+      "en": "How the pads of the pour's net join it: thermal spokes, solid, or not at all",
+      "fr": "Comment les pastilles du net se relient au plan : rayons thermiques, plein, ou pas du tout",
+      "nl": "Hoe de pads van het net op het vlak aansluiten: thermische spaken, vol, of niet"
+    },
+    "pcbZoneFromClass": {
+      "en": "From the net class",
+      "fr": "De la classe du net",
+      "nl": "Uit de netklasse"
+    },
+    "pcbZoneLayer": {
+      "en": "Copper layer",
+      "fr": "Couche de cuivre",
+      "nl": "Koperlaag"
+    },
+    "pcbZoneLayerTitle": {
+      "en": "The copper layer the pour is on",
+      "fr": "La couche de cuivre du plan",
+      "nl": "De koperlaag waarop het vlak ligt"
+    },
+    "pcbZoneMinWidth": {
+      "en": "Minimum width (mm)",
+      "fr": "Largeur minimale (mm)",
+      "nl": "Minimale breedte (mm)"
+    },
+    "pcbZoneMinWidthTitle": {
+      "en": "Parts of the fill narrower than this go; empty takes the net class's track width",
+      "fr": "Les parties du remplissage plus étroites disparaissent ; vide prend la largeur de piste de la classe",
+      "nl": "Delen van de vulling die smaller zijn verdwijnen; leeg neemt de spoorbreedte van de netklasse"
+    },
+    "pcbZoneNet": {
+      "en": "Net",
+      "fr": "Net",
+      "nl": "Net"
+    },
+    "pcbZoneNetTitle": {
+      "en": "The net the pour belongs to; its pads join it",
+      "fr": "Le net auquel appartient le plan ; ses pastilles s'y relient",
+      "nl": "Het net waartoe het vlak behoort; zijn pads sluiten erop aan"
+    },
+    "pcbZoneNoNet": {
+      "en": "No net",
+      "fr": "Aucun net",
+      "nl": "Geen net"
+    },
+    "pcbZoneNone": {
+      "en": "Not joined",
+      "fr": "Non relié",
+      "nl": "Niet verbonden"
+    },
+    "pcbZonePriority": {
+      "en": "Priority",
+      "fr": "Priorité",
+      "nl": "Prioriteit"
+    },
+    "pcbZonePriorityTitle": {
+      "en": "Where pours overlap, the higher priority is filled first",
+      "fr": "Où des plans se chevauchent, la priorité la plus haute est remplie d'abord",
+      "nl": "Waar vlakken overlappen, wordt de hoogste prioriteit eerst gevuld"
+    },
+    "pcbZoneRemoveIslands": {
+      "en": "Remove islands",
+      "fr": "Supprimer les îlots",
+      "nl": "Eilanden verwijderen"
+    },
+    "pcbZoneRemoveIslandsTitle": {
+      "en": "Parts of the fill that touch none of the net's copper go",
+      "fr": "Les parties du remplissage qui ne touchent aucun cuivre du net disparaissent",
+      "nl": "Delen van de vulling die geen koper van het net raken verdwijnen"
+    },
+    "pcbZoneSolid": {
+      "en": "Solid",
+      "fr": "Plein",
+      "nl": "Vol"
+    },
+    "pcbZoneThermal": {
+      "en": "Thermal relief",
+      "fr": "Réserve thermique",
+      "nl": "Thermische aansluiting"
     },
     "pdfFileAdd": {
       "en": "Use this page",
@@ -14164,6 +14849,36 @@
       "fr": "Numéroter quels composants ?",
       "nl": "Welke onderdelen nummeren?"
     },
+    "promptPcbBoardSetup": {
+      "en": "Set up the board",
+      "fr": "Configurer la carte",
+      "nl": "De printplaat instellen"
+    },
+    "promptPcbDragPick": {
+      "en": "Pick a segment of a track",
+      "fr": "Choisir un segment de piste",
+      "nl": "Kies een segment van een spoor"
+    },
+    "promptPcbDragTo": {
+      "en": "Drag it to",
+      "fr": "Le glisser jusqu'à",
+      "nl": "Versleep het naar"
+    },
+    "promptPcbFlipSelect": {
+      "en": "Select the footprints to flip",
+      "fr": "Sélectionner les empreintes à retourner",
+      "nl": "Selecteer de footprints om om te draaien"
+    },
+    "promptPcbHoleAt": {
+      "en": "Place the hole [Enter to finish]",
+      "fr": "Placer le trou [Entrée pour terminer]",
+      "nl": "Plaats het gat [Enter om te stoppen]"
+    },
+    "promptPcbHoleDrill": {
+      "en": "Drill diameter",
+      "fr": "Diamètre de perçage",
+      "nl": "Boordiameter"
+    },
     "promptPcbJunctionAt": {
       "en": "Place the junction [Enter to finish]",
       "fr": "Placer la jonction [Entrée pour terminer]",
@@ -14183,6 +14898,21 @@
       "en": "Place the flag on the pin's end [Enter to finish]",
       "fr": "Placer le marqueur sur l'extrémité de la broche [Entrée pour terminer]",
       "nl": "Plaats de markering op het uiteinde van de pin [Enter om te stoppen]"
+    },
+    "promptPcbOutlineFirst": {
+      "en": "First corner of the board",
+      "fr": "Premier coin de la carte",
+      "nl": "Eerste hoek van de printplaat"
+    },
+    "promptPcbOutlineNext": {
+      "en": "Next corner",
+      "fr": "Coin suivant",
+      "nl": "Volgende hoek"
+    },
+    "promptPcbOutlineOther": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenoverliggende hoek"
     },
     "promptPcbPad": {
       "en": "Pad",
@@ -14214,6 +14944,16 @@
       "fr": "Placer la porte [Entrée pour terminer]",
       "nl": "Plaats de poort [Enter om te stoppen]"
     },
+    "promptPcbPlaceBoardAt": {
+      "en": "Place the footprint on the board",
+      "fr": "Placer l'empreinte sur la carte",
+      "nl": "Plaats de footprint op de printplaat"
+    },
+    "promptPcbPlaceBoardChoose": {
+      "en": "Choose the part",
+      "fr": "Choisir le composant",
+      "nl": "Kies het onderdeel"
+    },
     "promptPcbPlaceChoose": {
       "en": "Choose a component",
       "fr": "Choisissez un composant",
@@ -14244,6 +14984,21 @@
       "fr": "Le symbole du port d'alimentation",
       "nl": "Het symbool van het voedingspunt"
     },
+    "promptPcbRouteNext": {
+      "en": "Next point [Enter to finish]",
+      "fr": "Point suivant [Entrée pour terminer]",
+      "nl": "Volgend punt [Enter om te stoppen]"
+    },
+    "promptPcbRouteStart": {
+      "en": "Start at a pad or at the end of a track [Enter to finish]",
+      "fr": "Commencer à une pastille ou au bout d'une piste [Entrée pour terminer]",
+      "nl": "Begin bij een pad of aan het eind van een spoor [Enter om te stoppen]"
+    },
+    "promptPcbRules": {
+      "en": "Design rules",
+      "fr": "Règles de conception",
+      "nl": "Ontwerpregels"
+    },
     "promptPcbWireFrom": {
       "en": "Start of the wire",
       "fr": "Début du fil",
@@ -14253,6 +15008,26 @@
       "en": "Next point [Enter to finish]",
       "fr": "Point suivant [Entrée pour terminer]",
       "nl": "Volgend punt [Enter om te stoppen]"
+    },
+    "promptPcbZone": {
+      "en": "Copper pour",
+      "fr": "Plan de cuivre",
+      "nl": "Kopervlak"
+    },
+    "promptPcbZoneFirst": {
+      "en": "First corner of the pour",
+      "fr": "Premier coin du plan",
+      "nl": "Eerste hoek van het vlak"
+    },
+    "promptPcbZoneNext": {
+      "en": "Next corner",
+      "fr": "Coin suivant",
+      "nl": "Volgende hoek"
+    },
+    "promptPcbZoneOther": {
+      "en": "Opposite corner",
+      "fr": "Coin opposé",
+      "nl": "Tegenoverliggende hoek"
     },
     "promptPdfContrast": {
       "en": "Contrast (0 to 100)",
@@ -17889,6 +18664,11 @@
       "fr": "Symbole et empreinte",
       "nl": "Symbool en footprint"
     },
+    "toolGroupPcbBoard": {
+      "en": "Board",
+      "fr": "Carte",
+      "nl": "Printplaat"
+    },
     "toolGroupPcbSchematic": {
       "en": "Schematic",
       "fr": "Schéma",
@@ -18910,6 +19690,11 @@
       "en": "Annotate",
       "fr": "Annoter",
       "nl": "Annoteren"
+    },
+    "windowBoard": {
+      "en": "Board",
+      "fr": "Carte",
+      "nl": "Printplaat"
     },
     "windowChecks": {
       "en": "Checks",

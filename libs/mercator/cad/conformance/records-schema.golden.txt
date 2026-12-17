@@ -1956,6 +1956,9 @@ PcbDesign
   frozen = false
   part = null
   exclusions = []
+  grid = 1.27
+  gridUnit = "mil"
+  displayUnit = "mm"
 PcbExclusion
   key = ""
   reason = ""
@@ -2156,6 +2159,7 @@ PcbRules
   silkToPad = 0.15
   minSilkWidth = 0.15
   boardThickness = 1.6
+  surfaceFinish = "haslLeadFree"
 PcbShape
   net = 0
   zone = null
