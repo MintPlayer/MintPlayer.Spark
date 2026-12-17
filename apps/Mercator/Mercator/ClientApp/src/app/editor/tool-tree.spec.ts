@@ -44,11 +44,13 @@ describe('what a bar draws', () => {
       '<app.toolGroupPcb>',
       '<app.toolGroupPcbSchematic>',
       '<app.toolGroupPcbBoard>',
+      '<app.toolGroupPcbOutputs>',
     ]);
     expect(groups[4].buttons.map((button) => button.command)).toEqual(['point', 'insertSymbol']);
     expect(groups[5].buttons).toEqual([]);
     expect(groups[6].buttons).toEqual([]);
     expect(groups[7].buttons).toEqual([]);
+    expect(groups[8].buttons).toEqual([]);
   });
 });
 

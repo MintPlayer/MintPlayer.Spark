@@ -15,9 +15,14 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P3, the board kept in step**, on `feat/851-mercator-pcb-p3`, rebased onto master after P2 merged as #867 (`8eb243ab0`,
-  2026-12-17). Its steps B1–B11 are §5.6. P0 merged as #864, P1 as #866 (the owner, 2026-12-17: a pull request per stage, each
-  squashed into master).
+- **NOW: P4, manufacturing and the MVP live**, on `feat/851-mercator-pcb-p4`, rebased onto master after P3 merged (`530e74fc8`).
+  Its steps F1–F10 are §5.7. P0 merged as #864, P1 as #866, P2 as #867, P3 as #868 (the owner, 2026-12-17: a pull request per
+  stage, each squashed into master).
+  - **P4's progress (§5.7):** F1–F10 are written and the hand check is done. It found that a placed part lost its attributes on a
+    reload (every part since P2, every INSERT with attributes since #852), fixed in `numberInsert` and the PCB followers (§5.7,
+    "The hand check"). Next: P4's pull request, then P5.
+- **P3, the board kept in step**, on `feat/851-mercator-pcb-p3`, rebased onto master after P2 merged (`8eb243ab0`). Its steps
+  B1–B11 are §5.6.
   - **P3's progress (§5.6):** B1–B9 are written; the decisions taken while writing them are in §5.6, "P3's decisions".
     - B1, B2: the stack and the outline, the live sync, FREEZE, PLACEBOARD and the Board window, as before.
     - B3: `worker/pcb-probe.ts` (`pcbProbe`), drawn by `viewer/pcb/pcb-board-overlay.ts` in each pane's overlay.
@@ -2008,6 +2013,109 @@ so a track keeps its net while a label is renamed or a pin moves.
 `libs/mercator/pcb` and need nothing else, so agents write them beside B1–B4 in the main thread; the commands that use them come
 after.
 
+### 5.7 P4, manufacturing and the MVP live: the steps (2026-12-17)
+
+P4 makes the files a fab needs, and opens the PCB app to every signed-in user (D23, D25). The fab files are written in the browser,
+in the worker (D15); their formats are Polyglot (D16). Agents write F1, F2, F6's library half and F7; the main thread the rest.
+
+- [x] **F1, the fab writers (agent; D15, D16).** `gerber.pg`, `excellon.pg` and `fabjob.pg` in `libs/mercator/pcb`:
+  - Gerber X2: format 4.6 in mm, the file attributes (`.FileFunction`, `.FilePolarity`, `.GenerationSoftware`, `.CreationDate`),
+    the aperture attributes (pads, conductors, via pads, profile), pads flashed, tracks and strokes drawn, pours as regions;
+  - Excellon: plated and non-plated holes in two files, metric, with the X2 attributes as comments;
+  - the `.gbrjob` (JSON): the board's size, layer count, thickness and finish, and each file's function;
+  - the BOM and the pick-and-place (CPL) CSVs, in the columns JLCPCB asks for.
+- [x] **F2, the fab set (agent).** `fab.ts`: a `FabBoard` (plain items, `fab-board.ts`) becomes the files of each layer, named
+  as the chosen fab expects (JLCPCB, PCBWay, Eurocircuits, Aisler, or plain X2 names). The CPL takes a rotation offset per
+  footprint. S7's read-back runs in the tests: every Gerber parsed by `@tracespace/parser` (MIT, a dev dependency), each pad's
+  flash where the pad is, each drill where its hole is, every layer inside the profile. The agent checks each fab's current
+  naming and CSV columns on the fab's own pages, with the date.
+- [x] **F3, the board as a fab set (main).** The worker reads the board (`readBoard`), each pour's fill cut into solid pieces
+  (`holeFreePieces`, one region each, so no region has a hole), and the silkscreen through the renderer with texts drawn as
+  strokes (designators, values, arcs and circles included), into a `FabBoard`.
+- [x] **F4, FAB (main).** A command and its form: the fab, the layers, the BOM and CPL, the rotation offsets of the footprints
+  used (kept in the design). DRC runs first and its errors are said, without stopping the files. One zip is downloaded.
+- [x] **F5, the BOM editor (main; D19).** BOM: the placed parts grouped by component, value, footprint and parameters, each
+  group's designators; a parameter set for a whole group at once (an LCSC number for every 10k 0603), as one step.
+- [x] **F6, the board as a drawing (agent and main).** `board-document.ts`: the `FabBoard` as a CAD document, one layer per board
+  layer (the outline, each copper layer, mask, paste, silk, and the plated and non-plated drills). BOARDEXPORT writes it as DXF
+  or DWG, or plots the chosen layers to PDF through the plot library.
+- [x] **F7, a footprint on the bottom draws on the bottom's layers (agent).** The renderer swaps a flipped footprint's layers by
+  role (top silk to bottom silk, copper k to the mirrored copper), which P3 left open (§5.6). The fab set reads the same.
+- [x] **F8, the flag comes off (main; D25).** `security.json` grants the PCB rights to signed-in users; the model synchronize and
+  the security verify.
+- [x] **F9, the E2E at three viewports (main).** The board flow on desktop, tablet and phone (`Devices`), routing by touch on
+  the phone, the zip's file names, and S2's timings of a redraw in the other pane and of the cross-probe.
+- [x] **F10, the gates.** Translations (en, fr, nl), the touched suites once, the PRD and the log. Deployment is master's:
+  merging P4 deploys it. The owner's upload of a zip to a fab's viewer is S7's last check, after the merge.
+
+**Order.** F1 and F2 first, by an agent, beside F7 and F6's library half by a second; meanwhile the main thread writes F3–F5 and
+F8 against `fab-board.ts`. F9 and F10 come last.
+
+**P4's decisions (2026-12-17).**
+- **The fabs' names,** read on each fab's own page on 2026-12-17 (the sources are in `fab.ts`'s header):
+  - JLCPCB and PCBWay take Protel names (`.GTL`, `.GBL`, `.GTS`, `.GTO`, `.GKO`; inner `.G2L` at JLCPCB, `.G1` at
+    PCBWay); Eurocircuits and the plain set take KiCad's X2 names (`-F_Cu.gbr`); AISLER takes `<name>.toplayer.ger`.
+  - The drills are `-PTH.drl` and `-NPTH.drl` everywhere but AISLER (`drills_pth.xln`, `holes_npth.xln`).
+  - **Gaps, open:** JLCPCB's page names `.XLN` drills and its KiCad article answered 404, so `.drl` rests on KiCad's flow,
+    which JLCPCB documents; JLCPCB says nothing of a bottom part's turn, so the CPL gives the turn as seen from the top plus the
+    footprint's offset; AISLER's paste and silk ids are guessed by its pattern, and it asks for inch drills where ours are metric.
+    The owner's upload of a zip to each fab's viewer after the merge is the check (F10).
+- **What the files leave out:** slots, and blind or buried vias (a via is a full-depth plated hole); the fab and courtyard
+  layers are drawn (BOARDEXPORT) but not sent to a fab.
+- **The CPL's turn is the footprint insert's own,** not the placement matrix's: a part on the bottom is mirrored, so the
+  matrix's angle is off by 180°.
+- **FAB's fab and turns stay in the design:** `PcbDesign.fab` and `rotationOffsets` (`PcbRotationOffset`). Both have
+  defaults, so the records schema gains them without a migration; the golden moves.
+- **BOM's edit is one op on every copy** (`parameters` in `pcb-modify.ts`): a part's gates on the sheets and its footprint on
+  the board, as one step; Value also sets the VALUE attribute, and an empty value drops the part's own.
+- **BOARDEXPORT** writes the `FabBoard` as a drawing (`board-document.ts`). The CAD library gained `writeDocumentDwg` beside
+  `writeDocumentDxf`; the PDF is a zone sheet of the plot library at the board's real size, one model unit to one millimetre.
+- **F7, found in review:** the agent's swap covered the footprint's block, but a part's designator and value are its INSERT's
+  attributes, drawn outside the block, so they stayed on the top silk. They swap too now, with a test.
+- **The touch route and S2's timings are the hand check's,** not the E2E's: a tap needs the view's transform, which the page
+  does not expose, and S2's cross-probe needs two panes side by side. The E2E types its points on every viewport.
+- **#869's CI found three faults, fixed in #869:**
+  - **The E2E expected a plated drill file** from a board with only the 0603's surface pads. FAB writes a drill file per kind of
+    hole the board has (the unit test "leaves out … the NPTH file when there is no such hole", and the hand check's zip had none),
+    so the E2E now expects no `.drl` there.
+  - **The production build emitted pdf-lib as a script that nothing loads** (`production-build.test.mjs`), its shared scripts
+    removed by the chunk optimizer. The page imports some worker modules (`annotation-modify.ts` among them, through
+    `sheet-modify.ts` and `scale-change.ts`), and `annotation-modify.ts` imported `pcb-fab.ts`, which brings the plot and PDF
+    libraries; the PDF writer's dynamic import of pdf-lib then made esbuild emit it for the page too, with no loader once its
+    caller was shaken out. esbuild's metafile (`--statsJson`) showed the chain. `pcb-fab.ts` now answers its four questions itself
+    (`answerPcbOutputs`), and only the worker's entry (`view.worker.ts`) imports it.
+  - **BOM's Close button said `common.close`,** a key no translations file holds; it has its own text now (`app.pcbBomClose`).
+
+**The hand check (2026-12-17).**
+In the running app, on B10's design, at 1520 × 860 and at 390 × 844:
+- **BOM** listed the part's line; an LCSC number set on it showed its own column and saved as one step. The row's toggle has no
+  box of its own (its host is 0 × 0): its label takes the click, which the E2E now does.
+- **FAB** with JLCPCB and a turn of −90° for the SOIC: a zip of 12 files in 137 ms (`.GTL .GBL .GTS .GBS .GTP .GBP .GTO .GBO .GKO`,
+  `.gbrjob`, `-BOM.csv`, `-CPL.csv`; no NPTH file, the board has no such hole). The checks ran first and said so ("11 errors,
+  5 warnings … the files are made all the same"). The CPL gave the turn 270 (0 plus the offset), the BOM the LCSC column
+  (`LCSC Part #`), and the job its size (40 × 30), layer count and finish. The fab and the turn came back in the next FAB.
+- **BOARDEXPORT:** DXF in 114 ms, on KiCad's layer names (`Edge.Cuts`, `F.Cu`, `F.Mask`, `F.Paste`, `F.SilkS`, `F.Fab`,
+  `F.CrtYd`); DWG (AC1032, 17 kB) in 71 ms; PDF, one page, 7.7 kB, in 972 ms.
+- **The phone:** ROUTE by taps. The first tap showed its point, a tap on it held it, the next tap was the corner, and Enter twice
+  ended it; the track saved and the pour opened around it (undone after). Floating windows kept from the desktop's layout covered
+  the command line's toggle at 390 px until closed by hand: the dock's, not P4's.
+- **S2's timings,** with Sheet 1 beside the board: the cross-probe of a footprint picked on the board drew its marks in both panes
+  28 ms after the click, painted 47 ms after it. BOM's Value set on a part is one command on its sheet copy and its footprint: the
+  other pane (the sheet) redrew 58 ms after the click, and one Ctrl+Z took it back from both, the sheet redrawn in 46 ms.
+- **Found and fixed: a placed part lost its attributes.** The designator and value were on no sheet, on no board and in no silk
+  Gerber. `numberInsert` gave a new insert's attributes the insert's owner (the layout) as theirs. `PartEncoder` keeps a record
+  with an entity only when the entity owns it, so it wrote them as bare typed references and their records were never saved:
+  after a reload they were blank stubs (no tag, no value, owner 0). This hit every part placed on a sheet or the board, and
+  since #852 (2026-12-15) every block with attributes placed by INSERT.
+  - Fix: the insert owns its attributes and its SEQEND, as DXF's ATTRIB does and as the title blocks always did.
+  - That brought out a second fault: the PCB followers decoded each record of a command alone, and a new insert's record names
+    its attributes by handle, so PLACE stopped on "Record B5 is referred to, but missing". The followers now decode a record
+    with the parts the command holds of it, by their owner.
+  - Checked: a new part's DESIGNATOR (`U?`) and VALUE (`LM358`) came back after a reload; its footprint's designator drew on
+    the top silk Gerber (26 strokes above it). `number-insert.spec.ts` holds the encoding.
+  - A survey point's labels and a comment's attribute have no handle and are written inside the insert's record: not affected.
+  - Inserts placed before the fix keep their blank attributes. The values were never saved and cannot come back.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2115,8 +2223,9 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P1 merged as #866 (2026-12-17, `84ca26321`).
 - [x] P2: the schematic, on `feat/851-mercator-pcb-p2`. The steps are §5.5. Pull request #867.
 - [x] P2 merged as #867 (2026-12-17, `8eb243ab0`).
-- [ ] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6.
-- [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment.
+- [x] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6. Pull request #868.
+- [x] P3 merged as #868 (2026-12-17, `530e74fc8`).
+- [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
 - [ ] P5: projects and links (S14).
 - [ ] P6: advanced layout (S9).
 - [ ] P7: 3D.
@@ -2225,3 +2334,14 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   - **The production build's style budget:** a component's styles may have 8 kB (`project.json`), and the PCB overlay's rules
     took the viewer's own sheet to 8.45 kB, which only a production build checks. The drawn overlays (the axes, the PCB board's and
     the grid) moved to a sheet of their own, `drawing-viewer-overlays.scss`, as the marks had (`drawing-viewer-marks.scss`).
+- **2026-12-17, P3 merged (#868), P4 built (§5.7):**
+  - **F1–F10** are written; "P4's decisions" in §5.7 records what was decided on the way.
+  - **The agents' halves:** F1 and F2's writers (`gerber.pg`, `excellon.pg`, `fabjob.pg`, `fab.ts`; 27 tests that read every
+    file back with `@tracespace/parser`), and F6 and F7's library halves (`board-document.ts`, 7 tests; the renderer's mirror, 6
+    tests, and one more after review, for the attributes).
+  - **The gates:** 52 keys in three languages; the security synchronize and verify; the library suites once (pcb 275, render 446,
+    cad 945 with the records golden moved by the design's two new fields, snap 1427; all green); the touched app specs (21,
+    after two type errors, a `vi.mock` the runner refuses and three missing tooltips, fixed at their cause), and
+    `number-insert.spec.ts` for the hand check's fix; the E2E `MercatorPcbOutputsTests` compiles and runs first on CI.
+  - **The hand check** (§5.7) found that a placed part lost its attributes on a reload, and that BOM's toggle takes its click on
+    its label; both fixed. It took S2's timings and routing by touch, which P3 left to P4.

@@ -10,9 +10,12 @@ import {
   ORGANISE_COMMANDS,
   PARCEL_COMMANDS,
   PCB_COMMANDS,
+  PCB_BOARD_EXPORT,
+  PCB_BOM,
   PCB_DESIGN_COMMANDS,
   PCB_DRC,
   PCB_ERC,
+  PCB_FAB,
   PCB_FREEZE,
   PCB_SAVE_LIBRARY,
   PCB_UPDATE,
@@ -73,6 +76,10 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_SAVE_LIBRARY, group: 'view', aliases: ['PCBSAVELIB'], name: keyOf('cmd', PCB_SAVE_LIBRARY) },
   // §5.6 B2 (D4): the board's sync stopped, or started again with what waited.
   { id: PCB_FREEZE, group: 'view', aliases: ['FREEZE'], name: keyOf('cmd', PCB_FREEZE) },
+  // §5.7 F4-F6: the fab's files, the BOM, and the board as a drawing.
+  { id: PCB_FAB, group: 'view', aliases: ['FAB'], name: keyOf('cmd', PCB_FAB) },
+  { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
+  { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

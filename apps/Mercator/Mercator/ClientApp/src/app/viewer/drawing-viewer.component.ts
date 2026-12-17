@@ -114,6 +114,9 @@ import {
   PCB_PLACE_DIALOG,
   PCB_ERC,
   BOARD_GRID,
+  PCB_BOARD_EXPORT,
+  PCB_BOM,
+  PCB_FAB,
   PCB_FREEZE,
   PIN_GRID,
   type InputSettings,
@@ -210,6 +213,7 @@ import { DraftingTogglesComponent } from './drafting-toggles.component';
 import { DynamicInputComponent } from './dynamic-input.component';
 import { HeightChoiceComponent } from './height-choice.component';
 import { DrawingEditSession, xsrfToken, type SaveStatus } from './drawing-edit-session';
+import { downloadFile } from './images/image-export-delivery';
 import { ImageExportController } from './images/image-export.controller';
 import type { ImageExportResponse } from './images/image-export-types';
 import { attachPointPick } from './images/pick-point';
@@ -246,6 +250,10 @@ import { RenumberDialogComponent } from './points/renumber-dialog.component';
 import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
+import { PcbOutputs } from './pcb/pcb-outputs';
+import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
+import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
+import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
 import type { PcbBoardState, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
@@ -671,6 +679,9 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
     PcbRulesDialogComponent,
+    PcbFabDialogComponent,
+    PcbBomDialogComponent,
+    PcbBoardExportDialogComponent,
     PcbZoneDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
@@ -1396,6 +1407,15 @@ export class DrawingViewerComponent {
     modify: (name, entities, change) => this.modify(name, entities, change),
     editing: () => this.editSession.editing,
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
+  });
+  /** PCB PRD §5.7 F4-F6: FAB, BOM and BOARDEXPORT. */
+  readonly pcbOutputs = new PcbOutputs({
+    annotation: this.annotation,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    drawingName: () => this.name(),
+    download: (file, name) => downloadFile(file, name),
   });
   /** Styles PRD D34: the built-in patterns' lookup, fetched once the style drawings have patterns to list beside them. */
   private readonly builtInPatterns = signal<PatternOption[] | null>(null);
@@ -3641,6 +3661,15 @@ export class DrawingViewerComponent {
         return;
       case PCB_SAVE_LIBRARY:
         void this.pcbLibrary.open('save');
+        return;
+      case PCB_FAB:
+        void this.pcbOutputs.openFab();
+        return;
+      case PCB_BOM:
+        void this.pcbOutputs.openBom();
+        return;
+      case PCB_BOARD_EXPORT:
+        void this.pcbOutputs.openExport();
         return;
       case 'plot':
       case 'penTables':

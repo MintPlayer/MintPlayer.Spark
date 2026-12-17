@@ -12,6 +12,7 @@ import {
   XYZ,
   type CadDocument,
   type Entity,
+  type PcbPart,
   type PcbZone,
   type Similarity,
 } from '@mintplayer/mercator-cad';
@@ -71,6 +72,25 @@ export interface BoardPadItem {
   readonly drill: number;
   readonly plated: boolean;
   readonly connection: PcbZoneConnection;
+  /** What the fab files need (§5.7 F3): its kind and shape, a round rectangle's corner ratio, and its mask and paste expansions
+   * (its own, or 0 when it inherits the footprint's or the board's, which have none yet). */
+  readonly kind: PcbPadKind;
+  readonly shape: PcbPadShape;
+  readonly cornerRatio: number;
+  readonly maskExpansion: number;
+  readonly pasteExpansion: number;
+  readonly pinInPaste: boolean;
+}
+
+/** A footprint on the board, for the BOM and the pick-and-place file: its part, its origin and its turn as seen from the top. */
+export interface BoardFootprintItem {
+  readonly handle: string;
+  readonly part: PcbPart;
+  readonly block: string;
+  readonly x: number;
+  readonly y: number;
+  /** The insert's own turn, counter-clockwise in degrees (a part on the bottom is mirrored as well). */
+  readonly rotation: number;
 }
 
 /** A pour: its outline on one copper layer, its net, and its rules. */
@@ -94,6 +114,7 @@ export interface BoardModel {
   /** Silkscreen strokes: side 0 the top, 1 the bottom. */
   readonly silk: readonly { readonly id: number; readonly side: number; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly width: number }[];
   readonly courtyards: readonly { readonly id: number; readonly part: number; readonly designator: string; readonly side: number; readonly points: readonly number[] }[];
+  readonly footprints: readonly BoardFootprintItem[];
   /** The item behind an id: the handle of its entity (a pad's is its footprint's). */
   readonly handleOf: ReadonlyMap<number, string>;
   /** Where each entity is: its cell's number, or null for one this session added (what `readShapes` takes). */
@@ -125,6 +146,18 @@ function padOutline(pad: PcbPad): number[] {
   }
   const [hx, hy] = [pad.sizeX / 2, pad.sizeY / 2];
   return [...corner(-hx, -hy), ...corner(hx, -hy), ...corner(hx, hy), ...corner(-hx, hy)];
+}
+
+/** A pad's kind, shape and expansions as the fab files take them (§5.7 F3); a length scaled with its insert. */
+function padFacts(pad: PcbPad, scale: number) {
+  return {
+    kind: pad.kind,
+    shape: pad.shape,
+    cornerRatio: pad.cornerRatio,
+    maskExpansion: pad.inheritMask ? 0 : pad.maskExpansion * scale,
+    pasteExpansion: pad.inheritPaste ? 0 : pad.pasteExpansion * scale,
+    pinInPaste: pad.pinInPaste,
+  };
 }
 
 /** The copper layers a pad of `kind` is on, as a mask: every layer for a plated hole, the top or the bottom for a surface pad. */
@@ -160,6 +193,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     outlines: [] as { id: number; handle: string; points: number[] }[],
     silk: [] as { id: number; side: number; x0: number; y0: number; x1: number; y1: number; width: number }[],
     courtyards: [] as { id: number; part: number; designator: string; side: number; points: number[] }[],
+    footprints: [] as BoardFootprintItem[],
     handleOf: new Map<number, string>(),
     cellOf: new Map<string, number | null>(),
   };
@@ -237,6 +271,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
         drill: entity.drill,
         plated: entity.kind === PcbPadKind.PlatedHole,
         connection: PcbZoneConnection.Inherit,
+        ...padFacts(entity, 1),
       });
       continue;
     }
@@ -249,6 +284,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
     const scale = Math.hypot(m[0], m[1]);
     const netOf = new Map(part.padNets.map((padNet) => [padNet.pad, padNet.net]));
+    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360 });
     for (const inner of entity.block.entities) {
       if (inner instanceof PcbPad) {
         const [x, y] = apply(m, inner.location.x, inner.location.y);
@@ -279,6 +315,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
           drill: inner.drill * scale,
           plated: inner.kind === PcbPadKind.PlatedHole,
           connection: PcbZoneConnection.Inherit,
+          ...padFacts(inner, scale),
         });
         continue;
       }

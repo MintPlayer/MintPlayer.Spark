@@ -422,6 +422,11 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),
   pcbDrc: icon(path('M2 3H14V13H2Z') + ref('M5 6L11 12M11 6L5 12')),
   pcbHole: icon(path('M8 3A5 5 0 1 0 8.01 3Z') + ref('M8 6A2 2 0 1 0 8.01 6Z')),
+  // §5.7 F4-F6: the fab's files, a board with an arrow out of it; the BOM, a list with a part beside each line; the board as a
+  // drawing, a sheet with a board on it.
+  pcbFab: icon(path('M2 5H10V13H2Z') + ref('M9 7L14 2M10.5 2H14V5.5')),
+  pcbBom: icon(path('M6 4H14M6 8H14M6 12H14') + ref('M2 3H4V5H2ZM2 7H4V9H2ZM2 11H4V13H2Z')),
+  pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */

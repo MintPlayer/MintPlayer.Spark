@@ -1,0 +1,39 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbBoardExport' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-board-export>
+      @if (facts(); as f) {
+        <p class="note">{{ 'app.pcbBoardExportNote' | t }}</p>
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-board-export-format">{{ 'app.pcbBoardExportFormat' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-board-export-format" [title]="'app.pcbBoardExportFormatTitle' | t" [ngModel]="format()" (ngModelChange)="format.set($event)" data-pcb-board-export-format>
+                @for (option of formats; track option.value) {
+                  <option [ngValue]="option.value">{{ option.label }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          @if (format() === 'pdf') {
+            <h6>{{ 'app.pcbBoardExportLayers' | t }}</h6>
+            @for (layer of f.layers; track layer) {
+              <div bsRow class="field">
+                <div [xxs]="12">
+                  <bs-checkbox [checked]="shown().has(layer)" (checkedChange)="toggle(layer, $event === true)" [attr.data-pcb-board-export-layer]="layer">{{ layer }}</bs-checkbox>
+                </div>
+              </div>
+            }
+          }
+        </bs-grid>
+      } @else {
+        <p data-pcb-board-export-reading>{{ 'app.pcbReadingBoard' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbOutputCancelTitle' | t" (click)="dismissed.emit()" data-pcb-board-export-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null || !valid() || busy()" [title]="'app.pcbBoardExportApplyTitle' | t" (click)="apply()" data-pcb-board-export-apply>{{ 'app.pcbBoardExportApply' | t }}</button>
+  </ng-container>
+</bs-modal>

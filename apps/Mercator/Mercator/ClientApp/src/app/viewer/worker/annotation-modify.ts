@@ -182,6 +182,10 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport') {
+      // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
+      throw new Error(`${query.kind} is answered by answerPcbOutputs`);
+    }
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
       return { kind: 'pageSetups', setups: Object.fromEntries(document === undefined ? [] : sheetsOf(document).map((layout) => [layout.name, pageSetupOf(layout)])) };
@@ -225,17 +229,22 @@ interface Context {
   readonly said: string[];
 }
 
-/** Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. */
+/**
+ * Handles for what a changed or new insert has no handle for yet: its attributes and the end of them. Both are the insert's own, as
+ * DXF's ATTRIB and SEQEND are: a record travels with its entity only when the entity owns it (`PartEncoder`), so an attribute owned by
+ * the layout was never saved and came back blank after a reload (docs/mercator_pcb_PRD.md §5.7, the hand check).
+ */
 export function numberInsert(insert: Insert, take: () => number): void {
   for (const attribute of insert.attributes) {
     if (attribute.handle === 0) attribute.handle = take();
     if (attribute.layer === null) attribute.layer = insert.layer;
-    if (attribute.owner === null) attribute.owner = insert.owner;
+    attribute.owner = insert;
   }
   if (insert.seqend !== null && insert.seqend.handle === 0) {
     insert.seqend.handle = take();
     insert.seqend.layer = insert.layer;
   }
+  if (insert.seqend !== null) insert.seqend.owner = insert;
 }
 
 /** Records a replaced insert made new: the saves need to know in which cell they are saved, beside their entity. */

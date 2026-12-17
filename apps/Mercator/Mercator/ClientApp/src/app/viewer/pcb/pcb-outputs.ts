@@ -1,0 +1,222 @@
+import { signal } from '@angular/core';
+import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Modification } from '@mintplayer/mercator-snap';
+import type { AnnotationHost } from '../annotate/annotation-host';
+import type { PcbBoardFormat, PcbBomPart, PcbFabFacts } from '../annotate/annotation.protocol';
+import { zipOf } from '../images/image-export-delivery';
+
+// The board's outputs (docs/mercator_pcb_PRD.md §5.7 F4-F6): FAB makes the fab's files into one zip, BOM edits the parts' parameters a
+// group at a time, BOARDEXPORT writes the board as a drawing. The worker reads the board and writes the files; nothing goes to a server.
+
+/** The fabs FAB names its files for (F2), in the form's order. */
+export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
+
+/** What FAB's form submits. */
+export interface FabChoice {
+  readonly fab: FabHouse;
+  readonly job: boolean;
+  readonly bom: boolean;
+  readonly cpl: boolean;
+  /** Degrees per footprint; a footprint with 0 has none. */
+  readonly rotationOffsets: Readonly<Record<string, number>>;
+}
+
+/** What DRC found before the files were made: said, not stopping them (F4). */
+export interface FabChecks {
+  readonly errors: number;
+  readonly warnings: number;
+}
+
+/** A group of the BOM (F5): the parts with the same component, footprint and parameters. */
+export interface BomGroup {
+  readonly key: string;
+  readonly component: string;
+  readonly footprint: string;
+  readonly parameters: Readonly<Record<string, string>>;
+  readonly designators: readonly string[];
+  readonly parts: readonly number[];
+  /** None of its parts is on the board yet. */
+  readonly unplaced: boolean;
+}
+
+/** What a BOM edit sets: a parameter, for every part of the groups chosen. */
+export interface BomEdit {
+  readonly parts: readonly number[];
+  readonly name: string;
+  readonly value: string;
+}
+
+/** What BOARDEXPORT's form submits. */
+export interface BoardExportChoice {
+  readonly format: PcbBoardFormat;
+  /** The layers a PDF shows; null for all. DXF and DWG take every layer. */
+  readonly layers: readonly string[] | null;
+}
+
+export interface OutputsHost {
+  readonly annotation: AnnotationHost;
+  modify(name: string, entities: readonly [], change: Modification): void;
+  /** Whether this tab holds the edit lease; without it the design keeps its fab and turns, and the BOM cannot change. */
+  editing(): boolean;
+  /** A line in the command log, from its message key and values. */
+  say(key: string, ...values: (string | number)[]): void;
+  /** The drawing's name, the files' stem. */
+  drawingName(): string;
+  /** A file the browser downloads. */
+  download(file: Blob, name: string): void;
+}
+
+const naturally = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
+/** A part's parameters as the BOM shows them: the component's, with the part's own over them. */
+export const bomParameters = (part: PcbBomPart): Record<string, string> => {
+  const merged: Record<string, string> = { ...part.defaults };
+  for (const [name, value] of Object.entries(part.parameters)) merged[name] = value;
+  return merged;
+};
+
+/** The BOM's groups (F5): one per component, footprint and parameters, in the order of their first designator. */
+export function bomGroups(parts: readonly PcbBomPart[]): BomGroup[] {
+  const groups = new Map<string, { component: string; footprint: string; parameters: Record<string, string>; parts: PcbBomPart[] }>();
+  for (const part of parts) {
+    const parameters = bomParameters(part);
+    const key = JSON.stringify([part.component, part.footprint, Object.entries(parameters).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { component: part.component, footprint: part.footprint, parameters, parts: [part] });
+    else group.parts.push(part);
+  }
+  return [...groups.entries()]
+    .map(([key, group]) => {
+      const sorted = [...group.parts].sort((a, b) => naturally(a.designator, b.designator));
+      return {
+        key,
+        component: group.component,
+        footprint: group.footprint,
+        parameters: group.parameters,
+        designators: sorted.map((part) => part.designator),
+        parts: sorted.map((part) => part.part),
+        unplaced: sorted.every((part) => !part.placed),
+      };
+    })
+    .sort((a, b) => naturally(a.designators[0] ?? '', b.designators[0] ?? ''));
+}
+
+/** The parameter names the BOM's columns show: Value first, then the others in order. */
+export function bomColumns(groups: readonly BomGroup[]): string[] {
+  const names = new Set<string>();
+  for (const group of groups) for (const name of Object.keys(group.parameters)) names.add(name);
+  return [...names].sort((a, b) => (a === 'Value' ? -1 : b === 'Value' ? 1 : naturally(a, b)));
+}
+
+/** A drawing's name as a file's stem: no characters a file system refuses. */
+export const fileStem = (name: string): string => name.replace(/\.(dwg|dxf)$/i, '').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'board';
+
+export class PcbOutputs {
+  /** FAB's form: open, its facts (null while read), what DRC found, and a run. */
+  readonly fabOpen = signal(false);
+  readonly fabFacts = signal<PcbFabFacts | null>(null);
+  readonly fabChecks = signal<FabChecks | null>(null);
+  readonly busy = signal(false);
+  /** The BOM editor: open, and the parts (null while read). */
+  readonly bomOpen = signal(false);
+  readonly bomParts = signal<readonly PcbBomPart[] | null>(null);
+  /** BOARDEXPORT's form, with the board's layers. */
+  readonly exportOpen = signal(false);
+
+  constructor(private readonly host: OutputsHost) {}
+
+  async openFab(): Promise<void> {
+    this.fabFacts.set(null);
+    this.fabChecks.set(null);
+    this.fabOpen.set(true);
+    const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' });
+    this.fabFacts.set(facts);
+  }
+
+  /**
+   * The fab's files as one zip (F4). DRC runs first and what it found is said, without stopping the files: a fab checks again, and a
+   * board with a known, accepted error is still made. The fab and the turns stay in the design, when this tab may change it.
+   */
+  async makeFab(choice: FabChoice, now: Date = new Date()): Promise<readonly FabFile[] | null> {
+    if (this.busy()) return null;
+    this.busy.set(true);
+    try {
+      const { markers } = await this.host.annotation.ask({ kind: 'pcbErc' });
+      const open = markers.filter((marker) => marker.excluded === null);
+      const checks = { errors: open.filter((marker) => marker.severity === 'error').length, warnings: open.filter((marker) => marker.severity === 'warning').length };
+      this.fabChecks.set(checks);
+      if (checks.errors + checks.warnings > 0) this.host.say('pcbFabChecks', checks.errors, checks.warnings);
+      const stem = fileStem(this.host.drawingName());
+      const { files } = await this.host.annotation.ask({
+        kind: 'pcbFab',
+        request: { fab: choice.fab, name: stem, date: now.toISOString().replace(/\.\d{3}Z$/, 'Z'), version: '1', job: choice.job, bom: choice.bom, cpl: choice.cpl, rotationOffsets: choice.rotationOffsets },
+      });
+      if (files.length === 0) {
+        this.host.say('pcbFabEmpty');
+        return files;
+      }
+      const zip = await zipOf(files.map((file) => ({ name: file.name, blob: new Blob([file.text], { type: 'text/plain' }) })));
+      this.host.download(zip, `${stem}-${choice.fab}.zip`);
+      this.host.say('pcbFabMade', files.length, `${stem}-${choice.fab}.zip`);
+      if (this.host.editing()) {
+        const rotationOffsets = Object.entries(choice.rotationOffsets).map(([footprint, degrees]) => ({ footprint, degrees }));
+        this.host.modify('pcbFab', [], { kind: 'pcb', op: { op: 'fab', fab: choice.fab, rotationOffsets } });
+      }
+      this.fabOpen.set(false);
+      return files;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async openBom(): Promise<void> {
+    this.bomParts.set(null);
+    this.bomOpen.set(true);
+    await this.readBom();
+  }
+
+  private async readBom(): Promise<void> {
+    const { parts } = await this.host.annotation.ask({ kind: 'pcbBom' });
+    this.bomParts.set(parts);
+  }
+
+  /** A parameter set for every part of the groups chosen (F5, D19), as one step; the list is read again after. */
+  async editBom(edit: BomEdit): Promise<void> {
+    if (!this.host.editing()) {
+      this.host.say('pcbLibraryNotEditing');
+      return;
+    }
+    const name = edit.name.trim();
+    if (name === '' || edit.parts.length === 0) return;
+    this.host.modify('pcbBom', [], { kind: 'pcb', op: { op: 'parameters', changes: edit.parts.map((part) => ({ part, name, value: edit.value })) } });
+    await this.readBom();
+  }
+
+  async openExport(): Promise<void> {
+    this.fabFacts.set(null);
+    this.exportOpen.set(true);
+    const { facts } = await this.host.annotation.ask({ kind: 'pcbFabFacts' });
+    this.fabFacts.set(facts);
+  }
+
+  /** The board as a drawing (F6), downloaded. */
+  async exportBoard(choice: BoardExportChoice): Promise<boolean> {
+    if (this.busy()) return false;
+    this.busy.set(true);
+    try {
+      const { parts } = await this.host.annotation.ask({ kind: 'pcbBoardExport', format: choice.format, layers: choice.format === 'pdf' ? choice.layers : null });
+      if (parts === null) {
+        this.host.say('pcbFabEmpty');
+        return false;
+      }
+      const type = choice.format === 'pdf' ? 'application/pdf' : choice.format === 'dwg' ? 'application/acad' : 'application/dxf';
+      const name = `${fileStem(this.host.drawingName())}-board.${choice.format}`;
+      this.host.download(new Blob(parts as BlobPart[], { type }), name);
+      this.host.say('pcbBoardExported', name);
+      this.exportOpen.set(false);
+      return true;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}
