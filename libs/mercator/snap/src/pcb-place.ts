@@ -375,6 +375,11 @@ export type PcbOp =
   | { readonly op: 'zone'; readonly vertices: readonly Vec2[]; readonly zone: ZoneSettings }
   /** §5.6 B4 (D9): footprints sent to the other side of the board, mirrored, their layers swapped by role (FLIP). */
   | { readonly op: 'flip'; readonly handles: readonly string[] }
+  /**
+   * Followups PRD D7 (#884): tracks and vias taken off the board, as one step (RIPUP): all of them, those of the nets the picked items
+   * are on, or the picked ones. Zones and parts stay.
+   */
+  | { readonly op: 'ripup'; readonly scope: 'all' | 'nets' | 'picked' }
   /** §5.6 B8: a mounting hole, a pad of the board's own without copper or net (HOLE). */
   | { readonly op: 'hole'; readonly at: Vec2; readonly drill: number }
   /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */

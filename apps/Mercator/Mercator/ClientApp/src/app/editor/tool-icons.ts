@@ -445,6 +445,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   // whose track widens into it; a differential pair, two tracks side by side; a length group, tracks with a bracket; tuning, a
   // meander; the Lengths window, a ruler beside a list; the stack-up, layers of two thicknesses; an image traced to silkscreen.
   pcbAutoroute: icon(path('M2 12H6L9 9H14') + ref('M2 6H5L7 4H14') + path('M11 12.5L12 14L13 12.5')),
+  // Followups PRD D7: rip-up, a track with a gap torn out of it.
+  pcbRipup: icon(path('M2 11H5L7 9M10 6L12 4H14') + ref('M7.5 5.5L9.5 7.5M9.5 5.5L7.5 7.5')),
   pcbKeepOut: icon(path('M2 3H14V13H2Z') + ref('M2 3L14 13M14 3L2 13')),
   pcbTeardrops: icon('<circle cx="10.5" cy="8" r="3"/>' + ref('M2 7.5H5L8 5.5M2 8.5H5L8 10.5')),
   pcbDiffPair: icon(path('M2 6H8L11 3H14M2 10H8L11 7H14') + dot(2, 6) + dot(2, 10)),

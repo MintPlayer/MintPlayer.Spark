@@ -1977,6 +1977,16 @@
       "fr": "Router le chevelu, en entier ou les nets sélectionnés, passe après passe ; Échap arrête et garde ce qui est routé (AUTOROUTE)",
       "nl": "De ratsnest routeren, helemaal of de geselecteerde nets, ronde na ronde; Esc stopt en houdt wat gerouteerd is (AUTOROUTE)"
     },
+    "cmdPcbRipup": {
+      "en": "Rip up",
+      "fr": "Dérouter",
+      "nl": "Routering weghalen"
+    },
+    "cmdPcbRipupTitle": {
+      "en": "Take tracks and vias off the board: all of them, of a net, or the ones you pick; pours and parts stay (RIPUP)",
+      "fr": "Retirer des pistes et des vias de la carte : toutes, celles d'un net ou celles choisies ; les zones et les composants restent (RIPUP)",
+      "nl": "Sporen en via's van de printplaat halen: alle, die van een net of de gekozen; vlakken en onderdelen blijven (RIPUP)"
+    },
     "cmdPcbBoard3d": {
       "en": "Board in 3D",
       "fr": "Carte en 3D",
@@ -9124,6 +9134,16 @@
       "fr": "Il ne reste rien à router.",
       "nl": "Er valt niets meer te routeren."
     },
+    "messagePcbRipupDone": {
+      "en": "{0} tracks and vias taken up.",
+      "fr": "{0} pistes et vias retirées.",
+      "nl": "{0} sporen en via's weggehaald."
+    },
+    "messagePcbRipupNothing": {
+      "en": "There are no tracks or vias to take up there.",
+      "fr": "Il n'y a là aucune piste ni via à retirer.",
+      "nl": "Daar zijn geen sporen of via's om weg te halen."
+    },
     "messagePcbAutoroutePass": {
       "en": "Pass {0}: {1} of {2} connections routed, {3} conflicts.",
       "fr": "Passe {0} : {1} connexions sur {2} routées, {3} conflits.",
@@ -10523,6 +10543,11 @@
       "en": "Selected",
       "fr": "Sélection",
       "nl": "Selectie"
+    },
+    "optionNet": {
+      "en": "Net",
+      "fr": "Net",
+      "nl": "Net"
     },
     "optionShape": {
       "en": "Shape",
@@ -17064,6 +17089,21 @@
       "fr": "Routage automatique",
       "nl": "Automatisch routeren"
     },
+    "promptPcbRipup": {
+      "en": "Take up the routing of",
+      "fr": "Retirer le routage de",
+      "nl": "De routering weghalen van"
+    },
+    "promptPcbRipupNet": {
+      "en": "Select an item of each net to take up",
+      "fr": "Sélectionner un élément de chaque net à retirer",
+      "nl": "Selecteer een item van elk net om weg te halen"
+    },
+    "promptPcbRipupSelect": {
+      "en": "Select the tracks and vias to take up",
+      "fr": "Sélectionner les pistes et les vias à retirer",
+      "nl": "Selecteer de sporen en via's om weg te halen"
+    },
     "promptPcbAutorouteRunning": {
       "en": "Routing… [Esc to stop and keep what is routed]",
       "fr": "Routage… [Échap pour arrêter et garder ce qui est routé]",
@@ -18248,6 +18288,11 @@
       "en": "Comment",
       "fr": "Commentaire",
       "nl": "Opmerking"
+    },
+    "propPcbNet": {
+      "en": "Net",
+      "fr": "Net",
+      "nl": "Net"
     },
     "propContents": {
       "en": "Contents",

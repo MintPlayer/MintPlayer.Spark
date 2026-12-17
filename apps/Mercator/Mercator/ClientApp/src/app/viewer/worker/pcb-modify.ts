@@ -57,6 +57,7 @@ import {
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
+  ripupCommand as ripupEdit,
   routeCommand as routeEdit,
   zoneCommand as zoneEdit,
 } from './pcb-board-edits';
@@ -390,6 +391,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B4 (D9): footprints to the other side.
     const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
     return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'ripup') {
+    // Followups PRD D7 (#884): tracks and vias taken off, as one step.
+    const { command, removed } = await ripupEdit(host, documentOf(view), name, op.scope, request.entities);
+    return removed === 0 ? nothing('pcbRipupNothing') : finish(host, request, command, started, [...said, `pcbRipupDone:${removed}`]);
   }
 
   if (op.op === 'hole') {

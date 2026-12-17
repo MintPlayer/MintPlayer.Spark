@@ -1778,11 +1778,13 @@ async function answerStyleOf(view: Opened, request: Extract<ViewRequest, { type:
 async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { type: 'quickSelect' }>): Promise<void> {
   const cells = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length);
   const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
-  const { entities } = view.builder.entities(keyed);
+  const { entities, document } = view.builder.entities(keyed);
   const hidden = new Set(request.hidden);
   const matches = new Map<string, number | null>();
+  // A board item's Net is asked by its name (followups PRD D7, #884).
+  const nets = new Map((document.header.pcb?.nets ?? []).map((net) => [net.id, net.name] as const));
   const take = (handle: string, entity: Entity, cell: number | null) => {
-    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query)) matches.set(handle, cell);
+    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query, nets)) matches.set(handle, cell);
   };
   entities.forEach((own, i) => own.forEach(([handle, entity]) => take(handle, entity, cells[i])));
   // An entity a command changed is the edit layer's now, whichever cell it began in.

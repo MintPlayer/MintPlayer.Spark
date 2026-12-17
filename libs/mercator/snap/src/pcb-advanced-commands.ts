@@ -400,6 +400,24 @@ export const autorouteCommand: CommandRun = async (io) => {
   io.modify('pcbAutoroute', [], { kind: 'pcb', op: { op: 'route', net: tracks[0]?.net ?? vias[0]?.net ?? 0, tracks, vias, moved: [] } });
 };
 
+const NET = option('net', 'N');
+
+/**
+ * RIPUP (followups PRD D7, #884): the routing taken off the board as one step, tracks and vias, zones and parts left alone. All of
+ * it; the nets of the items picked (Net); or the tracks and vias picked, the default.
+ */
+export const ripupCommand: CommandRun = async (io) => {
+  const which = await io.choice({ prompt: 'pcbRipup', options: [ALL, NET, SELECTED], default: 'selected' });
+  if (which === null) return;
+  if (which === 'all') {
+    io.modify('pcbRipup', [], { kind: 'pcb', op: { op: 'ripup', scope: 'all' } });
+    return;
+  }
+  const picked = await io.select({ prompt: which === 'net' ? 'pcbRipupNet' : 'pcbRipupSelect' });
+  if (picked.length === 0) return;
+  io.modify('pcbRipup', picked, { kind: 'pcb', op: { op: 'ripup', scope: which === 'net' ? 'nets' : 'picked' } });
+};
+
 /** STACKUP (§5.9 A4): the stack-up's form; its layers, or the preset's again. */
 export const stackupCommand: CommandRun = async (io) => {
   const answer = await io.dialog<StackupAnswer>({ prompt: 'pcbStackup', dialog: PCB_STACKUP_DIALOG });

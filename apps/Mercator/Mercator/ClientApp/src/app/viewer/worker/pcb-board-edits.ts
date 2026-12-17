@@ -1,6 +1,7 @@
 import {
   addEntitiesCommand,
   currentLayer,
+  eraseCommand,
   Insert,
   layerOfRole,
   LwPolyline,
@@ -151,6 +152,38 @@ export async function flipCommand(host: StylesHost, document: CadDocument, name:
     numberInsert(insert, () => host.view.seed.take());
   }
   return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length };
+}
+
+/** Which tracks and vias RIPUP takes, by handle: all, those on the nets of the picked items, or the picked ones (followups PRD D7). */
+export function ripupHandles(
+  routing: readonly { readonly handle: string; readonly net: number }[],
+  netted: readonly { readonly handle: string; readonly net: number }[],
+  scope: 'all' | 'nets' | 'picked',
+  picked: ReadonlySet<string>,
+): string[] {
+  if (scope === 'all') return routing.map((item) => item.handle);
+  if (scope === 'picked') return routing.filter((item) => picked.has(item.handle)).map((item) => item.handle);
+  // A pick names its net: a track's, a via's or a zone's; a net of none (0) is no net to take up.
+  const nets = new Set(netted.filter((item) => picked.has(item.handle) && item.net !== 0).map((item) => item.net));
+  return routing.filter((item) => nets.has(item.net)).map((item) => item.handle);
+}
+
+/**
+ * RIPUP (followups PRD D7, #884): the board's tracks and vias taken off as one step, all of them, of the nets the picked items are
+ * on, or the picked ones; the zones and the parts stay.
+ */
+export async function ripupCommand(
+  host: StylesHost,
+  document: CadDocument,
+  name: string,
+  scope: 'all' | 'nets' | 'picked',
+  picked: readonly SelectedEntity[],
+): Promise<{ command: Command; removed: number }> {
+  const model = await readBoard(host, document);
+  const routing = [...model.tracks, ...model.vias];
+  const handles = ripupHandles(routing, [...routing, ...model.zones], scope, new Set(picked.map((entity) => entity.handle)));
+  const copies = await copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
+  return { command: copies.length === 0 ? emptyCommand(name) : eraseCommand(name, copies.map((copy) => copy.records)), removed: copies.length };
 }
 
 /** HOLE (B8): a mounting hole, a round pad of the board's own without copper or net, on the outline layer. */
