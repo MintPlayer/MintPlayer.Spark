@@ -48,6 +48,7 @@ import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
 import { Connectivity, inPolygon } from "./connectivity"
+import { naturalKey, orderByKeys } from "./schematic"
 
 enum DrcSeverity {
   Error = 0,

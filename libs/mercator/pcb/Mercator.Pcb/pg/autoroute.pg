@@ -36,6 +36,7 @@ import "std.strings"
 import { Math } from "std.math"
 import { Router, RouteResult, RouteLine } from "./router"
 import { pointSegment, segmentSegment, segmentPolygon, inPolygon } from "./connectivity"
+import { polylineLength } from "./meander"
 
 // ---- The input ----
 
