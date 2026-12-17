@@ -122,15 +122,32 @@ describe('the orbit camera', () => {
     expect(y[1] - a[1]).toBeGreaterThan(0.99);
   });
 
-  it('fits the bounds: the target is their centre and the whole sphere is in view', () => {
+  it('fits the bounds: the target is their centre, every corner is in the picture and the picture is filled', () => {
     const bounds = { min: [0, 0, 0] as Vec3, max: [100, 50, 10] as Vec3 };
-    const c = fitCamera(createCamera(), bounds, 2);
-    near(c.target, [50, 25, 5]);
-    const radius = Math.hypot(100, 50, 10) / 2;
-    // The sphere's edge sits inside the picture, with the margin to spare.
-    expect(Math.sin(Math.atan(Math.tan(c.fov / 2))) * c.distance).toBeGreaterThan(radius);
-    // A tall canvas has to fit the sphere across its narrow side, so it backs off further.
-    expect(fitCamera(createCamera(), bounds, 0.5).distance).toBeGreaterThan(c.distance);
+    const corners = (): Vec3[] =>
+      [0, 100].flatMap((x) => [0, 50].flatMap((y) => [0, 10].map((z) => [x, y, z] as Vec3)));
+    for (const view of ['top', 'iso', 'front'] as ViewName[]) {
+      for (const orthographic of [false, true]) {
+        for (const aspect of [2, 0.5]) {
+          const c = fitCamera({ ...viewCamera(createCamera(), view), orthographic }, bounds, aspect);
+          near(c.target, [50, 25, 5]);
+          const vp = cameraViewProjection(c, aspect, bounds);
+          const reach = Math.max(...corners().map((p) => Math.max(Math.abs(transformPoint(vp, p)[0]), Math.abs(transformPoint(vp, p)[1]))));
+          // Inside, with the margin to spare, and not a loose sphere's fit: the widest corner reaches most of the way out.
+          expect(reach).toBeLessThan(1);
+          expect(reach).toBeGreaterThan(0.85);
+        }
+      }
+    }
+    // A tall canvas has less room across, so it backs off further.
+    expect(fitCamera(createCamera(), bounds, 0.5).distance).toBeGreaterThan(fitCamera(createCamera(), bounds, 2).distance);
+  });
+
+  it('frames a flat board seen from the top by its own size, not by its diagonal', () => {
+    const board = { min: [0, 0, 0] as Vec3, max: [40, 30, 1.6] as Vec3 };
+    const c = fitCamera({ ...viewCamera(createCamera(), 'top'), orthographic: true }, board, 1);
+    // The visible half height at the target is distance * tan(fov / 2): the board's 20 mm half width, plus the margin.
+    expect(c.distance * Math.tan(c.fov / 2)).toBeCloseTo(20 * 1.1, 1);
   });
 
   it('sets near and far from the bounds so that every corner is between them', () => {

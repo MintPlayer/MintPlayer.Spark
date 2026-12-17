@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MASK_COLORS, SILK_COLORS, type Board3D, type Board3DLayer } from '@mintplayer/mercator-pcb';
 import { SceneNode, Viewer3D, writeGlb, type ViewName } from '@mintplayer/mercator-view3d';
@@ -65,7 +65,6 @@ export const colorKey = (name: string): string => `app.pcbColor${name.charAt(0).
 })
 export class PcbBoard3dPanelComponent {
   private readonly files = inject(DrawingFilesService);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly viewer = input.required<Board3DSource>();
   /** The design's edits so far: each change draws the board again. */
@@ -86,12 +85,19 @@ export class PcbBoard3dPanelComponent {
   private readonly scene = new SceneNode();
   private layerNodes: ReadonlyMap<Board3DLayer, SceneNode> = new Map();
   private framed = false;
+  /** The user turned, panned or zoomed the view: a resize keeps their view rather than framing the board again. */
+  private moved = false;
   private generation = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly cache = new ModelCache((drawing, file) => this.files.download(drawing, file));
 
   /** The board as last read; undefined while the first is read, null for a drawing that is no design. */
   protected readonly board = signal<Board3D | null | undefined>(undefined);
+  /** A design with nothing on its board yet (no outline, no part placed): the window says how to start one, not an empty picture. */
+  protected readonly empty = computed(() => {
+    const board = this.board();
+    return board !== null && board !== undefined && board.items.length === 0;
+  });
   protected readonly unsupported = signal(false);
   protected readonly hidden = signal<ReadonlySet<Board3DLayer>>(new Set());
   protected readonly orthographic = signal(false);
@@ -111,9 +117,13 @@ export class PcbBoard3dPanelComponent {
         this.unsupported.set(true);
         return;
       }
-      // The dock resizes the window; the drawing buffer follows the canvas.
-      const resize = new ResizeObserver(() => this.view?.resize());
-      resize.observe(this.host.nativeElement);
+      // The dock resizes the window, and the notes under the stage take room from it: the drawing buffer follows the canvas's own box.
+      // Until the user moves the view, the board is framed again for the new size (the dock settles its panes after the first frame).
+      const resize = new ResizeObserver(() => {
+        this.view?.resize();
+        if (this.framed && !this.moved) this.view?.fit();
+      });
+      resize.observe(this.canvas().nativeElement);
       destroyed.onDestroy(() => resize.disconnect());
       this.draw();
     });
@@ -184,7 +194,8 @@ export class PcbBoard3dPanelComponent {
     if (view === null) return;
     if (this.scene.parent === null) view.root.add(this.scene);
     view.changed();
-    if (!this.framed && board !== null) {
+    // Framed once, when there is something to frame: a board started later is framed when it first has an item.
+    if (!this.framed && board !== null && board.items.length > 0) {
       this.framed = true;
       view.setView('iso');
       view.fit();
@@ -192,12 +203,19 @@ export class PcbBoard3dPanelComponent {
   }
 
   protected setView(name: ViewName): void {
+    this.moved = false;
     this.view?.setView(name);
     this.view?.fit();
   }
 
   protected fit(): void {
+    this.moved = false;
     this.view?.fit();
+  }
+
+  /** A press or a wheel on the canvas: the user takes the view over (the viewer's own controls turn, pan and zoom it). */
+  protected userMoved(): void {
+    this.moved = true;
   }
 
   protected setOrthographic(on: boolean): void {

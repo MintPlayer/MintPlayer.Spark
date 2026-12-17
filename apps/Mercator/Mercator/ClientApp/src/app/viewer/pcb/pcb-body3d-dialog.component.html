@@ -21,17 +21,21 @@
               </div>
             </div>
             <div bsRow class="field">
-              <label [xxs]="12" [sm]="5" for="pcb-body3d-upload">{{ 'app.pcbBody3dAdd' | t }}</label>
+              <label [xxs]="12" [sm]="5" for="pcb-body3d-upload-button">{{ 'app.pcbBody3dAdd' | t }}</label>
               <div [xxs]="12" [sm]="7">
-                <input
-                  id="pcb-body3d-upload"
-                  type="file"
-                  [accept]="accept"
+                <!-- The browser's own file field speaks the browser's language: a button of ours opens it, as the parts page does. -->
+                <input #uploadInput type="file" hidden [accept]="accept" (change)="upload($event)" data-pcb-body3d-upload />
+                <button
+                  id="pcb-body3d-upload-button"
+                  type="button"
+                  [color]="colors.secondary"
                   [disabled]="uploading()"
                   [title]="'app.pcbBody3dAddTitle' | t"
-                  (change)="upload($event)"
-                  data-pcb-body3d-upload
-                />
+                  (click)="uploadInput.click()"
+                  data-pcb-body3d-upload-button
+                >
+                  {{ 'app.fmUpload' | t }}
+                </button>
                 @if (uploading()) {
                   <small data-pcb-body3d-uploading>{{ 'app.pcbBody3dUploading' | t }}</small>
                 }

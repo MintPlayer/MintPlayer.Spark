@@ -1,6 +1,7 @@
 /*
- * The 3D window (PCB PRD §5.10 T7): its tools above, and the canvas taking what the window leaves, as the Board window's tray does
- * (pcb-board-panel.component.scss). The canvas takes the pointer whole: the orbit, the pan and the pinch are the viewer's.
+ * The 3D window (PCB PRD §5.10 T7): the canvas first, taking what the window leaves, and its tools under it, so a short window (a
+ * phone's docked pane) shows the board and scrolls to the tools (the hand check). The canvas takes the pointer whole: the orbit, the
+ * pan and the pinch are the viewer's.
  */
 :host {
   display: flex;
@@ -41,13 +42,17 @@
   min-width: 8rem;
 }
 
+// The stage takes the room the tools leave; the canvas fills it from outside the flow, so the buffer's size, set from the canvas's
+// own box, never feeds back into the layout (the hand check saw a 286 px buffer in a 248 px box, the board squashed).
 .stage {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 10rem;
 }
 
 canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

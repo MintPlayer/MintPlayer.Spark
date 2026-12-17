@@ -124,12 +124,33 @@ export function viewCamera(c: OrbitCamera, view: ViewName): OrbitCamera {
 }
 
 /** The camera that frames the bounds, with a margin, keeping the viewing angles. */
-export function fitCamera(c: OrbitCamera, bounds: Bounds3, aspect: number, margin = 1.15): OrbitCamera {
-  const radius = Math.max(boundsRadius(bounds), 1e-6);
-  // The narrower side of the picture decides: a sphere has to fit across it.
-  const half = Math.atan(Math.tan(c.fov / 2) * Math.min(1, aspect));
-  const distance = clampDistance((radius * margin) / Math.sin(half));
-  return { ...c, target: boundsCenter(bounds), distance };
+export function fitCamera(c: OrbitCamera, bounds: Bounds3, aspect: number, margin = 1.1): OrbitCamera {
+  // The box's eight corners, seen along the camera's axes, have to fit: a bounding sphere leaves a flat board half the picture
+  // (the PCB hand check, 2026-12-17).
+  const target = boundsCenter(bounds);
+  const { right, up, forward } = cameraAxes({ ...c, target });
+  const tanV = Math.tan(c.fov / 2);
+  const tanH = tanV * Math.max(aspect, 1e-6);
+  let distance = 1e-6;
+  for (const x of [bounds.min[0], bounds.max[0]]) {
+    for (const y of [bounds.min[1], bounds.max[1]]) {
+      for (const z of [bounds.min[2], bounds.max[2]]) {
+        const v: Vec3 = [x - target[0], y - target[1], z - target[2]];
+        const across = Math.abs(dot(v, right)) * margin;
+        const high = Math.abs(dot(v, up)) * margin;
+        // Seen in perspective, a corner nearer the eye than the target needs more room, one further needs less.
+        const depth = c.orthographic ? 0 : dot(v, forward);
+        distance = Math.max(distance, across / tanH - depth, high / tanV - depth);
+        // The eye stays in front of every corner.
+        if (!c.orthographic) distance = Math.max(distance, -depth * 1.01);
+      }
+    }
+  }
+  return { ...c, target, distance: clampDistance(distance) };
+}
+
+function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 function clampDistance(d: number): number {

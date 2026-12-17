@@ -112,9 +112,11 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         var jsonLength = BitConverter.ToInt32(bytes, 12);
         Encoding.UTF8.GetString(bytes, 20, jsonLength).Should().Contain("\"meshes\"");
 
-        // The mask's colour: a step of the design, which the window reads back after the edit.
-        await window.Locator("[data-pcb-board3d-mask] select").SelectOptionAsync(new SelectOptionValue { Value = "red" });
+        // The mask's colour: a step of the design, which the window reads back after the edit. The select's values are Angular's own
+        // ("1: red"), so the colour is chosen by its label, and read back as the value's end.
+        var mask = window.Locator("[data-pcb-board3d-mask] select");
+        await mask.SelectOptionAsync(new SelectOptionValue { Label = "Red" });
         await SavedAsync(page);
-        await Pw.Expect(window.Locator("[data-pcb-board3d-mask] select")).ToHaveValueAsync("red", new() { Timeout = Timeout });
+        await Pw.Expect(mask).ToHaveValueAsync(new Regex(": red$"), new() { Timeout = Timeout });
     }
 }

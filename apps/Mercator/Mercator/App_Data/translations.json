@@ -11249,6 +11249,11 @@
       "fr": "Ces composants montrent une boîte, car leur modèle n'a pas pu être lu :",
       "nl": "Deze onderdelen tonen een blok, omdat hun model niet gelezen kon worden:"
     },
+    "pcbBoard3dNoBoard": {
+      "en": "The board is empty: draw its edge with OUTLINE, or place a part with PLACEBOARD.",
+      "fr": "La carte est vide : tracez son contour avec OUTLINE, ou placez une pièce avec PLACEBOARD.",
+      "nl": "De print is leeg: teken de rand met OUTLINE, of plaats een onderdeel met PLACEBOARD."
+    },
     "pcbBoard3dNoWebgl": {
       "en": "This browser cannot draw in 3D (WebGL 2 is off or missing).",
       "fr": "Ce navigateur ne sait pas dessiner en 3D (WebGL 2 est désactivé ou absent).",
