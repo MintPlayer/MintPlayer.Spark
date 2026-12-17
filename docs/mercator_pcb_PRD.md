@@ -2729,16 +2729,18 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     command's next prompt; what is left when the command ends is the page's input, but an empty line left over is dropped, since it
     answered the command and would run the last command again; Escape drops them all. AutoCAD keeps type-ahead the same way.
   - **`MercatorPcbAdvancedTests` found HLABEL's prompt where it waited for SHEETSYMBOL's end** (its line 110, "Place the label"), on
-    CI only, on P6's first head and again with the type-ahead (#872). **The cause is not located.**
-    - The prompt is cleared only when a command ends, so HLABEL had ended (the test waited for that) and started again before
-      SHEETSYMBOL; the test then typed "SHEETSYMBOL" as a label's name, and its points placed labels.
-    - An empty line at the idle prompt repeats the last command, which would start HLABEL again; the type-ahead holds the lines typed
-      while a command waits, and drops an empty one left over, yet CI still failed.
-    - Two local runs passed, one of them with the browser's CPU slowed six times (CDP); its record of the command line showed HLABEL
-      ending and SHEETSYMBOL refused, as meant.
+    CI only, on P6's first head and again with the type-ahead (#872). **Located, a race in the test:**
+    - Two local runs passed, one of them with the browser's CPU slowed six times (CDP). The test then recorded each change of the
+      command line and its prompt (`RecordCommandLinesAsync`), and a command that does not end puts the last 24 in its failure.
+    - CI's next failure (run 50038963638) showed HLABEL ending, then "Hierarchical label" again where the test typed SHEETSYMBOL. The
+      typed text was gone, and the empty line ran the last command (an empty line at the idle prompt repeats it).
+    - Before SHEETSYMBOL the test clicked the "Sheet 1" tab: a press outside the strip while no command runs hides the strip. The
+      strip only hides at the page's next render, and a strip that hides lets go of what was typed. Read before that render, the strip
+      still looked shown: the test typed into it, the render cleared the field, and Enter sent an empty line.
 
-    The test now records each change of the command line and its prompt (`RecordCommandLinesAsync`), and a command that does not end
-    puts the last 24 in the failure's message, so CI's next failure says what ran.
+    **Fixed in the test:** `CommandAsync` reads the strip only after two animation frames (`RenderedAsync`), by when Angular's zoneless
+    scheduler has rendered what the last press changed. A user does not meet this: a key typed outside the field shows the strip and
+    lands in it.
   - **The test helper for the action bar decided once.** The bar's priority nav measures again after its first layout, so "More" can
     show at first and go once every button fits. The helper then waited 30 s for a "More" that never came back: the local tablet
     failure (line 65, both local runs). It now decides again until a click lands.
@@ -2750,4 +2752,5 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     - Three local runs with coverage did not show it.
 
     The helper now presses again only while the strip stays hidden (never hiding a shown one), up to three times. If it still fails,
-    its message carries the strip's state (buttons, strips, prompt, status, focus) for the next look.
+    its message carries the strip's state (buttons, strips, prompt, status, focus) for the next look. These failures came right after
+    a layout tab's press too, so the strip's late hide (the HLABEL case above) may be their cause as well; `RenderedAsync` covers both.

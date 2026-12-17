@@ -259,6 +259,10 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     /// </remarks>
     protected static async Task CommandAsync(IPage page, string text)
     {
+        // A press outside the strip while no command runs (a layout tab, a dialog's button) hides it, but only at the page's next
+        // render, and a strip that hides lets go of what was typed. Read before that render, the strip still looked shown: the text was
+        // typed, the render cleared it, and Enter ran the last command again (PCB PRD §9: HLABEL ran where SHEETSYMBOL was typed).
+        await RenderedAsync(page);
         var shown = page.Locator("[data-viewer-command-shown]");
         for (var press = 1; await shown.CountAsync() == 0; press++)
         {
@@ -280,6 +284,13 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         await input.FillAsync(text);
         await input.PressAsync("Enter");
     }
+
+    /// <summary>
+    /// Two animation frames: Angular's zoneless scheduler renders at the first frame or timeout after a change, so what the last press
+    /// changed is on the page, its effects run.
+    /// </summary>
+    protected static Task RenderedAsync(IPage page)
+        => page.EvaluateAsync("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
 
     /// <summary>
     /// Starts recording what the command line shows: each change of its last lines or its prompt, with the page's time in ms. The strip
