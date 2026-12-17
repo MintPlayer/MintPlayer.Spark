@@ -146,17 +146,16 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
   - **A maximise in the dock itself**, filed as MintPlayer/mintplayer-ng-bootstrap#507 (the dock is
     `@mintplayer/ui-core/dock`, 1.20.0, from that repository; it is changed there, not from here). The owner: "we'll do
     that first", so this pull request bumps ui-core to the release with #507 and closes #900 itself.
-  - **Scope: the main region only (grill Q10, 2026-12-17; the owner: "I was gonna pick A, but I'll let you decide").**
-    Only a docked document stack maximises (a double-click on its tab, its context menu, Shift+Alt+Enter, and the API);
-    tool windows and floating windows never do. The rule is then simple (documents maximise, tools don't); tool windows
-    are palettes and lists that nobody asked to make big; and #507 loses the floating-window maximise and the caption
-    buttons.
-  - **So the 3D view becomes a document pane**, opened beside the drawing like a sketch pane (`sketch-panes.ts:27-43`:
-    documents of the dock, never floating, with their own tab from two on), instead of a floating tool window
-    (`tool-windows.ts:125`). It is a view of the design, not a palette. Maximising its stack gives it the whole dock.
-    The trap: it no longer floats over the drawing (a split beside it, or a tab on a narrow screen), which changes P7's
-    design; a long list can't be maximised; the drawing alone has no tab (`chrome: 'none'`), so Mercator maximises it
-    through the shortcut or a button of its own calling the dock's API.
+  - **Scope: every pane (grill Q10, 2026-12-17; the owner: "I'll let them all be maximized").** Docked documents (the
+    main region), docked tool windows and floating windows all maximise; never toolbars or an auto-hidden slide-out. The
+    gesture works wherever the user put the pane, so it never seems to break at random.
+    - **The caption button is opt-in (D of the scope question):** a double-click on the caption or tab, the context menu
+      and Shift+Alt+Enter work on every pane that allows it; the button appears where the app asks for it. Mercator asks
+      for it on the 3D view and the drawing, which keeps a third button off the small palettes (Draw, Modify, Layers).
+    - **The 3D view stays a floating tool window** (`tool-windows.ts:125`), as P7 made it.
+    - Briefly decided as "the main region only" with the 3D view moved to a document pane (the owner had said "I was
+      gonna pick A, but I'll let you decide"); the owner's "I'll let them all be maximized" replaced that the same hour,
+      and #507 has both comments.
   - **Full screen** for the 3D view, through the browser's Fullscreen API (Esc returns); the button hides itself where
     the API is missing (iPhone Safari offers it for video only).
   - **Fit gets another icon:** Zoom Extents uses Bootstrap's `arrows-fullscreen` (`editor/tool-icons.ts:247`), the 3D
@@ -330,7 +329,7 @@ The first list, as written before the grill; the grill (§4.1, its own numbering
 | Q7 | What is a part on the parts page? | Not per device: "merge part-packages, footprints and symbols from several libraries" into a package catalogue, keyed by systematic names (A); and keep the source catalogues beside the unified one | D14, D30 |
 | Q8 | Which source does a merged row offer first? | KiCad (B) | D31 |
 | Q9 | Are KiCad's standard families' models fetched up front? | Yes (A); above about 1 GB only the rows' defaults | D31 |
-| Q10 | Where can a pane be maximised (the question #507's own grill asked too)? | "I was gonna pick A, but I'll let you decide": **A, the main region only**, and the 3D view becomes a document pane; recorded on #507 | D10 |
+| Q10 | Where can a pane be maximised (the question #507's own grill asked too)? | "I'll let them all be maximized": **every pane**, with the caption button opt-in (Mercator: the 3D view and the drawing); the 3D view stays a floating tool window. Recorded on #507 | D10 |
 
 ## 5. Spikes
 
