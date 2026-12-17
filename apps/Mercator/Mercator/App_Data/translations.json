@@ -10294,6 +10294,256 @@
       "fr": "La longueur d'un trou oblong le long de l'axe x de la pastille ; 0 pour un trou rond",
       "nl": "De lengte van een sleufgat langs de x-as van de pad; 0 voor een rond gat"
     },
+    "pcbPartsAttribution": {
+      "en": "Credits",
+      "fr": "Crédits",
+      "nl": "Vermeldingen"
+    },
+    "pcbPartsComponents": {
+      "en": "Components",
+      "fr": "Composants",
+      "nl": "Componenten"
+    },
+    "pcbPartsCopied": {
+      "en": "{0} is one of your parts now.",
+      "fr": "{0} fait maintenant partie de vos composants.",
+      "nl": "{0} is nu een van je onderdelen."
+    },
+    "pcbPartsCopy": {
+      "en": "Copy to my parts",
+      "fr": "Copier dans mes composants",
+      "nl": "Naar mijn onderdelen kopiëren"
+    },
+    "pcbPartsCopyFailed": {
+      "en": "The copy failed: {0}",
+      "fr": "La copie a échoué : {0}",
+      "nl": "Het kopiëren is mislukt: {0}"
+    },
+    "pcbPartsCopyTitle": {
+      "en": "Make this part your own, to use it and change it. A component copies its symbols and footprints too.",
+      "fr": "Faire de ce composant le vôtre, pour l’utiliser et le modifier. Un composant copie aussi ses symboles et ses empreintes.",
+      "nl": "Dit onderdeel het jouwe maken, om het te gebruiken en aan te passen. Een component kopieert ook zijn symbolen en footprints."
+    },
+    "pcbPartsCredits": {
+      "en": "Licences and credits",
+      "fr": "Licences et crédits",
+      "nl": "Licenties en vermeldingen"
+    },
+    "pcbPartsCreditsTitle": {
+      "en": "Where the built-in libraries come from, and under which licence (opens a new tab)",
+      "fr": "D’où viennent les bibliothèques intégrées, et sous quelle licence (s’ouvre dans un nouvel onglet)",
+      "nl": "Waar de ingebouwde bibliotheken vandaan komen, en onder welke licentie (opent in een nieuw tabblad)"
+    },
+    "pcbPartsDatasheet": {
+      "en": "Datasheet",
+      "fr": "Fiche technique",
+      "nl": "Datasheet"
+    },
+    "pcbPartsFootprints": {
+      "en": "Footprints",
+      "fr": "Empreintes",
+      "nl": "Footprints"
+    },
+    "pcbPartsHaveCopy": {
+      "en": "Copied",
+      "fr": "Copié",
+      "nl": "Gekopieerd"
+    },
+    "pcbPartsHome": {
+      "en": "Source",
+      "fr": "Source",
+      "nl": "Bron"
+    },
+    "pcbPartsImport": {
+      "en": "Import KiCad parts…",
+      "fr": "Importer des composants KiCad…",
+      "nl": "KiCad-onderdelen importeren…"
+    },
+    "pcbPartsImportFailed": {
+      "en": "The import failed: {0}",
+      "fr": "L’import a échoué : {0}",
+      "nl": "Het importeren is mislukt: {0}"
+    },
+    "pcbPartsImportTitle": {
+      "en": "Read KiCad's symbol libraries (.kicad_sym) and footprints (.kicad_mod) into your own parts",
+      "fr": "Lire les bibliothèques de symboles (.kicad_sym) et les empreintes (.kicad_mod) de KiCad dans vos propres composants",
+      "nl": "De symboolbibliotheken (.kicad_sym) en footprints (.kicad_mod) van KiCad inlezen als je eigen onderdelen"
+    },
+    "pcbPartsImported": {
+      "en": "Parts imported: {0}.",
+      "fr": "Composants importés : {0}.",
+      "nl": "Onderdelen geïmporteerd: {0}."
+    },
+    "pcbPartsIsCopy": {
+      "en": "Copy",
+      "fr": "Copie",
+      "nl": "Kopie"
+    },
+    "pcbPartsKeywords": {
+      "en": "Keywords:",
+      "fr": "Mots-clés :",
+      "nl": "Trefwoorden:"
+    },
+    "pcbPartsKindComponents": {
+      "en": "components",
+      "fr": "composants",
+      "nl": "componenten"
+    },
+    "pcbPartsKindFootprints": {
+      "en": "footprints",
+      "fr": "empreintes",
+      "nl": "footprints"
+    },
+    "pcbPartsKindSymbols": {
+      "en": "symbols",
+      "fr": "symboles",
+      "nl": "symbolen"
+    },
+    "pcbPartsLead": {
+      "en": "The built-in parts from KiCad's and LibrePCB's libraries, beside your own. Copy a built-in part to use it and change it.",
+      "fr": "Les composants intégrés des bibliothèques de KiCad et de LibrePCB, à côté des vôtres. Copiez un composant intégré pour l’utiliser et le modifier.",
+      "nl": "De ingebouwde onderdelen uit de bibliotheken van KiCad en LibrePCB, naast je eigen onderdelen. Kopieer een ingebouwd onderdeel om het te gebruiken en aan te passen."
+    },
+    "pcbPartsLibrary": {
+      "en": "Library…",
+      "fr": "Bibliothèque…",
+      "nl": "Bibliotheek…"
+    },
+    "pcbPartsLibraryName": {
+      "en": "Library (blank for none)",
+      "fr": "Bibliothèque (vide pour aucune)",
+      "nl": "Bibliotheek (leeg voor geen)"
+    },
+    "pcbPartsLibraryTitle": {
+      "en": "Change the library this part is listed under",
+      "fr": "Changer la bibliothèque sous laquelle ce composant est listé",
+      "nl": "De bibliotheek wijzigen waaronder dit onderdeel staat"
+    },
+    "pcbPartsLicence": {
+      "en": "Licence:",
+      "fr": "Licence :",
+      "nl": "Licentie:"
+    },
+    "pcbPartsLoadFailed": {
+      "en": "The built-in libraries could not be read. Your own parts are listed.",
+      "fr": "Les bibliothèques intégrées n’ont pas pu être lues. Vos propres composants sont listés.",
+      "nl": "De ingebouwde bibliotheken konden niet gelezen worden. Je eigen onderdelen staan in de lijst."
+    },
+    "pcbPartsLoading": {
+      "en": "Reading the built-in libraries…",
+      "fr": "Lecture des bibliothèques intégrées…",
+      "nl": "De ingebouwde bibliotheken worden gelezen…"
+    },
+    "pcbPartsMissing": {
+      "en": "{0} is not in the built-in libraries.",
+      "fr": "{0} ne figure pas dans les bibliothèques intégrées.",
+      "nl": "{0} staat niet in de ingebouwde bibliotheken."
+    },
+    "pcbPartsNoLibrary": {
+      "en": "No library",
+      "fr": "Sans bibliothèque",
+      "nl": "Geen bibliotheek"
+    },
+    "pcbPartsNone": {
+      "en": "No part matches.",
+      "fr": "Aucun composant ne correspond.",
+      "nl": "Geen enkel onderdeel komt overeen."
+    },
+    "pcbPartsNotKicad": {
+      "en": "{0}: not a KiCad symbol library or footprint",
+      "fr": "{0} : ni une bibliothèque de symboles ni une empreinte KiCad",
+      "nl": "{0}: geen symboolbibliotheek of footprint van KiCad"
+    },
+    "pcbPartsOpen": {
+      "en": "Open",
+      "fr": "Ouvrir",
+      "nl": "Openen"
+    },
+    "pcbPartsOpenTitle": {
+      "en": "Open this part of yours",
+      "fr": "Ouvrir ce composant à vous",
+      "nl": "Dit onderdeel van jou openen"
+    },
+    "pcbPartsOverQuota": {
+      "en": "This needs {0} more {1}, and there is room for {2}. Delete some first.",
+      "fr": "Il faut {0} {1} de plus, et il y a de la place pour {2}. Supprimez-en d’abord.",
+      "nl": "Hiervoor zijn {0} {1} meer nodig, en er is plaats voor {2}. Verwijder er eerst enkele."
+    },
+    "pcbPartsPick": {
+      "en": "Pick a part to see it, where it comes from, and what you can do with it.",
+      "fr": "Choisissez un composant pour le voir, savoir d’où il vient et ce que vous pouvez en faire.",
+      "nl": "Kies een onderdeel om het te zien, waar het vandaan komt en wat je ermee kunt doen."
+    },
+    "pcbPartsReading": {
+      "en": "Reading the part…",
+      "fr": "Lecture du composant…",
+      "nl": "Het onderdeel wordt gelezen…"
+    },
+    "pcbPartsSearch": {
+      "en": "Search parts",
+      "fr": "Rechercher des composants",
+      "nl": "Onderdelen zoeken"
+    },
+    "pcbPartsSearchTitle": {
+      "en": "Every word must be in the name, the description, the keywords or the library",
+      "fr": "Chaque mot doit figurer dans le nom, la description, les mots-clés ou la bibliothèque",
+      "nl": "Elk woord moet in de naam, de beschrijving, de trefwoorden of de bibliotheek staan"
+    },
+    "pcbPartsShowCopy": {
+      "en": "Show my copy",
+      "fr": "Afficher ma copie",
+      "nl": "Mijn kopie tonen"
+    },
+    "pcbPartsShowMore": {
+      "en": "Show more",
+      "fr": "Afficher plus",
+      "nl": "Meer tonen"
+    },
+    "pcbPartsSkipped": {
+      "en": "Not everything could be read:",
+      "fr": "Tout n’a pas pu être lu :",
+      "nl": "Niet alles kon gelezen worden:"
+    },
+    "pcbPartsSourceAll": {
+      "en": "All parts",
+      "fr": "Tous les composants",
+      "nl": "Alle onderdelen"
+    },
+    "pcbPartsSourceKicad": {
+      "en": "KiCad",
+      "fr": "KiCad",
+      "nl": "KiCad"
+    },
+    "pcbPartsSourceLibrepcb": {
+      "en": "LibrePCB",
+      "fr": "LibrePCB",
+      "nl": "LibrePCB"
+    },
+    "pcbPartsSourceMine": {
+      "en": "My parts",
+      "fr": "Mes composants",
+      "nl": "Mijn onderdelen"
+    },
+    "pcbPartsSourceTitle": {
+      "en": "Whose parts to show",
+      "fr": "Quels composants afficher",
+      "nl": "Welke onderdelen tonen"
+    },
+    "pcbPartsSymbols": {
+      "en": "Symbols",
+      "fr": "Symboles",
+      "nl": "Symbolen"
+    },
+    "pcbPartsTitle": {
+      "en": "Parts library",
+      "fr": "Bibliothèque de composants",
+      "nl": "Onderdelenbibliotheek"
+    },
+    "pcbPartsWorking": {
+      "en": "Working…",
+      "fr": "En cours…",
+      "nl": "Bezig…"
+    },
     "pcbPinLength": {
       "en": "Length (mm)",
       "fr": "Longueur (mm)",
@@ -14694,10 +14944,25 @@
       "fr": "Le système de coordonnées est un code EPSG, par exemple EPSG:31370.",
       "nl": "Het coördinatenstelsel is een EPSG-code, bijvoorbeeld EPSG:31370."
     },
+    "refusalDrawingLibrary": {
+      "en": "A library's name has at most {0} characters.",
+      "fr": "Le nom d'une bibliothèque compte au plus {0} caractères.",
+      "nl": "De naam van een bibliotheek telt hoogstens {0} tekens."
+    },
     "refusalDrawingMissing": {
       "en": "The drawing does not exist.",
       "fr": "Le dessin n'existe pas.",
       "nl": "De tekening bestaat niet."
+    },
+    "refusalDrawingNotPart": {
+      "en": "Only a schematic symbol or a footprint has a library.",
+      "fr": "Seuls un symbole schématique ou une empreinte ont une bibliothèque.",
+      "nl": "Alleen een schemasymbool of een footprint heeft een bibliotheek."
+    },
+    "refusalDrawingUpstream": {
+      "en": "A built-in part is named as source/library:name.",
+      "fr": "Un composant intégré se nomme source/bibliothèque:nom.",
+      "nl": "Een ingebouwd onderdeel heet bron/bibliotheek:naam."
     },
     "refusalDrawingVerticalDatum": {
       "en": "The vertical datum is an EPSG code, such as EPSG:5710.",
@@ -14788,6 +15053,16 @@
       "en": "Move 1 to {0} items at a time.",
       "fr": "Déplacez de 1 à {0} éléments à la fois.",
       "nl": "Verplaats 1 tot {0} items tegelijk."
+    },
+    "refusalPcbComponentUpstream": {
+      "en": "There is no such built-in component.",
+      "fr": "Ce composant intégré n'existe pas.",
+      "nl": "Dat ingebouwde component bestaat niet."
+    },
+    "refusalPcbComponentUpstreamChanged": {
+      "en": "A component keeps the part it was copied from.",
+      "fr": "Un composant garde la pièce dont il a été copié.",
+      "nl": "Een component houdt het onderdeel waarvan het gekopieerd werd."
     },
     "refusalQuotaCodeLibraries": {
       "en": "You have {0} code libraries, the most allowed is {1}. Delete one first.",
@@ -18466,6 +18741,18 @@
             "nl": "Soort"
           }
         },
+        "Library": {
+          "description": {
+            "en": "The library a PCB symbol or footprint is listed under. A drawing has none.",
+            "fr": "La bibliothèque sous laquelle un symbole ou une empreinte PCB est listé. Un dessin n'en a pas.",
+            "nl": "De bibliotheek waaronder een PCB-symbool of -footprint staat. Een tekening heeft er geen."
+          },
+          "label": {
+            "en": "Library",
+            "fr": "Bibliothèque",
+            "nl": "Bibliotheek"
+          }
+        },
         "Linework": {
           "description": {
             "en": "Linked linework, as in Pythagoras, or free linework, as in AutoCAD. With linked linework, points that meet stay joined when one moves.",
@@ -18497,6 +18784,18 @@
             "en": "Name",
             "fr": "Nom",
             "nl": "Naam"
+          }
+        },
+        "Upstream": {
+          "description": {
+            "en": "The built-in part this is a copy of, such as kicad/Device:R. Your own parts have none.",
+            "fr": "Le composant intégré dont celui-ci est une copie, par exemple kicad/Device:R. Vos propres composants n'en ont pas.",
+            "nl": "Het ingebouwde onderdeel waarvan dit een kopie is, zoals kicad/Device:R. Je eigen onderdelen hebben er geen."
+          },
+          "label": {
+            "en": "Copied from",
+            "fr": "Copié de",
+            "nl": "Gekopieerd van"
           }
         },
         "VerticalDatum": {
@@ -20082,6 +20381,18 @@
             "fr": "Source",
             "nl": "Bron"
           }
+        },
+        "Upstream": {
+          "description": {
+            "en": "The built-in part this is a copy of, such as kicad/Device:R. Your own parts have none.",
+            "fr": "Le composant intégré dont celui-ci est une copie, par exemple kicad/Device:R. Vos propres composants n'en ont pas.",
+            "nl": "Het ingebouwde onderdeel waarvan dit een kopie is, zoals kicad/Device:R. Je eigen onderdelen hebben er geen."
+          },
+          "label": {
+            "en": "Copied from",
+            "fr": "Copié de",
+            "nl": "Gekopieerd van"
+          }
         }
       },
       "label": {
@@ -20275,6 +20586,11 @@
       "fr": "Empreintes",
       "nl": "Footprints"
     },
+    "pcbParts": {
+      "en": "Parts library",
+      "fr": "Bibliothèque de composants",
+      "nl": "Onderdelenbibliotheek"
+    },
     "pcbSymbols": {
       "en": "Schematic symbols",
       "fr": "Symboles schématiques",
@@ -20355,6 +20671,13 @@
         "en": "PCB designs",
         "fr": "Conceptions PCB",
         "nl": "PCB-ontwerpen"
+      }
+    },
+    "My_PcbFolders": {
+      "label": {
+        "en": "My PCB folders",
+        "fr": "Mes dossiers PCB",
+        "nl": "Mijn PCB-mappen"
       }
     },
     "My_PcbFootprints": {

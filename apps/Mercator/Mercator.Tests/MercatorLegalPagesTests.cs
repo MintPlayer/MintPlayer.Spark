@@ -31,7 +31,7 @@ public partial class MercatorLegalPagesTests
             MercatorLegalPages.RenderPrivacy(language, Legal, Facts),
             MercatorLegalPages.RenderTerms(language, Legal, Facts),
             MercatorLegalPages.RenderAbout(language, Legal),
-            MercatorLegalPages.RenderLicenses(language, Legal, null, null),
+            MercatorLegalPages.RenderLicenses(language, Legal, null, null, PcbFiles),
         })
         {
             Placeholder().Matches(html).Select(m => m.Value).Should().BeEmpty();
@@ -78,6 +78,30 @@ public partial class MercatorLegalPagesTests
 
         var without = MercatorLegalPages.RenderLicenses("en", Legal, null, null);
         without.Should().Contain("comes with a published build");
+    }
+
+    // Two of KiCad's libraries from one repository, and one of LibrePCB's, as the packs' index lists them (docs/mercator_pcb_PRD.md §5.4 L5).
+    private static readonly Services.PcbPackIndex.PackFile[] PcbFiles =
+    [
+        new("kicad", "Device", "CC-BY-SA-4.0", "10.0.9", "kicad/Device.json.gz", 600, "https://gitlab.com/kicad/libraries/kicad-symbols"),
+        new("kicad", "4xxx", "CC-BY-SA-4.0", "10.0.9", "kicad/4xxx.json.gz", 214, "https://gitlab.com/kicad/libraries/kicad-symbols"),
+        new("librepcb", "LibrePCB Base", "CC0-1.0", "0123abc", "librepcb/LibrePCB_Base.json.gz", 300, "https://github.com/LibrePCB-Libraries/LibrePCB_Base.lplib"),
+    ];
+
+    // D8: KiCad's pack is labelled CC-BY-SA 4.0 in About and credited, with LibrePCB's, on the licences page.
+    [Fact]
+    public void The_pcb_libraries_are_credited_one_line_per_repository_under_an_anchor_the_parts_page_links_to()
+    {
+        var html = MercatorLegalPages.RenderLicenses("en", Legal, null, null, PcbFiles);
+        html.Should().Contain("<h2 id=\"pcb-libraries\">PCB part libraries</h2>");
+        html.Should().Contain("<strong>KiCad · kicad-symbols</strong> 10.0.9").And.Contain("<a href=\"https://spdx.org/licenses/CC-BY-SA-4.0.html\">CC-BY-SA-4.0</a>");
+        html.Should().Contain("<strong>LibrePCB · LibrePCB Base</strong> 0123abc").And.Contain("<a href=\"https://spdx.org/licenses/CC0-1.0.html\">CC0-1.0</a>");
+        Regex.Count(html, "KiCad · ").Should().Be(1);
+        html.Should().Contain("<a href=\"https://www.kicad.org/libraries/license/\">KiCad Libraries Exception</a>");
+
+        // A build without the packs credits none, and says nothing of them.
+        MercatorLegalPages.RenderLicenses("en", Legal, null, null).Should().NotContain("pcb-libraries");
+        MercatorLegalPages.RenderAbout("nl", Legal).Should().Contain("CC-BY-SA 4.0 met de KiCad-bibliotheekuitzondering");
     }
 
     [Fact]

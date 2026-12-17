@@ -177,6 +177,17 @@
         "isArray": false,
         "showedOn": "Query, PersistentObject",
         "rules": []
+      },
+      {
+        "id": "d1b4dd63-c8d1-409f-b32f-fc3cad6cce22",
+        "name": "Upstream",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 16,
+        "isArray": false,
+        "showedOn": "Query",
+        "rules": []
       }
     ],
     "queries": []

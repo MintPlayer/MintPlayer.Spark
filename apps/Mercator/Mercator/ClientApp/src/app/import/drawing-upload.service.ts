@@ -76,6 +76,17 @@ export interface StyleDrawingMade {
   itemNames: readonly (string | null)[];
 }
 
+/**
+ * Where a PCB part drawing comes from (docs/mercator_pcb_PRD.md §5.4 L8, D8): a built-in part's copy names its source, licence and
+ * the part it copies (`source/library:name`); an import names its library. Each is left out when not known.
+ */
+export interface PartOrigin {
+  readonly source?: string;
+  readonly licence?: string;
+  readonly upstream?: string | null;
+  readonly library?: string | null;
+}
+
 /** `name`, or the first " (n)" after it that is not `taken`, ignoring case. */
 export function freeName(name: string, taken: readonly string[]): string {
   const names = new Set(taken.map((other) => other.toLowerCase()));
@@ -326,8 +337,16 @@ export class DrawingUploadService {
    * A new symbol or footprint drawing of `part`, at the top level (PCB PRD §5.4 L7, "New component"): its template (`partTemplate`)
    * with the part in it, under `name`, or the first free " (n)" after it among the user's parts of the kind. It is always a new
    * drawing, so a part the user edited is never written over. A failed import deletes the drawing it made.
+   *
+   * `origin` (§5.4 L8): a built-in part's copy names where it comes from, and an import its library. The drawing's part info keeps
+   * them as made, and the drawing's own Library and Upstream, which the parts page lists by, are set with it.
    */
-  async makePcbPart(name: string, part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint }, { signal, progress }: ImportOptions = {}): Promise<{ key: string; name: string }> {
+  async makePcbPart(
+    name: string,
+    part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint },
+    { signal, progress }: ImportOptions = {},
+    origin: PartOrigin = {},
+  ): Promise<{ key: string; name: string }> {
     const [{ writeDocumentDxf }, pcb, { newDrawingTemplate }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-pcb'),
@@ -337,11 +356,12 @@ export class DrawingUploadService {
     signal?.throwIfAborted();
     const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
     const template = await newDrawingTemplate();
+    const info = Object.fromEntries(Object.entries(origin).filter(([, value]) => typeof value === 'string' && value !== ''));
     const document =
       part.kind === 'PcbSymbol'
-        ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol)
-        : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint);
-    const created = await this.createDrawing({ name: free, kind: part.kind, folderId: null });
+        ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol, info)
+        : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint, info);
+    const created = await this.createDrawing({ name: free, kind: part.kind, folderId: null, library: origin.library || null, upstream: origin.upstream || null });
     await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
     return { key: created.key, name: free };
   }
@@ -376,7 +396,14 @@ export class DrawingUploadService {
   }
 
   /** A new drawing of the caller's, or the API's refusal (a quota, a folder that is gone) as the error's message. */
-  private async createDrawing(body: { name: string; crs?: string; kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint'; folderId?: string | null }): Promise<{ key: string; version: number }> {
+  private async createDrawing(body: {
+    name: string;
+    crs?: string;
+    kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint';
+    folderId?: string | null;
+    library?: string | null;
+    upstream?: string | null;
+  }): Promise<{ key: string; version: number }> {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {

@@ -1,6 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-16):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4). P0:
+**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4): L1–L8 are done,
+L9 and L10 are left. P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
@@ -1178,8 +1179,9 @@ the sweep).
     - Names are unique per tree.
     - A move keeps to one tree (400 `move.scope`).
     - My folders is the drawings' tree.
-    - `Folder.Scope` is read-only and hidden (`showedOn: None`).
-    - The PCB tree's own page, which makes a top-level PCB folder, comes with P1.
+    - `Folder.Scope` is read-only and hidden (`showedOn: None`). L8 makes it writable, posted on a create: no PCB folder could be
+      made otherwise (§5.4 L8).
+    - The PCB tree's own page, which makes a top-level PCB folder, comes with P1: L8's file manager on the PCB lists.
 - [x] **F7, the guard by document kind (S1's open item).**
   - A per-command `pcb: allow | refuse | guarded` in `core/src/commands.ts` greys out the commands a PCB kind refuses.
   - The worker's modify dispatch refuses them as well.
@@ -1533,7 +1535,7 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
     - a delete answers a bare 204.
   - **Open:** the pin table's notes are English: they are the PCB library's own strings, not the app's texts.
   - **Left:** the E2E for "New component" and the panel (L10).
-- [ ] **L8, the library tools.**
+- [x] **L8, the library tools.**
   - **Lists:** grouped by library name; search across own and built-in parts (the index, searched in the browser); each list marks
     the built-in parts and shows their source.
   - **Copy to mine:** a built-in part becomes the user's own documents, with its source and licence kept (D8).
@@ -1542,6 +1544,107 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
       the form.
   - **"Import my own KiCad parts":** L3 in the browser. Over a quota it says so before it starts, never halfway (D24).
   - **The PCB folder tree's page,** which makes a top-level PCB folder (F6's note).
+  - **How (Claude, 2026-12-17):**
+    - **"Parts library", a page of Mercator's own** (`/pcb/parts`, a `url` unit of the PCB group under the component right).
+      Spark's lists neither group nor reach the static packs, so the three lists stay for managing one's own documents, and
+      this page holds both kinds of part.
+      - **Tabs:** components, symbols and footprints.
+      - **What it lists:** the built-in index (`/packs/index.json.gz`, loaded once a session and unpacked with
+        `DecompressionStream`), the user's components, and the user's symbols and footprints.
+      - **The search** matches every word against the name, description, keywords and library. A source filter offers All,
+        Mine, KiCad and LibrePCB.
+      - **Grouping:** by library, collapsed with a count; a search that leaves three groups or fewer opens them. A group shows
+        100 rows, then "Show more", since KiCad's largest libraries hold thousands.
+      - **A row** shows its name and description, and whether it is copied; the group's heading carries the source badge, and
+        the selected part its licence.
+      - **The selected part** shows its preview, its library, source, licence and version, and a link to the attribution.
+        One of mine opens; a built-in one is copied.
+    - **A user's own symbol or footprint is grouped by `Drawing.Library`** (D6's `Library` attribute).
+      - It is set at the create, from the library the part's info names, and changed on the parts page ("Library…", through
+        the drawing's update). The server never reads a record (D32), so it is a column of its own, as the entity count is.
+      - Inside the app, `Drawing.Library` is the part's library. The part's info in the content keeps the library it was made
+        with, for a file; P6's part export writes the column's value into it.
+      - The lists show it, and the drawing's form does not: Spark has no per-object visibility, and a survey drawing has no
+        library. The file manager leaves out each list's meaningless columns: My drawings has no Library column, and a PCB
+        list has no coordinate system, linework or kind (built below).
+    - **Copy to mine** (D8):
+      - The browser makes the drawings, each part's info carrying its source, licence, upstream name and library. A part copied
+        before, with the same upstream name, is reused rather than made twice.
+      - The component then names the built-in part it copies in `Upstream` (`source/library:name`). Its before-save hook looks
+        that part up in the server's own copy of the index, and sets `Source` and `Licence` from the index's file. An unknown
+        part is refused, and `Upstream` never changes after the create.
+      - A KiCad component often has no footprint (KiCad's generic `Device:R`): the copy then has its symbol and no package.
+    - **"Import KiCad parts…"** on the page: `.kicad_sym` and `.kicad_mod` files, or a `.pretty` folder's files, through L3's
+      reader in the browser. The parts are the user's own (`own`): their licence is whatever the files came with. The counts
+      it would add are checked against what the user has and may have before the first part is made.
+    - **The attribution** is a section of `/licenses`, beside the other data Mercator ships: each pack's source, version,
+      licence and home page, read from the server's index. `/about` names the two libraries and links to it (D8: "in About
+      and on each part"), and the parts page links each built-in part to it.
+    - **The PCB folder tree:** the file manager of My drawings also serves the three PCB lists, which share the PCB folders
+      (`My_PcbFolders`). Each list shows its own kind in them.
+      - F6 made `Folder.Scope` read-only, so no PCB folder could be made at all: a new folder always got the drawings' scope,
+        and a subfolder of a PCB folder then failed its parent's check.
+      - `Scope` is now posted on a create and stays hidden on the form. F6's rules hold: a folder's scope is its parent's,
+        and never changes after the create. A PCB folder also needs the right of a PCB kind (D25).
+      - An upload into the PCB tree is not offered: an upload makes a drawing, which a PCB folder never holds.
+  - **Built (2026-12-17).** Beyond the plan above:
+    - **Server:**
+      - `GET /api/mercator/library/pcb-usage` answers each part kind's count and limit, for the checks before a copy or an import.
+        Without a PCB right it answers 404 (D25).
+      - `PcbKinds.MayAnyAsync`, the right of any PCB kind, guards the PCB folder tree: `My_PcbFolders` lists nothing without
+        one, and a PCB folder's create is refused.
+      - The drawing list answers each drawing's `folderId`.
+      - `PcbComponent.Upstream` shows in the component list ("Copied from"), so the page knows which built-in components the
+        user has copied. The form still never shows it, and its save sends a field it does not show back as loaded
+        (`spark-po-edit` `onSave`), so an edit keeps it.
+    - **The file manager on the PCB lists:**
+      - A folder's delete takes every drawing in the tree, of every kind, but a PCB list shows its own kind. The confirmation
+        therefore counts the other PCB kinds in the folders too, read from the drawing list's `folderId`.
+      - A PCB kind's quota (2,000) is above one request's 1,000 rows (`QueryReadPath.MaxTake`), so its list reads page by page.
+      - The plans and the parts share Drawing's query columns, and each list leaves out what means nothing to it: a part has
+        no coordinate system or linework, a PCB list holds one kind, and a plan has no part library.
+    - **The copy:**
+      - A component's symbols and footprints are found first; one the packs do not have refuses the copy before anything is
+        made.
+      - Its packages are named by their footprints; two of one name, from two libraries, take " (2)". A pin on several pads
+        is a row per pad.
+      - The copy then shows among the user's parts, selected.
+    - **The user's own component** opens on its page and has no preview: its parts are drawings, shown on its own page (L7).
+    - **The import** shows what it made: its tab, the user's parts, no search, and its libraries' groups open. The files it
+      cannot read are listed apart.
+  - **Checked by hand (Claude, 2026-12-17)**, as the check account, with the app on the local host:
+    - **The page:**
+      - "Parts library" is in the PCB menu.
+      - The page lists 24,560 components, 28,944 symbols and 17,749 footprints, grouped by library with their source
+        badges.
+      - A search for "lm358" counts each tab and opens the one group it leaves.
+      - In French it reads fully, with no raw keys.
+    - **A KiCad component:**
+      - `Amplifier_Operational:LM358` shows its licence, version, source, credits, datasheet and first gate's symbol.
+      - The copy made its three gate symbols, each with its library and upstream name, and the component, which the server
+        gave source `kicad` and licence `CC-BY-SA-4.0`.
+      - An edit of its description on its own page saved, `Upstream` kept.
+      - A second copy is offered as "Show my copy" and makes nothing (4 components before and after).
+    - **A LibrePCB component:** "Adafruit VEML7700 Breakout" shows its symbol from "LibrePCB Integrated Circuits" and its
+      footprint from "Adafruit". Its copy made both footprints, and its pins panel reads "Every pin has a pad, and every pad a
+      pin", pins 1–5 on Vin, 3Vo, GND, SDA and SCL.
+    - **"Library…"** moved a copied symbol to "Op-amps", and the page showed it there, selected.
+    - **The import:**
+      - A footprint written for the check (two pads), with a text file beside it, made the footprint, in no library, with
+        its preview.
+      - The text file is listed as unreadable.
+      - Imported a second time, the footprint was named "CheckPads_2 (2)".
+    - **`/licenses#pcb-libraries`:** it lists each pack file, and the page's links open it in a new tab.
+    - **The PCB folder tree:**
+      - A folder made in the symbols list shows in the footprints list's tree, and never in My drawings.
+      - A footprint moved into it (Cut, Paste) is counted by the folder's delete from the symbols list ("0 folders and 1
+        drawing").
+      - The PCB lists offer no upload, and My drawings still does.
+    - **Found and fixed by the check:**
+      - "Library…" called `PUT /api/mercator/drawings/{key}` (405): the update is `/{key}/meta`.
+      - "1 parts imported." now reads "Parts imported: 1.".
+      - The import left the page on the tab and search it had, out of sight of what it made.
+      - A part showed a coordinate system and linework, and a plan an empty Library column.
 - [ ] **L9, the datasheet gap seed (S8, D7).**
   - For each family on L5's gap list, the dimensions come from the manufacturer's datasheet or the JEDEC outline, with the source
     cited per package, and the wizard makes the footprint.

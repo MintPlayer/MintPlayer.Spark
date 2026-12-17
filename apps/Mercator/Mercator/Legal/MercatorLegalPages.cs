@@ -219,8 +219,28 @@ public static class MercatorLegalPages
         w.P(T("The data, fonts and open-source software Mercator is built on are credited on the {licenses} page.",
               "Les données, polices et logiciels libres sur lesquels Mercator repose sont mentionnés sur la page {licenses}.",
               "De gegevens, lettertypen en opensourcesoftware waarop Mercator gebouwd is, staan vermeld op de pagina {licenses}."));
+
+        // docs/mercator_pcb_PRD.md D8: KiCad's pack is labelled CC-BY-SA 4.0 "in About and on each part".
+        w.P(T("Its built-in PCB parts are converted from KiCad's libraries, under CC-BY-SA 4.0 with the KiCad Libraries Exception, and from LibrePCB's, under CC0 1.0. The {licenses} page credits each library.",
+              "Ses composants PCB intégrés sont convertis des bibliothèques de KiCad, sous CC-BY-SA 4.0 avec l'exception des bibliothèques KiCad, et de celles de LibrePCB, sous CC0 1.0. La page {licenses} mentionne chaque bibliothèque.",
+              "De ingebouwde PCB-onderdelen zijn omgezet uit de bibliotheken van KiCad, onder CC-BY-SA 4.0 met de KiCad-bibliotheekuitzondering, en uit die van LibrePCB, onder CC0 1.0. De pagina {licenses} vermeldt elke bibliotheek."));
         return w.End();
     }
+
+    /// <summary>
+    /// The built-in PCB part libraries, for the licences page (PCB PRD D8, §5.4 L8): one line per upstream repository and version,
+    /// since KiCad's 356 libraries come from two repositories and LibrePCB's 39 each from its own.
+    /// </summary>
+    internal static IEnumerable<SparkLicensedPackage> PcbPackages(IEnumerable<PcbPackIndex.PackFile> files) => files
+        .GroupBy(f => (f.Source, f.Url, f.Version, f.Licence))
+        .OrderBy(g => g.Key.Source, StringComparer.Ordinal)
+        .ThenBy(g => g.Key.Url, StringComparer.Ordinal)
+        .Select(g =>
+        {
+            var name = g.Count() == 1 ? g.First().Library : g.Key.Url.TrimEnd('/').Split('/')[^1];
+            var source = g.Key.Source switch { "kicad" => "KiCad", "librepcb" => "LibrePCB", var other => other };
+            return new SparkLicensedPackage($"{source} · {name}", g.Key.Version, g.Key.Licence, null, null, g.Key.Url, null);
+        });
 
     /// <summary>
     /// The open-source licences page (§5.54): the app's own credits (data and fonts), then the server's NuGet packages and
@@ -230,11 +250,15 @@ public static class MercatorLegalPages
         string language,
         SparkLegalOptions legal,
         IReadOnlyList<SparkLicensedPackage>? serverPackages,
-        IReadOnlyList<SparkLicensedPackage>? browserPackages)
+        IReadOnlyList<SparkLicensedPackage>? browserPackages,
+        IReadOnlyList<PcbPackIndex.PackFile>? pcbPacks = null)
     {
         var w = Page(language, legal)
             .Link("cc-by", "https://creativecommons.org/licenses/by/4.0/", T("CC BY 4.0", "CC BY 4.0", "CC BY 4.0"))
-            .Link("proj-data", "https://cdn.proj.org/", T("PROJ-data", "PROJ-data", "PROJ-data"));
+            .Link("proj-data", "https://cdn.proj.org/", T("PROJ-data", "PROJ-data", "PROJ-data"))
+            .Link("cc-by-sa", "https://creativecommons.org/licenses/by-sa/4.0/", T("CC BY-SA 4.0", "CC BY-SA 4.0", "CC BY-SA 4.0"))
+            .Link("kicad-exception", "https://www.kicad.org/libraries/license/", T("KiCad Libraries Exception", "exception des bibliothèques KiCad", "KiCad-bibliotheekuitzondering"))
+            .Link("cc0", "https://creativecommons.org/publicdomain/zero/1.0/", T("CC0 1.0", "CC0 1.0", "CC0 1.0"));
         w.Begin(T("Open-source licences", "Licences open source", "Open-sourcelicenties"), "Mercator", Version, EffectiveDate).PageLinks();
 
         w.H2(T("Data", "Données", "Gegevens"));
@@ -244,6 +268,17 @@ public static class MercatorLegalPages
         w.P(T("Heights above the ellipsoid of a GPS job are converted to Ostend heights with the Belgian hybrid quasi-geoid hBG18 (be_ign_hBG18): C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services, doi 10.5880/isg.2018.003, published by NGI, licensed under {cc-by}, obtained unchanged from {proj-data}.",
               "Les hauteurs au-dessus de l'ellipsoïde d'un job GPS sont converties en altitudes d'Ostende avec le quasi-géoïde hybride belge hBG18 (be_ign_hBG18) : C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services, doi 10.5880/isg.2018.003, publié par l'IGN, sous licence {cc-by}, obtenu sans modification de {proj-data}.",
               "Hoogten boven de ellipsoïde van een GPS-job worden omgezet naar Oostendse hoogten met de Belgische hybride quasi-geoïde hBG18 (be_ign_hBG18): C. Slobbe, R. Klees, H.H. Farahani, L. Huisman, B. Alberts, P. Voet, F. De Doncker (2018), GFZ Data Services, doi 10.5880/isg.2018.003, uitgegeven door het NGI, onder licentie {cc-by}, ongewijzigd verkregen van {proj-data}."));
+
+        // PCB PRD D8, §5.4 L8: the attribution of the built-in part libraries, read from the server's index of the packs. A build
+        // without the packs (development before `Mercator.Pcb.Packs:packs`) has none to credit.
+        if (pcbPacks is { Count: > 0 })
+        {
+            w.H2(T("PCB part libraries", "Bibliothèques de composants PCB", "PCB-onderdelenbibliotheken"), "pcb-libraries");
+            w.P(T("Mercator's built-in PCB parts are converted from these libraries. KiCad's are licensed under {cc-by-sa} with the {kicad-exception}: a design made with them is yours, under terms of your choice. Mercator's converted copy of them is offered under CC BY-SA 4.0 too, and a part copied from them keeps that licence. LibrePCB's are dedicated to the public domain under {cc0}.",
+                  "Les composants PCB intégrés de Mercator sont convertis de ces bibliothèques. Celles de KiCad sont sous licence {cc-by-sa} avec l'{kicad-exception} : un circuit conçu avec elles vous appartient, sous les conditions de votre choix. La copie convertie qu'en offre Mercator est elle aussi sous CC BY-SA 4.0, et un composant copié d'elles garde cette licence. Celles de LibrePCB sont versées au domaine public sous {cc0}.",
+                  "De ingebouwde PCB-onderdelen van Mercator zijn omgezet uit deze bibliotheken. Die van KiCad vallen onder {cc-by-sa} met de {kicad-exception}: een ontwerp dat je ermee maakt, is van jou, onder voorwaarden naar keuze. De omgezette kopie die Mercator ervan aanbiedt, valt eveneens onder CC BY-SA 4.0, en een onderdeel dat je ervan kopieert, houdt die licentie. Die van LibrePCB zijn vrijgegeven in het publieke domein onder {cc0}."));
+            w.Packages(PcbPackages(pcbPacks));
+        }
 
         w.H2(T("Fonts and libraries of the editor", "Polices et bibliothèques de l'éditeur", "Lettertypen en bibliotheken van de editor"));
         w.P(T("Mercator serves these fonts and libraries itself. A drawing's text uses a font with the same widths as the one the drawing names, where there is one: Liberation for Arial, Times New Roman and Courier New, Carlito for Calibri, and the Newstroke stroke font when none is loaded.",
@@ -320,6 +355,7 @@ internal sealed partial class LicensesPageEndpoint : IGetEndpoint
 
     [Inject] private readonly IOptions<SparkLegalOptions> legal;
     [Inject] private readonly IWebHostEnvironment environment;
+    [Inject] private readonly PcbPackIndex pcbPacks;
 
     private static readonly Lazy<IReadOnlyList<SparkLicensedPackage>?> ServerPackages = new(
         () => SparkLicenseList.ReadServerPackages(AppContext.BaseDirectory));
@@ -331,7 +367,7 @@ internal sealed partial class LicensesPageEndpoint : IGetEndpoint
         browserPackages ??= new(() => SparkLicenseList.ReadAngularPackages(
             System.IO.Path.Combine(environment.ContentRootPath, "ClientApp", "dist", "ClientApp", "3rdpartylicenses.txt")));
         var language = SparkLegalPage.LanguageFor(httpContext.Request, MercatorLegalPages.Languages);
-        var html = MercatorLegalPages.RenderLicenses(language, legal.Value, ServerPackages.Value, browserPackages.Value);
+        var html = MercatorLegalPages.RenderLicenses(language, legal.Value, ServerPackages.Value, browserPackages.Value, pcbPacks.Files);
         return Task.FromResult(SparkLegalPage.Result(httpContext, html));
     }
 }

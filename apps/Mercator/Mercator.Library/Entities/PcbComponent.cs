@@ -54,6 +54,11 @@ public partial class PcbComponent : IAuditable
     /// <summary>The licence the part comes under, such as CC0-1.0 or CC-BY-SA-4.0. Your own parts have none.</summary>
     // D8: an SPDX id, set with Source and read-only like it.
     public string? Licence { get; set; }
+
+    /// <summary>The built-in part this is a copy of, such as kicad/Device:R. Your own parts have none.</summary>
+    // D8, §5.4 L8: the copy names it, the before-save hook looks it up in the server's index of the packs and sets Source and
+    // Licence from it, and it never changes after the create. Not on the form: the copy writes it.
+    public string? Upstream { get; set; }
 }
 
 /// <summary>One gate of a component: its name and its symbol (D6).</summary>

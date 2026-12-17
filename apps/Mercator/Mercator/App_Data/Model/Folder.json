@@ -81,7 +81,7 @@
         "name": "Scope",
         "dataType": "string",
         "isRequired": true,
-        "isReadOnly": true,
+        "isReadOnly": false,
         "order": 7,
         "isArray": false,
         "lookupReferenceType": "MercatorFolderScope",
@@ -112,6 +112,20 @@
       "name": "My_Folders",
       "source": "Custom.My_Folders",
       "alias": "my-folders",
+      "sortColumns": [
+        {
+          "property": "Name",
+          "direction": "asc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "Folder"
+    },
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000014",
+      "name": "My_PcbFolders",
+      "source": "Custom.My_PcbFolders",
+      "alias": "my-pcb-folders",
       "sortColumns": [
         {
           "property": "Name",
