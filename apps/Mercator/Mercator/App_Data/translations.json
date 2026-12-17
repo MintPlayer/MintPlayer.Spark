@@ -4954,6 +4954,16 @@
       "fr": "Un court-circuit entre {0} et {1}",
       "nl": "Een kortsluiting tussen {0} en {1}"
     },
+    "ercCodePadOutsideCourtyard": {
+      "en": "Pad {0} sticks out of the courtyard",
+      "fr": "La pastille {0} dépasse de la zone d'occupation",
+      "nl": "Pad {0} steekt buiten de courtyard uit"
+    },
+    "ercCodeCourtyardMissing": {
+      "en": "The footprint has pads but no courtyard",
+      "fr": "L'empreinte a des pastilles mais pas de zone d'occupation",
+      "nl": "De footprint heeft pads maar geen courtyard"
+    },
     "ercCodeSilkOverPad": {
       "en": "Silkscreen {1} mm from a pad of {0}; the rule asks {2} mm",
       "fr": "Sérigraphie à {1} mm d'une pastille de {0} ; la règle demande {2} mm",

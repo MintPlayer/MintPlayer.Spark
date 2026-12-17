@@ -183,7 +183,7 @@ export default class EditorComponent {
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
-    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign');
+    return toolWindows(this.tools.tree(), this.styleDrawing(), this.t, this.drawingKind() === 'PcbDesign', this.drawingKind() === 'PcbFootprint');
   });
 
   /**

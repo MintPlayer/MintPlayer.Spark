@@ -88,12 +88,14 @@ export interface ToolWindow {
 }
 
 /** The windows, in the Windows menu's order: the user's, then the points and the Styles window (Layers in an ordinary drawing, D54). */
-export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate, design = false): readonly ToolWindow[] {
+export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate, design = false, footprint = false): readonly ToolWindow[] {
   return [
     ...tree.map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
     { pane: TIMELINE_PANE, title: t('app.windowTimeline'), icon: 'tool-timeline' },
     { pane: POINTS_PANE, title: t('app.windowPoints'), icon: 'tool-points' },
     { pane: TYPED_NUMBERS_PANE, title: t('app.windowTypedNumbers'), icon: 'tool-typedNumbers' },
+    // A footprint has the Checks window too (followups PRD D18, #896): its silkscreen and courtyard checks.
+    ...(footprint && !design ? [{ pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' }] : []),
     ...(design
       ? [
           { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },

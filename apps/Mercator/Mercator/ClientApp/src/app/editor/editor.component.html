@@ -149,7 +149,7 @@
         <app-pcb-checks-panel
           [markers]="v.pcbMarkers()"
           [checking]="v.pcbChecking()"
-          [design]="drawingKind() === 'PcbDesign'"
+          [design]="drawingKind() === 'PcbDesign' || drawingKind() === 'PcbFootprint'"
           [links]="v.linkIssues()"
           (run)="v.runErc()"
           (show)="v.showMarker($event)"
