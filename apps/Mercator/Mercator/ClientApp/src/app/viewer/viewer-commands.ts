@@ -15,6 +15,7 @@ import {
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
   PCB_BOM,
+  PCB_KICAD_EXPORT,
   PCB_DESIGN_COMMANDS,
   PCB_DRC,
   PCB_ERC,
@@ -98,6 +99,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
   // §5.10 T7: the board in 3D, in a window of its own.
   { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
+  // §5.11 I6: the design as a KiCad project.
+  { id: PCB_KICAD_EXPORT, group: 'view', aliases: ['KICADEXPORT'], name: keyOf('cmd', PCB_KICAD_EXPORT) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

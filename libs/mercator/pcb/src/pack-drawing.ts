@@ -86,7 +86,7 @@ export function designTemplate(document: CadDocument): CadDocument {
   return atFullSize(document);
 }
 
-function addLayers(document: CadDocument, layers: readonly PartLayer[]): void {
+export function addLayers(document: CadDocument, layers: readonly PartLayer[]): void {
   let seed = document.header.handleSeed;
   for (const spec of layers) {
     if (document.layers.get(spec.name) !== null) continue;
@@ -166,7 +166,7 @@ class Sheet {
   }
 }
 
-function shapeEntity(shape: PackShape): Entity | null {
+export function shapeEntity(shape: PackShape): Entity | null {
   const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = shape.points;
   switch (shape.kind) {
     case PackShapeKind.Line:
@@ -213,7 +213,7 @@ function addShapes(sheet: Sheet, document: CadDocument, shapes: readonly PackSha
   }
 }
 
-function pinEntity(pin: PackPin): PcbPin {
+export function pinEntity(pin: PackPin): PcbPin {
   return Object.assign(new PcbPin(), {
     number: pin.number,
     name: pin.name,
@@ -226,7 +226,7 @@ function pinEntity(pin: PackPin): PcbPin {
   });
 }
 
-function padEntity(pad: PackPad): PcbPad {
+export function padEntity(pad: PackPad): PcbPad {
   return Object.assign(new PcbPad(), {
     number: pad.number,
     kind: pad.kind,

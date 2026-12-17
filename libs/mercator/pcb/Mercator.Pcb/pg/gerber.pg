@@ -295,6 +295,47 @@ class GerberWriter {
     this.body.add(this.at(points[0], points[1], "D01"))
   }
 
+  // --- Gerber X3, the component layer (Ucamco's Gerber Layer Format Specification 2022.02, "Component" and the .C attributes) ---
+  // A part is its object attributes (.C reference, .CRot, .CVal, .CFtp, .CMnt, .CHgt), a flash at its origin (ComponentMain), its
+  // outline (ComponentOutline) and one flash per pin (ComponentPin, with .P reference and pin). `mount` is TH, SMD or Other;
+  // `height` 0 leaves .CHgt out; `outlineRole` is `Body` or `Courtyard`.
+
+  fn componentBegin(reference: string, x: f64, y: f64, rotation: f64, value: string, footprint: string, mount: string, height: f64) {
+    this.body.add("%TO.C," + gerberField(reference) + "*%")
+    this.body.add("%TO.CRot," + decimalText(gerberAngle(rotation), 6) + "*%")
+    if value != "" {
+      this.body.add("%TO.CVal," + gerberField(value) + "*%")
+    }
+    if footprint != "" {
+      this.body.add("%TO.CFtp," + gerberField(footprint) + "*%")
+    }
+    this.body.add("%TO.CMnt," + mount + "*%")
+    if height > 0.0 {
+      this.body.add("%TO.CHgt," + decimalText(height, 6) + "*%")
+    }
+    let code = this.aperture("ComponentMain", "C,0.3")
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+  }
+
+  // The part's outline, a closed polygon of x, y pairs, drawn with a thin line.
+  fn componentOutline(points: List<f64>, outlineRole: string) {
+    this.drawClosed(points, 0.1, "ComponentOutline," + outlineRole)
+  }
+
+  // One pin: a flash of `diameter` at the pin's place, with .P reference and pin.
+  fn componentPin(reference: string, pin: string, x: f64, y: f64, diameter: f64) {
+    this.body.add("%TO.P," + gerberField(reference) + "," + gerberField(pin) + "*%")
+    let code = this.aperture("ComponentPin", "C," + decimalText(diameter, 6))
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+    this.body.add("%TD.P*%")
+  }
+
+  fn componentEnd() {
+    this.body.add("%TD*%")
+  }
+
   // The file.
   fn text(): string {
     let lines = List<string>()

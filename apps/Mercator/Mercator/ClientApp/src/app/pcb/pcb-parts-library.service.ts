@@ -195,11 +195,13 @@ export class PcbPartsLibraryService {
   }
 
   /**
-   * "Import KiCad parts…" (§5.4 L8): symbol libraries (`.kicad_sym`) and footprints (`.kicad_mod`, from a `.pretty` folder or not),
-   * read by L3, become the user's own parts, under their library's name. What KiCad's files hold that a part cannot keep is named.
+   * "Import parts…" (§5.4 L8, §5.11 I6): KiCad's symbol libraries (`.kicad_sym`) and footprints (`.kicad_mod`, from a `.pretty` folder
+   * or not), read by L3, EAGLE's libraries (`.lbr`, I3: their symbols and packages) and EasyEDA Standard's symbol and footprint files
+   * (`.json`, I4) become the user's own parts, under their library's name. What the files hold that a part cannot keep is named; an
+   * EasyEDA design is sent to "Import a design…".
    */
-  async importKicad(files: readonly File[]): Promise<ImportOutcome> {
-    const { readKicadFootprint, readKicadSymbols } = await import('@mintplayer/mercator-pcb');
+  async importParts(files: readonly File[]): Promise<ImportOutcome> {
+    const { easyedaKind, readEagleLibrary, readEasyedaPart, readKicadFootprint, readKicadSymbols } = await import('@mintplayer/mercator-pcb');
     const symbols: { library: string; symbol: PackSymbol }[] = [];
     const footprints: { library: string | null; footprint: PackFootprint }[] = [];
     const skipped: string[] = [];
@@ -218,6 +220,22 @@ export class PcbPartsLibraryService {
         const read = readKicadFootprint(text, library ?? '');
         footprints.push(...read.library.footprints.map((footprint) => ({ library, footprint })));
         skipped.push(...read.skipped.map((skip) => `${file.name}: ${skip.reason}`));
+      } else if (name.endsWith('.lbr')) {
+        // An EAGLE library's device sets name a symbol and a package: the parts are those two, as a KiCad library's are.
+        const library = file.name.slice(0, -'.lbr'.length);
+        const read = readEagleLibrary(text, library);
+        symbols.push(...read.library.symbols.map((symbol) => ({ library, symbol })));
+        footprints.push(...read.library.footprints.map((footprint) => ({ library: library as string | null, footprint })));
+        skipped.push(...read.skipped.map((skip) => (skip.name === '' ? `${file.name}: ${skip.reason}` : `${skip.library}:${skip.name}: ${skip.reason}`)));
+      } else if (name.endsWith('.json') && ['symbol', 'footprint'].includes(easyedaKind(text))) {
+        // EasyEDA Standard's source of one symbol or one footprint (§5.11 I4), in the library named by its file.
+        const library = file.name.slice(0, -'.json'.length);
+        const read = readEasyedaPart(text, library);
+        symbols.push(...read.library.symbols.map((symbol) => ({ library, symbol })));
+        footprints.push(...read.library.footprints.map((footprint) => ({ library: library as string | null, footprint })));
+        skipped.push(...read.skipped.map((skip) => (skip.name === '' ? `${file.name}: ${skip.reason}` : `${file.name}: ${skip.name}: ${skip.reason}`)));
+      } else if (name.endsWith('.json') && ['schematic', 'board'].includes(easyedaKind(text))) {
+        skipped.push(fillText(this.lang.t('app.pcbPartsEasyedaDesign'), file.name));
       } else {
         skipped.push(fillText(this.lang.t('app.pcbPartsNotKicad'), file.name));
       }

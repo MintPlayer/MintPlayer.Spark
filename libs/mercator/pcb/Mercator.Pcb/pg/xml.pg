@@ -1,0 +1,475 @@
+// An XML reader (docs/mercator_pcb_PRD.md §2.4, §5.4). EAGLE's .lbr, .sch and .brd files are XML, and an XML file is read in a web
+// worker, where there is no DOMParser, so the reader is written once here and builds into C# and TypeScript.
+//
+// What it reads: elements, attributes (single or double quoted), text, CDATA sections, comments, the five predefined entities and
+// numeric character references (&#65; and &#x41;). What it does not: a DOCTYPE is skipped without being read (no DTD, so no
+// entities of its own), the prolog and any processing instruction are skipped, and there are no namespaces, so a prefixed name
+// (`xs:item`) is kept as written.
+//
+// It never throws. A malformed file gives an error with the line and column, and no tree.
+
+import "std.collections"
+import "std.strings"
+
+class XmlAttr {
+  var name: string = ""
+  var value: string = ""
+}
+
+// An element: its attributes, its child elements in order, and the text directly inside it (the pieces between and around the
+// children, joined, with CDATA kept as written).
+class XmlNode {
+  var name: string = ""
+  var attrs: List<XmlAttr> = List<XmlAttr>()
+  var children: List<XmlNode> = List<XmlNode>()
+  var text: string = ""
+
+  // The attribute's value, or "" when the element has none of that name.
+  fn attr(name: string): string {
+    for a in this.attrs {
+      if a.name == name {
+        return a.value
+      }
+    }
+    return ""
+  }
+
+  fn hasAttr(name: string): bool {
+    for a in this.attrs {
+      if a.name == name {
+        return true
+      }
+    }
+    return false
+  }
+
+  // The attribute as a number, or fallback when it is missing or not a number.
+  fn number(name: string, fallback: f64): f64 {
+    for a in this.attrs {
+      if a.name == name {
+        let value = f64.tryParse(a.value)
+        if value == null {
+          return fallback
+        }
+        return value
+      }
+    }
+    return fallback
+  }
+
+  // The first child element of that name, or null.
+  fn child(name: string): XmlNode? {
+    for c in this.children {
+      if c.name == name {
+        return c
+      }
+    }
+    return null
+  }
+
+  // Every child element of that name, in order.
+  fn all(name: string): List<XmlNode> {
+    let found = List<XmlNode>()
+    for c in this.children {
+      if c.name == name {
+        found.add(c)
+      }
+    }
+    return found
+  }
+
+  // The text of the first child of that name, or "".
+  fn childText(name: string): string {
+    let found = this.child(name)
+    if found == null {
+      return ""
+    }
+    return found.text
+  }
+}
+
+// What parseXml made of a text: the root element, or why there is none.
+class XmlParse {
+  var root: XmlNode? = null
+  var error: string = ""
+  // The offset in the text where the error was found; 0 without an error.
+  var errorAt: i32 = 0
+}
+
+fn xmlSpace(code: i32): bool => code == 32 || code == 9 || code == 10 || code == 13
+
+fn xmlNameEnd(code: i32): bool => xmlSpace(code) || code == 61 || code == 47 || code == 62 || code == 60 || code == 34 || code == 39
+
+// Whether the text has `s` at `at`.
+fn xmlHas(text: string, at: i32, s: string): bool {
+  let n = s.len()
+  if at + n > text.len() {
+    return false
+  }
+  return text.substring(at, at + n) == s
+}
+
+// The offset of the next `s` from `from`, or -1.
+fn xmlFind(text: string, s: string, from: i32): i32 {
+  let n = text.len()
+  let m = s.len()
+  var i = from
+  while i + m <= n {
+    if xmlHas(text, i, s) {
+      return i
+    }
+    i = i + 1
+  }
+  return -1
+}
+
+fn xmlFail(result: XmlParse, text: string, at: i32, message: string) {
+  var line = 1
+  var column = 1
+  let stop = at
+  var i = 0
+  while i < stop && i < text.len() {
+    if text.codePointAt(i) == 10 {
+      line = line + 1
+      column = 1
+    } else {
+      column = column + 1
+    }
+    i = i + 1
+  }
+  result.error = message + " (line " + "${line}" + ", column " + "${column}" + ")"
+  result.errorAt = at
+  result.root = null
+}
+
+fn xmlDigit(code: i32): i32 {
+  if code >= 48 && code <= 57 {
+    return code - 48
+  }
+  if code >= 97 && code <= 102 {
+    return code - 87
+  }
+  if code >= 65 && code <= 70 {
+    return code - 55
+  }
+  return -1
+}
+
+// Text with its entities and character references replaced; `failure` is the first one that is not one, or "".
+class XmlDecoded {
+  var value: string = ""
+  var failure: string = ""
+  var failureAt: i32 = 0
+}
+
+fn xmlDecode(text: string, start: i32, end: i32): XmlDecoded {
+  let out = XmlDecoded()
+  var value = ""
+  var from = start
+  var i = start
+  while i < end {
+    if text.codePointAt(i) != 38 {
+      i = i + 1
+    } else {
+      value = value + text.substring(from, i)
+      var semi = i + 1
+      while semi < end && text.codePointAt(semi) != 59 {
+        semi = semi + 1
+      }
+      if semi >= end {
+        out.failure = "An '&' without its ';'"
+        out.failureAt = i
+        return out
+      }
+      let name = text.substring(i + 1, semi)
+      if name == "lt" {
+        value = value + "<"
+      } else if name == "gt" {
+        value = value + ">"
+      } else if name == "amp" {
+        value = value + "&"
+      } else if name == "quot" {
+        value = value + "\""
+      } else if name == "apos" {
+        value = value + "'"
+      } else if name.startsWith("#") && name.len() > 1 {
+        var radix = 10
+        var k = 1
+        if name.codePointAt(1) == 120 || name.codePointAt(1) == 88 {
+          radix = 16
+          k = 2
+        }
+        var code = 0
+        var ok = k < name.len()
+        while k < name.len() && ok {
+          let d = xmlDigit(name.codePointAt(k))
+          if d < 0 || d >= radix {
+            ok = false
+          } else {
+            code = code * radix + d
+            if code > 1114111 {
+              ok = false
+            }
+          }
+          k = k + 1
+        }
+        if !ok || code == 0 || (code >= 55296 && code <= 57343) {
+          out.failure = "The character reference &" + name + "; is not a character"
+          out.failureAt = i
+          return out
+        }
+        value = value + string.fromCodePoint(code)
+      } else {
+        out.failure = "The entity &" + name + "; is not one of the five this reader knows"
+        out.failureAt = i
+        return out
+      }
+      i = semi + 1
+      from = i
+    }
+  }
+  out.value = value + text.substring(from, end)
+  return out
+}
+
+// Reads one document. Whitespace, the prolog, comments and a DOCTYPE may come before the root element, and whitespace and comments
+// after it; anything else after it is an error, as is an unclosed element, a mismatched end tag or an attribute without a value.
+fn parseXml(text: string): XmlParse {
+  let result = XmlParse()
+  let stack = List<XmlNode>()
+  let n = text.len()
+  var done = false
+  var i = 0
+  // A byte order mark.
+  if n > 0 && text.codePointAt(0) == 65279 {
+    i = 1
+  }
+  while i < n {
+    let code = text.codePointAt(i)
+    if code != 60 {
+      // Text, up to the next tag.
+      var j = i
+      while j < n && text.codePointAt(j) != 60 {
+        j = j + 1
+      }
+      if stack.count > 0 {
+        let decoded = xmlDecode(text, i, j)
+        if decoded.failure != "" {
+          xmlFail(result, text, decoded.failureAt, decoded.failure)
+          return result
+        }
+        let top = stack[stack.count - 1]
+        top.text = top.text + decoded.value
+      } else {
+        var k = i
+        while k < j {
+          if !xmlSpace(text.codePointAt(k)) {
+            if done {
+              xmlFail(result, text, k, "Text after the root element")
+            } else {
+              xmlFail(result, text, k, "Text outside the root element")
+            }
+            return result
+          }
+          k = k + 1
+        }
+      }
+      i = j
+    } else if xmlHas(text, i, "<!--") {
+      let e = xmlFind(text, "-->", i + 4)
+      if e < 0 {
+        xmlFail(result, text, i, "A comment that does not end")
+        return result
+      }
+      i = e + 3
+    } else if xmlHas(text, i, "<![CDATA[") {
+      let e = xmlFind(text, "]]>", i + 9)
+      if e < 0 {
+        xmlFail(result, text, i, "A CDATA section that does not end")
+        return result
+      }
+      if stack.count == 0 {
+        xmlFail(result, text, i, "A CDATA section outside the root element")
+        return result
+      }
+      let top = stack[stack.count - 1]
+      top.text = top.text + text.substring(i + 9, e)
+      i = e + 3
+    } else if xmlHas(text, i, "<?") {
+      let e = xmlFind(text, "?>", i + 2)
+      if e < 0 {
+        xmlFail(result, text, i, "A processing instruction that does not end")
+        return result
+      }
+      i = e + 2
+    } else if xmlHas(text, i, "<!") {
+      // A DOCTYPE: skipped, to its closing '>' past any [ internal subset ] and quoted string. It is never interpreted.
+      if stack.count > 0 || result.root != null {
+        xmlFail(result, text, i, "A declaration inside the document")
+        return result
+      }
+      var depth = 0
+      var quote = 0
+      var j = i + 2
+      var closed = false
+      while j < n && !closed {
+        let c = text.codePointAt(j)
+        if quote != 0 {
+          if c == quote {
+            quote = 0
+          }
+        } else if c == 34 || c == 39 {
+          quote = c
+        } else if c == 91 {
+          depth = depth + 1
+        } else if c == 93 {
+          depth = depth - 1
+        } else if c == 62 && depth <= 0 {
+          closed = true
+        }
+        j = j + 1
+      }
+      if !closed {
+        xmlFail(result, text, i, "A declaration that does not end")
+        return result
+      }
+      i = j
+    } else if xmlHas(text, i, "</") {
+      var j = i + 2
+      while j < n && !xmlNameEnd(text.codePointAt(j)) {
+        j = j + 1
+      }
+      let name = text.substring(i + 2, j)
+      while j < n && xmlSpace(text.codePointAt(j)) {
+        j = j + 1
+      }
+      if j >= n || text.codePointAt(j) != 62 {
+        xmlFail(result, text, i, "An end tag that does not end")
+        return result
+      }
+      if stack.count == 0 {
+        xmlFail(result, text, i, "An end tag </" + name + "> without its start tag")
+        return result
+      }
+      let opened = stack[stack.count - 1]
+      if opened.name != name {
+        xmlFail(result, text, i, "The end tag </" + name + "> does not match <" + opened.name + ">")
+        return result
+      }
+      stack.removeAt(stack.count - 1)
+      if stack.count == 0 {
+        done = true
+      }
+      i = j + 1
+    } else {
+      // A start tag.
+      if done {
+        xmlFail(result, text, i, "More than one root element")
+        return result
+      }
+      var j = i + 1
+      while j < n && !xmlNameEnd(text.codePointAt(j)) {
+        j = j + 1
+      }
+      let node = XmlNode()
+      node.name = text.substring(i + 1, j)
+      if node.name == "" {
+        xmlFail(result, text, i, "A '<' without an element name")
+        return result
+      }
+      var selfClosing = false
+      var ended = false
+      while !ended {
+        while j < n && xmlSpace(text.codePointAt(j)) {
+          j = j + 1
+        }
+        if j >= n {
+          xmlFail(result, text, i, "A start tag that does not end")
+          return result
+        }
+        let c = text.codePointAt(j)
+        if c == 62 {
+          ended = true
+          j = j + 1
+        } else if c == 47 {
+          if j + 1 < n && text.codePointAt(j + 1) == 62 {
+            selfClosing = true
+            ended = true
+            j = j + 2
+          } else {
+            xmlFail(result, text, j, "A '/' inside a start tag")
+            return result
+          }
+        } else {
+          let attr = XmlAttr()
+          let nameStart = j
+          while j < n && !xmlNameEnd(text.codePointAt(j)) {
+            j = j + 1
+          }
+          attr.name = text.substring(nameStart, j)
+          if attr.name == "" {
+            xmlFail(result, text, j, "A character that cannot start an attribute")
+            return result
+          }
+          while j < n && xmlSpace(text.codePointAt(j)) {
+            j = j + 1
+          }
+          if j >= n || text.codePointAt(j) != 61 {
+            xmlFail(result, text, j, "The attribute " + attr.name + " has no value")
+            return result
+          }
+          j = j + 1
+          while j < n && xmlSpace(text.codePointAt(j)) {
+            j = j + 1
+          }
+          if j >= n || (text.codePointAt(j) != 34 && text.codePointAt(j) != 39) {
+            xmlFail(result, text, j, "The value of the attribute " + attr.name + " is not quoted")
+            return result
+          }
+          let q = text.codePointAt(j)
+          var e = j + 1
+          while e < n && text.codePointAt(e) != q {
+            e = e + 1
+          }
+          if e >= n {
+            xmlFail(result, text, j, "The value of the attribute " + attr.name + " does not end")
+            return result
+          }
+          let decoded = xmlDecode(text, j + 1, e)
+          if decoded.failure != "" {
+            xmlFail(result, text, decoded.failureAt, decoded.failure)
+            return result
+          }
+          attr.value = decoded.value
+          if node.hasAttr(attr.name) {
+            xmlFail(result, text, nameStart, "The attribute " + attr.name + " is given twice")
+            return result
+          }
+          node.attrs.add(attr)
+          j = e + 1
+        }
+      }
+      if stack.count > 0 {
+        stack[stack.count - 1].children.add(node)
+      } else {
+        result.root = node
+      }
+      if selfClosing {
+        if stack.count == 0 {
+          done = true
+        }
+      } else {
+        stack.add(node)
+      }
+      i = j
+    }
+  }
+  if stack.count > 0 {
+    xmlFail(result, text, n, "The element <" + stack[stack.count - 1].name + "> is not closed")
+    return result
+  }
+  if result.root == null {
+    xmlFail(result, text, n, "There is no root element")
+  }
+  return result
+}

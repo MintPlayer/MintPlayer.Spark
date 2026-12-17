@@ -128,7 +128,7 @@ const ALL: ToolTree = [
       ],
     ],
     // §5.7 F4-F6: what the board makes: the BOM, the fab's files, the board as a drawing. §5.9 A10: the assembly variants.
-    ['pcbOutputs', 'app.toolGroupPcbOutputs', ['pcbBom', 'pcbVariants', 'pcbFab', 'pcbBoardExport', 'pcbBoard3d']],
+    ['pcbOutputs', 'app.toolGroupPcbOutputs', ['pcbBom', 'pcbVariants', 'pcbFab', 'pcbBoardExport', 'pcbBoard3d', 'pcbKicadExport']],
   ]),
   // Annotation PRD D4 to D8, D23 (and M2): what is written on the plan. The texts keep the window's first group (its id stays), with
   // the text styles beside them; dimensions, leaders, labels and tables follow. The sheets and the inserted things have windows of

@@ -1,0 +1,1635 @@
+// A KiCad 8 project written from a design (docs/mercator_pcb_PRD.md §5.4, D16; #851 P8 I1): <name>.kicad_pro, one .kicad_sch for the
+// root sheet and one for each child sheet, <name>.kicad_pcb, the design's parts as <name>.kicad_sym and <name>.pretty/<footprint>.kicad_mod
+// (so that the project opens without our library), and the two library tables that point at them.
+//
+// writeKicadProject never throws. It takes a plain model (the KicadOut* classes below), which the app fills from the open design, and
+// gives back files: a name and a text each. Parts come as the pack model (pack.pg), the same one kicad.pg reads libraries into.
+//
+// Clean room: written from KiCad's published file-format documentation (dev-docs.kicad.org: "S-Expression Format", "Schematic File
+// Format", "Board File Format", "Footprint Library File Format", "Symbol Library File Format"), never from KiCad's source. No KiCad library
+// file is part of this repository.
+//
+// The conventions are kicad.pg's (see its header), turned round:
+// - The model is y up, in mm, as the pack model and the drawing are. A symbol file keeps y up. A footprint file, a schematic file and a
+//   board file are y down, so y is negated on the way out; an angle is counter-clockwise on screen either way, so it is carried over.
+// - A pin's free end is its `at` and `rotation` points from it towards the body, so a pack pin (location where it meets the body,
+//   rotation towards the free end) is written at its free end with the opposite direction.
+// - A symbol text's angle is in tenths of a degree; every other angle is in degrees.
+//
+// The target is KiCad 8 (file versions 20231120 for symbols and schematics, 20240108 for footprints and boards). Layer numbers are
+// the ones that version writes: F.Cu 0, B.Cu 31, In<k>.Cu k, then the technical layers from 32.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { SExpr, sxList, sxEscape, writeSExpr } from "./sexpr"
+import { decimalText } from "./gerber"
+import { kcCosDeg, kcSinDeg, kcSnap } from "./kicad"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint } from "./pack"
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The model.
+
+class KicadOutProperty {
+  var name: string = ""
+  var value: string = ""
+}
+
+// A symbol of the design: a component's gates are the units, in order. Its pins and shapes are the pack's (y up, relative to the
+// symbol's origin).
+class KicadOutSymbol {
+  // The name in the library, unique.
+  var name: string = ""
+  // The reference prefix: R for R1, R2.
+  var prefix: string = "U"
+  var description: string = ""
+  var keywords: string = ""
+  var datasheet: string = ""
+  // The default footprint's name, one of the design's footprints; empty for none.
+  var footprint: string = ""
+  var units: List<PackSymbol> = List<PackSymbol>()
+}
+
+// A gate placed on a sheet.
+class KicadOutInstance {
+  var reference: string = ""
+  var value: string = ""
+  // The name of one of the design's symbols.
+  var symbol: string = ""
+  // The unit, from 1.
+  var unit: i32 = 1
+  // The footprint's name, one of the design's footprints; empty for none.
+  var footprint: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // Counter-clockwise, in degrees.
+  var rotation: f64 = 0.0
+  // "" , "x" or "y": mirrored about that axis.
+  var mirror: string = ""
+  var dnp: bool = false
+  // The parameters, as fields.
+  var fields: List<KicadOutProperty> = List<KicadOutProperty>()
+}
+
+class KicadOutWire {
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+}
+
+// A junction, a no-connect flag or a bus entry: a point.
+class KicadOutPoint {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+class KicadOutLabel {
+  var name: string = ""
+  // local, global or hierarchical.
+  var kind: string = "local"
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  // input, output, bidirectional, tri_state or passive; for a global and a hierarchical label.
+  var shape: string = "bidirectional"
+}
+
+// A port of a sheet symbol: it joins the hierarchical label of the same name in the child sheet.
+class KicadOutSheetPort {
+  var name: string = ""
+  var shape: string = "bidirectional"
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+}
+
+// A child sheet drawn on its parent.
+class KicadOutSheetSymbol {
+  var name: string = ""
+  // The child sheet's file, as KicadOutSheet.file names it.
+  var file: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var width: f64 = 25.4
+  var height: f64 = 15.24
+  var ports: List<KicadOutSheetPort> = List<KicadOutSheetPort>()
+}
+
+class KicadOutSheet {
+  var name: string = ""
+  // The file of a child sheet (the root's is <design>.kicad_sch whatever this says). Unique among the sheets.
+  var file: string = ""
+  var instances: List<KicadOutInstance> = List<KicadOutInstance>()
+  var wires: List<KicadOutWire> = List<KicadOutWire>()
+  var buses: List<KicadOutWire> = List<KicadOutWire>()
+  var busEntries: List<KicadOutPoint> = List<KicadOutPoint>()
+  var junctions: List<KicadOutPoint> = List<KicadOutPoint>()
+  var noConnects: List<KicadOutPoint> = List<KicadOutPoint>()
+  var labels: List<KicadOutLabel> = List<KicadOutLabel>()
+  var sheetSymbols: List<KicadOutSheetSymbol> = List<KicadOutSheetSymbol>()
+}
+
+class KicadOutNet {
+  // From 1; 0 is no net.
+  var id: i32 = 0
+  var name: string = ""
+}
+
+class KicadOutNetClass {
+  var name: string = ""
+  var clearance: f64 = 0.2
+  var trackWidth: f64 = 0.25
+  var viaDiameter: f64 = 0.6
+  var viaDrill: f64 = 0.3
+  // The names of the nets in the class.
+  var nets: List<string> = List<string>()
+}
+
+class KicadOutPadNet {
+  var pad: string = ""
+  var net: i32 = 0
+}
+
+// A footprint on the board.
+class KicadOutFootprint {
+  var reference: string = ""
+  var value: string = ""
+  // The name of one of the design's footprints.
+  var footprint: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // Counter-clockwise, in degrees.
+  var rotation: f64 = 0.0
+  var bottom: bool = false
+  var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
+}
+
+// A track segment, or with a mid point an arc from (x0, y0) through (mx, my) to (x1, y1).
+class KicadOutTrack {
+  var net: i32 = 0
+  // A KiCad layer's name; kicadCopperName gives a copper layer's.
+  var layer: string = "F.Cu"
+  var width: f64 = 0.25
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var arc: bool = false
+  var mx: f64 = 0.0
+  var my: f64 = 0.0
+}
+
+class KicadOutVia {
+  var net: i32 = 0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var diameter: f64 = 0.6
+  var drill: f64 = 0.3
+  // The copper layers it joins, from the top (0); to -1 is the bottom.
+  var fromCopper: i32 = 0
+  var toCopper: i32 = -1
+}
+
+// A copper pour, as its outline; KiCad fills it (the file holds no fill, so the pour is filled when the board is opened and its zones
+// refilled).
+class KicadOutZone {
+  var net: i32 = 0
+  // The copper layer, from the top (0); -1 is the bottom.
+  var copper: i32 = 0
+  // x, y pairs, closed.
+  var points: List<f64> = List<f64>()
+  var priority: i32 = 0
+  var clearance: f64 = 0.0
+  var minWidth: f64 = 0.0
+  // thermal, solid or none.
+  var connection: string = "thermal"
+  var spokeWidth: f64 = 0.5
+  var thermalGap: f64 = 0.5
+  var removeIslands: bool = true
+}
+
+// A rule area that keeps tracks, vias and pours out.
+class KicadOutKeepOut {
+  var points: List<f64> = List<f64>()
+  // The copper layers it is on, from the top (-1 the bottom); empty for all of them.
+  var copper: List<i32> = List<i32>()
+  var tracks: bool = true
+  var vias: bool = true
+  var pours: bool = true
+  var footprints: bool = false
+}
+
+class KicadOutLine {
+  var layer: string = "F.SilkS"
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+  var width: f64 = 0.15
+}
+
+class KicadOutText {
+  var layer: string = "F.SilkS"
+  var text: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // Counter-clockwise, in degrees.
+  var rotation: f64 = 0.0
+  var height: f64 = 1.0
+}
+
+// The board's edge or a cut-out: a closed outline (a two-point one is a single edge) on Edge.Cuts.
+class KicadOutPolygon {
+  var points: List<f64> = List<f64>()
+}
+
+class KicadOutBoard {
+  // From the stack-up: the number of copper layers (at least two are written).
+  var copperCount: i32 = 2
+  var thickness: f64 = 1.6
+  var nets: List<KicadOutNet> = List<KicadOutNet>()
+  var netClasses: List<KicadOutNetClass> = List<KicadOutNetClass>()
+  var footprints: List<KicadOutFootprint> = List<KicadOutFootprint>()
+  var tracks: List<KicadOutTrack> = List<KicadOutTrack>()
+  var vias: List<KicadOutVia> = List<KicadOutVia>()
+  var zones: List<KicadOutZone> = List<KicadOutZone>()
+  var keepOuts: List<KicadOutKeepOut> = List<KicadOutKeepOut>()
+  var outlines: List<KicadOutPolygon> = List<KicadOutPolygon>()
+  var lines: List<KicadOutLine> = List<KicadOutLine>()
+  var texts: List<KicadOutText> = List<KicadOutText>()
+  // The board's design rules, which the project file carries.
+  var minClearance: f64 = 0.127
+  var minTrackWidth: f64 = 0.127
+  var minDrill: f64 = 0.3
+  var copperToEdge: f64 = 0.3
+  var minHoleToHole: f64 = 0.5
+}
+
+class KicadOutDesign {
+  // The project's name: the files are <name>.kicad_pro and so on.
+  var name: string = "design"
+  var paper: string = "A4"
+  // The root sheet first.
+  var sheets: List<KicadOutSheet> = List<KicadOutSheet>()
+  var symbols: List<KicadOutSymbol> = List<KicadOutSymbol>()
+  var footprints: List<PackFootprint> = List<PackFootprint>()
+  var board: KicadOutBoard = KicadOutBoard()
+}
+
+class KicadOutFile {
+  var name: string = ""
+  var text: string = ""
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Small helpers.
+
+const KW_HEX: string = "0123456789abcdef"
+
+// A stream of UUIDs that the same seed always repeats, so that writing a design twice gives the same files.
+class KwIds {
+  var state: f64 = 1.0
+
+  fn draw(): f64 {
+    this.state = (this.state * 48271.0) % 2147483647.0
+    return this.state
+  }
+
+  fn nibble(): string {
+    let n = (i32)(Math.floor(this.draw() / 65536.0) % 16.0)
+    return KW_HEX.substring(n, n + 1)
+  }
+
+  fn next(): string {
+    var text = ""
+    for i in 0..32 {
+      if i == 8 || i == 12 || i == 16 || i == 20 {
+        text = text + "-"
+      }
+      if i == 12 {
+        text = text + "4"
+      } else if i == 16 {
+        text = text + "8"
+      } else {
+        text = text + this.nibble()
+      }
+    }
+    return text
+  }
+}
+
+fn kwIdsOf(seed: string): KwIds {
+  let ids = KwIds()
+  var h = 12345.0
+  for i in 0..seed.len() {
+    h = (h * 31.0 + (f64)seed.codePointAt(i)) % 2147483647.0
+  }
+  if h == 0.0 {
+    h = 1.0
+  }
+  ids.state = h
+  return ids
+}
+
+fn kwUuid(ids: KwIds): SExpr => sxList("uuid").addText(ids.next())
+
+fn kwXY(head: string, x: f64, y: f64): SExpr => sxList(head).addNumber(x).addNumber(y)
+
+// A point of a y-down file from one of the model's (y up); zero stays +0.
+fn kwFlip(y: f64): f64 {
+  if y == 0.0 {
+    return 0.0
+  }
+  return -y
+}
+
+fn kwAt(x: f64, y: f64, degrees: f64): SExpr => sxList("at").addNumber(x).addNumber(y).addNumber(degrees)
+
+// An angle in degrees into [0, 360).
+fn kwDegrees(a: f64): f64 {
+  let d = ((a % 360.0) + 360.0) % 360.0
+  return kcSnap(d)
+}
+
+fn kwDegreesOf(radians: f64): f64 => kwDegrees(radians * 180.0 / Math.PI)
+
+fn kwStroke(width: f64): SExpr => sxList("stroke").addList(sxList("width").addNumber(width)).addList(sxList("type").addAtom("default"))
+
+// (effects (font (size h h) (thickness t)) (justify ...) hide)
+fn kwEffects(height: f64, thickness: f64, alignX: i32, alignY: i32, mirror: bool, hide: bool): SExpr {
+  let font = sxList("font").addList(sxList("size").addNumber(height).addNumber(height))
+  if thickness > 0.0 {
+    font.addList(sxList("thickness").addNumber(thickness))
+  }
+  let fx = sxList("effects").addList(font)
+  if alignX != 0 || alignY != 0 || mirror {
+    let j = sxList("justify")
+    if alignX < 0 {
+      j.addAtom("left")
+    } else if alignX > 0 {
+      j.addAtom("right")
+    }
+    if alignY > 0 {
+      j.addAtom("top")
+    } else if alignY < 0 {
+      j.addAtom("bottom")
+    }
+    if mirror {
+      j.addAtom("mirror")
+    }
+    fx.addList(j)
+  }
+  if hide {
+    fx.addAtom("hide")
+  }
+  return fx
+}
+
+fn kwProperty(key: string, value: string, x: f64, y: f64, degrees: f64, hide: bool): SExpr {
+  return sxList("property").addText(key).addText(value).addList(kwAt(x, y, degrees)).addList(kwEffects(1.27, 0.0, 0, 0, false, hide))
+}
+
+// A file name's stem: what a file system takes in a name.
+fn kwFileName(name: string): string {
+  var t = name
+  for ch in ["\\", "/", ":", "*", "?", "\"", "<", ">", "|"] {
+    t = t.replaceAll(ch, "_")
+  }
+  if t == "" {
+    return "_"
+  }
+  return t
+}
+
+fn kwSymbolNamed(design: KicadOutDesign, name: string): KicadOutSymbol? {
+  for s in design.symbols {
+    if s.name == name {
+      return s
+    }
+  }
+  return null
+}
+
+fn kwFootprintNamed(design: KicadOutDesign, name: string): PackFootprint? {
+  for f in design.footprints {
+    if f.name == name {
+      return f
+    }
+  }
+  return null
+}
+
+// A copper layer's KiCad name from its place from the top (0), among `count` layers; an index below 0 or past the last is the bottom.
+fn kicadCopperName(index: i32, count: i32): string {
+  let n = if count < 2 { 2 } else { count }
+  if index == 0 {
+    return "F.Cu"
+  }
+  if index < 0 || index >= n - 1 {
+    return "B.Cu"
+  }
+  return "In${index}.Cu"
+}
+
+fn kwCopperNumber(index: i32, count: i32): i32 {
+  let n = if count < 2 { 2 } else { count }
+  if index == 0 {
+    return 0
+  }
+  if index < 0 || index >= n - 1 {
+    return 31
+  }
+  return index
+}
+
+// A layer on the other side of the board: F.SilkS is B.SilkS. Inner copper and the layers that have no side stay.
+fn kwMirrorLayer(name: string): string {
+  if name.startsWith("F.") {
+    return "B." + name.substring(2, name.len())
+  }
+  if name.startsWith("B.") {
+    return "F." + name.substring(2, name.len())
+  }
+  return name
+}
+
+// The KiCad layer of a pack shape, on the top of a footprint; "" for a shape that has none.
+fn kwShapeLayer(shape: PackShape): string {
+  let role = shape.role
+  if role == PackLayerRole.Copper {
+    if shape.copper == 0 {
+      return "F.Cu"
+    }
+    if shape.copper < 0 {
+      return "B.Cu"
+    }
+    return "In${shape.copper}.Cu"
+  }
+  if role == PackLayerRole.SilkTop {
+    return "F.SilkS"
+  }
+  if role == PackLayerRole.SilkBottom {
+    return "B.SilkS"
+  }
+  if role == PackLayerRole.MaskTop {
+    return "F.Mask"
+  }
+  if role == PackLayerRole.MaskBottom {
+    return "B.Mask"
+  }
+  if role == PackLayerRole.PasteTop {
+    return "F.Paste"
+  }
+  if role == PackLayerRole.PasteBottom {
+    return "B.Paste"
+  }
+  if role == PackLayerRole.FabTop {
+    return "F.Fab"
+  }
+  if role == PackLayerRole.FabBottom {
+    return "B.Fab"
+  }
+  if role == PackLayerRole.CourtyardTop {
+    return "F.CrtYd"
+  }
+  if role == PackLayerRole.CourtyardBottom {
+    return "B.CrtYd"
+  }
+  if role == PackLayerRole.Outline {
+    return "Edge.Cuts"
+  }
+  if role == PackLayerRole.KeepOut || role == PackLayerRole.Schematic {
+    return ""
+  }
+  return "Dwgs.User"
+}
+
+fn kwPinType(t: PackPinType): string {
+  if t == PackPinType.Input {
+    return "input"
+  }
+  if t == PackPinType.Output {
+    return "output"
+  }
+  if t == PackPinType.Bidirectional {
+    return "bidirectional"
+  }
+  if t == PackPinType.TriState {
+    return "tri_state"
+  }
+  if t == PackPinType.Passive {
+    return "passive"
+  }
+  if t == PackPinType.PowerIn {
+    return "power_in"
+  }
+  if t == PackPinType.PowerOut {
+    return "power_out"
+  }
+  if t == PackPinType.OpenCollector {
+    return "open_collector"
+  }
+  if t == PackPinType.OpenEmitter {
+    return "open_emitter"
+  }
+  if t == PackPinType.NotConnected {
+    return "no_connect"
+  }
+  return "unspecified"
+}
+
+// An arc of a pack shape as KiCad's three points (start, mid, end), in the shape's own axes: x, y of each.
+fn kwArcPoints(s: PackShape): List<f64> {
+  let cx = s.points[0]
+  let cy = s.points[1]
+  var sweep = s.endAngle - s.startAngle
+  while sweep <= 0.0 {
+    sweep = sweep + 2.0 * Math.PI
+  }
+  while sweep > 2.0 * Math.PI {
+    sweep = sweep - 2.0 * Math.PI
+  }
+  let mid = s.startAngle + sweep / 2.0
+  let end = s.startAngle + sweep
+  let out = List<f64>()
+  out.add(cx + s.radius * Math.cos(s.startAngle))
+  out.add(cy + s.radius * Math.sin(s.startAngle))
+  out.add(cx + s.radius * Math.cos(mid))
+  out.add(cy + s.radius * Math.sin(mid))
+  out.add(cx + s.radius * Math.cos(end))
+  out.add(cy + s.radius * Math.sin(end))
+  return out
+}
+
+fn kwPts(points: List<f64>, fy: f64, mirrorX: bool, close: bool): SExpr {
+  let pts = sxList("pts")
+  let n = points.count / 2
+  for i in 0..n {
+    var x = points[2 * i]
+    if mirrorX {
+      x = kwFlip(x)
+    }
+    pts.addList(kwXY("xy", x, kwScale(points[2 * i + 1], fy)))
+  }
+  if close && n > 0 {
+    var x0 = points[0]
+    if mirrorX {
+      x0 = kwFlip(x0)
+    }
+    pts.addList(kwXY("xy", x0, kwScale(points[1], fy)))
+  }
+  return pts
+}
+
+// y scaled by fy (1.0 keeps it, -1.0 negates it).
+fn kwScale(v: f64, fy: f64): f64 {
+  if fy < 0.0 {
+    return kwFlip(v)
+  }
+  return v
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Symbols.
+
+// The box round a symbol's drawing and pins: min x, min y, max x, max y. A symbol that has neither is a box of two millimetres.
+fn kwSymbolBounds(sym: KicadOutSymbol): List<f64> {
+  var x0 = 1000000.0
+  var y0 = 1000000.0
+  var x1 = -1000000.0
+  var y1 = -1000000.0
+  var any = false
+  for unit in sym.units {
+    for s in unit.shapes {
+      let n = s.points.count / 2
+      for i in 0..n {
+        let px = s.points[2 * i]
+        let py = s.points[2 * i + 1]
+        var r = 0.0
+        if s.kind == PackShapeKind.Circle || s.kind == PackShapeKind.Arc {
+          r = s.radius
+        }
+        x0 = Math.min(x0, px - r)
+        y0 = Math.min(y0, py - r)
+        x1 = Math.max(x1, px + r)
+        y1 = Math.max(y1, py + r)
+        any = true
+      }
+    }
+    for p in unit.pins {
+      let ex = p.x + p.length * kcCosDeg(p.rotation * 180.0 / Math.PI)
+      let ey = p.y + p.length * kcSinDeg(p.rotation * 180.0 / Math.PI)
+      x0 = Math.min(x0, Math.min(p.x, ex))
+      y0 = Math.min(y0, Math.min(p.y, ey))
+      x1 = Math.max(x1, Math.max(p.x, ex))
+      y1 = Math.max(y1, Math.max(p.y, ey))
+      any = true
+    }
+  }
+  let b = List<f64>()
+  if !any {
+    b.add(-1.0)
+    b.add(-1.0)
+    b.add(1.0)
+    b.add(1.0)
+    return b
+  }
+  b.add(x0)
+  b.add(y0)
+  b.add(x1)
+  b.add(y1)
+  return b
+}
+
+fn kwSymbolFill(filled: bool): SExpr {
+  var kind = "none"
+  if filled {
+    kind = "background"
+  }
+  return sxList("fill").addList(sxList("type").addAtom(kind))
+}
+
+// A symbol's text that is not its reference or its value (those are properties).
+fn kwIsFieldText(text: string): bool => text == "{Designator}" || text == "{Value}"
+
+// One unit's drawing and pins as the nested symbol NAME_<unit>_1 (y up as it is).
+fn kwUnit(name: string, unit: PackSymbol, index: i32): SExpr {
+  let node = sxList("symbol").addText(name + "_" + "${index}" + "_1")
+  for s in unit.shapes {
+    if s.kind == PackShapeKind.Line && s.points.count >= 4 {
+      node.addList(sxList("polyline").addList(kwPts(s.points, 1.0, false, false)).addList(kwStroke(s.width)).addList(kwSymbolFill(false)))
+    } else if s.kind == PackShapeKind.Rect && s.points.count >= 4 {
+      node.addList(sxList("rectangle").addList(kwXY("start", s.points[0], s.points[1])).addList(kwXY("end", s.points[2], s.points[3])).addList(kwStroke(s.width)).addList(kwSymbolFill(s.filled)))
+    } else if s.kind == PackShapeKind.Circle && s.points.count >= 2 {
+      node.addList(sxList("circle").addList(kwXY("center", s.points[0], s.points[1])).addList(sxList("radius").addNumber(s.radius)).addList(kwStroke(s.width)).addList(kwSymbolFill(s.filled)))
+    } else if s.kind == PackShapeKind.Arc && s.points.count >= 2 && s.radius > 0.0 {
+      let a = kwArcPoints(s)
+      node.addList(sxList("arc").addList(kwXY("start", a[0], a[1])).addList(kwXY("mid", a[2], a[3])).addList(kwXY("end", a[4], a[5])).addList(kwStroke(s.width)).addList(kwSymbolFill(s.filled)))
+    } else if s.kind == PackShapeKind.Polygon && s.points.count >= 6 {
+      node.addList(sxList("polyline").addList(kwPts(s.points, 1.0, false, true)).addList(kwStroke(s.width)).addList(kwSymbolFill(s.filled)))
+    } else if s.kind == PackShapeKind.Text && s.points.count >= 2 && !kwIsFieldText(s.text) {
+      // A text's angle in a symbol is in tenths of a degree.
+      let tenths = kwDegreesOf(s.rotation) * 10.0
+      node.addList(sxList("text").addText(s.text).addList(kwAt(s.points[0], s.points[1], tenths)).addList(kwEffects(s.height, 0.0, s.alignX, s.alignY, false, false)))
+    }
+  }
+  for p in unit.pins {
+    let degrees = p.rotation * 180.0 / Math.PI
+    let fx = kcSnap(p.x + p.length * kcCosDeg(degrees))
+    let fy = kcSnap(p.y + p.length * kcSinDeg(degrees))
+    let pinName = if p.name == "" { "~" } else { p.name }
+    let pinNumber = if p.number == "" { "~" } else { p.number }
+    node.addList(
+      sxList("pin")
+        .addAtom(kwPinType(p.pinType))
+        .addAtom("line")
+        .addList(kwAt(fx, fy, kwDegrees(degrees + 180.0)))
+        .addList(sxList("length").addNumber(p.length))
+        .addList(sxList("name").addText(pinName).addList(kwEffects(1.27, 0.0, 0, 0, false, false)))
+        .addList(sxList("number").addText(pinNumber).addList(kwEffects(1.27, 0.0, 0, 0, false, false)))
+    )
+  }
+  return node
+}
+
+// A symbol of the design as a library holds it: idName is its name there, library the nickname its footprint is in.
+fn kwSymbolNode(sym: KicadOutSymbol, idName: string, library: string): SExpr {
+  let node = sxList("symbol").addText(idName)
+  node.addList(sxList("exclude_from_sim").addAtom("no"))
+  node.addList(sxList("in_bom").addAtom("yes"))
+  node.addList(sxList("on_board").addAtom("yes"))
+  var pins = 0
+  var namesShown = 0
+  var numbersShown = 0
+  for unit in sym.units {
+    for p in unit.pins {
+      pins = pins + 1
+      if p.showName {
+        namesShown = namesShown + 1
+      }
+      if p.showNumber {
+        numbersShown = numbersShown + 1
+      }
+    }
+  }
+  if pins > 0 && numbersShown == 0 {
+    node.addList(sxList("pin_numbers").addAtom("hide"))
+  }
+  if pins > 0 && namesShown == 0 {
+    node.addList(sxList("pin_names").addList(sxList("offset").addNumber(0.0)).addAtom("hide"))
+  }
+  let b = kwSymbolBounds(sym)
+  var footprint = ""
+  if sym.footprint != "" {
+    footprint = library + ":" + sym.footprint
+  }
+  node.addList(kwProperty("Reference", sym.prefix, 0.0, b[3] + 1.27, 0.0, false))
+  node.addList(kwProperty("Value", sym.name, 0.0, b[1] - 1.27, 0.0, false))
+  node.addList(kwProperty("Footprint", footprint, 0.0, 0.0, 0.0, true))
+  node.addList(kwProperty("Datasheet", if sym.datasheet == "" { "~" } else { sym.datasheet }, 0.0, 0.0, 0.0, true))
+  node.addList(kwProperty("Description", sym.description, 0.0, 0.0, 0.0, true))
+  if sym.keywords != "" {
+    node.addList(kwProperty("ki_keywords", sym.keywords, 0.0, 0.0, 0.0, true))
+  }
+  var index = 1
+  for unit in sym.units {
+    node.addList(kwUnit(idName, unit, index))
+    index = index + 1
+  }
+  return node
+}
+
+// A name in a nested symbol of a library entry ("lib:NAME" has units "NAME_1_1", without the nickname).
+fn kwUnitBase(idName: string): string {
+  let at = idName.indexOf(":")
+  if at < 0 {
+    return idName
+  }
+  return idName.substring(at + 1, idName.len())
+}
+
+fn kwSymbolFile(design: KicadOutDesign): string {
+  let root = sxList("kicad_symbol_lib").addList(sxList("version").addAtom("20231120")).addList(sxList("generator").addText("mercator")).addList(sxList("generator_version").addText("8.0"))
+  for sym in design.symbols {
+    root.addList(kwSymbolNode(sym, sym.name, design.name))
+  }
+  return writeSExpr(root)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Footprints.
+
+// What a footprint is written for: a library file (board is false), or a part of the board.
+class KwFootprintContext {
+  var board: bool = false
+  var bottom: bool = false
+  // The footprint's own turn on the board, in degrees.
+  var rotation: f64 = 0.0
+  var reference: string = ""
+  var value: string = ""
+  var copperCount: i32 = 2
+  var nets: List<KicadOutNet> = List<KicadOutNet>()
+  var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
+  var ids: KwIds = KwIds()
+}
+
+fn kwPadNetName(c: KwFootprintContext, pad: string): SExpr? {
+  for pn in c.padNets {
+    if pn.pad == pad && pn.net > 0 {
+      for net in c.nets {
+        if net.id == pn.net {
+          return sxList("net").addNumber((f64)net.id).addText(net.name)
+        }
+      }
+    }
+  }
+  return null
+}
+
+// A shape's layer on the board: swapped for a footprint on the bottom.
+fn kwFpLayer(c: KwFootprintContext, name: string): string {
+  if c.bottom {
+    return kwMirrorLayer(name)
+  }
+  return name
+}
+
+// A footprint's x as it is written: mirrored about the y axis for a footprint on the bottom.
+fn kwFpX(c: KwFootprintContext, x: f64): f64 {
+  if c.bottom {
+    return kwFlip(x)
+  }
+  return x
+}
+
+// An angle of a part of a footprint, which a board file keeps as the angle on the board (the footprint's turn included).
+fn kwFpAngle(c: KwFootprintContext, local: f64): f64 {
+  if !c.board {
+    return kwDegrees(local)
+  }
+  if c.bottom {
+    return kwDegrees(c.rotation - local)
+  }
+  return kwDegrees(c.rotation + local)
+}
+
+fn kwPadType(p: PackPad): string {
+  if p.kind == PackPadKind.PlatedHole {
+    return "thru_hole"
+  }
+  if p.kind == PackPadKind.Hole {
+    return "np_thru_hole"
+  }
+  if p.kind == PackPadKind.EdgeConnector {
+    return "connect"
+  }
+  return "smd"
+}
+
+fn kwPadShape(p: PackPad): string {
+  if p.shape == PackPadShape.Round {
+    return "circle"
+  }
+  if p.shape == PackPadShape.Rect {
+    return "rect"
+  }
+  if p.shape == PackPadShape.RoundRect {
+    return "roundrect"
+  }
+  if p.shape == PackPadShape.Oblong {
+    return "oval"
+  }
+  return "custom"
+}
+
+// A regular octagon of the pad's size, as a custom pad's outline (KiCad has no octagon).
+fn kwOctagon(w: f64, h: f64): List<f64> {
+  let hw = w / 2.0
+  let hh = h / 2.0
+  let c = Math.min(w, h) / (2.0 + Math.sqrt(2.0))
+  let o = List<f64>()
+  o.add(-hw + c)
+  o.add(-hh)
+  o.add(hw - c)
+  o.add(-hh)
+  o.add(hw)
+  o.add(-hh + c)
+  o.add(hw)
+  o.add(hh - c)
+  o.add(hw - c)
+  o.add(hh)
+  o.add(-hw + c)
+  o.add(hh)
+  o.add(-hw)
+  o.add(hh - c)
+  o.add(-hw)
+  o.add(-hh + c)
+  return o
+}
+
+fn kwPad(p: PackPad, c: KwFootprintContext): SExpr {
+  let bottom = (p.bottom != c.bottom) && p.kind != PackPadKind.PlatedHole && p.kind != PackPadKind.Hole
+  let side = if bottom { "B" } else { "F" }
+  let node = sxList("pad").addText(p.number).addAtom(kwPadType(p)).addAtom(kwPadShape(p))
+  node.addList(kwAt(kwFpX(c, p.x), kwFlip(p.y), kwFpAngle(c, p.rotation * 180.0 / Math.PI)))
+  var w = p.sizeX
+  var h = p.sizeY
+  if p.shape == PackPadShape.Round {
+    h = w
+  }
+  if w <= 0.0 && p.drill > 0.0 {
+    w = p.drill
+    h = p.drill
+  }
+  node.addList(sxList("size").addNumber(w).addNumber(h))
+  if p.drill > 0.0 {
+    if p.slotLength > p.drill {
+      node.addList(sxList("drill").addAtom("oval").addNumber(p.slotLength).addNumber(p.drill))
+    } else {
+      node.addList(sxList("drill").addNumber(p.drill))
+    }
+  }
+  let layers = sxList("layers")
+  if p.kind == PackPadKind.PlatedHole {
+    layers.addText("*.Cu").addText("*.Mask")
+  } else if p.kind == PackPadKind.Hole {
+    layers.addText("*.Cu").addText("*.Mask")
+  } else if p.kind == PackPadKind.Aperture {
+    layers.addText(side + ".Mask")
+  } else if p.kind == PackPadKind.EdgeConnector {
+    layers.addText(side + ".Cu").addText(side + ".Mask")
+  } else {
+    layers.addText(side + ".Cu").addText(side + ".Paste").addText(side + ".Mask")
+  }
+  node.addList(layers)
+  if p.shape == PackPadShape.RoundRect {
+    node.addList(sxList("roundrect_rratio").addNumber(p.cornerRatio))
+  }
+  if !p.inheritMask {
+    node.addList(sxList("solder_mask_margin").addNumber(p.maskExpansion))
+  }
+  if !p.inheritPaste {
+    node.addList(sxList("solder_paste_margin").addNumber(p.pasteExpansion))
+  }
+  if c.board {
+    let net = kwPadNetName(c, p.number)
+    if net != null {
+      node.addList(net)
+    }
+  }
+  if p.shape == PackPadShape.Custom || p.shape == PackPadShape.Octagon {
+    var outline = p.outline
+    if p.shape == PackPadShape.Octagon || outline.count < 6 {
+      outline = kwOctagon(w, h)
+    }
+    node.addList(sxList("options").addList(sxList("clearance").addAtom("outline")).addList(sxList("anchor").addAtom("circle")))
+    let poly = sxList("gr_poly").addList(kwPts(outline, -1.0, c.bottom, false)).addList(sxList("width").addNumber(0.0)).addList(sxList("fill").addAtom("yes"))
+    node.addList(sxList("primitives").addList(poly))
+  }
+  if p.castellated {
+    node.addList(sxList("property").addText("pad_prop_castellated"))
+  }
+  if c.board {
+    node.addList(kwUuid(c.ids))
+  }
+  return node
+}
+
+fn kwFpFill(filled: bool): SExpr => sxList("fill").addAtom(if filled { "solid" } else { "none" })
+
+// A footprint's text as fp_text, or as the reference or value property it stands for.
+fn kwFpText(s: PackShape, c: KwFootprintContext, layer: string): SExpr {
+  let x = kwFpX(c, s.points[0])
+  let y = kwFlip(s.points[1])
+  let angle = kwFpAngle(c, s.rotation * 180.0 / Math.PI)
+  let layerName = kwFpLayer(c, layer)
+  let mirror = c.bottom
+  var ax = s.alignX
+  if c.bottom {
+    ax = -ax
+  }
+  let effects = kwEffects(s.height, s.width, ax, s.alignY, mirror, false)
+  let node = sxList("fp_text").addAtom("user").addText(s.text).addList(kwAt(x, y, angle)).addList(sxList("layer").addText(layerName))
+  if c.board {
+    node.addList(kwUuid(c.ids))
+  }
+  node.addList(effects)
+  return node
+}
+
+fn kwFpProperty(key: string, content: string, s: PackShape?, defaultLayer: string, c: KwFootprintContext): SExpr {
+  let node = sxList("property").addText(key).addText(content)
+  var layer = defaultLayer
+  if s == null {
+    node.addList(kwAt(0.0, 0.0, kwFpAngle(c, 0.0)))
+    node.addList(sxList("layer").addText(kwFpLayer(c, layer)))
+    if c.board {
+      node.addList(kwUuid(c.ids))
+    }
+    node.addList(kwEffects(1.0, 0.15, 0, 0, c.bottom, true))
+    return node
+  }
+  let l = kwShapeLayer(s)
+  if l != "" {
+    layer = l
+  }
+  var ax = s.alignX
+  if c.bottom {
+    ax = -ax
+  }
+  node.addList(kwAt(kwFpX(c, s.points[0]), kwFlip(s.points[1]), kwFpAngle(c, s.rotation * 180.0 / Math.PI)))
+  node.addList(sxList("layer").addText(kwFpLayer(c, layer)))
+  if c.board {
+    node.addList(kwUuid(c.ids))
+  }
+  node.addList(kwEffects(s.height, s.width, ax, s.alignY, c.bottom, false))
+  return node
+}
+
+// The children of a footprint after its position: properties, attributes, graphics and pads.
+fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
+  var reference: PackShape? = null
+  var value: PackShape? = null
+  for s in fp.shapes {
+    if s.kind == PackShapeKind.Text && s.points.count >= 2 {
+      if s.text == "{Designator}" && reference == null {
+        reference = s
+      } else if s.text == "{Value}" && value == null {
+        value = s
+      }
+    }
+  }
+  let referenceText = if c.board { c.reference } else { "REF**" }
+  let valueText = if c.board { c.value } else { fp.name }
+  node.addList(kwFpProperty("Reference", referenceText, reference, "F.SilkS", c))
+  node.addList(kwFpProperty("Value", valueText, value, "F.Fab", c))
+  node.addList(kwFpProperty("Datasheet", "", null, "F.Fab", c))
+  node.addList(kwFpProperty("Description", fp.description, null, "F.Fab", c))
+
+  var smd = false
+  var through = false
+  for p in fp.pads {
+    if p.kind == PackPadKind.Smd || p.kind == PackPadKind.EdgeConnector {
+      smd = true
+    } else if p.kind == PackPadKind.PlatedHole {
+      through = true
+    }
+  }
+  var attr = ""
+  if fp.assembly == PackAssembly.Smd {
+    attr = "smd"
+  } else if fp.assembly == PackAssembly.ThroughHole {
+    attr = "through_hole"
+  } else if fp.assembly == PackAssembly.Auto || fp.assembly == PackAssembly.Mixed {
+    if through {
+      attr = "through_hole"
+    } else if smd {
+      attr = "smd"
+    }
+  }
+  if attr != "" {
+    node.addList(sxList("attr").addAtom(attr))
+  }
+  if !fp.inheritMask {
+    node.addList(sxList("solder_mask_margin").addNumber(fp.maskExpansion))
+  }
+  if !fp.inheritPaste {
+    node.addList(sxList("solder_paste_margin").addNumber(fp.pasteExpansion))
+  }
+
+  for s in fp.shapes {
+    let layer = kwShapeLayer(s)
+    if s.kind == PackShapeKind.Text {
+      if s.points.count >= 2 && s.text != "{Designator}" && s.text != "{Value}" && layer != "" {
+        node.addList(kwFpText(s, c, layer))
+      }
+      continue
+    }
+    if layer == "" {
+      continue
+    }
+    let layerNode = sxList("layer").addText(kwFpLayer(c, layer))
+    let mx = c.bottom
+    var item: SExpr? = null
+    if s.kind == PackShapeKind.Line && s.points.count >= 4 {
+      item = sxList("fp_line").addList(kwXY("start", kwFpX(c, s.points[0]), kwFlip(s.points[1]))).addList(kwXY("end", kwFpX(c, s.points[2]), kwFlip(s.points[3]))).addList(kwStroke(s.width)).addList(layerNode)
+    } else if s.kind == PackShapeKind.Rect && s.points.count >= 4 {
+      item = sxList("fp_rect").addList(kwXY("start", kwFpX(c, s.points[0]), kwFlip(s.points[1]))).addList(kwXY("end", kwFpX(c, s.points[2]), kwFlip(s.points[3]))).addList(kwStroke(s.width)).addList(kwFpFill(s.filled)).addList(layerNode)
+    } else if s.kind == PackShapeKind.Circle && s.points.count >= 2 {
+      let cx = s.points[0]
+      let cy = s.points[1]
+      item = sxList("fp_circle").addList(kwXY("center", kwFpX(c, cx), kwFlip(cy))).addList(kwXY("end", kwFpX(c, cx + s.radius), kwFlip(cy))).addList(kwStroke(s.width)).addList(kwFpFill(s.filled)).addList(layerNode)
+    } else if s.kind == PackShapeKind.Arc && s.points.count >= 2 && s.radius > 0.0 {
+      let a = kwArcPoints(s)
+      item = sxList("fp_arc").addList(kwXY("start", kwFpX(c, a[0]), kwFlip(a[1]))).addList(kwXY("mid", kwFpX(c, a[2]), kwFlip(a[3]))).addList(kwXY("end", kwFpX(c, a[4]), kwFlip(a[5]))).addList(kwStroke(s.width)).addList(layerNode)
+    } else if s.kind == PackShapeKind.Polygon && s.points.count >= 6 {
+      item = sxList("fp_poly").addList(kwPts(s.points, -1.0, mx, false)).addList(kwStroke(s.width)).addList(kwFpFill(s.filled)).addList(layerNode)
+    }
+    if item != null {
+      if c.board {
+        item.addList(kwUuid(c.ids))
+      }
+      node.addList(item)
+    }
+  }
+  for p in fp.pads {
+    node.addList(kwPad(p, c))
+  }
+}
+
+// One .kicad_mod file.
+fn kwFootprintFile(fp: PackFootprint): string {
+  let c = KwFootprintContext()
+  let node = sxList("footprint").addText(fp.name)
+  node.addList(sxList("version").addAtom("20240108")).addList(sxList("generator").addText("mercator")).addList(sxList("generator_version").addText("8.0"))
+  node.addList(sxList("layer").addText("F.Cu"))
+  node.addList(sxList("descr").addText(fp.description))
+  node.addList(sxList("tags").addText(fp.keywords))
+  kwFootprintBody(fp, node, c)
+  return writeSExpr(node)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The schematic.
+
+fn kwRotation(r: f64): f64 => kwDegrees(r)
+
+fn kwLabelNode(l: KicadOutLabel, ids: KwIds): SExpr {
+  var head = "label"
+  if l.kind == "global" {
+    head = "global_label"
+  } else if l.kind == "hierarchical" {
+    head = "hierarchical_label"
+  }
+  let node = sxList(head).addText(l.name)
+  if l.kind != "local" {
+    node.addList(sxList("shape").addAtom(l.shape))
+  }
+  node.addList(kwAt(l.x, kwFlip(l.y), kwRotation(l.rotation)))
+  if l.kind == "global" {
+    node.addList(sxList("fields_autoplaced").addAtom("yes"))
+  }
+  node.addList(kwEffects(1.27, 0.0, -1, if l.kind == "local" { -1 } else { 0 }, false, false))
+  node.addList(kwUuid(ids))
+  if l.kind == "global" {
+    node.addList(kwProperty("Intersheetrefs", "\${INTERSHEET_REFS}", l.x, kwFlip(l.y), 0.0, true))
+  }
+  return node
+}
+
+fn kwInstanceNode(i: KicadOutInstance, design: KicadOutDesign, sym: KicadOutSymbol?, ids: KwIds, projectName: string, path: string): SExpr {
+  let lib = design.name
+  let node = sxList("symbol").addList(sxList("lib_id").addText(lib + ":" + i.symbol))
+  node.addList(kwAt(i.x, kwFlip(i.y), kwRotation(i.rotation)))
+  if i.mirror == "x" || i.mirror == "y" {
+    node.addList(sxList("mirror").addAtom(i.mirror))
+  }
+  node.addList(sxList("unit").addNumber((f64)i.unit))
+  node.addList(sxList("exclude_from_sim").addAtom("no"))
+  node.addList(sxList("in_bom").addAtom("yes"))
+  node.addList(sxList("on_board").addAtom("yes"))
+  node.addList(sxList("dnp").addAtom(if i.dnp { "yes" } else { "no" }))
+  node.addList(kwUuid(ids))
+  var footprint = ""
+  if i.footprint != "" {
+    footprint = lib + ":" + i.footprint
+  }
+  let ky = kwFlip(i.y)
+  node.addList(kwFieldProperty("Reference", i.reference, i.x + 2.54, ky - 2.54, false))
+  node.addList(kwFieldProperty("Value", i.value, i.x + 2.54, ky + 2.54, false))
+  node.addList(kwFieldProperty("Footprint", footprint, i.x, ky, true))
+  node.addList(kwFieldProperty("Datasheet", "~", i.x, ky, true))
+  for f in i.fields {
+    node.addList(kwFieldProperty(f.name, f.value, i.x, ky, true))
+  }
+  if sym != null {
+    var at = i.unit - 1
+    if at < 0 || at >= sym.units.count {
+      at = 0
+    }
+    if sym.units.count > 0 {
+      let seen = List<string>()
+      for p in sym.units[at].pins {
+        var known = false
+        for s in seen {
+          if s == p.number {
+            known = true
+          }
+        }
+        if !known && p.number != "" {
+          seen.add(p.number)
+          node.addList(sxList("pin").addText(p.number).addList(kwUuid(ids)))
+        }
+      }
+    }
+  }
+  node.addList(sxList("instances").addList(sxList("project").addText(projectName).addList(sxList("path").addText(path).addList(sxList("reference").addText(i.reference)).addList(sxList("unit").addNumber((f64)i.unit)))))
+  return node
+}
+
+// A symbol instance's field: at a place, left-justified.
+fn kwFieldProperty(key: string, value: string, x: f64, y: f64, hide: bool): SExpr {
+  return sxList("property").addText(key).addText(value).addList(kwAt(x, y, 0.0)).addList(kwEffects(1.27, 0.0, -1, 0, false, hide))
+}
+
+fn kwSheetSymbolNode(s: KicadOutSheetSymbol, uuid: string, ids: KwIds, projectName: string, parentPath: string, page: i32): SExpr {
+  let node = sxList("sheet").addList(kwXY("at", s.x, kwFlip(s.y))).addList(kwXY("size", s.width, s.height))
+  node.addList(sxList("fields_autoplaced").addAtom("yes"))
+  node.addList(sxList("stroke").addList(sxList("width").addNumber(0.1524)).addList(sxList("type").addAtom("solid")))
+  node.addList(sxList("fill").addList(sxList("color").addNumber(0.0).addNumber(0.0).addNumber(0.0).addNumber(0.0)))
+  node.addList(kwUuidOf(uuid))
+  let top = kwFlip(s.y)
+  node.addList(sxList("property").addText("Sheetname").addText(s.name).addList(kwAt(s.x, top - 0.7, 0.0)).addList(kwEffects(1.27, 0.0, -1, -1, false, false)))
+  node.addList(sxList("property").addText("Sheetfile").addText(s.file).addList(kwAt(s.x, top + s.height + 0.7, 0.0)).addList(kwEffects(1.27, 0.0, -1, 1, false, false)))
+  for port in s.ports {
+    node.addList(sxList("pin").addText(port.name).addAtom(port.shape).addList(kwAt(port.x, kwFlip(port.y), kwRotation(port.rotation))).addList(kwEffects(1.27, 0.0, -1, 0, false, false)).addList(kwUuid(ids)))
+  }
+  node.addList(sxList("instances").addList(sxList("project").addText(projectName).addList(sxList("path").addText(parentPath).addList(sxList("page").addText("${page}")))))
+  return node
+}
+
+fn kwSegment(head: string, w: KicadOutWire, ids: KwIds): SExpr {
+  let pts = sxList("pts").addList(kwXY("xy", w.x0, kwFlip(w.y0))).addList(kwXY("xy", w.x1, kwFlip(w.y1)))
+  var stroke = kwStroke(0.0)
+  if head == "bus" {
+    stroke = kwStroke(0.0)
+  }
+  return sxList(head).addList(pts).addList(stroke).addList(kwUuid(ids))
+}
+
+// One sheet's file. The sheets' paths and the root's uuid are known by then (kwSheetPaths).
+fn kwSheetFile(design: KicadOutDesign, sheet: KicadOutSheet, index: i32, rootUuid: string, paths: List<string>, ids: KwIds, sheetUuids: List<List<string>>): string {
+  let root = sxList("kicad_sch").addList(sxList("version").addAtom("20231120")).addList(sxList("generator").addText("mercator")).addList(sxList("generator_version").addText("8.0"))
+  root.addList(sxList("uuid").addText(if index == 0 { rootUuid } else { ids.next() }))
+  root.addList(sxList("paper").addText(design.paper))
+
+  // The symbols the sheet uses, each once.
+  let lib = sxList("lib_symbols")
+  let used = List<string>()
+  for i in sheet.instances {
+    var known = false
+    for u in used {
+      if u == i.symbol {
+        known = true
+      }
+    }
+    if !known {
+      used.add(i.symbol)
+      let sym = kwSymbolNamed(design, i.symbol)
+      if sym != null {
+        lib.addList(kwSymbolNode(sym, design.name + ":" + sym.name, design.name))
+      }
+    }
+  }
+  root.addList(lib)
+
+  for j in sheet.junctions {
+    root.addList(sxList("junction").addList(kwXY("at", j.x, kwFlip(j.y))).addList(sxList("diameter").addNumber(0.0)).addList(sxList("color").addNumber(0.0).addNumber(0.0).addNumber(0.0).addNumber(0.0)).addList(kwUuid(ids)))
+  }
+  for n in sheet.noConnects {
+    root.addList(sxList("no_connect").addList(kwXY("at", n.x, kwFlip(n.y))).addList(kwUuid(ids)))
+  }
+  for e in sheet.busEntries {
+    root.addList(sxList("bus_entry").addList(kwXY("at", e.x, kwFlip(e.y))).addList(kwXY("size", 2.54, 2.54)).addList(kwStroke(0.0)).addList(kwUuid(ids)))
+  }
+  for w in sheet.wires {
+    root.addList(kwSegment("wire", w, ids))
+  }
+  for b in sheet.buses {
+    root.addList(kwSegment("bus", b, ids))
+  }
+  for l in sheet.labels {
+    root.addList(kwLabelNode(l, ids))
+  }
+  for s in 0..sheet.sheetSymbols.count {
+    let symbol = sheet.sheetSymbols[s]
+    let page = kwPageOf(design, symbol.file)
+    let node = kwSheetSymbolNode(symbol, sheetUuids[index][s], ids, design.name, paths[index], page)
+    root.addList(node)
+  }
+  for i in sheet.instances {
+    root.addList(kwInstanceNode(i, design, kwSymbolNamed(design, i.symbol), ids, design.name, paths[index]))
+  }
+  root.addList(sxList("sheet_instances").addList(sxList("path").addText("/").addList(sxList("page").addText("${index + 1}"))))
+  return writeSExpr(root)
+}
+
+fn kwUuidOf(id: string): SExpr => sxList("uuid").addText(id)
+
+// Where the (uuid ...) child is among a node's items.
+// The page number (from 1) of the sheet in `file`.
+fn kwPageOf(design: KicadOutDesign, file: string): i32 {
+  for i in 0..design.sheets.count {
+    if i > 0 && design.sheets[i].file == file {
+      return i + 1
+    }
+  }
+  return 1
+}
+
+// Each sheet's path in the hierarchy: "/<root uuid>" for the root, and below it the uuids of the sheet symbols that lead to the sheet.
+// A sheet that no sheet symbol shows is put under the root.
+fn kwSheetPaths(design: KicadOutDesign, rootUuid: string, sheetUuids: List<List<string>>): List<string> {
+  let paths = List<string>()
+  for i in 0..design.sheets.count {
+    paths.add("")
+  }
+  if design.sheets.count == 0 {
+    return paths
+  }
+  paths[0] = "/" + rootUuid
+  var changed = true
+  var guard = 0
+  while changed && guard < 64 {
+    changed = false
+    guard = guard + 1
+    for i in 0..design.sheets.count {
+      if paths[i] == "" {
+        continue
+      }
+      for s in 0..design.sheets[i].sheetSymbols.count {
+        let file = design.sheets[i].sheetSymbols[s].file
+        for k in 1..design.sheets.count {
+          if design.sheets[k].file == file && paths[k] == "" {
+            paths[k] = paths[i] + "/" + sheetUuids[i][s]
+            changed = true
+          }
+        }
+      }
+    }
+  }
+  for k in 1..design.sheets.count {
+    if paths[k] == "" {
+      paths[k] = "/" + rootUuid + "/" + kwIdsOf(design.name + design.sheets[k].file).next()
+    }
+  }
+  return paths
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The board.
+
+fn kwBoardLayers(count: i32): SExpr {
+  let n = if count < 2 { 2 } else { count }
+  let layers = sxList("layers")
+  layers.addList(sxList("0").addText("F.Cu").addAtom("signal"))
+  for k in 1..(n - 1) {
+    layers.addList(sxList("${k}").addText("In${k}.Cu").addAtom("signal"))
+  }
+  layers.addList(sxList("31").addText("B.Cu").addAtom("signal"))
+  layers.addList(sxList("32").addText("B.Adhes").addAtom("user").addText("B.Adhesive"))
+  layers.addList(sxList("33").addText("F.Adhes").addAtom("user").addText("F.Adhesive"))
+  layers.addList(sxList("34").addText("B.Paste").addAtom("user"))
+  layers.addList(sxList("35").addText("F.Paste").addAtom("user"))
+  layers.addList(sxList("36").addText("B.SilkS").addAtom("user").addText("B.Silkscreen"))
+  layers.addList(sxList("37").addText("F.SilkS").addAtom("user").addText("F.Silkscreen"))
+  layers.addList(sxList("38").addText("B.Mask").addAtom("user"))
+  layers.addList(sxList("39").addText("F.Mask").addAtom("user"))
+  layers.addList(sxList("40").addText("Dwgs.User").addAtom("user").addText("User.Drawings"))
+  layers.addList(sxList("41").addText("Cmts.User").addAtom("user").addText("User.Comments"))
+  layers.addList(sxList("42").addText("Eco1.User").addAtom("user").addText("User.Eco1"))
+  layers.addList(sxList("43").addText("Eco2.User").addAtom("user").addText("User.Eco2"))
+  layers.addList(sxList("44").addText("Edge.Cuts").addAtom("user"))
+  layers.addList(sxList("45").addText("Margin").addAtom("user"))
+  layers.addList(sxList("46").addText("B.CrtYd").addAtom("user").addText("B.Courtyard"))
+  layers.addList(sxList("47").addText("F.CrtYd").addAtom("user").addText("F.Courtyard"))
+  layers.addList(sxList("48").addText("B.Fab").addAtom("user"))
+  layers.addList(sxList("49").addText("F.Fab").addAtom("user"))
+  return layers
+}
+
+fn kwNetNode(board: KicadOutBoard, id: i32): SExpr {
+  for n in board.nets {
+    if n.id == id {
+      return sxList("net").addNumber((f64)id).addText(n.name)
+    }
+  }
+  return sxList("net").addNumber(0.0).addText("")
+}
+
+fn kwNetName(board: KicadOutBoard, id: i32): string {
+  for n in board.nets {
+    if n.id == id {
+      return n.name
+    }
+  }
+  return ""
+}
+
+fn kwLineNode(l: KicadOutLine, ids: KwIds): SExpr {
+  return sxList("gr_line").addList(kwXY("start", l.x0, kwFlip(l.y0))).addList(kwXY("end", l.x1, kwFlip(l.y1))).addList(kwStroke(l.width)).addList(sxList("layer").addText(l.layer)).addList(kwUuid(ids))
+}
+
+fn kwBoardFile(design: KicadOutDesign): string {
+  let board = design.board
+  let count = if board.copperCount < 2 { 2 } else { board.copperCount }
+  let ids = kwIdsOf(design.name + ".kicad_pcb")
+  let root = sxList("kicad_pcb").addList(sxList("version").addAtom("20240108")).addList(sxList("generator").addText("mercator")).addList(sxList("generator_version").addText("8.0"))
+  root.addList(sxList("general").addList(sxList("thickness").addNumber(board.thickness)).addList(sxList("legacy_teardrops").addAtom("no")))
+  root.addList(sxList("paper").addText(design.paper))
+  root.addList(kwBoardLayers(count))
+  root.addList(sxList("setup").addList(sxList("pad_to_mask_clearance").addNumber(0.0)))
+  root.addList(sxList("net").addNumber(0.0).addText(""))
+  for n in board.nets {
+    root.addList(sxList("net").addNumber((f64)n.id).addText(n.name))
+  }
+
+  for f in board.footprints {
+    let fp = kwFootprintNamed(design, f.footprint)
+    let c = KwFootprintContext()
+    c.board = true
+    c.bottom = f.bottom
+    c.rotation = kwDegrees(f.rotation)
+    c.reference = f.reference
+    c.value = f.value
+    c.copperCount = count
+    c.nets = board.nets
+    c.padNets = f.padNets
+    c.ids = ids
+    let node = sxList("footprint").addText(design.name + ":" + f.footprint)
+    node.addList(sxList("layer").addText(if f.bottom { "B.Cu" } else { "F.Cu" }))
+    node.addList(kwUuid(ids))
+    node.addList(kwAt(f.x, kwFlip(f.y), kwDegrees(f.rotation)))
+    if fp != null {
+      kwFootprintBody(fp, node, c)
+    } else {
+      let empty = PackFootprint()
+      empty.name = f.footprint
+      kwFootprintBody(empty, node, c)
+    }
+    root.addList(node)
+  }
+
+  for o in board.outlines {
+    let n = o.points.count / 2
+    if n < 2 {
+      continue
+    }
+    var closed = n >= 3
+    if closed && o.points[0] == o.points[2 * n - 2] && o.points[1] == o.points[2 * n - 1] {
+      closed = false
+      // Already closed by its last point.
+    }
+    let segments = if closed { n } else { n - 1 }
+    for i in 0..segments {
+      let j = (i + 1) % n
+      let line = KicadOutLine()
+      line.layer = "Edge.Cuts"
+      line.x0 = o.points[2 * i]
+      line.y0 = o.points[2 * i + 1]
+      line.x1 = o.points[2 * j]
+      line.y1 = o.points[2 * j + 1]
+      line.width = 0.05
+      root.addList(kwLineNode(line, ids))
+    }
+  }
+  for l in board.lines {
+    root.addList(kwLineNode(l, ids))
+  }
+  for t in board.texts {
+    var mirrored = false
+    if t.layer.startsWith("B.") {
+      mirrored = true
+    }
+    root.addList(sxList("gr_text").addText(t.text).addList(kwAt(t.x, kwFlip(t.y), kwDegrees(t.rotation))).addList(sxList("layer").addText(t.layer)).addList(kwUuid(ids)).addList(kwEffects(t.height, t.height * 0.15, 0, 0, mirrored, false)))
+  }
+  for t in board.tracks {
+    if t.arc {
+      root.addList(sxList("arc").addList(kwXY("start", t.x0, kwFlip(t.y0))).addList(kwXY("mid", t.mx, kwFlip(t.my))).addList(kwXY("end", t.x1, kwFlip(t.y1))).addList(sxList("width").addNumber(t.width)).addList(sxList("layer").addText(t.layer)).addList(sxList("net").addNumber((f64)t.net)).addList(kwUuid(ids)))
+    } else {
+      root.addList(sxList("segment").addList(kwXY("start", t.x0, kwFlip(t.y0))).addList(kwXY("end", t.x1, kwFlip(t.y1))).addList(sxList("width").addNumber(t.width)).addList(sxList("layer").addText(t.layer)).addList(sxList("net").addNumber((f64)t.net)).addList(kwUuid(ids)))
+    }
+  }
+  for v in board.vias {
+    let via = sxList("via")
+    let through = kwCopperNumber(v.fromCopper, count) == 0 && kwCopperNumber(v.toCopper, count) == 31
+    if !through {
+      via.addAtom("blind")
+    }
+    via.addList(kwXY("at", v.x, kwFlip(v.y))).addList(sxList("size").addNumber(v.diameter)).addList(sxList("drill").addNumber(v.drill))
+    via.addList(sxList("layers").addText(kicadCopperName(v.fromCopper, count)).addText(kicadCopperName(v.toCopper, count)))
+    via.addList(sxList("net").addNumber((f64)v.net)).addList(kwUuid(ids))
+    root.addList(via)
+  }
+  for z in board.zones {
+    if z.points.count < 6 {
+      continue
+    }
+    let node = sxList("zone").addList(sxList("net").addNumber((f64)z.net)).addList(sxList("net_name").addText(kwNetName(board, z.net)))
+    node.addList(sxList("layer").addText(kicadCopperName(z.copper, count))).addList(kwUuid(ids))
+    node.addList(sxList("hatch").addAtom("edge").addNumber(0.5))
+    if z.priority > 0 {
+      node.addList(sxList("priority").addNumber((f64)z.priority))
+    }
+    let connect = sxList("connect_pads")
+    if z.connection == "solid" {
+      connect.addAtom("yes")
+    } else if z.connection == "none" {
+      connect.addAtom("no")
+    }
+    connect.addList(sxList("clearance").addNumber(z.clearance))
+    node.addList(connect)
+    node.addList(sxList("min_thickness").addNumber(z.minWidth))
+    node.addList(sxList("filled_areas_thickness").addAtom("no"))
+    let fill = sxList("fill").addAtom("yes").addList(sxList("thermal_gap").addNumber(z.thermalGap)).addList(sxList("thermal_bridge_width").addNumber(z.spokeWidth))
+    if z.removeIslands {
+      fill.addList(sxList("island_removal_mode").addNumber(0.0))
+    }
+    node.addList(fill)
+    node.addList(sxList("polygon").addList(kwPts(z.points, -1.0, false, false)))
+    root.addList(node)
+  }
+  for k in board.keepOuts {
+    if k.points.count < 6 {
+      continue
+    }
+    let layers = sxList("layers")
+    if k.copper.count == 0 {
+      layers.addText("*.Cu")
+    } else {
+      for l in k.copper {
+        layers.addText(kicadCopperName(l, count))
+      }
+    }
+    let node = sxList("zone").addList(sxList("net").addNumber(0.0)).addList(sxList("net_name").addText("")).addList(layers).addList(kwUuid(ids))
+    node.addList(sxList("hatch").addAtom("edge").addNumber(0.5))
+    node.addList(sxList("connect_pads").addList(sxList("clearance").addNumber(0.0)))
+    node.addList(sxList("min_thickness").addNumber(0.25))
+    node.addList(sxList("filled_areas_thickness").addAtom("no"))
+    node.addList(
+      sxList("keepout")
+        .addList(sxList("tracks").addAtom(if k.tracks { "not_allowed" } else { "allowed" }))
+        .addList(sxList("vias").addAtom(if k.vias { "not_allowed" } else { "allowed" }))
+        .addList(sxList("pads").addAtom("allowed"))
+        .addList(sxList("copperpour").addAtom(if k.pours { "not_allowed" } else { "allowed" }))
+        .addList(sxList("footprints").addAtom(if k.footprints { "not_allowed" } else { "allowed" }))
+    )
+    node.addList(sxList("fill").addList(sxList("thermal_gap").addNumber(0.5)).addList(sxList("thermal_bridge_width").addNumber(0.5)))
+    node.addList(sxList("polygon").addList(kwPts(k.points, -1.0, false, false)))
+    root.addList(node)
+  }
+  return writeSExpr(root)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The project.
+
+fn kwJsonText(text: string): string => "\"" + sxEscape(text) + "\""
+
+fn kwNetClassJson(c: KicadOutNetClass): string {
+  return "{ \"name\": " + kwJsonText(c.name) + ", \"clearance\": " + decimalText(c.clearance, 6) + ", \"track_width\": " + decimalText(c.trackWidth, 6) + ", \"via_diameter\": " + decimalText(c.viaDiameter, 6) + ", \"via_drill\": " + decimalText(c.viaDrill, 6) + " }"
+}
+
+fn kwProjectFile(design: KicadOutDesign, rootUuid: string, sheetUuids: List<List<string>>): string {
+  let board = design.board
+  var hasDefault = false
+  for c in board.netClasses {
+    if c.name == "Default" {
+      hasDefault = true
+    }
+  }
+  var classes = ""
+  if !hasDefault {
+    let d = KicadOutNetClass()
+    d.name = "Default"
+    d.clearance = board.minClearance
+    d.trackWidth = if board.minTrackWidth > 0.2 { board.minTrackWidth } else { 0.2 }
+    classes = kwNetClassJson(d)
+  }
+  var patterns = ""
+  for c in board.netClasses {
+    if classes != "" {
+      classes = classes + ",\n      "
+    }
+    classes = classes + kwNetClassJson(c)
+    if c.name != "Default" {
+      for net in c.nets {
+        if patterns != "" {
+          patterns = patterns + ",\n      "
+        }
+        patterns = patterns + "{ \"netclass\": " + kwJsonText(c.name) + ", \"pattern\": " + kwJsonText(net) + " }"
+      }
+    }
+  }
+  var sheets = "[" + kwJsonText(rootUuid) + ", \"Root\"]"
+  for i in 0..design.sheets.count {
+    for s in 0..design.sheets[i].sheetSymbols.count {
+      sheets = sheets + ",\n    [" + kwJsonText(sheetUuids[i][s]) + ", " + kwJsonText(design.sheets[i].sheetSymbols[s].name) + "]"
+    }
+  }
+  var text = "{\n"
+  text = text + "  \"board\": {\n    \"design_settings\": {\n      \"rules\": {\n"
+  text = text + "        \"min_clearance\": " + decimalText(board.minClearance, 6) + ",\n"
+  text = text + "        \"min_copper_edge_clearance\": " + decimalText(board.copperToEdge, 6) + ",\n"
+  text = text + "        \"min_hole_to_hole\": " + decimalText(board.minHoleToHole, 6) + ",\n"
+  text = text + "        \"min_through_hole_diameter\": " + decimalText(board.minDrill, 6) + ",\n"
+  text = text + "        \"min_track_width\": " + decimalText(board.minTrackWidth, 6) + "\n"
+  text = text + "      }\n    }\n  },\n"
+  text = text + "  \"meta\": {\n    \"filename\": " + kwJsonText(kwFileName(design.name) + ".kicad_pro") + ",\n    \"version\": 1\n  },\n"
+  text = text + "  \"net_settings\": {\n    \"classes\": [\n      " + classes + "\n    ],\n    \"meta\": { \"version\": 3 },\n"
+  text = text + "    \"net_colors\": null,\n    \"netclass_assignments\": null,\n    \"netclass_patterns\": [" + (if patterns == "" { "" } else { "\n      " + patterns + "\n    " }) + "]\n  },\n"
+  text = text + "  \"sheets\": [\n    " + sheets + "\n  ],\n"
+  text = text + "  \"text_variables\": {}\n}\n"
+  return text
+}
+
+// The library tables, which point the project at its own library files.
+fn kwSymLibTable(design: KicadOutDesign): string {
+  let stem = kwFileName(design.name)
+  return "(sym_lib_table\n  (version 7)\n  (lib (name " + kwJsonText(design.name) + ")(type \"KiCad\")(uri \"\${KIPRJMOD}/" + stem + ".kicad_sym\")(options \"\")(descr \"\"))\n)\n"
+}
+
+fn kwFpLibTable(design: KicadOutDesign): string {
+  let stem = kwFileName(design.name)
+  return "(fp_lib_table\n  (version 7)\n  (lib (name " + kwJsonText(design.name) + ")(type \"KiCad\")(uri \"\${KIPRJMOD}/" + stem + ".pretty\")(options \"\")(descr \"\"))\n)\n"
+}
+
+fn kwFile(name: string, text: string): KicadOutFile {
+  let f = KicadOutFile()
+  f.name = name
+  f.text = text
+  return f
+}
+
+// The project's files. Never throws: whatever the model holds is written, and what it cannot hold (a symbol that is not in the design,
+// a footprint that is not either) is written as far as it goes.
+fn writeKicadProject(design: KicadOutDesign): List<KicadOutFile> {
+  let files = List<KicadOutFile>()
+  let stem = kwFileName(design.name)
+  let ids = kwIdsOf(design.name + ".kicad_sch")
+  let rootUuid = ids.next()
+
+  // Every sheet symbol's uuid, made first, because a child sheet's path is made of them.
+  let sheetUuids = List<List<string>>()
+  for sheet in design.sheets {
+    let own = List<string>()
+    for s in sheet.sheetSymbols {
+      own.add(ids.next())
+    }
+    sheetUuids.add(own)
+  }
+  let paths = kwSheetPaths(design, rootUuid, sheetUuids)
+
+  files.add(kwFile(stem + ".kicad_pro", kwProjectFile(design, rootUuid, sheetUuids)))
+  if design.sheets.count == 0 {
+    // A project always has a root sheet.
+    let sheet = KicadOutSheet()
+    design.sheets.add(sheet)
+    paths.add("/" + rootUuid)
+    sheetUuids.add(List<string>())
+  }
+  for i in 0..design.sheets.count {
+    let sheet = design.sheets[i]
+    let name = if i == 0 { stem + ".kicad_sch" } else { kwFileName(sheet.file) }
+    files.add(kwFile(name, kwSheetFile(design, sheet, i, rootUuid, paths, ids, sheetUuids)))
+  }
+  files.add(kwFile(stem + ".kicad_pcb", kwBoardFile(design)))
+  files.add(kwFile(stem + ".kicad_sym", kwSymbolFile(design)))
+  for fp in design.footprints {
+    files.add(kwFile(stem + ".pretty/" + kwFileName(fp.name) + ".kicad_mod", kwFootprintFile(fp)))
+  }
+  files.add(kwFile("sym-lib-table", kwSymLibTable(design)))
+  files.add(kwFile("fp-lib-table", kwFpLibTable(design)))
+  return files
+}

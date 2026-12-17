@@ -1,0 +1,2006 @@
+// EasyEDA Standard's source JSON, read into the pack format and into an imported design (docs/mercator_pcb_PRD.md §2.4, §5.11 I4;
+// issue #851 P8). Written from EasyEDA's own published "Document Format" pages (docs.easyeda.com, EasyEDA Standard: the schematic and PCB
+// file formats); no code of theirs is ported, no library of theirs is mirrored and no file of theirs is in the repository: a user's own files
+// only, and the fixtures are written by hand.
+//
+// The format: a JSON document whose `head` names the document type (1 schematic, 2 or 7 symbol, 3 PCB, 4 footprint; the head is an
+// object with `docType`, `c_para`, `x` and `y`, or a `~` string), and whose `shape` array holds one string per shape, its fields joined by
+// `~` (`TRACK~1~1~GND~10 10 20 10~gge1~0`). The "source" export, the API's `result.dataStr` and a project's `schematics` and `pcbs` arrays
+// are all read; a project's sheets and board are found by their own document types.
+//
+// Units: a schematic's pixels and a PCB's units are both 10 mil, so a length is its value * 0.254 mm. The canvas has y down, the model y
+// up, so y is negated; an angle is turned clockwise on the canvas, so it is negated into the model's counter-clockwise radians.
+//
+// A part's shapes (a LIB's, joined by `#@$`, or a footprint's own) are taken as the file stores them: coordinates about the part's
+// origin (the LIB's x, y; a symbol's or footprint's head x, y), unrotated, with the LIB's rotation applied to the placement. Where the
+// file says nothing of a detail the model needs, the reader keeps the closest thing and reports the rest ("converted without ...").
+//
+// Never throws: a file it cannot read gives an `error` (a design) or a PackSkip (a part) with the reason.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { JsonValue, parseJson } from "./json"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackGate, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
+import { ImportedLabelKind, ImportedPart, ImportedInstance, ImportedWire, ImportedJunction, ImportedLabel, ImportedSheet, ImportedPlacement, ImportedTrack, ImportedVia, ImportedZone, ImportedHole, ImportedPolygon, ImportedPadNet, ImportedRules, ImportedBoard, ImportedDesign, ImportedConversion } from "./importdesign"
+import { egTrim, egHas, egSkip, egPartial, egNewConversion, egPrefixOf, egChain, egSignedArea, egCirclePolygon } from "./eagle"
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Small helpers.
+
+fn ezSnap(v: f64): f64 {
+  let r = Math.round(v * 1000000.0) / 1000000.0
+  return r + 0.0
+}
+
+fn ezNum(text: string, fallback: f64): f64 {
+  let t = egTrim(text)
+  if t == "" {
+    return fallback
+  }
+  let n = f64.tryParse(t)
+  if n == null {
+    return fallback
+  }
+  return n
+}
+
+// A size such as "9pt" or "6": its number.
+fn ezSize(text: string, fallback: f64): f64 {
+  var i = 0
+  while i < text.len() {
+    let c = text.codePointAt(i)
+    if (c >= 48 && c <= 57) || c == 46 {
+      i = i + 1
+    } else {
+      break
+    }
+  }
+  if i == 0 {
+    return fallback
+  }
+  return ezNum(text.substring(0, i), fallback)
+}
+
+fn ezStr(v: f64): string {
+  let s = ezSnap(v)
+  return "${s}"
+}
+
+fn ezField(f: List<string>, i: i32): string {
+  if i < 0 || i >= f.count {
+    return ""
+  }
+  return f[i]
+}
+
+fn ezFieldNum(f: List<string>, i: i32, fallback: f64): f64 => ezNum(ezField(f, i), fallback)
+
+fn ezRad(degrees: f64): f64 => 0.0 - degrees * Math.PI / 180.0
+
+fn ezIsLetter(c: i32): bool => (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+
+// One document's coordinate frame: the part's origin in the file's units, and whether the part was placed on the bottom (x mirrored).
+class EzFrame {
+  var ox: f64 = 0.0
+  var oy: f64 = 0.0
+  var flip: bool = false
+
+  fn x(px: f64): f64 {
+    var v = (px - this.ox) * 0.254
+    if this.flip {
+      v = 0.0 - v
+    }
+    return ezSnap(v)
+  }
+
+  fn y(py: f64): f64 => ezSnap(0.0 - (py - this.oy) * 0.254)
+
+  fn len(v: f64): f64 => ezSnap(v * 0.254)
+
+  // A rotation of the file (clockwise degrees) as the model has it, mirrored with the part.
+  fn turn(degrees: f64): f64 {
+    if this.flip {
+      return 0.0 - ezRad(degrees)
+    }
+    return ezRad(degrees)
+  }
+}
+
+fn ezFrame(ox: f64, oy: f64, flip: bool): EzFrame {
+  let f = EzFrame()
+  f.ox = ox
+  f.oy = oy
+  f.flip = flip
+  return f
+}
+
+fn ezNewShape(kind: PackShapeKind, role: PackLayerRole, copper: i32): PackShape {
+  let s = PackShape()
+  s.kind = kind
+  s.role = role
+  s.copper = copper
+  return s
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Paths: SVG path data and "x y x y" lists, flattened to polylines in the file's units.
+
+class EzSub {
+  var points: List<f64> = List<f64>()
+  var closed: bool = false
+}
+
+class EzPath {
+  var subs: List<EzSub> = List<EzSub>()
+  // A curve that was approximated by lines.
+  var approximated: bool = false
+}
+
+fn ezTokens(d: string): List<string> {
+  let out = List<string>()
+  let n = d.len()
+  var i = 0
+  while i < n {
+    let c = d.codePointAt(i)
+    if ezIsLetter(c) {
+      out.add(d.substring(i, i + 1))
+      i = i + 1
+    } else if (c >= 48 && c <= 57) || c == 45 || c == 43 || c == 46 {
+      var j = i + 1
+      var dot = c == 46
+      while j < n {
+        let e = d.codePointAt(j)
+        if e >= 48 && e <= 57 {
+          j = j + 1
+        } else if e == 46 && !dot {
+          dot = true
+          j = j + 1
+        } else if (e == 101 || e == 69) && j + 1 < n && ((d.codePointAt(j + 1) >= 48 && d.codePointAt(j + 1) <= 57) || d.codePointAt(j + 1) == 45 || d.codePointAt(j + 1) == 43) {
+          j = j + 2
+        } else {
+          break
+        }
+      }
+      out.add(d.substring(i, j))
+      i = j
+    } else {
+      i = i + 1
+    }
+  }
+  return out
+}
+
+fn ezIsNumberToken(t: string): bool {
+  if t == "" {
+    return false
+  }
+  return !ezIsLetter(t.codePointAt(0))
+}
+
+// The points of an arc from (x1, y1) to (x2, y2), appended to `out` (not the first point): SVG's endpoint form.
+fn ezArcTo(out: List<f64>, x1: f64, y1: f64, rxIn: f64, ryIn: f64, phiDeg: f64, large: bool, sweep: bool, x2: f64, y2: f64) {
+  var rx = Math.abs(rxIn)
+  var ry = Math.abs(ryIn)
+  if rx < 0.000001 || ry < 0.000001 || (x1 == x2 && y1 == y2) {
+    out.add(x2)
+    out.add(y2)
+    return
+  }
+  let phi = phiDeg * Math.PI / 180.0
+  let cp = Math.cos(phi)
+  let sp = Math.sin(phi)
+  let dx = (x1 - x2) / 2.0
+  let dy = (y1 - y2) / 2.0
+  let x1p = cp * dx + sp * dy
+  let y1p = 0.0 - sp * dx + cp * dy
+  let lambda = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry)
+  if lambda > 1.0 {
+    let s = Math.sqrt(lambda)
+    rx = rx * s
+    ry = ry * s
+  }
+  let num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+  let den = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+  var coef = 0.0
+  if den > 0.0 && num > 0.0 {
+    coef = Math.sqrt(num / den)
+  }
+  if large == sweep {
+    coef = 0.0 - coef
+  }
+  let cxp = coef * rx * y1p / ry
+  let cyp = 0.0 - coef * ry * x1p / rx
+  let cx = cp * cxp - sp * cyp + (x1 + x2) / 2.0
+  let cy = sp * cxp + cp * cyp + (y1 + y2) / 2.0
+  let t1 = Math.atan2((y1p - cyp) / ry, (x1p - cxp) / rx)
+  let t2 = Math.atan2((0.0 - y1p - cyp) / ry, (0.0 - x1p - cxp) / rx)
+  var dt = t2 - t1
+  if !sweep && dt > 0.0 {
+    dt = dt - 2.0 * Math.PI
+  }
+  if sweep && dt < 0.0 {
+    dt = dt + 2.0 * Math.PI
+  }
+  let steps = (i32)(Math.abs(dt) / (Math.PI / 12.0)) + 1
+  for k in 1..(steps + 1) {
+    if k == steps {
+      out.add(x2)
+      out.add(y2)
+    } else {
+      let t = t1 + dt * (f64)k / (f64)steps
+      out.add(cx + cp * rx * Math.cos(t) - sp * ry * Math.sin(t))
+      out.add(cy + sp * rx * Math.cos(t) + cp * ry * Math.sin(t))
+    }
+  }
+}
+
+fn ezCurveTo(out: List<f64>, x0: f64, y0: f64, x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) {
+  for k in 1..9 {
+    let t = (f64)k / 8.0
+    let u = 1.0 - t
+    out.add(u * u * u * x0 + 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t * x3)
+    out.add(u * u * u * y0 + 3.0 * u * u * t * y1 + 3.0 * u * t * t * y2 + t * t * t * y3)
+  }
+}
+
+fn ezArgCount(cmd: string): i32 {
+  let c = cmd.toLowerAscii()
+  if c == "m" || c == "l" || c == "t" {
+    return 2
+  }
+  if c == "h" || c == "v" {
+    return 1
+  }
+  if c == "c" {
+    return 6
+  }
+  if c == "s" || c == "q" {
+    return 4
+  }
+  if c == "a" {
+    return 7
+  }
+  return 0
+}
+
+// SVG path data, or a plain "x y x y ..." list (which is one open polyline).
+fn ezPath(d: string): EzPath {
+  let result = EzPath()
+  let tokens = ezTokens(d)
+  let sub0 = EzSub()
+  if tokens.count == 0 {
+    return result
+  }
+  if ezIsNumberToken(tokens[0]) {
+    var k = 0
+    while k + 1 < tokens.count {
+      sub0.points.add(ezNum(tokens[k], 0.0))
+      sub0.points.add(ezNum(tokens[k + 1], 0.0))
+      k = k + 2
+    }
+    result.subs.add(sub0)
+    return result
+  }
+  var current = EzSub()
+  var have = false
+  var cx = 0.0
+  var cy = 0.0
+  var sx = 0.0
+  var sy = 0.0
+  var cmd = "M"
+  var i = 0
+  while i < tokens.count {
+    if !ezIsNumberToken(tokens[i]) {
+      cmd = tokens[i]
+      i = i + 1
+      if cmd == "Z" || cmd == "z" {
+        if have {
+          current.closed = true
+          result.subs.add(current)
+          have = false
+          cx = sx
+          cy = sy
+        }
+      }
+    } else {
+      let n = ezArgCount(cmd)
+      if n == 0 || i + n > tokens.count {
+        break
+      }
+      var a = List<f64>()
+      for k in 0..n {
+        a.add(ezNum(tokens[i + k], 0.0))
+      }
+      i = i + n
+      let rel = cmd.codePointAt(0) >= 97
+      let lower = cmd.toLowerAscii()
+      var ox = 0.0
+      var oy = 0.0
+      if rel {
+        ox = cx
+        oy = cy
+      }
+      if lower == "m" {
+        if have {
+          result.subs.add(current)
+        }
+        current = EzSub()
+        have = true
+        cx = a[0] + ox
+        cy = a[1] + oy
+        sx = cx
+        sy = cy
+        current.points.add(cx)
+        current.points.add(cy)
+        // The pairs after the first are lines.
+        if rel {
+          cmd = "l"
+        } else {
+          cmd = "L"
+        }
+      } else {
+        if !have {
+          current = EzSub()
+          have = true
+          current.points.add(cx)
+          current.points.add(cy)
+          sx = cx
+          sy = cy
+        }
+        if lower == "l" {
+          cx = a[0] + ox
+          cy = a[1] + oy
+          current.points.add(cx)
+          current.points.add(cy)
+        } else if lower == "h" {
+          cx = a[0] + ox
+          current.points.add(cx)
+          current.points.add(cy)
+        } else if lower == "v" {
+          cy = a[0] + oy
+          current.points.add(cx)
+          current.points.add(cy)
+        } else if lower == "c" {
+          ezCurveTo(current.points, cx, cy, a[0] + ox, a[1] + oy, a[2] + ox, a[3] + oy, a[4] + ox, a[5] + oy)
+          cx = a[4] + ox
+          cy = a[5] + oy
+          result.approximated = true
+        } else if lower == "s" {
+          // The first control point is taken as the current point.
+          ezCurveTo(current.points, cx, cy, cx, cy, a[0] + ox, a[1] + oy, a[2] + ox, a[3] + oy)
+          cx = a[2] + ox
+          cy = a[3] + oy
+          result.approximated = true
+        } else if lower == "q" || lower == "t" {
+          // A quadratic curve as the cubic with the same shape.
+          var qx = cx
+          var qy = cy
+          var ex = cx
+          var ey = cy
+          if lower == "q" {
+            qx = a[0] + ox
+            qy = a[1] + oy
+            ex = a[2] + ox
+            ey = a[3] + oy
+          } else {
+            ex = a[0] + ox
+            ey = a[1] + oy
+            qx = cx
+            qy = cy
+          }
+          ezCurveTo(current.points, cx, cy, cx + 2.0 / 3.0 * (qx - cx), cy + 2.0 / 3.0 * (qy - cy), ex + 2.0 / 3.0 * (qx - ex), ey + 2.0 / 3.0 * (qy - ey), ex, ey)
+          cx = ex
+          cy = ey
+          result.approximated = true
+        } else if lower == "a" {
+          let ex = a[5] + ox
+          let ey = a[6] + oy
+          ezArcTo(current.points, cx, cy, a[0], a[1], a[2], a[3] != 0.0, a[4] != 0.0, ex, ey)
+          cx = ex
+          cy = ey
+        }
+      }
+    }
+  }
+  if have {
+    result.subs.add(current)
+  }
+  return result
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Layers.
+
+class EzLayer {
+  var role: PackLayerRole = PackLayerRole.User
+  var copper: i32 = 0
+  var isCopper: bool = false
+}
+
+// A PCB layer id as a role. `flip`: a part on the bottom is stored with its own layers swapped, so they are swapped back.
+fn ezLayer(id: i32, flip: bool): EzLayer {
+  var n = id
+  if flip {
+    if n == 1 {
+      n = 2
+    } else if n == 2 {
+      n = 1
+    } else if n == 3 {
+      n = 4
+    } else if n == 4 {
+      n = 3
+    } else if n == 5 {
+      n = 6
+    } else if n == 6 {
+      n = 5
+    } else if n == 7 {
+      n = 8
+    } else if n == 8 {
+      n = 7
+    }
+  }
+  let l = EzLayer()
+  if n == 1 {
+    l.role = PackLayerRole.Copper
+    l.copper = 0
+    l.isCopper = true
+  } else if n == 2 {
+    l.role = PackLayerRole.Copper
+    l.copper = -1
+    l.isCopper = true
+  } else if n >= 21 && n <= 24 {
+    l.role = PackLayerRole.Copper
+    l.copper = n - 20
+    l.isCopper = true
+  } else if n == 3 {
+    l.role = PackLayerRole.SilkTop
+  } else if n == 4 {
+    l.role = PackLayerRole.SilkBottom
+  } else if n == 5 {
+    l.role = PackLayerRole.PasteTop
+  } else if n == 6 {
+    l.role = PackLayerRole.PasteBottom
+  } else if n == 7 {
+    l.role = PackLayerRole.MaskTop
+  } else if n == 8 {
+    l.role = PackLayerRole.MaskBottom
+  } else if n == 10 {
+    l.role = PackLayerRole.Outline
+  } else if n == 13 {
+    l.role = PackLayerRole.CourtyardTop
+  }
+  return l
+}
+
+// The layer field of a shape, or -1 for a shape that has none.
+fn ezShapeLayer(f: List<string>): i32 {
+  let cmd = ezField(f, 0)
+  var at = -1
+  if cmd == "TRACK" || cmd == "COPPERAREA" || cmd == "ARC" {
+    at = 2
+  } else if cmd == "PAD" {
+    at = 6
+  } else if cmd == "SOLIDREGION" {
+    at = 1
+  } else if cmd == "CIRCLE" || cmd == "RECT" {
+    at = 5
+  } else if cmd == "TEXT" {
+    at = 7
+  }
+  if at < 0 {
+    return -1
+  }
+  return (i32)ezFieldNum(f, at, -1.0)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Documents.
+
+class EzDoc {
+  var kind: string = ""
+  var error: string = ""
+  var title: string = ""
+  var shapes: List<string> = List<string>()
+  var hasOrigin: bool = false
+  var originX: f64 = 0.0
+  var originY: f64 = 0.0
+  // The head's custom attributes (c_para, or the head string's backtick pairs).
+  var attrs: List<PackParameter> = List<PackParameter>()
+  var root: JsonValue? = null
+}
+
+fn ezFail(message: string): EzDoc {
+  let d = EzDoc()
+  d.error = message
+  return d
+}
+
+// "key`value`key`value" as parameters.
+fn ezAttrs(text: string): List<PackParameter> {
+  let out = List<PackParameter>()
+  if text == "" {
+    return out
+  }
+  let parts = text.split("`")
+  var i = 0
+  while i + 1 < parts.count {
+    if parts[i] != "" {
+      let p = PackParameter()
+      p.name = parts[i]
+      p.value = parts[i + 1]
+      out.add(p)
+    }
+    i = i + 2
+  }
+  return out
+}
+
+fn ezAttr(attrs: List<PackParameter>, name: string): string {
+  for p in attrs {
+    if p.name == name {
+      return p.value
+    }
+  }
+  return ""
+}
+
+fn ezKindOf(docType: string, shapes: List<string>): string {
+  if docType == "1" {
+    return "schematic"
+  }
+  if docType == "2" || docType == "7" {
+    return "symbol"
+  }
+  if docType == "3" {
+    return "board"
+  }
+  if docType == "4" {
+    return "footprint"
+  }
+  // No type: by what the shapes are.
+  var pins = false
+  var wires = false
+  var pads = false
+  var board = false
+  for s in shapes {
+    if s.startsWith("P~") {
+      pins = true
+    } else if s.startsWith("W~") || s.startsWith("N~") {
+      wires = true
+    } else if s.startsWith("PAD~") {
+      pads = true
+    } else if s.startsWith("TRACK~") || s.startsWith("VIA~") || s.startsWith("COPPERAREA~") {
+      board = true
+    } else if s.startsWith("LIB~") {
+      wires = true
+      board = true
+    }
+  }
+  if pads && board {
+    return "board"
+  }
+  if pads {
+    return "footprint"
+  }
+  if pins && !wires {
+    return "symbol"
+  }
+  if wires || pins {
+    return "schematic"
+  }
+  return ""
+}
+
+fn ezCollect(v: JsonValue, out: List<EzDoc>, inherited: string, title: string, depth: i32) {
+  if depth > 6 {
+    return
+  }
+  if !v.isObject() {
+    out.add(ezFail("Not an EasyEDA document: the top level is not an object."))
+    return
+  }
+  let sheets = v.get("schematics")
+  let boards = v.get("pcbs")
+  if (sheets != null && sheets.isArray()) || (boards != null && boards.isArray()) {
+    if sheets != null && sheets.isArray() {
+      for item in sheets.items {
+        ezCollect(item, out, "1", item.str("title"), depth + 1)
+      }
+    }
+    if boards != null && boards.isArray() {
+      for item in boards.items {
+        ezCollect(item, out, "3", item.str("title"), depth + 1)
+      }
+    }
+    return
+  }
+  let result = v.get("result")
+  if result != null && result.isObject() {
+    ezCollect(result, out, inherited, title, depth + 1)
+    return
+  }
+  let data = v.get("dataStr")
+  if data != null {
+    var kindHint = v.str("docType")
+    if kindHint == "" {
+      kindHint = inherited
+    }
+    var name = v.str("title")
+    if name == "" {
+      name = title
+    }
+    if data.isString() {
+      let inner = parseJson(data.text)
+      let value = inner.value
+      if value == null {
+        out.add(ezFail("The document's dataStr is not JSON: " + inner.error))
+        return
+      }
+      ezCollect(value, out, kindHint, name, depth + 1)
+    } else {
+      ezCollect(data, out, kindHint, name, depth + 1)
+    }
+    return
+  }
+  let shapeList = v.get("shape")
+  let head = v.get("head")
+  if (shapeList == null || !shapeList.isArray()) && head == null {
+    out.add(ezFail("Not an EasyEDA document: it has neither a head nor shapes."))
+    return
+  }
+  let d = EzDoc()
+  d.root = v
+  d.title = title
+  if shapeList != null && shapeList.isArray() {
+    for s in shapeList.items {
+      if s.isString() {
+        d.shapes.add(s.text)
+      }
+    }
+  }
+  var docType = inherited
+  if head != null {
+    if head.isObject() {
+      let t = head.str("docType")
+      if t != "" {
+        docType = t
+      }
+      let para = head.get("c_para")
+      if para != null && para.isObject() {
+        for m in para.members {
+          let p = PackParameter()
+          p.name = m.name
+          p.value = m.value.asText()
+          d.attrs.add(p)
+        }
+      }
+      if head.has("x") && head.has("y") {
+        d.hasOrigin = true
+        d.originX = head.num("x", 0.0)
+        d.originY = head.num("y", 0.0)
+      }
+    } else if head.isString() {
+      let f = head.text.split("~")
+      if ezField(f, 0) != "" {
+        docType = ezField(f, 0)
+      }
+      // Footprint and symbol heads: type, version, origin x, origin y, attributes; others: type, version, attributes.
+      if f.count > 4 && (docType == "4" || docType == "7" || docType == "2") {
+        d.attrs = ezAttrs(ezField(f, 4))
+        if ezField(f, 2) != "" && ezField(f, 3) != "" {
+          d.hasOrigin = true
+          d.originX = ezNum(ezField(f, 2), 0.0)
+          d.originY = ezNum(ezField(f, 3), 0.0)
+        }
+      } else if f.count > 2 {
+        d.attrs = ezAttrs(ezField(f, 2))
+      }
+    }
+  }
+  if docType == "" {
+    docType = v.str("docType")
+  }
+  d.kind = ezKindOf(docType, d.shapes)
+  if d.kind == "" {
+    d.error = "Not an EasyEDA document: its type is unknown and its shapes do not say."
+  }
+  out.add(d)
+}
+
+// Every document in a text: one for a plain file, several for a project.
+fn ezOpenAll(text: string): List<EzDoc> {
+  let out = List<EzDoc>()
+  let parsed = parseJson(text)
+  let value = parsed.value
+  if value == null {
+    out.add(ezFail("Not an EasyEDA file: " + parsed.error))
+    return out
+  }
+  ezCollect(value, out, "", "", 0)
+  return out
+}
+
+// What a file is: "symbol", "footprint", "schematic", "board", or "" when it is not EasyEDA's.
+fn easyedaKind(text: string): string {
+  let docs = ezOpenAll(text)
+  if docs.count == 0 {
+    return ""
+  }
+  for d in docs {
+    if d.error == "" {
+      return d.kind
+    }
+  }
+  return ""
+}
+
+fn ezFirstError(docs: List<EzDoc>): string {
+  for d in docs {
+    if d.error != "" {
+      return d.error
+    }
+  }
+  return ""
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Graphics (a symbol's, a sheet's, a footprint's, the board's).
+
+fn ezAlignOf(anchor: string): i32 {
+  if anchor == "middle" {
+    return 0
+  }
+  if anchor == "end" {
+    return 1
+  }
+  return -1
+}
+
+fn ezAddLines(out: List<PackShape>, pts: List<f64>, frame: EzFrame, role: PackLayerRole, copper: i32, width: f64, closed: bool) {
+  var k = 0
+  while k + 3 < pts.count {
+    let s = ezNewShape(PackShapeKind.Line, role, copper)
+    s.points.add(frame.x(pts[k]))
+    s.points.add(frame.y(pts[k + 1]))
+    s.points.add(frame.x(pts[k + 2]))
+    s.points.add(frame.y(pts[k + 3]))
+    s.width = width
+    out.add(s)
+    k = k + 2
+  }
+  if closed && pts.count >= 6 {
+    let s = ezNewShape(PackShapeKind.Line, role, copper)
+    s.points.add(frame.x(pts[pts.count - 2]))
+    s.points.add(frame.y(pts[pts.count - 1]))
+    s.points.add(frame.x(pts[0]))
+    s.points.add(frame.y(pts[1]))
+    s.width = width
+    out.add(s)
+  }
+}
+
+fn ezAddPolygon(out: List<PackShape>, pts: List<f64>, frame: EzFrame, role: PackLayerRole, copper: i32, width: f64, filled: bool) {
+  let s = ezNewShape(PackShapeKind.Polygon, role, copper)
+  var k = 0
+  while k + 1 < pts.count {
+    s.points.add(frame.x(pts[k]))
+    s.points.add(frame.y(pts[k + 1]))
+    k = k + 2
+  }
+  s.width = width
+  s.filled = filled
+  out.add(s)
+}
+
+fn ezAddCircle(out: List<PackShape>, cx: f64, cy: f64, r: f64, frame: EzFrame, role: PackLayerRole, copper: i32, width: f64, filled: bool) {
+  let s = ezNewShape(PackShapeKind.Circle, role, copper)
+  s.points.add(frame.x(cx))
+  s.points.add(frame.y(cy))
+  s.radius = frame.len(r)
+  s.width = width
+  s.filled = filled
+  out.add(s)
+}
+
+fn ezAddRect(out: List<PackShape>, x: f64, y: f64, w: f64, h: f64, frame: EzFrame, role: PackLayerRole, copper: i32, width: f64, filled: bool) {
+  let s = ezNewShape(PackShapeKind.Rect, role, copper)
+  s.points.add(frame.x(x))
+  s.points.add(frame.y(y))
+  s.points.add(frame.x(x + w))
+  s.points.add(frame.y(y + h))
+  s.width = width
+  s.filled = filled
+  out.add(s)
+}
+
+fn ezIsFill(text: string): bool => text != "" && text != "none" && text != "transparent"
+
+// A path as shapes: its lines, or a polygon where it is closed and filled.
+fn ezAddPathShapes(out: List<PackShape>, d: string, frame: EzFrame, role: PackLayerRole, copper: i32, width: f64, filled: bool, issues: List<string>) {
+  let path = ezPath(d)
+  if path.approximated {
+    issues.add("a curve's exact shape (it is drawn as short lines)")
+  }
+  for sub in path.subs {
+    if (sub.closed || filled) && sub.points.count >= 6 {
+      ezAddPolygon(out, sub.points, frame, role, copper, width, filled)
+    } else {
+      ezAddLines(out, sub.points, frame, role, copper, width, sub.closed)
+    }
+  }
+}
+
+// A schematic's graphic (the shapes of a symbol or a sheet that are not pins). `placeholders`: a symbol's name and prefix texts stand for the
+// part's value and designator. Returns false for a shape it does not know.
+fn ezAddGraphic(f: List<string>, frame: EzFrame, out: List<PackShape>, placeholders: bool, issues: List<string>): bool {
+  let cmd = ezField(f, 0)
+  let role = PackLayerRole.Schematic
+  if cmd == "R" {
+    let w = ezFieldNum(f, 5, 0.0)
+    let h = ezFieldNum(f, 6, 0.0)
+    ezAddRect(out, ezFieldNum(f, 1, 0.0), ezFieldNum(f, 2, 0.0), w, h, frame, role, 0, frame.len(ezFieldNum(f, 8, 1.0)), ezIsFill(ezField(f, 10)))
+    return true
+  }
+  if cmd == "L" {
+    let pts = List<f64>()
+    pts.add(ezFieldNum(f, 1, 0.0))
+    pts.add(ezFieldNum(f, 2, 0.0))
+    pts.add(ezFieldNum(f, 3, 0.0))
+    pts.add(ezFieldNum(f, 4, 0.0))
+    ezAddLines(out, pts, frame, role, 0, frame.len(ezFieldNum(f, 6, 1.0)), false)
+    return true
+  }
+  if cmd == "PL" || cmd == "PG" || cmd == "B" {
+    let path = ezPath(ezField(f, 1))
+    let width = frame.len(ezFieldNum(f, 3, 1.0))
+    let filled = ezIsFill(ezField(f, 5))
+    for sub in path.subs {
+      if (cmd == "PG" || filled) && sub.points.count >= 6 {
+        ezAddPolygon(out, sub.points, frame, role, 0, width, filled)
+      } else {
+        ezAddLines(out, sub.points, frame, role, 0, width, false)
+      }
+    }
+    return true
+  }
+  if cmd == "C" {
+    ezAddCircle(out, ezFieldNum(f, 1, 0.0), ezFieldNum(f, 2, 0.0), ezFieldNum(f, 3, 0.0), frame, role, 0, frame.len(ezFieldNum(f, 5, 1.0)), ezIsFill(ezField(f, 7)))
+    return true
+  }
+  if cmd == "E" {
+    let cx = ezFieldNum(f, 1, 0.0)
+    let cy = ezFieldNum(f, 2, 0.0)
+    let rx = ezFieldNum(f, 3, 0.0)
+    let ry = ezFieldNum(f, 4, 0.0)
+    let width = frame.len(ezFieldNum(f, 6, 1.0))
+    let filled = ezIsFill(ezField(f, 8))
+    if Math.abs(rx - ry) < 0.000001 {
+      ezAddCircle(out, cx, cy, rx, frame, role, 0, width, filled)
+    } else {
+      let pts = List<f64>()
+      for k in 0..32 {
+        let t = 2.0 * Math.PI * (f64)k / 32.0
+        pts.add(cx + rx * Math.cos(t))
+        pts.add(cy + ry * Math.sin(t))
+      }
+      ezAddPolygon(out, pts, frame, role, 0, width, filled)
+    }
+    return true
+  }
+  if cmd == "PT" {
+    ezAddPathShapes(out, ezField(f, 1), frame, role, 0, frame.len(ezFieldNum(f, 3, 1.0)), ezIsFill(ezField(f, 5)), issues)
+    return true
+  }
+  if cmd == "A" || cmd == "PI" {
+    ezAddPathShapes(out, ezField(f, 1), frame, role, 0, frame.len(ezFieldNum(f, 4, 1.0)), ezIsFill(ezField(f, 6)), issues)
+    return true
+  }
+  if cmd == "T" {
+    // T~mark~x~y~rotation~fill~font~size~weight~style~baseline~type~string~visible~anchor
+    if ezField(f, 13) == "0" {
+      return true
+    }
+    let mark = ezField(f, 1)
+    var text = ezField(f, 12)
+    if placeholders && mark == "P" {
+      text = "{Designator}"
+    } else if placeholders && mark == "N" {
+      text = "{Value}"
+    }
+    if text == "" {
+      return true
+    }
+    let s = ezNewShape(PackShapeKind.Text, role, 0)
+    s.points.add(frame.x(ezFieldNum(f, 2, 0.0)))
+    s.points.add(frame.y(ezFieldNum(f, 3, 0.0)))
+    s.text = text
+    s.height = ezSnap(ezSize(ezField(f, 7), 7.0) * 0.3528)
+    s.rotation = frame.turn(ezFieldNum(f, 4, 0.0))
+    s.alignX = ezAlignOf(ezField(f, 14))
+    s.alignY = -1
+    out.add(s)
+    return true
+  }
+  return false
+}
+
+fn ezPinType(electric: string): PackPinType {
+  if electric == "1" {
+    return PackPinType.Input
+  }
+  if electric == "2" {
+    return PackPinType.Output
+  }
+  if electric == "3" {
+    return PackPinType.Bidirectional
+  }
+  if electric == "4" {
+    return PackPinType.PowerIn
+  }
+  return PackPinType.Unspecified
+}
+
+fn ezShown(visible: string): bool => visible != "0" && visible != "none" && visible != ""
+
+// A pin: its connection point is the dot; the body is the pin's length away along the pin's rotation.
+fn ezPinOf(shape: string, frame: EzFrame): PackPin {
+  let segs = shape.split("^^")
+  let c = segs[0].split("~")
+  var dotX = ezFieldNum(c, 4, 0.0)
+  var dotY = ezFieldNum(c, 5, 0.0)
+  if segs.count > 1 {
+    let dot = segs[1].split("~")
+    dotX = ezFieldNum(dot, 0, dotX)
+    dotY = ezFieldNum(dot, 1, dotY)
+  }
+  var length = 10.0
+  if segs.count > 2 {
+    let path = ezPath(ezField(segs[2].split("~"), 0))
+    if path.subs.count > 0 && path.subs[0].points.count >= 4 {
+      let p = path.subs[0].points
+      let dx = p[p.count - 2] - p[0]
+      let dy = p[p.count - 1] - p[1]
+      let l = Math.sqrt(dx * dx + dy * dy)
+      if l > 0.0 {
+        length = l
+      }
+    }
+  }
+  let theta = ezFieldNum(c, 6, 0.0) * Math.PI / 180.0
+  let pin = PackPin()
+  pin.pinType = ezPinType(ezField(c, 2))
+  pin.x = frame.x(dotX + length * Math.cos(theta))
+  pin.y = frame.y(dotY + length * Math.sin(theta))
+  pin.rotation = ezSnap(Math.PI - theta)
+  pin.length = frame.len(length)
+  var name = List<string>()
+  var number = List<string>()
+  if segs.count > 3 {
+    name = segs[3].split("~")
+  }
+  if segs.count > 4 {
+    number = segs[4].split("~")
+  }
+  pin.name = ezField(name, 4)
+  pin.number = ezField(number, 4)
+  if pin.number == "" {
+    pin.number = ezField(c, 3)
+  }
+  pin.showName = ezShown(ezField(name, 0))
+  pin.showNumber = ezShown(ezField(number, 0))
+  return pin
+}
+
+// A symbol from its shape strings.
+fn ezSymbolOf(shapes: List<string>, frame: EzFrame, name: string, issues: List<string>): PackSymbol {
+  let sym = PackSymbol()
+  sym.name = name
+  for s in shapes {
+    let f = s.split("~")
+    let cmd = ezField(f, 0)
+    if cmd == "P" {
+      sym.pins.add(ezPinOf(s, frame))
+    } else if cmd == "" {
+      continue
+    } else if !ezAddGraphic(f, frame, sym.shapes, true, issues) {
+      issues.add("a '" + cmd + "' shape of the symbol")
+    }
+  }
+  return sym
+}
+
+fn ezSymbolSig(sym: PackSymbol): string {
+  var sig = ""
+  for s in sym.shapes {
+    sig = sig + "s" + ezStr((f64)(i32)s.kind) + s.text
+    for p in s.points {
+      sig = sig + "," + ezStr(p)
+    }
+  }
+  for p in sym.pins {
+    sig = sig + "p" + p.number + ":" + ezStr(p.x) + "," + ezStr(p.y) + "," + ezStr(p.rotation)
+  }
+  return sig
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Footprints.
+
+fn ezPadOf(f: List<string>, frame: EzFrame, flip: bool, issues: List<string>): PackPad {
+  // PAD~shape~x~y~w~h~layer~net~number~holeR~points~rotation~id~holeLength~holePoints~plated
+  let pad = PackPad()
+  let shape = ezField(f, 1)
+  let layerId = (i32)ezFieldNum(f, 6, 1.0)
+  let layer = ezLayer(layerId, flip)
+  let holeR = ezFieldNum(f, 9, 0.0)
+  pad.number = ezField(f, 8)
+  pad.x = frame.x(ezFieldNum(f, 2, 0.0))
+  pad.y = frame.y(ezFieldNum(f, 3, 0.0))
+  pad.sizeX = frame.len(ezFieldNum(f, 4, 1.0))
+  pad.sizeY = frame.len(ezFieldNum(f, 5, 1.0))
+  pad.rotation = frame.turn(ezFieldNum(f, 11, 0.0))
+  pad.drill = frame.len(holeR * 2.0)
+  let slot = ezFieldNum(f, 13, 0.0)
+  if slot > 0.0 && holeR > 0.0 {
+    pad.slotLength = frame.len(slot)
+  }
+  if shape == "ELLIPSE" {
+    pad.shape = PackPadShape.Round
+  } else if shape == "OVAL" {
+    pad.shape = PackPadShape.Oblong
+  } else if shape == "POLYGON" {
+    pad.shape = PackPadShape.Custom
+    let path = ezPath(ezField(f, 10))
+    if path.subs.count > 0 {
+      let p = path.subs[0].points
+      let cx = ezFieldNum(f, 2, 0.0)
+      let cy = ezFieldNum(f, 3, 0.0)
+      var k = 0
+      var minX = 1000000.0
+      var maxX = -1000000.0
+      var minY = 1000000.0
+      var maxY = -1000000.0
+      while k + 1 < p.count {
+        let x = frame.len(p[k] - cx)
+        var xx = x
+        if flip {
+          xx = 0.0 - x
+        }
+        let yy = ezSnap(0.0 - frame.len(p[k + 1] - cy))
+        pad.outline.add(xx)
+        pad.outline.add(yy)
+        minX = Math.min(minX, xx)
+        maxX = Math.max(maxX, xx)
+        minY = Math.min(minY, yy)
+        maxY = Math.max(maxY, yy)
+        k = k + 2
+      }
+      if pad.outline.count >= 6 {
+        pad.sizeX = ezSnap(maxX - minX)
+        pad.sizeY = ezSnap(maxY - minY)
+        // The outline is already turned by the pad's rotation in the file's frame.
+        pad.rotation = 0.0
+      } else {
+        pad.outline = List<f64>()
+        pad.shape = PackPadShape.Rect
+        issues.add("a pad's polygon outline (it is a rectangle)")
+      }
+    }
+  } else {
+    pad.shape = PackPadShape.Rect
+  }
+  if layerId == 11 || holeR > 0.0 {
+    if ezField(f, 15) == "N" {
+      pad.kind = PackPadKind.Hole
+    } else {
+      pad.kind = PackPadKind.PlatedHole
+    }
+  } else {
+    pad.kind = PackPadKind.Smd
+    pad.bottom = layer.copper == -1
+  }
+  return pad
+}
+
+fn ezTextShape(f: List<string>, frame: EzFrame, role: PackLayerRole, copper: i32, placeholders: bool): PackShape? {
+  // TEXT~type~x~y~strokeWidth~rotation~mirror~layer~net~fontSize~string~path~display
+  if ezField(f, 12) == "none" {
+    return null
+  }
+  let kind = ezField(f, 1)
+  var text = ezField(f, 10)
+  if placeholders && kind == "P" {
+    text = "{Designator}"
+  } else if placeholders && kind == "N" {
+    text = "{Value}"
+  }
+  if text == "" {
+    return null
+  }
+  let s = ezNewShape(PackShapeKind.Text, role, copper)
+  s.points.add(frame.x(ezFieldNum(f, 2, 0.0)))
+  s.points.add(frame.y(ezFieldNum(f, 3, 0.0)))
+  s.text = text
+  s.height = frame.len(ezFieldNum(f, 9, 6.0))
+  s.width = frame.len(ezFieldNum(f, 4, 0.0))
+  s.rotation = frame.turn(ezFieldNum(f, 5, 0.0))
+  return s
+}
+
+// A footprint's graphic, on its layer. Returns false for a shape that is not one.
+fn ezAddFootprintShape(f: List<string>, frame: EzFrame, flip: bool, out: List<PackShape>, issues: List<string>): bool {
+  let cmd = ezField(f, 0)
+  if cmd == "TRACK" {
+    let layer = ezLayer((i32)ezFieldNum(f, 2, 3.0), flip)
+    let path = ezPath(ezField(f, 4))
+    for sub in path.subs {
+      ezAddLines(out, sub.points, frame, layer.role, layer.copper, frame.len(ezFieldNum(f, 1, 0.0)), false)
+    }
+    return true
+  }
+  if cmd == "CIRCLE" {
+    let layer = ezLayer((i32)ezFieldNum(f, 5, 3.0), flip)
+    ezAddCircle(out, ezFieldNum(f, 1, 0.0), ezFieldNum(f, 2, 0.0), ezFieldNum(f, 3, 0.0), frame, layer.role, layer.copper, frame.len(ezFieldNum(f, 4, 0.0)), false)
+    return true
+  }
+  if cmd == "ARC" {
+    let layer = ezLayer((i32)ezFieldNum(f, 2, 3.0), flip)
+    ezAddPathShapes(out, ezField(f, 4), frame, layer.role, layer.copper, frame.len(ezFieldNum(f, 1, 0.0)), false, issues)
+    return true
+  }
+  if cmd == "RECT" {
+    let layer = ezLayer((i32)ezFieldNum(f, 5, 3.0), flip)
+    ezAddRect(out, ezFieldNum(f, 1, 0.0), ezFieldNum(f, 2, 0.0), ezFieldNum(f, 3, 0.0), ezFieldNum(f, 4, 0.0), frame, layer.role, layer.copper, 0.0, false)
+    return true
+  }
+  if cmd == "TEXT" {
+    let layer = ezLayer((i32)ezFieldNum(f, 7, 3.0), flip)
+    let t = ezTextShape(f, frame, layer.role, layer.copper, true)
+    if t != null {
+      out.add(t)
+    }
+    return true
+  }
+  if cmd == "SOLIDREGION" {
+    let layer = ezLayer((i32)ezFieldNum(f, 1, 3.0), flip)
+    let regionType = ezField(f, 4)
+    if regionType == "cutout" || regionType == "npth" {
+      issues.add("a region that cuts the board or the pad")
+      return true
+    }
+    let path = ezPath(ezField(f, 3))
+    for sub in path.subs {
+      if sub.points.count >= 6 {
+        ezAddPolygon(out, sub.points, frame, layer.role, layer.copper, 0.0, true)
+      }
+    }
+    return true
+  }
+  if cmd == "COPPERAREA" {
+    let layer = ezLayer((i32)ezFieldNum(f, 2, 1.0), flip)
+    let path = ezPath(ezField(f, 4))
+    for sub in path.subs {
+      if sub.points.count >= 6 {
+        ezAddPolygon(out, sub.points, frame, layer.role, layer.copper, 0.0, true)
+      }
+    }
+    return true
+  }
+  return false
+}
+
+// A footprint from its shape strings.
+fn ezFootprintOf(shapes: List<string>, frame: EzFrame, flip: bool, name: string, issues: List<string>): PackFootprint {
+  let fp = PackFootprint()
+  fp.name = name
+  for s in shapes {
+    let f = s.split("~")
+    let cmd = ezField(f, 0)
+    if cmd == "PAD" {
+      fp.pads.add(ezPadOf(f, frame, flip, issues))
+    } else if cmd == "HOLE" {
+      let pad = PackPad()
+      pad.kind = PackPadKind.Hole
+      pad.shape = PackPadShape.Round
+      pad.x = frame.x(ezFieldNum(f, 1, 0.0))
+      pad.y = frame.y(ezFieldNum(f, 2, 0.0))
+      pad.drill = frame.len(ezFieldNum(f, 3, 0.0))
+      pad.sizeX = pad.drill
+      pad.sizeY = pad.drill
+      fp.pads.add(pad)
+    } else if cmd == "SVGNODE" {
+      issues.add("the footprint's 3D model")
+    } else if cmd == "VIA" || cmd == "DIMENSION" {
+      issues.add("a '" + cmd + "' in a footprint")
+    } else if cmd != "" && !ezAddFootprintShape(f, frame, flip, fp.shapes, issues) {
+      issues.add("a '" + cmd + "' shape of the footprint")
+    }
+  }
+  return fp
+}
+
+fn ezFootprintSig(fp: PackFootprint): string {
+  var sig = ""
+  for p in fp.pads {
+    sig = sig + "p" + p.number + ":" + ezStr(p.x) + "," + ezStr(p.y) + "," + ezStr(p.sizeX) + "," + ezStr(p.sizeY) + "," + ezStr(p.drill) + "," + ezStr(p.rotation) + "," + ezStr((f64)(i32)p.shape) + ezStr((f64)(i32)p.kind) + p.number
+  }
+  for s in fp.shapes {
+    sig = sig + "s" + ezStr((f64)(i32)s.kind) + ezStr((f64)(i32)s.role) + s.text
+    for p in s.points {
+      sig = sig + "," + ezStr(p)
+    }
+  }
+  return sig
+}
+
+// Whether a LIB's shapes were laid out for the bottom of the board: more of its pads and graphics are on the bottom layers than the top.
+fn ezIsBottom(subs: List<string>): bool {
+  var score = 0
+  for s in subs {
+    let f = s.split("~")
+    let id = ezShapeLayer(f)
+    if id == 2 || id == 4 || id == 6 || id == 8 {
+      score = score + 1
+    } else if id == 1 || id == 3 || id == 5 || id == 7 {
+      score = score - 1
+    }
+  }
+  return score > 0
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Parts: a symbol or a footprint of its own.
+
+fn ezNameOf(doc: EzDoc, fallback: string): string {
+  var name = ezAttr(doc.attrs, "name")
+  if name == "" {
+    name = ezAttr(doc.attrs, "package")
+  }
+  if name == "" {
+    name = doc.title
+  }
+  if name == "" {
+    name = fallback
+  }
+  return name
+}
+
+fn ezFrameOf(doc: EzDoc): EzFrame => ezFrame(doc.originX, doc.originY, false)
+
+fn ezComponentFor(name: string, prefix: string, library: string, doc: EzDoc): PackComponent {
+  let c = PackComponent()
+  c.name = name
+  c.prefix = prefix
+  let value = PackParameter()
+  value.name = "Value"
+  c.parameters.add(value)
+  let gate = PackGate()
+  gate.name = "A"
+  gate.symbol = library + ":" + name
+  c.gates.add(gate)
+  return c
+}
+
+fn ezPrefixOf(doc: EzDoc): string {
+  var pre = ezAttr(doc.attrs, "pre")
+  var cut = pre.indexOf("?")
+  if cut >= 0 {
+    pre = pre.substring(0, cut)
+  }
+  cut = pre.indexOf(".")
+  if cut >= 0 {
+    pre = pre.substring(0, cut)
+  }
+  if pre == "" {
+    return "U"
+  }
+  return pre
+}
+
+// A symbol or a footprint file as one part of a library.
+fn readEasyedaPart(text: string, library: string): PackConversion {
+  let conv = egNewConversion(library)
+  let docs = ezOpenAll(text)
+  var made = 0
+  for doc in docs {
+    if doc.error != "" {
+      egSkip(conv, library, "", "symbol", doc.error)
+    } else if doc.kind == "symbol" {
+      let issues = List<string>()
+      let name = ezNameOf(doc, "Symbol")
+      let sym = ezSymbolOf(doc.shapes, ezFrameOf(doc), name, issues)
+      conv.library.symbols.add(sym)
+      conv.library.components.add(ezComponentFor(name, ezPrefixOf(doc), library, doc))
+      egPartial(conv, library, name, "symbol", issues)
+      made = made + 1
+    } else if doc.kind == "footprint" {
+      let issues = List<string>()
+      let name = ezNameOf(doc, "Footprint")
+      let fp = ezFootprintOf(doc.shapes, ezFrameOf(doc), false, name, issues)
+      fp.description = ezAttr(doc.attrs, "Contributor")
+      conv.library.footprints.add(fp)
+      egPartial(conv, library, name, "footprint", issues)
+      made = made + 1
+    } else {
+      egSkip(conv, library, doc.title, "symbol", "This is a " + doc.kind + ", not a symbol or a footprint: import it as a design.")
+    }
+  }
+  if docs.count == 0 {
+    egSkip(conv, library, "", "symbol", "Not an EasyEDA file.")
+  }
+  return conv
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Designs.
+
+fn ezNote(conv: ImportedConversion, reason: string) {
+  let skip = PackSkip()
+  skip.kind = "design"
+  skip.reason = reason
+  conv.skipped.add(skip)
+}
+
+fn ezNoteAll(conv: ImportedConversion, issues: List<string>) {
+  let seen = List<string>()
+  for issue in issues {
+    if !egHas(seen, issue) {
+      seen.add(issue)
+      ezNote(conv, "converted without " + issue)
+    }
+  }
+}
+
+// The symbols and components a design has made so far, by signature, so a symbol used twice is one.
+class EzRegistry {
+  var symbolSigs: List<string> = List<string>()
+  var symbolNames: List<string> = List<string>()
+  var footprintSigs: List<string> = List<string>()
+  var footprintNames: List<string> = List<string>()
+  var counter: i32 = 0
+}
+
+fn ezIndexOf(list: List<string>, value: string): i32 {
+  for i in 0..list.count {
+    if list[i] == value {
+      return i
+    }
+  }
+  return -1
+}
+
+fn ezUnique(names: List<string>, wanted: string): string {
+  var name = wanted
+  var n = 2
+  while egHas(names, name) {
+    name = wanted + "_" + "${n}"
+    n = n + 1
+  }
+  return name
+}
+
+fn ezCleanName(text: string, fallback: string): string {
+  let t = egTrim(text)
+  if t == "" {
+    return fallback
+  }
+  return t
+}
+
+fn ezDesignator(text: string): string {
+  let t = egTrim(text)
+  if t.indexOf("?") >= 0 {
+    return ""
+  }
+  return t
+}
+
+fn ezPartIndex(design: ImportedDesign, designator: string): i32 {
+  for i in 0..design.parts.count {
+    if design.parts[i].designator == designator {
+      return i
+    }
+  }
+  return -1
+}
+
+// A designator that no part has yet: the wanted one, or the prefix and the next number.
+fn ezFreeDesignator(design: ImportedDesign, wanted: string, prefix: string): string {
+  if wanted != "" && ezPartIndex(design, wanted) < 0 {
+    return wanted
+  }
+  var n = 1
+  while ezPartIndex(design, prefix + "${n}") >= 0 {
+    n = n + 1
+  }
+  return prefix + "${n}"
+}
+
+fn ezSheetOf(doc: EzDoc, index: i32, design: ImportedDesign, lib: PackLibrary, reg: EzRegistry, issues: List<string>) {
+  let sheet = ImportedSheet()
+  sheet.name = doc.title
+  if sheet.name == "" {
+    sheet.name = "Sheet" + "${index + 1}"
+  }
+  let origin = ezFrame(0.0, 0.0, false)
+  for s in doc.shapes {
+    let f = s.split("~")
+    let cmd = ezField(f, 0)
+    if cmd == "W" {
+      let path = ezPath(ezField(f, 1))
+      for sub in path.subs {
+        var k = 0
+        while k + 3 < sub.points.count {
+          let w = ImportedWire()
+          w.x1 = origin.x(sub.points[k])
+          w.y1 = origin.y(sub.points[k + 1])
+          w.x2 = origin.x(sub.points[k + 2])
+          w.y2 = origin.y(sub.points[k + 3])
+          sheet.wires.add(w)
+          k = k + 2
+        }
+      }
+    } else if cmd == "J" {
+      let j = ImportedJunction()
+      j.x = origin.x(ezFieldNum(f, 1, 0.0))
+      j.y = origin.y(ezFieldNum(f, 2, 0.0))
+      sheet.junctions.add(j)
+    } else if cmd == "N" {
+      // N~x~y~rotation~fill~name
+      let l = ImportedLabel()
+      l.name = ezField(f, 5)
+      l.x = origin.x(ezFieldNum(f, 1, 0.0))
+      l.y = origin.y(ezFieldNum(f, 2, 0.0))
+      l.rotation = ezRad(ezFieldNum(f, 3, 0.0))
+      l.kind = ImportedLabelKind.Local
+      if l.name != "" {
+        sheet.labels.add(l)
+      }
+    } else if cmd == "F" {
+      // F~partId~x~y~rotation~id~locked ^^ x~y ^^ name~color~x~y~rotation~anchor~visible
+      let segs = s.split("^^")
+      let c = segs[0].split("~")
+      let l = ImportedLabel()
+      l.x = origin.x(ezFieldNum(c, 2, 0.0))
+      l.y = origin.y(ezFieldNum(c, 3, 0.0))
+      l.rotation = ezRad(ezFieldNum(c, 4, 0.0))
+      l.kind = ImportedLabelKind.Power
+      if segs.count > 2 {
+        l.name = ezField(segs[2].split("~"), 0)
+      }
+      if l.name != "" {
+        sheet.labels.add(l)
+      } else {
+        issues.add("a net flag without a name")
+      }
+    } else if cmd == "LIB" {
+      let subs = s.split("#@$")
+      let c = subs[0].split("~")
+      let lx = ezFieldNum(c, 1, 0.0)
+      let ly = ezFieldNum(c, 2, 0.0)
+      let attrs = ezAttrs(ezField(c, 3))
+      var rotation = ezFieldNum(c, 4, 0.0)
+      if ezField(c, 3) != "" && f64.tryParse(ezField(c, 3)) != null {
+        rotation = ezFieldNum(c, 3, 0.0)
+      }
+      let inner = List<string>()
+      var designator = ""
+      var value = ""
+      var k = 1
+      while k < subs.count {
+        let sf = subs[k].split("~")
+        if ezField(sf, 0) == "T" && ezField(sf, 1) == "P" {
+          designator = ezDesignator(ezField(sf, 12))
+        } else if ezField(sf, 0) == "T" && ezField(sf, 1) == "N" {
+          value = egTrim(ezField(sf, 12))
+        }
+        inner.add(subs[k])
+        k = k + 1
+      }
+      let frame = ezFrame(lx, ly, false)
+      var wanted = ezAttr(attrs, "name")
+      if wanted == "" {
+        wanted = value
+      }
+      let symIssues = List<string>()
+      let sym = ezSymbolOf(inner, frame, ezCleanName(wanted, "Symbol"), symIssues)
+      for i in symIssues {
+        issues.add(i)
+      }
+      let sig = ezSymbolSig(sym)
+      var at = ezIndexOf(reg.symbolSigs, sig)
+      if at < 0 {
+        sym.name = ezUnique(reg.symbolNames, sym.name)
+        reg.symbolSigs.add(sig)
+        reg.symbolNames.add(sym.name)
+        lib.symbols.add(sym)
+        let comp = PackComponent()
+        comp.name = sym.name
+        var pre = ezAttr(attrs, "pre")
+        if pre.indexOf("?") >= 0 {
+          pre = pre.substring(0, pre.indexOf("?"))
+        }
+        if pre == "" {
+          pre = egPrefixOf(designator)
+        }
+        comp.prefix = pre
+        let vp = PackParameter()
+        vp.name = "Value"
+        comp.parameters.add(vp)
+        let gate = PackGate()
+        gate.name = "A"
+        gate.symbol = lib.name + ":" + sym.name
+        comp.gates.add(gate)
+        lib.components.add(comp)
+        at = reg.symbolSigs.count - 1
+      }
+      let symbolName = reg.symbolNames[at]
+      let part = ImportedPart()
+      var prefix = egPrefixOf(designator)
+      if designator == "" {
+        prefix = "U"
+        for comp in lib.components {
+          if comp.name == symbolName {
+            prefix = comp.prefix
+          }
+        }
+      }
+      part.designator = ezFreeDesignator(design, designator, prefix)
+      part.value = ezAttr(attrs, "Value")
+      if part.value == "" {
+        part.value = value
+      }
+      part.component = lib.name + ":" + symbolName
+      for a in attrs {
+        if a.name != "" && a.value != "" && !a.name.startsWith("spice") && a.name != "package" && a.name != "name" && a.name != "pre" {
+          part.parameters.add(a)
+        }
+      }
+      design.parts.add(part)
+      let inst = ImportedInstance()
+      inst.part = part.designator
+      inst.gate = "A"
+      inst.x = origin.x(lx)
+      inst.y = origin.y(ly)
+      inst.rotation = ezRad(rotation)
+      sheet.instances.add(inst)
+    } else if cmd == "B" || cmd == "BE" {
+      issues.add("a bus")
+    } else if cmd == "O" {
+      issues.add("a no-connect flag")
+    } else if cmd == "I" {
+      issues.add("an image")
+    } else if cmd == "P" {
+      issues.add("a pin outside a symbol")
+    } else if cmd != "" && !ezAddGraphic(f, origin, sheet.graphics, false, issues) {
+      issues.add("a '" + cmd + "' shape of the sheet")
+    }
+  }
+  design.sheets.add(sheet)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The board.
+
+class EzCopper {
+  var count: i32 = 2
+
+  fn note(layer: i32) {
+    if layer >= 21 && layer <= 24 {
+      let wanted = 2 + (layer - 20)
+      if wanted > this.count {
+        this.count = wanted
+      }
+    }
+  }
+
+  fn finish() {
+    if this.count % 2 == 1 {
+      this.count = this.count + 1
+    }
+  }
+
+  // The copper layer from the top: 1 is the top, 2 the bottom, 21.. the inner ones. -1 for a layer that is not copper.
+  fn indexOf(layer: i32): i32 {
+    if layer == 1 {
+      return 0
+    }
+    if layer == 2 {
+      return this.count - 1
+    }
+    if layer >= 21 && layer <= 24 && layer - 20 < this.count - 1 {
+      return layer - 20
+    }
+    return -1
+  }
+}
+
+fn ezPairsOf(text: string): List<f64> {
+  let path = ezPath(text)
+  if path.subs.count == 0 {
+    return List<f64>()
+  }
+  return path.subs[0].points
+}
+
+fn ezOutPoints(points: List<f64>, frame: EzFrame): List<f64> {
+  let out = List<f64>()
+  var k = 0
+  while k + 1 < points.count {
+    out.add(frame.x(points[k]))
+    out.add(frame.y(points[k + 1]))
+    k = k + 2
+  }
+  return out
+}
+
+fn ezBoardCopper(shapes: List<string>, copper: EzCopper) {
+  for s in shapes {
+    let f = s.split("~")
+    if ezField(f, 0) == "LIB" {
+      let subs = s.split("#@$")
+      var k = 1
+      while k < subs.count {
+        copper.note(ezShapeLayer(subs[k].split("~")))
+        k = k + 1
+      }
+    } else {
+      copper.note(ezShapeLayer(f))
+    }
+  }
+}
+
+fn ezBoardOf(doc: EzDoc, design: ImportedDesign, lib: PackLibrary, reg: EzRegistry, hasSchematic: bool, conv: ImportedConversion, issues: List<string>) {
+  let board = ImportedBoard()
+  design.board = board
+  let copper = EzCopper()
+  ezBoardCopper(doc.shapes, copper)
+  copper.finish()
+  board.copperCount = copper.count
+  let origin = ezFrame(0.0, 0.0, false)
+  // The design rules: the clearance, when the file states it (in 10 mil).
+  let root = doc.root
+  if root != null {
+    let drc = root.get("DRCRULE")
+    if drc != null && drc.isObject() {
+      var rule = drc
+      let named = drc.get("Default")
+      if named != null && named.isObject() {
+        rule = named
+      }
+      let clearance = rule.num("clearance", rule.num("safeClearance", 0.0))
+      board.rules.clearance = ezSnap(clearance * 0.254)
+    }
+  }
+  let pieces = List<List<f64>>()
+  let loops = List<List<f64>>()
+  var partCount = 0
+  for s in doc.shapes {
+    let f = s.split("~")
+    let cmd = ezField(f, 0)
+    if cmd == "TRACK" {
+      let layerId = (i32)ezFieldNum(f, 2, 1.0)
+      let at = copper.indexOf(layerId)
+      let points = ezPairsOf(ezField(f, 4))
+      if layerId == 10 {
+        pieces.add(ezOutPoints(points, origin))
+      } else if at >= 0 {
+        let t = ImportedTrack()
+        t.net = ezField(f, 3)
+        t.copper = at
+        t.width = origin.len(ezFieldNum(f, 1, 1.0))
+        t.points = ezOutPoints(points, origin)
+        board.tracks.add(t)
+      } else {
+        let layer = ezLayer(layerId, false)
+        ezAddLines(board.graphics, points, origin, layer.role, 0, origin.len(ezFieldNum(f, 1, 0.0)), false)
+      }
+    } else if cmd == "VIA" {
+      let v = ImportedVia()
+      v.x = origin.x(ezFieldNum(f, 1, 0.0))
+      v.y = origin.y(ezFieldNum(f, 2, 0.0))
+      v.diameter = origin.len(ezFieldNum(f, 3, 0.0))
+      v.net = ezField(f, 4)
+      v.drill = origin.len(ezFieldNum(f, 5, 0.0) * 2.0)
+      v.fromCopper = 0
+      v.toCopper = copper.count - 1
+      board.vias.add(v)
+    } else if cmd == "HOLE" {
+      let h = ImportedHole()
+      h.x = origin.x(ezFieldNum(f, 1, 0.0))
+      h.y = origin.y(ezFieldNum(f, 2, 0.0))
+      h.drill = origin.len(ezFieldNum(f, 3, 0.0))
+      board.holes.add(h)
+    } else if cmd == "COPPERAREA" {
+      let layerId = (i32)ezFieldNum(f, 2, 1.0)
+      let at = copper.indexOf(layerId)
+      if at < 0 {
+        issues.add("a copper area on a layer that is not copper")
+      } else {
+        let z = ImportedZone()
+        z.net = ezField(f, 3)
+        z.copper = at
+        z.points = ezOutPoints(ezPairsOf(ezField(f, 4)), origin)
+        z.clearance = origin.len(ezFieldNum(f, 5, 0.0))
+        z.minWidth = origin.len(ezFieldNum(f, 1, 0.0))
+        z.thermal = ezField(f, 8) != "direct"
+        if z.points.count >= 6 {
+          board.zones.add(z)
+        }
+      }
+    } else if cmd == "SOLIDREGION" {
+      let layerId = (i32)ezFieldNum(f, 1, 1.0)
+      let regionType = ezField(f, 4)
+      let points = ezOutPoints(ezPairsOf(ezField(f, 3)), origin)
+      let at = copper.indexOf(layerId)
+      if points.count < 6 {
+        issues.add("a region with fewer than three corners")
+      } else if regionType == "cutout" {
+        let poly = ImportedPolygon()
+        poly.points = points
+        board.cutouts.add(poly)
+      } else if regionType == "npth" {
+        issues.add("a non-plated slot region")
+      } else if at >= 0 {
+        let z = ImportedZone()
+        z.net = ezField(f, 2)
+        z.copper = at
+        z.points = points
+        z.thermal = false
+        board.zones.add(z)
+      } else {
+        let layer = ezLayer(layerId, false)
+        let shape = ezNewShape(PackShapeKind.Polygon, layer.role, 0)
+        shape.points = points
+        shape.filled = true
+        board.graphics.add(shape)
+      }
+    } else if cmd == "CIRCLE" {
+      let layerId = (i32)ezFieldNum(f, 5, 3.0)
+      if layerId == 10 {
+        loops.add(egCirclePolygon(origin.x(ezFieldNum(f, 1, 0.0)), origin.y(ezFieldNum(f, 2, 0.0)), origin.len(ezFieldNum(f, 3, 0.0))))
+      } else {
+        let layer = ezLayer(layerId, false)
+        ezAddCircle(board.graphics, ezFieldNum(f, 1, 0.0), ezFieldNum(f, 2, 0.0), ezFieldNum(f, 3, 0.0), origin, layer.role, 0, origin.len(ezFieldNum(f, 4, 0.0)), false)
+      }
+    } else if cmd == "ARC" {
+      let layerId = (i32)ezFieldNum(f, 2, 3.0)
+      if layerId == 10 {
+        let path = ezPath(ezField(f, 4))
+        for sub in path.subs {
+          pieces.add(ezOutPoints(sub.points, origin))
+        }
+      } else {
+        let layer = ezLayer(layerId, false)
+        ezAddPathShapes(board.graphics, ezField(f, 4), origin, layer.role, 0, origin.len(ezFieldNum(f, 1, 0.0)), false, issues)
+      }
+    } else if cmd == "RECT" {
+      let layerId = (i32)ezFieldNum(f, 5, 3.0)
+      let x = ezFieldNum(f, 1, 0.0)
+      let y = ezFieldNum(f, 2, 0.0)
+      let w = ezFieldNum(f, 3, 0.0)
+      let h = ezFieldNum(f, 4, 0.0)
+      if layerId == 10 {
+        let poly = List<f64>()
+        poly.add(origin.x(x))
+        poly.add(origin.y(y))
+        poly.add(origin.x(x + w))
+        poly.add(origin.y(y))
+        poly.add(origin.x(x + w))
+        poly.add(origin.y(y + h))
+        poly.add(origin.x(x))
+        poly.add(origin.y(y + h))
+        loops.add(poly)
+      } else {
+        let layer = ezLayer(layerId, false)
+        ezAddRect(board.graphics, x, y, w, h, origin, layer.role, 0, 0.0, false)
+      }
+    } else if cmd == "TEXT" {
+      let layer = ezLayer((i32)ezFieldNum(f, 7, 3.0), false)
+      let t = ezTextShape(f, origin, layer.role, 0, false)
+      if t != null {
+        board.graphics.add(t)
+      }
+    } else if cmd == "LIB" {
+      partCount = partCount + 1
+      ezPlaceFootprint(s, partCount, design, board, lib, reg, hasSchematic, issues)
+    } else if cmd == "PAD" {
+      issues.add("a pad that belongs to no footprint")
+    } else if cmd == "SVGNODE" {
+      issues.add("a 3D model")
+    } else if cmd == "DIMENSION" {
+      issues.add("a dimension")
+    } else if cmd != "" {
+      issues.add("a '" + cmd + "' shape of the board")
+    }
+  }
+  // The edge: the longest closed loop, and the rest are cut-outs.
+  let chained = egChain(pieces)
+  for l in chained.loops {
+    loops.add(l)
+  }
+  if chained.open > 0 {
+    issues.add("a line of the board's edge that is not closed")
+  }
+  var bestArea = 0.0
+  var best = -1
+  for i in 0..loops.count {
+    let a = Math.abs(egSignedArea(loops[i]))
+    if a > bestArea {
+      bestArea = a
+      best = i
+    }
+  }
+  for i in 0..loops.count {
+    if i == best {
+      board.outline = loops[i]
+    } else {
+      let poly = ImportedPolygon()
+      poly.points = loops[i]
+      board.cutouts.add(poly)
+    }
+  }
+}
+
+// A footprint of the board (a LIB): its part, its footprint in the design's library, its placement and the nets of its pads.
+fn ezPlaceFootprint(shape: string, number: i32, design: ImportedDesign, board: ImportedBoard, lib: PackLibrary, reg: EzRegistry, hasSchematic: bool, issues: List<string>) {
+  let subs = shape.split("#@$")
+  let c = subs[0].split("~")
+  let lx = ezFieldNum(c, 1, 0.0)
+  let ly = ezFieldNum(c, 2, 0.0)
+  var attrs = List<PackParameter>()
+  var rotation = ezFieldNum(c, 3, 0.0)
+  if f64.tryParse(ezField(c, 3)) == null {
+    attrs = ezAttrs(ezField(c, 3))
+    rotation = ezFieldNum(c, 4, 0.0)
+  }
+  let inner = List<string>()
+  var designator = ""
+  var value = ""
+  var k = 1
+  while k < subs.count {
+    let sf = subs[k].split("~")
+    if ezField(sf, 0) == "TEXT" && ezField(sf, 1) == "P" {
+      designator = ezDesignator(ezField(sf, 10))
+    } else if ezField(sf, 0) == "TEXT" && ezField(sf, 1) == "N" {
+      value = egTrim(ezField(sf, 10))
+    }
+    inner.add(subs[k])
+    k = k + 1
+  }
+  let bottom = ezIsBottom(inner)
+  let fpIssues = List<string>()
+  let fp = ezFootprintOf(inner, ezFrame(lx, ly, bottom), bottom, ezCleanName(ezAttr(attrs, "package"), "Footprint" + "${number}"), fpIssues)
+  for i in fpIssues {
+    issues.add(i)
+  }
+  let sig = ezFootprintSig(fp)
+  var at = ezIndexOf(reg.footprintSigs, sig)
+  if at < 0 {
+    fp.name = ezUnique(reg.footprintNames, fp.name)
+    reg.footprintSigs.add(sig)
+    reg.footprintNames.add(fp.name)
+    lib.footprints.add(fp)
+    at = reg.footprintSigs.count - 1
+  }
+  let reference = lib.name + ":" + reg.footprintNames[at]
+  // The part: the schematic's, when it has one of that designator.
+  var name = designator
+  if name == "" {
+    name = ezFreeDesignator(design, "", "U")
+  }
+  let found = ezPartIndex(design, name)
+  if found >= 0 {
+    design.parts[found].footprint = reference
+  } else {
+    let part = ImportedPart()
+    part.designator = name
+    part.value = value
+    part.footprint = reference
+    design.parts.add(part)
+  }
+  let placement = ImportedPlacement()
+  placement.part = name
+  placement.x = ezSnap(lx * 0.254)
+  placement.y = ezSnap(0.0 - ly * 0.254)
+  placement.rotation = ezRad(rotation)
+  placement.bottom = bottom
+  board.placements.add(placement)
+  for s in inner {
+    let f = s.split("~")
+    if ezField(f, 0) == "PAD" && ezField(f, 7) != "" {
+      let pn = ImportedPadNet()
+      pn.net = ezField(f, 7)
+      pn.part = name
+      pn.pad = ezField(f, 8)
+      board.padNets.add(pn)
+    }
+  }
+}
+
+// A schematic file and a board file, either of them or both ("" for the one that is not given), as one design. A project file holding both
+// may be given as either. `name` is the design's.
+fn readEasyedaDesign(schematic: string, board: string, name: string): ImportedConversion {
+  let conv = ImportedConversion()
+  conv.design.name = name
+  if schematic == "" && board == "" {
+    conv.error = "There is no file to read."
+    return conv
+  }
+  let docs = List<EzDoc>()
+  if schematic != "" {
+    let found = ezOpenAll(schematic)
+    let bad = ezFirstError(found)
+    if bad != "" {
+      conv.error = "The schematic: " + bad
+      return conv
+    }
+    for d in found {
+      docs.add(d)
+    }
+  }
+  if board != "" {
+    let found = ezOpenAll(board)
+    let bad = ezFirstError(found)
+    if bad != "" {
+      conv.error = "The board: " + bad
+      return conv
+    }
+    for d in found {
+      docs.add(d)
+    }
+  }
+  let design = conv.design
+  let lib = PackLibrary()
+  lib.source = "own"
+  lib.name = name
+  if lib.name == "" {
+    lib.name = "easyeda"
+  }
+  design.libraries.add(lib)
+  design.unit = "10 mil"
+  let reg = EzRegistry()
+  let issues = List<string>()
+  var sheets = 0
+  for d in docs {
+    if d.kind == "schematic" {
+      ezSheetOf(d, sheets, design, lib, reg, issues)
+      sheets = sheets + 1
+    }
+  }
+  var boardDoc: EzDoc? = null
+  for d in docs {
+    if d.kind == "board" && boardDoc == null {
+      boardDoc = d
+    } else if d.kind != "board" && d.kind != "schematic" {
+      ezNote(conv, "converted without a " + d.kind + " file (import it as a part)")
+    }
+  }
+  if sheets == 0 && boardDoc == null {
+    conv.error = "The files hold no schematic and no board."
+    return conv
+  }
+  // EasyEDA joins equal net names across the sheets of a project.
+  if design.sheets.count > 1 {
+    for sheet in design.sheets {
+      for label in sheet.labels {
+        if label.kind == ImportedLabelKind.Local {
+          label.kind = ImportedLabelKind.Global
+        }
+      }
+    }
+  }
+  if boardDoc != null {
+    ezBoardOf(boardDoc, design, lib, reg, sheets > 0, conv, issues)
+  }
+  ezNoteAll(conv, issues)
+  return conv
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// EasyEDA Pro.
+//
+// Pro's `.epro` is a zip of files whose inner format is not published: EasyEDA's documentation covers Standard's JSON only, and Pro's
+// `.epro` files hold their documents in a line-oriented format that has no public description. Reading one would mean guessing at it, so
+// it is refused with that reason rather than half-read. The page unzips nothing for it.

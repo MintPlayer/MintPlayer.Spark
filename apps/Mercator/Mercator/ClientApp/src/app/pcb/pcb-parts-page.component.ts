@@ -66,7 +66,7 @@ interface Details {
  * - **A built-in part** shows its licence and where it comes from, and is copied into the user's parts. A component copies its
  *   symbols and footprints too, reusing the copies the user has.
  * - **One of the user's parts** opens. A symbol's or footprint's library can be changed here, as no other page shows it.
- * - **"Import KiCad parts…"** reads KiCad's own files into the user's parts.
+ * - **"Import parts…"** reads KiCad's and EAGLE's own library files, and EasyEDA's symbol and footprint files, into the user's parts.
  */
 @Component({
   selector: 'app-pcb-parts-page',
@@ -380,7 +380,7 @@ export default class PcbPartsPageComponent {
     }
   }
 
-  /** "Import KiCad parts…": the files picked, read into the user's parts. */
+  /** "Import parts…": the files picked, read into the user's parts. */
   protected async importFiles(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
@@ -391,7 +391,7 @@ export default class PcbPartsPageComponent {
     this.notice.set(null);
     this.skipped.set([]);
     try {
-      const outcome = await this.library.importKicad(files);
+      const outcome = await this.library.importParts(files);
       this.skipped.set(outcome.skipped);
       this.notice.set(fillText(this.lang.t('app.pcbPartsImported'), outcome.made));
       await this.loadMine();

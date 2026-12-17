@@ -107,6 +107,10 @@ export interface FabPart {
   readonly parameters: Readonly<Record<string, string>>;
   /** Left out of the assembly ("do not populate"): in neither the BOM nor the CPL. */
   readonly dnp: boolean;
+  /** For Gerber X3 and IPC-2581, all optional: how it is mounted (read from its pads when absent), its height in mm, and its body's outline (absolute polygon; the box of its pads when absent). */
+  readonly mount?: 'TH' | 'SMD' | 'Other';
+  readonly height?: number;
+  readonly outline?: readonly number[];
 }
 
 export interface FabBoard {
@@ -147,6 +151,10 @@ export interface FabOptions {
   readonly job: boolean;
   readonly bom: boolean;
   readonly cpl: boolean;
+  /** More files, each off by default: the IPC-D-356A netlist for the electrical test, Gerber X3's component layers, and IPC-2581 revision C. */
+  readonly ipcD356: boolean;
+  readonly gerberX3: boolean;
+  readonly ipc2581: boolean;
   /** Degrees added to a part's rotation in the CPL, by footprint name (a fab's reel orientation differs from the footprint's). */
   readonly rotationOffsets: Readonly<Record<string, number>>;
   /** The board's stack-up, for the job file's `MaterialStackup`; without it the job file has none. */

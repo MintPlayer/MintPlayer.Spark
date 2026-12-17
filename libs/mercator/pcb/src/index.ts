@@ -14,6 +14,7 @@ export * from './pours';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
 export * from './fab';
+export { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 export * from './board-document';
 export * from './board-reference';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
@@ -32,3 +33,39 @@ export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 export * from './generated/autoroute';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
+// The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.
+export {
+  KicadOutBoard,
+  KicadOutDesign,
+  KicadOutFile,
+  KicadOutFootprint,
+  KicadOutInstance,
+  KicadOutKeepOut,
+  KicadOutLabel,
+  KicadOutLine,
+  KicadOutNet,
+  KicadOutNetClass,
+  KicadOutPadNet,
+  KicadOutPoint,
+  KicadOutPolygon,
+  KicadOutProperty,
+  KicadOutSheet,
+  KicadOutSheetPort,
+  KicadOutSheetSymbol,
+  KicadOutSymbol,
+  KicadOutText,
+  KicadOutTrack,
+  KicadOutVia,
+  KicadOutWire,
+  KicadOutZone,
+  kicadCopperName,
+  writeKicadProject,
+} from './generated/kicadwrite';
+// P8 (issue #851): the XML reader, EAGLE import (.lbr into the pack model, .sch and .brd into an ImportedDesign) and the design drawing builder.
+export { parseXml, XmlAttr, XmlNode, XmlParse } from './generated/xml';
+export { readEagleDesign, readEagleLibrary } from './generated/eagle';
+// EasyEDA Standard's source JSON (#851 P8 I4), and the JSON reader it is built on.
+export { easyedaKind, readEasyedaDesign, readEasyedaPart } from './generated/easyeda';
+export { parseJson, JsonKind, JsonMember, JsonParse, JsonValue } from './generated/json';
+export * from './generated/importdesign';
+export { importedDesignToDrawing } from './design-drawing';

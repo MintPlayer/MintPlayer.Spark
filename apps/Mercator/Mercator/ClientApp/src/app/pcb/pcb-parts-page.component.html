@@ -24,7 +24,7 @@
           <option [ngValue]="option.value">{{ option.label | t }}</option>
         }
       </bs-select>
-      <input #importInput type="file" multiple hidden accept=".kicad_sym,.kicad_mod" (change)="importFiles($event)" data-pcb-parts-import-input />
+      <input #importInput type="file" multiple hidden accept=".kicad_sym,.kicad_mod,.lbr,.json" (change)="importFiles($event)" data-pcb-parts-import-input />
       <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.pcbPartsImportTitle' | t" (click)="importInput.click()" data-pcb-parts-import>
         {{ 'app.pcbPartsImport' | t }}
       </button>

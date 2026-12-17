@@ -220,6 +220,8 @@ export const PCB_FREEZE = 'pcbFreeze';
 export const PCB_FAB = 'pcbFab';
 export const PCB_BOM = 'pcbBom';
 export const PCB_BOARD_EXPORT = 'pcbBoardExport';
+/** The page's own KiCad export (§5.11 I6): the design as a KiCad project, zipped. */
+export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
@@ -233,4 +235,5 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BOM,
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
+  PCB_KICAD_EXPORT,
 ];

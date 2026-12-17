@@ -119,6 +119,7 @@ import {
   PCB_BOM,
   PCB_FAB,
   PCB_FREEZE,
+  PCB_KICAD_EXPORT,
   PIN_GRID,
   type InputSettings,
   PCB_SAVE_LIBRARY,
@@ -3762,6 +3763,10 @@ export class DrawingViewerComponent {
         return;
       case PCB_BOARD_EXPORT:
         void this.afterLinks('app.linkOutputBoardExport', () => void this.pcbOutputs.openExport());
+        return;
+      case PCB_KICAD_EXPORT:
+        // §5.11 I6: the design as a KiCad project, after the links' question as the other outputs.
+        void this.afterLinks('app.linkOutputKicad', () => void this.pcbOutputs.exportKicad());
         return;
       case PCB_BOARD3D:
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.

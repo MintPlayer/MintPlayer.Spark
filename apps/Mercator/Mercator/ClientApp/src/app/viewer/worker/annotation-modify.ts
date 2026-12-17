@@ -193,7 +193,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }
-    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d') {
+    if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }

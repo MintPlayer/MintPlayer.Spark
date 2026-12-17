@@ -1,0 +1,411 @@
+// An IPC-2581 revision C writer (docs/mercator_pcb_PRD.md §5.7, D15, D16): the whole board in one XML file, export only. It holds
+// Content (the layers, the BOM and the step it refers to, and the dictionary of the standard shapes), LogisticHeader, HistoryRecord,
+// Bom, and Ecad: CadHeader (units: millimetres), CadData with the layers, the Stackup and the Step (the profile, the packages, the
+// components, the logical nets and one LayerFeature per layer with its pads, tracks, regions and holes).
+//
+// The writer takes plain numbers and texts; fab.ts decides what goes on which layer. The XML is written by the small helpers here,
+// which escape the five characters (& < > " ').
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { decimalText } from "./gerber"
+
+// Text for an attribute or an element: & < > " ' as entities. The ampersand goes first.
+fn xmlText(text: string): string {
+  var t = text.replaceAll("&", "&amp;")
+  t = t.replaceAll("<", "&lt;")
+  t = t.replaceAll(">", "&gt;")
+  t = t.replaceAll("\"", "&quot;")
+  t = t.replaceAll("'", "&apos;")
+  return t
+}
+
+// ` name="value"`, the value escaped.
+fn xmlAttr(name: string, value: string): string {
+  return " " + name + "=\"" + xmlText(value) + "\""
+}
+
+fn mmText(v: f64): string => decimalText(v, 6)
+
+// Spaces for a depth of nesting.
+fn indent(depth: i32): string {
+  var s = ""
+  for i in 0..depth {
+    s = s + "  "
+  }
+  return s
+}
+
+// An id that is safe to refer to: letters, digits and underscores.
+fn xmlId(text: string): string {
+  var result = ""
+  for i in 0..text.len() {
+    let c = text.substring(i, i + 1)
+    if "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.".contains(c) {
+      result = result + c
+    } else {
+      result = result + "_"
+    }
+  }
+  return result
+}
+
+// One layer: its name, its function (CONDUCTOR, SILKSCREEN, DRILL, ...), its side (TOP, BOTTOM, INTERNAL, ALL) and what it holds.
+class Ipc2581Layer {
+  var name: string = ""
+  var layerFunction: string = ""
+  var side: string = "TOP"
+  var polarity: string = "POSITIVE"
+  // A copper layer's thickness in mm, for the stackup; 0 for a layer that is not in it.
+  var thickness: f64 = 0.0
+  // The features, as XML lines at the depth of a LayerFeature's children.
+  var features: List<string> = List<string>()
+}
+
+// A bill-of-materials line: what the parts share and where they are.
+class Ipc2581BomItem {
+  var partNumber: string = ""
+  var description: string = ""
+  var packageName: string = ""
+  var designators: List<string> = List<string>()
+  var bottom: List<bool> = List<bool>()
+  var populate: List<bool> = List<bool>()
+}
+
+class Ipc2581Writer {
+  var software: string = ""
+  var version: string = ""
+  var date: string = ""
+  var projectName: string = ""
+  var boardThickness: f64 = 1.6
+  var stepName: string = "board"
+  var layers: List<Ipc2581Layer> = List<Ipc2581Layer>()
+  var bom: List<Ipc2581BomItem> = List<Ipc2581BomItem>()
+  private var profile: List<f64> = List<f64>()
+  private var shapeIds: List<string> = List<string>()
+  private var shapeText: List<string> = List<string>()
+  private var packages: List<string> = List<string>()
+  private var packageBody: List<string> = List<string>()
+  private var components: List<string> = List<string>()
+  private var netNames: List<string> = List<string>()
+  private var netPins: List<string> = List<string>()
+
+  fn setProfile(points: List<f64>) {
+    this.profile = points
+  }
+
+  // The index of a layer, made when it is new.
+  fn layer(name: string, layerFunction: string, side: string, thickness: f64): i32 {
+    for i in 0..this.layers.count {
+      if this.layers[i].name == name {
+        return i
+      }
+    }
+    let l = Ipc2581Layer()
+    l.name = name
+    l.layerFunction = layerFunction
+    l.side = side
+    l.thickness = thickness
+    this.layers.add(l)
+    return this.layers.count - 1
+  }
+
+  // The id of a standard shape in the dictionary, defined once. `kind` is circle, rect, oval or poly; a polygon's points are
+  // relative to the flash point.
+  private fn shape(kind: string, w: f64, h: f64, points: List<f64>): string {
+    var id = ""
+    var body = ""
+    if kind == "circle" {
+      id = "CIRCLE_" + xmlId(mmText(w))
+      body = "<Circle" + xmlAttr("diameter", mmText(w)) + "/>"
+    } else if kind == "rect" {
+      id = "RECT_" + xmlId(mmText(w)) + "X" + xmlId(mmText(h))
+      body = "<RectCenter" + xmlAttr("width", mmText(w)) + xmlAttr("height", mmText(h)) + "/>"
+    } else if kind == "oval" {
+      id = "OVAL_" + xmlId(mmText(w)) + "X" + xmlId(mmText(h))
+      body = "<Oval" + xmlAttr("width", mmText(w)) + xmlAttr("height", mmText(h)) + "/>"
+    } else {
+      var key = ""
+      for i in 0..points.count {
+        key = key + mmText(points[i]) + ","
+      }
+      id = "POLY_" + xmlId(key)
+      body = "<Contour>" + this.polygon(points) + "</Contour>"
+    }
+    for i in 0..this.shapeIds.count {
+      if this.shapeIds[i] == id {
+        return id
+      }
+    }
+    this.shapeIds.add(id)
+    this.shapeText.add("<EntryStandard" + xmlAttr("id", id) + ">" + body + "</EntryStandard>")
+    return id
+  }
+
+  // A polygon element: x, y pairs, closed by its last step back to the first point.
+  private fn polygon(points: List<f64>): string {
+    let n = points.count / 2
+    var s = "<Polygon>"
+    s = s + "<PolyBegin" + xmlAttr("x", mmText(points[0])) + xmlAttr("y", mmText(points[1])) + "/>"
+    for i in 1..n {
+      s = s + "<PolyStepSegment" + xmlAttr("x", mmText(points[i * 2])) + xmlAttr("y", mmText(points[i * 2 + 1])) + "/>"
+    }
+    s = s + "<PolyStepSegment" + xmlAttr("x", mmText(points[0])) + xmlAttr("y", mmText(points[1])) + "/>"
+    return s + "</Polygon>"
+  }
+
+  private fn xform(rotation: f64, mirror: bool): string {
+    var turn = rotation - Math.floor(rotation / 360.0) * 360.0
+    if turn == 0.0 && !mirror {
+      return ""
+    }
+    var s = "<Xform" + xmlAttr("rotation", decimalText(turn, 6))
+    if mirror {
+      s = s + xmlAttr("mirror", "true")
+    }
+    return s + "/>"
+  }
+
+  // A pad on a layer: a flash of a standard shape. A polygon's points are absolute; it is made relative to (x, y) here.
+  fn pad(layerIndex: i32, net: string, x: f64, y: f64, kind: string, w: f64, h: f64, rotation: f64, points: List<f64>) {
+    var id = ""
+    if kind == "poly" {
+      let relative = List<f64>()
+      for i in 0..points.count / 2 {
+        relative.add(points[i * 2] - x)
+        relative.add(points[i * 2 + 1] - y)
+      }
+      id = this.shape(kind, 0.0, 0.0, relative)
+    } else {
+      id = this.shape(kind, w, h, points)
+    }
+    var line = "<Set" + xmlAttr("net", net) + "><Pad>"
+    if kind != "poly" {
+      line = line + this.xform(rotation, false)
+    }
+    line = line + "<Location" + xmlAttr("x", mmText(x)) + xmlAttr("y", mmText(y)) + "/><StandardPrimitiveRef" + xmlAttr("id", id) + "/></Pad></Set>"
+    this.layers[layerIndex].features.add(line)
+  }
+
+  // A track: a polyline of round ends and joins.
+  fn track(layerIndex: i32, net: string, width: f64, points: List<f64>) {
+    var line = "<Set" + xmlAttr("net", net) + "><Features><Polyline>"
+    line = line + "<PolyBegin" + xmlAttr("x", mmText(points[0])) + xmlAttr("y", mmText(points[1])) + "/>"
+    for i in 1..points.count / 2 {
+      line = line + "<PolyStepSegment" + xmlAttr("x", mmText(points[i * 2])) + xmlAttr("y", mmText(points[i * 2 + 1])) + "/>"
+    }
+    line = line + "<LineDesc" + xmlAttr("lineEnd", "ROUND") + xmlAttr("lineWidth", mmText(width)) + "/></Polyline></Features></Set>"
+    this.layers[layerIndex].features.add(line)
+  }
+
+  // A solid area: a pour's piece, or a filled drawing.
+  fn region(layerIndex: i32, net: string, points: List<f64>) {
+    if points.count < 6 {
+      return
+    }
+    var line = "<Set" + xmlAttr("net", net) + "><Features><Contour>" + this.polygon(points) + "</Contour></Features></Set>"
+    this.layers[layerIndex].features.add(line)
+  }
+
+  // A hole of a drill layer: its diameter, its plating and its place.
+  fn hole(layerIndex: i32, net: string, x: f64, y: f64, diameter: f64, plated: bool) {
+    var status = "NONPLATED"
+    if plated {
+      status = "PLATED"
+    }
+    var line = "<Set" + xmlAttr("net", net) + "><Hole" + xmlAttr("name", "H" + "${this.layers[layerIndex].features.count + 1}")
+    line = line + xmlAttr("diameter", mmText(diameter)) + xmlAttr("platingStatus", status) + xmlAttr("plusTol", "0") + xmlAttr("minusTol", "0")
+    line = line + xmlAttr("x", mmText(x)) + xmlAttr("y", mmText(y)) + "/></Set>"
+    this.layers[layerIndex].features.add(line)
+  }
+
+  // A package (a footprint), once: its outline and, per pin, `packagePin`. The index of the package.
+  fn beginPackage(name: string, outline: List<f64>): bool {
+    for i in 0..this.packages.count {
+      if this.packages[i] == name {
+        return false
+      }
+    }
+    this.packages.add(name)
+    var body = ""
+    if outline.count >= 6 {
+      body = "<Outline>" + this.polygon(outline) + "<LineDesc" + xmlAttr("lineEnd", "ROUND") + xmlAttr("lineWidth", "0.1") + "/></Outline>"
+    }
+    this.packageBody.add(body)
+    return true
+  }
+
+  // A pin of the package begun last, in the package's own coordinates.
+  fn packagePin(number: string, x: f64, y: f64, kind: string, w: f64, h: f64, rotation: f64, points: List<f64>) {
+    var id = ""
+    if kind == "poly" {
+      let relative = List<f64>()
+      for i in 0..points.count / 2 {
+        relative.add(points[i * 2] - x)
+        relative.add(points[i * 2 + 1] - y)
+      }
+      id = this.shape(kind, 0.0, 0.0, relative)
+    } else {
+      id = this.shape(kind, w, h, points)
+    }
+    let last = this.packages.count - 1
+    var pin = "<Pin" + xmlAttr("number", number) + ">"
+    if kind != "poly" {
+      pin = pin + this.xform(rotation, false)
+    }
+    pin = pin + "<Location" + xmlAttr("x", mmText(x)) + xmlAttr("y", mmText(y)) + "/><StandardPrimitiveRef" + xmlAttr("id", id) + "/></Pin>"
+    this.packageBody[last] = this.packageBody[last] + pin
+  }
+
+  // A placed part. `mount` is SMT, THMT or OTHER.
+  fn component(reference: string, packageName: string, bottom: bool, x: f64, y: f64, rotation: f64, partNumber: string, mount: string) {
+    var layerRef = this.topName()
+    if bottom {
+      layerRef = this.bottomName()
+    }
+    var line = "<Component" + xmlAttr("refDes", reference) + xmlAttr("packageRef", packageName) + xmlAttr("layerRef", layerRef)
+    line = line + xmlAttr("mountType", mount) + xmlAttr("part", partNumber) + ">"
+    line = line + this.xform(rotation, bottom) + "<Location" + xmlAttr("x", mmText(x)) + xmlAttr("y", mmText(y)) + "/></Component>"
+    this.components.add(line)
+  }
+
+  // A pin of a net: the logical net's membership.
+  fn netPin(net: string, reference: string, pin: string) {
+    var index = -1
+    for i in 0..this.netNames.count {
+      if this.netNames[i] == net {
+        index = i
+      }
+    }
+    if index < 0 {
+      this.netNames.add(net)
+      this.netPins.add("")
+      index = this.netNames.count - 1
+    }
+    this.netPins[index] = this.netPins[index] + "<PinRef" + xmlAttr("componentRef", reference) + xmlAttr("pin", pin) + "/>"
+  }
+
+  private fn topName(): string {
+    for l in this.layers {
+      if l.layerFunction == "CONDUCTOR" && l.side == "TOP" {
+        return l.name
+      }
+    }
+    return ""
+  }
+
+  private fn bottomName(): string {
+    for l in this.layers {
+      if l.layerFunction == "CONDUCTOR" && l.side == "BOTTOM" {
+        return l.name
+      }
+    }
+    return ""
+  }
+
+  fn text(): string {
+    let o = List<string>()
+    o.add("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+    o.add("<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://webstds.ipc.org/2581 http://webstds.ipc.org/2581/IPC-2581C.xsd\">")
+    // Content: what the file holds, and the dictionary of the standard shapes.
+    o.add(indent(1) + "<Content" + xmlAttr("roleRef", "Owner") + ">")
+    o.add(indent(2) + "<FunctionMode" + xmlAttr("mode", "USERDEF") + "/>")
+    o.add(indent(2) + "<StepRef" + xmlAttr("name", this.stepName) + "/>")
+    for l in this.layers {
+      o.add(indent(2) + "<LayerRef" + xmlAttr("name", l.name) + "/>")
+    }
+    o.add(indent(2) + "<BomRef" + xmlAttr("name", "Bom") + "/>")
+    o.add(indent(2) + "<DictionaryStandard" + xmlAttr("units", "MILLIMETER") + ">")
+    for s in this.shapeText {
+      o.add(indent(3) + s)
+    }
+    o.add(indent(2) + "</DictionaryStandard>")
+    o.add(indent(1) + "</Content>")
+    // LogisticHeader: who wrote it.
+    o.add(indent(1) + "<LogisticHeader>")
+    o.add(indent(2) + "<Role" + xmlAttr("id", "Owner") + xmlAttr("roleFunction", "SENDER") + "/>")
+    o.add(indent(2) + "<Enterprise" + xmlAttr("id", "MINTPLAYER") + xmlAttr("code", "NONE") + "/>")
+    o.add(indent(2) + "<Person" + xmlAttr("name", this.software) + xmlAttr("enterpriseRef", "MINTPLAYER") + xmlAttr("roleRef", "Owner") + "/>")
+    o.add(indent(1) + "</LogisticHeader>")
+    o.add(indent(1) + "<HistoryRecord" + xmlAttr("number", "1") + xmlAttr("origination", this.date) + xmlAttr("software", this.software) + xmlAttr("lastChange", this.date) + ">")
+    o.add(indent(2) + "<FileRevision" + xmlAttr("fileRevisionId", "1") + xmlAttr("comment", this.projectName) + xmlAttr("label", "Mercator") + ">")
+    o.add(indent(3) + "<SoftwarePackage" + xmlAttr("name", this.software) + xmlAttr("revision", this.version) + xmlAttr("vendor", "MintPlayer") + "/>")
+    o.add(indent(2) + "</FileRevision>")
+    o.add(indent(1) + "</HistoryRecord>")
+    // Bom.
+    o.add(indent(1) + "<Bom" + xmlAttr("name", "Bom") + ">")
+    o.add(indent(2) + "<BomHeader" + xmlAttr("assembly", this.projectName) + xmlAttr("revision", "1") + ">")
+    o.add(indent(3) + "<StepRef" + xmlAttr("name", this.stepName) + "/>")
+    o.add(indent(2) + "</BomHeader>")
+    for item in this.bom {
+      o.add(indent(2) + "<BomItem" + xmlAttr("OEMDesignNumberRef", item.partNumber) + xmlAttr("quantity", "${item.designators.count}") + xmlAttr("pinCount", "0") + xmlAttr("category", "ELECTRICAL") + ">")
+      for i in 0..item.designators.count {
+        var layerRef = this.topName()
+        if item.bottom[i] {
+          layerRef = this.bottomName()
+        }
+        var populate = "false"
+        if item.populate[i] {
+          populate = "true"
+        }
+        o.add(indent(3) + "<RefDes" + xmlAttr("name", item.designators[i]) + xmlAttr("packageRef", item.packageName) + xmlAttr("populate", populate) + xmlAttr("layerRef", layerRef) + "/>")
+      }
+      o.add(indent(3) + "<Characteristics" + xmlAttr("category", "ELECTRICAL") + "/>")
+      o.add(indent(2) + "</BomItem>")
+    }
+    o.add(indent(1) + "</Bom>")
+    // Ecad.
+    o.add(indent(1) + "<Ecad" + xmlAttr("name", this.projectName) + ">")
+    o.add(indent(2) + "<CadHeader" + xmlAttr("units", "MILLIMETER") + "/>")
+    o.add(indent(2) + "<CadData>")
+    for l in this.layers {
+      o.add(indent(3) + "<Layer" + xmlAttr("name", l.name) + xmlAttr("layerFunction", l.layerFunction) + xmlAttr("side", l.side) + xmlAttr("polarity", l.polarity) + "/>")
+    }
+    // The stackup: the copper layers, top to bottom, in one group as thick as the board.
+    o.add(indent(3) + "<Stackup" + xmlAttr("name", "Stackup") + xmlAttr("overallThickness", mmText(this.boardThickness)) + xmlAttr("tolPlus", "0") + xmlAttr("tolMinus", "0") + xmlAttr("whereMeasured", "MASK") + ">")
+    o.add(indent(4) + "<StackupGroup" + xmlAttr("name", "Core") + xmlAttr("thickness", mmText(this.boardThickness)) + xmlAttr("tolPlus", "0") + xmlAttr("tolMinus", "0") + ">")
+    var sequence = 1
+    for l in this.layers {
+      if l.thickness > 0.0 {
+        o.add(indent(5) + "<StackupLayer" + xmlAttr("layerOrDielectricName", l.name) + xmlAttr("thickness", mmText(l.thickness)) + xmlAttr("tolPlus", "0") + xmlAttr("tolMinus", "0") + xmlAttr("sequence", "${sequence}") + "/>")
+        sequence = sequence + 1
+      }
+    }
+    o.add(indent(4) + "</StackupGroup>")
+    o.add(indent(3) + "</Stackup>")
+    // The step: the outline, the packages, the components, the nets and the features of each layer.
+    o.add(indent(3) + "<Step" + xmlAttr("name", this.stepName) + ">")
+    o.add(indent(4) + "<Datum" + xmlAttr("x", "0") + xmlAttr("y", "0") + "/>")
+    if this.profile.count >= 6 {
+      o.add(indent(4) + "<Profile>" + this.polygon(this.profile) + "</Profile>")
+    }
+    for i in 0..this.packages.count {
+      o.add(indent(4) + "<Package" + xmlAttr("name", this.packages[i]) + xmlAttr("type", "OTHER") + xmlAttr("pinOne", "1") + ">")
+      o.add(indent(5) + this.packageBody[i])
+      o.add(indent(4) + "</Package>")
+    }
+    for c in this.components {
+      o.add(indent(4) + c)
+    }
+    for i in 0..this.netNames.count {
+      o.add(indent(4) + "<LogicalNet" + xmlAttr("name", this.netNames[i]) + ">" + this.netPins[i] + "</LogicalNet>")
+    }
+    for l in this.layers {
+      o.add(indent(4) + "<LayerFeature" + xmlAttr("layerRef", l.name) + ">")
+      for f in l.features {
+        o.add(indent(5) + f)
+      }
+      o.add(indent(4) + "</LayerFeature>")
+    }
+    o.add(indent(3) + "</Step>")
+    o.add(indent(2) + "</CadData>")
+    o.add(indent(1) + "</Ecad>")
+    o.add("</IPC-2581>")
+    var result = ""
+    for line in o {
+      result = result + line + "\n"
+    }
+    return result
+  }
+}

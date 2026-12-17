@@ -431,6 +431,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
   // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
   pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
+  // §5.11 I6: the design out to KiCad, a sheet with an arrow leaving it.
+  pcbKicadExport: icon(path('M3 2H10V14H3Z') + ref('M7 8H15M12 5L15 8L12 11')),
   // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with
   // wires leaving it; another gate added beside a placed one; two pins crossing; two gates trading places.
   pcbHierLabel: icon(path('M2 8H4') + ref('M4 8L6.5 5.5H11.5L14 8L11.5 10.5H6.5Z') + dot(2, 8)),
