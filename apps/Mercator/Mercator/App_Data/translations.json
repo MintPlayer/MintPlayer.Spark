@@ -11649,6 +11649,16 @@
       "fr": "Ce fichier n'est pas un modèle 3D : il a été gardé parmi les fichiers du dessin pour ce qu'il est.",
       "nl": "Dat bestand is geen 3D-model: het is bij de bestanden van de tekening bewaard als wat het is."
     },
+    "pcbModelDownloading": {
+      "en": "The 3D model is still being downloaded. Try again in a moment; nothing was copied.",
+      "fr": "Le modèle 3D est encore en cours de téléchargement. Réessayez dans un instant ; rien n'a été copié.",
+      "nl": "Het 3D-model wordt nog gedownload. Probeer het zo opnieuw; er is niets gekopieerd."
+    },
+    "pcbModelUnavailable": {
+      "en": "The 3D model could not be fetched, so the part was copied with the generated body.",
+      "fr": "Le modèle 3D n'a pas pu être récupéré ; le composant a été copié avec le corps généré.",
+      "nl": "Het 3D-model kon niet worden opgehaald; het onderdeel is gekopieerd met het gegenereerde blok."
+    },
     "pcbBody3dNote": {
       "en": "Without a model, the 3D view draws a box over the footprint's fabrication outline, of the height below (0 takes 1 mm for a surface-mount part and 5 mm for a through-hole one). A model is a file of this drawing; a design names it and does not copy it.",
       "fr": "Sans modèle, la vue 3D dessine une boîte sur le contour de fabrication de l'empreinte, de la hauteur ci-dessous (0 prend 1 mm pour un composant CMS et 5 mm pour un composant traversant). Un modèle est un fichier de ce dessin ; une conception le nomme sans le copier.",

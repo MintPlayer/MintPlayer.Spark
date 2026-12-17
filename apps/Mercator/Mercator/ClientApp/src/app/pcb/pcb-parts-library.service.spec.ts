@@ -4,7 +4,7 @@ import type { PackComponent, PackFile, PackFootprint, PackLibrary, PackSymbol } 
 import type { EntityType, PersistentObject } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { of } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingUploadService, type PartOrigin } from '../import/drawing-upload.service';
 import { builtInRow, type MyCopies, type PcbUsage } from './parts-library';
 import { PcbPartsLibraryService, type PackIndexData } from './pcb-parts-library.service';
@@ -185,6 +185,48 @@ describe('PcbPartsLibraryService', () => {
     await expect(service.copy(row('component', 'Device', 'R_Network02'), none)).rejects.toThrow('There is no such built-in component.');
     expect(made.map((part) => part.kind)).toEqual(['PcbSymbol', 'PcbFootprint']);
     expect(uploads.discard.mock.calls).toEqual([['k1'], ['k2']]);
+  });
+
+  describe("a footprint's 3D model (#876)", () => {
+    const model = { source: 'librepcb', path: 'pkg/p/m.step', sha256: 'a'.repeat(64), offsetX: 0.5, offsetY: 0, offsetZ: 0.1, rotateX: 0, rotateY: 0, rotateZ: 90, scale: 1 };
+
+    beforeEach(() => {
+      libraries['kicad/Resistor_SMD.json.gz'].footprints.push({ ...footprint('R_3D'), model } as unknown as PackFootprint);
+    });
+
+    afterEach(() => {
+      libraries['kicad/Resistor_SMD.json.gz'].footprints = libraries['kicad/Resistor_SMD.json.gz'].footprints.filter((part) => part.name !== 'R_3D');
+      vi.unstubAllGlobals();
+    });
+
+    it('is fetched from the mirror and handed to the copy, which stores it as a file of the new footprint', async () => {
+      const fetcher = vi.fn(async () => new Response(new Blob(['ISO-10303-21;']), { status: 200 }));
+      vi.stubGlobal('fetch', fetcher);
+
+      const outcome = await service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none);
+
+      expect(fetcher).toHaveBeenCalledWith(`/api/mercator/models/${'a'.repeat(64)}`, undefined);
+      expect(outcome).toEqual({ id: 'k1', made: true });
+      const passed = uploads.makePcbPart.mock.calls[0][4] as { file: Blob; model: unknown };
+      expect(passed.file.size).toBeGreaterThan(0);
+      expect(passed.model).toBe(model);
+    });
+
+    it('is waited for: a model still downloading refuses the copy, and nothing is made', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"downloading"}', { status: 202 })));
+
+      await expect(service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none)).rejects.toThrow('app.pcbModelDownloading');
+      expect(made).toEqual([]);
+    });
+
+    it('is left out when the mirror cannot get it: the copy has the generated body and says so', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"unavailable"}', { status: 503 })));
+
+      const outcome = await service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none);
+
+      expect(outcome).toEqual({ id: 'k1', made: true, notice: 'app.pcbModelUnavailable' });
+      expect(uploads.makePcbPart.mock.calls[0][4]).toBeNull();
+    });
   });
 
   it('refuses a part the packs do not have, whole', async () => {

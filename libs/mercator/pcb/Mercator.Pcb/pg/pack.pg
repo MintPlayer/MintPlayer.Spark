@@ -185,6 +185,28 @@ class PackBody {
   var leadWidth: f64 = 0.0
 }
 
+// A footprint's 3D model (#876, D11, D29): which file of the library the footprint names, and how it sits on the footprint, in
+// BODY3D's terms (PcbBody3D: mm in the footprint's coordinates with z up from the board, degrees about x, y, z, one scale).
+// The model's bytes are never in a pack: the server's mirror holds them, by `sha256`.
+class PackModel {
+  // librepcb or kicad.
+  var source: string = ""
+  // The file in its library: LibrePCB's pkg/<package uuid>/<model uuid>.step in the library's archive, KiCad's
+  // <library>.3dshapes/<name>.step in kicad-packages3D. Always STEP.
+  var path: string = ""
+  // The model's id in the mirror. The readers leave it empty; the pack build fills it. LibrePCB: the SHA-256 of the file
+  // (64 hex digits). KiCad: the file's git blob id at the pinned commit (40 hex digits), which the lazily fetched file is checked
+  // against.
+  var sha256: string = ""
+  var offsetX: f64 = 0.0
+  var offsetY: f64 = 0.0
+  var offsetZ: f64 = 0.0
+  var rotateX: f64 = 0.0
+  var rotateY: f64 = 0.0
+  var rotateZ: f64 = 0.0
+  var scale: f64 = 1.0
+}
+
 // A footprint (D18).
 class PackFootprint {
   // Unique in its library; a starter's name gives both sizes, as R_0603_1608Metric (D19).
@@ -200,6 +222,8 @@ class PackFootprint {
   var assembly: PackAssembly = PackAssembly.Auto
   // The generated 3D body (D12); null for none (a pack's footprint: the assembly type's box).
   var body: PackBody? = null
+  // The 3D model the library names for it; null for none (#876).
+  var model: PackModel? = null
 }
 
 // A gate of a component, and its symbol by reference ("library:name" in the component's source).

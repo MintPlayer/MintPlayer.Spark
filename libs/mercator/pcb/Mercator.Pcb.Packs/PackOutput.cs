@@ -15,12 +15,18 @@ internal sealed class PackReport
     public List<PackGap> Gaps { get; } = [];
     public double Seconds { get; set; }
 
+    /// <summary>The 3D models the footprints name (#876): how many, and the bytes of those of LibrePCB (KiCad's size is not known to the build).</summary>
+    public int Models { get; set; }
+    public long ModelBytes { get; set; }
+    public List<string> ModelsMissing { get; } = [];
+
     public string Summary()
     {
         var lines = Sources.Select(source =>
             $"{source.Source}: {source.Libraries} libraries, {source.Symbols} symbols, {source.Footprints} footprints, " +
             $"{source.Components} components; {source.Skipped} left out or trimmed");
         return string.Join(Environment.NewLine, lines.Append(
+            $"{Models} 3D models ({ModelBytes / 1_000_000.0:0.0} MB of LibrePCB's), {ModelsMissing.Count} named by a KiCad footprint and not in kicad-packages3D.",
             $"{OffGridPins.Count} pins off the {PackChecks.Grid} mm grid, {Gaps.Count} gaps in the families probed, {Seconds:0.0} s."));
     }
 }
@@ -48,7 +54,7 @@ internal static class PackOutput
         Converters = { new RoundedDouble() },
     };
 
-    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock)
+    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock, ModelManifest models)
     {
         var target = Path.GetFullPath(folder);
         var building = target + ".building";
@@ -103,6 +109,7 @@ internal static class PackOutput
         }
 
         WriteGzip(Path.Combine(building, "index.json.gz"), index);
+        WriteGzip(Path.Combine(building, ModelsFile), models, ModelsJson);
         report.Seconds = clock.Elapsed.TotalSeconds;
         File.WriteAllText(Path.Combine(building, "report.json"), JsonSerializer.Serialize(report, ReportJson));
         Replace(target, building);
@@ -123,12 +130,17 @@ internal static class PackOutput
         return path;
     }
 
-    private static void WriteGzip<T>(string file, T value)
+    /// <summary>The model manifest (#876), read by the server's mirror: camelCase, as the server's web options read it.</summary>
+    public const string ModelsFile = "models.json.gz";
+
+    private static readonly JsonSerializerOptions ModelsJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private static void WriteGzip<T>(string file, T value, JsonSerializerOptions? options = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         using var stream = File.Create(file);
         using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize);
-        JsonSerializer.Serialize(gzip, value, PackJson);
+        JsonSerializer.Serialize(gzip, value, options ?? PackJson);
     }
 
     /// <summary>Swaps the new packs in. Refuses to delete a folder that is neither empty nor a packs folder (one with index.json.gz).</summary>

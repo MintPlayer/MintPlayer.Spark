@@ -897,3 +897,45 @@ describe('LibrepcbReader: several libraries', () => {
     expect(result[0].skipped[0].reason).toContain('ef80cd5e-2689-47ee-8888-31d04fc99174');
   });
 });
+
+// A footprint's 3D model (#876): written by hand in LibrePCB's format, with made-up UUIDs.
+const MODEL_PACKAGE = `(librepcb_package 11111111-1111-4111-8111-111111111111
+ (name "TESTPKG")
+ (description "")
+ (keywords "")
+ (assembly_type smt)
+ (3d_model 22222222-2222-4222-8222-222222222222 (name "TESTPKG"))
+ (footprint 33333333-3333-4333-8333-333333333333
+  (name "reflow")
+  (description "")
+  (3d_position 0.5 -1.25 0.1) (3d_rotation 0.0 0.0 90.0)
+  (3d_model 22222222-2222-4222-8222-222222222222)
+ )
+ (footprint 44444444-4444-4444-8444-444444444444
+  (name "bare")
+  (description "")
+  (3d_position 0.0 0.0 0.0) (3d_rotation 0.0 0.0 0.0)
+ )
+)`;
+
+describe('LibrepcbReader: the 3D model of a footprint', () => {
+  const reader = new LibrepcbReader();
+  const reason = reader.addPackage(MODEL_PACKAGE, BASE);
+  const footprints = reader.finish()[0].library.footprints;
+
+  it('keeps the model by its path in the library and the footprint\'s offset and rotation, and leaves its id to the pack build', () => {
+    expect(reason).toBe('');
+    const model = footprints[0].model!;
+    expect(model.source).toBe('librepcb');
+    expect(model.path).toBe('pkg/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.step');
+    expect(model.sha256).toBe('');
+    expect([model.offsetX, model.offsetY, model.offsetZ]).toEqual([0.5, -1.25, 0.1]);
+    expect([model.rotateX, model.rotateY, model.rotateZ]).toEqual([0, 0, 90]);
+    expect(model.scale).toBe(1);
+  });
+
+  it('gives a footprint that names no model none', () => {
+    expect(footprints.length).toBe(2);
+    expect(footprints[1].model).toBeNull();
+  });
+});

@@ -245,6 +245,28 @@ other op changes it in place ahead of its command.
   - **One `pins.txt` ties them:** after a deploy that changes a pin, the packs may name models the mirror has not
     fetched yet. A copy then waits for its model or says "the 3D model is still being downloaded", never copies without
     it silently; D28's stamp lets the model be added later.
+  - **As built (#876, 2026-12-17).**
+    - **The pack build** writes `models.json.gz` beside the packs (`PackModels.cs`): `kicadCommit`, `kicadRaw`, the LibrePCB
+      `archives` (id, url, the pin's content hash) and every `models` entry (`id`, `source`, `archive`, `path`, `size`,
+      `eager`). A footprint's `model.sha256` is the entry's `id`: LibrePCB's, the SHA-256 of the file; KiCad's, the file's git
+      blob id at the commit of tag 10.0.9 of kicad-packages3D (`706ebf83…`), read from GitLab's tree API (one request per
+      `*.3dshapes` folder, cached in the archive cache). **Why the blob id:** a lazily fetched file must be verified, and the
+      commit pins every blob in it, so no manifest of hashes is committed (it would be some 3,000 lines that change with
+      each pin). The build fails on a LibrePCB model its archive lacks; a KiCad model that kicad-packages3D lacks is left off its
+      footprint and listed in `report.json` (`modelsMissing`), because that is upstream's to fix.
+    - **The mirror** (`ModelMirror`, `ModelStore`, `Services/ModelMirror.cs`) is configured by `Mercator:Models` (`Root`,
+      `MinFreeBytes` 1 GB, `Eager`, `RetryAfter`). A file is stored as `{Root}/{id}.step` after its hash matched; LibrePCB's
+      archives are checked with the pack build's content hash. A missing, unset or read-only `Root` switches the mirror off
+      with a log line.
+    - **The endpoint** `GET /api/mercator/models/{id}`: 200 the file (immutable); **202** `{"state":"downloading"}` with
+      `Retry-After: 5` (the first request of a KiCad model starts its fetch); **503** `{"state":"unavailable"}`; **404** an id the
+      packs do not name. "Copy to my parts" waits on 202 (`app.pcbModelDownloading`) and copies with the generated body on 503
+      (`app.pcbModelUnavailable`, as `CopyOutcome.notice`).
+  - **One-time server step (for the owner; nothing here was done on the server).** The compose file binds
+    `/mnt/HC_Volume_105198417/mercator-models` to `/var/lib/mercator/models`. Before the first deploy that carries it, on the
+    host: `mkdir -p /mnt/HC_Volume_105198417/mercator-models` and `chown 1654:1654` on it (1654 is the `app` user of the .NET
+    images; `docker run --rm mcr.microsoft.com/dotnet/aspnet:11.0 id app` confirms it). Without it Docker creates the folder as
+    root, the container cannot write to it, and the mirror stays off (the log says so) while everything else works.
 - **D12 (#877): the wizard's footprints get generated bodies.** D20 of #851 already says so ("Our own gap parts get
   generated 3D bodies"). The wizard stores its family and dimensions on the footprint; BOARD3D builds the body from them:
   a chip with its end terminals, SOT, SOD and SOIC with gull-wing leads, QFN with its pads, a THT LED with dome and legs,
@@ -385,9 +407,34 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **S3 (#876): the models in the packs.** Measure LibrePCB's models across every pinned library (Base, Connectors, the
   vendor libraries): count, size, compressed size, how many footprints name one. Confirm the footprint's model transform
   against BOARD3D (the demo's turned SOT-23 and SOD-123 were our footprints, not LibrePCB's).
+  - **Done (2026-12-17, measured on the 39 pinned libraries).** 1,317 STEP models for 1,413 packages: 87.6 MB raw, 15.6 MB
+    zipped (LibrePCB Base 746 models, 36.5 MB; Connectors 474, 40.3 MB). A `package.lp` lists `(3d_model <uuid> (name ...))`; each
+    footprint has `(3d_position x y z)`, `(3d_rotation x y z)` (mm and degrees) and `(3d_model <uuid>)`; the file is
+    `pkg/<package uuid>/<model uuid>.step`. So the reader keeps the path and the placement, and the pack build, which has the
+    archive, fills the file's SHA-256 (`PackModel.sha256`). The footprint's position and rotation go into BODY3D as they are
+    (LibrePCB's axes are the footprint's: y up, z up from the board); that is **not yet checked on a rendered part** (the main
+    thread's hand check: LibrePCB's `3d_rotation` order against BOARD3D's Rz·Ry·Rx, on a part whose rotation is not 0).
 - **S4 (#876, D29, D31): KiCad's models for the mirror.** The size of the STEP files the standard families' 3,641
   footprints name (the eager set; above about 1 GB, only the merged rows' defaults), how the mirror fetches one file at
   the pinned commit and checks it, and the `(model ...)` transform in KiCad's axes, checked on a rendered part.
+  - **Done (2026-12-17); the size.** Method: the 16 standard-family footprint libraries of the pinned footprints archive
+    (Resistor_SMD, Capacitor_SMD, Inductor_SMD/THT, LED_SMD/THT, Diode_SMD, Fuse, Package_DFN_QFN/SO/DIP/QFP/TO_SOT_SMD/TO_SOT_THT,
+    Connector_PinHeader/PinSocket_2.54mm: 4,021 footprint files, which is more than D31's 3,641 because that count was from the index
+    after the reader's skips) name **3,433 distinct STEP files** (KiCad 10's footprints name `.step` themselves). A HEAD request of each at
+    commit `706ebf83…` of kicad-packages3D (tag 10.0.9) gave `Content-Length`, no download. **2,297 exist: 941.7 MB** (median
+    134 KB, largest 8.7 MB, three above 5 MB). **1,131 do not exist in kicad-packages3D at that tag** (Diode_SMD's `D_0402_1005Metric`,
+    318 of Package_DFN_QFN, 145 of Package_TO_SOT_THT, 161 of Inductor_SMD, and so on: the footprints name a model that repository does not
+    have), and five more answered no at the second try. So the whole standard set is **under 1 GB (about 0.94 GB, plus LibrePCB's
+    88 MB, 1.03 GB with it)**, and D31's fallback to the merged rows' defaults is **not needed**: the eager set stays the standard
+    families. The pack build leaves a missing model off its footprint and lists it (`modelsMissing`), which makes the footprint a
+    copy with the generated body (#877), not a broken one. A 10 GB volume holds it with room; the mirror's floor is 1 GB free.
+  - **The fetch and the check:** `GET https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/<commit>/<path>`, checked against the
+    git blob id (`SHA-1("blob <length>\0" + bytes)`) that GitLab's tree API lists at that commit (`PackModels`, `ModelMirror.GitBlobId`).
+  - **The transform:** KiCad's viewer places a model by T(offset)·Rz·Ry·Rx·S with its angles negated; `kicad.pg` (`kcModelOf`) therefore
+    takes the offset (mm) as it is, negates the angles and keeps the scale 1 (the STEP is in mm; the WRL's `scale` is not its).
+    **Not yet checked on a rendered part**: it needs the running app. The main thread's check: a footprint with a non-zero `(rotate ...)`,
+    e.g. a `Connector_PinHeader` or a TO-92, shown in BOARD3D, against KiCad's own rendering of it. If the sign is wrong, it is one line
+    in `kcModelOf`.
 - **S5 (#882): a via into a pour.** Where the router may place it (beside the pad, inside the fill, clear of the rest), and
   how the fill's thermal relief and clearance treat it.
   - **Done (2026-12-17), by reading.** The router (`autoroute.pg`) knows pads, tracks and vias, and no pour: a connection is
@@ -516,6 +563,15 @@ Each spike answers one question, records the answer here with its evidence, and 
   - #883 (D16): Newstroke is shipped (`libs/mercator/text`); a text style whose font is `Newstroke` resolves to it at its own
     widths and is not reported as a replacement (`NEWSTROKE_FONT`). `partTemplate` and `designTemplate` add the style
     (`addNewstrokeStyle`), make it current, and the text of generated parts and imported designs uses it. Other fonts keep the notice.
+- [x] #876 written (2026-12-17), not yet type-checked or run (the readers' two test files ran: 42 pass):
+  - `PackModel` and `PackFootprint.model` (`pack.pg`); `librepcb.pg` and `kicad.pg` keep each footprint's model (tests in
+    `librepcb.test.ts`, `kicad.test.ts`);
+  - the pack build resolves and checks the models (`PackModels.cs`, `models.json.gz`);
+  - the server's mirror and `GET /api/mercator/models/{id}` (`ModelMirror.cs`, `ModelMirrorTests.cs`), compose and Dockerfile;
+  - Copy to my parts fetches the model and stores it as a file of the copy, with its body (`pcb-model-fetch.ts`,
+    `makePcbPart`'s `model`), `app.pcbModelDownloading` and `app.pcbModelUnavailable` in three languages.
+  - Left to the main thread: the endpoint's route snapshot and CSRF surface test, the parts page showing `CopyOutcome.notice`, and
+    the hand check of both transforms (S3, S4).
 - [ ] Spikes S3, S4, S7, S8 (§5).
 - [ ] M4, M5, M7 (§6).
 

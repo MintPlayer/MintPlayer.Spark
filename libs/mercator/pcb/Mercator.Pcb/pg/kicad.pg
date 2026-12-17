@@ -21,7 +21,7 @@ import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
 import { SExpr, parseSExpr } from "./sexpr"
-import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackModel, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Small helpers.
@@ -692,11 +692,74 @@ fn kcFootprintText(shapes: List<PackShape>, kind: string, content: string, node:
   shapes.add(s)
 }
 
+// The file of kicad-packages3D a `(model "${KICAD10_3DMODEL_DIR}/<library>.3dshapes/<name>.wrl")` names, as the STEP of the same name
+// (<library>.3dshapes/<name>.step): the mirror holds STEP only, which the 3D view reads, and KiCad ships both. "" for a model that
+// is not in the library's own 3D folder (an absolute path, a user's variable).
+fn kcModelPath(raw: string): string {
+  if !raw.startsWith("\${KICAD") {
+    return ""
+  }
+  let marker = "_3DMODEL_DIR}/"
+  let at = raw.indexOf(marker, 0)
+  if at < 0 {
+    return ""
+  }
+  let rel = raw.substring(at + marker.len(), raw.len())
+  if rel.endsWith(".step") || rel.endsWith(".STEP") {
+    return rel.substring(0, rel.len() - 5) + ".step"
+  }
+  if rel.endsWith(".wrl") || rel.endsWith(".WRL") {
+    return rel.substring(0, rel.len() - 4) + ".step"
+  }
+  if rel.endsWith(".stp") || rel.endsWith(".STP") {
+    return rel.substring(0, rel.len() - 4) + ".step"
+  }
+  return ""
+}
+
+// The footprint's first `(model ...)` in BODY3D's terms (#876, S4). KiCad's 3D viewer places a model by T(offset) Rz Ry Rx S in its own
+// y-up frame, which is the footprint's frame with y flipped back: so the offset is taken as it is (mm), and the angles, which KiCad's
+// viewer applies as the negative of what the file says (a positive z turns the model clockwise seen from above), change sign. The
+// scale stays 1: a `(scale ...)` of the WRL (0.3937 for a model drawn in inches) is not the STEP's, which is in mm.
+fn kcModelOf(root: SExpr): PackModel? {
+  let m = root.child("model")
+  if m == null {
+    return null
+  }
+  let path = kcModelPath(m.text(1))
+  if path == "" {
+    return null
+  }
+  let offset = m.child("offset")
+  let rotate = m.child("rotate")
+  let model = PackModel()
+  model.source = "kicad"
+  model.path = path
+  if offset != null {
+    let xyz = offset.child("xyz")
+    if xyz != null {
+      model.offsetX = xyz.number(1, 0.0)
+      model.offsetY = xyz.number(2, 0.0)
+      model.offsetZ = xyz.number(3, 0.0)
+    }
+  }
+  if rotate != null {
+    let xyz = rotate.child("xyz")
+    if xyz != null {
+      model.rotateX = 0.0 - xyz.number(1, 0.0)
+      model.rotateY = 0.0 - xyz.number(2, 0.0)
+      model.rotateZ = 0.0 - xyz.number(3, 0.0)
+    }
+  }
+  return model
+}
+
 fn kcFootprintOf(root: SExpr, issues: List<string>, error: List<string>): PackFootprint {
   let fp = PackFootprint()
   fp.name = root.text(1)
   fp.description = root.childText("descr")
   fp.keywords = root.childText("tags")
+  fp.model = kcModelOf(root)
   let attr = root.child("attr")
   if attr != null {
     if attr.has("smd") {

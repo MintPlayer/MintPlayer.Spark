@@ -28,7 +28,7 @@
 //
 // Not read: a device's manufacturer parts and attribute overrides, a gate's position and rotation, a signal's role (a symbol's pins
 // have no electrical type of their own, and the type belongs to the component), translations of names and descriptions, the
-// hidden grab areas, glue and finish layers, 3D models, categories.
+// hidden grab areas, glue and finish layers, categories. A footprint's 3D model is kept (PackModel, #876).
 
 import "std.collections"
 import "std.strings"
@@ -45,6 +45,7 @@ import {
   PackPad,
   PackSymbol,
   PackFootprint,
+  PackModel,
   PackGate,
   PackPinPads,
   PackFootprintChoice,
@@ -1004,6 +1005,11 @@ class LibrepcbReader {
     for pad in root.children("pad") {
       info.padNames.set(pad.text(1), pad.childText("name"))
     }
+    // The package's model files, which a footprint names by UUID: pkg/<package uuid>/<model uuid>.step in the library.
+    let modelIds = Set<string>()
+    for m in root.children("3d_model") {
+      modelIds.add(m.text(1))
+    }
     let fps = root.children("footprint")
     let description = lpText(root, "description")
     let keywords = lpText(root, "keywords")
@@ -1026,6 +1032,21 @@ class LibrepcbReader {
       }
       f.keywords = keywords
       f.assembly = assembly
+      // The footprint's model: LibrePCB's position is mm and its rotation degrees about x, y, z, in the footprint's own axes (y up,
+      // z up from the board), which is what BODY3D takes as it is.
+      let modelRef = fp.child("3d_model")
+      if modelRef != null && modelIds.has(modelRef.text(1)) {
+        let model = PackModel()
+        model.source = "librepcb"
+        model.path = "pkg/" + el.uuid + "/" + modelRef.text(1) + ".step"
+        model.offsetX = lpNumber(fp, "3d_position", 1, 0.0)
+        model.offsetY = lpNumber(fp, "3d_position", 2, 0.0)
+        model.offsetZ = lpNumber(fp, "3d_position", 3, 0.0)
+        model.rotateX = lpNumber(fp, "3d_rotation", 1, 0.0)
+        model.rotateY = lpNumber(fp, "3d_rotation", 2, 0.0)
+        model.rotateZ = lpNumber(fp, "3d_rotation", 3, 0.0)
+        f.model = model
+      }
       var reason = ""
       for pad in fp.children("pad") {
         let r = lpPad(pad, info.padNames)

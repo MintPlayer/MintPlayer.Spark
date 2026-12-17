@@ -5,7 +5,8 @@ import { dictToNestedPo } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { fillText } from '../fill-text';
-import { DrawingUploadService } from '../import/drawing-upload.service';
+import { DrawingUploadService, type PartModel } from '../import/drawing-upload.service';
+import { fetchModel } from './pcb-model-fetch';
 import { rowTypeResolver } from './pcb-component-rows';
 import { partId } from './pcb-parts';
 import { componentValues, fileOf, MINE, overQuota, splitRef, splitUpstream, upstreamOf, type MyCopies, type PartRow, type PartsNeeded, type PcbUsage } from './parts-library';
@@ -23,6 +24,8 @@ export interface CopyOutcome {
   readonly made: boolean;
   /** A new component's page, as the server named it. */
   readonly href?: string;
+  /** Set when the copy was made without a 3D model the library names, because the mirror could not get it: the page shows it (#876). */
+  readonly notice?: string;
 }
 
 /** What an import of KiCad files made, and what it could not read. */
@@ -131,12 +134,14 @@ export class PcbPartsLibraryService {
     const { file, symbol, footprint, component } = await this.builtIn(row);
     const version = await this.versionOf(row.kind, row.source, row.library, row.name);
     if (component === undefined) {
+      // The footprint's model first (#876): one still being downloaded refuses the copy before anything is made.
+      const models = await this.fetchModels(footprint ? [footprint] : []);
       await this.ensureRoom({ symbols: symbol ? 1 : 0, footprints: footprint ? 1 : 0, components: 0 });
       const origin = { source: file.source, licence: file.licence, upstream, library: row.library, upstreamVersion: version };
       const made = symbol
         ? await this.uploads.makePcbPart(row.name, { kind: 'PcbSymbol', symbol }, {}, origin)
-        : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin);
-      return { id: made.key, made: true };
+        : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin, models.files.get(footprint!) ?? null);
+      return { id: made.key, made: true, ...this.noticeOf(models) };
     }
     return this.copyComponent(row, upstream, component, copies, version);
   }
@@ -145,6 +150,27 @@ export class PcbPartsLibraryService {
   async versionOf(kind: string, source: string, library: string, name: string): Promise<string | null> {
     const { entries } = await this.index();
     return entries.find((entry) => entry.kind === kind && entry.source === source && entry.library === library && entry.name === name)?.hash || null;
+  }
+
+  /**
+   * The 3D models of the footprints about to be copied, from the mirror (#876, D11, D29). A model still being downloaded throws the
+   * sentence that says so, so the copy is never made without it silently; one the mirror cannot get is left out and `unavailable`
+   * says so, for the copy to carry its generated body and tell the user.
+   */
+  private async fetchModels(footprints: readonly PackFootprint[]): Promise<{ files: Map<PackFootprint, PartModel>; unavailable: boolean }> {
+    const files = new Map<PackFootprint, PartModel>();
+    let unavailable = false;
+    for (const footprint of footprints) {
+      const got = await fetchModel(footprint.model);
+      if (got.state === 'downloading') throw new Error(this.lang.t('app.pcbModelDownloading'));
+      if (got.state === 'ready') files.set(footprint, { file: got.file, model: got.model });
+      else if (got.state === 'unavailable') unavailable = true;
+    }
+    return { files, unavailable };
+  }
+
+  private noticeOf(models: { unavailable: boolean }): { notice?: string } {
+    return models.unavailable ? { notice: this.lang.t('app.pcbModelUnavailable') } : {};
   }
 
   /**
@@ -176,7 +202,7 @@ export class PcbPartsLibraryService {
     const copies = await this.copiesNow();
     const made: string[] = [];
     try {
-      const ids = await this.ownParts(origin.source, component, copies, made, 0);
+      const { ids } = await this.ownParts(origin.source, component, copies, made, 0);
       const types = await this.spark.getEntityTypes();
       const componentType = types.find((type) => type.name === 'PcbComponent');
       if (componentType === undefined) throw new Error('The model has no PcbComponent.');
@@ -212,14 +238,14 @@ export class PcbPartsLibraryService {
   private async copyComponent(row: PartRow, upstream: string, component: PackComponent, copies: MyCopies, version: string | null): Promise<CopyOutcome> {
     const made: string[] = [];
     try {
-      const ids = await this.ownParts(row.source, component, copies, made);
+      const { ids, unavailable } = await this.ownParts(row.source, component, copies, made);
       const types = await this.spark.getEntityTypes();
       const componentType = types.find((type) => type.name === 'PcbComponent');
       if (componentType === undefined) throw new Error('The model has no PcbComponent.');
       const po = dictToNestedPo(componentValues(component, row.library, upstream, ids, version), componentType, rowTypeResolver(componentType, types));
       const created = await this.spark.create(componentType.id, po);
       if (created === null) throw new Error(this.lang.t('app.pcbNewCancelled'));
-      return { id: created.id ?? '', made: true, href: created.href };
+      return { id: created.id ?? '', made: true, href: created.href, ...this.noticeOf({ unavailable }) };
     } catch (error) {
       for (const key of made) await this.uploads.discard(key);
       throw error;
@@ -230,9 +256,16 @@ export class PcbPartsLibraryService {
    * The drawing id of the user's copy of each symbol and footprint `component` names (by `library:name`), copying the ones the user
    * has no copy of (each pushed to `made`, for the caller to delete when it fails after). Every part is found first and the quota
    * asked before anything is made: a part the packs do not have refuses the whole. A new component counts against its quota only
-   * when `copies.components` is not the stored one being updated.
+   * when `copies.components` is not the stored one being updated. The models of the footprints it copies come first too (#876): one
+   * still downloading refuses the whole, and `unavailable` says one could not be had (that copy keeps its generated body).
    */
-  private async ownParts(source: string, component: PackComponent, copies: MyCopies, made: string[], newComponents = 1): Promise<Map<string, string>> {
+  private async ownParts(
+    source: string,
+    component: PackComponent,
+    copies: MyCopies,
+    made: string[],
+    newComponents = 1,
+  ): Promise<{ ids: Map<string, string>; unavailable: boolean }> {
     const symbols = new Map<string, FoundPart<PackSymbol>>();
     for (const gate of component.gates) {
       const found = await this.find(source, gate.symbol, 'symbol');
@@ -242,6 +275,7 @@ export class PcbPartsLibraryService {
     for (const choice of component.footprints) footprints.set(choice.footprint, await this.find(source, choice.footprint, 'footprint'));
     const newSymbols = new Set([...symbols.values()].map((found) => found.upstream).filter((id) => !copies.symbols.has(id)));
     const newFootprints = new Set([...footprints.values()].map((found) => found.upstream).filter((id) => !copies.footprints.has(id)));
+    const models = await this.fetchModels([...footprints.values()].filter((found) => newFootprints.has(found.upstream)).map((found) => found.part));
     await this.ensureRoom({ symbols: newSymbols.size, footprints: newFootprints.size, components: newComponents });
 
     const keys = new Map<string, string>();
@@ -250,7 +284,8 @@ export class PcbPartsLibraryService {
       if (known !== undefined) return known;
       const origin = { source: found.file.source, licence: found.file.licence, upstream: found.upstream, library: found.library, upstreamVersion: found.version };
       const part = kind === 'PcbSymbol' ? { kind, symbol: found.part as PackSymbol } : { kind, footprint: found.part as PackFootprint };
-      const drawing = await this.uploads.makePcbPart(found.part.name, part as Parameters<DrawingUploadService['makePcbPart']>[1], {}, origin);
+      const model = kind === 'PcbFootprint' ? (models.files.get(found.part as PackFootprint) ?? null) : null;
+      const drawing = await this.uploads.makePcbPart(found.part.name, part as Parameters<DrawingUploadService['makePcbPart']>[1], {}, origin, model);
       made.push(drawing.key);
       keys.set(`${kind} ${found.upstream}`, drawing.key);
       return drawing.key;
@@ -258,7 +293,7 @@ export class PcbPartsLibraryService {
     const ids = new Map<string, string>();
     for (const [ref, found] of symbols) ids.set(ref, partId(await own(found, copies.symbols, 'PcbSymbol')));
     for (const [ref, found] of footprints) ids.set(ref, partId(await own(found, copies.footprints, 'PcbFootprint')));
-    return ids;
+    return { ids, unavailable: models.unavailable };
   }
 
   /** A component's symbol or footprint, `library:name`, in the same source's packs. */

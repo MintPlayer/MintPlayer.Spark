@@ -1,11 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { CadDocument } from '@mintplayer/mercator-cad';
-import type { PackFootprint, PackSymbol } from '@mintplayer/mercator-pcb';
+import type { PackFootprint, PackModel, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
 import { firstValueFrom } from 'rxjs';
+import { DrawingFilesService } from '../viewer/files/drawing-files.service';
 import { DrawingImportService, type ImportOptions } from './drawing-import.service';
 import { fillText } from '../fill-text';
 import { describeRefusal, type Say } from './refusal';
@@ -89,6 +90,12 @@ export interface PartOrigin {
   readonly upstreamVersion?: string | null;
 }
 
+/** A library footprint's 3D model as "Copy to my parts" fetched it (#876): the STEP bytes and how the library places them. */
+export interface PartModel {
+  readonly file: Blob;
+  readonly model: PackModel;
+}
+
 /** `name`, or the first " (n)" after it that is not `taken`, ignoring case. */
 export function freeName(name: string, taken: readonly string[]): string {
   const names = new Set(taken.map((other) => other.toLowerCase()));
@@ -121,6 +128,7 @@ export class DrawingUploadService {
   private readonly http = inject(HttpClient);
   private readonly imports = inject(DrawingImportService);
   private readonly lang = inject(SparkLanguageService);
+  private readonly files = inject(DrawingFilesService);
 
   /** Whether this browser can import: workers and OPFS. */
   supported(): boolean {
@@ -348,22 +356,21 @@ export class DrawingUploadService {
     part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint },
     { signal, progress }: ImportOptions = {},
     origin: PartOrigin = {},
+    model: PartModel | null = null,
   ): Promise<{ key: string; name: string }> {
-    const [{ writeDocumentDxf }, pcb, { newDrawingTemplate }, listed] = await Promise.all([
+    const [{ writeDocumentDxf }, pcb, snap, { newDrawingTemplate }, { modelBody, modelFileName }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-pcb'),
+      import('@mintplayer/mercator-snap'),
       import('./new-drawing-template'),
+      import('../pcb/pcb-model-fetch'),
       firstValueFrom(this.http.get<{ drawings: { name: string }[] }>(`/api/mercator/drawings?kind=${part.kind}`)),
     ]);
     signal?.throwIfAborted();
     const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
     const template = await newDrawingTemplate();
     const { upstreamVersion, ...described } = origin;
-    const info = Object.fromEntries(Object.entries(described).filter(([, value]) => typeof value === 'string' && value !== ''));
-    const document =
-      part.kind === 'PcbSymbol'
-        ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol, info)
-        : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint, info);
+    const info: Record<string, unknown> = Object.fromEntries(Object.entries(described).filter(([, value]) => typeof value === 'string' && value !== ''));
     const created = await this.createDrawing({
       name: free,
       kind: part.kind,
@@ -372,6 +379,21 @@ export class DrawingUploadService {
       upstream: origin.upstream || null,
       upstreamVersion: origin.upstream ? upstreamVersion || null : null,
     });
+    if (part.kind === 'PcbFootprint' && model !== null) {
+      // The library's model becomes a file of the copy, and the copy's body names it (#876, D11): the copy needs nothing from the pack.
+      try {
+        const stored = await this.files.upload(created.key, model.file, modelFileName(part.footprint.name), { signal });
+        if (stored.kind !== 'model') throw new Error(this.lang.t('app.pcbBody3dNotModel'));
+        info['body'] = snap.storedBody3d(modelBody(model.model, created.key, stored.id));
+      } catch (error) {
+        await this.discard(created.key);
+        throw error;
+      }
+    }
+    const document =
+      part.kind === 'PcbSymbol'
+        ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol, info)
+        : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint, info);
     await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
     return { key: created.key, name: free };
   }
