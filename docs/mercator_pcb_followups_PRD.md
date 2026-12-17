@@ -572,6 +572,26 @@ Each spike answers one question, records the answer here with its evidence, and 
     `makePcbPart`'s `model`), `app.pcbModelDownloading` and `app.pcbModelUnavailable` in three languages.
   - Left to the main thread: the endpoint's route snapshot and CSRF surface test, the parts page showing `CopyOutcome.notice`, and
     the hand check of both transforms (S3, S4).
+- [x] #904, #897 written (2026-12-17, the M5 catalogue agent), not yet type-checked or run (D14, D30, D31):
+  - the parsers: `packagename.pg` (`parseKicadPackage`, `parseLibrepcbPackage`, `parsePackage`, `packageLabel`): a merge key per
+    standard family (chip, SOT-23/89/223, SOD, SOIC, SSOP, TSSOP, QFN, DFN, LQFP, TQFP, DIP, TO-92/220/252/263, pin headers), the
+    land kind of a chip and the variant; imperial and metric through one table (`PK_CHIPS`), a name whose two codes disagree is
+    flagged `conflict` and has no key; LibrePCB's span over the leads becomes KiCad's body width only where the two are one standard
+    (SOIC 6.0 = 3.9 and 10.3 = 7.5, TSSOP 6.4 = 4.4 and 8.1 = 6.1), else the key says `span` and merges with nothing;
+  - the index: `PackIndexEntry.packageKey`, `.landKind`, `.variant` (a footprint's; `package` is reserved in Polyglot's TypeScript),
+    written by `PackOutput`; `PackChecks.CheckPackages` fails the build on a conflict or a key two families make;
+  - D14: `PackFootprintChoice.device` (the LibrePCB device a choice comes from; two devices of one footprint are two choices);
+  - the page: Unified (default) · KiCad · LibrePCB, Unified's footprints one row per package (`parts-catalogue.ts`), a variant is the
+    index entry's own row; a component's footprint choices are a picker and Copy brings the one chosen (`withVariant`), its parts
+    made as one batch (`Promise.allSettled`); `app.pcbPartsVariant*`, `app.pcbPartsKind*` and four more words in three languages;
+  - tests: `packagename.test.ts`, `parts-catalogue.spec.ts`, the copy of one variant in `pcb-parts-library.service.spec.ts`,
+    `PackChecksTests.cs`.
+  - Measured on the production pack index (71,640 entries, 2026-12-17; 15,226 KiCad and 2,521 LibrePCB footprints): KiCad 3,008
+    keyed (19.8 %; 2,070 of them pin headers and sockets), LibrePCB 1,480 (58.7 %), 1,442 distinct keys, 92 of them made by both
+    sources; 0 conflicts. "0805": 12 KiCad and 6 LibrePCB land patterns in one row; the metric 0402 (`chip:01005`) is its own row.
+  - Left out, to decide: the wizard's offer as a third source of a row (D31's "then the wizard": the wizard builds a footprint,
+    it is no index entry), merged component rows by function (only the footprints merge), and the same component copied again
+    with another variant (the copy the user has is answered).
 - [ ] Spikes S3, S4, S7, S8 (§5).
 - [ ] M4, M5, M7 (§6).
 

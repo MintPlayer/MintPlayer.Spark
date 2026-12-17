@@ -42,7 +42,7 @@ const network: PackComponent = {
 
 const libraries: Record<string, PackLibrary> = {
   'kicad/Device.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Device', symbols: [symbol('R_Net'), symbol('C')], footprints: [], components: [network] } as PackLibrary,
-  'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2')], components: [] } as PackLibrary,
+  'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2'), footprint('R_Array_3')], components: [] } as PackLibrary,
 };
 const stamp = (letter: string): string => letter.repeat(32);
 const listed = (kind: string, library: string, name: string, hash: string) => ({ kind, source: 'kicad', library, name, description: '', keywords: '', hash });
@@ -146,7 +146,7 @@ describe('PcbPartsLibraryService', () => {
     vi.spyOn(service, 'library').mockImplementation(async (f: PackFile) => libraries[f.path]);
   });
 
-  const row = (kind: string, library: string, name: string) => builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '' });
+  const row = (kind: string, library: string, name: string) => builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '', packageKey: '', landKind: '', variant: '' });
 
   it("copies a symbol with where it comes from, and answers the user's copy instead of a second", async () => {
     const outcome = await service.copy(row('symbol', 'Device', 'C'), none);
@@ -173,6 +173,24 @@ describe('PcbPartsLibraryService', () => {
       // The component's own version, not its parts' (#903, D28).
       UpstreamVersion: stamp('b'),
     });
+  });
+
+  it("copies the one variant the user chose, not every footprint choice of the component, in one batch (D14)", async () => {
+    libraries['kicad/Device.json.gz'].components.push({
+      ...network,
+      name: 'R_Multi',
+      footprints: [
+        { footprint: 'Resistor_SMD:R_Array_2', device: 'Two', pinPads: [] },
+        { footprint: 'Resistor_SMD:R_Array_3', device: 'Three', pinPads: [] },
+      ],
+    } as PackComponent);
+
+    await service.copy(row('component', 'Device', 'R_Multi'), none, 1);
+
+    // The symbol (two gates of one: made once) and the chosen footprint; the first choice's footprint is not copied.
+    expect(made.map((part) => part.name).sort()).toEqual(['R_Array_3', 'R_Net']);
+    // Both were asked for before either was awaited.
+    expect(uploads.makePcbPart).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a component that does not fit before it makes anything, and deletes what it made when the component is refused', async () => {

@@ -20,6 +20,12 @@ export interface PartRow {
   readonly name: string;
   readonly description: string;
   readonly keywords: string;
+  /** A built-in footprint's package key (the package catalogue, D30), `''` for any other part. */
+  readonly packageKey: string;
+  /** A chip's land kind (resistor, capacitor, ...), `''` otherwise. */
+  readonly landKind: string;
+  /** The land pattern's variant (nominal, hand-solder, density-a, ...), `''` without a package. */
+  readonly variant: string;
   /** An own part's drawing key or component id; null for a built-in part. */
   readonly id: string | null;
   /** The built-in part an own part was copied from (`source/library:name`), or null. */
@@ -51,6 +57,9 @@ export function builtInRow(entry: PackIndexEntry): PartRow {
     name: entry.name,
     description: entry.description,
     keywords: entry.keywords,
+    packageKey: entry.packageKey ?? '',
+    landKind: entry.landKind ?? '',
+    variant: entry.variant ?? '',
     id: null,
     upstream: null,
     hash: entry.hash || null,
@@ -80,6 +89,9 @@ export function ownRow(kind: PartKind, part: OwnPart): PartRow {
     name: part.name,
     description,
     keywords: '',
+    packageKey: '',
+    landKind: '',
+    variant: '',
     id: part.id,
     upstream: part.upstream ?? null,
     hash: null,
@@ -168,6 +180,33 @@ export function groupParts(rows: readonly PartRow[]): PartGroup[] {
 export function splitRef(ref: string): { library: string; name: string } | null {
   const colon = ref.indexOf(':');
   return colon <= 0 || colon === ref.length - 1 ? null : { library: ref.slice(0, colon), name: ref.slice(colon + 1) };
+}
+
+/** A footprint choice of a component, as the variant the user picks (D14): the land pattern, and the LibrePCB device it is for. */
+export interface ComponentVariant {
+  /** Its place among the component's footprint choices. */
+  readonly index: number;
+  /** `library:name`. */
+  readonly footprint: string;
+  /** The device ("LED 5mm red, vertical"), '' for a KiCad component. */
+  readonly device: string;
+  /** What the picker shows: the device and the land pattern, or the land pattern alone. */
+  readonly label: string;
+}
+
+/** A component's variants: one per footprint choice, the default (first) first. */
+export function componentVariants(component: PackComponent): ComponentVariant[] {
+  return component.footprints.map((choice, index) => {
+    const device = choice.device ?? '';
+    const name = splitRef(choice.footprint)?.name ?? choice.footprint;
+    return { index, footprint: choice.footprint, device, label: device === '' ? name : `${device} · ${name}` };
+  });
+}
+
+/** The component with the one footprint choice the user wants (D14): its copy brings that land pattern only, not every variant. */
+export function withVariant(component: PackComponent, index: number): PackComponent {
+  const choice = component.footprints[index];
+  return choice === undefined ? component : ({ ...component, footprints: [choice] } as PackComponent);
 }
 
 /**

@@ -13179,6 +13179,91 @@
       "fr": "Tous les composants",
       "nl": "Alle onderdelen"
     },
+    "pcbPartsSourceUnified": {
+      "en": "Unified",
+      "fr": "Unifié",
+      "nl": "Verenigd"
+    },
+    "pcbPartsPackages": {
+      "en": "Packages",
+      "fr": "Boîtiers",
+      "nl": "Behuizingen"
+    },
+    "pcbPartsLandPatterns": {
+      "en": "Land patterns",
+      "fr": "Empreintes",
+      "nl": "Soldeerpatronen"
+    },
+    "pcbPartsVariants": {
+      "en": "Footprint variants",
+      "fr": "Variantes d’empreinte",
+      "nl": "Footprintvarianten"
+    },
+    "pcbPartsKindResistor": {
+      "en": "Resistor",
+      "fr": "Résistance",
+      "nl": "Weerstand"
+    },
+    "pcbPartsKindCapacitor": {
+      "en": "Capacitor",
+      "fr": "Condensateur",
+      "nl": "Condensator"
+    },
+    "pcbPartsKindInductor": {
+      "en": "Inductor",
+      "fr": "Inductance",
+      "nl": "Spoel"
+    },
+    "pcbPartsKindDiode": {
+      "en": "Diode",
+      "fr": "Diode",
+      "nl": "Diode"
+    },
+    "pcbPartsKindLed": {
+      "en": "LED",
+      "fr": "LED",
+      "nl": "LED"
+    },
+    "pcbPartsKindFuse": {
+      "en": "Fuse",
+      "fr": "Fusible",
+      "nl": "Zekering"
+    },
+    "pcbPartsVariantNominal": {
+      "en": "Nominal",
+      "fr": "Nominale",
+      "nl": "Nominaal"
+    },
+    "pcbPartsVariantHandSolder": {
+      "en": "Hand soldering",
+      "fr": "Soudure manuelle",
+      "nl": "Handsolderen"
+    },
+    "pcbPartsVariantReflow": {
+      "en": "Reflow",
+      "fr": "Refusion",
+      "nl": "Reflow"
+    },
+    "pcbPartsVariantDensityA": {
+      "en": "Density level A (most)",
+      "fr": "Niveau de densité A (maximum)",
+      "nl": "Dichtheidsniveau A (maximaal)"
+    },
+    "pcbPartsVariantDensityB": {
+      "en": "Density level B (median)",
+      "fr": "Niveau de densité B (médian)",
+      "nl": "Dichtheidsniveau B (gemiddeld)"
+    },
+    "pcbPartsVariantDensityC": {
+      "en": "Density level C (least)",
+      "fr": "Niveau de densité C (minimum)",
+      "nl": "Dichtheidsniveau C (minimaal)"
+    },
+    "pcbPartsVariantThermalVias": {
+      "en": "Thermal vias",
+      "fr": "Vias thermiques",
+      "nl": "Thermische via’s"
+    },
     "pcbPartsSourceKicad": {
       "en": "KiCad",
       "fr": "KiCad",

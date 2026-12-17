@@ -5,6 +5,8 @@ export * from './generated/router';
 export * from './generated/stackup';
 export * from './generated/meander';
 export * from './generated/pack';
+// The package catalogue's name parsers (#904, D30): the pack build and the parts page read the same names.
+export { PackageName, packageLabel, parseKicadPackage, parseLibrepcbPackage, parsePackage } from './generated/packagename';
 export * from './bench';
 export * from './pack-drawing';
 export * from './body-shapes';

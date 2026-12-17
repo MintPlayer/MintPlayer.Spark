@@ -9,7 +9,20 @@ import { DrawingUploadService, type PartModel } from '../import/drawing-upload.s
 import { fetchModel } from './pcb-model-fetch';
 import { rowTypeResolver } from './pcb-component-rows';
 import { partId } from './pcb-parts';
-import { componentValues, fileOf, MINE, overQuota, splitRef, splitUpstream, upstreamOf, type MyCopies, type PartRow, type PartsNeeded, type PcbUsage } from './parts-library';
+import {
+  componentValues,
+  fileOf,
+  MINE,
+  overQuota,
+  splitRef,
+  splitUpstream,
+  upstreamOf,
+  withVariant,
+  type MyCopies,
+  type PartRow,
+  type PartsNeeded,
+  type PcbUsage,
+} from './parts-library';
 
 /** The pack index as the server serves it (`/packs/index.json.gz`): the files, and a line per part. */
 export interface PackIndexData {
@@ -127,7 +140,7 @@ export class PcbPartsLibraryService {
    * Makes a built-in part the user's own, or answers the copy they have (`copies`). A component's copy also copies the symbols and
    * footprints it names that the user has no copy of.
    */
-  async copy(row: PartRow, copies: MyCopies): Promise<CopyOutcome> {
+  async copy(row: PartRow, copies: MyCopies, variant = 0): Promise<CopyOutcome> {
     const upstream = upstreamOf(row.source, row.library, row.name);
     const had = (row.kind === 'symbol' ? copies.symbols : row.kind === 'footprint' ? copies.footprints : copies.components).get(upstream);
     if (had !== undefined) return { id: had, made: false };
@@ -143,7 +156,8 @@ export class PcbPartsLibraryService {
         : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin, models.files.get(footprint!) ?? null);
       return { id: made.key, made: true, ...this.noticeOf(models) };
     }
-    return this.copyComponent(row, upstream, component, copies, version);
+    // The one variant the user chose (D14): the component's other footprint choices are not copied.
+    return this.copyComponent(row, upstream, withVariant(component, variant), copies, version);
   }
 
   /** The pack's version of a part: its entry's hash in the index, or null when the index has none (#903, D28). */
@@ -290,9 +304,26 @@ export class PcbPartsLibraryService {
       keys.set(`${kind} ${found.upstream}`, drawing.key);
       return drawing.key;
     };
+    // Made as one batch, not one at a time (D14). A part two references share (two gates of one symbol) is made once.
     const ids = new Map<string, string>();
-    for (const [ref, found] of symbols) ids.set(ref, partId(await own(found, copies.symbols, 'PcbSymbol')));
-    for (const [ref, found] of footprints) ids.set(ref, partId(await own(found, copies.footprints, 'PcbFootprint')));
+    const batch = new Map<string, Promise<string>>();
+    const wanted = [
+      ...[...symbols].map(([ref, found]) => ({ ref, found: found as FoundPart<PackSymbol | PackFootprint>, have: copies.symbols, kind: 'PcbSymbol' as const })),
+      ...[...footprints].map(([ref, found]) => ({ ref, found: found as FoundPart<PackSymbol | PackFootprint>, have: copies.footprints, kind: 'PcbFootprint' as const })),
+    ];
+    const settled = await Promise.allSettled(
+      wanted.map(async ({ ref, found, have, kind }) => {
+        const unique = `${kind} ${found.upstream}`;
+        let load = batch.get(unique);
+        if (load === undefined) {
+          load = own(found, have, kind);
+          batch.set(unique, load);
+        }
+        ids.set(ref, partId(await load));
+      }),
+    );
+    const failure = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure !== undefined) throw failure.reason;
     return { ids, unavailable: models.unavailable };
   }
 

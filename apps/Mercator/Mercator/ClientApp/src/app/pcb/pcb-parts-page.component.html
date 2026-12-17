@@ -70,8 +70,26 @@
           <bs-grid stopFullWidthAt="never">
             <div bsRow>
               <div [xxs]="12" [lg]="7" class="groups" data-pcb-parts-groups>
-                @if (groups().length === 0) {
+                @if (groups().length === 0 && packageList().length === 0) {
                   <p class="empty" data-pcb-parts-empty>{{ 'app.pcbPartsNone' | t }}</p>
+                }
+                @if (packageList().length > 0) {
+                  <h2 class="packages-heading">{{ 'app.pcbPartsPackages' | t }}</h2>
+                  <bs-list-group data-pcb-parts-packages>
+                    @for (pack of packageList(); track pack.key) {
+                      <bs-list-group-item [active]="pack.key === selectedPackage()?.key">
+                        <button type="button" class="part" [attr.aria-pressed]="pack.key === selectedPackage()?.key" (click)="selectPackage(pack)" [attr.data-pcb-parts-package]="pack.key">
+                          <span class="name">{{ pack.label }}</span>
+                          <bs-badge color="secondary">{{ pack.variants.length }}</bs-badge>
+                        </button>
+                      </bs-list-group-item>
+                    }
+                  </bs-list-group>
+                  @if (packagesMore() > 0) {
+                    <button type="button" class="more" [color]="colors.secondary" (click)="showMorePackages()" data-pcb-parts-packages-more>
+                      {{ 'app.pcbPartsShowMore' | t }} ({{ packagesMore() }})
+                    </button>
+                  }
                 }
                 <bs-accordion [multi]="true">
                   @for (group of groups(); track group.key) {
@@ -126,7 +144,41 @@
                   } @else if (origin(row) === 'unknown') {
                     <p class="origin" data-pcb-parts-origin="unknown">{{ 'app.pcbPartsOriginUnknown' | t }}</p>
                   }
+                  @if (selectedPackage(); as pack) {
+                    <div class="land-patterns" data-pcb-parts-land-patterns>
+                      <h3>{{ pack.label }} · {{ 'app.pcbPartsLandPatterns' | t }}</h3>
+                      @for (group of kindGroups(); track group.landKind) {
+                        @if (group.landKind !== '') {
+                          <h4>{{ kindLabel(group.landKind) }}</h4>
+                        }
+                        <bs-list-group>
+                          @for (pattern of group.variants; track trackRow(pattern)) {
+                            <bs-list-group-item [active]="pattern === row">
+                              <button type="button" class="part" [attr.aria-pressed]="pattern === row" (click)="select(pattern)" [attr.data-pcb-parts-land-pattern]="pattern.name">
+                                <span class="name">{{ variantLabel(pattern) }}</span>
+                                <span class="description">{{ pattern.name }}</span>
+                              </button>
+                            </bs-list-group-item>
+                          }
+                        </bs-list-group>
+                      }
+                    </div>
+                  }
                   @if (details(); as d) {
+                    @if (d.variants.length > 1) {
+                      <div class="variants" data-pcb-parts-variants>
+                        <h3>{{ 'app.pcbPartsVariants' | t }}</h3>
+                        <bs-list-group>
+                          @for (v of d.variants; track v.index) {
+                            <bs-list-group-item [active]="v.index === variant()">
+                              <button type="button" class="part" [attr.aria-pressed]="v.index === variant()" (click)="pickVariant(v.index)" [attr.data-pcb-parts-variant]="v.index">
+                                <span class="name">{{ v.label }}</span>
+                              </button>
+                            </bs-list-group-item>
+                          }
+                        </bs-list-group>
+                      </div>
+                    }
                     @if (d.licence) {
                       <p class="licence" data-pcb-parts-licence>
                         <strong>{{ 'app.pcbPartsLicence' | t }}</strong> {{ d.licence }} · {{ d.version }}

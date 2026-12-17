@@ -21,8 +21,10 @@ import { firstValueFrom } from 'rxjs';
 import { fillText } from '../fill-text';
 import { drawingIdOf, rowValue } from '../library/library-nodes';
 import { PartPreviewComponent } from './part-preview.component';
+import { byKind, packageOf, packageRows, variantFor, type PackageRow } from './parts-catalogue';
 import {
   builtInRow,
+  componentVariants,
   copiesOf,
   filterParts,
   groupParts,
@@ -35,6 +37,7 @@ import {
   sourceOfUpstream,
   splitRef,
   upstreamOf,
+  type ComponentVariant,
   type OriginStatus,
   type PartGroup,
   type PartKind,
@@ -52,6 +55,26 @@ const TAKE = 1000;
 /** A search that leaves this few groups opens them. */
 const OPEN_FEW = 3;
 
+/** The translation of each variant the index names (`packagename.pg`); another variant shows as "Other" with its own name. */
+const VARIANT_KEYS: Readonly<Record<string, string>> = {
+  nominal: 'app.pcbPartsVariantNominal',
+  'hand-solder': 'app.pcbPartsVariantHandSolder',
+  reflow: 'app.pcbPartsVariantReflow',
+  'density-a': 'app.pcbPartsVariantDensityA',
+  'density-b': 'app.pcbPartsVariantDensityB',
+  'density-c': 'app.pcbPartsVariantDensityC',
+  'thermal-vias': 'app.pcbPartsVariantThermalVias',
+};
+/** The translation of each land kind of a chip. */
+const KIND_KEYS: Readonly<Record<string, string>> = {
+  resistor: 'app.pcbPartsKindResistor',
+  capacitor: 'app.pcbPartsKindCapacitor',
+  inductor: 'app.pcbPartsKindInductor',
+  diode: 'app.pcbPartsKindDiode',
+  led: 'app.pcbPartsKindLed',
+  fuse: 'app.pcbPartsKindFuse',
+};
+
 /** What the details show of the selected part, once its part has been read. */
 interface Details {
   readonly row: PartRow;
@@ -59,7 +82,9 @@ interface Details {
   readonly version: string | null;
   readonly home: string | null;
   readonly datasheet: string | null;
-  readonly previews: readonly { readonly label: string; readonly preview: PartPreview }[];
+  readonly previews: readonly { readonly label: string; readonly preview: PartPreview; readonly footprint?: boolean }[];
+  /** A built-in component's footprint choices (D14): the land patterns to pick one of, which is the one the copy brings. */
+  readonly variants: readonly ComponentVariant[];
 }
 
 /**
@@ -117,7 +142,8 @@ export default class PcbPartsPageComponent {
     { kind: 'footprint', label: 'app.pcbPartsFootprints' },
   ];
   protected readonly sources: readonly { value: SourceFilter; label: string }[] = [
-    { value: 'all', label: 'app.pcbPartsSourceAll' },
+    // "all" is the unified catalogue (D30): its footprints are merged by package; the other views show their raw rows.
+    { value: 'all', label: 'app.pcbPartsSourceUnified' },
     { value: 'mine', label: 'app.pcbPartsSourceMine' },
     { value: 'kicad', label: 'app.pcbPartsSourceKicad' },
     { value: 'librepcb', label: 'app.pcbPartsSourceLibrepcb' },
@@ -148,12 +174,42 @@ export default class PcbPartsPageComponent {
     }
     return [...counts].map(([source, count]) => ({ source, count }));
   });
-  protected readonly groups = computed(() => groupParts(this.filtered()));
+  /** Names a package key ("0805 (2012 metric)"); the PCB library's, which loads with the packs. */
+  private readonly labelOf = signal<(key: string) => string>((key) => key);
+  /** The unified catalogue's footprints (D30): one row per package, over the same index entries; null in any other view. */
+  protected readonly catalogue = computed<{ packages: PackageRow[]; rest: PartRow[] } | null>(() =>
+    this.kind() === 'footprint' && this.source() === 'all' ? packageRows(this.filtered(), this.labelOf()) : null,
+  );
+  protected readonly groups = computed(() => groupParts(this.catalogue()?.rest ?? this.filtered()));
   protected readonly counts = computed(() => {
     const words = this.words();
     const all = this.rows();
-    return Object.fromEntries(this.tabs.map((tab) => [tab.kind, filterParts(all, tab.kind, this.source(), words).length])) as Record<PartKind, number>;
+    const labelOf = this.labelOf();
+    return Object.fromEntries(
+      this.tabs.map((tab) => {
+        const rows = filterParts(all, tab.kind, this.source(), words);
+        if (tab.kind !== 'footprint' || this.source() !== 'all') return [tab.kind, rows.length];
+        const merged = packageRows(rows, labelOf);
+        return [tab.kind, merged.packages.length + merged.rest.length];
+      }),
+    ) as Record<PartKind, number>;
   });
+  /** The packages' list shows this many rows, and as many more on each "Show more". */
+  protected readonly packagesShown = signal(PAGE);
+  protected readonly packageList = computed(() => (this.catalogue()?.packages ?? []).slice(0, this.packagesShown()));
+  protected readonly packagesMore = computed(() => Math.max(0, (this.catalogue()?.packages.length ?? 0) - this.packagesShown()));
+  /** The selected footprint's package row, when the unified catalogue merges it. */
+  protected readonly selectedPackage = computed(() => {
+    const row = this.selected();
+    const catalogue = this.catalogue();
+    return row === null || catalogue === null ? null : packageOf(catalogue.packages, row);
+  });
+  protected readonly kindGroups = computed(() => {
+    const row = this.selectedPackage();
+    return row === null ? [] : byKind(row);
+  });
+  /** The selected component's variant, the one a copy brings (D14): its first footprint choice until another is picked. */
+  protected readonly variant = signal(0);
 
   /** The groups the user opened or closed; the others are open only when a search leaves a few. */
   private readonly opened = signal<ReadonlyMap<string, boolean>>(new Map());
@@ -189,6 +245,7 @@ export default class PcbPartsPageComponent {
 
   protected setQuery(query: string): void {
     this.query.set(query);
+    this.packagesShown.set(PAGE);
     void this.select(null);
   }
 
@@ -197,7 +254,8 @@ export default class PcbPartsPageComponent {
   protected async loadPacks(): Promise<void> {
     this.packs.set('loading');
     try {
-      const index = await this.library.index();
+      const [index, { packageLabel }] = await Promise.all([this.library.index(), import('@mintplayer/mercator-pcb')]);
+      this.labelOf.set(packageLabel);
       this.builtIn.set(index.entries.map(builtInRow));
       this.packs.set('ready');
     } catch {
@@ -332,6 +390,7 @@ export default class PcbPartsPageComponent {
     this.selected.set(row);
     this.details.set(null);
     this.libraryText.set(null);
+    this.variant.set(0);
     this.failed.set(null);
     if (row === null) return;
     try {
@@ -344,10 +403,10 @@ export default class PcbPartsPageComponent {
 
   private async builtInDetails(row: PartRow): Promise<Details> {
     const [{ symbolPreview, footprintPreview }, found] = await Promise.all([import('@mintplayer/mercator-pcb'), this.library.builtIn(row)]);
-    const previews: { label: string; preview: PartPreview }[] = [];
+    const previews: { label: string; preview: PartPreview; footprint?: boolean }[] = [];
     let datasheet: string | null = null;
     if (found.symbol) previews.push({ label: row.name, preview: symbolPreview(found.symbol) });
-    if (found.footprint) previews.push({ label: row.name, preview: footprintPreview(found.footprint) });
+    if (found.footprint) previews.push({ label: row.name, preview: footprintPreview(found.footprint), footprint: true });
     if (found.component) {
       datasheet = found.component.datasheet || null;
       // The first gate's symbol and the first package's footprint: a component has no picture of its own.
@@ -358,9 +417,48 @@ export default class PcbPartsPageComponent {
         choice ? this.library.builtIn({ ...row, kind: 'footprint', ...this.refOf(choice.footprint) }).catch(() => null) : null,
       ]);
       if (parts[0]?.symbol) previews.push({ label: gate!.symbol, preview: symbolPreview(parts[0].symbol) });
-      if (parts[1]?.footprint) previews.push({ label: choice!.footprint, preview: footprintPreview(parts[1].footprint) });
+      if (parts[1]?.footprint) previews.push({ label: choice!.footprint, preview: footprintPreview(parts[1].footprint), footprint: true });
     }
-    return { row, licence: found.file.licence, version: found.file.version, home: found.file.url || null, datasheet, previews };
+    const variants = found.component ? componentVariants(found.component) : [];
+    return { row, licence: found.file.licence, version: found.file.version, home: found.file.url || null, datasheet, previews, variants };
+  }
+
+  /** Picks the land pattern a component's copy brings (D14), and shows it. */
+  protected async pickVariant(index: number): Promise<void> {
+    const row = this.selected();
+    const details = this.details();
+    const choice = details?.variants[index];
+    if (row === null || details === null || choice === undefined) return;
+    this.variant.set(index);
+    const serial = this.selectSerial;
+    const [{ footprintPreview }, part] = await Promise.all([
+      import('@mintplayer/mercator-pcb'),
+      this.library.builtIn({ ...row, kind: 'footprint', ...this.refOf(choice.footprint) }).catch(() => null),
+    ]);
+    if (serial !== this.selectSerial || part?.footprint === undefined) return;
+    const previews = [...details.previews.filter((preview) => preview.footprint !== true), { label: choice.footprint, preview: footprintPreview(part.footprint), footprint: true }];
+    this.details.set({ ...details, previews });
+  }
+
+  /** A merged row opens with its preferred land pattern (D31); another is one click away in the details. */
+  protected selectPackage(row: PackageRow): void {
+    void this.select(variantFor(row, null));
+  }
+
+  protected showMorePackages(): void {
+    this.packagesShown.update((shown) => shown + PAGE);
+  }
+
+  /** A land pattern's kind and variant as the list shows them. */
+  protected variantLabel(row: PartRow): string {
+    const key = VARIANT_KEYS[row.variant];
+    const variant = key === undefined ? row.variant : this.lang.t(key);
+    return [this.sourceLabel(row.source), variant].filter((part) => part !== '').join(' · ');
+  }
+
+  protected kindLabel(landKind: string): string {
+    const key = KIND_KEYS[landKind];
+    return key === undefined ? '' : this.lang.t(key);
   }
 
   private refOf(ref: string): { library: string; name: string } {
@@ -369,10 +467,10 @@ export default class PcbPartsPageComponent {
 
   private async ownDetails(row: PartRow): Promise<Details> {
     const details = { row, licence: null, version: null, home: null, datasheet: null };
-    if (row.kind === 'component' || row.id === null) return { ...details, previews: [] };
+    if (row.kind === 'component' || row.id === null) return { ...details, previews: [], variants: [] };
     const { symbolPreview, footprintPreview } = await import('@mintplayer/mercator-pcb');
     const preview = row.kind === 'symbol' ? symbolPreview(await readSymbol(partId(row.id), row.name)) : footprintPreview(await readFootprint(partId(row.id), row.name));
-    return { ...details, previews: [{ label: row.name, preview }] };
+    return { ...details, previews: [{ label: row.name, preview }], variants: [] };
   }
 
   // ─── Actions ─────────────────────────────────────────────────────────────────
@@ -385,7 +483,7 @@ export default class PcbPartsPageComponent {
     this.failed.set(null);
     this.notice.set(null);
     try {
-      const outcome = await this.library.copy(row, this.copies());
+      const outcome = await this.library.copy(row, this.copies(), this.variant());
       await this.loadMine();
       if (outcome.made) this.notice.set(fillText(this.lang.t('app.pcbPartsCopied'), row.name));
       // The copy is shown among the user's parts, selected.

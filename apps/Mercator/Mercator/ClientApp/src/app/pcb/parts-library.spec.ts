@@ -31,6 +31,9 @@ const entry = (kind: string, source: string, library: string, name: string, desc
   description,
   keywords,
   hash,
+  packageKey: '',
+  landKind: '',
+  variant: '',
 });
 
 const rows = [
