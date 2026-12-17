@@ -3,16 +3,37 @@
 // the app translates; `args` are the texts its message shows.
 //
 // Codes: unconnectedPin, noConnectConnected, noConnectAlone, pinConflict, undrivenPowerInput, undrivenInput, duplicateDesignator,
-// unannotated, noFootprint, singleLabel, multipleNames, danglingWire.
+// unannotated, noFootprint, singleLabel, multipleNames, danglingWire, and for hierarchy, buses and multi-unit parts (P6, A5):
+// - sheetPinUnmatched (error; args: sheet pin name, child sheet index): a sheet symbol pin with no hierarchical label of its name on
+//   the child sheet.
+// - hierarchicalLabelUnmatched (error; args: label name, sheet): a hierarchical label on a child sheet whose sheet symbol has no pin of
+//   that name. A sheet that no symbol uses has no parent to match, so it is not checked.
+// - sheetUsedTwice (error; args: child sheet index): a second sheet symbol of a child sheet; the netlist ignores it (one use per sheet).
+// - busMemberUnknown (error; args: label name): a label on a wire that ends on a bus, whose name no label of that bus lists. A bus
+//   with no member label names nothing to compare with, so it is not checked. Only the wire the label sits on is looked at.
+// - busLabelNotOnBus (error; args: label name): a label naming members (`D[0..7]`) on a plain wire.
+// - unitNotPlaced (warning; args: designator, gate): a gate of a multi-unit part that is not on a sheet, though its pins have pads.
+// Severities follow KiCad: a mismatch that breaks the connection is an error (its "hierarchical label mismatch" and bus conflicts),
+// a missing unit a warning (its "missing unit").
 
 import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
-import { Schematic, Netlist, SchematicNet, SheetPin, SheetLabel, SheetLabelKind, SheetNoConnect, SheetWire } from "./schematic"
+import { Schematic, Netlist, SchematicNet, SheetPin, SheetLabel, SheetLabelKind, SheetNoConnect, SheetWire, SheetSymbol, SheetBus, busMembers, symbolsInOrder, usedSymbols, onBus } from "./schematic"
+import { pointSegment } from "./connectivity"
 
 enum ErcSeverity {
   Error = 0,
   Warning = 1
+}
+
+// One gate (unit) of a part.
+class ErcGate {
+  var name: string = ""
+  // True when the gate is on a sheet.
+  var placed: bool = true
+  // True when the gate's pins have pads on the footprint (a gate that only carries nothing physical is never missing).
+  var hasPads: bool = true
 }
 
 // One placed part (a part's gates are one part): the caller gives one per part id.
@@ -20,6 +41,8 @@ class ErcPart {
   var part: i32 = 0
   var designator: string = ""
   var hasFootprint: bool = true
+  // Every gate of the part with whether it is placed; empty for a single-unit part.
+  var gates: List<ErcGate> = List<ErcGate>()
 }
 
 class ErcMarker {
@@ -376,7 +399,17 @@ fn erc(schematic: Schematic, netlist: Netlist, parts: List<ErcPart>): List<ErcMa
     if !part.hasFootprint {
       out.add(partMarker("noFootprint", ErcSeverity.Warning, part, at))
     }
+    for gate in part.gates {
+      if !gate.placed && gate.hasPads {
+        let m = partMarker("unitNotPlaced", ErcSeverity.Warning, part, at)
+        m.args.add(gate.name)
+        out.add(m)
+      }
+    }
   }
+
+  hierarchyChecks(schematic, out)
+  busChecks(schematic, out)
 
   // A label name that occurs once. A power port is exempt: one GND is normal.
   let counts = Map<string, i32>()
@@ -385,7 +418,8 @@ fn erc(schematic: Schematic, netlist: Netlist, parts: List<ErcPart>): List<ErcMa
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   for label in schematic.labels {
-    if label.kind != SheetLabelKind.Power && (counts.get(labelKey(label)) ?? 0) == 1 {
+    // A hierarchical label is matched by its sheet pin (hierarchicalLabelUnmatched), a bus label by its members.
+    if label.kind != SheetLabelKind.Power && label.kind != SheetLabelKind.Hierarchical && busMembers(label.name).count == 0 && (counts.get(labelKey(label)) ?? 0) == 1 {
       let m = marker("singleLabel", ErcSeverity.Warning, label.sheet, label.x, label.y)
       m.items.add(label.id)
       m.args.add(label.name)
@@ -399,6 +433,143 @@ fn erc(schematic: Schematic, netlist: Netlist, parts: List<ErcPart>): List<ErcMa
     out.add(m)
   }
   return mergeMarkers(out)
+}
+
+// ---- Hierarchy ----
+
+fn hasHierarchicalLabel(schematic: Schematic, sheet: i32, name: string): bool {
+  for label in schematic.labels {
+    if label.kind == SheetLabelKind.Hierarchical && label.sheet == sheet && label.name == name {
+      return true
+    }
+  }
+  return false
+}
+
+fn hierarchyChecks(schematic: Schematic, out: List<ErcMarker>) {
+  let used = usedSymbols(schematic)
+  let usedIds = Map<i32, i32>()
+  let parentOf = Map<i32, SheetSymbol>()
+  for symbol in used {
+    usedIds.set(symbol.id, 1)
+    parentOf.set(symbol.child, symbol)
+  }
+  for symbol in symbolsInOrder(schematic) {
+    if symbol.child == symbol.sheet {
+      continue
+    }
+    if usedIds.get(symbol.id) == null {
+      let m = marker("sheetUsedTwice", ErcSeverity.Error, symbol.sheet, symbol.x, symbol.y)
+      m.items.add(symbol.id)
+      m.args.add("${symbol.child}")
+      out.add(m)
+    }
+    for sp in symbol.pins {
+      if !hasHierarchicalLabel(schematic, symbol.child, sp.name) {
+        let m = marker("sheetPinUnmatched", ErcSeverity.Error, symbol.sheet, sp.x, sp.y)
+        m.items.add(sp.id)
+        m.args.add(sp.name)
+        m.args.add("${symbol.child}")
+        out.add(m)
+      }
+    }
+  }
+  for label in schematic.labels {
+    if label.kind != SheetLabelKind.Hierarchical {
+      continue
+    }
+    let parent = parentOf.get(label.sheet)
+    if parent == null {
+      continue
+    }
+    var found = false
+    for sp in parent.pins {
+      if sp.name == label.name {
+        found = true
+      }
+    }
+    if !found {
+      let m = marker("hierarchicalLabelUnmatched", ErcSeverity.Error, label.sheet, label.x, label.y)
+      m.items.add(label.id)
+      m.args.add(label.name)
+      m.args.add("${label.sheet}")
+      out.add(m)
+    }
+  }
+}
+
+// ---- Buses ----
+
+fn touchesBus(bus: SheetBus, x: f64, y: f64, tol: f64): bool {
+  for seg in bus.segments {
+    if pointSegment(x, y, seg.x0, seg.y0, seg.x1, seg.y1) <= tol {
+      return true
+    }
+  }
+  return false
+}
+
+// The members named by the labels that sit on the bus.
+fn memberNamesOf(schematic: Schematic, bus: SheetBus): List<string> {
+  let names = List<string>()
+  for label in schematic.labels {
+    if label.sheet == bus.sheet && touchesBus(bus, label.x, label.y, schematic.tolerance) {
+      for member in busMembers(label.name) {
+        names.add(member)
+      }
+    }
+  }
+  return names
+}
+
+fn contains(list: List<string>, value: string): bool {
+  for item in list {
+    if item == value {
+      return true
+    }
+  }
+  return false
+}
+
+fn busChecks(schematic: Schematic, out: List<ErcMarker>) {
+  let tol = schematic.tolerance
+  for label in schematic.labels {
+    if label.kind == SheetLabelKind.Power || label.kind == SheetLabelKind.Hierarchical {
+      continue
+    }
+    let isVector = busMembers(label.name).count > 0
+    var reported = false
+    for wire in schematic.wires {
+      if reported || wire.sheet != label.sheet || pointSegment(label.x, label.y, wire.x0, wire.y0, wire.x1, wire.y1) > tol {
+        continue
+      }
+      if isVector {
+        if !onBus(schematic, label.sheet, label.x, label.y) {
+          let m = marker("busLabelNotOnBus", ErcSeverity.Error, label.sheet, label.x, label.y)
+          m.items.add(label.id)
+          m.args.add(label.name)
+          out.add(m)
+          reported = true
+        }
+        continue
+      }
+      for bus in schematic.buses {
+        if reported || bus.sheet != label.sheet {
+          continue
+        }
+        if touchesBus(bus, wire.x0, wire.y0, tol) || touchesBus(bus, wire.x1, wire.y1, tol) {
+          let members = memberNamesOf(schematic, bus)
+          if members.count > 0 && !contains(members, label.name) {
+            let m = marker("busMemberUnknown", ErcSeverity.Error, label.sheet, label.x, label.y)
+            m.items.add(label.id)
+            m.args.add(label.name)
+            out.add(m)
+            reported = true
+          }
+        }
+      }
+    }
+  }
 }
 
 fn kindOfRank(rank: i32): SheetLabelKind {
@@ -415,6 +586,9 @@ fn kindOfRank(rank: i32): SheetLabelKind {
 fn labelKey(label: SheetLabel): string {
   if label.kind == SheetLabelKind.Local {
     return "${label.sheet}:${label.name}"
+  }
+  if label.kind == SheetLabelKind.Hierarchical {
+    return "H:${label.sheet}:${label.name}"
   }
   return "*:${label.name}"
 }

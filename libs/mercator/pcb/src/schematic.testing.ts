@@ -1,4 +1,4 @@
-import { Schematic, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetPin, SheetWire } from './index';
+import { Schematic, SheetBus, SheetBusSegment, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetPin, SheetSymbol, SheetSymbolPin, SheetWire } from './index';
 
 // Builders of a schematic's wires, pins, labels, junctions and no-connect flags, shared by the netlist and ERC tests.
 
@@ -30,6 +30,35 @@ export function junction(s: Schematic, sheet: number, x: number, y: number): num
   Object.assign(j, { id: nextId++, sheet, x, y });
   s.junctions.push(j);
   return j.id;
+}
+
+// A sheet symbol on `sheet` standing for `child`, with pins given as [name, x, y]; returns its id and its pins' ids.
+export function sheetSymbol(s: Schematic, sheet: number, child: number, pins: [string, number, number][]): { id: number; pins: number[] } {
+  const symbol = new SheetSymbol();
+  Object.assign(symbol, { id: nextId++, sheet, child, x: pins.length ? pins[0][1] : 0, y: pins.length ? pins[0][2] : 0 });
+  const ids: number[] = [];
+  for (const [name, x, y] of pins) {
+    const p = new SheetSymbolPin();
+    Object.assign(p, { id: nextId++, name, x, y });
+    symbol.pins.push(p);
+    ids.push(p.id);
+  }
+  s.symbols.push(symbol);
+  return { id: symbol.id, pins: ids };
+}
+
+// A bus on `sheet` through the points [x0, y0, x1, y1, ...] segments.
+export function bus(s: Schematic, sheet: number, segments: [number, number, number, number][]): number {
+  const b = new SheetBus();
+  b.id = nextId++;
+  b.sheet = sheet;
+  for (const [x0, y0, x1, y1] of segments) {
+    const seg = new SheetBusSegment();
+    Object.assign(seg, { x0, y0, x1, y1 });
+    b.segments.push(seg);
+  }
+  s.buses.push(b);
+  return b.id;
 }
 
 export function noConnect(s: Schematic, sheet: number, x: number, y: number): number {
