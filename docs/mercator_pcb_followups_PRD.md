@@ -390,6 +390,16 @@ Each spike answers one question, records the answer here with its evidence, and 
   the pinned commit and checks it, and the `(model ...)` transform in KiCad's axes, checked on a rendered part.
 - **S5 (#882): a via into a pour.** Where the router may place it (beside the pad, inside the fill, clear of the rest), and
   how the fill's thermal relief and clearance treat it.
+  - **Done (2026-12-17), by reading.** The router (`autoroute.pg`) knows pads, tracks and vias, and no pour: a connection is
+    two pad ids (`buildConnections`, :608). So the pour stays outside the router. The worker picks the via's spot and hands it
+    to the router as a round pad on every layer of the via's size, which also keeps the other nets clear of it.
+  - **The spot:** rings round the pad from its reach plus the clearance plus the via's radius, a quarter millimetre apart, up
+    to 6 mm, 16 angles each. The via's disc lies wholly in the pour's fill (inside the outline, outside its holes, off every
+    edge by the radius), and it keeps the clearance to the other nets' pads, tracks and vias on every layer.
+  - **The fill:** the disc stands in copper of its own net, so the next fill counts the via as same-net copper. It joins it by
+    the pour's own connection rule (thermal or solid, `sameNetCopper` in `pours.ts`), and the island test keeps the piece. The
+    spot needs no clearance to the fill it stands in.
+  - **Lines no via can serve** (no room in the fill, no pad at the end) are counted in AUTOROUTE's total, so "8 of 9" shows them.
 - **S6 (#900): not needed.** The dock gets its own maximise (mintplayer-ng-bootstrap#507, D10); the 1.20.0 dock has
   none (no maximise or full screen in its declarations or README).
 - **S7 (#895): LibrePCB's LED, converted.** Convert the LED symbol and compare each text's place with LibrePCB's own
@@ -467,8 +477,22 @@ Each spike answers one question, records the answer here with its evidence, and 
     shell's doc says nothing there re-derives a pixel width. ng-spark minor release.
   - #888 (D25): `refresh(signal)`, tied to the viewer by `StylesPage.detach`; an abort is not logged.
   - #889 (D26): S9 above; `ownersOnLayer`.
-- [ ] Spikes S2–S9 (§5).
-- [ ] M2–M5, M7 (§6).
+- [x] M3 #885, #886 (2026-12-17, the M3 agent): covered copper 0.7 of the copper's colour, the mask 0.6 over it and 0.9
+  elsewhere (`maskedLooks`), and S2's loss test through `holeFreePieces`, `board3d` and `flatPolygon`. No loss found by
+  reading; the test decides (§5 S2).
+- [x] M2 written (2026-12-17), not yet type-checked or run:
+  - #892 (D21): PLACEBOARD's prompt names the part, its component and how many wait (`PointRequest.fills`).
+  - #894 (D20): the pours are tile sets drawn under the vectors (`TiledFrame.underlay`, `pcbFillsBelow`, `pcbFillsActive`), the
+    current layer's on top; the SVG fills are gone.
+  - #881 (D19): a click or Enter on a check's row goes to it and marks it (`shownMarkPath`); a marker with no place uses its
+    part's first gate (`designSchematic` `anchors`), and one with neither says `pcbChecksNowhere`.
+  - #884 (D7): RIPUP all, of the picked items' nets, or the picked; Quick select's `PCB_TRACK`, `PCB_VIA`, `PCB_ZONE` and its
+    query-only Net (`quickSelectQueryProperties`), so MercatorShape's model is unchanged.
+  - #882 (D5, S5): see §5 S5. `ratsnestConnections` gives each line to a pour a via spot (`viaSpot`) that stands in the router's
+    input as a pad on every layer, and `pourVias` places the via when its connection is routed. A line no connection stands for
+    has its net in `ratsnestLeft`, which AUTOROUTE adds to its total.
+- [ ] Spikes S3, S4, S7, S8 (§5).
+- [ ] M2's #893, M4, M5, M7 (§6).
 
 ## 8. Risks
 
