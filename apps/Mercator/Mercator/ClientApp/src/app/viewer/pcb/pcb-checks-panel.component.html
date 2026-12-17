@@ -35,7 +35,16 @@
         <bs-table [hover]="true">
           <tbody>
             @for (marker of shown(); track marker.key) {
-              <tr [class.error]="marker.severity === 'error'" [class.excluded]="marker.excluded !== null" [attr.data-pcb-marker]="marker.code" [attr.data-pcb-marker-severity]="marker.severity">
+              <!-- Followups PRD D19 (#881): the whole row shows its check, by click or Enter. -->
+              <tr
+                tabindex="0"
+                [class.error]="marker.severity === 'error'"
+                [class.excluded]="marker.excluded !== null"
+                [attr.data-pcb-marker]="marker.code"
+                [attr.data-pcb-marker-severity]="marker.severity"
+                (click)="rowShown(marker, $event)"
+                (keydown.enter)="rowShown(marker, $event)"
+              >
                 <td class="severity">
                   <spark-icon [name]="marker.severity === 'error' ? 'tool-pcbErc' : 'tool-pcbErcWarning'" [title]="(marker.severity === 'error' ? 'app.pcbChecksError' : 'app.pcbChecksWarning') | t" />
                 </td>

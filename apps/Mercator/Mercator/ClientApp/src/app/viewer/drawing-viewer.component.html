@@ -85,6 +85,7 @@
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
           <path class="probe" [attr.d]="pcb.probe" />
+          <path class="shown" [attr.d]="pcb.shown" [attr.data-pcb-shown-marker]="pcb.shown === '' ? null : ''" />
         </g>
       </svg>
     }

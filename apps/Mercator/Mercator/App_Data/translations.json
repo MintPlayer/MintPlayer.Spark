@@ -11849,6 +11849,11 @@
       "fr": "Afficher sur sa feuille",
       "nl": "Tonen op zijn blad"
     },
+    "pcbChecksNowhere": {
+      "en": "This check has no place on a sheet or the board to show.",
+      "fr": "Cette vérification n'a pas de place à montrer sur une feuille ou sur la carte.",
+      "nl": "Deze controle heeft geen plaats op een blad of de printplaat om te tonen."
+    },
     "pcbChecksWarning": {
       "en": "Warning",
       "fr": "Avertissement",

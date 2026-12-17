@@ -66,13 +66,22 @@ export async function designSchematic(
   host: StylesHost,
   document: CadDocument,
   overlay: Overlay = new Map(),
-): Promise<{ schematic: Schematic; index: SheetIndex; sheets: Layout[]; parts: Map<number, PcbPart>; gates: Map<number, Set<string>> }> {
+): Promise<{
+  schematic: Schematic;
+  index: SheetIndex;
+  sheets: Layout[];
+  parts: Map<number, PcbPart>;
+  gates: Map<number, Set<string>>;
+  anchors: Map<number, { owner: string; x: number; y: number }>;
+}> {
   const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
   const schematic = new Schematic();
   const index: SheetIndex = { handles: new Map() };
   const parts = new Map<number, PcbPart>();
   // The gates placed of each part (§5.9 A5: ERC's unitNotPlaced).
   const gates = new Map<number, Set<string>>();
+  // Where each part's first gate is placed: a check about a part with no pin is shown there (followups PRD D19, #881).
+  const anchors = new Map<number, { owner: string; x: number; y: number }>();
   // A sheet symbol names its child sheet by the layout's name (§5.9 A9).
   const numbers = new Map(sheets.map((layout, at) => [layout.name, at + 1] as const));
   const sheetOf = (name: string): number | null => numbers.get(name) ?? null;
@@ -90,9 +99,10 @@ export async function designSchematic(
       const part = entity.pcb!.part!;
       if (!parts.has(part.id)) parts.set(part.id, part);
       gates.set(part.id, (gates.get(part.id) ?? new Set()).add(part.gate));
+      if (!anchors.has(part.id)) anchors.set(part.id, { owner: hex(owner), x: entity.insertPoint.x, y: entity.insertPoint.y });
     }
   }
-  return { schematic, index, sheets, parts, gates };
+  return { schematic, index, sheets, parts, gates, anchors };
 }
 
 /** The footprints on the board: the placed INSERTs whose owner is model space. */

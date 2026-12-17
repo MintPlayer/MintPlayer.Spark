@@ -65,6 +65,11 @@
     vertical-align: middle;
   }
 
+  /* Followups PRD D19 (#881): a row shows its check. */
+  tr {
+    cursor: pointer;
+  }
+
   .severity {
     width: 1.75rem;
     color: var(--bs-warning-text-emphasis);

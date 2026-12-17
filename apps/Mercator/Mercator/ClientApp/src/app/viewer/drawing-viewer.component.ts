@@ -2197,6 +2197,8 @@ export class DrawingViewerComponent {
       (e) => {
         this.lastPointerType = e.pointerType;
         this.focusAtPress = document.activeElement;
+        // A check's mark (followups PRD D19) stays until the next click on a pane.
+        if (this.pcbOverlay.shown() !== null) this.pcbOverlay.shown.set(null);
         if (e.target !== canvas || this.state() !== 'ready') return;
         sketch.fitting = false;
         this.pressed(sketch, e.button);
@@ -2566,9 +2568,15 @@ export class DrawingViewerComponent {
 
   /** A marker's "Show": its sheet, and its place on it. */
   showMarker(marker: PcbMarker): void {
-    if (marker.owner === null) return;
+    if (marker.owner === null) {
+      this.log(this.lang.t('app.pcbChecksNowhere'));
+      return;
+    }
     this.showLayout(marker.owner);
     this.showAt([marker.x, marker.y]);
+    // Followups PRD D19 (#881): its place is marked until the next click on a pane.
+    this.pcbOverlay.shown.set({ owner: marker.owner, x: marker.x, y: marker.y });
+    this.placePcbOverlays();
   }
 
   /** A marker excluded with a reason the design keeps, or taken back (C7): one undoable change; the list shows it at once. */
