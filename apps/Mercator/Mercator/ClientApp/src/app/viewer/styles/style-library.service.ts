@@ -59,10 +59,18 @@ const RECENT_MAX = 8;
 
 const api = (path: string): string => `/api/mercator/${path}`;
 
-async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
   return (await response.json()) as T;
+}
+
+/**
+ * Whether a failed read was the page leaving (followups PRD D25, #888): its signal was aborted, or the read says it was. That is no
+ * failure to log; a read that failed on its own still is.
+ */
+export function isPageAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || (error instanceof DOMException && error.name === 'AbortError');
 }
 
 @Injectable({ providedIn: 'root' })
@@ -88,19 +96,31 @@ export class StyleLibraryService {
   /** Drawings by their key and the stamp they were read at (`ToRead`). */
   private readonly cache = new Map<string, { stamp: string; drawing: LibraryDrawing }>();
   private pending: Promise<void> | null = null;
+  private pendingSignal: AbortSignal | undefined;
 
-  /** Lists the drawings and reads those that changed since the last time. Calls share one run. */
-  refresh(): Promise<void> {
-    this.pending ??= this.load().finally(() => (this.pending = null));
+  /**
+   * Lists the drawings and reads those that changed since the last time. Calls share one run, which takes the signal of the call that
+   * started it: the page's, so that leaving it stops the reads, and an abort says nothing (#888).
+   */
+  refresh(signal?: AbortSignal): Promise<void> {
+    // A run that the page's leaving aborted is not joined: it reads nothing more.
+    if (this.pending === null || this.pendingSignal?.aborted === true) {
+      const run: Promise<void> = this.load(signal).finally(() => {
+        if (this.pending === run) this.pending = null;
+      });
+      this.pending = run;
+      this.pendingSignal = signal;
+    }
     return this.pending;
   }
 
-  private async load(): Promise<void> {
+  private async load(signal?: AbortSignal): Promise<void> {
     let list: { drawings: ListedDrawing[]; starter: StarterInfo | null };
     try {
-      list = await getJson(api('drawings?kind=StyleDrawing'));
+      list = await getJson(api('drawings?kind=StyleDrawing'), signal);
     } catch (error) {
       // What was read before stays: a request that failed doesn't mean the libraries are gone (library update PRD D4).
+      if (isPageAbort(error, signal)) return;
       console.error('[mercator] the style library could not be listed.', error);
       this.complete.set(false);
       this.loaded.set(true);
@@ -113,8 +133,10 @@ export class StyleLibraryService {
     let complete = true;
     for (const one of listed) {
       try {
-        drawings.push(await this.read(one));
+        drawings.push(await this.read(one, signal));
       } catch (error) {
+        // The page left: nothing is read or kept from this run, and the libraries stay as they were.
+        if (isPageAbort(error, signal)) return;
         console.error(`[mercator] the style drawing ${one.name} could not be read.`, error);
         complete = false;
         const before = this.cache.get(one.key);
@@ -126,7 +148,7 @@ export class StyleLibraryService {
     this.loaded.set(true);
   }
 
-  private async read({ key, name, stamp, starter, folder }: ToRead): Promise<LibraryDrawing> {
+  private async read({ key, name, stamp, starter, folder }: ToRead, signal?: AbortSignal): Promise<LibraryDrawing> {
     const cached = this.cache.get(key);
     if (cached !== undefined && cached.stamp === stamp) {
       // Putting it in a folder doesn't change the drawing.
@@ -137,14 +159,14 @@ export class StyleLibraryService {
     let document: CadDocument;
     if (starter) {
       // The starter stores no records: its DXF is read here, as an import would (api-server).
-      const response = await fetch(api('starter/source'));
+      const response = await fetch(api('starter/source'), { signal });
       if (!response.ok) throw new Error(`The starter's source answered ${response.status}.`);
       document = readCadFile(new Uint8Array(await response.arrayBuffer())).document;
       read = readStyleDrawing(key, name, stamp, document);
       // Annotation PRD D24: Mercator's own plain sheets are templates of the starter (A4, A3, A1 and a long one), made as it is read.
       addPlainTemplates(document);
     } else {
-      const { records, version } = await recordsOfDrawing(key);
+      const { records, version } = await recordsOfDrawing(key, signal);
       document = fromRecords(records);
       read = readStyleDrawing(key, name, version, document);
     }

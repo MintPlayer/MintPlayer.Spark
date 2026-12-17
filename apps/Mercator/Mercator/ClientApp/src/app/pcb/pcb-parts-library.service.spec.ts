@@ -4,7 +4,7 @@ import type { PackComponent, PackFile, PackFootprint, PackLibrary, PackSymbol } 
 import type { EntityType, PersistentObject } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { of } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingUploadService, type PartOrigin } from '../import/drawing-upload.service';
 import { builtInRow, type MyCopies, type PcbUsage } from './parts-library';
 import { PcbPartsLibraryService, type PackIndexData } from './pcb-parts-library.service';
@@ -42,9 +42,31 @@ const network: PackComponent = {
 
 const libraries: Record<string, PackLibrary> = {
   'kicad/Device.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Device', symbols: [symbol('R_Net'), symbol('C')], footprints: [], components: [network] } as PackLibrary,
-  'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2')], components: [] } as PackLibrary,
+  'kicad/Resistor_SMD.json.gz': { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Resistor_SMD', symbols: [], footprints: [footprint('R_Array_2'), footprint('R_Array_3')], components: [] } as PackLibrary,
 };
-const index: PackIndexData = { files: [file('kicad', 'Device'), file('kicad', 'Resistor_SMD')], entries: [] };
+const stamp = (letter: string): string => letter.repeat(32);
+const listed = (kind: string, library: string, name: string, hash: string) => ({
+  kind,
+  source: 'kicad',
+  library,
+  name,
+  description: '',
+  keywords: '',
+  hash,
+  packageKey: '',
+  landKind: '',
+  variant: '',
+});
+// The pack's version of each part (#903, D28): what a copy records.
+const index: PackIndexData = {
+  files: [file('kicad', 'Device'), file('kicad', 'Resistor_SMD')],
+  entries: [
+    listed('symbol', 'Device', 'C', stamp('c')),
+    listed('symbol', 'Device', 'R_Net', stamp('a')),
+    listed('footprint', 'Resistor_SMD', 'R_Array_2', stamp('f')),
+    listed('component', 'Device', 'R_Network02', stamp('b')),
+  ],
+};
 
 const R0603 = `(footprint "R_0603" (version 20240108) (generator "pcbnew") (layer "F.Cu") (descr "Resistor SMD 0603")
   (pad "1" smd roundrect (at -0.8 0) (size 0.8 0.95) (layers "F.Cu" "F.Paste" "F.Mask") (roundrect_rratio 0.25))
@@ -117,7 +139,7 @@ describe('PcbPartsLibraryService', () => {
         {
           id: 'component',
           name: 'PcbComponent',
-          attributes: ['Name', 'Upstream'].map((name, order) => ({ id: name, name, dataType: 'string', isArray: false, isRequired: false, isReadOnly: false, order, rules: [] })),
+          attributes: ['Name', 'Upstream', 'UpstreamVersion'].map((name, order) => ({ id: name, name, dataType: 'string', isArray: false, isRequired: false, isReadOnly: false, order, rules: [] })),
         } as unknown as EntityType,
       ]),
       create: vi.fn(async () => ({ id: 'pcbcomponents/1', href: '/po/pcbcomponent/pcbcomponents%2F1' })),
@@ -135,13 +157,14 @@ describe('PcbPartsLibraryService', () => {
     vi.spyOn(service, 'library').mockImplementation(async (f: PackFile) => libraries[f.path]);
   });
 
-  const row = (kind: string, library: string, name: string) => builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '' });
+  const row = (kind: string, library: string, name: string) =>
+    builtInRow({ kind, source: 'kicad', library, name, description: '', keywords: '', hash: '', packageKey: '', landKind: '', variant: '' });
 
   it("copies a symbol with where it comes from, and answers the user's copy instead of a second", async () => {
     const outcome = await service.copy(row('symbol', 'Device', 'C'), none);
 
     expect(outcome).toEqual({ id: 'k1', made: true });
-    expect(made).toEqual([{ name: 'C', kind: 'PcbSymbol', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Device:C', library: 'Device' } }]);
+    expect(made).toEqual([{ name: 'C', kind: 'PcbSymbol', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Device:C', library: 'Device', upstreamVersion: stamp('c') } }]);
 
     const again = await service.copy(row('symbol', 'Device', 'C'), { ...none, symbols: new Map([['kicad/Device:C', 'k1']]) });
     expect(again).toEqual({ id: 'k1', made: false });
@@ -153,10 +176,33 @@ describe('PcbPartsLibraryService', () => {
 
     expect(outcome).toEqual({ id: 'pcbcomponents/1', made: true, href: '/po/pcbcomponent/pcbcomponents%2F1' });
     // Two gates of one symbol the user has a copy of: only the footprint is new.
-    expect(made).toEqual([{ name: 'R_Array_2', kind: 'PcbFootprint', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Resistor_SMD:R_Array_2', library: 'Resistor_SMD' } }]);
+    expect(made).toEqual([{ name: 'R_Array_2', kind: 'PcbFootprint', origin: { source: 'kicad', licence: 'CC-BY-SA-4.0', upstream: 'kicad/Resistor_SMD:R_Array_2', library: 'Resistor_SMD', upstreamVersion: stamp('f') } }]);
     const [typeId, po] = spark.create.mock.calls[0] as [string, PersistentObject];
     expect(typeId).toBe('component');
-    expect(Object.fromEntries(po.attributes.map((a) => [a.name, a.value]))).toEqual({ Name: 'R_Network02', Upstream: 'kicad/Device:R_Network02' });
+    expect(Object.fromEntries(po.attributes.map((a) => [a.name, a.value]))).toEqual({
+      Name: 'R_Network02',
+      Upstream: 'kicad/Device:R_Network02',
+      // The component's own version, not its parts' (#903, D28).
+      UpstreamVersion: stamp('b'),
+    });
+  });
+
+  it("copies the one variant the user chose, not every footprint choice of the component, in one batch (D14)", async () => {
+    libraries['kicad/Device.json.gz'].components.push({
+      ...network,
+      name: 'R_Multi',
+      footprints: [
+        { footprint: 'Resistor_SMD:R_Array_2', device: 'Two', pinPads: [] },
+        { footprint: 'Resistor_SMD:R_Array_3', device: 'Three', pinPads: [] },
+      ],
+    } as PackComponent);
+
+    await service.copy(row('component', 'Device', 'R_Multi'), none, 1);
+
+    // The symbol (two gates of one: made once) and the chosen footprint; the first choice's footprint is not copied.
+    expect(made.map((part) => part.name).sort()).toEqual(['R_Array_3', 'R_Net']);
+    // Both were asked for before either was awaited.
+    expect(uploads.makePcbPart).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a component that does not fit before it makes anything, and deletes what it made when the component is refused', async () => {
@@ -169,6 +215,103 @@ describe('PcbPartsLibraryService', () => {
     await expect(service.copy(row('component', 'Device', 'R_Network02'), none)).rejects.toThrow('There is no such built-in component.');
     expect(made.map((part) => part.kind)).toEqual(['PcbSymbol', 'PcbFootprint']);
     expect(uploads.discard.mock.calls).toEqual([['k1'], ['k2']]);
+  });
+
+  describe("a footprint's 3D model (#876)", () => {
+    const model = { source: 'librepcb', path: 'pkg/p/m.step', sha256: 'a'.repeat(64), offsetX: 0.5, offsetY: 0, offsetZ: 0.1, rotateX: 0, rotateY: 0, rotateZ: 90, scale: 1 };
+
+    beforeEach(() => {
+      libraries['kicad/Resistor_SMD.json.gz'].footprints.push({ ...footprint('R_3D'), model } as unknown as PackFootprint);
+    });
+
+    afterEach(() => {
+      libraries['kicad/Resistor_SMD.json.gz'].footprints = libraries['kicad/Resistor_SMD.json.gz'].footprints.filter((part) => part.name !== 'R_3D');
+      vi.unstubAllGlobals();
+    });
+
+    it('is fetched from the mirror and handed to the copy, which stores it as a file of the new footprint', async () => {
+      const fetcher = vi.fn(async () => new Response(new Blob(['ISO-10303-21;']), { status: 200 }));
+      vi.stubGlobal('fetch', fetcher);
+
+      const outcome = await service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none);
+
+      expect(fetcher).toHaveBeenCalledWith(`/api/mercator/models/${'a'.repeat(64)}`, undefined);
+      expect(outcome).toEqual({ id: 'k1', made: true });
+      const passed = uploads.makePcbPart.mock.calls[0][4] as { file: Blob; model: unknown };
+      expect(passed.file.size).toBeGreaterThan(0);
+      expect(passed.model).toBe(model);
+    });
+
+    it('is waited for: a model still downloading refuses the copy, and nothing is made', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"downloading"}', { status: 202 })));
+
+      await expect(service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none)).rejects.toThrow('app.pcbModelDownloading');
+      expect(made).toEqual([]);
+    });
+
+    it('is left out when the mirror cannot get it: the copy has the generated body and says so', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"unavailable"}', { status: 503 })));
+
+      const outcome = await service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none);
+
+      expect(outcome).toEqual({ id: 'k1', made: true, notice: 'app.pcbModelUnavailable' });
+      expect(uploads.makePcbPart.mock.calls[0][4]).toBeNull();
+    });
+  });
+
+  describe('a component that names no footprint (D15, #901)', () => {
+    const numbered = (count: number) => Array.from({ length: count }, (_, i) => ({ number: String(i + 1) }));
+    const dip = (name: string, pads: number) => ({ ...footprint(name), pads: numbered(pads) }) as unknown as PackFootprint;
+    const opto = { ...network, name: 'Opto', gates: [{ name: '', symbol: 'Device:Opto' }], footprints: [], fpFilters: 'DIP*W7.62mm* SMDIP*', parameters: [] } as unknown as PackComponent;
+
+    /** The packs with the component's symbol at `pins` pins, and a DIP library beside the others. */
+    const packs = (pins: number) => {
+      const device = { ...libraries['kicad/Device.json.gz'], symbols: [{ ...symbol('Opto'), pins: numbered(pins) }], components: [opto] } as unknown as PackLibrary;
+      const dips = { source: 'kicad', licence: 'CC-BY-SA-4.0', version: '10.0.9', name: 'Package_DIP', symbols: [], components: [], footprints: [dip('DIP-4_W7.62mm', 4), dip('DIP-6_W7.62mm', 6), dip('SOIC-4', 4)] } as unknown as PackLibrary;
+      vi.spyOn(service, 'index').mockResolvedValue({
+        files: [file('kicad', 'Device'), file('kicad', 'Package_DIP'), file('kicad', 'Resistor_SMD')],
+        entries: [
+          listed('symbol', 'Device', 'Opto', stamp('o')),
+          listed('component', 'Device', 'Opto', stamp('p')),
+          listed('footprint', 'Package_DIP', 'DIP-4_W7.62mm', stamp('d')),
+          listed('footprint', 'Package_DIP', 'DIP-6_W7.62mm', stamp('e')),
+          listed('footprint', 'Package_DIP', 'SOIC-4', stamp('s')),
+          listed('footprint', 'Resistor_SMD', 'R_Array_2', stamp('f')),
+        ],
+      } as PackIndexData);
+      const read = vi.spyOn(service, 'library').mockImplementation(async (f: PackFile) => ({ 'kicad/Device.json.gz': device, 'kicad/Package_DIP.json.gz': dips })[f.path] ?? libraries[f.path]);
+      return read;
+    };
+
+    it('offers the footprints its filters match with its pin count, and the copy brings the one picked, each pin on its pad', async () => {
+      const read = packs(4);
+
+      const offered = await service.fittingVariants(row('component', 'Device', 'Opto'));
+
+      expect(offered.map((variant) => [variant.footprint, variant.fits])).toEqual([['Package_DIP:DIP-4_W7.62mm', true]]);
+      // Only the libraries a filter names by name are read.
+      expect(read.mock.calls.map(([f]) => f.path)).not.toContain('kicad/Resistor_SMD.json.gz');
+
+      await service.copy(row('component', 'Device', 'Opto'), none, 0);
+      expect(made.map((part) => part.name).sort()).toEqual(['DIP-4_W7.62mm', 'Opto']);
+    });
+
+    it('offers the name matches, marked, when none has the pin count; the copy brings none unless one is picked', async () => {
+      packs(3);
+
+      const offered = await service.fittingVariants(row('component', 'Device', 'Opto'));
+
+      expect(offered.map((variant) => [variant.footprint, variant.fits])).toEqual([
+        ['Package_DIP:DIP-4_W7.62mm', false],
+        ['Package_DIP:DIP-6_W7.62mm', false],
+      ]);
+      await service.copy(row('component', 'Device', 'Opto'), none, -1);
+      expect(made.map((part) => part.name)).toEqual(['Opto']);
+    });
+
+    it('offers nothing for a component that names a footprint', async () => {
+      expect(await service.fittingVariants(row('component', 'Device', 'R_Network02'))).toEqual([]);
+    });
   });
 
   it('refuses a part the packs do not have, whole', async () => {

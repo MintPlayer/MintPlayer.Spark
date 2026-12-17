@@ -15,7 +15,7 @@ import {
   type TracedOutline,
   type VariantSettings,
 } from './pcb-place';
-import { netLength, PCB_ROUTE_DIALOG, routeRulesOf, routerOf, trackSegmentAt, type RouteBoard } from './pcb-route';
+import { netLength, PCB_ROUTE_DIALOG, routeRulesOf, routerOf, trackSegmentAt, type RatsnestConnection, type RouteBoard } from './pcb-route';
 
 // P6's commands (docs/mercator_pcb_PRD.md §5.9 A8-A10): the schematic's sheet symbols and swaps, units placed later; on the board the
 // autorouter, keep-outs, teardrops, differential pairs, length groups and tuning, an image on the silkscreen; the stack-up and the
@@ -333,7 +333,13 @@ export function autoInput(board: RouteBoard, connections: NonNullable<RouteBoard
     if (keepOut.noTracks || keepOut.noVias) input.keepouts.push(Object.assign(new AutoKeepout(), { points: [...keepOut.points], layers: keepOut.layers, noTracks: keepOut.noTracks, noVias: keepOut.noVias }));
   }
   for (const net of board.nets) input.rules.push(Object.assign(new AutoNetRule(), { net: net.id, width: net.width, clearance: net.clearance, viaDiameter: net.viaDiameter, viaDrill: net.viaDrill }));
-  for (const connection of connections) input.connections.push(Object.assign(new AutoConnection(), connection));
+  // A via into a pour (followups PRD D5) stands in as a round pad on every layer, so the router routes the pad to it and keeps the
+  // other nets off it.
+  const everyLayer = (1 << board.copperCount) - 1;
+  for (const { net, toPad, via } of connections) {
+    if (via !== undefined) input.pads.push(Object.assign(new AutoPad(), { id: toPad, net, layers: everyLayer, shape: 0, x: via.x, y: via.y, size: via.diameter, points: [] }));
+  }
+  for (const { net, fromPad, toPad } of connections) input.connections.push(Object.assign(new AutoConnection(), { net, fromPad, toPad }));
   Object.assign(input, {
     defaultWidth: board.rules.width,
     defaultClearance: board.rules.clearance,
@@ -342,6 +348,14 @@ export function autoInput(board: RouteBoard, connections: NonNullable<RouteBoard
     edgeClearance: board.edgeClearance ?? 0.3,
   });
   return input;
+}
+
+/** The vias into pours (followups PRD D5) whose connections the router made: one through every layer at each spot it reached. */
+export function pourVias(copperCount: number, connections: readonly RatsnestConnection[], result: { readonly unrouted: readonly { readonly fromPad: number; readonly toPad: number }[] }): RouteViaPlace[] {
+  const unrouted = new Set(result.unrouted.map((c) => `${c.fromPad}:${c.toPad}`));
+  return connections.flatMap(({ net, fromPad, toPad, via }) =>
+    via === undefined || unrouted.has(`${fromPad}:${toPad}`) ? [] : [{ at: [via.x, via.y] as Vec2, diameter: via.diameter, drill: via.drill, from: 0, to: copperCount - 1, net }],
+  );
 }
 
 /** A turn of the event loop, so the page draws and Escape is heard between the autorouter's steps. */
@@ -368,8 +382,10 @@ export const autorouteCommand: CommandRun = async (io) => {
     nets = new Set([...board.pads.filter((pad) => pad.handle !== undefined && handles.has(pad.handle)), ...board.tracks.filter((track) => handles.has(track.handle))].map((item) => item.net).filter((net) => net !== 0));
   }
   const connections = (board.ratsnest ?? []).filter((connection) => nets === null || nets.has(connection.net));
+  // The lines no connection stands for count as unrouted (followups PRD D5): "8 of 8" never hides them.
+  const left = (board.ratsnestLeft ?? []).filter((net) => nets === null || nets.has(net)).length;
   if (connections.length === 0) {
-    io.say('pcbAutorouteNothing');
+    io.say(left === 0 ? 'pcbAutorouteNothing' : `pcbAutorouteDone:0:${left}`);
     return;
   }
   const router = new Autorouter();
@@ -393,11 +409,30 @@ export const autorouteCommand: CommandRun = async (io) => {
     if (!more) break;
   }
   const result = router.result();
-  io.say(`pcbAutorouteDone:${result.routed}:${result.total}`);
+  io.say(`pcbAutorouteDone:${result.routed}:${result.total + left}`);
   if (result.tracks.length === 0 && result.vias.length === 0) return;
   const tracks: RouteTrack[] = result.tracks.map((track) => ({ copper: track.layer, width: track.width, points: [...track.points], net: track.net }));
   const vias: RouteViaPlace[] = result.vias.map((via) => ({ at: [via.x, via.y], diameter: via.diameter, drill: via.drill, from: via.fromLayer, to: via.toLayer, net: via.net }));
+  vias.push(...pourVias(board.copperCount, connections, result));
   io.modify('pcbAutoroute', [], { kind: 'pcb', op: { op: 'route', net: tracks[0]?.net ?? vias[0]?.net ?? 0, tracks, vias, moved: [] } });
+};
+
+const NET = option('net', 'N');
+
+/**
+ * RIPUP (followups PRD D7, #884): the routing taken off the board as one step, tracks and vias, zones and parts left alone. All of
+ * it; the nets of the items picked (Net); or the tracks and vias picked, the default.
+ */
+export const ripupCommand: CommandRun = async (io) => {
+  const which = await io.choice({ prompt: 'pcbRipup', options: [ALL, NET, SELECTED], default: 'selected' });
+  if (which === null) return;
+  if (which === 'all') {
+    io.modify('pcbRipup', [], { kind: 'pcb', op: { op: 'ripup', scope: 'all' } });
+    return;
+  }
+  const picked = await io.select({ prompt: which === 'net' ? 'pcbRipupNet' : 'pcbRipupSelect' });
+  if (picked.length === 0) return;
+  io.modify('pcbRipup', picked, { kind: 'pcb', op: { op: 'ripup', scope: which === 'net' ? 'nets' : 'picked' } });
 };
 
 /** STACKUP (§5.9 A4): the stack-up's form; its layers, or the preset's again. */

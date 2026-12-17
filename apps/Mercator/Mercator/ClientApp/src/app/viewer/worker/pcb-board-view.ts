@@ -1,4 +1,4 @@
-import { PcbZoneConnection, type CadDocument, type PcbDesign } from '@mintplayer/mercator-cad';
+import { layerOfRole, PcbLayerRole, PcbZoneConnection, Transparency, type CadDocument, type Hatch, type PcbDesign } from '@mintplayer/mercator-cad';
 import {
   Board,
   BoardCourtyard,
@@ -26,7 +26,8 @@ import {
   type PourPolygon,
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
-import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
+import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
+import { fillEntity } from '@mintplayer/mercator-snap';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
@@ -232,7 +233,7 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, ratsnest: [], fills: [], unfitted: [] };
+  if (design === null) return { copperCount: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
   const nets = new Set<number>();
@@ -240,7 +241,31 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
   const ratsnest: number[] = [];
   for (const net of [...nets].sort((a, b) => a - b)) for (const line of connectivity.ratsnest(net)) ratsnest.push(line.x0, line.y0, line.x1, line.y1);
   const drawn = model.zones.flatMap((zone) => (fills.get(String(zone.id)) ?? []).map((polygon) => ({ copper: zone.layer, net: zone.net, loops: loopsOf(polygon) })));
-  return { copperCount: model.copperCount, ratsnest, fills: drawn, unfitted: await unfittedMarks(host, document, design) };
+  return { copperCount: model.copperCount, ratsnest, fills: drawn, fillTiles: fillTiles(host, document, drawn), unfitted: await unfittedMarks(host, document, design) };
+}
+
+/** How transparent a pour's fill is drawn, in percent: its own tracks and pads stay apart from it, and the other side shows through. */
+const FILL_TRANSPARENCY = 55;
+
+/**
+ * The fills as tiles the page lays under the board's vectors (followups PRD D20, #894), each polygon a solid hatch on its zone's copper
+ * layer, so it takes that layer's colour and is hidden with it: the current layer's in `active`, drawn last, the others in `below`.
+ */
+export function fillTiles(host: StylesHost, document: CadDocument, fills: PcbBoardView['fills']): PcbBoardView['fillTiles'] {
+  const current = document.header.currentLayerName.toUpperCase();
+  const below: Hatch[] = [];
+  const active: Hatch[] = [];
+  for (const { copper, loops } of fills) {
+    const layer = layerOfRole(document, PcbLayerRole.Copper, copper);
+    if (!layer) continue;
+    const hatch = fillEntity({ kind: 'fill', rings: loops.map((loop) => Array.from({ length: loop.length / 2 }, (_, i) => [loop[i * 2], loop[i * 2 + 1]] as const)) });
+    hatch.layer = layer;
+    hatch.transparency = Transparency.of(FILL_TRANSPARENCY);
+    (layer.name.toUpperCase() === current ? active : below).push(hatch);
+  }
+  const tiles = (hatches: readonly Hatch[]): Tile[] =>
+    hatches.length === 0 ? [] : buildScene(document, { glyphs: host.view.atlas, text: host.view.fonts.engine, layers: 'all' }, hatches).tiles;
+  return { below: tiles(below), active: tiles(active) };
 }
 
 /** §5.9 A10: the crosses over the copies of the parts the active variant leaves off, on the board and on each sheet. */

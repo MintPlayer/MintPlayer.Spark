@@ -38,7 +38,7 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
   const document: CadDocument = view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || !isPcbDesign(document)) return [];
-  const { schematic, index, sheets, parts: placed, gates: placedGates } = await designSchematic(host, document);
+  const { schematic, index, sheets, parts: placed, gates: placedGates, anchors } = await designSchematic(host, document);
   const parts = [...placed.values()].map((part) => {
     // §5.9 A5: each gate of the part's component, whether one of its symbols is placed, and whether its pins reach pads on the part's
     // footprint (a gate that is all power pins of a shared supply may have none).
@@ -59,14 +59,17 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
     const layout = marker.sheet >= 1 ? sheets[marker.sheet - 1] : undefined;
     const sheet = layout?.name ?? '';
     const args = [...marker.args];
+    // The key keeps ERC's own place, so an exclusion made before still holds.
     const key = markerKey(marker.code, sheet, marker.x, marker.y, args);
+    // A part with no pin is on no sheet for ERC: its marker is shown where the part's first gate is (followups PRD D19, #881).
+    const anchor = layout === undefined ? marker.items.map((id) => anchors.get(id)).find((found) => found !== undefined) : undefined;
     return {
       code: marker.code,
       severity: marker.severity === ErcSeverity.Error ? 'error' : 'warning',
-      sheet,
-      owner: layout === undefined ? null : hex(layout.associatedBlock!.handle),
-      x: marker.x,
-      y: marker.y,
+      sheet: anchor === undefined ? sheet : (sheets.find((candidate) => hex(candidate.associatedBlock!.handle) === anchor.owner)?.name ?? ''),
+      owner: layout !== undefined ? hex(layout.associatedBlock!.handle) : (anchor?.owner ?? null),
+      x: anchor?.x ?? marker.x,
+      y: anchor?.y ?? marker.y,
       args,
       handles: [...new Set(marker.items.map((id) => index.handles.get(id)).filter((handle): handle is string => handle !== undefined))],
       key,

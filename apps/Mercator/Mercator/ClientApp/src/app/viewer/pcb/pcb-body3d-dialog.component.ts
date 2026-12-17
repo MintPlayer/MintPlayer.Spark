@@ -149,8 +149,11 @@ export class PcbBody3dDialogComponent {
     if (!this.valid()) return;
     const file = this.models()?.find((m) => m.id === this.model()) ?? null;
     const triple = (texts: readonly [string, string, string]): [number, number, number] => [typedLength(texts[0]), typedLength(texts[1]), typedLength(texts[2])];
+    // The wizard's generated body (family and sizes) stays as it is; the form edits the height, the model and its placement.
+    const shape = this.facts()?.body?.shape;
     this.submitted.emit({
       body: {
+        ...(shape === undefined ? {} : { shape }),
         height: typedLength(this.height()),
         drawing: file === null ? '' : this.drawingKey(),
         file: file?.id ?? '',

@@ -52,6 +52,8 @@ export interface CommandOption {
 export interface PointRequest {
   /** The prompt's key: the page names it. */
   readonly prompt: string;
+  /** What the prompt's `{0}`, `{1}` stand for, as text: PLACEBOARD's part and how many more wait (PCB followups PRD D21). */
+  readonly fills?: readonly string[];
   /** Where a rubber band, relative input (`@`) and direct distance start: the command's last point. */
   readonly from?: Vec2;
   readonly options?: readonly CommandOption[];
@@ -396,6 +398,8 @@ export type RequestKind = 'point' | 'distance' | 'angle' | 'count' | 'choice' | 
 export interface CommandRequest {
   readonly kind: RequestKind;
   readonly prompt: string;
+  /** What the prompt's `{0}`, `{1}` name: see {@link PointRequest.fills}. */
+  readonly fills?: readonly string[];
   readonly from?: Vec2;
   readonly options?: readonly CommandOption[];
   readonly enter?: boolean;

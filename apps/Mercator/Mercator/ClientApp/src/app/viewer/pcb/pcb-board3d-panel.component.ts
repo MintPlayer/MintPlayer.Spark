@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MASK_COLORS, SILK_COLORS, type Board3D, type Board3DLayer } from '@mintplayer/mercator-pcb';
@@ -79,6 +80,15 @@ export class PcbBoard3dPanelComponent {
   protected readonly colorKey = colorKey;
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly board3d = viewChild.required<ElementRef<HTMLElement>>('board3d');
+  private readonly document = inject(DOCUMENT);
+  /**
+   * Full screen (followups PRD D10): the window, tools and all, through the browser's Fullscreen API. Hidden where there is
+   * none (iPhone Safari has it for video only).
+   */
+  protected readonly fullScreenAvailable = this.document.fullscreenEnabled === true;
+  /** Whether this window is in full screen: kept from the browser's event, since Esc leaves it without the button. */
+  protected readonly fullScreen = signal(false);
   /** Null until the first board is drawn, and when the browser has no WebGL2. */
   private view: Viewer3D | null = null;
   /** The board's scene: the layers' nodes, under the viewer's root once there is a viewer. */
@@ -125,6 +135,9 @@ export class PcbBoard3dPanelComponent {
       });
       resize.observe(this.canvas().nativeElement);
       destroyed.onDestroy(() => resize.disconnect());
+      const fullScreenChanged = () => this.fullScreen.set(this.document.fullscreenElement === this.board3d().nativeElement);
+      this.document.addEventListener('fullscreenchange', fullScreenChanged);
+      destroyed.onDestroy(() => this.document.removeEventListener('fullscreenchange', fullScreenChanged));
       this.draw();
     });
     destroyed.onDestroy(() => {
@@ -211,6 +224,15 @@ export class PcbBoard3dPanelComponent {
   protected fit(): void {
     this.moved = false;
     this.view?.fit();
+  }
+
+  /** In or out of full screen. A refusal (no user gesture, a policy) leaves the window as it is; the button stays. */
+  protected toggleFullScreen(): void {
+    if (this.document.fullscreenElement === this.board3d().nativeElement) {
+      void this.document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    void this.board3d().nativeElement.requestFullscreen().catch(() => undefined);
   }
 
   /** A press or a wheel on the canvas: the user takes the view over (the viewer's own controls turn, pan and zoom it). */

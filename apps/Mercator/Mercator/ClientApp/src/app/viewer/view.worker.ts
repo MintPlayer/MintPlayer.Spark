@@ -20,6 +20,7 @@ import {
   type ClipboardPayload,
   type ClipboardRow,
   type ClipboardShape,
+  type CurrentBlock,
   type HeadTargets,
   type SkippedShapes,
   type BlockDefinition,
@@ -219,7 +220,7 @@ import { isPcbKind, type DrawingKind } from './style-protocol';
 import { appIdHandlesOf, styleLayersOf } from './style-worker';
 import { readClipboard, writeClipboard, type StoredClipboard } from './clipboard-store';
 import { boundaryChange, remapCopies } from './associative-change';
-import { editLayerFor, isMercatorAppId, layerModeEdit } from './layer-mode-edit';
+import { editLayerFor, isMercatorAppId, layerModeEdit, ownersOnLayer } from './layer-mode-edit';
 import { crsRefusal, crsUnknown, extentsOf, hexKey, mergeSkipped, pasteDelta } from './clipboard-paste';
 import type { DrawingIndex, GripPoint, OpenedLayout, PropertyCorner, ViewBatchStats, ViewRequest, ViewResponse } from './view.protocol';
 import { VIEW_CACHE_DIRECTORY } from './view.protocol';
@@ -413,9 +414,9 @@ const stylesHost = (view: Opened): StylesHost => ({
   freshDocument: (owner, handles) => freshDocument(view, owner, handles),
   placeLoaded: (owners, handles) => placeLoaded(view, owners, handles),
   pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
-  payloadBlocks: (payload, name) => {
+  payloadBlocks: (payload, name, redefine) => {
     const { document } = view.builder.entities([]);
-    const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false);
+    const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false, redefine);
     // As a paste does: the rows go into the document at once, so what the same command still does finds them.
     if (command.operations.length > 0) view.builder.apply(command.operations);
     return command;
@@ -1777,11 +1778,13 @@ async function answerStyleOf(view: Opened, request: Extract<ViewRequest, { type:
 async function answerQuickSelect(view: Opened, request: Extract<ViewRequest, { type: 'quickSelect' }>): Promise<void> {
   const cells = request.cells.filter((cell) => cell >= 0 && cell < view.cells.length);
   const keyed = await Promise.all(cells.map(async (cell) => ({ key: view.cells[cell].name, records: await cellRecordsOf(view, view.cells[cell].name) })));
-  const { entities } = view.builder.entities(keyed);
+  const { entities, document } = view.builder.entities(keyed);
   const hidden = new Set(request.hidden);
   const matches = new Map<string, number | null>();
+  // A board item's Net is asked by its name (followups PRD D7, #884).
+  const nets = new Map((document.header.pcb?.nets ?? []).map((net) => [net.id, net.name] as const));
   const take = (handle: string, entity: Entity, cell: number | null) => {
-    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query)) matches.set(handle, cell);
+    if (!hidden.has(entity.layer?.name ?? '0') && matchesQuery(entity, request.query, nets)) matches.set(handle, cell);
   };
   entities.forEach((own, i) => own.forEach(([handle, entity]) => take(handle, entity, cells[i])));
   // An entity a command changed is the edit layer's now, whichever cell it began in.
@@ -2351,7 +2354,10 @@ async function setLayerMode(view: Opened, request: Extract<ViewRequest, { type: 
     view.saves.placed(edit.registered, HEAD_PLACE);
   }
   view.history.record(edit.command);
-  await applyEdit(view, edit.command.operations, [], started);
+  // Followups PRD D26 (#889): the owners with entities on the layer have their edit layers and snaps built again, so the page's copy
+  // follows the layer's new state rather than the one it was built in.
+  const owners = ownersOnLayer([...view.layoutOwners, ...view.cells.map((cell) => cell.owner)], request.layer, (owner) => view.builder.editEntities(owner).entities.map(([, entity]) => entity));
+  await applyEdit(view, edit.command.operations, owners, started);
 }
 
 /**
@@ -2513,7 +2519,15 @@ async function duplicateShapes(view: Opened, request: Extract<ViewRequest, { typ
  * (`same`). With the target handles by kind and name, which the shapes' references are led to. The caller applies the command. A paste
  * uses it, and so does a PCB design's copy of a component, whose payloads are a block each (PCB PRD §5.5 C3).
  */
-function payloadHeads(view: Opened, payload: ClipboardPayload, name: string, document: CadDocument, blocks: readonly BlockRecord[], same: boolean) {
+function payloadHeads(
+  view: Opened,
+  payload: ClipboardPayload,
+  name: string,
+  document: CadDocument,
+  blocks: readonly BlockRecord[],
+  same: boolean,
+  redefine?: ReadonlyMap<string, CurrentBlock>,
+) {
   const upper = (text: string): string => text.toUpperCase();
   const namedHandles = (records: Iterable<readonly [string, RecordObject]>, types: readonly string[]): [string, string][] =>
     [...records].filter(([, record]) => types.includes(record.$t) && typeof record['name'] === 'string').map(([handle, record]) => [record['name'] as string, handle]);
@@ -2596,6 +2610,7 @@ function payloadHeads(view: Opened, payload: ClipboardPayload, name: string, doc
       const made = createBlocks({
         payload,
         missing: missing.blocks,
+        redefine,
         targets,
         commandName: name,
         table: [document.blockRecords.handle.toString(16).toUpperCase(), blockTableRecord(blockTable, blockEntries)],

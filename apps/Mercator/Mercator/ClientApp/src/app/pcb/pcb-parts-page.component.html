@@ -48,6 +48,9 @@
   @if (notice(); as message) {
     <bs-alert color="success" data-pcb-parts-notice>{{ message }}</bs-alert>
   }
+  @for (entry of newer(); track entry.source) {
+    <bs-alert color="info" [attr.data-pcb-parts-newer]="entry.source">{{ newerLabel(entry) }}</bs-alert>
+  }
   @if (skipped().length > 0) {
     <bs-alert color="warning" data-pcb-parts-skipped>
       {{ 'app.pcbPartsSkipped' | t }}
@@ -67,8 +70,26 @@
           <bs-grid stopFullWidthAt="never">
             <div bsRow>
               <div [xxs]="12" [lg]="7" class="groups" data-pcb-parts-groups>
-                @if (groups().length === 0) {
+                @if (groups().length === 0 && packageList().length === 0) {
                   <p class="empty" data-pcb-parts-empty>{{ 'app.pcbPartsNone' | t }}</p>
+                }
+                @if (packageList().length > 0) {
+                  <h2 class="packages-heading">{{ 'app.pcbPartsPackages' | t }}</h2>
+                  <bs-list-group data-pcb-parts-packages>
+                    @for (pack of packageList(); track pack.key) {
+                      <bs-list-group-item [active]="pack.key === selectedPackage()?.key">
+                        <button type="button" class="part" [attr.aria-pressed]="pack.key === selectedPackage()?.key" (click)="selectPackage(pack)" [attr.data-pcb-parts-package]="pack.key">
+                          <span class="name">{{ pack.label }}</span>
+                          <bs-badge color="secondary">{{ pack.variants.length }}</bs-badge>
+                        </button>
+                      </bs-list-group-item>
+                    }
+                  </bs-list-group>
+                  @if (packagesMore() > 0) {
+                    <button type="button" class="more" [color]="colors.secondary" (click)="showMorePackages()" data-pcb-parts-packages-more>
+                      {{ 'app.pcbPartsShowMore' | t }} ({{ packagesMore() }})
+                    </button>
+                  }
                 }
                 <bs-accordion [multi]="true">
                   @for (group of groups(); track group.key) {
@@ -118,7 +139,56 @@
                   @if (row.keywords) {
                     <p class="keywords"><strong>{{ 'app.pcbPartsKeywords' | t }}</strong> {{ row.keywords }}</p>
                   }
+                  @if (origin(row) === 'newer') {
+                    <p class="origin" data-pcb-parts-origin="newer">{{ 'app.pcbPartsOriginNewer' | t }}</p>
+                  } @else if (origin(row) === 'unknown') {
+                    <p class="origin" data-pcb-parts-origin="unknown">{{ 'app.pcbPartsOriginUnknown' | t }}</p>
+                  }
+                  @if (selectedPackage(); as pack) {
+                    <div class="land-patterns" data-pcb-parts-land-patterns>
+                      <h3>{{ pack.label }} · {{ 'app.pcbPartsLandPatterns' | t }}</h3>
+                      @for (group of kindGroups(); track group.landKind) {
+                        @if (group.landKind !== '') {
+                          <h4>{{ kindLabel(group.landKind) }}</h4>
+                        }
+                        <bs-list-group>
+                          @for (pattern of group.variants; track trackRow(pattern)) {
+                            <bs-list-group-item [active]="pattern === row">
+                              <button type="button" class="part" [attr.aria-pressed]="pattern === row" (click)="select(pattern)" [attr.data-pcb-parts-land-pattern]="pattern.name">
+                                <span class="name">{{ variantLabel(pattern) }}</span>
+                                <span class="description">{{ pattern.name }}</span>
+                              </button>
+                            </bs-list-group-item>
+                          }
+                        </bs-list-group>
+                      }
+                    </div>
+                  }
                   @if (details(); as d) {
+                    @if (d.variants.length > 1 || d.variants[0]?.fits !== undefined) {
+                      <div class="variants" data-pcb-parts-variants>
+                        @if (d.variants[0]?.fits === undefined) {
+                          <h3>{{ 'app.pcbPartsVariants' | t }}</h3>
+                        } @else if (d.variants[0]?.fits) {
+                          <h3>{{ 'app.pcbPartsFitting' | t }}</h3>
+                        } @else {
+                          <h3>{{ 'app.pcbPartsFittingByName' | t }}</h3>
+                          <p class="hint" data-pcb-parts-fitting-none>{{ 'app.pcbPartsFittingNone' | t }}</p>
+                        }
+                        <bs-list-group>
+                          @for (v of d.variants; track v.index) {
+                            <bs-list-group-item [active]="v.index === variant()">
+                              <button type="button" class="part" [attr.aria-pressed]="v.index === variant()" (click)="pickVariant(v.index)" [attr.data-pcb-parts-variant]="v.index">
+                                <span class="name">{{ v.label }}</span>
+                                @if (v.fits !== undefined) {
+                                  <span class="description">{{ v.footprint }}</span>
+                                }
+                              </button>
+                            </bs-list-group-item>
+                          }
+                        </bs-list-group>
+                      </div>
+                    }
                     @if (d.licence) {
                       <p class="licence" data-pcb-parts-licence>
                         <strong>{{ 'app.pcbPartsLicence' | t }}</strong> {{ d.licence }} · {{ d.version }}
@@ -146,6 +216,9 @@
                   <div class="actions">
                     @if (row.source === 'mine') {
                       <button type="button" [color]="colors.primary" [disabled]="working()" [title]="'app.pcbPartsOpenTitle' | t" (click)="open(row)" data-pcb-parts-open>{{ 'app.pcbPartsOpen' | t }}</button>
+                      @if (origin(row) === 'newer') {
+                        <button type="button" [color]="colors.warning" [disabled]="working()" [title]="'app.pcbPartsUpdateTitle' | t" (click)="update()" data-pcb-parts-update>{{ 'app.pcbPartsUpdate' | t }}</button>
+                      }
                       @if (row.kind !== 'component' && libraryText() === null) {
                         <button type="button" [color]="colors.secondary" [disabled]="working()" [title]="'app.pcbPartsLibraryTitle' | t" (click)="editLibrary(row)" data-pcb-parts-library>{{ 'app.pcbPartsLibrary' | t }}</button>
                       }

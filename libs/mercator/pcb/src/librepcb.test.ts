@@ -328,6 +328,8 @@ describe('LibrepcbReader: the resistor of the Base library', () => {
 
     const both = c.footprints[0].pinPads.map((m: any) => [m.pin, [...m.pads]]);
     expect(both).toEqual([['2', ['2']], ['1', ['1']]]);
+    // Each choice keeps the device it comes from (D14).
+    expect(c.footprints.map((f: any) => f.device)).toEqual(['Resistor 2012 (0805)', 'Resistor 2012 (0805)']);
     expect(c.footprints[1].footprint).toBe('LibrePCB Base:RESC2012 (0805)_One pad');
     expect(c.footprints[1].pinPads.map((m: any) => [m.pin, [...m.pads]])).toEqual([['1', ['1']]]);
   });
@@ -407,7 +409,7 @@ describe('LibrepcbReader: symbols', () => {
     expect(circle.radius).toBeCloseTo(0.36, 9);
     expect(circle.filled).toBe(true);
     const text = out.find((s: any) => s.kind === PackShapeKind.Text)!;
-    expect(text.text).toBe('{MPN} {OTHER}');
+    expect(text.text).toBe('{MPN or DEVICE} {OTHER}');
     expect(text.rotation).toBeCloseTo(Math.PI / 2, 9);
     expect(text.alignX).toBe(1);
     expect(text.alignY).toBe(1);
@@ -505,7 +507,7 @@ ${[1, 2, 3, 4, 5].map((n) => pad(padId(n), '')).join('\n')}
       ['A', 'L:FET'],
       ['B', 'L:FET'],
     ]);
-    expect(c.parameters[0].value).toBe('{MPN}');
+    expect(c.parameters[0].value).toBe('{MPN or DEVICE}');
     expect(c.footprints.length).toBe(1);
     expect(c.footprints[0].footprint).toBe('L:SOT-363');
     expect(c.footprints[0].pinPads.map((m: any) => [m.gate, m.pin, [...m.pads]])).toEqual([
@@ -799,6 +801,27 @@ describe('LibrepcbReader: what does not convert', () => {
     expect(result[0].library.components[0].footprints[0].pinPads.length).toBe(0);
   });
 
+  it('keeps two devices of one package as two choices, each under its own name (D14)', () => {
+    const reader = new LibrepcbReader();
+    const P = '00000000-0000-4000-8000-0000000000b8';
+    const C = '00000000-0000-4000-8000-0000000000c8';
+    reader.addSymbol(symbolWith(S, 'S', pin('a0000000-0000-4000-8000-000000000001', 'X', 0, 0, 0, 1)), 'L');
+    reader.addComponent(component(C, 'C', '', gate(S)), 'L');
+    reader.addPackage(
+      `(librepcb_package ${P}\n (name "P")\n (description "")\n (keywords "")\n (assembly_type smt)\n (pad 9ad00001-0000-4000-8000-000000000000 (name "1"))\n (footprint f0000000-0000-4000-8000-000000000031\n  (name "f")\n  (description "")\n${pad('9ad00001-0000-4000-8000-000000000000', '')}\n )\n)`,
+      'L',
+    );
+    const dev = (n: string, name: string) =>
+      `(librepcb_device ${n}\n (name "${name}")\n (description "")\n (keywords "")\n (component ${C})\n (package ${P})\n (pad 9ad00001-0000-4000-8000-000000000000 (optional false) (signal none))\n)`;
+    reader.addDevice(dev('d0000000-0000-4000-8000-000000000011', 'LED red'), 'L');
+    reader.addDevice(dev('d0000000-0000-4000-8000-000000000012', 'LED green'), 'L');
+    const choices = reader.finish()[0].library.components[0].footprints;
+    expect(choices.map((f: any) => [f.footprint, f.device])).toEqual([
+      ['L:P', 'LED red'],
+      ['L:P', 'LED green'],
+    ]);
+  });
+
   it('answers malformed input with a reason, lists it and never throws', () => {
     const reader = new LibrepcbReader();
     expect(reader.addSymbol('(((', 'L')).toContain('not readable');
@@ -895,5 +918,93 @@ describe('LibrepcbReader: several libraries', () => {
     const result = reader.finish();
     expect(result[0].library.components.length).toBe(0);
     expect(result[0].skipped[0].reason).toContain('ef80cd5e-2689-47ee-8888-31d04fc99174');
+  });
+});
+
+// A footprint's 3D model (#876): written by hand in LibrePCB's format, with made-up UUIDs.
+const MODEL_PACKAGE = `(librepcb_package 11111111-1111-4111-8111-111111111111
+ (name "TESTPKG")
+ (description "")
+ (keywords "")
+ (assembly_type smt)
+ (3d_model 22222222-2222-4222-8222-222222222222 (name "TESTPKG"))
+ (footprint 33333333-3333-4333-8333-333333333333
+  (name "reflow")
+  (description "")
+  (3d_position 0.5 -1.25 0.1) (3d_rotation 0.0 0.0 90.0)
+  (3d_model 22222222-2222-4222-8222-222222222222)
+ )
+ (footprint 44444444-4444-4444-8444-444444444444
+  (name "bare")
+  (description "")
+  (3d_position 0.0 0.0 0.0) (3d_rotation 0.0 0.0 0.0)
+ )
+)`;
+
+describe('LibrepcbReader: the 3D model of a footprint', () => {
+  const reader = new LibrepcbReader();
+  const reason = reader.addPackage(MODEL_PACKAGE, BASE);
+  const footprints = reader.finish()[0].library.footprints;
+
+  it('keeps the model by its path in the library and the footprint\'s offset and rotation, and leaves its id to the pack build', () => {
+    expect(reason).toBe('');
+    const model = footprints[0].model!;
+    expect(model.source).toBe('librepcb');
+    expect(model.path).toBe('pkg/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.step');
+    expect(model.sha256).toBe('');
+    expect([model.offsetX, model.offsetY, model.offsetZ]).toEqual([0.5, -1.25, 0.1]);
+    expect([model.rotateX, model.rotateY, model.rotateZ]).toEqual([0, 0, 90]);
+    expect(model.scale).toBe(1);
+  });
+
+  it('gives a footprint that names no model none', () => {
+    expect(footprints.length).toBe(2);
+    expect(footprints[1].model).toBeNull();
+  });
+});
+
+// #895 (D27, spike S7): a hand-written symbol shaped like LibrePCB Base's LED ((align left bottom) name and (align left top) value at
+// 1.7 mm right of the origin, pins whose name sits inside the body), and the gate's (text none) / (text pin_name).
+describe('LibrepcbReader: where a symbol\'s texts and pin names sit (#895)', () => {
+  const S = '00000000-0000-4000-8000-0000000000e1';
+  const C1 = '00000000-0000-4000-8000-0000000000e2';
+  const C2 = '00000000-0000-4000-8000-0000000000e3';
+  const pinC = 'a0000000-0000-4000-8000-0000000000e1';
+  const pinA = 'a0000000-0000-4000-8000-0000000000e2';
+  const sig = (n: number) => `5160000${n}-0000-4000-8000-0000000000e0`;
+  const texts = `(text 3a49ee6c-f561-4fec-bb7b-9f879fc8eb01 (layer sym_names) (value "{{NAME}}")
+  (align left bottom) (height 2.54) (position 1.7 0.0) (rotation 0.0)
+ )
+ (text 4df62c67-2d01-4825-9d2b-8e53858eb02 (layer sym_values) (value "{{VALUE}}")
+  (align left top) (height 2.54) (position 1.7 0.0) (rotation 0.0)
+ )`;
+  const gate = (symbol: string, display: string) =>
+    `  (gate 6a000000-0000-4000-8000-0000000000e1 (symbol ${symbol}) (position 0.0 0.0) (rotation 0.0) (required true) (suffix "")\n   (pin ${pinC} (signal ${sig(1)}) (text ${display}))\n   (pin ${pinA} (signal ${sig(2)}) (text ${display}))\n  )`;
+  const symbol = () => symbolWith(S, 'LED', [pin(pinC, 'C', 0, -2.54, 90, 1.27), pin(pinA, 'A', 0, 2.54, -90, 1.27)].join('\n'), texts);
+  const signals = [signal(sig(1), 'C'), signal(sig(2), 'A')].join('\n');
+  const reader = new LibrepcbReader();
+  reader.addSymbol(symbol(), 'L');
+  reader.addComponent(component(C1, 'LED', signals, gate(S, 'none')), 'L');
+  const lib = reader.finish()[0].library;
+
+  it('keeps each text where LibrePCB puts it: the name above, the value below, both right of the origin', () => {
+    const [name, value] = lib.symbols[0].shapes.filter((s: any) => s.kind === PackShapeKind.Text);
+    expect(name.text).toBe('{Designator}');
+    expect(name.points.slice(0, 2)).toEqual([1.7, 0]);
+    expect([name.alignX, name.alignY]).toEqual([-1, -1]);
+    expect(value.text).toBe('{Value}');
+    expect(value.points.slice(0, 2)).toEqual([1.7, 0]);
+    expect([value.alignX, value.alignY]).toEqual([-1, 1]);
+  });
+
+  it('hides the pin names a gate\'s (text none) hides, as LibrePCB does', () => {
+    expect(lib.symbols[0].pins.map((p: any) => p.showName)).toEqual([false, false]);
+  });
+
+  it('shows the pin names a gate asks for with (text pin_name)', () => {
+    const shown = new LibrepcbReader();
+    shown.addSymbol(symbol(), 'L');
+    shown.addComponent(component(C2, 'LED', signals, gate(S, 'pin_name')), 'L');
+    expect(shown.finish()[0].library.symbols[0].pins.map((p: any) => p.showName)).toEqual([true, true]);
   });
 });

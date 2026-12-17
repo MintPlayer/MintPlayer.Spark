@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Board, BoardCourtyard, BoardNet, BoardOutline, BoardPad, BoardSilk, BoardTrack, BoardVia, BoardZoneFill, DrcNetClass, DrcRules, DrcSeverity, drc } from './index';
+import { Board, BoardCourtyard, BoardNet, BoardOutline, BoardPad, BoardSilk, BoardTrack, BoardVia, BoardZoneFill, DrcNetClass, DrcRules, DrcSeverity, drc, noNetName } from './index';
 import { rectangle } from './bench';
 import { DrcLengthGroup, DrcPair } from './generated/drc';
 
@@ -106,8 +106,22 @@ describe('clearance', () => {
     expect(m.map((x) => x.code)).toContain('short');
     expect(m.map((x) => x.code)).not.toContain('clearance');
     const s = m.find((x) => x.code === 'short')!;
-    expect([...s.args].sort()).toEqual(['1', '2']);
+    // Nets that neither the design nor a pad names: their ids, marked as ids (followups PRD D4).
+    expect([...s.args].sort()).toEqual(['#1', '#2']);
     expect(s.x).toBeCloseTo(20, 3);
+  });
+
+  it('names a net without a name after its first pad, R2 before R10, and copper on no net in the page\'s words (D4, #880)', () => {
+    const b = new Board();
+    const net = new BoardNet();
+    net.id = 5;
+    b.nets.push(net);
+    pad(b, 5, 100, 100, 1.0, { designator: 'R10', number: '1' });
+    pad(b, 5, 110, 100, 1.0, { designator: 'R2', number: '2' });
+    track(b, 0, 5, 10, 10, 20, 10);
+    track(b, 0, 0, 10, 10.35, 20, 10.35);
+    const clearance = drc(b, rules()).find((m) => m.code === 'clearance')!;
+    expect([...clearance.args].slice(0, 2)).toEqual(['Net-(R2-2)', noNetName()]);
   });
 
   it('names nets when the board does', () => {

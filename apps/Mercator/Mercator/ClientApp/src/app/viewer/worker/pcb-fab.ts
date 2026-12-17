@@ -16,7 +16,7 @@ import {
 } from '@mintplayer/mercator-pcb';
 import { documentSource, plotPdf } from '@mintplayer/mercator-plot';
 import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
-import { isPcbDesign, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import { isPcbDesign, partValue } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
@@ -246,8 +246,8 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
   const parts: FabPart[] = model.footprints.map(({ part, block, x, y, rotation }) => {
     const component = components.get(part.component);
     const { fitted, parameters } = variantPart(design, part, variant);
-    const own = parameterOf(parameters, VALUE_PARAMETER);
-    const value = own !== '' ? own : parameterOf(component?.parameters ?? [], VALUE_PARAMETER) || (component?.name ?? '');
+    // D13 (#887): the Comment is the value with its placeholders filled, else the MPN, else the component's name.
+    const value = partValue(parameters, component);
     const footprint = part.footprint !== '' ? part.footprint : block;
     // §5.11 I5: Gerber X3's height is the body's (§5.10 T4), when the footprint sets one; its mount and outline come from the pads.
     const height = component?.footprints.find((choice) => choice.block === footprint)?.body?.height ?? 0;

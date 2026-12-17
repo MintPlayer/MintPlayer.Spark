@@ -113,6 +113,7 @@ const ALL: ToolTree = [
         'pcbFlip',
         'pcbRoute',
         'pcbAutoroute',
+        'pcbRipup',
         'pcbDrag',
         'pcbDiffPair',
         'pcbLengthGroup',

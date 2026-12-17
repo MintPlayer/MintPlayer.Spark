@@ -172,6 +172,37 @@ describe('autorouter', () => {
     expectClean(board.input, result);
   }, 30000);
 
+  // Followups PRD D6 (#893): the tracks are pulled tight after routing, and never at a clearance's cost.
+  it('pulls a free track tight: its shortest octilinear way, a 45° leg and a straight one', () => {
+    const i = input();
+    const a = circlePad(i, 1, 4, 4, 1.2);
+    const b = circlePad(i, 1, 26, 14, 1.2);
+    pair(i, 1, a, b);
+    const { result } = runAll(i);
+    expect(result.routed).toBe(1);
+    const tracks = result.tracks.filter(t => t.net === 1);
+    expect(tracks).toHaveLength(1);
+    const p = tracks[0].points;
+    const length = p.slice(0, -2).reduce((sum, _, k) => (k % 2 === 0 ? sum + Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]) : sum), 0);
+    // dx 22, dy 10: 10 mm at 45° and 12 straight, and no zig-zag left.
+    expect(length).toBeCloseTo(10 * Math.SQRT2 + 12, 3);
+    expect(p.length / 2).toBeLessThanOrEqual(3);
+    expectClean(i, result);
+  });
+
+  it('keeps every clearance when it pulls tracks tight round obstacles', () => {
+    const i = input();
+    const a = circlePad(i, 1, 4, 4, 1.2);
+    const b = circlePad(i, 1, 26, 16, 1.2);
+    // Another net's pads in the straight way: the track bends round them, and pulling it tight must not cut their corners.
+    rectPad(i, 2, 12, 9, 1.5, 6, 1);
+    rectPad(i, 2, 19, 11, 1.5, 6, 1);
+    pair(i, 1, a, b);
+    const { result } = runAll(i);
+    expect(result.routed).toBe(1);
+    expectClean(i, result);
+  });
+
   it.runIf(process.env['MERCATOR_BENCH'] === '1')('S9: 40 parts, 2 layers', () => {
     const out = process.env['MERCATOR_BENCH_OUT'];
     const rows = [1, 2, 3].map(seed => ({ seed, ...benchAutoroute(40, 110, 130, seed) }));

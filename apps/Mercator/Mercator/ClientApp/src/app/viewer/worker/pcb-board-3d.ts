@@ -73,6 +73,10 @@ export async function board3dFacts(host: StylesHost, document: CadDocument, desi
       side: part.bottom ? 1 : 0,
       outline: fabOutline(entity.block, context),
       height: body !== null && body.height > 0 ? body.height : drilled.has(part.designator) ? THT_HEIGHT : SMD_HEIGHT,
+      // The wizard's package family and sizes (followups PRD D12, #877): BOARD3D builds the body from them.
+      ...(body !== null && body.family !== ''
+        ? { shape: { family: body.family, sizeX: body.sizeX, sizeY: body.sizeY, centerY: body.centerY, leadLength: body.leadLength, leadWidth: body.leadWidth } }
+        : {}),
       model,
     });
   }

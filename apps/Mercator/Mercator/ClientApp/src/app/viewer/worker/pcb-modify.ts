@@ -35,6 +35,7 @@ import {
   insertSpec,
   isPcbDesign,
   newPart,
+  partFieldValues,
   refreshComponent,
   sheetsOf,
   storedBody3d,
@@ -44,6 +45,7 @@ import {
   type PlacedGate,
   type StyleLookup,
 } from '@mintplayer/mercator-snap';
+import { currentBlocks } from '../styles/block-records';
 import { type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
@@ -56,6 +58,7 @@ import {
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
+  ripupCommand as ripupEdit,
   routeCommand as routeEdit,
   zoneCommand as zoneEdit,
 } from './pcb-board-edits';
@@ -160,7 +163,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       });
       if (settled !== undefined) settled.entity.pcb!.part!.boardFirst = false;
     }
-    const values = { [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.mirrored) {
       insert.xScale = -1;
@@ -198,7 +201,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       boardFirst: true,
       padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
     });
-    const values = { [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: shape.part!.designator, [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.bottom) {
       insert.xScale = -1;
@@ -243,15 +246,26 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'update') {
-    // C9: each library version under new block names (the page chose free ones), its copy pointed at them, and every placed gate of it
-    // on its gate's new block, with its attributes made again from the new ATTDEFs, keeping their values. One command for them all.
+    // C9: each library version into the design, its copy pointed at its blocks, and every placed gate of it on its gate's block, with
+    // its attributes made again from the new ATTDEFs, keeping their values. One command for them all. A block of the copy's own that
+    // the library version names alike is redefined in place (followups PRD D3, #879): it keeps its name and handle, so the board's
+    // footprints show the new definition where they stand and the BOM keeps its names; the page chose free names for the others.
     let command = emptyCommand(name);
     const updated = new Map<number, { oldFootprints: string[] }>();
     for (const source of op.sources) {
       const component = componentOf(design, source.libraryId);
       if (component === undefined) continue;
+      const ownNames = new Set([...component.gates.map((gate) => gate.symbolBlock), ...component.footprints.map((choice) => choice.block)].map((block) => block.toUpperCase()));
+      const own = documentOf(view)
+        .blockRecords.entries()
+        .filter((block) => ownNames.has(block.name.toUpperCase()));
+      const current = await currentBlocks(host, own.map((block) => hex(block.handle)));
+      const redefine = new Map(own.flatMap((block) => {
+        const found = current.get(hex(block.handle));
+        return found === undefined ? [] : [[block.name.toUpperCase(), found] as const];
+      }));
       for (const payload of source.blocks) {
-        const made = host.payloadBlocks?.(payload, name);
+        const made = host.payloadBlocks?.(payload, name, redefine);
         if (made === undefined) continue;
         // In the open document ahead of the command, so the inserts below find the new definitions (as BLOCK's insert does).
         host.prepare(made);
@@ -262,6 +276,10 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     }
     if (updated.size === 0) return nothing('pcbComponentMissing');
     const document = documentOf(view);
+    // A redefined block opens the document again from its records (`CellSceneBuilder.apply`), whose header is the head's: the design
+    // as it was. The design changes in place ahead of its command, as every op here does, so the board's sync in the same command
+    // plans against the refreshed components (followups PRD D2, S1).
+    document.header.pcb = design;
     const changed: PlacedCopy[] = [];
     const board = document.modelSpace()?.handle;
     for (const copy of await placedParts(host)) {
@@ -338,7 +356,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
       padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
     });
-    const values = { [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.bottom) {
       insert.xScale = -1;
@@ -374,6 +392,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B4 (D9): footprints to the other side.
     const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
     return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'ripup') {
+    // Followups PRD D7 (#884): tracks and vias taken off, as one step.
+    const { command, removed } = await ripupEdit(host, documentOf(view), name, op.scope, request.entities);
+    return removed === 0 ? nothing('pcbRipupNothing') : finish(host, request, command, started, [...said, `pcbRipupDone:${removed}`]);
   }
 
   if (op.op === 'hole') {

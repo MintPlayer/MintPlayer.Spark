@@ -128,10 +128,15 @@ export class PcbLibrarySync {
     }
   }
 
-  /** Each chosen component's library version into the design, under block names the design does not use yet. */
+  /**
+   * Each chosen component's library version into the design: under the names of the copy's own blocks, which the worker redefines in
+   * place (followups PRD D3, #879: the update used to make "C_0805 (2)" beside the old block), and otherwise under names the design
+   * does not use yet.
+   */
   private async update(libraryIds: readonly string[]): Promise<void> {
-    const { blocks } = await this.host.annotation.ask({ kind: 'pcbComponents' });
-    const taken = new Set(blocks);
+    const { blocks, components } = await this.host.annotation.ask({ kind: 'pcbComponents' });
+    const own = new Set(components.filter((component) => libraryIds.includes(component.libraryId)).flatMap((component) => component.blocks));
+    const taken = new Set(blocks.filter((block) => !own.has(block)));
     const times = await partTimes();
     const sources: ComponentSource[] = [];
     for (const id of libraryIds) {

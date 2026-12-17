@@ -40,6 +40,10 @@ services:
       # The tiles of large scans (docs/mercator_annotation_plotting_PRD.md D27): made from the stored files, so never backed
       # up, and deleted 30 days after the drawing was last opened. No tiles are made when the disk runs low.
       - Mercator__Tiles__Root=/var/lib/mercator/tiles
+      # The libraries' 3D models (docs/mercator_pcb_followups_PRD.md D29): LibrePCB's and KiCad's STEP files, downloaded once, checked
+      # against their pins, and kept on the server's attached volume (a bind mount below), never in the image or RavenDB. The mirror
+      # stops, and says so in the log, when the disk has under 1 GB free.
+      - Mercator__Models__Root=/var/lib/mercator/models
       # Sign-in providers (D15). A provider without a ClientId is not offered, so the site starts with email and passkeys.
       - Spark__Auth__Providers__GitHub__ClientId=${GITHUB_CLIENT_ID:-}
       - Spark__Auth__Providers__GitHub__ClientSecret=${GITHUB_CLIENT_SECRET:-}
@@ -67,6 +71,9 @@ services:
     volumes:
       - dataprotection-keys:/var/lib/mercator/dataprotection-keys
       - tiles:/var/lib/mercator/tiles
+      # A folder of the attached Hetzner volume. It must exist on the host and belong to the container's `app` user before the
+      # first start (docs/mercator_pcb_followups_PRD.md D29, "One-time server step"); otherwise the mirror is off, never a crash.
+      - /mnt/HC_Volume_105198417/mercator-models:/var/lib/mercator/models
       # Its RavenDB client certificate and the CA (server-managed). Only this container mounts them.
       - ./raven-certs/mercator.crt:/run/secrets/raven/mercator.crt:ro
       - ./raven-certs/mercator.key:/run/secrets/raven/mercator.key:ro

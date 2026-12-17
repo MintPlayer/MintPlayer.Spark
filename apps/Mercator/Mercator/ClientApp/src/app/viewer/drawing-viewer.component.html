@@ -70,7 +70,8 @@
       </svg>
     }
     @if (pcbOverlay.paths(sketch); as pcb) {
-      <!-- A PCB design (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): the pours' fills and the ratsnest on the board, the cross-probe on every pane. -->
+      <!-- A PCB design (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): the ratsnest on the board, the cross-probe on every pane. The
+           renderer draws the pours' fills, under the tracks (followups PRD D20); the polygons are counted here for the tests. -->
       <svg
         class="pcb-overlay"
         aria-hidden="true"
@@ -81,12 +82,10 @@
         [attr.data-pcb-unfitted]="pcb.crosses"
       >
         <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
-          @for (fill of pcb.fills; track fill.side) {
-            <path [attr.class]="'fill ' + fill.side" [attr.d]="fill.d" />
-          }
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
           <path class="probe" [attr.d]="pcb.probe" />
+          <path class="shown" [attr.d]="pcb.shown" [attr.data-pcb-shown-marker]="pcb.shown === '' ? null : ''" />
         </g>
       </svg>
     }
@@ -434,7 +433,31 @@
       </button>
     }
     @case ('ready') {
-      <span class="name" data-viewer-status="ready">{{ name() }}</span>
+      @if (renaming() !== null) {
+        <bs-form class="rename-form">
+          <input
+            #renameBox
+            class="name-edit"
+            type="text"
+            [value]="renaming()"
+            [attr.aria-label]="'app.cmdRenameDrawing' | t"
+            (input)="renaming.set(renameBox.value)"
+            (keydown.enter)="commitRename()"
+            (keydown.escape)="cancelRename()"
+            (blur)="commitRename()"
+            data-viewer-rename
+          />
+        </bs-form>
+      } @else {
+        <span
+          class="name"
+          [class.renamable]="editable()"
+          [attr.title]="editable() ? ('app.cmdRenameDrawingTitle' | t) : null"
+          (click)="startRename()"
+          data-viewer-status="ready"
+          >{{ name() }}</span
+        >
+      }
       <!-- The drawing's group (the re-group, D12): Save, Undo, Redo, Import into, Report, Snapshots. The editor's toolbar
            follows it with the windows' group and the input group (`inputBar`), a separator between two groups. -->
       @if (editable()) {

@@ -57,6 +57,12 @@ export class PcbChecksPanelComponent {
   protected readonly shown = computed(() => visibleMarkers(this.markers() ?? [], this.showExcluded()));
   protected readonly linksText = computed(() => this.lang.t('app.pcbChecksLinks').replace('{0}', String(this.links())));
 
+  /** A click or Enter on a row shows its check (followups PRD D19, #881); one on its buttons or its reason box is theirs. */
+  protected rowShown(marker: PcbMarker, event: Event): void {
+    if (event.target instanceof Element && event.target.closest('button, input') !== null) return;
+    this.show.emit(marker);
+  }
+
   protected text(marker: PcbMarker): string {
     return markerText(marker, (key) => this.lang.t(key));
   }

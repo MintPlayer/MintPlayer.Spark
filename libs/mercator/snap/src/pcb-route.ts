@@ -56,8 +56,25 @@ export interface RouteBoard {
   readonly outlines?: readonly (readonly number[])[];
   readonly keepOuts?: readonly { readonly points: readonly number[]; readonly layers: number; readonly noTracks: boolean; readonly noVias: boolean }[];
   readonly edgeClearance?: number;
-  /** AUTOROUTE: the connections still to make, the ratsnest's, each between two pads of its net. */
-  readonly ratsnest?: readonly { readonly net: number; readonly fromPad: number; readonly toPad: number }[];
+  /**
+   * AUTOROUTE: the connections still to make, the ratsnest's, each between two pads of its net. A pad that reaches its pour through a
+   * via (followups PRD D5, #882) has `via`: the spot the worker found for it in the pour's fill, whose own id `toPad` names, and which
+   * the router routes to as a pad on every layer; the via is placed when that connection is routed.
+   */
+  readonly ratsnest?: readonly RatsnestConnection[];
+  /**
+   * AUTOROUTE: the net of each of the ratsnest's lines that is no connection the router can make (no pad, or no spot for a via), which
+   * the count shows as unrouted (D5).
+   */
+  readonly ratsnestLeft?: readonly number[];
+}
+
+/** A connection AUTOROUTE makes (D5): pad to pad, or pad to a via into the net's pour. */
+export interface RatsnestConnection {
+  readonly net: number;
+  readonly fromPad: number;
+  readonly toPad: number;
+  readonly via?: { readonly x: number; readonly y: number; readonly diameter: number; readonly drill: number };
 }
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });

@@ -1,0 +1,990 @@
+// A footprint's package from its library name (docs/mercator_pcb_followups_PRD.md D30, #904): the key the parts page merges rows
+// by, the kind of land pattern (resistor, capacitor, ...) and the variant (nominal, hand-solder, a density level, ...).
+//
+// KiCad names its footprints R_0805_2012Metric, SOIC-8_3.9x4.9mm_P1.27mm, QFN-28-1EP_4x4mm_P0.4mm_EP2.4x2.4mm, DIP-8_W7.62mm,
+// PinHeader_1x04_P2.54mm_Vertical. LibrePCB's IPC-7351 names are RESC2012 (0805), SOIC127P600X175-8, DFN50P200X250X75-8T170X60,
+// DIP762W55P254L2286H533Q18, and a package with several footprints is <package>_<footprint>.
+//
+// The key is for the standard families only: chip sizes, SOT-23 / 89 / 223, SOD, SOIC, SSOP, TSSOP, QFN, DFN, LQFP, TQFP, DIP,
+// TO-92 / 220 / 252 / 263 and pin headers. A name that is not one of them, or that this reader is not certain of, gets no key
+// (its row stays its own): the key is "" and the part never merges. A key is lower case, every length in micrometres, and
+// begins with its family: chip:0805, sot:23-3, soic:8:1270:3900, qfn:28:400:4000x4000:ep2400x2400, dip:8:7620.
+//
+// Imperial and metric chip sizes are resolved through one table. KiCad's C_01005_0402Metric is the METRIC 0402, which is the
+// imperial 01005, and never the imperial 0402 (chip:0402 is metric 1005): a name whose imperial and metric codes disagree has
+// no key and is flagged `conflict`, which the pack checks fail on.
+//
+// What a key's dimensions mean when the two libraries describe one thing differently: LibrePCB's IPC names give the span over the
+// leads of a SOIC, SSOP or TSSOP, KiCad's the body width. Where the two are one standard (SOIC 6.0 mm over the leads = 3.9 mm
+// body, 10.3 = 7.5; TSSOP 6.4 = 4.4, 8.1 = 6.1) the key is the body width; where not, the key says `span` and does not merge.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+
+// imperial:metric,metric ... (a metric size with two codes is two spellings of one size).
+const PK_CHIPS: string = "01005:0402 0201:0603 0402:1005 0504:1310 0508:1220 0603:1608 0612:1632 0805:2012 0815:2038 1008:2520 1020:2550 1206:3216 1210:3225 1218:3246 1225:3264 1806:4516 1808:4520 1812:4532 1825:4564 2010:5025 2114:3652 2220:5750 2225:5664 2512:6332,6432 2816:7142 2920:7451 3220:8050 3640:9110,9210"
+
+class PackageName {
+  // "" when the name has no key.
+  var key: string = ""
+  // The family: chip, sot, sod, soic, ssop, tssop, qfn, dfn, lqfp, tqfp, dip, to, pinheader or pinsocket; "" without a key.
+  var family: string = ""
+  // The land pattern's kind for a chip: resistor, capacitor, inductor, diode, led, fuse; "" otherwise.
+  var landKind: string = ""
+  // nominal, hand-solder, reflow, density-a, density-b, density-c, thermal-vias or the name's own tail.
+  var variant: string = "nominal"
+  // A chip name whose imperial and metric codes are not the same size.
+  var conflict: bool = false
+}
+
+fn pkIsDigits(text: string): bool {
+  if text.len() == 0 {
+    return false
+  }
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if c < 48 || c > 57 {
+      return false
+    }
+  }
+  return true
+}
+
+fn pkInt(text: string): i32 {
+  if !pkIsDigits(text) || text.len() > 6 {
+    return -1
+  }
+  let n = i32.tryParse(text)
+  if n == null {
+    return -1
+  }
+  return n
+}
+
+// Micrometres of a decimal text such as 3.9, 0.65 or 1; -1 when it is not one.
+fn pkMicro(text: string): i32 {
+  if text.len() == 0 || text.len() > 8 {
+    return -1
+  }
+  var dots = 0
+  var digits = 0
+  for i in 0..text.len() {
+    let c = text.codePointAt(i)
+    if c == 46 {
+      dots = dots + 1
+    } else if c < 48 || c > 57 {
+      return -1
+    } else {
+      digits = digits + 1
+    }
+  }
+  if dots > 1 || digits == 0 {
+    return -1
+  }
+  let v = f64.tryParse(text)
+  if v == null {
+    return -1
+  }
+  return (i32)Math.round(v * 1000.0)
+}
+
+// "3.9x4.9mm" -> the two sides, ascending, as "3900x4900"; "" when it is not two numbers and "mm".
+fn pkSides(text: string): string {
+  if !text.endsWith("mm") {
+    return ""
+  }
+  return pkSidesPlain(text.substring(0, text.len() - 2), "x", 1000)
+}
+
+// The first side of "3.9x4.9mm" in micrometres as text, "" when it is not two sides: a SOIC's width, which LibrePCB's name has no length for.
+fn pkWidth(text: string): string {
+  let parts = text.substring(0, text.len() - 2).split("x")
+  if parts.count != 2 {
+    return ""
+  }
+  let w = pkMicro(parts[0])
+  if w <= 0 {
+    return ""
+  }
+  return "${w}"
+}
+
+// "a<sep>b" as two numbers times `scale` micrometres, ascending.
+fn pkSidesPlain(text: string, sep: string, unitsToMicro: i32): string {
+  let parts = text.split(sep)
+  if parts.count != 2 {
+    return ""
+  }
+  var a = -1
+  var b = -1
+  if unitsToMicro == 1000 {
+    a = pkMicro(parts[0])
+    b = pkMicro(parts[1])
+  } else {
+    a = pkInt(parts[0])
+    b = pkInt(parts[1])
+    if a >= 0 {
+      a = a * unitsToMicro
+    }
+    if b >= 0 {
+      b = b * unitsToMicro
+    }
+  }
+  if a <= 0 || b <= 0 {
+    return ""
+  }
+  if a > b {
+    return "${b}x${a}"
+  }
+  return "${a}x${b}"
+}
+
+fn pkSlug(text: string): string {
+  var out = ""
+  var dash = false
+  let lower = text.toLowerAscii()
+  for i in 0..lower.len() {
+    let c = lower.codePointAt(i)
+    if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 46 {
+      if dash && out.len() > 0 {
+        out = out + "-"
+      }
+      dash = false
+      out = out + lower.substring(i, i + 1)
+    } else {
+      dash = true
+    }
+  }
+  return out
+}
+
+// The text after the first `count` underscore-separated parts of a name, "" when there is none.
+fn pkTail(parts: List<string>, from: i32): string {
+  var out = ""
+  for i in from..parts.count {
+    if out.len() > 0 {
+      out = out + "_"
+    }
+    out = out + parts[i]
+  }
+  return out
+}
+
+// A LibrePCB footprint's own name, or a KiCad tail, as a variant.
+fn pkVariant(tail: string): string {
+  let t = tail.trimAscii().toLowerAscii()
+  if t == "" || t == "default" {
+    return "nominal"
+  }
+  if t == "hand soldering" {
+    return "hand-solder"
+  }
+  if t == "reflow" {
+    return "reflow"
+  }
+  if t.startsWith("density level a") {
+    return "density-a"
+  }
+  if t.startsWith("density level b") {
+    return "density-b"
+  }
+  if t.startsWith("density level c") {
+    return "density-c"
+  }
+  let slug = pkSlug(t)
+  if slug == "" {
+    return "nominal"
+  }
+  return slug
+}
+
+// The metric spellings of an imperial chip code, "" when it is not in the table.
+fn pkChipMetrics(imperial: string): string {
+  for entry in PK_CHIPS.split(" ") {
+    let pair = entry.split(":")
+    if pair.count == 2 && pair[0] == imperial {
+      return pair[1]
+    }
+  }
+  return ""
+}
+
+fn pkChipImperialOf(metric: string): string {
+  for entry in PK_CHIPS.split(" ") {
+    let pair = entry.split(":")
+    if pair.count == 2 {
+      for m in pair[1].split(",") {
+        if m == metric {
+          return pair[0]
+        }
+      }
+    }
+  }
+  return ""
+}
+
+// Resolves a chip's codes (either may be "") to the key chip:<imperial>, or flags the conflict. An unknown code leaves no key.
+fn pkChipKey(result: PackageName, imperial: string, metric: string) {
+  var size = imperial
+  if size == "" {
+    size = pkChipImperialOf(metric)
+  } else {
+    let known = pkChipMetrics(size)
+    if known == "" {
+      return
+    }
+    if metric != "" {
+      var agrees = false
+      for m in known.split(",") {
+        if m == metric {
+          agrees = true
+        }
+      }
+      if !agrees {
+        result.conflict = true
+        return
+      }
+    }
+  }
+  if size == "" {
+    return
+  }
+  result.key = "chip:" + size
+  result.family = "chip"
+}
+
+fn pkChipKind(prefix: string): string {
+  if prefix == "R" || prefix == "RES" {
+    return "resistor"
+  }
+  if prefix == "C" || prefix == "CAP" {
+    return "capacitor"
+  }
+  if prefix == "L" || prefix == "IND" {
+    return "inductor"
+  }
+  if prefix == "D" || prefix == "DIO" {
+    return "diode"
+  }
+  if prefix == "LED" {
+    return "led"
+  }
+  if prefix == "Fuse" || prefix == "FUS" {
+    return "fuse"
+  }
+  return ""
+}
+
+// The tail of a KiCad chip: nothing, HandSolder, Pad<a>x<b>mm_HandSolder or Handsoldering. "" is the nominal; "x" is unknown.
+fn pkKicadChipTail(parts: List<string>): string {
+  let n = parts.count
+  if n == 3 {
+    return ""
+  }
+  if n == 4 && (parts[3] == "HandSolder" || parts[3] == "Handsoldering") {
+    return "hand-solder"
+  }
+  if n == 5 && parts[3].startsWith("Pad") && parts[3].endsWith("mm") && parts[4] == "HandSolder" {
+    return "hand-solder"
+  }
+  return "x"
+}
+
+// KiCad's chips: R_0805_2012Metric, C_01005_0402Metric_Pad0.57x0.30mm_HandSolder, LED_0603_1608Metric, Fuse_1206_3216Metric.
+fn pkKicadChip(parts: List<string>, result: PackageName) {
+  if parts.count < 3 || parts.count > 5 {
+    return
+  }
+  let kind = pkChipKind(parts[0])
+  if kind == "" || !pkIsDigits(parts[1]) || !parts[2].endsWith("Metric") {
+    return
+  }
+  let metric = parts[2].substring(0, parts[2].len() - 6)
+  if !pkIsDigits(metric) {
+    return
+  }
+  let tail = pkKicadChipTail(parts)
+  if tail == "x" {
+    return
+  }
+  pkChipKey(result, parts[1], metric)
+  if result.key == "" {
+    return
+  }
+  result.landKind = kind
+  if tail != "" {
+    result.variant = tail
+  }
+}
+
+// LibrePCB's chips: RESC2012 (0805), CAPC0402 (01005), INDC1005 (0402), with _hand soldering or _Density Level B (median protrusion).
+fn pkLibrepcbChip(head: string, tail: string, result: PackageName) {
+  if head.len() < 8 || head.codePointAt(3) != 67 {
+    return
+  }
+  let kind = pkChipKind(head.substring(0, 3))
+  if kind == "" {
+    return
+  }
+  let paren = head.indexOf(" (", 4)
+  var metric = head.substring(4, head.len())
+  var imperial = ""
+  if paren >= 0 {
+    if !head.endsWith(")") {
+      return
+    }
+    metric = head.substring(4, paren)
+    imperial = head.substring(paren + 2, head.len() - 1)
+    if !pkIsDigits(imperial) {
+      return
+    }
+  }
+  if !pkIsDigits(metric) {
+    return
+  }
+  pkChipKey(result, imperial, metric)
+  if result.key == "" {
+    return
+  }
+  result.landKind = kind
+  result.variant = pkVariant(tail)
+}
+
+// The "-<pins>" and "-1EP" of KiCad's head SOIC-16W-1EP: the pin count, or -1. `ep` is set when it ends in 1EP.
+fn pkKicadHeadPins(head: List<string>, ep: List<bool>): i32 {
+  ep.add(false)
+  if head.count < 2 || head.count > 3 {
+    return -1
+  }
+  var pinsText = head[1]
+  if pinsText.endsWith("W") {
+    pinsText = pinsText.substring(0, pinsText.len() - 1)
+  }
+  let pins = pkInt(pinsText)
+  if head.count == 3 {
+    if head[2] != "1EP" {
+      return -1
+    }
+    ep[0] = true
+  }
+  return pins
+}
+
+// KiCad's leaded and leadless ICs: SOIC-8_3.9x4.9mm_P1.27mm, QFN-28-1EP_4x4mm_P0.4mm_EP2.4x2.4mm_ThermalVias, LQFP-64_14x14mm_P0.8mm.
+fn pkKicadIc(family: string, parts: List<string>, result: PackageName) {
+  let head = parts[0].split("-")
+  let ep = List<bool>()
+  let pins = pkKicadHeadPins(head, ep)
+  if pins <= 0 || parts.count < 3 || parts.count > 5 {
+    return
+  }
+  var body = pkSides(parts[1])
+  if family == "soic" && body != "" {
+    body = pkWidth(parts[1])
+  }
+  if body == "" || !parts[2].startsWith("P") || !parts[2].endsWith("mm") {
+    return
+  }
+  let pitch = pkMicro(parts[2].substring(1, parts[2].len() - 2))
+  if pitch <= 0 {
+    return
+  }
+  var padSize = ""
+  var variant = "nominal"
+  var at = 3
+  if at < parts.count && parts[at].startsWith("EP") {
+    padSize = pkSides(parts[at].substring(2, parts[at].len()))
+    if padSize == "" || !ep[0] {
+      return
+    }
+    at = at + 1
+  }
+  if at < parts.count {
+    if parts[at] == "ThermalVias" && at == parts.count - 1 && padSize != "" {
+      variant = "thermal-vias"
+    } else {
+      return
+    }
+  }
+  var key = "${family}:${pins}:${pitch}:${body}"
+  if padSize != "" {
+    key = key + ":ep" + padSize
+  } else if ep[0] {
+    key = key + ":ep"
+  }
+  result.key = key
+  result.family = family
+  result.variant = variant
+}
+
+// The SOIC and SSOP body width from the span over the leads in micrometres, where the two are one standard; "" otherwise.
+fn pkBodyOfSpan(family: string, span: i32): string {
+  if family == "soic" && span == 6000 {
+    return "3900"
+  }
+  if family == "soic" && span == 10300 {
+    return "7500"
+  }
+  if family == "tssop" && span == 6400 {
+    return "4400"
+  }
+  if family == "tssop" && span == 8100 {
+    return "6100"
+  }
+  return ""
+}
+
+// Reads <letters>, returning the index after them.
+fn pkLetters(text: string, from: i32): i32 {
+  var i = from
+  while i < text.len() {
+    let c = text.codePointAt(i)
+    if c < 65 || c > 90 {
+      break
+    }
+    i = i + 1
+  }
+  return i
+}
+
+fn pkDigitsEnd(text: string, from: i32): i32 {
+  var i = from
+  while i < text.len() {
+    let c = text.codePointAt(i)
+    if c < 48 || c > 57 {
+      break
+    }
+    i = i + 1
+  }
+  return i
+}
+
+// LibrePCB's SOIC127P600X175-8 (pitch, span over the leads and height in hundredths of a millimetre, pins).
+fn pkLibrepcbSoic(family: string, head: string, tail: string, result: PackageName) {
+  let at = family.len()
+  let pitchEnd = pkDigitsEnd(head, at)
+  if pitchEnd == at || pitchEnd >= head.len() || head.codePointAt(pitchEnd) != 80 {
+    return
+  }
+  let rest = head.substring(pitchEnd + 1, head.len()).split("-")
+  if rest.count != 2 {
+    return
+  }
+  let dims = rest[0].split("X")
+  if dims.count != 2 {
+    return
+  }
+  let pitch = pkInt(head.substring(at, pitchEnd))
+  let span = pkInt(dims[0])
+  let pins = pkInt(rest[1])
+  if pitch <= 0 || span <= 0 || pins <= 0 {
+    return
+  }
+  var width = pkBodyOfSpan(family, span * 10)
+  if width == "" {
+    width = "span${span * 10}"
+  }
+  result.key = "${family}:${pins}:${pitch * 10}:${width}"
+  result.family = family
+  result.variant = pkVariant(tail)
+}
+
+// LibrePCB's SSOP and TSSOP: TSSOP24P40_500X640X120L100X23 (pins, pitch, then length, span over the leads and height).
+fn pkLibrepcbSsop(family: string, parts: List<string>, result: PackageName) {
+  if parts.count < 2 {
+    return
+  }
+  let head = parts[0]
+  let at = family.len()
+  let pinsEnd = pkDigitsEnd(head, at)
+  if pinsEnd == at || pinsEnd >= head.len() || head.codePointAt(pinsEnd) != 80 {
+    return
+  }
+  let pins = pkInt(head.substring(at, pinsEnd))
+  let pitch = pkInt(head.substring(pinsEnd + 1, head.len()))
+  let dims = parts[1].split("X")
+  if pins <= 0 || pitch <= 0 || dims.count != 4 {
+    return
+  }
+  let length = pkInt(dims[0])
+  let span = pkInt(dims[1])
+  if length <= 0 || span <= 0 {
+    return
+  }
+  var width = pkBodyOfSpan(family, span * 10)
+  if width == "" {
+    width = "span${span * 10}"
+  }
+  result.key = "${family}:${pins}:${pitch * 10}:${width}x${length * 10}"
+  result.family = family
+  result.variant = pkVariant(pkTail(parts, 2))
+}
+
+// LibrePCB's LQFP65P1400X1400X140-52 and TQFP: the span over the leads, which KiCad's body size does not give, so its key says span.
+fn pkLibrepcbQfp(family: string, head: string, tail: string, result: PackageName) {
+  let at = family.len()
+  let pitchEnd = pkDigitsEnd(head, at)
+  if pitchEnd == at || pitchEnd >= head.len() || head.codePointAt(pitchEnd) != 80 {
+    return
+  }
+  let rest = head.substring(pitchEnd + 1, head.len()).split("-")
+  if rest.count != 2 {
+    return
+  }
+  let dims = rest[0].split("X")
+  if dims.count != 3 {
+    return
+  }
+  let pitch = pkInt(head.substring(at, pitchEnd))
+  let w = pkInt(dims[0])
+  let l = pkInt(dims[1])
+  let pins = pkInt(rest[1])
+  if pitch <= 0 || w <= 0 || l <= 0 || pins <= 0 {
+    return
+  }
+  result.key = "${family}:${pins}:${pitch * 10}:span${w * 10}x${l * 10}"
+  result.family = family
+  result.variant = pkVariant(tail)
+}
+
+// LibrePCB's DFN50P200X250X75-8T170X60: pitch, body and height in hundredths of a millimetre, pins and an optional thermal pad.
+fn pkLibrepcbDfn(head: string, tail: string, result: PackageName) {
+  let at = 3
+  let pitchEnd = pkDigitsEnd(head, at)
+  if pitchEnd == at || pitchEnd >= head.len() || head.codePointAt(pitchEnd) != 80 {
+    return
+  }
+  let rest = head.substring(pitchEnd + 1, head.len()).split("-")
+  if rest.count != 2 {
+    return
+  }
+  let dims = rest[0].split("X")
+  if dims.count != 3 {
+    return
+  }
+  let pitch = pkInt(head.substring(at, pitchEnd))
+  let body = pkSidesPlain(dims[0] + "X" + dims[1], "X", 10)
+  var pinsText = rest[1]
+  var pad = ""
+  let t = pinsText.indexOf("T", 0)
+  if t >= 0 {
+    pad = pkSidesPlain(pinsText.substring(t + 1, pinsText.len()), "X", 10)
+    pinsText = pinsText.substring(0, t)
+    if pad == "" {
+      return
+    }
+  }
+  let pins = pkInt(pinsText)
+  if pitch <= 0 || body == "" || pins <= 0 {
+    return
+  }
+  var key = "dfn:${pins}:${pitch * 10}:${body}"
+  if pad != "" {
+    key = key + ":ep" + pad
+  }
+  result.key = key
+  result.family = "dfn"
+  result.variant = pkVariant(tail)
+}
+
+// KiCad's DIP-8_W7.62mm with the tails LongPads, SmallPads, Socket and SMDSocket.
+fn pkKicadDip(parts: List<string>, result: PackageName) {
+  let head = parts[0].split("-")
+  if head.count != 2 || parts.count < 2 || !parts[1].startsWith("W") || !parts[1].endsWith("mm") {
+    return
+  }
+  let pins = pkInt(head[1])
+  let row = pkMicro(parts[1].substring(1, parts[1].len() - 2))
+  if pins <= 0 || row <= 0 {
+    return
+  }
+  var variant = ""
+  for i in 2..parts.count {
+    let token = parts[i]
+    if token != "LongPads" && token != "SmallPads" && token != "Socket" && token != "SMDSocket" {
+      return
+    }
+    if variant != "" {
+      variant = variant + "-"
+    }
+    variant = variant + pkSlug(token)
+  }
+  result.key = "dip:${pins}:${row}"
+  result.family = "dip"
+  if variant != "" {
+    result.variant = variant
+  }
+}
+
+// LibrePCB's DIP762W55P254L2286H533Q18 (row spacing, pitch, length, height and pins) and the older DIP-36 15.24mm.
+fn pkLibrepcbDip(head: string, tail: string, result: PackageName) {
+  if head.startsWith("DIP-") {
+    let pair = head.substring(4, head.len()).split(" ")
+    if pair.count != 2 || !pair[1].endsWith("mm") {
+      return
+    }
+    let pins = pkInt(pair[0])
+    let row = pkMicro(pair[1].substring(0, pair[1].len() - 2))
+    if pins <= 0 || row <= 0 {
+      return
+    }
+    result.key = "dip:${pins}:${row}"
+    result.family = "dip"
+    result.variant = pkVariant(tail)
+    return
+  }
+  let wAt = head.indexOf("W", 3)
+  let qAt = head.indexOf("Q", 3)
+  if wAt < 0 || qAt < 0 || qAt < wAt {
+    return
+  }
+  let row = pkInt(head.substring(3, wAt))
+  let pins = pkInt(head.substring(qAt + 1, head.len()))
+  if row <= 0 || pins <= 0 {
+    return
+  }
+  result.key = "dip:${pins}:${row * 10}"
+  result.family = "dip"
+  result.variant = pkVariant(tail)
+}
+
+// The TO packages whose number and pin count are certain: TO-92 (3 pins), TO-220 (2 to 5), TO-252 and TO-263 (2 to 5).
+fn pkToKey(result: PackageName, number: string, pins: i32) {
+  if (number != "92" && number != "220" && number != "252" && number != "263") || pins < 2 || pins > 11 {
+    return
+  }
+  result.key = "to:${number}-${pins}"
+  result.family = "to"
+}
+
+// KiCad's TO-92_Inline, TO-220-3_Vertical, TO-252-2: the tail names the variant.
+fn pkKicadTo(parts: List<string>, result: PackageName) {
+  let head = parts[0].split("-")
+  if head.count < 2 || head.count > 3 || !pkIsDigits(head[1]) {
+    return
+  }
+  var pins = 3
+  if head.count == 3 {
+    pins = pkInt(head[2])
+  } else if head[1] != "92" && head[1] != "220" {
+    return
+  }
+  pkToKey(result, head[1], pins)
+  if result.key != "" {
+    result.variant = pkVariant(pkTail(parts, 1))
+  }
+}
+
+// LibrePCB's TO-92_Straight and TO-220AB_Vertical, Compact (AB is the three-lead TO-220, AC the two-lead).
+fn pkLibrepcbTo(head: string, tail: string, result: PackageName) {
+  if head == "TO-92" {
+    pkToKey(result, "92", 3)
+  } else if head == "TO-220AB" {
+    pkToKey(result, "220", 3)
+  } else if head == "TO-220AC" {
+    pkToKey(result, "220", 2)
+  }
+  if result.key != "" {
+    result.variant = pkVariant(tail)
+  }
+}
+
+// KiCad's SOT-23, SOT-23-5, SOT-23-6, SOT-89-3 and SOT-223, with _Handsoldering; LibrePCB's SOT23-3P95, SOT89-3 and SOT223-4P230.
+fn pkSotKey(result: PackageName, family: string, pins: i32) {
+  if family == "23" && (pins == 3 || pins == 5 || pins == 6) {
+    result.key = "sot:23-${pins}"
+  } else if family == "89" {
+    result.key = "sot:89"
+  } else if family == "223" {
+    result.key = "sot:223"
+  }
+  if result.key != "" {
+    result.family = "sot"
+  }
+}
+
+fn pkKicadSot(parts: List<string>, result: PackageName) {
+  let head = parts[0].split("-")
+  if head.count < 2 || head.count > 3 || !pkIsDigits(head[1]) {
+    return
+  }
+  var pins = 3
+  if head.count == 3 {
+    pins = pkInt(head[2])
+  } else if head[1] != "23" && head[1] != "223" {
+    return
+  }
+  if parts.count == 2 && (parts[1] == "Handsoldering" || parts[1] == "HandSoldering") {
+    result.variant = "hand-solder"
+  } else if parts.count != 1 {
+    return
+  }
+  if head[1] == "223" && head.count == 3 {
+    return
+  }
+  pkSotKey(result, head[1], pins)
+  if result.key == "" {
+    result.variant = "nominal"
+  }
+}
+
+fn pkLibrepcbSot(head: string, tail: string, result: PackageName) {
+  let at = 3
+  let numberEnd = pkDigitsEnd(head, at)
+  if numberEnd == at || numberEnd >= head.len() || head.codePointAt(numberEnd) != 45 {
+    return
+  }
+  let family = head.substring(at, numberEnd)
+  let rest = head.substring(numberEnd + 1, head.len()).split("P")
+  if rest.count > 2 {
+    return
+  }
+  let pins = pkInt(rest[0])
+  var pitch = -1
+  if rest.count == 2 {
+    pitch = pkInt(rest[1])
+  }
+  if family == "23" && pitch != 95 {
+    return
+  }
+  if family == "223" && pitch != 230 {
+    return
+  }
+  if family == "89" && pitch != -1 {
+    return
+  }
+  pkSotKey(result, family, pins)
+  if result.key != "" {
+    result.variant = pkVariant(tail)
+  }
+}
+
+// KiCad's diode packages D_SOD-123 and D_SOD-323_HandSoldering.
+fn pkKicadSod(parts: List<string>, result: PackageName) {
+  if parts.count < 2 || parts.count > 3 || parts[0] != "D" || !parts[1].startsWith("SOD-") {
+    return
+  }
+  let number = pkInt(parts[1].substring(4, parts[1].len()))
+  if number <= 0 {
+    return
+  }
+  if parts.count == 3 {
+    if parts[2] != "HandSoldering" && parts[2] != "Handsoldering" {
+      return
+    }
+    result.variant = "hand-solder"
+  }
+  result.key = "sod:${number}"
+  result.family = "sod"
+  result.landKind = "diode"
+}
+
+// KiCad's PinHeader_1x04_P2.54mm_Vertical, PinSocket_2x06_P2.54mm_Horizontal and the _SMD, _Pin1Left, _Pin1Right tails.
+fn pkKicadPins(parts: List<string>, family: string, result: PackageName) {
+  if parts.count < 4 {
+    return
+  }
+  let grid = parts[1].split("x")
+  if grid.count != 2 || !parts[2].startsWith("P") || !parts[2].endsWith("mm") {
+    return
+  }
+  let rows = pkInt(grid[0])
+  let cols = pkInt(grid[1])
+  let pitch = pkMicro(parts[2].substring(1, parts[2].len() - 2))
+  if rows <= 0 || cols <= 0 || pitch <= 0 || (parts[3] != "Vertical" && parts[3] != "Horizontal") {
+    return
+  }
+  var variant = pkSlug(parts[3])
+  for i in 4..parts.count {
+    let token = parts[i]
+    if token != "SMD" && token != "Pin1Left" && token != "Pin1Right" {
+      return
+    }
+    variant = variant + "-" + pkSlug(token)
+  }
+  result.key = "${family}:${rows}x${cols}:${pitch}"
+  result.family = family
+  result.variant = variant
+}
+
+// A KiCad footprint's name (in its library, as Resistor_SMD gives R_0805_2012Metric).
+fn parseKicadPackage(name: string): PackageName {
+  let result = PackageName()
+  let parts = name.split("_")
+  if parts.count == 0 {
+    return result
+  }
+  let first = parts[0]
+  if first == "R" || first == "C" || first == "L" || first == "LED" || first == "Fuse" {
+    pkKicadChip(parts, result)
+  } else if first == "D" {
+    if parts.count > 1 && parts[1].startsWith("SOD-") {
+      pkKicadSod(parts, result)
+    } else {
+      pkKicadChip(parts, result)
+    }
+  } else if first == "PinHeader" {
+    pkKicadPins(parts, "pinheader", result)
+  } else if first == "PinSocket" {
+    pkKicadPins(parts, "pinsocket", result)
+  } else if first.startsWith("SOT-") {
+    pkKicadSot(parts, result)
+  } else if first.startsWith("SOIC-") {
+    pkKicadIc("soic", parts, result)
+  } else if first.startsWith("SSOP-") {
+    pkKicadIc("ssop", parts, result)
+  } else if first.startsWith("TSSOP-") {
+    pkKicadIc("tssop", parts, result)
+  } else if first.startsWith("QFN-") {
+    pkKicadIc("qfn", parts, result)
+  } else if first.startsWith("DFN-") {
+    pkKicadIc("dfn", parts, result)
+  } else if first.startsWith("LQFP-") {
+    pkKicadIc("lqfp", parts, result)
+  } else if first.startsWith("TQFP-") {
+    pkKicadIc("tqfp", parts, result)
+  } else if first.startsWith("DIP-") {
+    pkKicadDip(parts, result)
+  } else if first.startsWith("TO-") {
+    pkKicadTo(parts, result)
+  }
+  if result.key == "" {
+    result.landKind = ""
+    result.variant = "nominal"
+  }
+  return result
+}
+
+// A LibrePCB footprint's name in its library: <package>, or <package>_<footprint> when the package has several.
+fn parseLibrepcbPackage(name: string): PackageName {
+  let result = PackageName()
+  let parts = name.split("_")
+  if parts.count == 0 {
+    return result
+  }
+  let head = parts[0]
+  let tail = pkTail(parts, 1)
+  if head.startsWith("TSSOP") {
+    pkLibrepcbSsop("tssop", parts, result)
+  } else if head.startsWith("SSOP") {
+    pkLibrepcbSsop("ssop", parts, result)
+  } else if head.startsWith("SOIC") {
+    pkLibrepcbSoic("soic", head, tail, result)
+  } else if head.startsWith("LQFP") {
+    pkLibrepcbQfp("lqfp", head, tail, result)
+  } else if head.startsWith("TQFP") {
+    pkLibrepcbQfp("tqfp", head, tail, result)
+  } else if head.startsWith("DFN") {
+    pkLibrepcbDfn(head, tail, result)
+  } else if head.startsWith("DIP") {
+    pkLibrepcbDip(head, tail, result)
+  } else if head.startsWith("TO-") {
+    pkLibrepcbTo(head, tail, result)
+  } else if head.startsWith("SOT") {
+    pkLibrepcbSot(head, pkTail(parts, 2), result)
+  } else {
+    pkLibrepcbChip(head, tail, result)
+  }
+  if result.key == "" {
+    result.landKind = ""
+    result.variant = "nominal"
+  }
+  return result
+}
+
+// The package of a footprint of the given source ("kicad" or "librepcb"); no key for any other source.
+fn parsePackage(source: string, name: string): PackageName {
+  if source == "kicad" {
+    return parseKicadPackage(name)
+  }
+  if source == "librepcb" {
+    return parseLibrepcbPackage(name)
+  }
+  return PackageName()
+}
+
+fn pkMm(micro: i32): string {
+  let whole = micro / 1000
+  var frac = "${micro % 1000}"
+  while frac.len() < 3 {
+    frac = "0" + frac
+  }
+  while frac.len() > 0 && frac.substring(frac.len() - 1, frac.len()) == "0" {
+    frac = frac.substring(0, frac.len() - 1)
+  }
+  if frac == "" {
+    return "${whole}"
+  }
+  return "${whole}.${frac}"
+}
+
+// "3900x4900" as "3.9 x 4.9".
+fn pkDims(text: string): string {
+  var out = ""
+  for side in text.split("x") {
+    var t = side
+    if t.startsWith("span") {
+      t = t.substring(4, t.len())
+    }
+    let micro = pkInt(t)
+    if micro < 0 {
+      return text
+    }
+    if out != "" {
+      out = out + " x "
+    }
+    out = out + pkMm(micro)
+  }
+  return out
+}
+
+// The name a row of the catalogue shows: "0805 (2012 metric)", "SOT-23-5", "SOIC-8 (1.27 mm pitch, 3.9 mm)", "DIP-8 (7.62 mm)".
+fn packageLabel(key: string): string {
+  let parts = key.split(":")
+  if parts.count < 2 {
+    return key
+  }
+  let family = parts[0]
+  if family == "chip" {
+    let metrics = pkChipMetrics(parts[1])
+    if metrics == "" {
+      return parts[1]
+    }
+    return parts[1] + " (" + metrics.split(",")[0] + " metric)"
+  }
+  if family == "sot" {
+    return "SOT-" + parts[1]
+  }
+  if family == "sod" {
+    return "SOD-" + parts[1]
+  }
+  if family == "dip" && parts.count == 3 {
+    return "DIP-" + parts[1] + " (" + pkMm(pkInt(parts[2])) + " mm)"
+  }
+  if family == "pinheader" || family == "pinsocket" {
+    var name = "Pin header "
+    if family == "pinsocket" {
+      name = "Pin socket "
+    }
+    if parts.count == 3 {
+      return name + parts[1] + " (" + pkMm(pkInt(parts[2])) + " mm)"
+    }
+    return name + parts[1]
+  }
+  if family == "to" {
+    return "TO-" + parts[1]
+  }
+  var label = family.toUpperAscii() + "-" + parts[1]
+  if parts.count >= 3 {
+    var detail = pkMm(pkInt(parts[2])) + " mm pitch"
+    if parts.count >= 4 {
+      detail = detail + ", " + pkDims(parts[3]) + " mm"
+    }
+    if parts.count >= 5 {
+      detail = detail + ", pad " + pkDims(parts[4].substring(2, parts[4].len())) + " mm"
+    }
+    label = label + " (" + detail + ")"
+  }
+  return label
+}

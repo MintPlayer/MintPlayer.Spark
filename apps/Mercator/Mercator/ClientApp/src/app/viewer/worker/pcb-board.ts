@@ -36,6 +36,7 @@ import type { PcbBoardState, PcbTrayPart } from '../annotate/annotation.protocol
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
+import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, sheetItems, type SheetIndex } from './pcb-sheet';
 
 // The board side of a design (docs/mercator_pcb_PRD.md §5.6 B2, D4): the schematic read whole, the footprints on the board, and the
@@ -65,13 +66,22 @@ export async function designSchematic(
   host: StylesHost,
   document: CadDocument,
   overlay: Overlay = new Map(),
-): Promise<{ schematic: Schematic; index: SheetIndex; sheets: Layout[]; parts: Map<number, PcbPart>; gates: Map<number, Set<string>> }> {
+): Promise<{
+  schematic: Schematic;
+  index: SheetIndex;
+  sheets: Layout[];
+  parts: Map<number, PcbPart>;
+  gates: Map<number, Set<string>>;
+  anchors: Map<number, { owner: string; x: number; y: number }>;
+}> {
   const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
   const schematic = new Schematic();
   const index: SheetIndex = { handles: new Map() };
   const parts = new Map<number, PcbPart>();
   // The gates placed of each part (§5.9 A5: ERC's unitNotPlaced).
   const gates = new Map<number, Set<string>>();
+  // Where each part's first gate is placed: a check about a part with no pin is shown there (followups PRD D19, #881).
+  const anchors = new Map<number, { owner: string; x: number; y: number }>();
   // A sheet symbol names its child sheet by the layout's name (§5.9 A9).
   const numbers = new Map(sheets.map((layout, at) => [layout.name, at + 1] as const));
   const sheetOf = (name: string): number | null => numbers.get(name) ?? null;
@@ -89,9 +99,10 @@ export async function designSchematic(
       const part = entity.pcb!.part!;
       if (!parts.has(part.id)) parts.set(part.id, part);
       gates.set(part.id, (gates.get(part.id) ?? new Set()).add(part.gate));
+      if (!anchors.has(part.id)) anchors.set(part.id, { owner: hex(owner), x: entity.insertPoint.x, y: entity.insertPoint.y });
     }
   }
-  return { schematic, index, sheets, parts, gates };
+  return { schematic, index, sheets, parts, gates, anchors };
 }
 
 /** The footprints on the board: the placed INSERTs whose owner is model space. */
@@ -124,7 +135,9 @@ export async function boardPlan(
   const footprints = boardFootprints(document, await placedParts(host)).filter(({ records }) => !overlay.has(records[0][0]));
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {
     const part = entity.pcb!.part!;
-    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst };
+    // The pads its block has now: a library update redefines the block in place (followups PRD D3).
+    const pads = entity instanceof Insert && entity.block !== null ? padNumbers(entity.block) : undefined;
+    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst, pads };
   });
   for (const [, entity] of overlay) {
     if (entity === null || !(entity instanceof Insert) || entity.pcb?.part === null || entity.pcb?.part === undefined) continue;
@@ -169,7 +182,8 @@ export async function pcbTrayChoice(host: StylesHost, part: number | null): Prom
   const placed = id === undefined || !plan.unplaced.includes(id) ? undefined : parts.get(id);
   const block = placed === undefined ? null : document.blockRecords.get(placed.footprint);
   if (placed === undefined || block === null) return null;
-  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities) };
+  const component = design.components.find((candidate) => candidate.id === placed.component)?.name ?? '';
+  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: plan.unplaced.length - 1 };
 }
 
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */
@@ -177,10 +191,11 @@ export const padNetsOf = (entries: readonly (readonly [string, number])[]): PcbP
 
 /**
  * The command that applies `plan` (named `name`), or an empty one: the footprints taken away, swapped (the part's new block, its
- * attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, and the design's nets.
- * `header` is the head's header record, which the design's command restores.
+ * attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, the copper of a net that
+ * is no net any more on the net that took its pads (followups PRD D1), and the design's nets. `header` is the head's header record,
+ * which the design's command restores. The copper the command itself changes (`own`) is left as the command leaves it.
  */
-export function applyBoardPlan(
+export async function applyBoardPlan(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
@@ -188,7 +203,8 @@ export function applyBoardPlan(
   plan: BoardSyncPlan,
   footprints: readonly PlacedCopy[],
   name: string,
-): Command {
+  own: ReadonlySet<string> = new Set(),
+): Promise<Command> {
   const byHandle = new Map(footprints.map((copy) => [copy.records[0][0], copy]));
   let command = emptyCommand(name);
   const erased = plan.remove.flatMap((handle) => {
@@ -221,6 +237,17 @@ export function applyBoardPlan(
     changed.set(handle, copy);
   }
   if (changed.size > 0) command = joined(command, replaceCommand(name, [...changed.values()]));
+
+  const board = boardOwner(document);
+  if (plan.renumbered.size > 0 && board !== null) {
+    const copper = [...(await ownerEntities(host, board))].filter(([handle, { entity }]) => !own.has(handle) && !changed.has(handle) && plan.renumbered.has(entity.pcb?.net ?? 0));
+    const shapes = await host.readShapes(
+      copper.map(([handle, { cell }]) => ({ handle, cell })),
+      true,
+    );
+    for (const { entity } of shapes) if (entity.pcb !== null && entity.pcb !== undefined) entity.pcb.net = plan.renumbered.get(entity.pcb.net) ?? entity.pcb.net;
+    if (shapes.length > 0) command = joined(command, replaceCommand(name, shapes));
+  }
 
   if (plan.netsChanged) {
     design.nets = [...plan.nets];

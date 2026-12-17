@@ -180,6 +180,17 @@
         "rules": []
       },
       {
+        "id": "37f28f98-0e1e-4173-8914-93fbeb355f77",
+        "name": "UpstreamVersion",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 18,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
         "id": "bd1a5b0e-9ae8-4711-8d63-e3efc0219eeb",
         "name": "VerticalDatum",
         "dataType": "string",

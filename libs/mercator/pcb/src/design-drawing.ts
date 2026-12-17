@@ -48,7 +48,7 @@ import {
 import { copperLayerName } from './board-document';
 import { ImportedLabelKind, type ImportedBoard, type ImportedDesign, type ImportedPart } from './generated/importdesign';
 import { PackLayerRole, PackShapeKind, type PackComponent, type PackFootprint, type PackLibrary, type PackShape, type PackSymbol } from './generated/pack';
-import { addLayers, designTemplate, padEntity, pinEntity, shapeEntity } from './pack-drawing';
+import { addLayers, designTemplate, NEWSTROKE_STYLE, padEntity, pinEntity, shapeEntity } from './pack-drawing';
 
 // A PCB design as a drawing, from an imported design (docs/mercator_pcb_PRD.md D3-D5, §2.4; issue #851 P8): what EAGLE's, and later
 // EasyEDA's, files hold as an `ImportedDesign` (Mercator.Pcb/pg/importdesign.pg), built the way the app builds one by hand. The design
@@ -65,6 +65,15 @@ interface MadeComponent {
 
 const DESIGNATOR = 'DESIGNATOR';
 const VALUE = 'VALUE';
+
+/** The attribute tag a placeholder text becomes (D13): DESIGNATOR, VALUE, or FIELD:<names> for any other `{names}`, which a part without it shows empty. */
+function placeholderTag(text: string): string | null {
+  if (text === '{Designator}') return DESIGNATOR;
+  if (text === '{Value}') return VALUE;
+  const names = /^\{([^{}]+)\}$/.exec(text.trim());
+  const list = names === null ? [] : names[1].split(/\s+or\s+|\|/).map((n) => n.trim()).filter((n) => n !== '');
+  return list.length === 0 ? null : `FIELD:${list.join('|')}`;
+}
 
 /** What the sheets a design has are made with when the template has fewer layouts: A4 landscape, a 10 mm margin all round. */
 const SHEET_PAPER = 'ISO_A4_(297.00_x_210.00_MM)';
@@ -143,7 +152,7 @@ class Assembler {
     entity.owner = owner;
     entity.layer = layer ?? this.document.layers.get('0');
     const styled = entity as unknown as { style?: unknown };
-    if ('style' in entity && styled.style === null) styled.style = this.document.textStyles.get('Standard');
+    if ('style' in entity && styled.style === null) styled.style = this.document.textStyles.get(NEWSTROKE_STYLE) ?? this.document.textStyles.get('Standard');
     owner.entities.push(entity);
     return entity;
   }
@@ -167,7 +176,7 @@ class Assembler {
       if (entity === null) continue;
       const role = shape.role === PackLayerRole.None ? fallback : shape.role;
       const layer = this.layerFor(role, shape.copper);
-      const tag = shape.kind === PackShapeKind.Text ? (shape.text === '{Designator}' ? DESIGNATOR : shape.text === '{Value}' ? VALUE : null) : null;
+      const tag = shape.kind === PackShapeKind.Text ? placeholderTag(shape.text) : null;
       if (tag !== null) {
         const definition = Object.assign(new AttributeDefinition(), {
           tagName: tag,

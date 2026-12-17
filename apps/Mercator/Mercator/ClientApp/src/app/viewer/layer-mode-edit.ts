@@ -15,6 +15,14 @@ export function editLayerFor<T extends Layer>(chosen: T | null, layers: readonly
   return accepts(chosen) ? chosen : layers.find(accepts);
 }
 
+/**
+ * Followups PRD D26 (#889): the owners whose edit layers hold an entity on the layer `name`, which a change of the layer's mode
+ * rebuilds (their tiles and snaps are the page's copy of what the session drew there). Order and duplicates of `owners` are kept out.
+ */
+export function ownersOnLayer(owners: Iterable<string>, name: string, entitiesOf: (owner: string) => readonly { readonly layer: { readonly name: string } | null }[]): string[] {
+  return [...new Set(owners)].filter((owner) => entitiesOf(owner).some((entity) => entity.layer?.name === name));
+}
+
 /** The command with another one's operations after its own, and the inverses the other way round. */
 function joined(command: Command, other: Command): Command {
   return {

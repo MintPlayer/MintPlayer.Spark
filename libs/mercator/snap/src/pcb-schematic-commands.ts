@@ -12,6 +12,7 @@ import {
   lengthGroupCommand,
   lengthsCommand,
   pinSwapCommand,
+  ripupCommand,
   sheetSymbolCommand,
   silkImageCommand,
   stackupCommand,
@@ -192,6 +193,8 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbHole', group: 'draw', aliases: ['HOLE'], run: holeCommand },
   // P6 (§5.9 A2, A4, A8, A10): advanced layout.
   { id: 'pcbAutoroute', group: 'draw', aliases: ['AUTOROUTE'], run: autorouteCommand },
+  // Followups PRD D7 (#884): the routing taken off again.
+  { id: 'pcbRipup', group: 'draw', aliases: ['RIPUP'], run: ripupCommand },
   { id: 'pcbKeepOut', group: 'draw', aliases: ['KEEPOUT'], run: keepOutCommand },
   { id: 'pcbTeardrops', group: 'draw', aliases: ['TEARDROPS'], run: teardropsCommand },
   { id: 'pcbDiffPair', group: 'draw', aliases: ['DIFFPAIR'], run: diffPairCommand },

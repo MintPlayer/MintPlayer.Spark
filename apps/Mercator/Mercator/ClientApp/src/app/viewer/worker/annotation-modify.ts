@@ -82,6 +82,7 @@ import { boardStack } from './pcb-board-setup';
 import { linkFacts } from './document-links';
 import { referenceAnchors } from './reference-links';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
+import { pcbFootprintCheck } from './pcb-footprint-check';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
 
@@ -164,6 +165,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbErc') {
       // §5.6 B7: one check, ERC and DRC together; a design without a board item has no DRC markers.
       const document = host.view.builder.entities([]).document;
+      // #896: a footprint drawing runs the footprint-level checks instead.
+      if (document.header.pcb?.kind === 'Footprint') return { kind: 'pcbErc', markers: await pcbFootprintCheck(host, document) };
       const design = isPcbDesign(document) ? document.header.pcb : null;
       const board = design === null ? [] : await pcbDrc(host, document, design);
       return { kind: 'pcbErc', markers: [...(await pcbCheck(host)), ...board] };

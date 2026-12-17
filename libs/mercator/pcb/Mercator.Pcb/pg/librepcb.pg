@@ -28,7 +28,7 @@
 //
 // Not read: a device's manufacturer parts and attribute overrides, a gate's position and rotation, a signal's role (a symbol's pins
 // have no electrical type of their own, and the type belongs to the component), translations of names and descriptions, the
-// hidden grab areas, glue and finish layers, 3D models, categories.
+// hidden grab areas, glue and finish layers, categories. A footprint's 3D model is kept (PackModel, #876).
 
 import "std.collections"
 import "std.strings"
@@ -45,6 +45,7 @@ import {
   PackPad,
   PackSymbol,
   PackFootprint,
+  PackModel,
   PackGate,
   PackPinPads,
   PackFootprintChoice,
@@ -78,6 +79,8 @@ class LpSymbol {
   var reference: string = ""
   // Pin UUID to the PackPin.number it got.
   var pinNumbers: Map<string, string> = Map<string, string>()
+  // Pin UUID to the converted pin: a component's gate says whether its pin shows a text (S7, D27).
+  var pinsByUuid: Map<string, PackPin> = Map<string, PackPin>()
 }
 
 class LpFootprint {
@@ -206,7 +209,7 @@ fn lpNumber(el: SExpr, name: string, index: i32, fallback: f64): f64 {
 }
 
 // {{NAME}} is {Designator} and {{VALUE}} is {Value}; any other {{ATTR}} is {ATTR}. LibrePCB's fallbacks and conditions
-// ({{MPN or DEVICE}}) keep only their first name.
+// ({{MPN or DEVICE}}) keep all their names (D13).
 fn lpPlaceholders(text: string): string {
   var out = ""
   var i = 0
@@ -224,21 +227,44 @@ fn lpPlaceholders(text: string): string {
     }
     out = out + text.substring(i, opening)
     let inner = text.substring(opening + 2, closing).trimAscii()
-    var stop = 0
-    while stop < inner.len() {
-      let c = inner.codePointAt(stop)
-      if c == 32 || c == 124 || c == 63 || c == 58 {
-        break
+    // D13: every name of a fallback chain stays ({{MPN or DEVICE}} is {MPN or DEVICE}); the part takes the first with a value.
+    // A condition (? or :) ends the list, and a quoted literal is no name.
+    var names = ""
+    var count = 0
+    var start = 0
+    let length = inner.len()
+    var done = false
+    while !done {
+      var stop = start
+      while stop < length {
+        let c = inner.codePointAt(stop)
+        if c == 32 || c == 124 || c == 63 || c == 58 {
+          break
+        }
+        stop = stop + 1
       }
-      stop = stop + 1
+      var word = inner.substring(start, stop)
+      if stop < length && inner.codePointAt(stop) != 32 && inner.codePointAt(stop) != 124 {
+        done = true
+      }
+      if word == "NAME" {
+        word = "Designator"
+      } else if word == "VALUE" {
+        word = "Value"
+      }
+      if word != "" && word != "or" && inner.codePointAt(start) != 39 && inner.codePointAt(start) != 34 {
+        if count > 0 {
+          names = names + " or "
+        }
+        names = names + word
+        count = count + 1
+      }
+      start = stop + 1
+      if start >= length {
+        done = true
+      }
     }
-    var word = inner.substring(0, stop)
-    if word == "NAME" {
-      word = "Designator"
-    } else if word == "VALUE" {
-      word = "Value"
-    }
-    out = out + "{" + word + "}"
+    out = out + "{" + names + "}"
     i = closing + 2
   }
   return out
@@ -982,6 +1008,10 @@ class LibrepcbReader {
       }
       pin.number = number
       pin.showNumber = false
+      // LibrePCB draws a pin's text only where the component's gate asks for one ((text none) is the usual): the pins start
+      // without and the gate turns a name on. LED's "C" and "A" sat over its diode (S7, #895).
+      pin.showName = false
+      info.pinsByUuid.set(p.text(1), pin)
       let rot = lpNumber(p, "rotation", 1, 0.0)
       let len = lpNumber(p, "length", 1, 0.0)
       pin.length = len
@@ -1003,6 +1033,11 @@ class LibrepcbReader {
     let info = LpPackage()
     for pad in root.children("pad") {
       info.padNames.set(pad.text(1), pad.childText("name"))
+    }
+    // The package's model files, which a footprint names by UUID: pkg/<package uuid>/<model uuid>.step in the library.
+    let modelIds = Set<string>()
+    for m in root.children("3d_model") {
+      modelIds.add(m.text(1))
     }
     let fps = root.children("footprint")
     let description = lpText(root, "description")
@@ -1026,6 +1061,21 @@ class LibrepcbReader {
       }
       f.keywords = keywords
       f.assembly = assembly
+      // The footprint's model: LibrePCB's position is mm and its rotation degrees about x, y, z, in the footprint's own axes (y up,
+      // z up from the board), which is what BODY3D takes as it is.
+      let modelRef = fp.child("3d_model")
+      if modelRef != null && modelIds.has(modelRef.text(1)) {
+        let model = PackModel()
+        model.source = "librepcb"
+        model.path = "pkg/" + el.uuid + "/" + modelRef.text(1) + ".step"
+        model.offsetX = lpNumber(fp, "3d_position", 1, 0.0)
+        model.offsetY = lpNumber(fp, "3d_position", 2, 0.0)
+        model.offsetZ = lpNumber(fp, "3d_position", 3, 0.0)
+        model.rotateX = lpNumber(fp, "3d_rotation", 1, 0.0)
+        model.rotateY = lpNumber(fp, "3d_rotation", 2, 0.0)
+        model.rotateZ = lpNumber(fp, "3d_rotation", 3, 0.0)
+        f.model = model
+      }
       var reason = ""
       for pad in fp.children("pad") {
         let r = lpPad(pad, info.padNames)
@@ -1112,6 +1162,13 @@ class LibrepcbReader {
           result.reason = "a gate pin " + p.text(1) + " that is not in its symbol"
           return result
         }
+        let display = p.childText("text")
+        if display == "pin_name" || display == "component_signal" {
+          let drawn = sym.pinsByUuid.get(p.text(1))
+          if drawn != null {
+            drawn.showName = true
+          }
+        }
         let gp = LpGatePin()
         gp.number = number
         gp.signal = p.childText("signal")
@@ -1170,7 +1227,7 @@ class LibrepcbReader {
       converted = converted + 1
       var present = false
       for existing in comp.component.footprints {
-        if existing.footprint == fp.reference {
+        if existing.footprint == fp.reference && existing.device == dev.name {
           present = true
         }
       }
@@ -1179,6 +1236,8 @@ class LibrepcbReader {
       }
       let choice = PackFootprintChoice()
       choice.footprint = fp.reference
+      // The device is a variant of its package's row under its own name (D14): two devices on one footprint are two choices.
+      choice.device = dev.name
       for gate in comp.gates {
         for gp in gate.pins {
           if gp.signal == "" {

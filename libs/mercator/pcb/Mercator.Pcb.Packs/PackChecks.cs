@@ -32,6 +32,10 @@ internal static class PackChecks
                 CheckComponents(library, symbols, footprints);
         }
 
+        var packageProblems = CheckPackages(libraries, report);
+        if (packageProblems.Count > 0)
+            throw new PackBuildException("The package names do not agree (packagename.pg):" + Environment.NewLine + string.Join(Environment.NewLine, packageProblems));
+
         foreach (var library in libraries)
         {
             foreach (var symbol in library.Library.symbols)
@@ -45,6 +49,51 @@ internal static class PackChecks
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The package parser (packagename.pg, D30) over every footprint name: a name whose imperial and metric codes disagree, or a key that two
+    /// families make (or a key that does not begin with its own family), is a problem. The unified catalogue merges by these keys, so a wrong one
+    /// puts two different packages in one row. Returns the problems, which <see cref="Run"/> fails the build on.
+    /// </summary>
+    internal static List<string> CheckPackages(IReadOnlyList<SourcedLibrary> libraries, PackReport? report = null)
+    {
+        var problems = new List<string>();
+        var families = new Dictionary<string, (string Family, string First)>(StringComparer.Ordinal);
+        var keyed = 0;
+        var total = 0;
+        foreach (var library in libraries)
+        {
+            foreach (var footprint in library.Library.footprints)
+            {
+                total++;
+                var where = $"{library.Library.source} {library.Library.name}:{footprint.name}";
+                var package = PackagenameModule.parsePackage(library.Library.source, footprint.name);
+                if (package.conflict)
+                {
+                    problems.Add($"{where}: its imperial and metric sizes are not one size");
+                    continue;
+                }
+
+                if (package.key.Length == 0)
+                    continue;
+                keyed++;
+                if (!package.key.StartsWith(package.family + ":", StringComparison.Ordinal))
+                    problems.Add($"{where}: the key {package.key} does not begin with its family {package.family}");
+                if (families.TryGetValue(package.key, out var known))
+                {
+                    if (known.Family != package.family)
+                        problems.Add($"{where}: the key {package.key} is made by the family {package.family} here and {known.Family} by {known.First}");
+                }
+                else
+                {
+                    families[package.key] = (package.family, where);
+                }
+            }
+        }
+
+        report?.Packages.Add(new PackageCoverage(total, keyed, families.Count));
+        return problems;
     }
 
     private static bool OnGrid(double value) => Math.Abs(value / Grid - Math.Round(value / Grid)) < 1e-3;

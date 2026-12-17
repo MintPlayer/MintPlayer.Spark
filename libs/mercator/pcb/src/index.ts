@@ -5,12 +5,16 @@ export * from './generated/router';
 export * from './generated/stackup';
 export * from './generated/meander';
 export * from './generated/pack';
+// The package catalogue's name parsers (#904, D30): the pack build and the parts page read the same names.
+export { PackageName, packageLabel, parseKicadPackage, parseLibrepcbPackage, parsePackage } from './generated/packagename';
 export * from './bench';
 export * from './pack-drawing';
+export * from './body-shapes';
 export * from './part-preview';
 export * from './component-map';
 export * from './new-component';
 export * from './pours';
+export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
 export * from './fab';
@@ -24,7 +28,7 @@ export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxs
 export { netlist, junctionsNeeded, Schematic, SchematicNet, SchematicPinType, Netlist, DanglingEnd, JunctionPoint, SheetWire, SheetPin, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetSymbol, SheetSymbolPin, SheetBus, SheetBusSegment, busMembers } from './generated/schematic';
 export { erc, ErcMarker, ErcPart, ErcGate, ErcSeverity } from './generated/erc';
 // The design rule check of a board (docs/mercator_pcb_PRD.md §5.6 B7, D13).
-export { drc, Board, BoardNet, BoardTrack, BoardVia, BoardPad, BoardZoneFill, BoardOutline, BoardSilk, BoardCourtyard, BoardKeepOut, DrcRules, DrcNetClass, DrcMarker, DrcSeverity, DrcPair, DrcLengthGroup } from './generated/drc';
+export { drc, noNetName, Board, BoardNet, BoardTrack, BoardVia, BoardPad, BoardZoneFill, BoardOutline, BoardSilk, BoardCourtyard, BoardKeepOut, DrcRules, DrcNetClass, DrcMarker, DrcSeverity, DrcPair, DrcLengthGroup } from './generated/drc';
 // Teardrops (§5.9 A6), on clipper2-ts as the pours are.
 export * from './teardrops';
 // L3's KiCad reader, for the parts page's "Import KiCad parts…" (docs/mercator_pcb_PRD.md §5.4 L8).

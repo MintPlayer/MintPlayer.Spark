@@ -59,7 +59,7 @@ import {
   kicadCopperName,
   writeKicadProject,
 } from '@mintplayer/mercator-pcb';
-import { insertSimilarity, sheetsOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import { insertSimilarity, partValue, sheetsOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
@@ -88,11 +88,6 @@ const PAPERS: readonly { name: string; width: number; height: number }[] = [
 const MARGIN = 10;
 
 const assign = <T extends object>(target: T, values: Partial<T> | Record<string, unknown>): T => Object.assign(target, values);
-
-/** A part's parameter by name, case aside; empty when it has none. */
-function parameterOf(parameters: readonly { readonly name: string; readonly value: string }[], name: string): string {
-  return parameters.find((parameter) => parameter.name.toLowerCase() === name.toLowerCase())?.value ?? '';
-}
 
 /** A name a file name can hold, and unique among those used. */
 function uniqueName(wanted: string, used: Set<string>): string {
@@ -293,7 +288,7 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
       const m = insertSimilarity(entity, base);
       const placed = variantPart(g.design, part);
       const own = placed.parameters;
-      const value = parameterOf(own, VALUE_PARAMETER) || parameterOf(component?.parameters ?? [], VALUE_PARAMETER) || component?.name || '';
+      const value = partValue(own, component);
       sheet.instances.push(
         assign(new KicadOutInstance(), {
           reference: part.designator,
@@ -415,7 +410,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     board.footprints.push(
       assign(new KicadOutFootprint(), {
         reference: item.part.designator,
-        value: parameterOf(own, VALUE_PARAMETER) || parameterOf(component?.parameters ?? [], VALUE_PARAMETER) || component?.name || '',
+        value: partValue(own, component),
         footprint: name,
         x: item.x,
         y: item.y,

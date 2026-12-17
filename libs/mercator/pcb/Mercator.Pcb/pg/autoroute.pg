@@ -36,6 +36,7 @@ import "std.strings"
 import { Math } from "std.math"
 import { Router, RouteResult, RouteLine } from "./router"
 import { pointSegment, segmentSegment, segmentPolygon, inPolygon } from "./connectivity"
+import { polylineLength } from "./meander"
 
 // ---- The input ----
 
@@ -328,6 +329,8 @@ class Autorouter {
   private var why: string = ""
   private var rescue: List<ArConn> = List<ArConn>()
   private var rescueAt: i32 = 0
+  // The kernel's id of each kept track, beside `out.tracks`: what the pull-tight pass replaces (followups PRD D6).
+  private var keptIds: List<i32> = List<i32>()
   // Whether claims are walls (the rescue) instead of costs.
   private var hardClaims: bool = false
   // How many cells a pad offers the search to start from.
@@ -348,6 +351,7 @@ class Autorouter {
     this.out = AutoResult()
     this.rescue = List<ArConn>()
     this.rescueAt = 0
+    this.keptIds = List<i32>()
     this.hardClaims = false
     this.termLimit = 3
     this.conns = List<ArConn>()
@@ -1427,6 +1431,7 @@ class Autorouter {
           this.hardClaims = true
           this.termLimit = 10
         } else {
+          this.tighten()
           this.phase = 2
           return false
         }
@@ -1445,6 +1450,7 @@ class Autorouter {
       this.keepOne(c)
     }
     if this.rescueAt >= this.rescue.count {
+      this.tighten()
       this.phase = 2
       return false
     }
@@ -1670,13 +1676,133 @@ class Autorouter {
       return false
     }
     this.router.commit(result)
-    for t in tracks {
-      this.out.tracks.add(t)
+    // The tracks are the result's first lines, in order: each keeps its kernel id for the pull-tight pass.
+    for k in 0..tracks.count {
+      this.out.tracks.add(tracks[k])
+      this.keptIds.add(result.lines[k].id)
     }
     for via in vias {
       this.out.vias.add(via)
     }
     return true
+  }
+
+  // ---- Pulling tight (followups PRD D6, #893) ----
+
+  // After everything is kept, each kept track is pulled tight against the world as it is then, so it can never cut through copper
+  // kept after it. Its ends stay, where its pads and vias are.
+  private fn tighten() {
+    for k in 0..this.out.tracks.count {
+      let t = this.out.tracks[k]
+      let id = this.keptIds[k]
+      let pts = this.pullTight(id, t.net, t.layer, t.width, t.points)
+      if pts.count != t.points.count || polylineLength(pts) < polylineLength(t.points) - 0.000001 {
+        t.points = pts
+        this.router.commit(this.keptLine(id, t.net, t.layer, t.width, pts))
+      }
+    }
+  }
+
+  // A track pulled tight: from each point, the farthest later point that the shortest octilinear way reaches (one straight or 45° leg,
+  // or a 45° and a straight one, in either order) while it stays clear of the edge, the keep-outs and the other nets' copper. The legs
+  // replace the points between. That also merges a zig-zag. A clearance is never traded for length: a leg that is not clear, or
+  // longer than the run it replaces, is never taken.
+  private fn pullTight(id: i32, net: i32, layer: i32, width: f64, pts: List<f64>): List<f64> {
+    let n = pts.count / 2
+    if n < 3 {
+      return pts
+    }
+    let out = List<f64>()
+    out.add(pts[0])
+    out.add(pts[1])
+    var i = 0
+    while i < n - 1 {
+      var next = i + 1
+      var corner = List<f64>()
+      var j = n - 1
+      while j > i + 1 {
+        let ax = pts[2 * i]
+        let ay = pts[2 * i + 1]
+        let bx = pts[2 * j]
+        let by = pts[2 * j + 1]
+        var run = 0.0
+        for s in i..j {
+          run += Math.sqrt((pts[2 * s + 2] - pts[2 * s]) * (pts[2 * s + 2] - pts[2 * s]) + (pts[2 * s + 3] - pts[2 * s + 1]) * (pts[2 * s + 3] - pts[2 * s + 1]))
+        }
+        let dx = bx - ax
+        let dy = by - ay
+        let d = Math.min(Math.abs(dx), Math.abs(dy))
+        let sx = if dx < 0.0 { -1.0 } else { 1.0 }
+        let sy = if dy < 0.0 { -1.0 } else { 1.0 }
+        // The 45° leg first, then the straight one; or the straight one first, when there are two legs.
+        let two = d > 0.000001 && Math.abs(Math.abs(dx) - Math.abs(dy)) > 0.000001
+        let fewer = j > i + 2
+        let found = this.tightLegs(id, net, layer, width, ax, ay, ax + sx * d, ay + sy * d, bx, by, run, fewer)
+        if found.count > 0 {
+          corner = found
+          next = j
+          j = i
+        } else {
+          let other = if two { this.tightLegs(id, net, layer, width, ax, ay, bx - sx * d, by - sy * d, bx, by, run, fewer) } else { List<f64>() }
+          if other.count > 0 {
+            corner = other
+            next = j
+            j = i
+          } else {
+            j -= 1
+          }
+        }
+      }
+      for v in corner {
+        out.add(v)
+      }
+      out.add(pts[2 * next])
+      out.add(pts[2 * next + 1])
+      i = next
+    }
+    return this.simplify(out)
+  }
+
+  // The corner (x, y) of the legs a → c → b when they are clear and shorter than `run`, or as long but replacing more than two
+  // segments (`fewer`: a zig-zag of 45° and straight steps is as long as its two legs); else an empty list. With one leg the corner
+  // is an end, and `simplify` drops it as a repeated point.
+  private fn tightLegs(id: i32, net: i32, layer: i32, width: f64, ax: f64, ay: f64, cx: f64, cy: f64, bx: f64, by: f64, run: f64, fewer: bool): List<f64> {
+    let none = List<f64>()
+    let legs = Math.sqrt((cx - ax) * (cx - ax) + (cy - ay) * (cy - ay)) + Math.sqrt((bx - cx) * (bx - cx) + (by - cy) * (by - cy))
+    if legs > run + 0.000001 || (!fewer && legs > run - 0.000001) {
+      return none
+    }
+    let candidate = List<f64>()
+    candidate.add(ax)
+    candidate.add(ay)
+    candidate.add(cx)
+    candidate.add(cy)
+    candidate.add(bx)
+    candidate.add(by)
+    if !this.trackOk(candidate, layer, width / 2.0) || this.router.violates(this.keptLine(id, net, layer, width, candidate)) {
+      return none
+    }
+    let corner = List<f64>()
+    corner.add(cx)
+    corner.add(cy)
+    return corner
+  }
+
+  // A kept track's line under its own id: the kernel then ignores the track's old copy when it checks the new one, and the commit
+  // replaces it.
+  private fn keptLine(id: i32, net: i32, layer: i32, width: f64, pts: List<f64>): RouteResult {
+    let line = RouteLine()
+    line.id = id
+    line.net = net
+    line.layers = arBit(layer)
+    line.width = width
+    line.isNew = true
+    for v in pts {
+      line.points.add(v)
+    }
+    let result = RouteResult()
+    result.lines.add(line)
+    return result
   }
 
   // A track's polyline against the board's edge and the keep-outs.
