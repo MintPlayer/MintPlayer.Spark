@@ -1,0 +1,119 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbRules' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-rules>
+      @if (facts(); as f) {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-rules-preset">{{ 'app.pcbRulesPreset' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-rules-preset" [title]="'app.pcbRulesPresetTitle' | t" [ngModel]="preset()" (ngModelChange)="choose($event)" data-pcb-rules-preset>
+                <option [ngValue]="''">{{ 'app.pcbRulesCustom' | t }}</option>
+                @for (fab of fabs; track fab.key) {
+                  <option [ngValue]="fab.key">{{ fab.name }}</option>
+                }
+                @for (own of mine(); track own.name) {
+                  <option [ngValue]="'my:' + own.name">{{ own.name }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          @if (checked() !== '') {
+            <p class="note" [class.stale]="stale()" data-pcb-rules-checked [attr.data-stale]="stale() ? '' : null">
+              {{ 'app.pcbRulesChecked' | t }} {{ checked() }}
+              @if (stale()) {
+                <strong>{{ 'app.pcbRulesStale' | t }}</strong>
+              }
+            </p>
+          }
+          @for (name of ruleNames; track name) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" [attr.for]="'pcb-rule-' + name">{{ ruleKey(name) | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <input
+                  [id]="'pcb-rule-' + name"
+                  type="text"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [title]="'app.pcbRulesMm' | t"
+                  [value]="minimums()[name]"
+                  (input)="setMinimum(name, $any($event.target).value)"
+                  [attr.data-pcb-rule]="name"
+                />
+              </div>
+            </div>
+          }
+        </bs-grid>
+        @if (signedIn()) {
+          <div class="save-mine">
+            <input type="text" autocomplete="off" [placeholder]="'app.pcbRulesMyName' | t" [attr.aria-label]="'app.pcbRulesMyName' | t" [value]="myName()" (input)="myName.set($any($event.target).value)" data-pcb-rules-my-name />
+            <button type="button" [color]="colors.secondary" [disabled]="myName().trim() === '' || !valid() || saving()" [title]="'app.pcbRulesSaveMineTitle' | t" (click)="saveMine()" data-pcb-rules-save-mine>
+              {{ 'app.pcbRulesSaveMine' | t }}
+            </button>
+            @if (saved()) {
+              <span data-pcb-rules-saved>{{ 'app.pcbRulesSaved' | t }}</span>
+            }
+          </div>
+        }
+
+        <h6>{{ 'app.pcbRulesClasses' | t }}</h6>
+        <bs-table class="classes" [responsive]="true" data-pcb-rules-classes>
+          <thead>
+            <tr>
+              <th>{{ 'app.pcbRulesClassName' | t }}</th>
+              <th>{{ 'app.pcbRulesClassClearance' | t }}</th>
+              <th>{{ 'app.pcbRulesClassTrack' | t }}</th>
+              <th>{{ 'app.pcbRulesClassVia' | t }}</th>
+              <th>{{ 'app.pcbRulesClassDrill' | t }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of classes(); track row.id) {
+              <tr [attr.data-pcb-rules-class]="row.name">
+                <td><input type="text" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassName' | t" [value]="row.name" (input)="setClass(row.id, 'name', $any($event.target).value)" data-pcb-class-name /></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassClearance' | t" [value]="row.clearance" (input)="setClass(row.id, 'clearance', $any($event.target).value)" data-pcb-class-clearance /></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassTrack' | t" [value]="row.trackWidth" (input)="setClass(row.id, 'trackWidth', $any($event.target).value)" data-pcb-class-track /></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassVia' | t" [value]="row.viaDiameter" (input)="setClass(row.id, 'viaDiameter', $any($event.target).value)" data-pcb-class-via /></td>
+                <td><input type="text" inputmode="decimal" autocomplete="off" [attr.aria-label]="'app.pcbRulesClassDrill' | t" [value]="row.viaDrill" (input)="setClass(row.id, 'viaDrill', $any($event.target).value)" data-pcb-class-drill /></td>
+                <td>
+                  @if (row.id !== 0) {
+                    <button type="button" [color]="colors.secondary" [title]="'app.pcbRulesRemoveClassTitle' | t" (click)="removeClass(row.id)" data-pcb-class-remove>{{ 'app.pcbRulesRemoveClass' | t }}</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+        <button type="button" [color]="colors.secondary" [title]="'app.pcbRulesAddClassTitle' | t" (click)="addClass()" data-pcb-class-add>{{ 'app.pcbRulesAddClass' | t }}</button>
+
+        @if (f.nets.length > 0) {
+          <h6>{{ 'app.pcbRulesNets' | t }}</h6>
+          <bs-table class="nets" data-pcb-rules-nets>
+            <tbody>
+              @for (net of f.nets; track net.id) {
+                <tr [attr.data-pcb-rules-net]="net.name">
+                  <td>{{ net.name }}</td>
+                  <td>
+                    <bs-select [title]="'app.pcbRulesNetClassTitle' | t" [ngModel]="classOf(net.id)" (ngModelChange)="setNetClass(net.id, $event)" data-pcb-net-class>
+                      @for (row of classes(); track row.id) {
+                        <option [ngValue]="row.id">{{ row.name }}</option>
+                      }
+                    </bs-select>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        }
+      } @else {
+        <p data-pcb-rules-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-rules-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null || !valid()" [title]="'app.pcbRulesApplyTitle' | t" (click)="apply()" data-pcb-rules-apply>{{ 'app.pcbRulesApply' | t }}</button>
+  </ng-container>
+</bs-modal>

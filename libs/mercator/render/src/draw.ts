@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia,
+  PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, markTextEntity, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -688,6 +688,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     pcbVia(entity, sink, m, style);
   } else if (entity instanceof PcbPin) {
     pcbPin(entity, sink, m, style);
+  } else if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel) {
+    schematicEntity(entity, sink, context, m, style);
   }
   // Shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
 }
@@ -769,19 +771,26 @@ function placed(m: Matrix, at: XYZ, rotation: number): Matrix {
 }
 
 /**
- * A pad (PCB PRD D18): its copper shape turned by `rotation` (radians) about the location, filled, with the outline drawn so
- * its edges snap; a plated hole or hole adds its drill (a circle, or a slot along the pad's x axis) as a hole in the fill; an
- * aperture draws its outline only. The centre is a node snap.
+ * The style of a copper or drill outline: the thinnest line (PCB PRD §5.4 L6). The outline is exact geometry, drawn so its edges
+ * snap; at the entity's pen it showed a pad a pen's width larger than its copper.
+ */
+const hairline = (style: DrawStyle): DrawStyle => ({ ...style, weight: 0 });
+
+/**
+ * A pad (PCB PRD D18): its copper shape turned by `rotation` (radians) about the location, filled, with the outline drawn as a
+ * hairline so its edges snap; a plated hole or hole adds its drill (a circle, or a slot along the pad's x axis) as a hole in the
+ * fill; an aperture draws its outline only. The centre is a node snap.
  */
 function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const pm = placed(m, pad.location, pad.rotation);
   const drilled = (pad.kind === PcbPadKind.PlatedHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
+  const outline = hairline(style);
   const loops: number[][] = [];
   if (pad.kind !== PcbPadKind.Hole) {
     const w = pad.sizeX;
     const h = pad.sizeY;
     if (pad.shape === PcbPadShape.Round && Math.abs(w - h) <= 1e-9 * Math.max(w, h)) {
-      arc(sink, pm, [0, 0], w / 2, 0, 2 * Math.PI, 0, style);
+      arc(sink, pm, [0, 0], w / 2, 0, 2 * Math.PI, 0, outline);
       loops.push(circleLoop(pm, w));
     } else {
       let shape: PcbVertex[];
@@ -798,12 +807,12 @@ function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void 
       } else {
         shape = roundRect(w, h, 0);
       }
-      polyline(sink, pm, shape, true, style);
+      polyline(sink, pm, shape, true, outline);
       loops.push(flatten(pm, shape));
     }
   }
   if (drilled) {
-    const hole = pcbHole(sink, pm, pad.drill, pad.slotLength, style);
+    const hole = pcbHole(sink, pm, pad.drill, pad.slotLength, outline);
     if (pad.kind !== PcbPadKind.Hole) loops.push(hole);
   }
   // An aperture is an outline only.
@@ -811,13 +820,14 @@ function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void 
   sink.point(apply(pm, 0, 0), style);
 }
 
-/** A via (PCB PRD D3): a filled ring of its diameter with the drill hole in it; its centre is a node snap. */
+/** A via (PCB PRD D3): a filled ring of its diameter with the drill hole in it, outlined as hairlines; its centre is a node snap. */
 function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const vm = placed(m, via.location, 0);
-  arc(sink, vm, [0, 0], via.diameter / 2, 0, 2 * Math.PI, 0, style);
+  const outline = hairline(style);
+  arc(sink, vm, [0, 0], via.diameter / 2, 0, 2 * Math.PI, 0, outline);
   const loops = [circleLoop(vm, via.diameter)];
   if (via.drill > 0) {
-    arc(sink, vm, [0, 0], via.drill / 2, 0, 2 * Math.PI, 0, style);
+    arc(sink, vm, [0, 0], via.drill / 2, 0, 2 * Math.PI, 0, outline);
     loops.push(circleLoop(vm, via.drill));
   }
   sink.fill(loops, style, null);
@@ -828,6 +838,24 @@ function pcbVia(via: PcbVia, sink: DrawSink, m: Matrix, style: DrawStyle): void 
 function pcbPin(pin: PcbPin, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const end = [pin.location.x + pin.length * Math.cos(pin.rotation), pin.location.y + pin.length * Math.sin(pin.rotation)] as const;
   sink.segment(apply(m, pin.location.x, pin.location.y), apply(m, end[0], end[1]), 0, style);
+}
+
+/**
+ * A schematic entity (PCB PRD §5.5 C1) as its mark (`schematicMark`, which the DXF lowering draws too): strokes, circles, filled dots
+ * and a text. Its point, where it joins a wire, is a node snap.
+ */
+function schematicEntity(entity: PcbJunction | PcbNoConnect | PcbLabel, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
+  const mark = schematicMark(entity);
+  if (mark === null) return;
+  for (const [x0, y0, x1, y1] of mark.lines) sink.segment(apply(m, x0, y0), apply(m, x1, y1), 0, style);
+  for (const round of mark.circles) arc(sink, m, [round.x, round.y], round.radius, 0, 2 * Math.PI, 0, style);
+  for (const dot of mark.dots) {
+    const dm = placed(m, new XYZ(dot.x, dot.y, 0), 0);
+    arc(sink, dm, [0, 0], dot.radius, 0, 2 * Math.PI, 0, hairline(style));
+    sink.fill([circleLoop(dm, dot.radius * 2)], style, null, 1);
+  }
+  if (mark.text !== null) text(markTextEntity(mark.text), sink, context, m, style);
+  sink.point(apply(m, entity.location.x, entity.location.y), style);
 }
 
 /**
@@ -1405,6 +1433,17 @@ function hatch(entity: Hatch, sink: DrawSink, m: Matrix, style: DrawStyle, conte
   const om = multiply(m, ocs(entity.normal, entity.elevation));
   const loops = hatchLoops(entity, om);
   if (loops.length === 0) return;
+  // A PCB pour (docs/mercator_pcb_PRD.md D12, §5.6 B6): its fill is derived from its outline, net and rules, and the page draws it; the
+  // hatch shows its outline alone, so the fill is never covered by the whole outline filled.
+  if (entity.pcb?.zone !== null && entity.pcb?.zone !== undefined) {
+    for (const loop of loops) {
+      for (let i = 0; i + 1 < loop.length; i += 2) {
+        const j = (i + 2) % loop.length;
+        sink.segment([loop[i], loop[i + 1]], [loop[j], loop[j + 1]], 0, style);
+      }
+    }
+    return;
+  }
   const item = readKeyValues(entity, STYLE_APP);
   const opacity = opacityOf(entity.transparency);
   if (entity.isSolid) {

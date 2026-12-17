@@ -54,6 +54,15 @@ export const TYPED_NUMBERS_PANE = 'typedNumbers';
 /** The Timeline (docs/mercator_image_icon_export_PRD.md D17): a tool window of the clips and the keys of the open clip, so no tool set has it. */
 export const TIMELINE_PANE = 'timeline';
 
+/** The Checks window (docs/mercator_pcb_PRD.md §5.5 C7): a design's ERC markers, a list, so no tool set has it. Only a design has it. */
+export const CHECKS_PANE = 'checks';
+
+/** The Board window (docs/mercator_pcb_PRD.md §5.6 B2): the sync's Freeze switch, what waits, and the unplaced tray. Only a design has it. */
+export const BOARD_PANE = 'board';
+
+/** Whether a window is a list, as large as the user makes it rather than as its bar. */
+const isListPane = (pane: string): boolean => pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === TIMELINE_PANE || pane === CHECKS_PANE || pane === BOARD_PANE;
+
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
 export const CUSTOMIZE_PANE = 'customize';
 
@@ -66,12 +75,18 @@ export interface ToolWindow {
 }
 
 /** The windows, in the Windows menu's order: the user's, then the points and the Styles window (Layers in an ordinary drawing, D54). */
-export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate): readonly ToolWindow[] {
+export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate, design = false): readonly ToolWindow[] {
   return [
     ...tree.map((window) => ({ pane: window.id, title: toolName(window.data, t), icon: toolIcon(window) })),
     { pane: TIMELINE_PANE, title: t('app.windowTimeline'), icon: 'tool-timeline' },
     { pane: POINTS_PANE, title: t('app.windowPoints'), icon: 'tool-points' },
     { pane: TYPED_NUMBERS_PANE, title: t('app.windowTypedNumbers'), icon: 'tool-typedNumbers' },
+    ...(design
+      ? [
+          { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },
+          { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
+        ]
+      : []),
     { pane: STYLES_PANE, title: t(styleDrawing ? 'app.windowStyles' : 'app.layers'), icon: 'layers' },
   ];
 }
@@ -92,7 +107,7 @@ export function toolPaneOptions(windows: readonly ToolWindow[], customizing: boo
     [STATUS_PANE]: { title: t('app.windowStatus'), kind: 'toolbar', closable: false },
     [LAYOUTS_PANE]: { title: t('app.windowLayouts'), kind: 'toolbar', closable: false },
     [AIDS_PANE]: { title: t('app.windowAids'), kind: 'toolbar', closable: false },
-    ...Object.fromEntries(windows.map((window) => [window.pane, window.pane === POINTS_PANE || window.pane === TYPED_NUMBERS_PANE || window.pane === TIMELINE_PANE ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
+    ...Object.fromEntries(windows.map((window) => [window.pane, isListPane(window.pane) ? { title: window.title, kind: 'tool' as const, minSize: LIST_LEAST } : tool(window.title)])),
     ...(customizing ? { [CUSTOMIZE_PANE]: tool(t('app.windowCustomize')) } : {}),
   };
 }
@@ -281,7 +296,7 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     const size = { width: Math.min(TIMELINE_WINDOW.width, width - 2 * MARGIN), height: Math.min(TIMELINE_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
   }
-  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE) {
+  if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE || pane === BOARD_PANE) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: TOP, ...size } };
   }

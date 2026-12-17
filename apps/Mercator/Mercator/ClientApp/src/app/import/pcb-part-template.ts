@@ -1,0 +1,37 @@
+import type { DrawingKind } from '../viewer/style-protocol';
+
+/** Whether a drawing kind is a library part (a symbol or a footprint), which starts from a template of its own. */
+export const isPartKind = (kind: DrawingKind): kind is 'PcbSymbol' | 'PcbFootprint' => kind === 'PcbSymbol' || kind === 'PcbFootprint';
+
+/**
+ * What "New schematic symbol" and "New footprint" start from (docs/mercator_pcb_PRD.md §5.4 L6, S12): the new-drawing template, which has
+ * no survey styles, blocks or layouts of its own (those come with an item, a sheet or an import), in mm, with the PCB design of the
+ * kind (`kind`, and a part that is the user's own) and the layers of the kind by role. Imported as any DXF, as the survey's template is.
+ * Loaded on the first part: the PCB library is not in the app's first bundle.
+ */
+export async function pcbPartTemplate(kind: 'PcbSymbol' | 'PcbFootprint'): Promise<Blob> {
+  const [{ writeDocumentDxf }, { partTemplate }, { newDrawingTemplate }] = await Promise.all([
+    import('@mintplayer/mercator-cad'),
+    import('@mintplayer/mercator-pcb'),
+    import('./new-drawing-template'),
+  ]);
+  const document = partTemplate(await newDrawingTemplate(), kind === 'PcbSymbol' ? 'Symbol' : 'Footprint');
+  return new Blob([writeDocumentDxf(document).data as BlobPart]);
+}
+
+/**
+ * What "New PCB design" starts from (§5.5 C2): the new-drawing template in mm with the design's `PcbDesign` and the layers of the schematic
+ * and a 2-layer board (D9), and its first sheet, "Sheet 1" in the user's language: A4 landscape with a frame and a title block. The board
+ * is model space (S2). `text` translates the sheet's name and the title block's labels.
+ */
+export async function pcbDesignTemplate(text: (key: string) => string): Promise<Blob> {
+  const [{ writeDocumentDxf }, { designTemplate }, { firstSchematicSheet }, { newDrawingTemplate }] = await Promise.all([
+    import('@mintplayer/mercator-cad'),
+    import('@mintplayer/mercator-pcb'),
+    import('@mintplayer/mercator-snap'),
+    import('./new-drawing-template'),
+  ]);
+  const document = designTemplate(await newDrawingTemplate());
+  firstSchematicSheet(document, text('app.pcbFirstSheet'), undefined, text);
+  return new Blob([writeDocumentDxf(document).data as BlobPart]);
+}

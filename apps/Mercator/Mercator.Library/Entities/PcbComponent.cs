@@ -30,14 +30,35 @@ public partial class PcbComponent : IAuditable
     /// <summary>The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one.</summary>
     public List<PcbComponentGate> Gates { get; set; } = [];
 
-    /// <summary>The packages it comes in, each a footprint of yours.</summary>
+    /// <summary>The packages it comes in, each a footprint of yours. The first is the one a placed part starts with.</summary>
+    // D19: one is the default. It is the first (§5.4 L7), reordered by dragging, so no flag can disagree with the order.
+    [Sortable]
     public List<PcbComponentFootprint> Footprints { get; set; } = [];
 
     /// <summary>Which pin of which gate lands on which pad, per package.</summary>
+    // Edited in the "Pins and pads" panel beside the previews (§5.4 L7); the model shows it on no form (showedOn None).
     public List<PcbComponentPinPad> PinPads { get; set; } = [];
 
     /// <summary>The value, the manufacturer's part number and whatever else a bill of materials lists.</summary>
     public List<PcbComponentParameter> Parameters { get; set; } = [];
+
+    /// <summary>A link to the manufacturer's datasheet.</summary>
+    // D19: a link, never an uploaded file.
+    public string? Datasheet { get; set; }
+
+    /// <summary>Where the part comes from: Mercator, LibrePCB, KiCad, or you.</summary>
+    // D8: mercator, librepcb, kicad or own. The importer or the wizard sets it, and every copy and edit keeps it, so a part
+    // shared later (#849) keeps its licence. Read-only in the form.
+    public string? Source { get; set; }
+
+    /// <summary>The licence the part comes under, such as CC0-1.0 or CC-BY-SA-4.0. Your own parts have none.</summary>
+    // D8: an SPDX id, set with Source and read-only like it.
+    public string? Licence { get; set; }
+
+    /// <summary>The built-in part this is a copy of, such as kicad/Device:R. Your own parts have none.</summary>
+    // D8, §5.4 L8: the copy names it, the before-save hook looks it up in the server's index of the packs and sets Source and
+    // Licence from it, and it never changes after the create. Not on the form: the copy writes it.
+    public string? Upstream { get; set; }
 }
 
 /// <summary>One gate of a component: its name and its symbol (D6).</summary>
@@ -48,7 +69,8 @@ public partial class PcbComponentGate
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The schematic symbol drawing this gate is shown as.</summary>
-    // The id of one of the owner's PcbSymbol drawings; P1's form picks it.
+    // One of the owner's PcbSymbol drawings, picked from that query's list (§5.4 L7).
+    [Reference(typeof(Drawing), "My_PcbSymbols")]
     public string? Symbol { get; set; }
 }
 
@@ -60,7 +82,8 @@ public partial class PcbComponentFootprint
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The footprint drawing the board shows it as.</summary>
-    // The id of one of the owner's PcbFootprint drawings; P1's form picks it.
+    // One of the owner's PcbFootprint drawings, picked from that query's list (§5.4 L7).
+    [Reference(typeof(Drawing), "My_PcbFootprints")]
     public string? Footprint { get; set; }
 }
 

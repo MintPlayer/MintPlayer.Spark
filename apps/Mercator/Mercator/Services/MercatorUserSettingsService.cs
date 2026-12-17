@@ -17,6 +17,22 @@ public sealed record ToolChangeRequest(
     string? Before = null,
     ToolChangeDataRequest? Data = null);
 
+/// <summary>
+/// A PCB design's rules kept as the user's own preset (docs/mercator_pcb_PRD.md D13, §5.6 B7): its name, the board's minimums in
+/// millimetres, and the date the user checked them against their fab (<c>yyyy-MM-dd</c>), or null.
+/// </summary>
+public sealed record PcbPresetRequest(
+    string? Name,
+    double MinClearance,
+    double MinTrackWidth,
+    double MinDrill,
+    double MinAnnularRing,
+    double MinHoleToHole,
+    double CopperToEdge,
+    double SilkToPad,
+    double MinSilkWidth,
+    string? Checked = null);
+
 /// <summary>A window's or a group's name, or a button's command.</summary>
 public sealed record ToolChangeDataRequest(string? Name = null, string? Command = null);
 
@@ -32,7 +48,8 @@ public sealed record UserSettingsRequest(
     string? LengthUnit = null,
     string? AngleUnit = null,
     string? ToolPreset = null,
-    List<ToolChangeRequest>? ToolChanges = null);
+    List<ToolChangeRequest>? ToolChanges = null,
+    List<PcbPresetRequest>? PcbPresets = null);
 
 /// <summary>
 /// The caller's own settings (docs/mercator_PRD.md D11, §5.42; docs/mercator_shortcuts_PRD.md D23;
@@ -54,6 +71,11 @@ public sealed partial class MercatorUserSettingsService
     public const int MaxToolNameLength = 40;
     /// <summary>The most windows of a user's own.</summary>
     public const int MaxOwnToolWindows = 20;
+    /// <summary>The most PCB rule presets of a user's own (D13).</summary>
+    public const int MaxPcbPresets = 20;
+    public const int MaxPcbPresetNameLength = 40;
+    /// <summary>The largest minimum a preset may hold, in millimetres: no fab asks for more.</summary>
+    public const double MaxPcbRule = 10;
 
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly MercatorAccess access;
@@ -136,6 +158,24 @@ public sealed partial class MercatorUserSettingsService
                 })
                 .ToList();
         }
+        if (request.PcbPresets is { } presets)
+        {
+            settings.PcbPresets = presets
+                .Select(p => new PcbRulesPreset
+                {
+                    Name = p.Name!.Trim(),
+                    MinClearance = p.MinClearance,
+                    MinTrackWidth = p.MinTrackWidth,
+                    MinDrill = p.MinDrill,
+                    MinAnnularRing = p.MinAnnularRing,
+                    MinHoleToHole = p.MinHoleToHole,
+                    CopperToEdge = p.CopperToEdge,
+                    SilkToPad = p.SilkToPad,
+                    MinSilkWidth = p.MinSilkWidth,
+                    Checked = p.Checked,
+                })
+                .ToList();
+        }
         await session.SaveChangesAsync(ct);
         return TypedResults.Ok(Shape(settings));
     }
@@ -163,6 +203,21 @@ public sealed partial class MercatorUserSettingsService
                 data = c.Data is null ? null : new { name = c.Data.Name, command = c.Data.Command },
             })
             .ToList(),
+        pcbPresets = (settings?.PcbPresets ?? [])
+            .Select(p => new
+            {
+                name = p.Name,
+                minClearance = p.MinClearance,
+                minTrackWidth = p.MinTrackWidth,
+                minDrill = p.MinDrill,
+                minAnnularRing = p.MinAnnularRing,
+                minHoleToHole = p.MinHoleToHole,
+                copperToEdge = p.CopperToEdge,
+                silkToPad = p.SilkToPad,
+                minSilkWidth = p.MinSilkWidth,
+                @checked = p.Checked,
+            })
+            .ToList(),
     };
 
     private static IResult? Validate(UserSettingsRequest request)
@@ -178,7 +233,8 @@ public sealed partial class MercatorUserSettingsService
         if (request.ToolPreset is { } toolPreset && toolPreset is not ("all" or "autocad" or "pythagoras"))
             return DrawingService.Problem(400, "settings.toolPreset", "The tool set is all, autocad or pythagoras.");
         return (request.ShortcutChanges is { } shortcuts ? ValidateShortcuts(shortcuts) : null)
-            ?? (request.ToolChanges is { } tools ? ValidateTools(tools) : null);
+            ?? (request.ToolChanges is { } tools ? ValidateTools(tools) : null)
+            ?? (request.PcbPresets is { } presets ? ValidatePcbPresets(presets) : null);
     }
 
     private static IResult? ValidateShortcuts(List<ShortcutChangeRequest> changes)
@@ -202,6 +258,26 @@ public sealed partial class MercatorUserSettingsService
                 return DrawingService.Problem(400, "settings.shortcutKind", "A change is a key, an alias or a gesture.");
             if (!ok)
                 return DrawingService.Problem(400, "settings.shortcutValue", $"'{change.Value}' is not a valid {change.Kind}.");
+        }
+        return null;
+    }
+
+    /// <summary>D13: at most 20 presets, each named once (1 to 40 characters), its minimums between 0 and 10 mm, its date a date.</summary>
+    private static IResult? ValidatePcbPresets(List<PcbPresetRequest> presets)
+    {
+        if (presets.Count > MaxPcbPresets)
+            return DrawingService.Problem(400, "settings.pcbPresets", $"At most {MaxPcbPresets} PCB presets can be stored.");
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var preset in presets)
+        {
+            var name = preset?.Name?.Trim();
+            if (preset is null || string.IsNullOrEmpty(name) || name.Length > MaxPcbPresetNameLength || !names.Add(name))
+                return DrawingService.Problem(400, "settings.pcbPresetName", $"A preset has a name of its own, of 1 to {MaxPcbPresetNameLength} characters.");
+            double[] values = [preset.MinClearance, preset.MinTrackWidth, preset.MinDrill, preset.MinAnnularRing, preset.MinHoleToHole, preset.CopperToEdge, preset.SilkToPad, preset.MinSilkWidth];
+            if (values.Any(v => !double.IsFinite(v) || v < 0 || v > MaxPcbRule))
+                return DrawingService.Problem(400, "settings.pcbPresetRule", $"A preset's minimums are between 0 and {MaxPcbRule} mm.");
+            if (preset.Checked is { } date && !DateOnly.TryParseExact(date, "yyyy-MM-dd", out _))
+                return DrawingService.Problem(400, "settings.pcbPresetChecked", "A preset's date is yyyy-MM-dd.");
         }
         return null;
     }

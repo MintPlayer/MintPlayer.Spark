@@ -37,6 +37,7 @@ import { DIMENSION_EDIT_ROWS } from './dimension-edit';
 import { LEADER_EDIT_ROWS, MULTILEADER_EDIT_ROWS } from './leader-edit';
 import { METRES_PER_MM, setViewportScale, viewportScaleOf } from './viewport-scale';
 import { layersOffOf } from './underlay-plans';
+import { isPartDesignator } from './properties-pcb';
 import type { PropertyKind, PropertyTables, PropertyValue } from './properties';
 
 // The property rows of what the panel did not know (annotation PRD F1, D17): attribute definitions, an insert's attributes and
@@ -154,7 +155,7 @@ export const ATTRIBUTE_ROW_PREFIX = 'attr.';
 /** One row for each attribute an insert holds (not a survey point's labels, which have their own rows): its value, editable. */
 export function insertAttributeRows(entity: Entity): PropertyDef[] {
   if (!(entity instanceof Insert) || isSurveyPoint(entity)) return [];
-  return entity.attributes.map(
+  return entity.attributes.filter((attribute) => !isPartDesignator(entity, attribute.tagName)).map(
     (attribute): PropertyDef => {
       const tag = attribute.tagName;
       const find = (e: Insert) => e.attributes.find((a) => a.tagName.toUpperCase() === tag.toUpperCase());

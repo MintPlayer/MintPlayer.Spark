@@ -514,6 +514,19 @@ internal sealed partial class MoveLibraryItemsEndpoint : IPostEndpoint<MoveReque
         => folders.MoveAsync(request, cancellationToken);
 }
 
+/// <summary>
+/// <c>GET /api/mercator/library/pcb-usage</c>: how many symbols, footprints and components the caller has and may have
+/// (docs/mercator_pcb_PRD.md D24, §5.4 L8), so a copy or an import that does not fit is refused before it starts.
+/// </summary>
+[MemberOf<MercatorLibraryGroup>]
+internal sealed partial class PcbUsageEndpoint : IGetEndpoint
+{
+    public static string Path => "/pcb-usage";
+    [Inject] private readonly PcbComponentService components;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => components.UsageAsync(httpContext.RequestAborted);
+}
+
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
 internal sealed class MercatorStarterGroup : IEndpointGroup
 {

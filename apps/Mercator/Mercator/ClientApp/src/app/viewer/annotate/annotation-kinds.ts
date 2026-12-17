@@ -13,5 +13,7 @@ export function addsWithoutShapes(change: Modification): boolean {
   if (change.kind === 'annotate') return true;
   if (change.kind === 'block') return ['insert', 'base', 'rename', 'remove'].includes(change.op.op);
   if (change.kind === 'attribute') return ['define', 'sync', 'updateFields'].includes(change.op.op);
+  // PCB PRD §5.5: a design's own changes add a component or a part, number the parts or keep an exclusion, and name no shape.
+  if (change.kind === 'pcb') return true;
   return false;
 }

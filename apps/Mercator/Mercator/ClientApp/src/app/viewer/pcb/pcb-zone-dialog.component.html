@@ -1,0 +1,72 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbZone' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-zone>
+      @if (facts(); as f) {
+        <bs-grid stopFullWidthAt="never">
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-net">{{ 'app.pcbZoneNet' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-zone-net" [title]="'app.pcbZoneNetTitle' | t" [ngModel]="net()" (ngModelChange)="net.set($event)" data-pcb-zone-net>
+                <option [ngValue]="0">{{ 'app.pcbZoneNoNet' | t }}</option>
+                @for (n of f.nets; track n.id) {
+                  <option [ngValue]="n.id">{{ n.name }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-layer">{{ 'app.pcbZoneLayer' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-zone-layer" [title]="'app.pcbZoneLayerTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-zone-layer>
+                @for (layer of f.copper; track layer.copper) {
+                  <option [ngValue]="layer.copper">{{ layer.name }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-priority">{{ 'app.pcbZonePriority' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-zone-priority" type="text" inputmode="numeric" autocomplete="off" [title]="'app.pcbZonePriorityTitle' | t" [value]="priority()" (input)="priority.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-zone-priority />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-clearance">{{ 'app.pcbZoneClearance' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-zone-clearance" type="text" inputmode="decimal" autocomplete="off" [placeholder]="'app.pcbZoneFromClass' | t" [title]="'app.pcbZoneClearanceTitle' | t" [value]="clearance()" (input)="clearance.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-zone-clearance />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-min-width">{{ 'app.pcbZoneMinWidth' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <input id="pcb-zone-min-width" type="text" inputmode="decimal" autocomplete="off" [placeholder]="'app.pcbZoneFromClass' | t" [title]="'app.pcbZoneMinWidthTitle' | t" [value]="minWidth()" (input)="minWidth.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-zone-min-width />
+            </div>
+          </div>
+          <div bsRow class="field">
+            <label [xxs]="12" [sm]="5" for="pcb-zone-connection">{{ 'app.pcbZoneConnection' | t }}</label>
+            <div [xxs]="12" [sm]="7">
+              <bs-select id="pcb-zone-connection" [title]="'app.pcbZoneConnectionTitle' | t" [ngModel]="connection()" (ngModelChange)="connection.set($event)" data-pcb-zone-connection>
+                @for (c of connections; track c.value) {
+                  <option [ngValue]="c.value">{{ c.key | t }}</option>
+                }
+              </bs-select>
+            </div>
+          </div>
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="removeIslands()" (checkedChange)="removeIslands.set($event)" [title]="'app.pcbZoneRemoveIslandsTitle' | t" data-pcb-zone-remove-islands>{{ 'app.pcbZoneRemoveIslands' | t }}</bs-checkbox>
+            </div>
+          </div>
+        </bs-grid>
+      } @else {
+        <p data-pcb-zone-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()" data-pcb-zone-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null || !valid()" [title]="'app.pcbZoneApplyTitle' | t" (click)="apply()" data-pcb-zone-apply>{{ 'app.pcbZoneApply' | t }}</button>
+  </ng-container>
+</bs-modal>

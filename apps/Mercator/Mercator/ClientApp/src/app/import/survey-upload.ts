@@ -1,4 +1,4 @@
-import { addSurveyPoints, writeDxf } from '@mintplayer/mercator-cad';
+import { addSurveyPoints, writeDocumentDxf } from '@mintplayer/mercator-cad';
 import { METRIC_SCALE, WORLD_UCS } from '@mintplayer/mercator-core';
 import { isNetworkBase } from '@mintplayer/mercator-formats';
 import { loadLambertGrid } from '../viewer/crs/lambert-grid';
@@ -49,7 +49,7 @@ export async function surveyDrawing(file: File, names: PointLabelNames, say: Say
     const bases = survey.references.filter((reference) => !isNetworkBase(survey, reference));
     if (bases.length > 0) notes.push(named(say, 'app.uploadSurveyReferences', bases.map(({ number }) => number)));
   }
-  return { blob: new Blob([writeDxf(document).data as BlobPart]), crs, notes };
+  return { blob: new Blob([writeDocumentDxf(document).data as BlobPart]), crs, notes };
 }
 
 /** Why a file that is no drawing, no library and no survey isn't taken: by its first bytes, however large it is. */

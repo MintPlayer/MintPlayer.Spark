@@ -1,0 +1,506 @@
+// The netlist of a design's sheets (docs/mercator_pcb_PRD.md D11, §5.5 C5): which pins are one net, what the net is called, where a wire
+// ends in the air and where a junction belongs. It builds on the connectivity engine (connectivity.pg), with the sheets as its spaces.
+//
+// - Everything is plain classes with ids the caller gives (unique across all items); coordinates are in mm and `sheet` is 1-based.
+// - A wire joins only at its ends (a wire end on another wire's middle is a T; crossing wires do not join). A pin end, a junction, a
+//   label and a no-connect flag are points, and a point on a wire's end or middle joins it.
+// - A local label joins the labels of its name on its own sheet; a global label and a power port join their name on every sheet, so a
+//   power port GND and a global label GND are one net.
+// - The output is deterministic: nets are sorted by name, and every list in a net is in id order (pins in designator, pin number order).
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { Connectivity, pointSegment } from "./connectivity"
+
+// A pin's electrical type, as the CAD library's PcbPinType (and PackPinType): this library cannot import the CAD library, so a test
+// keeps the values equal.
+enum SchematicPinType {
+  Passive = 0,
+  Input = 1,
+  Output = 2,
+  Bidirectional = 3,
+  TriState = 4,
+  PowerIn = 5,
+  PowerOut = 6,
+  OpenCollector = 7,
+  OpenEmitter = 8,
+  NotConnected = 9,
+  Unspecified = 10
+}
+
+enum SheetLabelKind {
+  // Joins its name on its own sheet.
+  Local = 0,
+  // Joins its name on every sheet.
+  Global = 1,
+  // A power port: like a global label, and it names the net before a global label does.
+  Power = 2
+}
+
+class SheetWire {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+}
+
+// A pin's free end, where a wire joins.
+class SheetPin {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // The placed part's id (a part's gates share it).
+  var part: i32 = 0
+  // "R1", "U1" or "R?".
+  var designator: string = ""
+  var gate: string = ""
+  var number: string = ""
+  var name: string = ""
+  // A SchematicPinType value.
+  var pinType: i32 = 0
+}
+
+class SheetJunction {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+class SheetLabel {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var name: string = ""
+  var kind: SheetLabelKind = SheetLabelKind.Local
+}
+
+class SheetNoConnect {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+class Schematic {
+  var wires: List<SheetWire> = List<SheetWire>()
+  var pins: List<SheetPin> = List<SheetPin>()
+  var junctions: List<SheetJunction> = List<SheetJunction>()
+  var labels: List<SheetLabel> = List<SheetLabel>()
+  var noConnects: List<SheetNoConnect> = List<SheetNoConnect>()
+  // How close two shapes must come to join (the document keeps 1 nm).
+  var tolerance: f64 = 0.000001
+}
+
+class SchematicNet {
+  // The net's place in the netlist (the nets are sorted by name).
+  var index: i32 = 0
+  var name: string = ""
+  // True when a label gave it its name.
+  var named: bool = false
+  var pins: List<i32> = List<i32>()
+  var wires: List<i32> = List<i32>()
+  var labels: List<i32> = List<i32>()
+  var junctions: List<i32> = List<i32>()
+  var noConnects: List<i32> = List<i32>()
+  // Every distinct label name on the net, sorted.
+  var names: List<string> = List<string>()
+  // The highest rank among its labels (2 power, 1 global, 0 local; -1 when it has none) and the distinct names of that rank, sorted.
+  var topRank: i32 = -1
+  var topNames: List<string> = List<string>()
+}
+
+// A wire end that touches nothing else.
+class DanglingEnd {
+  var wire: i32 = 0
+  // 0 = the start, 1 = the end.
+  var end: i32 = 0
+  var sheet: i32 = 1
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+class Netlist {
+  var nets: List<SchematicNet> = List<SchematicNet>()
+  var dangling: List<DanglingEnd> = List<DanglingEnd>()
+}
+
+class JunctionPoint {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// ---- Ordering ----
+
+// 12 digits wide, so ids and numbers sort as numbers under an ordinal comparison.
+fn zeroPad(text: string): string {
+  var s = text
+  while s.len() < 12 {
+    s = "0" + s
+  }
+  return s
+}
+
+fn idKey(id: i32): string => zeroPad("${id}")
+
+// A designator or pin number in natural order: every run of digits is padded, so R2 sorts before R10.
+fn naturalKey(text: string): string {
+  var out = ""
+  var i = 0
+  let n = text.len()
+  while i < n {
+    let c = text.codePointAt(i)
+    if c >= 48 && c <= 57 {
+      var j = i
+      while j < n && text.codePointAt(j) >= 48 && text.codePointAt(j) <= 57 {
+        j += 1
+      }
+      out = out + zeroPad(text.substring(i, j))
+      i = j
+    } else {
+      out = out + text.charAt(i)
+      i += 1
+    }
+  }
+  return out
+}
+
+fn pinKey(pin: SheetPin): string => naturalKey(pin.designator) + "!" + naturalKey(pin.number) + "!" + idKey(pin.id)
+
+// The indices of `items` (indices into `keys`) sorted by their keys, ordinal and stable.
+fn mergeOrder(keys: List<string>, items: List<i32>): List<i32> {
+  let n = items.count
+  if n < 2 {
+    return items
+  }
+  let half = n / 2
+  let left = List<i32>()
+  let right = List<i32>()
+  for i in 0..half {
+    left.add(items[i])
+  }
+  for i in half..n {
+    right.add(items[i])
+  }
+  let a = mergeOrder(keys, left)
+  let b = mergeOrder(keys, right)
+  let merged = List<i32>()
+  var x = 0
+  var y = 0
+  while x < a.count && y < b.count {
+    if compareOrdinal(keys[a[x]], keys[b[y]]) <= 0 {
+      merged.add(a[x])
+      x += 1
+    } else {
+      merged.add(b[y])
+      y += 1
+    }
+  }
+  while x < a.count {
+    merged.add(a[x])
+    x += 1
+  }
+  while y < b.count {
+    merged.add(b[y])
+    y += 1
+  }
+  return merged
+}
+
+fn orderByKeys(keys: List<string>): List<i32> {
+  let all = List<i32>()
+  for i in 0..keys.count {
+    all.add(i)
+  }
+  return mergeOrder(keys, all)
+}
+
+fn sortedStrings(values: List<string>): List<string> {
+  let order = orderByKeys(values)
+  let result = List<string>()
+  for i in order {
+    result.add(values[i])
+  }
+  return result
+}
+
+fn addDistinct(list: List<string>, value: string) {
+  for existing in list {
+    if existing == value {
+      return
+    }
+  }
+  list.add(value)
+}
+
+fn kindRank(kind: SheetLabelKind): i32 {
+  if kind == SheetLabelKind.Power {
+    return 2
+  }
+  if kind == SheetLabelKind.Global {
+    return 1
+  }
+  return 0
+}
+
+// ---- The netlist ----
+
+fn netOf(c: Connectivity, id: i32, byCluster: Map<i32, SchematicNet>, nets: List<SchematicNet>): SchematicNet {
+  let cluster = c.clusterOf(id)
+  let found = byCluster.get(cluster)
+  if found != null {
+    return found
+  }
+  let net = SchematicNet()
+  byCluster.set(cluster, net)
+  nets.add(net)
+  return net
+}
+
+fn smallestId(net: SchematicNet): i32 {
+  var best = 2147483647
+  for id in net.pins {
+    best = Math.min(best, id)
+  }
+  for id in net.wires {
+    best = Math.min(best, id)
+  }
+  for id in net.labels {
+    best = Math.min(best, id)
+  }
+  for id in net.junctions {
+    best = Math.min(best, id)
+  }
+  for id in net.noConnects {
+    best = Math.min(best, id)
+  }
+  return best
+}
+
+// The nets of the design, sorted by name, and the wire ends that touch nothing.
+fn netlist(schematic: Schematic): Netlist {
+  let c = Connectivity(2.54, schematic.tolerance)
+  var maxId = 0
+  let pinKeys = List<string>()
+  for pin in schematic.pins {
+    c.addPoint(pin.id, pin.sheet, pin.x, pin.y, 0)
+    pinKeys.add(pinKey(pin))
+    maxId = Math.max(maxId, pin.id)
+  }
+  let wireKeys = List<string>()
+  for wire in schematic.wires {
+    c.addWire(wire.id, wire.sheet, wire.x0, wire.y0, wire.x1, wire.y1)
+    wireKeys.add(idKey(wire.id))
+    maxId = Math.max(maxId, wire.id)
+  }
+  let junctionKeys = List<string>()
+  for junction in schematic.junctions {
+    c.addPoint(junction.id, junction.sheet, junction.x, junction.y, 0)
+    junctionKeys.add(idKey(junction.id))
+    maxId = Math.max(maxId, junction.id)
+  }
+  let labelKeys = List<string>()
+  let labelById = Map<i32, SheetLabel>()
+  for label in schematic.labels {
+    c.addLabel(label.id, label.sheet, label.x, label.y, label.name, label.kind != SheetLabelKind.Local)
+    labelKeys.add(idKey(label.id))
+    labelById.set(label.id, label)
+    maxId = Math.max(maxId, label.id)
+  }
+  let noConnectKeys = List<string>()
+  for flag in schematic.noConnects {
+    c.addPoint(flag.id, flag.sheet, flag.x, flag.y, 0)
+    noConnectKeys.add(idKey(flag.id))
+    maxId = Math.max(maxId, flag.id)
+  }
+
+  let byCluster = Map<i32, SchematicNet>()
+  let nets = List<SchematicNet>()
+  let pinOf = Map<i32, SheetPin>()
+  for pin in schematic.pins {
+    pinOf.set(pin.id, pin)
+  }
+  for i in orderByKeys(pinKeys) {
+    let pin = schematic.pins[i]
+    netOf(c, pin.id, byCluster, nets).pins.add(pin.id)
+  }
+  for i in orderByKeys(wireKeys) {
+    let id = schematic.wires[i].id
+    netOf(c, id, byCluster, nets).wires.add(id)
+  }
+  for i in orderByKeys(labelKeys) {
+    let id = schematic.labels[i].id
+    netOf(c, id, byCluster, nets).labels.add(id)
+  }
+  for i in orderByKeys(junctionKeys) {
+    let id = schematic.junctions[i].id
+    netOf(c, id, byCluster, nets).junctions.add(id)
+  }
+  for i in orderByKeys(noConnectKeys) {
+    let id = schematic.noConnects[i].id
+    netOf(c, id, byCluster, nets).noConnects.add(id)
+  }
+
+  // The names: a power label's, then a global label's, then a local label's; the alphabetically first of its rank.
+  let pinless = List<SchematicNet>()
+  let pinlessKeys = List<string>()
+  for net in nets {
+    for id in net.labels {
+      let label = labelById.get(id)
+      if label != null {
+        addDistinct(net.names, label.name)
+        net.topRank = Math.max(net.topRank, kindRank(label.kind))
+      }
+    }
+    for id in net.labels {
+      let label = labelById.get(id)
+      if label != null && kindRank(label.kind) == net.topRank {
+        addDistinct(net.topNames, label.name)
+      }
+    }
+    net.names = sortedStrings(net.names)
+    net.topNames = sortedStrings(net.topNames)
+    if net.topNames.count > 0 {
+      net.name = net.topNames[0]
+      net.named = true
+    } else if net.pins.count > 0 {
+      let first = pinOf.get(net.pins[0])
+      if first != null {
+        net.name = "Net-(${first.designator}-${first.number})"
+      }
+    } else {
+      pinless.add(net)
+      pinlessKeys.add(idKey(smallestId(net)))
+    }
+  }
+  var ordinal = 1
+  for i in orderByKeys(pinlessKeys) {
+    pinless[i].name = "Net-${ordinal}"
+    ordinal += 1
+  }
+
+  let netKeys = List<string>()
+  for net in nets {
+    netKeys.add(net.name + "!" + idKey(smallestId(net)))
+  }
+  let result = Netlist()
+  for i in orderByKeys(netKeys) {
+    nets[i].index = result.nets.count
+    result.nets.add(nets[i])
+  }
+
+  // A wire end is dangling when nothing but its own wire touches a probe point laid on it.
+  let probe = maxId + 1
+  for i in orderByKeys(wireKeys) {
+    let wire = schematic.wires[i]
+    for end in 0..2 {
+      let x = if end == 0 { wire.x0 } else { wire.x1 }
+      let y = if end == 0 { wire.y0 } else { wire.y1 }
+      c.addPoint(probe, wire.sheet, x, y, 0)
+      var touched = false
+      for other in c.neighbours(probe) {
+        if other != wire.id {
+          touched = true
+        }
+      }
+      c.remove(probe)
+      if !touched {
+        let end2 = DanglingEnd()
+        end2.wire = wire.id
+        end2.end = end
+        end2.sheet = wire.sheet
+        end2.x = x
+        end2.y = y
+        result.dangling.add(end2)
+      }
+    }
+  }
+  return result
+}
+
+// ---- Junctions ----
+
+class JunctionCandidate {
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  // The connection ends that meet here: a wire end or a pin end counts one, a wire passing through counts two.
+  var count: i32 = 0
+}
+
+fn candidateAt(list: List<JunctionCandidate>, x: f64, y: f64, tolerance: f64): JunctionCandidate {
+  for candidate in list {
+    if Math.abs(candidate.x - x) <= tolerance && Math.abs(candidate.y - y) <= tolerance {
+      return candidate
+    }
+  }
+  let fresh = JunctionCandidate()
+  fresh.x = x
+  fresh.y = y
+  list.add(fresh)
+  return fresh
+}
+
+// Where a junction belongs on a sheet: a point where three or more connection ends meet, or where a wire end lies on another wire's
+// middle. Sorted by x, then y. The caller adds the ones that are missing and removes the ones not in this list.
+fn junctionsNeeded(schematic: Schematic, sheet: i32): List<JunctionPoint> {
+  let tol = schematic.tolerance
+  let candidates = List<JunctionCandidate>()
+  for wire in schematic.wires {
+    if wire.sheet == sheet {
+      candidateAt(candidates, wire.x0, wire.y0, tol).count += 1
+      candidateAt(candidates, wire.x1, wire.y1, tol).count += 1
+    }
+  }
+  for pin in schematic.pins {
+    if pin.sheet == sheet {
+      candidateAt(candidates, pin.x, pin.y, tol).count += 1
+    }
+  }
+  let keys = List<string>()
+  let found = List<JunctionCandidate>()
+  for candidate in candidates {
+    var total = candidate.count
+    for wire in schematic.wires {
+      if wire.sheet == sheet && pointSegment(candidate.x, candidate.y, wire.x0, wire.y0, wire.x1, wire.y1) <= tol {
+        let atStart = Math.abs(candidate.x - wire.x0) <= tol && Math.abs(candidate.y - wire.y0) <= tol
+        let atEnd = Math.abs(candidate.x - wire.x1) <= tol && Math.abs(candidate.y - wire.y1) <= tol
+        if !atStart && !atEnd {
+          total += 2
+        }
+      }
+    }
+    if total >= 3 {
+      found.add(candidate)
+    }
+  }
+  // Sorted by x, then y: insertion sort (a sheet has few of them).
+  for i in 1..found.count {
+    var j = i
+    while j > 0 && pointBefore(found[j], found[j - 1]) {
+      let swap = found[j]
+      found[j] = found[j - 1]
+      found[j - 1] = swap
+      j -= 1
+    }
+  }
+  let result = List<JunctionPoint>()
+  for candidate in found {
+    let point = JunctionPoint()
+    point.x = candidate.x
+    point.y = candidate.y
+    result.add(point)
+  }
+  return result
+}
+
+fn pointBefore(a: JunctionCandidate, b: JunctionCandidate): bool {
+  if a.x != b.x {
+    return a.x < b.x
+  }
+  return a.y < b.y
+}

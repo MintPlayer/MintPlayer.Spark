@@ -1,0 +1,1299 @@
+// KiCad's symbol and footprint libraries, read into the pack format (docs/mercator_pcb_PRD.md §5.4 L3, D8, spike S11).
+//
+// readKicadSymbols reads one .kicad_sym file, readKicadFootprint one .kicad_mod file (a footprint library is a folder of them).
+// Both are written clean-room from KiCad's published file-format documentation (dev-docs.kicad.org, "S-Expression Format"), never
+// from KiCad's source, and no KiCad library file is part of this repository: the libraries are CC-BY-SA-4.0, and the licence is
+// set on every library read here (D8).
+//
+// Both readers never throw. A part that does not convert is listed in PackConversion.skipped with a reason (S11); a part that
+// converts but leaves a detail out (a zone, an arc in the old start/angle form) is listed too, with a reason that starts "converted
+// without", and is in the library as well.
+//
+// The mapping, and what the documentation leaves open:
+// - Symbol files are y up, in mm, and a pin's rotation is the direction from its free (connection) end towards the body, in degrees
+//   counter-clockwise. The documentation states neither axis nor sense; this is KiCad's long-standing convention (the standard
+//   resistor has pin 1 at (0, 3.81) with rotation 270).
+// - Footprint files are y down, in mm. An angle is counter-clockwise on screen, and the screen is what flipping y keeps, so an angle
+//   is carried over unchanged while y is negated.
+// - A symbol's text angle is in tenths of a degree (the documentation says so); a property's and a footprint's are in degrees.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+import { SExpr, parseSExpr } from "./sexpr"
+import { PackPadKind, PackPadShape, PackPinType, PackLayerRole, PackAssembly, PackShapeKind, PackShape, PackPin, PackPad, PackSymbol, PackFootprint, PackGate, PackPinPads, PackFootprintChoice, PackParameter, PackComponent, PackLibrary, PackSkip, PackConversion } from "./pack"
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Small helpers.
+
+fn kcRad(degrees: f64): f64 => degrees * Math.PI / 180.0
+
+// y is negated for a footprint (fy = -1.0), kept for a symbol (fy = 1.0); zero stays +0.
+fn kcY(v: f64, fy: f64): f64 {
+  if v == 0.0 {
+    return 0.0
+  }
+  return v * fy
+}
+
+fn kcSnap(v: f64): f64 {
+  let r = Math.round(v * 1000000.0) / 1000000.0
+  if r == 0.0 {
+    return 0.0
+  }
+  return r
+}
+
+// An angle into [0, 2 pi).
+fn kcNorm(a: f64): f64 {
+  var v = a
+  while v < 0.0 {
+    v = v + 2.0 * Math.PI
+  }
+  while v >= 2.0 * Math.PI {
+    v = v - 2.0 * Math.PI
+  }
+  return v
+}
+
+fn kcCosDeg(deg: f64): f64 {
+  let m = ((deg % 360.0) + 360.0) % 360.0
+  if m == 0.0 {
+    return 1.0
+  }
+  if m == 90.0 || m == 270.0 {
+    return 0.0
+  }
+  if m == 180.0 {
+    return -1.0
+  }
+  return Math.cos(kcRad(deg))
+}
+
+fn kcSinDeg(deg: f64): f64 {
+  let m = ((deg % 360.0) + 360.0) % 360.0
+  if m == 0.0 || m == 180.0 {
+    return 0.0
+  }
+  if m == 90.0 {
+    return 1.0
+  }
+  if m == 270.0 {
+    return -1.0
+  }
+  return Math.sin(kcRad(deg))
+}
+
+fn kcNewConversion(library: string): PackConversion {
+  let conv = PackConversion()
+  conv.library.source = "kicad"
+  conv.library.licence = "CC-BY-SA-4.0"
+  conv.library.name = library
+  return conv
+}
+
+fn kcSkip(conv: PackConversion, library: string, name: string, kind: string, reason: string) {
+  let skip = PackSkip()
+  skip.library = library
+  skip.name = name
+  skip.kind = kind
+  skip.reason = reason
+  conv.skipped.add(skip)
+}
+
+// Lists each distinct detail a converted part is without.
+fn kcPartial(conv: PackConversion, library: string, name: string, kind: string, issues: List<string>) {
+  let seen = List<string>()
+  for issue in issues {
+    var known = false
+    for s in seen {
+      if s == issue {
+        known = true
+      }
+    }
+    if !known {
+      seen.add(issue)
+      kcSkip(conv, library, name, kind, "converted without " + issue)
+    }
+  }
+}
+
+// A property, text or pin that KiCad hides: a bare `hide`, or `(hide yes)`, on the item or in its effects.
+fn kcHidden(e: SExpr): bool {
+  if e.has("hide") {
+    return true
+  }
+  let h = e.child("hide")
+  if h != null && h.text(1) != "no" {
+    return true
+  }
+  let fx = e.child("effects")
+  if fx != null {
+    if fx.has("hide") {
+      return true
+    }
+    let h2 = fx.child("hide")
+    if h2 != null && h2.text(1) != "no" {
+      return true
+    }
+  }
+  return false
+}
+
+// The stroke width: `(stroke (width w))` from KiCad 7, `(width w)` before.
+fn kcWidth(e: SExpr): f64 {
+  let s = e.child("stroke")
+  if s != null {
+    let w = s.child("width")
+    if w != null {
+      return w.number(1, 0.0)
+    }
+  }
+  let w2 = e.child("width")
+  if w2 != null {
+    return w2.number(1, 0.0)
+  }
+  return 0.0
+}
+
+// `(fill yes)` / `(fill solid)` of footprints, `(fill (type outline|background))` of symbols.
+fn kcFilled(e: SExpr): bool {
+  let f = e.child("fill")
+  if f == null {
+    return false
+  }
+  let t = f.child("type")
+  if t != null {
+    let v = t.text(1)
+    return v != "none" && v != ""
+  }
+  let v2 = f.text(1)
+  return v2 == "yes" || v2 == "solid" || v2 == "outline" || v2 == "background" || v2 == "true"
+}
+
+// The x, y of a child such as (start x y) or (at x y), y scaled by fy.
+fn kcXOf(e: SExpr, name: string): f64 {
+  let c = e.child(name)
+  if c == null {
+    return 0.0
+  }
+  return c.number(1, 0.0)
+}
+
+fn kcYOf(e: SExpr, name: string, fy: f64): f64 {
+  let c = e.child(name)
+  if c == null {
+    return 0.0
+  }
+  return kcY(c.number(2, 0.0), fy)
+}
+
+// (pts (xy x y) ...) as x, y pairs.
+fn kcPoints(e: SExpr, fy: f64): List<f64> {
+  let out = List<f64>()
+  let pts = e.child("pts")
+  if pts != null {
+    for p in pts.children("xy") {
+      out.add(p.number(1, 0.0))
+      out.add(kcY(p.number(2, 0.0), fy))
+    }
+  }
+  return out
+}
+
+fn kcNewShape(kind: PackShapeKind, role: PackLayerRole, copper: i32): PackShape {
+  let s = PackShape()
+  s.kind = kind
+  s.role = role
+  s.copper = copper
+  return s
+}
+
+fn kcLine(x1: f64, y1: f64, x2: f64, y2: f64, width: f64, role: PackLayerRole, copper: i32): PackShape {
+  let s = kcNewShape(PackShapeKind.Line, role, copper)
+  s.points.add(x1)
+  s.points.add(y1)
+  s.points.add(x2)
+  s.points.add(y2)
+  s.width = width
+  return s
+}
+
+// An arc through three points (KiCad's start, mid, end), as the centre, the radius and a counter-clockwise sweep. Collinear points
+// make a line. The points are already in the pack's axes.
+fn kcArcOf(x1: f64, y1: f64, xm: f64, ym: f64, x2: f64, y2: f64, width: f64, role: PackLayerRole, copper: i32): PackShape {
+  let d = 2.0 * (x1 * (ym - y2) + xm * (y2 - y1) + x2 * (y1 - ym))
+  if Math.abs(d) < 0.000000000001 {
+    return kcLine(x1, y1, x2, y2, width, role, copper)
+  }
+  let s1 = x1 * x1 + y1 * y1
+  let sm = xm * xm + ym * ym
+  let s2 = x2 * x2 + y2 * y2
+  let ux = (s1 * (ym - y2) + sm * (y2 - y1) + s2 * (y1 - ym)) / d
+  let uy = (s1 * (x2 - xm) + sm * (x1 - x2) + s2 * (xm - x1)) / d
+  let a1 = Math.atan2(y1 - uy, x1 - ux)
+  let am = Math.atan2(ym - uy, xm - ux)
+  let a2 = Math.atan2(y2 - uy, x2 - ux)
+  let dm = kcNorm(am - a1)
+  let de = kcNorm(a2 - a1)
+  let s = kcNewShape(PackShapeKind.Arc, role, copper)
+  s.points.add(ux)
+  s.points.add(uy)
+  s.radius = Math.sqrt((x1 - ux) * (x1 - ux) + (y1 - uy) * (y1 - uy))
+  s.width = width
+  if dm <= de {
+    s.startAngle = a1
+    s.endAngle = a1 + de
+  } else {
+    // The mid point is on the other side: the arc runs clockwise from start to end, so counter-clockwise from end to start.
+    s.startAngle = a2
+    s.endAngle = a2 + kcNorm(a1 - a2)
+  }
+  return s
+}
+
+// A polyline as lines, or as one polygon when it is filled or closed.
+fn kcAddPolyline(shapes: List<PackShape>, pts: List<f64>, filled: bool, width: f64, role: PackLayerRole, copper: i32) {
+  let n = pts.count / 2
+  if n < 2 {
+    return
+  }
+  let closed = n > 2 && Math.abs(pts[0] - pts[2 * n - 2]) < 0.000000001 && Math.abs(pts[1] - pts[2 * n - 1]) < 0.000000001
+  if closed || (filled && n > 2) {
+    let s = kcNewShape(PackShapeKind.Polygon, role, copper)
+    var count = n
+    if closed {
+      count = n - 1
+    }
+    for i in 0..count {
+      s.points.add(pts[2 * i])
+      s.points.add(pts[2 * i + 1])
+    }
+    s.width = width
+    s.filled = filled
+    shapes.add(s)
+  } else {
+    for i in 0..(n - 1) {
+      shapes.add(kcLine(pts[2 * i], pts[2 * i + 1], pts[2 * i + 2], pts[2 * i + 3], width, role, copper))
+    }
+  }
+}
+
+// A cubic bezier (four points) flattened to lines.
+fn kcAddBezier(shapes: List<PackShape>, pts: List<f64>, width: f64, role: PackLayerRole, copper: i32) {
+  if pts.count < 8 {
+    return
+  }
+  let flat = List<f64>()
+  let steps = 12
+  for i in 0..(steps + 1) {
+    let t = (f64)i / (f64)steps
+    let u = 1.0 - t
+    let b0 = u * u * u
+    let b1 = 3.0 * u * u * t
+    let b2 = 3.0 * u * t * t
+    let b3 = t * t * t
+    flat.add(b0 * pts[0] + b1 * pts[2] + b2 * pts[4] + b3 * pts[6])
+    flat.add(b0 * pts[1] + b1 * pts[3] + b2 * pts[5] + b3 * pts[7])
+  }
+  kcAddPolyline(shapes, flat, false, width, role, copper)
+}
+
+// A text: effects give the height, thickness and justification.
+fn kcApplyEffects(s: PackShape, fx: SExpr?) {
+  s.height = 1.27
+  s.alignX = 0
+  s.alignY = 0
+  if fx != null {
+    let font = fx.child("font")
+    if font != null {
+      let size = font.child("size")
+      if size != null {
+        s.height = size.number(1, 1.27)
+      }
+      let th = font.child("thickness")
+      if th != null {
+        s.width = th.number(1, 0.0)
+      }
+    }
+    let j = fx.child("justify")
+    if j != null {
+      if j.has("left") {
+        s.alignX = -1
+      } else if j.has("right") {
+        s.alignX = 1
+      }
+      if j.has("top") {
+        s.alignY = 1
+      } else if j.has("bottom") {
+        s.alignY = -1
+      }
+    }
+  }
+}
+
+// ${REFERENCE} and ${VALUE} of a footprint's own text become the placeholders.
+fn kcPlaceholders(text: string): string {
+  var t = text.replaceAll("\${REFERENCE}", "{Designator}")
+  t = t.replaceAll("\${VALUE}", "{Value}")
+  t = t.replaceAll("%R", "{Designator}")
+  t = t.replaceAll("%V", "{Value}")
+  return t
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Layers.
+
+class KcLayer {
+  var role: PackLayerRole = PackLayerRole.User
+  var copper: i32 = 0
+}
+
+fn kcLayer(name: string): KcLayer {
+  let l = KcLayer()
+  if name == "F.Cu" {
+    l.role = PackLayerRole.Copper
+    l.copper = 0
+  } else if name == "B.Cu" {
+    l.role = PackLayerRole.Copper
+    l.copper = -1
+  } else if name.startsWith("In") && name.endsWith(".Cu") {
+    l.role = PackLayerRole.Copper
+    let n = f64.tryParse(name.substring(2, name.len() - 3))
+    if n != null {
+      l.copper = (i32)n
+    }
+  } else if name == "F.SilkS" || name == "F.Silkscreen" {
+    l.role = PackLayerRole.SilkTop
+  } else if name == "B.SilkS" || name == "B.Silkscreen" {
+    l.role = PackLayerRole.SilkBottom
+  } else if name == "F.Mask" {
+    l.role = PackLayerRole.MaskTop
+  } else if name == "B.Mask" {
+    l.role = PackLayerRole.MaskBottom
+  } else if name == "F.Paste" {
+    l.role = PackLayerRole.PasteTop
+  } else if name == "B.Paste" {
+    l.role = PackLayerRole.PasteBottom
+  } else if name == "F.Fab" {
+    l.role = PackLayerRole.FabTop
+  } else if name == "B.Fab" {
+    l.role = PackLayerRole.FabBottom
+  } else if name == "F.CrtYd" || name == "F.Courtyard" {
+    l.role = PackLayerRole.CourtyardTop
+  } else if name == "B.CrtYd" || name == "B.Courtyard" {
+    l.role = PackLayerRole.CourtyardBottom
+  } else if name == "Edge.Cuts" {
+    l.role = PackLayerRole.Outline
+  }
+  return l
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Footprints.
+
+class KcPadResult {
+  var pad: PackPad = PackPad()
+  var error: string = ""
+}
+
+fn kcLayerNames(p: SExpr): List<string> {
+  let names = List<string>()
+  let ls = p.child("layers")
+  if ls != null {
+    for i in 1..ls.items.count {
+      let t = ls.text(i)
+      if t != "" {
+        names.add(t)
+      }
+    }
+  }
+  return names
+}
+
+// A trapezoid pad's outline about its centre (y up). The documentation does not describe rect_delta; delta y narrows the top edge
+// and widens the bottom one by that much, delta x shortens the right edge and lengthens the left one.
+fn kcTrapezoid(w: f64, h: f64, dx: f64, dy: f64): List<f64> {
+  let hw = w / 2.0
+  let hh = h / 2.0
+  let tw = hw - dy / 2.0
+  let bw = hw + dy / 2.0
+  let rh = hh - dx / 2.0
+  let lh = hh + dx / 2.0
+  let o = List<f64>()
+  o.add(-tw)
+  o.add(lh)
+  o.add(-bw)
+  o.add(-lh)
+  o.add(bw)
+  o.add(-rh)
+  o.add(tw)
+  o.add(rh)
+  return o
+}
+
+// A rectangle with some corners chamfered (y up, counter-clockwise from the top left).
+fn kcChamfered(w: f64, h: f64, c: f64, topLeft: bool, bottomLeft: bool, bottomRight: bool, topRight: bool): List<f64> {
+  let hw = w / 2.0
+  let hh = h / 2.0
+  let o = List<f64>()
+  if topLeft {
+    o.add(-hw + c)
+    o.add(hh)
+    o.add(-hw)
+    o.add(hh - c)
+  } else {
+    o.add(-hw)
+    o.add(hh)
+  }
+  if bottomLeft {
+    o.add(-hw)
+    o.add(-hh + c)
+    o.add(-hw + c)
+    o.add(-hh)
+  } else {
+    o.add(-hw)
+    o.add(-hh)
+  }
+  if bottomRight {
+    o.add(hw - c)
+    o.add(-hh)
+    o.add(hw)
+    o.add(-hh + c)
+  } else {
+    o.add(hw)
+    o.add(-hh)
+  }
+  if topRight {
+    o.add(hw)
+    o.add(hh - c)
+    o.add(hw - c)
+    o.add(hh)
+  } else {
+    o.add(hw)
+    o.add(hh)
+  }
+  return o
+}
+
+fn kcPad(p: SExpr): KcPadResult {
+  let r = KcPadResult()
+  let pad = r.pad
+  pad.number = p.text(1)
+  let padType = p.text(2)
+  let padShape = p.text(3)
+
+  let layers = kcLayerNames(p)
+  var hasCu = false
+  var hasFront = false
+  var hasBack = false
+  var hasFrontCu = false
+  var hasBackCu = false
+  for n in layers {
+    if n.endsWith(".Cu") {
+      hasCu = true
+      if n == "F.Cu" || n == "*.Cu" || n == "F&B.Cu" {
+        hasFrontCu = true
+      }
+      if n == "B.Cu" || n == "*.Cu" || n == "F&B.Cu" {
+        hasBackCu = true
+      }
+    }
+    if n.startsWith("F.") {
+      hasFront = true
+    }
+    if n.startsWith("B.") {
+      hasBack = true
+    }
+  }
+
+  if padType == "smd" {
+    pad.kind = if hasCu { PackPadKind.Smd } else { PackPadKind.Aperture }
+  } else if padType == "connect" {
+    pad.kind = if hasCu { PackPadKind.EdgeConnector } else { PackPadKind.Aperture }
+  } else if padType == "np_thru_hole" {
+    pad.kind = PackPadKind.Hole
+  } else if padType == "thru_hole" {
+    pad.kind = if hasCu { PackPadKind.PlatedHole } else { PackPadKind.Hole }
+  } else {
+    r.error = "pad '${pad.number}' has the unknown type '${padType}'"
+    return r
+  }
+  if pad.kind != PackPadKind.PlatedHole && pad.kind != PackPadKind.Hole {
+    if hasCu {
+      pad.bottom = hasBackCu && !hasFrontCu
+    } else {
+      pad.bottom = hasBack && !hasFront
+    }
+  }
+
+  pad.x = kcXOf(p, "at")
+  pad.y = kcYOf(p, "at", -1.0)
+  let at = p.child("at")
+  if at != null {
+    pad.rotation = kcRad(at.number(3, 0.0))
+  }
+  let size = p.child("size")
+  if size != null {
+    pad.sizeX = size.number(1, 1.0)
+    pad.sizeY = size.number(2, pad.sizeX)
+  }
+
+  // The drill: round, or an oval slot (the longer side is the slot's length, along the pad's x axis).
+  var verticalSlot = false
+  let drill = p.child("drill")
+  if drill != null {
+    if drill.has("oval") {
+      let dx = drill.number(2, 0.0)
+      let dy = drill.number(3, dx)
+      if Math.abs(dx - dy) < 0.000000001 {
+        pad.drill = dx
+      } else {
+        pad.drill = Math.min(dx, dy)
+        pad.slotLength = Math.max(dx, dy)
+        verticalSlot = dy > dx
+      }
+    } else {
+      pad.drill = drill.number(1, 0.0)
+    }
+  }
+
+  if padShape == "circle" {
+    pad.shape = PackPadShape.Round
+  } else if padShape == "rect" {
+    pad.shape = PackPadShape.Rect
+  } else if padShape == "oval" {
+    pad.shape = PackPadShape.Oblong
+  } else if padShape == "roundrect" {
+    pad.shape = PackPadShape.RoundRect
+    pad.cornerRatio = p.child("roundrect_rratio")?.number(1, 0.25) ?? 0.25
+  } else if padShape == "trapezoid" {
+    pad.shape = PackPadShape.Custom
+    let delta = p.child("rect_delta")
+    var ddx = 0.0
+    var ddy = 0.0
+    if delta != null {
+      ddx = delta.number(1, 0.0)
+      ddy = delta.number(2, 0.0)
+    }
+    pad.outline = kcTrapezoid(pad.sizeX, pad.sizeY, ddx, ddy)
+  } else if padShape == "custom" {
+    pad.shape = PackPadShape.Custom
+    let prims = p.child("primitives")
+    let polys = List<List<f64>>()
+    var others = 0
+    if prims != null {
+      for g in prims.items {
+        if g.isList {
+          let h = g.head()
+          if h == "gr_poly" {
+            polys.add(kcPoints(g, -1.0))
+          } else if h == "gr_rect" {
+            let x1 = kcXOf(g, "start")
+            let y1 = kcYOf(g, "start", -1.0)
+            let x2 = kcXOf(g, "end")
+            let y2 = kcYOf(g, "end", -1.0)
+            let q = List<f64>()
+            q.add(x1)
+            q.add(y1)
+            q.add(x2)
+            q.add(y1)
+            q.add(x2)
+            q.add(y2)
+            q.add(x1)
+            q.add(y2)
+            polys.add(q)
+          } else {
+            others = others + 1
+          }
+        }
+      }
+    }
+    if polys.count == 1 && others == 0 {
+      pad.outline = polys[0]
+    } else if polys.count == 0 {
+      r.error = "custom pad '${pad.number}' has no polygon primitive (lines, arcs and circles are not converted)"
+      return r
+    } else {
+      r.error = "custom pad '${pad.number}' is made of several primitives, which one outline cannot hold"
+      return r
+    }
+  } else {
+    r.error = "pad '${pad.number}' has the unknown shape '${padShape}'"
+    return r
+  }
+
+  // A rect or roundrect pad with chamfered corners is an outline.
+  if (padShape == "rect" || padShape == "roundrect") && p.child("chamfer") != null {
+    let ratio = p.child("chamfer_ratio")?.number(1, 0.0) ?? 0.0
+    let ch = p.child("chamfer")
+    if ratio > 0.0 && ch != null {
+      let c = ratio * Math.min(pad.sizeX, pad.sizeY)
+      pad.shape = PackPadShape.Custom
+      pad.outline = kcChamfered(pad.sizeX, pad.sizeY, c, ch.has("top_left"), ch.has("bottom_left"), ch.has("bottom_right"), ch.has("top_right"))
+    }
+  }
+
+  // A vertical slot: turn the pad a quarter so that its x axis follows the slot.
+  if verticalSlot && pad.shape != PackPadShape.Custom {
+    pad.rotation = pad.rotation + Math.PI / 2.0
+    let sx = pad.sizeX
+    pad.sizeX = pad.sizeY
+    pad.sizeY = sx
+  }
+
+  let mask = p.child("solder_mask_margin")
+  if mask != null {
+    pad.maskExpansion = mask.number(1, 0.0)
+    pad.inheritMask = false
+  }
+  let paste = p.child("solder_paste_margin")
+  let pasteRatio = p.child("solder_paste_margin_ratio")
+  if paste != null || pasteRatio != null {
+    var e = 0.0
+    if paste != null {
+      e = e + paste.number(1, 0.0)
+    }
+    if pasteRatio != null {
+      e = e + pasteRatio.number(1, 0.0) * Math.min(pad.sizeX, pad.sizeY)
+    }
+    pad.pasteExpansion = e
+    pad.inheritPaste = false
+  }
+  for prop in p.children("property") {
+    if prop.text(1) == "pad_prop_castellated" {
+      pad.castellated = true
+    }
+  }
+  return r
+}
+
+// A footprint's text: its reference and value become placeholders. Hidden texts make none.
+fn kcFootprintText(shapes: List<PackShape>, kind: string, content: string, node: SExpr) {
+  if kcHidden(node) {
+    return
+  }
+  let layer = kcLayer(node.childText("layer"))
+  var text = kcPlaceholders(content)
+  if kind == "reference" {
+    text = "{Designator}"
+  } else if kind == "value" {
+    text = "{Value}"
+  }
+  let s = kcNewShape(PackShapeKind.Text, layer.role, layer.copper)
+  kcApplyEffects(s, node.child("effects"))
+  s.text = text
+  s.points.add(kcXOf(node, "at"))
+  s.points.add(kcYOf(node, "at", -1.0))
+  let at = node.child("at")
+  if at != null {
+    s.rotation = kcRad(at.number(3, 0.0))
+  }
+  shapes.add(s)
+}
+
+fn kcFootprintOf(root: SExpr, issues: List<string>, error: List<string>): PackFootprint {
+  let fp = PackFootprint()
+  fp.name = root.text(1)
+  fp.description = root.childText("descr")
+  fp.keywords = root.childText("tags")
+  let attr = root.child("attr")
+  if attr != null {
+    if attr.has("smd") {
+      fp.assembly = PackAssembly.Smd
+    } else if attr.has("through_hole") {
+      fp.assembly = PackAssembly.ThroughHole
+    }
+  }
+  let mask = root.child("solder_mask_margin")
+  if mask != null {
+    fp.maskExpansion = mask.number(1, 0.0)
+    fp.inheritMask = false
+  }
+  let paste = root.child("solder_paste_margin")
+  if paste != null {
+    fp.pasteExpansion = paste.number(1, 0.0)
+    fp.inheritPaste = false
+  }
+
+  for g in root.items {
+    if !g.isList {
+      continue
+    }
+    let h = g.head()
+    if h == "fp_text" {
+      kcFootprintText(fp.shapes, g.text(1), g.text(2), g)
+    } else if h == "property" {
+      let key = g.text(1)
+      if key == "Reference" {
+        kcFootprintText(fp.shapes, "reference", "", g)
+      } else if key == "Value" {
+        kcFootprintText(fp.shapes, "value", "", g)
+      } else if key == "Description" {
+        if fp.description == "" {
+          fp.description = g.text(2)
+        }
+      } else if key != "Datasheet" && g.child("layer") != null {
+        kcFootprintText(fp.shapes, "user", g.text(2), g)
+      }
+    } else if h == "fp_line" || h == "fp_rect" || h == "fp_circle" || h == "fp_arc" || h == "fp_poly" || h == "fp_curve" {
+      let layer = kcLayer(g.childText("layer"))
+      let width = kcWidth(g)
+      let filled = kcFilled(g)
+      if h == "fp_line" {
+        fp.shapes.add(kcLine(kcXOf(g, "start"), kcYOf(g, "start", -1.0), kcXOf(g, "end"), kcYOf(g, "end", -1.0), width, layer.role, layer.copper))
+      } else if h == "fp_rect" {
+        let s = kcNewShape(PackShapeKind.Rect, layer.role, layer.copper)
+        s.points.add(kcXOf(g, "start"))
+        s.points.add(kcYOf(g, "start", -1.0))
+        s.points.add(kcXOf(g, "end"))
+        s.points.add(kcYOf(g, "end", -1.0))
+        s.width = width
+        s.filled = filled
+        fp.shapes.add(s)
+      } else if h == "fp_circle" {
+        let cx = kcXOf(g, "center")
+        let cy = kcYOf(g, "center", -1.0)
+        let ex = kcXOf(g, "end")
+        let ey = kcYOf(g, "end", -1.0)
+        let s = kcNewShape(PackShapeKind.Circle, layer.role, layer.copper)
+        s.points.add(cx)
+        s.points.add(cy)
+        s.radius = Math.sqrt((ex - cx) * (ex - cx) + (ey - cy) * (ey - cy))
+        s.width = width
+        s.filled = filled
+        fp.shapes.add(s)
+      } else if h == "fp_arc" {
+        if g.child("mid") != null {
+          fp.shapes.add(kcArcOf(kcXOf(g, "start"), kcYOf(g, "start", -1.0), kcXOf(g, "mid"), kcYOf(g, "mid", -1.0), kcXOf(g, "end"), kcYOf(g, "end", -1.0), width, layer.role, layer.copper))
+        } else {
+          issues.add("an arc in the old start, end and angle form")
+        }
+      } else if h == "fp_poly" {
+        let pts = kcPoints(g, -1.0)
+        if pts.count >= 6 {
+          let s = kcNewShape(PackShapeKind.Polygon, layer.role, layer.copper)
+          s.points = pts
+          s.width = width
+          s.filled = filled
+          fp.shapes.add(s)
+        }
+      } else {
+        kcAddBezier(fp.shapes, kcPoints(g, -1.0), width, layer.role, layer.copper)
+      }
+    } else if h == "pad" {
+      let result = kcPad(g)
+      if result.error != "" {
+        error.add(result.error)
+      } else {
+        fp.pads.add(result.pad)
+      }
+    } else if h == "zone" {
+      issues.add("a zone")
+    } else if h == "fp_text_box" {
+      issues.add("a text box")
+    } else if h == "dimension" || h == "fp_dimension" {
+      issues.add("a dimension")
+    } else if h == "group" {
+      issues.add("a group")
+    }
+  }
+  return fp
+}
+
+// One .kicad_mod file, a footprint library being a folder of them. library names the folder, as in "Resistor_SMD".
+fn readKicadFootprint(text: string, library: string): PackConversion {
+  let conv = kcNewConversion(library)
+  let parsed = parseSExpr(text)
+  let root = parsed.root
+  if root == null {
+    kcSkip(conv, library, "", "footprint", "not an S-expression: " + parsed.error)
+    return conv
+  }
+  let head = root.head()
+  if head != "footprint" && head != "module" {
+    kcSkip(conv, library, "", "footprint", "not a footprint file: it starts with '${head}'")
+    return conv
+  }
+  let name = root.text(1)
+  if name == "" {
+    kcSkip(conv, library, "", "footprint", "the footprint has no name")
+    return conv
+  }
+  let issues = List<string>()
+  let errors = List<string>()
+  let fp = kcFootprintOf(root, issues, errors)
+  if errors.count > 0 {
+    kcSkip(conv, library, name, "footprint", errors[0])
+    return conv
+  }
+  conv.library.footprints.add(fp)
+  kcPartial(conv, library, name, "footprint", issues)
+  return conv
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Symbols.
+
+fn kcPinType(t: string): PackPinType {
+  if t == "input" {
+    return PackPinType.Input
+  }
+  if t == "output" {
+    return PackPinType.Output
+  }
+  if t == "bidirectional" {
+    return PackPinType.Bidirectional
+  }
+  if t == "tri_state" {
+    return PackPinType.TriState
+  }
+  if t == "passive" {
+    return PackPinType.Passive
+  }
+  if t == "power_in" {
+    return PackPinType.PowerIn
+  }
+  if t == "power_out" {
+    return PackPinType.PowerOut
+  }
+  if t == "open_collector" {
+    return PackPinType.OpenCollector
+  }
+  if t == "open_emitter" {
+    return PackPinType.OpenEmitter
+  }
+  if t == "no_connect" {
+    return PackPinType.NotConnected
+  }
+  return PackPinType.Unspecified
+}
+
+// A symbol and the symbols it extends, nearest first. error is set when a parent is missing or the chain loops.
+class KcChain {
+  var chain: List<SExpr> = List<SExpr>()
+  var error: string = ""
+}
+
+fn kcFindSymbol(all: List<SExpr>, name: string): SExpr? {
+  for s in all {
+    if s.text(1) == name {
+      return s
+    }
+  }
+  return null
+}
+
+fn kcChainOf(node: SExpr, all: List<SExpr>): KcChain {
+  let c = KcChain()
+  c.chain.add(node)
+  var current = node
+  var guard = 0
+  while current.child("extends") != null && guard < 16 {
+    let parentName = current.childText("extends")
+    let parent = kcFindSymbol(all, parentName)
+    if parent == null {
+      c.error = "it extends '${parentName}', which is not in the library"
+      return c
+    }
+    c.chain.add(parent)
+    current = parent
+    guard = guard + 1
+  }
+  if current.child("extends") != null {
+    c.error = "its extends chain does not end"
+  }
+  return c
+}
+
+// The first property of that key in the chain.
+fn kcProperty(chain: List<SExpr>, key: string): SExpr? {
+  for s in chain {
+    for p in s.children("property") {
+      if p.text(1) == key {
+        return p
+      }
+    }
+  }
+  return null
+}
+
+fn kcPropertyText(chain: List<SExpr>, key: string): string {
+  let p = kcProperty(chain, key)
+  if p == null {
+    return ""
+  }
+  return p.text(2)
+}
+
+class KcUnit {
+  var unit: i32 = -1
+  var style: i32 = 0
+}
+
+// The unit and body style from a nested symbol's name, NAME_UNIT_STYLE.
+fn kcUnitOf(id: string): KcUnit {
+  let u = KcUnit()
+  let parts = id.split("_")
+  if parts.count < 3 {
+    return u
+  }
+  let unit = f64.tryParse(parts[parts.count - 2])
+  let style = f64.tryParse(parts[parts.count - 1])
+  if unit == null || style == null {
+    return u
+  }
+  u.unit = (i32)unit
+  u.style = (i32)style
+  return u
+}
+
+fn kcGateName(index: i32): string {
+  var n = index
+  var s = ""
+  var done = false
+  while !done {
+    s = string.fromCodePoint(65 + n % 26) + s
+    n = n / 26 - 1
+    if n < 0 {
+      done = true
+    }
+  }
+  return s
+}
+
+// A unit's graphics, appended to shapes (y up as it is); its pins to pins.
+fn kcSymbolUnit(sub: SExpr, shapes: List<PackShape>, pins: List<PackPin>, hideNames: bool, hideNumbers: bool, issues: List<string>) {
+  for g in sub.items {
+    if !g.isList {
+      continue
+    }
+    let h = g.head()
+    let width = kcWidth(g)
+    let filled = kcFilled(g)
+    let role = PackLayerRole.Schematic
+    if h == "rectangle" {
+      let s = kcNewShape(PackShapeKind.Rect, role, 0)
+      s.points.add(kcXOf(g, "start"))
+      s.points.add(kcYOf(g, "start", 1.0))
+      s.points.add(kcXOf(g, "end"))
+      s.points.add(kcYOf(g, "end", 1.0))
+      s.width = width
+      s.filled = filled
+      shapes.add(s)
+    } else if h == "circle" {
+      let s = kcNewShape(PackShapeKind.Circle, role, 0)
+      s.points.add(kcXOf(g, "center"))
+      s.points.add(kcYOf(g, "center", 1.0))
+      s.radius = g.child("radius")?.number(1, 0.0) ?? 0.0
+      s.width = width
+      s.filled = filled
+      shapes.add(s)
+    } else if h == "arc" {
+      if g.child("mid") != null {
+        let a = kcArcOf(kcXOf(g, "start"), kcYOf(g, "start", 1.0), kcXOf(g, "mid"), kcYOf(g, "mid", 1.0), kcXOf(g, "end"), kcYOf(g, "end", 1.0), width, role, 0)
+        a.filled = filled
+        shapes.add(a)
+      } else {
+        issues.add("an arc in the old centre and angles form")
+      }
+    } else if h == "polyline" {
+      kcAddPolyline(shapes, kcPoints(g, 1.0), filled, width, role, 0)
+    } else if h == "bezier" {
+      kcAddBezier(shapes, kcPoints(g, 1.0), width, role, 0)
+    } else if h == "text" {
+      if !kcHidden(g) {
+        let s = kcNewShape(PackShapeKind.Text, role, 0)
+        kcApplyEffects(s, g.child("effects"))
+        s.text = g.text(1)
+        s.points.add(kcXOf(g, "at"))
+        s.points.add(kcYOf(g, "at", 1.0))
+        let at = g.child("at")
+        if at != null {
+          s.rotation = kcRad(at.number(3, 0.0) / 10.0)
+        }
+        shapes.add(s)
+      }
+    } else if h == "text_box" {
+      issues.add("a text box")
+    } else if h == "pin" {
+      let pinHidden = kcHidden(g)
+      let nameNode = g.child("name")
+      let numberNode = g.child("number")
+      let pin = PackPin()
+      pin.number = g.childText("number")
+      pin.name = g.childText("name")
+      if pin.name == "~" {
+        pin.name = ""
+      }
+      pin.pinType = kcPinType(g.text(1))
+      let angle = g.child("at")?.number(3, 0.0) ?? 0.0
+      let length = g.child("length")?.number(1, 2.54) ?? 2.54
+      // The pin's at is its free end and the pin runs towards the body; ours is where it meets the body and points to the free end.
+      pin.x = kcSnap(kcXOf(g, "at") + length * kcCosDeg(angle))
+      pin.y = kcSnap(kcYOf(g, "at", 1.0) + length * kcSinDeg(angle))
+      pin.rotation = kcRad(((angle + 180.0) % 360.0 + 360.0) % 360.0)
+      pin.length = length
+      var nameHidden = hideNames || pinHidden
+      if nameNode != null && kcHidden(nameNode) {
+        nameHidden = true
+      }
+      var numberHidden = hideNumbers || pinHidden
+      if numberNode != null && kcHidden(numberNode) {
+        numberHidden = true
+      }
+      pin.showName = !nameHidden
+      pin.showNumber = !numberHidden
+      pins.add(pin)
+    }
+  }
+}
+
+// A property's text on a symbol: {Designator}, {Value} or {Key}, at the property's own place.
+fn kcPropertyText2(p: SExpr, content: string): PackShape {
+  let s = kcNewShape(PackShapeKind.Text, PackLayerRole.Schematic, 0)
+  kcApplyEffects(s, p.child("effects"))
+  s.text = content
+  s.points.add(kcXOf(p, "at"))
+  s.points.add(kcYOf(p, "at", 1.0))
+  let at = p.child("at")
+  if at != null {
+    s.rotation = kcRad(at.number(3, 0.0))
+  }
+  return s
+}
+
+fn kcIsReserved(key: string): bool {
+  return key == "Reference" || key == "Value" || key == "Footprint" || key == "Datasheet" || key == "Description" || key.startsWith("ki_")
+}
+
+fn kcConvertSymbol(node: SExpr, all: List<SExpr>, library: string, conv: PackConversion) {
+  let name = node.text(1)
+  let c = kcChainOf(node, all)
+  if c.error != "" {
+    kcSkip(conv, library, name, "symbol", c.error)
+    return
+  }
+  let chain = c.chain
+  let body = chain[chain.count - 1]
+  let issues = List<string>()
+
+  var power = false
+  for s in chain {
+    if s.child("power") != null {
+      power = true
+    }
+  }
+  var hideNames = false
+  let pn = body.child("pin_names")
+  if pn != null {
+    hideNames = pn.has("hide") || (pn.child("hide")?.text(1) ?? "") == "yes"
+  }
+  var hideNumbers = false
+  let pnum = body.child("pin_numbers")
+  if pnum != null {
+    hideNumbers = pnum.has("hide") || (pnum.child("hide")?.text(1) ?? "") == "yes"
+  }
+
+  // The units, in order. Style 2 is the alternate (De Morgan) body, which is not converted.
+  let units = List<i32>()
+  let subs = body.children("symbol")
+  for sub in subs {
+    let u = kcUnitOf(sub.text(1))
+    if u.unit > 0 && u.style <= 1 {
+      var known = false
+      for k in units {
+        if k == u.unit {
+          known = true
+        }
+      }
+      if !known {
+        units.add(u.unit)
+      }
+    }
+  }
+  for i in 0..units.count {
+    for j in 0..(units.count - 1 - i) {
+      if units[j] > units[j + 1] {
+        let swap = units[j]
+        units[j] = units[j + 1]
+        units[j + 1] = swap
+      }
+    }
+  }
+  let gateCount = if units.count == 0 { 1 } else { units.count }
+
+  // The properties that make texts, and the ones that make parameters.
+  let keys = List<string>()
+  for s in chain {
+    for p in s.children("property") {
+      let key = p.text(1)
+      var known = false
+      for k in keys {
+        if k == key {
+          known = true
+        }
+      }
+      if !known {
+        keys.add(key)
+      }
+    }
+  }
+  let texts = List<PackShape>()
+  let component = PackComponent()
+  component.name = name
+  component.prefix = "U"
+  let parameters = List<PackParameter>()
+  let valueParameter = PackParameter()
+  valueParameter.name = "Value"
+  parameters.add(valueParameter)
+  for key in keys {
+    let p = kcProperty(chain, key)
+    if p == null {
+      continue
+    }
+    let value = p.text(2)
+    let hidden = kcHidden(p)
+    if key == "Reference" {
+      var prefix = value
+      if prefix.endsWith("?") {
+        prefix = prefix.substring(0, prefix.len() - 1)
+      }
+      if prefix != "" {
+        component.prefix = prefix
+      }
+      if !hidden {
+        texts.add(kcPropertyText2(p, "{Designator}"))
+      }
+    } else if key == "Value" {
+      valueParameter.value = value
+      if !hidden {
+        texts.add(kcPropertyText2(p, "{Value}"))
+      }
+    } else if !kcIsReserved(key) && !hidden && value != "" {
+      let parameter = PackParameter()
+      parameter.name = key
+      parameter.value = value
+      parameters.add(parameter)
+      texts.add(kcPropertyText2(p, "{" + key + "}"))
+    }
+  }
+  component.parameters = parameters
+  component.description = kcPropertyText(chain, "Description")
+  if component.description == "" {
+    component.description = kcPropertyText(chain, "ki_description")
+  }
+  component.keywords = kcPropertyText(chain, "ki_keywords")
+  let sheet = kcPropertyText(chain, "Datasheet")
+  if sheet != "~" {
+    component.datasheet = sheet
+  }
+  let footprint = kcPropertyText(chain, "Footprint")
+  let choice = PackFootprintChoice()
+  choice.footprint = footprint
+
+  for i in 0..gateCount {
+    let symbol = PackSymbol()
+    var gateName = name
+    if gateCount > 1 {
+      gateName = kcGateName(i)
+      symbol.name = name + "_" + gateName
+    } else {
+      symbol.name = name
+    }
+    symbol.description = component.description
+    symbol.keywords = component.keywords
+    let unitNo = if units.count == 0 { 0 } else { units[i] }
+    // The common unit (0) first, then this gate's own.
+    for sub in subs {
+      let u = kcUnitOf(sub.text(1))
+      if u.unit == 0 && u.style <= 1 {
+        kcSymbolUnit(sub, symbol.shapes, symbol.pins, hideNames, hideNumbers, issues)
+      }
+    }
+    if unitNo > 0 {
+      for sub in subs {
+        let u = kcUnitOf(sub.text(1))
+        if u.unit == unitNo && u.style <= 1 {
+          kcSymbolUnit(sub, symbol.shapes, symbol.pins, hideNames, hideNumbers, issues)
+        }
+      }
+    }
+    for t in texts {
+      let copy = kcNewShape(PackShapeKind.Text, t.role, t.copper)
+      copy.points = t.points
+      copy.text = t.text
+      copy.height = t.height
+      copy.width = t.width
+      copy.rotation = t.rotation
+      copy.alignX = t.alignX
+      copy.alignY = t.alignY
+      symbol.shapes.add(copy)
+    }
+    conv.library.symbols.add(symbol)
+
+    let gate = PackGate()
+    gate.name = gateName
+    gate.symbol = library + ":" + symbol.name
+    component.gates.add(gate)
+
+    // The pin-to-pad map: a pin's number is the pad's number.
+    let mapped = List<string>()
+    for pin in symbol.pins {
+      var known = false
+      for m in mapped {
+        if m == pin.number {
+          known = true
+        }
+      }
+      if !known && pin.number != "" {
+        mapped.add(pin.number)
+        let pp = PackPinPads()
+        pp.gate = gateName
+        pp.pin = pin.number
+        pp.pads.add(pin.number)
+        choice.pinPads.add(pp)
+      }
+    }
+  }
+  if footprint != "" && !power {
+    component.footprints.add(choice)
+  }
+  conv.library.components.add(component)
+  kcPartial(conv, library, name, "symbol", issues)
+}
+
+// One .kicad_sym file: every top-level symbol is a component, and each of its units a symbol. library names the file, as in "Device".
+fn readKicadSymbols(text: string, library: string): PackConversion {
+  let texts = List<string>()
+  texts.add(text)
+  return readKicadSymbolFiles(texts, library)
+}
+
+// A library kept as a folder of files (KiCad 9's .kicad_symdir, one symbol per file, as KiCad's own library has been since
+// KiCad 10): the files' symbols are read together, so a symbol extends a parent in another file of the folder.
+fn readKicadSymbolFiles(texts: List<string>, library: string): PackConversion {
+  let conv = kcNewConversion(library)
+  let all = List<SExpr>()
+  for text in texts {
+    let parsed = parseSExpr(text)
+    let root = parsed.root
+    if root == null {
+      kcSkip(conv, library, "", "symbol", "not an S-expression: " + parsed.error)
+    } else if root.head() != "kicad_symbol_lib" {
+      kcSkip(conv, library, "", "symbol", "not a symbol library file: it starts with '${root.head()}'")
+    } else {
+      for node in root.children("symbol") {
+        all.add(node)
+      }
+    }
+  }
+  for node in all {
+    if node.text(1) == "" {
+      kcSkip(conv, library, "", "symbol", "a symbol has no name")
+    } else {
+      kcConvertSymbol(node, all, library, conv)
+    }
+  }
+  return conv
+}

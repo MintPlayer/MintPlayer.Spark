@@ -11,6 +11,33 @@ public sealed partial class PcbComponentService
 {
     [Inject] private readonly ISparkSession session;
     [Inject] private readonly IOptions<MercatorQuotas> quotas;
+    [Inject] private readonly MercatorAccess access;
+    [Inject] private readonly MintPlayer.Spark.Abstractions.Authorization.IPermissionService permissions;
+
+    /// <summary>
+    /// How many schematic symbols, footprints and components the caller has, and may have (D24, §5.4 L8). The parts page asks
+    /// before a copy or an import, so one that does not fit is refused before it starts, never halfway. A caller without a PCB
+    /// right (D25) is answered as if there were no such address.
+    /// </summary>
+    public async Task<IResult> UsageAsync(CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        if (!await PcbKinds.MayAnyAsync(permissions, ct)) return TypedResults.NotFound();
+        var q = quotas.Value;
+        // Not stale, as for each quota: what the page made a moment ago counts.
+        Task<int> Parts(LookupReferences.EMercatorDrawingKind kind) => session.CountAsync(session.Query<Drawing>(DrawingService.IndexWait)
+            .Where(MercatorAccess.StoredFor(userId))
+            .Where(PcbKinds.CountedWith(kind)), ct);
+        var symbols = await Parts(LookupReferences.EMercatorDrawingKind.PcbSymbol);
+        var footprints = await Parts(LookupReferences.EMercatorDrawingKind.PcbFootprint);
+        var components = await session.CountAsync(session.Query<PcbComponent>(DrawingService.IndexWait).Where(c => c.CreatedBy == userId), ct);
+        return TypedResults.Ok(new
+        {
+            symbols = new { count = symbols, max = q.MaxPcbSymbols },
+            footprints = new { count = footprints, max = q.MaxPcbFootprints },
+            components = new { count = components, max = q.MaxPcbComponents },
+        });
+    }
 
     /// <summary>Why <paramref name="userId"/> may not make another component, or null while one more fits (D24).</summary>
     public async Task<MercatorRefusal?> NewComponentRefusalAsync(string userId, CancellationToken ct)

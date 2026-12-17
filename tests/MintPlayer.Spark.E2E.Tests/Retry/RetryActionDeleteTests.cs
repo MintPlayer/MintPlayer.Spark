@@ -57,8 +57,12 @@ public class RetryActionDeleteTests
             DeleteUrl,
             DeleteBody(created, new[] { new { step, option = "Delete", persistentObject = populated } }),
             requiresAntiforgery: true);
-        second.StatusCode.Should().Be(HttpStatusCode.NoContent,
-            $"retry delete with correct plate must succeed — response: {await second.Content.ReadAsStringAsync()}");
+        // Fleet's delete hook notifies on its way out, so the answer is 200 with that operation: a 204 may carry no body
+        // (ClientResult.Envelope, #851).
+        var secondBody = await second.Content.ReadAsStringAsync();
+        second.StatusCode.Should().Be(HttpStatusCode.OK,
+            $"retry delete with correct plate must succeed, with the hook's notification — response: {secondBody}");
+        secondBody.Should().Contain("\"type\":\"notify\"", "the delete hook's notification must still reach the client");
 
         // 4. Confirm the car really is gone (admin would still see it via row-level rules;
         //    getting null confirms actual deletion vs row-level filtering).

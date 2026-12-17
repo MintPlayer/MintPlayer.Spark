@@ -99,9 +99,10 @@ public sealed class SparkLegalPage
         return this;
     }
 
-    public SparkLegalPage H2(TranslatedString text)
+    /// <summary>A section's heading; <paramref name="id"/> gives it an anchor another page can link to (<c>/licenses#pcb-libraries</c>).</summary>
+    public SparkLegalPage H2(TranslatedString text, string? id = null)
     {
-        sb.Append("<h2>").Append(E(text.GetValue(Language))).Append("</h2>\n");
+        sb.Append(id is null ? "<h2>" : $"<h2 id=\"{E(id)}\">").Append(E(text.GetValue(Language))).Append("</h2>\n");
         return this;
     }
 

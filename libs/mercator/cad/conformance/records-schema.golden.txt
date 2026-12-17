@@ -1,4 +1,4 @@
-schema 3
+schema 4
 AcdbPlaceHolder
   handle = 0
   owner = null
@@ -1940,10 +1940,12 @@ PcbComponent
   footprints = []
   parameters = []
   libraryId = ""
-  libraryRevision = 0
+  libraryModified = ""
   changedLocally = false
   source = ""
   licence = ""
+  description = ""
+  datasheet = ""
 PcbDesign
   kind = ""
   nets = []
@@ -1952,12 +1954,64 @@ PcbDesign
   components = []
   nextId = 1
   frozen = false
+  part = null
+  exclusions = []
+  grid = 1.27
+  gridUnit = "mil"
+  displayUnit = "mm"
+PcbExclusion
+  key = ""
+  reason = ""
 PcbFootprintChoice
   block = ""
   pinPads = []
 PcbGate
   name = ""
   symbolBlock = ""
+PcbJunction
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  diameter = 0.9
+PcbLabel
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  name = ""
+  kind = 0
+  style = 0
+  rotation = 0
+  height = 1.27
 PcbLayer
   role = 0
   copper = -1
@@ -1973,6 +2027,26 @@ PcbNetClass
   trackWidth = 0.25
   viaDiameter = 0.6
   viaDrill = 0.3
+PcbNoConnect
+  handle = 0
+  owner = null
+  xDictionary = null
+  reactors = null
+  extendedData = null
+  color = {"$t":"Color","value":256}
+  isInvisible = false
+  layer = null
+  lineType = null
+  lineTypeScale = 1
+  lineWeight = -1
+  transparency = {"$t":"Transparency","value":-1}
+  material = null
+  plotStyleType = 0
+  plotStyle = null
+  animation = null
+  pcb = null
+  location = {"$t":"XYZ","x":0,"y":0,"z":0}
+  size = 1.27
 PcbPad
   handle = 0
   owner = null
@@ -2030,6 +2104,19 @@ PcbPart
   bottom = false
   parameters = []
   padNets = []
+PcbPartInfo
+  source = ""
+  licence = ""
+  upstream = ""
+  library = ""
+  description = ""
+  keywords = ""
+  datasheet = ""
+  maskExpansion = 0
+  pasteExpansion = 0
+  inheritMask = true
+  inheritPaste = true
+  assembly = 0
 PcbPin
   handle = 0
   owner = null
@@ -2072,11 +2159,13 @@ PcbRules
   silkToPad = 0.15
   minSilkWidth = 0.15
   boardThickness = 1.6
+  surfaceFinish = "haslLeadFree"
 PcbShape
   net = 0
   zone = null
   part = null
   locked = false
+  wire = false
 PcbVia
   handle = 0
   owner = null

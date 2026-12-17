@@ -52,6 +52,16 @@ public partial class Drawing : IAuditable
     /// <summary>The stored size of the tables and entities in bytes, against the storage quota (D29).</summary>
     public long ContentBytes { get; set; }
 
+    /// <summary>The library a PCB symbol or footprint is listed under. A drawing has none.</summary>
+    // docs/mercator_pcb_PRD.md D6, §5.4 L8: set at the create and changed through the update. The server never reads a record
+    // (D32), so the part's library is a column of its own, as the entity count is. Not on the drawing's form, which a survey
+    // drawing shares: Spark has no per-object visibility.
+    public string? Library { get; set; }
+
+    // The built-in part a PCB symbol or footprint was copied from, as source/library:name (PCB PRD D8, §5.4 L8): set at the
+    // create and never changed, so a second copy of a component reuses the part, and the parts page marks what is copied.
+    public string? Upstream { get; set; }
+
     // The folder the drawing is filed in, or null at the top level (docs/mercator_drawing_folders_PRD.md D1). Always a folder
     // of the drawing's owner (D2). Drawings stored before folders have no such field: never select the top level with
     // `FolderId == null` in a query, which RavenDB does not match on an absent field.

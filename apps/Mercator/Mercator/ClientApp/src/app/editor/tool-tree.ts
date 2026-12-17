@@ -69,6 +69,22 @@ export function barGroups(window: ToolNode, t: Translate, shown: (command: strin
   }));
 }
 
+/**
+ * The tree as a drawing shows it: each group keeps the buttons `shown` leaves. The dock lays the windows out by it, so a bar's height
+ * is the one on the screen: a plain drawing never shows a PCB design's groups (PCB PRD §5.6), and a design never shows a part's.
+ */
+export function shownTree(tree: readonly ToolNode[], shown: (command: string) => boolean): ToolNode[] {
+  const keep = (node: ToolNode): boolean => node.data.command === undefined || shown(node.data.command);
+  return tree.map((window) =>
+    window.children === undefined
+      ? window
+      : {
+          ...window,
+          children: window.children.filter(keep).map((group) => (group.children === undefined ? group : { ...group, children: group.children.filter(keep) })),
+        },
+  );
+}
+
 const isSame = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((item, index) => item === b[index]);
 
 function groupNode(group: ToolBarGroup, t: Translate, newId: () => string): ToolNode {

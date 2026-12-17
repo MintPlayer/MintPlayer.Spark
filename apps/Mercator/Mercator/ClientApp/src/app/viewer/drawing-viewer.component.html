@@ -69,6 +69,25 @@
         <path [attr.d]="sketch.grid()" />
       </svg>
     }
+    @if (pcbOverlay.paths(sketch); as pcb) {
+      <!-- A PCB design (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): the pours' fills and the ratsnest on the board, the cross-probe on every pane. -->
+      <svg
+        class="pcb-overlay"
+        aria-hidden="true"
+        data-pcb-overlay
+        [attr.data-pcb-ratsnest-links]="pcb.links"
+        [attr.data-pcb-fill-polygons]="pcb.polygons"
+        [attr.data-pcb-probe-marks]="pcb.marks"
+      >
+        <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
+          @for (fill of pcb.fills; track fill.side) {
+            <path [attr.class]="'fill ' + fill.side" [attr.d]="fill.d" />
+          }
+          <path class="ratsnest" [attr.d]="pcb.ratsnest" />
+          <path class="probe" [attr.d]="pcb.probe" />
+        </g>
+      </svg>
+    }
     @if (!sketch.model) {
       <!-- A sheet's views (annotation PRD D9, M5): frames, grips and the bar to select, move, resize, turn, scale, lock and enter them. -->
       <app-sheet-overlay [sketch]="sketch" [views]="sheetViews" />
@@ -124,6 +143,10 @@
       <!-- The linked vertices (§5.42): a small filled circle each while a command or grips are active. -->
       @for (d of o.linkDots; track $index) {
         <circle class="link-dot" [attr.cx]="d[0]" [attr.cy]="d[1]" r="2.5" data-viewer-link-dot />
+      }
+      <!-- PCB PRD §5.5 C9: a wire end that touches nothing, red until it joins something; on the screen only. -->
+      @for (d of o.danglingMarks; track $index) {
+        <circle class="dangling-mark" [attr.cx]="d[0]" [attr.cy]="d[1]" r="4" data-viewer-dangling />
       }
       <!-- A typed number that differs from the measured length (annotation PRD D23): a ring with an exclamation mark, on the screen only. -->
       @for (m of o.typedMarks; track $index) {
@@ -680,8 +703,8 @@
     <div class="coordinate-strip" data-viewer-coordinates>
       @if (inPaper()) {
         <span class="crs" data-viewer-crs="paper">{{ 'app.paperSpace' | t }}</span>
-      } @else {
-        <!-- Its menu sets the system, or converts the drawing to the other (surveying PRD D25). -->
+      } @else if (!pcb()) {
+        <!-- Its menu sets the system, or converts the drawing to the other (surveying PRD D25). A PCB drawing has none. -->
         <button type="button" class="crs" [color]="colors.secondary" [title]="crs() + ': ' + ('app.viewerCrsTitle' | t)" [attr.data-viewer-crs]="crs()">
           {{ crsName() }}
           @if (!crsKnown()) {
@@ -696,38 +719,44 @@
       @if (readoutName(); as system) {
         <span class="coordinate" data-coordinate-system>{{ system }}</span>
       }
-      <!-- Styles PRD D29: the drawing's scale. -->
-      <app-drawing-scale [scale]="stylesPage.scale()" [editable]="toolState().editing" (scaleChange)="stylesPage.setScale($event)" data-viewer-scale />
-      <!-- Line tools PRD D21, D24: the length unit and the angle unit, kept per user; every number follows them. -->
-      <button type="button" [color]="colors.secondary" [title]="'app.viewerLengthUnitTitle' | t" data-viewer-length-unit>
-        {{ lengthUnit() }}
-        <bs-dropdown-menu *bsDropdown (itemSelect)="setLengthUnit($event.value)">
-          @for (unit of lengthUnits; track unit) {
-            <bs-dropdown-item [value]="unit" [attr.data-length-unit]="unit">{{ unit }}</bs-dropdown-item>
+      @if (pcb()) {
+        <!-- PCB PRD D10, §5.4 L6: a PCB drawing is in mm and degrees, has no plot scale, and its own unit stays mm. -->
+        <span class="coordinate" data-viewer-length-unit="pcb">{{ lengthUnit() }}</span>
+        <span class="coordinate" data-viewer-angle-unit="pcb">{{ angleUnitLabel() }}</span>
+      } @else {
+        <!-- Styles PRD D29: the drawing's scale. -->
+        <app-drawing-scale [scale]="stylesPage.scale()" [editable]="toolState().editing" (scaleChange)="stylesPage.setScale($event)" data-viewer-scale />
+        <!-- Line tools PRD D21, D24: the length unit and the angle unit, kept per user; every number follows them. -->
+        <button type="button" [color]="colors.secondary" [title]="'app.viewerLengthUnitTitle' | t" data-viewer-length-unit>
+          {{ lengthUnit() }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setLengthUnit($event.value)">
+            @for (unit of lengthUnits; track unit) {
+              <bs-dropdown-item [value]="unit" [attr.data-length-unit]="unit">{{ unit }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+        <button type="button" [color]="colors.secondary" [title]="'app.viewerAngleUnitTitle' | t" data-viewer-angle-unit>
+          {{ angleUnitLabel() }}
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
+            @for (unit of angleUnits; track unit.unit) {
+              <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+        <!-- D23: the drawing's own unit ($INSUNITS), "(assumed)" when the file names none; setting it is an edit. -->
+        <button type="button" [color]="colors.secondary" [title]="'app.viewerDrawingUnitTitle' | t" [disabled]="!toolState().editing" data-viewer-drawing-unit>
+          <!-- On a phone an icon stands for the words, which stay the button's name for a screen reader. -->
+          <spark-icon class="drawing-unit-icon" name="file-earmark" /><span class="drawing-unit-name">{{ 'app.drawingUnit' | t }}: </span>{{ drawingUnitLabel() }}
+          @if (drawingUnit().assumed) {
+            <span class="unverified">({{ 'app.drawingUnitAssumed' | t }})</span>
           }
-        </bs-dropdown-menu>
-      </button>
-      <button type="button" [color]="colors.secondary" [title]="'app.viewerAngleUnitTitle' | t" data-viewer-angle-unit>
-        {{ angleUnitLabel() }}
-        <bs-dropdown-menu *bsDropdown (itemSelect)="setAngleUnit($event.value)">
-          @for (unit of angleUnits; track unit.unit) {
-            <bs-dropdown-item [value]="unit.unit" [attr.data-angle-unit]="unit.unit">{{ unit.label }}</bs-dropdown-item>
-          }
-        </bs-dropdown-menu>
-      </button>
-      <!-- D23: the drawing's own unit ($INSUNITS), "(assumed)" when the file names none; setting it is an edit. -->
-      <button type="button" [color]="colors.secondary" [title]="'app.viewerDrawingUnitTitle' | t" [disabled]="!toolState().editing" data-viewer-drawing-unit>
-        <!-- On a phone an icon stands for the words, which stay the button's name for a screen reader. -->
-        <spark-icon class="drawing-unit-icon" name="file-earmark" /><span class="drawing-unit-name">{{ 'app.drawingUnit' | t }}: </span>{{ drawingUnitLabel() }}
-        @if (drawingUnit().assumed) {
-          <span class="unverified">({{ 'app.drawingUnitAssumed' | t }})</span>
-        }
-        <bs-dropdown-menu *bsDropdown (itemSelect)="setDrawingUnit($event.value)">
-          @for (unit of lengthUnits; track unit) {
-            <bs-dropdown-item [value]="unit" [attr.data-drawing-unit]="unit">{{ unit }}</bs-dropdown-item>
-          }
-        </bs-dropdown-menu>
-      </button>
+          <bs-dropdown-menu *bsDropdown (itemSelect)="setDrawingUnit($event.value)">
+            @for (unit of lengthUnits; track unit) {
+              <bs-dropdown-item [value]="unit" [attr.data-drawing-unit]="unit">{{ unit }}</bs-dropdown-item>
+            }
+          </bs-dropdown-menu>
+        </button>
+      }
       @if (coordinates(); as at) {
         @for (row of at.own; track row.label) {
           <span class="coordinate" [attr.data-coordinate]="row.label"><span class="axis">{{ row.label }}</span>{{ row.value }}</span>
@@ -738,7 +767,7 @@
         <span class="coordinate"></span>
         <span class="coordinate"></span>
       }
-      @if (!inPaper() && secondChoices().length > 0) {
+      @if (!inPaper() && !pcb() && secondChoices().length > 0) {
         <button type="button" [color]="colors.secondary" [title]="'app.viewerSecondCrsTitle' | t" data-viewer-second-crs>
           {{ secondName() ?? ('app.secondCrsNone' | t) }}
           <bs-dropdown-menu *bsDropdown (itemSelect)="setSecondCrs($event.value)">
@@ -844,6 +873,16 @@
 <app-comment-dialog [open]="commentOpen()" (submitted)="setComment($event)" (dismissed)="commentOpen.set(false)" />
 <app-quick-select [open]="dialog() === quickSelectDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-renumber-dialog [open]="dialog() === renumberDialog" [chosen]="hasSelection()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-pin-dialog [open]="dialog() === pcbPinDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-pad-dialog [open]="dialog() === pcbPadDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-place-dialog [open]="dialog() === pcbPlaceDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.6 B1: BOARDSETUP's form, with the stack the worker read. -->
+<app-pcb-board-setup-dialog [open]="dialog() === pcbBoardSetupDialog" [stack]="pcbStack()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.6 B6, B7: ZONE's net, layer and rules; RULES' minimums, fab presets and net classes. -->
+<app-pcb-zone-dialog [open]="dialog() === pcbZoneDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-rules-dialog [open]="dialog() === pcbRulesDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.5 C9: "Update parts from library" and "Save to library". -->
+<app-pcb-library-dialog [mode]="pcbLibrary.mode()" [rows]="pcbLibrary.rows()" [busy]="pcbLibrary.busy()" (submitted)="pcbLibrary.apply($event)" (dismissed)="pcbLibrary.close()" />
 <app-parcels-dialog [open]="dialog() === parcelsDialog" [data]="dialogData()" [host]="parcels" (dismissed)="answerDialog(null)" />
 <app-fit-dialog [open]="dialog() === fitDialog" [data]="dialogData()" [candidates]="fitting.candidates()" [scale]="lengthScale()" [angleUnit]="angleUnit()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- Annotation PRD F1, D1, D11, D17: the forms of the blocks, attributes and text styles commands. -->

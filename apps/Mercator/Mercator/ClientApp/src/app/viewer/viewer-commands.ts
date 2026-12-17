@@ -9,6 +9,13 @@ import {
   NODE_COMMANDS,
   ORGANISE_COMMANDS,
   PARCEL_COMMANDS,
+  PCB_COMMANDS,
+  PCB_DESIGN_COMMANDS,
+  PCB_DRC,
+  PCB_ERC,
+  PCB_FREEZE,
+  PCB_SAVE_LIBRARY,
+  PCB_UPDATE,
   POINT_COMMANDS,
   SELECTION_COMMANDS,
   SURVEY_COMMANDS,
@@ -36,7 +43,7 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', ...READING_ANNOTATE_IDS]);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', 'pcbPinsOnGrid', ...READING_ANNOTATE_IDS]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -53,6 +60,19 @@ export const keyOf = (prefix: string, key: string): string => `app.${prefix}${ke
  */
 export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...DRAFTING_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  // PCB PRD §5.4 L6: the tools of a symbol and a footprint drawing, and the check of a symbol's pins.
+  ...PCB_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: 'pcbPinsOnGrid', group: 'view', aliases: [], name: keyOf('cmd', 'pcbPinsOnGrid') },
+  // PCB PRD §5.5: a design's schematic tools, and its electrical rules check in the Checks window.
+  ...PCB_DESIGN_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: PCB_ERC, group: 'view', aliases: ['ERC'], name: keyOf('cmd', PCB_ERC) },
+  // §5.6 B7: the same check from the board's side; ERC and DRC fill the Checks window together.
+  { id: PCB_DRC, group: 'view', aliases: ['DRC'], name: keyOf('cmd', PCB_DRC) },
+  // §5.5 C9: the library's newer versions into the design, and the design's changes to a component back into the library.
+  { id: PCB_UPDATE, group: 'view', aliases: ['PCBUPDATE'], name: keyOf('cmd', PCB_UPDATE) },
+  { id: PCB_SAVE_LIBRARY, group: 'view', aliases: ['PCBSAVELIB'], name: keyOf('cmd', PCB_SAVE_LIBRARY) },
+  // §5.6 B2 (D4): the board's sync stopped, or started again with what waited.
+  { id: PCB_FREEZE, group: 'view', aliases: ['FREEZE'], name: keyOf('cmd', PCB_FREEZE) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),

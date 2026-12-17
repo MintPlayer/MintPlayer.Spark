@@ -36,6 +36,11 @@ docs/
 tmp/
 # Nx cache. Pure build state, and the Dockerfile runs with --skip-nx-cache anyway.
 .nx/
+# Mercator's PCB packs as a development machine builds them (~100 MB of upstream archives, and the packs): the image's packs
+# stage downloads and builds its own from the pins.
+libs/mercator/pcb/Mercator.Pcb.Packs/.cache/
+apps/Mercator/Mercator/packs/
+apps/Mercator/Mercator/packs.building/
 # Test projects. The image never builds or runs them -- the Dockerfile restores and publishes
 # CodeCoverage.csproj alone, and no test project is an npm workspace. Measured: they were 714 MB
 # of the 742 MB context, almost all of it a leftover tests/MintPlayer.Spark.Tests/bin.stale/ that

@@ -1,0 +1,251 @@
+import {
+  addEntitiesCommand,
+  currentLayer,
+  eraseCommand,
+  headerCommand,
+  layerOfRole,
+  Line,
+  newEntitiesCommand,
+  PCB_WIRE_LAYER,
+  PcbJunction,
+  PcbLayerRole,
+  recordValueOf,
+  replaceCommand,
+  XYZ,
+  type CadDocument,
+  type Command,
+  type Entity,
+  type Operation,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
+import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
+import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { joined, type StylesHost } from '../styles/styles-host';
+import { applyBoardPlan, boardOwner, boardPlan } from './pcb-board';
+import { componentBlocks } from './pcb-library';
+import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
+
+// The schematic's followers (docs/mercator_pcb_PRD.md §5.5 C4), in the command that changes the sheet, so one undo takes back both:
+// - a wire stays on what it ended on: a moved gate, label, junction or flag takes the wire ends at its old points to its new ones
+//   (rubber-banding), unless the wire moved with it;
+// - the junctions follow the wires: a dot is added where three or more ends meet or a wire ends on another's middle (`junctionsNeeded`),
+//   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
+//   what joins them.
+
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect']);
+
+/** The last state of each handle a command's operations leave: its record, or null when it is removed. */
+function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
+  const states = new Map<string, RecordObject | null>();
+  for (const operation of operations) {
+    if (operation.op === 'put') states.set(operation.handle, operation.record);
+    else if (operation.op === 'remove') states.set(operation.handle, null);
+  }
+  return states;
+}
+
+/**
+ * The command with its followers in it: the sheet's (wires and junctions), then the board's (§5.6 B2, D4). The command alone when it
+ * changes nothing of a schematic, or the drawing is no design.
+ */
+export async function pcbFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
+  const document: CadDocument = host.view.builder.entities([]).document;
+  if (!isPcbDesign(document)) return command;
+  command = changedLocally(host, document, owner, command);
+  const followed = owner === boardOwner(document) ? command : await sheetFollowers(host, document, owner, command);
+  return boardFollowers(host, document, followed);
+}
+
+/**
+ * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
+ * go, a part's new footprint choice swaps its block, the pads take their new nets and the design's nets follow, in the same command.
+ * Nothing while the design is frozen (D4): the page counts what waits. A failure returns the command alone.
+ */
+async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
+  const design = document.header.pcb;
+  if (design === null || design.frozen) return command;
+  const board = document.modelSpace()?.handle;
+  const decode = (handle: string, record: RecordObject | null): Entity | null => {
+    if (record === null || !SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
+    const entity = host.view.builder.detached([[handle, record]])[0];
+    return entity === undefined ? null : (entity as Entity);
+  };
+  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
+  const after = finalStates(command.operations);
+  const was = finalStates(command.inverses);
+  const header = command.operations.some((operation) => operation.op === 'header');
+  const overlay = new Map<string, Entity | null>();
+  for (const [handle, record] of after) {
+    const entity = decode(handle, record);
+    if (record === null || entity !== null) overlay.set(handle, entity);
+  }
+  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decode(handle, record)));
+  if (!header && !touched) return command;
+  try {
+    const { plan, footprints } = await boardPlan(host, document, design, overlay);
+    const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
+    const sync = applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name);
+    return sync.operations.length === 0 ? command : joined(command, sync);
+  } catch {
+    return command;
+  }
+}
+
+/** The sheet's followers: rubber-banding and junctions, on the sheet `owner` (§5.5 C4). */
+async function sheetFollowers(host: StylesHost, document: CadDocument, owner: string, command: Command): Promise<Command> {
+  const { view } = host;
+  const after = finalStates(command.operations);
+  const was = finalStates(command.inverses);
+  const decode = (handle: string, record: RecordObject): Entity | null => {
+    if (!SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
+    const entity = view.builder.detached([[handle, record]])[0];
+    return entity !== undefined && isSchematicItem(entity as Entity) ? (entity as Entity) : null;
+  };
+  const nowItems = new Map<string, Entity | null>();
+  const wasItems = new Map<string, Entity>();
+  for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
+  for (const [handle, record] of was) {
+    const entity = record === null ? null : decode(handle, record);
+    if (entity !== null) wasItems.set(handle, entity);
+  }
+  const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));
+  if (!touched) return command;
+
+  try {
+    // The sheet as the command leaves it: its cells and the edit layer, with the command's own records on top.
+    const items = await sheetItems(host, owner);
+    const where = new Map([...items].map(([handle, { cell }]) => [handle, cell]));
+    const sheet = new Map([...items].map(([handle, { entity }]) => [handle, entity]));
+    for (const [handle, record] of after) {
+      if (record === null) sheet.delete(handle);
+      else {
+        const entity = nowItems.get(handle);
+        if (entity !== null && entity !== undefined && entity.owner !== null && entity.owner.handle === parseInt(owner, 16)) sheet.set(handle, entity);
+        else sheet.delete(handle);
+      }
+    }
+
+    // Rubber-banding: the points a changed item joined at, and where they are now.
+    const moved: { from: SheetPoint; to: SheetPoint }[] = [];
+    for (const [handle, before] of wasItems) {
+      const now = nowItems.get(handle);
+      if (now === null || now === undefined || isWire(before)) continue;
+      const from = connectionPoints(before);
+      const to = connectionPoints(now);
+      if (from.length !== to.length) continue;
+      from.forEach((point, i) => {
+        if (!samePoint(point, to[i])) moved.push({ from: point, to: to[i] });
+      });
+    }
+    const stretched = new Map<string, Line>();
+    if (moved.length > 0) {
+      for (const [handle, entity] of sheet) {
+        if (!isWire(entity) || after.has(handle)) continue;
+        let start: SheetPoint = [entity.startPoint.x, entity.startPoint.y];
+        let end: SheetPoint = [entity.endPoint.x, entity.endPoint.y];
+        let changed = false;
+        for (const { from, to } of moved) {
+          if (samePoint(start, from)) {
+            start = to;
+            changed = true;
+          }
+          if (samePoint(end, from)) {
+            end = to;
+            changed = true;
+          }
+        }
+        if (!changed) continue;
+        // A copy for the netlist below: the sheet's own entity is the builder's, which only the command may change.
+        const wire = Object.assign(new Line(), {
+          startPoint: new XYZ(start[0], start[1], entity.startPoint.z),
+          endPoint: new XYZ(end[0], end[1], entity.endPoint.z),
+          pcb: entity.pcb,
+        });
+        stretched.set(handle, wire);
+        sheet.set(handle, wire);
+      }
+    }
+
+    // Junctions, only where the command changed something: a dot stays where it is needed, or where two wires cross (the user's dot
+    // joins them); a dot elsewhere there goes, as does a dot that nothing touches any more.
+    const changedItems = [...wasItems.values(), ...[...nowItems.values()].filter((entity): entity is Entity => entity !== null), ...stretched.values()];
+    const affected = (point: SheetPoint): boolean =>
+      changedItems.some((entity) => (isWire(entity) ? onSegment(point, [entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]) : connectionPoints(entity).some((at) => samePoint(at, point))));
+    const schematic = new Schematic();
+    addSheet(schematic, 1, [...sheet], { handles: new Map() });
+    const needed = junctionsNeeded(schematic, 1).map((point): SheetPoint => [point.x, point.y]);
+    const neededAt = new Set(needed.map(pointKey));
+    const dots = [...sheet].filter((pair): pair is [string, PcbJunction] => pair[1] instanceof PcbJunction);
+    const dotAt = new Set(dots.map(([, dot]) => pointKey([dot.location.x, dot.location.y])));
+    const missing = needed.filter((point) => !dotAt.has(pointKey(point)) && affected(point));
+    const crossings = (point: SheetPoint): number =>
+      schematic.wires.filter((wire) => onSegment(point, [wire.x0, wire.y0], [wire.x1, wire.y1]) && !samePoint(point, [wire.x0, wire.y0]) && !samePoint(point, [wire.x1, wire.y1])).length;
+    const orphans = dots.filter(([handle, dot]) => {
+      const point: SheetPoint = [dot.location.x, dot.location.y];
+      return !after.has(handle) && affected(point) && !neededAt.has(pointKey(point)) && crossings(point) < 2;
+    });
+    if (stretched.size === 0 && missing.length === 0 && orphans.length === 0) return command;
+
+    let followed = command;
+    const tracked = await host.readShapes(
+      [...stretched.keys(), ...orphans.map(([handle]) => handle)].map((handle) => ({ handle, cell: where.get(handle) ?? null })),
+      true,
+    );
+    const byHandle = new Map(tracked.map((shape) => [shape.records[0][0], shape]));
+    const replaced = [...stretched].flatMap(([handle, wire]) => {
+      const shape = byHandle.get(handle);
+      if (shape === undefined || !(shape.entity instanceof Line)) return [];
+      shape.entity.startPoint = wire.startPoint;
+      shape.entity.endPoint = wire.endPoint;
+      return [shape];
+    });
+    if (replaced.length > 0) followed = joined(followed, replaceCommand(command.name, replaced));
+    const erased = orphans.flatMap(([handle]) => {
+      const shape = byHandle.get(handle);
+      return shape === undefined ? [] : [shape.records];
+    });
+    if (erased.length > 0) followed = joined(followed, eraseCommand(command.name, erased));
+    if (missing.length > 0) {
+      const block = document.blockRecords.entries().find((record) => record.handle === parseInt(owner, 16));
+      if (block !== undefined) {
+        const layer = document.layers.get(PCB_WIRE_LAYER) ?? layerOfRole(document, PcbLayerRole.Schematic) ?? currentLayer(document);
+        const made = missing.map((point) => Object.assign(new PcbJunction(), { location: new XYZ(point[0], point[1], 0) }));
+        addEntitiesCommand(command.name, made, block, layer, view.seed);
+        const added = newEntitiesCommand(command.name, made);
+        host.placeNew(owner, document, made, added.operations);
+        followed = joined(followed, added);
+      }
+    }
+    return followed;
+  } catch {
+    // A follower never loses the edit itself: the ERC's dangling ends and junction checks are the safety net.
+    return command;
+  }
+}
+
+/**
+ * C9: an edit inside a component's symbol or footprint block (BEDIT) makes the design's copy "changed locally", in the same command, so
+ * undo takes the mark back with the edit. The page then offers "Save to library" and reminds of it on leaving.
+ */
+function changedLocally(host: StylesHost, document: CadDocument, owner: string, command: Command): Command {
+  const ids = componentBlocks(document).get(owner);
+  const design = document.header.pcb;
+  if (ids === undefined || design === null || command.operations.length === 0) return command;
+  const fresh = design.components.filter((component) => ids.includes(component.id) && !component.changedLocally);
+  if (fresh.length === 0) return command;
+  for (const component of fresh) component.changedLocally = true;
+  const header = host.view.contentHead.document['header'] as RecordObject | undefined;
+  return joined(command, headerCommand(command.name, header, { pcb: recordValueOf(design) }, []));
+}
+
+/** Whether `point` lies on the segment from `a` to `b`, its ends included. */
+function onSegment(point: SheetPoint, a: SheetPoint, b: SheetPoint, tolerance = 1e-6): boolean {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = Math.hypot(dx, dy);
+  if (length <= tolerance) return samePoint(point, a, tolerance);
+  const cross = ((point[0] - a[0]) * dy - (point[1] - a[1]) * dx) / length;
+  if (Math.abs(cross) > tolerance) return false;
+  const along = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length;
+  return along >= -tolerance && along <= length + tolerance;
+}

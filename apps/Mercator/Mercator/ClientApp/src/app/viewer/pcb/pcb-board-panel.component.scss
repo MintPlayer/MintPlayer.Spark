@@ -1,0 +1,103 @@
+/*
+ * The Board window's tray takes what its window leaves and scrolls inside, so Freeze stays in view; as the Checks window does
+ * (pcb-checks-panel.component.scss).
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.board {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+.none {
+  margin: 0;
+  padding: 0.5rem;
+  color: var(--bs-secondary-color);
+}
+
+.tools {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+
+  button {
+    min-height: 2.25rem;
+  }
+}
+
+.frozen,
+.live {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.live {
+  color: var(--bs-secondary-color);
+}
+
+.heading {
+  margin: 0;
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 6rem;
+  overflow: auto;
+
+  td {
+    vertical-align: middle;
+  }
+
+  .designator {
+    width: 4rem;
+    font-weight: 600;
+  }
+
+  .component {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .footprint {
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+  }
+
+  .buttons {
+    width: 1%;
+    white-space: nowrap;
+  }
+}
+
+/* §5.6 B9: the grid and the unit, two compact pickers on one line that wraps on a phone. */
+.units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+
+  label {
+    margin: 0;
+  }
+
+  bs-select {
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+}

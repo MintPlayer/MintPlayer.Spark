@@ -45,6 +45,7 @@ import { elevationOf, turnedHeight } from './heights';
 import { hasStaleLinks, STALE_NODES_PROPERTY } from './nodes';
 import { symbolInsert } from './point-symbols';
 import { ANNOTATION_GEOMETRY, INSERT_GRID_ROWS, insertAttributeRows, textStyleRow, type PropertyDef, type RowGeometry } from './properties-annotation';
+import { PCB_GEOMETRY, PCB_PART_ROWS } from './properties-pcb';
 import type { StyleDisplay, StyleSize } from './styles-library';
 import { clearPaperHeight, paperHeightOf, setPaperHeight } from './text-styles';
 
@@ -506,6 +507,8 @@ const GEOMETRY: readonly RowGeometry[] = [
       surveyRow('pointNumber', (e) => (isSurveyPoint(e) ? surveyPointOf(e).number : ''), (v) => (typeof v === 'string' ? { number: v.trim() } : null)),
       surveyRow('pointHeight', (e) => surveyPointOf(e).height ?? '', (v) => (v === '' ? { height: null } : finite(v) ? { height: v } : null)),
       { key: 'block', kind: 'text', readOnly: true, get: (e: Insert) => e.block?.name ?? '' },
+      // A placed gate's designator and footprint (PCB PRD §5.5 C6).
+      ...PCB_PART_ROWS,
       positionRow('positionX', 0, (e: Insert) => e.insertPoint),
       positionRow('positionY', 1, (e: Insert) => e.insertPoint),
       // A survey point or a symbol has `pointHeight` (it is its Z, and its label says it); another block has this one.
@@ -547,6 +550,8 @@ const GEOMETRY: readonly RowGeometry[] = [
   },
   // Attribute definitions, images, underlays, viewports, dimensions, leaders, tables and MLINE (annotation PRD F1).
   ...ANNOTATION_GEOMETRY,
+  // A symbol's pin and a footprint's pad (PCB PRD §5.4 L6).
+  ...PCB_GEOMETRY,
 ];
 
 const geometryOf = (entity: Entity) => GEOMETRY.find((g) => g.test(entity));

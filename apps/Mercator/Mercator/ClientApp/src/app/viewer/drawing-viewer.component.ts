@@ -61,6 +61,9 @@ import {
   formatDrawingArea,
   formatDrawingLength,
   insUnitsOf,
+  BOARD_DECIMALS,
+  BOARD_UNITS,
+  isBoardUnit,
   LENGTH_UNITS,
   lengthScaleOf,
   parseDrawingArea,
@@ -107,6 +110,22 @@ import {
   primitiveDrafts,
   QUICK_SELECT_DIALOG,
   PARCELS_DIALOG,
+  PCB_PAD_DIALOG,
+  PCB_PLACE_DIALOG,
+  PCB_ERC,
+  BOARD_GRID,
+  PCB_FREEZE,
+  PIN_GRID,
+  type InputSettings,
+  PCB_SAVE_LIBRARY,
+  PCB_TRAY_DIALOG,
+  PCB_UPDATE,
+  PCB_PIN_DIALOG,
+  PCB_BOARD_SETUP_DIALOG,
+  PCB_DRC,
+  PCB_ROUTE_DIALOG,
+  PCB_RULES_DIALOG,
+  PCB_ZONE_DIALOG,
   RENUMBER_DIALOG,
   FIT_DIALOG,
   IDENTITY,
@@ -147,6 +166,7 @@ import {
   printScaleOf,
   unitsPerMetreOf,
   type AnnotationSpace,
+  type BoardStack,
   type SheetViewFacts,
 } from '@mintplayer/mercator-snap';
 import type { AnnotContext, ShapeGeometry } from '@mintplayer/mercator-annotate';
@@ -181,7 +201,7 @@ import { StarterService } from './starter.service';
 import { StyleDrawingHost } from './style-drawing-host';
 import { StyleLayerDialogComponent } from './style-layer-dialog.component';
 import { isStarterKey } from './local-source';
-import { isPcbKind, STYLE_DRAWING_COMMANDS } from './style-protocol';
+import { isPcbKind, STYLE_DRAWING_COMMANDS, type DrawingKind } from './style-protocol';
 import type { ClipboardPasteMode } from './view.protocol';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -208,6 +228,7 @@ import type { AnimationFrameResponse } from './animation/animation.protocol';
 import { UcsPanelComponent } from './ucs-panel.component';
 import { loadHeightModel } from './points/height-model';
 import { headOf, isDrawingFile, latin1 } from '../import/file-kind';
+import { isPartKind, pcbDesignTemplate, pcbPartTemplate } from '../import/pcb-part-template';
 import { loadLambertGrid } from './crs/lambert-grid';
 import { axesOverlay, arrowRotations, gridPath as ucsGridPath, isTurned, readoutPoint, windowPolygon } from './ucs-view';
 import type { ImportIntoRequest, ImportIntoResponse, ImportPlacedResponse } from '../import/import-into.protocol';
@@ -222,6 +243,17 @@ import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
+import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
+import { PcbLibrarySync } from './pcb/pcb-library-sync';
+import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
+import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
+import type { PcbBoardState, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
+import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
+import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
+import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
+import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
 import { ConvertCrsDialogComponent, type StoreDrawing } from './crs/convert-crs-dialog.component';
@@ -303,6 +335,8 @@ const editLayerKey = (owner: string): string => `edits:${owner}`;
 
 export { VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 
+/** How long after the last edit the board's ratsnest and fills are asked for again, in ms (PCB PRD §5.6 B6: debounced). */
+const BOARD_VIEW_DELAY = 150;
 /** The view's scale limits, the gestures' as well: units per device pixel. */
 const MIN_PIXEL = 2 ** -20;
 const MAX_PIXEL = 2 ** 32;
@@ -497,6 +531,8 @@ interface MeasureOverlay {
   linkDots: [number, number][];
   /** Annotation PRD D23: a typed number that differs from the measured length and nobody settled, marked where its text stands. Never plotted. */
   typedMarks: [number, number][];
+  /** PCB PRD §5.5 C9: the active sheet's wire ends that touch nothing, in CSS pixels. Never plotted. */
+  danglingMarks: [number, number][];
   /** The selection's grips (§5.38), in CSS pixels: cold (blue), under the cursor (green) or hot (red). */
   grips: { x: number; y: number; state: 'cold' | 'hover' | 'hot' }[];
   /** The window a click on nothing opened, to the cursor: a crossing when it runs right to left. */
@@ -535,6 +571,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   selectedDots: [],
   linkDots: [],
   typedMarks: [],
+  danglingMarks: [],
   grips: [],
   window: null,
   lasso: null,
@@ -628,6 +665,13 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    PcbPadDialogComponent,
+    PcbLibraryDialogComponent,
+    PcbPlaceDialogComponent,
+    PcbPinDialogComponent,
+    PcbBoardSetupDialogComponent,
+    PcbRulesDialogComponent,
+    PcbZoneDialogComponent,
     RenumberDialogComponent,
     ParcelsDialogComponent,
     ConvertCrsDialogComponent,
@@ -642,7 +686,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     TranslateKeyPipe,
   ],
   templateUrl: './drawing-viewer.component.html',
-  styleUrls: ['./drawing-viewer.component.scss', './drawing-viewer-marks.scss'],
+  styleUrls: ['./drawing-viewer.component.scss', './drawing-viewer-marks.scss', './drawing-viewer-overlays.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     DrawingEditSession,
@@ -988,6 +1032,16 @@ export class DrawingViewerComponent {
   readonly typedNumbersRequested = output<void>();
   /** The Timeline command asks the host for its window (D17, M7). */
   readonly timelineRequested = output<void>();
+  /** PCB PRD §5.5 C7: ERC ran; the page that docks the windows opens the Checks window. */
+  readonly checksRequested = output<void>();
+  /** §5.6 B2: FREEZE ran; the page that docks the windows opens the Board window. */
+  readonly boardRequested = output<void>();
+  /** The ERC's markers of the last check (C7); null before the first. */
+  readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
+  /** The worker is checking the design. */
+  readonly pcbChecking = signal(false);
+  /** §5.6 B2: the board's state for the Board window and the banner; null for a drawing that is no design. */
+  readonly pcbBoard = signal<PcbBoardState | null>(null);
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1009,6 +1063,18 @@ export class DrawingViewerComponent {
   protected readonly pasteSpecialOpen = signal(false);
   protected readonly quickSelectDialog = QUICK_SELECT_DIALOG;
   protected readonly renumberDialog = RENUMBER_DIALOG;
+  protected readonly pcbPinDialog = PCB_PIN_DIALOG;
+  protected readonly pcbBoardSetupDialog = PCB_BOARD_SETUP_DIALOG;
+  /** §5.6 B1: the stack BOARDSETUP's form opens with; null while the worker reads it. */
+  protected readonly pcbStack = signal<BoardStack | null>(null);
+  protected readonly pcbZoneDialog = PCB_ZONE_DIALOG;
+  protected readonly pcbRulesDialog = PCB_RULES_DIALOG;
+  /** §5.6 B6, B7: the rules, nets and copper layers RULES and ZONE open with; null while the worker reads them. */
+  protected readonly pcbRules = signal<PcbRulesFacts | null>(null);
+  /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
+  protected readonly pcbOverlay = new PcbBoardOverlay();
+  protected readonly pcbPadDialog = PCB_PAD_DIALOG;
+  protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -1172,11 +1238,24 @@ export class DrawingViewerComponent {
     const lang = here.queryParams['lang'];
     void this.router.navigate(['/query/my-drawings'], { queryParams: lang === undefined ? {} : { lang }, fragment: here.fragment ?? undefined });
   }
-  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24). */
-  readonly angleUnit = this.displayPreferences.angleUnit;
-  /** The unit lengths and coordinates are typed and shown in (D21, D22): the user's. */
-  readonly lengthUnit = this.displayPreferences.lengthUnit;
+  /**
+   * A PCB drawing is typed and shown in mm and degrees, whatever units the user surveys in (PCB PRD D10, §5.4 L6): a pin typed at
+   * 2.54 is 2.54 mm. P3 adds mil and the board's own display unit.
+   */
+  protected readonly pcb = computed(() => isPcbKind(this.styles.kind()));
+  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in a PCB drawing. */
+  readonly angleUnit = computed(() => (this.pcb() ? ('deg' as const) : this.displayPreferences.angleUnit()));
+  /**
+   * The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or in a PCB drawing mm, and in a design the
+   * design's own (mm, mil or in; PCB PRD D10, §5.6 B9).
+   */
+  readonly lengthUnit = computed(() => {
+    if (!this.pcb()) return this.displayPreferences.lengthUnit();
+    const unit = this.styles.kind() === 'PcbDesign' ? this.pcbBoard()?.displayUnit : undefined;
+    return isBoardUnit(unit) ? unit : 'mm';
+  });
   protected readonly lengthUnits = LENGTH_UNITS;
+  protected readonly boardUnits = BOARD_UNITS;
   /** The drawing's own unit, from its header (D23). */
   protected readonly drawingUnit = computed(() => drawingUnitOf(this.stylesPage.insUnits()));
   protected readonly drawingUnitLabel = computed(() => {
@@ -1184,7 +1263,11 @@ export class DrawingViewerComponent {
     return unit.unit ?? '?';
   });
   /** What converts a typed or shown length to or from drawing units. */
-  readonly lengthScale = computed(() => lengthScaleOf(this.lengthUnit(), this.stylesPage.insUnits()));
+  readonly lengthScale = computed(() => {
+    const scale = lengthScaleOf(this.lengthUnit(), this.stylesPage.insUnits());
+    // A PCB drawing shows a micrometre or finer (§5.6 B9), where a survey shows a millimetre.
+    return this.pcb() ? { ...scale, decimals: BOARD_DECIMALS[scale.unit] } : scale;
+  });
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
   readonly readout = signal<readonly (ReadoutRow & { name: string; translate: boolean })[]>([]);
@@ -1298,6 +1381,22 @@ export class DrawingViewerComponent {
   private readonly imports = inject(DrawingImportService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
+  /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
+  private pcbDesign = false;
+  /** C9: the wire ends of a design's sheet that touch nothing, drawn red; asked again on each edit and when the sheet changes. */
+  private readonly pcbDangling = signal<{ owner: string; ends: readonly (readonly [number, number])[] } | null>(null);
+  private readonly danglingFollowsSheet = effect(() => {
+    const owner = this.activeOwner();
+    untracked(() => void this.refreshDangling(owner));
+  });
+  readonly pcbLibrary = new PcbLibrarySync({
+    annotation: this.annotation,
+    spark: this.spark,
+    imports: this.imports,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+  });
   /** Styles PRD D34: the built-in patterns' lookup, fetched once the style drawings have patterns to list beside them. */
   private readonly builtInPatterns = signal<PatternOption[] | null>(null);
 
@@ -1477,8 +1576,16 @@ export class DrawingViewerComponent {
    * standard tables and objects (`libs/mercator/cad/templates`). A refusal shows as the drawing's error; it does not
    * loop, because an import that went through leaves the drawing with content.
    */
-  private async startNewDrawing(version: number): Promise<void> {
+  private async startNewDrawing(version: number, kind: DrawingKind): Promise<void> {
     try {
+      // PCB PRD §5.4 L6: a symbol and a footprint start from a template of their own (mm, the kind's layers, the part's data).
+      if (isPartKind(kind) || kind === 'PcbDesign') {
+        // §5.5 C2: a design starts from its own too: its layers, and "Sheet 1" with a frame and a title block in the user's language.
+        const template = kind === 'PcbDesign' ? await pcbDesignTemplate((key) => this.lang.t(key)) : await pcbPartTemplate(kind);
+        await this.imports.import(this.key(), version, template);
+        this.reopenDrawing();
+        return;
+      }
       const response = await fetch('/templates/new-drawing.dxf');
       if (!response.ok) throw new Error(`The new-drawing template answered ${response.status}.`);
       await this.imports.import(this.key(), version, await response.blob());
@@ -1767,8 +1874,10 @@ export class DrawingViewerComponent {
       const editKeys = (e: KeyboardEvent): void => this.editKey(e);
       document.addEventListener('keydown', editKeys, true);
       // Leaving with edits not saved asks first (§5.36); a hidden page saves at once.
+      // PCB PRD §5.5 C9: so does leaving a design with a component changed and not saved to the library.
       const unload = (e: BeforeUnloadEvent): void => {
-        if (this.editSession.save() !== 'saved') e.preventDefault();
+        const saved = this.editSession.save() === 'saved';
+        if (!saved || this.pcbLibrary.unsaved()) e.preventDefault();
       };
       const hidden = (): void => {
         if (document.visibilityState === 'hidden') {
@@ -2290,6 +2399,54 @@ export class DrawingViewerComponent {
     return values.reduce<string>((text, value, i) => text.replace(`{${i}}`, String(value)), this.lang.t(keyOf('message', key)));
   }
 
+  /**
+   * "Pins on grid" (PCB PRD §5.4 L6, D10): the symbol's pins whose free end is off the 50 mil grid, one line each, so a wire can join
+   * them. The worker reads the pins, as the drawing is only partly in memory.
+   */
+  private async checkPinsOnGrid(): Promise<void> {
+    const owner = this.activeOwner();
+    if (owner === null) return;
+    const { total, off } = await this.annotation.ask({ kind: 'pcbPins', owner });
+    if (off.length === 0) {
+      this.log(this.clipText(total === 0 ? 'pcbNoPins' : 'pcbPinsOnGrid', total));
+      return;
+    }
+    this.log(this.clipText('pcbPinsOffGrid', off.length, total));
+    for (const pin of off) this.log(this.clipText('pcbPinOffGrid', pin.number, pin.name, Math.round(pin.x * 1000) / 1000, Math.round(pin.y * 1000) / 1000));
+  }
+
+  /** ERC (PCB PRD §5.5 C7, D13): the worker checks every sheet of the design; the Checks window lists what it found. */
+  async runErc(): Promise<void> {
+    if (this.pcbChecking()) return;
+    this.pcbChecking.set(true);
+    try {
+      const { markers } = await this.annotation.ask({ kind: 'pcbErc' });
+      this.pcbMarkers.set(markers);
+      const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
+      const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
+      this.log(this.clipText(errors + warnings === 0 ? 'pcbErcClean' : 'pcbErcFound', errors, warnings));
+    } finally {
+      this.pcbChecking.set(false);
+    }
+  }
+
+  /** A marker's "Show": its sheet, and its place on it. */
+  showMarker(marker: PcbMarker): void {
+    if (marker.owner === null) return;
+    this.showLayout(marker.owner);
+    this.showAt([marker.x, marker.y]);
+  }
+
+  /** A marker excluded with a reason the design keeps, or taken back (C7): one undoable change; the list shows it at once. */
+  excludeMarker({ marker, reason }: PcbExclusionAction): void {
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason } });
+    this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key ? { ...m, excluded: reason } : m)) ?? null);
+  }
+
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
   private clipSkipped(done: number, skipped: readonly { typeName: string; n: number }[], key: 'clipCopiedSome' | 'clipPastedSome'): void {
     const left = skipped.reduce((sum, s) => sum + s.n, 0);
@@ -2600,6 +2757,7 @@ export class DrawingViewerComponent {
     // Styles PRD D31: a selected symbol instance draws in the selection colour.
     this.stylesPage.selectionChanged();
     this.points.selectionChanged();
+    void this.probeSelection();
     this.pendingHot = [];
     this.refreshSelectionData();
     this.prefetchForAnnotate();
@@ -3465,6 +3623,25 @@ export class DrawingViewerComponent {
       case 'imageZone':
         this.pickImageZone();
         return;
+      case 'pcbPinsOnGrid':
+        void this.checkPinsOnGrid();
+        return;
+      case PCB_ERC:
+      case PCB_DRC:
+        this.checksRequested.emit();
+        void this.runErc();
+        return;
+      case PCB_UPDATE:
+        void this.pcbLibrary.open('update');
+        return;
+      case PCB_FREEZE:
+        // §5.6 B2 (D4): FREEZE toggles; the Board window shows it, and what waits.
+        this.boardRequested.emit();
+        this.setFrozen(!(this.pcbBoard()?.frozen ?? false));
+        return;
+      case PCB_SAVE_LIBRARY:
+        void this.pcbLibrary.open('save');
+        return;
       case 'plot':
       case 'penTables':
         // Annotation PRD M7, M13: the dialog holds the pen tables' editor too.
@@ -3741,6 +3918,26 @@ export class DrawingViewerComponent {
       queueMicrotask(() => this.answerDialog(null));
       return;
     }
+    // PCB PRD §5.6 B1: BOARDSETUP's form opens with the stack as it is, which only the worker can read.
+    if (request.kind === 'dialog' && request.dialog === PCB_BOARD_SETUP_DIALOG) {
+      this.pcbStack.set(null);
+      void this.annotation.ask({ kind: 'pcbStack' }).then(({ stack }) => this.pcbStack.set(stack));
+    }
+    // PCB PRD §5.6 B5: ROUTE and DRAG take the board as the worker reads it; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_ROUTE_DIALOG) {
+      void this.answerRouteBoard();
+      return;
+    }
+    // PCB PRD §5.6 B6, B7: ZONE's and RULES' forms open with the nets, the copper layers and the rules, which only the worker can read.
+    if (request.kind === 'dialog' && (request.dialog === PCB_ZONE_DIALOG || request.dialog === PCB_RULES_DIALOG)) {
+      this.pcbRules.set(null);
+      void this.annotation.ask({ kind: 'pcbRules' }).then(({ facts }) => this.pcbRules.set(facts));
+    }
+    // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
+      void this.answerTray();
+      return;
+    }
     // Annotation PRD D12: the check before plotting reads the parcels among the selection, and its form shows what it found.
     if (request.kind === 'dialog' && request.dialog === 'plotCheck') {
       this.plotCheck.set(null);
@@ -3895,7 +4092,16 @@ export class DrawingViewerComponent {
   private updateGrid(sketch: SketchView): void {
     const aids = this.aids();
     if (!sketch.isShown() || !aids.grid || this.state() !== 'ready') sketch.grid.set('');
-    else sketch.grid.set(ucsGridPath(sketch.getView(), this.canvasMetrics(sketch.elements.canvas), aids.gridSpacing, this.ucs.active()));
+    else sketch.grid.set(ucsGridPath(sketch.getView(), this.canvasMetrics(sketch.elements.canvas), this.pcbGridOf(sketch) ?? aids.gridSpacing, this.ucs.active()));
+  }
+
+  /**
+   * §5.6 B9 (D10): a design's grid, the board's own on the board (50 mil unless the user chose another) and the schematic's 50 mil on
+   * a sheet; null elsewhere, which takes the drafting aids' spacing. It is the grid shown and the one F9 snaps to.
+   */
+  private pcbGridOf(sketch: SketchView): number | null {
+    if (!this.pcbDesign) return null;
+    return sketch.layout?.model === true ? (this.pcbBoard()?.grid ?? BOARD_GRID.mm) : PIN_GRID;
   }
 
   /** The canvas as the coordinate systems' maths sees it. */
@@ -4493,6 +4699,13 @@ export class DrawingViewerComponent {
     });
   }
 
+  /** The drafting aids as the library's settings, with a design's grid as the snap spacing (§5.6 B9). */
+  private snapSettings(): InputSettings {
+    const settings = inputSettings(this.aids(), this.angleUnit());
+    const grid = this.pcbGridOf(this.sketch);
+    return grid === null ? settings : { ...settings, snapSpacing: grid };
+  }
+
   /** Select All (§5.45): everything drawn as vectors in the open layout; the command line says how many. */
   private selectAll(): number {
     const found = this.selection.all(this.measureContext());
@@ -4511,7 +4724,7 @@ export class DrawingViewerComponent {
       snapHidden: this.snapHiddenLayers(),
       edits: this.sketch.layout?.owner,
       input: {
-        settings: inputSettings(this.aids(), this.angleUnit()),
+        settings: this.snapSettings(),
         acquired: this.acquisition.points,
         pixels: devicePixelRatio * pixel,
         kinds: new Set(this.aids().kinds),
@@ -4555,7 +4768,7 @@ export class DrawingViewerComponent {
     const planned = this.plannedLines();
     if (planned !== null) this.plannedPlace.set(plannedTransform(planned.origin, cssMapper(view, canvas)));
     if (!tool) {
-      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.typedMarks.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
+      this.overlay.set(selected.selected.length + selected.selectedDots.length + selected.linkDots.length + selected.typedMarks.length + selected.danglingMarks.length + selected.grips.length === 0 && selected.window === null && selected.lasso === null ? null : { ...EMPTY_OVERLAY, ...selected });
       return;
     }
     tool.hover(this.hoverCss === null ? null : worldAt(view, canvas, this.hoverCss), this.measureContext());
@@ -4769,12 +4982,161 @@ export class DrawingViewerComponent {
     return found;
   }
 
+  /** PCB PRD §5.5 C9: the active sheet's wire ends that touch nothing, in CSS pixels, in view; the overlay's alone. */
+  private danglingOnScreen(view: View, canvas: HTMLCanvasElement): [number, number][] {
+    const dangling = this.pcbDangling();
+    if (dangling === null || dangling.owner !== this.activeOwner() || dangling.ends.length === 0) return [];
+    const css = cssMapper(view, canvas);
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    return dangling.ends.map(([x, y]) => css([x, y])).filter(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height).map(([x, y]) => [x, y]);
+  }
+
+  /** §5.6 B2: asks the worker for the board's state (frozen, the changes that wait, the tray); null for a drawing that is no design. */
+  private async refreshBoard(): Promise<void> {
+    if (!this.pcbDesign) {
+      if (this.pcbBoard() !== null) this.pcbBoard.set(null);
+      this.pcbOverlay.clear();
+      return;
+    }
+    this.refreshBoardView();
+    try {
+      const { state } = await this.annotation.ask({ kind: 'pcbBoard' });
+      this.pcbBoard.set(state);
+    } catch {
+      // A drawing closed or opened again meanwhile: the next edit asks again.
+    }
+  }
+
+  private boardViewTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * §5.6 B4, B6 (D12): the ratsnest and the pours' fills, asked of the worker a moment after the edits stop; the old ones stay on
+   * screen meanwhile. The worker refills only the zones whose copper changed.
+   */
+  private refreshBoardView(): void {
+    if (this.boardViewTimer !== null) clearTimeout(this.boardViewTimer);
+    this.boardViewTimer = setTimeout(() => {
+      this.boardViewTimer = null;
+      void this.annotation
+        .ask({ kind: 'pcbBoardView' })
+        .then(({ view }) => {
+          this.pcbOverlay.view.set(view);
+          this.placePcbOverlays();
+        })
+        .catch(() => undefined);
+    }, BOARD_VIEW_DELAY);
+  }
+
+  /** The overlay's paths changed while the panes may be still: each one places them now. */
+  private placePcbOverlays(): void {
+    for (const sketch of this.sketches()) this.pcbOverlay.updateOverlay(sketch);
+  }
+
+  /**
+   * §5.6 B3: cross-probing. What is selected in a design, on a sheet or on the board, names its parts and nets; every pane draws
+   * them. An empty selection clears it.
+   */
+  private async probeSelection(): Promise<void> {
+    const owner = this.activeOwner();
+    const handles = [...this.selection.handles];
+    if (!this.pcbDesign || owner === null || handles.length === 0) {
+      if (this.pcbOverlay.probe() !== null) this.pcbOverlay.probe.set(null);
+      return;
+    }
+    const seq = ++this.probeSeq;
+    try {
+      const { probe } = await this.annotation.ask({ kind: 'pcbProbe', owner, handles });
+      if (seq !== this.probeSeq) return;
+      this.pcbOverlay.probe.set(probe.board.segments.length + probe.board.dots.length + probe.sheets.length === 0 ? null : probe);
+      this.placePcbOverlays();
+    } catch {
+      // Asked again with the next selection.
+    }
+  }
+
+  private probeSeq = 0;
+
+  /** §5.6 B5: ROUTE and DRAG's board, read by the worker; the board's pane is shown for the route. */
+  private async answerRouteBoard(): Promise<void> {
+    try {
+      const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard' });
+      const model = this.layouts().find((layout) => layout.model);
+      if (board !== null && model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
+      this.answerDialog(board);
+    } catch {
+      this.answerDialog(null);
+    }
+  }
+
+  /** §5.6 B2 (D4): Freeze stops the board's sync; Unfreeze applies what waited, as one undoable step. */
+  setFrozen(frozen: boolean): void {
+    if (!this.pcbDesign) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.modify(frozen ? 'pcbFreeze' : 'pcbUnfreeze', [], { kind: 'pcb', op: { op: 'freeze', frozen } });
+  }
+
+  /** §5.6 B9 (D10): the board's grid and the design's display unit, as one undoable step. */
+  setBoardUnits(change: { grid?: number; gridUnit?: string; displayUnit?: string }): void {
+    const board = this.pcbBoard();
+    if (!this.pcbDesign || board === null) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    const op = { op: 'units' as const, grid: change.grid ?? board.grid, gridUnit: change.gridUnit ?? board.gridUnit, displayUnit: change.displayUnit ?? board.displayUnit };
+    this.modify('pcbUnits', [], { kind: 'pcb', op });
+  }
+
+  /** §5.6 B2: the tray's "Place": PLACEBOARD with that part, on the board. */
+  placeFromTray(part: number): void {
+    this.trayPart = part;
+    this.runCommand('pcbPlaceBoard');
+  }
+
+  /** The tray part PLACEBOARD takes; null takes the tray's first. Used once. */
+  private trayPart: number | null = null;
+
+  /** PLACEBOARD's part (§5.6 B2): the one the tray chose, else the first; on the board, which is model space. None left: the line says so. */
+  private async answerTray(): Promise<void> {
+    const part = this.trayPart;
+    this.trayPart = null;
+    try {
+      const { choice } = await this.annotation.ask({ kind: 'pcbTray', part });
+      if (choice === null) this.log(this.lang.t(keyOf('message', 'pcbTrayEmpty')));
+      else {
+        const model = this.layouts().find((layout) => layout.model);
+        if (model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
+      }
+      this.answerDialog(choice);
+    } catch {
+      this.answerDialog(null);
+    }
+  }
+
+  /** Asks the worker for a design's sheet's wire ends that touch nothing, and draws them (C9). */
+  private async refreshDangling(owner: string | null): Promise<void> {
+    if (!this.pcbDesign || owner === null) {
+      if (this.pcbDangling() !== null) this.pcbDangling.set(null);
+      return;
+    }
+    try {
+      const { ends } = await this.annotation.ask({ kind: 'pcbDangling', owner });
+      this.pcbDangling.set({ owner, ends });
+      this.updateMeasure();
+    } catch {
+      // A drawing closed or opened again meanwhile: the next edit or sheet asks again.
+    }
+  }
+
   /**
    * The selection as the overlay draws it (§5.37): the outlines of what is selected among the cells the view draws as
    * vectors and the edit layer, the window a mouse drags or a finger's first tap opened, to the cursor (§5.53), and the
    * nodes.
    */
-  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'typedMarks' | 'grips' | 'window' | 'lasso'> {
+  private selectionOverlay(view: View, canvas: HTMLCanvasElement): Pick<MeasureOverlay, 'selected' | 'selectedDots' | 'linkDots' | 'typedMarks' | 'danglingMarks' | 'grips' | 'window' | 'lasso'> {
     const selection = this.selection;
     // A tab that lost the lease selects nothing (§5.36).
     if (!this.editSession.editing) selection.clear();
@@ -4885,7 +5247,7 @@ export class DrawingViewerComponent {
         controls: this.lassoControls(points[points.length - 1], canvas, points.length >= 3),
       };
     }
-    return { selected, selectedDots, linkDots, typedMarks: this.typedMarksOnScreen(view, canvas), grips, window, lasso };
+    return { selected, selectedDots, linkDots, typedMarks: this.typedMarksOnScreen(view, canvas), danglingMarks: this.danglingOnScreen(view, canvas), grips, window, lasso };
   }
 
   /**
@@ -5281,6 +5643,10 @@ export class DrawingViewerComponent {
         this.storedLink.set(message.linkMode);
         // Styles PRD D23: a style drawing has its Styles panel and its Hotspot and Snap point commands.
         this.styles.opened(message.kind);
+        // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
+        this.pcbDesign = message.kind === 'PcbDesign';
+        if (this.pcbDesign) void this.pcbLibrary.opened();
+        void this.refreshBoard();
         void this.loadLinkedByDefault();
         this.renderer = renderer;
         this.layouts.set(message.layouts);
@@ -5466,6 +5832,12 @@ export class DrawingViewerComponent {
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
         this.editSession.edited(message.unsaved);
+        // PCB PRD §5.5 C9: whether a component is changed in the design now, for the reminder on leaving.
+        if (this.pcbDesign) {
+          void this.pcbLibrary.edited();
+          void this.refreshDangling(this.activeOwner());
+          void this.refreshBoard();
+        }
         // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
         this.refreshSelectionData();
         this.updateMeasure();
@@ -5718,7 +6090,7 @@ export class DrawingViewerComponent {
         if (!message.cancelled) this.exportError.set(message.message);
         return;
       case 'empty':
-        void this.startNewDrawing(message.version);
+        void this.startNewDrawing(message.version, message.kind);
         return;
       case 'failed': {
         this.metrics.failures.push(message.message);
@@ -5807,6 +6179,7 @@ export class DrawingViewerComponent {
       this.updateUcsOverlays(sketch);
       this.sheetViews.updateOverlay(sketch);
       this.frames.updateOverlay(sketch);
+      this.pcbOverlay.updateOverlay(sketch);
       sketch.dirty = false;
     }
     // In the frame that drew the canvas, after the tool's snap (§5.29).

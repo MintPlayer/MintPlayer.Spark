@@ -99,6 +99,8 @@ builder.Services.AddEditorSnapshots(options =>
 // The editing lease's clock.
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.Configure<MercatorQuotas>(builder.Configuration.GetSection("Mercator:Quotas"));
+// The built-in PCB packs, which /packs serves, as the server reads their index (docs/mercator_pcb_PRD.md §5.4 L8).
+builder.Services.Configure<MercatorPcbPacks>(packs => packs.Folder = Path.Combine(builder.Environment.ContentRootPath, "packs"));
 // The tiles of large scans (annotation PRD D27): where they are kept, when none are made, and the one job at a time.
 builder.Services.Configure<MercatorTileOptions>(builder.Configuration.GetSection("Mercator:Tiles"));
 builder.Services.AddHostedService<TileWorker>();
@@ -143,6 +145,7 @@ if (builder.Configuration.GetValue("Spark:HttpsRedirection", true))
 // is refused), its WebAssembly decoders (.wasm), the CJK character maps (.bcmap), the standard fonts (.pfb, .ttf) and the
 // colour profiles (.icc). The default map has none of .bcmap, .pfb and .icc, which would answer 404 (or the SPA's index.html).
 var spaContentTypes = MercatorStaticFiles.ContentTypes();
+MercatorStaticFiles.UsePacks(app, app.Environment.ContentRootPath, spaContentTypes);
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = spaContentTypes });
 app.UseSpaStaticFiles(new StaticFileOptions
 {

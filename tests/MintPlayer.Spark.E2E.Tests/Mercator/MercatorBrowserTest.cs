@@ -231,12 +231,15 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         }
     }
 
-    /// <summary>A page signed in as a new user of its own, so each test starts with an empty list.</summary>
-    protected async Task<SignedIn> SignInNewUserAsync(Device device, string name)
+    /// <summary>
+    /// A page signed in as a new user of its own, so each test starts with an empty list. <paramref name="groupName"/> puts the
+    /// user in a group: the PCB program unit's rights are the administrators' until P4 (<c>docs/mercator_pcb_PRD.md</c> D25).
+    /// </summary>
+    protected async Task<SignedIn> SignInNewUserAsync(Device device, string name, string? groupName = null)
     {
         var email = $"{name}-{Guid.NewGuid():N}@e2e.local";
         var password = $"Aa1!{Guid.NewGuid():N}";
-        var userId = await Fixture.Host.SeedUserAsync(email, password, groupName: null);
+        var userId = await Fixture.Host.SeedUserAsync(email, password, groupName);
         var page = await NewPageAsync(device);
         await BrowserSignIn.SignInAsync(page, Fixture.Host.AppUrl, email, password);
         return new SignedIn(page, userId, email, password);
@@ -325,9 +328,15 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
         page.Locator($"[data-tool-window='{window}'] [data-bb-action='command']:has([data-tool='{tool}'])");
 
     /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
-    protected static async Task RunActionAsync(IPage page, string action)
+    protected static Task RunActionAsync(IPage page, string action) => ClickInActionBarAsync(page, $".spark-actionbar [data-action='{action}']");
+
+    /// <summary>
+    /// Clicks a button of the action bar: where it shows, or in the "More" menu on a narrow screen. The bar's priority nav holds a copy of
+    /// each button for measuring and one for the menu, so only a visible one is clicked.
+    /// </summary>
+    protected static async Task ClickInActionBarAsync(IPage page, string selector)
     {
-        var button = page.Locator($".spark-actionbar [data-action='{action}']").Filter(new() { Visible = true });
+        var button = page.Locator(selector).Filter(new() { Visible = true });
         var more = page.Locator(".spark-actionbar .priority-nav-more-label").Filter(new() { Visible = true });
         await button.Or(more).First.WaitForAsync(new() { Timeout = Timeout });
         if (!await button.First.IsVisibleAsync()) await more.First.ClickAsync();

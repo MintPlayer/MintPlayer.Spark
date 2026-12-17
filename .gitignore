@@ -441,3 +441,8 @@ mail-pickup/
 # Mercator's transformation grids (CC BY 4.0 data): downloaded and checked by the core's Nx `generate` target
 # (tools/mercator-grids.mjs), served by the app at /grids/ (PRD §5.25).
 /libs/mercator/core/grids/
+# Mercator's built-in PCB part packs (docs/mercator_pcb_PRD.md §5.4 L5): built by `npx nx run Mercator.Pcb.Packs:packs` from
+# the upstream archives it caches, served by the app at /packs/. The image builds its own.
+/libs/mercator/pcb/Mercator.Pcb.Packs/.cache/
+/apps/Mercator/Mercator/packs/
+/apps/Mercator/Mercator/packs.building/

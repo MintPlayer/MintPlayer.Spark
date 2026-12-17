@@ -108,6 +108,8 @@ class PcbShape {
   var part: PcbPart? = null
   // A locked shape moves only by an explicit unlock (placed connectors, mounting holes).
   var locked: bool = false
+  // A LINE on a schematic sheet that is a wire (§5.5 C1): it joins at its ends. A line there without it is a drawing.
+  var wire: bool = false
 }
 
 // A net of the design.
@@ -143,6 +145,8 @@ class PcbRules {
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var boardThickness: f64 = 1.6
+  // The board's surface finish (D9, §5.6 B1), by its key: hasl, haslLeadFree, enig, osp, immersionSilver, immersionTin, hardGold.
+  var surfaceFinish: string = "haslLeadFree"
 }
 
 // A symbol a component shows, as one gate (D2): a multi-unit part has several.
@@ -166,6 +170,38 @@ class PcbFootprintChoice {
   var pinPads: List<PcbPinPads> = List<PcbPinPads>()
 }
 
+// How a footprint is assembled (D18): Auto derives it from the pads (all SMD, all through-hole, both, or neither); the others
+// override it. Pick-and-place lists the SMD and mixed parts, and the BOM marks the through-hole ones.
+enum PcbAssemblyType {
+  Auto = 0,
+  ThroughHole = 1,
+  Smd = 2,
+  Mixed = 3,
+  None = 4
+}
+
+// What a library part says about itself (D6, D8, D18, D19; PRD §5.4 L1): set on a symbol or a footprint drawing, never on a design.
+class PcbPartInfo {
+  // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own, and an SPDX id (CC0-1.0, CC-BY-SA-4.0).
+  // Set by the importer or the wizard, and kept through every copy and edit, so a shared part keeps its licence (#849).
+  var source: string = ""
+  var licence: string = ""
+  // The part's name where it came from (library:name), for the attribution; empty for the user's own.
+  var upstream: string = ""
+  // The library name the lists group by (D6).
+  var library: string = ""
+  var description: string = ""
+  var keywords: string = ""
+  // A link, never an uploaded file (D19).
+  var datasheet: string = ""
+  // A footprint's mask and paste expansion per side, which its pads inherit (D18). While the inherit flag is on, the board's applies.
+  var maskExpansion: f64 = 0.0
+  var pasteExpansion: f64 = 0.0
+  var inheritMask: bool = true
+  var inheritPaste: bool = true
+  var assembly: PcbAssemblyType = PcbAssemblyType.Auto
+}
+
 // The design's copy of a component (D5): what was placed, with where it came from.
 class PcbComponent {
   // Unique in the design; what PcbPart.component names.
@@ -178,14 +214,25 @@ class PcbComponent {
   var footprints: List<PcbFootprintChoice> = List<PcbFootprintChoice>()
   // The declared parameters with their defaults (Value is always one).
   var parameters: List<PcbParameter> = List<PcbParameter>()
-  // The library document it was copied from, and its revision then; empty when it was made in the design.
+  // The library document it was copied from, and when that was last changed then (its ModifiedAt, ISO 8601): a later one is a newer
+  // library version (§5.5 C9). Empty when it was made in the design.
   var libraryId: string = ""
-  var libraryRevision: i32 = 0
+  var libraryModified: string = ""
   // Changed in the design since it was copied ("changed locally", D5).
   var changedLocally: bool = false
   // Where it comes from and under which licence (D8): mercator, librepcb, kicad or own; the importer sets them.
   var source: string = ""
   var licence: string = ""
+  // For the BOM and the part's properties; the datasheet is a link (D19).
+  var description: string = ""
+  var datasheet: string = ""
+}
+
+// A check's marker the user excluded, with the reason (D13): ERC's now, DRC's in P3. The key names the marker by its code and the
+// handles of the shapes it is about, so it stays excluded while those shapes are there.
+class PcbExclusion {
+  var key: string = ""
+  var reason: string = ""
 }
 
 // The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
@@ -200,4 +247,13 @@ class PcbDesign {
   var nextId: i32 = 1
   // The schematic-to-board sync is frozen (D4): the board keeps its netlist, and the changes wait.
   var frozen: bool = false
+  // A symbol's or a footprint's own data (L1); null in a design.
+  var part: PcbPartInfo? = null
+  // The check markers the user excluded (D13).
+  var exclusions: List<PcbExclusion> = List<PcbExclusion>()
+  // The board's grid (D10), in mm: 50 mil by default; gridUnit is the unit it was chosen in, "mil" or "mm".
+  var grid: f64 = 1.27
+  var gridUnit: string = "mil"
+  // The unit a design's lengths are shown and typed in (D10): "mm", "mil" or "in". Apart from the grid's.
+  var displayUnit: string = "mm"
 }

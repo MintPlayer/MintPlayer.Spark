@@ -1,0 +1,255 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import type { PackComponent, PackFile, PackFootprint, PackIndexEntry, PackLibrary, PackSymbol } from '@mintplayer/mercator-pcb';
+import { dictToNestedPo } from '@mintplayer/ng-spark/models';
+import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
+import { firstValueFrom } from 'rxjs';
+import { fillText } from '../fill-text';
+import { DrawingUploadService } from '../import/drawing-upload.service';
+import { rowTypeResolver } from './pcb-component-rows';
+import { partId } from './pcb-parts';
+import { componentValues, fileOf, overQuota, splitRef, upstreamOf, type MyCopies, type PartRow, type PartsNeeded, type PcbUsage } from './parts-library';
+
+/** The pack index as the server serves it (`/packs/index.json.gz`): the files, and a line per part. */
+export interface PackIndexData {
+  readonly files: readonly PackFile[];
+  readonly entries: readonly PackIndexEntry[];
+}
+
+/** What a copy did: the user's part it made, or the copy they had already. */
+export interface CopyOutcome {
+  /** The drawing key of a symbol or footprint, the id of a component. */
+  readonly id: string;
+  readonly made: boolean;
+  /** A new component's page, as the server named it. */
+  readonly href?: string;
+}
+
+/** What an import of KiCad files made, and what it could not read. */
+export interface ImportOutcome {
+  readonly made: number;
+  /** The tab that shows what was made: symbols when it made any, footprints otherwise; null when it made nothing. */
+  readonly kind: 'symbol' | 'footprint' | null;
+  /** The libraries of the parts of that kind, '' for none: the page opens their groups. */
+  readonly libraries: readonly string[];
+  readonly skipped: readonly string[];
+}
+
+/** A built-in symbol or footprint, found by its reference. */
+interface FoundPart<T> {
+  readonly part: T;
+  readonly file: PackFile;
+  readonly library: string;
+  readonly upstream: string;
+}
+
+/**
+ * Reads a gzipped JSON file of the packs. The server sends the bytes as they are (a `.gz` file, not a `Content-Encoding`), so
+ * the browser decompresses them here.
+ */
+async function readPackJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok || response.body === null) throw new Error(`${url} answered ${response.status}.`);
+  return (await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()) as T;
+}
+
+/** A pack file's address: each segment of its path escaped, as a LibrePCB library's name has spaces. */
+const packUrl = (file: PackFile): string => `/packs/${file.path.split('/').map(encodeURIComponent).join('/')}`;
+
+/**
+ * The parts library (docs/mercator_pcb_PRD.md §5.4 L8, D8): the built-in packs, read once and kept for the session, and what makes a
+ * built-in part the user's own.
+ * - **A copy** makes the part's drawings in the browser, each with its part info (source, licence, the part it copies). A component
+ *   copies its symbols and footprints too, and reuses those copied before. The server checks the component against its own index.
+ * - **An import** reads KiCad's files (L3) into parts of the user's own.
+ * - Both ask the quota first (D24), so one that does not fit is refused before it starts, never halfway; a failure halfway deletes
+ *   the drawings it made.
+ */
+@Injectable({ providedIn: 'root' })
+export class PcbPartsLibraryService {
+  private readonly http = inject(HttpClient);
+  private readonly spark = inject(SparkService);
+  private readonly uploads = inject(DrawingUploadService);
+  private readonly lang = inject(SparkLanguageService);
+
+  private indexLoad: Promise<PackIndexData> | null = null;
+  private readonly libraries = new Map<string, Promise<PackLibrary>>();
+
+  /** The pack index, read on first use. A failed read is not kept: the next asks again. */
+  index(): Promise<PackIndexData> {
+    this.indexLoad ??= readPackJson<PackIndexData>('/packs/index.json.gz').catch((error: unknown) => {
+      this.indexLoad = null;
+      throw error;
+    });
+    return this.indexLoad;
+  }
+
+  /** A pack file's library, read on first use. */
+  library(file: PackFile): Promise<PackLibrary> {
+    let load = this.libraries.get(file.path);
+    if (load === undefined) {
+      load = readPackJson<PackLibrary>(packUrl(file)).catch((error: unknown) => {
+        this.libraries.delete(file.path);
+        throw error;
+      });
+      this.libraries.set(file.path, load);
+    }
+    return load;
+  }
+
+  /** How many parts the user has, and may have. */
+  usage(): Promise<PcbUsage> {
+    return firstValueFrom(this.http.get<PcbUsage>('/api/mercator/library/pcb-usage'));
+  }
+
+  /** A built-in row's part, as its library file has it, with the file. */
+  async builtIn(row: PartRow): Promise<{ file: PackFile; symbol?: PackSymbol; footprint?: PackFootprint; component?: PackComponent }> {
+    const index = await this.index();
+    const file = fileOf(index.files, row.source, row.library);
+    if (file === undefined) throw new Error(this.missing(row.library, row.name));
+    const library = await this.library(file);
+    const found =
+      row.kind === 'symbol'
+        ? { symbol: library.symbols.find((part) => part.name === row.name) }
+        : row.kind === 'footprint'
+          ? { footprint: library.footprints.find((part) => part.name === row.name) }
+          : { component: library.components.find((part) => part.name === row.name) };
+    if (Object.values(found)[0] === undefined) throw new Error(this.missing(row.library, row.name));
+    return { file, ...found };
+  }
+
+  /**
+   * Makes a built-in part the user's own, or answers the copy they have (`copies`). A component's copy also copies the symbols and
+   * footprints it names that the user has no copy of.
+   */
+  async copy(row: PartRow, copies: MyCopies): Promise<CopyOutcome> {
+    const upstream = upstreamOf(row.source, row.library, row.name);
+    const had = (row.kind === 'symbol' ? copies.symbols : row.kind === 'footprint' ? copies.footprints : copies.components).get(upstream);
+    if (had !== undefined) return { id: had, made: false };
+    const { file, symbol, footprint, component } = await this.builtIn(row);
+    if (component === undefined) {
+      await this.ensureRoom({ symbols: symbol ? 1 : 0, footprints: footprint ? 1 : 0, components: 0 });
+      const origin = { source: file.source, licence: file.licence, upstream, library: row.library };
+      const made = symbol
+        ? await this.uploads.makePcbPart(row.name, { kind: 'PcbSymbol', symbol }, {}, origin)
+        : await this.uploads.makePcbPart(row.name, { kind: 'PcbFootprint', footprint: footprint! }, {}, origin);
+      return { id: made.key, made: true };
+    }
+    return this.copyComponent(row, upstream, component, copies);
+  }
+
+  private async copyComponent(row: PartRow, upstream: string, component: PackComponent, copies: MyCopies): Promise<CopyOutcome> {
+    // Every part first, before anything is made: a part the packs do not have refuses the copy whole.
+    const symbols = new Map<string, FoundPart<PackSymbol>>();
+    for (const gate of component.gates) {
+      const found = await this.find(row.source, gate.symbol, 'symbol');
+      symbols.set(gate.symbol, found);
+    }
+    const footprints = new Map<string, FoundPart<PackFootprint>>();
+    for (const choice of component.footprints) footprints.set(choice.footprint, await this.find(row.source, choice.footprint, 'footprint'));
+    const newSymbols = new Set([...symbols.values()].map((found) => found.upstream).filter((id) => !copies.symbols.has(id)));
+    const newFootprints = new Set([...footprints.values()].map((found) => found.upstream).filter((id) => !copies.footprints.has(id)));
+    await this.ensureRoom({ symbols: newSymbols.size, footprints: newFootprints.size, components: 1 });
+
+    const made: string[] = [];
+    try {
+      const keys = new Map<string, string>();
+      const own = async <T extends PackSymbol | PackFootprint>(found: FoundPart<T>, have: ReadonlyMap<string, string>, kind: 'PcbSymbol' | 'PcbFootprint'): Promise<string> => {
+        const known = have.get(found.upstream) ?? keys.get(`${kind} ${found.upstream}`);
+        if (known !== undefined) return known;
+        const origin = { source: found.file.source, licence: found.file.licence, upstream: found.upstream, library: found.library };
+        const part = kind === 'PcbSymbol' ? { kind, symbol: found.part as PackSymbol } : { kind, footprint: found.part as PackFootprint };
+        const drawing = await this.uploads.makePcbPart(found.part.name, part as Parameters<DrawingUploadService['makePcbPart']>[1], {}, origin);
+        made.push(drawing.key);
+        keys.set(`${kind} ${found.upstream}`, drawing.key);
+        return drawing.key;
+      };
+      // The drawing id of the user's copy of each part the component names.
+      const ids = new Map<string, string>();
+      for (const [ref, found] of symbols) ids.set(ref, partId(await own(found, copies.symbols, 'PcbSymbol')));
+      for (const [ref, found] of footprints) ids.set(ref, partId(await own(found, copies.footprints, 'PcbFootprint')));
+      const types = await this.spark.getEntityTypes();
+      const componentType = types.find((type) => type.name === 'PcbComponent');
+      if (componentType === undefined) throw new Error('The model has no PcbComponent.');
+      const po = dictToNestedPo(componentValues(component, row.library, upstream, ids), componentType, rowTypeResolver(componentType, types));
+      const created = await this.spark.create(componentType.id, po);
+      if (created === null) throw new Error(this.lang.t('app.pcbNewCancelled'));
+      return { id: created.id ?? '', made: true, href: created.href };
+    } catch (error) {
+      for (const key of made) await this.uploads.discard(key);
+      throw error;
+    }
+  }
+
+  /** A component's symbol or footprint, `library:name`, in the same source's packs. */
+  private async find<K extends 'symbol' | 'footprint'>(source: string, ref: string, kind: K): Promise<FoundPart<K extends 'symbol' ? PackSymbol : PackFootprint>> {
+    const split = splitRef(ref);
+    const index = await this.index();
+    const file = split === null ? undefined : fileOf(index.files, source, split.library);
+    if (split === null || file === undefined) throw new Error(this.missing(split?.library ?? '', split?.name ?? ref));
+    const library = await this.library(file);
+    const parts: readonly (PackSymbol | PackFootprint)[] = kind === 'symbol' ? library.symbols : library.footprints;
+    const part = parts.find((candidate) => candidate.name === split.name);
+    if (part === undefined) throw new Error(this.missing(split.library, split.name));
+    return { part: part as K extends 'symbol' ? PackSymbol : PackFootprint, file, library: split.library, upstream: upstreamOf(source, split.library, split.name) };
+  }
+
+  /**
+   * "Import KiCad parts…" (§5.4 L8): symbol libraries (`.kicad_sym`) and footprints (`.kicad_mod`, from a `.pretty` folder or not),
+   * read by L3, become the user's own parts, under their library's name. What KiCad's files hold that a part cannot keep is named.
+   */
+  async importKicad(files: readonly File[]): Promise<ImportOutcome> {
+    const { readKicadFootprint, readKicadSymbols } = await import('@mintplayer/mercator-pcb');
+    const symbols: { library: string; symbol: PackSymbol }[] = [];
+    const footprints: { library: string | null; footprint: PackFootprint }[] = [];
+    const skipped: string[] = [];
+    for (const file of files) {
+      const name = file.name.toLowerCase();
+      const text = await file.text();
+      if (name.endsWith('.kicad_sym')) {
+        const library = file.name.slice(0, -'.kicad_sym'.length);
+        const read = readKicadSymbols(text, library);
+        symbols.push(...read.library.symbols.map((symbol) => ({ library, symbol })));
+        skipped.push(...read.skipped.map((skip) => `${skip.library}:${skip.name}: ${skip.reason}`));
+      } else if (name.endsWith('.kicad_mod')) {
+        // A footprint's library is its `.pretty` folder, when the files were picked with it.
+        const folder = (file.webkitRelativePath ?? '').split('/').slice(-2, -1)[0] ?? '';
+        const library = folder.toLowerCase().endsWith('.pretty') ? folder.slice(0, -'.pretty'.length) : null;
+        const read = readKicadFootprint(text, library ?? '');
+        footprints.push(...read.library.footprints.map((footprint) => ({ library, footprint })));
+        skipped.push(...read.skipped.map((skip) => `${file.name}: ${skip.reason}`));
+      } else {
+        skipped.push(fillText(this.lang.t('app.pcbPartsNotKicad'), file.name));
+      }
+    }
+    if (symbols.length + footprints.length === 0) return { made: 0, kind: null, libraries: [], skipped };
+    await this.ensureRoom({ symbols: symbols.length, footprints: footprints.length, components: 0 });
+    const made: string[] = [];
+    try {
+      for (const { library, symbol } of symbols) made.push((await this.uploads.makePcbPart(symbol.name, { kind: 'PcbSymbol', symbol }, {}, { library })).key);
+      for (const { library, footprint } of footprints) made.push((await this.uploads.makePcbPart(footprint.name, { kind: 'PcbFootprint', footprint }, {}, { library })).key);
+    } catch (error) {
+      for (const key of made) await this.uploads.discard(key);
+      throw error;
+    }
+    const shown = symbols.length > 0 ? symbols : footprints;
+    return {
+      made: made.length,
+      kind: symbols.length > 0 ? 'symbol' : 'footprint',
+      libraries: [...new Set(shown.map((part) => part.library ?? ''))],
+      skipped,
+    };
+  }
+
+  /** Refuses what does not fit the quota, before anything is made (D24). */
+  private async ensureRoom(needed: PartsNeeded): Promise<void> {
+    const over = overQuota(await this.usage(), needed);
+    if (over === null) return;
+    const kinds = { symbols: 'app.pcbPartsKindSymbols', footprints: 'app.pcbPartsKindFootprints', components: 'app.pcbPartsKindComponents' };
+    throw new Error(fillText(this.lang.t('app.pcbPartsOverQuota'), over.needed, this.lang.t(kinds[over.kind]), over.room));
+  }
+
+  private missing(library: string, name: string): string {
+    return fillText(this.lang.t('app.pcbPartsMissing'), library === '' ? name : `${library}:${name}`);
+  }
+}

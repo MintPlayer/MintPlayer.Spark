@@ -6,7 +6,7 @@ import { DwgWriterConfiguration, DxfWriterConfiguration } from './generated/io/w
 import { Notification, NotificationType } from './generated/io/notification';
 import { explodeLineStyles } from './explode-linestyle';
 import { readKeyValues, STYLE_APP } from './mercator-xdata';
-import { DxfPartWriter } from './generated/io/dxf/dxfwriter';
+import { DxfPartWriter, writeDxf, type DxfWriteResult } from './generated/io/dxf/dxfwriter';
 import { writeDwg } from './generated/io/dwg/dwgwriter';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 import { permutedSortHandles, type OrderEntry } from './draw-order-export';
@@ -106,6 +106,33 @@ const keyOf = (handle: number): string => handle.toString(16).toUpperCase();
 
 // Slices a big buffer so that a sink sees parts, not one allocation.
 const PART = 4 * 1024 * 1024;
+
+/**
+ * Writes `document`, a whole drawing in memory (a new drawing's template, a PCB part made from a pack, a style library), as a DXF the
+ * import reads back whole (`readCadFile`): its PCB data and its animation go in as XRecords, as `exportDrawing` writes them.
+ * - **Why:** the generated `writeDxf` writes only the members that have a DXF code. A new symbol's or footprint's pins, pads, layer
+ *   roles and design were lost on the way in, found by hand in "New component" (docs/mercator_pcb_PRD.md §5.4 L7, 2026-12-17).
+ * - **A drawing with neither** is written as `writeDxf` writes it, byte for byte.
+ * - ⚠️ **It changes `document`:** each PCB entity becomes its geometry with a record, and the records take handles from the seed.
+ *   Write a document that is thrown away after, as the callers' are.
+ */
+export function writeDocumentDxf(document: CadDocument, binary = false): DxfWriteResult {
+  const pcb = hasPcb(document);
+  const animated = hasAnimation(document);
+  // The whole document is in memory and the header is written last, so the records take the seed's own next handles: no range to
+  // reserve, as the export's cell-by-cell writing needs.
+  const allocate = (): number => document.header.handleSeed++;
+  if (pcb) attachDocumentPcb(document, allocate);
+  if (animated) attachDocumentAnimations(document, allocate);
+  if (pcb || animated) {
+    for (const record of document.blockRecords.entries()) {
+      // The PCB entities lowered first, so the animation of one goes with its geometry (as the export does).
+      if (pcb) attachEntityPcb(record.entities, allocate);
+      if (animated) attachEntityAnimations(record.entities, allocate);
+    }
+  }
+  return writeDxf(document, binary);
+}
 
 /**
  * Writes the drawing to `sink` in the format and version asked for. Rejects with an AbortError when `hooks.signal`

@@ -32,9 +32,23 @@ const groupOf = (bars: Map<string, readonly ToolBarGroup[]>, pane: string, id: s
 
 describe('what a bar draws', () => {
   it('names the groups and leaves out what is not shown', () => {
-    const groups = barGroups(windowOf(ALL, 'draw'), t, (command) => command !== 'hotspot' && command !== 'snapPoint');
-    expect(groups.map((group) => group.label)).toEqual(['<app.toolGroupLines>', '<app.toolGroupCircles>', '<app.toolGroupConstructions>', '<app.toolGroupShapes>', '<app.toolGroupPoints>']);
-    expect(groups.at(-1)!.buttons.map((button) => button.command)).toEqual(['point', 'insertSymbol']);
+    // A survey drawing: no style-drawing tools, and none of a PCB part's (PCB PRD §5.4 L6) or a design's (§5.5 C2), whose groups
+    // then draw empty.
+    const groups = barGroups(windowOf(ALL, 'draw'), t, (command) => command !== 'hotspot' && command !== 'snapPoint' && !command.startsWith('pcb'));
+    expect(groups.map((group) => group.label)).toEqual([
+      '<app.toolGroupLines>',
+      '<app.toolGroupCircles>',
+      '<app.toolGroupConstructions>',
+      '<app.toolGroupShapes>',
+      '<app.toolGroupPoints>',
+      '<app.toolGroupPcb>',
+      '<app.toolGroupPcbSchematic>',
+      '<app.toolGroupPcbBoard>',
+    ]);
+    expect(groups[4].buttons.map((button) => button.command)).toEqual(['point', 'insertSymbol']);
+    expect(groups[5].buttons).toEqual([]);
+    expect(groups[6].buttons).toEqual([]);
+    expect(groups[7].buttons).toEqual([]);
   });
 });
 
@@ -81,7 +95,7 @@ describe('withBarChange', () => {
       const { bars, groups } = list(tree);
       return withBarChange(tree, bars, change(groups), t, ids);
     };
-    const named = apply(ALL, (groups) => ({ type: 'group-add', label: '  Daily  ', to: { list: groups, index: 5 } }));
+    const named = apply(ALL, (groups) => ({ type: 'group-add', label: '  Daily  ', to: { list: groups, index: groups.length } }));
     expect(windowOf(named, 'draw').children!.at(-1)).toEqual({ id: 'u-1', data: { name: 'Daily' }, children: [] });
 
     const other = apply(named, (groups) => ({ type: 'group-rename', item: groups[0], label: 'Straight ones' }));
@@ -90,7 +104,7 @@ describe('withBarChange', () => {
     const back = apply(other, (groups) => ({ type: 'group-rename', item: groups[0], label: '<app.toolGroupLines>' }));
     expect(diffTree(ALL, back).filter((change) => change.op === 'set')).toEqual([]);
 
-    const moved = apply(back, (groups) => ({ type: 'move', kind: 'group', item: groups[5], from: { list: groups, index: 5 }, to: { list: groups, index: 0 } }));
+    const moved = apply(back, (groups) => ({ type: 'move', kind: 'group', item: groups.at(-1)!, from: { list: groups, index: groups.length - 1 }, to: { list: groups, index: 0 } }));
     expect(windowOf(moved, 'draw').children![0].id).toBe('u-1');
     const gone = apply(moved, (groups) => ({ type: 'group-remove', item: groups[2], from: { list: groups, index: 2 } }));
     expect(diffTree(ALL, gone)).toContainEqual({ op: 'remove', id: 'draw/circles' });

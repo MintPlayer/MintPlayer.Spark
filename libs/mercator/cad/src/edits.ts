@@ -5,12 +5,15 @@ import { Ellipse, Ray, Spline, SplineFlags, SplineFlags1, XLine } from './genera
 import { Entity } from './generated/entities/entity';
 import { Arc, Circle, Line, Point } from './generated/entities/line';
 import { Seqend } from './generated/entities/insert';
+import { TextEntity } from './generated/entities/text';
 import { LwPolyline, LwPolylineVertex } from './generated/entities/lwpolyline';
 import { Polyline3D, PolylineFlags, Vertex3D } from './generated/entities/polyline';
 import { XY, XYZ } from './generated/math/points';
 import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
 import type { SurveyPointDraft } from './survey-points';
+import { PcbLayerRole, PcbShape } from './generated/pcb/pcb';
+import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin } from './generated/pcb/pcbentities';
 
 // Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
 // undoable step. The same operations are what a save sends (M4).
@@ -174,6 +177,45 @@ export class HandleSeed {
 }
 
 /**
+ * What a PCB part's tool makes at a point (docs/mercator_pcb_PRD.md §5.4 L6): a symbol's pin, a footprint's pad, a text (a placeholder
+ * such as `{Designator}`) or the pin 1 marker. `members` are the entity's own members but its place, which is the draft's `at`.
+ * `role` (and for copper `copper`, 0 for the top and -1 for the bottom) names the layer it goes on, by the layer's PCB role, whatever
+ * the current layer is.
+ */
+export type PcbDraft =
+  | { readonly kind: 'pin'; readonly members: Partial<Omit<PcbPin, 'location'>> }
+  | { readonly kind: 'pad'; readonly members: Partial<Omit<PcbPad, 'location'>>; readonly copper: number }
+  | { readonly kind: 'text'; readonly value: string; readonly height: number; readonly role: PcbLayerRole }
+  | { readonly kind: 'marker'; readonly radius: number }
+  // The schematic's own (§5.5 C1): a junction, a no-connect flag, a label or power port.
+  | { readonly kind: 'junction' }
+  | { readonly kind: 'noConnect' }
+  | { readonly kind: 'label'; readonly members: Partial<Omit<PcbLabel, 'location'>> }
+  // A wire (§5.5 C4): a LINE from the point to `to`, marked `pcb.wire`, on the wires' layer.
+  | { readonly kind: 'wire'; readonly to: readonly [number, number] };
+
+/** The layer a design's wires go on: one of the schematic's role of its own, so they can be shown and coloured apart (§5.5 C2). */
+export const PCB_WIRE_LAYER = 'Wires';
+
+/** The role of the layer a PCB draft goes on. */
+export function pcbDraftRole(draft: PcbDraft): PcbLayerRole {
+  switch (draft.kind) {
+    case 'pin':
+    case 'junction':
+    case 'noConnect':
+    case 'label':
+    case 'wire':
+      return PcbLayerRole.Schematic;
+    case 'pad':
+      return PcbLayerRole.Copper;
+    case 'text':
+      return draft.role;
+    case 'marker':
+      return PcbLayerRole.SilkTop;
+  }
+}
+
+/**
  * What a drawing tool makes, in drawing units and radians (counter-clockwise from +x), as plain data a worker message
  * carries. An arc runs counter-clockwise from `start` to `end`, as DXF stores one; a polyline's vertex holds the bulge
  * of the segment that starts there.
@@ -181,7 +223,8 @@ export class HandleSeed {
 export type Draft =
   // With `survey`, a survey point (docs/mercator_surveying_PRD.md D1): whoever draws it has the block and the labels' layers,
   // and makes the INSERT. `draftEntity` alone gives the POINT both are drawn as.
-  | { readonly kind: 'point'; readonly at: readonly [number, number]; readonly survey?: SurveyPointDraft }
+  // With `pcb`, a PCB part's own entity at the point (a pin, a pad, a placeholder text, a marker): see `PcbDraft`.
+  | { readonly kind: 'point'; readonly at: readonly [number, number]; readonly survey?: SurveyPointDraft; readonly pcb?: PcbDraft }
   | { readonly kind: 'line'; readonly from: readonly [number, number]; readonly to: readonly [number, number] }
   | { readonly kind: 'circle'; readonly center: readonly [number, number]; readonly radius: number }
   | { readonly kind: 'arc'; readonly center: readonly [number, number]; readonly radius: number; readonly start: number; readonly end: number }
@@ -194,11 +237,69 @@ export type Draft =
   // A cubic spline through its fit points; the control points and knots come from them (`draftEntity`).
   | { readonly kind: 'spline'; readonly fit: readonly (readonly [number, number])[]; readonly closed: boolean };
 
+/**
+ * The layer of a PCB role (and for copper, the stack place: a negative one is the bottom-most copper layer); null when the drawing has
+ * none. A pin, a pad and a pin 1 marker go on the layer of their role, whatever the current layer is.
+ */
+export function layerOfRole(document: CadDocument, role: PcbLayerRole, copper = -1): Layer | null {
+  const roled = document.layers.entries().filter((layer) => layer.pcb?.role === role);
+  if (role !== PcbLayerRole.Copper) return roled[0] ?? null;
+  if (copper >= 0) return roled.find((layer) => layer.pcb?.copper === copper) ?? null;
+  return roled.reduce<Layer | null>((last, layer) => (last === null || (layer.pcb?.copper ?? 0) > (last.pcb?.copper ?? 0) ? layer : last), null);
+}
+
+/** The layer a draft goes on by its PCB role, or null when it is no PCB draft or the drawing has no such layer. */
+export function pcbDraftLayer(document: CadDocument, draft: Draft): Layer | null {
+  if (draft.kind !== 'point' || draft.pcb === undefined) return null;
+  if (draft.pcb.kind === 'wire') {
+    const wires = document.layers.get(PCB_WIRE_LAYER);
+    if (wires !== null) return wires;
+  }
+  return layerOfRole(document, pcbDraftRole(draft.pcb), draft.pcb.kind === 'pad' ? draft.pcb.copper : -1);
+}
+
+/** The entity of a PCB draft at `at`: a pin, a pad, a text or a circle for the pin 1 marker. */
+function pcbEntity(draft: PcbDraft, at: XYZ): Entity {
+  switch (draft.kind) {
+    case 'pin':
+      return Object.assign(new PcbPin(), draft.members, { location: at });
+    case 'pad':
+      return Object.assign(new PcbPad(), draft.members, { location: at });
+    case 'text': {
+      const text = new TextEntity();
+      text.value = draft.value;
+      text.height = draft.height;
+      text.insertPoint = at;
+      return text;
+    }
+    case 'marker': {
+      const circle = new Circle();
+      circle.center = at;
+      circle.radius = draft.radius;
+      return circle;
+    }
+    case 'junction':
+      return Object.assign(new PcbJunction(), { location: at });
+    case 'noConnect':
+      return Object.assign(new PcbNoConnect(), { location: at });
+    case 'label':
+      return Object.assign(new PcbLabel(), draft.members, { location: at });
+    case 'wire': {
+      const line = new Line();
+      line.startPoint = at;
+      line.endPoint = new XYZ(draft.to[0], draft.to[1], 0);
+      line.pcb = Object.assign(new PcbShape(), { wire: true });
+      return line;
+    }
+  }
+}
+
 /** The library's entity for a draft, without handle, owner or layer. */
 export function draftEntity(draft: Draft): Entity {
   const xyz = (p: readonly [number, number]) => new XYZ(p[0], p[1], 0);
   switch (draft.kind) {
     case 'point': {
+      if (draft.pcb !== undefined) return pcbEntity(draft.pcb, xyz(draft.at));
       const point = new Point();
       point.location = xyz(draft.at);
       return point;
