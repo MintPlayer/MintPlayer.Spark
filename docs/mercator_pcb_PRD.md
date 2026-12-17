@@ -2381,11 +2381,11 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
 - [x] **A10, design variants (main).** VARIANTS: the variants, which parts each fits and the values it changes, and the active one.
   The BOM, the pick-and-place file and the fab zip are made for the active variant; a part not fitted is crossed out on its sheet and on
   the board's fabrication layer, and stays on the board.
-- [ ] **A11, the gates.** Translations (en, fr, nl), the model synchronize (if the server's model moves), the library suites once, the
+- [x] **A11, the gates.** Translations (en, fr, nl), the model synchronize (if the server's model moves), the library suites once, the
   touched app specs and the app's spec build, the production build and its test, the E2E `MercatorPcbAdvancedTests`.
-- [ ] **A12, the hand check.** In the running app: AUTOROUTE on a two-layer board; a 4-layer board with a blind via and a pair routed
-  and tuned; the stack-up's impedance; a keep-out and teardrops; an image on the silkscreen; a hierarchical sheet with a bus; a pin
-  and a gate swap that the other side shows; a variant's BOM.
+- [x] **A12, the hand check** (in part: §9, 2026-12-17, says what was tried). In the running app: AUTOROUTE on a two-layer board; a
+  4-layer board with a blind via and a pair routed and tuned; the stack-up's impedance; a keep-out and teardrops; an image on the
+  silkscreen; a hierarchical sheet with a bus; a pin and a gate swap that the other side shows; a variant's BOM.
 
 **P6's decisions, as planned (Claude's, open to the owner's override):**
 - **A child sheet is used once.** A sheet used by two sheet symbols (repeated channels) needs each part numbered per use and the board
@@ -2688,3 +2688,28 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     with the 16 new tools in the design tool set; pcb, 376); the Mercator app's specs (1476, 172 files, whose build type-checks every
     spec and the worker); the production build and its test. No server model moved in P6. The E2E `MercatorPcbAdvancedTests`
     compiles and runs first on CI.
+  - **The hand check (A12)**, in the running app on a two-part board:
+    - **What worked:**
+      - AUTOROUTE routed both connections in one pass, in about 1.5 s, as one undo step, and says "There is nothing left to route"
+        on a routed board.
+      - The stack-up's impedance: 0.2 mm on the outer layer is 137.7 Ω, 50 Ω asks 2.785 mm, the pair 155.1 Ω.
+      - A variant that leaves U2 off crosses it out on the board and on its sheet.
+      - LENGTHGROUP with `*` takes all 14 nets, and the Lengths window shows each against the target.
+      - KEEPOUT and TEARDROPS (4 made).
+      - NEWSHEET, HLABEL and SHEETSYMBOL; the symbol's port follows the label, and a double click on the symbol opens its child.
+    - **Not tried by hand, left to their specs and the E2E:** the 4-layer board with a blind via and a pair routed and tuned, SILKIMAGE,
+      a bus, the pin and gate swaps, and the variant's BOM.
+    - **What it found, all fixed in this pull request:**
+      - **NEWSHEET stopped in every design** ("Record 82 is referred to, but missing"), from P3 on. The new sheet's title block
+        insert names its block by handle alone, and that block is new in the same command. The followers decoded the insert from the
+        command without it, and outside their `try`, so the whole command failed. They now decode a record with the command's
+        records it refers to, in turn (`withReferredRecords`, with a spec); and a decode failure inside them returns the command
+        alone, as they document.
+      - **A sheet's coordinate readout in a mil design was in mm** under the label "mil", from P3 on, while a typed point on a sheet
+        is read in the design's unit. A design's sheet now reads in its unit.
+      - **The forms:**
+        - The stack-up form was too narrow to read its kinds and numbers; it is the widest modal now.
+        - The variants' "fitted" toggle looked the same on and off; it is a switch.
+        - The Lengths window is wide and scrolls.
+    - **Left as it is:** a sheet symbol is picked by its outline, as every shape is, so the double click that opens the child is on its
+      border, not inside it.

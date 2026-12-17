@@ -4611,7 +4611,11 @@ export class DrawingViewerComponent {
     }
     const point = this.tool?.cursor?.point ?? worldAt(this.sketch.getView(), this.canvas, this.coordinateCss);
     if (this.inPaper()) {
-      this.coordinates.set({ own: coordinateRows(null, point), second: null });
+      // A PCB design's sheets are typed in the design's unit (PCB PRD D10, §5.6 B9), so a mil design reads in mil there too: a bare
+      // readout in mm beside the unit's name gave numbers that a typed point put somewhere else.
+      const scale = this.lengthScale();
+      const own = this.pcb() ? [{ label: 'X' as const, value: formatDrawingLength(point[0], scale) }, { label: 'Y' as const, value: formatDrawingLength(point[1], scale) }] : coordinateRows(null, point);
+      this.coordinates.set({ own, second: null });
       return;
     }
     const crs = this.crs();

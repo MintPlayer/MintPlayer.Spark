@@ -1,4 +1,5 @@
-<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+<!-- Five columns and a long list: wide, and the list scrolls inside the window. -->
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()" size="lg" scrollable>
   <ng-container *bsModalHeader>{{ 'app.cmdPcbLengths' | t }}</ng-container>
   @if (open()) {
     <div data-pcb-lengths>

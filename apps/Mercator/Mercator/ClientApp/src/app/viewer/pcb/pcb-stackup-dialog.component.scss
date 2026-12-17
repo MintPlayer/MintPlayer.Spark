@@ -9,8 +9,14 @@
   margin-left: 0.5rem;
 }
 
+/* Wide enough for a name, a material and a number; the kind's select for "Solder mask" beside its arrow. */
 td input {
-  min-width: 4rem;
+  min-width: 5.5rem;
+}
+
+td bs-select {
+  display: block;
+  min-width: 9.5rem;
 }
 
 .actions {

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { VALUE_PARAMETER, type VariantSettings, type VariantsAnswer } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
-import { BsToggleButtonComponent } from '@mintplayer/ng-bootstrap/checkbox';
+import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
@@ -46,6 +46,7 @@ export function settingsOf(draft: VariantDraft): VariantSettings {
   selector: 'app-pcb-variants-dialog',
   imports: [
     BsButtonTypeDirective,
+    BsCheckboxComponent,
     BsFormComponent,
     BsFormControlDirective,
     BsModalComponent,
@@ -54,7 +55,6 @@ export function settingsOf(draft: VariantDraft): VariantSettings {
     BsSelectComponent,
     BsSelectOption,
     BsTableComponent,
-    BsToggleButtonComponent,
     FormsModule,
     TranslateKeyPipe,
   ],
