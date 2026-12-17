@@ -98,7 +98,7 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
         await page.GotoAsync("/query/my-components");
 
         // The wizard's first family, a 0603 chip resistor, and its pin table, 1 and 2 (L7).
-        await page.Locator("[data-pcb-new-open]").ClickAsync(new() { Timeout = Timeout });
+        await ClickInActionBarAsync(page, "[data-pcb-new-open]");
         await Pw.Expect(page.Locator("[data-pcb-new]")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await page.Locator("[data-pcb-new-name]").FillAsync("E2E resistor");
         var create = page.Locator("[data-pcb-new-create]");

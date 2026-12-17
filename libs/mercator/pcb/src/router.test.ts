@@ -184,7 +184,9 @@ describe('drag', () => {
 });
 
 describe('no result ever breaks the clearance', () => {
-  it('on random boards, in both modes', () => {
+  // 960 routes over 12 random boards: the time is the work itself, not a wait. CI's run with coverage took 9.2 s (PR #866's Angular
+  // suites, 2026-12-17), past vitest's default 5 s, so the bound is the work's own.
+  it('on random boards, in both modes', { timeout: 60_000 }, () => {
     const rnd = random(42);
     let ok = 0;
     let shoved = 0;

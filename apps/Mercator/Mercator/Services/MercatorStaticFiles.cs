@@ -41,16 +41,14 @@ public static class MercatorStaticFiles
     public static void UsePacks(IApplicationBuilder app, string contentRoot, IContentTypeProvider contentTypes)
     {
         var root = Path.Combine(contentRoot, "packs");
-        app.Map("/packs", packs =>
+        // Middleware, not a route: the static files under their request path, then a 404 for whatever they did not serve.
+        if (Directory.Exists(root))
+            app.UseStaticFiles(new StaticFileOptions { RequestPath = "/packs", FileProvider = new PhysicalFileProvider(root), ContentTypeProvider = contentTypes });
+        app.UseWhen(context => context.Request.Path.StartsWithSegments("/packs"), packs => packs.Run(context =>
         {
-            if (Directory.Exists(root))
-                packs.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(root), ContentTypeProvider = contentTypes });
-            packs.Run(context =>
-            {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                return Task.CompletedTask;
-            });
-        });
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        }));
     }
 
     /// <summary>Brotli and gzip for the text types, SVG, the manifest, fonts, WebAssembly and modules. A drawing's JSON is large, so the fastest level.</summary>
