@@ -686,7 +686,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     TranslateKeyPipe,
   ],
   templateUrl: './drawing-viewer.component.html',
-  styleUrls: ['./drawing-viewer.component.scss', './drawing-viewer-marks.scss'],
+  styleUrls: ['./drawing-viewer.component.scss', './drawing-viewer-marks.scss', './drawing-viewer-overlays.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
     DrawingEditSession,

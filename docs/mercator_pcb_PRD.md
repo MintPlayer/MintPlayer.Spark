@@ -2222,3 +2222,6 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     a new zone went to the bottom layer and came out empty on surface-mount parts; the rules form's class table ran off a phone.
   - **Not in P3's E2E:** the S2 timings of a redraw in the other pane and of the cross-probe. P4's three-viewport E2E takes them,
     with routing by touch.
+  - **The production build's style budget:** a component's styles may have 8 kB (`project.json`), and the PCB overlay's rules
+    took the viewer's own sheet to 8.45 kB, which only a production build checks. The drawn overlays (the axes, the PCB board's and
+    the grid) moved to a sheet of their own, `drawing-viewer-overlays.scss`, as the marks had (`drawing-viewer-marks.scss`).
