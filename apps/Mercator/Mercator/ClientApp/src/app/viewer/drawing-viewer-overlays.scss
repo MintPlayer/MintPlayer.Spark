@@ -82,6 +82,14 @@
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
+
+  /* PCB PRD §5.9 A10: a part the active variant leaves off, crossed. */
+  .unfitted {
+    fill: none;
+    stroke: #e5533d;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
 }
 
 .grid-overlay {

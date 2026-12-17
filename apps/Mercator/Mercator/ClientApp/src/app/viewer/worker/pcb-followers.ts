@@ -8,7 +8,10 @@ import {
   newEntitiesCommand,
   PCB_WIRE_LAYER,
   PcbJunction,
+  PcbLabel,
+  PcbLabelKind,
   PcbLayerRole,
+  PcbSheetSymbol,
   recordValueOf,
   referenceKey,
   replaceCommand,
@@ -20,9 +23,10 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
-import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import { joined, type StylesHost } from '../styles/styles-host';
 import { applyBoardPlan, boardOwner, boardPlan } from './pcb-board';
+import { arrangePorts } from './pcb-advanced-modify';
 import { componentBlocks } from './pcb-library';
 import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
 
@@ -33,7 +37,7 @@ import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoin
 //   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
 //   what joins them.
 
-const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect']);
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol']);
 
 /** The last state of each handle a command's operations leave: its record, or null when it is removed. */
 function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
@@ -71,9 +75,66 @@ export async function pcbFollowersInCommand(host: StylesHost, owner: string, com
   const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
   command = changedLocally(host, document, owner, command);
-  const followed = owner === boardOwner(document) ? command : await sheetFollowers(host, document, owner, command);
+  const followed = owner === boardOwner(document) ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
   return boardFollowers(host, document, followed);
 }
+
+/**
+ * §5.9 A9: the sheet symbols that show this sheet keep a port for each of its hierarchical labels, in the command that changes them: a
+ * new label adds its port, a renamed or erased one takes its port away. Nothing when the command touches no label.
+ */
+async function portFollowers(host: StylesHost, document: CadDocument, owner: string, command: Command): Promise<Command> {
+  const after = finalStates(command.operations);
+  const was = finalStates(command.inverses);
+  const isLabel = (record: RecordObject | null): boolean => record !== null && String(record.$t) === 'PcbLabel';
+  if (![...after.values(), ...was.values()].some(isLabel)) return command;
+  try {
+    const layout = sheetsOf(document).find((candidate) => candidate.associatedBlock !== null && hex(candidate.associatedBlock.handle) === owner);
+    if (layout === undefined) return command;
+    // The sheet's labels as the command leaves them.
+    const decoder = stateDecoder(host, after);
+    const sheet = new Map([...(await sheetItems(host, owner))].map(([handle, { entity }]) => [handle, entity]));
+    for (const [handle, record] of after) {
+      if (record === null) sheet.delete(handle);
+      else if (isLabel(record)) {
+        const entity = decoder(handle, record);
+        if (entity !== undefined && entity.owner?.handle === parseInt(owner, 16)) sheet.set(handle, entity);
+        else sheet.delete(handle);
+      }
+    }
+    const names = [
+      ...new Set(
+        [...sheet.values()]
+          .filter((entity): entity is PcbLabel => entity instanceof PcbLabel && entity.kind === PcbLabelKind.Hierarchical && entity.name.trim() !== '')
+          .sort((a, b) => b.location.y - a.location.y || a.location.x - b.location.x)
+          .map((label) => label.name.trim()),
+      ),
+    ];
+    let followed = command;
+    for (const other of sheetsOf(document)) {
+      if (other === layout || other.associatedBlock === null) continue;
+      const otherOwner = hex(other.associatedBlock.handle);
+      const stale = [...(await sheetItems(host, otherOwner))].filter(([, { entity }]) => {
+        if (!(entity instanceof PcbSheetSymbol) || entity.sheet.toUpperCase() !== layout.name.toUpperCase()) return false;
+        const ports = arrangePorts(entity.ports, names, entity.width, entity.height);
+        return ports.length !== entity.ports.length || ports.some((port, at) => port.name !== entity.ports[at].name || port.x !== entity.ports[at].x || port.y !== entity.ports[at].y);
+      });
+      if (stale.length === 0) continue;
+      const shapes = await host.readShapes(stale.map(([handle, { cell }]) => ({ handle, cell })), true);
+      const replaced = shapes.filter((shape) => shape.entity instanceof PcbSheetSymbol);
+      for (const shape of replaced) {
+        const symbol = shape.entity as PcbSheetSymbol;
+        symbol.ports = arrangePorts(symbol.ports, names, symbol.width, symbol.height);
+      }
+      if (replaced.length > 0) followed = joined(followed, replaceCommand(command.name, replaced));
+    }
+    return followed;
+  } catch {
+    return command;
+  }
+}
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /**
  * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts

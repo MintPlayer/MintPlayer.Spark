@@ -1,5 +1,17 @@
-import { Insert, Line, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, XYZ, type Entity } from '@mintplayer/mercator-cad';
-import { Schematic, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetPin, SheetWire } from '@mintplayer/mercator-pcb';
+import { Insert, Line, PcbJunction, PcbLabel, PcbLabelKind, PcbNoConnect, PcbPin, PcbSheetSymbol, XYZ, type Entity } from '@mintplayer/mercator-cad';
+import {
+  Schematic,
+  SheetBus,
+  SheetBusSegment,
+  SheetJunction,
+  SheetLabel,
+  SheetLabelKind,
+  SheetNoConnect,
+  SheetPin,
+  SheetSymbol,
+  SheetSymbolPin,
+  SheetWire,
+} from '@mintplayer/mercator-pcb';
 import { insertSimilarity, pinEnd } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 
@@ -11,6 +23,22 @@ export type SheetPoint = readonly [number, number];
 
 /** Whether a LINE is a wire of the schematic. */
 export const isWire = (entity: Entity): entity is Line => entity instanceof Line && entity.pcb?.wire === true;
+
+/** Whether a LINE is a bus of the schematic (§5.9 A9): it joins nothing, its labels name its members. */
+export const isBus = (entity: Entity): entity is Line => entity instanceof Line && entity.pcb?.bus === true;
+
+/** A sheet symbol's ports where the parent sheet has them (§5.9 A9), each with its name. */
+export const sheetSymbolPorts = (symbol: PcbSheetSymbol): { name: string; at: SheetPoint }[] =>
+  symbol.ports.map((port) => ({ name: port.name, at: [symbol.location.x + port.x, symbol.location.y + port.y] as const }));
+
+/** The pin number a part's pin swaps put at this pin's place (§5.9 A9): the other pin of its pair, or its own. */
+export function swappedNumber(insert: Insert, number: string): string {
+  for (const swap of insert.pcb?.part?.pinSwaps ?? []) {
+    if (swap.a === number) return swap.b;
+    if (swap.b === number) return swap.a;
+  }
+  return number;
+}
 
 /** Whether an INSERT is a placed gate. */
 export const isPlacedGate = (entity: Entity): entity is Insert => entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined;
@@ -33,6 +61,7 @@ export function placedPins(insert: Insert): { pin: PcbPin; at: SheetPoint }[] {
 export function connectionPoints(entity: Entity): SheetPoint[] {
   if (isPlacedGate(entity)) return placedPins(entity).map(({ at }) => at);
   if (entity instanceof PcbJunction || entity instanceof PcbLabel || entity instanceof PcbNoConnect) return [[entity.location.x, entity.location.y]];
+  if (entity instanceof PcbSheetSymbol) return sheetSymbolPorts(entity).map(({ at }) => at);
   if (isWire(entity)) return [[entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]];
   return [];
 }
@@ -41,6 +70,7 @@ const LABEL_KINDS: Record<PcbLabelKind, SheetLabelKind> = {
   [PcbLabelKind.Local]: SheetLabelKind.Local,
   [PcbLabelKind.Global]: SheetLabelKind.Global,
   [PcbLabelKind.Power]: SheetLabelKind.Power,
+  [PcbLabelKind.Hierarchical]: SheetLabelKind.Hierarchical,
 };
 
 /** Which entity each netlist id stands for, and which gate a pin is of. */
@@ -50,9 +80,18 @@ export interface SheetIndex {
 
 /**
  * Adds a sheet's items to `schematic` as sheet `sheet`, each with an id of its own (counting on from the schematic's last), and notes
- * which handle each id is. `designatorOf` gives a placed gate's designator as the netlist names its pins (U1A: U1).
+ * which handle each id is. `designatorOf` gives a placed gate's designator as the netlist names its pins (U1A: U1). `sheetOf` gives
+ * the number of a sheet by its layout's name, for a sheet symbol's child (§5.9 A9); a symbol whose child is no sheet is left out.
+ * A part's pin swaps put the other pin's number at a swapped pin's place, so its net reaches the other pin's pads.
  */
-export function addSheet(schematic: Schematic, sheet: number, entities: readonly (readonly [string, Entity])[], index: SheetIndex, designatorOf: (insert: Insert) => string = (insert) => insert.pcb?.part?.designator ?? ''): void {
+export function addSheet(
+  schematic: Schematic,
+  sheet: number,
+  entities: readonly (readonly [string, Entity])[],
+  index: SheetIndex,
+  designatorOf: (insert: Insert) => string = (insert) => insert.pcb?.part?.designator ?? '',
+  sheetOf: (name: string) => number | null = () => null,
+): void {
   let id = Math.max(0, ...index.handles.keys());
   const take = (handle: string): number => {
     id += 1;
@@ -75,9 +114,22 @@ export function addSheet(schematic: Schematic, sheet: number, entities: readonly
       const part = entity.pcb!.part!;
       for (const { pin, at } of placedPins(entity)) {
         const item = new SheetPin();
-        Object.assign(item, { id: take(handle), sheet, x: at[0], y: at[1], part: part.id, designator: designatorOf(entity), gate: part.gate, number: pin.number, name: pin.name, pinType: pin.pinType });
+        const number = swappedNumber(entity, pin.number);
+        Object.assign(item, { id: take(handle), sheet, x: at[0], y: at[1], part: part.id, designator: designatorOf(entity), gate: part.gate, number, name: pin.name, pinType: pin.pinType });
         schematic.pins.push(item);
       }
+    } else if (isBus(entity)) {
+      const bus = new SheetBus();
+      const segment = Object.assign(new SheetBusSegment(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y });
+      Object.assign(bus, { id: take(handle), sheet, segments: [segment] });
+      schematic.buses.push(bus);
+    } else if (entity instanceof PcbSheetSymbol) {
+      const child = sheetOf(entity.sheet);
+      if (child === null || child === sheet) continue;
+      const symbol = new SheetSymbol();
+      const pins = sheetSymbolPorts(entity).map(({ name, at }) => Object.assign(new SheetSymbolPin(), { id: take(handle), name, x: at[0], y: at[1] }));
+      Object.assign(symbol, { id: take(handle), sheet, child, x: entity.location.x, y: entity.location.y, pins });
+      schematic.symbols.push(symbol);
     } else if (entity instanceof PcbJunction) {
       const item = new SheetJunction();
       Object.assign(item, { id: take(handle), sheet, x: entity.location.x, y: entity.location.y });
@@ -113,7 +165,8 @@ export async function sheetItems(host: StylesHost, owner: string): Promise<Map<s
 }
 
 /** Whether an entity is one the netlist reads: a wire, a placed gate, a junction, a label or a no-connect flag. */
-export const isSchematicItem = (entity: Entity): boolean => isWire(entity) || isPlacedGate(entity) || entity instanceof PcbJunction || entity instanceof PcbLabel || entity instanceof PcbNoConnect;
+export const isSchematicItem = (entity: Entity): boolean =>
+  isWire(entity) || isBus(entity) || isPlacedGate(entity) || entity instanceof PcbJunction || entity instanceof PcbLabel || entity instanceof PcbNoConnect || entity instanceof PcbSheetSymbol;
 
 /** Whether two points are one, within the netlist's tolerance (in drawing units: mm). */
 export const samePoint = (a: SheetPoint, b: SheetPoint, tolerance = 1e-6): boolean => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance;

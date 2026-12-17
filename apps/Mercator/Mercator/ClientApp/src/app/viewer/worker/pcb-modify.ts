@@ -9,6 +9,7 @@ import {
   PcbLayerRole,
   PcbParameter,
   PcbPart,
+  PcbPinSwap,
   PcbRotationOffset,
   PcbShape,
   recordValueOf,
@@ -57,6 +58,9 @@ import {
   zoneCommand as zoneEdit,
 } from './pcb-board-edits';
 import { outlineCommand, stackCommand } from './pcb-board-setup';
+import { advancedModify } from './pcb-advanced-modify';
+import { dimensionsInUnit } from './annotations/worker-glue';
+import { oneStep } from './sheet-modify';
 
 // The worker's side of a PCB design's own changes (docs/mercator_pcb_PRD.md §5.5 C3, C6, C7): the copy of a component with its blocks,
 // a placed gate, ANNOTATE and an excluded check. Each is one undoable command; the design's data (`header.pcb`) changes through a
@@ -121,8 +125,20 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (owner === undefined) throw new Error(`The drawing has no block record ${request.owner}.`);
     const parts = lastParts.get(view) ?? new Map<string, number>();
     lastParts.set(view, parts);
-    const shape = newPart(design, component, gate.name, op.first ? undefined : parts.get(op.libraryId));
+    const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(op.libraryId)));
     parts.set(op.libraryId, shape.part!.id);
+    if (op.part !== undefined) {
+      // ADDUNIT (§5.9 A9): the gate is of a part on a sheet already, so it takes that part's designator, footprint, parameters and swaps.
+      const copy = (await placedParts(host)).find(({ entity }) => entity.pcb?.part?.id === op.part)?.entity.pcb?.part;
+      if (copy === undefined || copy === null) return nothing('pcbAddUnitNoPart');
+      Object.assign(shape.part!, {
+        designator: copy.designator,
+        footprint: copy.footprint,
+        bottom: copy.bottom,
+        parameters: copy.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+        pinSwaps: copy.pinSwaps.map((swap) => Object.assign(new PcbPinSwap(), { a: swap.a, b: swap.b })),
+      });
+    }
     const values = { [DESIGNATOR_TAG]: designatorText(shape.part!.designator, gate.name, component), [VALUE_TAG]: componentValue(component) };
     const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
     if (op.mirrored) {
@@ -342,10 +358,18 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B9 (D10): the board's grid and the design's display unit, each its own setting; a grid that is none is refused.
     if (!(op.grid > 0) || !Number.isFinite(op.grid)) return nothing();
     if (design.grid === op.grid && design.gridUnit === op.gridUnit && design.displayUnit === op.displayUnit) return nothing();
+    const unitChanged = design.displayUnit !== op.displayUnit;
     design.grid = op.grid;
     design.gridUnit = op.gridUnit;
     design.displayUnit = op.displayUnit;
-    return finish(host, request, designCommand(name, header, design), started, said);
+    const mark = view.history.last;
+    await finish(host, request, designCommand(name, header, design), started, said);
+    // §5.9 A8: the dimensions measure in the display unit; one undo takes back the unit and them.
+    if (unitChanged) {
+      await dimensionsInUnit(host, name, op.displayUnit);
+      oneStep(host, mark);
+    }
+    return;
   }
 
   if (op.op === 'parameters') {
@@ -395,6 +419,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     design.fab = op.fab;
     design.rotationOffsets = offsets;
     return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
+  // P6 (§5.9): advanced layout's own changes.
+  if (op.op !== 'exclude') {
+    const made = await advancedModify({ host, document: documentOf(view), design, owner: request.owner, name, said, designCommand: () => designCommand(name, header, design) }, op);
+    return typeof made === 'string' ? nothing(made) : made === null ? nothing() : finish(host, request, made, started, said);
   }
 
   // C7: a check the user excluded, with the reason, kept in the design; a null reason takes the exclusion back.

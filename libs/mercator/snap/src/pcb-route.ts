@@ -4,6 +4,8 @@ import { Router, type RouteResult } from '@mintplayer/mercator-pcb';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
 
+export { rulesOf as routeRulesOf };
+
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
 // follows the pointer with every move, which a worker round trip would make late. Its world is the board as the worker read it when
 // the command started (`RouteBoard`); nothing changes on the board until the route ends, as one step.
@@ -17,11 +19,45 @@ export interface RouteBoard {
   /** The copper layer a route starts on when its start is on several (the current layer when it is copper). */
   readonly layer: number;
   readonly tracks: readonly { readonly id: number; readonly handle: string; readonly layer: number; readonly net: number; readonly width: number; readonly points: readonly number[] }[];
-  readonly vias: readonly { readonly id: number; readonly net: number; readonly x: number; readonly y: number; readonly diameter: number; readonly from: number; readonly to: number }[];
-  readonly pads: readonly { readonly id: number; readonly net: number; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly round: boolean; readonly polygon: readonly number[]; readonly layers: number }[];
+  readonly vias: readonly {
+    readonly id: number;
+    readonly net: number;
+    readonly x: number;
+    readonly y: number;
+    readonly diameter: number;
+    readonly from: number;
+    readonly to: number;
+    /** Its span's height through the stack-up (§5.9 A3): what it adds to its net's length. */
+    readonly height?: number;
+  }[];
+  readonly pads: readonly {
+    readonly id: number;
+    readonly net: number;
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly round: boolean;
+    readonly polygon: readonly number[];
+    readonly layers: number;
+    /** Its footprint's handle (AUTOROUTE's selected nets, §5.9 A8). */
+    readonly handle?: string;
+  }[];
   /** Each net's rules: its class's, or the board's. */
   readonly nets: readonly { readonly id: number; readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number }[];
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
+  /** §5.9 A1: which via kinds the rules allow, and a micro via's size and the most layers it spans. */
+  readonly viaRules?: { readonly blindBuried: boolean; readonly micro: boolean; readonly microDiameter: number; readonly microDrill: number; readonly microMaxSpan: number };
+  /** §5.9 A8: the differential pairs by net, with their width and gap (the class's when the pair has none). */
+  readonly pairs?: readonly { readonly positive: number; readonly negative: number; readonly width: number; readonly gap: number; readonly maxSkew: number }[];
+  /** §5.9 A8: the length groups: their nets, target (0: the longest of them) and tolerance. */
+  readonly groups?: readonly { readonly name: string; readonly nets: readonly number[]; readonly target: number; readonly tolerance: number }[];
+  /** AUTOROUTE (§5.9 A8): the board's edge first and its cut-outs (x, y pairs), the keep-outs, and how far copper keeps from the edge. */
+  readonly outlines?: readonly (readonly number[])[];
+  readonly keepOuts?: readonly { readonly points: readonly number[]; readonly layers: number; readonly noTracks: boolean; readonly noVias: boolean }[];
+  readonly edgeClearance?: number;
+  /** AUTOROUTE: the connections still to make, the ratsnest's, each between two pads of its net. */
+  readonly ratsnest?: readonly { readonly net: number; readonly fromPad: number; readonly toPad: number }[];
 }
 
 const option = (key: string, alias: string): CommandOption => ({ key, alias });
@@ -30,6 +66,9 @@ const WALKAROUND = option('walkaround', 'W');
 const SHOVE = option('shove', 'S');
 const POSTURE = option('posture', '/');
 const VIA = option('via', 'V');
+const BLIND = option('blind', 'B');
+const MICRO = option('micro', 'M');
+const PAIR = option('pair', 'D');
 
 /** The router's modes, as `propose` takes them. */
 export const RouteMode = { Highlight: 0, Walkaround: 1, Shove: 2 } as const;
@@ -153,30 +192,133 @@ function resultDrafts(result: RouteResult): Draft[] {
 
 /**
  * ROUTE (§5.6 B5): from a pad or a track's end, a head follows the pointer at 45° (or 90°, `/` switches the corner) and a click
- * keeps it; H, W and S pick the mode (highlight collisions, walk around, shove); V puts a via at the head's end and goes on on the
- * other layer of the pair. The width and the clearance are the net class's. Enter, or a click on a pad of the net, ends the route,
- * and the route is one step: its tracks, its vias and the tracks it shoved.
+ * keeps it; H, W and S pick the mode (highlight collisions, walk around, shove); V puts a through via at the head's end and goes on
+ * on the other layer of the pair, B a blind or buried via to the next layer and M a micro via to it, as the rules allow (§5.9 A8). The
+ * width and the clearance are the net class's. Enter, or a click on a pad of the net, ends the route, and the route is one step: its
+ * tracks, its vias and the tracks it shoved. D at the start routes a differential pair as one (§5.9 A8).
  */
 export const routeCommand: CommandRun = async (io) => {
+  let pairMode = false;
   for (;;) {
     // The board is read again for each route: the next one meets the tracks the last one laid and shoved (the worker applied them).
     const board = await io.dialog<RouteBoard>({ prompt: 'pcbRouteStart', dialog: PCB_ROUTE_DIALOG });
     if (board === null) return;
-    const start = await routeStartOf(io, board);
+    const start = await routeStartOf(io, board, pairMode, (on) => (pairMode = on));
     if (start === null) return;
-    await routeFrom(io, board, start);
+    const partner = pairMode ? pairPartner(board, start) : null;
+    if (pairMode && partner === null) io.say('pcbRouteNoPair');
+    if (partner !== null) await routePairFrom(io, board, start, partner);
+    else await routeFrom(io, board, start);
   }
 };
 
-/** The route's start, asked until it is a pad or a track's end; null when Enter ends the command. */
-async function routeStartOf(io: Parameters<CommandRun>[0], board: RouteBoard): Promise<ReturnType<typeof routeStart>> {
+/** The route's start, asked until it is a pad or a track's end; null when Enter ends the command. D switches the pair mode. */
+async function routeStartOf(io: Parameters<CommandRun>[0], board: RouteBoard, pairMode: boolean, setPair: (on: boolean) => void): Promise<ReturnType<typeof routeStart>> {
+  let pair = pairMode;
   for (;;) {
-    const first = await io.point({ prompt: 'pcbRouteStart', enter: true });
+    const first = await io.point({ prompt: pair ? 'pcbRoutePairStart' : 'pcbRouteStart', enter: true, options: [PAIR] });
+    if (isOption(first, 'pair')) {
+      pair = !pair;
+      setPair(pair);
+      continue;
+    }
     if (!isPoint(first)) return null;
     const start = routeStart(board, first);
     if (start !== null) return start;
     io.say('pcbRouteNoStart');
   }
+}
+
+/** The length of a polyline (x, y pairs). */
+export function pathLength(points: readonly number[]): number {
+  let length = 0;
+  for (let i = 0; i + 3 < points.length; i += 2) length += Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
+  return length;
+}
+
+/** A net's length (§5.9 A3): its tracks, and each via's span through the stack-up. */
+export const netLength = (board: RouteBoard, net: number): number =>
+  board.tracks.filter((track) => track.net === net).reduce((sum, track) => sum + pathLength(track.points), 0) +
+  board.vias.filter((via) => via.net === net).reduce((sum, via) => sum + (via.height ?? 0), 0);
+
+/** A pair's other net and its pad nearest the start, with the pair's width and gap; null when the start's net is in no pair. */
+export function pairPartner(board: RouteBoard, start: { x: number; y: number; net: number; layer: number }): { net: number; x: number; y: number; width: number; gap: number; positive: boolean } | null {
+  const pair = board.pairs?.find((candidate) => candidate.positive === start.net || candidate.negative === start.net);
+  if (pair === undefined) return null;
+  const positive = pair.positive === start.net;
+  const other = positive ? pair.negative : pair.positive;
+  let best: RouteBoard['pads'][number] | null = null;
+  for (const pad of board.pads) {
+    if (pad.net !== other || (pad.layers & (1 << start.layer)) === 0) continue;
+    if (best === null || Math.hypot(pad.x - start.x, pad.y - start.y) < Math.hypot(best.x - start.x, best.y - start.y)) best = pad;
+  }
+  if (best === null) return null;
+  const rules = rulesOf(board, start.net);
+  return { net: other, x: best.x, y: best.y, width: pair.width > 0 ? pair.width : rules.width, gap: pair.gap > 0 ? pair.gap : rules.clearance, positive };
+}
+
+/**
+ * A differential pair's route (§5.9 A8, D14): the two pads' exits, then the pair's centre line follows the pointer as one line, its two
+ * tracks at the pair's gap; a click keeps it. W and S pick walk around or shove, `/` the corner. Enter ends, as one step of both nets.
+ */
+async function routePairFrom(
+  io: Parameters<CommandRun>[0],
+  board: RouteBoard,
+  start: { x: number; y: number; net: number; layer: number; pad: number },
+  partner: { net: number; x: number; y: number; width: number; gap: number },
+): Promise<void> {
+  const rules = rulesOf(board, start.net);
+  const router = routerOf(board, rules.clearance);
+  const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
+  let nextId = Math.max(0, ...board.tracks.map((t) => t.id), ...board.vias.map((v) => v.id), ...board.pads.map((p) => p.id)) + 1;
+  let shove = false;
+  let diagonalFirst = true;
+  const layer = start.layer;
+  const a: number[] = [start.x, start.y];
+  const b: number[] = [partner.x, partner.y];
+  const moved = new Map<number, number[]>();
+  const kept: Draft[] = [];
+  const propose = (at: Vec2): RouteResult =>
+    router.routePair(nextId, nextId + 1, 1 << layer, start.net, partner.net, partner.width, partner.gap, a[a.length - 2], a[a.length - 1], b[b.length - 2], b[b.length - 1], at[0], at[1], shove, diagonalFirst);
+  const append = (own: number[], points: readonly number[]): void => {
+    const joins = Math.hypot(points[0] - own[own.length - 2], points[1] - own[own.length - 1]) < 1e-9;
+    own.push(...(joins ? points.slice(2) : points));
+  };
+  for (;;) {
+    const answer = await io.point({
+      prompt: 'pcbRoutePairNext',
+      options: [WALKAROUND, SHOVE, POSTURE],
+      enter: true,
+      preview: (at) => [...kept, ...resultDrafts(propose(at))],
+    });
+    if (isOption(answer, 'walkaround') || isOption(answer, 'shove')) {
+      shove = isOption(answer, 'shove');
+      continue;
+    }
+    if (isOption(answer, 'posture')) {
+      diagonalFirst = !diagonalFirst;
+      continue;
+    }
+    if (!isPoint(answer)) break;
+    const result = propose(answer);
+    if (!result.ok || result.lines.length < 2) {
+      io.say('pcbRouteBlocked');
+      continue;
+    }
+    router.commit(result);
+    append(a, result.lines[0].points);
+    append(b, result.lines[1].points);
+    for (const line of result.lines.slice(2)) if (handleOf.has(line.id)) moved.set(line.id, [...line.points]);
+    kept.push(...trackOutline(result.lines[0].points, partner.width), ...trackOutline(result.lines[1].points, partner.width));
+    nextId += 2;
+  }
+  const tracks: RouteTrack[] = [
+    { copper: layer, width: partner.width, points: a, net: start.net },
+    { copper: layer, width: partner.width, points: b, net: partner.net },
+  ].filter((track) => track.points.length >= 4);
+  if (tracks.length === 0) return;
+  const shoved: RouteMoved[] = [...moved].map(([id, points]) => ({ handle: handleOf.get(id)!, points }));
+  io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net: start.net, tracks, vias: [], moved: shoved } });
 }
 
 async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start: { x: number; y: number; net: number; layer: number; pad: number }): Promise<void> {
@@ -220,7 +362,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   for (;;) {
     const answer = await io.point({
       prompt: 'pcbRouteNext',
-      options: [HIGHLIGHT, WALKAROUND, SHOVE, POSTURE, VIA],
+      options: [HIGHLIGHT, WALKAROUND, SHOVE, POSTURE, VIA, BLIND, MICRO],
       enter: true,
       preview: (at) => {
         cursor = at;
@@ -238,21 +380,34 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       posture = (posture + 1) % 4;
       continue;
     }
-    if (isOption(answer, 'via')) {
+    if (isOption(answer, 'via') || isOption(answer, 'blind') || isOption(answer, 'micro')) {
       if (board.copperCount < 2) {
         io.say('pcbRouteOneLayer');
         continue;
       }
-      const to = pairOf(layer, board.copperCount);
-      const result = router.insertVia(propose(cursor), nextId + 1, rules.viaDiameter / 2, 1 << to);
+      // §5.9 A8: a through via to the pair's other layer; a blind, buried or micro via to the next layer, as the rules allow.
+      const micro = isOption(answer, 'micro');
+      const next = isOption(answer, 'via') ? null : layer + 1 < board.copperCount ? layer + 1 : layer - 1;
+      if (isOption(answer, 'blind') && board.viaRules?.blindBuried !== true && board.copperCount > 2) {
+        io.say('pcbRouteBlindOff');
+        continue;
+      }
+      if (micro && board.viaRules?.micro !== true) {
+        io.say('pcbRouteMicroOff');
+        continue;
+      }
+      const to = next ?? pairOf(layer, board.copperCount);
+      const diameter = micro ? board.viaRules!.microDiameter : rules.viaDiameter;
+      const drill = micro ? board.viaRules!.microDrill : rules.viaDrill;
+      const result = router.insertVia(propose(cursor), nextId + 1, diameter / 2, 1 << to);
       if (!result.legal) {
         io.say('pcbRouteBlocked');
         continue;
       }
       keep(result);
       nextId += 1;
-      vias.push({ at: [result.endX, result.endY], diameter: rules.viaDiameter, drill: rules.viaDrill, from: Math.min(layer, to), to: Math.max(layer, to) });
-      kept.push({ kind: 'circle', center: [result.endX, result.endY], radius: rules.viaDiameter / 2 });
+      vias.push({ at: [result.endX, result.endY], diameter, drill, from: Math.min(layer, to), to: Math.max(layer, to), ...(micro ? { micro } : {}) });
+      kept.push({ kind: 'circle', center: [result.endX, result.endY], radius: diameter / 2 });
       layer = to;
       tracks.push({ copper: layer, points: [sx, sy] });
       continue;
