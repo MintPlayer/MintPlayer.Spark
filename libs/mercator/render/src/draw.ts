@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, markTextEntity, schematicMark,
+  PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbVia, markTextEntity, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -322,6 +322,56 @@ export class DrawContext {
   get layerZero(): Layer | null {
     return this.layer0;
   }
+
+  private mirrored: Map<Layer, Layer> | null = null;
+
+  /**
+   * The layer a part on the bottom draws a block layer's entity on (docs/mercator_pcb_PRD.md §5.7 F7): the other side's layer of the
+   * same PCB role (top silk, bottom silk; ...), copper k the mirrored copper n-1-k. A layer with no counterpart is its own. The map is
+   * built on the first flipped footprint, once per context, so a drawing without one pays nothing.
+   */
+  mirror(layer: Layer): Layer {
+    if (this.mirrored === null) this.mirrored = this.mirrorMap();
+    return this.mirrored.get(layer) ?? layer;
+  }
+
+  private mirrorMap(): Map<Layer, Layer> {
+    const pairs: [number, number][] = [
+      [PcbLayerRole.SilkTop, PcbLayerRole.SilkBottom],
+      [PcbLayerRole.MaskTop, PcbLayerRole.MaskBottom],
+      [PcbLayerRole.PasteTop, PcbLayerRole.PasteBottom],
+      [PcbLayerRole.FabTop, PcbLayerRole.FabBottom],
+      [PcbLayerRole.CourtyardTop, PcbLayerRole.CourtyardBottom],
+    ];
+    const byRole = new Map<number, Layer>();
+    const copper = new Map<number, Layer>();
+    let deepest = -1;
+    for (const layer of this.document.layers.entries()) {
+      const pcb = layer.pcb;
+      if (pcb === null || pcb.role === PcbLayerRole.None) continue;
+      if (pcb.role === PcbLayerRole.Copper) {
+        if (pcb.copper < 0) continue;
+        copper.set(pcb.copper, layer);
+        deepest = Math.max(deepest, pcb.copper);
+      } else if (!byRole.has(pcb.role)) {
+        byRole.set(pcb.role, layer);
+      }
+    }
+    const map = new Map<Layer, Layer>();
+    for (const [top, bottom] of pairs) {
+      const a = byRole.get(top);
+      const b = byRole.get(bottom);
+      if (a !== undefined && b !== undefined) {
+        map.set(a, b);
+        map.set(b, a);
+      }
+    }
+    for (const [k, layer] of copper) {
+      const other = copper.get(deepest - k);
+      if (other !== undefined) map.set(layer, other);
+    }
+    return map;
+  }
 }
 
 // What an INSERT passes to the entities of its block: its transform, what ByBlock and layer 0 resolve to, and the
@@ -335,9 +385,11 @@ interface Parent {
   depth: number;
   // The blocks being drawn, outermost first: a block that inserts itself is drawn once.
   blocks: BlockRecord[];
+  // Inside a footprint on the bottom: the block's own layers are swapped by PCB role (`DrawContext.mirror`).
+  flip: boolean;
 }
 
-const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [] };
+const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [], flip: false };
 
 /** Draws one entity of a block record (model space, a layout, a block definition) into the sink. */
 export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext, mode: LayerMode = 'shown'): void {
@@ -580,7 +632,9 @@ const MAX_DEPTH = 16;
 // merely off still draws what its block has on other layers.
 function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Parent): void {
   if (entity.isInvisible) return;
-  const layer = entity.layer === null || (entity.layer === context.layerZero && parent.layer !== null) ? parent.layer ?? entity.layer : entity.layer;
+  const inherits = entity.layer === null || (entity.layer === context.layerZero && parent.layer !== null);
+  // A footprint on the bottom draws its own layers on the other side's (F7); a layer taken from the INSERT is the board's, not the block's.
+  const layer = inherits ? parent.layer ?? entity.layer : parent.flip ? context.mirror(entity.layer!) : entity.layer;
   const name = entity.lineType?.name.toUpperCase();
   const linetypeOf = name === 'BYBLOCK' ? parent.linetype : name === 'BYLAYER' || name === undefined ? layer?.lineType ?? null : entity.lineType;
   const style = styleOf(entity, layer, linetypeOf, context, parent);
@@ -590,7 +644,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     // A table is an INSERT of its own anonymous block, so it draws here too.
     // A hidden attribute is data, not drawing: a symbol's comment (styles PRD D42) is one.
     // An attribute on a layer of its own (a survey point's label) goes with its INSERT: freezing that one's layer hides it.
-    const attached = entity.attributes.length === 0 ? parent : { ...parent, top: parent.top ?? layer };
+    // A footprint's designator and value on the bottom go on the bottom's layers, as its block does (F7).
+    const attached = entity.attributes.length === 0 ? parent : { ...parent, top: parent.top ?? layer, flip: parent.flip !== (entity.pcb?.part?.bottom === true) };
     for (const attribute of entity.attributes) if ((attribute.flags & AttributeFlags.Hidden) === 0) draw(attribute, sink, context, attached);
     if (entity.block !== null && !(context.options.instanceSymbols === true && parent.depth === 0 && isPrintSymbol(entity.block))) {
       insert(entity, entity.block, sink, context, parent, layer, style, linetypeOf);
@@ -995,15 +1050,16 @@ function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: Dr
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) {
       const cell = multiply(place, multiply(translate(c * entity.columnSpacing, r * entity.rowSpacing), shape));
-      block(record, cell, sink, context, parent, layer, style, linetype);
+      block(record, cell, sink, context, parent, layer, style, linetype, entity.pcb?.part?.bottom === true);
     }
   }
 }
 
 function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: DrawContext, parent: Parent,
-  layer: Layer | null, style: DrawStyle | null, linetype: LineType | null): void {
+  layer: Layer | null, style: DrawStyle | null, linetype: LineType | null, flipped = false): void {
   if (parent.depth >= MAX_DEPTH || parent.blocks.includes(record)) return;
   const inner: Parent = {
+    flip: parent.flip !== flipped,
     matrix: multiply(parent.matrix, matrix),
     layer,
     style,

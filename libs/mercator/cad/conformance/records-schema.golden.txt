@@ -1959,6 +1959,8 @@ PcbDesign
   grid = 1.27
   gridUnit = "mil"
   displayUnit = "mm"
+  fab = "jlcpcb"
+  rotationOffsets = []
 PcbExclusion
   key = ""
   reason = ""
@@ -2147,6 +2149,9 @@ PcbPinPads
   gate = ""
   pin = ""
   pads = []
+PcbRotationOffset
+  footprint = ""
+  degrees = 0
 PcbRules
   preset = ""
   presetChecked = ""

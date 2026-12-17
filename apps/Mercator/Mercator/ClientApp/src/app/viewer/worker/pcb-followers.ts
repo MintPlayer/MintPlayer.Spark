@@ -10,6 +10,7 @@ import {
   PcbJunction,
   PcbLayerRole,
   recordValueOf,
+  referenceKey,
   replaceCommand,
   XYZ,
   type CadDocument,
@@ -44,6 +45,24 @@ function finalStates(operations: readonly Operation[]): Map<string, RecordObject
   return states;
 }
 
+/** The records that travel with an entity's and are records of their own: an insert's attributes and their end, a 3D polyline's corners. */
+const PART_TYPES: ReadonlySet<string> = new Set(['AttributeEntity', 'Seqend', 'Vertex3D']);
+
+/**
+ * A decoder of a command's state: an entity's record with the parts that state holds of it, by their owner. An insert's record names its
+ * attributes by handle alone, and a new insert's attributes are in the command only (not yet in the document), so its record alone does
+ * not decode ("Record B5 is referred to, but missing", docs/mercator_pcb_PRD.md §5.7, the hand check).
+ */
+function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject | null>): (handle: string, record: RecordObject) => Entity | undefined {
+  const parts = new Map<string, [string, RecordObject][]>();
+  for (const [handle, record] of states) {
+    if (record === null || !PART_TYPES.has(String(record.$t))) continue;
+    const owner = referenceKey(record['owner']);
+    if (owner !== undefined) parts.set(owner, [...(parts.get(owner) ?? []), [handle, record]]);
+  }
+  return (handle, record) => host.view.builder.detached([[handle, record], ...(parts.get(handle) ?? [])])[0] as Entity | undefined;
+}
+
 /**
  * The command with its followers in it: the sheet's (wires and junctions), then the board's (§5.6 B2, D4). The command alone when it
  * changes nothing of a schematic, or the drawing is no design.
@@ -65,21 +84,25 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   const design = document.header.pcb;
   if (design === null || design.frozen) return command;
   const board = document.modelSpace()?.handle;
-  const decode = (handle: string, record: RecordObject | null): Entity | null => {
-    if (record === null || !SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
-    const entity = host.view.builder.detached([[handle, record]])[0];
-    return entity === undefined ? null : (entity as Entity);
-  };
-  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
+  const decodeIn = (states: ReadonlyMap<string, RecordObject | null>) => {
+    const decoder = stateDecoder(host, states);
+    return (handle: string, record: RecordObject | null): Entity | null => {
+      if (record === null || !SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
+      return decoder(handle, record) ?? null;
+    };
+  };
+  const decode = decodeIn(after);
+  const decodeWas = decodeIn(was);
+  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
   const header = command.operations.some((operation) => operation.op === 'header');
   const overlay = new Map<string, Entity | null>();
   for (const [handle, record] of after) {
     const entity = decode(handle, record);
     if (record === null || entity !== null) overlay.set(handle, entity);
   }
-  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decode(handle, record)));
+  const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
   if (!header && !touched) return command;
   try {
     const { plan, footprints } = await boardPlan(host, document, design, overlay);
@@ -96,16 +119,21 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
   const { view } = host;
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
-  const decode = (handle: string, record: RecordObject): Entity | null => {
-    if (!SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
-    const entity = view.builder.detached([[handle, record]])[0];
-    return entity !== undefined && isSchematicItem(entity as Entity) ? (entity as Entity) : null;
+  const decodeIn = (states: ReadonlyMap<string, RecordObject | null>) => {
+    const decoder = stateDecoder(host, states);
+    return (handle: string, record: RecordObject): Entity | null => {
+      if (!SCHEMATIC_TYPES.has(String(record.$t)) || typeof record['$k'] !== 'number') return null;
+      const entity = decoder(handle, record);
+      return entity !== undefined && isSchematicItem(entity) ? entity : null;
+    };
   };
+  const decode = decodeIn(after);
+  const decodeWas = decodeIn(was);
   const nowItems = new Map<string, Entity | null>();
   const wasItems = new Map<string, Entity>();
   for (const [handle, record] of after) nowItems.set(handle, record === null ? null : decode(handle, record));
   for (const [handle, record] of was) {
-    const entity = record === null ? null : decode(handle, record);
+    const entity = record === null ? null : decodeWas(handle, record);
     if (entity !== null) wasItems.set(handle, entity);
   }
   const touched = [...after.keys()].some((handle) => nowItems.get(handle) !== null || wasItems.has(handle));

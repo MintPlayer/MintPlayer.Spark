@@ -161,5 +161,20 @@ export const PCB_SAVE_LIBRARY = 'pcbSaveLibrary';
 /** The page's own sync switch (§5.6 B2, D4): Freeze stops the board's sync; again, it applies what waited, as one step. */
 export const PCB_FREEZE = 'pcbFreeze';
 
+/** The page's own output commands (§5.7 F4-F6): the fab's files as a zip, the BOM editor, the board as a drawing. */
+export const PCB_FAB = 'pcbFab';
+export const PCB_BOM = 'pcbBom';
+export const PCB_BOARD_EXPORT = 'pcbBoardExport';
+
 /** The tools a design shows; no other drawing shows them. */
-export const PCB_DESIGN_TOOLS: readonly string[] = [...PCB_DESIGN_COMMANDS.map((command) => command.id), PCB_ERC, PCB_DRC, PCB_UPDATE, PCB_SAVE_LIBRARY, PCB_FREEZE];
+export const PCB_DESIGN_TOOLS: readonly string[] = [
+  ...PCB_DESIGN_COMMANDS.map((command) => command.id),
+  PCB_ERC,
+  PCB_DRC,
+  PCB_UPDATE,
+  PCB_SAVE_LIBRARY,
+  PCB_FREEZE,
+  PCB_FAB,
+  PCB_BOM,
+  PCB_BOARD_EXPORT,
+];

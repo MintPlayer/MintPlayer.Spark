@@ -263,6 +263,18 @@ export function holeFreePieces(polys: readonly PourPolygon[]): number[][] {
   return pieces;
 }
 
+/**
+ * A filled area as the renderer gives it (flat x, y loops in mm: a glyph's outline, a filled logo) as solid pieces without holes, for
+ * the fab files (§5.7 F3): the loops are joined even-odd, as a glyph's contours are, then cut as `holeFreePieces` cuts a pour.
+ */
+export function solidPieces(loops: readonly (readonly number[])[]): number[][] {
+  const paths: Paths64 = loops.filter((loop) => loop.length >= 6).map((loop) => makePath(loop.map((value) => Math.round(value * SCALE))));
+  if (paths.length === 0) return [];
+  const tree = new PolyTree64();
+  booleanOpWithPolyTree(ClipType.Union, paths, null, tree, FillRule.EvenOdd);
+  return holeFreePieces(collect(tree));
+}
+
 /** The flat loops the renderer's `triangulateFill` takes (first the boundary, then the holes), in mm. */
 export function loopsOf(poly: PourPolygon): number[][] {
   return [poly.outer, ...poly.holes].map((p) => p.flatMap((pt) => [pt.x / SCALE, pt.y / SCALE]));

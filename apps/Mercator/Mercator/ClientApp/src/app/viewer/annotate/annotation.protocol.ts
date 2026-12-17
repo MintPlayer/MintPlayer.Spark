@@ -1,3 +1,4 @@
+import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
   AttributeSpec,
@@ -65,7 +66,56 @@ export type AnnotationQuery =
   /** §5.6 B3: what the selection in `owner` names on every side. */
   | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[] }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
-  | { readonly kind: 'pcbRules' };
+  | { readonly kind: 'pcbRules' }
+  /** §5.7 F4: what FAB's form starts from: the fab last chosen, the turns per footprint, the footprints and the board's layers. */
+  | { readonly kind: 'pcbFabFacts' }
+  /** §5.7 F4: the fab files of the board, for the fab and the files asked for. */
+  | { readonly kind: 'pcbFab'; readonly request: PcbFabRequest }
+  /** §5.7 F5: the design's parts, for the BOM editor. */
+  | { readonly kind: 'pcbBom' }
+  /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
+  | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null };
+
+/** The formats BOARDEXPORT writes (§5.7 F6). */
+export type PcbBoardFormat = 'dxf' | 'dwg' | 'pdf';
+
+/** What FAB asks the worker for (§5.7 F4): the fab, the files beside the Gerbers and drills, and the turns per footprint. */
+export interface PcbFabRequest {
+  readonly fab: FabHouse;
+  readonly name: string;
+  readonly date: string;
+  readonly version: string;
+  readonly job: boolean;
+  readonly bom: boolean;
+  readonly cpl: boolean;
+  readonly rotationOffsets: Readonly<Record<string, number>>;
+}
+
+/** What FAB's form shows (§5.7 F4). */
+export interface PcbFabFacts {
+  readonly fab: string;
+  readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[];
+  /** The footprints the board's parts use, in order, for the turns' table. */
+  readonly footprints: readonly string[];
+  readonly parts: number;
+  /** The board has an outline: without one there is no board to make. */
+  readonly outlined: boolean;
+  /** The board's layers as a drawing names them (KiCad's names), for BOARDEXPORT. */
+  readonly layers: readonly string[];
+}
+
+/** A part of the design as the BOM editor lists it (§5.7 F5). */
+export interface PcbBomPart {
+  readonly part: number;
+  readonly designator: string;
+  readonly component: string;
+  readonly footprint: string;
+  /** On the board (a footprint is placed). */
+  readonly placed: boolean;
+  /** The part's own parameters; the component's are the defaults. */
+  readonly parameters: Readonly<Record<string, string>>;
+  readonly defaults: Readonly<Record<string, string>>;
+}
 
 /** A design's copy of a library component (PCB PRD §5.5 C9). */
 export interface PcbComponentFacts {
@@ -179,7 +229,11 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbBoardView'; readonly view: PcbBoardView }
   | { readonly kind: 'pcbRouteBoard'; readonly board: RouteBoard | null }
   | { readonly kind: 'pcbProbe'; readonly probe: PcbProbe }
-  | { readonly kind: 'pcbRules'; readonly facts: PcbRulesFacts | null };
+  | { readonly kind: 'pcbRules'; readonly facts: PcbRulesFacts | null }
+  | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
+  | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
+  | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
+  | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

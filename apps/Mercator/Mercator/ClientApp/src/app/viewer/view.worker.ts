@@ -265,6 +265,7 @@ import { setEntitiesWithFonts } from './fonts/raster-fonts';
 import { isSheetChange, oneStep, pastePictures, sheetModify } from './worker/sheet-modify';
 import { paperMmPerUnitOf, sheetScene } from './worker/sheet-scene';
 import { annotationFacts, annotationModify, answerAnnotation, isAnnotationChange } from './worker/annotation-modify';
+import { answerPcbOutputs, isPcbOutputQuery } from './worker/pcb-fab';
 import { isAnnotateChange } from './worker/annotations';
 import { pcbModify } from './worker/pcb-modify';
 import { pcbFollowersInCommand } from './worker/pcb-followers';
@@ -3844,7 +3845,9 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
                   : data.type === 'styles'
                     ? styles(view, data)
                     : data.type === 'annotation'
-                      ? answerAnnotation(stylesHost(view), data)
+                      ? isPcbOutputQuery(data.query)
+                        ? answerPcbOutputs(stylesHost(view), data, data.query)
+                        : answerAnnotation(stylesHost(view), data)
                       : data.type === 'annotate'
                         ? answerAnnotateQuery(stylesHost(view), data)
                         : answerQuickSelect(view, data),

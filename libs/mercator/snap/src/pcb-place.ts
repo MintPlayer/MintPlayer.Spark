@@ -326,7 +326,18 @@ export type PcbOp =
   /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */
   | { readonly op: 'rules'; readonly rules: PcbRulesSettings }
   // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
-  | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string };
+  | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
+  // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
+  | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
+  // §5.7 F4: the fab the files are made for, and the pick-and-place file's turn per footprint.
+  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] };
+
+/** A parameter of a placed part set by the BOM editor (§5.7 F5): the part's id, the parameter's name and its new value. */
+export interface PartParameterChange {
+  readonly part: number;
+  readonly name: string;
+  readonly value: string;
+}
 
 /** A new track of a route: a polyline on one copper layer (by its index from the top). */
 export interface RouteTrack {

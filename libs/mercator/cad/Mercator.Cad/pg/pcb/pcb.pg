@@ -235,6 +235,13 @@ class PcbExclusion {
   var reason: string = ""
 }
 
+// A footprint's turn the pick-and-place file adds (§5.7 F4): a fab's reels hold some packages turned from the footprint's zero,
+// so its machine turns them by this much more. Degrees, counter-clockwise.
+class PcbRotationOffset {
+  var footprint: string = ""
+  var degrees: f64 = 0.0
+}
+
 // The PCB side of a drawing: a PCB design's nets, rules and components, or a library part's own data. Null in a survey drawing.
 class PcbDesign {
   // Design, Symbol or Footprint: what the drawing is, as the server's drawing kind says.
@@ -256,4 +263,7 @@ class PcbDesign {
   var gridUnit: string = "mil"
   // The unit a design's lengths are shown and typed in (D10): "mm", "mil" or "in". Apart from the grid's.
   var displayUnit: string = "mm"
+  // The fab the files were last made for (§5.7 F4), and the pick-and-place file's turn per footprint.
+  var fab: string = "jlcpcb"
+  var rotationOffsets: List<PcbRotationOffset> = List<PcbRotationOffset>()
 }

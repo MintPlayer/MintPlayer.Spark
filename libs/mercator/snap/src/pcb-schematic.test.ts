@@ -121,6 +121,9 @@ describe('WIRE routes', () => {
       'pcbUpdate',
       'pcbSaveLibrary',
       'pcbFreeze',
+      'pcbFab',
+      'pcbBom',
+      'pcbBoardExport',
     ]);
   });
 });

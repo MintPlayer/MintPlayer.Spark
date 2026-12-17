@@ -19,6 +19,7 @@ import {
   PcbPart,
   PcbPartInfo,
   PcbPinPads,
+  PcbRotationOffset,
   PcbRules,
   PcbShape,
   PcbZone,
@@ -58,7 +59,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbShape, { zone: PcbZone, part: PcbPart }],
   [PcbPart, { parameters: PcbParameter, padNets: PcbPadNet }],
-  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo, exclusions: PcbExclusion }],
+  [PcbDesign, { nets: PcbNet, netClasses: PcbNetClass, rules: PcbRules, components: PcbComponent, part: PcbPartInfo, exclusions: PcbExclusion, rotationOffsets: PcbRotationOffset }],
   [PcbComponent, { gates: PcbGate, footprints: PcbFootprintChoice, parameters: PcbParameter }],
   [PcbFootprintChoice, { pinPads: PcbPinPads }],
   [PcbPad, { layerShapes: PcbPadLayerShape }],

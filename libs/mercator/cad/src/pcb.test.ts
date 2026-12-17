@@ -50,6 +50,7 @@ import {
   restorePcb,
   toRecords,
   transformEntity,
+  writeDocumentDwg,
   writeDocumentDxf,
   writeDxf,
   TransformRefused,
@@ -409,6 +410,14 @@ describe('a DXF and a DWG', () => {
       expect(read.blockRecords.get('FP_R0603')!.entities.map((entity) => entity.constructor.name)).toEqual(['PcbPad']);
     });
   }
+
+  // §5.7 F6: a board written as a drawing goes out as a DWG too, its PCB data with it.
+  it('come back into the model when a whole document is written in memory as a DWG (writeDocumentDwg)', () => {
+    const { document, handles } = board();
+    const read = readCadFile(writeDocumentDwg(document).data).document;
+    expect(pcbRecords(read, handles)).toEqual(pcbRecords(board().document, handles));
+    expect(read.header.pcb).not.toBeNull();
+  });
 
   it('write a document with no PCB data or animation in memory as the bare writer does, byte for byte', () => {
     expect(writeDocumentDxf(template()).data).toEqual(writeDxf(template()).data);

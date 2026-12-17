@@ -9,6 +9,7 @@ import {
   PcbLayerRole,
   PcbParameter,
   PcbPart,
+  PcbRotationOffset,
   PcbShape,
   recordValueOf,
   replaceCommand,
@@ -34,6 +35,7 @@ import {
   newPart,
   refreshComponent,
   sheetsOf,
+  VALUE_PARAMETER,
   VALUE_TAG,
   type PcbChange,
   type PlacedGate,
@@ -312,10 +314,64 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return finish(host, request, designCommand(name, header, design), started, said);
   }
 
+  if (op.op === 'parameters') {
+    // §5.7 F5 (D19): the BOM editor sets a parameter on every copy of a part (its gates on the sheets and its footprint on the board),
+    // as one step; Value shows in the VALUE attribute too, which falls back to the component's when the part's is dropped.
+    const byPart = new Map<number, { name: string; value: string }[]>();
+    for (const change of op.changes) {
+      const name = change.name.trim();
+      if (name === '') continue;
+      byPart.set(change.part, [...(byPart.get(change.part) ?? []), { name, value: change.value.trim() }]);
+    }
+    const changed: PlacedCopy[] = [];
+    for (const copy of await placedParts(host)) {
+      const part = copy.entity.pcb?.part;
+      const wanted = part === null || part === undefined ? undefined : byPart.get(part.id);
+      if (part === null || part === undefined || wanted === undefined) continue;
+      let differs = false;
+      for (const { name: key, value } of wanted) {
+        const at = part.parameters.findIndex((parameter) => parameter.name.toLowerCase() === key.toLowerCase());
+        const before = at < 0 ? '' : part.parameters[at].value;
+        if (before === value) continue;
+        differs = true;
+        if (value === '') part.parameters.splice(at, 1);
+        else if (at < 0) part.parameters.push(Object.assign(new PcbParameter(), { name: key, value }));
+        else part.parameters[at].value = value;
+        if (key.toLowerCase() === VALUE_PARAMETER.toLowerCase() && copy.entity instanceof Insert) {
+          const component = componentOfPart(design, copy.entity);
+          setValue(copy.entity, value !== '' ? value : component === undefined ? '' : componentValue(component));
+        }
+      }
+      if (differs) changed.push(copy);
+    }
+    if (changed.length === 0) return nothing();
+    return finish(host, request, replaceCommand(name, changed), started, said);
+  }
+
+  if (op.op === 'fab') {
+    // §5.7 F4: the fab chosen and the turns per footprint stay in the design, for the next files; a turn of 0 is no entry.
+    const offsets = op.rotationOffsets
+      .filter((offset) => offset.footprint !== '' && Number.isFinite(offset.degrees) && offset.degrees % 360 !== 0)
+      .map((offset) => Object.assign(new PcbRotationOffset(), { footprint: offset.footprint, degrees: ((offset.degrees % 360) + 360) % 360 }));
+    const same =
+      design.fab === op.fab &&
+      design.rotationOffsets.length === offsets.length &&
+      design.rotationOffsets.every((offset, at) => offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
+    if (same) return nothing();
+    design.fab = op.fab;
+    design.rotationOffsets = offsets;
+    return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
   // C7: a check the user excluded, with the reason, kept in the design; a null reason takes the exclusion back.
   const kept = design.exclusions.filter((exclusion) => exclusion.key !== op.key);
   design.exclusions = op.reason === null ? kept : [...kept, Object.assign(new PcbExclusion(), { key: op.key, reason: op.reason })];
   return finish(host, request, designCommand(name, header, design), started, said);
+}
+
+/** A placed gate's or footprint's VALUE attribute shows `text` (§5.7 F5). */
+function setValue(insert: Insert, text: string): void {
+  for (const attribute of insert.attributes) if (attribute.tagName.toUpperCase() === VALUE_TAG) attribute.value = text;
 }
 
 /** A placed gate's DESIGNATOR attribute shows `text`. */

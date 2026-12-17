@@ -9,6 +9,10 @@ export * from './part-preview';
 export * from './component-map';
 export * from './new-component';
 export * from './pours';
+// The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
+export * from './fab-board';
+export * from './fab';
+export * from './board-document';
 // What the app needs of the wizard and the pin table, by name: both modules have helpers of the same names (ceilOf, addText).
 export { chipPreset, headerPreset, makeFootprint, sodPreset, WizardChipKind, WizardDensity, WizardFamily, WizardInput, wizardPreset } from './generated/wizard';
 export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxsymbol';

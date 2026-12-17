@@ -1927,6 +1927,16 @@
       "fr": "Numéroter les composants par préfixe (R1, R2, U1…), feuille par feuille, de haut en bas et de gauche à droite",
       "nl": "De onderdelen per prefix nummeren (R1, R2, U1…), blad per blad, van boven naar onder en van links naar rechts"
     },
+    "cmdPcbBoardExport": {
+      "en": "Board as a drawing",
+      "fr": "Carte en dessin",
+      "nl": "Printplaat als tekening"
+    },
+    "cmdPcbBoardExportTitle": {
+      "en": "Write the board as a drawing, each layer named as KiCad names it: DXF, DWG, or a PDF of the layers chosen (BOARDEXPORT)",
+      "fr": "Écrire la carte en dessin, chaque couche nommée comme KiCad la nomme : DXF, DWG, ou un PDF des couches choisies (BOARDEXPORT)",
+      "nl": "De printplaat als tekening schrijven, elke laag genoemd zoals KiCad ze noemt: DXF, DWG, of een PDF van de gekozen lagen (BOARDEXPORT)"
+    },
     "cmdPcbBoardSetup": {
       "en": "Board setup",
       "fr": "Configuration de la carte",
@@ -1936,6 +1946,16 @@
       "en": "The copper layers (1, 2, 4 or 6), the board's thickness, the copper weight per layer and the surface finish",
       "fr": "Les couches de cuivre (1, 2, 4 ou 6), l'épaisseur de la carte, le grammage de cuivre par couche et la finition de surface",
       "nl": "De koperlagen (1, 2, 4 of 6), de dikte van de printplaat, het kopergewicht per laag en de oppervlakteafwerking"
+    },
+    "cmdPcbBom": {
+      "en": "Bill of materials",
+      "fr": "Nomenclature",
+      "nl": "Stuklijst"
+    },
+    "cmdPcbBomTitle": {
+      "en": "The parts grouped by component, footprint and parameters; set a parameter on a whole group at once (BOM)",
+      "fr": "Les composants groupés par composant, empreinte et paramètres ; appliquer un paramètre à tout un groupe à la fois (BOM)",
+      "nl": "De onderdelen gegroepeerd per component, footprint en parameters; een parameter in één keer op een hele groep zetten (BOM)"
     },
     "cmdPcbDrag": {
       "en": "Drag track",
@@ -1966,6 +1986,16 @@
       "en": "Check the design's connections (ERC); the Checks window lists what it finds",
       "fr": "Vérifier les connexions de la conception (ERC) ; la fenêtre Contrôles liste ce qu'elle trouve",
       "nl": "De verbindingen van het ontwerp controleren (ERC); het venster Controles toont wat ze vindt"
+    },
+    "cmdPcbFab": {
+      "en": "Fab files",
+      "fr": "Fichiers de fabrication",
+      "nl": "Productiebestanden"
+    },
+    "cmdPcbFabTitle": {
+      "en": "Make the files a fab needs: the Gerbers, the drills, the job file, the bill of materials and the pick and place, as one zip (FAB)",
+      "fr": "Faire les fichiers qu'il faut au fabricant : les Gerbers, les perçages, le fichier de travail, la nomenclature et le placement, dans un zip (FAB)",
+      "nl": "De bestanden maken die een fabrikant nodig heeft: de Gerbers, de boringen, het jobbestand, de stuklijst en de pick-and-place, als één zip (FAB)"
     },
     "cmdPcbFlip": {
       "en": "Flip",
@@ -8439,6 +8469,11 @@
       "fr": "{0} portes placées numérotées.",
       "nl": "{0} geplaatste poorten genummerd."
     },
+    "messagePcbBoardExported": {
+      "en": "Board written: {0}.",
+      "fr": "Carte écrite : {0}.",
+      "nl": "Printplaat geschreven: {0}."
+    },
     "messagePcbComponentMissing": {
       "en": "The design has no copy of that component.",
       "fr": "La conception n'a pas de copie de ce composant.",
@@ -8458,6 +8493,21 @@
       "en": "Electrical check: {0} errors, {1} warnings (see Checks).",
       "fr": "Vérification électrique : {0} erreurs, {1} avertissements (voir Contrôles).",
       "nl": "Elektrische controle: {0} fouten, {1} waarschuwingen (zie Controles)."
+    },
+    "messagePcbFabChecks": {
+      "en": "Before the files: {0} errors, {1} warnings in the checks (see Checks). The files are made all the same.",
+      "fr": "Avant les fichiers : {0} erreurs, {1} avertissements dans les contrôles (voir Contrôles). Les fichiers sont faits quand même.",
+      "nl": "Voor de bestanden: {0} fouten, {1} waarschuwingen in de controles (zie Controles). De bestanden worden toch gemaakt."
+    },
+    "messagePcbFabEmpty": {
+      "en": "The board is empty: draw its outline and place its parts first.",
+      "fr": "La carte est vide : dessinez d'abord son contour et placez ses composants.",
+      "nl": "De printplaat is leeg: teken eerst de omtrek en plaats de onderdelen."
+    },
+    "messagePcbFabMade": {
+      "en": "{0} files made, downloaded as {1}.",
+      "fr": "{0} fichiers faits, téléchargés dans {1}.",
+      "nl": "{0} bestanden gemaakt, gedownload als {1}."
     },
     "messagePcbFlipNothing": {
       "en": "Nothing selected is a footprint on the board.",
@@ -10189,6 +10239,36 @@
       "fr": "Monde",
       "nl": "Wereld"
     },
+    "pcbBoardExportApply": {
+      "en": "Export",
+      "fr": "Exporter",
+      "nl": "Exporteren"
+    },
+    "pcbBoardExportApplyTitle": {
+      "en": "Write the board as a drawing and download it",
+      "fr": "Écrire la carte en dessin et la télécharger",
+      "nl": "De printplaat als tekening schrijven en downloaden"
+    },
+    "pcbBoardExportFormat": {
+      "en": "Format",
+      "fr": "Format",
+      "nl": "Formaat"
+    },
+    "pcbBoardExportFormatTitle": {
+      "en": "DXF or DWG for CAD, PDF to print",
+      "fr": "DXF ou DWG pour la CAO, PDF pour imprimer",
+      "nl": "DXF of DWG voor CAD, PDF om af te drukken"
+    },
+    "pcbBoardExportLayers": {
+      "en": "Layers in the PDF",
+      "fr": "Couches dans le PDF",
+      "nl": "Lagen in de PDF"
+    },
+    "pcbBoardExportNote": {
+      "en": "Every board layer, named as KiCad names them, in mm. A PDF shows the layers chosen at the board's real size.",
+      "fr": "Chaque couche de la carte, nommée comme KiCad la nomme, en mm. Un PDF montre les couches choisies à la taille réelle de la carte.",
+      "nl": "Elke laag van de printplaat, genoemd zoals KiCad ze noemt, in mm. Een PDF toont de gekozen lagen op de echte grootte van de printplaat."
+    },
     "pcbBoardFreeze": {
       "en": "Freeze",
       "fr": "Geler",
@@ -10323,6 +10403,81 @@
       "en": "waiting",
       "fr": "en attente",
       "nl": "wachtend"
+    },
+    "pcbBomChooseTitle": {
+      "en": "Set the parameter on this line's parts",
+      "fr": "Appliquer le paramètre aux composants de cette ligne",
+      "nl": "De parameter op de onderdelen van deze regel zetten"
+    },
+    "pcbBomClose": {
+      "en": "Close",
+      "fr": "Fermer",
+      "nl": "Sluiten"
+    },
+    "pcbBomCloseTitle": {
+      "en": "Close the bill of materials",
+      "fr": "Fermer la nomenclature",
+      "nl": "De stuklijst sluiten"
+    },
+    "pcbBomComponent": {
+      "en": "Component",
+      "fr": "Composant",
+      "nl": "Component"
+    },
+    "pcbBomDesignators": {
+      "en": "Designators",
+      "fr": "Repères",
+      "nl": "Referenties"
+    },
+    "pcbBomNone": {
+      "en": "The design has no parts yet.",
+      "fr": "La conception n'a pas encore de composants.",
+      "nl": "Het ontwerp heeft nog geen onderdelen."
+    },
+    "pcbBomNote": {
+      "en": "Parts with the same component, footprint and parameters are one line. Choose lines, type a parameter and its value, and set it on all their parts at once; click a value to start from it. An empty value drops the part's own.",
+      "fr": "Les composants de même composant, empreinte et paramètres forment une ligne. Choisissez des lignes, tapez un paramètre et sa valeur, et appliquez-le à tous leurs composants à la fois ; cliquez sur une valeur pour partir d'elle. Une valeur vide retire celle du composant.",
+      "nl": "Onderdelen met dezelfde component, footprint en parameters vormen één regel. Kies regels, typ een parameter en zijn waarde, en zet die in één keer op al hun onderdelen; klik op een waarde om ervan te vertrekken. Een lege waarde verwijdert die van het onderdeel."
+    },
+    "pcbBomParameter": {
+      "en": "Parameter",
+      "fr": "Paramètre",
+      "nl": "Parameter"
+    },
+    "pcbBomParameterTitle": {
+      "en": "The parameter's name, for example LCSC or MPN",
+      "fr": "Le nom du paramètre, par exemple LCSC ou MPN",
+      "nl": "De naam van de parameter, bijvoorbeeld LCSC of MPN"
+    },
+    "pcbBomPickTitle": {
+      "en": "Edit this parameter of this line",
+      "fr": "Modifier ce paramètre de cette ligne",
+      "nl": "Deze parameter van deze regel bewerken"
+    },
+    "pcbBomQuantity": {
+      "en": "Qty",
+      "fr": "Qté",
+      "nl": "Aantal"
+    },
+    "pcbBomSet": {
+      "en": "Set",
+      "fr": "Appliquer",
+      "nl": "Instellen"
+    },
+    "pcbBomSetTitle": {
+      "en": "Set the parameter on every part of the chosen lines, as one step",
+      "fr": "Appliquer le paramètre à chaque composant des lignes choisies, en une étape",
+      "nl": "De parameter op elk onderdeel van de gekozen regels zetten, in één stap"
+    },
+    "pcbBomValue": {
+      "en": "Value",
+      "fr": "Valeur",
+      "nl": "Waarde"
+    },
+    "pcbBomValueTitle": {
+      "en": "The value set on every chosen part; empty drops it",
+      "fr": "La valeur appliquée à chaque composant choisi ; vide la retire",
+      "nl": "De waarde voor elk gekozen onderdeel; leeg verwijdert ze"
     },
     "pcbChecksAgain": {
       "en": "Check again",
@@ -10463,6 +10618,101 @@
       "en": "Close without placing anything",
       "fr": "Fermer sans rien placer",
       "nl": "Sluiten zonder iets te plaatsen"
+    },
+    "pcbFabBom": {
+      "en": "Bill of materials (CSV)",
+      "fr": "Nomenclature (CSV)",
+      "nl": "Stuklijst (CSV)"
+    },
+    "pcbFabBomTitle": {
+      "en": "The parts grouped by value and footprint, in the fab's columns",
+      "fr": "Les composants groupés par valeur et empreinte, dans les colonnes du fabricant",
+      "nl": "De onderdelen gegroepeerd per waarde en footprint, in de kolommen van de fabrikant"
+    },
+    "pcbFabChecksFound": {
+      "en": "The checks found errors and warnings; the files were made all the same",
+      "fr": "Les contrôles ont trouvé des erreurs et des avertissements ; les fichiers ont été faits quand même",
+      "nl": "De controles vonden fouten en waarschuwingen; de bestanden zijn toch gemaakt"
+    },
+    "pcbFabCpl": {
+      "en": "Pick and place (CSV)",
+      "fr": "Placement (CSV)",
+      "nl": "Pick-and-place (CSV)"
+    },
+    "pcbFabCplTitle": {
+      "en": "Each part's place, side and turn, for the assembly",
+      "fr": "La position, la face et la rotation de chaque composant, pour l'assemblage",
+      "nl": "De plaats, zijde en draaiing van elk onderdeel, voor de assemblage"
+    },
+    "pcbFabDegrees": {
+      "en": "Degrees",
+      "fr": "Degrés",
+      "nl": "Graden"
+    },
+    "pcbFabDegreesTitle": {
+      "en": "Degrees counter-clockwise added to this footprint's turn; empty is 0",
+      "fr": "Degrés dans le sens antihoraire ajoutés à la rotation de cette empreinte ; vide vaut 0",
+      "nl": "Graden tegen de klok in bij de draaiing van deze footprint; leeg is 0"
+    },
+    "pcbFabFootprint": {
+      "en": "Footprint",
+      "fr": "Empreinte",
+      "nl": "Footprint"
+    },
+    "pcbFabGeneric": {
+      "en": "Other (plain X2 names)",
+      "fr": "Autre (noms X2 simples)",
+      "nl": "Andere (gewone X2-namen)"
+    },
+    "pcbFabHouse": {
+      "en": "Fab",
+      "fr": "Fabricant",
+      "nl": "Fabrikant"
+    },
+    "pcbFabHouseTitle": {
+      "en": "The fab whose file names the set takes",
+      "fr": "Le fabricant dont le jeu prend les noms de fichiers",
+      "nl": "De fabrikant van wie de set de bestandsnamen neemt"
+    },
+    "pcbFabJob": {
+      "en": "Job file (.gbrjob)",
+      "fr": "Fichier de travail (.gbrjob)",
+      "nl": "Jobbestand (.gbrjob)"
+    },
+    "pcbFabJobTitle": {
+      "en": "The board's size, layers, thickness and finish, and each file's function, as JSON",
+      "fr": "La taille, les couches, l'épaisseur et la finition de la carte, et la fonction de chaque fichier, en JSON",
+      "nl": "De afmetingen, lagen, dikte en afwerking van de printplaat, en de functie van elk bestand, als JSON"
+    },
+    "pcbFabMake": {
+      "en": "Make the zip",
+      "fr": "Faire le zip",
+      "nl": "Zip maken"
+    },
+    "pcbFabMakeTitle": {
+      "en": "Make the files and download them as one zip",
+      "fr": "Faire les fichiers et les télécharger dans un zip",
+      "nl": "De bestanden maken en als één zip downloaden"
+    },
+    "pcbFabNoOutline": {
+      "en": "The board has no outline: draw it with OUTLINE first, or the fab cannot make it.",
+      "fr": "La carte n'a pas de contour : dessinez-le d'abord avec OUTLINE, sinon le fabricant ne peut pas la faire.",
+      "nl": "De printplaat heeft geen omtrek: teken die eerst met OUTLINE, anders kan de fabrikant ze niet maken."
+    },
+    "pcbFabNote": {
+      "en": "The Gerbers (X2) and the drill files are always made, named as the fab asks. The checks run first.",
+      "fr": "Les Gerbers (X2) et les fichiers de perçage sont toujours faits, nommés comme le fabricant le demande. Les contrôles passent d'abord.",
+      "nl": "De Gerbers (X2) en de boorbestanden worden altijd gemaakt, genoemd zoals de fabrikant vraagt. De controles lopen eerst."
+    },
+    "pcbFabOffsets": {
+      "en": "Turns for the assembly",
+      "fr": "Rotations pour l'assemblage",
+      "nl": "Draaiingen voor de assemblage"
+    },
+    "pcbFabOffsetsNote": {
+      "en": "A fab's reels can hold a package turned from the footprint's zero: give the degrees its machine adds (counter-clockwise), per footprint. They stay in the design.",
+      "fr": "Les bobines d'un fabricant peuvent tenir un boîtier tourné par rapport au zéro de l'empreinte : donnez les degrés que sa machine ajoute (sens antihoraire), par empreinte. Ils restent dans la conception.",
+      "nl": "De rollen van een fabrikant kunnen een behuizing gedraaid ten opzichte van de nul van de footprint bevatten: geef de graden die de machine erbij telt (tegen de klok in), per footprint. Ze blijven in het ontwerp."
     },
     "pcbFamilyChip": {
       "en": "Chip (R, C, L, LED)",
@@ -10908,6 +11158,11 @@
       "en": "Up",
       "fr": "Haut",
       "nl": "Omhoog"
+    },
+    "pcbOutputCancelTitle": {
+      "en": "Close without making a file",
+      "fr": "Fermer sans faire de fichier",
+      "nl": "Sluiten zonder een bestand te maken"
     },
     "pcbPadBottom": {
       "en": "On the bottom side",
@@ -11728,6 +11983,11 @@
       "en": "Search by name, prefix or description",
       "fr": "Chercher par nom, préfixe ou description",
       "nl": "Zoeken op naam, prefix of beschrijving"
+    },
+    "pcbReadingBoard": {
+      "en": "Reading the board…",
+      "fr": "Lecture de la carte…",
+      "nl": "De printplaat wordt gelezen…"
     },
     "pcbRuleCopperToEdge": {
       "en": "Copper to edge (mm)",
@@ -18668,6 +18928,11 @@
       "en": "Board",
       "fr": "Carte",
       "nl": "Printplaat"
+    },
+    "toolGroupPcbOutputs": {
+      "en": "Outputs",
+      "fr": "Sorties",
+      "nl": "Uitvoer"
     },
     "toolGroupPcbSchematic": {
       "en": "Schematic",
