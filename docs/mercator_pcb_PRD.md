@@ -15,8 +15,10 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P5, projects and links**, on `feat/851-mercator-pcb-p5`, from P4's head `ca24a21d1` until #869 merges, then
-  `git rebase --onto origin/master ca24a21d1`. Its steps J1–J9 are §5.8. P4 is pull request #869.
+- **NOW: P6, advanced layout**, on `feat/851-mercator-pcb-p6`, from P5's branch until #870 merges, then `git rebase --onto
+  origin/master` from P5's head. Its steps A1–A12 are §5.9. P5 is pull request #870.
+- **P5, projects and links**, on `feat/851-mercator-pcb-p5`, rebased onto master after P4 merged (`98d156084`). Its steps J1–J9
+  are §5.8.
   - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
     J5–J7 from the main thread: `snap/document-link-commands.ts` (XREF, TIE), `snap/link-shapes.ts` (OUTLINE's Drawing option),
     `worker/reference-links.ts` and `worker/document-links.ts` (the worker's side), and `viewer/links/` (the page's side: updates, the
@@ -2291,6 +2293,111 @@ then J8 and J9.
 - The drawing made in a project is a survey drawing at 1:500, so its 0.25 mm pens draw 125 mm wide over a 60 mm enclosure: the canvas
   showed one colour. The geometry was checked through the commands and the board's view.
 
+### 5.9 P6, advanced layout: the steps (2026-12-17)
+
+P6 brings what a dense or fast board needs, on the board and in the schematic (§6): our own autorouter (D14, S9), blind, buried and
+micro vias with the full stack-up (D9's "C in the future"), differential pairs, length tuning, teardrops, keep-out areas, dimensions and
+images on the silkscreen; and in the schematic, pin and gate swaps with back annotation, units placed later, hierarchical sheets, buses
+and design variants.
+
+The kernels are the pcb library's, as before: Polyglot where the code is the PCB core (D16), plain TypeScript where it is geometry on
+clipper2-ts (as the pours are). A generic piece goes in a generic library: the bitmap tracer is core's, not the pcb library's.
+
+- [ ] **A1, the model (main; D3, D9, D13).** In `pcb.pg` and `pcbentities.pg`, the records golden moves (additions only):
+  - **The stack-up:** `PcbStackup` with its `PcbStackLayer`s, top to bottom: copper, prepreg, core, solder mask, each with its
+    material, thickness, relative permittivity (εr) and loss tangent. `PcbDesign.stackup`; null takes the copper preset's (§5.6 B1).
+  - **Vias:** `PcbVia.fromCopper` and `toCopper` (P0) name the span; `PcbRules` gains whether blind and buried vias and micro vias are
+    allowed, and the micro via's diameter, drill and the most layers it may span (1). `PcbNetClass` gains the micro via's size.
+  - **Impedance:** `PcbNetClass` gains a target impedance (Ω, 0 = none) and a differential target; its track width may follow the
+    stack-up's answer.
+  - **Differential pairs:** `PcbDiffPair` (positive and negative net, width and gap, 0 = the class's), `PcbDesign.diffPairs`.
+  - **Length tuning:** `PcbLengthGroup` (nets, a target length or "match the longest", a tolerance), `PcbDesign.lengthGroups`; a pair's
+    skew is its own group's tolerance.
+  - **Keep-outs:** `PcbKeepOut` on a closed polyline or a hatch on the keep-out layer: no tracks, no vias, no pours, no parts, each a
+    flag, on a set of copper layers. `PcbShape.keepOut`.
+  - **Teardrops:** `PcbShape.teardrop`, set on the copper hatch TEARDROPS makes.
+  - **The schematic:** `PcbShape.bus` on a LINE that is a bus; `PcbLabelKind.Hierarchical` (a sheet's port); `PcbSheetSymbol`, the
+    block on a parent sheet that stands for a child sheet (the child's layout name, its size, and its pins, each a name and a point on
+    its edge); `PcbPart.pinSwaps`, the pin pairs swapped on this part.
+  - **Swaps:** `PcbComponent.swapGroups`: per gate, the pins that may swap with each other (D2); gates of a component that show the
+    same symbol may swap.
+  - **Variants:** `PcbVariant` (a name, and per part whether it is fitted and the parameters it overrides), `PcbDesign.variants` and
+    the active one (empty: none, every part fitted).
+- [ ] **A2, the autorouter (agent W1; D14, S9).** `autoroute.pg` on the router kernel, in a worker:
+  - a maze router on a grid of the clearance's pitch over every copper layer, A* with a cost per via and per wrong-way step, and
+    negotiated congestion (rip up and reroute, PathFinder's way) until no two nets share a cell or the passes run out;
+  - each net's path becomes octilinear tracks and vias, checked by the kernel's walkaround before it is kept; what it cannot route
+    stays as ratsnest;
+  - progress per pass and a stop that keeps what is routed;
+  - **S9:** a generated 2-layer test board with 40 parts routes 100 % in under 2 minutes and passes DRC.
+- [ ] **A3, differential pairs and length tuning (agent W2; D14).** In the kernel:
+  - `routePair`: the pair routed as one, two lines at the pair's gap, walked round and shoving as one line; the pair splits round a
+    pad and joins again;
+  - `tune`: an accordion (or trombone) meander on a track's segment up to a target length, with the amplitude and the spacing the
+    clearance allows, never crossing another net's hull;
+  - the length of a net (tracks, plus the via's span through the stack-up) and of a pair's two sides.
+- [ ] **A4, the stack-up and the via spans in the files (agent W3; D9, D15).**
+  - `stackup.pg`: the stack-up's height and order; impedance from IPC-2141's closed forms (microstrip, stripline, edge-coupled
+    microstrip and stripline), and the width for a target (bisection); generic FR-4 stack-ups for 2, 4 and 6 layers. A fab's own
+    stack-up is the user's to type: the product codes change.
+  - The `.gbrjob`'s `MaterialStackup` from the stack-up; an Excellon file per drill span (`-PTH`, `-NPTH`, and one per blind or buried
+    pair, as `Drill_1_2`), each named in the job file.
+- [ ] **A5, hierarchical sheets, buses and swaps in the netlist (agent W4; D4, D13).** In `schematic.pg` and `erc.pg`:
+  - a sheet symbol's pin joins the wires on the parent sheet at its point, and its child sheet's hierarchical label of the same name;
+    a local label stays on its sheet; a child sheet is used by one sheet symbol;
+  - a bus joins nothing by itself: a wire's label that names a member (`D3` on a bus `D[0..7]`, or a member of `{SDA SCL}`) joins that
+    member's net; labels that name the same member join, as any label does;
+  - a part's pin swaps change which pad each pin's net goes to;
+  - ERC: a sheet pin with no hierarchical label in its child (and the reverse), a child sheet used twice, a bus label whose member
+    the bus does not have, a part with a gate not placed whose pins have pads.
+- [ ] **A6, keep-outs, teardrops and the new rules in DRC (agent W5; D12, D13).**
+  - DRC: a track, a via, a pour or a part inside a keep-out it forbids; a via whose span the rules do not allow (a blind via not from
+    an outer layer, a micro via over more layers than allowed, a buried via when they are off); a pair's gap and its skew; a length
+    group outside its tolerance.
+  - The pours keep out of keep-outs that forbid pours.
+  - `teardrops.ts`: the teardrop at each track end on a pad or a via, as a polygon of the track's net, sized from the pad (a share of
+    its width and length, as KiCad's defaults), clipped to the pad's own copper and never closer than the clearance to another net.
+- [ ] **A7, the bitmap tracer (agent W6).** In core, generic: a bitmap's dark pixels (a threshold) traced into polygons with their
+  holes (marching squares), simplified to a tolerance, with a pixel size in drawing units. SILKIMAGE (A8) puts it on the silkscreen.
+- [ ] **A8, the board's commands (main).**
+  - AUTOROUTE (all, or the selected nets) with its progress in the command line and Esc to stop, as one undo step.
+  - ROUTE's via kind (through, blind or buried, micro) by the layers it joins; the via's size from the class.
+  - DIFFPAIR (make a pair from two nets, or from `+`/`-` and `_P`/`_N` names) and ROUTE's pair mode; TUNE on a track or a pair.
+  - The Lengths window: each net and pair with its length, its group's target, and how far off.
+  - KEEPOUT draws a keep-out area with its flags and layers.
+  - TEARDROPS adds or removes them on the whole board.
+  - SILKIMAGE: an attached raster image (IMAGEATTACH) traced onto the silkscreen at its place and size, as hatches.
+  - STACKUP: the stack-up editor (each layer's material, thickness, εr, loss tangent; the total height; the impedance of a width and
+    the width for an impedance).
+  - Dimensions on the board measure in the design's display unit.
+  - OUTLINE's Drawing option gains K, a keep-out (moved from J6).
+- [ ] **A9, the schematic's commands (main).**
+  - SHEETSYMBOL makes a child sheet and its block on this sheet; a hierarchical label (HLABEL) on the child adds its pin to the
+    block; opening the block opens the child.
+  - BUS draws a bus; a bus label names its members.
+  - PINSWAP and GATESWAP on the board or on a sheet, among the pins or gates the component allows; the schematic keeps the swap, so
+    the board follows through the sync (back annotation).
+  - ADDUNIT places a part's next unplaced gate.
+- [ ] **A10, design variants (main).** VARIANTS: the variants, which parts each fits and the values it changes, and the active one.
+  The BOM, the pick-and-place file and the fab zip are made for the active variant; a part not fitted is crossed out on its sheet and on
+  the board's fabrication layer, and stays on the board.
+- [ ] **A11, the gates.** Translations (en, fr, nl), the model synchronize (if the server's model moves), the library suites once, the
+  touched app specs and the app's spec build, the production build and its test, the E2E `MercatorPcbAdvancedTests`.
+- [ ] **A12, the hand check.** In the running app: AUTOROUTE on a two-layer board; a 4-layer board with a blind via and a pair routed
+  and tuned; the stack-up's impedance; a keep-out and teardrops; an image on the silkscreen; a hierarchical sheet with a bus; a pin
+  and a gate swap that the other side shows; a variant's BOM.
+
+**P6's decisions, as planned (Claude's, open to the owner's override):**
+- **A child sheet is used once.** A sheet used by two sheet symbols (repeated channels) needs each part numbered per use and the board
+  to hold a copy per use; that is a design of its own, so ERC reports a second use.
+- **A bus carries no connection.** Its labels do, as in KiCad: what a bus shows is a drawing of the wires' labels.
+- **Swaps are kept on the schematic,** so the board follows through the live sync (D4): that is the back annotation. A pin swap keeps
+  the symbol as drawn and changes which pad a pin's net reaches.
+- **Teardrops are shapes,** made and removed by TEARDROPS, not derived on every redraw: the fab files take them as copper, and a change
+  of the tracks asks for TEARDROPS again (DRC says when a teardrop no longer touches its track).
+- **The stack-ups are generic.** The fabs' own stack-ups change their product codes and their numbers; the user types theirs.
+- **A part not fitted stays on the board,** with its copper and paste; only the BOM and the pick-and-place file leave it out.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2400,9 +2507,11 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P2 merged as #867 (2026-12-17, `8eb243ab0`).
 - [x] P3: the board and live sync (S10), on `feat/851-mercator-pcb-p3`. The steps are §5.6. Pull request #868.
 - [x] P3 merged as #868 (2026-12-17, `530e74fc8`).
-- [ ] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
-- [ ] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8.
-- [ ] P6: advanced layout (S9).
+- [x] P4: manufacturing (S7), the E2E tests; the flag comes off; deployment. On `feat/851-mercator-pcb-p4`; the steps are §5.7.
+  Pull request #869.
+- [x] P4 merged as #869 (2026-12-17, `98d156084`).
+- [x] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8. Pull request #870.
+- [ ] P6: advanced layout (S9), on `feat/851-mercator-pcb-p6`. The steps are §5.9.
 - [ ] P7: 3D.
 - [ ] P8: interchange.
 
