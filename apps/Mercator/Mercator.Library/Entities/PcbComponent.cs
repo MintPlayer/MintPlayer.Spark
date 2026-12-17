@@ -30,10 +30,13 @@ public partial class PcbComponent : IAuditable
     /// <summary>The units a schematic places apart, such as the four gates of a quad op-amp. Most parts have one.</summary>
     public List<PcbComponentGate> Gates { get; set; } = [];
 
-    /// <summary>The packages it comes in, each a footprint of yours.</summary>
+    /// <summary>The packages it comes in, each a footprint of yours. The first is the one a placed part starts with.</summary>
+    // D19: one is the default. It is the first (§5.4 L7), reordered by dragging, so no flag can disagree with the order.
+    [Sortable]
     public List<PcbComponentFootprint> Footprints { get; set; } = [];
 
     /// <summary>Which pin of which gate lands on which pad, per package.</summary>
+    // Edited in the "Pins and pads" panel beside the previews (§5.4 L7); the model shows it on no form (showedOn None).
     public List<PcbComponentPinPad> PinPads { get; set; } = [];
 
     /// <summary>The value, the manufacturer's part number and whatever else a bill of materials lists.</summary>
@@ -61,7 +64,8 @@ public partial class PcbComponentGate
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The schematic symbol drawing this gate is shown as.</summary>
-    // The id of one of the owner's PcbSymbol drawings; P1's form picks it.
+    // One of the owner's PcbSymbol drawings, picked from that query's list (§5.4 L7).
+    [Reference(typeof(Drawing), "My_PcbSymbols")]
     public string? Symbol { get; set; }
 }
 
@@ -73,7 +77,8 @@ public partial class PcbComponentFootprint
     public string Name { get; set; } = string.Empty;
 
     /// <summary>The footprint drawing the board shows it as.</summary>
-    // The id of one of the owner's PcbFootprint drawings; P1's form picks it.
+    // One of the owner's PcbFootprint drawings, picked from that query's list (§5.4 L7).
+    [Reference(typeof(Drawing), "My_PcbFootprints")]
     public string? Footprint { get; set; }
 }
 

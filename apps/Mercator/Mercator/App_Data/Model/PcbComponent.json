@@ -61,6 +61,7 @@
         "order": 6,
         "asDetailType": "Mercator.Entities.PcbComponentFootprint",
         "isArray": true,
+        "isSortable": true,
         "showedOn": "Query, PersistentObject",
         "rules": []
       },
@@ -152,7 +153,7 @@
         "order": 7,
         "asDetailType": "Mercator.Entities.PcbComponentPinPad",
         "isArray": true,
-        "showedOn": "Query, PersistentObject",
+        "showedOn": "None",
         "rules": []
       },
       {

@@ -987,9 +987,11 @@ public partial class SparkClient : IDisposable
             {
                 await SparkClientException.ThrowIfNotSuccessAsync(response, ct);
                 var result = await ReadEnvelopeResultAsync<PersistentObject>(response, onOperation, ct);
-                // A server interceptor cancelled the create (#482, SparkCancelException): nothing was created.
-                if (result is null && response.StatusCode == System.Net.HttpStatusCode.NoContent)
-                    throw new SparkClientException(response.StatusCode, responseBody: null, "Cancelled: a server interceptor chose not to write; nothing was created.");
+                // A server interceptor cancelled the create (#482, SparkCancelException): nothing was created. The server
+                // answers 204, or 200 when the cancel carries client operations (a 204 has no body to carry them in, #803);
+                // a create that wrote answers 201.
+                if (result is null && response.StatusCode is System.Net.HttpStatusCode.NoContent or System.Net.HttpStatusCode.OK)
+                    throw new SparkClientException(System.Net.HttpStatusCode.NoContent, responseBody: null, "Cancelled: a server interceptor chose not to write; nothing was created.");
                 return result ?? throw new SparkClientException(response.StatusCode, responseBody: null, "Empty response body.");
             },
             onRetry,

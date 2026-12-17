@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { CadDocument } from '@mintplayer/mercator-cad';
+import type { PackFootprint, PackSymbol } from '@mintplayer/mercator-pcb';
 import { SparkProgress } from '@mintplayer/ng-spark/files';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { StyleItemSeed } from '@mintplayer/mercator-snap';
@@ -139,7 +140,7 @@ export class DrawingUploadService {
    */
   async readLibrary(file: File): Promise<LibraryFile> {
     // Loaded on demand: the CAD libraries are not in the app's first bundle.
-    const [{ readCadFile, writeDxf }, { addStyleItems, importPythagorasLib, layoutSeeds, seedsByGroup }] = await Promise.all([
+    const [{ readCadFile, writeDocumentDxf }, { addStyleItems, importPythagorasLib, layoutSeeds, seedsByGroup }] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-snap'),
     ]);
@@ -154,7 +155,7 @@ export class DrawingUploadService {
       build: () => {
         const document = readCadFile(template).document;
         const { added, unnamed } = addStyleItems(document, layoutSeeds(items));
-        return { blob: new Blob([writeDxf(document).data as BlobPart]), added, unnamed };
+        return { blob: new Blob([writeDocumentDxf(document).data as BlobPart]), added, unnamed };
       },
     }));
     return { groups, refused: refused.map((item) => item.name) };
@@ -258,10 +259,10 @@ export class DrawingUploadService {
   private async replaceGroup(existing: ListedStyleDrawing, group: LibraryGroup, remove: boolean, origin: string, signal: AbortSignal): Promise<LibrarySummary> {
     await this.snapshot(existing, origin);
     signal.throwIfAborted();
-    const [{ writeDxf }, { layoutSeeds, replaceStyleItems }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
+    const [{ writeDocumentDxf }, { layoutSeeds, replaceStyleItems }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
     const { document, version } = await this.stored(existing.key);
     const done = replaceStyleItems(document, layoutSeeds(group.seeds), { remove });
-    await this.imports.import(existing.key, version, new Blob([writeDxf(document).data as BlobPart]), { signal });
+    await this.imports.import(existing.key, version, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal });
     return { renewed: done.renewed, added: done.added, kept: done.kept, removed: done.removed, refused: done.unnamed };
   }
 
@@ -306,7 +307,7 @@ export class DrawingUploadService {
    * is its drawing's name with its own, so the drawing gets `name`, or the first free " (n)" after it.
    */
   async makeStyleDrawing(name: string, seeds: readonly StyleItemSeed[], { signal, progress }: ImportOptions): Promise<StyleDrawingMade> {
-    const [{ writeDxf }, { addStyleItems, layoutSeeds }, { newDrawingTemplate }, listed] = await Promise.all([
+    const [{ writeDocumentDxf }, { addStyleItems, layoutSeeds }, { newDrawingTemplate }, listed] = await Promise.all([
       import('@mintplayer/mercator-cad'),
       import('@mintplayer/mercator-snap'),
       import('./new-drawing-template'),
@@ -317,8 +318,32 @@ export class DrawingUploadService {
     const document = await newDrawingTemplate();
     const { names } = addStyleItems(document, layoutSeeds(seeds));
     const created = await this.createDrawing({ name: free, kind: 'StyleDrawing', folderId: null });
-    await this.importOrDelete(created, new Blob([writeDxf(document).data as BlobPart]), { signal, progress });
+    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
     return { key: created.key, name: free, itemNames: names };
+  }
+
+  /**
+   * A new symbol or footprint drawing of `part`, at the top level (PCB PRD §5.4 L7, "New component"): its template (`partTemplate`)
+   * with the part in it, under `name`, or the first free " (n)" after it among the user's parts of the kind. It is always a new
+   * drawing, so a part the user edited is never written over. A failed import deletes the drawing it made.
+   */
+  async makePcbPart(name: string, part: { readonly kind: 'PcbSymbol'; readonly symbol: PackSymbol } | { readonly kind: 'PcbFootprint'; readonly footprint: PackFootprint }, { signal, progress }: ImportOptions = {}): Promise<{ key: string; name: string }> {
+    const [{ writeDocumentDxf }, pcb, { newDrawingTemplate }, listed] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('@mintplayer/mercator-pcb'),
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[] }>(`/api/mercator/drawings?kind=${part.kind}`)),
+    ]);
+    signal?.throwIfAborted();
+    const free = freeName(name, listed.drawings.map((drawing) => drawing.name));
+    const template = await newDrawingTemplate();
+    const document =
+      part.kind === 'PcbSymbol'
+        ? pcb.symbolToDrawing(pcb.partTemplate(template, 'Symbol'), part.symbol)
+        : pcb.footprintToDrawing(pcb.partTemplate(template, 'Footprint'), part.footprint);
+    const created = await this.createDrawing({ name: free, kind: part.kind, folderId: null });
+    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), { signal, progress });
+    return { key: created.key, name: free };
   }
 
   /** Deletes a drawing this upload made, when what it was made for failed. */
@@ -351,7 +376,7 @@ export class DrawingUploadService {
   }
 
   /** A new drawing of the caller's, or the API's refusal (a quota, a folder that is gone) as the error's message. */
-  private async createDrawing(body: { name: string; crs?: string; kind?: 'StyleDrawing'; folderId?: string | null }): Promise<{ key: string; version: number }> {
+  private async createDrawing(body: { name: string; crs?: string; kind?: 'StyleDrawing' | 'PcbSymbol' | 'PcbFootprint'; folderId?: string | null }): Promise<{ key: string; version: number }> {
     try {
       return await firstValueFrom(this.http.post<{ key: string; version: number }>('/api/mercator/drawings', body));
     } catch (error) {

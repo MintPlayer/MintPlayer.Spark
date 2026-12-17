@@ -1443,12 +1443,96 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
     - "Pins on grid" reads "All 2 pins end on the 50 mil grid";
     - the property sheet shows a pad's number, kind, shape and size.
   - **Left:** the E2E for both editors (L10). The part layers are all white; the board's layer colours come with P3 (D9).
-- [ ] **L7, components (D17, D19), in the app.**
+- [x] **L7, components (D17, D19), in the app**, the E2E excepted (L10).
   - **The component editor:** a form with the gates, the footprints with a pin-to-pad map each, the parameters with defaults, a
     symbol preview beside a footprint preview, "auto-map by number", and the review of "Other footprint…".
   - **"New component":** the wizard's package, a pasted pin table, and out come the footprint, the box symbol and the component
     with its map filled in. An existing symbol or footprint can be picked instead, and the generator never overwrites a symbol the
     user edited.
+  - **How (2026-12-16):** Spark's own form, with three additions, rather than a page of its own.
+    - **The pickers:** a gate's `Symbol` and a package's `Footprint` are references to Drawing through the queries P0 made,
+      `My_PcbSymbols` and `My_PcbFootprints`. Spark's reference picker then lists the user's own parts, and a deleted one is
+      hidden as any unreadable reference is.
+    - **The default footprint is the first** (D19). The list is `[Sortable]`, so it is reordered by dragging, and no flag can
+      disagree with the order.
+    - **The map has a panel of its own:** "Pins and pads", a detail panel (`withDetailPanels`) on a component's page.
+      - `PinPads` is `showedOn: None` in the model, so the form never shows it as a grid. The form still sends it back as
+        loaded.
+      - For the package chosen, the panel shows the symbols beside the footprint, and the table: gate, pin, name, type and
+        pad.
+      - Pointing at a row marks its pin and its pad in the previews.
+      - It lists the pins with no pad, the pads with no pin, and the rows that name a pin, pad, gate or package that is gone.
+      - "Map by number" fills each pin without a pad with the pad of its number, and keeps what was mapped by hand.
+      - It saves through Spark's update, with the etag it loaded.
+      - The previews are SVG, drawn from the parts read back from their drawings (`drawingToSymbol`, `drawingToFootprint`).
+        The PCB library's `symbolPreview` and `footprintPreview` give the shapes, so L8's lists can use them too.
+    - **A new component is the user's own:** a before-save interceptor sets `Source` to `own` on a create, since the form
+      cannot write it (D8). L8's copy sets the pack's source and licence on the server.
+    - **"New component"** is a button on the components list: a dialog with the name, the prefix, the package and the pins.
+      - **The package:** the wizard (family, preset, density), or one of the user's footprints.
+      - **The pins:** a pin table to paste, filled in for the family (1 and 2 for a resistor, K and A for a diode), or one of
+        the user's symbols.
+      - Both previews update as the values change.
+      - **Create** makes the new drawings first (footprint, then symbol, each on its template), then the component with
+        one gate, one package and the map by number.
+      - If a step fails, it deletes the drawings it made, so nothing is left halfway (D24).
+      - It only ever makes new drawings, so it can never overwrite a part the user edited.
+  - **Built (2026-12-17):**
+    - **The PCB library:**
+      - `component-map.ts`: `checkMap`, `mapByNumber`, `compareNumbers` (pin and pad numbers in natural order) and `padNumbers`;
+      - `part-preview.ts`: `symbolPreview` and `footprintPreview`, the shapes by preview layer;
+      - `new-component.ts`: `prefixFor`, `defaultPinTable` and `newComponentParts` (the footprint, the box symbol and the map);
+      - the pin table takes "power in", "power input", "power out" and "power output" as types, written as a datasheet does.
+    - **The CAD library:**
+      - `writeDocumentDxf` writes a whole document with Mercator's own members as XRecords, as `exportDrawing` does. The bare
+        generated `writeDxf` writes only what has a DXF code, so a part written in memory lost its pins, pads and layer roles.
+        It also covers L6's template. A document with neither PCB data nor an animation is written byte for byte as before.
+      - `StreamedRestore` restores those members as the app's streaming import reads the parts: the design and the layers at
+        the head pass, each entity as it comes. `restorePcb` and `restoreAnimations` were split into head and entity halves
+        for it, and `readCadFile` still uses them whole.
+    - **The app:**
+      - the "Pins and pads" panel (`withDetailPanels`), its pins in number order per gate;
+      - "New component" (`withQueryListActions`), a button and a dialog;
+      - `makePcbPart`, which writes a part drawing through `writeDocumentDxf`, as every in-memory drawing now is;
+      - `rowTypeResolver` and `failureText` (`pcb-component-rows.ts`, `pcb-parts.ts`).
+    - **The server:** a before-save interceptor that makes a component created in the form the user's own (`Source` `own`, no
+      licence).
+    - **The model:** the two references, `[Sortable]` footprints, `PinPads` hidden (`showedOn: None`), and the four row grants
+      below.
+  - **The check by hand (2026-12-17)**, on a local account, found nine defects, all fixed:
+    - **An AsDetail row sent as a plain dictionary was stored as null.** Rows travel as nested persistent objects
+      (`dictToNestedPo`).
+    - **Every list was stored empty, with no error.** A row type is not in `/spark/types`; it travels in its parent's
+      `detailTypes`. `rowTypeResolver` looks there first, then in the catalogue, as Spark's own form does.
+    - **The create was refused with a 404,** "Authorization DENIED for New/PcbComponentFootprint". P0 granted the component but
+      none of its four row types, and a new, edited or dropped row needs `New`, `Edit` or `Delete` on its own type. The
+      component's group (D25) now has `EditNewDelete` on `PcbComponentGate`, `PcbComponentFootprint`, `PcbComponentPinPad` and
+      `PcbComponentParameter`, as QnA grants `QuestionTranslation`.
+    - **A delete answered "Failed to fetch".** Spark answered 204 with a JSON body, which the browser cannot read once it is
+      compressed. A #803 follow-up in Spark: a 204 with no result and no client operations is a bare 204, and one with
+      operations is a 200. The .NET client reads a create's 200 with no result as cancelled too.
+    - **A failure read "[object Object]".** `failureText` reads Mercator's refusal body and Spark's error body.
+    - **"power in" was an unknown type, and the table's notes blocked Create.** The new type words above; the notes are
+      warnings now, and Create needs a name and a complete map only.
+    - **The parts came back without pins or pads, and their layers as "other":** the bare `writeDxf`, fixed by
+      `writeDocumentDxf`.
+    - **Then they came back the same way still.** The app's import streams a file (D33) and restored no XRecord at all, so
+      every PCB part, and every animation of #850, came in as inert records. Fixed by `StreamedRestore` in the import worker.
+    - **The panel listed the pins in the symbol's order** (inputs, then outputs), so a datasheet could not be followed down it.
+      It lists them by number now.
+  - **Checked by hand:**
+    - "New component" on the components list, for a SOIC-8 op-amp from a pasted table: the previews, the prefix U, Create,
+      and `?lang` kept on the way to the new component;
+    - the component's page: 8 pin rows, "Every pin has a pad, and every pad a pin.", the symbol beside the footprint with
+      pins and pads on their layers;
+    - a pin on two pads saved and stored as 9 rows, with the gate, the footprint, the Value and `Source` `own` kept;
+    - a pad that does not exist is marked invalid with the three alerts, and "Undo changes" puts the map back;
+    - the edit form's reference pickers list the user's own symbols ("Select Symbol"), and its save sends `PinPads` back as
+      loaded;
+    - a second component from one of my symbols and one of my footprints makes no new drawing;
+    - a delete answers a bare 204.
+  - **Open:** the pin table's notes are English: they are the PCB library's own strings, not the app's texts.
+  - **Left:** the E2E for "New component" and the panel (L10).
 - [ ] **L8, the library tools.**
   - **Lists:** grouped by library name; search across own and built-in parts (the index, searched in the browser); each list marks
     the built-in parts and shows their source.

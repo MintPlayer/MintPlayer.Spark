@@ -1,0 +1,19 @@
+<svg [attr.viewBox]="viewBox()" preserveAspectRatio="xMidYMid meet" role="img" [attr.aria-label]="label()" data-part-preview>
+  @for (item of items(); track $index) {
+    @if (item.kind === 'path') {
+      <path [attr.d]="item.d" [attr.stroke-width]="item.width" [attr.class]="classOf(item)" [attr.data-key]="item.key ?? null" />
+    } @else if (item.kind === 'circle') {
+      <circle [attr.cx]="item.cx" [attr.cy]="item.cy" [attr.r]="item.r" [attr.stroke-width]="item.width" [attr.class]="classOf(item)" [attr.data-key]="item.key ?? null" />
+    } @else {
+      <text
+        [attr.x]="item.x"
+        [attr.y]="item.y"
+        [attr.font-size]="item.size"
+        [attr.text-anchor]="item.anchor"
+        [attr.dominant-baseline]="item.baseline"
+        [attr.transform]="item.rotation === 0 ? null : 'rotate(' + item.rotation + ' ' + item.x + ' ' + item.y + ')'"
+        [attr.class]="classOf(item)"
+      >{{ item.text }}</text>
+    }
+  }
+</svg>

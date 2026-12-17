@@ -9,6 +9,7 @@ using MintPlayer.Spark.Abstractions;
 using MintPlayer.Spark.Abstractions.Actions;
 using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Abstractions.Authorization;
+using MintPlayer.Spark.Abstractions.Interceptors;
 using MintPlayer.Spark.Abstractions.Storage;
 using MintPlayer.Spark.Actions;
 using MintPlayer.Spark.Queries;
@@ -138,6 +139,29 @@ public sealed class PcbComponentTests : MercatorTest
         submit.Disabled.Should().Equal("New");
         using var bobs = Container(Bob, q => q.MaxPcbComponents = 2).CreateScope();
         (await bobs.ServiceProvider.GetRequiredService<PcbComponentService>().NewComponentRefusalAsync(Bob.Id!, default)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_component_made_in_the_form_is_the_users_own_and_an_edit_keeps_its_source()
+    {
+        // §5.4 L7, D8: Source and Licence are read-only, so the save stamps a new component's, and leaves an existing one's.
+        using var scope = Container(Alice).CreateScope();
+        IBeforeSave<PcbComponent> actions = ActivatorUtilities.CreateInstance<PcbComponentActions>(scope.ServiceProvider);
+        SaveContext Save(PcbComponent component, PersistentObjectOperation operation) => new()
+        {
+            EntityType = typeof(PcbComponent),
+            Operation = operation,
+            PersistentObject = new PersistentObject { Name = nameof(PcbComponent), ObjectTypeId = Guid.NewGuid() },
+            Entity = component,
+        };
+
+        var made = new PcbComponent { Name = "Mine" };
+        await actions.OnBeforeSaveAsync(made, Save(made, PersistentObjectOperation.New));
+        (made.Source, made.Licence).Should().Be((PcbComponentActions.OwnSource, (string?)null));
+
+        var copied = new PcbComponent { Name = "R_0603", Source = "kicad", Licence = "CC-BY-SA-4.0" };
+        await actions.OnBeforeSaveAsync(copied, Save(copied, PersistentObjectOperation.Save));
+        (copied.Source, copied.Licence).Should().Be(("kicad", "CC-BY-SA-4.0"));
     }
 
     [Fact]

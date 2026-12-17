@@ -1,0 +1,114 @@
+<bs-card data-pcb-pins>
+  <bs-card-header>{{ 'app.pcbPinsTitle' | t }}</bs-card-header>
+  <bs-form>
+    <div class="pins">
+      @if (packages().length === 0 || gates().length === 0) {
+        <p class="hint" data-pcb-pins-no-parts>{{ 'app.pcbPinsNoParts' | t }}</p>
+      } @else {
+        <div class="bar">
+          <label for="pcb-pins-package">{{ 'app.pcbPinsPackage' | t }}</label>
+          <bs-select id="pcb-pins-package" [title]="'app.pcbPinsPackageTitle' | t" [ngModel]="chosen()" (ngModelChange)="chosen.set($event)" data-pcb-pins-package>
+            @for (p of packages(); track $index; let first = $first) {
+              <option [ngValue]="p.name">{{ p.name }}{{ first ? ' · ' + ('app.pcbPinsDefault' | t) : '' }}</option>
+            }
+          </bs-select>
+          @if (canEdit()) {
+            <button type="button" [color]="colors.secondary" [disabled]="!ready() || saving()" [title]="'app.pcbPinsMapByNumberTitle' | t" (click)="mapByNumber()" data-pcb-pins-map>{{ 'app.pcbPinsMapByNumber' | t }}</button>
+            <button type="button" [color]="colors.primary" [disabled]="!dirty() || saving()" [title]="'app.pcbPinsSaveTitle' | t" (click)="save()" data-pcb-pins-save>{{ 'app.pcbPinsSave' | t }}</button>
+            <button type="button" [color]="colors.secondary" [disabled]="!dirty() || saving()" [title]="'app.pcbPinsRevertTitle' | t" (click)="revert()" data-pcb-pins-revert>{{ 'app.pcbPinsRevert' | t }}</button>
+          }
+        </div>
+        @if (reading()) {
+          <p class="hint" data-pcb-pins-reading>{{ 'app.pcbPinsReading' | t }}</p>
+        }
+        @if (failed(); as problem) {
+          <bs-alert color="danger" data-pcb-pins-read-failed>{{ 'app.pcbPinsReadFailed' | t }} {{ problem }}</bs-alert>
+        }
+        @if (saveFailed(); as message) {
+          <bs-alert color="danger" data-pcb-pins-save-failed>{{ message }}</bs-alert>
+        }
+        <div class="pictures">
+          <div class="symbols">
+            @for (picture of symbolPictures(); track $index) {
+              <figure>
+                <app-part-preview [preview]="picture.preview" [marked]="markedPins(picture.gate)" [label]="picture.name" data-pcb-pins-symbol />
+                <figcaption>{{ multiGate() ? picture.gate + ': ' : '' }}{{ picture.name || ('app.pcbPinsNoSymbol' | t) }}</figcaption>
+              </figure>
+            }
+          </div>
+          <figure class="footprint">
+            <app-part-preview [preview]="footprintPicture()" [marked]="markedPads()" [label]="package()?.footprintName ?? ''" data-pcb-pins-footprint />
+            <figcaption>{{ package()?.footprintName || ('app.pcbPinsNoFootprint' | t) }}</figcaption>
+          </figure>
+        </div>
+        @if (check(); as found) {
+          @if (found.unmappedPins.length === 0 && found.unusedPads.length === 0 && found.unknownRows.length === 0) {
+            <bs-alert color="success" data-pcb-pins-complete>{{ 'app.pcbPinsComplete' | t }}</bs-alert>
+          }
+          @if (found.unmappedPins.length > 0) {
+            <bs-alert color="warning" data-pcb-pins-unmapped>{{ 'app.pcbPinsUnmapped' | t }} {{ unmappedText() }}</bs-alert>
+          }
+          @if (found.unusedPads.length > 0) {
+            <bs-alert color="info" data-pcb-pins-unused>{{ 'app.pcbPinsUnused' | t }} {{ unusedText() }}</bs-alert>
+          }
+          @if (found.unknownRows.length > 0) {
+            <bs-alert color="danger" data-pcb-pins-unknown>
+              {{ 'app.pcbPinsUnknown' | t }} {{ found.unknownRows.length }}
+              @if (canEdit()) {
+                <button type="button" [color]="colors.danger" [title]="'app.pcbPinsRemoveUnknownTitle' | t" (click)="removeUnknown()" data-pcb-pins-remove-unknown>{{ 'app.pcbPinsRemoveUnknown' | t }}</button>
+              }
+            </bs-alert>
+          }
+        }
+        <bs-table [hover]="true" data-pcb-pins-table>
+          <thead>
+            <tr>
+              @if (multiGate()) {
+                <th scope="col">{{ 'app.pcbPinsGate' | t }}</th>
+              }
+              <th scope="col">{{ 'app.pcbPinsPin' | t }}</th>
+              <th scope="col">{{ 'app.pcbPinsName' | t }}</th>
+              <th scope="col">{{ 'app.pcbPinsType' | t }}</th>
+              <th scope="col">{{ 'app.pcbPinsPad' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track line.gate + '|' + line.pin) {
+              <tr
+                [attr.data-pcb-pins-row]="line.pin"
+                (mouseenter)="pointed.set({ gate: line.gate, pin: line.pin })"
+                (mouseleave)="pointed.set(null)"
+                (focusin)="pointed.set({ gate: line.gate, pin: line.pin })"
+                (focusout)="pointed.set(null)"
+              >
+                @if (multiGate()) {
+                  <td>{{ line.gate }}</td>
+                }
+                <td>{{ line.pin }}</td>
+                <td>{{ line.name }}</td>
+                <td>{{ typeText(line.type) }}</td>
+                <td class="pad">
+                  @if (canEdit()) {
+                    <input
+                      type="text"
+                      spellcheck="false"
+                      autocomplete="off"
+                      [title]="'app.pcbPinsPadTitle' | t"
+                      [attr.aria-label]="('app.pcbPinsPad' | t) + ' ' + line.pin"
+                      [attr.aria-invalid]="line.wrong ? 'true' : null"
+                      [value]="line.pads.join(', ')"
+                      (change)="setPads(line.gate, line.pin, $any($event.target).value)"
+                      data-pcb-pins-pad
+                    />
+                  } @else {
+                    {{ line.pads.join(', ') }}
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </bs-table>
+      }
+    </div>
+  </bs-form>
+</bs-card>

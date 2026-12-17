@@ -10,11 +10,11 @@ export const isPartKind = (kind: DrawingKind): kind is 'PcbSymbol' | 'PcbFootpri
  * Loaded on the first part: the PCB library is not in the app's first bundle.
  */
 export async function pcbPartTemplate(kind: 'PcbSymbol' | 'PcbFootprint'): Promise<Blob> {
-  const [{ writeDxf }, { partTemplate }, { newDrawingTemplate }] = await Promise.all([
+  const [{ writeDocumentDxf }, { partTemplate }, { newDrawingTemplate }] = await Promise.all([
     import('@mintplayer/mercator-cad'),
     import('@mintplayer/mercator-pcb'),
     import('./new-drawing-template'),
   ]);
   const document = partTemplate(await newDrawingTemplate(), kind === 'PcbSymbol' ? 'Symbol' : 'Footprint');
-  return new Blob([writeDxf(document).data as BlobPart]);
+  return new Blob([writeDocumentDxf(document).data as BlobPart]);
 }

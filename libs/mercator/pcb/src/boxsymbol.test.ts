@@ -55,7 +55,9 @@ describe('the pin table parser', () => {
       ['out', PackPinType.Output], ['OUTPUT', PackPinType.Output], ['O', PackPinType.Output],
       ['io', PackPinType.Bidirectional], ['bidir', PackPinType.Bidirectional], ['Bidirectional', PackPinType.Bidirectional], ['B', PackPinType.Bidirectional],
       ['pwr', PackPinType.PowerIn], ['power', PackPinType.PowerIn], ['power_in', PackPinType.PowerIn],
-      ['power_out', PackPinType.PowerOut],
+      // KiCad's and the datasheets' own words, with a space (found by hand in "New component", PCB PRD §5.4 L7).
+      ['power in', PackPinType.PowerIn], ['Power input', PackPinType.PowerIn],
+      ['power_out', PackPinType.PowerOut], ['power out', PackPinType.PowerOut], ['Power output', PackPinType.PowerOut],
       ['passive', PackPinType.Passive],
       ['tristate', PackPinType.TriState],
       ['oc', PackPinType.OpenCollector], ['open collector', PackPinType.OpenCollector],
@@ -64,6 +66,10 @@ describe('the pin table parser', () => {
     const t = parsePinTable(words.map(([w], i) => `${i + 1};X${i + 1};${w}`).join('\n'));
     expect(t.errors).toEqual([]);
     expect(t.rows.map((r) => r.pinType)).toEqual(words.map(([, type]) => type));
+    // And with spaces between the columns, where a type of two words ends the line.
+    const spaced = parsePinTable('4 V- power in\n8 VOUT power out');
+    expect(spaced.errors).toEqual([]);
+    expect(spaced.rows.map((r) => [r.name, r.pinType])).toEqual([['V-', PackPinType.PowerIn], ['VOUT', PackPinType.PowerOut]]);
   });
 
   it('takes the type from the name when none is given: supplies, grounds and NC', () => {

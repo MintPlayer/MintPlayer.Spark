@@ -60,9 +60,9 @@ fn typeWord(text: string): PinTypeWord {
     result.pinType = PackPinType.Output
   } else if w == "io" || w == "i/o" || w == "bidir" || w == "bidirectional" || w == "b" || w == "inout" {
     result.pinType = PackPinType.Bidirectional
-  } else if w == "pwr" || w == "power" || w == "power_in" || w == "pwr_in" || w == "powerin" || w == "supply" {
+  } else if w == "pwr" || w == "power" || w == "power_in" || w == "pwr_in" || w == "powerin" || w == "supply" || w == "power in" || w == "power input" {
     result.pinType = PackPinType.PowerIn
-  } else if w == "power_out" || w == "pwr_out" || w == "powerout" {
+  } else if w == "power_out" || w == "pwr_out" || w == "powerout" || w == "power out" || w == "power output" {
     result.pinType = PackPinType.PowerOut
   } else if w == "passive" || w == "pas" {
     result.pinType = PackPinType.Passive

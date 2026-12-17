@@ -37,6 +37,7 @@ export * from './animation';
 export * from './animation-tracks';
 export * from './animation-xrecord';
 export * from './pcb-xrecord';
+export * from './streamed-restore';
 export * from './generated/pcb/pcb';
 export * from './generated/pcb/pcbentities';
 export * from './generated/cadobject';

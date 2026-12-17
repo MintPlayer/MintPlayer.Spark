@@ -22,10 +22,12 @@
       {
         "id": "e76a6855-4070-49c1-ad14-9e738371d024",
         "name": "Symbol",
-        "dataType": "string",
+        "dataType": "Reference",
         "isRequired": false,
         "isReadOnly": false,
         "order": 2,
+        "query": "My_PcbSymbols",
+        "referenceType": "Mercator.Entities.Drawing",
         "isArray": false,
         "showedOn": "Query, PersistentObject",
         "rules": []
