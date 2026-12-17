@@ -1,4 +1,4 @@
-import { transformDraft, type Draft } from '@mintplayer/mercator-cad';
+import type { Draft } from '@mintplayer/mercator-cad';
 import { traceBitmap, type Vec2 } from '@mintplayer/mercator-core';
 import { Autorouter, AutoConnection, AutoInput, AutoKeepout, AutoNetRule, AutoPad, AutoPolygon, AutoTrack, AutoVia, type RouteResult } from '@mintplayer/mercator-pcb';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
@@ -6,9 +6,8 @@ import type { SelectedEntity } from './selection';
 import { onGrid, PIN_GRID } from './pcb-commands';
 import { outlineFrom } from './pcb-board-commands';
 import {
-  placement,
+  placeGatesOf,
   type KeepOutSettings,
-  type PcbPlaceOp,
   type RouteMoved,
   type RouteTrack,
   type RouteViaPlace,
@@ -92,9 +91,6 @@ export const sheetSymbolCommand: CommandRun = async (io) => {
   io.modify('pcbSheetSymbol', [], { kind: 'pcb', op: { op: 'sheetSymbol', sheet, at, width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]) } });
 };
 
-const ROTATE = option('rotate', 'R');
-const MIRROR = option('mirror', 'M');
-
 /** ADDUNIT (§5.9 A9): a placed gate picked, then its part's gates not placed yet, one click each (R turns, M mirrors). */
 export const addUnitCommand: CommandRun = async (io) => {
   const [picked] = await io.select({ prompt: 'pcbAddUnitPick', single: true });
@@ -108,31 +104,7 @@ export const addUnitCommand: CommandRun = async (io) => {
     io.say('pcbAddUnitAllPlaced');
     return;
   }
-  let rotation = 0;
-  let mirrored = false;
-  for (const gate of choice.gates) {
-    for (;;) {
-      const answer = await io.point({
-        prompt: 'pcbAddUnitAt',
-        options: [ROTATE, MIRROR],
-        enter: true,
-        constrain: grid,
-        preview: (cursor) => gate.outline.map((draft) => transformDraft(draft, placement(grid(cursor), rotation, mirrored))),
-      });
-      if (isOption(answer, 'rotate')) {
-        rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
-        continue;
-      }
-      if (isOption(answer, 'mirror')) {
-        mirrored = !mirrored;
-        continue;
-      }
-      if (!isPoint(answer)) return;
-      const op: PcbPlaceOp = { op: 'place', libraryId: choice.libraryId, gate: gate.name, first: false, at: grid(answer), rotation, mirrored, part: choice.part };
-      io.modify('pcbAddUnit', [], { kind: 'pcb', op });
-      break;
-    }
-  }
+  await placeGatesOf(io, choice, 'pcbAddUnit', 'pcbAddUnitAt');
 };
 
 /**

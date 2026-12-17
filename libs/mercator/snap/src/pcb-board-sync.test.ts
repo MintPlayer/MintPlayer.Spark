@@ -44,6 +44,17 @@ describe('the board kept in step (§5.6 B2)', () => {
     expect(plan.unplaced).toEqual([]);
   });
 
+  it('keeps a part placed on the board first while no sheet has it, and treats it as any part once one does (D26)', () => {
+    const waiting = (handle: string, id: number): BoardPartFacts => ({ ...onBoard(handle, id, []), waiting: true });
+    // The owner's report (2026-12-17): two parts placed on the board, none on a sheet; both stay, the second's place took nothing away.
+    const first = boardSync(design(), [], [waiting('B1', 6), waiting('B2', 7)], []);
+    expect([first.remove, first.swap, first.padNets, first.unplaced]).toEqual([[], [], [], []]);
+    // Its gate placed on a sheet: its pads take the schematic's nets, as any part's do.
+    const placed = boardSync(design(), [part(6)], [waiting('B1', 6)], [net('VCC', pin(6, '1'))]);
+    expect(placed.remove).toEqual([]);
+    expect(placed.padNets).toEqual([{ handle: 'B1', padNets: [['1', 1]] }]);
+  });
+
   it('swaps a footprint for the one the part chose, and maps its pins to the new pads', () => {
     const plan = boardSync(design([[1, 'VCC']]), [part(1, 'R_0805')], [onBoard('A1', 1, [['1', 1], ['2', 0]])], [net('VCC', pin(1, '1'))]);
     expect(plan.swap).toEqual([{ handle: 'A1', footprint: 'R_0805' }]);

@@ -7,6 +7,7 @@ import type {
   BoardStack,
   PackedSnaps,
   PageSetup,
+  PartGates,
   PcbRulesSettings,
   PinOffGrid,
   SelectedEntity,
@@ -49,7 +50,19 @@ export type PcbAdvancedAsk =
   | { readonly q: 'variants' }
   | { readonly q: 'lengths' }
   /** The sheet a sheet symbol stands for, by its layout's owner: a double click opens it (§5.9 A9). */
-  | { readonly q: 'child'; readonly handle: string; readonly cell: number | null };
+  | { readonly q: 'child'; readonly handle: string; readonly cell: number | null }
+  /** PLACE's form on a sheet (PCB PRD D26): the parts placed on the board first, waiting for their gates. */
+  | { readonly q: 'waiting' }
+  /** PLACE (D26): a waiting part's gates, with their symbols' outlines; null when the part waits no more. */
+  | { readonly q: 'waitingGates'; readonly part: number };
+
+/** A part placed on the board first, waiting for its gates (D26), as PLACE's form lists it. */
+export interface PcbWaitingPart {
+  readonly part: number;
+  readonly designator: string;
+  /** Its component's name. */
+  readonly name: string;
+}
 
 /** An attached image's file and where it lies: the unit square ((0, 0) its lower left) onto the world (SILKIMAGE, §5.9 A8). */
 export interface PcbImageFacts {
@@ -91,7 +104,16 @@ export interface PcbLengthRow {
 }
 
 /** The answers to {@link PcbAdvancedAsk}, by its `q`. */
-export type PcbAdvancedAnswer = UnitsChoice | PcbImageFacts | PcbStackupFacts | PcbVariantsFacts | readonly PcbLengthRow[] | { readonly owner: string } | null;
+export type PcbAdvancedAnswer =
+  | UnitsChoice
+  | PartGates
+  | PcbImageFacts
+  | PcbStackupFacts
+  | PcbVariantsFacts
+  | readonly PcbLengthRow[]
+  | readonly PcbWaitingPart[]
+  | { readonly owner: string }
+  | null;
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).

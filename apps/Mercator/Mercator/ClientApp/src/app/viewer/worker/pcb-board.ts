@@ -124,14 +124,14 @@ export async function boardPlan(
   const footprints = boardFootprints(document, await placedParts(host)).filter(({ records }) => !overlay.has(records[0][0]));
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {
     const part = entity.pcb!.part!;
-    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const) };
+    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst };
   });
   for (const [, entity] of overlay) {
     if (entity === null || !(entity instanceof Insert) || entity.pcb?.part === null || entity.pcb?.part === undefined) continue;
     if (entity.owner === null || entity.owner.handle !== document.modelSpace()?.handle) continue;
     // Counted as on the board, so its part does not go to the tray; the command itself sets its pads.
     const part = entity.pcb.part;
-    board.push({ handle: '', id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const) });
+    board.push({ handle: '', id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst });
   }
   const plan = boardSync(design, facts, board, nets);
   return {

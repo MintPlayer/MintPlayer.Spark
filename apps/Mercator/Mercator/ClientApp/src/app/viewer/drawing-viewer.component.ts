@@ -112,6 +112,7 @@ import {
   PARCELS_DIALOG,
   PCB_PAD_DIALOG,
   PCB_PLACE_DIALOG,
+  PCB_WAITING_DIALOG,
   PCB_ERC,
   BOARD_GRID,
   PCB_BOARD_EXPORT,
@@ -273,7 +274,7 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
@@ -1127,6 +1128,10 @@ export class DrawingViewerComponent {
   protected readonly pcbOverlay = new PcbBoardOverlay();
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
   protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
+  /** PCB PRD D26: PLACE runs on the board, where it places footprints; set when its form opens. */
+  protected readonly pcbPlaceOnBoard = signal(false);
+  /** D26: on a sheet, the parts waiting on the board for their gates, which PLACE's form lists; null while the worker reads them. */
+  protected readonly pcbWaiting = signal<readonly PcbWaitingPart[] | null>(null);
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -3976,6 +3981,7 @@ export class DrawingViewerComponent {
       drawingScale: this.annotation.drawingScale,
       unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
       annotationSpace: () => this.annotationSpace(),
+      inModel: () => !this.inPaper(),
       fieldContext: this.annotation.fieldContext,
       // Annotation PRD D4 to D8: what the dimension, leader, label and table commands read of the drawing.
       annotation: () => this.annotate.host,
@@ -4119,6 +4125,26 @@ export class DrawingViewerComponent {
     if (request.kind === 'dialog' && (request.dialog === PCB_ZONE_DIALOG || request.dialog === PCB_RULES_DIALOG)) {
       this.pcbRules.set(null);
       void this.annotation.ask({ kind: 'pcbRules' }).then(({ facts }) => this.pcbRules.set(facts));
+    }
+    // PCB PRD D26: PLACE's form says what goes on the board, and lists on a sheet the parts waiting there for their gates.
+    if (request.kind === 'dialog' && request.dialog === PCB_PLACE_DIALOG) {
+      const board = !this.inPaper();
+      this.pcbPlaceOnBoard.set(board);
+      this.pcbWaiting.set(board ? [] : null);
+      if (!board)
+        void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waiting' } }).then(
+          ({ answer }) => this.pcbWaiting.set(Array.isArray(answer) ? (answer as readonly PcbWaitingPart[]) : []),
+          () => this.pcbWaiting.set([]),
+        );
+    }
+    // D26: a waiting part's gates, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_WAITING_DIALOG) {
+      const { part } = request.data as { part: number };
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waitingGates', part } }).then(
+        ({ answer }) => this.answerDialog(answer),
+        () => this.answerDialog(null),
+      );
+      return;
     }
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {

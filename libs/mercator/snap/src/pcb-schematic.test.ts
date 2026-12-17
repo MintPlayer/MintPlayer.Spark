@@ -14,6 +14,7 @@ import {
   TextEntity,
   XYZ,
   type CadDocument,
+  type Draft,
 } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { isRefusal } from './document-edit';
@@ -25,12 +26,20 @@ import {
   componentValue,
   designatorText,
   newPart,
+  PCB_PLACE_DIALOG,
+  PCB_WAITING_DIALOG,
   placeholdersToAttributes,
   placement,
   refreshComponent,
   type ComponentSource,
+  type PartGates,
+  type PcbChange,
+  type PcbOp,
+  type PcbPlaceOp,
+  type PlaceChoice,
 } from './pcb-place';
-import { PCB_DESIGN_TOOLS, wireSegments } from './pcb-schematic-commands';
+import type { CommandIo } from './command-session';
+import { onSheet, PCB_DESIGN_COMMANDS, PCB_DESIGN_TOOLS, wireSegments } from './pcb-schematic-commands';
 import { isPartDesignator, PCB_PART_ROWS } from './properties-pcb';
 import { firstSchematicSheet, isPcbDesign, newSchematicSheetPlan, schematicSetup } from './schematic-sheets';
 import { sheetsOf } from './sheet-plans';
@@ -331,5 +340,131 @@ describe('schematic sheets (§5.5 C2)', () => {
     expect(isRefusal(plan)).toBe(false);
     expect(sheetsOf(document).map((l) => l.name)).toContain('Second');
     expect(isRefusal(newSchematicSheetPlan(document, 'Main', schematicSetup()))).toBe(true);
+  });
+});
+
+// The owner's report (2026-12-17): two opamps PLACEd on the Model tab, and the first vanished as the second came. Model space is the
+// board, whose sync takes a placed part for a footprint and removes one whose part is on no sheet. The sheet's tools now refuse it.
+describe('the sheet tools on the board', () => {
+  /** An io on the given space that fails on anything but asking where it is and saying so. */
+  const ioOn = (model: boolean | undefined, said: string[]): CommandIo =>
+    new Proxy({} as CommandIo, {
+      get: (_target, key) => {
+        if (key === 'inModel') return model === undefined ? undefined : () => model;
+        if (key === 'say') return (message: string) => said.push(message);
+        if (key === 'then') return undefined;
+        return () => {
+          throw new Error(`asked ${String(key)}`);
+        };
+      },
+    });
+
+  // PLACE is not one: on the board it places the component's footprint (D26, below).
+  const SHEET_TOOLS = ['pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel', 'pcbSheetSymbol', 'pcbBus', 'pcbAddUnit', 'pcbPower', 'pcbNoConnect', 'pcbJunction'];
+
+  it('refuse to start in model space, each saying where parts go, and ask nothing', async () => {
+    for (const id of SHEET_TOOLS) {
+      const command = PCB_DESIGN_COMMANDS.find((candidate) => candidate.id === id);
+      expect(command, id).toBeDefined();
+      const said: string[] = [];
+      await command!.run(ioOn(true, said));
+      expect(said, id).toEqual(['pcbSheetOnly']);
+    }
+  });
+
+  it('run on a sheet, and where the page does not say', async () => {
+    let runs = 0;
+    const counted = onSheet(async () => {
+      runs++;
+    });
+    const said: string[] = [];
+    await counted(ioOn(false, said));
+    await counted(ioOn(undefined, said));
+    expect(runs).toBe(2);
+    expect(said).toEqual([]);
+  });
+});
+
+describe('PLACE on the board and on a sheet (D26)', () => {
+  /** What a scripted PLACE asked for and did. */
+  interface Ran {
+    readonly dialogs: { dialog: string; data: unknown }[];
+    readonly modified: { name: string; op: PcbOp }[];
+    readonly said: string[];
+  }
+
+  /** PLACE on the given space, the dialogs answered in order, the clicks given in order and then Enter. */
+  async function place(model: boolean, dialogs: unknown[], clicks: unknown[]): Promise<Ran> {
+    const ran: Ran = { dialogs: [], modified: [], said: [] };
+    const io = new Proxy({} as CommandIo, {
+      get: (_target, key) => {
+        if (key === 'then') return undefined;
+        if (key === 'inModel') return () => model;
+        if (key === 'say') return (message: string) => ran.said.push(message);
+        if (key === 'dialog')
+          return async (request: { dialog: string; data?: unknown }) => {
+            ran.dialogs.push({ dialog: request.dialog, data: request.data });
+            return dialogs.shift() ?? null;
+          };
+        if (key === 'point') return async () => clicks.shift() ?? null;
+        if (key === 'modify') return (name: string, _entities: unknown, change: PcbChange) => ran.modified.push({ name, op: change.op });
+        return () => {
+          throw new Error(`asked ${String(key)}`);
+        };
+      },
+    });
+    await PCB_DESIGN_COMMANDS.find((command) => command.id === 'pcbPlace')!.run(io);
+    return ran;
+  }
+
+  const square: Draft = { kind: 'polyline', vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], closed: true };
+  const opamp: PlaceChoice = { libraryId: 'pcbcomponents/opamp', source: source({ libraryId: 'pcbcomponents/opamp' }), gates: [{ name: 'a', outline: [square] }, { name: 'b', outline: [square] }], footprintOutline: [square] };
+
+  it('places the footprint on the board, a new part each click, R turning it and F sending it to the bottom', async () => {
+    // The owner's report (2026-12-17): two opamps on the Model tab; each click is its own part, so neither takes the other away.
+    const ran = await place(true, [opamp], [[1.3, 2.6], { option: 'rotate' }, { option: 'flip' }, [5.08, 0]]);
+    expect(ran.dialogs.map((d) => d.dialog)).toEqual([PCB_PLACE_DIALOG]);
+    expect(ran.modified.map((m) => m.op.op)).toEqual(['component', 'placeFirst', 'placeFirst']);
+    const [first, second] = ran.modified.slice(1).map((m) => m.op as Extract<PcbOp, { op: 'placeFirst' }>);
+    expect([first.at, first.rotation, first.bottom]).toEqual([[1.27, 2.54], 0, false]);
+    expect([second.at, second.rotation, second.bottom]).toEqual([[5.08, 0], Math.PI / 2, true]);
+    expect(ran.said).toEqual([]);
+  });
+
+  it('says so for a component without a footprint, and copies nothing', async () => {
+    const ran = await place(true, [{ ...opamp, footprintOutline: undefined }], [[0, 0]]);
+    expect(ran.modified).toEqual([]);
+    expect(ran.said).toEqual(['pcbPlaceNoFootprint']);
+  });
+
+  it('places the gates of a part waiting on the board, one click each, as that part', async () => {
+    const gates: PartGates = { libraryId: 'pcbcomponents/opamp', part: 6, gates: [{ name: 'a', outline: [square] }, { name: 'b', outline: [square] }] };
+    const ran = await place(false, [{ waiting: 6 }, gates], [[0, 0], [10.16, 0], [20.32, 0]]);
+    expect(ran.dialogs).toEqual([
+      { dialog: PCB_PLACE_DIALOG, data: undefined },
+      { dialog: PCB_WAITING_DIALOG, data: { part: 6 } },
+    ]);
+    const ops = ran.modified.map((m) => m.op as PcbPlaceOp);
+    expect(ops.map((op) => [op.op, op.gate, op.part, op.first])).toEqual([
+      ['place', 'a', 6, false],
+      ['place', 'b', 6, false],
+    ]);
+  });
+
+  it('says so when the waiting part is gone', async () => {
+    const ran = await place(false, [{ waiting: 6 }, null], []);
+    expect(ran.modified).toEqual([]);
+    expect(ran.said).toEqual(['pcbPlaceWaitingGone']);
+  });
+
+  it('still places a component\'s gates on a sheet, the first of each part a new part', async () => {
+    const ran = await place(false, [opamp], [[0, 0], [10.16, 0], [20.32, 0]]);
+    const ops = ran.modified.map((m) => m.op);
+    expect(ops.map((op) => op.op)).toEqual(['component', 'place', 'place', 'place']);
+    expect(ops.slice(1).map((op) => [(op as PcbPlaceOp).gate, (op as PcbPlaceOp).first])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['a', true],
+    ]);
   });
 });

@@ -116,6 +116,9 @@ class PcbPart {
   // A symbol only: the pins of its gate swapped on this part (§5.9 A9), each pair once. The schematic keeps the swap, so the board
   // follows through the sync (the back annotation): a swapped pin's net goes to the other pin's pads.
   var pinSwaps: List<PcbPinSwap> = List<PcbPinSwap>()
+  // A footprint only: placed on the board before any sheet had the part (PLACE on the board, PCB PRD D26). The sync keeps it while no
+  // sheet shows a gate of the part, and PLACE on a sheet offers it; placing its first gate clears it.
+  var boardFirst: bool = false
 }
 
 // The PCB side of any entity. Null while it has none.

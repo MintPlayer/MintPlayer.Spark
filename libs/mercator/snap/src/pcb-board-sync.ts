@@ -20,6 +20,8 @@ export interface BoardPartFacts {
   readonly id: number;
   readonly footprint: string;
   readonly padNets: readonly (readonly [pad: string, net: number])[];
+  /** Placed on the board first (`PcbPart.boardFirst`, D26): kept while the schematic has no gate of its part. */
+  readonly waiting?: boolean;
 }
 
 /** A pin of the netlist as the sync reads it: its part, its gate and its number. */
@@ -151,6 +153,8 @@ export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[
   const onBoard = new Set<number>();
   for (const footprint of board) {
     const part = partsById.get(footprint.id);
+    // A part placed on the board first waits for its gates (D26): the schematic does not have it yet, and its pads have no net.
+    if (part === undefined && footprint.waiting === true) continue;
     if (part === undefined || part.footprint === '') {
       remove.push(footprint.handle);
       continue;

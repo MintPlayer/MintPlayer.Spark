@@ -877,7 +877,7 @@
 <app-renumber-dialog [open]="dialog() === renumberDialog" [chosen]="hasSelection()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-pin-dialog [open]="dialog() === pcbPinDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-pad-dialog [open]="dialog() === pcbPadDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
-<app-pcb-place-dialog [open]="dialog() === pcbPlaceDialog" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<app-pcb-place-dialog [open]="dialog() === pcbPlaceDialog" [board]="pcbPlaceOnBoard()" [waiting]="pcbWaiting()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.6 B1: BOARDSETUP's form, with the stack the worker read. -->
 <app-pcb-board-setup-dialog [open]="dialog() === pcbBoardSetupDialog" [stack]="pcbStack()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.6 B6, B7: ZONE's net, layer and rules; RULES' minimums, fab presets and net classes. -->

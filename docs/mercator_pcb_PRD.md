@@ -681,6 +681,27 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
   - **The Spark change it needs:** the PCB lists are queries on `Drawing`, which every user may query. A program unit (or a
     group) therefore names the extra rights it needs: `"rights": ["NewPcbDesign/Drawing"]`. Spark shows it only when the caller
     holds the type's right and each named right. The check fails closed, and the field is optional and generic.
+- **D26 (owner, 2026-12-17, after P7: "Schematic follows"): PLACE on the board places the footprint, and the schematic follows.**
+  - **The report:** on production the owner placed an op-amp twice on the Model tab, and the first one vanished. A design opens
+    on the board (S2), and PLACE put the gate's symbol there. The board's sync takes every part in model space for a footprint,
+    and a footprint whose part is on no sheet goes. The production drawing's records showed one symbol insert left in model space
+    and none on Sheet 1.
+  - **The owner's expectation:** "on the Model tab, when I place a component on the drawing, I should see the footprint
+    instead of the symbol." Three answers were offered: a board-only part (KiCad's "not in schematic"), the schematic follows,
+    or refusing the board. The owner chose the schematic follows.
+  - **On the board:** PLACE places the component's first footprint, a new part, one click each (R turns, F sends it to the
+    bottom). The part takes the next free number at once (R1, R2), so the list on a sheet tells the parts apart. Its pads have no
+    net yet.
+  - **The flag:** the footprint's `PcbPart.boardFirst` marks it. The sync keeps a flagged footprint while no sheet shows a gate
+    of its part. PLACEBOARD's tray leaves it out, because it is on the board already.
+  - **On a sheet:** PLACE's form lists the waiting parts above the components. "Place symbols" places that part's gates, one
+    click each, as that part (its designator, its footprint). The first gate clears the flag in the same undoable step, and
+    from then on the part is like any other: delete its gates and the sync takes its footprint away.
+  - **ANNOTATE** counts a waiting part as a part, after the sheets. ANNOTATE all then never gives its number to a sheet's
+    part.
+  - **The schematic's other tools refuse the board** (WIRE, LABEL, GLABEL, HLABEL, SHEETSYMBOL, BUS, ADDUNIT, POWER, NC,
+    JUNCTION) and say where they work. The worker refuses a gate in model space too.
+  - **A component without a footprint** cannot go on the board: PLACE says so and copies nothing.
 - **D16, original proposal: the PCB code lives in its own places.**
   - **`libs/mercator/pcb`:** the model types, connectivity, ERC, DRC, pours, the footprint wizard and output.
   - **The app:** the program units, entities, editors, tool sets and the pin-to-pad form.
