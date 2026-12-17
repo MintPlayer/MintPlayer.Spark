@@ -275,10 +275,10 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
-import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
+import { PCB_FILLS_ACTIVE, PCB_FILLS_BELOW, PcbBoardOverlay } from './pcb/pcb-board-overlay';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -4200,7 +4200,7 @@ export class DrawingViewerComponent {
 
   /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`, a default as `<4>` or `<I>`. */
   private promptOf(request: CommandRequest): string {
-    const prompt = this.lang.t(keyOf('prompt', request.prompt));
+    const prompt = (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
     const options = (request.options ?? []).map((option) => {
       const name = this.lang.t(keyOf('option', option.key));
       return name.toUpperCase() === option.alias.toUpperCase() ? name : `${name} (${option.alias})`;
@@ -5258,6 +5258,7 @@ export class DrawingViewerComponent {
     if (!this.pcbDesign) {
       if (this.pcbBoard() !== null) this.pcbBoard.set(null);
       this.pcbOverlay.clear();
+      this.showPcbFills(null);
       return;
     }
     this.refreshBoardView();
@@ -5283,10 +5284,28 @@ export class DrawingViewerComponent {
         .ask({ kind: 'pcbBoardView' })
         .then(({ view }) => {
           this.pcbOverlay.view.set(view);
+          this.showPcbFills(view);
           this.placePcbOverlays();
         })
         .catch(() => undefined);
     }, BOARD_VIEW_DELAY);
+  }
+
+  /**
+   * The pours' fills to the renderer, which lays them under the board's vectors (followups PRD D20, #894): the other sides', then the
+   * active side's. Null takes them away.
+   */
+  private showPcbFills(view: PcbBoardView | null): void {
+    const renderer = this.renderer;
+    if (renderer === undefined) return;
+    for (const [key, tiles] of [
+      [PCB_FILLS_BELOW, view?.fillTiles.below ?? []],
+      [PCB_FILLS_ACTIVE, view?.fillTiles.active ?? []],
+    ] as const) {
+      if (tiles.length === 0) renderer.deleteTileSet(key);
+      else renderer.setTileSet(key, tiles);
+    }
+    this.schedule();
   }
 
   /** The overlay's paths changed while the panes may be still: each one places them now. */
@@ -6603,10 +6622,15 @@ export class DrawingViewerComponent {
     this.pictureLabels.set(missing.map((entry) => ({ key: entry.key, x: Math.round(css(entry.at)[0]), y: Math.round(css(entry.at)[1]), text: entry.name })));
   }
 
-  /** Model space's frame, with its edit layer over it (§5.33). */
+  /** Model space's frame, with its edit layer over it (§5.33), and a board's pour fills under it (followups PRD D20). */
   private drawModel(renderer: Renderer, { sketch, own }: SketchFrame): FrameStats {
     this.writeMissingNames(sketch, sketch.layout.owner);
-    return renderer.renderTiles({ ...own.frame, images: this.pictures.placementsOf(sketch.layout.owner), overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])] });
+    return renderer.renderTiles({
+      ...own.frame,
+      images: this.pictures.placementsOf(sketch.layout.owner),
+      underlay: [PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
+      overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])],
+    });
   }
 
   /**

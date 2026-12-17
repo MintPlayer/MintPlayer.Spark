@@ -17250,9 +17250,19 @@
       "nl": "Plaats de poort [Enter om te stoppen]"
     },
     "promptPcbPlaceBoardAt": {
-      "en": "Place the footprint on the board",
-      "fr": "Placer l'empreinte sur la carte",
-      "nl": "Plaats de footprint op de printplaat"
+      "en": "Place {0} ({1}) on the board, {2} more waiting",
+      "fr": "Placer {0} ({1}) sur la carte, encore {2} en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog {2} wachtend"
+    },
+    "promptPcbPlaceBoardAtOne": {
+      "en": "Place {0} ({1}) on the board, 1 more waiting",
+      "fr": "Placer {0} ({1}) sur la carte, encore 1 en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog 1 wachtend"
+    },
+    "promptPcbPlaceBoardAtLast": {
+      "en": "Place {0} ({1}) on the board, the last one waiting",
+      "fr": "Placer {0} ({1}) sur la carte, le dernier en attente",
+      "nl": "Plaats {0} ({1}) op de printplaat, de laatste die wacht"
     },
     "promptPcbPlaceBoardChoose": {
       "en": "Choose the part",

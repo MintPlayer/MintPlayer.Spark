@@ -469,3 +469,33 @@ describe('PLACE on the board and on a sheet (D26)', () => {
     ]);
   });
 });
+
+describe('PLACEBOARD names its part (followups PRD D21, #892)', () => {
+  /** The point prompts a PLACEBOARD asked, the tray answering `choice`, and Enter at the first point. */
+  async function prompts(choice: unknown): Promise<{ prompt: string; fills?: readonly string[] }[]> {
+    const asked: { prompt: string; fills?: readonly string[] }[] = [];
+    const io = new Proxy({} as CommandIo, {
+      get: (_target, key) => {
+        if (key === 'then') return undefined;
+        if (key === 'dialog') return async () => choice;
+        if (key === 'point')
+          return async (request: { prompt: string; fills?: readonly string[] }) => {
+            asked.push({ prompt: request.prompt, fills: request.fills });
+            return null;
+          };
+        return () => {
+          throw new Error(`asked ${String(key)}`);
+        };
+      },
+    });
+    await PCB_DESIGN_COMMANDS.find((command) => command.id === 'pcbPlaceBoard')!.run(io);
+    return asked;
+  }
+
+  it('says which part, of which component, and how many more wait', async () => {
+    const tray = { part: 3, designator: 'C1', outline: [], component: 'Demo capacitor 0805' };
+    expect(await prompts({ ...tray, waiting: 3 })).toEqual([{ prompt: 'pcbPlaceBoardAt', fills: ['C1', 'Demo capacitor 0805', '3'] }]);
+    expect((await prompts({ ...tray, waiting: 1 }))[0].prompt).toBe('pcbPlaceBoardAtOne');
+    expect((await prompts({ ...tray, waiting: 0 }))[0].prompt).toBe('pcbPlaceBoardAtLast');
+  });
+});

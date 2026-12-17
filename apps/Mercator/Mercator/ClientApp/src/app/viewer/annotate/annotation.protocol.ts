@@ -301,6 +301,11 @@ export interface PcbBoardView {
   readonly copperCount: number;
   readonly ratsnest: readonly number[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];
+  /**
+   * The fills drawn, as tiles the renderer lays under the board's vectors (followups PRD D20, #894): the other sides' first, then the
+   * current layer's, so the active side lies on top and every track over them.
+   */
+  readonly fillTiles: { readonly below: readonly Tile[]; readonly active: readonly Tile[] };
   /** §5.9 A10: the crosses over the parts the active variant leaves off, as runs, by owner (the board's or a sheet's block). */
   readonly unfitted: readonly { readonly owner: string; readonly segments: readonly number[] }[];
 }

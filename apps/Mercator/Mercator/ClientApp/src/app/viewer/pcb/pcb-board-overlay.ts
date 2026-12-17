@@ -4,13 +4,16 @@ import { cssMapper } from '@mintplayer/mercator-render';
 import type { PcbBoardView, PcbProbe, PcbProbeMarks } from '../annotate/annotation.protocol';
 import type { SketchView } from '../sketch-view';
 
-// What a design draws over its panes (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): on the board the pours' fills and the ratsnest, and
-// on every pane the cross-probe's highlight. The paths are made once per answer, in drawing units; a pan or a zoom only moves them,
-// as the planned lines do (points/planned-lines.ts).
+// What a design draws over its panes (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): on the board the ratsnest, and on every pane the
+// cross-probe's highlight. The paths are made once per answer, in drawing units; a pan or a zoom only moves them, as the planned lines
+// do (points/planned-lines.ts). The pours' fills are not drawn here but by the renderer, under the tracks (followups PRD D20, #894).
 
-/** A pane's paths: the fills by copper side, the ratsnest and the probe's marks. */
+/** The renderer's tile sets of the pours' fills, laid under the board's vectors: the other sides', then the active side's (D20). */
+export const PCB_FILLS_BELOW = 'pcbFillsBelow';
+export const PCB_FILLS_ACTIVE = 'pcbFillsActive';
+
+/** A pane's paths: the ratsnest and the probe's marks. */
 export interface PcbOverlayPaths {
-  readonly fills: readonly { readonly side: 'top' | 'bottom' | 'inner'; readonly d: string }[];
   readonly ratsnest: string;
   readonly probe: string;
   /** §5.9 A10: the crosses over the parts the active variant leaves off. */
@@ -35,27 +38,10 @@ export function marksPath({ segments, dots }: PcbProbeMarks): string {
   return d;
 }
 
-/** Loops (x, y pairs) as one closed path each; drawn with the even-odd rule, a fill's holes stay open. */
-export function loopsPath(loops: readonly (readonly number[])[]): string {
-  return loops
-    .filter((loop) => loop.length >= 6)
-    .map((loop) => {
-      let d = `M${place(loop[0])} ${place(loop[1])}`;
-      for (let i = 2; i + 1 < loop.length; i += 2) d += `L${place(loop[i])} ${place(loop[i + 1])}`;
-      return `${d}Z`;
-    })
-    .join('');
-}
-
-/** The board's paths: fills grouped by side (the top, the bottom, the inner layers), the ratsnest. */
-export function boardPaths(view: PcbBoardView, copperCount: number): Pick<PcbOverlayPaths, 'fills' | 'ratsnest' | 'links' | 'polygons'> {
-  const sides = new Map<'top' | 'bottom' | 'inner', string>();
-  for (const fill of view.fills) {
-    const side = fill.copper === 0 ? 'top' : fill.copper === copperCount - 1 ? 'bottom' : 'inner';
-    sides.set(side, (sides.get(side) ?? '') + loopsPath(fill.loops));
-  }
+/** The board's paths: the ratsnest, and how many links and fill polygons there are. */
+export function boardPaths(view: PcbBoardView): Pick<PcbOverlayPaths, 'ratsnest' | 'links' | 'polygons'> {
   const ratsnest = marksPath({ segments: view.ratsnest, dots: [] });
-  return { fills: [...sides].map(([side, d]) => ({ side, d })), ratsnest, links: view.ratsnest.length / 4, polygons: view.fills.length };
+  return { ratsnest, links: view.ratsnest.length / 4, polygons: view.fills.length };
 }
 
 /** The transform that puts drawing units where `at` says they are on the screen. */
@@ -73,7 +59,7 @@ export class PcbBoardOverlay {
 
   private readonly board = computed(() => {
     const view = this.view();
-    return view === null ? null : boardPaths(view, view.copperCount);
+    return view === null ? null : boardPaths(view);
   });
   private readonly probes = computed(() => {
     const probe = this.probe();
@@ -98,11 +84,11 @@ export class PcbBoardOverlay {
       const board = this.board();
       const probe = this.probes().board;
       if (board === null && probe.d === '' && unfitted === '') return null;
-      return { fills: board?.fills ?? [], ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses };
+      return { ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses };
     }
     const probe = owner === undefined ? undefined : this.probes().byOwner.get(owner);
     if (probe === undefined && unfitted === '') return null;
-    return { fills: [], ratsnest: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses };
+    return { ratsnest: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */

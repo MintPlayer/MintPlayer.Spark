@@ -70,7 +70,8 @@
       </svg>
     }
     @if (pcbOverlay.paths(sketch); as pcb) {
-      <!-- A PCB design (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): the pours' fills and the ratsnest on the board, the cross-probe on every pane. -->
+      <!-- A PCB design (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): the ratsnest on the board, the cross-probe on every pane. The
+           renderer draws the pours' fills, under the tracks (followups PRD D20); the polygons are counted here for the tests. -->
       <svg
         class="pcb-overlay"
         aria-hidden="true"
@@ -81,9 +82,6 @@
         [attr.data-pcb-unfitted]="pcb.crosses"
       >
         <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
-          @for (fill of pcb.fills; track fill.side) {
-            <path [attr.class]="'fill ' + fill.side" [attr.d]="fill.d" />
-          }
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
           <path class="probe" [attr.d]="pcb.probe" />

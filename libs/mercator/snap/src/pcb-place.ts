@@ -638,11 +638,15 @@ export interface TrayChoice {
   readonly part: number;
   readonly designator: string;
   readonly outline: readonly Draft[];
+  /** Its component's name, and how many other parts wait in the tray: the prompt names them (followups PRD D21). */
+  readonly component: string;
+  readonly waiting: number;
 }
 
 /**
  * PLACEBOARD (§5.6 B2): a part from the unplaced tray, its footprint on the board at a point on the grid; R turns it, F sends it to
- * the bottom (mirrored, D9). One footprint each run: the tray offers the next.
+ * the bottom (mirrored, D9). One footprint each run: the tray offers the next. The prompt names the part and its component, and how
+ * many more wait (followups PRD D21): "Place C1 (Demo capacitor 0805) on the board, 3 more waiting".
  */
 export const placeBoardCommand: CommandRun = async (io) => {
   const choice = await io.dialog<TrayChoice>({ prompt: 'pcbPlaceBoardChoose', dialog: PCB_TRAY_DIALOG });
@@ -651,7 +655,8 @@ export const placeBoardCommand: CommandRun = async (io) => {
   let bottom = false;
   for (;;) {
     const answer = await io.point({
-      prompt: 'pcbPlaceBoardAt',
+      prompt: choice.waiting === 0 ? 'pcbPlaceBoardAtLast' : choice.waiting === 1 ? 'pcbPlaceBoardAtOne' : 'pcbPlaceBoardAt',
+      fills: [choice.designator, choice.component, String(choice.waiting)],
       options: [ROTATE, FLIP],
       constrain: (point) => onGrid(point, PIN_GRID),
       preview: (cursor) => {

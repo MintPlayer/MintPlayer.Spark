@@ -187,6 +187,11 @@ export interface TiledFrame {
    * Tile sets drawn last, everywhere, over the rasters too: the edit layer (PRD §5.33), which no raster holds yet.
    */
   overlay?: readonly string[];
+  /**
+   * Tile sets drawn first, everywhere, under the vectors and over the pictures: a PCB board's pour fills, which lie under its
+   * tracks (docs/mercator_pcb_followups_PRD.md D20).
+   */
+  underlay?: readonly string[];
   /** The pictures (images, underlay pages) of this frame, drawn under the vectors in the order of their `order` (D17, D26). */
   images?: readonly ImagePlacement[];
   /** What lies under a faded picture, which fades towards it: `'light'` on a layout's white sheet. The default is the renderer's own. */
@@ -576,6 +581,12 @@ export class Renderer {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
+    // What lies under the vectors, with no stencil, as the edit layer lies over them (followups PRD D20).
+    if (frame.underlay !== undefined && frame.underlay.length > 0) {
+      const under = this.visibleTiles(frame.underlay, view, width, height);
+      stats.tiles += under.length;
+      if (under.length > 0) this.drawTiles(under, x, y, pixel, rotation, width, height, stats);
+    }
 
     const p = this.impostorPass;
     const quad = (square: readonly number[], crop: readonly number[]): void => {
@@ -613,7 +624,7 @@ export class Renderer {
       gl.stencilFunc(gl.EQUAL, clipped ? 3 : 1, clipped ? 3 : 0xff);
       gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       const visible = this.visibleTiles(sets, view, width, height);
-      stats.tiles = visible.length;
+      stats.tiles += visible.length;
       if (visible.length > 0) this.drawTiles(visible, x, y, pixel, rotation, width, height, stats);
       gl.disable(gl.STENCIL_TEST);
     }
