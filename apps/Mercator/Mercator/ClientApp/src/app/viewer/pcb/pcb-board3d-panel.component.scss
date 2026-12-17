@@ -1,0 +1,81 @@
+/*
+ * The 3D window (PCB PRD §5.10 T7): the canvas first, taking what the window leaves, and its tools under it, so a short window (a
+ * phone's docked pane) shows the board and scrolls to the tools (the hand check). The canvas takes the pointer whole: the orbit, the
+ * pan and the pinch are the viewer's.
+ */
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  font-size: 0.875rem;
+}
+
+.board3d {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+}
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.views,
+.switches,
+.colours,
+.exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.colours bs-select {
+  min-width: 8rem;
+}
+
+// The stage takes the room the tools leave; the canvas fills it from outside the flow, so the buffer's size, set from the canvas's
+// own box, never feeds back into the layout (the hand check saw a 286 px buffer in a 248 px box, the board squashed).
+.stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 10rem;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+  color: var(--bs-secondary-color);
+}
+
+.status {
+  margin: 0;
+  color: var(--bs-secondary-color);
+}
+
+.warn {
+  color: var(--bs-warning-text-emphasis, #997404);
+}

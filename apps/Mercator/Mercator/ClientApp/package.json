@@ -20,6 +20,7 @@
   },
   "private": true,
   "dependencies": {
-    "@mintplayer/ng-spark": "^22.34.0"
+    "@mintplayer/ng-spark": "^22.34.0",
+    "occt-import-js": "0.0.23"
   }
 }

@@ -887,6 +887,8 @@
 <app-pcb-stackup-dialog [open]="dialog() === pcbStackupDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-lengths-dialog [open]="dialog() === pcbLengthsDialog" [facts]="pcbAdvancedFacts()" (dismissed)="answerDialog(null)" />
 <app-pcb-variants-dialog [open]="dialog() === pcbVariantsDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.10 T6: a footprint's 3D body, its model a file of the footprint drawing. -->
+<app-pcb-body3d-dialog [open]="dialog() === pcbBody3dDialog" [facts]="pcbBody3d()" [drawingKey]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->
 <app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
 <app-pcb-bom-dialog [open]="pcbOutputs.bomOpen()" [parts]="pcbOutputs.bomParts()" (submitted)="pcbOutputs.editBom($event)" (dismissed)="pcbOutputs.bomOpen.set(false)" />

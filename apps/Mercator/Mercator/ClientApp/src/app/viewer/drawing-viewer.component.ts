@@ -138,6 +138,8 @@ import {
   PCB_STACKUP_DIALOG,
   PCB_VARIANTS_DIALOG,
   PCB_LENGTHS_DIALOG,
+  PCB_BODY3D_DIALOG,
+  PCB_BOARD3D,
   type PcbQuery,
   type SilkImagePixels,
   RENUMBER_DIALOG,
@@ -271,12 +273,13 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbImageFacts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { PcbBoardOverlay } from './pcb/pcb-board-overlay';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
+import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
 import { PcbLengthsDialogComponent } from './pcb/pcb-lengths-dialog.component';
 import { PcbVariantsDialogComponent } from './pcb/pcb-variants-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
@@ -698,6 +701,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBoardSetupDialogComponent,
     PcbRulesDialogComponent,
     PcbStackupDialogComponent,
+    PcbBody3dDialogComponent,
     PcbLengthsDialogComponent,
     PcbVariantsDialogComponent,
     PcbFabDialogComponent,
@@ -1078,6 +1082,10 @@ export class DrawingViewerComponent {
   readonly pcbChecking = signal(false);
   /** §5.6 B2: the board's state for the Board window and the banner; null for a drawing that is no design. */
   readonly pcbBoard = signal<PcbBoardState | null>(null);
+  /** §5.10 T7: BOARD3D ran; the page that docks the windows opens the 3D window. */
+  readonly board3dRequested = output<void>();
+  /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
+  readonly pcbEdits = signal(0);
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
   protected readonly editorFonts = computed(() => editorFontChoices(this.annotation.facts().textStyles));
   /** The sheets kept as templates in this session (annotation PRD D24); the style library keeps them from there. */
@@ -1110,6 +1118,9 @@ export class DrawingViewerComponent {
   /** What STACKUP's, VARIANTS' and the Lengths window's forms open with (§5.9); null while the worker reads it. */
   protected readonly pcbAdvancedFacts = signal<PcbAdvancedAnswer>(null);
   protected readonly pcbStackupDialog = PCB_STACKUP_DIALOG;
+  /** §5.10 T6: BODY3D's form, and the footprint's body it opens with; null while the worker reads it. */
+  protected readonly pcbBody3dDialog = PCB_BODY3D_DIALOG;
+  protected readonly pcbBody3d = signal<Body3DFacts | null>(null);
   protected readonly pcbVariantsDialog = PCB_VARIANTS_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
@@ -3747,6 +3758,10 @@ export class DrawingViewerComponent {
       case PCB_BOARD_EXPORT:
         void this.afterLinks('app.linkOutputBoardExport', () => void this.pcbOutputs.openExport());
         return;
+      case PCB_BOARD3D:
+        // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
+        this.board3dRequested.emit();
+        return;
       case 'plot':
         // Annotation PRD M7: the dialog holds the image export too, so the question covers it.
         void this.afterLinks('app.linkOutputPlot', () => this.openPlot());
@@ -4094,6 +4109,11 @@ export class DrawingViewerComponent {
       this.pcbAdvancedFacts.set(null);
       const q = request.dialog === PCB_STACKUP_DIALOG ? 'stackup' : request.dialog === PCB_VARIANTS_DIALOG ? 'variants' : 'lengths';
       void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q } }).then(({ answer }) => this.pcbAdvancedFacts.set(answer));
+    }
+    // PCB PRD §5.10 T6: BODY3D's form opens with the footprint's body, which only the worker can read.
+    if (request.kind === 'dialog' && request.dialog === PCB_BODY3D_DIALOG) {
+      this.pcbBody3d.set(null);
+      void this.annotation.ask({ kind: 'pcbBody3d' }).then(({ footprint, body }) => this.pcbBody3d.set({ footprint, body }));
     }
     // PCB PRD §5.6 B6, B7: ZONE's and RULES' forms open with the nets, the copper layers and the rules, which only the worker can read.
     if (request.kind === 'dialog' && (request.dialog === PCB_ZONE_DIALOG || request.dialog === PCB_RULES_DIALOG)) {
@@ -5185,6 +5205,23 @@ export class DrawingViewerComponent {
     return dangling.ends.map(([x, y]) => css([x, y])).filter(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height).map(([x, y]) => [x, y]);
   }
 
+  /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
+  async board3d(): Promise<Board3DFacts> {
+    if (!this.pcbDesign) return { board: null, models: [], maskColor: '', silkColor: '' };
+    const { board, models, maskColor, silkColor } = await this.annotation.ask({ kind: 'pcbBoard3d' });
+    return { board, models, maskColor, silkColor };
+  }
+
+  /** §5.10 T7: the mask's and the silkscreen's colours set in the design, as one step (the 3D window's choice). */
+  setBoardColors(mask: string, silk: string): void {
+    if (!this.pcbDesign) return;
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    this.modify('pcbBoardColors', [], { kind: 'pcb', op: { op: 'boardColors', mask, silk } });
+  }
+
   /** §5.6 B2: asks the worker for the board's state (frozen, the changes that wait, the tray); null for a drawing that is no design. */
   private async refreshBoard(): Promise<void> {
     if (!this.pcbDesign) {
@@ -5868,6 +5905,7 @@ export class DrawingViewerComponent {
         // PCB PRD §5.5 C9: a design says which of its components the library has a newer version of.
         this.pcbDesign = message.kind === 'PcbDesign';
         if (this.pcbDesign) void this.pcbLibrary.opened();
+        this.pcbEdits.update((n) => n + 1);
         // PCB PRD §5.8 J5: the drawing's links, and each source's live channel; the updates wait for the lease (`linksLeased`).
         void this.links.refresh();
         void this.refreshBoard();
@@ -6063,6 +6101,7 @@ export class DrawingViewerComponent {
           void this.pcbLibrary.edited();
           void this.refreshDangling(this.activeOwner());
           void this.refreshBoard();
+          this.pcbEdits.update((n) => n + 1);
         }
         // What is selected may have moved or changed (§5.38): its grips and rows are asked for again.
         this.refreshSelectionData();

@@ -140,6 +140,7 @@ describe('WIRE routes', () => {
       'pcbFab',
       'pcbBom',
       'pcbBoardExport',
+      'pcbBoard3d',
     ]);
   });
 });

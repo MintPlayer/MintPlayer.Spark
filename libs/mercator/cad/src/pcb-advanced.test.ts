@@ -8,9 +8,11 @@ import {
   LineWeightType,
   LwPolyline,
   LwPolylineVertex,
+  PcbBody3D,
   PcbComponent,
   PcbDesign,
   PcbDiffPair,
+  PcbFootprintChoice,
   PcbKeepOut,
   PcbLabel,
   PcbLabelKind,
@@ -19,7 +21,9 @@ import {
   PcbLengthGroup,
   PcbParameter,
   PcbPart,
+  PcbPartInfo,
   PcbPinSwap,
+  PcbRules,
   PcbShape,
   PcbSheetPort,
   PcbSheetSymbol,
@@ -107,7 +111,18 @@ function design(): { document: CadDocument; handles: number[] } {
       parts: [Object.assign(new PcbVariantPart(), { part: 3, fitted: false, parameters: [Object.assign(new PcbParameter(), { name: 'Value', value: '10k' })] })],
     }),
   ];
-  pcb.components = [Object.assign(new PcbComponent(), { id: 9, name: 'Quad NAND', swapGroups: [Object.assign(new PcbSwapGroup(), { gate: 'A', pins: ['1', '2'] })] })];
+  // §5.10 T4: a footprint's 3D body, the design's copy of it, and the board's colours.
+  const body = (): PcbBody3D => Object.assign(new PcbBody3D(), { drawing: 'drawings/so8', file: 'f1', format: 'step', offsetZ: 0.1, rotateZ: 90, scale: 1 });
+  pcb.components = [
+    Object.assign(new PcbComponent(), {
+      id: 9,
+      name: 'Quad NAND',
+      swapGroups: [Object.assign(new PcbSwapGroup(), { gate: 'A', pins: ['1', '2'] })],
+      footprints: [Object.assign(new PcbFootprintChoice(), { block: 'SO8', body: body() })],
+    }),
+  ];
+  pcb.part = Object.assign(new PcbPartInfo(), { body: Object.assign(body(), { height: 1.75 }) });
+  pcb.rules = Object.assign(new PcbRules(), { maskColor: 'matteBlack', silkColor: 'white' });
   document.header.pcb = pcb;
   document.header.handleSeed = seed;
   return { document, handles };
@@ -202,6 +217,11 @@ describe('a DXF', () => {
       expect(pcb.lengthGroups[0]).toBeInstanceOf(PcbLengthGroup);
       expect(pcb.variants[0].parts[0].parameters[0]).toBeInstanceOf(PcbParameter);
       expect(pcb.components[0].swapGroups[0]).toBeInstanceOf(PcbSwapGroup);
+      expect(pcb.components[0].footprints[0].body).toBeInstanceOf(PcbBody3D);
+      expect(pcb.components[0].footprints[0].body!.rotateZ).toBe(90);
+      expect(pcb.part!.body).toBeInstanceOf(PcbBody3D);
+      expect(pcb.part!.body!.height).toBe(1.75);
+      expect(pcb.rules.maskColor).toBe('matteBlack');
       const entities = read.modelSpace()!.entities;
       const sheetSymbol = entities.find((entity): entity is PcbSheetSymbol => entity instanceof PcbSheetSymbol)!;
       expect(sheetSymbol.ports[2]).toBeInstanceOf(PcbSheetPort);

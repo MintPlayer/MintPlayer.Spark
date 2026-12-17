@@ -9,6 +9,7 @@ import {
   PcbLayerRole,
   PcbParameter,
   PcbPart,
+  PcbPartInfo,
   PcbPinSwap,
   PcbRotationOffset,
   PcbShape,
@@ -36,6 +37,7 @@ import {
   newPart,
   refreshComponent,
   sheetsOf,
+  storedBody3d,
   VALUE_PARAMETER,
   VALUE_TAG,
   type PcbChange,
@@ -97,6 +99,14 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   const { view } = host;
   const held = designOf(view);
   const nothing = (message?: string): Promise<void> => host.applyEdit([], [], started, [], message === undefined ? [] : [message]);
+  // §5.10 T6: a footprint drawing's 3D body, its part data's own; the only op that is not a design's.
+  if (change.op.op === 'body3d') {
+    const pcb = documentOf(view).header.pcb;
+    if (pcb === null || pcb.kind !== 'Footprint') return nothing('pcbNotFootprint');
+    pcb.part ??= new PcbPartInfo();
+    pcb.part.body = storedBody3d(change.op.body);
+    return finish(host, request, designCommand(request.name, view.contentHead.document['header'] as RecordObject | undefined, pcb), started, said);
+  }
   if (held === null) return nothing('pcbNotDesign');
   const { design, header } = held;
   const op = change.op;

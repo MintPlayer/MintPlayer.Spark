@@ -39,6 +39,7 @@
     "libs/mercator/formats",
     "libs/mercator/cad",
     "libs/mercator/pcb",
+    "libs/mercator/view3d",
     "apps/CodeCoverage/action",
     "apps/CodeCoverage/dependency-action",
     "apps/CodeCoverage/versioning-action"

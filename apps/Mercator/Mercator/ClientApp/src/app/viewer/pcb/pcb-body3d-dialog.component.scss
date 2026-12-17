@@ -1,0 +1,20 @@
+/* BODY3D's form (PCB PRD §5.10 T6): a note, and the model's offset and rotation as three fields on one line. */
+.note {
+  font-size: 0.875rem;
+  margin-bottom: 0.75rem;
+}
+
+.triple {
+  display: flex;
+  gap: 0.25rem;
+
+  input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.error {
+  color: var(--bs-danger-text-emphasis, #b02a37);
+  font-size: 0.875rem;
+}
