@@ -517,6 +517,12 @@ function explode(entities: readonly Entity[], contents?: (insert: Insert) => Ent
       if (!outcome.said.includes('explodePoint')) outcome.said.push('explodePoint');
       continue;
     }
+    // A reference (PCB PRD §5.8 J5) shows another document's content: exploded, the copies would be the drawing's own and never update.
+    // Detach is how a reference becomes the drawing's own.
+    if (entity instanceof Insert && entity.block?.link != null) {
+      if (!outcome.said.includes('explodeReference')) outcome.said.push('explodeReference');
+      continue;
+    }
     if (entity instanceof Insert) {
       const parts = contents === undefined ? null : explodedInsert(entity, contents(entity));
       if (parts === null) outcome.refused.push(entity.objectName());

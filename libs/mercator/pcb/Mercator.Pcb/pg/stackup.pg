@@ -1,0 +1,385 @@
+// The board's stack-up and the impedance it gives (docs/mercator_pcb_PRD.md §5.9 A4, D9, D15): the layers from the top down with their
+// material, thickness, relative permittivity and loss tangent, the heights a via's span and a trace's reference planes need, the closed
+// forms of IPC-2141A for the characteristic impedance, and generic FR-4 stack-ups for 2, 4 and 6 copper layers.
+//
+// Lengths are in mm. The presets are generic: typical FR-4 values, not any fab's product. A fab's own stack-up (its prepreg and core
+// codes, its measured εr at the frequency of the signal) replaces them: the editor writes it into the same classes.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+
+// One layer of the stack-up. `kind` is "copper", "prepreg", "core" or "soldermask". A copper layer carries its index (0 the top,
+// counting down); every other layer has -1.
+class StackLayer {
+  var kind: string = "core"
+  var name: string = ""
+  var material: string = ""
+  var thickness: f64 = 0.0
+  // Relative permittivity εr and loss tangent (tan δ); 0 for copper.
+  var epsilonR: f64 = 0.0
+  var lossTangent: f64 = 0.0
+  var copperIndex: i32 = -1
+}
+
+class Stackup {
+  // From the top (the top solder mask, if any) to the bottom.
+  var layers: List<StackLayer> = List<StackLayer>()
+
+  fn addLayer(kind: string, name: string, material: string, thickness: f64, epsilonR: f64, lossTangent: f64): StackLayer {
+    let layer = StackLayer()
+    layer.kind = kind
+    layer.name = name
+    layer.material = material
+    layer.thickness = thickness
+    layer.epsilonR = epsilonR
+    layer.lossTangent = lossTangent
+    if kind == "copper" {
+      layer.copperIndex = this.copperCount()
+    }
+    this.layers.add(layer)
+    return layer
+  }
+
+  fn copperCount(): i32 {
+    var n = 0
+    for l in this.layers {
+      if l.kind == "copper" {
+        n = n + 1
+      }
+    }
+    return n
+  }
+
+  // The position in `layers` of copper layer k, or -1.
+  fn copperPosition(k: i32): i32 {
+    for i in 0..this.layers.count {
+      if this.layers[i].kind == "copper" && this.layers[i].copperIndex == k {
+        return i
+      }
+    }
+    return -1
+  }
+
+  // The board's thickness: copper and dielectrics. The solder mask is a coating on top of it and does not count, as a fab's
+  // "1.6 mm board" does not.
+  fn totalHeight(): f64 {
+    var h = 0.0
+    for l in this.layers {
+      if l.kind != "soldermask" {
+        h = h + l.thickness
+      }
+    }
+    return h
+  }
+
+  fn copperThickness(k: i32): f64 {
+    let p = this.copperPosition(k)
+    if p < 0 {
+      return 0.0
+    }
+    return this.layers[p].thickness
+  }
+
+  // The distance from the middle of copper layer `from` to the middle of copper layer `to` (a via's span length is this between its
+  // two layers): the layers' own halves and everything between them. 0 when either does not exist.
+  fn heightBetween(from: i32, to: i32): f64 {
+    var a = from
+    var b = to
+    if a > b {
+      a = to
+      b = from
+    }
+    let pa = this.copperPosition(a)
+    let pb = this.copperPosition(b)
+    if pa < 0 || pb < 0 {
+      return 0.0
+    }
+    if pa == pb {
+      return 0.0
+    }
+    var h = this.layers[pa].thickness / 2.0 + this.layers[pb].thickness / 2.0
+    for i in (pa + 1)..pb {
+      h = h + this.layers[i].thickness
+    }
+    return h
+  }
+
+  // The dielectric between copper layer k and the next copper layer above it (towards the top): the height of a trace over its
+  // reference plane. 0 for the top layer, which has air (and the solder mask) above.
+  fn heightAbove(k: i32): f64 {
+    let p = this.copperPosition(k)
+    if p < 0 {
+      return 0.0
+    }
+    var h = 0.0
+    var i = p - 1
+    while i >= 0 {
+      if this.layers[i].kind == "copper" {
+        return h
+      }
+      if this.layers[i].kind != "soldermask" {
+        h = h + this.layers[i].thickness
+      }
+      i = i - 1
+    }
+    return 0.0
+  }
+
+  // The same towards the bottom.
+  fn heightBelow(k: i32): f64 {
+    let p = this.copperPosition(k)
+    if p < 0 {
+      return 0.0
+    }
+    var h = 0.0
+    for i in (p + 1)..this.layers.count {
+      if this.layers[i].kind == "copper" {
+        return h
+      }
+      if this.layers[i].kind != "soldermask" {
+        h = h + this.layers[i].thickness
+      }
+    }
+    return 0.0
+  }
+
+  // The εr of the dielectric on one side of copper layer k (above when `above`), thickness-weighted when it is several layers.
+  private fn epsilonOnSide(k: i32, above: bool): f64 {
+    let p = this.copperPosition(k)
+    if p < 0 {
+      return 4.2
+    }
+    var sum = 0.0
+    var weight = 0.0
+    var i = p
+    var go = true
+    while go {
+      if above {
+        i = i - 1
+      } else {
+        i = i + 1
+      }
+      if i < 0 || i >= this.layers.count {
+        go = false
+      } else if this.layers[i].kind == "copper" {
+        go = false
+      } else if this.layers[i].kind != "soldermask" {
+        sum = sum + this.layers[i].epsilonR * this.layers[i].thickness
+        weight = weight + this.layers[i].thickness
+      }
+    }
+    if weight <= 0.0 {
+      return 4.2
+    }
+    return sum / weight
+  }
+
+  // The reference planes of copper layer k are the copper layers next to it on each side (an outer layer has one). The layers are
+  // assumed to be solid planes there; a trace over a split or a hatched pour has a higher impedance than these forms say.
+  private fn isOuter(k: i32): bool {
+    return k == 0 || k == this.copperCount() - 1
+  }
+
+  // The surface microstrip's impedance for a trace of width w on outer layer k (IPC-2141A):
+  //   Z0 = 87 / sqrt(εr + 1.41) * ln(5.98 h / (0.8 w + t))
+  // It holds for 0.1 < w/h < 2.0 and 1 < εr < 15, and is good to about 5 % there; the solder mask over the trace lowers the
+  // impedance by a few ohms, which this form leaves out. For an inner layer it gives the stripline's.
+  fn singleImpedance(k: i32, w: f64): f64 {
+    let t = this.copperThickness(k)
+    if this.isOuter(k) {
+      var h = this.heightBelow(k)
+      var er = this.epsilonOnSide(k, false)
+      if k != 0 {
+        h = this.heightAbove(k)
+        er = this.epsilonOnSide(k, true)
+      }
+      return microstripImpedance(w, t, h, er)
+    }
+    let h1 = this.heightAbove(k)
+    let h2 = this.heightBelow(k)
+    let er = (this.epsilonOnSide(k, true) * h1 + this.epsilonOnSide(k, false) * h2) / (h1 + h2)
+    return striplineImpedanceAsymmetric(w, t, h1, h2, er)
+  }
+
+  // The differential impedance of an edge-coupled pair of traces of width w with `gap` between their edges, on layer k:
+  // microstrip on an outer layer, stripline on an inner one.
+  fn differentialImpedance(k: i32, w: f64, gap: f64): f64 {
+    let t = this.copperThickness(k)
+    if this.isOuter(k) {
+      var h = this.heightBelow(k)
+      var er = this.epsilonOnSide(k, false)
+      if k != 0 {
+        h = this.heightAbove(k)
+        er = this.epsilonOnSide(k, true)
+      }
+      return microstripDifferential(w, t, h, er, gap)
+    }
+    let h1 = this.heightAbove(k)
+    let h2 = this.heightBelow(k)
+    let er = (this.epsilonOnSide(k, true) * h1 + this.epsilonOnSide(k, false) * h2) / (h1 + h2)
+    return striplineDifferential(w, t, h1 + h2 + t, er, gap, this.singleImpedance(k, w))
+  }
+
+  // The width on layer k that gives the target single-ended impedance: bisection over `singleImpedance`, which falls as the trace
+  // widens. -1 when the target is out of reach for widths of 0.01 mm up to the layer's plane spacing.
+  fn widthForImpedance(k: i32, target: f64): f64 {
+    var lo = 0.01
+    var hi = (this.heightAbove(k) + this.heightBelow(k)) * 4.0 + 0.5
+    if this.singleImpedance(k, lo) < target || this.singleImpedance(k, hi) > target {
+      return -1.0
+    }
+    for i in 0..60 {
+      let mid = (lo + hi) / 2.0
+      if this.singleImpedance(k, mid) > target {
+        lo = mid
+      } else {
+        hi = mid
+      }
+    }
+    return (lo + hi) / 2.0
+  }
+
+  // The gap between the edges of a pair of width w that gives the target differential impedance: bisection, the impedance rising
+  // with the gap. -1 when out of reach for gaps of 0.02 mm to 5 mm.
+  fn gapForDifferentialImpedance(k: i32, w: f64, target: f64): f64 {
+    var lo = 0.02
+    var hi = 5.0
+    if this.differentialImpedance(k, w, lo) > target || this.differentialImpedance(k, w, hi) < target {
+      return -1.0
+    }
+    for i in 0..60 {
+      let mid = (lo + hi) / 2.0
+      if this.differentialImpedance(k, w, mid) < target {
+        lo = mid
+      } else {
+        hi = mid
+      }
+    }
+    return (lo + hi) / 2.0
+  }
+}
+
+// IPC-2141A, surface microstrip: Z0 = 87 / sqrt(εr + 1.41) * ln(5.98 h / (0.8 w + t)); w the trace width, t its copper thickness,
+// h the dielectric height to the plane. For 0.1 < w/h < 2.0 and 1 < εr < 15, within about 5 %.
+fn microstripImpedance(w: f64, t: f64, h: f64, er: f64): f64 {
+  let ratio = 5.98 * h / (0.8 * w + t)
+  if ratio <= 1.0 {
+    return 0.0
+  }
+  return 87.0 / Math.sqrt(er + 1.41) * Math.log(ratio)
+}
+
+// IPC-2141A, symmetric stripline: Z0 = 60 / sqrt(εr) * ln(1.9 b / (0.8 w + t)); b the distance between the two planes (the trace
+// in the middle). For w/b < 0.35 and t/b < 0.25, within about 5 %.
+fn striplineImpedance(w: f64, t: f64, b: f64, er: f64): f64 {
+  let ratio = 1.9 * b / (0.8 * w + t)
+  if ratio <= 1.0 {
+    return 0.0
+  }
+  return 60.0 / Math.sqrt(er) * Math.log(ratio)
+}
+
+// Asymmetric stripline, the trace h1 above one plane and h2 above the other. IPC-2141A's own asymmetric form
+// (80 / sqrt(εr) * ln(1.9 (2 h + t) / (0.8 w + t)) * (1 - h / (4 (h + t + b)))) gives 17 % more than its symmetric form for a trace in
+// the middle, so this uses the symmetric form for each side: the trace sees one stripline of plane spacing 2 h1 + t and one of
+// 2 h2 + t side by side, and their admittances add (the factor 2 makes it the symmetric form when h1 = h2). Same accuracy as the
+// symmetric form, about 5 % for w/b < 0.35 and a trace not pushed against a plane.
+fn striplineImpedanceAsymmetric(w: f64, t: f64, h1: f64, h2: f64, er: f64): f64 {
+  let z1 = striplineImpedance(w, t, 2.0 * h1 + t, er)
+  let z2 = striplineImpedance(w, t, 2.0 * h2 + t, er)
+  if z1 <= 0.0 || z2 <= 0.0 {
+    return 0.0
+  }
+  return 2.0 / (1.0 / z1 + 1.0 / z2)
+}
+
+// IPC-2141A, edge-coupled microstrip, differential: Zdiff = 2 Z0 (1 - 0.48 exp(-0.96 s / h)), s the gap between the edges.
+// For 0.1 < w/h < 2.0 and 0.2 < s/h < 3.0, roughly 10 %: a field solver is the check for a tight design.
+fn microstripDifferential(w: f64, t: f64, h: f64, er: f64, gap: f64): f64 {
+  let z0 = microstripImpedance(w, t, h, er)
+  return 2.0 * z0 * (1.0 - 0.48 * Math.exp(-0.96 * gap / h))
+}
+
+// Edge-coupled stripline, differential: Zdiff = 2 Z0 (1 - 0.347 exp(-2.9 s / b)), b the plane spacing, z0 the single-ended impedance
+// of one trace. For s/b > 0.15 (loose coupling) it is within about 10 %.
+fn striplineDifferential(w: f64, t: f64, b: f64, er: f64, gap: f64, z0: f64): f64 {
+  return 2.0 * z0 * (1.0 - 0.347 * Math.exp(-2.9 * gap / b))
+}
+
+// Typical values of generic FR-4, as a design starts from them (no fab's product): core εr 4.5, prepreg εr 4.2 at about 1 GHz, loss
+// tangent 0.02; solder mask εr 3.8, 0.02 mm, tan δ 0.025. Copper is 35 µm outside (1 oz) and 17.5 µm inside (0.5 oz), the usual
+// finished weights of a multilayer.
+fn presetDielectricWeights(copperCount: i32): List<f64> {
+  let w = List<f64>()
+  if copperCount <= 2 {
+    w.add(1.0)
+    return w
+  }
+  if copperCount == 4 {
+    w.add(0.2)
+    w.add(1.095)
+    w.add(0.2)
+    return w
+  }
+  if copperCount == 6 {
+    w.add(0.11)
+    w.add(0.36)
+    w.add(0.52)
+    w.add(0.36)
+    w.add(0.11)
+    return w
+  }
+  // Any other count: the dielectrics alternate prepreg and core, the outer ones prepreg.
+  for i in 0..(copperCount - 1) {
+    if i % 2 == 0 {
+      w.add(0.11)
+    } else {
+      w.add(0.36)
+    }
+  }
+  return w
+}
+
+// The generic stack-up for `copperCount` layers and a board `thickness` (mm, copper and dielectrics, the mask not counted): the
+// dielectrics keep their proportions and are scaled so the total is the thickness. Two layers: one core; four: prepreg, core, prepreg;
+// six: the usual prepreg, core, prepreg, core, prepreg; more: prepreg and core alternating.
+fn genericStackup(copperCount: i32, thickness: f64): Stackup {
+  var n = copperCount
+  if n < 1 {
+    n = 1
+  }
+  let s = Stackup()
+  let weights = presetDielectricWeights(n)
+  var weightSum = 0.0
+  for x in weights {
+    weightSum = weightSum + x
+  }
+  var copperSum = 0.035
+  if n > 1 {
+    copperSum = 2.0 * 0.035 + (n - 2) * 0.0175
+  }
+  var budget = thickness - copperSum
+  if budget < 0.02 {
+    budget = 0.02
+  }
+  s.addLayer("soldermask", "Top solder mask", "Solder mask", 0.02, 3.8, 0.025)
+  for k in 0..n {
+    var cu = 0.0175
+    if k == 0 || k == n - 1 {
+      cu = 0.035
+    }
+    s.addLayer("copper", "Cu" + "${k + 1}", "Copper", cu, 0.0, 0.0)
+    if k < n - 1 {
+      let isCore = n <= 2 || (k % 2 == 1 && n > 2)
+      let h = budget * weights[k] / weightSum
+      if isCore {
+        s.addLayer("core", "Core" + "${k + 1}", "FR-4", h, 4.5, 0.02)
+      } else {
+        s.addLayer("prepreg", "Prepreg" + "${k + 1}", "FR-4 prepreg", h, 4.2, 0.02)
+      }
+    }
+  }
+  s.addLayer("soldermask", "Bottom solder mask", "Solder mask", 0.02, 3.8, 0.025)
+  return s
+}

@@ -23,7 +23,8 @@
       "@mintplayer/mercator-plot/settings": ["./libs/mercator/plot/src/settings.ts"],
       "@mintplayer/mercator-formats": ["./libs/mercator/formats/src/index.ts"],
       "@mintplayer/mercator-cad": ["./libs/mercator/cad/src/index.ts"],
-      "@mintplayer/mercator-pcb": ["./libs/mercator/pcb/src/index.ts"]
+      "@mintplayer/mercator-pcb": ["./libs/mercator/pcb/src/index.ts"],
+      "@mintplayer/mercator-view3d": ["./libs/mercator/view3d/src/index.ts"]
     }
   }
 }

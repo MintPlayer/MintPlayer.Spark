@@ -392,6 +392,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbPlaceholder: icon(path('M5 3.5H3.5V12.5H5M11 3.5H12.5V12.5H11') + ref('M6.5 10L8 6L9.5 10M7 8.8H9')),
   pcbPin1: icon('<circle cx="8" cy="8" r="4.5"/>' + dot(8, 8)),
   pcbPinsOnGrid: icon(path('M3 3H13V13H3Z') + ref('M3 8H13M8 3V13') + dot(8, 8)),
+  // §5.10 T6: a footprint's 3D body, a box seen from a corner.
+  pcbBody3d: icon(path('M8 2L14 5V11L8 14L2 11V5Z') + ref('M2 5L8 8L14 5M8 8V14')),
   // PCB PRD §5.5: a design's schematic tools.
   pcbPlace: icon(path('M5 4H11V12H5Z') + ref('M2 6H5M2 10H5M11 6H14M11 10H14')),
   pcbWire: icon(path('M2 12H8V4H14') + dot(2, 12) + dot(14, 4)),
@@ -427,6 +429,34 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbFab: icon(path('M2 5H10V13H2Z') + ref('M9 7L14 2M10.5 2H14V5.5')),
   pcbBom: icon(path('M6 4H14M6 8H14M6 12H14') + ref('M2 3H4V5H2ZM2 7H4V9H2ZM2 11H4V13H2Z')),
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
+  // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
+  pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
+  // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with
+  // wires leaving it; another gate added beside a placed one; two pins crossing; two gates trading places.
+  pcbHierLabel: icon(path('M2 8H4') + ref('M4 8L6.5 5.5H11.5L14 8L11.5 10.5H6.5Z') + dot(2, 8)),
+  pcbSheetSymbol: icon(path('M4 3H12V13H4Z') + ref('M2 6H4M2 10H4M12 8H14') + dot(4, 6) + dot(4, 10)),
+  pcbBus: icon('<path d="M2 5H14" stroke-width="2.5"/>' + ref('M5 5L7 8V13M10 5L12 8V13')),
+  pcbAddUnit: icon(path('M2 4H7V12H2Z') + ref('M9 4H14V12H9Z') + path('M11.5 6.5V9.5M10 8H13')),
+  pcbPinSwap: icon(path('M3 3V13') + ref('M3 5H8L11 11H14M3 11H8L11 5H14')),
+  pcbGateSwap: icon(path('M2 3H6V7H2ZM10 9H14V13H10Z') + ref('M7 5H12V8M9 11H4V8')),
+  // §5.9 A2, A3, A6, A8: the autorouter, tracks laid by themselves round a spark; a keep-out, a crossed-out area; teardrops, a pad
+  // whose track widens into it; a differential pair, two tracks side by side; a length group, tracks with a bracket; tuning, a
+  // meander; the Lengths window, a ruler beside a list; the stack-up, layers of two thicknesses; an image traced to silkscreen.
+  pcbAutoroute: icon(path('M2 12H6L9 9H14') + ref('M2 6H5L7 4H14') + path('M11 12.5L12 14L13 12.5')),
+  pcbKeepOut: icon(path('M2 3H14V13H2Z') + ref('M2 3L14 13M14 3L2 13')),
+  pcbTeardrops: icon('<circle cx="10.5" cy="8" r="3"/>' + ref('M2 7.5H5L8 5.5M2 8.5H5L8 10.5')),
+  pcbDiffPair: icon(path('M2 6H8L11 3H14M2 10H8L11 7H14') + dot(2, 6) + dot(2, 10)),
+  pcbLengthGroup: icon(path('M5 4H14M5 8H14M5 12H14') + ref('M3.5 3H2V13H3.5')),
+  pcbTune: icon(path('M2 10H4V5H6V10H8V5H10V10H12V5H14')),
+  pcbLengths: icon(path('M7 4H14M7 8H14M7 12H14') + ref('M2 2V14M2 4H4M2 8H3.5M2 12H4')),
+  pcbStackup: icon('<path d="M2 4H14M2 12H14" stroke-width="2"/>' + ref('M2 6.5H14M2 9.5H14')),
+  pcbSilkImage: icon(path('M2 3H14V13H2Z') + ref('M4 11L7 6L9.5 9.5L11 8L13 11')),
+  // §5.9 A10: the variants, two lists with a part left out of one.
+  pcbVariants: icon(path('M2 4H7M2 8H7M2 12H7') + ref('M9 4H14M9 12H14M10 7L13 9M13 7L10 9')),
+  // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.
+  linkReference: icon(path('M2 2H10V10H2Z') + ref('M6 6H14V14H6Z')),
+  linkTie: icon(path('M3 3H9V9H3Z') + ref('M9 9L13 13') + dot(13, 13)),
+  links: icon(path('M6.5 9.5L9.5 6.5M7 4.5L8.5 3A2.5 2.5 0 0 1 13 7.5L11.5 9M9 11.5L7.5 13A2.5 2.5 0 0 1 3 8.5L4.5 7')),
 };
 
 /** Every tool's icon, by its command's id; registered as `tool-<id>` (`provideAppIcons`). */

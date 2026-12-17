@@ -40,9 +40,12 @@ export class PcbChecksPanelComponent {
   readonly checking = input(false);
   /** The drawing is a design: the rules check a design only. */
   readonly design = input(true);
+  /** The design's links that need a look (§5.8 J7): conflicts, a source gone, updates waiting. The Links window has the rest. */
+  readonly links = input(0);
   readonly run = output<void>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();
+  readonly showLinks = output<void>();
 
   protected readonly colors = Color;
   protected readonly showExcluded = signal(false);
@@ -52,6 +55,7 @@ export class PcbChecksPanelComponent {
 
   protected readonly counts = computed(() => markerCounts(this.markers() ?? []));
   protected readonly shown = computed(() => visibleMarkers(this.markers() ?? [], this.showExcluded()));
+  protected readonly linksText = computed(() => this.lang.t('app.pcbChecksLinks').replace('{0}', String(this.links())));
 
   protected text(marker: PcbMarker): string {
     return markerText(marker, (key) => this.lang.t(key));

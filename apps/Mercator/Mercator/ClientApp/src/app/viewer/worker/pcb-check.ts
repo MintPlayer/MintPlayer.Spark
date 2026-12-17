@@ -1,5 +1,5 @@
 import { type CadDocument } from '@mintplayer/mercator-cad';
-import { erc, ErcPart, ErcSeverity, netlist, Schematic } from '@mintplayer/mercator-pcb';
+import { erc, ErcGate, ErcPart, ErcSeverity, netlist, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
@@ -38,8 +38,21 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
   const document: CadDocument = view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || !isPcbDesign(document)) return [];
-  const { schematic, index, sheets, parts: placed } = await designSchematic(host, document);
-  const parts = [...placed.values()].map((part) => Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '' }));
+  const { schematic, index, sheets, parts: placed, gates: placedGates } = await designSchematic(host, document);
+  const parts = [...placed.values()].map((part) => {
+    // §5.9 A5: each gate of the part's component, whether one of its symbols is placed, and whether its pins reach pads on the part's
+    // footprint (a gate that is all power pins of a shared supply may have none).
+    const component = design.components.find((candidate) => candidate.id === part.component);
+    const footprint = component?.footprints.find((choice) => choice.block === part.footprint) ?? component?.footprints[0];
+    const gates = (component?.gates ?? []).map((gate) =>
+      Object.assign(new ErcGate(), {
+        name: gate.name,
+        placed: placedGates.get(part.id)?.has(gate.name) ?? false,
+        hasPads: footprint?.pinPads.some((map) => map.gate === gate.name && map.pads.length > 0) ?? false,
+      }),
+    );
+    return Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '', gates });
+  });
   const markers = erc(schematic, netlist(schematic), parts);
   const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
   return markers.map((marker): PcbMarker => {

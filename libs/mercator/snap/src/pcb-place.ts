@@ -32,6 +32,9 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
+import { storedBody3d, type Body3DSettings } from './pcb-body3d';
+import type { LinkSource } from './document-link-ops';
+import type { LinkShape, OutlineRole } from './link-shapes';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
 import type { BoardSetup } from './pcb-stack';
 
@@ -156,8 +159,12 @@ export interface ComponentSource {
   readonly parameters: readonly { readonly name: string; readonly value: string }[];
   /** Each gate's name and the block of its symbol (the symbol drawing's name). */
   readonly gates: readonly { readonly name: string; readonly block: string }[];
-  /** Each footprint's block (the footprint drawing's name) and its pin-to-pad map. */
-  readonly footprints: readonly { readonly block: string; readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[] }[];
+  /** Each footprint's block (the footprint drawing's name), its pin-to-pad map, and its 3D body (§5.10 T6; null or absent: none). */
+  readonly footprints: readonly {
+    readonly block: string;
+    readonly pinPads: readonly { readonly gate: string; readonly pin: string; readonly pads: readonly string[] }[];
+    readonly body?: Body3DSettings | null;
+  }[];
   /** The blocks the gates and footprints name, each a payload of one block (`partBlockPayload`). */
   readonly blocks: readonly ClipboardPayload[];
 }
@@ -198,6 +205,8 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
     Object.assign(new PcbFootprintChoice(), {
       block: f.block,
       pinPads: f.pinPads.map((p) => Object.assign(new PcbPinPads(), { gate: p.gate, pin: p.pin, pads: [...p.pads] })),
+      // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
+      body: storedBody3d(f.body),
     }),
   );
 }
@@ -236,8 +245,13 @@ export function placement(at: Vec2, rotation: number, mirrored: boolean): Simila
  * the preview follows the cursor, and a symbol's shape is in its lines.
  */
 export function symbolOutline(document: CadDocument): Draft[] {
+  return symbolOutlineOf(document.modelSpace()?.entities ?? []);
+}
+
+/** The outline of a symbol's entities: a symbol drawing's model space, or the design's copy of it as a block (ADDUNIT, §5.9 A9). */
+export function symbolOutlineOf(entities: readonly Entity[]): Draft[] {
   const drafts: Draft[] = [];
-  for (const entity of document.modelSpace()?.entities ?? []) {
+  for (const entity of entities) {
     if (entity instanceof PcbPin) {
       const from: Vec2 = [entity.location.x, entity.location.y];
       drafts.push({ kind: 'line', from, to: pinEnd(from, entity.rotation, entity.length) });
@@ -295,6 +309,39 @@ export interface PcbPlaceOp {
   readonly at: Vec2;
   readonly rotation: number;
   readonly mirrored: boolean;
+  /** ADDUNIT (§5.9 A9): the part the gate is of, already on a sheet. */
+  readonly part?: number;
+}
+
+/** A keep-out's flags and the copper layers it covers (KEEPOUT, §5.9 A8): `copper` a mask by index from the top, -1 every layer. */
+export interface KeepOutSettings {
+  readonly noTracks: boolean;
+  readonly noVias: boolean;
+  readonly noPours: boolean;
+  readonly noParts: boolean;
+  readonly copper: number;
+}
+
+/** One layer of the stack-up as STACKUP edits it (§5.9 A4): `kind` as `PcbStackKind` numbers it; lengths in mm. */
+export interface StackupLayerSettings {
+  readonly kind: number;
+  readonly name: string;
+  readonly material: string;
+  readonly thickness: number;
+  readonly permittivity: number;
+  readonly lossTangent: number;
+}
+
+/** A variant as VARIANTS edits it (§5.9 A10): per part it names, whether it is fitted and the parameters it has instead. */
+export interface VariantSettings {
+  readonly name: string;
+  readonly parts: readonly { readonly part: number; readonly fitted: boolean; readonly parameters: readonly { readonly name: string; readonly value: string }[] }[];
+}
+
+/** A polygon traced from an image, with its holes (SILKIMAGE, §5.9 A8). */
+export interface TracedOutline {
+  readonly outer: readonly Vec2[];
+  readonly holes: readonly (readonly Vec2[])[];
 }
 
 /** The PCB design's own changes (§5.5): the component's copy, a placed gate, ANNOTATE. */
@@ -330,7 +377,51 @@ export type PcbOp =
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
   // §5.7 F4: the fab the files are made for, and the pick-and-place file's turn per footprint.
-  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] };
+  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
+  // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
+  | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }
+  // §5.8 J6: the linked shapes as their drawing has them now (`shape` null: gone from it), at the drawing's `modified` time.
+  | { readonly op: 'outlineUpdate'; readonly sourceId: string; readonly modified: string; readonly shapes: readonly LinkedShapeNow[] }
+  // §5.8 J5 (D22): the link takes no update from its drawing while frozen; the board's own Freeze (the sync's) is another.
+  | { readonly op: 'outlineFreeze'; readonly sourceId: string; readonly frozen: boolean }
+  // §5.8 J7: the link let go; its copies stay on the board as the board's own shapes.
+  | { readonly op: 'outlineDetach'; readonly sourceId: string }
+  // §5.9 A9: a sheet symbol for the sheet `sheet` on this sheet, its box from `at` (its lower left) `width` by `height`.
+  | { readonly op: 'sheetSymbol'; readonly sheet: string; readonly at: Vec2; readonly width: number; readonly height: number }
+  // §5.9 A9: two pins of a part swapped (again: swapped back), on every copy of the part; `handle` is one of its gates or its footprint.
+  | { readonly op: 'pinSwap'; readonly handle: string; readonly a: string; readonly b: string }
+  // §5.9 A9: two placed gates of a component's same symbol trade their parts and gates.
+  | { readonly op: 'gateSwap'; readonly a: string; readonly b: string }
+  // §5.9 A8: a keep-out area, a closed polyline on the keep-out layer.
+  | { readonly op: 'keepOut'; readonly vertices: readonly Vec2[]; readonly keepOut: KeepOutSettings }
+  // §5.9 A8: the board's teardrops made again (`add`), or all taken away.
+  | { readonly op: 'teardrops'; readonly add: boolean }
+  // §5.9 A8: a differential pair of two nets by name (`negative` empty: its partner by name), or every pair the names give (`all`).
+  | { readonly op: 'diffPair'; readonly positive: string; readonly negative: string; readonly all: boolean }
+  // §5.9 A8: a length group of nets (by name) with its target (0: the longest) and tolerance, in mm; no nets takes the group away.
+  | { readonly op: 'lengthGroup'; readonly name: string; readonly nets: readonly string[]; readonly target: number; readonly tolerance: number }
+  // §5.9 A4: the stack-up; null takes the preset's again.
+  | { readonly op: 'stackup'; readonly layers: readonly StackupLayerSettings[] | null }
+  // §5.9 A10: the variants and the active one (empty: none).
+  | { readonly op: 'variants'; readonly variants: readonly VariantSettings[]; readonly active: string }
+  // §5.9 A8: an image's dark areas on the silkscreen, as solid hatches, on the top or the bottom.
+  | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean }
+  // §5.10 T6: a footprint drawing's 3D body; null for none. The only op of a footprint drawing: every other is a design's.
+  | { readonly op: 'body3d'; readonly body: Body3DSettings | null }
+  // §5.10 T7: the board's solder mask and silkscreen colours, by name or #rrggbb (the 3D view's).
+  | { readonly op: 'boardColors'; readonly mask: string; readonly silk: string };
+
+/** A shape OUTLINE's Drawing option picked (§5.8 J6), and what it becomes on the board. */
+export interface LinkedShapePick {
+  readonly shape: LinkShape;
+  readonly role: OutlineRole;
+}
+
+/** A linked shape as its drawing has it at an update (§5.8 J6): null when the drawing no longer has it. */
+export interface LinkedShapeNow {
+  readonly handle: string;
+  readonly shape: LinkShape | null;
+}
 
 /** A parameter of a placed part set by the BOM editor (§5.7 F5): the part's id, the parameter's name and its new value. */
 export interface PartParameterChange {
@@ -344,6 +435,8 @@ export interface RouteTrack {
   readonly copper: number;
   readonly width: number;
   readonly points: readonly number[];
+  /** A pair's other side (§5.9 A8): its own net; the route's net when absent. */
+  readonly net?: number;
 }
 
 /** A new via of a route. */
@@ -353,6 +446,10 @@ export interface RouteViaPlace {
   readonly drill: number;
   readonly from: number;
   readonly to: number;
+  /** A laser-drilled micro via (§5.9 A1). */
+  readonly micro?: boolean;
+  /** A pair's other side (§5.9 A8): its own net; the route's net when absent. */
+  readonly net?: number;
 }
 
 /** A track a route shoved, by its handle, with its new points. */

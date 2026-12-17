@@ -6,6 +6,8 @@
 // - A side is 0 for the top and 1 for the bottom. A part on the bottom has its items on the bottom's layers already: the reader swapped them.
 // - A polygon is x, y pairs, closed implicitly, counter-clockwise or not; a region never has a hole (the reader cut it into pieces).
 
+import type { Stackup } from './generated/stackup';
+
 /** A pad's copper: a circle, a rectangle, a rectangle with semicircular ends, or any polygon. */
 export type FabPadShape = 'circle' | 'rect' | 'oval' | 'polygon';
 
@@ -50,7 +52,10 @@ export interface FabVia {
   readonly y: number;
   readonly diameter: number;
   readonly drill: number;
-  /** The copper layers it joins, from and to inclusive. */
+  /**
+   * The copper layers it joins, from and to inclusive: its span. A through via is 0 to copperCount - 1; any other is blind (one end on
+   * an outer layer; a micro via is a blind span of one layer pair) or buried, and has a drill file of its own.
+   */
   readonly from: number;
   readonly to: number;
   /** Covered by the solder mask on both sides (the default), or opened like a pad. */
@@ -144,6 +149,8 @@ export interface FabOptions {
   readonly cpl: boolean;
   /** Degrees added to a part's rotation in the CPL, by footprint name (a fab's reel orientation differs from the footprint's). */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** The board's stack-up, for the job file's `MaterialStackup`; without it the job file has none. */
+  readonly stackup?: Stackup;
 }
 
 /** A file of the set: its name in the zip, and its text. */

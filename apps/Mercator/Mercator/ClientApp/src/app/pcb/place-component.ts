@@ -1,5 +1,5 @@
 import type { ClipboardPayload, Draft } from '@mintplayer/mercator-cad';
-import type { ComponentSource, PlaceChoice } from '@mintplayer/mercator-snap';
+import type { Body3DSettings, ComponentSource, PlaceChoice } from '@mintplayer/mercator-snap';
 import type { PersistentObject } from '@mintplayer/ng-spark/models';
 import { recordsOfDrawing } from '../import/drawing-records';
 import { gatesOf, packagesOf, parametersOf, pinPadsOf } from './pcb-component-rows';
@@ -59,10 +59,12 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
   const gates = gatesOf(item);
   if (gates.length === 0) throw new PlaceRefused('pcbPlaceNoGate');
   if (gates.some((gate) => gate.symbol === null)) throw new PlaceRefused('pcbPlaceNoSymbol');
-  const [{ fromRecords }, { partBlockPayload, symbolOutline }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
+  const [{ fromRecords }, { body3dSettings, partBlockPayload, symbolOutline }] = await Promise.all([import('@mintplayer/mercator-cad'), import('@mintplayer/mercator-snap')]);
   const blocks: ClipboardPayload[] = [];
   const outlines = new Map<string, Draft[]>();
   const blockNames = new Map<string, string>();
+  // §5.10 T6: each footprint drawing's 3D body, which the design's copy keeps.
+  const bodies = new Map<string, Body3DSettings | null>();
   const used = new Set(taken);
   // Each part drawing once, as the block named by the drawing's name: a symbol two gates share is one block.
   const take = async (id: string, wanted: string, outline: boolean): Promise<string> => {
@@ -72,6 +74,7 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
     used.add(name);
     const document = fromRecords((await recordsOfDrawing(partKey(id))).records);
     if (outline) outlines.set(id, symbolOutline(document));
+    else bodies.set(id, body3dSettings(document.header.pcb?.part?.body));
     blocks.push(partBlockPayload(document, name, partKey(id)));
     blockNames.set(id, name);
     return name;
@@ -79,7 +82,7 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
   const gateBlocks: { name: string; block: string; symbol: string }[] = [];
   for (const gate of gates) gateBlocks.push({ name: gate.name, block: await take(gate.symbol!, gate.symbolName ?? gate.name, true), symbol: gate.symbol! });
   const map = pinPadsOf(item);
-  const footprints: { block: string; pinPads: { gate: string; pin: string; pads: string[] }[] }[] = [];
+  const footprints: { block: string; pinPads: { gate: string; pin: string; pads: string[] }[]; body: Body3DSettings | null }[] = [];
   for (const pack of packagesOf(item)) {
     if (pack.footprint === null) continue;
     const block = await take(pack.footprint, pack.footprintName ?? pack.name, false);
@@ -91,7 +94,7 @@ export async function placeChoice(item: PersistentObject, taken: ReadonlySet<str
       pin.pads.push(row.pad);
       pins.set(key, pin);
     }
-    footprints.push({ block, pinPads: [...pins.values()] });
+    footprints.push({ block, pinPads: [...pins.values()], body: bodies.get(pack.footprint) ?? null });
   }
   const source: ComponentSource = {
     libraryId: item.id,

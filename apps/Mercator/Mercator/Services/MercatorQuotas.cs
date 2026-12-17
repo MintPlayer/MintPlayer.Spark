@@ -22,6 +22,9 @@ public sealed class MercatorQuotas
     /// <summary>A user's own PCB components (D24).</summary>
     public int MaxPcbComponents { get; set; } = 2_000;
 
+    /// <summary>Projects per user, like drawings (docs/mercator_pcb_PRD.md D21, D24). A project takes no storage.</summary>
+    public int MaxProjects { get; set; } = 100;
+
     /// <summary>
     /// Folders per user (docs/mercator_drawing_folders_PRD.md D4). A folder takes no storage; with at most 100 drawings, 200
     /// folders let the library load whole in one request.

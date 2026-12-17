@@ -6,6 +6,11 @@
 //   label and a no-connect flag are points, and a point on a wire's end or middle joins it.
 // - A local label joins the labels of its name on its own sheet; a global label and a power port join their name on every sheet, so a
 //   power port GND and a global label GND are one net.
+// - Hierarchy: a sheet symbol's pin joins the parent sheet's wires at its point and the child sheet's hierarchical label of its name; a
+//   hierarchical label is otherwise local to its sheet. A child sheet has one use: the symbol with the lowest id counts, the rest are
+//   left out of the netlist (the ERC reports them). A hierarchical label names a net only when no power, global or local label does
+//   (so a child's port name never fights a label the parent drew), and a sheet pin never names one.
+// - Buses join nothing. A label on a bus that names members (`D[0..7]`, `{SDA SCL}`) is not a net label and is left out of the netlist.
 // - The output is deterministic: nets are sorted by name, and every list in a net is in id order (pins in designator, pin number order).
 
 import "std.collections"
@@ -35,7 +40,10 @@ enum SheetLabelKind {
   // Joins its name on every sheet.
   Global = 1,
   // A power port: like a global label, and it names the net before a global label does.
-  Power = 2
+  Power = 2,
+  // A hierarchical label on a child sheet: it joins the sheet symbol pin of its name on the parent sheet that uses this sheet, and its
+  // own name on this sheet. Otherwise local to its sheet.
+  Hierarchical = 3
 }
 
 class SheetWire {
@@ -87,7 +95,47 @@ class SheetNoConnect {
   var y: f64 = 0.0
 }
 
+// A pin of a sheet symbol, on the parent sheet: it joins the parent's wires at its point, and the child sheet's hierarchical label of
+// its name.
+class SheetSymbolPin {
+  var id: i32 = 0
+  var name: string = ""
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+}
+
+// A sheet symbol on a parent sheet: a box that stands for the child sheet. One use per child sheet: when two symbols name the same
+// child, the netlist uses the one with the lower id and the ERC reports the others.
+class SheetSymbol {
+  var id: i32 = 0
+  // The parent sheet the symbol is drawn on.
+  var sheet: i32 = 1
+  // The child sheet's index.
+  var child: i32 = 2
+  // Where the ERC marks the symbol.
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var pins: List<SheetSymbolPin> = List<SheetSymbolPin>()
+}
+
+class SheetBusSegment {
+  var x0: f64 = 0.0
+  var y0: f64 = 0.0
+  var x1: f64 = 0.0
+  var y1: f64 = 0.0
+}
+
+// A bus: lines that join nothing. Its labels (`D[0..7]`, `{SDA SCL}`) name the members, and a wire that ends on it and carries a
+// member's name as its label is that member.
+class SheetBus {
+  var id: i32 = 0
+  var sheet: i32 = 1
+  var segments: List<SheetBusSegment> = List<SheetBusSegment>()
+}
+
 class Schematic {
+  var symbols: List<SheetSymbol> = List<SheetSymbol>()
+  var buses: List<SheetBus> = List<SheetBus>()
   var wires: List<SheetWire> = List<SheetWire>()
   var pins: List<SheetPin> = List<SheetPin>()
   var junctions: List<SheetJunction> = List<SheetJunction>()
@@ -108,6 +156,8 @@ class SchematicNet {
   var labels: List<i32> = List<i32>()
   var junctions: List<i32> = List<i32>()
   var noConnects: List<i32> = List<i32>()
+  // The ids of the sheet symbol pins on the net.
+  var sheetPins: List<i32> = List<i32>()
   // Every distinct label name on the net, sorted.
   var names: List<string> = List<string>()
   // The highest rank among its labels (2 power, 1 global, 0 local; -1 when it has none) and the distinct names of that rank, sorted.
@@ -279,8 +329,148 @@ fn smallestId(net: SchematicNet): i32 {
   for id in net.noConnects {
     best = Math.min(best, id)
   }
+  for id in net.sheetPins {
+    best = Math.min(best, id)
+  }
   return best
 }
+
+// ---- Hierarchy and buses ----
+
+// The symbols in id order.
+fn symbolsInOrder(schematic: Schematic): List<SheetSymbol> {
+  let keys = List<string>()
+  for symbol in schematic.symbols {
+    keys.add(idKey(symbol.id))
+  }
+  let result = List<SheetSymbol>()
+  for i in orderByKeys(keys) {
+    result.add(schematic.symbols[i])
+  }
+  return result
+}
+
+// The symbols the netlist uses: the first (lowest id) of each child sheet. A symbol that names its own sheet as its child is no use.
+fn usedSymbols(schematic: Schematic): List<SheetSymbol> {
+  let seen = Map<i32, i32>()
+  let result = List<SheetSymbol>()
+  for symbol in symbolsInOrder(schematic) {
+    if symbol.child != symbol.sheet && seen.get(symbol.child) == null {
+      seen.set(symbol.child, symbol.id)
+      result.add(symbol)
+    }
+  }
+  return result
+}
+
+// The key two items share to join: a sheet symbol pin and the child's hierarchical label of its name.
+fn hierarchicalKey(child: i32, name: string): string => "#H:${child}:${name}"
+
+fn isDigitCode(c: i32): bool => c >= 48 && c <= 57
+
+// The number in text[from, to), or -1 when it is not 1 to 6 digits.
+fn digitsValue(text: string, from: i32, to: i32): i32 {
+  if to <= from || to - from > 6 {
+    return -1
+  }
+  var value = 0
+  for i in from..to {
+    let c = text.codePointAt(i)
+    if !isDigitCode(c) {
+      return -1
+    }
+    value = value * 10 + (c - 48)
+  }
+  return value
+}
+
+// The member names a bus label gives: `D[0..7]` is D0 to D7, `D[7..0]` D7 down to D0, `{SDA SCL}` the listed names. Anything else
+// (a plain name, a malformed range, a range of more than 1024 members) gives none.
+fn busMembers(label: string): List<string> {
+  let out = List<string>()
+  let t = label.trimAscii()
+  let n = t.len()
+  if n < 3 {
+    return out
+  }
+  if t.charAt(0) == "{" && t.charAt(n - 1) == "}" {
+    var start = -1
+    for i in 1..n {
+      let c = t.codePointAt(i)
+      if i < n - 1 && (c == 123 || c == 125 || c == 91 || c == 93) {
+        return List<string>()
+      }
+      if i == n - 1 || c == 32 || c == 9 {
+        if start >= 0 {
+          addDistinct(out, t.substring(start, i))
+          start = -1
+        }
+      } else if start < 0 {
+        start = i
+      }
+    }
+    return out
+  }
+  if t.charAt(n - 1) != "]" {
+    return out
+  }
+  var lb = -1
+  for i in 0..n {
+    let c = t.codePointAt(i)
+    if c == 91 {
+      lb = i
+      break
+    }
+    if c == 93 || c == 123 || c == 125 || c == 32 || c == 9 {
+      return out
+    }
+  }
+  if lb < 1 {
+    return out
+  }
+  var dots = -1
+  for i in (lb + 1)..(n - 1) {
+    if t.codePointAt(i) == 46 {
+      dots = i
+      break
+    }
+  }
+  if dots < 0 || dots + 1 >= n - 1 || t.codePointAt(dots + 1) != 46 {
+    return out
+  }
+  let a = digitsValue(t, lb + 1, dots)
+  let b = digitsValue(t, dots + 2, n - 1)
+  if a < 0 || b < 0 {
+    return out
+  }
+  let diff = if b >= a { b - a } else { a - b }
+  if diff >= 1024 {
+    return out
+  }
+  let prefix = t.substring(0, lb)
+  let step = if b >= a { 1 } else { -1 }
+  for i in 0..(diff + 1) {
+    out.add(prefix + "${a + i * step}")
+  }
+  return out
+}
+
+// True when a point lies on one of the sheet's bus segments.
+fn onBus(schematic: Schematic, sheet: i32, x: f64, y: f64): bool {
+  for bus in schematic.buses {
+    if bus.sheet == sheet {
+      for seg in bus.segments {
+        if pointSegment(x, y, seg.x0, seg.y0, seg.x1, seg.y1) <= schematic.tolerance {
+          return true
+        }
+      }
+    }
+  }
+  return false
+}
+
+// A label that names bus members and sits on a bus.
+fn isBusLabel(schematic: Schematic, label: SheetLabel): bool => busMembers(label.name).count > 0 && onBus(schematic, label.sheet, label.x, label.y)
 
 // The nets of the design, sorted by name, and the wire ends that touch nothing.
 fn netlist(schematic: Schematic): Netlist {
@@ -306,11 +496,32 @@ fn netlist(schematic: Schematic): Netlist {
   }
   let labelKeys = List<string>()
   let labelById = Map<i32, SheetLabel>()
+  // The bus labels name members and join nothing, so they are not in the engine and not in a net.
+  let busLabels = Map<i32, i32>()
   for label in schematic.labels {
-    c.addLabel(label.id, label.sheet, label.x, label.y, label.name, label.kind != SheetLabelKind.Local)
     labelKeys.add(idKey(label.id))
-    labelById.set(label.id, label)
     maxId = Math.max(maxId, label.id)
+    if isBusLabel(schematic, label) {
+      busLabels.set(label.id, 1)
+      continue
+    }
+    if label.kind == SheetLabelKind.Hierarchical {
+      c.addLabel(label.id, label.sheet, label.x, label.y, hierarchicalKey(label.sheet, label.name), true)
+    } else {
+      c.addLabel(label.id, label.sheet, label.x, label.y, label.name, label.kind != SheetLabelKind.Local)
+    }
+    labelById.set(label.id, label)
+  }
+  // A sheet symbol's pins are labels of the child's hierarchical key, on the parent sheet.
+  let sheetPinKeys = List<string>()
+  let sheetPinIds = List<i32>()
+  for symbol in usedSymbols(schematic) {
+    for sp in symbol.pins {
+      c.addLabel(sp.id, symbol.sheet, sp.x, sp.y, hierarchicalKey(symbol.child, sp.name), true)
+      sheetPinKeys.add(idKey(sp.id))
+      sheetPinIds.add(sp.id)
+      maxId = Math.max(maxId, sp.id)
+    }
   }
   let noConnectKeys = List<string>()
   for flag in schematic.noConnects {
@@ -335,7 +546,13 @@ fn netlist(schematic: Schematic): Netlist {
   }
   for i in orderByKeys(labelKeys) {
     let id = schematic.labels[i].id
-    netOf(c, id, byCluster, nets).labels.add(id)
+    if busLabels.get(id) == null {
+      netOf(c, id, byCluster, nets).labels.add(id)
+    }
+  }
+  for i in orderByKeys(sheetPinKeys) {
+    let id = sheetPinIds[i]
+    netOf(c, id, byCluster, nets).sheetPins.add(id)
   }
   for i in orderByKeys(junctionKeys) {
     let id = schematic.junctions[i].id
@@ -350,16 +567,21 @@ fn netlist(schematic: Schematic): Netlist {
   let pinless = List<SchematicNet>()
   let pinlessKeys = List<string>()
   for net in nets {
+    let hier = List<string>()
     for id in net.labels {
       let label = labelById.get(id)
       if label != null {
         addDistinct(net.names, label.name)
-        net.topRank = Math.max(net.topRank, kindRank(label.kind))
+        if label.kind == SheetLabelKind.Hierarchical {
+          addDistinct(hier, label.name)
+        } else {
+          net.topRank = Math.max(net.topRank, kindRank(label.kind))
+        }
       }
     }
     for id in net.labels {
       let label = labelById.get(id)
-      if label != null && kindRank(label.kind) == net.topRank {
+      if label != null && label.kind != SheetLabelKind.Hierarchical && kindRank(label.kind) == net.topRank {
         addDistinct(net.topNames, label.name)
       }
     }
@@ -367,6 +589,9 @@ fn netlist(schematic: Schematic): Netlist {
     net.topNames = sortedStrings(net.topNames)
     if net.topNames.count > 0 {
       net.name = net.topNames[0]
+      net.named = true
+    } else if hier.count > 0 {
+      net.name = sortedStrings(hier)[0]
       net.named = true
     } else if net.pins.count > 0 {
       let first = pinOf.get(net.pins[0])

@@ -2,6 +2,24 @@
   "$schema": "../../../../schemas/programUnits.schema.json",
   "programUnitGroups": [
     {
+      "_comment": "docs/mercator_pcb_PRD.md D1, D21: Projects, the first group; every signed-in user has it.",
+      "id": "3e020000-0000-4000-8000-000000000003",
+      "name": "programUnits.groups.projects",
+      "icon": "bi-collection",
+      "order": 0,
+      "programUnits": [
+        {
+          "id": "3e020000-0000-4000-8000-000000000301",
+          "name": "programUnits.myProjects",
+          "icon": "bi-collection",
+          "type": "query",
+          "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000014",
+          "alias": "my-projects",
+          "order": 1
+        }
+      ]
+    },
+    {
       "id": "3e020000-0000-4000-8000-000000000001",
       "name": "programUnits.groups.drawings",
       "icon": "bi-map",

@@ -15,14 +15,17 @@ import {
   type FabStroke,
 } from '@mintplayer/mercator-pcb';
 import { documentSource, plotPdf } from '@mintplayer/mercator-plot';
-import { DrawContext, drawEntity, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
+import { DrawContext, drawEntity, entityBounds, type DrawSink, type DrawStyle, type Vec2 } from '@mintplayer/mercator-render';
 import { isPcbDesign, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
+import { board3dFacts } from './pcb-board-3d';
 import { boardWithFills } from './pcb-board-view';
+import { boardStackup } from './pcb-stackup';
+import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-variant';
 
 // The board as the fab files take it (docs/mercator_pcb_PRD.md §5.7 F3): the copper from the board's reader (pads, tracks, vias, and
 // each pour's fill cut into solid pieces), the graphics (silkscreen, fab drawing, courtyards) as the renderer draws them, texts as
@@ -34,10 +37,10 @@ import { boardWithFills } from './pcb-board-view';
 // production-build.test.mjs).
 
 /** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
-export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' }>;
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' }>;
 
 export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
-  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport';
+  query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d';
 
 /** The board's manufacturing outputs and the BOM, from the session as it is now. */
 export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequest, query: PcbOutputQuery): Promise<void> {
@@ -47,6 +50,11 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null ? null : await pcbFabFacts(host, document, design) };
     if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null ? [] : await pcbFab(host, document, design, query.request) };
     if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
+    // §5.10 T7: the board in 3D, from the same board the fab files take.
+    if (query.kind === 'pcbBoard3d') {
+      if (design === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
+      return { kind: 'pcbBoard3d', ...(await board3dFacts(host, document, design, await pcbFabBoard(host, document, design, ''))) };
+    }
     return { kind: 'pcbBoardExport', parts: design === null ? null : await pcbBoardExport(host, document, design, query.format, query.layers) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
@@ -142,9 +150,6 @@ function parameterOf(parameters: readonly { readonly name: string; readonly valu
   return parameters.find((parameter) => wanted.includes(parameter.name.toLowerCase()))?.value ?? '';
 }
 
-/** "Do not populate": a part whose DNP parameter is set. */
-const isDnp = (value: string): boolean => /^(1|y|yes|true|x|dnp)$/i.test(value.trim());
-
 /** The area of a closed polygon of x, y pairs, for telling the board's edge from its cut-outs. */
 function area(points: readonly number[]): number {
   let sum = 0;
@@ -221,10 +226,19 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
   const board = document.modelSpace();
   const entities = board === null ? [] : [...(await ownerEntities(host, hex(board.handle))).values()].map(({ entity }) => entity);
   const { strokes, fills: graphicFills } = fabGraphics(entities, document, rules.minSilkWidth);
+  // §5.9 A10: a part the active variant leaves off is crossed on its side's fabrication layer (the assembly drawing).
+  const context = new DrawContext(document, textOptions());
+  for (const { part, runs } of unfittedCrosses(design, entities, (entity) => entityBounds(entity, context))) {
+    const side = part.bottom ? 1 : 0;
+    for (const at of [0, 4]) strokes.push({ layer: 'fab', side, x0: runs[at], y0: runs[at + 1], x1: runs[at + 2], y1: runs[at + 3], width: rules.minSilkWidth });
+  }
 
+  // §5.9 A10: the BOM and the pick-and-place file are those of the active variant.
+  const variant = activeVariant(design);
   const parts: FabPart[] = model.footprints.map(({ part, block, x, y, rotation }) => {
     const component = components.get(part.component);
-    const own = parameterOf(part.parameters, VALUE_PARAMETER);
+    const { fitted, parameters } = variantPart(design, part, variant);
+    const own = parameterOf(parameters, VALUE_PARAMETER);
     const value = own !== '' ? own : parameterOf(component?.parameters ?? [], VALUE_PARAMETER) || (component?.name ?? '');
     return {
       designator: part.designator,
@@ -235,8 +249,8 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
       y,
       rotation,
       side: part.bottom ? 1 : 0,
-      parameters: Object.fromEntries(part.parameters.map((parameter) => [parameter.name, parameter.value])),
-      dnp: isDnp(parameterOf(part.parameters, 'DNP', 'DNF')),
+      parameters: Object.fromEntries(parameters.map((parameter) => [parameter.name, parameter.value])),
+      dnp: !fitted || isDnp(parameterOf(parameters, 'DNP', 'DNF')),
     };
   });
 
@@ -254,7 +268,11 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     pads: model.pads.map((pad) => fabPadOf(pad, netName)),
     tracks: model.tracks.map((track) => ({ net: netName(track.net), layer: track.layer, width: track.width, points: [...track.points] })),
     vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: true })),
-    regions: model.zones.flatMap((zone) => holeFreePieces(fills.get(String(zone.id)) ?? []).map((points) => ({ net: netName(zone.net), layer: zone.layer, points }))),
+    regions: [
+      ...model.zones.flatMap((zone) => holeFreePieces(fills.get(String(zone.id)) ?? []).map((points) => ({ net: netName(zone.net), layer: zone.layer, points }))),
+      // §5.9 A8: the teardrops are copper regions of their net.
+      ...model.teardrops.map((drop) => ({ net: netName(drop.net), layer: drop.layer, points: [...drop.points] })),
+    ],
     strokes,
     fills: graphicFills,
     parts,
@@ -293,6 +311,8 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
     bom: request.bom,
     cpl: request.cpl,
     rotationOffsets: request.rotationOffsets,
+    // §5.9 A4: the job file's MaterialStackup, the design's own or the generic one.
+    stackup: boardStackup(design, board.copperCount),
   });
 }
 

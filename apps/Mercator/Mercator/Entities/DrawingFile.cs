@@ -20,6 +20,8 @@ public class DrawingFile
 
     public const string KindImage = "image";
     public const string KindPdf = "pdf";
+    /// <summary>A footprint's 3D model: glTF, GLB, OBJ or STEP (PCB PRD §5.10 T5). The browser reads it; the server never parses it.</summary>
+    public const string KindModel = "model";
 
     public string? Id { get; set; }
 
@@ -34,10 +36,13 @@ public class DrawingFile
     /// <summary>The name the user's browser gave it, cleaned of any path. A label: the type comes from the bytes.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary><see cref="KindImage"/> or <see cref="KindPdf"/>, from the bytes.</summary>
+    /// <summary><see cref="KindImage"/>, <see cref="KindPdf"/> or <see cref="KindModel"/>, from the bytes.</summary>
     public string Kind { get; set; } = KindImage;
 
-    /// <summary>The sniffed type: image/jpeg, image/png, image/tiff, image/webp, image/gif, image/bmp or application/pdf.</summary>
+    /// <summary>
+    /// The sniffed type: image/jpeg, image/png, image/tiff, image/webp, image/gif, image/bmp, application/pdf, or a model's
+    /// model/gltf-binary, model/gltf+json, model/obj or model/step.
+    /// </summary>
     public string ContentType { get; set; } = string.Empty;
 
     /// <summary>The size in bytes, which counts in the storage.</summary>

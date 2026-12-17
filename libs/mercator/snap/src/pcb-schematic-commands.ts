@@ -3,9 +3,26 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { DraftingCommand } from './drafting-commands';
 import { onGrid, PIN_GRID } from './pcb-commands';
+import {
+  addUnitCommand,
+  autorouteCommand,
+  diffPairCommand,
+  gateSwapCommand,
+  keepOutCommand,
+  lengthGroupCommand,
+  lengthsCommand,
+  pinSwapCommand,
+  sheetSymbolCommand,
+  silkImageCommand,
+  stackupCommand,
+  teardropsCommand,
+  tuneCommand,
+  variantsCommand,
+} from './pcb-advanced-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand } from './pcb-route';
 import { placeBoardCommand, placeCommand } from './pcb-place';
+import { PCB_BOARD3D } from './pcb-body3d';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
 // no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
@@ -36,7 +53,12 @@ const STRAIGHT = option('straight', 'S');
  * WIRE (§5.5 C4): from a point, segment by segment, at right angles (C switches the corner's side) or straight (S); on the grid. A segment
  * that ends on a connection (a pin end, a wire, a label: what the cursor snapped to) ends the wire; Enter ends it too.
  */
-const wire: CommandRun = async (io) => {
+const wire: CommandRun = (io) => drawWires(io, 'wire', 'pcbWire');
+
+/** BUS (§5.9 A9): drawn as WIRE draws, a thick line on the wires' layer that joins nothing: the labels on its wires name its members. */
+const bus: CommandRun = (io) => drawWires(io, 'bus', 'pcbBus');
+
+async function drawWires(io: Parameters<CommandRun>[0], kind: 'wire' | 'bus', name: string): Promise<void> {
   const first = await io.point({ prompt: 'pcbWireFrom', constrain: grid });
   if (!isPoint(first)) return;
   let from = grid(first);
@@ -62,11 +84,11 @@ const wire: CommandRun = async (io) => {
     const to = grid(answer);
     const segments = wireSegments(from, to, route);
     if (segments.length === 0) continue;
-    io.draw('pcbWire', segments.map(([a, b]) => at(a, { kind: 'wire', to: b })));
+    io.draw(name, segments.map(([a, b]) => at(a, { kind, to: b })));
     if (io.snapped?.() != null) return;
     from = to;
   }
-};
+}
 
 const ROTATE = option('rotate', 'R');
 
@@ -131,6 +153,13 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbWire', group: 'draw', aliases: ['WIRE'], run: wire },
   { id: 'pcbLabel', group: 'draw', aliases: ['LABEL'], run: labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt') },
   { id: 'pcbGlobalLabel', group: 'draw', aliases: ['GLABEL'], run: labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt') },
+  // P6 (§5.9 A9): hierarchical sheets, buses, units placed later and the swaps.
+  { id: 'pcbHierLabel', group: 'draw', aliases: ['HLABEL'], run: labelCommand(PcbLabelKind.Hierarchical, 'pcbHierLabel', 'pcbLabelAt') },
+  { id: 'pcbSheetSymbol', group: 'draw', aliases: ['SHEETSYMBOL'], run: sheetSymbolCommand },
+  { id: 'pcbBus', group: 'draw', aliases: ['BUS'], run: bus },
+  { id: 'pcbAddUnit', group: 'draw', aliases: ['ADDUNIT'], run: addUnitCommand },
+  { id: 'pcbPinSwap', group: 'draw', aliases: ['PINSWAP'], run: pinSwapCommand },
+  { id: 'pcbGateSwap', group: 'draw', aliases: ['GATESWAP'], run: gateSwapCommand },
   { id: 'pcbPower', group: 'draw', aliases: ['POWER'], run: power },
   { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: noConnect },
   { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: junction },
@@ -146,6 +175,17 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbZone', group: 'draw', aliases: ['ZONE'], run: zoneCommand },
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },
   { id: 'pcbHole', group: 'draw', aliases: ['HOLE'], run: holeCommand },
+  // P6 (§5.9 A2, A4, A8, A10): advanced layout.
+  { id: 'pcbAutoroute', group: 'draw', aliases: ['AUTOROUTE'], run: autorouteCommand },
+  { id: 'pcbKeepOut', group: 'draw', aliases: ['KEEPOUT'], run: keepOutCommand },
+  { id: 'pcbTeardrops', group: 'draw', aliases: ['TEARDROPS'], run: teardropsCommand },
+  { id: 'pcbDiffPair', group: 'draw', aliases: ['DIFFPAIR'], run: diffPairCommand },
+  { id: 'pcbLengthGroup', group: 'draw', aliases: ['LENGTHGROUP'], run: lengthGroupCommand },
+  { id: 'pcbTune', group: 'draw', aliases: ['TUNE'], run: tuneCommand },
+  { id: 'pcbLengths', group: 'draw', aliases: ['LENGTHS'], run: lengthsCommand },
+  { id: 'pcbStackup', group: 'draw', aliases: ['STACKUP'], run: stackupCommand },
+  { id: 'pcbSilkImage', group: 'draw', aliases: ['SILKIMAGE'], run: silkImageCommand },
+  { id: 'pcbVariants', group: 'draw', aliases: ['VARIANTS'], run: variantsCommand },
 ];
 
 /** The page's own check of a design: ERC, in the Checks window (§5.5 C7). */
@@ -177,4 +217,5 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_FAB,
   PCB_BOM,
   PCB_BOARD_EXPORT,
+  PCB_BOARD3D,
 ];

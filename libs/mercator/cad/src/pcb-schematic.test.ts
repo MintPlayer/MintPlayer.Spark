@@ -101,13 +101,13 @@ function records(document: CadDocument, handles: number[]): unknown {
 
 describe('the marks', () => {
   it('draw a junction as a filled dot and a no-connect flag as a cross of its size', () => {
-    expect(junctionMark(Object.assign(new PcbJunction(), { location: new XYZ(1, 2, 0), diameter: 0.8 }))).toEqual({ lines: [], circles: [], dots: [{ x: 1, y: 2, radius: 0.4 }], text: null });
+    expect(junctionMark(Object.assign(new PcbJunction(), { location: new XYZ(1, 2, 0), diameter: 0.8 }))).toEqual({ lines: [], circles: [], dots: [{ x: 1, y: 2, radius: 0.4 }], texts: [] });
     const cross = noConnectMark(Object.assign(new PcbNoConnect(), { location: new XYZ(1, 2, 0), size: 2 }));
     expect(cross.lines).toEqual([[0, 1, 2, 3], [0, 3, 2, 1]]);
   });
 
   it('set a local label\'s name just above its point, reading along the wire', () => {
-    const text = labelMark(label(PcbLabelKind.Local, 'SDA')).text!;
+    const text = labelMark(label(PcbLabelKind.Local, 'SDA')).texts[0]!;
     expect(text.value).toBe('SDA');
     expect(text.horizontal).toBe('left');
     expect(text.vertical).toBe('bottom');
@@ -117,16 +117,16 @@ describe('the marks', () => {
 
   it('keep a label that points left upright: turned half round and ending at its point', () => {
     for (const kind of [PcbLabelKind.Local, PcbLabelKind.Global]) {
-      const text = labelMark(label(kind, 'RESET', Math.PI)).text!;
+      const text = labelMark(label(kind, 'RESET', Math.PI)).texts[0]!;
       close(text.rotation, 0);
       expect(text.horizontal).toBe('right');
       expect(text.x).toBeLessThan(10);
     }
     // Pointing down it reads from the right, as vertical text does (ISO 129, KiCad): turned to +π/2, ending at its point.
-    const down = labelMark(label(PcbLabelKind.Local, 'A', -Math.PI / 2)).text!;
+    const down = labelMark(label(PcbLabelKind.Local, 'A', -Math.PI / 2)).texts[0]!;
     close(down.rotation, Math.PI / 2);
     expect(down.horizontal).toBe('right');
-    const up = labelMark(label(PcbLabelKind.Local, 'A', Math.PI / 2)).text!;
+    const up = labelMark(label(PcbLabelKind.Local, 'A', Math.PI / 2)).texts[0]!;
     close(up.rotation, Math.PI / 2);
     expect(up.horizontal).toBe('left');
   });
@@ -135,7 +135,7 @@ describe('the marks', () => {
     const mark = labelMark(label(PcbLabelKind.Global, 'RESET'));
     expect(mark.lines).toHaveLength(5);
     expect(mark.lines[0].slice(0, 2)).toEqual([10, 20]);
-    expect(mark.text!.x).toBeGreaterThan(Math.max(...mark.lines.flatMap(([x0, , x1]) => [x0, x1])));
+    expect(mark.texts[0].x).toBeGreaterThan(Math.max(...mark.lines.flatMap(([x0, , x1]) => [x0, x1])));
   });
 
   it('draw each power glyph on its stem, with the name upright beyond it', () => {
@@ -145,9 +145,9 @@ describe('the marks', () => {
     const widths = ground.lines.slice(1).map(([x0, , x1]) => Math.abs(x1 - x0));
     expect(widths[0]).toBeGreaterThan(widths[1]);
     expect(widths[1]).toBeGreaterThan(widths[2]);
-    expect(ground.text!.rotation).toBe(0);
-    expect(ground.text!.horizontal).toBe('center');
-    expect(ground.text!.y).toBeLessThan(20 - 1.27);
+    expect(ground.texts[0].rotation).toBe(0);
+    expect(ground.texts[0].horizontal).toBe('center');
+    expect(ground.texts[0].y).toBeLessThan(20 - 1.27);
     expect(labelMark(label(PcbLabelKind.Power, 'VCC', Math.PI / 2, PcbPowerStyle.Bar)).lines).toHaveLength(2);
     expect(labelMark(label(PcbLabelKind.Power, 'VCC', Math.PI / 2, PcbPowerStyle.Arrow)).lines).toHaveLength(4);
     const circle = labelMark(label(PcbLabelKind.Power, 'VCC', Math.PI / 2, PcbPowerStyle.Circle));
@@ -156,7 +156,7 @@ describe('the marks', () => {
   });
 
   it('give a mark\'s text as a TEXT aligned on its point', () => {
-    const text = markTextEntity(labelMark(label(PcbLabelKind.Global, 'RESET', Math.PI)).text!);
+    const text = markTextEntity(labelMark(label(PcbLabelKind.Global, 'RESET', Math.PI)).texts[0]!);
     expect(text).toBeInstanceOf(TextEntity);
     expect(text.horizontalAlignment).toBe(TextHorizontalAlignment.Right);
     expect(text.alignmentPoint).toEqual(text.insertPoint);

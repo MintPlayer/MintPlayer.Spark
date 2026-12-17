@@ -18,3 +18,4 @@ export * from './offset';
 export * from './transforms';
 export * from './ucs';
 export * from './splines';
+export * from './trace-bitmap';

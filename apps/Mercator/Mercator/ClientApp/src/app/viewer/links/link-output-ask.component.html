@@ -1,0 +1,23 @@
+<bs-modal [open]="ask() !== null" (openChange)="$event || answered.emit(false)">
+  <ng-container *bsModalHeader>{{ 'app.linkAskTitle' | t }}</ng-container>
+  @if (ask(); as a) {
+    <div data-link-ask>
+      <p>{{ 'app.linkAskBefore' | t }} {{ a.action | t }}:</p>
+      <ul>
+        @for (row of a.rows; track row.kind + row.sourceId + (row.block ?? '')) {
+          <li [attr.data-link-ask-row]="row.sourceName">
+            {{ row.sourceName }}: {{ 'app.linkState_' + state(row) | t }}
+            @if (row.conflicts.length > 0) {
+              ({{ row.conflicts.length }} {{ 'app.linkAskConflicts' | t }})
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.linkAskShowTitle' | t" (click)="showLinks.emit()" data-link-ask-show>{{ 'app.linkAskShow' | t }}</button>
+    <button type="button" [color]="colors.secondary" (click)="answered.emit(false)" data-link-ask-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [title]="'app.linkAskGoOnTitle' | t" (click)="answered.emit(true)" data-link-ask-go>{{ 'app.linkAskGoOn' | t }}</button>
+  </ng-container>
+</bs-modal>

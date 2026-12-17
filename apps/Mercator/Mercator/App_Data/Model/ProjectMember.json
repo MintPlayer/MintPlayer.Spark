@@ -1,0 +1,54 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "b2686f04-daab-49c7-b4e2-70bcec0c5811",
+    "name": "ProjectMember",
+    "clrType": "Mercator.Entities.ProjectMember",
+    "breadcrumb": "{Drawing}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "48519a5a-708b-4b87-92b4-2d5d435874b3",
+        "name": "CodeLibrary",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "query": "GetCodeLibraries",
+        "referenceType": "Mercator.Entities.CodeLibrary",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "70197fc5-fc30-43d0-8270-97c294dbc961",
+        "name": "Component",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "query": "GetPcbComponents",
+        "referenceType": "Mercator.Entities.PcbComponent",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "1ac70819-75ca-4b0f-8e73-e7eda22036bc",
+        "name": "Drawing",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 1,
+        "query": "GetDrawings",
+        "referenceType": "Mercator.Entities.Drawing",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": []
+}

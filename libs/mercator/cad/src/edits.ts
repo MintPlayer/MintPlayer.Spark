@@ -13,7 +13,8 @@ import { Layer } from './generated/tables/layer';
 import { PartEncoder, PartialDocument, referenceKey, type RecordObject, type RecordValue } from './records';
 import type { SurveyPointDraft } from './survey-points';
 import { PcbLayerRole, PcbShape } from './generated/pcb/pcb';
-import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin } from './generated/pcb/pcbentities';
+import { PcbJunction, PcbLabel, PcbNoConnect, PcbPad, PcbPin, PcbSheetSymbol } from './generated/pcb/pcbentities';
+import { LineWeightType } from './generated/lineweight';
 
 // Editing (D12, PRD §5.33): a command is a list of operations on records, with their inverses, so one command is one
 // undoable step. The same operations are what a save sends (M4).
@@ -192,7 +193,11 @@ export type PcbDraft =
   | { readonly kind: 'noConnect' }
   | { readonly kind: 'label'; readonly members: Partial<Omit<PcbLabel, 'location'>> }
   // A wire (§5.5 C4): a LINE from the point to `to`, marked `pcb.wire`, on the wires' layer.
-  | { readonly kind: 'wire'; readonly to: readonly [number, number] };
+  | { readonly kind: 'wire'; readonly to: readonly [number, number] }
+  // A bus (§5.9 A9): a LINE marked `pcb.bus`, on the wires' layer; it joins nothing by itself.
+  | { readonly kind: 'bus'; readonly to: readonly [number, number] }
+  // A sheet symbol (§5.9 A9) with its bottom-left corner at the point.
+  | { readonly kind: 'sheetSymbol'; readonly members: Partial<Omit<PcbSheetSymbol, 'location'>> };
 
 /** The layer a design's wires go on: one of the schematic's role of its own, so they can be shown and coloured apart (§5.5 C2). */
 export const PCB_WIRE_LAYER = 'Wires';
@@ -205,6 +210,8 @@ export function pcbDraftRole(draft: PcbDraft): PcbLayerRole {
     case 'noConnect':
     case 'label':
     case 'wire':
+    case 'bus':
+    case 'sheetSymbol':
       return PcbLayerRole.Schematic;
     case 'pad':
       return PcbLayerRole.Copper;
@@ -251,7 +258,7 @@ export function layerOfRole(document: CadDocument, role: PcbLayerRole, copper = 
 /** The layer a draft goes on by its PCB role, or null when it is no PCB draft or the drawing has no such layer. */
 export function pcbDraftLayer(document: CadDocument, draft: Draft): Layer | null {
   if (draft.kind !== 'point' || draft.pcb === undefined) return null;
-  if (draft.pcb.kind === 'wire') {
+  if (draft.pcb.kind === 'wire' || draft.pcb.kind === 'bus') {
     const wires = document.layers.get(PCB_WIRE_LAYER);
     if (wires !== null) return wires;
   }
@@ -291,6 +298,17 @@ function pcbEntity(draft: PcbDraft, at: XYZ): Entity {
       line.pcb = Object.assign(new PcbShape(), { wire: true });
       return line;
     }
+    case 'bus': {
+      const line = new Line();
+      line.startPoint = at;
+      line.endPoint = new XYZ(draft.to[0], draft.to[1], 0);
+      line.pcb = Object.assign(new PcbShape(), { bus: true });
+      // Drawn heavier than a wire, as every schematic editor draws a bus.
+      line.lineWeight = LineWeightType.W70;
+      return line;
+    }
+    case 'sheetSymbol':
+      return Object.assign(new PcbSheetSymbol(), draft.members, { location: at });
   }
 }
 

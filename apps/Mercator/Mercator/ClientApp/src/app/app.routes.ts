@@ -59,6 +59,8 @@ export const routes: Routes = [
       { path: 'home', loadComponent: () => import('./pages/home/home.component') },
       // The PCB parts library (docs/mercator_pcb_PRD.md §5.4 L8): a page of Mercator's own, under the PCB group's menu.
       { path: 'pcb/parts', canActivate: [sparkAuthGuard], loadComponent: () => import('./pcb/pcb-parts-page.component') },
+      // A project's page (docs/mercator_pcb_PRD.md D21, §5.8 J3): the model's route `projects/{id}`, so a row of My projects opens it.
+      ...sparkObjectRoute({ type: 'Project', path: 'projects/:id', loadComponent: () => import('./projects/project-page.component') }),
       // The editor, inside the shell (owner, 2026-12-03: the topbar and the menu stay), filling its main area. It is
       // Drawing's own page, the model's route `d/{id}` (PRD §5.26), so a row of My drawings opens it.
       ...sparkObjectRoute({

@@ -2,6 +2,8 @@ import type { CommandInfo } from '@mintplayer/mercator-core';
 import {
   BLOCK_COMMANDS,
   IMAGE_COMMANDS,
+  LINK_COMMANDS,
+  LINKS_WINDOW,
   SHEET_COMMANDS,
   UNDERLAY_COMMANDS,
   DRAFTING_COMMANDS,
@@ -11,6 +13,7 @@ import {
   PARCEL_COMMANDS,
   PCB_COMMANDS,
   PCB_BOARD_EXPORT,
+  PCB_BOARD3D,
   PCB_BOM,
   PCB_DESIGN_COMMANDS,
   PCB_DRC,
@@ -46,7 +49,20 @@ export interface ViewerCommand extends CommandInfo {
  * The commands that run without the lease: the UCS ones, as a system the tab does not store is the page's own (D37), and the
  * bearing and distance between two points, which draws nothing (surveying PRD D20), and the parcels' form, which only reads (D24).
  */
-export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([...UCS_COMMANDS.map((command) => command.id), 'surveyInverse', 'parcels', 'attributeTable', 'replacedFonts', 'plot', 'penTables', 'imageZone', 'pcbPinsOnGrid', ...READING_ANNOTATE_IDS]);
+export const READING_COMMAND_IDS: ReadonlySet<string> = new Set([
+  ...UCS_COMMANDS.map((command) => command.id),
+  'surveyInverse',
+  'parcels',
+  'attributeTable',
+  'replacedFonts',
+  'plot',
+  'penTables',
+  'imageZone',
+  'pcbPinsOnGrid',
+  // PCB PRD §5.8 J7: the Links window shows without the lease; its buttons ask for it.
+  LINKS_WINDOW,
+  ...READING_ANNOTATE_IDS,
+]);
 
 /** The commands that make a numbered survey point: they need the drawing's next number (surveying PRD D5, D20). */
 export const NUMBERING_COMMAND_IDS: ReadonlySet<string> = new Set(['point', ...SURVEY_COMMANDS.map((command) => command.id).filter((id) => id !== 'surveyInverse')]);
@@ -80,6 +96,8 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_FAB, group: 'view', aliases: ['FAB'], name: keyOf('cmd', PCB_FAB) },
   { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
   { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
+  // §5.10 T7: the board in 3D, in a window of its own.
+  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
   ...MODIFY_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...SELECTION_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   ...ORGANISE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
@@ -98,6 +116,9 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   ...ANNOTATE_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
   // Annotation PRD D2: which fonts stand in for others, read again.
   { id: 'replacedFonts', group: 'view', aliases: [], name: keyOf('cmd', 'replacedFonts') },
+  // PCB PRD §5.8 J5, J7: another document's content shown and kept up to date, a shape tied to it, and the Links window.
+  ...LINK_COMMANDS.map((command) => ({ ...command, name: keyOf('cmd', command.id) })),
+  { id: LINKS_WINDOW, group: 'view', aliases: ['LINKS', 'XREFMANAGER'], name: keyOf('cmd', LINKS_WINDOW) },
   // Annotation PRD M7, M13: the plot dialog (Ctrl+P), and the pen tables through it.
   { id: 'plot', group: 'view', aliases: ['PLOT', 'PRINT'], name: keyOf('cmd', 'plot') },
   { id: 'penTables', group: 'view', aliases: ['PENTABLES', 'CTB'], name: keyOf('cmd', 'penTables') },

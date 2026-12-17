@@ -7,7 +7,10 @@ import {
   LwPolylineVertex,
   newEntitiesCommand,
   PcbLayerRole,
+  PcbLinkedShape,
   PcbNetClass,
+  PcbOutlineLink,
+  PcbKeepOut,
   PcbPad,
   PcbPadKind,
   PcbPadShape,
@@ -24,7 +27,21 @@ import {
   type Layer,
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
-import { fillEntity, fillNewInsert, type PcbRulesSettings, type RouteMoved, type RouteTrack, type RouteViaPlace, type SelectedEntity, type ZoneSettings } from '@mintplayer/mercator-snap';
+import {
+  fillEntity,
+  fillNewInsert,
+  type LinkedShapeNow,
+  type LinkedShapePick,
+  type LinkShape,
+  type LinkSource,
+  type OutlineRole,
+  type PcbRulesSettings,
+  type RouteMoved,
+  type RouteTrack,
+  type RouteViaPlace,
+  type SelectedEntity,
+  type ZoneSettings,
+} from '@mintplayer/mercator-snap';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
@@ -37,10 +54,10 @@ import { readBoard } from './pcb-board-items';
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /** The copper layer at a place from the top, or the current layer when the drawing has none there. */
-const copperLayer = (document: CadDocument, copper: number): Layer | null => layerOfRole(document, PcbLayerRole.Copper, copper) ?? currentLayer(document);
+export const copperLayer = (document: CadDocument, copper: number): Layer | null => layerOfRole(document, PcbLayerRole.Copper, copper) ?? currentLayer(document);
 
 /** New entities on the board, each on its layer, as one command. */
-function addToBoard(host: StylesHost, document: CadDocument, name: string, placed: readonly { entity: Entity; layer: Layer | null }[]): Command {
+export function addToBoard(host: StylesHost, document: CadDocument, name: string, placed: readonly { entity: Entity; layer: Layer | null }[]): Command {
   const board = document.modelSpace();
   if (board === null || placed.length === 0) return emptyCommand(name);
   for (const { entity, layer } of placed) addEntitiesCommand(name, [entity], board, layer, host.view.seed);
@@ -51,7 +68,7 @@ function addToBoard(host: StylesHost, document: CadDocument, name: string, place
 }
 
 /** The shapes behind handles as copies to change, read as they are now. */
-async function copiesOf(host: StylesHost, entities: readonly SelectedEntity[]): Promise<PlacedCopy[]> {
+export async function copiesOf(host: StylesHost, entities: readonly SelectedEntity[]): Promise<PlacedCopy[]> {
   if (entities.length === 0) return [];
   return (await host.readShapes(entities, true)).map(({ records }) => ({ records, entity: host.view.builder.detached(records)[0] as Entity }));
 }
@@ -63,7 +80,8 @@ export async function routeCommand(host: StylesHost, document: CadDocument, name
     const line = new LwPolyline();
     for (let i = 0; i + 1 < track.points.length; i += 2) line.vertices.push(new LwPolylineVertex(new XY(track.points[i], track.points[i + 1])));
     line.constantWidth = track.width;
-    line.pcb = Object.assign(new PcbShape(), { net });
+    // §5.9 A8: a pair's route, and AUTOROUTE's, carry more nets than one.
+    line.pcb = Object.assign(new PcbShape(), { net: track.net ?? net });
     placed.push({ entity: line, layer: copperLayer(document, track.copper) });
   }
   for (const via of vias) {
@@ -73,7 +91,8 @@ export async function routeCommand(host: StylesHost, document: CadDocument, name
     entity.drill = via.drill;
     entity.fromCopper = via.from;
     entity.toCopper = via.to;
-    entity.pcb = Object.assign(new PcbShape(), { net });
+    entity.micro = via.micro === true;
+    entity.pcb = Object.assign(new PcbShape(), { net: via.net ?? net });
     placed.push({ entity, layer: copperLayer(document, via.from) });
   }
   let command = addToBoard(host, document, name, placed);
@@ -161,4 +180,124 @@ export function applyRules(design: PcbDesign, settings: PcbRulesSettings): void 
     const chosen = settings.netClass[net.id];
     net.netClass = chosen !== undefined && known.has(chosen) ? chosen : 0;
   }
+}
+
+/**
+ * A linked shape's copy as its role makes it: a closed polyline for the edge or a cut-out, a mounting hole for a circle, and for a
+ * keep-out (§5.9 A8) a closed polyline that forbids tracks, vias and pours on every copper layer (KEEPOUT's defaults).
+ */
+function linkedCopy(shape: LinkShape, role: OutlineRole): Entity | null {
+  if (role === 'hole') {
+    if (shape.circle === null) return null;
+    const pad = new PcbPad();
+    pad.kind = PcbPadKind.Hole;
+    pad.shape = PcbPadShape.Round;
+    shapeHole(pad, shape);
+    return pad;
+  }
+  const edge = new LwPolyline();
+  shapeEdge(edge, shape);
+  edge.isClosed = true;
+  if (role === 'keepOut') {
+    edge.pcb = Object.assign(new PcbShape(), { keepOut: Object.assign(new PcbKeepOut(), { noTracks: true, noVias: true, noPours: true, noParts: false, copper: -1 }) });
+  }
+  return edge;
+}
+
+function shapeEdge(edge: LwPolyline, shape: LinkShape): void {
+  edge.vertices = shape.polyline.vertices.map(([x, y, bulge]) => Object.assign(new LwPolylineVertex(new XY(x, y)), { bulge }));
+}
+
+function shapeHole(pad: PcbPad, shape: LinkShape): void {
+  if (shape.circle === null) return;
+  const drill = 2 * shape.circle.radius;
+  pad.location = new XYZ(shape.circle.center[0], shape.circle.center[1], 0);
+  pad.sizeX = drill;
+  pad.sizeY = drill;
+  pad.drill = drill;
+}
+
+/**
+ * OUTLINE's Drawing option (§5.8 J6, D22): each picked shape copied to the board's outline layer, and the link that names the drawing,
+ * each shape and its copy. A drawing linked again adds its new shapes to the link it has. The caller stores the design.
+ */
+export function outlineLinkCommand(host: StylesHost, document: CadDocument, design: PcbDesign, name: string, source: LinkSource, picks: readonly LinkedShapePick[]): Command {
+  const link = design.links.find((candidate) => candidate.sourceId === source.id) ?? Object.assign(new PcbOutlineLink(), { sourceId: source.id });
+  const linked = new Set(link.shapes.map((shape) => shape.source));
+  const made = picks.flatMap((pick) => {
+    const entity = linked.has(pick.shape.handle) ? null : linkedCopy(pick.shape, pick.role);
+    return entity === null ? [] : [{ pick, entity }];
+  });
+  if (made.length === 0) return emptyCommand(name);
+  const outline = layerOfRole(document, PcbLayerRole.Outline) ?? currentLayer(document);
+  const keepOut = layerOfRole(document, PcbLayerRole.KeepOut) ?? outline;
+  const command = addToBoard(
+    host,
+    document,
+    name,
+    made.map(({ pick, entity }) => ({ entity, layer: pick.role === 'keepOut' ? keepOut : outline })),
+  );
+  link.sourceName = source.name;
+  link.modified = source.modified;
+  for (const { pick, entity } of made) link.shapes.push(Object.assign(new PcbLinkedShape(), { source: pick.shape.handle, role: pick.role, copy: hex(entity.handle), gone: false }));
+  if (!design.links.includes(link)) design.links.push(link);
+  return command;
+}
+
+/**
+ * A linked drawing's shapes as it has them now (§5.8 J6): each copy takes its shape's new geometry; a shape the drawing no longer has
+ * keeps its copy and is marked gone (a conflict, J7). A frozen link takes nothing. The caller stores the design, whose link now has
+ * the drawing's `modified` time.
+ */
+export async function outlineUpdateCommand(host: StylesHost, document: CadDocument, design: PcbDesign, name: string, sourceId: string, modified: string, shapes: readonly LinkedShapeNow[]): Promise<Command> {
+  const link = design.links.find((candidate) => candidate.sourceId === sourceId);
+  if (link === undefined || link.frozen) return emptyCommand(name);
+  const now = new Map(shapes.map(({ handle, shape }) => [handle, shape]));
+  for (const linked of link.shapes) if (now.has(linked.source)) linked.gone = now.get(linked.source) === null;
+  link.modified = modified;
+  const byCopy = new Map(link.shapes.filter((linked) => now.get(linked.source) != null).map((linked) => [linked.copy, linked]));
+  if (byCopy.size === 0) return emptyCommand(name);
+  const { cellOf } = await readBoard(host, document);
+  const copies = await copiesOf(
+    host,
+    [...byCopy.keys()].filter((copy) => cellOf.has(copy)).map((handle) => ({ handle, cell: cellOf.get(handle) ?? null })),
+  );
+  // Only the copies whose shape moved: an update that changes nothing writes no entity, so a drawing that shows this board (a
+  // reference of it, J5) is not woken by it, and the two links settle (§5.8, "P5's decisions").
+  const changed = copies.filter((copy) => {
+    const linked = byCopy.get(copy.records[0][0]);
+    const shape = linked === undefined ? null : now.get(linked.source) ?? null;
+    if (shape === null) return false;
+    if (copy.entity instanceof LwPolyline) {
+      if (sameEdge(copy.entity, shape)) return false;
+      shapeEdge(copy.entity, shape);
+      return true;
+    }
+    if (copy.entity instanceof PcbPad) {
+      if (sameHole(copy.entity, shape)) return false;
+      shapeHole(copy.entity, shape);
+      return true;
+    }
+    return false;
+  });
+  return changed.length === 0 ? emptyCommand(name) : replaceCommand(name, changed);
+}
+
+/** Lengths closer than this are the same, in the board's units: rounding through a unit scale is no change. */
+const SAME = 1e-9;
+
+function sameEdge(edge: LwPolyline, shape: LinkShape): boolean {
+  const vertices = shape.polyline.vertices;
+  return (
+    edge.vertices.length === vertices.length &&
+    edge.vertices.every((vertex, i) => {
+      const [x, y, bulge] = vertices[i]!;
+      return Math.abs(vertex.location.x - x) < SAME && Math.abs(vertex.location.y - y) < SAME && Math.abs(vertex.bulge - bulge) < SAME;
+    })
+  );
+}
+
+function sameHole(pad: PcbPad, shape: LinkShape): boolean {
+  if (shape.circle === null) return true;
+  return Math.abs(pad.location.x - shape.circle.center[0]) < SAME && Math.abs(pad.location.y - shape.circle.center[1]) < SAME && Math.abs(pad.drill - 2 * shape.circle.radius) < SAME;
 }

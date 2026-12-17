@@ -73,6 +73,12 @@ describe('the kinds of annotation change', () => {
     expect(isAnnotationChange({ kind: 'style' } as never)).toBe(false);
     expect(addsWithoutShapes({ kind: 'style' } as never)).toBe(false);
   });
+
+  it('lets a design’s changes and a drawing’s references through without a selected shape (PCB PRD §5.8)', () => {
+    // The page drops a change that names no shape unless it is one of these: XREF's attach was, before P5's hand check.
+    for (const op of ['attach', 'update', 'freeze', 'detach', 'tie']) expect(addsWithoutShapes({ kind: 'link', op: { op } } as never), op).toBe(true);
+    expect(addsWithoutShapes({ kind: 'pcb', op: { op: 'outlineUpdate' } } as never)).toBe(true);
+  });
 });
 
 describe('the text editor’s fonts (annotation PRD D3)', () => {

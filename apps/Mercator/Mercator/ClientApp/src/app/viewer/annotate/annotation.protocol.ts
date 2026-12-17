@@ -1,4 +1,4 @@
-import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Board3D, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
   AttributeSpec,
@@ -15,7 +15,83 @@ import type {
   TitleBlockCandidate,
   RouteBoard,
   TrayChoice,
+  LinkAnchorChoice,
+  PcbQuery,
+  UnitsChoice,
+  StackupLayerSettings,
+  VariantSettings,
+  Body3DSettings,
 } from '@mintplayer/mercator-snap';
+
+/** A model file a part of the board names (§5.10 T7): the footprint drawing's key, the file's id and its format; `key` joins them. */
+export interface PcbModelFile {
+  readonly key: string;
+  readonly drawing: string;
+  readonly file: string;
+  readonly format: string;
+}
+
+/**
+ * §5.10 T7: the board in 3D (null: the drawing is no design), the model files it names, and the mask's and silkscreen's colours the
+ * design sets, which the 3D window offers to change.
+ */
+export interface Board3DFacts {
+  readonly board: Board3D | null;
+  readonly models: readonly PcbModelFile[];
+  readonly maskColor: string;
+  readonly silkColor: string;
+}
+
+/** What P6's page asks the worker (§5.9): a command's query, or what a form opens with. */
+export type PcbAdvancedAsk =
+  | PcbQuery
+  | { readonly q: 'stackup' }
+  | { readonly q: 'variants' }
+  | { readonly q: 'lengths' }
+  /** The sheet a sheet symbol stands for, by its layout's owner: a double click opens it (§5.9 A9). */
+  | { readonly q: 'child'; readonly handle: string; readonly cell: number | null };
+
+/** An attached image's file and where it lies: the unit square ((0, 0) its lower left) onto the world (SILKIMAGE, §5.9 A8). */
+export interface PcbImageFacts {
+  readonly fileId: string;
+  readonly matrix: readonly [number, number, number, number, number, number];
+}
+
+/** STACKUP's form opens with these (§5.9 A4): the design's own layers (or the preset's), whether they are its own, the board's facts. */
+export interface PcbStackupFacts {
+  readonly own: boolean;
+  readonly copperCount: number;
+  readonly thickness: number;
+  readonly layers: readonly StackupLayerSettings[];
+  /** The preset's layers for the board's copper count and thickness: what "Preset" puts back. */
+  readonly preset: readonly StackupLayerSettings[];
+  /** The net classes' targets: each class's width and its impedance targets (Ω, 0 none). */
+  readonly classes: readonly { readonly name: string; readonly width: number; readonly impedance: number; readonly diffImpedance: number }[];
+}
+
+/** VARIANTS' form opens with these (§5.9 A10): the variants, the active one, and the parts with their own value. */
+export interface PcbVariantsFacts {
+  readonly variants: readonly VariantSettings[];
+  readonly active: string;
+  readonly parts: readonly { readonly part: number; readonly designator: string; readonly value: string }[];
+}
+
+/** One line of the Lengths window (§5.9 A8): a net or a pair, its length, its group's target and tolerance, how far off. */
+export interface PcbLengthRow {
+  readonly kind: 'net' | 'pair';
+  readonly name: string;
+  readonly group: string;
+  readonly length: number;
+  /** A pair's skew (its positive's length less its negative's); 0 for a net. */
+  readonly skew: number;
+  readonly target: number | null;
+  readonly tolerance: number | null;
+  /** The length less the target, or the skew past its allowance; null when nothing is asked of it. */
+  readonly off: number | null;
+}
+
+/** The answers to {@link PcbAdvancedAsk}, by its `q`. */
+export type PcbAdvancedAnswer = UnitsChoice | PcbImageFacts | PcbStackupFacts | PcbVariantsFacts | readonly PcbLengthRow[] | { readonly owner: string } | null;
 import type { ReplacedFont } from '@mintplayer/mercator-text';
 
 // What the page and the worker say to each other about blocks, attributes, text styles and fonts (annotation PRD M2, M3, M6).
@@ -61,8 +137,10 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbStack' }
   /** §5.6 B4, B6: the ratsnest and the pours' fills, for the board's overlay. */
   | { readonly kind: 'pcbBoardView' }
-  /** §5.6 B5: the board as ROUTE and DRAG take it. */
-  | { readonly kind: 'pcbRouteBoard' }
+  /** §5.6 B5: the board as ROUTE and DRAG take it; with the ratsnest's connections for AUTOROUTE (§5.9 A8). */
+  | { readonly kind: 'pcbRouteBoard'; readonly ratsnest?: boolean }
+  /** §5.9: what P6's commands and forms read of the design. */
+  | { readonly kind: 'pcbAdvanced'; readonly ask: PcbAdvancedAsk }
   /** §5.6 B3: what the selection in `owner` names on every side. */
   | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[] }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
@@ -74,7 +152,49 @@ export type AnnotationQuery =
   /** §5.7 F5: the design's parts, for the BOM editor. */
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
-  | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null };
+  | { readonly kind: 'pcbBoardExport'; readonly format: PcbBoardFormat; readonly layers: readonly string[] | null }
+  /** §5.10 T6: BODY3D's form: the footprint drawing's 3D body. */
+  | { readonly kind: 'pcbBody3d' }
+  /** §5.10 T7: the board in 3D, and the model files its parts name. */
+  | { readonly kind: 'pcbBoard3d' }
+  /** §5.8 J5–J7 (D22): the links the drawing holds, each with the conflicts the drawing knows of. */
+  | { readonly kind: 'links' }
+  /** §5.8 J7 (TIE): the named points of the reference `entity` is (a board's connectors), where the reference draws them now. */
+  | { readonly kind: 'linkAnchors'; readonly entity: SelectedEntity };
+
+/** What a link of the drawing copies (§5.8, D22): another document shown as a reference, or the board's edge from a drawing. */
+export type LinkKind = 'reference' | 'boardOutline';
+
+/** What the drawing itself knows is wrong with a link (§5.8 J7); updates that wait are the page's to know, from the source's time. */
+export type LinkConflict =
+  /** A shape of the linked drawing is gone from it: its copy stays as it was. */
+  | { readonly kind: 'shapeGone'; readonly role: string; readonly copy: string }
+  /** A connector of a board reference a shape is tied to moved `moved` drawing units since the tie, or is gone (`moved` null). */
+  | { readonly kind: 'tieOff'; readonly anchor: string; readonly shape: string; readonly moved: number | null };
+
+/** A link the drawing holds (§5.8), as the Links window lists it. */
+export interface LinkFacts {
+  readonly kind: LinkKind;
+  readonly sourceId: string;
+  readonly sourceName: string;
+  /** When the source was last changed as the copy has it (ISO 8601). */
+  readonly modified: string;
+  readonly frozen: boolean;
+  /** A reference's block, by handle (hex); null for the board's edge. */
+  readonly block: string | null;
+  /** The board's edge: the linked shapes' handles in the drawing (hex), so an update can say which are gone; none for a reference. */
+  readonly handles: readonly string[];
+  readonly conflicts: readonly LinkConflict[];
+}
+
+/** A link as a save states it to the server (§5.8 J2, D32: the server reads no content, so the editor says what links it holds). */
+export interface StatedLink {
+  readonly sourceId: string;
+  readonly kind: LinkKind;
+  readonly sourceModified: string;
+  readonly frozen: boolean;
+  readonly conflicts: number;
+}
 
 /** The formats BOARDEXPORT writes (§5.7 F6). */
 export type PcbBoardFormat = 'dxf' | 'dwg' | 'pdf';
@@ -151,6 +271,8 @@ export interface PcbBoardView {
   readonly copperCount: number;
   readonly ratsnest: readonly number[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];
+  /** §5.9 A10: the crosses over the parts the active variant leaves off, as runs, by owner (the board's or a sheet's block). */
+  readonly unfitted: readonly { readonly owner: string; readonly segments: readonly number[] }[];
 }
 
 /** Marks a probe draws in one space: runs (x0, y0, x1, y1) and dots (x, y, radius). */
@@ -228,12 +350,19 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbStack'; readonly stack: BoardStack | null }
   | { readonly kind: 'pcbBoardView'; readonly view: PcbBoardView }
   | { readonly kind: 'pcbRouteBoard'; readonly board: RouteBoard | null }
+  | { readonly kind: 'pcbAdvanced'; readonly answer: PcbAdvancedAnswer }
   | { readonly kind: 'pcbProbe'; readonly probe: PcbProbe }
   | { readonly kind: 'pcbRules'; readonly facts: PcbRulesFacts | null }
   | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
-  | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null };
+  | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
+  /** `footprint`: the drawing is a footprint, which has a body; `body` null: none. */
+  | { readonly kind: 'pcbBody3d'; readonly footprint: boolean; readonly body: Body3DSettings | null }
+  /** `board` null: the drawing is no design. */
+  | ({ readonly kind: 'pcbBoard3d' } & Board3DFacts)
+  | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
+  | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

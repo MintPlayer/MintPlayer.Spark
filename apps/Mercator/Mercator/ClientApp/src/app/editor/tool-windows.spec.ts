@@ -8,6 +8,7 @@ import {
   AIDS_PANE,
   arrangedLayout,
   BOARD_PANE,
+  BOARD3D_PANE,
   CHECKS_PANE,
   CUSTOMIZE_PANE,
   defaultToolLayout,
@@ -15,6 +16,7 @@ import {
   isSketchPane,
   keptLayout,
   LAYOUTS_PANE,
+  LINKS_PANE,
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
@@ -53,11 +55,13 @@ const closed = (layout: DockLayoutSnapshot): string[] => (layout.closed ?? []).m
 describe('toolWindows', () => {
   it('lists the user’s windows, the points, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
     const { tree, pane } = own();
-    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, STYLES_PANE]);
+    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, LINKS_PANE, STYLES_PANE]);
     expect(toolWindows(tree, false, t).at(-1)?.title).toBe('app.layers');
     expect(toolWindows(tree, true, t).at(-1)?.title).toBe('app.windowStyles');
-    expect(toolWindows(tree, false, t).at(-3)?.title).toBe('app.windowPoints');
-    expect(toolWindows(tree, false, t).at(-5)?.title).toBe('Mine');
+    // PCB PRD §5.8 J7: every drawing has the Links window, before the Styles window.
+    expect(toolWindows(tree, false, t).at(-2)).toEqual({ pane: LINKS_PANE, title: 'app.windowLinks', icon: 'tool-links' });
+    expect(toolWindows(tree, false, t).at(-4)?.title).toBe('app.windowPoints');
+    expect(toolWindows(tree, false, t).at(-6)?.title).toBe('Mine');
   });
 
   it('has the Checks window in a PCB design only, after the points (PCB PRD §5.5 C7)', () => {
@@ -65,7 +69,7 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-4)).toEqual([TYPED_NUMBERS_PANE, CHECKS_PANE, BOARD_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-6)).toEqual([TYPED_NUMBERS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, LINKS_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
@@ -80,6 +84,16 @@ describe('toolWindows', () => {
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
     expect(untitled(BOARD_PANE)).toEqual(untitled(POINTS_PANE));
+  });
+
+  it('has the 3D window in a PCB design only, after the Board window, as large as a list (PCB PRD §5.10 T7)', () => {
+    const { tree } = own();
+    expect(toolWindows(tree, false, t).some((window) => window.pane === BOARD3D_PANE)).toBe(false);
+    const design = toolWindows(tree, false, t, true);
+    expect(design.find((window) => window.pane === BOARD3D_PANE)).toEqual({ pane: BOARD3D_PANE, title: 'app.windowBoard3d', icon: 'tool-pcbBoard3d' });
+    const options = toolPaneOptions(design, false, t);
+    const untitled = (pane: string) => ({ ...options[pane], title: '' });
+    expect(untitled(BOARD3D_PANE)).toEqual(untitled(POINTS_PANE));
   });
 
   it('has the Customize window only while customizing (D18)', () => {
@@ -274,14 +288,14 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     };
     const { layout } = arrangedLayout(old, dockOf());
     expect(tray(layout).sort()).toEqual([...BARS].sort());
-    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, TIMELINE_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
+    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, TIMELINE_PANE, LINKS_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
     expect(windowOf(layout, 'navigate')!.bounds).toMatchObject({ left: 100, top: 60 });
   });
 
   it('leaves the windows no default stack has closed in an arrangement kept from before them (annotation PRD D30)', () => {
     const before = ['sheets', 'insert'].reduce(withoutWindow, ALL);
     const wide = arrangedLayout(defaultToolLayout(dockOf(before)), dockOf()).layout;
-    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE, TIMELINE_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
+    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE, TIMELINE_PANE, LINKS_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
     expect(dockOpenPanes(wide)).toEqual(dockOpenPanes(defaultToolLayout(dockOf())));
     // A narrow screen has every window of the set among its tabs, so there they join them; the lists still open by hand.
     const phone = { width: 390, height: 700 };

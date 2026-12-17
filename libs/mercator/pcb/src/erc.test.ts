@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ErcPart, ErcSeverity, Schematic, SheetLabelKind, erc, netlist } from './index';
-import { junction, label, noConnect, pin, wire } from './schematic.testing';
+import { ErcGate, ErcPart, ErcSeverity, Schematic, SheetLabelKind, erc, netlist } from './index';
+import { bus, junction, label, noConnect, pin, sheetSymbol, wire } from './schematic.testing';
 
 // The electrical rules check (docs/mercator_pcb_PRD.md §5.5 C7, D13).
 
@@ -191,5 +191,126 @@ describe('the electrical rules check', () => {
     expect(found.map((m) => m.code)).toEqual(['noConnectAlone', 'danglingWire']);
     expect([found[0].y, found[1].y]).toEqual([50, 0]);
     expect(found.every((m) => m.severity === ErcSeverity.Warning)).toBe(true);
+  });
+});
+
+const HIER = SheetLabelKind.Hierarchical;
+const only = (s: Schematic, code: string) => check(s).filter((m) => m.code === code);
+
+// Sheet 1 has a sheet symbol for sheet 2 with the pin SIG; sheet 2 has the hierarchical label SIG.
+function hierarchy(pinName = 'SIG', labelName = 'SIG') {
+  const s = new Schematic();
+  const sym = sheetSymbol(s, 1, 2, [[pinName, 10, 0]]);
+  label(s, 2, 0, 0, labelName, HIER);
+  return { s, sym };
+}
+
+describe('the ERC of hierarchical sheets', () => {
+  it('a matching pin and label are clean, and a lone hierarchical label is no singleLabel', () => {
+    const { s } = hierarchy();
+    const found = check(s).map((m) => m.code);
+    expect(found).not.toContain('sheetPinUnmatched');
+    expect(found).not.toContain('hierarchicalLabelUnmatched');
+    expect(found).not.toContain('singleLabel');
+    expect(found).not.toContain('sheetUsedTwice');
+  });
+
+  it('sheetPinUnmatched and hierarchicalLabelUnmatched, as errors', () => {
+    const { s, sym } = hierarchy('SIG', 'OTHER');
+    const pinMarker = only(s, 'sheetPinUnmatched');
+    expect(pinMarker.length).toBe(1);
+    expect(pinMarker[0].args).toEqual(['SIG', '2']);
+    expect(pinMarker[0].severity).toBe(ErcSeverity.Error);
+    expect(pinMarker[0].items).toEqual(sym.pins);
+    expect([pinMarker[0].sheet, pinMarker[0].x, pinMarker[0].y]).toEqual([1, 10, 0]);
+    const labelMarker = only(s, 'hierarchicalLabelUnmatched');
+    expect(labelMarker.length).toBe(1);
+    expect(labelMarker[0].args).toEqual(['OTHER', '2']);
+    expect(labelMarker[0].sheet).toBe(2);
+    expect(labelMarker[0].severity).toBe(ErcSeverity.Error);
+  });
+
+  it('a hierarchical label on a sheet no symbol uses is not checked', () => {
+    const s = new Schematic();
+    label(s, 2, 0, 0, 'SIG', HIER);
+    expect(only(s, 'hierarchicalLabelUnmatched').length).toBe(0);
+  });
+
+  it('sheetUsedTwice marks the later symbol', () => {
+    const { s } = hierarchy();
+    const second = sheetSymbol(s, 3, 2, [['SIG', 1, 1]]);
+    const found = only(s, 'sheetUsedTwice');
+    expect(found.length).toBe(1);
+    expect(found[0].items).toEqual([second.id]);
+    expect(found[0].args).toEqual(['2']);
+    expect(found[0].severity).toBe(ErcSeverity.Error);
+  });
+});
+
+describe('the ERC of buses', () => {
+  // A bus along y = 10 named D[0..1], and a wire from (5, 5) down to it carrying `name`.
+  function onBusWire(name: string) {
+    const s = new Schematic();
+    bus(s, 1, [[0, 10, 20, 10]]);
+    label(s, 1, 10, 10, 'D[0..1]');
+    wire(s, 1, 5, 5, 5, 10);
+    label(s, 1, 5, 5, name);
+    return s;
+  }
+
+  it('busMemberUnknown fires for a name the bus does not list', () => {
+    const found = only(onBusWire('D5'), 'busMemberUnknown');
+    expect(found.length).toBe(1);
+    expect(found[0].args).toEqual(['D5']);
+    expect(found[0].severity).toBe(ErcSeverity.Error);
+    expect(only(onBusWire('D1'), 'busMemberUnknown').length).toBe(0);
+  });
+
+  it('busMemberUnknown follows a braced list, and ignores a bus with no member label', () => {
+    const s = new Schematic();
+    bus(s, 1, [[0, 10, 20, 10]]);
+    label(s, 1, 10, 10, '{SDA SCL}');
+    wire(s, 1, 5, 5, 5, 10);
+    label(s, 1, 5, 5, 'SCL');
+    expect(only(s, 'busMemberUnknown').length).toBe(0);
+    const unlabelled = new Schematic();
+    bus(unlabelled, 1, [[0, 10, 20, 10]]);
+    wire(unlabelled, 1, 5, 5, 5, 10);
+    label(unlabelled, 1, 5, 5, 'ANY');
+    expect(only(unlabelled, 'busMemberUnknown').length).toBe(0);
+  });
+
+  it('busLabelNotOnBus fires for a vector label on a plain wire, not on a bus', () => {
+    const plain = new Schematic();
+    wire(plain, 1, 0, 0, 10, 0);
+    label(plain, 1, 5, 0, 'D[0..7]');
+    const found = only(plain, 'busLabelNotOnBus');
+    expect(found.length).toBe(1);
+    expect(found[0].args).toEqual(['D[0..7]']);
+    expect(found[0].severity).toBe(ErcSeverity.Error);
+    expect(only(onBusWire('D0'), 'busLabelNotOnBus').length).toBe(0);
+  });
+
+  it('a bus label is no singleLabel', () => {
+    expect(only(onBusWire('D0'), 'singleLabel').map((m) => m.args[0])).toEqual(['D0']);
+  });
+});
+
+describe('the ERC of multi-unit parts', () => {
+  const gate = (name: string, placed: boolean, hasPads = true) => Object.assign(new ErcGate(), { name, placed, hasPads });
+  const part = (gates: ErcGate[]) => Object.assign(new ErcPart(), { part: 1, designator: 'U1', hasFootprint: true, gates });
+  const run = (gates: ErcGate[]) => erc(new Schematic(), netlist(new Schematic()), [part(gates)]).filter((m) => m.code === 'unitNotPlaced');
+
+  it('unitNotPlaced warns for an unplaced gate with pads', () => {
+    const found = run([gate('A', true), gate('B', false)]);
+    expect(found.length).toBe(1);
+    expect(found[0].args).toEqual(['U1', 'B']);
+    expect(found[0].severity).toBe(ErcSeverity.Warning);
+  });
+
+  it('is quiet when every gate is placed, or the unplaced one has no pads', () => {
+    expect(run([gate('A', true), gate('B', true)]).length).toBe(0);
+    expect(run([gate('A', true), gate('P', false, false)]).length).toBe(0);
+    expect(run([]).length).toBe(0);
   });
 });

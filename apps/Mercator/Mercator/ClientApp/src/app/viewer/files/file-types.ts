@@ -1,8 +1,8 @@
 // What Mercator's server says about the pictures and PDFs of a drawing and about the account's own fonts and pen tables
 // (annotation PRD D17, D25, D26, D27; `Endpoints/MercatorEndpoints.cs`, `DrawingFileService.cs`, `TileService.cs`).
 
-/** A file of a drawing: a picture or a PDF. The server reads the kind from the bytes. */
-export type DrawingFileKind = 'image' | 'pdf';
+/** A file of a drawing: a picture, a PDF, or a footprint's 3D model (PCB PRD §5.10 T5). The server reads the kind from the bytes. */
+export type DrawingFileKind = 'image' | 'pdf' | 'model';
 
 export interface DrawingFileInfo {
   /** The file's key in the drawing (32 hex characters); the drawing refers to it by this (`MERCATOR_FILE`'s `fileId`). */
