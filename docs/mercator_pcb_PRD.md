@@ -2303,7 +2303,7 @@ and design variants.
 The kernels are the pcb library's, as before: Polyglot where the code is the PCB core (D16), plain TypeScript where it is geometry on
 clipper2-ts (as the pours are). A generic piece goes in a generic library: the bitmap tracer is core's, not the pcb library's.
 
-- [ ] **A1, the model (main; D3, D9, D13).** In `pcb.pg` and `pcbentities.pg`, the records golden moves (additions only):
+- [x] **A1, the model (main; D3, D9, D13).** In `pcb.pg` and `pcbentities.pg`, the records golden moves (additions only):
   - **The stack-up:** `PcbStackup` with its `PcbStackLayer`s, top to bottom: copper, prepreg, core, solder mask, each with its
     material, thickness, relative permittivity (εr) and loss tangent. `PcbDesign.stackup`; null takes the copper preset's (§5.6 B1).
   - **Vias:** `PcbVia.fromCopper` and `toCopper` (P0) name the span; `PcbRules` gains whether blind and buried vias and micro vias are
@@ -2323,26 +2323,26 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
     same symbol may swap.
   - **Variants:** `PcbVariant` (a name, and per part whether it is fitted and the parameters it overrides), `PcbDesign.variants` and
     the active one (empty: none, every part fitted).
-- [ ] **A2, the autorouter (agent W1; D14, S9).** `autoroute.pg` on the router kernel, in a worker:
+- [x] **A2, the autorouter (agent W1; D14, S9).** `autoroute.pg` on the router kernel, in a worker:
   - a maze router on a grid of the clearance's pitch over every copper layer, A* with a cost per via and per wrong-way step, and
     negotiated congestion (rip up and reroute, PathFinder's way) until no two nets share a cell or the passes run out;
   - each net's path becomes octilinear tracks and vias, checked by the kernel's walkaround before it is kept; what it cannot route
     stays as ratsnest;
   - progress per pass and a stop that keeps what is routed;
   - **S9:** a generated 2-layer test board with 40 parts routes 100 % in under 2 minutes and passes DRC.
-- [ ] **A3, differential pairs and length tuning (agent W2; D14).** In the kernel:
+- [x] **A3, differential pairs and length tuning (agent W2; D14).** In the kernel:
   - `routePair`: the pair routed as one, two lines at the pair's gap, walked round and shoving as one line; the pair splits round a
     pad and joins again;
   - `tune`: an accordion (or trombone) meander on a track's segment up to a target length, with the amplitude and the spacing the
     clearance allows, never crossing another net's hull;
   - the length of a net (tracks, plus the via's span through the stack-up) and of a pair's two sides.
-- [ ] **A4, the stack-up and the via spans in the files (agent W3; D9, D15).**
+- [x] **A4, the stack-up and the via spans in the files (agent W3; D9, D15).**
   - `stackup.pg`: the stack-up's height and order; impedance from IPC-2141's closed forms (microstrip, stripline, edge-coupled
     microstrip and stripline), and the width for a target (bisection); generic FR-4 stack-ups for 2, 4 and 6 layers. A fab's own
     stack-up is the user's to type: the product codes change.
   - The `.gbrjob`'s `MaterialStackup` from the stack-up; an Excellon file per drill span (`-PTH`, `-NPTH`, and one per blind or buried
     pair, as `Drill_1_2`), each named in the job file.
-- [ ] **A5, hierarchical sheets, buses and swaps in the netlist (agent W4; D4, D13).** In `schematic.pg` and `erc.pg`:
+- [x] **A5, hierarchical sheets, buses and swaps in the netlist (agent W4; D4, D13).** In `schematic.pg` and `erc.pg`:
   - a sheet symbol's pin joins the wires on the parent sheet at its point, and its child sheet's hierarchical label of the same name;
     a local label stays on its sheet; a child sheet is used by one sheet symbol;
   - a bus joins nothing by itself: a wire's label that names a member (`D3` on a bus `D[0..7]`, or a member of `{SDA SCL}`) joins that
@@ -2350,16 +2350,16 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
   - a part's pin swaps change which pad each pin's net goes to;
   - ERC: a sheet pin with no hierarchical label in its child (and the reverse), a child sheet used twice, a bus label whose member
     the bus does not have, a part with a gate not placed whose pins have pads.
-- [ ] **A6, keep-outs, teardrops and the new rules in DRC (agent W5; D12, D13).**
+- [x] **A6, keep-outs, teardrops and the new rules in DRC (agent W5; D12, D13).**
   - DRC: a track, a via, a pour or a part inside a keep-out it forbids; a via whose span the rules do not allow (a blind via not from
     an outer layer, a micro via over more layers than allowed, a buried via when they are off); a pair's gap and its skew; a length
     group outside its tolerance.
   - The pours keep out of keep-outs that forbid pours.
   - `teardrops.ts`: the teardrop at each track end on a pad or a via, as a polygon of the track's net, sized from the pad (a share of
     its width and length, as KiCad's defaults), clipped to the pad's own copper and never closer than the clearance to another net.
-- [ ] **A7, the bitmap tracer (agent W6).** In core, generic: a bitmap's dark pixels (a threshold) traced into polygons with their
+- [x] **A7, the bitmap tracer (agent W6).** In core, generic: a bitmap's dark pixels (a threshold) traced into polygons with their
   holes (marching squares), simplified to a tolerance, with a pixel size in drawing units. SILKIMAGE (A8) puts it on the silkscreen.
-- [ ] **A8, the board's commands (main).**
+- [x] **A8, the board's commands (main).**
   - AUTOROUTE (all, or the selected nets) with its progress in the command line and Esc to stop, as one undo step.
   - ROUTE's via kind (through, blind or buried, micro) by the layers it joins; the via's size from the class.
   - DIFFPAIR (make a pair from two nets, or from `+`/`-` and `_P`/`_N` names) and ROUTE's pair mode; TUNE on a track or a pair.
@@ -2371,14 +2371,14 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
     the width for an impedance).
   - Dimensions on the board measure in the design's display unit.
   - OUTLINE's Drawing option gains K, a keep-out (moved from J6).
-- [ ] **A9, the schematic's commands (main).**
+- [x] **A9, the schematic's commands (main).**
   - SHEETSYMBOL makes a child sheet and its block on this sheet; a hierarchical label (HLABEL) on the child adds its pin to the
     block; opening the block opens the child.
   - BUS draws a bus; a bus label names its members.
   - PINSWAP and GATESWAP on the board or on a sheet, among the pins or gates the component allows; the schematic keeps the swap, so
     the board follows through the sync (back annotation).
   - ADDUNIT places a part's next unplaced gate.
-- [ ] **A10, design variants (main).** VARIANTS: the variants, which parts each fits and the values it changes, and the active one.
+- [x] **A10, design variants (main).** VARIANTS: the variants, which parts each fits and the values it changes, and the active one.
   The BOM, the pick-and-place file and the fab zip are made for the active variant; a part not fitted is crossed out on its sheet and on
   the board's fabrication layer, and stays on the board.
 - [ ] **A11, the gates.** Translations (en, fr, nl), the model synchronize (if the server's model moves), the library suites once, the
@@ -2397,6 +2397,33 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
   of the tracks asks for TEARDROPS again (DRC says when a teardrop no longer touches its track).
 - **The stack-ups are generic.** The fabs' own stack-ups change their product codes and their numbers; the user types theirs.
 - **A part not fitted stays on the board,** with its copper and paste; only the BOM and the pick-and-place file leave it out.
+
+**P6's decisions, taken on the way (2026-12-17):**
+- **SHEETSYMBOL names a sheet that exists** (NEWSHEET makes it) rather than making one. A sheet is made by the sheets' own command,
+  through another worker path (its page setup, its view), and a symbol that made its own sheet would do that twice over. A name the
+  design has no sheet of is refused, and so is the sheet the symbol is drawn on.
+- **A sheet symbol's ports follow its child's hierarchical labels** in the command that changes them (`portFollowers`): a new label
+  adds a port in the first free place at 2.54 mm pitch, down the left edge and then the right, a renamed or erased one takes its
+  port away, and the ports that stay keep their place. A double click on a sheet symbol opens its child.
+- **A pin swap without swap groups is allowed within one gate,** the pins of the same gate's pin map; with swap groups, only within
+  a group. A swap is kept on every copy of the part (`PcbPart.pinSwaps`), and PINSWAP of the same two pins again takes it back.
+- **GATESWAP trades the two copies' part objects** (designator, gate, parameters), and their DESIGNATOR attributes with them: the
+  symbols stay where they are drawn, so the wires stay on their pins, and the board follows through the sync (D4).
+- **AUTOROUTE runs on the page, in the command,** not in a worker of its own: the kernel works in steps (`step()`), the command yields
+  between them and says each pass's progress, and Esc ends the run through a pending prompt and keeps what is routed. It routes from
+  the ratsnest as the board's connectivity has it (the pours' fills included), which only AUTOROUTE asks the route board for.
+- **The Lengths window is a modal form** (LENGTHS), not a docked window: it is read and closed, and TUNE is a command of the board.
+- **KEEPOUT's flags are the command line's toggles** (T, V, O, A, and L for the current copper layer only), said as they change;
+  a keep-out that forbids nothing is not drawn. OUTLINE's Drawing option K makes a linked keep-out with KEEPOUT's defaults.
+- **SILKIMAGE reads the image's pixels in the page:** the worker says which file it is and where it lies (the unit square's matrix,
+  as the picture items have it); the page downloads the file, draws it to a canvas and answers with its RGBA, and the command traces
+  it with core's tracer and adds hatches on the silkscreen. Tracing at half a pixel's tolerance keeps a logo's corners.
+- **A micro via's diameter is its drill plus 0.1 mm,** from the rules' smallest micro via drill; its span is the rules' most layers.
+- **The variants' crosses are an overlay,** not entities: a part the active variant leaves off (or whose DNP parameter is set) is
+  crossed on its sheet and on the board over its extent, and on its side's fabrication layer in the fab files. Nothing is written in
+  the drawing, so changing the active variant changes no shape.
+- **Board dimensions follow the display unit through the dimension styles:** a change of the unit sets every style's linear factor
+  (DIMLFAC, 1/0.0254 for mil) and suffix (DIMPOST), and the dimensions are made again, in the same undo step.
 
 ## 6. Stages
 
@@ -2643,3 +2670,21 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     The two runs were one after the other from then on.
   - **The hand check** (above) found that the page dropped every reference change, that a frozen link did not say its source
     changed, and that DRC's summary named the electrical check; all three fixed.
+- **2026-12-17, #870's CI faults fixed, P6 built (§5.9):**
+  - **#870 (P5)** failed CI on two counts, fixed on its branch: `Drawing.EntitiesModifiedAt` and `Drawing.Links` were drawn nowhere
+    and writable through the edit form (`HiddenAttributesStayProtectedTests`), so both are read-only in the model, as the entity
+    count is; and on PostgreSQL a project's members and a drawing's links were stored lower case, as a relational store keeps a
+    reference, and as given on RavenDB (`ProjectTests`), so the service stores both lower case and the tests seed lower-case ids.
+  - **A1–A10 are written:** A2–A7 by six agents (the autorouter, pairs and tuning, the stack-up and the via spans in the files,
+    hierarchical sheets and buses, keep-outs and teardrops in DRC, the bitmap tracer), A1 and A8–A10 in the main thread. "P6's
+    decisions, taken on the way" records what was decided.
+  - **What the agents left open:**
+    - A2 routes 99 % of the benchmark's connections, not all of them; a fine-pitch QFP's escape is the open case, so S9 is not
+      fully met. AUTOROUTE says what it left unrouted.
+    - A4's drill attributes for blind and buried spans are written as the Gerber X2 spec has them, but no fab's viewer has read them.
+    - A5's `busMemberUnknown` looks at the bus the label sits on, not at the buses it joins.
+    - A7's simplification may make two rings touch at a large tolerance; SILKIMAGE traces at half a pixel.
+  - **The gates:** 192 keys in three languages; the records golden (`PcbVia.micro`, an addition); the library suites once (snap,
+    with the 16 new tools in the design tool set; pcb, 376); the Mercator app's specs (1476, 172 files, whose build type-checks every
+    spec and the worker); the production build and its test. No server model moved in P6. The E2E `MercatorPcbAdvancedTests`
+    compiles and runs first on CI.
