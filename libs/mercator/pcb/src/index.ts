@@ -28,3 +28,5 @@ export { drc, Board, BoardNet, BoardTrack, BoardVia, BoardPad, BoardZoneFill, Bo
 export * from './teardrops';
 // L3's KiCad reader, for the parts page's "Import KiCad parts…" (docs/mercator_pcb_PRD.md §5.4 L8).
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
+// The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
+export * from './generated/autoroute';
