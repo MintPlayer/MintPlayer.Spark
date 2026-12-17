@@ -1,7 +1,8 @@
 # Mercator: PCB design (#851) — PRD and plan
 
 **Status (2026-12-17):** researched and grilled. P0 (#864), P1, the library (#866), P2, the schematic (#867), P3, the board
-(#868), and P4, the outputs (#869), are merged; P5, projects and links, is done (§5.8): J1–J9, in one pull request.
+(#868), P4, the outputs (#869), P5, projects and links (#870), and P6, advanced layout (#872), are merged. P7, the board in
+3D, follows them.
 P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
@@ -15,11 +16,11 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P7, the board in 3D**, on `feat/851-mercator-pcb-p7`, from P6's branch (`4efa7a865`). Its steps T1–T9 are §5.10. Once P6
-  merges, `git rebase --onto origin/master` from P6's head.
-- **P6, advanced layout**, on `feat/851-mercator-pcb-p6`, is pull request #871. Its steps A1–A12 are §5.9, all done. It holds P5's
-  commits until #870 merges; then it is rebased with `git rebase --onto origin/master babcfec72` and queued. P5 is pull request
-  #870, whose head is `babcfec72`.
+- **NOW: P7, the board in 3D**, on `feat/851-mercator-pcb-p7`, rebased onto master after P6 merged (`08bbc436e`). Its steps T1–T9
+  are §5.10, all done.
+- **P6, advanced layout**, merged as #872 (`08bbc436e`). Its steps A1–A12 are §5.9. It replaced #871: rebased onto master after P5
+  merged, it went out under a new branch name rather than by a force-push.
+- **NEXT: P8, interchange**, from P7's branch. Its steps go into §5.11.
 - **P5, projects and links**, on `feat/851-mercator-pcb-p5`, rebased onto master after P4 merged (`98d156084`). Its steps J1–J9
   are §5.8.
   - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
@@ -2521,19 +2522,35 @@ seen from the top.
   - the parts' models are loaded once and cached;
   - the pane follows the board's changes;
   - its exports: the view as PNG, and the board as `.glb`.
-- [ ] **T8, the gates.**
-  - Translations (en, fr, nl), and the records golden.
-  - The library suites: view3d, pcb, snap.
-  - The touched app specs and the app's spec build.
-  - The production build and its test.
-  - The server's sniffer tests.
+- [x] **T8, the gates.** Locally, on the branch rebased onto P6's head:
+  - Translations (en, fr, nl): the translation and layer goldens unchanged (25 of 25); Mercator has no translations golden of its
+    own. The records golden moved with additions only (cad, 963 tests).
+  - The library suites: view3d 77, pcb 388, snap 1441.
+  - The app's specs (1490 in 176 files) and their build.
+  - The production build and its test (4 of 4).
+  - The server's sniffer tests (`DrawingFileTests`, 17 of 17), and the model synchronize, which changed nothing.
   - The E2E `MercatorPcb3dTests`: BOARD3D shows a drawn canvas, and the `.glb` export starts with `glTF`.
-- [ ] **T9, the hand check.** In the running app:
-  - a two-layer board with SMD and through-hole parts, top and bottom;
-  - the views and the toggles;
-  - a footprint with a glTF model and one with a STEP model;
-  - the GLB in another viewer;
-  - a phone.
+- [x] **T9, the hand check.** In the running app:
+  - ~~a two-layer board with SMD and through-hole parts, top and bottom~~: **partly.** The board checked had two SOIC parts on the top.
+    Through-hole leads, the barrels and a bottom part are covered by `board-3d.test.ts`, not by eye.
+  - the views and the toggles: top, bottom, iso, fit; the parts off; a red mask (saved as a step of the design); orthographic.
+  - a footprint with a glTF model and one with a STEP model:
+    - a glTF box drew on both parts after "Update from library", z-up, with no leads and no part named missing;
+    - a STEP cube (300 mm in its file) loaded through `occt/`, and drew at BODY3D's scale 0.01 in the file's own colour;
+    - BODY3D's "No body" took the model off again.
+  - the GLB in another viewer: Khronos's glTF validator read the export with no error, no warning and no info.
+  - a phone (390 × 844): the board shows in the docked pane, and the tools scroll under it.
+
+  **What it found, all fixed in this pull request:**
+  - **The picture was squashed:** a 552 × 286 drawing buffer in a 248 px box. The buffer followed the pane's host, not the canvas,
+    and the notes under the stage took room from it. The canvas now fills its stage absolutely, and the buffer follows the canvas.
+  - **The fit was loose:** the board filled about a third of the view. It framed the bounds' sphere; `fitCamera` now frames the
+    bounds' eight corners along the camera's axes, with a 10 % margin (a test per view, projection and aspect).
+  - **An empty board showed as an empty picture.** The pane now says how to start one (OUTLINE or PLACEBOARD), and the exports wait.
+  - **The upload was the browser's own file input**, in the browser's language ("Bestand kiezen"). It is a button of the app now.
+  - **On a phone the tools filled the pane**, and the picture was under them. The picture comes first now, and the tools under it.
+  - **The pane framed the board once**, at its first size, and the dock settles its panes a frame later. The pane frames it again at
+    each resize until the user turns, pans or zooms the view.
 
 **P7's decisions, as planned (Claude's, open to the owner's override):**
 - **Our own library, not three.js.** D20 asks for a framework-free library, and the point clouds need a renderer whose chunks and
@@ -2676,8 +2693,9 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   Pull request #869.
 - [x] P4 merged as #869 (2026-12-17, `98d156084`).
 - [x] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8. Pull request #870.
-- [x] P6: advanced layout (S9), on `feat/851-mercator-pcb-p6`. The steps are §5.9. Pull request #871.
-- [ ] P7: the board in 3D, on `feat/851-mercator-pcb-p7`. The steps are §5.10.
+- [x] P5 merged as #870 (2026-12-17, `ee087d4c5`).
+- [x] P6: advanced layout (S9). The steps are §5.9. Merged as #872 (`08bbc436e`), which replaced #871.
+- [x] P7: the board in 3D, on `feat/851-mercator-pcb-p7`. The steps are §5.10.
 - [ ] P8: interchange.
 
 ## 8. Risks
@@ -2892,3 +2910,15 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
     The helper now presses again only while the strip stays hidden (never hiding a shown one), up to three times. If it still fails,
     its message carries the strip's state (buttons, strips, prompt, status, focus) for the next look. These failures came right after
     a layout tab's press too, so the strip's late hide (the HLABEL case above) may be their cause as well; `RenderedAsync` covers both.
+- **2026-12-17, P7, the board in 3D, written (§5.10, T1–T9):**
+  - **The pieces:**
+    - `@mintplayer/mercator-view3d`, our own WebGL2 library;
+    - the board's 3D description in the pcb library;
+    - `PcbBody3D` and the mask's and silkscreen's colours in the model;
+    - model files on the server;
+    - BODY3D, and the BOARD3D window.
+  - **The decisions taken on the way** are in §5.10.
+  - **The hand check** found five faults in the window, all fixed in the pull request: a squashed picture, a loose fit, an empty board
+    drawn as an empty picture, the browser's own file input, and a phone's pane full of tools (§5.10 T9).
+  - **A check-only lesson:** after a template's hot update, the pane's viewer still holds the old canvas, so the picture stays blank
+    until the page is loaded again. The production build has no hot update.
