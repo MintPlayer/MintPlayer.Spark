@@ -303,6 +303,16 @@ class PcbBody3D {
   var rotateY: f64 = 0.0
   var rotateZ: f64 = 0.0
   var scale: f64 = 1.0
+  // A generated body of a package family (followups PRD D12, #877), which the footprint wizard stores with its dimensions and BOARD3D
+  // builds: chip, sod, sot, soic, qfp, qfn, dip, header or led; empty for the plain box of `height`. A model replaces it.
+  var family: string = ""
+  // The body's size along x and along y, and where its centre is along y, in the footprint's coordinates (mm).
+  var sizeX: f64 = 0.0
+  var sizeY: f64 = 0.0
+  var centerY: f64 = 0.0
+  // A chip's terminal length, a QFN's terminal depth; a header's pin is leadWidth square.
+  var leadLength: f64 = 0.0
+  var leadWidth: f64 = 0.0
 }
 
 // A footprint a component allows, with its pin-to-pad map (D2, D19).

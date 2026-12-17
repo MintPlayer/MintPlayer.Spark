@@ -180,8 +180,8 @@
 
     <div class="pictures">
       <figure>
-        <app-part-preview [preview]="symbolPicture()" [label]="'app.pcbNewSymbolPreview' | t" data-pcb-new-symbol-preview />
-        <figcaption>{{ 'app.pcbNewSymbolPreview' | t }}</figcaption>
+        <app-part-preview [preview]="symbolPicture()" [label]="symbol()?.name ?? ''" data-pcb-new-symbol-preview />
+        <figcaption>{{ symbol()?.name || ('app.pcbNewSymbolPreview' | t) }}</figcaption>
       </figure>
       <figure>
         <app-part-preview [preview]="footprintPicture()" [label]="footprint()?.name ?? ''" data-pcb-new-footprint-preview />

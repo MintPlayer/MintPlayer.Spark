@@ -1,6 +1,7 @@
 import { booleanOpWithPolyTree, ClipType, difference, EndType, FillRule, inflatePaths, intersect, JoinType, makePath, PolyTree64, union, type Path64, type Paths64, type PolyPath64 } from 'clipper2-ts';
 import type { FabBoard, FabPad } from './fab-board';
 import { SCALE } from './pours';
+import { BODY_FAMILIES, bodySolids, type BodyShape, type LocalPad, type SolidRole } from './body-shapes';
 
 // The board as plain 3D geometry (docs/mercator_pcb_PRD.md §5.10 T3). There is no WebGL and no mesh here: the items are polygons with
 // heights, tubes, bodies and model placements, which the main thread turns into meshes with its own builders. Every polygon is a list of
@@ -42,6 +43,8 @@ export interface Part3D {
   readonly outline: readonly number[];
   /** The generated body's height, mm, > 0. */
   readonly height: number;
+  /** The footprint's generated body of a package family (D12, #877): built from its sizes and the part's pads, in place of the box. Absent: the box. */
+  readonly shape?: BodyShape;
   /** The footprint's model, if it has one: the caller's key, and its offset (mm), rotation (degrees about x, then y, then z, counter-clockwise looking down each axis) and scale, in the footprint's coordinates with z up from the board's surface. */
   readonly model: { readonly key: string; readonly offset: readonly [number, number, number]; readonly rotation: readonly [number, number, number]; readonly scale: number } | null;
 }
@@ -91,6 +94,7 @@ const SILVER = '#c4c6c9';
 const FR4: Rgba3D = [0.62, 0.56, 0.34, 1];
 const BODY_GREY: Rgba3D = [0.16, 0.16, 0.17, 1];
 const LEAD_GREY: Rgba3D = [0.7, 0.7, 0.72, 1];
+const SOLID_COLORS: Readonly<Record<SolidRole, Rgba3D>> = { body: BODY_GREY, lead: LEAD_GREY, dome: [0.85, 0.12, 0.1, 1] };
 
 const COPPER: Rgba3D = [0.72, 0.45, 0.2, 1];
 /** How much of the covered copper's colour is copper (followups PRD D9); the rest is the mask's colour. */
@@ -370,6 +374,40 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
       grow(e, f);
     }
     const mine = board.pads.filter((p) => p.designator === part.designator);
+    // The leads of a through-hole part: from past the far side into the body.
+    const tubes = () => {
+      for (const p of mine.filter(drilled)) {
+        const into = part.height / 2;
+        const [l0, l1] = part.side === 0 ? [-LEAD_REACH, T + Z_BODY + into] : [-Z_BODY - into, T + LEAD_REACH];
+        items.push({ kind: 'tube', layer: 'parts', x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
+      }
+    };
+    // A package family's generated body (followups PRD D12): built from its stored sizes and the footprint's own pads.
+    const det0 = a * d - b * c;
+    if (part.shape && !part.model && BODY_FAMILIES.includes(part.shape.family) && Math.abs(det0) > 1e-12) {
+      const back = (x: number, y: number): [number, number] => [(d * (x - e) - c * (y - f)) / det0, (-b * (x - e) + a * (y - f)) / det0];
+      const locals: LocalPad[] = mine.map((p) => {
+        const pts = padPoints([p]).map(([x, y]) => back(x, y));
+        const xs = pts.map((q) => q[0]);
+        const ys = pts.map((q) => q[1]);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, drilled: drilled(p) };
+      });
+      for (const solid of bodySolids(part.shape, part.height, locals)) {
+        const ring: number[] = [];
+        for (let i = 0; i + 1 < solid.ring.length; i += 2) {
+          const [x, y] = [solid.ring[i], solid.ring[i + 1]];
+          ring.push(a * x + c * y + e, b * x + d * y + f);
+        }
+        const [s0, s1] = part.side === 0 ? [T + Z_BODY + solid.z0, T + Z_BODY + solid.z1] : [-Z_BODY - solid.z1, -Z_BODY - solid.z0];
+        items.push({ kind: 'body', layer: 'parts', designator: part.designator, pieces: [[ring]], z0: s0, z1: s1, color: SOLID_COLORS[solid.role] });
+        for (let i = 0; i + 1 < ring.length; i += 2) grow(ring[i], ring[i + 1]);
+        grow(ring[0], ring[1], s0);
+        grow(ring[0], ring[1], s1);
+      }
+      tubes();
+      continue;
+    }
     let outline = part.outline;
     if (outline.length < 6) {
       // The pads' bounds in the footprint's coordinates (the placement undone), shrunk by 10 % about the middle.
@@ -393,12 +431,7 @@ export function board3d(board: FabBoard, options: Board3DOptions): Board3D {
     // A model has its own leads.
     if (part.model) continue;
 
-    // The leads of a through-hole part: from past the far side into the body.
-    for (const p of mine.filter(drilled)) {
-      const into = part.height / 2;
-      const [l0, l1] = part.side === 0 ? [-LEAD_REACH, T + Z_BODY + into] : [-Z_BODY - into, T + LEAD_REACH];
-      items.push({ kind: 'tube', layer: 'parts', x: p.x, y: p.y, outer: p.drill * 0.35, inner: 0, z0: l0, z1: l1, color: LEAD_GREY });
-    }
+    tubes();
   }
 
   if (!Number.isFinite(lo[0])) {

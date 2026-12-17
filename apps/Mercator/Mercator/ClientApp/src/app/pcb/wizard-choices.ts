@@ -32,6 +32,7 @@ export const FAMILIES: readonly FamilyChoice[] = [
   { value: WizardFamily.PinHeader, name: 'PinHeader', pins: null, minPins: 1, defaultPins: 4, pitch: true },
   { value: WizardFamily.To92, name: 'To92', pins: [3], minPins: 3, defaultPins: 3, pitch: false },
   { value: WizardFamily.To220, name: 'To220', pins: [3], minPins: 3, defaultPins: 3, pitch: false },
+  { value: WizardFamily.Led, name: 'Led', pins: [2], minPins: 2, defaultPins: 2, pitch: false },
   { value: WizardFamily.ScrewTerminal, name: 'ScrewTerminal', pins: null, minPins: 2, defaultPins: 2, pitch: true },
 ];
 

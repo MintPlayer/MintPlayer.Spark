@@ -48,7 +48,7 @@ import {
 import { copperLayerName } from './board-document';
 import { ImportedLabelKind, type ImportedBoard, type ImportedDesign, type ImportedPart } from './generated/importdesign';
 import { PackLayerRole, PackShapeKind, type PackComponent, type PackFootprint, type PackLibrary, type PackShape, type PackSymbol } from './generated/pack';
-import { addLayers, designTemplate, padEntity, pinEntity, shapeEntity } from './pack-drawing';
+import { addLayers, designTemplate, NEWSTROKE_STYLE, padEntity, pinEntity, shapeEntity } from './pack-drawing';
 
 // A PCB design as a drawing, from an imported design (docs/mercator_pcb_PRD.md D3-D5, §2.4; issue #851 P8): what EAGLE's, and later
 // EasyEDA's, files hold as an `ImportedDesign` (Mercator.Pcb/pg/importdesign.pg), built the way the app builds one by hand. The design
@@ -143,7 +143,7 @@ class Assembler {
     entity.owner = owner;
     entity.layer = layer ?? this.document.layers.get('0');
     const styled = entity as unknown as { style?: unknown };
-    if ('style' in entity && styled.style === null) styled.style = this.document.textStyles.get('Standard');
+    if ('style' in entity && styled.style === null) styled.style = this.document.textStyles.get(NEWSTROKE_STYLE) ?? this.document.textStyles.get('Standard');
     owner.entities.push(entity);
     return entity;
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { drawingScaleOf, LineWeightType, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
+import { drawingScaleOf, LineWeightType, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, TextEntity, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { PackFootprint, PackPad, PackPadKind, PackPadShape, PackPin, PackPinType, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, partTemplate, symbolToDrawing } from './pack-drawing';
@@ -51,6 +51,15 @@ describe('a part drawing', () => {
     const sym = partTemplate(template(), 'Symbol');
     expect(layerOfRole(sym, PcbLayerRole.Schematic)?.name).toBe('Schematic');
     expect(layerOfRole(sym, PcbLayerRole.Copper)).toBeNull();
+  });
+
+  it('puts its text on a style of the font Newstroke, which Mercator has (#883)', () => {
+    const doc = symbolToDrawing(partTemplate(template(), 'Symbol'), symbol());
+    expect(doc.textStyles.get('Newstroke')?.filename).toBe('Newstroke');
+    expect(doc.header.currentTextStyleName).toBe('Newstroke');
+    const texts = doc.modelSpace()!.entities.filter((e) => e instanceof TextEntity) as TextEntity[];
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) expect(text.style?.name).toBe('Newstroke');
   });
 
   it('gives the footprint layers the board colours and thin line weights (#891)', () => {

@@ -505,6 +505,17 @@ Each spike answers one question, records the answer here with its evidence, and 
   - My parts says when a pack has a newer version ("`pcbPartsNewer`") and offers "Update from the library" per part
     (`PcbPartsLibraryService.update`): a snapshot, the drawing's content replaced at its version (`replacePcbPart`), re-stamped; a
     component keeps its name and library and takes the pack's other data, pointing at the user's copies of its symbols and footprints.
+- [x] #877, #890, #883 written (2026-12-17, the bodies agent), not yet type-checked or run:
+  - #877 (D12): `PackBody` on `PackFootprint` and the same members on `PcbBody3D` (`family`, `sizeX`, `sizeY`, `centerY`,
+    `leadLength`, `leadWidth`; `height` was there). The wizard stores them (`bodyOf`), `footprintToDrawing` copies them into the
+    part's body, PLACE keeps them through `Body3DSettings.shape`, BODY3D's form passes them on, and `board3d` builds the body
+    from them and the part's pads (`body-shapes.ts`, `Part3D.shape`): chip with end terminals, SOD, SOT, SOIC and QFP with
+    gull-wing leads (shoulder, riser, foot), QFN with flat terminals, DIP, pin header with its pins, and a new wizard family, the
+    through-hole LED (`WizardFamily.Led`, `pcbFamilyLed`), with flange, barrel, dome. Without a model; a model still replaces it.
+  - #890 (D22): the symbol preview's label and caption are the symbol's name (the footprint's way).
+  - #883 (D16): Newstroke is shipped (`libs/mercator/text`); a text style whose font is `Newstroke` resolves to it at its own
+    widths and is not reported as a replacement (`NEWSTROKE_FONT`). `partTemplate` and `designTemplate` add the style
+    (`addNewstrokeStyle`), make it current, and the text of generated parts and imported designs uses it. Other fonts keep the notice.
 - [ ] Spikes S3, S4, S7, S8 (§5).
 - [ ] M4, M5, M7 (§6).
 

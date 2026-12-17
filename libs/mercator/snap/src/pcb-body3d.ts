@@ -5,8 +5,22 @@ import type { CommandRun } from './command-session';
 // design with the footprint, and the 3D view (BOARD3D) draws it. The model file stays a file of its footprint drawing: the body names
 // the drawing and the file, and a design downloads it from there.
 
+/** A generated body of a package family (followups PRD D12, #877): what the footprint wizard stores and BOARD3D builds from, in mm. */
+export interface BodyShapeSettings {
+  /** chip, sod, sot, soic, qfp, qfn, dip, header or led. */
+  readonly family: string;
+  readonly sizeX: number;
+  readonly sizeY: number;
+  /** Where the body's centre is along y. */
+  readonly centerY: number;
+  readonly leadLength: number;
+  readonly leadWidth: number;
+}
+
 /** A body as the forms, the payloads and the ops carry it: plain numbers, angles in degrees. */
 export interface Body3DSettings {
+  /** The package family's generated body (D12); absent for the plain box. PLACE and BODY3D keep it as it is. */
+  readonly shape?: BodyShapeSettings;
   /** The generated body's height in mm; 0 takes the assembly type's. */
   readonly height: number;
   /** The footprint drawing that holds the model file (its key), and the file's id there; both empty for none. */
@@ -34,6 +48,9 @@ const finite = (value: number, fallback: number): number => (Number.isFinite(val
 export function body3dSettings(body: PcbBody3D | null | undefined): Body3DSettings | null {
   if (body === null || body === undefined) return null;
   return {
+    ...(body.family === ''
+      ? {}
+      : { shape: { family: body.family, sizeX: body.sizeX, sizeY: body.sizeY, centerY: body.centerY, leadLength: body.leadLength, leadWidth: body.leadWidth } }),
     height: body.height,
     drawing: body.drawing,
     file: body.file,
@@ -51,7 +68,14 @@ export function body3dSettings(body: PcbBody3D | null | undefined): Body3DSettin
 export function storedBody3d(settings: Body3DSettings | null | undefined): PcbBody3D | null {
   if (settings === null || settings === undefined) return null;
   const model = settings.drawing !== '' && settings.file !== '' && settings.format !== '';
+  const shape = settings.shape;
   return Object.assign(new PcbBody3D(), {
+    family: shape?.family ?? '',
+    sizeX: finite(shape?.sizeX ?? 0, 0),
+    sizeY: finite(shape?.sizeY ?? 0, 0),
+    centerY: finite(shape?.centerY ?? 0, 0),
+    leadLength: finite(shape?.leadLength ?? 0, 0),
+    leadWidth: finite(shape?.leadWidth ?? 0, 0),
     height: Math.max(0, finite(settings.height, 0)),
     drawing: model ? settings.drawing : '',
     file: model ? settings.file : '',

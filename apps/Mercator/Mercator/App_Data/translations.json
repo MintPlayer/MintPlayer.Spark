@@ -12174,6 +12174,11 @@
       "fr": "DIP",
       "nl": "DIP"
     },
+    "pcbFamilyLed": {
+      "en": "LED (through-hole, with dome)",
+      "fr": "LED (traversante, avec dôme)",
+      "nl": "LED (doorsteek, met koepel)"
+    },
     "pcbFamilyPinHeader": {
       "en": "Pin header",
       "fr": "Barrette à broches",

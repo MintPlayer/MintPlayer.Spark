@@ -7,6 +7,7 @@ export * from './generated/meander';
 export * from './generated/pack';
 export * from './bench';
 export * from './pack-drawing';
+export * from './body-shapes';
 export * from './part-preview';
 export * from './component-map';
 export * from './new-component';

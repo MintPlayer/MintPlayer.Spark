@@ -23,7 +23,7 @@
 
 import "std.collections"
 import { Math } from "std.math"
-import { PackFootprint, PackPad, PackShape, PackShapeKind, PackLayerRole, PackPadKind, PackPadShape, PackAssembly } from "./pack"
+import { PackBody, PackFootprint, PackPad, PackShape, PackShapeKind, PackLayerRole, PackPadKind, PackPadShape, PackAssembly } from "./pack"
 
 enum WizardFamily {
   Chip = 0,
@@ -40,7 +40,9 @@ enum WizardFamily {
   PinHeader = 11,
   To92 = 12,
   To220 = 13,
-  ScrewTerminal = 14
+  ScrewTerminal = 14,
+  // A through-hole LED with a dome (#877).
+  Led = 15
 }
 
 // The land pattern's density level, IPC's M, N and L: the most, the nominal and the least protrusion of the pad.
@@ -783,6 +785,10 @@ fn makeFootprint(input: WizardInput): PackFootprint {
       addHoleRow(fp, input, drill, padD, PackPadShape.Oblong)
       fp.name = nameOfThroughHole("TO220", 0.0, input)
       kind = "TO-220, ${input.pins} pins, vertical"
+    } else if f == WizardFamily.Led {
+      addHoleRow(fp, input, drill, padD, PackPadShape.Round)
+      fp.name = "LED_D${hundredths(input.bodyX)}P${hundredths(input.pitch)}H${hundredths(input.bodyHeight)}${letter}"
+      kind = "LED, ${input.bodyX} mm dome, ${input.pitch} mm pitch"
     } else {
       addHoleRow(fp, input, drill, padD, PackPadShape.Round)
       fp.name = "TERM${input.rows}X${input.pins}P${hundredths(input.pitch)}${letter}"
@@ -793,7 +799,53 @@ fn makeFootprint(input: WizardInput): PackFootprint {
   fp.description = "${kind}, ${describeDensity(input.density)} land pattern, from the package's dimensions"
   fp.keywords = fp.name
   decorate(fp, input.density, input.bodyX, input.bodyY, input.bodyOffsetY)
+  fp.body = bodyOf(input)
   return fp
+}
+
+// The family BOARD3D builds a body for (#877, followups PRD D12); empty for the families that get a plain box.
+fn bodyFamily(f: WizardFamily): string {
+  if f == WizardFamily.Chip {
+    return "chip"
+  }
+  if f == WizardFamily.Sod {
+    return "sod"
+  }
+  if f == WizardFamily.Sot23 || f == WizardFamily.Sot223 {
+    return "sot"
+  }
+  if f == WizardFamily.Soic || f == WizardFamily.Ssop || f == WizardFamily.Tssop {
+    return "soic"
+  }
+  if f == WizardFamily.Qfp {
+    return "qfp"
+  }
+  if f == WizardFamily.Qfn {
+    return "qfn"
+  }
+  if f == WizardFamily.Dip {
+    return "dip"
+  }
+  if f == WizardFamily.PinHeader {
+    return "header"
+  }
+  if f == WizardFamily.Led {
+    return "led"
+  }
+  return ""
+}
+
+// What the footprint stores of its package, for BOARD3D: the family and the body's dimensions. A chip's terminals are its lead length long, a header's pin is leadWidth square, an LED's dome bodyX across.
+fn bodyOf(input: WizardInput): PackBody {
+  let b = PackBody()
+  b.family = bodyFamily(input.family)
+  b.height = input.bodyHeight
+  b.sizeX = input.bodyX
+  b.sizeY = input.bodyY
+  b.centerY = input.bodyOffsetY
+  b.leadLength = input.leadLength
+  b.leadWidth = input.leadWidth
+  return b
 }
 
 // The typical dimensions of a chip of an imperial size code: 0201, 0402, 0603, 0805, 1206, 1210, 2010 or 2512 (0603 for any other).
@@ -1020,6 +1072,16 @@ fn wizardPreset(family: WizardFamily, pins: i32, pitch: f64): WizardInput {
     w.bodyHeight = if w.pitch > 2.0 { 2.5 } else { 1.5 }
     w.leadWidth = if w.pitch > 2.0 { 0.64 } else { 0.3 }
     w.leadThickness = w.leadWidth
+    return w
+  }
+  if family == WizardFamily.Led {
+    w.pins = 2
+    w.pitch = if pitch > 0.0 { pitch } else { 2.54 }
+    w.bodyX = 5.0
+    w.bodyY = 5.0
+    w.bodyHeight = 8.6
+    w.leadWidth = 0.5
+    w.leadThickness = 0.5
     return w
   }
   if family == WizardFamily.To92 {

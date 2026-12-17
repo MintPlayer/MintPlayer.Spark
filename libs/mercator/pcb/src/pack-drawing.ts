@@ -10,6 +10,7 @@ import {
   LwPolyline,
   LwPolylineVertex,
   layerOfRole,
+  PcbBody3D,
   PcbDesign,
   PcbLayer,
   PcbLayerRole,
@@ -19,6 +20,7 @@ import {
   PcbPartInfo,
   PcbPin,
   TextEntity,
+  TextStyle,
   toRecords,
   UnitsType,
   XY,
@@ -27,7 +29,7 @@ import {
   type Entity,
 } from '@mintplayer/mercator-cad';
 import { boardLayerColor } from './board-document';
-import { PackFootprint, PackPad, PackPadLayerShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
+import { PackBody, PackFootprint, PackPad, PackPadLayerShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 
 // A library part as a drawing (docs/mercator_pcb_PRD.md §5.4 L6, S12): the browser turns a pack's symbol or footprint into the entities of
 // a symbol or footprint drawing, on a minimal template, and back. The pack enums equal the CAD ones by value (pack-enums.test.ts), so
@@ -104,6 +106,7 @@ export function designTemplate(document: CadDocument): CadDocument {
   design.kind = 'Design';
   document.header.pcb = design;
   addLayers(document, DESIGN_LAYERS);
+  addNewstrokeStyle(document);
   document.header.currentLayerName = DESIGN_LAYERS[0].name;
   return atFullSize(document);
 }
@@ -124,6 +127,25 @@ export function addLayers(document: CadDocument, layers: readonly PartLayer[]): 
   document.header.handleSeed = seed;
 }
 
+/**
+ * The text style of what Mercator generates (#883, followups PRD D16): on Newstroke, the font KiCad itself draws with, which Mercator
+ * ships (the text library's `NEWSTROKE_FONT`). A drawing from elsewhere keeps its own fonts and the notice for the missing ones.
+ */
+export const NEWSTROKE_STYLE = 'Newstroke';
+
+/** Adds the Newstroke style to `document` (once) and makes it the current one; returns it. */
+export function addNewstrokeStyle(document: CadDocument): TextStyle {
+  let style = document.textStyles.get(NEWSTROKE_STYLE);
+  if (style === null || style === undefined) {
+    style = new TextStyle(NEWSTROKE_STYLE);
+    style.filename = NEWSTROKE_STYLE;
+    style.handle = document.header.handleSeed++;
+    document.textStyles.add(style);
+  }
+  document.header.currentTextStyleName = NEWSTROKE_STYLE;
+  return style;
+}
+
 /** The part info a new drawing starts with: the user's own, empty. */
 export function newPartInfo(overrides: Partial<PcbPartInfo> = {}): PcbPartInfo {
   return Object.assign(new PcbPartInfo(), { source: 'own' }, overrides);
@@ -140,6 +162,7 @@ export function partTemplate(document: CadDocument, kind: PartKind, info: PcbPar
   design.part = info;
   document.header.pcb = design;
   addLayers(document, partLayers(kind));
+  addNewstrokeStyle(document);
   document.header.currentLayerName = partLayers(kind)[0].name;
   return atFullSize(document);
 }
@@ -183,6 +206,7 @@ class Sheet {
     entity.handle = this.seed++;
     entity.owner = this.model;
     entity.layer = layer ?? this.fallback ?? this.document.layers.get('0');
+    if (entity instanceof TextEntity && entity.style === null) entity.style = this.document.textStyles.get(NEWSTROKE_STYLE);
     this.model.entities.push(entity);
     return entity;
   }
@@ -314,6 +338,11 @@ export function footprintToDrawing(document: CadDocument, footprint: PackFootpri
     },
     info,
   );
+  // The wizard's generated 3D body (D12, #877): the family and its dimensions, which BOARD3D builds the body from.
+  if (footprint.body !== null && footprint.body !== undefined) {
+    const { family, height, sizeX, sizeY, centerY, leadLength, leadWidth } = footprint.body;
+    part.body = Object.assign(new PcbBody3D(), { family, height, sizeX, sizeY, centerY, leadLength, leadWidth });
+  }
   if (document.header.pcb !== null) document.header.pcb.part = part;
   return document;
 }
@@ -422,6 +451,18 @@ export function drawingToFootprint(document: CadDocument, name: string): { footp
       inheritPaste: part.inheritPaste,
       assembly: part.assembly,
     });
+    const body = part.body;
+    if (body !== null && body.family !== '') {
+      footprint.body = Object.assign(new PackBody(), {
+        family: body.family,
+        height: body.height,
+        sizeX: body.sizeX,
+        sizeY: body.sizeY,
+        centerY: body.centerY,
+        leadLength: body.leadLength,
+        leadWidth: body.leadWidth,
+      });
+    }
   }
   footprint.shapes = shapes;
   footprint.pads = entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) =>

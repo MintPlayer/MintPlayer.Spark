@@ -8,7 +8,7 @@ export { createTrueTypeFont, ownCapHeight } from './truetype-font';
 export type { TrueTypeFont, TrueTypeFontOptions } from './truetype-font';
 export { createShxFont, drawShxShape, readShx, ShxError } from './shx';
 export type { ShxDrawing, ShxFile, ShxFontOptions } from './shx';
-export { createFontSet } from './font-set';
+export { createFontSet, NEWSTROKE_FONT } from './font-set';
 export type { FontLoader, UserFont } from './font-set';
 export { createTextEngine } from './text-engine';
 export {
