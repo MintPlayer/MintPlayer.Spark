@@ -1,9 +1,11 @@
 import {
   Arc,
   Circle,
+  Color,
   drawingScaleCommand,
   fromRecords,
   Layer,
+  LineWeightType,
   Line,
   LwPolyline,
   LwPolylineVertex,
@@ -24,6 +26,7 @@ import {
   type CadDocument,
   type Entity,
 } from '@mintplayer/mercator-cad';
+import { boardLayerColor } from './board-document';
 import { PackFootprint, PackPad, PackPadLayerShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 
 // A library part as a drawing (docs/mercator_pcb_PRD.md §5.4 L6, S12): the browser turns a pack's symbol or footprint into the entities of
@@ -38,6 +41,25 @@ export interface PartLayer {
   readonly name: string;
   readonly role: PcbLayerRole;
   readonly copper: number;
+}
+
+/**
+ * The line weight a part layer gets (#891, D17): silkscreen and fabrication 0.12 mm (the nearest standard weight is 0.13), the
+ * courtyard 0.05 mm. Other layers keep the default.
+ */
+export function partLayerLineWeight(role: PcbLayerRole): LineWeightType | null {
+  switch (role) {
+    case PcbLayerRole.SilkTop:
+    case PcbLayerRole.SilkBottom:
+    case PcbLayerRole.FabTop:
+    case PcbLayerRole.FabBottom:
+      return LineWeightType.W13;
+    case PcbLayerRole.CourtyardTop:
+    case PcbLayerRole.CourtyardBottom:
+      return LineWeightType.W5;
+    default:
+      return null;
+  }
 }
 
 const SYMBOL_LAYERS: readonly PartLayer[] = [{ name: 'Schematic', role: PcbLayerRole.Schematic, copper: -1 }];
@@ -93,6 +115,10 @@ export function addLayers(document: CadDocument, layers: readonly PartLayer[]): 
     const layer = new Layer(spec.name);
     layer.handle = seed++;
     layer.pcb = Object.assign(new PcbLayer(), { role: spec.role, copper: spec.copper });
+    const color = boardLayerColor(spec.name);
+    if (color !== null) layer.color = Color.fromRgb(color[0], color[1], color[2]);
+    const weight = partLayerLineWeight(spec.role);
+    if (weight !== null) layer.lineWeight = weight;
     document.layers.add(layer);
   }
   document.header.handleSeed = seed;

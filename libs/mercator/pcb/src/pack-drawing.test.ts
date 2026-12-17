@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { drawingScaleOf, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
+import { drawingScaleOf, LineWeightType, layerOfRole, PcbLayerRole, PcbPad, PcbPin, readDxf, toRecords, type CadDocument } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { PackFootprint, PackPad, PackPadKind, PackPadShape, PackPin, PackPinType, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 import { drawingToFootprint, drawingToSymbol, footprintToDrawing, partLayers, partTemplate, symbolToDrawing } from './pack-drawing';
@@ -51,6 +51,17 @@ describe('a part drawing', () => {
     const sym = partTemplate(template(), 'Symbol');
     expect(layerOfRole(sym, PcbLayerRole.Schematic)?.name).toBe('Schematic');
     expect(layerOfRole(sym, PcbLayerRole.Copper)).toBeNull();
+  });
+
+  it('gives the footprint layers the board colours and thin line weights (#891)', () => {
+    const doc = partTemplate(template(), 'Footprint');
+    const silk = doc.layers.get('F.SilkS')!;
+    expect([silk.color.r, silk.color.g, silk.color.b]).toEqual([242, 237, 161]);
+    expect(silk.lineWeight).toBe(LineWeightType.W13);
+    expect(doc.layers.get('F.CrtYd')!.lineWeight).toBe(LineWeightType.W5);
+    expect(doc.layers.get('F.Fab')!.lineWeight).toBe(LineWeightType.W13);
+    const copper = doc.layers.get('F.Cu')!.color;
+    expect([copper.r, copper.g, copper.b]).toEqual([200, 52, 52]);
   });
 
   it('is drawn at 1:1, where a line is as wide as its pen, and every handle it made is new', () => {
