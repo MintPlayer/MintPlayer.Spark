@@ -15,8 +15,11 @@ P0:
 
 ## 0. Resume here
 
-- **NOW: P6, advanced layout**, on `feat/851-mercator-pcb-p6`, from P5's branch until #870 merges, then `git rebase --onto
-  origin/master` from P5's head. Its steps A1–A12 are §5.9. P5 is pull request #870.
+- **NOW: P7, the board in 3D**, on `feat/851-mercator-pcb-p7`, from P6's branch (`4efa7a865`). Its steps T1–T9 are §5.10. Once P6
+  merges, `git rebase --onto origin/master` from P6's head.
+- **P6, advanced layout**, on `feat/851-mercator-pcb-p6`, is pull request #871. Its steps A1–A12 are §5.9, all done. It holds P5's
+  commits until #870 merges; then it is rebased with `git rebase --onto origin/master babcfec72` and queued. P5 is pull request
+  #870, whose head is `babcfec72`.
 - **P5, projects and links**, on `feat/851-mercator-pcb-p5`, rebased onto master after P4 merged (`98d156084`). Its steps J1–J9
   are §5.8.
   - **P5's progress (§5.8):** J1–J8 are written, with the decisions in §5.8, "P5's decisions". J1–J3 and J4 came from two agents;
@@ -2425,6 +2428,119 @@ clipper2-ts (as the pours are). A generic piece goes in a generic library: the b
 - **Board dimensions follow the display unit through the dimension styles:** a change of the unit sets every style's linear factor
   (DIMLFAC, 1/0.0254 for mil) and suffix (DIMPOST), and the dimensions are made again, in the same undo step.
 
+### 5.10 P7, the board in 3D: the steps (2026-12-17)
+
+P7 shows the board with its parts in 3D, in the browser (§6, D20), and builds the 3D library that the point clouds (Mercator Stage 7)
+will share. It is a nice-to-have stage (D20, D23).
+
+The pieces, and where each lives:
+- **The 3D library** is generic, so it is a library of its own from day one: `libs/mercator/view3d`, `@mintplayer/mercator-view3d`.
+- **The board's 3D description** is PCB knowledge, so it is the pcb library's: `libs/mercator/pcb/src/board-3d.ts`. It holds plain
+  geometry only (slabs, flats, cylinders, bodies), so it needs no WebGL and its tests run in node.
+- **The page** joins the two, and the worker reads the board for it as the fab files read it (`pcbFabBoard`).
+
+Coordinates are in mm, right-handed, z up. The board's bottom is at z = 0 and its top at z = its thickness. x and y are the board's,
+seen from the top.
+
+- [ ] **T1, the 3D library (agent; D20).** Framework-free, on WebGL2:
+  - **Math:** vectors, 4 × 4 matrices and quaternions; bounds; a ray.
+  - **Geometry:** meshes (positions, normals, indices, optional vertex colours); line sets; point chunks.
+  - **Builders:**
+    - a polygon with holes extruded between two heights (earcut for the caps);
+    - a flat polygon at a height, facing up or down;
+    - a cylinder or tube;
+    - a thick stroke with round ends;
+    - a box.
+  - **A scene:** nodes with a transform, a colour, an opacity and visibility, which can be grouped.
+  - **An orbit camera:**
+    - perspective or orthographic;
+    - fit to bounds;
+    - the views top, bottom, front, back, left, right and iso.
+  - **Controls:**
+    - with a mouse, the left button orbits, the right or middle button pans and the wheel zooms to the pointer;
+    - on touch, one finger orbits and two pan and pinch;
+    - a double click centres on the point under the pointer.
+  - **The renderer:**
+    - a directional light with ambient light and depth;
+    - transparent nodes drawn after the opaque ones, back to front;
+    - lines;
+    - points sized in pixels;
+    - rendering only when something changed;
+    - an image of the view (PNG).
+  - **Ready for the point clouds:**
+    - points come in chunks with bounds;
+    - chunks outside the view are skipped;
+    - a point budget draws the nearest chunks first.
+- [ ] **T2, models in and out (agent, with T1; D20).**
+  - **Readers to the library's meshes:**
+    - glTF 2.0, as `.glb` or as `.gltf` with its buffers embedded, in metres as the spec says, read into mm;
+    - OBJ in mm, with `usemtl` colours from an MTL file when one is given.
+  - **A writer of the scene as `.glb`.**
+  - **STEP** through `occt-import-js` (LGPL-2.1): an interface, and a loader that imports the package on demand into a chunk of its
+    own (D1, D20). The main thread adds the dependency.
+- [ ] **T3, the board's 3D description (agent).** `board3d(board: FabBoard, options)` in the pcb library gives:
+  - **The board:** its edge and cut-outs extruded to its thickness. The thickness is the stack-up's sum when there is one, else
+    the rules' thickness.
+  - **Holes:** each drill is a hole through it, and a plated hole gets a copper barrel.
+  - **The outer layers:**
+    - the copper: tracks, pads, pours and teardrops, a few µm above the surface and coloured by the finish (ENIG gold, HASL and
+      silver or tin silver, OSP copper);
+    - the solder mask, in the design's colour, with its openings over the pads;
+    - the silkscreen, in its colour.
+  - **Parts:** a body each, from what the caller gives per part: a model, or a generated body.
+    - The generated body is the footprint's fab outline as a box of its height: the body. Its through-hole pins are cylinders through
+      the board: the leads (D7).
+    - A part on the bottom hangs below the board, mirrored.
+    - A part the active variant leaves off is not there (§5.9 A10).
+- [ ] **T4, the model (main).** The records golden moves, with additions only.
+  - `PcbBody3D`: a body's height (0 takes the assembly type's), the model file (the footprint drawing's key and the file's id,
+    empty for none), its format, and the model's offset, rotation (degrees about x, y and z) and scale.
+  - `PcbPartInfo.body` belongs to the footprint drawing; `PcbFootprintChoice.body` is the design's copy, made at placement and
+    refreshed by "Update from library".
+  - `PcbRules.maskColor` and `silkColor`.
+- [ ] **T5, model files on the server (main).** A drawing's files take 3D models: `.glb` by its magic, `.gltf` by its JSON's
+  `asset.version`, OBJ by its statements and STEP by `ISO-10303-21;`. They are of kind `model`, and they are served for download
+  only, like every file that is not a picture.
+- [ ] **T6, a footprint's body (main).** BODY3D in the footprint editor:
+  - choose a model file of the drawing, or upload one;
+  - set its offset, rotation and scale, or the generated body's height;
+  - its preview is the footprint in 3D.
+
+  PLACE copies the body into the design's footprint choice.
+- [ ] **T7, the view (main).** BOARD3D opens the board in a 3D pane of the dock:
+  - orbit, pan and zoom;
+  - the views;
+  - toggles for the parts, the silkscreen, the mask and the copper;
+  - the parts' models are loaded once and cached;
+  - the pane follows the board's changes;
+  - its exports: the view as PNG, and the board as `.glb`.
+- [ ] **T8, the gates.**
+  - Translations (en, fr, nl), and the records golden.
+  - The library suites: view3d, pcb, snap.
+  - The touched app specs and the app's spec build.
+  - The production build and its test.
+  - The server's sniffer tests.
+  - The E2E `MercatorPcb3dTests`: BOARD3D shows a drawn canvas, and the `.glb` export starts with `glTF`.
+- [ ] **T9, the hand check.** In the running app:
+  - a two-layer board with SMD and through-hole parts, top and bottom;
+  - the views and the toggles;
+  - a footprint with a glTF model and one with a STEP model;
+  - the GLB in another viewer;
+  - a phone.
+
+**P7's decisions, as planned (Claude's, open to the owner's override):**
+- **Our own library, not three.js.** D20 asks for a framework-free library, and the point clouds need a renderer whose chunks and
+  point budget we control. A board needs only lit meshes, lines and points. three.js would add about 600 kB that the page cannot
+  split as finely.
+- **A model file stays a file of its footprint drawing.** A design names it by the drawing's key and the file's id, and does not copy
+  it, which departs from D5's copies:
+  - a model is often several MB, and a copy in every design would multiply the storage each user's quota counts;
+  - when the file can no longer be read (deleted, or the footprint drawing gone), the part shows its generated body, and the view
+    says which parts these are.
+- **STEP is read in the browser** by `occt-import-js`, loaded only when a STEP model is shown. The server never parses a model.
+- **The mask and the silkscreen have a colour of the design** (`PcbRules`): the fabs offer several, and a board that is red in the
+  3D view looks like the board that will arrive.
+
 ## 6. Stages
 
 A stage is one pull request (Q1, D23), merged on its own. P0–P3 merge behind a feature flag that hides the PCB group, and P4 turns it
@@ -2538,8 +2654,8 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
   Pull request #869.
 - [x] P4 merged as #869 (2026-12-17, `98d156084`).
 - [x] P5: projects and links (S14), on `feat/851-mercator-pcb-p5`. The steps are §5.8. Pull request #870.
-- [ ] P6: advanced layout (S9), on `feat/851-mercator-pcb-p6`. The steps are §5.9.
-- [ ] P7: 3D.
+- [x] P6: advanced layout (S9), on `feat/851-mercator-pcb-p6`. The steps are §5.9. Pull request #871.
+- [ ] P7: the board in 3D, on `feat/851-mercator-pcb-p7`. The steps are §5.10.
 - [ ] P8: interchange.
 
 ## 8. Risks
