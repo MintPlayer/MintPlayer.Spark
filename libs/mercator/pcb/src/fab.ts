@@ -2,7 +2,7 @@ import { EndType, inflatePaths, JoinType, makePath, type Path64 } from 'clipper2
 import { GerberWriter } from './generated/gerber';
 import { ExcellonWriter } from './generated/excellon';
 import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
-import type { FabBoard, FabFile, FabOptions, FabPad, FabPart } from './fab-board';
+import type { FabBoard, FabFile, FabOptions, FabPad, FabPart, FabVia } from './fab-board';
 
 // The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
 // The formats themselves (Gerber X2, Excellon, the job file, the CSVs) are Polyglot (generated/gerber, excellon, fabjob); this file
@@ -271,24 +271,61 @@ interface DrillSet {
   readonly count: number;
 }
 
-function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: string, guid: string): DrillSet {
+/** The vias' span, normalised so from <= to. */
+function spanOf(v: FabVia): [number, number] {
+  return [Math.min(v.from, v.to), Math.max(v.from, v.to)];
+}
+
+function isThrough(board: FabBoard, v: FabVia): boolean {
+  const [from, to] = spanOf(v);
+  return from === 0 && to === board.copperCount - 1;
+}
+
+/** The blind and buried spans of the board's vias, by from then to. */
+function viaSpans(board: FabBoard): [number, number][] {
+  const found = new Map<string, [number, number]>();
+  for (const v of board.vias) {
+    if (isThrough(board, v)) continue;
+    const s = spanOf(v);
+    found.set(`${s[0]}-${s[1]}`, s);
+  }
+  return [...found.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+/** The drill file of a span: `<stem>-<from+1>-<to+1>.drl` as KiCad names it (AISLER: `.drills_<from+1>_<to+1>.xln`). */
+function spanDrillName(fab: FabOptions['fab'], stem: string, span: [number, number]): string {
+  if (fab === 'aisler') return `${stem}.drills_${span[0] + 1}_${span[1] + 1}.xln`;
+  return `${stem}-${span[0] + 1}-${span[1] + 1}.drl`;
+}
+
+/** Blind when one end is on an outer layer, else buried (Gerber job spec). */
+function spanKind(board: FabBoard, span: [number, number]): string {
+  return span[0] === 0 || span[1] === board.copperCount - 1 ? 'Blind' : 'Buried';
+}
+
+function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: string, guid: string, span?: [number, number]): DrillSet {
   const w = new ExcellonWriter();
   w.plated = plated;
-  w.fromLayer = 1;
-  w.toLayer = board.copperCount;
+  w.fromLayer = span ? span[0] + 1 : 1;
+  w.toLayer = span ? span[1] + 1 : board.copperCount;
+  if (span) w.span = spanKind(board, span);
   w.software = options.software;
   w.version = options.version;
   w.date = options.date;
   w.projectName = stem;
   w.projectGuid = guid;
   let count = 0;
-  for (const p of board.pads) {
-    if (p.drill <= 0 || p.plated !== plated) continue;
-    w.add(p.x, p.y, p.drill, plated ? 'component' : p.layers === 0 ? 'mechanical' : 'component');
-    count++;
+  if (!span) {
+    for (const p of board.pads) {
+      if (p.drill <= 0 || p.plated !== plated) continue;
+      w.add(p.x, p.y, p.drill, plated ? 'component' : p.layers === 0 ? 'mechanical' : 'component');
+      count++;
+    }
   }
   if (plated) {
     for (const v of board.vias) {
+      const s = spanOf(v);
+      if (span ? s[0] !== span[0] || s[1] !== span[1] : !isThrough(board, v)) continue;
       w.add(v.x, v.y, v.drill, 'via');
       count++;
     }
@@ -410,6 +447,16 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
   if (npth.count > 0) {
     files.push({ name: names.npth, text: npth.writer.text() });
     job.add(names.npth, `NonPlated,1,${board.copperCount},NPTH`, 'Positive');
+  }
+  for (const span of viaSpans(board)) {
+    const name = spanDrillName(options.fab, stem, span);
+    const set = drillFile(board, options, true, stem, guid, span);
+    files.push({ name, text: set.writer.text() });
+    job.add(name, `Plated,${span[0] + 1},${span[1] + 1},${spanKind(board, span)}`, 'Positive');
+  }
+  if (options.stackup) {
+    job.hasStackup = true;
+    job.stackup = options.stackup;
   }
 
   if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });
