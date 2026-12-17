@@ -3,6 +3,7 @@
 export * from './generated/connectivity';
 export * from './generated/router';
 export * from './generated/stackup';
+export * from './generated/meander';
 export * from './generated/pack';
 export * from './bench';
 export * from './pack-drawing';
