@@ -14,7 +14,7 @@ export const holdsTypedLine = (command: TypeAheadCommand | null): boolean =>
 
 /**
  * The lines typed ahead of a command, in order (AutoCAD's type-ahead): each answers its next prompt; what is left when it ends is the
- * page's own input; Escape drops them.
+ * page's own input (`leftover`); Escape drops them.
  */
 export class TypeAhead {
   private lines: string[] = [];
@@ -30,6 +30,16 @@ export class TypeAhead {
   /** The oldest line, taken out; undefined when none waits. */
   next(): string | undefined {
     return this.lines.shift();
+  }
+
+  /**
+   * The oldest line left when the command ended, for the page: empty lines before it are dropped. An empty line answered a prompt of
+   * the command ("Enter to finish"); at the page it would run the last command again, which is what PR #870's E2E saw HLABEL do.
+   */
+  leftover(): string | undefined {
+    let line = this.lines.shift();
+    while (line !== undefined && line.trim() === '') line = this.lines.shift();
+    return line;
   }
 
   clear(): void {

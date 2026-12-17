@@ -2724,10 +2724,14 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
       track" for good: the desktop failure.
     - A typed point was an unknown command.
 
+    - On P6's shard, HLABEL's finishing Enter came while HLABEL waited on the page, and ran HLABEL again. `MercatorPcbAdvancedTests`
+      then typed "SHEETSYMBOL" as the new label's name, its points placed labels, and line 110 found "Place the label" where it
+      waited for the idle prompt.
+
     The prompt shown is the request's, so the test, and a user, type at it. P5 asks the worker more after each edit (the links), which
     made that wait long enough to hit. **Fixed in the page:** a line typed there is held (`type-ahead.ts`, with a spec) and answers the
-    command's next prompt; what is left when the command ends is the page's input; Escape drops it. AutoCAD keeps type-ahead the same
-    way.
+    command's next prompt; what is left when the command ends is the page's input, but an empty line left over is dropped, since it
+    answered the command and would run the last command again; Escape drops them all. AutoCAD keeps type-ahead the same way.
   - **The test helper for the action bar decided once.** The bar's priority nav measures again after its first layout, so "More" can
     show at first and go once every button fits. The helper then waited 30 s for a "More" that never came back: the local tablet
     failure (line 65, both local runs). It now decides again until a click lands.

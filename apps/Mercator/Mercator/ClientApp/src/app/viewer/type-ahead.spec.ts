@@ -27,4 +27,15 @@ describe('the type-ahead (PR #870)', () => {
     lines.clear();
     expect(lines.size).toBe(0);
   });
+
+  it('gives the page no empty line left over: it answered the command, and would run the last command again', () => {
+    const lines = new TypeAhead();
+    lines.hold('');
+    lines.hold(' ');
+    lines.hold('LINE');
+    lines.hold('');
+    expect(lines.leftover()).toBe('LINE');
+    expect(lines.leftover()).toBeUndefined();
+    expect(lines.size).toBe(0);
+  });
 });

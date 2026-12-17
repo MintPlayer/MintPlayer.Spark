@@ -3876,13 +3876,14 @@ export class DrawingViewerComponent {
   }
 
   /**
-   * The command ended with lines typed ahead: they are the page's own input now. A line that starts a command leaves the rest to its
-   * prompts; one that starts none leaves them to the page as well.
+   * The command ended with lines typed ahead: they are the page's own input now, but an empty one, which answered a prompt of the
+   * command, is dropped (`leftover`). A line that starts a command leaves the rest to its prompts; one that starts none leaves them to
+   * the page as well.
    */
   private replayTypeAhead(): void {
     if (this.typeAhead.size === 0) return;
     queueMicrotask(() => {
-      const line = this.typeAhead.next();
+      const line = this.typeAhead.leftover();
       if (line === undefined) return;
       this.submitCommand(line);
       if (!(this.tool instanceof CommandSession)) this.replayTypeAhead();
