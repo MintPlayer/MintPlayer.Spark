@@ -100,7 +100,7 @@ public sealed class ProjectTests : MercatorTest
     {
         var key = Guid.NewGuid().ToString("D");
         using var session = Store.OpenSession();
-        var drawing = new Drawing { Id = $"Drawings/{key}", Name = name, Kind = kind, CreatedBy = owner, ModifiedAt = modified ?? DateTimeOffset.UtcNow, EntitiesModifiedAt = entitiesModified };
+        var drawing = new Drawing { Id = $"drawings/{key}", Name = name, Kind = kind, CreatedBy = owner, ModifiedAt = modified ?? DateTimeOffset.UtcNow, EntitiesModifiedAt = entitiesModified };
         await session.StoreAsync(drawing, drawing.Id);
         await session.SaveChangesAsync();
         return key;
@@ -110,14 +110,14 @@ public sealed class ProjectTests : MercatorTest
     {
         var key = Guid.NewGuid().ToString("D");
         using var session = Store.OpenSession();
-        var project = new Project { Id = $"Projects/{key}", Name = name, CreatedBy = owner, Members = [.. members] };
+        var project = new Project { Id = $"projects/{key}", Name = name, CreatedBy = owner, Members = [.. members] };
         await session.StoreAsync(project, project.Id);
         await session.SaveChangesAsync();
         await Store.WaitForConsistencyAsync(null, [Store.GetCollectionName(typeof(Project))], DrawingService.IndexWait, null, default);
         return key;
     }
 
-    private static ProjectMember Drawing(string key) => new() { Drawing = $"Drawings/{key}" };
+    private static ProjectMember Drawing(string key) => new() { Drawing = $"drawings/{key}" };
 
     private async Task<Project> ReadProjectAsync(string key)
     {
@@ -196,7 +196,7 @@ public sealed class ProjectTests : MercatorTest
         (await FluentActions.Awaiting(() => Run(notMine)).Should().ThrowAsync<SparkValidationException>()).Which.AttributeName.Should().Be(nameof(Project.Members));
         await FluentActions.Awaiting(() => Run(new Project { Members = [Drawing(mine), Drawing(mine)] })).Should().ThrowAsync<SparkValidationException>();
         // Two references in one row, or none, name no single document.
-        await FluentActions.Awaiting(() => Run(new Project { Members = [new ProjectMember { Drawing = $"Drawings/{mine}", Component = "PcbComponents/x" }] })).Should().ThrowAsync<SparkValidationException>();
+        await FluentActions.Awaiting(() => Run(new Project { Members = [new ProjectMember { Drawing = $"drawings/{mine}", Component = "PcbComponents/x" }] })).Should().ThrowAsync<SparkValidationException>();
         await FluentActions.Awaiting(() => Run(new Project { Members = [new ProjectMember()] })).Should().ThrowAsync<SparkValidationException>();
         await FluentActions.Awaiting(() => Run(new Project { Members = [.. Enumerable.Range(0, ProjectService.MaxMembers + 1).Select(n => new ProjectMember { Component = $"PcbComponents/{n}" })] }))
             .Should().ThrowAsync<SparkValidationException>();
@@ -223,15 +223,15 @@ public sealed class ProjectTests : MercatorTest
 
         using (var session = Store.OpenSession())
         {
-            var drawing = (await session.LoadAsync<Drawing>($"Drawings/{board}"))!;
+            var drawing = (await session.LoadAsync<Drawing>($"drawings/{board}"))!;
             drawing.Links =
             [
-                new DrawingLink { Kind = "boardOutline", SourceId = $"Drawings/{enclosure}", SourceModified = t0 },
-                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{frozen}", SourceModified = t0, Frozen = true, Conflicts = 2 },
-                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{fresh}", SourceModified = t0 },
-                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{bookkept}", SourceModified = t0 },
-                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{deleted}", SourceModified = t0 },
-                new DrawingLink { Kind = "reference", SourceId = $"Drawings/{elsewhere}", SourceModified = t0 },
+                new DrawingLink { Kind = "boardOutline", SourceId = $"drawings/{enclosure}", SourceModified = t0 },
+                new DrawingLink { Kind = "reference", SourceId = $"drawings/{frozen}", SourceModified = t0, Frozen = true, Conflicts = 2 },
+                new DrawingLink { Kind = "reference", SourceId = $"drawings/{fresh}", SourceModified = t0 },
+                new DrawingLink { Kind = "reference", SourceId = $"drawings/{bookkept}", SourceModified = t0 },
+                new DrawingLink { Kind = "reference", SourceId = $"drawings/{deleted}", SourceModified = t0 },
+                new DrawingLink { Kind = "reference", SourceId = $"drawings/{elsewhere}", SourceModified = t0 },
             ];
             await session.SaveChangesAsync();
         }
@@ -273,18 +273,18 @@ public sealed class ProjectTests : MercatorTest
         var key = await SeedProjectAsync(Alice.Id!, "Job", Drawing(a));
         var sp = Container(Alice);
 
-        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"Drawings/{b}"), new("drawing", $"Drawings/{a}")], null), default))).Should().Be(200);
+        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"drawings/{b}"), new("drawing", $"drawings/{a}")], null), default))).Should().Be(200);
         (await ReadProjectAsync(key)).Members.Should().HaveCount(2);
 
-        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"Drawings/{his}")], null), default))).Should().Be(400);
-        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"Drawings/{Guid.NewGuid():D}")], null), default))).Should().Be(400);
+        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"drawings/{his}")], null), default))).Should().Be(400);
+        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("drawing", $"drawings/{Guid.NewGuid():D}")], null), default))).Should().Be(400);
         Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest([new("shape", "x")], null), default))).Should().Be(400);
-        Status(await Call(Container(Bob), s => s.ChangeMembersAsync(key, new ProjectMembersRequest(null, [new("drawing", $"Drawings/{a}")]), default))).Should().Be(404);
+        Status(await Call(Container(Bob), s => s.ChangeMembersAsync(key, new ProjectMembersRequest(null, [new("drawing", $"drawings/{a}")]), default))).Should().Be(404);
 
-        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest(null, [new("drawing", $"Drawings/{a}")]), default))).Should().Be(200);
-        (await ReadProjectAsync(key)).Members.Select(m => m.Drawing).Should().Equal($"Drawings/{b}");
+        Status(await Call(sp, s => s.ChangeMembersAsync(key, new ProjectMembersRequest(null, [new("drawing", $"drawings/{a}")]), default))).Should().Be(200);
+        (await ReadProjectAsync(key)).Members.Select(m => m.Drawing).Should().Equal($"drawings/{b}");
         using var session = Store.OpenSession();
-        (await session.LoadAsync<Drawing>($"Drawings/{a}")).Should().NotBeNull("taking a document out of a project deletes nothing");
+        (await session.LoadAsync<Drawing>($"drawings/{a}")).Should().NotBeNull("taking a document out of a project deletes nothing");
 
         // The picker offers what the project does not list, of the kind asked, the caller's own only.
         var candidates = Body(await Call(sp, s => s.CandidatesAsync(key, "drawing", "Drawing", default))).GetProperty("documents").EnumerateArray().Select(d => d.GetProperty("name").GetString());
@@ -328,7 +328,7 @@ public sealed class ProjectTests : MercatorTest
     private async Task<List<DrawingLink>> LinksOfAsync(string key)
     {
         using var session = Store.OpenSession();
-        return (await session.LoadAsync<Drawing>($"Drawings/{key}"))!.Links;
+        return (await session.LoadAsync<Drawing>($"drawings/{key}"))!.Links;
     }
 
     [Fact]
@@ -343,13 +343,13 @@ public sealed class ProjectTests : MercatorTest
         var links = new List<DrawingLinkState>
         {
             new(source, "reference", modified, false, 0),
-            new($"Drawings/{gone}", "boardOutline", modified, true, 3),
+            new($"drawings/{gone}", "boardOutline", modified, true, 3),
         };
         Status(await CallDrawings(sp, s => s.ApplyAsync(key, Save(1, links), default))).Should().Be(200);
         var stored = await LinksOfAsync(key);
         stored.Select(l => (l.Kind, l.SourceId, l.SourceModified, l.Frozen, l.Conflicts)).Should().Equal(
-            ("reference", $"Drawings/{source}", modified, false, 0),
-            ("boardOutline", $"Drawings/{gone}", modified, true, 3));
+            ("reference", $"drawings/{source}", modified, false, 0),
+            ("boardOutline", $"drawings/{gone}", modified, true, 3));
 
         // None sent leaves the list; an empty list takes every link away.
         Status(await CallDrawings(sp, s => s.ApplyAsync(key, Save(2, null), default))).Should().Be(200);

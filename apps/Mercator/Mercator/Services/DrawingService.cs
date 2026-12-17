@@ -745,7 +745,8 @@ public sealed partial class DrawingService
             links.Add(new DrawingLink
             {
                 Kind = states[n].Kind!,
-                SourceId = found?.Id ?? ids[n],
+                // Lower case, as every store keeps an id (a relational one keeps a reference so), so a link reads the same on each.
+                SourceId = (found?.Id ?? ids[n]).ToLowerInvariant(),
                 SourceModified = states[n].SourceModified!.Value,
                 Frozen = states[n].Frozen ?? false,
                 Conflicts = Math.Max(0, states[n].Conflicts ?? 0),

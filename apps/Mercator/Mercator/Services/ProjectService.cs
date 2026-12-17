@@ -300,7 +300,8 @@ public sealed partial class ProjectService
         {
             // A document already listed stays listed once: adding it again is no change.
             if (members.Any(m => Named(m) is { } n && string.Equals(n.Id, d.Id, StringComparison.OrdinalIgnoreCase))) continue;
-            members.Add(RowOf(d.Type!, d.Id!));
+            // Lower case, as every store keeps an id (a relational one keeps a reference so), so a member reads the same on each.
+            members.Add(RowOf(d.Type!, d.Id!.ToLowerInvariant()));
         }
         if (await CheckMembersAsync(members, previous, ct) is { } refusal) return refusal.ToResult();
 
