@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { areaMm2, fillContains, fillZones, holeFreePieces, SCALE, zonesMeetingBox, type PourBoard, type PourObstacles, type PourPad, type PourPolygon, type PourZoneInput } from './pours';
+import { areaMm2, fillContains, fillZones, holeFreePieces, SCALE, solidPieces, zonesMeetingBox, type PourBoard, type PourObstacles, type PourPad, type PourPolygon, type PourZoneInput } from './pours';
 
 const square = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
   [x0, y0],
@@ -277,4 +277,21 @@ describe.runIf(process.env['MERCATOR_BENCH'] === '1')('pour benchmark', () => {
     writeFileSync(process.env['MERCATOR_POURS_BENCH_OUT'] ?? 'pours-bench.txt', `fill 100x100: p50 ${times[Math.floor(times.length / 2)].toFixed(0)} ms, max ${times[times.length - 1].toFixed(0)} ms, ${polys.length} polygons, ${areaMm2(polys).toFixed(0)} mm2\n`);
     expect(times[Math.floor(times.length / 2)]).toBeLessThan(5000);
   }, 120_000);
+});
+
+// §5.7 F3: a glyph's outline (an O: a ring of two contours) on the silkscreen becomes Gerber regions, which have no holes.
+describe('solidPieces', () => {
+  const shoelace = (p: readonly number[]): number => {
+    let a = 0;
+    for (let i = 0; i < p.length; i += 2) a += p[i] * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1];
+    return Math.abs(a / 2);
+  };
+
+  it('joins the loops even-odd and cuts the ring into pieces of the same area, none with a hole', () => {
+    const ring = solidPieces([[0, 0, 10, 0, 10, 10, 0, 10], [3, 3, 7, 3, 7, 7, 3, 7]]);
+    expect(ring.length).toBeGreaterThan(1);
+    expect(ring.reduce((sum, piece) => sum + shoelace(piece), 0)).toBeCloseTo(100 - 16, 6);
+    expect(solidPieces([[0, 0, 2, 0, 2, 2]])).toHaveLength(1);
+    expect(solidPieces([[0, 0, 1, 1]])).toEqual([]);
+  });
 });

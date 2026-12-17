@@ -7,7 +7,7 @@ import { Notification, NotificationType } from './generated/io/notification';
 import { explodeLineStyles } from './explode-linestyle';
 import { readKeyValues, STYLE_APP } from './mercator-xdata';
 import { DxfPartWriter, writeDxf, type DxfWriteResult } from './generated/io/dxf/dxfwriter';
-import { writeDwg } from './generated/io/dwg/dwgwriter';
+import { writeDwg, type DwgWriteResult } from './generated/io/dwg/dwgwriter';
 import { SortEntitiesTable, Sorter, sortEntitiesTableEntryName } from './generated/objects/smallobjects';
 import { permutedSortHandles, type OrderEntry } from './draw-order-export';
 import { CadRecords, PartialDocument, RecordObject, stubOf } from './records';
@@ -117,6 +117,22 @@ const PART = 4 * 1024 * 1024;
  *   Write a document that is thrown away after, as the callers' are.
  */
 export function writeDocumentDxf(document: CadDocument, binary = false): DxfWriteResult {
+  attachInMemory(document);
+  return writeDxf(document, binary);
+}
+
+/**
+ * Writes `document`, a whole drawing in memory, as a DWG (a PCB board as a drawing, docs/mercator_pcb_PRD.md §5.7 F6): its PCB data
+ * and its animation as XRecords and its draw order as the export writes them. ⚠️ It changes `document`, as `writeDocumentDxf` does.
+ */
+export function writeDocumentDwg(document: CadDocument): DwgWriteResult {
+  attachInMemory(document);
+  for (const record of document.blockRecords.entries()) permuteInMemory(record);
+  return writeDwg(document, new DwgWriterConfiguration());
+}
+
+/** A whole drawing's PCB data and animations as XRecords, for the writers of a document in memory. */
+function attachInMemory(document: CadDocument): void {
   const pcb = hasPcb(document);
   const animated = hasAnimation(document);
   // The whole document is in memory and the header is written last, so the records take the seed's own next handles: no range to
@@ -131,7 +147,6 @@ export function writeDocumentDxf(document: CadDocument, binary = false): DxfWrit
       if (animated) attachEntityAnimations(record.entities, allocate);
     }
   }
-  return writeDxf(document, binary);
 }
 
 /**

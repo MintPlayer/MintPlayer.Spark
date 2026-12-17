@@ -881,6 +881,10 @@
 <!-- PCB PRD §5.6 B6, B7: ZONE's net, layer and rules; RULES' minimums, fab presets and net classes. -->
 <app-pcb-zone-dialog [open]="dialog() === pcbZoneDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-rules-dialog [open]="dialog() === pcbRulesDialog" [facts]="pcbRules()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->
+<app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
+<app-pcb-bom-dialog [open]="pcbOutputs.bomOpen()" [parts]="pcbOutputs.bomParts()" (submitted)="pcbOutputs.editBom($event)" (dismissed)="pcbOutputs.bomOpen.set(false)" />
+<app-pcb-board-export-dialog [open]="pcbOutputs.exportOpen()" [facts]="pcbOutputs.fabFacts()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.exportBoard($event)" (dismissed)="pcbOutputs.exportOpen.set(false)" />
 <!-- PCB PRD §5.5 C9: "Update parts from library" and "Save to library". -->
 <app-pcb-library-dialog [mode]="pcbLibrary.mode()" [rows]="pcbLibrary.rows()" [busy]="pcbLibrary.busy()" (submitted)="pcbLibrary.apply($event)" (dismissed)="pcbLibrary.close()" />
 <app-parcels-dialog [open]="dialog() === parcelsDialog" [data]="dialogData()" [host]="parcels" (dismissed)="answerDialog(null)" />

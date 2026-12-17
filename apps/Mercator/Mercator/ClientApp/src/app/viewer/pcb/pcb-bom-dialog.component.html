@@ -1,0 +1,66 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbBom' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-bom>
+      @if (parts(); as list) {
+        @if (list.length === 0) {
+          <p class="note" data-pcb-bom-none>{{ 'app.pcbBomNone' | t }}</p>
+        } @else {
+          <p class="note">{{ 'app.pcbBomNote' | t }}</p>
+          <bs-table [responsive]="true" data-pcb-bom-groups>
+            <thead>
+              <tr>
+                <th></th>
+                <th>{{ 'app.pcbBomQuantity' | t }}</th>
+                <th>{{ 'app.pcbBomDesignators' | t }}</th>
+                <th>{{ 'app.pcbBomComponent' | t }}</th>
+                <th>{{ 'app.pcbFabFootprint' | t }}</th>
+                @for (column of columns(); track column) {
+                  <th>{{ column }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (group of groups(); track group.key) {
+                <tr [attr.data-pcb-bom-group]="group.designators.join(',')" [class.unplaced]="group.unplaced">
+                  <td>
+                    <bs-toggle-button
+                      [name]="'pcb-bom-' + $index"
+                      [title]="'app.pcbBomChooseTitle' | t"
+                      [checked]="chosen().has(group.key)"
+                      (checkedChange)="toggle(group, $event === true)"
+                      data-pcb-bom-choose
+                    ></bs-toggle-button>
+                  </td>
+                  <td>{{ group.parts.length }}</td>
+                  <td class="designators">{{ group.designators.join(', ') }}</td>
+                  <td>{{ group.component }}</td>
+                  <td>{{ group.footprint }}</td>
+                  @for (column of columns(); track column) {
+                    <td class="value" [title]="'app.pcbBomPickTitle' | t" (click)="pick(group, column)">{{ group.parameters[column] ?? '' }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+          <div class="set">
+            <input type="text" autocomplete="off" list="pcb-bom-names" [placeholder]="'app.pcbBomParameter' | t" [title]="'app.pcbBomParameterTitle' | t" [value]="name()" (input)="name.set($any($event.target).value)" data-pcb-bom-name />
+            <datalist id="pcb-bom-names">
+              @for (column of columns(); track column) {
+                <option [value]="column"></option>
+              }
+            </datalist>
+            <input type="text" autocomplete="off" [placeholder]="'app.pcbBomValue' | t" [title]="'app.pcbBomValueTitle' | t" [value]="value()" (input)="value.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" data-pcb-bom-value />
+            <button type="button" [color]="colors.primary" [disabled]="!canSet()" [title]="'app.pcbBomSetTitle' | t" (click)="apply()" data-pcb-bom-set>{{ 'app.pcbBomSet' | t }}</button>
+          </div>
+        }
+      } @else {
+        <p data-pcb-bom-reading>{{ 'app.pcbReadingBoard' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbBomCloseTitle' | t" (click)="dismissed.emit()" data-pcb-bom-close>{{ 'common.close' | t }}</button>
+  </ng-container>
+</bs-modal>

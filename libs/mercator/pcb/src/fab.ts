@@ -1,0 +1,420 @@
+import { EndType, inflatePaths, JoinType, makePath, type Path64 } from 'clipper2-ts';
+import { GerberWriter } from './generated/gerber';
+import { ExcellonWriter } from './generated/excellon';
+import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
+import type { FabBoard, FabFile, FabOptions, FabPad, FabPart } from './fab-board';
+
+// The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
+// The formats themselves (Gerber X2, Excellon, the job file, the CSVs) are Polyglot (generated/gerber, excellon, fabjob); this file
+// decides what goes on which layer.
+//
+// What each fab expects, from the fab's own pages, read 2026-12-17:
+// - JLCPCB, https://jlcpcb.com/help/article/233-Suggested-Naming-Patterns: Protel names: .GTL top copper, .GBL bottom copper, .G2L, .G3L
+//   for the inner layers, .GTS/.GBS mask, .GTO/.GBO silk, .GKO outline, drills .XLN (or Altium's .TXT). The page names no paste file
+//   (the stencil is ordered apart) and does not separate plated from non-plated holes; this writer names the drills `-PTH.drl` and
+//   `-NPTH.drl` as KiCad does, whose flow JLCPCB documents (its KiCad article could not be fetched on 2026-12-17: .XLN is the one risk).
+//   Its search results also say JLCPCB reads the X2 attribute of a file beyond its name.
+//   CPL, https://jlcpcb.com/help/article/46-pick-place-file-for-pcb-assembly: Designator, Mid X, Mid Y, Layer, Rotation; millimetres;
+//   Layer is Top or Bottom; "Rotation: degrees, positive values are counter clockwise". The page says nothing more on the rotation
+//   of a part on the bottom; this writer gives the footprint's rotation as seen from the top plus the per-footprint offset.
+//   BOM, https://jlcpcb.com/help/article/81-How-to-generate-the-BOM-and-Centroid-file-from-KiCAD: Comment, Designator, Footprint,
+//   LCSC Part #.
+// - PCBWay, https://www.pcbway.com/blog/help_center/Gerber_File_Extention_from_Different_Software.html: the same Protel extensions
+//   (.GTL .GBL .GTS .GBS .GTO .GBO .GTP .GBP, inner .G1 .G2 ..., outline .GKO) and, for KiCad, drills `PTH.drl` and `NPTH.drl`.
+// - Eurocircuits, https://www.eurocircuits.com/input-data-requirements: no extension list; short names that tell the layer's function,
+//   everything in one archive without folders, Gerber X2 with a job file preferred, drills as Excellon/XNC. It gets the plain X2 names.
+// - AISLER, https://community.aisler.net/t/support-for-traditional-gerber-files/99: `<project>.<layer>.ger` with layer ids such as
+//   toplayer, bottomsoldermask, boardoutline, internalplane1; drills `drills_pth.xln` and `holes_npth.xln`. It asks for drills in
+//   inches at 2:4; X2 files and metric are what this writer gives (the page was written for traditional Gerber), so AISLER's own
+//   viewer is the check.
+// - generic: KiCad's X2 names, `<name>-F_Cu.gbr`.
+// The paste ids of AISLER (toppaste, bottompaste) and its silkscreen ids (topsilkscreen, bottomsilkscreen) are a guess by the pattern.
+
+/** The mask opening of a via that is not tented, past its pad (mm). */
+const UNTENTED_VIA_EXPANSION = 0.05;
+/** The profile's line (mm), as KiCad draws it. */
+const PROFILE_WIDTH = 0.1;
+/** 1 mm is this many clipper units, for the offsets of polygons. */
+const SCALE = 1e6;
+
+type Role = 'copper' | 'mask' | 'paste' | 'silk' | 'profile';
+
+interface LayerSlot {
+  /** The file's `.FileFunction` value. */
+  readonly fileFunction: string;
+  readonly role: Role;
+  /** Copper layer index for copper; side (0 top, 1 bottom) for the others. */
+  readonly index: number;
+  readonly name: string;
+}
+
+/** Natural order: "R2" before "R10". */
+export function fabNaturalCompare(a: string, b: string): number {
+  const re = /(\d+)|(\D+)/g;
+  const pa = a.match(re) ?? [];
+  const pb = b.match(re) ?? [];
+  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const x = pa[i];
+    const y = pb[i];
+    if (x === y) continue;
+    const nx = /^\d+$/.test(x);
+    const ny = /^\d+$/.test(y);
+    if (nx && ny) {
+      const d = Number(x) - Number(y);
+      if (d !== 0) return d;
+    } else {
+      return x < y ? -1 : 1;
+    }
+  }
+  return pa.length - pb.length;
+}
+
+function layerSlots(board: FabBoard, fab: FabOptions['fab'], stem: string): LayerSlot[] {
+  const n = board.copperCount;
+  const slots: LayerSlot[] = [];
+  const copperFunction = (k: number) => (k === 0 ? 'Copper,L1,Top' : k === n - 1 ? `Copper,L${n},Bot` : `Copper,L${k + 1},Inr`);
+  const protel = (k: number) => (k === 0 ? 'GTL' : k === n - 1 ? 'GBL' : fab === 'pcbway' ? `G${k}` : `G${k + 1}L`);
+  const kicad = (k: number) => (k === 0 ? 'F_Cu' : k === n - 1 ? 'B_Cu' : `In${k}_Cu`);
+  const aisler = (k: number) => (k === 0 ? 'toplayer' : k === n - 1 ? 'bottomlayer' : `internalplane${k}`);
+  const named = (protelExt: string, kicadName: string, aislerName: string) =>
+    fab === 'jlcpcb' || fab === 'pcbway' ? `${stem}.${protelExt}` : fab === 'aisler' ? `${stem}.${aislerName}.ger` : `${stem}-${kicadName}.gbr`;
+
+  for (let k = 0; k < n; k++) {
+    const name =
+      fab === 'jlcpcb' || fab === 'pcbway' ? `${stem}.${protel(k)}` : fab === 'aisler' ? `${stem}.${aisler(k)}.ger` : `${stem}-${kicad(k)}.gbr`;
+    slots.push({ fileFunction: copperFunction(k), role: 'copper', index: k, name });
+  }
+  const sides = [
+    { side: 0, word: 'Top', ext: 'T', kicad: 'F', aisler: 'top' },
+    { side: 1, word: 'Bot', ext: 'B', kicad: 'B', aisler: 'bottom' }
+  ];
+  for (const s of sides) {
+    slots.push({
+      fileFunction: `Soldermask,${s.word}`,
+      role: 'mask',
+      index: s.side,
+      name: named(`G${s.ext}S`, `${s.kicad}_Mask`, `${s.aisler}soldermask`)
+    });
+  }
+  for (const s of sides) {
+    slots.push({
+      fileFunction: `Paste,${s.word}`,
+      role: 'paste',
+      index: s.side,
+      name: named(`G${s.ext}P`, `${s.kicad}_Paste`, `${s.aisler}paste`)
+    });
+  }
+  for (const s of sides) {
+    slots.push({
+      fileFunction: `Legend,${s.word}`,
+      role: 'silk',
+      index: s.side,
+      name: named(`G${s.ext}O`, `${s.kicad}_Silkscreen`, `${s.aisler}silkscreen`)
+    });
+  }
+  slots.push({ fileFunction: 'Profile,NP', role: 'profile', index: 0, name: named('GKO', 'Edge_Cuts', 'boardoutline') });
+  return slots;
+}
+
+function drillNames(fab: FabOptions['fab'], stem: string): { pth: string; npth: string } {
+  if (fab === 'aisler') return { pth: `${stem}.drills_pth.xln`, npth: `${stem}.holes_npth.xln` };
+  return { pth: `${stem}-PTH.drl`, npth: `${stem}-NPTH.drl` };
+}
+
+/** A name safe as a file's stem: the design's name with what a zip's path or a fab's viewer dislikes replaced. */
+function stemOf(name: string): string {
+  const t = name.trim().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  return t === '' ? 'board' : t;
+}
+
+/** A stable GUID-shaped id from the design's name (FNV-1a, four lanes), for `.ProjectId`. */
+export function fabProjectGuid(name: string): string {
+  const lanes = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+  for (let i = 0; i < name.length; i++) {
+    for (let l = 0; l < 4; l++) {
+      lanes[l] = Math.imul(lanes[l] ^ (name.charCodeAt(i) + l), 0x01000193) >>> 0;
+    }
+  }
+  const hex = lanes.map((v) => v.toString(16).padStart(8, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+const FINISH: Record<string, string> = {
+  haslLeadFree: 'HASL lead free',
+  hasl: 'HASL',
+  enig: 'ENIG',
+  osp: 'OSP',
+  immersionSilver: 'Immersion silver',
+  immersionTin: 'Immersion tin'
+};
+
+function toList(values: readonly number[]): number[] {
+  return Array.from(values);
+}
+
+function pathArea(p: Path64): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[(i + 1) % p.length];
+    s += p[i].x * q.y - q.x * p[i].y;
+  }
+  return s / 2;
+}
+
+/** A polygon (x, y pairs) grown by `delta` mm (shrunk when negative) with sharp corners; null when nothing is left. */
+export function fabOffsetPolygon(points: readonly number[], delta: number): number[] | null {
+  if (delta === 0) return toList(points);
+  let path = makePath(points.map((v) => Math.round(v * SCALE)));
+  if (pathArea(path) < 0) path = path.slice().reverse() as Path64;
+  const out = inflatePaths([path], Math.round(delta * SCALE), JoinType.Miter, EndType.Polygon, 2);
+  let best: Path64 | null = null;
+  for (const p of out) if (best === null || Math.abs(pathArea(p)) > Math.abs(pathArea(best))) best = p;
+  if (best === null || best.length < 3) return null;
+  return best.flatMap((pt) => [pt.x / SCALE, pt.y / SCALE]);
+}
+
+/** Whether a pad is on a copper layer. */
+const onLayer = (pad: FabPad, layer: number) => (pad.layers & (1 << layer)) !== 0;
+
+function newGerber(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): GerberWriter {
+  const g = new GerberWriter();
+  g.fileFunction = slot.fileFunction;
+  g.software = options.software;
+  g.version = options.version;
+  g.date = options.date;
+  g.projectName = stem;
+  g.projectGuid = guid;
+  void board;
+  return g;
+}
+
+/** A pad's copper (or its opening, grown by `grow`) as a flash. */
+function flashPad(g: GerberWriter, pad: FabPad, grow: number, role: string, attributes: boolean): void {
+  const net = attributes ? pad.net : '';
+  const des = attributes ? pad.designator : '';
+  const num = attributes ? pad.number : '';
+  const w = pad.w + 2 * grow;
+  const h = pad.h + 2 * grow;
+  if (pad.shape === 'circle') {
+    if (w > 0) g.flashCircle(pad.x, pad.y, w, role, net, des, num);
+  } else if (pad.shape === 'rect') {
+    if (w > 0 && h > 0) g.flashRect(pad.x, pad.y, w, h, pad.rotation, role, net, des, num);
+  } else if (pad.shape === 'oval') {
+    if (w > 0 && h > 0) g.flashOval(pad.x, pad.y, w, h, pad.rotation, role, net, des, num);
+  } else {
+    const poly = fabOffsetPolygon(pad.polygon, grow);
+    if (poly) g.flashPolygon(pad.x, pad.y, poly, role, net, des, num);
+  }
+}
+
+function padRole(pad: FabPad, board: FabBoard, layer: number): string {
+  if (pad.drill > 0) return 'ComponentPad';
+  const outer = layer === 0 || layer === board.copperCount - 1;
+  return outer ? 'SMDPad,CuDef' : 'ComponentPad';
+}
+
+function copperFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  const layer = slot.index;
+  for (const r of board.regions) if (r.layer === layer) g.region(toList(r.points), r.net);
+  for (const t of board.tracks) if (t.layer === layer) g.drawPath(toList(t.points), t.width, 'Conductor', t.net);
+  for (const p of board.pads) if (onLayer(p, layer)) flashPad(g, p, 0, padRole(p, board, layer), true);
+  for (const v of board.vias) {
+    if (layer >= v.from && layer <= v.to) g.flashCircle(v.x, v.y, v.diameter, 'ViaPad', v.net, '', '');
+  }
+  return g.text();
+}
+
+function maskFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  const side = slot.index;
+  const copper = side === 0 ? 0 : board.copperCount - 1;
+  for (const p of board.pads) {
+    if (p.maskExpansion === null) continue;
+    // A hole without copper is opened on both sides.
+    if (p.layers === 0 || onLayer(p, copper)) flashPad(g, p, p.maskExpansion, 'ComponentPad', false);
+  }
+  for (const v of board.vias) {
+    const reaches = side === 0 ? v.from === 0 : v.to === board.copperCount - 1;
+    if (!v.tented && reaches) g.flashCircle(v.x, v.y, v.diameter + 2 * UNTENTED_VIA_EXPANSION, 'ViaPad', '', '', '');
+  }
+  return g.text();
+}
+
+function pasteFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  const copper = slot.index === 0 ? 0 : board.copperCount - 1;
+  for (const p of board.pads) {
+    if (p.pasteExpansion === null || p.drill > 0 || !onLayer(p, copper)) continue;
+    flashPad(g, p, p.pasteExpansion, 'SMDPad,CuDef', false);
+  }
+  return g.text();
+}
+
+function silkFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  for (const f of board.fills) if (f.layer === 'silk' && f.side === slot.index) g.region(toList(f.points), '');
+  for (const s of board.strokes) {
+    if (s.layer === 'silk' && s.side === slot.index) g.drawLine(s.x0, s.y0, s.x1, s.y1, s.width, '', '');
+  }
+  return g.text();
+}
+
+function profileFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
+  const g = newGerber(board, options, slot, stem, guid);
+  for (const outline of board.outlines) g.drawClosed(toList(outline), PROFILE_WIDTH, 'Profile');
+  return g.text();
+}
+
+interface DrillSet {
+  readonly writer: ExcellonWriter;
+  readonly count: number;
+}
+
+function drillFile(board: FabBoard, options: FabOptions, plated: boolean, stem: string, guid: string): DrillSet {
+  const w = new ExcellonWriter();
+  w.plated = plated;
+  w.fromLayer = 1;
+  w.toLayer = board.copperCount;
+  w.software = options.software;
+  w.version = options.version;
+  w.date = options.date;
+  w.projectName = stem;
+  w.projectGuid = guid;
+  let count = 0;
+  for (const p of board.pads) {
+    if (p.drill <= 0 || p.plated !== plated) continue;
+    w.add(p.x, p.y, p.drill, plated ? 'component' : p.layers === 0 ? 'mechanical' : 'component');
+    count++;
+  }
+  if (plated) {
+    for (const v of board.vias) {
+      w.add(v.x, v.y, v.drill, 'via');
+      count++;
+    }
+  }
+  return { writer: w, count };
+}
+
+/** The LCSC number of a part: its parameter "LCSC #", "LCSC" or "LCSC Part #" (any case), or an empty text. */
+function lcscOf(part: FabPart): string {
+  for (const [key, value] of Object.entries(part.parameters)) {
+    const k = key.trim().toLowerCase();
+    if (k === 'lcsc #' || k === 'lcsc' || k === 'lcsc part #') return value.trim();
+  }
+  return '';
+}
+
+/** The BOM's lines: the parts that are populated, grouped by value, footprint and LCSC number, designators in natural order. */
+export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
+  const groups = new Map<string, BomLine>();
+  for (const p of parts) {
+    if (p.dnp) continue;
+    const lcsc = lcscOf(p);
+    const key = JSON.stringify([p.value, p.footprint, lcsc]);
+    let line = groups.get(key);
+    if (!line) {
+      line = new BomLine();
+      line.value = p.value;
+      line.footprint = p.footprint;
+      line.partNumber = lcsc;
+      groups.set(key, line);
+    }
+    line.designators.push(p.designator);
+  }
+  const lines = [...groups.values()];
+  for (const l of lines) l.designators.sort(fabNaturalCompare);
+  lines.sort((a, b) => fabNaturalCompare(a.designators[0], b.designators[0]));
+  return lines;
+}
+
+/** A part's rotation in the CPL: its own plus its footprint's offset, in [0, 360). */
+export function fabCplRotation(part: FabPart, offsets: Readonly<Record<string, number>>): number {
+  const r = (part.rotation + (offsets[part.footprint] ?? 0)) % 360;
+  return r < 0 ? r + 360 : r;
+}
+
+/** The pick-and-place rows: one per part that is populated. */
+export function fabCplRows(parts: readonly FabPart[], offsets: Readonly<Record<string, number>>): CplRow[] {
+  const rows: CplRow[] = [];
+  for (const p of parts) {
+    if (p.dnp) continue;
+    const row = new CplRow();
+    row.designator = p.designator;
+    row.value = p.value;
+    row.footprint = p.footprint;
+    row.x = p.x;
+    row.y = p.y;
+    row.rotation = fabCplRotation(p, offsets);
+    row.bottom = p.side === 1;
+    rows.push(row);
+  }
+  rows.sort((a, b) => fabNaturalCompare(a.designator, b.designator));
+  return rows;
+}
+
+/** The files of the board for a fab: Gerber per layer, drills, and per the options the job file, the BOM and the CPL. */
+export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
+  const stem = stemOf(board.name);
+  const guid = fabProjectGuid(board.name);
+  const files: FabFile[] = [];
+  const job = new JobWriter();
+  job.software = options.software;
+  job.version = options.version;
+  job.date = options.date;
+  job.projectName = stem;
+  job.projectGuid = guid;
+  job.layers = board.copperCount;
+  job.thickness = board.thickness;
+  job.finish = FINISH[board.finish] ?? board.finish;
+  job.clearance = board.clearance;
+  job.minWidth = board.trackWidth;
+  const edge = board.outlines[0] ?? [];
+  if (edge.length >= 2) {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i + 1 < edge.length; i += 2) {
+      minX = Math.min(minX, edge[i]);
+      maxX = Math.max(maxX, edge[i]);
+      minY = Math.min(minY, edge[i + 1]);
+      maxY = Math.max(maxY, edge[i + 1]);
+    }
+    job.sizeX = maxX - minX;
+    job.sizeY = maxY - minY;
+  }
+
+  for (const slot of layerSlots(board, options.fab, stem)) {
+    const text =
+      slot.role === 'copper'
+        ? copperFile(board, options, slot, stem, guid)
+        : slot.role === 'mask'
+          ? maskFile(board, options, slot, stem, guid)
+          : slot.role === 'paste'
+            ? pasteFile(board, options, slot, stem, guid)
+            : slot.role === 'silk'
+              ? silkFile(board, options, slot, stem, guid)
+              : profileFile(board, options, slot, stem, guid);
+    files.push({ name: slot.name, text });
+    job.add(slot.name, slot.fileFunction, 'Positive');
+  }
+
+  const names = drillNames(options.fab, stem);
+  const pth = drillFile(board, options, true, stem, guid);
+  const npth = drillFile(board, options, false, stem, guid);
+  if (pth.count > 0) {
+    files.push({ name: names.pth, text: pth.writer.text() });
+    job.add(names.pth, `Plated,1,${board.copperCount},PTH`, 'Positive');
+  }
+  if (npth.count > 0) {
+    files.push({ name: names.npth, text: npth.writer.text() });
+    job.add(names.npth, `NonPlated,1,${board.copperCount},NPTH`, 'Positive');
+  }
+
+  if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });
+  const style = options.fab === 'jlcpcb' ? 'jlcpcb' : 'generic';
+  if (options.bom) files.push({ name: `${stem}-BOM.csv`, text: bomCsv(fabBomLines(board.parts), style) });
+  if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board.parts, options.rotationOffsets), style) });
+  return files;
+}

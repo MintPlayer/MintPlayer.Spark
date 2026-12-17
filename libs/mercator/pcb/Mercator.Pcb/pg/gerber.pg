@@ -1,0 +1,328 @@
+// A Gerber X2 (RS-274X) writer (docs/mercator_pcb_PRD.md §5.7 F1, D15, D16, spike S7): one file per layer, coordinates in mm with format 4.6,
+// the file attributes (.GenerationSoftware, .CreationDate, .ProjectId, .FileFunction, .FilePolarity), the aperture attributes
+// (.AperFunction) and the object attributes (.N, .C, .P).
+//
+// - Pads are flashes (D03), never drawn: a rotated rectangle or oval and a polygon are aperture macros, a round, a straight rectangle
+//   and a straight oval are the standard apertures.
+// - Tracks and strokes are draws (D01) with a circular aperture, a pour's fill a region (G36/G37).
+// - Every coordinate is written in full, so a reader that skips a modal coordinate is not needed.
+//
+// The writer takes plain numbers and texts; fab.ts decides what goes on which layer.
+
+import "std.collections"
+import "std.strings"
+import { Math } from "std.math"
+
+const GERBER_SCALE: f64 = 1000000.0
+
+// A coordinate as format 4.6 writes it: millimetres times a million, an integer.
+fn gerberCoord(v: f64): string {
+  let n = (i53)Math.round(v * GERBER_SCALE)
+  return "${n}"
+}
+
+// A number in a decimal text with at most `places` places and no trailing zeros: 0.3 and 1.25, never 0.300000.
+fn decimalText(v: f64, places: i32): string {
+  var scale = 1.0
+  for i in 0..places {
+    scale = scale * 10.0
+  }
+  let scaled = Math.round(Math.abs(v) * scale)
+  let whole = Math.floor(scaled / scale)
+  let rest = scaled - whole * scale
+  var frac = "${(i53)rest}"
+  while frac.len() < places {
+    frac = "0" + frac
+  }
+  while frac.len() > 0 && frac.substring(frac.len() - 1, frac.len()) == "0" {
+    frac = frac.substring(0, frac.len() - 1)
+  }
+  var sign = ""
+  if v < 0.0 && scaled > 0.0 {
+    sign = "-"
+  }
+  if frac.len() == 0 {
+    return "${sign}${(i53)whole}"
+  }
+  return "${sign}${(i53)whole}.${frac}"
+}
+
+// An attribute's field: the characters a field cannot hold are written as \uXXXX.
+fn gerberField(text: string): string {
+  var t = text.replaceAll("\\", "\\u005C")
+  t = t.replaceAll("*", "\\u002A")
+  t = t.replaceAll("%", "\\u0025")
+  t = t.replaceAll(",", "\\u002C")
+  return t
+}
+
+// An angle in degrees brought into [0, 360); an angle that is a whole turn off a right angle by rounding is that angle.
+fn gerberAngle(deg: f64): f64 {
+  var a = deg - Math.floor(deg / 360.0) * 360.0
+  let near = Math.round(a)
+  if Math.abs(a - near) < 0.000001 {
+    a = near
+  }
+  if a >= 360.0 {
+    a = 0.0
+  }
+  return a
+}
+
+class GerberWriter {
+  // `Copper,L1,Top`, `Soldermask,Top`, `Profile,NP`: the .FileFunction's value.
+  var fileFunction: string = ""
+  // Positive for every layer this writer makes.
+  var polarity: string = "Positive"
+  var software: string = ""
+  var version: string = ""
+  // ISO 8601, given by the caller so that a file is the same every time.
+  var date: string = ""
+  var projectName: string = ""
+  var projectGuid: string = ""
+  var projectRevision: string = "1"
+
+  private var apertureKeys: List<string> = List<string>()
+  private var apertureText: List<string> = List<string>()
+  private var macroKeys: List<string> = List<string>()
+  private var macroText: List<string> = List<string>()
+  private var body: List<string> = List<string>()
+  private var current: i32 = 0
+
+  // The D-code of an aperture: the same role and definition share one. `definition` is what follows `ADDnn`.
+  private fn aperture(role: string, definition: string): i32 {
+    let key = role + "|" + definition
+    for i in 0..this.apertureKeys.count {
+      if this.apertureKeys[i] == key {
+        return i + 10
+      }
+    }
+    let code = this.apertureKeys.count + 10
+    var text = ""
+    if role != "" {
+      text = "%TA.AperFunction," + role + "*%\n"
+    }
+    text = text + "%ADD${code}" + definition + "*%"
+    if role != "" {
+      text = text + "\n%TD*%"
+    }
+    this.apertureKeys.add(key)
+    this.apertureText.add(text)
+    return code
+  }
+
+  // The name of a macro with this body (the primitives), defined once.
+  private fn macro(prefix: string, primitives: string): string {
+    let key = prefix + "|" + primitives
+    for i in 0..this.macroKeys.count {
+      if this.macroKeys[i] == key {
+        return prefix + "${i}"
+      }
+    }
+    let index = this.macroKeys.count
+    let name = prefix + "${index}"
+    this.macroKeys.add(key)
+    this.macroText.add("%AM" + name + "*" + primitives + "*%")
+    return name
+  }
+
+  private fn select(code: i32) {
+    if this.current != code {
+      this.body.add("D${code}*")
+      this.current = code
+    }
+  }
+
+  private fn at(x: f64, y: f64, op: string): string => "X" + gerberCoord(x) + "Y" + gerberCoord(y) + op + "*"
+
+  // The object attributes of the next objects: its net, its part and its pin. Empty ones are left out.
+  private fn objectStart(net: string, designator: string, pin: string): bool {
+    var any = false
+    if net != "" {
+      this.body.add("%TO.N," + gerberField(net) + "*%")
+      any = true
+    }
+    if designator != "" {
+      this.body.add("%TO.C," + gerberField(designator) + "*%")
+      any = true
+      if pin != "" {
+        this.body.add("%TO.P," + gerberField(designator) + "," + gerberField(pin) + "*%")
+      }
+    }
+    return any
+  }
+
+  private fn objectEnd(any: bool) {
+    if any {
+      this.body.add("%TD*%")
+    }
+  }
+
+  // A round pad, via pad or hole's land: a circle of `diameter`.
+  fn flashCircle(x: f64, y: f64, diameter: f64, role: string, net: string, designator: string, pin: string) {
+    let code = this.aperture(role, "C," + decimalText(diameter, 6))
+    let any = this.objectStart(net, designator, pin)
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+    this.objectEnd(any)
+  }
+
+  // A rectangle of w by h turned counter-clockwise by `rotation` degrees about its centre (x, y).
+  fn flashRect(x: f64, y: f64, w: f64, h: f64, rotation: f64, role: string, net: string, designator: string, pin: string) {
+    let a = gerberAngle(rotation)
+    var definition = ""
+    if a == 0.0 || a == 180.0 {
+      definition = "R," + decimalText(w, 6) + "X" + decimalText(h, 6)
+    } else if a == 90.0 || a == 270.0 {
+      definition = "R," + decimalText(h, 6) + "X" + decimalText(w, 6)
+    } else {
+      let name = this.macro("RECT", "21,1,\$1,\$2,0,0,\$3")
+      definition = name + "," + decimalText(w, 6) + "X" + decimalText(h, 6) + "X" + decimalText(a, 6)
+    }
+    let code = this.aperture(role, definition)
+    let any = this.objectStart(net, designator, pin)
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+    this.objectEnd(any)
+  }
+
+  // A rectangle with semicircular ends on its shorter sides, w by h before the rotation.
+  fn flashOval(x: f64, y: f64, w: f64, h: f64, rotation: f64, role: string, net: string, designator: string, pin: string) {
+    let a = gerberAngle(rotation)
+    var definition = ""
+    if a == 0.0 || a == 180.0 {
+      definition = "O," + decimalText(w, 6) + "X" + decimalText(h, 6)
+    } else if a == 90.0 || a == 270.0 {
+      definition = "O," + decimalText(h, 6) + "X" + decimalText(w, 6)
+    } else {
+      // The body (a rectangle as long as the straight part) and a circle at each end, all turned about the centre: $1 is the
+      // straight part's length, $2 the width, $3 the rotation, $4 and $5 the circles' centres on the long axis.
+      let name = this.macro("OVAL", "21,1,\$1,\$2,0,0,\$3*1,1,\$2,\$4,0,\$3*1,1,\$2,\$5,0,\$3")
+      var length = w - h
+      var width = h
+      var turn = a
+      if h > w {
+        length = h - w
+        width = w
+        turn = gerberAngle(a + 90.0)
+      }
+      let half = length / 2.0
+      definition = name + "," + decimalText(length, 6) + "X" + decimalText(width, 6) + "X" + decimalText(turn, 6) + "X" + decimalText(half, 6) + "X" + decimalText(0.0 - half, 6)
+    }
+    let code = this.aperture(role, definition)
+    let any = this.objectStart(net, designator, pin)
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+    this.objectEnd(any)
+  }
+
+  // Any polygon (x, y pairs, absolute) as a flash at (x, y): the polygon, relative to the flash point, is an outline primitive.
+  fn flashPolygon(x: f64, y: f64, points: List<f64>, role: string, net: string, designator: string, pin: string) {
+    let n = points.count / 2
+    var primitive = "4,1," + "${n}"
+    for i in 0..n {
+      primitive = primitive + "," + decimalText(points[i * 2] - x, 6) + "," + decimalText(points[i * 2 + 1] - y, 6)
+    }
+    primitive = primitive + "," + decimalText(points[0] - x, 6) + "," + decimalText(points[1] - y, 6) + ",0"
+    let name = this.macro("POLY", primitive)
+    let code = this.aperture(role, name)
+    let any = this.objectStart(net, designator, pin)
+    this.select(code)
+    this.body.add(this.at(x, y, "D03"))
+    this.objectEnd(any)
+  }
+
+  // A line of round ends: a draw, or a flash when it has no length.
+  fn drawLine(x0: f64, y0: f64, x1: f64, y1: f64, width: f64, role: string, net: string) {
+    let code = this.aperture(role, "C," + decimalText(width, 6))
+    let any = this.objectStart(net, "", "")
+    this.select(code)
+    if gerberCoord(x0) == gerberCoord(x1) && gerberCoord(y0) == gerberCoord(y1) {
+      this.body.add(this.at(x0, y0, "D03"))
+    } else {
+      this.body.add(this.at(x0, y0, "D02"))
+      this.body.add(this.at(x1, y1, "D01"))
+    }
+    this.objectEnd(any)
+  }
+
+  // A path of round ends and joins: x, y pairs.
+  fn drawPath(points: List<f64>, width: f64, role: string, net: string) {
+    let n = points.count / 2
+    if n == 1 {
+      this.drawLine(points[0], points[1], points[0], points[1], width, role, net)
+      return
+    }
+    let code = this.aperture(role, "C," + decimalText(width, 6))
+    let any = this.objectStart(net, "", "")
+    this.select(code)
+    this.body.add(this.at(points[0], points[1], "D02"))
+    for i in 1..n {
+      this.body.add(this.at(points[i * 2], points[i * 2 + 1], "D01"))
+    }
+    this.objectEnd(any)
+  }
+
+  // A solid area: a region, its contour closed.
+  fn region(points: List<f64>, net: string) {
+    let n = points.count / 2
+    if n < 3 {
+      return
+    }
+    let any = this.objectStart(net, "", "")
+    this.body.add("G36*")
+    this.body.add(this.at(points[0], points[1], "D02"))
+    for i in 1..n {
+      this.body.add(this.at(points[i * 2], points[i * 2 + 1], "D01"))
+    }
+    this.body.add(this.at(points[0], points[1], "D01"))
+    this.body.add("G37*")
+    this.objectEnd(any)
+  }
+
+  // A closed outline drawn with a thin line (the profile): the last point joins the first.
+  fn drawClosed(points: List<f64>, width: f64, role: string) {
+    let n = points.count / 2
+    if n < 2 {
+      return
+    }
+    let code = this.aperture(role, "C," + decimalText(width, 6))
+    this.select(code)
+    this.body.add(this.at(points[0], points[1], "D02"))
+    for i in 1..n {
+      this.body.add(this.at(points[i * 2], points[i * 2 + 1], "D01"))
+    }
+    this.body.add(this.at(points[0], points[1], "D01"))
+  }
+
+  // The file.
+  fn text(): string {
+    let lines = List<string>()
+    lines.add("G04 Created by " + this.software + " " + this.version + "*")
+    lines.add("%TF.GenerationSoftware," + gerberField(this.software) + "," + gerberField(this.version) + "*%")
+    lines.add("%TF.CreationDate," + gerberField(this.date) + "*%")
+    lines.add("%TF.ProjectId," + gerberField(this.projectName) + "," + gerberField(this.projectGuid) + "," + gerberField(this.projectRevision) + "*%")
+    lines.add("%TF.SameCoordinates,Original*%")
+    lines.add("%TF.FileFunction," + this.fileFunction + "*%")
+    lines.add("%TF.FilePolarity," + this.polarity + "*%")
+    lines.add("%FSLAX46Y46*%")
+    lines.add("%MOMM*%")
+    lines.add("%LPD*%")
+    lines.add("G01*")
+    for m in this.macroText {
+      lines.add(m)
+    }
+    for a in this.apertureText {
+      lines.add(a)
+    }
+    for b in this.body {
+      lines.add(b)
+    }
+    lines.add("M02*")
+    var result = ""
+    for i in 0..lines.count {
+      result = result + lines[i] + "\n"
+    }
+    return result
+  }
+}
