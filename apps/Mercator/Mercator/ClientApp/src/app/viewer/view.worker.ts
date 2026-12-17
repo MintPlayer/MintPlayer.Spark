@@ -20,6 +20,7 @@ import {
   type ClipboardPayload,
   type ClipboardRow,
   type ClipboardShape,
+  type CurrentBlock,
   type HeadTargets,
   type SkippedShapes,
   type BlockDefinition,
@@ -413,9 +414,9 @@ const stylesHost = (view: Opened): StylesHost => ({
   freshDocument: (owner, handles) => freshDocument(view, owner, handles),
   placeLoaded: (owners, handles) => placeLoaded(view, owners, handles),
   pasteInto: (payload, owner, name) => pastePayload(view, payload, -1, owner, name, [0, 0]),
-  payloadBlocks: (payload, name) => {
+  payloadBlocks: (payload, name, redefine) => {
     const { document } = view.builder.entities([]);
-    const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false);
+    const { command } = payloadHeads(view, payload, name, document, document.blockRecords.entries(), false, redefine);
     // As a paste does: the rows go into the document at once, so what the same command still does finds them.
     if (command.operations.length > 0) view.builder.apply(command.operations);
     return command;
@@ -2513,7 +2514,15 @@ async function duplicateShapes(view: Opened, request: Extract<ViewRequest, { typ
  * (`same`). With the target handles by kind and name, which the shapes' references are led to. The caller applies the command. A paste
  * uses it, and so does a PCB design's copy of a component, whose payloads are a block each (PCB PRD §5.5 C3).
  */
-function payloadHeads(view: Opened, payload: ClipboardPayload, name: string, document: CadDocument, blocks: readonly BlockRecord[], same: boolean) {
+function payloadHeads(
+  view: Opened,
+  payload: ClipboardPayload,
+  name: string,
+  document: CadDocument,
+  blocks: readonly BlockRecord[],
+  same: boolean,
+  redefine?: ReadonlyMap<string, CurrentBlock>,
+) {
   const upper = (text: string): string => text.toUpperCase();
   const namedHandles = (records: Iterable<readonly [string, RecordObject]>, types: readonly string[]): [string, string][] =>
     [...records].filter(([, record]) => types.includes(record.$t) && typeof record['name'] === 'string').map(([handle, record]) => [record['name'] as string, handle]);
@@ -2596,6 +2605,7 @@ function payloadHeads(view: Opened, payload: ClipboardPayload, name: string, doc
       const made = createBlocks({
         payload,
         missing: missing.blocks,
+        redefine,
         targets,
         commandName: name,
         table: [document.blockRecords.handle.toString(16).toUpperCase(), blockTableRecord(blockTable, blockEntries)],

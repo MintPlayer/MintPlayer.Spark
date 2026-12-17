@@ -59,7 +59,25 @@ Sizes: S under half a day, M about a day, L more. "Spike" names the spike in §5
 | #879 | Footprints renamed "X (2)" | `pcb-library-sync.ts:133` (checked): `taken = new Set(blocks)` holds every block the design has, so the update must pick a free name. The update op (`worker/pcb-modify.ts:245-289`) repoints the parts to the new names; the old blocks stay. | M | S1 |
 | #880 | DRC names a net by its number | `drc.pg:660-666` (checked): `netNameOf` returns `"${net}"` for a net without a name. | S | — |
 
-**#878's three causes:**
+**#878's cause, as S1 found it (2026-12-17; the investigation's three causes below were partly wrong, kept for the record):** the
+board's sync ran, and threw nothing. It read an empty netlist. `stateDecoder` (`worker/pcb-followers.ts`) decodes the gates the
+command changes from the command's own records, and the records they refer to come along (`withReferredRecords`), the new symbol
+block's record among them. `detached` (`libs/mercator/cad/src/records.ts:494`) resolves a reference among the given records to its
+own copy. But no record lists a block's entities (`records.ts:957`, cad D33): each entity holds its place instead. So the gates
+stood on an empty copy of their block, with no pins, and the netlist had no pins on them. The sync then wrote `design.nets = []` and
+every pad's net 0. The evidence fits every symptom:
+- ZONE offered "No net" only: it lists `design.nets` (`pcb-probe.ts:190`, the zone dialog's `facts.nets`).
+- Freeze showed "8 waiting": the board's state, read afterwards from the document's real blocks, found the nets again.
+- Unfreezing gave the nets new ids: no pad held an old id any more, and `design.nets` had no names to match.
+- Tracks and the zone kept the old ids: nothing remaps copper, so DRC found shorts between a dead id and a real net, and the zone on
+  a dead net filled nothing.
+
+A second cause shows only with D3's redefinition. A block whose record is put again makes the builder open the document anew from
+its records (`libs/mercator/render/src/cell-scenes.ts:271-275`), and the reopened header is the head's: the design as it was. So the
+follower read the old components. The update op now puts its refreshed design back on the open document (`pcb-modify.ts`), as every
+other op changes it in place ahead of its command.
+
+**#878's three causes, as the investigation first read them:**
 1. **The board sync is swallowed.** `boardFollowers` (`worker/pcb-followers.ts:175-206`, checked) wraps the sync in
    `catch { return command; }`. It plans against the old `document.header.pcb`, not the update's refreshed components,
    and `applyBoardPlan` appends a second header write built from the stale design (`pcb-board.ts:225-227`). Either the
@@ -344,6 +362,15 @@ Each spike answers one question, records the answer here with its evidence, and 
   a zone, a library update of its components. Answers: does `boardFollowers` throw, or does the second header write
   overwrite the first? Can a block be redefined in place in one undoable command with its inserts live? Which entities
   carry `net`, and are zone fills stored or derived?
+  - **Done (2026-12-17), by reading the code paths:** a worker spec needs a live document, cells and the edit layer, so a stub
+    host would test the stubs. The reproduction is the E2E of M7 instead.
+  - **Neither a throw nor the second header write.** The follower decoded the new symbols without their entities (§2.2, the
+    cause). Both header writes hold the same design object, changed in place, so the second only adds the nets.
+  - **A block can be redefined in place:** `blockReplaceCommand` (`libs/mercator/cad/src/style-records.ts:214`), which the
+    symbols' Update from library uses, keeps the record's and the BLOCK's handles and puts new shapes. The worker draws every
+    insert of it again (`worker/definition-change.ts`).
+  - **Copper:** `PcbShape.net` (`pcb.pg:125-127`) on a track (polyline), a via, a pour (hatch) and a copper shape, all in model
+    space. Fills are derived: the page fills each zone (`boardWithFills`).
 - **S2 (#885): pours in 3D, reproduced.** A unit test that builds `board3d` from a fab board with a full-board pour and
   many clearance holes, counting the pieces and triangles that reach the mesh. Answers: where the pour is lost.
 - **S3 (#876): the models in the packs.** Measure LibrePCB's models across every pinned library (Base, Connectors, the
@@ -397,8 +424,19 @@ Each spike answers one question, records the answer here with its evidence, and 
   `translations.json`), full screen on the window's own element (`pcb-board3d-panel`), Fit on `bounding-box-circles`.
   `translations.json` is not among `modelHashes`' files and Mercator has no translation golden, so neither needs a run.
   Not yet type-checked (with the rest, at the end).
-- [ ] Spikes S1–S9 (§5).
-- [ ] M1–M7 (§6).
+- [x] S1 (§5): the cause found (§2.2), and the redefinition's mechanism.
+- [x] M1 written (2026-12-17), not yet type-checked or run:
+  - #878: `stateDecoder` keeps the document's blocks;
+  - D1: the name breaks a tie, `BoardSyncPlan.renumbered`, and `applyBoardPlan` moves copper (`ownerEntities`, `readShapes`);
+  - D2: the follower logs and says `pcbBoardFollowFailed`, and the update op puts its design back after a reopen;
+  - D3: `createBlocks` redefines (`redefine`, `blockReplaceCommand`), the page leaves the copy's own names free
+    (`PcbComponentFacts.blocks`), and the board's footprints keep their place, their pads read from the block (`BoardPartFacts.pads`);
+  - D4: `markerNetNames` (`drc.pg`): a first pad's name, `#id` for an id nothing names, and net 0 as `noNetName()` ("∅"), which
+    the Checks window words (`app.pcbDrcNoNet`).
+  - Tests: `pcb-board-sync.test.ts` (ids kept through an update, a merge, the name tie, the block's pads), `drc.test.ts` and
+    `pcb-checks-state.spec.ts` (the words).
+- [ ] Spikes S2–S9 (§5).
+- [ ] M2–M7 (§6).
 
 ## 8. Risks
 

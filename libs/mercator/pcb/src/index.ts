@@ -24,7 +24,7 @@ export { makeBoxSymbol, parsePinTable, PinRow, PinTable } from './generated/boxs
 export { netlist, junctionsNeeded, Schematic, SchematicNet, SchematicPinType, Netlist, DanglingEnd, JunctionPoint, SheetWire, SheetPin, SheetJunction, SheetLabel, SheetLabelKind, SheetNoConnect, SheetSymbol, SheetSymbolPin, SheetBus, SheetBusSegment, busMembers } from './generated/schematic';
 export { erc, ErcMarker, ErcPart, ErcGate, ErcSeverity } from './generated/erc';
 // The design rule check of a board (docs/mercator_pcb_PRD.md §5.6 B7, D13).
-export { drc, Board, BoardNet, BoardTrack, BoardVia, BoardPad, BoardZoneFill, BoardOutline, BoardSilk, BoardCourtyard, BoardKeepOut, DrcRules, DrcNetClass, DrcMarker, DrcSeverity, DrcPair, DrcLengthGroup } from './generated/drc';
+export { drc, noNetName, Board, BoardNet, BoardTrack, BoardVia, BoardPad, BoardZoneFill, BoardOutline, BoardSilk, BoardCourtyard, BoardKeepOut, DrcRules, DrcNetClass, DrcMarker, DrcSeverity, DrcPair, DrcLengthGroup } from './generated/drc';
 // Teardrops (§5.9 A6), on clipper2-ts as the pours are.
 export * from './teardrops';
 // L3's KiCad reader, for the parts page's "Import KiCad parts…" (docs/mercator_pcb_PRD.md §5.4 L8).

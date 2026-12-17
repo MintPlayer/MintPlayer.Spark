@@ -273,6 +273,8 @@ export interface PcbComponentFacts {
   readonly libraryModified: string;
   readonly name: string;
   readonly changedLocally: boolean;
+  /** The names of its own blocks, its gates' symbols and its footprints: an update from the library redefines them (followups PRD D3). */
+  readonly blocks: readonly string[];
 }
 
 /** A part waiting in the unplaced tray (§5.6 B2): its designator, its component's name and its footprint. */

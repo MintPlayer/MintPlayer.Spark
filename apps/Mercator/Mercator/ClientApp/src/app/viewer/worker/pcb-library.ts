@@ -23,6 +23,7 @@ export function pcbComponents(host: StylesHost): { components: PcbComponentFacts
       libraryModified: component.libraryModified,
       name: component.name,
       changedLocally: component.changedLocally,
+      blocks: [...component.gates.map((gate) => gate.symbolBlock), ...component.footprints.map((choice) => choice.block)],
     })),
     blocks: document.blockRecords.entries().map((block) => block.name),
   };

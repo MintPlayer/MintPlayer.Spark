@@ -9264,6 +9264,11 @@
       "fr": "Aucun net du design ne correspond à ces noms.",
       "nl": "Geen net van het ontwerp past bij die namen."
     },
+    "messagePcbBoardFollowFailed": {
+      "en": "The board could not follow this change, and is not in step with the schematic: {0}",
+      "fr": "La carte n'a pas pu suivre cette modification et ne correspond plus au schéma : {0}",
+      "nl": "De print kon deze wijziging niet volgen en loopt niet meer gelijk met het schema: {0}"
+    },
     "messagePcbLibraryFailed": {
       "en": "The library could not be changed: {0}",
       "fr": "La bibliothèque n'a pas pu être modifiée : {0}",
@@ -11783,6 +11788,11 @@
       "en": "Checks are for PCB designs.",
       "fr": "Les contrôles sont réservés aux conceptions de circuits imprimés.",
       "nl": "Controles zijn er voor printontwerpen."
+    },
+    "pcbDrcNoNet": {
+      "en": "copper without a net",
+      "fr": "du cuivre sans net",
+      "nl": "koper zonder net"
     },
     "pcbChecksReason": {
       "en": "Reason",

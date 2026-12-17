@@ -80,7 +80,13 @@ function stateDecoder(host: StylesHost, states: ReadonlyMap<string, RecordObject
     const owner = referenceKey(record['owner']);
     if (owner !== undefined) parts.set(owner, [...(parts.get(owner) ?? []), [handle, record]]);
   }
-  return (handle, record) => host.view.builder.detached(withReferredRecords([[handle, record], ...(parts.get(handle) ?? [])], states))[0] as Entity | undefined;
+  // A block the document holds is the document's, though the command puts its record: no record lists a block's entities (each
+  // holds its place instead), so a block decoded from its record alone is empty. A library update redefines its blocks, and the
+  // gates on them then had no pins: the netlist lost every net, and the board its nets (followups PRD S1, #878).
+  const document: CadDocument = host.view.builder.entities([]).document;
+  const held = new Set(document.blockRecords.entries().map((block) => hex(block.handle)));
+  const referable = new Map([...states].filter(([handle, record]) => record === null || record.$t !== 'BlockRecord' || !held.has(handle)));
+  return (handle, record) => host.view.builder.detached(withReferredRecords([[handle, record], ...(parts.get(handle) ?? [])], referable))[0] as Entity | undefined;
 }
 
 /** The records given, then the records of `states` they refer to and those refer to in turn, each once: what decodes them together. */
@@ -169,8 +175,10 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /**
  * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
- * go, a part's new footprint choice swaps its block, the pads take their new nets and the design's nets follow, in the same command.
- * Nothing while the design is frozen (D4): the page counts what waits. A failure returns the command alone.
+ * go, a part's new footprint choice swaps its block, the pads take their new nets, the copper of a net that is gone follows the net
+ * that took its pads, and the design's nets follow, in the same command. Nothing while the design is frozen (D4): the page counts
+ * what waits. A failure returns the command alone, and says so with its reason (followups PRD D2): it used to pass in silence, and
+ * the board fell out of step unseen.
  */
 async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
   const design = document.header.pcb;
@@ -199,9 +207,13 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
     if (!header && !touched) return command;
     const { plan, footprints } = await boardPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
-    const sync = applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name);
+    const sync = await applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name, new Set(after.keys()));
     return sync.operations.length === 0 ? command : joined(command, sync);
-  } catch {
+  } catch (error) {
+    console.error('The board could not follow the schematic.', error);
+    // The page splits a message at its colons: the reason keeps none.
+    const reason = (error instanceof Error ? error.message : String(error)).replace(/:/g, ' -');
+    host.post({ type: 'said', message: `pcbBoardFollowFailed:${reason}` });
     return command;
   }
 }

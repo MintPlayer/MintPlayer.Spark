@@ -1,3 +1,4 @@
+import { noNetName } from '@mintplayer/mercator-pcb';
 import { describe, expect, it } from 'vitest';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import { markerCounts, markerKey, markerText, visibleMarkers } from './pcb-checks-state';
@@ -33,6 +34,12 @@ describe('a marker', () => {
     expect(markerText(marker({ code: 'pinConflict', args: ['U1-1', 'U2-3', 'Output', 'PowerOut'] }), t)).toBe('U1-1 and U2-3 conflict: Output with Power output');
     expect(markerText(marker({ code: 'multipleNames', args: ['SDA', 'I2C_DATA'] }), t)).toBe('One net has several names: SDA, I2C_DATA');
     expect(markerText(marker({ code: 'unconnectedPin', args: ['R1', '2', '~'] }), t)).toBe('Pin R1-2 (~) is not connected');
+  });
+
+  it('says copper on no net in words on the board, and leaves a sheet\'s arguments as they are (followups PRD D4, #880)', () => {
+    const words = (key: string): string => ({ 'app.ercCodeShort': 'A short between {0} and {1}', 'app.pcbDrcNoNet': 'copper without a net' })[key] ?? key;
+    expect(markerText(marker({ code: 'short', sheet: '', args: ['GND', noNetName()] }), words)).toBe('A short between GND and copper without a net');
+    expect(markerText(marker({ code: 'short', args: ['GND', noNetName()] }), words)).toBe(`A short between GND and ${noNetName()}`);
   });
 });
 

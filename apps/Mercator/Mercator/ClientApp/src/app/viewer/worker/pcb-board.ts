@@ -36,6 +36,7 @@ import type { PcbBoardState, PcbTrayPart } from '../annotate/annotation.protocol
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
+import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, sheetItems, type SheetIndex } from './pcb-sheet';
 
 // The board side of a design (docs/mercator_pcb_PRD.md §5.6 B2, D4): the schematic read whole, the footprints on the board, and the
@@ -124,7 +125,9 @@ export async function boardPlan(
   const footprints = boardFootprints(document, await placedParts(host)).filter(({ records }) => !overlay.has(records[0][0]));
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {
     const part = entity.pcb!.part!;
-    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst };
+    // The pads its block has now: a library update redefines the block in place (followups PRD D3).
+    const pads = entity instanceof Insert ? padNumbers(entity.block) : undefined;
+    return { handle: records[0][0], id: part.id, footprint: part.footprint, padNets: part.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part.boardFirst, pads };
   });
   for (const [, entity] of overlay) {
     if (entity === null || !(entity instanceof Insert) || entity.pcb?.part === null || entity.pcb?.part === undefined) continue;
@@ -177,10 +180,11 @@ export const padNetsOf = (entries: readonly (readonly [string, number])[]): PcbP
 
 /**
  * The command that applies `plan` (named `name`), or an empty one: the footprints taken away, swapped (the part's new block, its
- * attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, and the design's nets.
- * `header` is the head's header record, which the design's command restores.
+ * attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, the copper of a net that
+ * is no net any more on the net that took its pads (followups PRD D1), and the design's nets. `header` is the head's header record,
+ * which the design's command restores. The copper the command itself changes (`own`) is left as the command leaves it.
  */
-export function applyBoardPlan(
+export async function applyBoardPlan(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
@@ -188,7 +192,8 @@ export function applyBoardPlan(
   plan: BoardSyncPlan,
   footprints: readonly PlacedCopy[],
   name: string,
-): Command {
+  own: ReadonlySet<string> = new Set(),
+): Promise<Command> {
   const byHandle = new Map(footprints.map((copy) => [copy.records[0][0], copy]));
   let command = emptyCommand(name);
   const erased = plan.remove.flatMap((handle) => {
@@ -221,6 +226,17 @@ export function applyBoardPlan(
     changed.set(handle, copy);
   }
   if (changed.size > 0) command = joined(command, replaceCommand(name, [...changed.values()]));
+
+  const board = boardOwner(document);
+  if (plan.renumbered.size > 0 && board !== null) {
+    const copper = [...(await ownerEntities(host, board))].filter(([handle, { entity }]) => !own.has(handle) && !changed.has(handle) && plan.renumbered.has(entity.pcb?.net ?? 0));
+    const shapes = await host.readShapes(
+      copper.map(([handle, { cell }]) => ({ handle, cell })),
+      true,
+    );
+    for (const { entity } of shapes) if (entity.pcb !== null && entity.pcb !== undefined) entity.pcb.net = plan.renumbered.get(entity.pcb.net) ?? entity.pcb.net;
+    if (shapes.length > 0) command = joined(command, replaceCommand(name, shapes));
+  }
 
   if (plan.netsChanged) {
     design.nets = [...plan.nets];
