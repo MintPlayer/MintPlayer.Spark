@@ -2713,3 +2713,30 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
         - The Lengths window is wide and scrolls.
     - **Left as it is:** a sheet symbol is picked by its outline, as every shape is, so the double click that opens the child is on its
       border, not inside it.
+- **2026-12-17, the PCB E2E faults behind #870's red shard, fixed in P6's pull request:** E2E 2/2 failed three PCB tests twice on
+  P5's head (run 50018871920 and its re-run), and P6's shard failed the same way. The queue's own run then passed, and P5 merged
+  (ee087d4c5) while the faults were being located, so the fixes ride here. Three faults, located from the logs and two local runs
+  with CI's browser coverage:
+  - **The page lost a line typed while a command waited on it.** Between two prompts (`request` null), and at a request the page
+    answers itself (a form, or a question to the worker: ROUTE asks for the board before each track), a typed line was not the
+    command's:
+    - Enter ran the last command again, since a dialog request ignores Enter. ROUTE then waited at "Start at a pad or at the end of a
+      track" for good: the desktop failure.
+    - A typed point was an unknown command.
+
+    The prompt shown is the request's, so the test, and a user, type at it. P5 asks the worker more after each edit (the links), which
+    made that wait long enough to hit. **Fixed in the page:** a line typed there is held (`type-ahead.ts`, with a spec) and answers the
+    command's next prompt; what is left when the command ends is the page's input; Escape drops it. AutoCAD keeps type-ahead the same
+    way.
+  - **The test helper for the action bar decided once.** The bar's priority nav measures again after its first layout, so "More" can
+    show at first and go once every button fits. The helper then waited 30 s for a "More" that never came back: the local tablet
+    failure (line 65, both local runs). It now decides again until a click lands.
+  - **The command strip's button left the strip hidden**, on CI only, on the tablet and the phone, right after a layout switch (line 82
+    of the outputs test, line 84 of the board test). **The cause is not located.**
+    - Ruled out: the viewer's state (a layout switch keeps it `ready`, so the strip stays in the page), the strip's own
+      outside-press handler (it leaves the button alone), a second viewer (the editor has one), and the dock's long press (touch
+      pointers only; Playwright's clicks are mouse events).
+    - Three local runs with coverage did not show it.
+
+    The helper now presses again only while the strip stays hidden (never hiding a shown one), up to three times. If it still fails,
+    its message carries the strip's state (buttons, strips, prompt, status, focus) for the next look.

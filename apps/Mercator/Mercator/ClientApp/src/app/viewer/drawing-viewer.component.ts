@@ -207,6 +207,7 @@ import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
 import { CommandHelpComponent } from './command-help.component';
 import { CommandStripFlash } from './command-strip-flash';
+import { holdsTypedLine, TypeAhead } from './type-ahead';
 import { CommandLineComponent, keepsKeys, typesItself, type CommandSuggestion } from './command-line.component';
 import { CommandPaletteComponent, type PaletteEntry } from './command-palette.component';
 import { ShapeClipboardService } from './shape-clipboard.service';
@@ -3491,6 +3492,8 @@ export class DrawingViewerComponent {
     if (tool instanceof CommandSession && !tool.done) {
       tool.escape();
       this.log(this.lang.t('app.commandCancelled'));
+      // What was typed ahead of a cancelled command goes with it.
+      this.typeAhead.clear();
     }
     this.drafting.set(null);
     this.commandPrompt.set(null);
@@ -3827,6 +3830,11 @@ export class DrawingViewerComponent {
   protected submitCommand(text: string): void {
     const typed = text.trim();
     const tool = this.tool;
+    // A line typed while the command waits on the page goes to its next prompt (`typeAhead`).
+    if (tool instanceof CommandSession && holdsTypedLine(tool)) {
+      this.typeAhead.hold(text);
+      return;
+    }
     const number = typedPointNumber(typed);
     if (number !== null && (!(tool instanceof CommandSession) || tool.takesPoint)) {
       this.log(typed);
@@ -3851,6 +3859,34 @@ export class DrawingViewerComponent {
     const id = commandOfTyped(this.keymap(), this.registry.commands.map((c) => c.id), typed);
     if (id === null) this.log(`${this.lang.t('app.commandUnknown')} ${typed}`);
     else this.runCommand(id);
+  }
+
+  /**
+   * The lines typed while the running command waits on the page (`holdsTypedLine`). Typed there, a line was lost: Enter ran the last
+   * command again (a dialog request ignores Enter) and left the command waiting at its prompt for good, and a point was an unknown
+   * command. P5's questions to the worker after each edit made that wait long enough for PR #870's E2E to hit it on CI.
+   */
+  private readonly typeAhead = new TypeAhead();
+
+  /** The next line typed ahead, to the command's prompt now up. */
+  private feedTypeAhead(session: CommandSession): void {
+    if (this.tool !== session || session.request === null || holdsTypedLine(session)) return;
+    const line = this.typeAhead.next();
+    if (line !== undefined) this.submitCommand(line);
+  }
+
+  /**
+   * The command ended with lines typed ahead: they are the page's own input now. A line that starts a command leaves the rest to its
+   * prompts; one that starts none leaves them to the page as well.
+   */
+  private replayTypeAhead(): void {
+    if (this.typeAhead.size === 0) return;
+    queueMicrotask(() => {
+      const line = this.typeAhead.next();
+      if (line === undefined) return;
+      this.submitCommand(line);
+      if (!(this.tool instanceof CommandSession)) this.replayTypeAhead();
+    });
   }
 
   /** A typed angle (§5.34): a bearing, clockwise from north, in the readout's unit (D10), as radians from +x. */
@@ -4000,10 +4036,13 @@ export class DrawingViewerComponent {
     if (session.done) {
       this.returnToSheet();
       this.endMeasure();
+      this.replayTypeAhead();
       return;
     }
     const request = session.request;
     if (request === null) return;
+    // A line typed while the command waited answers this prompt, once the page has set it up below.
+    if (this.typeAhead.size > 0 && !holdsTypedLine(session)) queueMicrotask(() => this.feedTypeAhead(session));
     // Annotation PRD D9 (M5): a new view asks for its part of the drawing in model space, then comes back to the sheet.
     if (this.followViewPrompt(request)) return;
     if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);

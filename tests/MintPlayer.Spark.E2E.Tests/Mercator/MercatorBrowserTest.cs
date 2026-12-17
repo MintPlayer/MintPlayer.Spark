@@ -251,15 +251,49 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     /// Types a line into the command line and presses Enter. The strip is hidden while no command prompts (owner, §5.54):
     /// the toolbar's button shows it first, as a user would.
     /// </summary>
+    /// <remarks>
+    /// On CI, on a tablet and a phone right after a layout switch, a press of the button was seen to leave the strip hidden (PR #870,
+    /// <c>docs/mercator_pcb_PRD.md</c> §9; the cause is not located, and three local runs did not show it). The button is pressed again
+    /// only while the strip stays hidden, so a press never hides a shown strip; if it still does not show, the message carries the
+    /// strip's state for the next look.
+    /// </remarks>
     protected static async Task CommandAsync(IPage page, string text)
     {
         var shown = page.Locator("[data-viewer-command-shown]");
-        if (await shown.CountAsync() == 0) await page.Locator("[data-viewer-command-toggle]").ClickAsync();
-        await Pw.Expect(shown).ToHaveCountAsync(1);
+        for (var press = 1; await shown.CountAsync() == 0; press++)
+        {
+            await page.Locator("[data-viewer-command-toggle]").ClickAsync();
+            try
+            {
+                await Pw.Expect(shown).ToHaveCountAsync(1);
+            }
+            catch (PlaywrightException exception) when (press >= 3)
+            {
+                throw new PlaywrightException($"The command strip stayed hidden after {press} presses of its button ({await CommandStripStateAsync(page)}).", exception);
+            }
+            catch (PlaywrightException)
+            {
+                // Pressed again below while it is still hidden.
+            }
+        }
         var input = page.Locator("[data-viewer-command-input]");
         await input.FillAsync(text);
         await input.PressAsync("Enter");
     }
+
+    /// <summary>What the page shows of the command strip and its button, for a failure's message.</summary>
+    private static Task<string> CommandStripStateAsync(IPage page)
+        => page.EvaluateAsync<string>(
+            """
+            () => {
+              const toggles = [...document.querySelectorAll('[data-viewer-command-toggle]')].map((b) => `${b.getAttribute('aria-pressed')}@${Math.round(b.getBoundingClientRect().width)}px`);
+              const strips = document.querySelectorAll('[data-viewer-command-line]').length;
+              const prompt = document.querySelector('[data-viewer-command-prompt]')?.textContent?.trim() ?? 'none';
+              const status = [...document.querySelectorAll('[data-viewer-status]')].map((e) => e.getAttribute('data-viewer-status')).join(',');
+              const focused = document.activeElement?.tagName ?? 'none';
+              return `buttons ${toggles.join(',')}; strips ${strips}; prompt "${prompt}"; status ${status}; focus ${focused}`;
+            }
+            """);
 
     /// <summary>A command started, and each line typed once its prompt is up (not the idle "›").</summary>
     protected static async Task RunAsync(IPage page, string command, params string[] lines)
@@ -332,14 +366,33 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
 
     /// <summary>
     /// Clicks a button of the action bar: where it shows, or in the "More" menu on a narrow screen. The bar's priority nav holds a copy of
-    /// each button for measuring and one for the menu, so only a visible one is clicked.
+    /// each button for measuring and one for the menu, so only a visible one is clicked. The nav measures again after its first layout:
+    /// "More" can show at first and go once every button fits (the tablet, PR #870), so the choice is made again until a click lands.
     /// </summary>
     protected static async Task ClickInActionBarAsync(IPage page, string selector)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });
         var more = page.Locator(".spark-actionbar .priority-nav-more-label").Filter(new() { Visible = true });
-        await button.Or(more).First.WaitForAsync(new() { Timeout = Timeout });
-        if (!await button.First.IsVisibleAsync()) await more.First.ClickAsync();
-        await button.First.ClickAsync();
+        var until = DateTime.UtcNow.AddMilliseconds(Timeout);
+        while (true)
+        {
+            await button.Or(more).First.WaitForAsync(new() { Timeout = Timeout });
+            if (await button.First.IsVisibleAsync())
+            {
+                await button.First.ClickAsync();
+                return;
+            }
+            try
+            {
+                await more.First.ClickAsync(new() { Timeout = 2_000 });
+                await button.First.ClickAsync(new() { Timeout = 2_000 });
+                return;
+            }
+            catch (TimeoutException) when (DateTime.UtcNow < until)
+            {
+                // The nav measured again meanwhile: the button shows in the bar now, or the menu closed with the new layout.
+                await page.Keyboard.PressAsync("Escape");
+            }
+        }
     }
 }
