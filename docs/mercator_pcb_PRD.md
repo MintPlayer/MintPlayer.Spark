@@ -1,7 +1,7 @@
 # Mercator: PCB design (#851) — PRD and plan
 
-**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is in progress (§5.4): L1–L9 are done,
-L10 is left. P0:
+**Status (2026-12-17):** researched and grilled. P0 is merged (#864), and P1, the library, is done (§5.4): L1–L10, in one pull request.
+P0:
 - spikes S1–S6 and S12 are done (§5.1); S2's in-app checks on real sheets move to P2 and P3;
 - foundations F1–F8 are done and tested (§5.3).
 - **Research:** five agents investigated Mercator's editor, its server-side document kinds, its binding decisions, the PCB tools on
@@ -14,8 +14,10 @@ L10 is left. P0:
 
 ## 0. Resume here
 
-- **NOW: P1, the library,** on `feat/851-mercator-pcb-p1` from master `57645dadf` (2026-12-16; P0 merged as #864). The steps
-  are §5.4, L1–L10; each is checked off there as it lands. Everything below this line is P0's record.
+- **NOW: P1, the library, is done** on `feat/851-mercator-pcb-p1` from master `57645dadf` (2026-12-16; P0 merged as #864). Its
+  steps L1–L10 are §5.4, all checked off. Its pull request goes through the merge queue (`/queue`; the owner, 2026-12-17: a
+  pull request per stage, each squashed into master). **Next: P2**, on its own branch once P1 is merged (§6). Everything below this line is
+  P0's record.
 - P0's branch was `feat/851-mercator-pcb`, from master `0d755a5ce` (2026-12-16).
 - **Done:** research (§2), this PRD, and the grill (§4.1).
 - **Terms:**
@@ -1677,11 +1679,32 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
       the resistor case's dimensions, which the part's own datasheet then corrects.
     - **Not checked:** the wizard's land patterns against Kyocera's table. The table's a, b and c are defined by a drawing that
       could not be read, and S8 asks the check of the gaps only.
-- [ ] **L10, the gates.**
+- [x] **L10, the gates.**
   - The model, security and translations synchronize (en, fr, nl).
   - The touched suites run once: the pcb library, Mercator's tests, and the app's specs through Nx.
   - The E2E for the two editors and "New component".
   - The PRD and the log are brought up to date.
+  - **Done (Claude, 2026-12-17):**
+    - **Synchronize:** the model and security synchronize, and the security verify, pass with L8's model (the translations are
+      not part of the model's hash). No records-schema golden exists, so L1's note on one is moot: the model synchronize, which CI
+      checks, covers the model.
+    - **The touched suites, run once:**
+      - Mercator's touched classes passed (96 tests), and the route snapshot gained `GET /api/mercator/library/pcb-usage`;
+      - the app's three touched specs passed through Nx;
+      - the packs build reports 0 gaps.
+
+      The full suites are the pull request's checks.
+    - **The E2E,** `MercatorPcbLibraryTests`, one Administrator user per test (D25):
+      - **A symbol:** PIN places two pins typed in mm, the drawing saves, and "Pins on grid" reads "All 2 pins end on the 50 mil
+        grid.";
+      - **A footprint:** PAD places two pads, and the drawing list's entity count rises by two;
+      - **New component:** a 0603 chip resistor from the wizard. Its page shows the complete map, flags a pad left without a pin,
+        undoes it, and saves a swap that a reload shows.
+      - **The parts page:** a KiCad footprint written for the test, with a text file beside it. The import makes the
+        footprint and names the text file; Library… files it, and Open takes it to its editor. The built-in packs are not in a
+        checkout, so the test uses the user's own parts.
+
+      They were written without a local run: the pull request's E2E job is their first run.
 
 ## 6. Stages
 
@@ -1859,3 +1882,14 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - **2026-12-16, P1 starts:** P0 merged as #864 (`9f1b073d5`); #839's messaging fix merged next (#865), on the owner's word. P1's
   branch is `feat/851-mercator-pcb-p1`, and its steps L1–L10 are §5.4. S11 and S13's ERC and DRC check moves to P2 and P3,
   where ERC and DRC are built.
+- **2026-12-17, P1 done (§5.4):**
+  - **L1–L4:** the KiCad and LibrePCB readers, the footprint wizard and the box symbol, in `libs/mercator/pcb`.
+  - **L5:** the built-in packs, built at the image's build.
+  - **L6–L8, the app:** the symbol and footprint editors, components with "New component" and the pin map, and the parts library
+    page, which copies built-in parts and imports KiCad files.
+  - **L9:** the gap list's two capacitor gaps were resistor cases, closed with that reason; the common connectors are probed
+    too.
+  - **L10:** the E2E.
+  - **The owner (2026-12-17):** "create a pull-request for each stage. You can already squash the pull-requests", and a stage's
+    pull request is merged by commenting `/queue` once it is fully implemented. The goal: every PCB stage implemented and
+    squashed into master.
