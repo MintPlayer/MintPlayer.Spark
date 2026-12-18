@@ -15,7 +15,7 @@ import {
   type RecordObject,
   type RecordValue,
 } from '@mintplayer/mercator-cad';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import type { PolylineVertex } from '@mintplayer/mercator-core';
 import { mmToOunces, ouncesToMm, stackPlan, type BoardSetup, type BoardStack, type CopperLayerFacts } from '@mintplayer/mercator-snap';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from '../styles/styles-host';
 import { newLayer } from '../points/survey-setup';
@@ -142,12 +142,12 @@ function removeLayers(host: StylesHost, handles: readonly string[], name: string
 }
 
 /** OUTLINE's polyline (B1): closed, on the outline layer, in model space (the board). */
-export function outlineCommand(host: StylesHost, document: CadDocument, vertices: readonly Vec2[], name: string): Command {
+export function outlineCommand(host: StylesHost, document: CadDocument, vertices: readonly PolylineVertex[], name: string): Command {
   const { view } = host;
   const board = document.modelSpace();
   if (board === null) return emptyCommand(name);
   const edge = new LwPolyline();
-  for (const [x, y] of vertices) edge.vertices.push(new LwPolylineVertex(new XY(x, y)));
+  for (const [x, y, bulge] of vertices) edge.vertices.push(Object.assign(new LwPolylineVertex(new XY(x, y)), { bulge }));
   edge.isClosed = true;
   const layer = layerOfRole(document, PcbLayerRole.Outline) ?? currentLayer(document);
   addEntitiesCommand(name, [edge], board, layer, view.seed);

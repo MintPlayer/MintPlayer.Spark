@@ -9,8 +9,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1, M2, M3 and M5 are built and tried in the browser, and so are D36 and D37.
-- **Next:** D38, then M6 (moving parts), M7 and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M5 are built and tried in the browser.
+- **Next:** M6 (moving parts), M7 and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -356,6 +356,10 @@ Two researchers read the programs' own documentation; what a page did not say is
   is open in 2 places" with a button that goes there.
 - **D38 — Shapes can be joined, subtracted and intersected.** They are ordinary editing commands for closed shapes, in any drawing: UNION,
   SUBTRACT and INTERSECT, as in AutoCAD. OUTLINE gets a circle, a rounded rectangle and "from the selected shapes".
+  - Arcs stay arcs (`libs/mercator/core/src/combine.ts`), where Clipper, which the fills use, would make hundreds of short lines of them. One rule
+    decides: every edge is cut where shapes meet, and a piece stays when the result lies on exactly one side of it.
+  - When the edges found do not close, nothing changes and the command line says so. It never shows half a result.
+  - A shape the result leaves as it was keeps its handle, and a round hole is a circle.
 
 **Copper, vias and parts (D31)**
 
@@ -499,7 +503,7 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   - The current layer is the user's for the visit. The drawing's header keeps its own, so choosing a layer is no change to save.
   - **Found on the way:** copper drawn as a polyline kept only its last run as an obstacle for Route, because the router replaces an item added
     twice under one id. `addFixedTrack` in `router.pg` takes the whole line.
-- [ ] **M4 — An outline of any shape** (D36–D38). D36 and D37 are written; D38 is not.
+- [x] **M4 — An outline of any shape** (D36–D38). Tried: a board with round corners, a notch, a tab and a hole, and it stood like that in 3D.
 - [x] **M5 — Copper and vias** (S5; D39–D42, D48, D50–D52). Tried on a new design: two LEDs and a connector, joined by a track and by a track that
   changes to the bottom copper half-way. The labels stood at the right pins, one undo took back the track and its labels, and the check found only
   the four pins that nothing is joined to.

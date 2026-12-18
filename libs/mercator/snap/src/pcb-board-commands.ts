@@ -1,5 +1,5 @@
 import type { Draft } from '@mintplayer/mercator-cad';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import { bulgeOf, distance, type PolylineVertex, type Vec2 } from '@mintplayer/mercator-core';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun, type PointAnswer } from './command-session';
 import { defaultRole, inRing, ringOf, shapeAt, type LinkShape, type OutlineRole } from './link-shapes';
 import type { LinkedShapePick, PcbRulesSettings, ZoneSettings } from './pcb-place';
@@ -25,6 +25,8 @@ export const boardSetupCommand: CommandRun = async (io) => {
 };
 
 const corners = (a: Vec2, b: Vec2): Vec2[] => [a, [b[0], a[1]], b, [a[0], b[1]]];
+const straight = (points: readonly Vec2[]): PolylineVertex[] => points.map(([x, y]) => [x, y, 0]);
+const edgeDraft = (vertices: readonly PolylineVertex[]): Draft => ({ kind: 'polyline', vertices, closed: true });
 const outlineDraft = (points: readonly Vec2[], closed: boolean): Draft => ({ kind: 'polyline', vertices: points.map(([x, y]) => [x, y, 0] as const), closed });
 
 /** The dialog that answers OUTLINE's Drawing option (§5.8 J6): the drawing chosen, read by the page, as an {@link OutlineSource}. */
@@ -47,17 +49,78 @@ const CUTOUT = option('cutout', 'C');
 const HOLE = option('hole', 'H');
 const KEEP_OUT = option('keepOut', 'K');
 
+const CIRCLE = option('circle', 'C');
+const ROUNDED = option('rounded', 'R');
+const SHAPES = option('shapes', 'S');
+/** What the corners of a rounded board start at, in mm: the usual size around an M3 screw. */
+const CORNER_RADIUS = 3;
+
+/** A circle as two half circles. */
+export const roundOutline = ([x, y]: Vec2, radius: number): PolylineVertex[] => [[x + radius, y, 1], [x - radius, y, 1]];
+
+/** A rectangle between two corners, each corner an arc; the radius is at most half of the shorter side. Null when it has no size. */
+export function roundedOutline(a: Vec2, b: Vec2, radius: number): PolylineVertex[] | null {
+  const [x0, x1] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]];
+  const [y0, y1] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]];
+  const r = Math.min(radius, (x1 - x0) / 2, (y1 - y0) / 2);
+  if (!(r > 0)) return null;
+  const quarter = bulgeOf(Math.PI / 2);
+  const vertices: PolylineVertex[] = [
+    [x0 + r, y0, 0],
+    [x1 - r, y0, quarter],
+    [x1, y0 + r, 0],
+    [x1, y1 - r, quarter],
+    [x1 - r, y1, 0],
+    [x0 + r, y1, quarter],
+    [x0, y1 - r, 0],
+    [x0, y0 + r, quarter],
+  ];
+  // Where the arcs meet there is no side between them.
+  return vertices.filter(([x, y, bulge], i) => bulge !== 0 || distance([x, y], [vertices[(i + 1) % 8][0], vertices[(i + 1) % 8][1]]) > 1e-9);
+}
+
 /**
  * OUTLINE (B1): the board's edge, a closed polyline on the outline layer. Two corners give a rectangle, the default answer; P draws a
- * polygon corner by corner, C (or Enter, with three corners) closes it. A second outline inside the first is a cut-out. D takes the
- * edge from a drawing's shapes and keeps them linked (§5.8 J6).
+ * polygon corner by corner, C (or Enter, with three corners) closes it. C is a circle, R a rectangle with round corners, and S takes
+ * lines and shapes that are drawn already (command UI PRD D38). A second outline inside the first is a cut-out. D takes the edge from
+ * a drawing's shapes and keeps them linked (§5.8 J6).
  */
 export const outlineCommand: CommandRun = async (io) => {
-  const first = await io.point({ prompt: 'pcbOutlineFirst', options: [POLYGON, DRAWING] });
+  const first = await io.point({ prompt: 'pcbOutlineFirst', options: [POLYGON, CIRCLE, ROUNDED, SHAPES, DRAWING] });
   if (isOption(first, 'drawing')) return linkedOutline(io);
-  const vertices = await outlineFrom(io, 'pcbOutline', first);
+  if (isOption(first, 'shapes')) {
+    const entities = await io.select({ prompt: 'pcbOutlineShapes' });
+    if (entities.length > 0) io.modify('pcbOutline', entities, { kind: 'pcb', op: { op: 'outlineShapes' } });
+    return;
+  }
+  const vertices = isOption(first, 'circle') ? await circleOutline(io) : isOption(first, 'rounded') ? await roundedRectangle(io) : await cornersOutline(io, first);
   if (vertices !== null) io.modify('pcbOutline', [], { kind: 'pcb', op: { op: 'outline', vertices } });
 };
+
+async function cornersOutline(io: CommandIo, first: PointAnswer): Promise<PolylineVertex[] | null> {
+  const points = await outlineFrom(io, 'pcbOutline', first);
+  return points === null ? null : straight(points);
+}
+
+async function circleOutline(io: CommandIo): Promise<PolylineVertex[] | null> {
+  const center = await io.point({ prompt: 'circleCenter' });
+  if (!isPoint(center)) return null;
+  const radius = await io.distance({ prompt: 'radius', from: center, preview: (to) => [{ kind: 'circle', center, radius: distance(center, to) }] });
+  return typeof radius === 'number' && radius > 0 ? roundOutline(center, radius) : null;
+}
+
+async function roundedRectangle(io: CommandIo): Promise<PolylineVertex[] | null> {
+  const radius = await io.length({ prompt: 'pcbOutlineRadius', default: CORNER_RADIUS });
+  if (typeof radius !== 'number' || !(radius > 0)) return null;
+  const first = await io.point({ prompt: 'pcbOutlineFirst' });
+  if (!isPoint(first)) return null;
+  const drawn = (to: Vec2): Draft[] => {
+    const vertices = roundedOutline(first, to, radius);
+    return vertices === null ? [] : [edgeDraft(vertices)];
+  };
+  const other = await io.point({ prompt: 'pcbOutlineOther', from: first, preview: drawn });
+  return isPoint(other) ? roundedOutline(first, other, radius) : null;
+}
 
 /**
  * OUTLINE's Drawing option (§5.8 J6, D22): a drawing's closed shapes show over the board, and each one clicked is copied to it. The

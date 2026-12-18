@@ -25,6 +25,7 @@ import {
   arcOf,
   arcSegment,
   closestParameter,
+  combineShapes,
   cross,
   distance,
   distanceToSegment,
@@ -36,6 +37,7 @@ import {
   normalizeAngle,
   offsetPolyline,
   pointAt,
+  polylineArea,
   polylineOf,
   segmentLength,
   segmentsOf,
@@ -44,6 +46,7 @@ import {
   TAU,
   tangentAt,
   trimPolyline,
+  type CombineHow,
   type Polyline,
   type Segment,
   type Vec2,
@@ -70,6 +73,8 @@ export type KernelOp =
   | { readonly op: 'break'; readonly first: Vec2; readonly second: Vec2 }
   /** The entities chained end to end into the first's. */
   | { readonly op: 'join' }
+  /** Closed shapes joined, subtracted or intersected (command UI PRD D38); the last `tools` entities are what is taken away. */
+  | { readonly op: 'combine'; readonly how: CombineHow; readonly tools: number }
   /** Each entity into its parts. */
   | { readonly op: 'explode' }
   /** M5e's tools (§5.40): array, chamfer, stretch, lengthen, reverse, divide, measure, overkill. */
@@ -281,6 +286,8 @@ export function runKernel(entities: readonly Entity[], op: KernelOp, contents?: 
       return breakAt(entities[0], op.first, op.second);
     case 'join':
       return join(entities);
+    case 'combine':
+      return combine(entities, op.how, op.tools);
     case 'explode':
       return explode(entities, contents);
     default:
@@ -507,6 +514,57 @@ function join(entities: readonly Entity[]): KernelOutcome {
     ...outcome,
     replaced: [{ original: seed.entity, pieces: result }, ...used.slice(1).map((piece) => ({ original: piece.entity, pieces: [] as Entity[] }))],
   };
+}
+
+/** An entity's plan as a closed shape: closed, or drawn back to where it began. Null when it is open. */
+function closedPlan(polyline: Polyline): Polyline | null {
+  if (polyline.closed) return polyline;
+  const { vertices } = polyline;
+  const [first, last] = [vertices[0], vertices[vertices.length - 1]];
+  if (vertices.length < 3 || distance([first[0], first[1]], [last[0], last[1]]) > JOIN_TOLERANCE) return null;
+  return { vertices: vertices.slice(0, -1), closed: true };
+}
+
+/**
+ * UNION, SUBTRACT and INTERSECT (command UI PRD D38). Each edge of the result goes on from the shape it lies in, with that shape's layer and
+ * look; a shape the result leaves as it was is left alone. Nothing changes when nothing would be left, or when the shapes do not touch.
+ */
+function combine(entities: readonly Entity[], how: CombineHow, tools: number): KernelOutcome {
+  const outcome = none();
+  const shapes: { entity: Entity; plan: Polyline; tool: boolean }[] = [];
+  entities.forEach((entity, i) => {
+    const polyline = polylineOrRefuse(entity, outcome);
+    if (polyline === null) return;
+    const plan = closedPlan(polyline);
+    if (plan !== null) shapes.push({ entity, plan, tool: i >= entities.length - tools });
+    else if (!outcome.said.includes('combineOpen')) outcome.said.push('combineOpen');
+  });
+  const own = shapes.filter((shape) => !shape.tool);
+  const away = shapes.filter((shape) => shape.tool);
+  const enough = how === 'subtract' ? own.length > 0 && away.length > 0 : own.length > 1;
+  const nothing = (key: string): KernelOutcome => ({ ...outcome, said: outcome.said.length > 0 && !enough ? outcome.said : [...outcome.said, key] });
+  if (!enough) return nothing('combineTwo');
+  const result = combineShapes(how, own.map((shape) => shape.plan), away.map((shape) => shape.plan));
+  if (result === null) return nothing('combineFailed');
+  if (result.length === 0) return nothing(how === 'intersect' ? 'combineNoCommon' : 'combineNothingLeft');
+  if (result.length === own.length && result.every((one) => one.same)) return nothing('combineApart');
+
+  // The outer edge first: it takes the shape's place, and its holes are new.
+  const ordered = [...result].sort((a, b) => polylineArea(b.polyline.vertices) - polylineArea(a.polyline.vertices));
+  own.forEach(({ entity }, i) => {
+    const edges = ordered.filter((one) => one.from === i);
+    const pieces = edges.filter((one) => !one.same).map(({ polyline }) => {
+      // A round hole in a plate is a circle, with its centre and radius, also where the plate is a polyline.
+      const whole = singleArc(segmentsOf(polyline.vertices, true));
+      if (whole === null || Math.abs(whole.sweep) < TAU - 1e-6) return polylineEntities(entity, [polyline])[0];
+      const [x, y] = polyline.vertices[0];
+      return circleEntity(entity, whole.center, whole.radius, null, 0, heightsOf(entity)([x, y]));
+    });
+    if (edges.some((one) => one.same)) outcome.added.push(...pieces);
+    else outcome.replaced.push({ original: entity, pieces });
+  });
+  for (const { entity } of away) outcome.replaced.push({ original: entity, pieces: [] });
+  return outcome;
 }
 
 function explode(entities: readonly Entity[], contents?: (insert: Insert) => Entity[]): KernelOutcome {

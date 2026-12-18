@@ -458,7 +458,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
 const DRAWN_WIDTH = 0.25;
 
 /** A shape that can be a part of the board's edge; a text or a dimension on its layer is none. */
-const isCurve = (entity: Entity): boolean =>
+export const isCurve = (entity: Entity): boolean =>
   entity instanceof Line || entity instanceof LwPolyline || entity instanceof Polyline || entity instanceof Arc || entity instanceof Circle || entity instanceof Ellipse || entity instanceof Spline;
 
 /** The board's copper as the pieces that give their net to what touches them (D35). A pad without a net gives none, and takes none: the schematic says what it is on. */

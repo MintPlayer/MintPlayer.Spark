@@ -60,6 +60,7 @@ import {
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
+  outlineShapesCommand,
   ripupCommand as ripupEdit,
   routeCommand as routeEdit,
   zoneCommand as zoneEdit,
@@ -337,6 +338,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'outline') {
     // §5.6 B1: the board's edge on the outline layer.
     return finish(host, request, outlineCommand(host, documentOf(view), op.vertices, name), started, said);
+  }
+
+  if (op.op === 'outlineShapes') {
+    // Command UI PRD D38: what is drawn already becomes the board's edge.
+    const { command, taken } = await outlineShapesCommand(host, documentOf(view), name, request.entities);
+    return taken === 0 ? nothing('pcbOutlineShapesNone') : finish(host, request, command, started, said);
   }
 
   if (op.op === 'placeBoard') {

@@ -1,4 +1,5 @@
 export * from './angles';
+export * from './combine';
 export * from './commands';
 export * from './constructions';
 export * from './coordinates';

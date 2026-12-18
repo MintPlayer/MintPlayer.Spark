@@ -174,6 +174,8 @@ const ALL: ToolTree = [
       ],
     ],
     ['cleanup', 'app.toolGroupCleanup', ['erase', 'explode', 'overkill', 'reverse']],
+    // Closed shapes as one (command UI PRD D38).
+    ['combine', 'app.toolGroupCombine', ['union', 'subtract', 'intersect']],
   ]),
   single('organise', 'app.windowOrganise', 'tool-group', [...organise(false), ...NODE_COMMANDS.map((c) => c.id)]),
   single('properties', 'app.windowProperties', 'tool-properties', ['layers', 'properties', 'matchProperties', 'updateFromLibrary']),

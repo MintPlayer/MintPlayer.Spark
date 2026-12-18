@@ -1757,6 +1757,21 @@
       "fr": "arbre, mobilier, bibliothèque",
       "nl": "boom, meubel, bibliotheek"
     },
+    "cmdIntersect": {
+      "en": "Intersect",
+      "fr": "Intersection",
+      "nl": "Doorsnede"
+    },
+    "cmdIntersectTitle": {
+      "en": "Keep only what closed shapes have in common",
+      "fr": "Garder seulement ce que des formes fermées ont en commun",
+      "nl": "Alleen houden wat gesloten vormen gemeen hebben"
+    },
+    "cmdIntersectWords": {
+      "en": "overlap, common part, crop",
+      "fr": "partie commune, chevauchement",
+      "nl": "overlap, gemeenschappelijk deel"
+    },
     "cmdIsolateobjects": {
       "en": "Isolate objects",
       "fr": "Isoler les objets",
@@ -2508,9 +2523,9 @@
       "nl": "Printplaatomtrek"
     },
     "cmdPcbOutlineTitle": {
-      "en": "Draw the board's edge: two corners make a rectangle, P draws a polygon; an outline inside another is a cut-out",
-      "fr": "Dessiner le bord de la carte : deux coins font un rectangle, P dessine un polygone ; un contour dans un autre est une découpe",
-      "nl": "De rand van de printplaat tekenen: twee hoeken maken een rechthoek, P tekent een veelhoek; een omtrek binnen een andere is een uitsparing"
+      "en": "Draw the board's edge: two corners make a rectangle, and there are options for a polygon, a circle, round corners and shapes drawn already; an outline inside another is a cut-out",
+      "fr": "Dessiner le bord de la carte : deux coins font un rectangle ; en option un polygone, un cercle, des coins arrondis ou des formes déjà dessinées ; un contour dans un autre est une découpe",
+      "nl": "De rand van de printplaat tekenen: twee hoeken maken een rechthoek; als optie een veelhoek, een cirkel, ronde hoeken of vormen die er al staan; een omtrek binnen een andere is een uitsparing"
     },
     "cmdPcbOutlineWords": {
       "en": "board shape, edge, border, contour, size of the board",
@@ -3332,6 +3347,21 @@
       "fr": "allonger, déformer",
       "nl": "uitrekken, langer maken, vervormen"
     },
+    "cmdSubtract": {
+      "en": "Subtract",
+      "fr": "Soustraire",
+      "nl": "Aftrekken"
+    },
+    "cmdSubtractTitle": {
+      "en": "Take closed shapes away from others: a notch, a slot, a hole",
+      "fr": "Retirer des formes fermées d’autres formes : une encoche, une fente, un trou",
+      "nl": "Gesloten vormen van andere aftrekken: een inkeping, een sleuf, een gat"
+    },
+    "cmdSubtractWords": {
+      "en": "cut out, remove a shape, notch, difference",
+      "fr": "découper, enlever une forme, encoche, différence",
+      "nl": "uitsnijden, vorm weghalen, inkeping, verschil"
+    },
     "cmdSurveyIntersectBearingDistance": {
       "en": "Intersection of a bearing and a distance",
       "fr": "Intersection d'un gisement et d'une distance",
@@ -3666,6 +3696,21 @@
       "en": "take a group apart",
       "fr": "défaire un groupe",
       "nl": "groep uit elkaar halen"
+    },
+    "cmdUnion": {
+      "en": "Union",
+      "fr": "Union",
+      "nl": "Verenigen"
+    },
+    "cmdUnionTitle": {
+      "en": "Join closed shapes into one",
+      "fr": "Réunir des formes fermées en une seule",
+      "nl": "Gesloten vormen tot één vorm samenvoegen"
+    },
+    "cmdUnionWords": {
+      "en": "add shapes, combine, merge shapes, weld",
+      "fr": "ajouter des formes, combiner, souder",
+      "nl": "vormen optellen, combineren, vormen samenvoegen"
     },
     "cmdUnisolateobjects": {
       "en": "Show all objects",
@@ -9029,6 +9074,36 @@
       "fr": "Lignes redessinées à partir des codes : {0} nouvelles, {1} modifiées, {2} supprimées.",
       "nl": "Lijnen opnieuw uit de codes getekend: {0} nieuw, {1} gewijzigd, {2} verdwenen."
     },
+    "messageCombineApart": {
+      "en": "These shapes do not touch each other.",
+      "fr": "Ces formes ne se touchent pas.",
+      "nl": "Deze vormen raken elkaar niet."
+    },
+    "messageCombineFailed": {
+      "en": "These shapes could not be combined. Nothing was changed.",
+      "fr": "Ces formes n’ont pas pu être combinées. Rien n’a été modifié.",
+      "nl": "Deze vormen konden niet gecombineerd worden. Er is niets gewijzigd."
+    },
+    "messageCombineNoCommon": {
+      "en": "These shapes have nothing in common. Nothing was changed.",
+      "fr": "Ces formes n’ont rien en commun. Rien n’a été modifié.",
+      "nl": "Deze vormen hebben niets gemeen. Er is niets gewijzigd."
+    },
+    "messageCombineNothingLeft": {
+      "en": "Nothing would be left. Nothing was changed.",
+      "fr": "Il ne resterait rien. Rien n’a été modifié.",
+      "nl": "Er zou niets overblijven. Er is niets gewijzigd."
+    },
+    "messageCombineOpen": {
+      "en": "Only closed shapes can be combined. Join turns lines that meet into one shape.",
+      "fr": "Seules des formes fermées peuvent être combinées. Joindre fait une seule forme de lignes qui se touchent.",
+      "nl": "Alleen gesloten vormen kunnen gecombineerd worden. Samenvoegen maakt één vorm van lijnen die elkaar raken."
+    },
+    "messageCombineTwo": {
+      "en": "Select at least two closed shapes.",
+      "fr": "Sélectionnez au moins deux formes fermées.",
+      "nl": "Selecteer minstens twee gesloten vormen."
+    },
     "messageCommandFailed": {
       "en": "The command stopped on an error: {0}",
       "fr": "La commande s'est arrêtée sur une erreur : {0}",
@@ -9843,6 +9918,11 @@
       "en": "That shape is taken already",
       "fr": "Cette forme est déjà prise",
       "nl": "Die vorm is al gekozen"
+    },
+    "messagePcbOutlineShapesNone": {
+      "en": "Select lines, arcs or shapes that are drawn on the board.",
+      "fr": "Sélectionnez des lignes, des arcs ou des formes dessinés sur la carte.",
+      "nl": "Selecteer lijnen, bogen of vormen die op de printplaat getekend zijn."
     },
     "messagePcbOutlineUpdated": {
       "en": "The board’s edge follows the drawing",
@@ -11014,6 +11094,11 @@
       "fr": "Pivoté",
       "nl": "Gedraaid"
     },
+    "optionRounded": {
+      "en": "Rounded",
+      "fr": "Arrondi",
+      "nl": "Afgerond"
+    },
     "optionSave": {
       "en": "Save",
       "fr": "Enregistrer",
@@ -11048,6 +11133,11 @@
       "en": "Shape",
       "fr": "Forme",
       "nl": "Vorm"
+    },
+    "optionShapes": {
+      "en": "Shapes",
+      "fr": "Formes",
+      "nl": "Vormen"
     },
     "optionSheet": {
       "en": "Whole sheet",
@@ -17184,6 +17274,11 @@
       "fr": "Coin opposé",
       "nl": "Tegenovergestelde hoek"
     },
+    "promptCombineShapes": {
+      "en": "Select closed shapes",
+      "fr": "Sélectionnez des formes fermées",
+      "nl": "Selecteer gesloten vormen"
+    },
     "promptConnectFirst": {
       "en": "Click the line to extend or trim, or a point to bring onto the other object, or <exit>",
       "fr": "Cliquez sur la ligne à prolonger ou raccourcir, ou un point à amener sur l'autre objet, ou <quitter>",
@@ -18109,6 +18204,16 @@
       "fr": "Cliquez à l’intérieur de la forme qui devient une zone d'exclusion",
       "nl": "Klik binnen de vorm die een verbodszone wordt"
     },
+    "promptPcbOutlineRadius": {
+      "en": "Radius of the corners",
+      "fr": "Rayon des coins",
+      "nl": "Straal van de hoeken"
+    },
+    "promptPcbOutlineShapes": {
+      "en": "Select the lines and shapes that make the edge",
+      "fr": "Sélectionnez les lignes et les formes qui font le bord",
+      "nl": "Selecteer de lijnen en vormen die de rand maken"
+    },
     "promptPcbPad": {
       "en": "Pad",
       "fr": "Pastille",
@@ -18763,6 +18868,16 @@
       "en": "Opposite corner",
       "fr": "Coin opposé",
       "nl": "Tegenoverliggende hoek"
+    },
+    "promptSubtractFrom": {
+      "en": "Select the shapes to keep",
+      "fr": "Sélectionnez les formes à garder",
+      "nl": "Selecteer de vormen die blijven"
+    },
+    "promptSubtractShapes": {
+      "en": "Select the shapes to take away",
+      "fr": "Sélectionnez les formes à retirer",
+      "nl": "Selecteer de vormen die eraf gaan"
     },
     "promptSurveyBearing": {
       "en": "Bearing",
@@ -22003,6 +22118,11 @@
       "en": "Clean up",
       "fr": "Nettoyer",
       "nl": "Opruimen"
+    },
+    "toolGroupCombine": {
+      "en": "Combine shapes",
+      "fr": "Combiner des formes",
+      "nl": "Vormen combineren"
     },
     "toolGroupConstructions": {
       "en": "Constructions",

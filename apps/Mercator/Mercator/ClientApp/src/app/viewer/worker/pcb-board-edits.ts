@@ -47,7 +47,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
-import { readBoard } from './pcb-board-items';
+import { isCurve, readBoard } from './pcb-board-items';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
 // mounting hole, and the rules. Each is part of one undoable command, which `pcb-modify.ts` finishes.
@@ -185,6 +185,21 @@ export async function ripupCommand(
   const handles = ripupHandles(routing, [...routing, ...model.zones], scope, new Set(picked.map((entity) => entity.handle)));
   const copies = await copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
   return { command: copies.length === 0 ? emptyCommand(name) : eraseCommand(name, copies.map((copy) => copy.records)), removed: copies.length };
+}
+
+/**
+ * OUTLINE's Shapes option (command UI PRD D38): lines, arcs and shapes drawn on the board go to the outline layer, where those that meet
+ * make its edge. They are no copper from then on, so a net and a track's width go.
+ */
+export async function outlineShapesCommand(host: StylesHost, document: CadDocument, name: string, picked: readonly SelectedEntity[]): Promise<{ command: Command; taken: number }> {
+  const layer = layerOfRole(document, PcbLayerRole.Outline);
+  const copies = layer === null ? [] : (await copiesOf(host, picked)).filter(({ entity }) => isCurve(entity) && entity.owner?.handle === document.modelSpace()?.handle);
+  for (const { entity } of copies) {
+    entity.layer = layer;
+    entity.pcb = null;
+    if (entity instanceof LwPolyline) entity.constantWidth = 0;
+  }
+  return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), taken: copies.length };
 }
 
 /** HOLE (B8): a mounting hole, a round pad of the board's own without copper or net, on the outline layer. */

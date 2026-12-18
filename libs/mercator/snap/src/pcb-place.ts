@@ -28,7 +28,7 @@ import {
   type RecordObject,
   type Similarity,
 } from '@mintplayer/mercator-cad';
-import type { Vec2 } from '@mintplayer/mercator-core';
+import type { PolylineVertex, Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
@@ -407,8 +407,10 @@ export type PcbOp =
   | { readonly op: 'placeFirst'; readonly libraryId: string; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
   /** §5.6 B1 (D9): the copper preset, the thickness, the weights and the finish (BOARDSETUP). */
   | { readonly op: 'stack'; readonly setup: BoardSetup }
-  /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE). */
-  | { readonly op: 'outline'; readonly vertices: readonly Vec2[] }
+  /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE); a corner's bulge makes an arc of the side after it. */
+  | { readonly op: 'outline'; readonly vertices: readonly PolylineVertex[] }
+  /** Command UI PRD D38: the picked lines, arcs and shapes put on the outline layer, where they make the board's edge (D36). */
+  | { readonly op: 'outlineShapes' }
   /** §5.6 B5: a route's new tracks and vias, and the tracks it shoved (by handle), as one step (ROUTE, DRAG). */
   | { readonly op: 'route'; readonly net: number; readonly tracks: readonly RouteTrack[]; readonly vias: readonly RouteViaPlace[]; readonly moved: readonly RouteMoved[]; readonly joins?: readonly number[] }
   /** §5.6 B6 (D12): a pour, its outline on a copper layer with its net and rules (ZONE). */

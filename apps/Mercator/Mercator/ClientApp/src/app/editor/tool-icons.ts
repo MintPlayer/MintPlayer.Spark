@@ -140,6 +140,10 @@ const MODIFY_ICONS: Readonly<Record<string, string>> = {
   fillet: icon(dashed('M3 8V13H8') + path('M3 2V8A5 5 0 0 0 8 13H14')),
   break: icon(path('M2 8H6M10 8H14') + dot(6, 8) + dot(10, 8)),
   join: icon(path('M2 11L7 7M9 7L14 11') + `<circle cx="8" cy="7" r="1.8" stroke="${ACCENT}"/>`),
+  // Two shapes that cross: as one, the first without the second, and what they have in common.
+  union: icon(path('M2 2H10V6H14V14H6V10H2Z')),
+  subtract: icon(path('M2 2H10V6H6V10H2Z') + dashed('M10 6H14V14H6V10')),
+  intersect: icon(dashed('M6 10H2V2H10V6M10 6H14V14H6V10') + path('M6 6H10V10H6Z')),
   explode: icon(path('M4 2.5H12M4 13.5H12M2.5 4V12M13.5 4V12')),
   array: icon('<rect x="2" y="2" width="5" height="5"/>' + ref('M9 2H14V7H9ZM2 9H7V14H2ZM9 9H14V14H9Z')),
   arrayrect: icon(
