@@ -1,6 +1,6 @@
 # Mercator: finding the right command — PRD and plan
 
-**Status (2026-12-18):** M1 to M8 and M14 are built. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
+**Status (2026-12-18):** M1 to M9 and M14 are built; M10 and M11 are written and being checked. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
 owner's override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8. The third (D55) added the enclosure: D56–D59 and
 M14.
 
@@ -10,11 +10,14 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 and M14 are built and tried in the browser.
-- **Next:** look at D8 in the browser, then the rest of M10 and the arrangements (M11). S1 and S3 are answered.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 and M14 are committed and tried in the browser.
+- **M10 and M11 are written, compile in the running app, and are not committed yet:** the code is in the working tree. §8 says under each what was
+  seen in the browser and what was not.
+- **Next:** finish the phone (D64: the drawing has 55% of the height, D26 asks for 60%), then the checks and the specs still listed under M10 and M11, then
+  commit, then M13.
 - **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in this pull request.
-- **Elsewhere:** M9 is ng-bootstrap's #509, finished by a session in that repository. M10 and S2 wait for its release.
-- **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
+- **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. A defect of its dock is to be reported there (M11).
+- **Before the pull request:** the list under M13. No spec written since M5 has run, except the few named there.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
@@ -308,6 +311,24 @@ Two researchers read the programs' own documentation; what a page did not say is
 - **D26 — On a phone the drawing gets at least 60% of the height.** One row of buttons on top, with the rest behind "More"; the tools come
   up as a sheet from below when asked for, and go when one is chosen; the drafting toggles join that sheet.
 
+- **D61 — One "Tools" column.** In "All tools" and Pythagoras all tools stand in one window (the pane `draw`), in groups by verb that fold under their
+  names. In AutoCAD they are two windows, Draw and Modify.
+  - **Why one:** the column scrolls and folds as a whole. Four windows under each other would each scroll on a laptop's screen, and folding a group
+    in one would give no room to the next. On a phone one window is exactly the one row with "More" of D26. The top bar loses eleven toggles.
+  - **No shipped id disappears** (TC D8). The windows and groups that hold nothing of the set any more stay in it as *spare* ones: they show only when
+    the user has something in them. So a change made before this still finds its window and its group.
+- **D62 — Where a group starts folded depends on the situation** (D10): "Draw" is open in a CAD drawing and folded in a schematic. The browser remembers
+  per situation what the user folded. There are four: a drawing, a sheet of a design, its board, and a part (a symbol or a footprint).
+- **D63 — The panels stand at the right**, across from the tools: Parts on a sheet; what is left and the layers on the board. Above the tools, as §6 first
+  had it, they would leave the tools half a column. The tools stay at the same place on each tab.
+  - While two sketches stand side by side, a click in the other one changes the tools but moves no window.
+- **D64 — On a narrow screen (under 992 px) every bar is one row that scrolls sideways.** This replaces D26's "More" for the top bar and its sheet
+  from below for the tools and toggles. D26's 60% stays the goal.
+  - **Why:** wrapped, the four bars took six rows and left the drawing 43% of a phone's height, with no room for a single row of tools.
+  - The command line and the search stay in view at the end of the top bar, since the search finds any tool. The tools are one row under the drawing,
+    with the rest behind the button bar's own "More".
+  - **Open:** 60% is not reached yet (M11). If hiding the scroll bars for a finger is not enough, the toggles go into another bar's row.
+
 **Finding by name**
 
 - **D15 — The search is a visible box in the top bar**, "Search tools", with Ctrl+K as its key. On a phone it is the magnifier it is today.
@@ -507,6 +528,9 @@ XREF shows the board in a drawing, and both follow what they show, within a seco
 
 `▾` is a flyout, with its commands in brackets; a click runs the first (D9). *Folded* groups show only their name.
 
+**This is the draft the sets were made from.** What ships is `tool-presets.ts`. It differs where a command can stand in one place only: Edit has the same
+twelve buttons everywhere, and placing parts is one group for the schematic and the board. The panels stand at the right (D63).
+
 **Every situation**
 - **Navigate:** Select ▾ (Select, Lasso, Quick select), Pan, Zoom ▾ (Extents, Window, In, Out), Measure ▾ (Distance, Area, Angle, Point).
 - **Properties:** Layers, Properties, Match properties.
@@ -654,21 +678,63 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
     without a coordinate system, as a design is.
   - **Found on the way:** going from the enclosure to the design in the same tab asked the enclosure's viewer for the design's 3D view, and the design
     opened on its sheet. It waits for the design's own viewer now.
-- [ ] **S2,** with M9's flyout. S1 and S3 are answered; S4 is postponed with M12.
-- [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
+- [ ] **S2,** with M9's flyout, which is installed now. S1 and S3 are answered; S4 is postponed with M12.
+- [x] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
   D20). Released before M10.
-  - Issue MintPlayer/mintplayer-ng-bootstrap#509. A first version is in the working tree of that checkout, on `feat/button-bar-flyouts`: uncommitted, its
-    specs never run, never seen in a browser. A session in that repository finishes it.
+  - **Merged on 2026-12-18** (MintPlayer/mintplayer-ng-bootstrap#509, #510), in `@mintplayer/ng-bootstrap` 22.43.0.
   - What M10 can count on: `flyout` on a button (its first is the default), `folded` on a group, the output `groupFold`, and the changes `flyout-add`
     and `flyout-remove`.
 - [ ] **M10 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
-  - **D8 is built (2026-12-18), not seen in the browser yet, its specs not run.** In a design, a sheet shows the schematic's tools and the board the
+  - **D8 is built (2026-12-18) and seen in the browser; its specs have not run.** In a design, a sheet shows the schematic's tools and the board the
     board's. Placing a part, swapping pins, the outputs and the library show on both. While customizing every button shows.
   - It needed no situation on the presets' buttons: a command already says its tab (`pcbSpace`, M1), and eleven more that open no tab are listed in
     `tool-commands.ts`. The search still finds the other tab's tools and goes there (D6).
-- [ ] **M11 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
+  - **The sets are written** (`tool-presets.ts`, D61, D62). A group says in which situations it starts folded, and a window or group that became spare keeps
+    its id. The search names the flyout a command stands in ("Tools › Draw › Circle").
+  - **The server takes a flyout** (D19): a change has exactly one of a name, a command or the mark `flyout`, and an id may start with `fly:`.
+  - What a user folds is kept by the browser per situation, under `mercator.foldedGroups`.
+  - **Seen at 1600 × 950:** 30 buttons on a sheet, 42 on the board, 47 in a drawing. §1 asks for about 40, so a drawing is above it: it has four groups open.
+    Also seen: Route's flyout by right click, and a folded group that stayed folded after going to the sheet and back.
+  - **Not seen yet:** a flyout by holding (S2) and by key, making and taking apart a flyout while customizing and saving it, the AutoCAD set, a symbol's
+    and a footprint's drawing, Dutch and French, and whether the four outputs' icons can be told apart.
+  - **Specs rewritten, never run:** `tool-presets`, `tool-tree`, `tool-bar-messages`, `tool-search`, and the server's `UserSettingsTests`.
+  - **Specs still to write:** `customize-panel.component` and `tool-set.service` (they use windows that are spare now), a new `folded-groups`, and a case for
+    `situationOf` in `tool-commands`.
+  - The texts `toolGroupPcbSchematic` and `toolGroupLines` may be unused now.
+- [ ] **M11 — The arrangements** (D11, D12, D14, D26, D64), on a desktop, a tablet and a phone.
+  - **Built:** an arrangement per situation, kept by the browser under `mercator.toolLayouts`. The old key `mercator.toolWindows` is no longer read (D21).
+    It switches with the tab, but not while more than one sketch is open (D63).
+  - **Widths are given in pixels, not left to the dock to fit:** the tools get six buttons a row, the panels 320 px, the drawing the rest. On a board the
+    layers' rows are small enough to show a layer's whole name.
+  - An arrangement is made and kept without the drawing's sketches. With them the dock floated every window, because a sketch cannot be closed.
+  - **Seen at 1600 × 950:** sheet, board, back again, and a plain drawing. Every window is docked, and nothing covers the drawing.
+  - **Phone (390 × 844), first try of D64:** the drawing has 461 px of 844, 55%. It had 43%. That was with a mouse's scroll bars, which a finger does not
+    get; the gain of that has not been measured. A correction after it has not been seen: the axis picture showed behind the command line's and the search's
+    buttons, and the row of tools was a little too low. The board has not been seen on a phone since D64.
+  - **Not seen yet:** a tablet, and Reset from the Windows menu.
+  - **Spec still to rewrite:** `tool-windows.spec.ts`. It imports `repairedLayout` and `withoutEvenWeights`, which are gone, so the spec build fails until then.
+  - **Found on the way:** the lists' least size had no effect, because the dock knows `minWidth` and `minHeight`, not `minSize`.
+  - **Found on the way, a defect of ng-bootstrap's dock, to be reported there as an issue:** when an arrangement without sizes takes another's place, the dock
+    measures a fitted pane while the splitter's inline width of the arrangement before it still stands. The tools' column came out at 165 px instead of 211.
+    The given widths avoid it here.
 - **M12 — Viewing offline** (D25, D27–D30): postponed, not in this pull request. It needs nothing of the others.
-- [ ] **M13 — Tests and texts:** the E2E of SC1–SC15, the count of visible buttons per situation, three languages, the PRDs this amends.
+- [ ] **M13 — Tests and texts:** the E2E of SC1–SC15 (without SC8, which is M12's), the count of visible buttons per situation, three languages, the PRDs
+  this amends.
+  - **E2E to fix** (`tests/MintPlayer.Spark.E2E.Tests/Mercator`; line numbers of 2026-12-18):
+    - the place form is gone, and PLACEBOARD goes on with the next part: `MercatorPcbSchematicTests` 74–78, 112–117, 171, 179–181; `MercatorPcbBoardTests`
+      73–76, 173–176; `MercatorPcb3dTests` 62–65; `MercatorPcbInterchangeTests` 65–68; `MercatorPcbOutputsTests` 71–74;
+    - `MercatorDraftingTests` 149–152, 1214, 1576–1579; `MercatorToolWindowsTests` 211; `MercatorDraftingStylesTests` 45–77;
+      `MercatorPointOnShapeTests` 233;
+    - everything that looks for a window which became spare (`data-tool-window*`), or for the key `mercator.toolWindows`: `MercatorBrowserTest`,
+      `MercatorDraftingTests`, `MercatorPcb3dTests`, `MercatorSketchPanesTests`, `MercatorSymbolsTests`, `MercatorToolWindowsTests`, `MercatorViewerTests`.
+  - **To run once, with no app running:** the suites of `mercator-snap`, `mercator-pcb`, `mercator-render` and `mercator-cad`; `@spark-apps/mercator:test`, which
+    also makes the production build; and `Mercator.Tests` for `PackBasicsTests`, `ProjectTests`, `RouteTableSnapshotTests` and `UserSettingsTests`.
+    - Run so far: ng-spark's `auth/core`, snap's `document-ties` and `document-link-commands`, one case of `ProjectTests`, and `RouteTableSnapshotTests`.
+    - Two specs went over their 5 s and have no cause named yet: `command-prompts` and `pages/shortcuts/shortcuts.component`.
+  - **The translations' goldens** in `MintPlayer.Spark.Tests`, in the commit that has the texts.
+  - **Built earlier and not seen in the browser:** the switch that dims the other layers, the copper's Gerber file, the Parts window on a phone, a plain
+    drawing that opens on Model, the alias LAYER, "copper line" in the search after its fix, the newest chip pictures and their notice, the bottom
+    side's names, and "Choose a drawing…" with a drawing chosen.
 
 **What the tests must hold on to:** every command stands in every set (TC D25); no shipped id disappears (TC D8; its test compares exact
 group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the one PCB test that counts on a design opening on Model.
@@ -680,7 +746,7 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
   button's tooltip says "right-click for more", and search shows where a command stands (D16).
 - **Icons must speak for themselves** (D24). Several look alike at this size, such as the four PCB outputs. M10 checks them side by side.
 - **One account's drawings shown to another** through the offline copies. D30 and its test.
-- **Two repositories.** M10 waits for a release of ng-bootstrap. The board's tools don't.
+- **Two repositories.** M10 waited for a release of ng-bootstrap, which is there now (22.43.0).
 - **Reading a board differently** (D35, D36) changes what an existing design's check, Gerber files and 3D view say. That is the point, but the
   sample designs' outputs must be compared before and after.
 - **The button bar has other users.** Everything new is optional, but one change type gets a new member, which breaks an exhaustive `switch`
@@ -695,3 +761,4 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
   (F10, F11); its main claims were checked in the code. It gave D32–D46, S5–S7, M3–M8 and Q6. The milestones behind them were renumbered.
 - **2026-12-18, during M7** — The owner's third round: the enclosure belongs to it (D55). One investigator read how the links of the PCB design's P5 work,
   which gave D56–D59, S8 and M14.
+- **2026-12-18, after M14** — ng-bootstrap 22.43.0 was released with M9, so M10 and M11 were written (D61–D63). The first look on a phone gave D64.
