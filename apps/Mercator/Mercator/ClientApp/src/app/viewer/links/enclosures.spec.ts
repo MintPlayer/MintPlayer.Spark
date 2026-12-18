@@ -1,3 +1,4 @@
+import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { RouteBoard } from '@mintplayer/mercator-snap';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
@@ -7,9 +8,6 @@ import { designsOf, Enclosures, enclosuresOf, type EnclosuresHost } from './encl
 
 // docs/mercator_command_ui_PRD.md D55-D58: which drawings belong together, what a design shows of its enclosure, and a connector that
 // goes where its cut-out was moved.
-
-const { records } = vi.hoisted(() => ({ records: { schema: 4 } }));
-vi.mock('../../import/drawing-records', () => ({ recordsOfDrawing: vi.fn(async () => ({ records })) }));
 
 const row = (key: string, kind: string, modifiedAt: string, links: LinkSourceRow['links'] = []): LinkSourceRow => ({ id: `drawings/${key}`, key, name: key, kind, modifiedAt, links });
 const known = (...rows: LinkSourceRow[]) => new Map(rows.map((one) => [one.key, one]));
@@ -57,6 +55,7 @@ describe('Enclosures', () => {
     modify: (name, _entities, change) => modified.push({ name, change }),
     editing: () => editing,
     say: (key, ...values) => said.push([key, ...values].join(':')),
+    recordsOf: async () => ({ schema: 4 }) as unknown as CadRecords,
     drawingKey: () => 'design',
     isDesign: () => true,
   });

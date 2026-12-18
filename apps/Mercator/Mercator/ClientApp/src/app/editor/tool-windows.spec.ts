@@ -259,7 +259,10 @@ describe('withToolPaneShown (styles PRD D54)', () => {
 
   it('opens the layers beside the drawing on a wide screen, across from the tools (command UI PRD D63)', () => {
     const shown = withToolPaneShown(defaultToolLayout(dockOf()), STYLES_PANE, dockOf());
-    expect(panesIn(shown.root)).toEqual(['draw', DRAWING_PANE, STYLES_PANE]);
+    // As wide as the default layout has a panel, and the tools as wide as they were: the drawing alone makes room.
+    const widths = columns(shown);
+    expect(widths.map(([panes]) => panes)).toEqual([['draw'], [DRAWING_PANE], [STYLES_PANE]]);
+    expect(widths.map(([, width]) => Math.round(width))).toEqual([229, 1600 - 229 - 320 - 28, 320]);
     expect(shown.floating).toEqual([]);
   });
 });
@@ -273,6 +276,47 @@ describe('withToolPane', () => {
     expect(windowOf(withToolPane(closeDockPane(moved, pane, dock.options), pane, dock), pane)!.bounds).toMatchObject({ left: 40, top: 90 });
     const tools = withToolPane(closeDockPane(start, 'draw', dock.options), 'draw', dock);
     expect(panesIn(tools.root)).toEqual(['draw', DRAWING_PANE]);
+  });
+
+  it('gives a window that opens beside the drawing its own width, not a third of the screen, whatever else stands there', () => {
+    const roundedColumns = (layout: DockLayoutSnapshot) => columns(layout).map(([panes, width]) => [panes, Math.round(width)]);
+    // From the default set to AutoCAD's: Modify comes, and Draw stays six buttons wide.
+    expect(roundedColumns(arrangedLayout(defaultToolLayout(dockOf()), dockOf(AUTOCAD)).layout)).toEqual(roundedColumns(defaultToolLayout(dockOf(AUTOCAD))));
+    // The tools of a drawing that stood alone.
+    const bare = { ...defaultToolLayout(dockOf([])), closed: [] };
+    expect(roundedColumns(withToolPane(bare, 'draw', dockOf()))).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 229 - 14]]);
+    // Two sketches beside each other make room in the ratio they have.
+    const two: DockLayoutSnapshot = {
+      root: {
+        kind: 'split',
+        direction: 'horizontal',
+        children: ['draw', DRAWING_PANE, 'sketch:1B'].map((pane) => ({ kind: 'stack', panes: [pane], activePane: pane })),
+        sizes: [229, 1029, 314],
+      },
+      floating: [],
+    };
+    expect(roundedColumns(withToolPane(two, STYLES_PANE, dockOf()))).toEqual([[['draw'], 229], [[DRAWING_PANE], 773], [['sketch:1B'], 236], [[STYLES_PANE], 320]]);
+    // With a list docked below the drawing: in the drawing's column, or across the whole width.
+    const column = (pane: string): DockLayoutNode => ({ kind: 'stack', panes: [pane], activePane: pane });
+    const under = (node: DockLayoutNode): DockLayoutNode => ({ kind: 'split', direction: 'vertical', children: [node, column(POINTS_PANE)], sizes: [600, 250] });
+    const row = (drawing: DockLayoutNode): DockLayoutNode => ({ kind: 'split', direction: 'horizontal', children: [column('draw'), drawing], sizes: [229, 1357] });
+    const inColumn = withToolPane({ root: row(under(column(DRAWING_PANE))), floating: [] }, STYLES_PANE, dockOf());
+    expect(roundedColumns(inColumn)).toEqual([[['draw'], 229], [[DRAWING_PANE, POINTS_PANE], 1357 - 320 - 14], [[STYLES_PANE], 320]]);
+    const across = withToolPane({ root: under(row(column(DRAWING_PANE))), floating: [] }, STYLES_PANE, dockOf()).root;
+    const above = { root: across?.kind === 'split' ? across.children[0] : null, floating: [] };
+    expect(roundedColumns(above)).toEqual([[['draw'], 229], [[DRAWING_PANE], 1357 - 320 - 14], [[STYLES_PANE], 320]]);
+    // Where the drawing would have less than a panel, the dock's shares stay.
+    const small = dockOf(AUTOCAD, { width: 992, design: true });
+    const tight: DockLayoutSnapshot = {
+      root: {
+        kind: 'split',
+        direction: 'horizontal',
+        children: ['draw', DRAWING_PANE].map((pane) => ({ kind: 'stack', panes: [pane], activePane: pane })),
+        sizes: [600, 378],
+      },
+      floating: [],
+    };
+    expect(columns(withToolPane(tight, 'modify', small))[2][1]).toBeLessThan(1);
   });
 
   it('opens a panel that never stood anywhere under those at the right, or among the tabs of a phone', () => {

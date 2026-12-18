@@ -8339,6 +8339,26 @@
       "fr": "Nom du nouveau style",
       "nl": "Naam van de nieuwe stijl"
     },
+    "leaveUnsaved": {
+      "en": "The last changes to \"{0}\" could not be saved. They are lost if you leave now.",
+      "fr": "Les dernières modifications de « {0} » n'ont pas pu être enregistrées. Elles seront perdues si vous quittez maintenant.",
+      "nl": "De laatste wijzigingen aan \"{0}\" konden niet worden opgeslagen. Ze gaan verloren als u nu weggaat."
+    },
+    "leaveUnsavedGo": {
+      "en": "Leave without saving",
+      "fr": "Quitter sans enregistrer",
+      "nl": "Weggaan zonder opslaan"
+    },
+    "leaveUnsavedStay": {
+      "en": "Stay",
+      "fr": "Rester",
+      "nl": "Blijven"
+    },
+    "leaveUnsavedTitle": {
+      "en": "Leave without your last changes?",
+      "fr": "Quitter sans vos dernières modifications ?",
+      "nl": "Weggaan zonder uw laatste wijzigingen?"
+    },
     "legalNoticeBody": {
       "en": "Mercator changed its terms of use and its privacy policy (version {0}, from {1}). They now say more clearly what Mercator keeps and which files it opens. Please read them. If you do not agree, you can delete your account.",
       "fr": "Mercator a modifié ses conditions d'utilisation et sa politique de confidentialité (version {0}, du {1}). Elles disent maintenant plus clairement ce que Mercator conserve et quels fichiers il ouvre. Merci de les lire. Si vous n'êtes pas d'accord, vous pouvez supprimer votre compte.",

@@ -1,8 +1,7 @@
 import { computed, signal } from '@angular/core';
-import { translation } from '@mintplayer/mercator-cad';
+import { translation, type CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import { PartMove, TieFollower, type Modification, type TiedPlace } from '@mintplayer/mercator-snap';
-import { recordsOfDrawing } from '../../import/drawing-records';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { EnclosureFacts } from '../annotate/annotation.protocol';
 import { linkIdOf, linkKeyOf, type LinkRow, type LinkSourceRow } from './document-links';
@@ -19,6 +18,8 @@ export interface EnclosuresHost {
   /** Whether this tab holds the edit lease; without it, nothing moves. */
   editing(): boolean;
   say(key: string, ...values: (string | number)[]): void;
+  /** Another drawing of the user's, as it is stored now. */
+  recordsOf(key: string): Promise<CadRecords>;
   drawingKey(): string;
   isDesign(): boolean;
 }
@@ -131,7 +132,7 @@ export class Enclosures {
 
   private async readOne(key: string): Promise<void> {
     if (this.stopped || !this.read.has(key)) return;
-    const { records } = await recordsOfDrawing(key);
+    const records = await this.host.recordsOf(key);
     const { facts } = await this.host.annotation.ask({ kind: 'enclosure', design: linkIdOf(this.host.drawingKey()), enclosure: linkIdOf(key), records });
     if (this.stopped || facts === null || !this.read.has(key)) return;
     this.facts.update((now) => new Map([...now, [key, facts]]));

@@ -198,7 +198,7 @@
       }
     } @else if (bars().get(pane); as groups) {
       <app-tool-bar
-        [name]="paneOptions()[pane].title ?? ''"
+        [name]="titleOf(pane)"
         [groups]="groups"
         [commands]="commands()"
         [messages]="isOwn(pane) ? ownMessages() : messages()"

@@ -289,6 +289,8 @@ import { DocumentLinks, hasConflict, linkIdOf } from './links/document-links';
 import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
 import { DESIGN_VIEWS, Enclosures, enclosuresOf } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
+import { recordsOfDrawing } from '../import/drawing-records';
+import { LeaveAskComponent } from './leave-ask.component';
 import { LinkSourceDialogComponent } from './links/link-source-dialog.component';
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
 import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
@@ -684,6 +686,9 @@ interface SketchFrame {
 /** The commands that hold something of the sketch they began in before they are answered: the hot grip, the selection to copy. */
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
 
+/** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'rasterStored']);
+
 const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
 
 function addStats(sum: FrameStats, stats: FrameStats): void {
@@ -768,6 +773,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBomDialogComponent,
     PcbBoardExportDialogComponent,
     LinkSourceDialogComponent,
+    LeaveAskComponent,
     LinkOutputAskComponent,
     PcbZoneDialogComponent,
     RenumberDialogComponent,
@@ -885,6 +891,26 @@ export class DrawingViewerComponent implements PartsHost {
   /** Saves what waits, then opens the snapshots: a snapshot is taken of the stored drawing (§5.44). A save that does not get through keeps the drawing as it is. */
   protected async openSnapshots(): Promise<void> {
     if (await this.editSession.whenSaved()) this.snapshotsOpen.set(true);
+  }
+
+  /** The question before the drawing is left with edits that could not be saved (command UI PRD D65), and what its answer goes to; null when none stands. */
+  protected readonly leaveAsk = signal<{ readonly answer: (leave: boolean) => void } | null>(null);
+
+  /**
+   * Another page of the app was asked for, or another drawing: the edits are saved first, for the page that comes next may read them
+   * (a design and its enclosure), and they were lost with this one before. When they cannot be, the user says whether to go.
+   */
+  async mayLeave(): Promise<boolean> {
+    // A worker still at work on something else has not told of an edit that waits.
+    if ((await this.editSession.whenSaved()) || this.editSession.save() === 'saved') return true;
+    this.answerLeave(false);
+    return new Promise((answer) => this.leaveAsk.set({ answer }));
+  }
+
+  protected answerLeave(leave: boolean): void {
+    const ask = this.leaveAsk();
+    this.leaveAsk.set(null);
+    ask?.answer(leave);
   }
 
   /** Once: both the live channel's message and the dialog's answer land here. */
@@ -1610,6 +1636,7 @@ export class DrawingViewerComponent implements PartsHost {
     modify: (name, entities, change) => this.modify(name, entities, change),
     editing: () => this.editSession.editing,
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    recordsOf: async (key) => (await recordsOfDrawing(key)).records,
     drawingKey: () => this.key(),
     isDesign: () => this.pcbDesign,
   });
@@ -7144,6 +7171,7 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   private send(request: ViewRequest): void {
+    if (!NEVER_EDITS.has(request.type)) this.editSession.mayEdit();
     this.worker?.postMessage(request);
   }
 

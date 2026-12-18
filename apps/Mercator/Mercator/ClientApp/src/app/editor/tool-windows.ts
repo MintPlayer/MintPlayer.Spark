@@ -326,7 +326,33 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
  */
 export function withToolPane(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
   const stood = layout.closed?.some((closed) => closed.pane === pane && closed.at.length > 0) === true;
-  return inside(openDockPane(layout, pane, dock.options, stood ? undefined : placeOf(layout, pane, dock)), dock);
+  const place = stood ? undefined : placeOf(layout, pane, dock);
+  const opened = inside(openDockPane(layout, pane, dock.options, place), dock);
+  if (opened.root === null || place?.kind !== 'beside' || (place.zone !== 'left' && place.zone !== 'right')) return opened;
+  return { ...opened, root: asWideAs(opened.root, pane, PANELS.has(pane) ? PANEL_WIDTH : COLUMN_WIDTH, dock.width) };
+}
+
+/**
+ * A window that opened beside the drawing for the first time, as wide as the default layout has it. The dock gives such a window a third
+ * of the room, and takes it from the tools as well, which then have four buttons a row instead of six. Here the drawing alone makes room,
+ * unless that would leave it less than a panel has: then the dock's shares stay. `room` is how wide `node` is, in pixels.
+ */
+function asWideAs(node: DockLayoutNode, pane: string, width: number, room: number): DockLayoutNode {
+  if (node.kind === 'stack') return node;
+  const { sizes, children } = node;
+  if (node.direction === 'vertical') return { ...node, children: children.map((child) => asWideAs(child, pane, width, room)) };
+  if (sizes === undefined) return node;
+  const at = children.findIndex((child) => child.kind === 'stack' && child.panes.includes(pane));
+  const total = sizes.reduce((sum, size, i) => (i === at ? sum : sum + size), 0);
+  // As wide as each was before the window came, when there was one divider less.
+  const before = room - DIVIDER * (children.length - (at < 0 ? 1 : 2));
+  const pixels = sizes.map((size) => (size / total) * before);
+  if (at < 0) return { ...node, children: children.map((child, i) => asWideAs(child, pane, width, pixels[i])) };
+  const drawn = children.map((child, i) => i !== at && panesIn(child).some(isSketchPane));
+  const had = pixels.reduce((sum, size, i) => (drawn[i] ? sum + size : sum), 0);
+  const has = had - width - DIVIDER;
+  if (has < PANEL_WIDTH) return node;
+  return { ...node, sizes: pixels.map((size, i) => (i === at ? width : drawn[i] ? (size / had) * has : size)) };
 }
 
 const withWindows = (layout: DockLayoutSnapshot, panes: readonly string[], dock: ToolDock): DockLayoutSnapshot =>

@@ -1,7 +1,7 @@
 # Mercator: finding the right command — PRD and plan
 
-**Status (2026-12-18):** M1 to M11 and M14 are built; M13 (the tests) is left. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
-owner's override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8. The third (D55) added the enclosure: D56–D59 and
+**Status (2026-12-18):** built, M1 to M11, M13 and M14; M12 (viewing offline) is postponed. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the
+others are Claude's proposals, open to the owner's override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8. The third (D55) added the enclosure: D56–D59 and
 M14.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_tool_customization_PRD.md` ("TC" below: the tool sets a user
@@ -10,13 +10,12 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M11 and M14 are committed and tried in the browser.
-- **Next:** M13: the failing specs listed there, then the browser tests, which are rewritten and have not run.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905, pull request #907. Everything but M12 is built and tried in the browser.
+- **Next:** the owner's checks: a real phone, and the shipped layouts (§6).
 - **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in this pull request.
 - **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. Two defects found while using it are reported there:
   #511 (the dock) and #512 (the priority nav), see M11.
-- **Before it is queued:** the list under M13.
-- **One pull request** for all of it (D47), queued when every milestone is done. It is open as a draft since 2026-12-18, at the owner's word.
+- **One pull request** for all of it (D47), queued when every milestone is done.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
 
@@ -330,6 +329,12 @@ Two researchers read the programs' own documentation; what a page did not say is
   - **The tools** are one row under the drawing, with the rest behind the button bar's own "More". **The tabs, the toggles and the coordinates** are rows
     that scroll sideways, without a scroll bar for a finger.
   - D26's sheet from below is dropped: the menus of "More" do what it was for.
+- **D66 — A window that opens beside the drawing for the first time is as wide as the default layout has it, and the drawing alone makes room.** The dock
+  gives such a window a third of the split, and takes that from the tools too. Going from the default set to AutoCAD's, Modify came at 501 px and Draw
+  shrank from 228 to 151 px, four buttons a row. Now both have 229 px.
+  - Where that would leave the drawing less than 320 px, the dock's shares stay. A window that stood somewhere before opens there again, as it did.
+  - A window that leaves the set stays on the page, hidden, as the dock keeps it. Its title was still read then, which threw an error on every render while
+    customizing; that was so on master too.
 
 **Finding by name**
 
@@ -501,6 +506,16 @@ XREF shows the board in a drawing, and both follow what they show, within a seco
     shows is left out, and so are texts, fills and hidden layers.
 - **D59 — Both at once, beside each other, in two browser tabs** (S8). Each saves within a second and the other follows it. With D58 the board already
   shows its enclosure, and the enclosure its board, so a second document in a pane would add little.
+
+**Leaving a drawing**
+
+- **D65 — A link of the app waits until the drawing is saved.** The editor saves one second after the last change. Closing the browser's tab asked first, but a
+  link inside the app (the menu, or the tabs of D56) took the page away at once, and that second's changes were lost. This was so in production. The browser
+  test of SC15 found it: the new enclosure was left before its reference to the board was saved, so the design never got its Enclosure tab.
+  - The drawing's route has a `canDeactivate` that saves what waits and lets the page go when the server has it. Tried: 316 ms from the click to the next page.
+    A drawing without changes is left at once.
+  - **When it cannot be saved** (the server refuses, another browser holds the drawing, or 10 s pass), a question says that the last changes are lost, with
+    "Stay" in front. Tried with a server that answers 503: staying keeps the drawing, and leaving again saves once the server does.
 
 ## 5. Questions for the owner
 
@@ -725,31 +740,23 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   - **A second one for that issue list:** the priority nav opens its menu inside its own bar, so a container that clips, as the dock's trays do, cuts it off. The
     button bar's "More" does not have this. A style of the editor makes the menu `fixed` here.
 - **M12 — Viewing offline** (D25, D27–D30): postponed, not in this pull request. It needs nothing of the others.
-- [ ] **M13 — Tests and texts:** the E2E of SC1–SC15 (without SC8, which is M12's), the count of visible buttons per situation, three languages, the PRDs
+- [x] **M13 — Tests and texts:** the E2E of SC1–SC15 (without SC8, which is M12's), the count of visible buttons per situation, three languages, the PRDs
   this amends.
-  - **E2E to fix** (`tests/MintPlayer.Spark.E2E.Tests/Mercator`; line numbers of 2026-12-18):
-    - the place form is gone, and PLACEBOARD goes on with the next part: `MercatorPcbSchematicTests` 74–78, 112–117, 171, 179–181; `MercatorPcbBoardTests`
-      73–76, 173–176; `MercatorPcb3dTests` 62–65; `MercatorPcbInterchangeTests` 65–68; `MercatorPcbOutputsTests` 71–74;
-    - `MercatorDraftingTests` 149–152, 1214, 1576–1579; `MercatorToolWindowsTests` 211; `MercatorDraftingStylesTests` 45–77;
-      `MercatorPointOnShapeTests` 233;
-    - **on a phone or a tablet, the top bar's buttons are there three times** (D64), so a locator there needs `:visible`, and some open from "More" first;
-    - everything that looks for a window which became spare (`data-tool-window*`), or for the key `mercator.toolWindows`: `MercatorBrowserTest`,
-      `MercatorDraftingTests`, `MercatorPcb3dTests`, `MercatorSketchPanesTests`, `MercatorSymbolsTests`, `MercatorToolWindowsTests`, `MercatorViewerTests`.
-  - **To run once, with no app running:** the suites of `mercator-snap`, `mercator-pcb`, `mercator-render` and `mercator-cad`; `@spark-apps/mercator:test`, which
-    also makes the production build; and `Mercator.Tests` for `PackBasicsTests`, `ProjectTests`, `RouteTableSnapshotTests` and `UserSettingsTests`.
-    - Run so far: ng-spark's `auth/core`, snap's `document-ties` and `document-link-commands`, one case of `ProjectTests`, and `RouteTableSnapshotTests`.
-    - Two specs went over their 5 s and have no cause named yet: `command-prompts` and `pages/shortcuts/shortcuts.component`.
-  - **Run on 2026-12-18:** `word-search` and `mercator-core`, `-snap`, `-render`, `-pcb` and `-cad` pass; so do the four classes of `Mercator.Tests` (112 tests), the
-    production build, and the goldens in `MintPlayer.Spark.Tests`, which needed no change. The app's specs: 1615 pass, 9 fail, and one file does not load.
-    The two specs that went over their 5 s passed.
-  - **The failing specs, all new in this branch and run for the first time.** What was read so far points at the specs and their test host, not at the app:
-    - `worker/pcb-arrange.spec` (4) and two of `worker/enclosure.spec`: `survey-host.testing.ts` has no `contentHead`, no `fonts`, and only the model space in
-      `layoutOwners`, so a schematic's sheets are not read;
-    - the third of `worker/enclosure.spec` (the arc's way round): it reads lines that were never applied to the drawing;
-    - `pcb-parts-library.service.spec` (2): a footprint row's `id` is the drawing's key, not its document id, and the Basics' file is gzipped;
-    - `links/enclosures.spec` does not load: Angular's test system refuses `vi.mock` of a relative import, so the host has to hand over the records.
-  - **The browser tests** are rewritten for the docked column, the flyouts and the Parts window, with `MercatorPcbWorkflowTests` new. They compile; none has run.
-  - **The translations' goldens** in `MintPlayer.Spark.Tests`, in the commit that has the texts.
+  - **Without a browser test of their own:** SC9's parts that Mercator ships, because the tests' server has no parts pack, and SC11's route by hand in the new
+    layout, which the tests of the board's tools cover by command.
+  - **Found by the tests, defects of the app:** D65 and D66.
+  - **Found by the tests, the tests' own:**
+    - `survey-host.testing.ts` knew only the model space in `layoutOwners`, and had no `contentHead` and no `fonts`, so a schematic's sheets were not read;
+    - Angular's test system refuses `vi.mock` of a relative import, so `Enclosures` is handed how to read another drawing's records;
+    - coverage makes a test of many parts some ten times slower: the auto-placement's tests have 60 s, and S6's speed test runs only with `MERCATOR_BENCH=1`;
+    - a spec that imported the parts pack's JSON from `Mercator.Pcb.Packs` made the app depend on a .NET project, which the app's image cannot build
+      (NETSDK1004). The check of the parts' names stands in `PackBasicsTests` now.
+  - **For who writes a browser test here:**
+    - a flyout that closed stays on the page, hidden, and so does a window that left the set: ask for what is visible;
+    - on a phone or a tablet the top bar's buttons are there three times (D64), and some open from "More" first;
+    - a tools column is 238 px with its divider, and Linux' letters make each bar a pixel higher than Windows'.
+  - **Seen in the browser on 2026-12-18, after the tests:** the AutoCAD and the Pythagoras set, the four outputs side by side on the board (each has its own
+    icon), and the phone's size again.
   - **Built earlier and not seen in the browser:** the switch that dims the other layers, the copper's Gerber file, the Parts window on a phone, a plain
     drawing that opens on Model, the alias LAYER, "copper line" in the search after its fix, the newest chip pictures and their notice, the bottom
     side's names, and "Choose a drawing…" with a drawing chosen.
@@ -781,3 +788,5 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
   which gave D56–D59, S8 and M14.
 - **2026-12-18, after M14** — ng-bootstrap 22.43.0 was released with M9, so M10 and M11 were written (D61–D63). The first look on a phone gave D64, and
   the owner the priority nav for its top bar.
+- **2026-12-18, the tests** — They found that the last second of work was lost when a link led away from a drawing (D65), and that a second tools window
+  took a third of the screen (D66).

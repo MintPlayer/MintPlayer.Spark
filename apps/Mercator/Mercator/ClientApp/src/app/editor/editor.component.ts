@@ -12,6 +12,7 @@ import {
   type DockLabels,
   type DockLayoutInput,
   type DockLayoutSnapshot,
+  type DockPanesOptions,
 } from '@mintplayer/ng-bootstrap/dock';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsPriorityNavComponent, BsPriorityNavItemTemplateDirective, BsPriorityNavMoreTemplateDirective } from '@mintplayer/ng-bootstrap/priority-nav';
@@ -232,6 +233,11 @@ export default class EditorComponent {
   /** The drawing's viewer: the windows run its commands and show its tool, the panes show its sketches and its bars. */
   protected readonly viewer = viewChild(DrawingViewerComponent);
 
+  /** The route's guard (command UI PRD D65): the drawing's edits are saved before the app shows anything else. */
+  mayLeave(): boolean | Promise<boolean> {
+    return this.viewer()?.mayLeave() ?? true;
+  }
+
   /** Whether the user is changing their tool windows: in every window at once, until Done (D17). */
   protected readonly customizing = signal(false);
 
@@ -248,6 +254,10 @@ export default class EditorComponent {
   private readonly opening = computed(() => openingPane(this.sketches(), this.drawingKind() === 'PcbDesign'));
   /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
   protected readonly paneOptions = computed(() => ({ ...this.toolOptions(), ...sketchPaneOptions(this.sketches(), this.open()) }));
+  /** A window's title. The dock keeps the content of a window that has left the user's set, and that one has no options. */
+  protected titleOf(pane: string): string {
+    return (this.paneOptions() as DockPanesOptions)[pane]?.title ?? '';
+  }
   /** The sketches that have a pane, by their layouts' owners: their buttons are marked. */
   protected readonly openSketches = computed<ReadonlySet<string>>(() => new Set(this.sketches().filter(({ pane }) => this.open().has(pane)).map(({ owner }) => owner)));
 
