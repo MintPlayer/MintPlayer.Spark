@@ -406,8 +406,9 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     protected static ILocator Tool(IPage page, string tool, string? window = null) =>
         page.Locator($"[data-tool-window{(window is null ? "" : $"='{window}'")}] [data-bb-action='command']:has([data-tool='{tool}'])");
 
-    /// <summary>The tools a flyout lists while it is open.</summary>
-    protected static ILocator FlyoutTool(IPage page, string tool) => page.Locator($".button-bar-panel [data-bb-action='command']:has([data-tool='{tool}'])");
+    /// <summary>The tools a flyout lists while it is open. A closed one stays on the page, hidden, so only what is seen counts.</summary>
+    protected static ILocator FlyoutTool(IPage page, string tool) =>
+        page.Locator($".button-bar-panel [data-bb-action='command']:has([data-tool='{tool}'])").Filter(new() { Visible = true });
 
     /// <summary>Runs a tool that stands behind another's button: a right click lists them (command UI PRD D9).</summary>
     protected static async Task RunFlyoutToolAsync(IPage page, string button, string tool)

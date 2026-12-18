@@ -66,7 +66,8 @@ const facts = (parts: readonly PartToArrange[], more: Partial<ArrangeFacts> = {}
 });
 type Arrange = Extract<PcbOp, { op: 'arrange' }>;
 
-describe('PLACEALL', () => {
+// Each run arranges for real, which CI's coverage makes ten times slower.
+describe('PLACEALL', { timeout: 60_000 }, () => {
   it('arranges the parts that wait, shows them, and places them once they are kept', async () => {
     const { asked, data, ops } = await run('pcbPlaceAll', { dialog: facts([part(3, 1), part(4, 1)]), choices: ['keep'] });
     expect(data).toEqual([[PCB_ARRANGE_DIALOG, { selected: [] }]]);

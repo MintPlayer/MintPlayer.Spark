@@ -1130,6 +1130,25 @@ public class MercatorDraftingTests : MercatorBrowserTest
         EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "and it is still there when the drawing opens again");
     }
 
+    /// <summary>
+    /// Command UI PRD D65: the editor saves a second after the last change, and a link of the app took the page away before that,
+    /// with what was drawn last.
+    /// </summary>
+    [Fact]
+    public async Task What_was_drawn_just_before_a_link_leads_away_is_saved()
+    {
+        var (page, key) = await NewDrawingAsync("leave-at-once", "Leave");
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await CommandAsync(page, "L");
+        await CommandAsync(page, "0,0");
+        await CommandAsync(page, "10,0");
+        await CommandAsync(page, "");
+        // The menu's group of drawings is folded, so the link is followed by script; it is the router's all the same.
+        await page.Locator("a[href^='/query/my-drawings']").First.EvaluateAsync("(link) => link.click()");
+        await page.WaitForURLAsync(url => url.Contains("/query/my-drawings", StringComparison.Ordinal), new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line is saved before the drawing closes");
+    }
+
     [Fact]
     public async Task The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu()
     {
@@ -1147,7 +1166,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var column = (await draw.BoundingBoxAsync())!;
         (column.X + column.Width).Should().BeLessThanOrEqualTo(canvas.X, "the tools stand left of the drawing");
         Math.Abs(canvas.X + canvas.Width - main.X - main.Width).Should().BeLessThanOrEqualTo(1, "which reaches to the main area's edge");
-        Math.Abs(canvas.X - main.X - 243).Should().BeLessThanOrEqualTo(2, "the column is six buttons and its divider wide");
+        Math.Abs(canvas.X - main.X - 238).Should().BeLessThanOrEqualTo(2, "the column is six buttons and its divider wide");
 
         // Its first line is what is always at hand, and the touch-only Add and Remove are hidden by a mouse's pointer. Select is armed,
         // so it is pressed.

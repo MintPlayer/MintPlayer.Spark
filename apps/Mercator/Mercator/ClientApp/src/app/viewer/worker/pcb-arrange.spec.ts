@@ -70,8 +70,9 @@ describe('what Place all arranges', () => {
     const { parts, fixed, outline, beside } = await facts(opened(SCHEMATIC, ''));
     expect(parts).toHaveLength(3);
     expect([fixed, outline, beside]).toEqual([[], null, null]);
-    const [r1, r2, j1] = parts;
-    expect(parts.map(({ stands }) => stands)).toEqual([undefined, undefined, 'edge']);
+    // In the order of their designators.
+    const [j1, r1, r2] = parts;
+    expect(parts.map(({ stands }) => stands)).toEqual(['edge', undefined, undefined]);
     expect(r1.pads.map(({ x }) => x)).toEqual([-0.8, 0.8]);
     expect(r1.pads[1].net).toBeGreaterThan(0);
     expect(r1.pads[1].net).toBe(r2.pads[0].net);
@@ -119,9 +120,10 @@ describe('Place all', () => {
     expect(said).toEqual([]);
     const { footprints, pads } = await board(host);
     expect(footprints.map(({ x, y, rotation }) => rounded([x, y, rotation]))).toEqual([[0, 5, 0], [10, 5, 90], [20, 5, 0]]);
+    // Two pads each of J1, R1 and R2: R1's second and R2's first are MID.
     const nets = pads.map(({ net }) => net);
-    expect(nets[1]).toBeGreaterThan(0);
-    expect(nets[1]).toBe(nets[2]);
+    expect(nets[3]).toBeGreaterThan(0);
+    expect(nets[3]).toBe(nets[4]);
     expect((await facts(host)).parts).toEqual([]);
     expect((await arrange(host, { place: [{ part: parts[0].id, at: [0, 0], rotation: 0, bottom: false }] })).said).toEqual(['pcbPartPlaced']);
 

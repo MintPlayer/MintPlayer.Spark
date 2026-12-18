@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mercator.Pcb;
 using Mercator.Pcb.Packs;
 
@@ -89,5 +90,24 @@ public sealed class PackBasicsTests
         var list = PackBasics.List();
         list.Select(basic => basic.Id).Should().OnlyHaveUniqueItems();
         list.Where(basic => basic.Smd is null && basic.Tht is null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Each_part_of_the_list_has_a_name_synonyms_and_a_name_for_its_group_in_the_three_languages()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "apps", "Mercator", "Mercator", "App_Data", "translations.json")))
+            root = Path.GetDirectoryName(root)!;
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "apps", "Mercator", "Mercator", "App_Data", "translations.json")));
+        var texts = json.RootElement.GetProperty("app");
+
+        // The keys as the page makes them (basics.ts).
+        static string Capital(string id) => char.ToUpperInvariant(id[0]) + id[1..];
+        var list = PackBasics.List();
+        var keys = list.SelectMany(basic => new[] { $"pcbBasic{Capital(basic.Id)}", $"pcbBasic{Capital(basic.Id)}Words", $"pcbBasicGroup{Capital(basic.Group)}" }).Distinct();
+
+        list.Count.Should().BeGreaterThan(25);
+        keys.Where(key => new[] { "en", "fr", "nl" }.Any(language =>
+            !texts.TryGetProperty(key, out var text) || !text.TryGetProperty(language, out var value) || string.IsNullOrWhiteSpace(value.GetString()))).Should().BeEmpty();
     }
 }

@@ -15,10 +15,20 @@ const square = (id: number, size: number, pads: ArrangePart['pads'] = [], stands
 const board = (w: number, h: number): number[] => [0, 0, w, 0, w, h, 0, h];
 const input = (parts: readonly ArrangePart[], more: Partial<ArrangeInput> = {}): ArrangeInput => ({ parts, fixed: [], outline: board(40, 30), holes: [], edgeClearance: 0.5, grid: 0.5, ...more });
 
-describe('Place all (docs/mercator_command_ui_PRD.md D45)', () => {
+// A design is arranged once for every test that looks at the outcome: it takes thousands of rounds, and under CI's coverage each is ten times slower.
+const arranged = new Map<number, { design: ReturnType<typeof makeDesign>; result: Arrangement }>();
+function arrangedDesign(count: number) {
+  let known = arranged.get(count);
+  if (known === undefined) {
+    const design = makeDesign(count);
+    arranged.set(count, (known = { design, result: arrange(inputOf(design)) }));
+  }
+  return known;
+}
+
+describe('Place all (docs/mercator_command_ui_PRD.md D45)', { timeout: 60_000 }, () => {
   it('places every part inside the edge, on the grid, and none on another', () => {
-    const design = makeDesign(30);
-    const result = arrange(inputOf(design));
+    const { design, result } = arrangedDesign(30);
     expect(result.left).toEqual([]);
     expect(result.placed).toHaveLength(design.parts.length);
     const boxes = boxesOf(design.parts, result);
@@ -37,9 +47,9 @@ describe('Place all (docs/mercator_command_ui_PRD.md D45)', () => {
   });
 
   it('makes the same arrangement again, and another one for another seed', () => {
-    const design = makeDesign(10);
-    expect(arrange(inputOf(design))).toEqual(arrange(inputOf(design)));
-    expect(arrange(inputOf(design, { seed: 1 })).placed).not.toEqual(arrange(inputOf(design)).placed);
+    const { design, result } = arrangedDesign(10);
+    expect(arrange(inputOf(design))).toEqual(result);
+    expect(arrange(inputOf(design, { seed: 1 })).placed).not.toEqual(result.placed);
   });
 
   it('puts parts that share a connection beside each other', () => {
@@ -159,10 +169,9 @@ describe('Place all (docs/mercator_command_ui_PRD.md D45)', () => {
     }
   });
 
-  it('gives boards our own router finishes (S7)', { timeout: 60_000 }, () => {
+  it('gives boards our own router finishes (S7)', () => {
     for (const count of [10, 30]) {
-      const design = makeDesign(count);
-      const result = arrange(inputOf(design));
+      const { design, result } = arrangedDesign(count);
       const { total, routed, errors } = routeArrangement(design, result);
       expect(routed).toBe(total);
       expect(errors).toBe(0);

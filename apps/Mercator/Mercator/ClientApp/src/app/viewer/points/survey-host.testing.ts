@@ -43,9 +43,11 @@ const ROOT = '1E';
  */
 export function surveyHostOver(document: CadDocument): { host: SurveyHost; model: string } {
   const model = hexOf(document.modelSpace()!.handle);
+  const sheets = document.blockRecords.entries().filter(({ name }) => name.toLowerCase().startsWith(blockPaperSpaceName.toLowerCase()));
   const all = toRecords(document);
   const root = hexOf(document.rootDictionary!.handle);
-  return { host: hostOf({ schema: all.schema, document: all.document, records: all.records }, new Map(), document.header.handleSeed, model, root), model };
+  const layouts = [model, ...sheets.map(({ handle }) => hexOf(handle))];
+  return { host: hostOf({ schema: all.schema, document: all.document, records: all.records }, new Map(), document.header.handleSeed, layouts, root), model };
 }
 
 /** The handle of the paper space of `surveyHostWithSheet`'s drawing: a sheet whose unit is a millimetre, as a sheet with no plot settings is. */
@@ -112,12 +114,13 @@ export function reopened(host: SurveyHost): SurveyHost {
     const name = `${owner}:0:0:0`;
     cells.set(name, [...(cells.get(name) ?? []), [handle, record]]);
   }
-  return hostOf({ ...head, records }, cells, host.view.seed.take(), host.view.layoutOwners[0], host.view.rootHandle);
+  return hostOf({ ...head, records }, cells, host.view.seed.take(), host.view.layoutOwners, host.view.rootHandle);
 }
 
-/** The host of a drawing with this head and these cells. */
-function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed: number, model: string = MODEL_SPACE, root: string = ROOT): SurveyHost {
-  const isLayout = (cell: string): boolean => cell.startsWith(`${model}:`);
+/** The host of a drawing with this head and these cells. `layouts` are the handles of its layouts, the model space first. */
+function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed: number, layouts: readonly string[] = [MODEL_SPACE], root: string = ROOT): SurveyHost {
+  const ownerOf = (cell: string): string => cell.split(':')[0];
+  const isLayout = (cell: string): boolean => layouts.includes(ownerOf(cell));
   const layoutCells = [...cells.keys()].filter(isLayout);
   const document = fromRecords(head);
   const layersHandle = hexOf(document.layers.handle);
@@ -127,6 +130,9 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
   const styles = initStyles(head, document, root);
   const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
+    contentHead: head,
+    // No font is read in a spec: a text is as wide as the estimate says.
+    fonts: {},
     // The undo history, as the worker keeps it: `recorded` writes to it, and a step joined of several commands (`oneStep`) is one entry.
     history: new EditHistory(),
     builder: new CellSceneBuilder(head, [...cells].flatMap(([cell, records]) => (isLayout(cell) ? [] : records))),
@@ -142,8 +148,8 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     lineTypesHandle,
     textStylesHandle: hexOf(document.textStyles.handle),
     styleRecords: pick((handle, record) => handle === lineTypesHandle || record.$t === 'LineType'),
-    layoutOwners: [model],
-    cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: model, box: null })),
+    layoutOwners: [...layouts],
+    cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: ownerOf(name), box: null })),
     cellVersions: new Map([...cells.keys()].map((name) => [name, 1])),
     cellNumbers: new Map(layoutCells.map((name, i) => [name, i])),
     drawnCells: new Set(layoutCells.keys()),

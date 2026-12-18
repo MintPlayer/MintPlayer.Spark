@@ -58,8 +58,9 @@ public class MercatorViewerTests : MercatorBrowserTest
         if (name == "phone")
         {
             Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
-            // Command UI PRD D26: 61 % here; the bars took more than half of it before.
-            canvas.Height.Should().BeGreaterThanOrEqualTo(device.Height * 0.6f, "the drawing has most of a phone's screen");
+            // Command UI PRD D26: 61 % with Windows' letters and 59.8 % with Linux' own, which are a pixel higher in each bar; the bars
+            // took more than half of it before.
+            canvas.Height.Should().BeGreaterThanOrEqualTo(device.Height * 0.58f, "the drawing has most of a phone's screen");
         }
 
         // The distance tool (§5.53), in the first line of the tools on every screen. The toolbar no longer repeats it.

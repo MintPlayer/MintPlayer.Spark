@@ -236,7 +236,8 @@ describe('MOVEPART', () => {
   });
 });
 
-describe('S6: is it fast enough to follow the pointer?', () => {
+// A time says something on an idle machine alone, and nothing under CI's coverage: MERCATOR_BENCH=1, as S7's and the router's.
+describe.runIf(process.env['MERCATOR_BENCH'] === '1')('S6: is it fast enough to follow the pointer?', () => {
   const pads = Array.from({ length: 64 }, (_, i) => pad(100 + i, 'U1', 10 + i, i % 32, i < 32 ? 0 : 20));
   const own = pads.map((item, i) => {
     const down = i < 32 ? -1 : 1;

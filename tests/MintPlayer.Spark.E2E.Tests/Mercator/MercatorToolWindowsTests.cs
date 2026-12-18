@@ -272,7 +272,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await ExpectRunAsync(page, "draw", "move", "scale", "mirror");
         await Pw.Expect(mirror).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
-        var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasTextRegex = new Regex(@"^\s*Move to Draw\b") });
+        var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasTextRegex = new Regex(@"^\s*Move to Draw\s*$") });
         await Pw.Expect(target).ToBeVisibleAsync();
         await target.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
@@ -297,6 +297,9 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await page.Locator("[data-tool-set='autocad'] label").ClickAsync();
         await Pw.Expect(Movable(page, "modify", "connectTrim")).ToHaveCountAsync(0);
         await Pw.Expect(Movable(page, "modify", "trim")).ToBeVisibleAsync();
+        // Modify comes as wide as Draw, which keeps its six buttons a row: a window the dock had no place for got a third of the screen.
+        var (draw, modify) = ((await Window(page, "draw").BoundingBoxAsync())!, (await Window(page, "modify").BoundingBoxAsync())!);
+        Math.Abs(draw.Width - modify.Width).Should().BeLessThanOrEqualTo(2, "both hold six buttons a row");
         await page.Locator("[data-tool-set-offer-yes]").ClickAsync();
         await StoredAsync(page, stored => stored.Contains("\"toolPreset\":\"autocad\"") && stored.Contains("\"shortcutPreset\":\"autocad\""), "the set and its keys are saved");
 
@@ -310,7 +313,8 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(Movable(page, "modify", "extend")).ToBeVisibleAsync();
         await page.Locator("[data-tool-set='pythagoras'] label").ClickAsync();
         await page.Locator("[data-tool-set-confirm]").ClickAsync();
-        await Pw.Expect(Window(page, "modify")).ToHaveCountAsync(0);
+        // The dock keeps a window that left the set on the page, hidden.
+        await Pw.Expect(Window(page, "modify")).ToBeHiddenAsync();
         await Pw.Expect(Movable(page, "draw", "extend")).ToHaveCountAsync(0);
         await Pw.Expect(Movable(page, "draw", "connectTrim")).ToBeVisibleAsync();
 
@@ -344,7 +348,8 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(FlyoutTool(page, "lasso")).ToBeVisibleAsync();
         await FlyoutTool(page, "lasso").TapAsync();
         await Pw.Expect(FlyoutTool(page, "lasso")).ToHaveCountAsync(0);
-        await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "false");
+        // The button shows that one of its variants is in use, not its own tool.
+        await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "mixed");
         // A tap on the button itself runs its first tool, as ever.
         await Tool(page, "select").TapAsync();
         await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "true");
@@ -380,7 +385,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(prompt).ToHaveTextAsync("›");
 
         await circle.ClickAsync(new() { Button = MouseButton.Right });
-        var listed = page.Locator(".button-bar-panel [data-bb-action='command'] [data-tool]");
+        var listed = page.Locator(".button-bar-panel [data-bb-action='command'] [data-tool]").Filter(new() { Visible = true });
         await Pw.Expect(listed).ToHaveCountAsync(5);
         (await listed.EvaluateAllAsync<string[]>("(icons) => icons.map((icon) => icon.getAttribute('data-tool'))"))
             .Should().Equal("circle", "circle2p", "circle3p", "circleTtr", "circleTtt");
@@ -406,6 +411,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(Tool(page, "arc")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowLeft");
         await page.Keyboard.PressAsync("ArrowDown");
+        await Pw.Expect(FlyoutTool(page, "circle")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("ArrowDown");
         await Pw.Expect(FlyoutTool(page, "circle2p")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
@@ -472,7 +478,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
             var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
             var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
             var tools = (await Window(page, "draw").BoundingBoxAsync())!;
-            if (Math.Abs(canvas.X - main.X - 243) <= 2 && tools.X + tools.Width <= canvas.X && Math.Abs(canvas.X + canvas.Width - main.X - main.Width) <= 1) break;
+            if (Math.Abs(canvas.X - main.X - 238) <= 2 && tools.X + tools.Width <= canvas.X && Math.Abs(canvas.X + canvas.Width - main.X - main.Width) <= 1) break;
             if (clock.ElapsedMilliseconds > Timeout)
                 throw new Xunit.Sdk.XunitException($"The main area runs from {main.X} to {main.X + main.Width}, the tools from {tools.X} to {tools.X + tools.Width}, and the drawing from {canvas.X} to {canvas.X + canvas.Width}");
             await Task.Delay(50);

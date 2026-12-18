@@ -217,7 +217,8 @@ describe('PcbPartsLibraryService', () => {
 
   describe('a part placed from the Parts window (command UI PRD D44)', () => {
     const mineRow = (over: Partial<PartRow>): PartRow => ({ ...row('component', 'Mine', 'R_Network02'), source: 'mine', id: 'pcbcomponents/1', upstream: 'kicad/Device:R_Network02', ...over });
-    const ownFootprint = (id: string, name: string): PartRow => mineRow({ kind: 'footprint', id, name, upstream: `kicad/Resistor_SMD:${name}` });
+    /** The user's footprint as the list names it: by its drawing's key. */
+    const ownFootprint = (key: string, name: string): PartRow => mineRow({ kind: 'footprint', id: key, name, upstream: `kicad/Resistor_SMD:${name}` });
     /** The user's component as the server gives it, its first package the footprint `id`. */
     const stored = (id: string) => ({ attributes: [{ name: 'Footprints', dataType: 'AsDetail', isArray: true, objects: [{ attributes: [{ name: 'Footprint', dataType: 'Reference', value: id }] }] }] });
 
@@ -228,7 +229,7 @@ describe('PcbPartsLibraryService', () => {
       expect(made.map(({ name }) => name)).toEqual(['R_Net', 'R_Array_2']);
 
       spark.get.mockResolvedValue(stored('Drawings/fp-2'));
-      const again = await service.ownComponent(shipped, [mineRow({}), ownFootprint('drawings/fp-2', 'R_Array_2')]);
+      const again = await service.ownComponent(shipped, [mineRow({}), ownFootprint('fp-2', 'R_Array_2')]);
       expect(again).toEqual({ id: 'pcbcomponents/1', made: false });
       expect(spark.create).toHaveBeenCalledTimes(1);
     });
@@ -236,7 +237,7 @@ describe('PcbPartsLibraryService', () => {
     it('is a second copy, with the footprint in its name, when the user\'s copy has another footprint', async () => {
       const shipped = await service.shipped(row('component', 'Device', 'R_Network02'));
       spark.get.mockResolvedValue(stored('drawings/fp-3'));
-      expect(await service.ownComponent(shipped, [mineRow({}), ownFootprint('drawings/fp-3', 'R_Array_3')])).toMatchObject({ made: true });
+      expect(await service.ownComponent(shipped, [mineRow({}), ownFootprint('fp-3', 'R_Array_3')])).toMatchObject({ made: true });
       expect(JSON.stringify(spark.create.mock.calls[0][1])).toContain('R_Network02 (R_Array_2)');
     });
 
@@ -246,7 +247,8 @@ describe('PcbPartsLibraryService', () => {
         symbols: [{ library: 'Basic', licence: 'CC-BY-SA-4.0', hash: stamp('1'), part: symbol('X') }],
         footprints: [{ library: 'Basic', licence: 'CC-BY-SA-4.0', hash: stamp('2'), part: footprint('FP') }],
       };
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(data), { status: 200 })));
+      const packed = await new Response(new Response(JSON.stringify(data)).body!.pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(packed, { status: 200 })));
       try {
         await service.basics();
         const component = { ...network, name: 'X', gates: [{ name: 'A', symbol: 'Basic:X' }], footprints: [{ footprint: 'Basic:FP', pinPads: [] }] } as unknown as PackComponent;

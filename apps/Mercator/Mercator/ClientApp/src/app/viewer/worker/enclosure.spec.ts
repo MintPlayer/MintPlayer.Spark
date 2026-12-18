@@ -1,4 +1,4 @@
-import { addEntitiesCommand, Circle, fromRecords, Insert, Line, newEntitiesCommand, readDxf, replaceCommand, toRecords, transformEntity, translation, XYZ, type CadDocument, type CadRecords, type Entity } from '@mintplayer/mercator-cad';
+import { addEntitiesCommand, Arc, Circle, fromRecords, Insert, Line, newEntitiesCommand, readDxf, replaceCommand, toRecords, transformEntity, translation, XYZ, type CadDocument, type CadRecords, type Entity } from '@mintplayer/mercator-cad';
 import { BOARD_PRESET, importedDesignToDrawing, millimetreDrawing, readEagleDesign } from '@mintplayer/mercator-pcb';
 import type { LinkChange } from '@mintplayer/mercator-snap';
 import { describe, expect, it } from 'vitest';
@@ -159,14 +159,15 @@ describe('the enclosure on its board', () => {
     expect(facts.runs.length).toBeGreaterThan(4 * 24);
   });
 
-  it('keeps an arc’s way round under a mirrored placement', () => {
-    const drawing = readDxf(newDrawingBytes()).document;
-    const [first, last] = [[0, 0, 10, 0], [10, 0, 10, 10]].map(([x0, y0, x1, y1]) => Object.assign(new Line(), { startPoint: new XYZ(x0, y0, 0), endPoint: new XYZ(x1, y1, 0) }));
-    const { host, model } = surveyHostOver(drawing);
-    const document = documentOf(host);
-    addEntitiesCommand('Draw', [first, last], document.modelSpace()!, document.layers.get('0')!, host.view.seed);
-    expect(model).not.toBe('');
-    expect(rounded(enclosureRuns(enclosureLines(document, DESIGN, [-1, 0, 0, 1, 100, 0])))).toEqual([100, 0, 90, 0, 90, 0, 90, 10]);
+  it('is mirrored with its placement, an arc the other way round', async () => {
+    const { host, draw } = enclosure();
+    for (const [x0, y0, x1, y1] of [[0, 0, 10, 0], [10, 0, 10, 10]]) await draw(Object.assign(new Line(), { startPoint: new XYZ(x0, y0, 0), endPoint: new XYZ(x1, y1, 0) }));
+    await draw(Object.assign(new Arc(), { center: new XYZ(0, 0, 0), radius: 1, startAngle: 0, endAngle: Math.PI / 2 }));
+    const lines = enclosureLines(fromRecords(recordsOf(host)), DESIGN, [-1, 0, 0, 1, 100, 0]);
+    expect(rounded(enclosureRuns(lines.slice(0, 2)))).toEqual([100, 0, 90, 0, 90, 0, 90, 10]);
+    const quarter = enclosureRuns(lines.slice(2));
+    expect(rounded(quarter.slice(0, 2))).toEqual([99, 0]);
+    expect(rounded(quarter.slice(-2))).toEqual([100, 1]);
     // A quarter from east to north, seen in a mirror across the y axis: from west to north, clockwise.
     const mirrored = enclosureRuns([{ center: [0, 0], radius: 1, start: Math.PI, sweep: -Math.PI / 2 }]);
     expect(rounded(mirrored.slice(0, 2))).toEqual([-1, 0]);
