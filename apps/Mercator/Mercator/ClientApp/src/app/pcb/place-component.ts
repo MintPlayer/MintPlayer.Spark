@@ -55,7 +55,11 @@ const freeOf = (name: string, taken: ReadonlySet<string>): string => {
  * The design's copy of `item` (a loaded PcbComponent) and its gates' outlines: what the PLACE form answers. An update (C9) gives the
  * design's block names in `taken`: the new version's blocks take free names beside the old ones.
  */
-export async function placeChoice(item: PersistentObject, taken: ReadonlySet<string> = new Set(), times?: ReadonlyMap<string, string>): Promise<PlaceChoice> {
+export async function placeChoice(
+  item: PersistentObject,
+  taken: ReadonlySet<string> = new Set(),
+  times?: ReadonlyMap<string, string>,
+): Promise<PlaceChoice & { readonly source: ComponentSource }> {
   const gates = gatesOf(item);
   if (gates.length === 0) throw new PlaceRefused('pcbPlaceNoGate');
   if (gates.some((gate) => gate.symbol === null)) throw new PlaceRefused('pcbPlaceNoSymbol');

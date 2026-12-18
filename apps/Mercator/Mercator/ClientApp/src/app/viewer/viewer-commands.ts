@@ -149,7 +149,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: 'zoomWindow', group: 'view', aliases: [], name: 'app.zoomWindow' },
   { id: 'zoomIn', group: 'view', aliases: [], name: 'app.zoomIn' },
   { id: 'zoomOut', group: 'view', aliases: [], name: 'app.zoomOut' },
-  { id: 'layers', group: 'view', aliases: ['LA'], name: 'app.layers' },
+  { id: 'layers', group: 'view', aliases: ['LA', 'LAYER'], name: 'app.layers' },
   { id: 'measureDistance', group: 'measure', aliases: ['DI', 'DIST'], name: 'app.measureDistance' },
   { id: 'measureArea', group: 'measure', aliases: ['AA', 'AREA'], name: 'app.measureArea' },
   { id: 'measureAngle', group: 'measure', aliases: [], name: 'app.measureAngle' },

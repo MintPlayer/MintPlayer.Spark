@@ -374,6 +374,9 @@ public sealed partial class DrawingService
                 // When its entities last changed (PCB PRD §5.8, the settle rule): what a link to it compares with. A drawing saved
                 // before that time was kept takes its last change.
                 entitiesModifiedAt = d.EntitiesModifiedAt ?? d.ModifiedAt,
+                // The documents it copies from, as its last save said (command UI PRD D56): a design finds its enclosure, and an
+                // enclosure its designs, without reading another drawing.
+                links = d.Links.Select(link => new { sourceId = link.SourceId, kind = link.Kind }),
                 folder = d.FolderId is { } id ? folders?.GetValueOrDefault(id)?.Name : null,
                 // The folder's id (PCB PRD §5.4 L8): the PCB lists share one tree and each shows its own kind, so a folder's
                 // delete counts the other kinds in it from here.

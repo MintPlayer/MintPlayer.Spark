@@ -317,6 +317,58 @@ describe('JOIN', () => {
   });
 });
 
+describe('UNION, SUBTRACT and INTERSECT (command UI PRD D38)', () => {
+  const box = (x: number, y: number, w: number, h: number): LwPolyline =>
+    lwpolyline([[X + x, Y + y, 0], [X + x + w, Y + y, 0], [X + x + w, Y + y + h, 0], [X + x, Y + y + h, 0]], true);
+
+  it('make one shape in the place of the first, on its layer, and the others go', () => {
+    const [first, second] = [box(0, 0, 10, 10), circle(X + 10, Y + 5, 2)];
+    second.layer = new Layer('Other');
+    const outcome = runKernel([first, second], { op: 'combine', how: 'union', tools: 0 });
+    expect(outcome.replaced.map((r) => [r.original, r.pieces.length])).toEqual([[first, 1], [second, 0]]);
+    const [made] = outcome.replaced[0].pieces as LwPolyline[];
+    expect(made).toMatchObject({ isClosed: true, layer });
+    // The tab is one arc: the box's four corners, and the two where the circle comes out.
+    expect(made.vertices).toHaveLength(6);
+    expect(made.vertices.filter((v) => v.bulge !== 0)).toHaveLength(1);
+  });
+
+  it('cut a hole as a new shape, and leave the shape around it alone', () => {
+    const [plate, hole] = [box(0, 0, 10, 10), circle(X + 5, Y + 5, 2)];
+    const outcome = runKernel([plate, hole], { op: 'combine', how: 'subtract', tools: 1 });
+    expect(outcome.replaced.map((r) => [r.original, r.pieces.length])).toEqual([[hole, 0]]);
+    expect(outcome.added).toHaveLength(1);
+    expect(outcome.added[0]).toBeInstanceOf(Circle);
+    expect(outcome.added[0]).toMatchObject({ radius: 2, layer });
+  });
+
+  it('split a shape in two: the first part takes its place', () => {
+    const outcome = runKernel([box(0, 0, 10, 10), box(4, -1, 2, 12)], { op: 'combine', how: 'subtract', tools: 1 });
+    expect(outcome.replaced[0].pieces).toHaveLength(2);
+  });
+
+  it('take a polyline that comes back to its start for closed', () => {
+    const open = lwpolyline([[X, Y, 0], [X + 10, Y, 0], [X + 10, Y + 10, 0], [X, Y, 0]]);
+    const outcome = runKernel([open, box(5, 0, 10, 2)], { op: 'combine', how: 'union', tools: 0 });
+    expect(outcome.said).toEqual([]);
+    expect((outcome.replaced[0].pieces[0] as LwPolyline).isClosed).toBe(true);
+  });
+
+  it('say why nothing changed', () => {
+    const run = (how: 'union' | 'subtract' | 'intersect', tools: number, ...entities: Entity[]) => runKernel(entities, { op: 'combine', how, tools });
+    for (const [outcome, said] of [
+      [run('union', 0, box(0, 0, 1, 1), line(X, Y, X + 5, Y)), ['combineOpen']],
+      [run('union', 0, box(0, 0, 1, 1), box(5, 5, 1, 1)), ['combineApart']],
+      [run('intersect', 0, box(0, 0, 1, 1), box(5, 5, 1, 1)), ['combineNoCommon']],
+      [run('subtract', 1, box(0, 0, 1, 1), box(-1, -1, 5, 5)), ['combineNothingLeft']],
+      [run('subtract', 1, box(0, 0, 1, 1), box(5, 5, 1, 1)), ['combineApart']],
+    ] as const) {
+      expect(outcome).toMatchObject({ replaced: [], added: [], said });
+    }
+    expect(run('union', 0, box(0, 0, 1, 1), new TextEntity())).toMatchObject({ refused: ['TEXT'], replaced: [] });
+  });
+});
+
 describe('EXPLODE', () => {
   it('an LWPOLYLINE becomes lines and arcs, the first piece first; other types are refused by name', () => {
     const poly = lwpolyline([[X, Y, 0], [X + 4, Y, 1], [X + 4, Y + 4, 0]]);

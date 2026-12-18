@@ -343,7 +343,7 @@ public sealed class UserSettingsTests : MercatorTest
 
     private static UserSettingsRequest Tools(params ToolChangeRequest[] changes) => new(null, ToolChanges: [.. changes]);
 
-    /// <summary>A window of the user's own with a group and a button, a moved and a removed button, and a renamed group.</summary>
+    /// <summary>A window of the user's own with a group, a button and a flyout, a moved and a removed button, and a renamed group.</summary>
     private static ToolChangeRequest[] Customized() =>
     [
         new("remove", "cmd:break"),
@@ -352,6 +352,8 @@ public sealed class UserSettingsTests : MercatorTest
         new("place", "u-19c2a7", After: "draw", Before: "annotate", Data: new(Name: "My tools")),
         new("place", "u-5d10be", "u-19c2a7", Data: new(Name: "Daily")),
         new("place", "u-7f3a90", "u-5d10be", Data: new(Command: "line")),
+        new("place", "u-3e88c1", "u-5d10be", After: "u-7f3a90", Data: new(Flyout: true)),
+        new("place", "cmd:circle3p", "u-3e88c1", Before: "fly:circle"),
     ];
 
     [Fact]
@@ -363,7 +365,7 @@ public sealed class UserSettingsTests : MercatorTest
         var body = Body(await Get(sp));
         body.GetProperty("toolPreset").GetString().Should().Be("autocad");
         var changes = body.GetProperty("toolChanges").EnumerateArray().ToList();
-        changes.Select(c => c.GetProperty("op").GetString()).Should().Equal("remove", "set", "place", "place", "place", "place");
+        changes.Select(c => c.GetProperty("op").GetString()).Should().Equal("remove", "set", "place", "place", "place", "place", "place", "place");
         changes[0].GetProperty("id").GetString().Should().Be("cmd:break");
         changes[0].GetProperty("data").ValueKind.Should().Be(JsonValueKind.Null);
         changes[1].GetProperty("data").GetProperty("name").GetString().Should().Be("Edges and corners");
@@ -373,6 +375,10 @@ public sealed class UserSettingsTests : MercatorTest
         changes[3].GetProperty("parent").ValueKind.Should().Be(JsonValueKind.Null);
         changes[3].GetProperty("after").GetString().Should().Be("draw");
         changes[5].GetProperty("data").GetProperty("command").GetString().Should().Be("line");
+        changes[5].GetProperty("data").GetProperty("flyout").ValueKind.Should().Be(JsonValueKind.Null);
+        changes[6].GetProperty("data").GetProperty("flyout").GetBoolean().Should().BeTrue();
+        changes[7].GetProperty("parent").GetString().Should().Be("u-3e88c1");
+        changes[7].GetProperty("before").GetString().Should().Be("fly:circle");
     }
 
     [Fact]
@@ -385,7 +391,7 @@ public sealed class UserSettingsTests : MercatorTest
         await Put(sp, new UserSettingsRequest(null, "pythagoras", []));
         var stored = await StoredAsync();
         stored!.ToolPreset.Should().Be("autocad");
-        stored.ToolChanges.Should().HaveCount(6);
+        stored.ToolChanges.Should().HaveCount(8);
 
         await Put(sp, new UserSettingsRequest(null, null, [Change("alias", "PL")]));
         await Put(sp, new UserSettingsRequest(null, ToolPreset: "all", ToolChanges: []));
@@ -427,6 +433,10 @@ public sealed class UserSettingsTests : MercatorTest
         { "settings.toolData", new("place", "u-1") },
         { "settings.toolData", new("place", "u-1", Data: new()) },
         { "settings.toolData", new("place", "u-1", Data: new("Line", "line")) },
+        { "settings.toolData", new("place", "u-1", "draw/lines", Data: new(Flyout: false)) },
+        { "settings.toolData", new("place", "u-1", "draw/lines", Data: new(Command: "line", Flyout: true)) },
+        { "settings.toolData", new("set", "fly:circle", Data: new(Flyout: true)) },
+        { "settings.toolId", new("remove", "fly:") },
         { "settings.toolData", new("set", "draw/lines") },
         { "settings.toolData", new("set", "cmd:line", Data: new(Command: "arc")) },
         { "settings.toolName", new("place", "u-1", Data: new(Name: "  ")) },

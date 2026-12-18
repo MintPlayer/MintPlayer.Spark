@@ -461,6 +461,10 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
       }),
     );
   }
+  // A filled area drawn as copper is a zone there, which KiCad fills whole: it keeps clear of nothing, as here.
+  for (const area of model.areas) {
+    board.zones.push(assign(new KicadOutZone(), { net: area.net, copper: area.layer, points: [...area.points], priority: 100, minWidth: 0.1, connection: 'solid', removeIslands: false }));
+  }
   const all = model.copperCount >= 31 ? 0x7fffffff : (1 << model.copperCount) - 1;
   for (const keepOut of model.keepOuts) {
     const layers = keepOut.layers === all ? [] : Array.from({ length: model.copperCount }, (_, k) => k).filter((k) => (keepOut.layers & (1 << k)) !== 0);

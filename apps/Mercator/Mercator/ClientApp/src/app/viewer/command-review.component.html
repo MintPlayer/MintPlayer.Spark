@@ -1,0 +1,13 @@
+<bs-card data-bs-theme="dark">
+  <bs-card-body>
+    <p data-viewer-review-text>{{ review().text }}</p>
+    @if (note(); as text) {
+      <p class="note" data-viewer-review-note>{{ text }}</p>
+    }
+    <div class="buttons">
+      @for (option of review().options; track option.key) {
+        <button type="button" [color]="option.key === review().primary ? colors.primary : colors.secondary" (click)="answered.emit(option.alias)" [attr.data-viewer-review-answer]="option.key">{{ option.label }}</button>
+      }
+    </div>
+  </bs-card-body>
+</bs-card>

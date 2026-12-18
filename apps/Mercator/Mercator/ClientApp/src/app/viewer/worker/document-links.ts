@@ -26,7 +26,7 @@ function outlineFacts(document: CadDocument): LinkFacts[] {
   }));
 }
 
-/** The ties of a reference whose anchor moved since the tie (J7), or is gone from the copy. */
+/** The ties of a reference whose anchor moved since the tie (J7), or is gone from the copy. An update moves their shapes along (command UI PRD D57). */
 export function tieConflicts(link: DocumentLink): LinkConflict[] {
   const anchors = new Map(link.anchors.map((anchor) => [anchor.name, anchor]));
   return link.ties.flatMap((tie): LinkConflict[] => {

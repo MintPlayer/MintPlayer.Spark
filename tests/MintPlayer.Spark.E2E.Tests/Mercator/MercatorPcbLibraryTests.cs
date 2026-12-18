@@ -62,7 +62,7 @@ public class MercatorPcbLibraryTests : MercatorBrowserTest
         await SavedAsync(page);
 
         // Each pin's free end, 2.54 mm to the left of where it meets the body, is on the grid.
-        await Tool(page, "draw", "pcbPinsOnGrid").ClickAsync();
+        await Tool(page, "pcbPinsOnGrid").ClickAsync();
         await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("All 2 pins end on the 50 mil grid.", new() { Timeout = Timeout });
     }
 

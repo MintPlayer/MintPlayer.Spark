@@ -40,7 +40,7 @@ internal sealed record PackSourceCount(string Source, int Libraries, int Symbols
 
 /// <summary>
 /// The packs on disk (S12): <c>&lt;source&gt;/&lt;library&gt;.json.gz</c> per library, <c>index.json.gz</c> with every part and file,
-/// and <c>report.json</c>. JSON is the pack format's members as they are (camelCase fields, enums as numbers), every number
+/// <c>basics.json.gz</c> with the parts panel's Basics (<see cref="PackBasics"/>), and <c>report.json</c>. JSON is the pack format's members as they are (camelCase fields, enums as numbers), every number
 /// rounded to six decimals. The folder is built beside the target and swapped in whole, so a failed build leaves the old packs.
 /// </summary>
 internal static class PackOutput
@@ -51,6 +51,9 @@ internal static class PackOutput
         Converters = { new RoundedDouble() },
     };
 
+    /// <summary>As <see cref="PackJson"/>, with the Basics' own members in camelCase: the pack format's are so already.</summary>
+    internal static readonly JsonSerializerOptions BasicsJson = new(PackJson) { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
     private static readonly JsonSerializerOptions ReportJson = new()
     {
         IncludeFields = true,
@@ -59,7 +62,7 @@ internal static class PackOutput
         Converters = { new RoundedDouble() },
     };
 
-    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock, ModelManifest models)
+    public static void Write(IReadOnlyList<SourcedLibrary> libraries, string folder, PackReport report, Stopwatch clock, ModelManifest models, PackedBasics basics)
     {
         var target = Path.GetFullPath(folder);
         var building = target + ".building";
@@ -115,6 +118,7 @@ internal static class PackOutput
 
         WriteGzip(Path.Combine(building, "index.json.gz"), index);
         WriteGzip(Path.Combine(building, ModelsFile), models, ModelsJson);
+        WriteGzip(Path.Combine(building, "basics.json.gz"), basics, BasicsJson);
         report.Seconds = clock.Elapsed.TotalSeconds;
         File.WriteAllText(Path.Combine(building, "report.json"), JsonSerializer.Serialize(report, ReportJson));
         Replace(target, building);

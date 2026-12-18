@@ -24,7 +24,8 @@ class DocumentLink {
   var digest: string = ""
   // The named points of the copy, where the source has some (a board's connectors, by designator), in the drawing's units.
   var anchors: List<DocumentAnchor> = List<DocumentAnchor>()
-  // The drawing's own shapes tied to an anchor (TIE, section 5.8 J7): a shape that no longer lines up after an update is a conflict.
+  // The drawing's own shapes tied to an anchor (TIE, section 5.8 J7): an update that moves the anchor moves the shape along
+  // (docs/mercator_command_ui_PRD.md D57).
   var ties: List<DocumentTie> = List<DocumentTie>()
 }
 
@@ -35,11 +36,17 @@ class DocumentAnchor {
   var y: f64 = 0.0
 }
 
-// A shape of the drawing tied to an anchor of the reference (section 5.8 J7): the shape's handle (hex), the anchor's name, and where
-// the anchor was in the copy when tied. An update that moves the anchor makes the tie a conflict, until the shape is tied again.
+// A shape of the drawing tied to an anchor of the reference (section 5.8 J7): the shape's handle (hex), the anchor's name, where the
+// anchor was in the copy when the two last agreed, and the box the shape had then, so each drawing can tell which of the two moved since
+// (docs/mercator_command_ui_PRD.md D57). A tie made before the box was kept has none (boxed is false) until the next update.
 class DocumentTie {
   var shape: string = ""
   var anchor: string = ""
   var x: f64 = 0.0
   var y: f64 = 0.0
+  var boxed: bool = false
+  var left: f64 = 0.0
+  var bottom: f64 = 0.0
+  var right: f64 = 0.0
+  var top: f64 = 0.0
 }

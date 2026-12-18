@@ -1,0 +1,27 @@
+/* Over the board's pane, in the middle of it while nothing stands there. The tool windows float above it. */
+:host {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: 50%;
+  width: max-content;
+  max-width: min(24rem, calc(100% - 1rem));
+  transform: translate(-50%, -50%);
+  font-size: 0.875rem;
+}
+
+/* Parts stand on the board: out of their way. */
+:host(.beside) {
+  top: 0.5rem;
+  transform: translateX(-50%);
+}
+
+p {
+  margin: 0 0 0.5rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

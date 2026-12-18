@@ -5,6 +5,7 @@ import {
   KeptWindows,
   keepSketches,
   keptSketches,
+  openingPane,
   sketchesOf,
   sketchPaneOptions,
   sketchTree,
@@ -266,6 +267,21 @@ describe('the sketches a browser keeps (D88)', () => {
     const two = keepSketches(one, 'drawings/2', { root: stack(PAPER), active: PAPER });
     expect(two.map(({ drawing }) => drawing)).toEqual(['drawings/2', 'drawings/1']);
     expect(keepSketches(two, 'drawings/1', { root: stack(DRAWING_PANE), active: DRAWING_PANE }).map(({ drawing }) => drawing)).toEqual(['drawings/2']);
+  });
+
+  it('opens a PCB design on its first sheet, and one without a sheet and every other drawing on model space (command UI PRD D1)', () => {
+    expect(openingPane(SKETCHES, true)).toBe(PAPER);
+    expect(openingPane(SKETCHES, false)).toBe(DRAWING_PANE);
+    expect(openingPane(SKETCHES.slice(0, 1), true)).toBe(DRAWING_PANE);
+    expect(openingPane([], true)).toBe(DRAWING_PANE);
+  });
+
+  it("keeps a design's board alone, and nothing for its first sheet alone, on which it opens (command UI PRD D4)", () => {
+    const board = keepSketches(null, 'drawings/1', { root: stack(DRAWING_PANE), active: DRAWING_PANE }, PAPER);
+    expect(keptSketches(board, 'drawings/1')).toMatchObject({ root: stack(DRAWING_PANE), active: DRAWING_PANE });
+    expect(unfoldSketches(layoutOf(stack(DRAWING_PANE)), keptSketches(board, 'drawings/1')!.root, ALL).root).toEqual(stack(DRAWING_PANE));
+    expect(keepSketches(board, 'drawings/1', { root: stack(PAPER), active: PAPER }, PAPER)).toEqual([]);
+    expect(keepSketches(null, 'drawings/1', { root: stack(SECOND), active: SECOND }, PAPER)).toHaveLength(1);
   });
 
   it('keeps fifty', () => {

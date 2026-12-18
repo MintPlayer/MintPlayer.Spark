@@ -1,5 +1,5 @@
 <bs-modal [open]="picker() !== null" (openChange)="$event || dismissed.emit()">
-  <ng-container *bsModalHeader>{{ (picker()?.purpose === 'outline' ? 'app.linkSourceOutline' : 'app.linkSourceReference') | t }}</ng-container>
+  <ng-container *bsModalHeader>{{ titles[picker()?.purpose ?? 'reference'] | t }}</ng-container>
   @if (picker(); as p) {
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
     <bs-form data-link-source>
@@ -11,7 +11,7 @@
           }
         </div>
       } @else {
-        <p class="note">{{ (p.purpose === 'outline' ? 'app.linkSourceOutlineNote' : 'app.linkSourceReferenceNote') | t }}</p>
+        <p class="note">{{ notes[p.purpose] | t }}</p>
         @if (p.rows === null) {
           <p data-link-source-reading>{{ 'app.linkSourceReading' | t }}</p>
         } @else if (p.rows.length === 0) {

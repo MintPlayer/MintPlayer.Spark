@@ -151,4 +151,9 @@ export class SparkLanguageService {
     const ts = this.translationsMap()[key];
     return this.resolve(ts) || fallback || key;
   }
+
+  /** The text of `key` in every language there is one for, such as for a search that also knows the English names; undefined for an unknown key. */
+  texts(key: string): TranslatedString | undefined {
+    return this.translationsMap()[key];
+  }
 }

@@ -6,6 +6,7 @@
   [class.pressed]="pressed()"
   [attr.aria-pressed]="pressed()"
   [title]="(name() ?? ('app.ucsWorld' | t)) + ' - ' + ('app.axesToggle' | t)"
+  [attr.aria-label]="(name() ?? ('app.ucsWorld' | t)) + ' - ' + ('app.axesToggle' | t)"
   (click)="toggled.emit()"
   (keydown.enter)="toggled.emit()"
   (keydown.space)="$event.preventDefault(); toggled.emit()"

@@ -149,7 +149,7 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
         }
     }
 
-    /// <summary>A point of a pane near its top left, clear of the windows over the drawing's right and the command line's strip.</summary>
+    /// <summary>A point of a pane near its top left, clear of the command line's strip.</summary>
     private static readonly Position Corner = new() { X = 30, Y = 30 };
 
     [Fact]
@@ -219,14 +219,16 @@ public class MercatorSketchPanesTests : MercatorBrowserTest
     public async Task A_window_docked_beside_the_layouts_stays_as_it_is_while_one_opens_moves_and_closes()
     {
         var page = await OpenDrawingAsync("sketch-room");
-        // The Draw window docked to the right of the drawing, as a user drags it there, in the arrangement the browser keeps.
+        // The tools' window docked to the right of the drawing, as a user drags it there, in the arrangement the browser keeps.
+        await page.WaitForFunctionAsync("() => localStorage.getItem('mercator.toolLayouts') !== null", null, new() { Timeout = Timeout });
         await page.EvaluateAsync("""
             () => {
-              const layout = JSON.parse(localStorage.getItem('mercator.toolWindows'));
-              const at = layout.floating.findIndex((window) => JSON.stringify(window.root).includes('"draw"'));
-              const [draw] = layout.floating.splice(at, 1);
-              layout.root = { kind: 'split', direction: 'horizontal', children: [layout.root, draw.root], sizes: [0.7, 0.3] };
-              localStorage.setItem('mercator.toolWindows', JSON.stringify(layout));
+              const layouts = JSON.parse(localStorage.getItem('mercator.toolLayouts'));
+              const { root } = layouts.drawing;
+              const draw = root.children.find((child) => JSON.stringify(child).includes('"draw"'));
+              const rest = root.children.filter((child) => child !== draw);
+              layouts.drawing.root = { kind: 'split', direction: 'horizontal', children: [...rest, draw], sizes: [0.7, 0.3] };
+              localStorage.setItem('mercator.toolLayouts', JSON.stringify(layouts));
             }
             """);
         await page.ReloadAsync();

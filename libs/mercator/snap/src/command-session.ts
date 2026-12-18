@@ -68,8 +68,17 @@ export interface PointRequest {
   readonly constrain?: (point: Vec2) => Vec2;
   /** Ctrl answers the option `cycle` (Insert symbol's insertion point, styles PRD D27); see `CommandSession.cycle`. */
   readonly cycle?: boolean;
+  /**
+   * The copper layer the command works on, from the top (ROUTE, docs/mercator_command_ui_PRD.md D40): the page marks it in the layer list, and
+   * another one chosen there answers the prompt (`CommandSession.chooseCopper`).
+   */
+  readonly copper?: number;
   /** Takes the click where it is, with no object snap: a command that picks the curve under it (PLANE) finds it itself. */
   readonly raw?: boolean;
+  /** An option's alias pressed on its own answers it, with no Enter, while no text is typed: R turns the part that is dragged (command UI PRD D43). */
+  readonly keys?: boolean;
+  /** The nets whose unrouted lines the preview draws: the page leaves its own of them out meanwhile (D43). */
+  readonly unrouted?: ReadonlySet<number>;
   /**
    * Holds the point to the line the function gives for the cursor (PAR and PERP, D40): as `constrain`, but the line may
    * depend on the cursor (a tangent to a circle is one of two), and with `meets` the point takes the first curve the line
@@ -166,12 +175,31 @@ export interface CountRequest {
   readonly max?: number;
 }
 
+/** Shapes that stand on the drawing while the user chooses: in the colour of a copper layer, as connections still to make, or as a preview. */
+export interface ShownDrafts {
+  readonly drafts: readonly Draft[];
+  /** A copper layer, from the top. */
+  readonly copper?: number;
+  readonly wires?: boolean;
+}
+
 /** A command's request for one of its options, typed or Enter for the default (POLYGON's Inscribed or Circumscribed). */
 export interface ChoiceRequest {
   readonly prompt: string;
+  /** What the prompt's `{0}`, `{1}` stand for: see {@link PointRequest.fills}. */
+  readonly fills?: readonly string[];
   readonly options: readonly CommandOption[];
   /** The option's key Enter takes. */
   readonly default?: string;
+  /**
+   * The page shows the prompt over the drawing with a button per option, not only on the command line (docs/mercator_command_ui_PRD.md D45): the
+   * result of a command that is kept or discarded, or one at work that can be stopped. An option's letter answers it, with no Enter.
+   */
+  readonly review?: boolean;
+  /** What is drawn meanwhile. */
+  readonly shown?: readonly ShownDrafts[];
+  /** The nets whose unrouted lines `shown` draws, or leaves none of: see {@link PointRequest.unrouted}. */
+  readonly unrouted?: ReadonlySet<number>;
 }
 
 /** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
@@ -414,6 +442,8 @@ export interface CommandRequest {
   readonly stations?: { readonly reference: TangentCurve };
   readonly splits?: boolean;
   readonly raw?: boolean;
+  readonly keys?: boolean;
+  readonly unrouted?: ReadonlySet<number>;
   readonly turn?: boolean;
   readonly extend?: ExtendRequest;
   /** A point prompt that also takes an area: see {@link PointRequest.area}. */
@@ -421,6 +451,8 @@ export interface CommandRequest {
   readonly points?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
   readonly cycle?: boolean;
+  /** A point prompt that has a copper layer: see {@link PointRequest.copper}. */
+  readonly copper?: number;
   /** A point prompt whose point has a height: see {@link PointRequest.corner}. */
   readonly corner?: CornerRequest;
   /** A select prompt: see {@link SelectRequest}. */
@@ -432,6 +464,9 @@ export interface CommandRequest {
   readonly inPlace?: InPlaceEdit;
   /** A text prompt: see {@link TextRequest.label}. */
   readonly label?: string;
+  /** A choice: see {@link ChoiceRequest.review}. */
+  readonly review?: boolean;
+  readonly shown?: readonly ShownDrafts[];
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -439,6 +474,9 @@ export type PointAnswer = Vec2 | { readonly option: string } | null;
 /** A number (a distance, an angle in radians from +x, a count), an option chosen, or null for Enter. */
 export type ValueAnswer = number | { readonly option: string } | null;
 export type ObjectAnswer = PickedObject | { readonly option: string } | null;
+
+/** The start of the option a copper layer chosen in the layer list answers, before its number from the top. */
+export const COPPER_OPTION = 'copper:';
 
 /** Whether an answer is the option `key`. */
 export const isOption = (answer: unknown, key: string): boolean =>
@@ -481,6 +519,8 @@ export interface CommandIo {
    * windowed and crossed at the prompt until Enter, empty when nothing was. The selection is let go either way.
    */
   select(request: SelectRequest): Promise<SelectedEntity[]>;
+  /** What is selected now, which stays so. */
+  selected?(): readonly SelectedEntity[];
   /** A form the page shows (§5.38): its answer, or null when it is dismissed. */
   dialog<T>(request: DialogRequest): Promise<T | null>;
   /** Selects by a query over the entities drawn as vectors (§5.38); how many it found. */
@@ -848,6 +888,7 @@ export class CommandSession {
         const picked = ask<SelectedEntity[]>({ ...request, kind: 'select', enter: true });
         return host.describe === undefined ? picked : picked.then(described);
       },
+      selected: () => host.selection.entities(),
       dialog: <T>(request: DialogRequest) => ask<T | null>({ ...request, kind: 'dialog' }),
       quickSelect: (request) => host.quickSelect?.(request) ?? Promise.resolve(0),
       draw: (name, drafts, end) => {
@@ -1299,6 +1340,23 @@ export class CommandSession {
   cycle(): boolean {
     if (this.request?.cycle !== true) return false;
     this.respond({ option: 'cycle' });
+    return true;
+  }
+
+  /** A copper layer chosen in the layer list, from the top: ROUTE goes on there (D40). False at a prompt that has no copper layer. */
+  chooseCopper(copper: number): boolean {
+    if (this.request?.copper === undefined) return false;
+    this.respond({ option: `${COPPER_OPTION}${copper}` });
+    return true;
+  }
+
+  /** A key pressed at a prompt whose options take one (`PointRequest.keys`). True when it answered. */
+  key(key: string): boolean {
+    const request = this.request;
+    if (request === null || (request.keys !== true && request.review !== true)) return false;
+    const option = request.options?.find(({ alias }) => alias.length === 1 && alias === key.toUpperCase());
+    if (option === undefined) return false;
+    this.respond(request.kind === 'choice' ? option.key : { option: option.key });
     return true;
   }
 

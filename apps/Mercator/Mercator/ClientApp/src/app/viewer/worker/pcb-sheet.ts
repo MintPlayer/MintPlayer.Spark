@@ -43,14 +43,18 @@ export function swappedNumber(insert: Insert, number: string): string {
 /** Whether an INSERT is a placed gate. */
 export const isPlacedGate = (entity: Entity): entity is Insert => entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined;
 
-/** A placed gate's pins as its block holds them, each with its free end where the insert draws it. */
-export function placedPins(insert: Insert): { pin: PcbPin; at: SheetPoint }[] {
+/** A placed gate's pins as its block holds them, each with its free end where the insert draws it, and the way that end points. */
+export function placedPins(insert: Insert): { pin: PcbPin; at: SheetPoint; away: number }[] {
   const block = insert.block;
   if (block === null) return [];
   const m = insertSimilarity(insert, block.begin.basePoint ?? new XYZ(0, 0, 0));
   return block.entities.filter((entity): entity is PcbPin => entity instanceof PcbPin).map((pin) => {
-    const [x, y] = pinEnd([pin.location.x, pin.location.y], pin.rotation, pin.length);
-    return { pin, at: [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] as const };
+    const placed = (length: number): SheetPoint => {
+      const [x, y] = pinEnd([pin.location.x, pin.location.y], pin.rotation, length);
+      return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+    };
+    const [at, beyond] = [placed(pin.length), placed(pin.length + 1)];
+    return { pin, at, away: Math.atan2(beyond[1] - at[1], beyond[0] - at[0]) };
   });
 }
 

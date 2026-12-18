@@ -1,0 +1,8 @@
+<bs-modal [open]="open()" (openChange)="$event || answered.emit(false)">
+  <ng-container *bsModalHeader>{{ 'app.leaveUnsavedTitle' | t }}</ng-container>
+  <p data-leave-ask>{{ ('app.leaveUnsaved' | t).replace('{0}', name()) }}</p>
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.danger" (click)="answered.emit(true)" data-leave-ask-go>{{ 'app.leaveUnsavedGo' | t }}</button>
+    <button type="button" [color]="colors.primary" (click)="answered.emit(false)" data-leave-ask-stay>{{ 'app.leaveUnsavedStay' | t }}</button>
+  </ng-container>
+</bs-modal>

@@ -17,16 +17,23 @@ describe('the board overlay', () => {
     const view: PcbBoardView = {
       copperCount: 2,
       ratsnest: [0, 0, 1, 1],
+      ratsnestNets: [3],
       fills: [
         { copper: 0, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
         { copper: 1, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
       ],
+      outlined: true,
+      openEnds: [[5, 6]],
+      parts: [],
+      pads: [],
       fillTiles: { below: [], active: [] },
       unfitted: [],
     };
     const paths = boardPaths(view);
     expect(paths.polygons).toBe(2);
     expect(paths.links).toBe(1);
+    // One ring round the outline's loose end (command UI PRD D37).
+    expect(paths.open).toMatch(/^M3\.5 6A/);
     expect(paths).not.toHaveProperty('fills');
   });
 });

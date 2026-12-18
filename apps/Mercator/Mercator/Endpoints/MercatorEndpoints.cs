@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.SourceGenerators.Attributes;
 
@@ -438,6 +439,7 @@ internal sealed class MercatorModelsGroup : IEndpointGroup
 /// (<c>model.sha256</c>: 64 hex digits for LibrePCB's, 40 for KiCad's). 200 with the file, which never changes (immutable); 202
 /// <c>{"state":"downloading"}</c> with Retry-After while the mirror has not got it yet (and a KiCad model's first request starts the
 /// fetch); 503 <c>{"state":"unavailable"}</c> when it cannot (no folder, a full disk, a failed download); 404 for an id the packs do not name.
+/// 401 without a sign-in, before the mirror is asked: asking is what fetches a KiCad model, and only a signed-in user copies parts.
 /// </summary>
 [MemberOf<MercatorModelsGroup>]
 internal sealed partial class GetModelEndpoint : IGetEndpoint
@@ -446,14 +448,16 @@ internal sealed partial class GetModelEndpoint : IGetEndpoint
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Id { get; set; } = "";
     [Inject] private readonly ModelStore models;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
 
     public Task<IResult> HandleAsync(HttpContext httpContext)
     {
+        if (!currentUser.IsAuthenticated || currentUser.Id is null) return Task.FromResult<IResult>(TypedResults.Unauthorized());
         var id = Id.ToLowerInvariant();
         switch (models.StateOf(id))
         {
             case ModelState.Ready:
-                httpContext.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                httpContext.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
                 return Task.FromResult<IResult>(TypedResults.PhysicalFile(models.PathOf(id)!, "model/step"));
             case ModelState.Downloading:
                 httpContext.Response.Headers.RetryAfter = "5";
@@ -568,6 +572,19 @@ internal sealed partial class PcbUsageEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => components.UsageAsync(httpContext.RequestAborted);
 }
 
+/// <summary>
+/// <c>GET /api/mercator/library/component-versions</c>: the built-in version each of the caller's copied components stands at
+/// (docs/mercator_pcb_followups_PRD.md D28), so the parts page can say when the library has a newer one.
+/// </summary>
+[MemberOf<MercatorLibraryGroup>]
+internal sealed partial class ComponentVersionsEndpoint : IGetEndpoint
+{
+    public static string Path => "/component-versions";
+    [Inject] private readonly PcbComponentService components;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => components.VersionsAsync(httpContext.RequestAborted);
+}
+
 /// <summary>The caller's projects (docs/mercator_pcb_PRD.md D21): what the project page reads and changes beside Spark's own saves.</summary>
 internal sealed class MercatorProjectsGroup : IEndpointGroup
 {
@@ -618,6 +635,21 @@ internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<Proje
 
     public override Task<IResult> HandleAsync(ProjectMembersRequest request, CancellationToken cancellationToken)
         => projects.ChangeMembersAsync(Key, request, cancellationToken);
+}
+
+/// <summary>
+/// <c>POST /api/mercator/projects/beside</c> with <c>{ drawing, beside }</c>, two drawings by id: puts the one in every project of the
+/// other, or in a new one named after it (docs/mercator_command_ui_PRD.md D56).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class PutBesideEndpoint : IPostEndpoint<ProjectBesideRequest>
+{
+    public static string Path => "/beside";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectBesideRequest request, CancellationToken cancellationToken)
+        => projects.PutBesideAsync(request, cancellationToken);
 }
 
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>

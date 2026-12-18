@@ -1,0 +1,23 @@
+<bs-card data-bs-theme="dark">
+  <bs-card-body>
+    @if (looseEnds() > 0) {
+      <p>{{ ('app.pcbOutlineHintOpen' | t).replace('{n}', '' + looseEnds()) }}</p>
+    } @else {
+      <p>{{ 'app.pcbOutlineHint' | t }}</p>
+    }
+    <div class="buttons">
+      @if (looseEnds() > 0) {
+        <button type="button" [color]="colors.primary" (click)="showEnd.emit()" data-pcb-outline-hint-show>{{ 'app.pcbOutlineHintShow' | t }}</button>
+      }
+      <button type="button" [color]="looseEnds() > 0 ? colors.secondary : colors.primary" (click)="draw.emit()" data-pcb-outline-hint-draw>
+        <spark-icon name="tool-pcbOutline" />
+        {{ 'app.pcbOutlineHintDraw' | t }}
+      </button>
+      @if (enclosure()) {
+        <button type="button" [color]="colors.secondary" (click)="fromEnclosure.emit()" data-pcb-outline-hint-enclosure>{{ 'app.pcbOutlineHintEnclosure' | t }}</button>
+      } @else {
+        <button type="button" [color]="colors.secondary" (click)="fromDrawing.emit()" data-pcb-outline-hint-drawing>{{ 'app.pcbOutlineHintDrawing' | t }}</button>
+      }
+    </div>
+  </bs-card-body>
+</bs-card>

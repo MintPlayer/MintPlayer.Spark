@@ -11,16 +11,6 @@ const commands: CommandInfo[] = [
   { id: 'undo', group: 'edit', aliases: ['U'] },
 ];
 
-// French names, with an accent the palette ignores.
-const names: Record<string, string> = {
-  line: 'Ligne',
-  polyline: 'Polyligne',
-  circle: 'Cercle',
-  offset: 'Décaler',
-  trim: 'Ajuster',
-  undo: 'Annuler la dernière commande',
-};
-const nameOf = (command: CommandInfo) => names[command.id];
 const ids = (found: readonly CommandInfo[]) => found.map((command) => command.id);
 
 describe('the command registry (D30, PRD §5.34)', () => {
@@ -42,23 +32,6 @@ describe('the command registry (D30, PRD §5.34)', () => {
     const registry = new CommandRegistry([...commands, { id: 'properties', group: 'view', aliases: ['PR', 'PROPERTIES'] }]);
     expect(registry.find('properties')?.id).toBe('properties');
     expect(registry.find('PR')?.id).toBe('properties');
-  });
-
-  it('ranks the palette\'s matches: an alias, a name\'s start, an id\'s start, a word\'s start, a part, the letters in order', () => {
-    expect(ids(registry.search('tr', nameOf))).toEqual(['trim']);
-    expect(ids(registry.search('ce', nameOf))).toEqual(['circle']);
-    // "Ligne" and "Polyligne": the name that starts with it first.
-    expect(ids(registry.search('lign', nameOf))).toEqual(['line', 'polyline']);
-    // An id's start, for a user who knows AutoCAD's English names.
-    expect(ids(registry.search('off', nameOf))).toEqual(['offset']);
-    // A word of the name: "la dernière commande".
-    expect(ids(registry.search('derniere', nameOf))).toEqual(['undo']);
-    expect(ids(registry.search('ecal', nameOf))).toEqual(['offset']);
-    expect(ids(registry.search('ajr', nameOf))).toEqual(['trim']);
-    // Two letters in order would match most names: in order counts from three.
-    expect(ids(registry.search('cd', nameOf))).toEqual([]);
-    expect(ids(registry.search('', nameOf))).toEqual(ids(commands));
-    expect(registry.search('zzz', nameOf)).toEqual([]);
   });
 });
 

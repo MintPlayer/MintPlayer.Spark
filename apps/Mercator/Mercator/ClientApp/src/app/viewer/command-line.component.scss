@@ -77,24 +77,22 @@ bs-form {
 }
 
 /*
- * On a phone, a running command's options stand beside each other: as a list, the three of Point covered half the drawing,
- * where the next tap goes (surveying PRD D4).
+ * A running command's options stand beside each other: as a list, the three of Point covered half a phone's drawing, where the
+ * next tap goes (surveying PRD D4), and the eight of ROUTE covered the board on any screen (command UI PRD D50).
  */
-@container (max-width: 32rem) {
-  .options {
-    display: flex;
-    flex-flow: row wrap;
-    gap: 0.25rem;
+.options {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 0.25rem;
 
-    bs-list-group-item {
-      width: auto;
-      padding-inline: 0.75rem;
-      border-width: 1px;
-      border-radius: var(--bs-border-radius);
-    }
+  bs-list-group-item {
+    width: auto;
+    padding: 0.25rem 0.75rem;
+    border-width: 1px;
+    border-radius: var(--bs-border-radius);
+  }
 
-    .hint {
-      margin-left: 0.5rem;
-    }
+  .hint {
+    margin-left: 0.5rem;
   }
 }

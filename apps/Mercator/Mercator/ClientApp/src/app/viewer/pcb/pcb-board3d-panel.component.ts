@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MASK_COLORS, SILK_COLORS, type Board3D, type Board3DLayer } from '@mintplayer/mercator-pcb';
-import { SceneNode, Viewer3D, writeGlb, type ViewName } from '@mintplayer/mercator-view3d';
+import { SceneNode, Viewer3D, writeGlb, type Rgba, type ViewName } from '@mintplayer/mercator-view3d';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
@@ -23,7 +23,12 @@ export interface Board3DSource {
   setBoardColors(mask: string, silk: string): void;
   /** The drawing's name, which the exports take. */
   name(): string;
+  /** The lines of the design's enclosure, x0, y0, x1, y1 each, on the board's plane (docs/mercator_command_ui_PRD.md D58); none without one. */
+  enclosureRuns(): readonly number[];
 }
+
+/** The colour of the enclosure's lines round the board. */
+const ENCLOSURE_COLOR: Rgba = [0.62, 0.68, 0.82, 1];
 
 /** The views the window offers, in its row of buttons, with their names. */
 export const BOARD3D_VIEWS: readonly { readonly view: ViewName; readonly key: string }[] = [
@@ -94,6 +99,10 @@ export class PcbBoard3dPanelComponent {
   /** The board's scene: the layers' nodes, under the viewer's root once there is a viewer. */
   private readonly scene = new SceneNode();
   private layerNodes: ReadonlyMap<Board3DLayer, SceneNode> = new Map();
+  /** The enclosure's lines: beside the board's scene and not in it, so the view frames the board, and the `.glb` is the board's alone. */
+  private readonly enclosure = new SceneNode();
+  protected readonly hasEnclosure = computed(() => this.viewer().enclosureRuns().length > 0);
+  protected readonly enclosureShown = signal(true);
   private framed = false;
   /** The user turned, panned or zoomed the view: a resize keeps their view rather than framing the board again. */
   private moved = false;
@@ -131,7 +140,7 @@ export class PcbBoard3dPanelComponent {
       // Until the user moves the view, the board is framed again for the new size (the dock settles its panes after the first frame).
       const resize = new ResizeObserver(() => {
         this.view?.resize();
-        if (this.framed && !this.moved) this.view?.fit();
+        if (this.framed && !this.moved) this.frame();
       });
       resize.observe(this.canvas().nativeElement);
       destroyed.onDestroy(() => resize.disconnect());
@@ -146,6 +155,30 @@ export class PcbBoard3dPanelComponent {
       this.view?.dispose();
       this.view = null;
     });
+  }
+
+  /** The enclosure's lines as they are read: drawn again without the board. */
+  private readonly followEnclosure = effect(() => {
+    const runs = this.viewer().enclosureRuns();
+    untracked(() => {
+      const points: number[] = [];
+      for (let i = 0; i + 1 < runs.length; i += 2) points.push(runs[i], runs[i + 1], 0);
+      this.enclosure.lines = points.length === 0 ? null : Float32Array.from(points);
+      this.enclosure.color = ENCLOSURE_COLOR;
+      this.view?.changed(this.enclosure);
+      this.view?.render();
+    });
+  });
+
+  protected showEnclosure(on: boolean): void {
+    this.enclosureShown.set(on);
+    this.enclosure.visible = on;
+    this.view?.render();
+  }
+
+  /** The whole board in view. */
+  private frame(): void {
+    this.view?.fit(this.scene.worldBounds() ?? undefined);
   }
 
   /** Each edit of the design: the board read again, once the edits pause. */
@@ -206,24 +239,25 @@ export class PcbBoard3dPanelComponent {
     const view = this.view;
     if (view === null) return;
     if (this.scene.parent === null) view.root.add(this.scene);
+    if (this.enclosure.parent === null) view.root.add(this.enclosure);
     view.changed();
     // Framed once, when there is something to frame: a board started later is framed when it first has an item.
     if (!this.framed && board !== null && board.items.length > 0) {
       this.framed = true;
       view.setView('iso');
-      view.fit();
+      this.frame();
     }
   }
 
   protected setView(name: ViewName): void {
     this.moved = false;
     this.view?.setView(name);
-    this.view?.fit();
+    this.frame();
   }
 
   protected fit(): void {
     this.moved = false;
-    this.view?.fit();
+    this.frame();
   }
 
   /** In or out of full screen. A refusal (no user gesture, a policy) leaves the window as it is; the button stays. */

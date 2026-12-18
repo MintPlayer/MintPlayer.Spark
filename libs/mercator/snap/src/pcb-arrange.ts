@@ -1,0 +1,136 @@
+import { composeSimilarity, rotationAbout, transformDraft, translation, type Draft, type Similarity } from '@mintplayer/mercator-cad';
+import type { Vec2 } from '@mintplayer/mercator-core';
+import { Arranger, setOut, type ArrangedPart, type ArrangeInput, type Arrangement, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
+import type { CommandIo, CommandOption, CommandRun, ShownDrafts } from './command-session';
+
+// Place all (docs/mercator_command_ui_PRD.md D45, D49, S7): the parts that wait for the board, or the selected ones, arranged on it, or set out in
+// rows beside it. The result is shown first; nothing changes before Keep.
+
+/** What PLACEALL asks of the page, which the worker answers. */
+export const PCB_ARRANGE_DIALOG = 'pcbArrange';
+
+export interface ArrangeRequest {
+  /** The selected shapes: the parts among them are the ones to arrange, and without any it is those that wait. */
+  readonly selected: readonly string[];
+}
+
+/** A part to arrange, with its footprint's outline from its own origin. */
+export interface PartToArrange extends ArrangePart {
+  readonly outline: readonly Draft[];
+  /** For one that is on the board already: its footprint, and where its origin is. */
+  readonly on?: { readonly handle: string; readonly at: Vec2 };
+}
+
+/** The board as Place all takes it. */
+export interface ArrangeFacts extends Omit<ArrangeInput, 'parts' | 'seed'> {
+  readonly parts: readonly PartToArrange[];
+  /** The box round all that is on the board, which the rows stand beside. */
+  readonly beside: Box | null;
+  /** The board does not follow its schematic now, so it takes no new parts. */
+  readonly frozen?: boolean;
+}
+
+/** A part that waits, and where it goes. */
+export interface BoardPlacement {
+  readonly part: number;
+  readonly at: Vec2;
+  readonly rotation: number;
+  readonly bottom: boolean;
+}
+
+/** A part on the board, and what moves it. */
+export interface BoardMove {
+  readonly handle: string;
+  readonly matrix: Similarity;
+}
+
+const option = (key: string, alias: string): CommandOption => ({ key, alias });
+export const KEEP = option('keep', 'K');
+export const DISCARD = option('discard', 'D');
+const ANOTHER = option('another', 'A');
+const BESIDE = option('beside', 'B');
+const ON_BOARD = option('onBoard', 'O');
+const STOP = option('stop', 'S');
+
+const turn = (turns: number): number => (turns * Math.PI) / 2;
+const placedBy = ({ x, y, turns }: ArrangedPart): Similarity => composeSimilarity(translation(x, y), rotationAbout([0, 0], turn(turns)));
+
+/** Lets the page draw between two steps. */
+const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The question that stands while a command works, with Stop as its one answer; Enter gives it too. `ended` is how it was answered, once it was. */
+export function atWork(io: CommandIo, prompt: string): { ended?: 'stopped' | 'cancelled' } {
+  const work: { ended?: 'stopped' | 'cancelled' } = {};
+  void io.choice({ prompt, options: [STOP], default: 'stop', review: true }).then(
+    () => (work.ended = 'stopped'),
+    () => (work.ended = 'cancelled'),
+  );
+  return work;
+}
+
+/** The best arrangement found, or found before it was stopped; null when the command was cancelled. */
+async function arranged(io: CommandIo, input: ArrangeInput): Promise<Arrangement | null> {
+  const work = atWork(io, 'pcbPlaceAllRunning');
+  const arranger = new Arranger(input);
+  while (work.ended === undefined && arranger.step()) await breathe();
+  return work.ended === 'cancelled' ? null : arranger.result();
+}
+
+/** The arrangement as the review draws it: the footprints, and the connections they leave to make. */
+export function shownArrangement(parts: readonly PartToArrange[], { placed, lines }: Arrangement): ShownDrafts[] {
+  const outlineOf = new Map(parts.map((part) => [part.id, part.outline]));
+  const wires: Draft[] = [];
+  for (let i = 0; i + 3 < lines.length; i += 4) wires.push({ kind: 'line', from: [lines[i], lines[i + 1]], to: [lines[i + 2], lines[i + 3]] });
+  return [
+    { drafts: wires, wires: true },
+    { drafts: placed.flatMap((place) => outlineOf.get(place.id)!.map((draft) => transformDraft(draft, placedBy(place)))) },
+  ];
+}
+
+/** PLACEALL: see the top of this file. */
+export const placeAllCommand: CommandRun = async (io) => {
+  const data: ArrangeRequest = { selected: io.selected?.().map(({ handle }) => handle) ?? [] };
+  const facts = await io.dialog<ArrangeFacts>({ prompt: 'pcbPlaceAll', dialog: PCB_ARRANGE_DIALOG, data });
+  if (facts === null) return;
+  if (facts.parts.length === 0) {
+    io.say(facts.frozen === true ? 'pcbFrozen' : 'pcbTrayEmpty');
+    return;
+  }
+  const nets = new Set(facts.parts.flatMap(({ pads }) => pads.map(({ net }) => net)));
+  let beside = false;
+  let seed = 0;
+  for (;;) {
+    const arrangement = beside ? setOut(facts, facts.beside) : await arranged(io, { ...facts, seed });
+    if (arrangement === null) return;
+    const { placed, left, length } = arrangement;
+    const prompt = beside ? 'pcbPlaceAllBeside' : left.length === 0 ? 'pcbPlaceAllArranged' : 'pcbPlaceAllNoRoom';
+    const answer = await io.choice({
+      prompt,
+      fills: [String(placed.length), String(Math.round(length)), String(left.length)],
+      options: beside ? [KEEP, ON_BOARD, DISCARD] : [KEEP, ANOTHER, BESIDE, DISCARD],
+      default: 'keep',
+      review: true,
+      shown: shownArrangement(facts.parts, arrangement),
+      unrouted: nets,
+    });
+    if (answer === 'beside' || answer === 'onBoard') {
+      beside = answer === 'beside';
+      continue;
+    }
+    if (answer === 'another') {
+      seed++;
+      continue;
+    }
+    if (answer !== 'keep' || placed.length === 0) return;
+    const partOf = new Map(facts.parts.map((part) => [part.id, part]));
+    const place: BoardPlacement[] = [];
+    const move: BoardMove[] = [];
+    for (const part of placed) {
+      const { on } = partOf.get(part.id)!;
+      if (on === undefined) place.push({ part: part.id, at: [part.x, part.y], rotation: turn(part.turns), bottom: false });
+      else move.push({ handle: on.handle, matrix: composeSimilarity(placedBy(part), translation(-on.at[0], -on.at[1])) });
+    }
+    io.modify('pcbPlaceAll', [], { kind: 'pcb', op: { op: 'arrange', place, move } });
+    return;
+  }
+};

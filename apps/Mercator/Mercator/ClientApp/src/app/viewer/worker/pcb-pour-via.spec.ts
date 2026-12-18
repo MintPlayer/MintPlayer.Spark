@@ -20,6 +20,7 @@ function board(pads: { id: number; net: number; x: number; y: number }[], zones:
     zones,
     keepOuts: [],
     teardrops: [],
+    areas: [],
     outlines: [],
     silk: [],
     courtyards: [],

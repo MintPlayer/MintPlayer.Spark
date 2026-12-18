@@ -3,7 +3,8 @@ import { fromRecords, type CadDocument, type CadRecords } from '@mintplayer/merc
 import { BOARD_REFERENCE_PRESET, linkScale, linkShapeOf, linkShapes, type LinkedShapeNow, type Modification, type OutlineSource, type ReferenceChoice } from '@mintplayer/mercator-snap';
 import { recordsOfDrawing } from '../../import/drawing-records';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { LinkFacts } from '../annotate/annotation.protocol';
+import type { LinkFacts, LinkKind } from '../annotate/annotation.protocol';
+import { LiveChannels, type SavedOps } from './live-channels';
 
 // A drawing's links on the page (docs/mercator_pcb_PRD.md §5.8 J5–J7, D22). A link pulls: the drawing that shows another document's
 // content holds the link and updates itself, because the server never reads a drawing's content (D32). It updates when it opens, when
@@ -20,6 +21,8 @@ export interface LinkSourceRow {
   readonly kind: string;
   /** When its entities last changed (ISO 8601): what a link's copy is compared with. */
   readonly modifiedAt: string | null;
+  /** The documents it copies from itself, as its last save said. */
+  readonly links: readonly { readonly sourceId: string; readonly kind: LinkKind }[];
 }
 
 /** A link as the Links window shows it: what the drawing knows, and what the user's list says of the source now. */
@@ -30,8 +33,8 @@ export interface LinkRow extends LinkFacts {
   readonly gone: boolean;
 }
 
-/** What the source picker chooses for: the board's edge (OUTLINE's Drawing option) or a reference (XREF). */
-export type LinkPurpose = 'outline' | 'reference';
+/** What the source picker chooses for: the board's edge (OUTLINE's Drawing option), a reference (XREF), or a design's enclosure (command UI PRD D56). */
+export type LinkPurpose = 'outline' | 'reference' | 'enclosure';
 
 export interface LinkPicker {
   readonly purpose: LinkPurpose;
@@ -62,6 +65,8 @@ export interface LinksHost {
   unitsPerMetre(): number;
   /** Answers the command's form (OUTLINE's Drawing option, XREF). */
   answerDialog(answer: unknown): void;
+  /** The drawing chosen for the design's enclosure is opened. */
+  openEnclosure(key: string): void;
 }
 
 /** The source's records and the document made of them, read once for a pick. */
@@ -69,11 +74,6 @@ interface ReadSource {
   readonly records: CadRecords;
   readonly document: CadDocument;
 }
-
-/** A source's saves are taken once they stop for this long: a burst of edits is read once. */
-const SETTLE_MS = 300;
-/** A dropped live channel is opened again after this. */
-const RETRY_MS = 5_000;
 
 const api = (path: string): string => `/api/mercator/${path}`;
 export const linkKeyOf = (id: string): string => id.slice(id.lastIndexOf('/') + 1);
@@ -97,7 +97,7 @@ export function linkRow(facts: LinkFacts, sources: ReadonlyMap<string, LinkSourc
 export const hasConflict = (row: LinkRow): boolean => row.conflicts.length > 0 || row.gone || row.waiting;
 
 /** The saves of a source that change what is drawn: an update reads the source again only for those. */
-export const changesEntities = (ops: readonly { readonly op: string; readonly cell?: string | null }[]): boolean => ops.some((op) => op.op !== 'head' && op.cell !== null && op.cell !== undefined);
+export const changesEntities = (ops: SavedOps): boolean => ops.some((op) => op.op !== 'head' && op.cell !== null && op.cell !== undefined);
 
 export class DocumentLinks {
   readonly rows = signal<readonly LinkRow[]>([]);
@@ -105,9 +105,10 @@ export class DocumentLinks {
   readonly asking = signal<OutputAsk | null>(null);
   /** A source is being read and copied. */
   readonly busy = signal(false);
-  private sources = new Map<string, LinkSourceRow>();
-  private readonly sockets = new Map<string, WebSocket>();
-  private readonly settling = new Map<string, number>();
+  /** The user's drawings and PCB designs, by key, as last listed; empty until then. */
+  readonly sources = signal<ReadonlyMap<string, LinkSourceRow>>(new Map());
+  // A save that changes drawn entities; a link's own bookkeeping (head records only) wakes nothing.
+  private readonly channels = new LiveChannels((key) => void this.update(linkIdOf(key), true), changesEntities);
   private askAnswer: ((go: boolean) => void) | null = null;
   private stopped = false;
   /** XREF of a drawing whose layers the picker shows: the source as it was read. */
@@ -121,13 +122,16 @@ export class DocumentLinks {
       ['Drawing', 'PcbDesign'].map(async (kind) => {
         const response = await fetch(api(`drawings?kind=${kind}`));
         if (!response.ok) return [];
-        const { drawings } = (await response.json()) as { drawings: { key: string; name: string; kind: string; modifiedAt?: string | null; entitiesModifiedAt?: string | null }[] };
+        const { drawings } = (await response.json()) as {
+          drawings: { key: string; name: string; kind: string; modifiedAt?: string | null; entitiesModifiedAt?: string | null; links?: LinkSourceRow['links'] }[];
+        };
         // When the entities last changed, not the last save (the settle rule): a link's own bookkeeping never makes its source look changed.
-        return drawings.map((row) => ({ id: linkIdOf(row.key), key: row.key, name: row.name, kind: row.kind, modifiedAt: row.entitiesModifiedAt ?? row.modifiedAt ?? null }));
+        return drawings.map((row) => ({ id: linkIdOf(row.key), key: row.key, name: row.name, kind: row.kind, modifiedAt: row.entitiesModifiedAt ?? row.modifiedAt ?? null, links: row.links ?? [] }));
       }),
     );
-    this.sources = new Map(lists.flat().map((row) => [row.key, row]));
-    return this.sources;
+    const sources = new Map(lists.flat().map((row) => [row.key, row]));
+    this.sources.set(sources);
+    return sources;
   }
 
   /**
@@ -170,12 +174,53 @@ export class DocumentLinks {
       await this.refresh();
       return;
     }
-    this.rows.set(links.map((facts) => linkRow(facts, this.sources)));
+    this.rows.set(links.map((facts) => linkRow(facts, this.sources())));
   }
+
+  /** The drawing the next pick of an outline takes, without asking (the outline hint's "From the enclosure"); null asks. */
+  private outlineFrom: string | null = null;
 
   /** OUTLINE's Drawing option asks for a drawing: the picker opens on the user's drawings. */
   pickOutlineSource(): void {
-    void this.openPicker('outline');
+    const row = this.outlineFrom === null ? undefined : this.sources().get(this.outlineFrom);
+    this.outlineFrom = null;
+    if (row === undefined) void this.openPicker('outline');
+    else {
+      this.picker.set({ purpose: 'outline', rows: [row] });
+      void this.chosen(row);
+    }
+  }
+
+  /** The next OUTLINE takes its shapes from this drawing (command UI PRD D56). */
+  takeOutlineFrom(key: string): void {
+    this.outlineFrom = key;
+  }
+
+  /** The design's enclosure is chosen among the user's drawings (D56). */
+  pickEnclosure(): void {
+    void this.openPicker('enclosure');
+  }
+
+  /**
+   * The board of a design shown in this drawing at its origin, as XREF does, when the drawing does not show it yet (D56): what the design's
+   * Enclosure tab opened this drawing for. Answers whether it was put there.
+   */
+  async showBoard(designKey: string): Promise<boolean> {
+    await this.refresh();
+    const row = this.sources().get(designKey);
+    if (!this.host.editing() || row?.kind !== 'PcbDesign' || this.rows().some((link) => link.kind === 'reference' && link.sourceId === row.id)) return false;
+    this.busy.set(true);
+    try {
+      const choice = this.referenceChoice(row, [], BOARD_REFERENCE_PRESET, await this.readSource(row.key));
+      this.host.modify('linkAttach', [], { kind: 'link', op: { op: 'attach', ...choice } });
+    } catch {
+      this.host.say('linkSourceUnreadable', row.name);
+      return false;
+    } finally {
+      this.busy.set(false);
+    }
+    await this.refreshSoon();
+    return true;
   }
 
   private async openPicker(purpose: LinkPurpose): Promise<void> {
@@ -184,13 +229,12 @@ export class DocumentLinks {
     if (sources === null) {
       // The list did not come: the command's form is answered as dismissed, and the user told why.
       if (this.picker()?.purpose !== purpose) return;
-      this.picker.set(null);
+      this.dismissed();
       this.host.say('linkSourcesUnreadable');
-      this.host.answerDialog(null);
       return;
     }
     const self = this.host.drawingKey();
-    // The board's edge comes from a drawing; a reference shows a drawing or a PCB design. Never the drawing itself.
+    // The board's edge comes from a drawing, and an enclosure is one; a reference shows a drawing or a PCB design. Never the drawing itself.
     const rows = [...sources.values()].filter((row) => row.key !== self && (purpose === 'reference' || row.kind === 'Drawing')).sort((a, b) => a.name.localeCompare(b.name));
     if (this.picker()?.purpose === purpose) this.picker.set({ purpose, rows });
   }
@@ -207,6 +251,11 @@ export class DocumentLinks {
   async chosen(row: LinkSourceRow): Promise<void> {
     const picker = this.picker();
     if (picker === null) return;
+    if (picker.purpose === 'enclosure') {
+      this.picker.set(null);
+      this.host.openEnclosure(row.key);
+      return;
+    }
     this.busy.set(true);
     try {
       const read = await this.readSource(row.key);
@@ -260,7 +309,8 @@ export class DocumentLinks {
     const picker = this.picker();
     this.picker.set(null);
     this.pendingReference = null;
-    if (picker !== null) this.host.answerDialog(null);
+    // The enclosure is no command's to choose: no form waits for it.
+    if (picker !== null && picker.purpose !== 'enclosure') this.host.answerDialog(null);
   }
 
   /** Update now: the source read and copied again, whatever its time says. */
@@ -306,7 +356,7 @@ export class DocumentLinks {
         if (link.kind === 'boardOutline') this.host.modify('linkUpdate', [], { kind: 'pcb', op: { op: 'outlineUpdate', sourceId, modified, shapes: this.shapesNow(read.document, link.handles) } });
       }
       // The worker updates every reference of the source in one step.
-      if (due.some((link) => link.kind === 'reference')) this.host.modify('linkUpdate', [], { kind: 'link', op: { op: 'update', sourceId, modified, records: read.records } });
+      if (due.some((link) => link.kind === 'reference')) this.host.modify('linkUpdate', [], { kind: 'link', op: { op: 'update', sourceId, modified, later: isLater(modified, sources.get(this.host.drawingKey())?.modifiedAt ?? ''), records: read.records } });
     } catch {
       this.host.say('linkSourceUnreadable', source.name);
     } finally {
@@ -356,53 +406,15 @@ export class DocumentLinks {
     answer?.(go);
   }
 
-  /** Each source's live channel, so a save there shows here within a second (D22); one socket per source. */
+  /** Each source's live channel, so a save there shows here within a second (D22). */
   private listen(): void {
-    if (this.stopped) return;
-    const wanted = new Set(this.rows().filter((row) => !row.gone).map((row) => linkKeyOf(row.sourceId)));
-    for (const [key, socket] of this.sockets) {
-      if (wanted.has(key)) continue;
-      this.sockets.delete(key);
-      socket.close();
-    }
-    for (const key of wanted) if (!this.sockets.has(key)) this.open(key);
-  }
-
-  private open(key: string): void {
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${api(`drawings/${encodeURIComponent(key)}/live`)}`);
-    this.sockets.set(key, socket);
-    socket.addEventListener('message', ({ data }) => {
-      if (typeof data !== 'string') return;
-      const message = JSON.parse(data) as { type: string; ops?: readonly { op: string; cell?: string | null }[] };
-      // A save that changes drawn entities, or a snapshot restored; a link's own bookkeeping (head records only) wakes nothing.
-      if ((message.type === 'ops' && changesEntities(message.ops ?? [])) || message.type === 'restored') this.settle(key);
-    });
-    socket.addEventListener('close', () => {
-      if (this.sockets.get(key) !== socket || this.stopped) return;
-      this.sockets.delete(key);
-      setTimeout(() => {
-        if (!this.stopped && !this.sockets.has(key) && this.rows().some((row) => linkKeyOf(row.sourceId) === key)) this.open(key);
-      }, RETRY_MS);
-    });
-  }
-
-  private settle(key: string): void {
-    clearTimeout(this.settling.get(key));
-    this.settling.set(
-      key,
-      setTimeout(() => {
-        this.settling.delete(key);
-        if (!this.stopped) void this.update(linkIdOf(key), true);
-      }, SETTLE_MS) as unknown as number,
-    );
+    this.channels.listen(new Set(this.rows().filter((row) => !row.gone).map((row) => linkKeyOf(row.sourceId))));
   }
 
   /** The page closed: the channels go. */
   stop(): void {
     this.stopped = true;
-    for (const socket of this.sockets.values()) socket.close();
-    this.sockets.clear();
-    for (const timer of this.settling.values()) clearTimeout(timer);
+    this.channels.stop();
     this.answerAsk(false);
   }
 }

@@ -14,6 +14,17 @@
   font-size: 0.75rem;
 }
 
+/* On a narrow dock the bar is one row, which scrolls (`editor.component.scss`). */
+@container editor-dock (max-width: 991.98px) {
+  :host {
+    flex: none;
+  }
+
+  .aid-bar {
+    flex-wrap: nowrap;
+  }
+}
+
 /* A tool button (`_tool-button.scss`) with its name for an icon. */
 .aid {
   @include tool-button;

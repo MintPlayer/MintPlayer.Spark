@@ -40,15 +40,25 @@ export function renamed(data: ToolData, name: string, t: Translate): ToolData {
   return text === toolName(preset, t) ? preset : { ...preset, name: text };
 }
 
+/** The commands of the buttons in a node, however deep they stand, in their order. */
+export const commandsIn = (node: ToolNode): string[] => (node.data.command === undefined ? (node.children ?? []).flatMap(commandsIn) : [node.data.command]);
+
 /** A window's icon (D21): its set's, or its first button's. */
 export function toolIcon(window: ToolNode): string {
-  const first = window.children?.flatMap((group) => group.children ?? []).find((button) => button.data.command !== undefined);
-  return window.data.icon ?? (first === undefined ? 'window-stack' : `tool-${first.data.command}`);
+  const [first] = commandsIn(window);
+  return window.data.icon ?? (first === undefined ? 'window-stack' : `tool-${first}`);
 }
 
-/** A button as the bar draws it; `node` is missing on the one the bar just added. */
+/** A spare group or window of a set (command UI PRD D61) that the user put nothing in: it does not show, and stays in the tree. */
+const isUnused = (node: ToolNode): boolean => node.data.spare === true && (node.children ?? []).every(isUnused);
+
+/** The windows there are for the user: all but the set's spare ones that hold nothing. */
+export const usedWindows = (tree: ToolTree): ToolTree => tree.filter((window) => !isUnused(window));
+
+/** A button as the bar draws it, or a flyout; `node` is missing on the one the bar just added. */
 export interface ToolBarButton extends ButtonBarButton {
   readonly node?: ToolNode;
+  readonly flyout?: readonly ToolBarButton[];
 }
 
 /** A group as the bar draws it; `node` is missing on the one the bar just added. */
@@ -57,16 +67,26 @@ export interface ToolBarGroup extends ButtonBarGroup {
   readonly buttons: readonly ToolBarButton[];
 }
 
-/** A window's groups for its bar. `shown` leaves buttons out (D12); while customizing the bar gets them all. */
-export function barGroups(window: ToolNode, t: Translate, shown: (command: string) => boolean = () => true): readonly ToolBarGroup[] {
-  return (window.children ?? []).map((node) => ({
-    node,
-    label: toolName(node.data, t),
-    buttons: (node.children ?? []).flatMap((button) => {
+/**
+ * A window's groups for its bar. `shown` leaves buttons out (D12), and the flyouts with none that shows; while customizing the bar gets
+ * them all, also a flyout without a button. `folded` says of a group whether it is folded under its name (command UI PRD D10), or
+ * undefined for one that shows no name.
+ */
+export function barGroups(
+  window: ToolNode,
+  t: Translate,
+  shown?: (command: string) => boolean,
+  folded: (group: ToolNode) => boolean | undefined = () => undefined,
+): readonly ToolBarGroup[] {
+  const buttonsOf = (node: ToolNode): ToolBarButton[] =>
+    (node.children ?? []).flatMap((button): ToolBarButton[] => {
       const command = button.data.command;
-      return command !== undefined && shown(command) ? [{ node: button, command }] : [];
-    }),
-  }));
+      if (command !== undefined) return shown?.(command) === false ? [] : [{ node: button, command }];
+      if (button.data.flyout !== true) return [];
+      const flyout = buttonsOf(button);
+      return flyout.length === 0 && shown !== undefined ? [] : [{ node: button, command: flyout[0]?.command ?? '', flyout }];
+    });
+  return (window.children ?? []).filter((node) => !isUnused(node)).map((node) => ({ node, label: toolName(node.data, t), buttons: buttonsOf(node), folded: folded(node) }));
 }
 
 /**
@@ -74,21 +94,23 @@ export function barGroups(window: ToolNode, t: Translate, shown: (command: strin
  * is the one on the screen: a plain drawing never shows a PCB design's groups (PCB PRD §5.6), and a design never shows a part's.
  */
 export function shownTree(tree: readonly ToolNode[], shown: (command: string) => boolean): ToolNode[] {
-  const keep = (node: ToolNode): boolean => node.data.command === undefined || shown(node.data.command);
-  return tree.map((window) =>
-    window.children === undefined
-      ? window
-      : {
-          ...window,
-          children: window.children.filter(keep).map((group) => (group.children === undefined ? group : { ...group, children: group.children.filter(keep) })),
-        },
-  );
+  const keep = (node: ToolNode): boolean => (node.data.command === undefined ? node.data.flyout !== true || commandsIn(node).some(shown) : shown(node.data.command));
+  return tree.filter(keep).map((node) => (node.children === undefined ? node : { ...node, children: shownTree(node.children, shown) }));
 }
 
 const isSame = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((item, index) => item === b[index]);
 
+/** A button's node, or a flyout's with what the user left in it. */
+function buttonNode(button: ToolBarButton, newId: () => string): ToolNode {
+  const node = button.node;
+  if (button.flyout === undefined) return node ?? { id: newId(), data: { command: button.command } };
+  const children = button.flyout.map((item) => buttonNode(item, newId));
+  if (node === undefined) return { id: newId(), data: { flyout: true }, children };
+  return isSame(children, node.children ?? []) ? node : { ...node, children };
+}
+
 function groupNode(group: ToolBarGroup, t: Translate, newId: () => string): ToolNode {
-  const children = group.buttons.map((button) => button.node ?? { id: newId(), data: { command: button.command } });
+  const children = group.buttons.map((button) => buttonNode(button, newId));
   const node = group.node;
   if (node === undefined) return { id: newId(), data: { name: cleanName(group.label) ?? '' }, children };
   const data = renamed(node.data, group.label, t);
@@ -110,7 +132,8 @@ export function withBarChange(
     const before = bars.get(window.id);
     if (before === undefined) return window;
     const after = applyButtonBarChange<ToolBarGroup>(before, change, (label) => ({ label, buttons: [] }));
-    return after === before ? window : { ...window, children: after.map((group) => groupNode(group, t, newId)) };
+    // The set's spare groups show in no bar, and stay behind the others.
+    return after === before ? window : { ...window, children: [...after.map((group) => groupNode(group, t, newId)), ...(window.children ?? []).filter(isUnused)] };
   });
 }
 

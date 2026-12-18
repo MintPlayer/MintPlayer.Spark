@@ -1,6 +1,6 @@
 import type { PackModel } from '@mintplayer/mercator-pcb';
-import { describe, expect, it, vi } from 'vitest';
-import { fetchModel, modelBody, modelFileName } from './pcb-model-fetch';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { awaitModel, fetchModel, modelBody, modelFileName } from './pcb-model-fetch';
 
 // A library footprint's 3D model on its way into a copy (#876): the mirror's four answers, and the body the copy gets.
 
@@ -27,6 +27,35 @@ describe('fetchModel', () => {
     expect((await fetchModel(model, answer(404))).state).toBe('unavailable');
     expect((await fetchModel(model, answer(200, ''))).state).toBe('unavailable');
     expect((await fetchModel(model, vi.fn(async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch)).state).toBe('unavailable');
+  });
+});
+
+describe('awaitModel', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks again while the mirror downloads the model, which takes it a second or two', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 202 })).mockResolvedValueOnce(new Response('{}', { status: 202 })).mockResolvedValue(new Response(new Blob(['ISO']), { status: 200 }));
+    vi.stubGlobal('fetch', fetcher);
+    const got = awaitModel(model);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await got).state).toBe('ready');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after its patience, and asks once for a model that cannot be had', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 202 })));
+    const waited = awaitModel(model, 3_000);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect((await waited).state).toBe('downloading');
+    const refused = vi.fn(async () => new Response('', { status: 503 }));
+    vi.stubGlobal('fetch', refused);
+    expect((await awaitModel(model)).state).toBe('unavailable');
+    expect(refused).toHaveBeenCalledTimes(1);
   });
 });
 

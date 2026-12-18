@@ -355,8 +355,27 @@ describe("the kernel's tools (PRD §5.37, M5c)", () => {
     expect(one.modified).toEqual([]);
   });
 
+  it('UNION and INTERSECT take one selection; SUBTRACT asks what stays and then what goes', async () => {
+    const union = await drive('union', [(s) => s.pick([X + 1, Y], where), (s) => s.pick([X, Y + 1], where), (s) => s.enter()]);
+    expect(kernelOf(union.modified)).toEqual([['union', ['1@4', '2@4'], { op: 'combine', how: 'union', tools: 0 }]]);
+    const one = await drive('intersect', [(s) => s.pick([X + 1, Y], where), (s) => s.enter()]);
+    expect(one.modified).toEqual([]);
+    // The shape that stays, picked again, is not taken away from itself.
+    const subtract = await drive('subtract', [
+      (s) => s.pick([X + 1, Y], where),
+      (s) => s.enter(),
+      (s) => {
+        expect(s.request?.prompt).toBe('subtractShapes');
+        s.pick([X, Y + 1], where);
+      },
+      (s) => s.pick([X + 1, Y], where),
+      (s) => s.enter(),
+    ]);
+    expect(kernelOf(subtract.modified)).toEqual([['subtract', ['1@4', '2@4'], { op: 'combine', how: 'subtract', tools: 1 }]]);
+  });
+
   it('has the kernel tools, with AutoCAD\'s aliases', () => {
     const commands = MODIFY_COMMANDS.map((c) => [c.id, c.aliases]);
-    for (const entry of [['offset', ['O']], ['trim', ['TR']], ['extend', ['EX']], ['fillet', ['F']], ['break', ['BR']], ['join', ['J']], ['explode', ['X']]]) expect(commands).toContainEqual(entry);
+    for (const entry of [['offset', ['O']], ['trim', ['TR']], ['extend', ['EX']], ['fillet', ['F']], ['break', ['BR']], ['join', ['J']], ['union', ['UNI']], ['subtract', ['SU']], ['intersect', ['IN']], ['explode', ['X']]]) expect(commands).toContainEqual(entry);
   });
 });

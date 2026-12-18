@@ -8,7 +8,6 @@ import {
   PcbExclusion,
   PcbLayerRole,
   PcbParameter,
-  PcbPart,
   PcbPartInfo,
   PcbPinSwap,
   PcbRotationOffset,
@@ -31,10 +30,10 @@ import {
   DESIGNATOR_TAG,
   designatorText,
   fillNewInsert,
-  footprintPadNets,
   insertSpec,
   isPcbDesign,
   newPart,
+  nextDesignator,
   partFieldValues,
   refreshComponent,
   sheetsOf,
@@ -51,13 +50,17 @@ import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
-import { boardPlan, padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
+import { padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
   flipCommand as flipEdit,
+  movePartsCommand as movePartsEdit,
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
+  outlineShapesCommand,
   ripupCommand as ripupEdit,
   routeCommand as routeEdit,
   zoneCommand as zoneEdit,
@@ -79,7 +82,7 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
 const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 // The part the gates of the PLACE that is going on belong to, by component: a gate after the first is of the part placed last.
-const lastParts = new WeakMap<Opened, Map<string, number>>();
+const lastParts = new WeakMap<Opened, Map<number, number>>();
 
 /** The design's data as the head stores it, and the header record its command restores. */
 function designOf(view: Opened): { design: PcbDesign; header: RecordObject | undefined } | null {
@@ -92,9 +95,13 @@ function designOf(view: Opened): { design: PcbDesign; header: RecordObject | und
 /** The header operation that stores the design as it now is (changed in place). */
 const designCommand = (name: string, header: RecordObject | undefined, design: PcbDesign): Command => headerCommand(name, header, { pcb: recordValueOf(design) }, []);
 
-async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[]): Promise<void> {
+/** The design's component a place is of: its own copy by id (command UI PRD D44), else the copy of the library component. */
+const placedComponent = (design: PcbDesign, { component, libraryId }: { readonly component?: number; readonly libraryId: string }): PcbComponent | undefined =>
+  component === undefined ? componentOf(design, libraryId) : design.components.find((candidate) => candidate.id === component);
+
+async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[], owners: readonly string[] = []): Promise<void> {
   const recorded = host.recorded(await host.associated(request.owner, command));
-  await host.applyEdit(recorded.operations, [request.owner], started, [], said);
+  await host.applyEdit(recorded.operations, [request.owner, ...owners], started, [], said);
 }
 
 export async function pcbModify(host: StylesHost, request: ModifyRequest, change: PcbChange): Promise<void> {
@@ -130,7 +137,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'place') {
-    const component = componentOf(design, op.libraryId);
+    const component = placedComponent(design, op);
     const gate = component?.gates.find((g) => g.name === op.gate);
     const document = documentOf(view);
     const block = gate === undefined ? null : document.blockRecords.get(gate.symbolBlock);
@@ -140,10 +147,15 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // A gate goes on a sheet: model space is the board, whose sync takes a placed part for a footprint (PLACE puts the footprint there, D26).
     const board = document.modelSpace()?.handle;
     if (owner.handle === board) return nothing('pcbSheetOnly');
-    const parts = lastParts.get(view) ?? new Map<string, number>();
+    const parts = lastParts.get(view) ?? new Map<number, number>();
     lastParts.set(view, parts);
-    const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(op.libraryId)));
-    parts.set(op.libraryId, shape.part!.id);
+    const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(component.id)));
+    parts.set(component.id, shape.part!.id);
+    if (op.part === undefined) {
+      // Command UI PRD D51: numbered at once, as a part placed on the board is; the gates of one part share its number.
+      const others = (await placedParts(host)).flatMap(({ entity }) => entity.pcb?.part ?? []);
+      shape.part!.designator = others.find(({ id }) => id === shape.part!.id)?.designator ?? nextDesignator(component.prefix, new Set(others.map(({ designator }) => designator)));
+    }
     // A part's footprint placed on the board first (D26) waits no more once its first gate is on a sheet: the same step clears its flag.
     let settled: PlacedCopy | undefined;
     if (op.part !== undefined) {
@@ -187,16 +199,14 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const document = documentOf(view);
     const board = document.modelSpace();
     if (board === null) throw new Error('A design has a model space.');
-    const component = componentOf(design, op.libraryId);
+    const component = placedComponent(design, op);
     const footprint = component?.footprints[0]?.block;
     const block = footprint === undefined ? null : document.blockRecords.get(footprint);
     if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
     const used = new Set((await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator));
-    let number = 1;
-    while (used.has(`${component.prefix}${number}`)) number++;
     const shape = newPart(design, component, '');
     Object.assign(shape.part!, {
-      designator: `${component.prefix}${number}`,
+      designator: nextDesignator(component.prefix, used),
       bottom: op.bottom,
       boardFirst: true,
       padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
@@ -334,52 +344,33 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return finish(host, request, outlineCommand(host, documentOf(view), op.vertices, name), started, said);
   }
 
+  if (op.op === 'outlineShapes') {
+    // Command UI PRD D38: what is drawn already becomes the board's edge.
+    const { command, taken } = await outlineShapesCommand(host, documentOf(view), name, request.entities);
+    return taken === 0 ? nothing('pcbOutlineShapesNone') : finish(host, request, command, started, said);
+  }
+
   if (op.op === 'placeBoard') {
     // §5.6 B2: a part from the tray, its footprint on the board with its pads' nets.
-    const document = documentOf(view);
-    const board = document.modelSpace();
-    if (board === null) throw new Error('A design has a model space.');
-    if (design.frozen) return nothing('pcbFrozen');
-    const { plan, parts } = await boardPlan(host, document, design);
-    const part = parts.get(op.part);
-    if (part === undefined || !plan.unplaced.includes(op.part)) return nothing('pcbPartPlaced');
-    const component = design.components.find((candidate) => candidate.id === part.component);
-    const block = document.blockRecords.get(part.footprint);
-    if (component === undefined || block === null) return nothing('pcbComponentMissing');
-    const placed = Object.assign(new PcbPart(), {
-      id: part.id,
-      component: part.component,
-      designator: part.designator,
-      gate: '',
-      footprint: part.footprint,
-      bottom: op.bottom,
-      parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
-      padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
-    });
-    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
-    const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
-    if (op.bottom) {
-      insert.xScale = -1;
-      fillNewInsert(insert, stylesOf(view), new Map(Object.entries(values)));
-    }
-    insert.pcb = Object.assign(new PcbShape(), { part: placed });
-    const layer = layerOfRole(document, op.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
-    addEntitiesCommand(name, [insert], board, layer, view.seed);
-    numberInsert(insert, () => view.seed.take());
-    const added = newEntitiesCommand(name, [insert]);
-    host.placeNew(hex(board.handle), document, [insert], added.operations);
-    let command = added;
-    if (plan.netsChanged) {
-      design.nets = [...plan.nets];
-      command = joined(command, designCommand(name, header, design));
-    }
-    return finish(host, request, command, started, said);
+    const { command, placed, said: why } = await placeOnBoard(host, documentOf(view), design, header, name, [op]);
+    return placed === 0 ? nothing(why[0]) : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'arrange') {
+    // Command UI PRD D45: Place all, as one step.
+    const { command, said: why } = await arrangeEdit(host, documentOf(view), design, header, name, op);
+    return command.operations.length === 0 ? nothing(why[0] ?? 'pcbMoveNoParts') : finish(host, request, command, started, [...said, ...why]);
   }
 
   if (op.op === 'route') {
     // §5.6 B5: a route, or a drag, as one step: its tracks and vias, and the tracks it shoved.
     if (op.tracks.length === 0 && op.vias.length === 0 && op.moved.length === 0) return nothing();
-    return finish(host, request, await routeEdit(host, documentOf(view), name, op.net, op.tracks, op.vias, op.moved), started, said);
+    const route = await routeEdit(host, documentOf(view), name, op.net, op.tracks, op.vias, op.moved);
+    if (op.joins === undefined) return finish(host, request, route, started, said);
+    // Command UI PRD D48: a track that makes two nets one joins them on the schematic too, in the same step.
+    const join = await joinOnSheets(host, documentOf(view), design, name, op.joins);
+    if (join === null) return finish(host, request, route, started, [...said, 'pcbRouteNotJoined']);
+    return finish(host, request, joined(route, join.command), started, [...said, `pcbRouteJoined:${join.net}`], join.owners);
   }
 
   if (op.op === 'zone') {
@@ -392,6 +383,13 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B4 (D9): footprints to the other side.
     const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
     return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'moveParts') {
+    // Command UI PRD D43: parts moved with their tracks, as one step. A connector follows its cut-out while a sheet is shown too (D57).
+    const { command, moved } = await movePartsEdit(host, documentOf(view), name, op);
+    const board = documentOf(view).modelSpace();
+    return moved === 0 ? nothing('pcbMoveNoParts') : finish(host, request, command, started, said, board === null ? [] : [hex(board.handle)]);
   }
 
   if (op.op === 'ripup') {

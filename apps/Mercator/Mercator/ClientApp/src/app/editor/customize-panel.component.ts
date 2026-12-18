@@ -11,7 +11,19 @@ import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import { KeymapService } from '../keymap/keymap.service';
 import { TOOL_SETS, toolSetOf, type ToolNode, type ToolSetId } from './tool-presets';
 import { ToolSetService } from './tool-set.service';
-import { freeName, MAX_OWN_WINDOWS, MAX_TOOL_NAME, ownWindows, toolIcon, toolName, withNewWindow, withoutWindow, withWindowName } from './tool-tree';
+import {
+  commandsIn,
+  freeName,
+  MAX_OWN_WINDOWS,
+  MAX_TOOL_NAME,
+  ownWindows,
+  toolIcon,
+  toolName,
+  usedWindows,
+  withNewWindow,
+  withoutWindow,
+  withWindowName,
+} from './tool-tree';
 
 /**
  * What customizing the tool windows needs that belongs to no single one (docs/mercator_tool_customization_PRD.md D18): the
@@ -55,7 +67,7 @@ export class CustomizePanelComponent {
 
   protected readonly windows = computed(() => {
     this.lang.language();
-    return this.tools.tree().map((window) => ({ pane: window.id, name: toolName(window.data, this.t), icon: toolIcon(window), window }));
+    return usedWindows(this.tools.tree()).map((window) => ({ pane: window.id, name: toolName(window.data, this.t), icon: toolIcon(window), window }));
   });
   protected readonly full = computed(() => ownWindows(this.tools.tree()) >= MAX_OWN_WINDOWS);
   protected readonly fullText = computed(() => {
@@ -129,7 +141,7 @@ export class CustomizePanelComponent {
   }
 
   protected askRemove(window: ToolNode): void {
-    if ((window.children ?? []).some((group) => (group.children ?? []).length > 0)) this.removing.set(window.id);
+    if (commandsIn(window).length > 0) this.removing.set(window.id);
     else this.remove(window.id);
   }
 

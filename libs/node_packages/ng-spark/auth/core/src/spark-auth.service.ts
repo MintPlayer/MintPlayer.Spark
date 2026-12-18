@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, Injector, NgZone, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -53,6 +53,7 @@ export class SparkAuthService {
 
   private readonly currentUser = signal<AuthUser | null>(null);
   private readonly known = signal(false);
+  private readonly told = signal(false);
 
   readonly user = this.currentUser.asReadonly();
   readonly isAuthenticated = computed(() => this.currentUser()?.isAuthenticated === true);
@@ -61,6 +62,12 @@ export class SparkAuthService {
    * the user. Before that a null {@link user} means "not asked yet", not "signed out".
    */
   readonly settled = this.known.asReadonly();
+  /**
+   * Whether {@link user} is what the server said: `/me` answered with a user or refused one, or a sign-out cleared it. False
+   * while the last check got no such answer (no connection, a server being restarted): the user is null then, but nobody
+   * signed out. Anything that deletes a signed-out account's data must ask this, not only {@link settled}.
+   */
+  readonly confirmed = this.told.asReadonly();
 
   /** Resolved lazily: only {@link takeExternalLoginResult} needs the router. */
   private readonly injector = inject(Injector);
@@ -142,6 +149,7 @@ export class SparkAuthService {
     await firstValueFrom(this.http.post<void>(`${this.config.apiBasePath}/logout`, {}));
     await this.csrfRefresh();
     this.currentUser.set(null);
+    this.told.set(true);
     this.known.set(true);
   }
 
@@ -171,8 +179,11 @@ export class SparkAuthService {
     try {
       const user = await firstValueFrom(this.http.get<AuthUser>(`${this.config.apiBasePath}/me`));
       this.currentUser.set(user);
+      this.told.set(true);
       return user;
-    } catch {
+    } catch (error) {
+      // First: whoever reacts to the null user must already see that nobody said so.
+      this.told.set(error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403));
       this.currentUser.set(null);
       return null;
     } finally {
@@ -597,6 +608,7 @@ export class SparkAuthService {
         body: password ? { password } : {},
       }));
       this.currentUser.set(null);
+      this.told.set(true);
       this.known.set(true);
       // The antiforgery token was bound to the deleted identity.
       await this.csrfRefresh().catch(() => undefined);

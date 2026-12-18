@@ -5,6 +5,7 @@ import {
   type ButtonBarButton,
   type ButtonBarChange,
   type ButtonBarCommand,
+  type ButtonBarFold,
   type ButtonBarGroup,
   type ButtonBarMessages,
 } from '@mintplayer/ng-bootstrap/button-bar';
@@ -15,7 +16,8 @@ import type { ToolBarButton, ToolBarGroup } from './tool-tree';
 const byNode = (item: ButtonBarGroup | ButtonBarButton): unknown => (item as ToolBarGroup | ToolBarButton).node?.id ?? item;
 
 /**
- * A tool window's tools (§5.50): icons six to a line, each group on lines of its own, the running one pressed. Docked
+ * A tool window's tools (§5.50): icons six to a line, each group on lines of its own under its name, which folds it, and variants of
+ * one tool behind its button (command UI PRD D9, D10). The running one is pressed. Docked
  * above or below the drawing it is one row, and what doesn't fit stands under "More" (tool windows PRD D22). While the
  * user customizes the windows, its tools don't run: they are moved, removed and added, here and between all windows (D17).
  */
@@ -45,6 +47,8 @@ export class ToolBarComponent {
   /** One row of icons, for a window docked above or below the drawing (§5.52); lines anywhere else. */
   readonly row = input(false);
   readonly chosen = output<string>();
+  /** A press on a group's name, which folds it or opens it (command UI PRD D10). */
+  readonly folded = output<ButtonBarFold>();
   readonly customized = output<ButtonBarChange>();
   readonly done = output<void>();
 

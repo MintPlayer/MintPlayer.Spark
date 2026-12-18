@@ -434,9 +434,9 @@ export type ViewResponse =
   /**
    * `fatal` when the drawing could not be opened; otherwise a batch failed, and the page asks again. `throttled` when the
    * server answered 429: the page waits, and does not count it as a failure. `command` when it was a command the user gave: the
-   * page says it stopped, and asks nothing again.
+   * page says it stopped, and asks nothing again. `save` when the worker could not make the save: the edits wait, and the page says so.
    */
-  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean; command?: true }
+  | { type: 'failed'; message: string; fatal: boolean; throttled: boolean; command?: true; save?: true }
   /**
    * The drawing has no content yet: it was made with New. The page imports the new-drawing template into it at `version`
    * and opens it again.
