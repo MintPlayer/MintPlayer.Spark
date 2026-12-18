@@ -11,7 +11,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 ## 0. Resume here
 
 - **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 and M14 are built and tried in the browser.
-- **Next:** S1–S4, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **Next:** S4 and viewing offline (M12), then the arrangements (M11). S1 and S3 are answered.
+- **Elsewhere:** M9 is ng-bootstrap's #509, finished by a session in that repository. M10 and S2 wait for its release.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -645,6 +646,10 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
 - [ ] **S1–S4.**
 - [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
   D20). Released before M10.
+  - Issue MintPlayer/mintplayer-ng-bootstrap#509. A first version is in the working tree of that checkout, on `feat/button-bar-flyouts`: uncommitted, its
+    specs never run, never seen in a browser. A session in that repository finishes it.
+  - What M10 can count on: `flyout` on a button (its first is the default), `folded` on a group, the output `groupFold`, and the changes `flyout-add`
+    and `flyout-remove`.
 - [ ] **M10 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
 - [ ] **M11 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
 - [ ] **M12 — Viewing offline** (D25, D27–D30). It needs nothing of the others.
