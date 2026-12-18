@@ -132,15 +132,7 @@ app-layer-list.layers-window {
       display: none;
     }
 
-    // The dock clips its bars, and the nav opens its menu inside its own. Fixed, without a place from above, it stays where it would
-    // stand, right under the bar, and nothing clips it.
-    .priority-nav-overflow-open {
-      position: fixed;
-      inset: auto 0.25rem auto auto;
-      max-height: 70dvh;
-      overflow-y: auto;
-    }
-
+    // Where "More" opens is the nav's own (ng-bootstrap#512): in the top layer, beside the nav, as high as the room there. No place here.
     .priority-nav-overflow-item {
       padding: 0 0.5rem;
     }

@@ -247,8 +247,8 @@ export function defaultToolLayout(dock: ToolDock, situation: Situation = 'drawin
     if (panes.length > 0) root = { kind: 'split', direction: 'vertical', children: [drawing, stackOf(panes, panes.includes(TOOLS_PANE) ? TOOLS_PANE : panes[0])] };
   } else {
     const { left, right } = besides(dock, situation);
-    // The widths are given, not fitted by the dock: going from a design's sheet to its board puts other windows there, and the dock would
-    // measure the tools while they still have the width of before.
+    // The widths are given, not fitted by the dock: it fits a window, but a column of windows gets as much room as the drawing. And the
+    // tools' own width leaves no room for their scroll bar.
     const row: { readonly node: DockLayoutNode; readonly width: number }[] = left.map((pane) => ({ node: stackOf([pane]), width: COLUMN_WIDTH }));
     if (right.length > 0) {
       const windows = right.map((pane) => stackOf([pane]));

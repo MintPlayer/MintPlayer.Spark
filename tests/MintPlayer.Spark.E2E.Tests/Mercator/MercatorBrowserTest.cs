@@ -487,7 +487,8 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     private static async Task ClickInNavAsync(IPage page, string selector, string bar)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });
-        var more = page.Locator($"{bar} .priority-nav-more-label").Filter(new() { Visible = true });
+        // The button, not its label: the editor's bar draws dots instead of one.
+        var more = page.Locator($"{bar} .priority-nav-more-toggle").Filter(new() { Visible = true });
         var until = DateTime.UtcNow.AddMilliseconds(Timeout);
         while (true)
         {
