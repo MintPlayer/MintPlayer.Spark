@@ -15,7 +15,7 @@ describe('barMessages', () => {
     for (const language of ['en', 'fr', 'nl']) {
       const messages = barMessages(inLanguage(language));
       const move = { item: 'Line', position: 2, count: 5, list: 'Lines', otherList: false };
-      const { sortable, moveTo, confirmRemoveGroup, addCommand, added, removed, groupAdded, groupRenamed, groupRemoved, ...plain } = messages;
+      const { sortable, moveTo, confirmRemoveGroup, addCommand, added, removed, groupAdded, groupRenamed, groupRemoved, flyoutName, flyoutAdded, flyoutRemoved, ...plain } = messages;
       const filled = [
         moveTo!('Lines', null),
         moveTo!('Lines', 'Draw'),
@@ -26,6 +26,10 @@ describe('barMessages', () => {
         groupAdded!('Lines'),
         groupRenamed!('Lines'),
         groupRemoved!('Lines'),
+        flyoutName!('Circle'),
+        flyoutName!(''),
+        flyoutAdded!('Circle'),
+        flyoutRemoved!('Circle'),
         sortable!.pickedUp!(move),
         sortable!.moving!(move),
         sortable!.moved!(move),

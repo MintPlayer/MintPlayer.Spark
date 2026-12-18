@@ -41,56 +41,27 @@
     } @else if (pane === toolbarPane) {
       <div class="pane-bar" data-bs-theme="dark" data-bar="toolbar" [attr.data-orientation]="orientation">
         <div class="pane-bar__content toolbar">
-          @if (viewer()?.topBar(); as bar) {
+          @if (viewer()?.nameBar(); as bar) {
             <ng-container [ngTemplateOutlet]="bar" />
           }
-          <!-- The toolbar in three groups (the re-group, D12): the drawing's (above), the windows', the input. -->
-          <span class="bar-separator" role="separator"></span>
-          <!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
-               stood. A closed window is one click away. The typed numbers' list has none (`toggles`). -->
-          @for (window of toggles(); track window.pane) {
-            <button
-              type="button"
-              class="tool"
-              [title]="window.title + ': ' + ('app.editorWindowToggleTitle' | t)"
-              [attr.aria-label]="window.title"
-              [attr.aria-pressed]="open().has(window.pane)"
-              (click)="windowChosen(window.pane)"
-              [attr.data-tool-window-button]="window.pane"
-            >
-              <spark-icon [name]="window.icon" />
-            </button>
+          <!-- The toolbar in three groups (the re-group, D12): the drawing's, the windows', the input. On a phone or a tablet it is one
+               row, and what does not fit in it stands behind "More", the least important first (command UI PRD D64). -->
+          @if (narrow() && orientation !== 'vertical') {
+            <bs-priority-nav class="bar-nav" [items]="barItems()" [label]="'app.windowToolbar' | t">
+              <ng-container *bsPriorityNavItemTemplate="let item"><ng-container [ngTemplateOutlet]="$any(item).template" /></ng-container>
+              <ng-container *bsPriorityNavMoreTemplate>
+                <spark-icon name="three-dots" [attr.title]="'common.more' | t" />
+                <span class="visually-hidden">{{ 'common.more' | t }}</span>
+              </ng-container>
+            </bs-priority-nav>
+          } @else {
+            @for (item of viewer()?.barItems() ?? []; track item.key) {
+              <ng-container [ngTemplateOutlet]="item.template" />
+            }
+            @for (item of windowItems(); track item.key) {
+              <ng-container [ngTemplateOutlet]="item.template" />
+            }
           }
-          <!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
-          <button type="button" class="tool menu" [title]="'app.editorWindowsMenuTitle' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
-            <spark-icon name="window-stack" />
-            <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
-              @for (window of windows(); track window.pane) {
-                <bs-dropdown-item [value]="window.pane" [attr.data-tool-window-toggle]="window.pane">
-                  <spark-icon [name]="open().has(window.pane) ? 'check2-square' : 'square'" />
-                  {{ window.title }}
-                </bs-dropdown-item>
-              }
-              <!-- The palettes' size (styles PRD D30), moved here from Navigate by the re-group (D12). -->
-              <bs-dropdown-item [value]="sizeToggle" data-tool-window-size [attr.aria-pressed]="sizePressed()">
-                <spark-icon name="tool-cycleSize" />
-                {{ 'app.cmdCycleSize' | t }}
-              </bs-dropdown-item>
-              <!-- A user's own tool windows (docs/mercator_tool_customization_PRD.md D18, SC20, SC21). -->
-              @if (tools.canCustomize()) {
-                <bs-dropdown-item [value]="customize" [title]="'app.toolsCustomizeTitle' | t" data-tool-windows-customize>
-                  <spark-icon name="sliders" />
-                  {{ 'app.toolsCustomize' | t }}
-                </bs-dropdown-item>
-              } @else if (tools.status() === 'failed') {
-                <bs-dropdown-item [value]="retry" [title]="'app.toolsLoadFailed' | t" data-tool-windows-retry>
-                  <spark-icon name="arrow-counterclockwise" />
-                  {{ 'app.toolsRetryTitle' | t }}
-                </bs-dropdown-item>
-              }
-              <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
-            </bs-dropdown-menu>
-          </button>
           <span class="bar-separator" role="separator"></span>
           @if (viewer()?.inputBar(); as input) {
             <ng-container [ngTemplateOutlet]="input" />
@@ -133,6 +104,7 @@
         } @else {
           <app-layer-list
             class="layers-window"
+            [class.board]="v.layerSpace() === 'board'"
             [layers]="v.layers()"
             [space]="v.layerSpace()"
             [current]="v.toolLayer()?.name ?? null"
@@ -234,6 +206,7 @@
         [changed]="tools.isWindowChanged(pane)"
         [row]="orientation === 'horizontal' && !floating"
         (chosen)="viewer()?.runTool($event)"
+        (folded)="groupFolded($event)"
         (customized)="customized(pane, $event)"
         (done)="endCustomizing()"
         [attr.data-tool-window]="pane"
@@ -247,3 +220,52 @@
     <ng-container [ngTemplateOutlet]="v.messages() ?? null" />
   </div>
 }
+<!-- The windows' buttons of the toolbar (`windowItems`), each an item of the bar with its importance on a narrow screen (D64). The rule
+     before them is one too, so it also parts the two groups behind "More". -->
+<span *sparkPriorityNavItem="3" class="bar-separator" role="separator"></span>
+<!-- A toggle per tool window (owner, §5.53): pressed while it is open; a click closes it, or brings it back where it
+     stood. A closed window is one click away. The typed numbers' list has none (`toggles`). -->
+@for (window of toggles(); track window.pane) {
+  <button
+    *sparkPriorityNavItem="3"
+    type="button"
+    class="tool"
+    [title]="window.title + ': ' + ('app.editorWindowToggleTitle' | t)"
+    [attr.aria-label]="window.title"
+    [attr.aria-pressed]="open().has(window.pane)"
+    (click)="windowChosen(window.pane)"
+    [attr.data-tool-window-button]="window.pane"
+  >
+    <spark-icon [name]="window.icon" />
+  </button>
+}
+<!-- The Windows menu: a window closed opens again, or the arrangement goes back to its default. -->
+<button *sparkPriorityNavItem="2" type="button" class="tool menu" [title]="'app.editorWindowsMenuTitle' | t" [attr.aria-label]="'app.windows' | t" data-tool-windows>
+  <spark-icon name="window-stack" />
+  <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="windowChosen($event.value)">
+    @for (window of windows(); track window.pane) {
+      <bs-dropdown-item [value]="window.pane" [attr.data-tool-window-toggle]="window.pane">
+        <spark-icon [name]="open().has(window.pane) ? 'check2-square' : 'square'" />
+        {{ window.title }}
+      </bs-dropdown-item>
+    }
+    <!-- The palettes' size (styles PRD D30), moved here from Navigate by the re-group (D12). -->
+    <bs-dropdown-item [value]="sizeToggle" data-tool-window-size [attr.aria-pressed]="sizePressed()">
+      <spark-icon name="tool-cycleSize" />
+      {{ 'app.cmdCycleSize' | t }}
+    </bs-dropdown-item>
+    <!-- A user's own tool windows (docs/mercator_tool_customization_PRD.md D18, SC20, SC21). -->
+    @if (tools.canCustomize()) {
+      <bs-dropdown-item [value]="customize" [title]="'app.toolsCustomizeTitle' | t" data-tool-windows-customize>
+        <spark-icon name="sliders" />
+        {{ 'app.toolsCustomize' | t }}
+      </bs-dropdown-item>
+    } @else if (tools.status() === 'failed') {
+      <bs-dropdown-item [value]="retry" [title]="'app.toolsLoadFailed' | t" data-tool-windows-retry>
+        <spark-icon name="arrow-counterclockwise" />
+        {{ 'app.toolsRetryTitle' | t }}
+      </bs-dropdown-item>
+    }
+    <bs-dropdown-item [value]="reset" data-tool-windows-reset>{{ 'app.windowsReset' | t }}</bs-dropdown-item>
+  </bs-dropdown-menu>
+</button>

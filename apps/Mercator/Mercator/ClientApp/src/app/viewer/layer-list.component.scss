@@ -22,6 +22,22 @@
   min-width: 100%;
 }
 
+// On a board the window stands beside the drawing (command UI PRD D63), and what a layer is comes first in its name: the file's own name
+// after it is cut off when there is no room, and the button's tooltip has it. So no row is wider than the window.
+:host(.layers-window.board) {
+  .layers {
+    width: auto;
+  }
+
+  .layer {
+    font-size: 0.875rem;
+  }
+
+  .mode {
+    width: 6rem;
+  }
+}
+
 .group {
   display: flex;
   gap: 0.25rem;

@@ -652,6 +652,31 @@ canvas.loupe {
   margin: 0 0.5rem 0 0.25rem;
 }
 
+// On a narrow dock a bar is one row, which scrolls (`editor.component.scss`): its parts keep their own size.
+@container editor-dock (max-width: 991.98px) {
+  .name {
+    flex: none;
+    max-width: 8rem;
+  }
+
+  .save-status {
+    flex: none;
+  }
+
+  .layout-buttons {
+    flex: none;
+    max-width: none;
+    overflow-x: visible;
+  }
+
+  .coordinate-strip {
+    flex: none;
+    flex-wrap: nowrap;
+    max-width: none;
+    white-space: nowrap;
+  }
+}
+
 /* A click on the name edits it (followups PRD D23, #898). */
 .name.renamable {
   cursor: text;

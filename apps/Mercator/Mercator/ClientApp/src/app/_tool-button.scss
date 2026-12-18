@@ -6,6 +6,8 @@
 @mixin tool-button {
   position: relative;
   display: flex;
+  // In a bar that is one row and scrolls (a phone's), it keeps a finger's width.
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 32px;

@@ -13,6 +13,7 @@
   [trackBy]="byNode"
   [messages]="messages()"
   (buttonClick)="chosen.emit($event.command.id)"
+  (groupFold)="folded.emit($event)"
   (customizeChange)="customized.emit($event)"
 >
   <spark-icon *bsButtonBarIconTemplate="let command" class="icon" [name]="command.icon ?? ''" [attr.data-tool]="command.id" />

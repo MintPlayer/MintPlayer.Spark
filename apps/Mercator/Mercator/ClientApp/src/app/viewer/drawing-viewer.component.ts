@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -209,6 +209,7 @@ import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
+import { SparkPriorityNavItemDirective, sparkPriorityNavItems } from '@mintplayer/ng-spark/grid';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
@@ -777,6 +778,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     SketchPaneDirective,
     SnapshotsDialogComponent,
     SparkIconComponent,
+    SparkPriorityNavItemDirective,
     StyleLayerDialogComponent,
     StylesDialogsComponent,
     ResolveTranslationPipe,
@@ -817,8 +819,11 @@ export class DrawingViewerComponent implements PartsHost {
   readonly openSketches = input<ReadonlySet<string>>(new Set());
   /** A layout's button was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
   readonly layoutAsked = output<{ owner: string; beside: boolean; keepTool?: boolean }>();
-  /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
-  readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The start of the bar over the drawing: its name and its saves. */
+  readonly nameBar = viewChild<TemplateRef<unknown>>('nameBar');
+  private readonly barButtons = viewChildren(SparkPriorityNavItemDirective);
+  /** The bar's buttons and menus of the drawing, in order, each with its importance on a narrow screen (command UI PRD D64). */
+  readonly barItems = sparkPriorityNavItems(this.barButtons);
   /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
   readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
   /** The layouts' buttons (§5.54): a toolbar of the editor's dock. */

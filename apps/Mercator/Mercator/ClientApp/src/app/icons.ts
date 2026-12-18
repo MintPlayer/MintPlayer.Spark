@@ -37,6 +37,7 @@ import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import tags from 'bootstrap-icons/icons/tags.svg';
+import threeDots from 'bootstrap-icons/icons/three-dots.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
@@ -46,6 +47,7 @@ import exclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
 import link45deg from 'bootstrap-icons/icons/link-45deg.svg';
 import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
+import tools from 'bootstrap-icons/icons/tools.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
 import boundingBoxCircles from 'bootstrap-icons/icons/bounding-box-circles.svg';
 import fullscreen from 'bootstrap-icons/icons/fullscreen.svg';
@@ -64,7 +66,7 @@ import { TOOL_ICONS } from './editor/tool-icons';
  * `bi` classes in markup. These are build-time files from bootstrap-icons (the `.svg` loader is text), so trusting them
  * is safe.
  */
-const APP_ICONS: Record<string, string> = {
+export const APP_ICONS: Record<string, string> = {
   // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
   'layers': layers,
   // Two layouts or more at once (PRD §5.56).
@@ -118,6 +120,7 @@ const APP_ICONS: Record<string, string> = {
   'map': map,
   'folder': folder,
   'tags': tags,
+  'three-dots': threeDots,
   'download': download,
   'flag': flag,
   // The PCB group and its lists (docs/mercator_pcb_PRD.md D1): designs, components, schematic symbols and footprints.
@@ -127,6 +130,7 @@ const APP_ICONS: Record<string, string> = {
   'grid-3x3': grid3x3,
   // The tool windows (§5.50): the Windows menu, and whether a window is open.
   'window-stack': windowStack,
+  'tools': tools,
   'check2-square': check2Square,
   'square': square,
   // The finger's lasso polygon: close, and cancel (lasso PRD D19).

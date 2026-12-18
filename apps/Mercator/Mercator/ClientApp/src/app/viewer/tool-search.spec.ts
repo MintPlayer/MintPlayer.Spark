@@ -126,8 +126,12 @@ describe('where a tool stands (D16)', () => {
   it('is its window and its group, or the window alone when they have one name', () => {
     const t = (key: string): string => textsOf(key)?.['en'] ?? key;
     const places = toolPlaces(toolSetOf('all').tree, t);
-    expect(places.get('select')).toBe('Select');
-    expect(places.get('line')).toMatch(/^Draw › /);
+    expect(places.get('select')).toBe('Tools › Select and view');
+    expect(places.get('line')).toBe('Tools › Draw');
+    // Behind another one's button: it says whose.
+    expect(places.get('circle')).toBe('Tools › Draw');
+    expect(places.get('circle3p')).toBe('Tools › Draw › Circle');
+    expect(toolPlaces(toolSetOf('autocad').tree, t).get('move')).toBe('Modify');
     expect(places.has('somethingNewer')).toBe(false);
   });
 });

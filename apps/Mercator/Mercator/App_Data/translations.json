@@ -647,6 +647,31 @@
       "fr": "Chercher un outil",
       "nl": "Een gereedschap zoeken"
     },
+    "barFlyoutAdded": {
+      "en": "{0} is a flyout now. Move other tools into it.",
+      "fr": "{0} est maintenant un menu déroulant. Déplacez-y d'autres outils.",
+      "nl": "{0} is nu een uitklapmenu. Verplaats er andere gereedschappen naartoe."
+    },
+    "barFlyoutEmpty": {
+      "en": "Empty flyout",
+      "fr": "Menu déroulant vide",
+      "nl": "Leeg uitklapmenu"
+    },
+    "barFlyoutHint": {
+      "en": "Right-click for more",
+      "fr": "Clic droit pour plus",
+      "nl": "Rechtsklik voor meer"
+    },
+    "barFlyoutName": {
+      "en": "{0} and more",
+      "fr": "{0} et plus",
+      "nl": "{0} en meer"
+    },
+    "barFlyoutRemoved": {
+      "en": "Flyout {0} taken apart.",
+      "fr": "Menu déroulant {0} défait.",
+      "nl": "Uitklapmenu {0} opgeheven."
+    },
     "barGroupAdded": {
       "en": "Group {0} added.",
       "fr": "Groupe {0} ajouté.",
@@ -668,9 +693,14 @@
       "nl": "Groep hernoemd naar {0}."
     },
     "barInstructions": {
-      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group. Delete removes it.",
-      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe précédent ou suivant. Suppr le retire.",
-      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep. Delete verwijdert het."
+      "en": "Press Enter for this item's options. Alt with an arrow key moves it, Alt+Home or Alt+End to either end of its group, Alt+Page Up and Alt+Page Down to the previous or next group or flyout. Delete removes it.",
+      "fr": "Appuyez sur Entrée pour les options de cet élément. Alt avec une flèche le déplace, Alt+Début ou Alt+Fin vers l'un des bouts de son groupe, Alt+Page précédente et Alt+Page suivante vers le groupe ou le menu déroulant précédent ou suivant. Suppr le retire.",
+      "nl": "Druk op Enter voor de opties van dit item. Alt met een pijltoets verplaatst het, Alt+Home of Alt+End naar het begin of het einde van zijn groep, Alt+Page Up en Alt+Page Down naar de vorige of de volgende groep of het vorige of volgende uitklapmenu. Delete verwijdert het."
+    },
+    "barMakeFlyout": {
+      "en": "Make a flyout of it",
+      "fr": "En faire un menu déroulant",
+      "nl": "Er een uitklapmenu van maken"
     },
     "barMore": {
       "en": "More",
@@ -721,6 +751,11 @@
       "en": "No tools match.",
       "fr": "Aucun outil ne correspond.",
       "nl": "Geen gereedschap komt overeen."
+    },
+    "barRemoveFlyout": {
+      "en": "Take the flyout apart",
+      "fr": "Défaire le menu déroulant",
+      "nl": "Het uitklapmenu opheffen"
     },
     "barRemoveGroup": {
       "en": "Remove group",
@@ -22924,10 +22959,15 @@
       "fr": "Créer un cartouche",
       "nl": "Titelblok maken"
     },
-    "toolGroupBlocks": {
-      "en": "Blocks",
-      "fr": "Blocs",
-      "nl": "Blokken"
+    "toolGroupAnnotation": {
+      "en": "Annotation",
+      "fr": "Annotation",
+      "nl": "Annotatie"
+    },
+    "toolGroupBlock": {
+      "en": "Block",
+      "fr": "Bloc",
+      "nl": "Blok"
     },
     "toolGroupCircles": {
       "en": "Circles and curves",
@@ -22964,6 +23004,11 @@
       "fr": "Modifier des lignes",
       "nl": "Lijnen bewerken"
     },
+    "toolGroupEdit": {
+      "en": "Edit",
+      "fr": "Modifier",
+      "nl": "Bewerken"
+    },
     "toolGroupLabels": {
       "en": "Labels on a boundary",
       "fr": "Étiquettes sur une limite",
@@ -22974,10 +23019,10 @@
       "fr": "Lignes de repère",
       "nl": "Verwijslijnen"
     },
-    "toolGroupLines": {
-      "en": "Lines",
-      "fr": "Lignes",
-      "nl": "Lijnen"
+    "toolGroupNavigate": {
+      "en": "Select and view",
+      "fr": "Sélection et vue",
+      "nl": "Selecteren en bekijken"
     },
     "toolGroupParcels": {
       "en": "Parcels",
@@ -22994,15 +23039,25 @@
       "fr": "Carte",
       "nl": "Printplaat"
     },
+    "toolGroupPcbCheck": {
+      "en": "Check",
+      "fr": "Contrôler",
+      "nl": "Controleren"
+    },
+    "toolGroupPcbCopper": {
+      "en": "Copper",
+      "fr": "Cuivre",
+      "nl": "Koper"
+    },
     "toolGroupPcbOutputs": {
       "en": "Outputs",
       "fr": "Sorties",
       "nl": "Uitvoer"
     },
-    "toolGroupPcbSchematic": {
-      "en": "Schematic",
-      "fr": "Schéma",
-      "nl": "Schema"
+    "toolGroupPcbPlace": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
     },
     "toolGroupPictures": {
       "en": "Pictures and PDFs",
@@ -23013,11 +23068,6 @@
       "en": "Plot",
       "fr": "Impression",
       "nl": "Afdrukken"
-    },
-    "toolGroupPlotCheck": {
-      "en": "Check before plotting",
-      "fr": "Vérification avant le tracé",
-      "nl": "Controle voor het afdrukken"
     },
     "toolGroupPoints": {
       "en": "Points and symbols",
@@ -23039,25 +23089,15 @@
       "fr": "Feuilles",
       "nl": "Bladen"
     },
-    "toolGroupSurveyPoints": {
-      "en": "Survey points",
-      "fr": "Points de levé",
-      "nl": "Meetpunten"
+    "toolGroupSheetsPlot": {
+      "en": "Sheets and plot",
+      "fr": "Feuilles et impression",
+      "nl": "Bladen en afdrukken"
     },
     "toolGroupTables": {
       "en": "Tables and legend",
       "fr": "Tableaux et légende",
       "nl": "Tabellen en legende"
-    },
-    "toolGroupTextStyles": {
-      "en": "Text styles",
-      "fr": "Styles de texte",
-      "nl": "Tekststijlen"
-    },
-    "toolGroupTransform": {
-      "en": "Move and copy",
-      "fr": "Déplacer et copier",
-      "nl": "Verplaatsen en kopiëren"
     },
     "toolGroupViews": {
       "en": "Views",
@@ -24210,6 +24250,11 @@
       "en": "Toolbar",
       "fr": "Barre d'outils",
       "nl": "Werkbalk"
+    },
+    "windowTools": {
+      "en": "Tools",
+      "fr": "Outils",
+      "nl": "Gereedschap"
     },
     "windowTypedNumbers": {
       "en": "Typed numbers",

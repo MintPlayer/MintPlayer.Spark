@@ -17,6 +17,8 @@
   --bs-btn-active-bg: var(--bs-primary-bg-subtle);
   --bs-btn-active-border-color: var(--bs-primary);
   --bs-btn-disabled-color: inherit;
+  // Without one, a tool that is greyed out stood in a frame, as if it ran.
+  --bs-btn-disabled-border-color: transparent;
 
   display: block;
   padding: 6px;

@@ -6,6 +6,7 @@ import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../vie
 import type { LayerSpace } from '../viewer/pcb/pcb-layers';
 import { TOOL_ICONS } from './tool-icons';
 import { isMode, modeDisabled, modePressed, type ToolState } from './tool-modes';
+import type { Situation } from './tool-presets';
 import type { Translate } from './tool-tree';
 
 /** The commands a window can show: those with an icon (docs/mercator_tool_customization_PRD.md D10). */
@@ -61,6 +62,10 @@ export function wrongDrawing(command: ViewerCommand, styleDrawing: boolean, kind
   if (PCB_DESIGN_TOOLS.includes(command.id)) return kind === 'PcbDesign' ? null : 'app.toolInDesign';
   return isPcbKind(kind) && command.group === 'survey' ? 'app.toolNotInPcb' : null;
 }
+
+/** What the user works on, by the kind of drawing and the tab: a style drawing is worked on as any drawing. */
+export const situationOf = (kind: DrawingKind, space: LayerSpace | undefined): Situation =>
+  kind === 'PcbDesign' ? (space === 'sheet' ? 'sheet' : 'board') : isPcbKind(kind) ? 'part' : 'drawing';
 
 /**
  * A design's tools that are of use on one of its tabs only, though the page opens none for them (`pcbSpace`): they run

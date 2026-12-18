@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolState } from './tool-modes';
-import { toolCommands, toolShown } from './tool-commands';
+import { situationOf, toolCommands, toolShown } from './tool-commands';
 
 const t = (key: string): string => key;
 const state = (over: Partial<ToolState> = {}): ToolState => ({ ready: true, editing: true, active: null, pointer: 'select', groups: true, touchSelect: null, ...over });
 const of = (id: string, tool: ToolState | null = state()) => toolCommands(tool ?? undefined, t).find((command) => command.id === id)!;
+
+describe('situationOf (command UI PRD D8, D62)', () => {
+  it('is a design’s tab, a part, or a drawing', () => {
+    expect(situationOf('PcbDesign', 'sheet')).toBe('sheet');
+    expect(situationOf('PcbDesign', 'board')).toBe('board');
+    for (const kind of ['PcbSymbol', 'PcbFootprint'] as const) expect(situationOf(kind, 'drawing'), kind).toBe('part');
+    expect(situationOf('Drawing', 'drawing')).toBe('drawing');
+    expect(situationOf('Drawing', undefined)).toBe('drawing');
+  });
+});
 
 describe('toolCommands', () => {
   it('names a tool with what can be typed for it, and its category as the keyboard page does', () => {

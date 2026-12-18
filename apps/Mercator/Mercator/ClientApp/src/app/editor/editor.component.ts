@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -14,6 +14,8 @@ import {
   type DockLayoutSnapshot,
 } from '@mintplayer/ng-bootstrap/dock';
 import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
+import { BsPriorityNavComponent, BsPriorityNavItemTemplateDirective, BsPriorityNavMoreTemplateDirective } from '@mintplayer/ng-bootstrap/priority-nav';
+import { SparkPriorityNavItemDirective, sparkPriorityNavItems } from '@mintplayer/ng-spark/grid';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
@@ -21,7 +23,7 @@ import { map } from 'rxjs';
 import { menuHeight } from '../menu-height';
 import { DrawingViewerComponent } from '../viewer/drawing-viewer.component';
 import type { SketchView } from '../viewer/sketch-view';
-import type { ButtonBarChange, ButtonBarCommand } from '@mintplayer/ng-bootstrap/button-bar';
+import type { ButtonBarChange, ButtonBarCommand, ButtonBarFold } from '@mintplayer/ng-bootstrap/button-bar';
 import { mainPointerIsFinger } from '../finger';
 import { LayerListComponent } from '../viewer/layer-list.component';
 import { isStarterKey } from '../viewer/local-source';
@@ -54,8 +56,9 @@ import { OverCornerDirective } from './over-corner.directive';
 import { barMessages } from './tool-bar-messages';
 import { ToolBarComponent } from './tool-bar.component';
 import type { DrawingKind } from '../viewer/style-protocol';
-import { toolCommands, toolShown } from './tool-commands';
-import type { ToolTree } from './tool-presets';
+import { foldedGroupsOf, isFolded, withFold, type FoldedGroups } from './folded-groups';
+import { situationOf, toolCommands, toolShown } from './tool-commands';
+import type { Situation, ToolTree } from './tool-presets';
 import { modePressed } from './tool-modes';
 import { ToolSetService } from './tool-set.service';
 import { whenStill } from './when-still';
@@ -67,6 +70,7 @@ import {
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
+  isRecord,
   isSketchPane,
   keptLayout,
   LAYOUTS_PANE,
@@ -88,6 +92,7 @@ import {
   withToolPane,
   withToolPaneShown,
   type ToolDock,
+  WIDE_DOCK,
 } from './tool-windows';
 import { textWidthIn } from './text-width';
 
@@ -101,8 +106,14 @@ export function drawingKeyOf(id: string | null): string | null {
   return key === '' ? null : key;
 }
 
-/** Where the browser keeps the windows' arrangement (§5.50): one for every drawing, as a CAD program keeps its own. */
-const LAYOUT_KEY = 'mercator.toolWindows';
+/**
+ * Where the browser keeps the windows' arrangements (§5.50): one for every drawing, and others for a design's sheets and board and for
+ * a symbol or a footprint (command UI PRD D14). The single one of before stood under another key, which is let go.
+ */
+const LAYOUT_KEY = 'mercator.toolLayouts';
+const OLD_LAYOUT_KEY = 'mercator.toolWindows';
+/** And the groups of tools that are folded (command UI PRD D10). */
+const FOLDED_KEY = 'mercator.foldedGroups';
 /** And where it keeps each drawing's sketches (§5.56, D88). */
 const SKETCHES_KEY = 'mercator.sketches';
 
@@ -145,7 +156,11 @@ const SIZE_TOOL = 'cycleSize';
     PcbBoard3dPanelComponent,
     PcbChecksPanelComponent,
     LinksPanelComponent,
+    BsPriorityNavComponent,
+    BsPriorityNavItemTemplateDirective,
+    BsPriorityNavMoreTemplateDirective,
     SparkIconComponent,
+    SparkPriorityNavItemDirective,
     StylesPanelComponent,
     ToolBarComponent,
     TranslateKeyPipe,
@@ -189,6 +204,8 @@ export default class EditorComponent {
   protected readonly styleDrawing = computed(() => this.viewer()?.styles.isStyleDrawing() ?? false);
   /** The open drawing's kind, as the server says it: a symbol and a footprint have tools of their own (PCB PRD §5.4 L6). */
   protected readonly drawingKind = computed<DrawingKind>(() => this.viewer()?.styles.kind() ?? 'Drawing');
+  /** What the user works on (command UI PRD D8, D62): its tools show, and its windows stand. */
+  private readonly situation = computed<Situation>(() => situationOf(this.drawingKind(), this.viewer()?.layerSpace()));
   /** The windows of the top bar and the Windows menu, with their titles in the page's language. */
   protected readonly windows = computed(() => {
     this.lang.language();
@@ -234,6 +251,14 @@ export default class EditorComponent {
   /** The sketches that have a pane, by their layouts' owners: their buttons are marked. */
   protected readonly openSketches = computed<ReadonlySet<string>>(() => new Set(this.sketches().filter(({ pane }) => this.open().has(pane)).map(({ owner }) => owner)));
 
+  private readonly windowButtons = viewChildren(SparkPriorityNavItemDirective);
+  /** The toolbar's buttons of the windows, in order, each with its importance on a narrow screen (command UI PRD D64). */
+  protected readonly windowItems = sparkPriorityNavItems(this.windowButtons);
+  /** The whole toolbar's, for the priority nav: the drawing's and the windows'. */
+  protected readonly barItems = computed(() => [...(this.viewer()?.barItems() ?? []), ...this.windowItems()]);
+  /** Whether the dock is a phone's or a tablet's, where the toolbar is one row (D64). */
+  protected readonly narrow = signal(false);
+
   private readonly finger = mainPointerIsFinger();
   protected readonly commands = computed<readonly ButtonBarCommand[]>(() => {
     this.lang.language();
@@ -250,9 +275,14 @@ export default class EditorComponent {
   /** Each window's bar. What can't be used here is left out, but not while customizing: a change counts positions (D12). */
   protected readonly bars = computed<ReadonlyMap<string, readonly ToolBarGroup[]>>(() => {
     this.lang.language();
-    const shown = this.customizing() ? undefined : this.shown();
-    return new Map(this.tools.tree().map((window) => [window.id, barGroups(window, this.t, shown)]));
+    if (this.customizing()) return new Map(this.tools.tree().map((window) => [window.id, barGroups(window, this.t)]));
+    const shown = this.shown();
+    const situation = this.situation();
+    const folded = this.folded();
+    return new Map(this.tools.tree().map((window) => [window.id, barGroups(window, this.t, shown, (group) => isFolded(folded, situation, group))]));
   });
+  /** The groups the user folded, or opened, over what the set says. */
+  private readonly folded = signal<FoldedGroups>(foldedGroupsOf(this.stored(FOLDED_KEY)));
   protected readonly messages = computed(() => {
     this.lang.language();
     return barMessages(this.t);
@@ -291,6 +321,10 @@ export default class EditorComponent {
   protected readonly open = computed<ReadonlySet<string>>(() => new Set(dockOpenPanes(this.layout())));
   /** Whether the dock stands on the page, and has a size. */
   private readonly measured = signal(false);
+  /** The arrangements there were, by what the user worked on: the browser's, and this visit's. */
+  private arrangements: Partial<Record<Situation, unknown>> = {};
+  /** Which of them the layout is. */
+  private readonly arranged = signal<Situation>('drawing');
   /** How often the windows were put as the browser kept them: not yet, once, or again after a failed load. */
   private readonly restored = signal(0);
   /** Whether the layout is kept as it changes. */
@@ -308,8 +342,13 @@ export default class EditorComponent {
     // The dock has its size once the shell's content stands still (library update PRD D13): on a direct link it still slides
     // open at the first render, and the windows were placed for the wider area. The wait ends when the component does.
     const leaving = new AbortController();
-    inject(DestroyRef).onDestroy(() => leaving.abort());
+    const destroyed = inject(DestroyRef);
+    destroyed.onDestroy(() => leaving.abort());
     afterNextRender(() => {
+      const dock = this.dockHost().nativeElement as HTMLElement;
+      const watch = new ResizeObserver(() => this.narrow.set(dock.clientWidth < WIDE_DOCK));
+      watch.observe(dock);
+      destroyed.onDestroy(() => watch.disconnect());
       void whenStill(this.dockHost().nativeElement, { signal: leaving.signal }).then(() => {
         if (!leaving.signal.aborted) this.measured.set(true);
       });
@@ -322,6 +361,16 @@ export default class EditorComponent {
       const status = this.tools.status();
       if (!this.measured() || status === 'loading') return;
       untracked(() => this.arrange(status === 'loaded'));
+    });
+    // Command UI PRD D14, D63: a design's sheet and its board have arrangements of their own, as a symbol has. Two sketches beside each
+    // other share the one that is there: a click in the other one would move the windows under the mouse.
+    effect(() => {
+      const situation = this.situation();
+      if (!this.sketched() || this.restored() === 0 || this.openSketches().size > 1 || situation === untracked(this.arranged)) return;
+      untracked(() => {
+        this.arranged.set(situation);
+        this.layout.set(this.withSketches(arrangedLayout(this.arrangements[situation], this.windowDock(), situation).layout));
+      });
     });
     // Annotation PRD D23: the viewer reads the typed numbers while their window is open, and keeps the marks on the screen always.
     effect(() => {
@@ -375,7 +424,9 @@ export default class EditorComponent {
     // The arrangement is kept as it changes. It holds no titles: the panes' options give them (§5.52).
     effect(() => {
       const layout = foldSketches(snapshotOf(this.layout()));
-      if (this.keeping()) this.store(LAYOUT_KEY, keptLayout(layout, untracked(this.paneOptions)));
+      if (this.restored() === 0) return;
+      this.arrangements = { ...this.arrangements, [this.arranged()]: keptLayout(layout, untracked(this.paneOptions)) };
+      if (this.keeping()) this.store(LAYOUT_KEY, this.arrangements);
     });
     effect(() => {
       const drawing = this.key();
@@ -394,7 +445,13 @@ export default class EditorComponent {
 
   private arrange(loaded: boolean): void {
     const again = this.keeping();
-    const { layout, lost } = arrangedLayout(again ? snapshotOf(this.layout()) : this.stored(LAYOUT_KEY), this.toolDock(), !again);
+    const situation = this.arranged();
+    if (!again) {
+      const kept = this.stored(LAYOUT_KEY);
+      this.arrangements = isRecord(kept) ? kept : {};
+      this.forget(OLD_LAYOUT_KEY);
+    }
+    const { layout, lost } = again ? arrangedLayout(snapshotOf(this.layout()), this.toolDock(), situation) : arrangedLayout(this.arrangements[situation], this.windowDock(), situation);
     this.layout.set(again ? layout : this.withSketches(layout));
     if (!again) this.restored.update((n) => n + 1);
     // A visitor without the windows that stood here is most likely the user themselves, signed out or offline: what the
@@ -415,6 +472,14 @@ export default class EditorComponent {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {
       // A browser that keeps nothing (a private window's quota): the next visit opens with the default.
+    }
+  }
+
+  private forget(key: string): void {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // As in `store`.
     }
   }
 
@@ -520,6 +585,14 @@ export default class EditorComponent {
     return { tree: this.shownTools(), options: this.paneOptions(), textWidth: textWidthIn(this.dock().elementRef.nativeElement, TAB_FONT), ...this.dockSize() };
   }
 
+  /**
+   * And without the drawing's sketches, which an arrangement is made or kept without (§5.56): the drawing's pane stands for them, and
+   * `withSketches` puts them there. A sketch that is open can't be closed, so the dock would float one it finds no place for.
+   */
+  private windowDock(): ToolDock {
+    return { ...this.toolDock(), options: this.toolOptions() };
+  }
+
   /** The tree the dock lays the windows out by: the buttons this drawing shows, as the bars do; all of them while customizing. */
   private shownTools(): ToolTree {
     return this.customizing() ? this.tools.tree() : shownTree(this.tools.tree(), this.shown());
@@ -535,7 +608,7 @@ export default class EditorComponent {
         this.viewer()?.runTool(SIZE_TOOL);
         return;
       case RESET:
-        this.layout.set(this.withSketches(defaultToolLayout(this.toolDock())));
+        this.layout.set(this.withSketches(defaultToolLayout(this.windowDock(), this.arranged())));
         // Asked for, so it is kept whatever stood there.
         this.keeping.set(this.tools.status() === 'loaded');
         return;
@@ -565,6 +638,14 @@ export default class EditorComponent {
   protected endCustomizing(): void {
     this.customizing.set(false);
     void this.tools.flush();
+  }
+
+  /** A press on a group's name: it folds under it, or opens (command UI PRD D10). */
+  protected groupFolded({ group, folded }: ButtonBarFold): void {
+    const node = (group as ToolBarGroup).node;
+    if (node === undefined) return;
+    this.folded.update((kept) => withFold(kept, this.situation(), node, folded));
+    this.store(FOLDED_KEY, this.folded());
   }
 
   /** A change in one window's bar. Moving a button to another window changes both, so every bar gets it. */
