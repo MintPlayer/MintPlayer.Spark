@@ -368,6 +368,18 @@ describe('arrangedLayout (tool windows PRD D14)', () => {
     expect(dockOpenPanes(layout)).not.toContain('draw');
   });
 
+  it('keeps the Customize window in front on a phone when the user makes a window, whose name it asks', () => {
+    const phone = (tree: ToolTree) => dockOf(tree, { width: 390, height: 700, customizing: true });
+    const customizing = arrangedLayout(defaultToolLayout(dockOf(ALL, { width: 390, height: 700 })), phone(ALL)).layout;
+    const front = (layout: DockLayoutSnapshot) => {
+      const stack = layout.root?.kind === 'split' ? layout.root.children[1] : null;
+      return stack?.kind === 'stack' ? [stack.panes, stack.activePane] : null;
+    };
+    expect(front(customizing)).toEqual([['draw', CUSTOMIZE_PANE], CUSTOMIZE_PANE]);
+    const { tree, pane } = own();
+    expect(front(arrangedLayout(customizing, phone(tree)).layout)).toEqual([['draw', CUSTOMIZE_PANE, pane], CUSTOMIZE_PANE]);
+  });
+
   it('takes out a window that is gone, and says which were the user’s own', () => {
     const { tree, pane } = own();
     const { layout, lost } = arrangedLayout(defaultToolLayout(dockOf(tree)), dockOf(withoutWindow(ALL, 'draw')));

@@ -416,7 +416,16 @@ export function arrangedLayout(kept: unknown, dock: ToolDock, situation: Situati
   // The Styles window is opened by its drawing, the points window by its command, and a sketch by its layout's button (§5.56).
   const besideIt = new Set(Object.values(besides(dock, situation)).flat());
   const opened = added.filter((pane) => !isSketchPane(pane) && !(pane in BAR_PLACES) && (besideIt.has(pane) || opensByItself(pane, dock, situation)));
-  return { layout: withWindows(inside(layout, dock), opened, dock), lost };
+  const arranged = withWindows(inside(layout, dock), opened, dock);
+  // On a narrow screen a new window stands among the Customize window's tabs, and that one is asking for its name.
+  const stays = isInFront(layout, CUSTOMIZE_PANE) && !isInFront(arranged, CUSTOMIZE_PANE);
+  return { layout: stays ? showDockPane(arranged, CUSTOMIZE_PANE, dock.options) : arranged, lost };
+}
+
+/** Whether a pane is the one that shows of its tabs. */
+function isInFront(layout: DockLayoutSnapshot, pane: string): boolean {
+  const shows = (node: DockLayoutNode): boolean => (node.kind === 'stack' ? node.panes.includes(pane) && (node.activePane ?? node.panes[0]) === pane : node.children.some(shows));
+  return (layout.root !== null && shows(layout.root)) || layout.floating.some(({ root }) => root !== null && shows(root));
 }
 
 /**

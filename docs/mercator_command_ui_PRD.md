@@ -333,6 +333,8 @@ Two researchers read the programs' own documentation; what a page did not say is
   gives such a window a third of the split, and takes that from the tools too. Going from the default set to AutoCAD's, Modify came at 501 px and Draw
   shrank from 228 to 151 px, four buttons a row. Now both have 229 px.
   - Where that would leave the drawing less than 320 px, the dock's shares stay. A window that stood somewhere before opens there again, as it did.
+  - On a phone a new window opens among the tabs of the Customize window. It came in front, so the field that asks its name was gone at once. Customize
+    stays in front now.
   - A window that leaves the set stays on the page, hidden, as the dock keeps it. Its title was still read then, which threw an error on every render while
     customizing; that was so on master too.
 
