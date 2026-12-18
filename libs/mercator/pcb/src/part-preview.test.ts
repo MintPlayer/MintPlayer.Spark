@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PackFootprint, PackLayerRole, PackPad, PackPadKind, PackPadShape, PackPin, PackShape, PackShapeKind, PackSymbol } from './generated/pack';
 import { WizardChipKind, chipPreset, makeFootprint } from './generated/wizard';
-import { footprintPreview, symbolPreview, type PreviewItem } from './part-preview';
+import { footprintPreview, symbolPicture, symbolPreview, type PreviewItem } from './part-preview';
 
 // The SVG-ready previews (docs/mercator_pcb_PRD.md §5.4 L7).
 
@@ -112,6 +112,14 @@ describe('the symbol preview', () => {
     expect(name).toMatchObject({ rotation: -90, anchor: 'start' });
     const left = symbolPreview(symbol([pin({ number: '3', name: '~', rotation: Math.PI, showName: true })]));
     expect(on(left.items, 'pinText')).toHaveLength(1);
+  });
+
+  it('is as large as its lines when it is a picture, without any text', () => {
+    const whole = symbol([pin({ number: '10', name: 'LONG NAME', length: 2 })], [shape({ kind: PackShapeKind.Line, points: [0, 0, -2, 0] }), shape({ kind: PackShapeKind.Text, points: [0, 20], text: '{Designator}', height: 1 })]);
+    const picture = symbolPicture(whole);
+    expect(picture.items.map(({ kind, layer }) => [kind, layer])).toEqual([['path', 'body'], ['path', 'pin']]);
+    expect(picture.viewBox.height).toBeLessThan(2);
+    expect(symbolPreview(whole).viewBox.height).toBeGreaterThan(20);
   });
 
   it('draws the body shapes with the hairline for width 0', () => {

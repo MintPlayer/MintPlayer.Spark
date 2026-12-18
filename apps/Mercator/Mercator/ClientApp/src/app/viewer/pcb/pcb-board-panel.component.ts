@@ -11,9 +11,12 @@ import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { PcbBoardState } from '../annotate/annotation.protocol';
+import type { BoardTodo, BoardTodoId } from './board-todo';
 
 /**
- * The Board window (docs/mercator_pcb_PRD.md §5.6 B2, D4): the board follows the schematic as it changes; Freeze stops that, and the
+ * The Board window. On top, what the board still needs, each with its button (docs/mercator_command_ui_PRD.md D45).
+ *
+ * Then its sync (docs/mercator_pcb_PRD.md §5.6 B2, D4): the board follows the schematic as it changes; Freeze stops that, and the
  * window counts what waits until Unfreeze applies it, as one step. The unplaced tray lists the parts whose footprint is not on the
  * board yet, by designator: "Place" starts PLACEBOARD with that part. The grid and the unit (§5.6 B9, D10) are the design's own settings.
  */
@@ -29,6 +32,9 @@ import type { PcbBoardState } from '../annotate/annotation.protocol';
 export class PcbBoardPanelComponent {
   /** The board's state; null when the drawing is no design. */
   readonly state = input.required<PcbBoardState | null>();
+  /** What is left to do. */
+  readonly todo = input<readonly BoardTodo[]>([]);
+  readonly run = output<BoardTodoId>();
   readonly freeze = output<boolean>();
   readonly place = output<number>();
   /** §5.6 B9: a grid or a unit chosen; the page stores it in the design, as one step. */
@@ -48,6 +54,10 @@ export class PcbBoardPanelComponent {
     const state = this.state();
     return state === null ? null : (this.grids().find((grid) => Math.abs(grid.mm - state.grid) < 1e-6) ?? null);
   });
+
+  protected counted(text: string, { count, more }: BoardTodo): string {
+    return text.replace('{n}', String(count)).replace('{m}', String(more));
+  }
 
   protected chooseGrid(grid: BoardGrid | null): void {
     if (grid !== null) this.units.emit({ grid: grid.mm, gridUnit: grid.unit });

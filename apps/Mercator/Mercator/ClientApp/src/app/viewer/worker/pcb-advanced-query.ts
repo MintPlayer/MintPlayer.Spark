@@ -1,7 +1,7 @@
 import { Insert, PcbLayerRole, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
 import { genericStackup } from '@mintplayer/mercator-pcb';
-import { componentValue, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type PartGates, type UnitsChoice } from '@mintplayer/mercator-snap';
-import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbImageFacts, PcbLengthRow, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
+import { componentValue, footprintOutline, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type PartGates, type PlaceChoice, type UnitsChoice } from '@mintplayer/mercator-snap';
+import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbDesignComponent, PcbImageFacts, PcbLengthRow, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { collectPictureItems } from './pictures';
 import { boardOwner, placedParts } from './pcb-board';
@@ -31,8 +31,13 @@ export async function pcbAdvancedAnswer(host: StylesHost, ask: PcbAdvancedAsk): 
       return lengthRows(await readBoard(host, document), design);
     case 'child':
       return childOf(host, document, ask.handle, ask.cell);
-    case 'waiting':
-      return (await waitingParts(host, document, design)).map(({ part, designator, component }) => ({ part, designator, name: component.name }));
+    case 'parts':
+      return {
+        components: await designComponents(host, design),
+        waiting: (await waitingParts(host, document, design)).map(({ part, designator, component }) => ({ part, designator, name: component.name })),
+      };
+    case 'componentChoice':
+      return componentChoice(document, design, ask.component);
     case 'waitingGates':
       return waitingGates(host, document, design, ask.part);
   }
@@ -60,12 +65,44 @@ async function waitingParts(host: StylesHost, document: CadDocument, design: Pcb
     .sort((a, b) => naturalOrder.compare(a.designator, b.designator) || a.part - b.part);
 }
 
+/** The components the design's parts are of (D44), with how many there are of each; one no part uses any more is left out. */
+async function designComponents(host: StylesHost, design: PcbDesign): Promise<PcbDesignComponent[]> {
+  const parts = new Map<number, Set<number>>();
+  for (const { entity } of await placedParts(host)) {
+    const part = entity.pcb?.part;
+    if (part === null || part === undefined) continue;
+    const of = parts.get(part.component) ?? new Set<number>();
+    parts.set(part.component, of.add(part.id));
+  }
+  return design.components
+    .flatMap((component) => {
+      const uses = parts.get(component.id)?.size ?? 0;
+      return uses === 0 ? [] : [{ component: component.id, name: component.name, description: component.description, prefix: component.prefix, value: componentValue(component), uses }];
+    })
+    .sort((a, b) => naturalOrder.compare(a.name, b.name) || a.component - b.component);
+}
+
+/** PLACE's choice of one of the design's own components (D44): its blocks are in the design, so nothing of the library is read. */
+function componentChoice(document: CadDocument, design: PcbDesign, id: number): PlaceChoice | null {
+  const component = design.components.find((candidate) => candidate.id === id);
+  if (component === undefined) return null;
+  const footprint = component.footprints[0] === undefined ? null : document.blockRecords.get(component.footprints[0].block);
+  return {
+    libraryId: component.libraryId,
+    component: component.id,
+    gates: gateOutlines(document, component),
+    ...(footprint === null ? {} : { footprintOutline: footprintOutline(footprint.entities) }),
+  };
+}
+
+const gateOutlines = (document: CadDocument, component: PcbComponent): PlaceChoice['gates'] =>
+  component.gates.map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
+
 /** A waiting part's gates (D26), with their symbols' outlines for PLACE's preview; null when it waits no more. */
 async function waitingGates(host: StylesHost, document: CadDocument, design: PcbDesign, part: number): Promise<PartGates | null> {
   const waiting = (await waitingParts(host, document, design)).find((candidate) => candidate.part === part);
   if (waiting === undefined) return null;
-  const gates = waiting.component.gates.map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
-  return { libraryId: waiting.component.libraryId, part, gates };
+  return { libraryId: waiting.component.libraryId, component: waiting.component.id, part, gates: gateOutlines(document, waiting.component) };
 }
 
 /** The sheet a sheet symbol stands for (§5.9 A9), by its layout's owner; null when it names no other sheet. */
@@ -86,10 +123,8 @@ async function unitsOf(host: StylesHost, document: CadDocument, design: PcbDesig
   const component = design.components.find((candidate) => candidate.id === picked.component);
   if (component === undefined) return null;
   const placed = new Set(copies.map(({ entity }) => entity.pcb?.part).filter((part): part is PcbPart => part !== null && part !== undefined && part.id === picked.id).map((part) => part.gate));
-  const gates = component.gates
-    .filter((gate) => !placed.has(gate.name))
-    .map((gate) => ({ name: gate.name, outline: symbolOutlineOf(document.blockRecords.get(gate.symbolBlock)?.entities ?? []) }));
-  return { libraryId: component.libraryId, part: picked.id, designator: picked.designator, gates };
+  const gates = gateOutlines(document, component).filter((gate) => !placed.has(gate.name));
+  return { libraryId: component.libraryId, component: component.id, part: picked.id, designator: picked.designator, gates };
 }
 
 /** SILKIMAGE (§5.9 A8): an IMAGE on the board, its file and where it lies; null for anything else. */

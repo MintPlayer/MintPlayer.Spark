@@ -181,18 +181,22 @@ export async function pcbBoardState(host: StylesHost): Promise<PcbBoardState> {
   return design.frozen ? { frozen: true, pending: planChanges(plan) + unplaced.length, unplaced: [], ...units } : { frozen: false, pending: 0, unplaced, ...units };
 }
 
-/** PLACEBOARD's part (§5.6 B2): `part`, or the tray's first when null, with its footprint's outline; null when the tray has none. */
-export async function pcbTrayChoice(host: StylesHost, part: number | null): Promise<TrayChoice | null> {
+/**
+ * PLACEBOARD's part (§5.6 B2): `part`, or the tray's first when null, with its footprint's outline; null when the tray has none. The parts
+ * the command `placed` already are left out, whether their change is in the drawing yet or not.
+ */
+export async function pcbTrayChoice(host: StylesHost, part: number | null, placedNow: readonly number[] = []): Promise<TrayChoice | null> {
   const document: CadDocument = host.view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || design.frozen || !isPcbDesign(document)) return null;
   const { plan, parts } = await boardPlan(host, document, design);
-  const id = part ?? plan.unplaced[0];
-  const placed = id === undefined || !plan.unplaced.includes(id) ? undefined : parts.get(id);
+  const unplaced = plan.unplaced.filter((waiting) => !placedNow.includes(waiting));
+  const id = part ?? unplaced[0];
+  const placed = id === undefined || !unplaced.includes(id) ? undefined : parts.get(id);
   const block = placed === undefined ? null : document.blockRecords.get(placed.footprint);
   if (placed === undefined || block === null) return null;
   const component = design.components.find((candidate) => candidate.id === placed.component)?.name ?? '';
-  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: plan.unplaced.length - 1, grid: design.grid };
+  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: unplaced.length - 1, grid: design.grid };
 }
 
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */

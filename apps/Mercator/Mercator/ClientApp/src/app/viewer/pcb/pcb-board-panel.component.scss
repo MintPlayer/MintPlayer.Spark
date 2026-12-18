@@ -39,6 +39,50 @@
   }
 }
 
+// What the board still needs: a tick or an empty ring, what it says, and its button, all the buttons as wide as each other.
+.todo {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+  }
+
+  .state {
+    display: inline-flex;
+    flex: 0 0 1.125rem;
+    align-items: center;
+    justify-content: center;
+    height: 1.125rem;
+    border: 1px solid var(--bs-secondary-color);
+    border-radius: 50%;
+  }
+
+  .done {
+    color: var(--bs-secondary-color);
+
+    .state {
+      border-color: transparent;
+      color: var(--bs-success);
+    }
+  }
+
+  .what {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  button {
+    flex: 0 0 7.5rem;
+  }
+}
+
 .frozen,
 .live {
   display: inline-flex;

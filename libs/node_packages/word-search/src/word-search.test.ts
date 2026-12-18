@@ -89,6 +89,18 @@ describe('the search', () => {
     expect(found('omtrek van de plaat')[0]).toBe('omtrek');
   });
 
+  it('lets one or two letters beside a found word rank what it found, and add nothing', () => {
+    const parts = new WordSearch([
+      { item: 'capacitor', fields: [{ text: 'Capacitor', weight: 3 }] },
+      { item: 'usb a', fields: [{ text: 'USB-A socket', weight: 3 }] },
+      { item: 'usb c', fields: [{ text: 'USB-C socket', weight: 3 }] },
+    ]);
+    const items = (question: string) => parts.search(question).map(({ item }) => item);
+    expect(items('usb c')).toEqual(['usb c', 'usb a']);
+    expect(items('c')).toEqual(['usb c', 'capacitor']);
+    expect(items('nothing c')).toEqual(['usb c', 'capacitor']);
+  });
+
   it('lets a rare word decide over a common one', () => {
     // "draw" stands in four descriptions, "bearing" in one.
     expect(found('draw bearing')[0]).toBe('lineFrom');

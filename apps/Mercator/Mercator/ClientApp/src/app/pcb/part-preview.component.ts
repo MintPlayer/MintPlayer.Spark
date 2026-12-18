@@ -10,11 +10,14 @@ import type { PartPreview, PreviewItem } from '@mintplayer/mercator-pcb';
   templateUrl: './part-preview.component.html',
   styleUrl: './part-preview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.icon]': 'icon()' },
 })
 export class PartPreviewComponent {
   readonly preview = input<PartPreview | null>(null);
   /** The pin or pad numbers to mark. */
   readonly marked = input<readonly string[]>([]);
+  /** A small picture in one colour, its lines as thick whatever its size: an icon. */
+  readonly icon = input(false);
   /** What the picture shows, for a screen reader. */
   readonly label = input('');
 

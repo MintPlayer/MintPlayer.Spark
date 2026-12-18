@@ -3,6 +3,23 @@
   <p class="none" data-pcb-board-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
 } @else {
   <div class="board" data-pcb-board>
+    @if (todo().length > 0) {
+      <ul class="todo" [attr.aria-label]="'app.pcbTodo' | t" data-pcb-board-todo>
+        @for (line of todo(); track line.id) {
+          <li [class.done]="line.done" [attr.data-pcb-todo]="line.id" [attr.data-pcb-todo-done]="line.done ? '' : null">
+            <span class="state" aria-hidden="true">
+              @if (line.done) {
+                <spark-icon name="check-lg" />
+              }
+            </span>
+            <span class="what">{{ counted(line.text | t, line) }}</span>
+            @if (line.button; as button) {
+              <button type="button" [color]="colors.secondary" [title]="button.title | t" (click)="run.emit(line.id)" data-pcb-todo-run>{{ button.text | t }}</button>
+            }
+          </li>
+        }
+      </ul>
+    }
     <div class="tools">
       @if (board.frozen) {
         <span class="frozen" data-pcb-board-frozen>

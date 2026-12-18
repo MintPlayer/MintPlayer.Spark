@@ -8,6 +8,7 @@ import type {
   PackedSnaps,
   PageSetup,
   PartGates,
+  PlaceChoice,
   PcbRulesSettings,
   PinOffGrid,
   SelectedEntity,
@@ -52,12 +53,30 @@ export type PcbAdvancedAsk =
   | { readonly q: 'lengths' }
   /** The sheet a sheet symbol stands for, by its layout's owner: a double click opens it (§5.9 A9). */
   | { readonly q: 'child'; readonly handle: string; readonly cell: number | null }
-  /** PLACE's form on a sheet (PCB PRD D26): the parts placed on the board first, waiting for their gates. */
-  | { readonly q: 'waiting' }
+  /** The Parts window (command UI PRD D44): the design's components, and the parts placed on the board first, waiting for their gates (D26). */
+  | { readonly q: 'parts' }
+  /** PLACE with one of the design's own components (D44): its outlines, no library read; null when the design has it no more. */
+  | { readonly q: 'componentChoice'; readonly component: number }
   /** PLACE (D26): a waiting part's gates, with their symbols' outlines; null when the part waits no more. */
   | { readonly q: 'waitingGates'; readonly part: number };
 
-/** A part placed on the board first, waiting for its gates (D26), as PLACE's form lists it. */
+/** A component of the design (D44), and how many parts are of it. */
+export interface PcbDesignComponent {
+  readonly component: number;
+  readonly name: string;
+  readonly description: string;
+  readonly prefix: string;
+  readonly value: string;
+  readonly uses: number;
+}
+
+/** What the Parts window lists of the open design. */
+export interface PcbDesignParts {
+  readonly components: readonly PcbDesignComponent[];
+  readonly waiting: readonly PcbWaitingPart[];
+}
+
+/** A part placed on the board first, waiting for its gates (D26), as the Parts window lists it. */
 export interface PcbWaitingPart {
   readonly part: number;
   readonly designator: string;
@@ -112,7 +131,8 @@ export type PcbAdvancedAnswer =
   | PcbStackupFacts
   | PcbVariantsFacts
   | readonly PcbLengthRow[]
-  | readonly PcbWaitingPart[]
+  | PcbDesignParts
+  | PlaceChoice
   | { readonly owner: string }
   | null;
 import type { ReplacedFont } from '@mintplayer/mercator-text';
@@ -155,7 +175,7 @@ export type AnnotationQuery =
   /** §5.6 B2: the board's state: frozen or not, the changes that wait, and the unplaced tray. */
   | { readonly kind: 'pcbBoard' }
   /** §5.6 B2: a tray part for PLACEBOARD, with its footprint's outline; null when it is placed already. */
-  | { readonly kind: 'pcbTray'; readonly part: number | null }
+  | { readonly kind: 'pcbTray'; readonly part: number | null; readonly placed?: readonly number[] }
   /** §5.6 B1: the board's stack, for BOARDSETUP; null when the drawing is no design. */
   | { readonly kind: 'pcbStack' }
   /** §5.6 B4, B6: the ratsnest and the pours' fills, for the board's overlay. */

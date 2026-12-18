@@ -37,6 +37,8 @@ export type PcbQuery =
 /** What ADDUNIT's query answers: the part's component and its gates not placed yet; null when the entity is no placed gate. */
 export interface UnitsChoice {
   readonly libraryId: string;
+  /** The component's id in the design: an imported one has no library id. */
+  readonly component?: number;
   readonly part: number;
   readonly designator: string;
   readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];

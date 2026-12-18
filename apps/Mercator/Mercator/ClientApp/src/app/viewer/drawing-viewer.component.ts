@@ -99,6 +99,7 @@ import {
   partAt,
   type BoardPart,
   type PlaceAnswer,
+  type PlaceChoice,
   guideSnapKind,
   type HeightBox,
   type HeightChoice,
@@ -129,6 +130,7 @@ import {
   type InputSettings,
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
+  type TrayRequest,
   PCB_OUTLINE_SOURCE_DIALOG,
   LINK_REFERENCE_DIALOG,
   LINK_ANCHORS_DIALOG,
@@ -283,9 +285,10 @@ import { LinkSourceDialogComponent } from './links/link-source-dialog.component'
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
 import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
-import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
+import { boardTodo, type BoardTodoId } from './pcb/board-todo';
+import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
@@ -395,6 +398,15 @@ const EMPTY_VIEW: Partial<Record<DrawingKind, readonly number[]>> = {
   PcbSymbol: [-25, -20, 25, 20],
   PcbFootprint: [-15, -12, 15, 12],
 };
+/** The least a whole board shows, in millimetres: one resistor on a board without an edge is no reason to fill the screen with it. */
+const LEAST_BOARD = [30, 20] as const;
+/** A box [x1, y1, x2, y2], grown about its middle to a least width and height. */
+function atLeast([x1, y1, x2, y2]: readonly number[], [width, height]: readonly [number, number]): number[] {
+  const dx = Math.max(0, width - (x2 - x1)) / 2;
+  const dy = Math.max(0, height - (y2 - y1)) / 2;
+  return [x1 - dx, y1 - dy, x2 + dx, y2 + dy];
+}
+
 /** The view's scale limits, the gestures' as well: units per device pixel. */
 const MIN_PIXEL = 2 ** -20;
 const MAX_PIXEL = 2 ** 32;
@@ -728,7 +740,6 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbOutlineHintComponent,
     PcbPadDialogComponent,
     PcbLibraryDialogComponent,
-    PcbPlaceDialogComponent,
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
     PcbRulesDialogComponent,
@@ -777,7 +788,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   ],
   host: { '[class.bars-outside]': 'barsOutside()' },
 })
-export class DrawingViewerComponent {
+export class DrawingViewerComponent implements PartsHost {
   readonly key = input.required<string>();
   /**
    * Whether the page shows the viewer's bars (`topBar`, `statusBar`) and its sketches (`sketchPane`) itself: the editor
@@ -1113,6 +1124,8 @@ export class DrawingViewerComponent {
   readonly timelineRequested = output<void>();
   /** PCB PRD §5.5 C7: ERC ran; the page that docks the windows opens the Checks window. */
   readonly checksRequested = output<void>();
+  /** Command UI PRD D44: PLACE ran without a part; the page that docks the windows opens the Parts window. */
+  readonly partsRequested = output<void>();
   /** §5.6 B2: FREEZE ran; the page that docks the windows opens the Board window. */
   readonly boardRequested = output<void>();
   /** §5.8 J7: the Links command, or the question before an output, asks the page that docks the windows for the Links window. */
@@ -1121,6 +1134,13 @@ export class DrawingViewerComponent {
   readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
   /** The worker is checking the design. */
   readonly pcbChecking = signal(false);
+  /** The design's edits (`pcbEdits`) the last check knew of. */
+  private readonly pcbCheckedAt = signal(0);
+  /** Command UI PRD D45: what the board still needs, for the Board window. */
+  readonly boardTodo = computed(() => {
+    const board = this.pcbBoard();
+    return board === null ? [] : boardTodo({ board, view: this.pcbOverlay.view(), markers: this.pcbMarkers(), changedSince: this.pcbCheckedAt() !== this.pcbEdits() });
+  });
   /** §5.6 B2: the board's state for the Board window and the banner; null for a drawing that is no design. */
   readonly pcbBoard = signal<PcbBoardState | null>(null);
   /** §5.10 T7: BOARD3D ran; the page that docks the windows opens the 3D window. */
@@ -1167,11 +1187,10 @@ export class DrawingViewerComponent {
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
   protected readonly pcbOverlay = new PcbBoardOverlay();
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
-  protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
-  /** PCB PRD D26: PLACE runs on the board, where it places footprints; set when its form opens. */
-  protected readonly pcbPlaceOnBoard = signal(false);
-  /** D26: on a sheet, the parts waiting on the board for their gates, which PLACE's form lists; null while the worker reads them. */
-  protected readonly pcbWaiting = signal<readonly PcbWaitingPart[] | null>(null);
+  /** Command UI PRD D44: PLACE waits for a part, which the Parts window gives. */
+  readonly placingPart = computed(() => this.dialog() === PCB_PLACE_DIALOG);
+  /** PCB PRD D26: on the board PLACE places footprints. */
+  readonly partsOnBoard = computed(() => !this.inPaper());
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -2172,7 +2191,8 @@ export class DrawingViewerComponent {
       return;
     }
     const { width, height } = sketch.elements.canvas;
-    const box = extent ?? (sketch.model ? EMPTY_VIEW[this.styles.kind()] : undefined);
+    const whole = extent ?? (sketch.model ? EMPTY_VIEW[this.styles.kind()] : undefined);
+    const box = whole && sketch.model && this.pcbDesign ? atLeast(whole, LEAST_BOARD) : whole;
     if (box) sketch.place(fitView(box, width, height, sketch.getView().rotation ?? 0));
     this.schedule(sketch);
   }
@@ -2680,8 +2700,10 @@ export class DrawingViewerComponent {
     if (this.pcbChecking()) return;
     this.pcbChecking.set(true);
     try {
+      const checked = this.pcbEdits();
       const { markers } = await this.annotation.ask({ kind: 'pcbErc' });
       this.pcbMarkers.set(markers);
+      this.pcbCheckedAt.set(checked);
       const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
       const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
       const clean = drc ? 'pcbDrcClean' : 'pcbErcClean';
@@ -4481,16 +4503,17 @@ export class DrawingViewerComponent {
       this.pcbRules.set(null);
       void this.annotation.ask({ kind: 'pcbRules', ...this.layerAsked() }).then(({ facts }) => this.pcbRules.set(facts));
     }
-    // PCB PRD D26: PLACE's form says what goes on the board, and lists on a sheet the parts waiting there for their gates.
+    // Command UI PRD D44: PLACE's part is the one the Parts window just gave, or the window opens and gives one.
     if (request.kind === 'dialog' && request.dialog === PCB_PLACE_DIALOG) {
-      const board = !this.inPaper();
-      this.pcbPlaceOnBoard.set(board);
-      this.pcbWaiting.set(board ? [] : null);
-      if (!board)
-        void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waiting' } }).then(
-          ({ answer }) => this.pcbWaiting.set(Array.isArray(answer) ? (answer as readonly PcbWaitingPart[]) : []),
-          () => this.pcbWaiting.set([]),
-        );
+      const part = this.partToPlace;
+      this.partToPlace = null;
+      if (part !== null) {
+        queueMicrotask(() => {
+          if (this.tool === session && session.request === request) this.answerDialog(part);
+        });
+        return;
+      }
+      this.partsRequested.emit();
     }
     // D26: a waiting part's gates, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_WAITING_DIALOG) {
@@ -4503,7 +4526,7 @@ export class DrawingViewerComponent {
     }
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
-      void this.answerTray();
+      void this.answerTray((request.data as TrayRequest).placed);
       return;
     }
     // PCB PRD §5.8 J5, J6: OUTLINE's Drawing option and XREF ask for a document; the links' picker answers with what it read of it.
@@ -4850,13 +4873,23 @@ export class DrawingViewerComponent {
 
   /** A file held over the drawing (surveying PRD D8): the browser lets it go here only when it is told so. */
   protected dragFile(event: DragEvent, sketch: SketchView): void {
+    if (this.draggedPart !== null && event.dataTransfer !== null) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      return;
+    }
     if (event.dataTransfer?.types.includes('Files') !== true) return;
     event.preventDefault();
     this.fileOver.set(sketch);
   }
 
   /** A file let go on the drawing: a drawing opens the Import dialog, any other file the one for survey points. */
-  protected async dropFile(event: DragEvent): Promise<void> {
+  protected async dropFile(event: DragEvent, sketch: SketchView): Promise<void> {
+    if (this.draggedPart !== null) {
+      event.preventDefault();
+      await this.dropPart(event, sketch, this.draggedPart);
+      return;
+    }
     const file = event.dataTransfer?.files[0];
     this.fileOver.set(null);
     if (file === undefined) return;
@@ -5752,9 +5785,89 @@ export class DrawingViewerComponent {
     return layer === null ? {} : { layer: layer.name };
   }
 
-  /** PLACE's choice, with the board's grid, which a part goes on there. */
-  protected placeChosen(choice: PlaceAnswer): void {
-    this.answerDialog('waiting' in choice ? choice : { ...choice, grid: this.pcbBoard()?.grid ?? BOARD_GRID.mm });
+  // ─── The Parts window (command UI PRD D44) ───
+
+  /** The part PLACE takes next, when the window gave one before the command ran. */
+  private partToPlace: PlaceAnswer | null = null;
+  /** The part being dragged from the window: what reads it, once it is dropped. */
+  private draggedPart: (() => Promise<PlaceAnswer | null>) | null = null;
+
+  async designParts(): Promise<PcbDesignParts> {
+    const none: PcbDesignParts = { components: [], waiting: [] };
+    if (!this.pcbDesign) return none;
+    const { answer } = await this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'parts' } });
+    return (answer as PcbDesignParts | null) ?? none;
+  }
+
+  async designChoice(component: number): Promise<PlaceChoice | null> {
+    const { answer } = await this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'componentChoice', component } });
+    return answer as PlaceChoice | null;
+  }
+
+  /** The chosen part follows the pointer: it answers the PLACE that waits for one, or starts PLACE. The keyboard goes to the drawing, where R turns it. */
+  placePart(answer: PlaceAnswer): void {
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    // On the board a part goes on the board's grid.
+    const part: PlaceAnswer = 'waiting' in answer ? answer : { ...answer, grid: this.pcbBoard()?.grid ?? BOARD_GRID.mm };
+    if (this.placingPart()) this.answerDialog(part);
+    else {
+      this.partToPlace = part;
+      this.runCommand('pcbPlace');
+    }
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  partDragged(read: (() => Promise<PlaceAnswer | null>) | null): void {
+    this.draggedPart = read;
+  }
+
+  cancelPart(): void {
+    if (this.placingPart()) this.answerDialog(null);
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  /** A part let go on the drawing: one of it is placed there. */
+  private async dropPart(event: DragEvent, sketch: SketchView, read: () => Promise<PlaceAnswer | null>): Promise<void> {
+    this.pressed(sketch, 0);
+    const rect = this.canvas.getBoundingClientRect();
+    const css: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
+    const world = worldAt(this.sketch.getView(), this.canvas, css);
+    const answer = await read();
+    if (answer === null) return;
+    if ('waiting' in answer && this.partsOnBoard()) {
+      this.placeFromTray(answer.waiting);
+      this.trayOnce = true;
+    } else this.placePart('waiting' in answer ? answer : { ...answer, once: true });
+    this.dropped = { world, css };
+  }
+
+  /** What a line of the Board window's list does (D45). */
+  runBoardTodo(id: BoardTodoId): void {
+    const view = this.pcbOverlay.view();
+    switch (id) {
+      case 'parts':
+        if ((this.pcbBoard()?.unplaced.length ?? 0) > 0) this.runCommand('pcbPlaceBoard');
+        else {
+          // An empty design: its parts begin on the schematic.
+          this.showPcbSpace('sheet');
+          this.runCommand('pcbPlace');
+        }
+        return;
+      case 'outline':
+        if ((view?.openEnds.length ?? 0) > 0) {
+          this.showPcbSpace('board');
+          this.showOpenEnd();
+        } else this.runCommand('pcbOutline');
+        return;
+      case 'connections':
+        this.runCommand('pcbRoute');
+        return;
+      case 'check':
+        this.runCommand(PCB_DRC);
+    }
   }
 
   /** §5.6 B5: ROUTE and DRAG's board, read by the worker. AUTOROUTE's has the ratsnest too. */
@@ -5801,16 +5914,20 @@ export class DrawingViewerComponent {
 
   /** The tray part PLACEBOARD takes; null takes the tray's first. Used once. */
   private trayPart: number | null = null;
+  /** That part was dragged to the board: PLACEBOARD ends with it. */
+  private trayOnce = false;
 
   /** PLACEBOARD's part (§5.6 B2): the one the tray chose, else the first; on the board, which is model space. None left: the line says so. */
-  private async answerTray(): Promise<void> {
+  private async answerTray(placed: readonly number[]): Promise<void> {
     const part = this.trayPart;
+    const once = this.trayOnce;
     this.trayPart = null;
+    this.trayOnce = false;
     try {
-      const { choice } = await this.annotation.ask({ kind: 'pcbTray', part });
+      const { choice } = await this.annotation.ask({ kind: 'pcbTray', part, placed });
       if (choice === null) this.log(this.lang.t(keyOf('message', 'pcbTrayEmpty')));
       else this.showPcbSpace('board');
-      this.answerDialog(choice);
+      this.answerDialog(choice === null ? null : { ...choice, once });
     } catch {
       this.answerDialog(null);
     }

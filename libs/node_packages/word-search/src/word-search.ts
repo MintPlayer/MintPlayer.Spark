@@ -31,12 +31,15 @@ type Postings = Map<number, number>;
 
 /** A longer name with the same words is a slightly worse answer: "Line" before "Line from a point". */
 const PER_WORD_OF_NAME = 0.02;
+/** Fewer letters than this are the beginning of a word, and of too many. */
+const WHOLE_WORD = 3;
 /** A question that is a whole name counts this much more than its words in a longer one: "remove" is Erase before it is "Remove duplicates". */
 const WHOLE_NAME = 1.5;
 
 /**
  * Finds entries by the words a person types. Every word of the question is looked for in every entry; an entry's score is the sum of how well
  * each was found, times the weight of the field it was found in, times how rare the word is among the entries. Equals keep the list's order.
+ * One or two letters at the end, beside words that were found, only rank what those found: "usb c" is about USB, not about everything with a c.
  *
  * The first field is the entry's name. Build it once for a list, and again when a text changes.
  */
@@ -85,7 +88,8 @@ export class WordSearch<T> {
     asked.forEach((typed, i) => {
       const found = this.find(typed, i === asked.length - 1);
       const rarity = Math.log(1 + this.entries.length / (1 + found.size));
-      for (const [at, score] of found) scores.set(at, (scores.get(at) ?? 0) + score * rarity);
+      const only = typed.length < WHOLE_WORD && scores.size > 0;
+      for (const [at, score] of found) if (!only || scores.has(at)) scores.set(at, (scores.get(at) ?? 0) + score * rarity);
     });
     for (const [at, score] of scores) scores.set(at, score / (1 + PER_WORD_OF_NAME * this.nameLengths[at]));
     for (const at of this.names.get(wordsOf(question).join(' ')) ?? []) scores.set(at, (scores.get(at) ?? 0) * WHOLE_NAME);

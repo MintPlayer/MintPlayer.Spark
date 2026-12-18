@@ -1,4 +1,4 @@
-import { PackLayerRole, PackPadKind, PackPadShape, PackShapeKind, type PackFootprint, type PackPad, type PackPin, type PackShape, type PackSymbol } from './generated/pack';
+import { PackLayerRole, PackPadKind, PackPadShape, PackShapeKind, type PackFootprint, PackPin, type PackPad, type PackShape, type PackSymbol } from './generated/pack';
 
 // SVG-ready previews of a library part (docs/mercator_pcb_PRD.md §5.4 L7): a symbol or a footprint as plain shapes, which the app
 // draws with its own `<svg>` template (Angular strips an SVG set through innerHTML, so no markup is made here).
@@ -236,6 +236,14 @@ export function symbolPreview(symbol: PackSymbol): PartPreview {
   const sketch = new Sketch();
   for (const shape of symbol.shapes) addShape(sketch, shape, 'body');
   for (const pin of symbol.pins) addPin(sketch, pin);
+  return sketch.done();
+}
+
+/** A symbol as a small picture, for a button: its lines and pins without any text, so the picture is as large as they are. */
+export function symbolPicture(symbol: PackSymbol): PartPreview {
+  const sketch = new Sketch();
+  for (const shape of symbol.shapes) if (shape.kind !== PackShapeKind.Text) addShape(sketch, shape, 'body');
+  for (const pin of symbol.pins) addPin(sketch, Object.assign(new PackPin(), pin, { showName: false, showNumber: false }));
   return sketch.done();
 }
 

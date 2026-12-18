@@ -2618,9 +2618,9 @@
       "nl": "onderdeel, component, footprint"
     },
     "cmdPcbPlaceTitle": {
-      "en": "Place a component of your library on the sheet, gate by gate",
-      "fr": "Placer un composant de votre bibliothèque sur la feuille, porte par porte",
-      "nl": "Een component uit je bibliotheek op het blad plaatsen, poort per poort"
+      "en": "Place parts: choose one in the Parts window, then click where each goes (R turns it)",
+      "fr": "Placer des composants : choisissez-en un dans la fenêtre Composants, puis cliquez où chacun va (R le tourne)",
+      "nl": "Onderdelen plaatsen: kies er een in het venster Onderdelen en klik waar elk komt (R draait het)"
     },
     "cmdPcbPlaceWords": {
       "en": "part, component, resistor, capacitor, chip, add",
@@ -11904,6 +11904,386 @@
       "fr": "Vue 3D",
       "nl": "3D-weergave"
     },
+    "pcbBasicButton": {
+      "en": "Push button",
+      "fr": "Bouton-poussoir",
+      "nl": "Drukknop"
+    },
+    "pcbBasicButtonWords": {
+      "en": "tactile switch, key, reset",
+      "fr": "touche, interrupteur",
+      "nl": "knop, toets, schakelaar"
+    },
+    "pcbBasicBuzzer": {
+      "en": "Buzzer",
+      "fr": "Buzzer",
+      "nl": "Zoemer"
+    },
+    "pcbBasicBuzzerWords": {
+      "en": "beeper, sound, speaker, alarm",
+      "fr": "son, alarme, bip",
+      "nl": "pieper, geluid, luidspreker, alarm"
+    },
+    "pcbBasicCapacitor": {
+      "en": "Capacitor",
+      "fr": "Condensateur",
+      "nl": "Condensator"
+    },
+    "pcbBasicCapacitorWords": {
+      "en": "ceramic capacitor, condenser, decoupling, bypass",
+      "fr": "céramique, découplage",
+      "nl": "keramisch, ontkoppeling"
+    },
+    "pcbBasicCoinCell": {
+      "en": "Coin cell holder",
+      "fr": "Support de pile bouton",
+      "nl": "Knoopcelhouder"
+    },
+    "pcbBasicCoinCellWords": {
+      "en": "battery, CR2032",
+      "fr": "batterie, pile",
+      "nl": "batterij, CR2032"
+    },
+    "pcbBasicCrystal": {
+      "en": "Crystal",
+      "fr": "Quartz",
+      "nl": "Kristal"
+    },
+    "pcbBasicCrystalWords": {
+      "en": "oscillator, clock, MHz, quartz",
+      "fr": "oscillateur, horloge",
+      "nl": "oscillator, klok, kwarts"
+    },
+    "pcbBasicDiode": {
+      "en": "Diode",
+      "fr": "Diode",
+      "nl": "Diode"
+    },
+    "pcbBasicDiodeWords": {
+      "en": "rectifier, signal diode",
+      "fr": "redresseur",
+      "nl": "gelijkrichter"
+    },
+    "pcbBasicElectrolytic": {
+      "en": "Electrolytic capacitor",
+      "fr": "Condensateur électrolytique",
+      "nl": "Elektrolytische condensator"
+    },
+    "pcbBasicElectrolyticWords": {
+      "en": "elco, polarised capacitor, buffer",
+      "fr": "chimique, polarisé",
+      "nl": "elco, gepolariseerd"
+    },
+    "pcbBasicFuse": {
+      "en": "Fuse",
+      "fr": "Fusible",
+      "nl": "Zekering"
+    },
+    "pcbBasicFuseWords": {
+      "en": "protection, overcurrent",
+      "fr": "protection",
+      "nl": "beveiliging, smeltveiligheid"
+    },
+    "pcbBasicGroupChips": {
+      "en": "Chips",
+      "fr": "Circuits intégrés",
+      "nl": "Chips"
+    },
+    "pcbBasicGroupConnectors": {
+      "en": "Connectors",
+      "fr": "Connecteurs",
+      "nl": "Connectoren"
+    },
+    "pcbBasicGroupDiodes": {
+      "en": "Diodes and LEDs",
+      "fr": "Diodes et LED",
+      "nl": "Diodes en leds"
+    },
+    "pcbBasicGroupOther": {
+      "en": "Buttons and others",
+      "fr": "Boutons et autres",
+      "nl": "Knoppen en andere"
+    },
+    "pcbBasicGroupPassive": {
+      "en": "Resistors, capacitors and more",
+      "fr": "Résistances, condensateurs et plus",
+      "nl": "Weerstanden, condensatoren en meer"
+    },
+    "pcbBasicGroupTransistors": {
+      "en": "Transistors",
+      "fr": "Transistors",
+      "nl": "Transistors"
+    },
+    "pcbBasicInductor": {
+      "en": "Inductor",
+      "fr": "Inductance",
+      "nl": "Spoel"
+    },
+    "pcbBasicInductorWords": {
+      "en": "coil, choke",
+      "fr": "bobine, self",
+      "nl": "inductor, zelfinductie, smoorspoel"
+    },
+    "pcbBasicLed": {
+      "en": "LED",
+      "fr": "LED",
+      "nl": "Led"
+    },
+    "pcbBasicLedWords": {
+      "en": "light, lamp, indicator",
+      "fr": "lumière, lampe, voyant, DEL",
+      "nl": "licht, lampje, lichtdiode"
+    },
+    "pcbBasicLightSensor": {
+      "en": "Light sensor",
+      "fr": "Capteur de lumière",
+      "nl": "Lichtsensor"
+    },
+    "pcbBasicLightSensorWords": {
+      "en": "LDR, photoresistor",
+      "fr": "photorésistance",
+      "nl": "LDR, lichtgevoelige weerstand"
+    },
+    "pcbBasicMicrocontroller": {
+      "en": "Microcontroller",
+      "fr": "Microcontrôleur",
+      "nl": "Microcontroller"
+    },
+    "pcbBasicMicrocontrollerWords": {
+      "en": "MCU, processor, ATtiny, AVR, Arduino",
+      "fr": "processeur, puce programmable",
+      "nl": "processor, programmeerbare chip"
+    },
+    "pcbBasicNmos": {
+      "en": "N-channel MOSFET",
+      "fr": "MOSFET canal N",
+      "nl": "N-kanaal-MOSFET"
+    },
+    "pcbBasicNmosWords": {
+      "en": "transistor, FET, switch",
+      "fr": "transistor, commutateur",
+      "nl": "transistor, schakelaar"
+    },
+    "pcbBasicNpn": {
+      "en": "NPN transistor",
+      "fr": "Transistor NPN",
+      "nl": "NPN-transistor"
+    },
+    "pcbBasicNpnWords": {
+      "en": "switch, amplifier, bipolar",
+      "fr": "commutateur, amplificateur",
+      "nl": "schakelaar, versterker"
+    },
+    "pcbBasicOpamp": {
+      "en": "Op amp",
+      "fr": "Ampli op",
+      "nl": "Opamp"
+    },
+    "pcbBasicOpampWords": {
+      "en": "operational amplifier, comparator",
+      "fr": "amplificateur opérationnel, comparateur",
+      "nl": "operationele versterker, comparator"
+    },
+    "pcbBasicPins2": {
+      "en": "2 pins",
+      "fr": "2 broches",
+      "nl": "2 pinnen"
+    },
+    "pcbBasicPins2Words": {
+      "en": "header, jumper, connector",
+      "fr": "connecteur, barrette, cavalier",
+      "nl": "header, connector, jumper, pinnenrij"
+    },
+    "pcbBasicPins2x5": {
+      "en": "2 × 5 pins",
+      "fr": "2 × 5 broches",
+      "nl": "2 × 5 pinnen"
+    },
+    "pcbBasicPins2x5Words": {
+      "en": "header, connector, ribbon cable, JTAG",
+      "fr": "connecteur, barrette, nappe",
+      "nl": "header, connector, pinnenrij, lintkabel"
+    },
+    "pcbBasicPins3": {
+      "en": "3 pins",
+      "fr": "3 broches",
+      "nl": "3 pinnen"
+    },
+    "pcbBasicPins3Words": {
+      "en": "header, jumper, connector, servo",
+      "fr": "connecteur, barrette, cavalier",
+      "nl": "header, connector, jumper, pinnenrij"
+    },
+    "pcbBasicPins4": {
+      "en": "4 pins",
+      "fr": "4 broches",
+      "nl": "4 pinnen"
+    },
+    "pcbBasicPins4Words": {
+      "en": "header, connector, I2C, UART",
+      "fr": "connecteur, barrette",
+      "nl": "header, connector, pinnenrij"
+    },
+    "pcbBasicPins6": {
+      "en": "6 pins",
+      "fr": "6 broches",
+      "nl": "6 pinnen"
+    },
+    "pcbBasicPins6Words": {
+      "en": "header, connector, programming",
+      "fr": "connecteur, barrette",
+      "nl": "header, connector, pinnenrij"
+    },
+    "pcbBasicPmos": {
+      "en": "P-channel MOSFET",
+      "fr": "MOSFET canal P",
+      "nl": "P-kanaal-MOSFET"
+    },
+    "pcbBasicPmosWords": {
+      "en": "transistor, FET, high side switch",
+      "fr": "transistor, commutateur",
+      "nl": "transistor, schakelaar"
+    },
+    "pcbBasicPnp": {
+      "en": "PNP transistor",
+      "fr": "Transistor PNP",
+      "nl": "PNP-transistor"
+    },
+    "pcbBasicPnpWords": {
+      "en": "switch, high side, bipolar",
+      "fr": "commutateur",
+      "nl": "schakelaar"
+    },
+    "pcbBasicPotentiometer": {
+      "en": "Potentiometer",
+      "fr": "Potentiomètre",
+      "nl": "Potentiometer"
+    },
+    "pcbBasicPotentiometerWords": {
+      "en": "trimmer, variable resistor, pot, knob",
+      "fr": "ajustable, trimmer",
+      "nl": "potmeter, instelpotmeter, trimmer, regelbare weerstand"
+    },
+    "pcbBasicPowerJack": {
+      "en": "Power jack",
+      "fr": "Prise d’alimentation",
+      "nl": "Voedingsaansluiting"
+    },
+    "pcbBasicPowerJackWords": {
+      "en": "barrel jack, DC socket, adapter",
+      "fr": "jack, adaptateur",
+      "nl": "DC-plug, adapter, jack"
+    },
+    "pcbBasicRegulator33": {
+      "en": "3.3 V regulator",
+      "fr": "Régulateur 3,3 V",
+      "nl": "3,3V-regelaar"
+    },
+    "pcbBasicRegulator33Words": {
+      "en": "voltage regulator, power supply, LDO",
+      "fr": "alimentation, tension",
+      "nl": "spanningsregelaar, stabilisator, voeding"
+    },
+    "pcbBasicRegulator5": {
+      "en": "5 V regulator",
+      "fr": "Régulateur 5 V",
+      "nl": "5V-regelaar"
+    },
+    "pcbBasicRegulator5Words": {
+      "en": "voltage regulator, power supply, LDO, 7805",
+      "fr": "alimentation, tension",
+      "nl": "spanningsregelaar, stabilisator, voeding"
+    },
+    "pcbBasicResistor": {
+      "en": "Resistor",
+      "fr": "Résistance",
+      "nl": "Weerstand"
+    },
+    "pcbBasicResistorWords": {
+      "en": "resistance, ohm",
+      "fr": "ohm",
+      "nl": "ohm"
+    },
+    "pcbBasicSchottky": {
+      "en": "Schottky diode",
+      "fr": "Diode Schottky",
+      "nl": "Schottkydiode"
+    },
+    "pcbBasicSchottkyWords": {
+      "en": "fast diode, reverse polarity",
+      "fr": "diode rapide",
+      "nl": "snelle diode"
+    },
+    "pcbBasicShiftRegister": {
+      "en": "Shift register",
+      "fr": "Registre à décalage",
+      "nl": "Schuifregister"
+    },
+    "pcbBasicShiftRegisterWords": {
+      "en": "74HC595, more outputs, serial to parallel",
+      "fr": "sorties, série parallèle",
+      "nl": "uitgangen, serieel naar parallel"
+    },
+    "pcbBasicSlideSwitch": {
+      "en": "Slide switch",
+      "fr": "Interrupteur à glissière",
+      "nl": "Schuifschakelaar"
+    },
+    "pcbBasicSlideSwitchWords": {
+      "en": "on off, toggle, SPDT",
+      "fr": "marche arrêt, inverseur",
+      "nl": "aan uit, omschakelaar"
+    },
+    "pcbBasicTerminal": {
+      "en": "Screw terminal",
+      "fr": "Bornier à vis",
+      "nl": "Schroefklem"
+    },
+    "pcbBasicTerminalWords": {
+      "en": "terminal block, wire, power",
+      "fr": "bornes, câble, alimentation",
+      "nl": "klemmenstrook, kroonsteen, draad, voeding"
+    },
+    "pcbBasicTestPoint": {
+      "en": "Test point",
+      "fr": "Point de test",
+      "nl": "Testpunt"
+    },
+    "pcbBasicTestPointWords": {
+      "en": "probe, measure",
+      "fr": "mesure, sonde",
+      "nl": "meetpunt, meten"
+    },
+    "pcbBasicTimer": {
+      "en": "Timer 555",
+      "fr": "Minuterie 555",
+      "nl": "Timer 555"
+    },
+    "pcbBasicTimerWords": {
+      "en": "NE555, oscillator, pulse, blink",
+      "fr": "temporisateur, oscillateur, clignotant",
+      "nl": "tijdschakeling, oscillator, knipperlicht"
+    },
+    "pcbBasicUsb": {
+      "en": "USB-C socket",
+      "fr": "Prise USB-C",
+      "nl": "USB-C-aansluiting"
+    },
+    "pcbBasicUsbWords": {
+      "en": "connector, power, data, receptacle",
+      "fr": "connecteur, alimentation",
+      "nl": "connector, voeding, stekker"
+    },
+    "pcbBasicZener": {
+      "en": "Zener diode",
+      "fr": "Diode Zener",
+      "nl": "Zenerdiode"
+    },
+    "pcbBasicZenerWords": {
+      "en": "voltage reference, clamp",
+      "fr": "référence de tension",
+      "nl": "spanningsreferentie"
+    },
     "pcbBoard3dFitTitle": {
       "en": "Frame the whole board",
       "fr": "Cadrer toute la carte",
@@ -13739,6 +14119,11 @@
       "fr": "Crédits",
       "nl": "Vermeldingen"
     },
+    "pcbPartsBasicsFailed": {
+      "en": "The basic parts could not be read.",
+      "fr": "Les composants de base n’ont pas pu être lus.",
+      "nl": "De basisonderdelen konden niet gelezen worden."
+    },
     "pcbPartsComponents": {
       "en": "Components",
       "fr": "Composants",
@@ -13784,6 +14169,11 @@
       "fr": "{0} : une conception EasyEDA, pas un composant. Importez-la avec « Importer une conception… » dans la liste des circuits imprimés",
       "nl": "{0}: een ontwerp van EasyEDA, geen onderdeel. Importeer het met “Een ontwerp importeren…” in de lijst met printplaatontwerpen"
     },
+    "pcbPartsFindTitle": {
+      "en": "Search by what a part is called or does: the basics, this design, your own parts and all the libraries of KiCad and LibrePCB. Enter takes the first",
+      "fr": "Rechercher par le nom ou la fonction : les composants de base, ce projet, les vôtres et toutes les bibliothèques de KiCad et LibrePCB. Entrée prend le premier",
+      "nl": "Zoek op hoe een onderdeel heet of wat het doet: de basisonderdelen, dit ontwerp, je eigen onderdelen en alle bibliotheken van KiCad en LibrePCB. Enter neemt het eerste"
+    },
     "pcbPartsFitting": {
       "en": "Footprints that fit",
       "fr": "Empreintes qui conviennent",
@@ -13799,10 +14189,25 @@
       "fr": "Aucune des empreintes que ce symbole nomme n’a autant de pastilles qu’il a de broches. Choisissez-en une à copier avec lui, ou copiez-le sans empreinte.",
       "nl": "Geen van de footprints die dit symbool noemt heeft evenveel pads als het pinnen heeft. Kies er een om mee te kopiëren, of kopieer het zonder footprint."
     },
+    "pcbPartsFootprint": {
+      "en": "Footprint",
+      "fr": "Empreinte",
+      "nl": "Footprint"
+    },
+    "pcbPartsFootprintTitle": {
+      "en": "The land pattern on the board: take the one of the part you buy",
+      "fr": "L’empreinte sur la carte : prenez celle du composant que vous achetez",
+      "nl": "Het soldeerpatroon op de print: neem dat van het onderdeel dat je koopt"
+    },
     "pcbPartsFootprints": {
       "en": "Footprints",
       "fr": "Empreintes",
       "nl": "Footprints"
+    },
+    "pcbPartsGone": {
+      "en": "The design does not have that part any more.",
+      "fr": "Le projet n’a plus ce composant.",
+      "nl": "Het ontwerp heeft dat onderdeel niet meer."
     },
     "pcbPartsHaveCopy": {
       "en": "Copied",
@@ -13833,6 +14238,11 @@
       "en": "Parts imported: {0}.",
       "fr": "Composants importés : {0}.",
       "nl": "Onderdelen geïmporteerd: {0}."
+    },
+    "pcbPartsInDesign": {
+      "en": "In this design",
+      "fr": "Dans ce projet",
+      "nl": "In dit ontwerp"
     },
     "pcbPartsIsCopy": {
       "en": "Copy",
@@ -13929,15 +14339,45 @@
       "fr": "Lecture des bibliothèques intégrées…",
       "nl": "De ingebouwde bibliotheken worden gelezen…"
     },
+    "pcbPartsMine": {
+      "en": "Mine",
+      "fr": "Les miens",
+      "nl": "Van mij"
+    },
+    "pcbPartsMineMore": {
+      "en": "And {n} more: search for them.",
+      "fr": "Et {n} autres : recherchez-les.",
+      "nl": "En nog {n}: zoek ze op."
+    },
     "pcbPartsMissing": {
       "en": "{0} is not in the built-in libraries.",
       "fr": "{0} ne figure pas dans les bibliothèques intégrées.",
       "nl": "{0} staat niet in de ingebouwde bibliotheken."
     },
+    "pcbPartsMoreTitle": {
+      "en": "Its symbol, and which footprint to place it with",
+      "fr": "Son symbole, et l’empreinte avec laquelle le placer",
+      "nl": "Het symbool, en met welke footprint je het plaatst"
+    },
+    "pcbPartsMounting": {
+      "en": "How parts are mounted",
+      "fr": "Montage des composants",
+      "nl": "Hoe onderdelen vastzitten"
+    },
+    "pcbPartsMountingTitle": {
+      "en": "Soldered on the surface of the board, or with legs through holes: which of the two the basic parts are placed as",
+      "fr": "Soudés à la surface de la carte ou avec des pattes dans des trous : la forme des composants de base",
+      "nl": "Op het oppervlak van de print gesoldeerd, of met pootjes door gaten: welke van de twee de basisonderdelen worden"
+    },
     "pcbPartsNewer": {
       "en": "{0} has a newer version of {1} of your parts.",
       "fr": "{0} a une version plus récente de {1} de vos composants.",
       "nl": "{0} heeft een nieuwere versie van {1} van je onderdelen."
+    },
+    "pcbPartsNoFootprint": {
+      "en": "The library names no footprint for this part. Its symbol can be placed; give it a footprint on the Components page before it goes on the board.",
+      "fr": "La bibliothèque ne donne pas d’empreinte à ce composant. Son symbole peut être placé ; donnez-lui une empreinte sur la page Composants avant de le mettre sur la carte.",
+      "nl": "De bibliotheek noemt geen footprint voor dit onderdeel. Het symbool kun je plaatsen; geef het op de pagina Componenten een footprint voor het op de print komt."
     },
     "pcbPartsNoLibrary": {
       "en": "No library",
@@ -13990,9 +14430,9 @@
       "nl": "Kies een onderdeel om het te zien, waar het vandaan komt en wat je ermee kunt doen."
     },
     "pcbPartsReading": {
-      "en": "Reading the part…",
-      "fr": "Lecture du composant…",
-      "nl": "Het onderdeel wordt gelezen…"
+      "en": "One moment…",
+      "fr": "Un instant…",
+      "nl": "Een ogenblik…"
     },
     "pcbPartsSearch": {
       "en": "Search parts",
@@ -14003,6 +14443,21 @@
       "en": "Every word must be in the name, the description, the keywords or the library",
       "fr": "Chaque mot doit figurer dans le nom, la description, les mots-clés ou la bibliothèque",
       "nl": "Elk woord moet in de naam, de beschrijving, de trefwoorden of de bibliotheek staan"
+    },
+    "pcbPartsShipped": {
+      "en": "In all libraries",
+      "fr": "Dans toutes les bibliothèques",
+      "nl": "In alle bibliotheken"
+    },
+    "pcbPartsShippedFailed": {
+      "en": "The libraries could not be read.",
+      "fr": "Les bibliothèques n’ont pas pu être lues.",
+      "nl": "De bibliotheken konden niet gelezen worden."
+    },
+    "pcbPartsShippedReading": {
+      "en": "Reading the libraries…",
+      "fr": "Lecture des bibliothèques…",
+      "nl": "De bibliotheken worden gelezen…"
     },
     "pcbPartsShowCopy": {
       "en": "Show my copy",
@@ -14018,6 +14473,11 @@
       "en": "Not everything could be read:",
       "fr": "Tout n’a pas pu être lu :",
       "nl": "Niet alles kon gelezen worden:"
+    },
+    "pcbPartsSmd": {
+      "en": "Surface (SMD)",
+      "fr": "En surface (CMS)",
+      "nl": "Oppervlak (SMD)"
     },
     "pcbPartsSnapshot": {
       "en": "Before updating {0} from the built-in library",
@@ -14054,10 +14514,25 @@
       "fr": "Unifié",
       "nl": "Verenigd"
     },
+    "pcbPartsSymbol": {
+      "en": "Symbol",
+      "fr": "Symbole",
+      "nl": "Symbool"
+    },
     "pcbPartsSymbols": {
       "en": "Symbols",
       "fr": "Symboles",
       "nl": "Symbolen"
+    },
+    "pcbPartsTakeTitle": {
+      "en": "Click, then click in the drawing where it goes; or drag it there",
+      "fr": "Cliquez, puis cliquez dans le dessin où il va ; ou faites-le glisser",
+      "nl": "Klik, en klik dan in de tekening waar het komt; of sleep het erheen"
+    },
+    "pcbPartsTht": {
+      "en": "Through holes",
+      "fr": "Trous traversants",
+      "nl": "Door gaten (THT)"
     },
     "pcbPartsTitle": {
       "en": "Parts library",
@@ -14083,6 +14558,11 @@
       "en": "{0} is up to date with the built-in library.",
       "fr": "{0} est à jour avec la bibliothèque intégrée.",
       "nl": "{0} is bijgewerkt met de ingebouwde bibliotheek."
+    },
+    "pcbPartsUses": {
+      "en": "How many of it this design has",
+      "fr": "Combien ce projet en a",
+      "nl": "Hoeveel dit ontwerp er heeft"
     },
     "pcbPartsVariantDensityA": {
       "en": "Density level A (most)",
@@ -14389,26 +14869,6 @@
       "fr": "Placer",
       "nl": "Plaatsen"
     },
-    "pcbPlaceChooseTitle": {
-      "en": "Place this component",
-      "fr": "Placer ce composant",
-      "nl": "Dit component plaatsen"
-    },
-    "pcbPlaceDescription": {
-      "en": "Description",
-      "fr": "Description",
-      "nl": "Beschrijving"
-    },
-    "pcbPlaceLoadFailed": {
-      "en": "Your components could not be read. Try again later.",
-      "fr": "Vos composants n'ont pas pu être lus. Réessayez plus tard.",
-      "nl": "Je componenten konden niet gelezen worden. Probeer het later opnieuw."
-    },
-    "pcbPlaceLoading": {
-      "en": "Reading your components…",
-      "fr": "Lecture de vos composants…",
-      "nl": "Je componenten worden gelezen…"
-    },
     "pcbPlaceName": {
       "en": "Name",
       "fr": "Nom",
@@ -14425,39 +14885,14 @@
       "nl": "Een poort van dit component heeft geen symbool: geef ze er een op de pagina Componenten."
     },
     "pcbPlaceNone": {
-      "en": "No component matches. Make one on the Components page, or copy a built-in one there.",
-      "fr": "Aucun composant ne correspond. Créez-en un sur la page Composants, ou copiez-y un composant intégré.",
-      "nl": "Geen enkel component past. Maak er een op de pagina Componenten, of kopieer daar een ingebouwd component."
+      "en": "No part matches.",
+      "fr": "Aucun composant ne correspond.",
+      "nl": "Geen enkel onderdeel past."
     },
     "pcbPlaceOnBoard": {
-      "en": "This is the board: PLACE puts the component's footprint here, one click each. Its symbols follow: PLACE on a sheet lists the part at the top.",
-      "fr": "Ceci est la carte : PLACE y pose l’empreinte du composant, un clic chacune. Ses symboles suivent : PLACE sur une feuille affiche le composant en haut.",
-      "nl": "Dit is de printplaat: PLACE zet hier de footprint van het component, één klik per stuk. De symbolen volgen: PLACE op een blad toont het onderdeel bovenaan."
-    },
-    "pcbPlacePrefix": {
-      "en": "Prefix",
-      "fr": "Préfixe",
-      "nl": "Prefix"
-    },
-    "pcbPlaceReading": {
-      "en": "Reading…",
-      "fr": "Lecture…",
-      "nl": "Lezen…"
-    },
-    "pcbPlaceSearch": {
-      "en": "Search the components",
-      "fr": "Chercher dans les composants",
-      "nl": "Zoeken in de componenten"
-    },
-    "pcbPlaceSearchTitle": {
-      "en": "Search by name, prefix or description",
-      "fr": "Chercher par nom, préfixe ou description",
-      "nl": "Zoeken op naam, prefix of beschrijving"
-    },
-    "pcbPlaceWaitingChoose": {
-      "en": "Place symbols",
-      "fr": "Placer les symboles",
-      "nl": "Symbolen plaatsen"
+      "en": "On the board a part is its footprint. Its symbols follow: on a sheet this window lists the part on top.",
+      "fr": "Sur la carte, un composant est son empreinte. Ses symboles suivent : sur une feuille, cette fenêtre le liste en haut.",
+      "nl": "Op de printplaat is een onderdeel zijn footprint. De symbolen volgen: op een blad staat het onderdeel bovenaan in dit venster."
     },
     "pcbPlaceWaitingChooseTitle": {
       "en": "Place this part's symbols on the sheet, one click each",
@@ -14808,6 +15243,131 @@
       "en": "Title",
       "fr": "Titre",
       "nl": "Titel"
+    },
+    "pcbTodo": {
+      "en": "What the board still needs",
+      "fr": "Ce qu’il reste à faire sur la carte",
+      "nl": "Wat de printplaat nog nodig heeft"
+    },
+    "pcbTodoCheck": {
+      "en": "Not checked yet",
+      "fr": "Pas encore vérifiée",
+      "nl": "Nog niet gecontroleerd"
+    },
+    "pcbTodoCheckButton": {
+      "en": "Check",
+      "fr": "Vérifier",
+      "nl": "Controleren"
+    },
+    "pcbTodoCheckButtonTitle": {
+      "en": "Check the board against its rules",
+      "fr": "Vérifier la carte selon ses règles",
+      "nl": "De print met zijn regels vergelijken"
+    },
+    "pcbTodoCheckDone": {
+      "en": "Checked: nothing wrong",
+      "fr": "Vérifiée : rien à signaler",
+      "nl": "Gecontroleerd: niets mis"
+    },
+    "pcbTodoCheckFound": {
+      "en": "Checked. Errors: {n}, warnings: {m}",
+      "fr": "Vérifiée. Erreurs : {n}, avertissements : {m}",
+      "nl": "Gecontroleerd. Fouten: {n}, waarschuwingen: {m}"
+    },
+    "pcbTodoCheckOld": {
+      "en": "Changed since the last check",
+      "fr": "Modifiée depuis la dernière vérification",
+      "nl": "Gewijzigd sinds de laatste controle"
+    },
+    "pcbTodoConnections": {
+      "en": "Connections to make: {n}",
+      "fr": "Connexions à faire : {n}",
+      "nl": "Verbindingen te maken: {n}"
+    },
+    "pcbTodoConnectionsDone": {
+      "en": "Every connection is made",
+      "fr": "Toutes les connexions sont faites",
+      "nl": "Elke verbinding is gemaakt"
+    },
+    "pcbTodoDrawButton": {
+      "en": "Draw",
+      "fr": "Dessiner",
+      "nl": "Tekenen"
+    },
+    "pcbTodoDrawButtonTitle": {
+      "en": "Draw the edge the board will be cut along",
+      "fr": "Dessiner le bord où la carte sera découpée",
+      "nl": "De rand tekenen waarlangs de print wordt uitgesneden"
+    },
+    "pcbTodoNoParts": {
+      "en": "No parts yet: they start on the schematic",
+      "fr": "Pas encore de composants : ils commencent sur le schéma",
+      "nl": "Nog geen onderdelen: die beginnen op het schema"
+    },
+    "pcbTodoOutline": {
+      "en": "No outline yet",
+      "fr": "Pas encore de contour",
+      "nl": "Nog geen omtrek"
+    },
+    "pcbTodoOutlineDone": {
+      "en": "The outline is closed",
+      "fr": "Le contour est fermé",
+      "nl": "De omtrek is gesloten"
+    },
+    "pcbTodoOutlineOpen": {
+      "en": "The outline is not closed. Loose ends: {n}",
+      "fr": "Le contour n’est pas fermé. Extrémités libres : {n}",
+      "nl": "De omtrek is niet gesloten. Losse einden: {n}"
+    },
+    "pcbTodoParts": {
+      "en": "Parts to place: {n}",
+      "fr": "Composants à placer : {n}",
+      "nl": "Onderdelen te plaatsen: {n}"
+    },
+    "pcbTodoPartsDone": {
+      "en": "Every part is on the board",
+      "fr": "Tous les composants sont sur la carte",
+      "nl": "Elk onderdeel staat op de print"
+    },
+    "pcbTodoPlaceButton": {
+      "en": "Place",
+      "fr": "Placer",
+      "nl": "Plaatsen"
+    },
+    "pcbTodoPlaceButtonTitle": {
+      "en": "Place the waiting parts one after another",
+      "fr": "Placer les composants en attente l’un après l’autre",
+      "nl": "De wachtende onderdelen een voor een plaatsen"
+    },
+    "pcbTodoRouteButton": {
+      "en": "Route",
+      "fr": "Router",
+      "nl": "Routeren"
+    },
+    "pcbTodoRouteButtonTitle": {
+      "en": "Draw copper from pad to pad",
+      "fr": "Dessiner le cuivre d’une pastille à l’autre",
+      "nl": "Koper van pad naar pad tekenen"
+    },
+    "pcbTodoSchematicButton": {
+      "en": "Schematic",
+      "fr": "Schéma",
+      "nl": "Schema"
+    },
+    "pcbTodoSchematicButtonTitle": {
+      "en": "Go to the schematic and choose parts",
+      "fr": "Aller au schéma et choisir des composants",
+      "nl": "Naar het schema gaan en onderdelen kiezen"
+    },
+    "pcbTodoShowButton": {
+      "en": "Show me",
+      "fr": "Montrer",
+      "nl": "Toon"
+    },
+    "pcbTodoShowButtonTitle": {
+      "en": "Show the next loose end",
+      "fr": "Montrer l’extrémité libre suivante",
+      "nl": "Het volgende losse einde tonen"
     },
     "pcbVariantsActive": {
       "en": "Active variant",
@@ -18305,9 +18865,9 @@
       "nl": "Plaats de poort [Enter om te stoppen]"
     },
     "promptPcbPlaceBoardAt": {
-      "en": "Place {0} ({1}) on the board, {2} more waiting",
-      "fr": "Placer {0} ({1}) sur la carte, encore {2} en attente",
-      "nl": "Plaats {0} ({1}) op de printplaat, nog {2} wachtend"
+      "en": "Place {0} ({1}) on the board, {2} more waiting [Enter to finish]",
+      "fr": "Placer {0} ({1}) sur la carte, encore {2} en attente [Entrée pour terminer]",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog {2} wachtend [Enter om te stoppen]"
     },
     "promptPcbPlaceBoardAtLast": {
       "en": "Place {0} ({1}) on the board, the last one waiting",
@@ -18315,9 +18875,9 @@
       "nl": "Plaats {0} ({1}) op de printplaat, de laatste die wacht"
     },
     "promptPcbPlaceBoardAtOne": {
-      "en": "Place {0} ({1}) on the board, 1 more waiting",
-      "fr": "Placer {0} ({1}) sur la carte, encore 1 en attente",
-      "nl": "Plaats {0} ({1}) op de printplaat, nog 1 wachtend"
+      "en": "Place {0} ({1}) on the board, 1 more waiting [Enter to finish]",
+      "fr": "Placer {0} ({1}) sur la carte, encore 1 en attente [Entrée pour terminer]",
+      "nl": "Plaats {0} ({1}) op de printplaat, nog 1 wachtend [Enter om te stoppen]"
     },
     "promptPcbPlaceBoardChoose": {
       "en": "Choose the part",
@@ -18325,9 +18885,9 @@
       "nl": "Kies het onderdeel"
     },
     "promptPcbPlaceChoose": {
-      "en": "Choose a component",
-      "fr": "Choisissez un composant",
-      "nl": "Kies een component"
+      "en": "Choose a part in the Parts window",
+      "fr": "Choisissez un composant dans la fenêtre Composants",
+      "nl": "Kies een onderdeel in het venster Onderdelen"
     },
     "promptPcbPlaceholder": {
       "en": "Placeholder",
@@ -23375,6 +23935,11 @@
       "en": "Organise",
       "fr": "Organiser",
       "nl": "Ordenen"
+    },
+    "windowParts": {
+      "en": "Parts",
+      "fr": "Composants",
+      "nl": "Onderdelen"
     },
     "windowPoints": {
       "en": "Points",

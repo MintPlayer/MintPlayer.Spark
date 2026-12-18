@@ -60,6 +60,9 @@ export const CHECKS_PANE = 'checks';
 /** The Board window (docs/mercator_pcb_PRD.md §5.6 B2): the sync's Freeze switch, what waits, and the unplaced tray. Only a design has it. */
 export const BOARD_PANE = 'board';
 
+/** The Parts window (docs/mercator_command_ui_PRD.md D44): what can be placed, on a sheet and on the board. Only a design has it. */
+export const PARTS_PANE = 'parts';
+
 /** The 3D window (docs/mercator_pcb_PRD.md §5.10 T7): the board in 3D, opened by BOARD3D. Only a design has it. */
 export const BOARD3D_PANE = 'board3d';
 
@@ -73,6 +76,7 @@ const isListPane = (pane: string): boolean =>
   pane === TIMELINE_PANE ||
   pane === CHECKS_PANE ||
   pane === BOARD_PANE ||
+  pane === PARTS_PANE ||
   pane === BOARD3D_PANE ||
   pane === LINKS_PANE;
 
@@ -98,6 +102,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
     ...(footprint && !design ? [{ pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' }] : []),
     ...(design
       ? [
+          { pane: PARTS_PANE, title: t('app.windowParts'), icon: 'tool-pcbPlace' },
           { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
           { pane: BOARD3D_PANE, title: t('app.windowBoard3d'), icon: 'tool-pcbBoard3d' },
@@ -189,6 +194,8 @@ const PANEL_WINDOW_WIDTH = 288 + FRAME;
 /** The points window's: its five columns and a scroll bar, and some ten points. Docked, it keeps its tools and a few rows. */
 const LIST_WINDOW = { width: 572, height: 440 };
 const LIST_LEAST = 180;
+/** The Parts window's: a column of three tiles and a scroll bar, and as many rows of them as a laptop's screen has room for. */
+const PARTS_WINDOW = { width: 320, height: 560 };
 /** The Timeline's: its clip bar, the ruler and some rows. */
 const TIMELINE_WINDOW = { width: 640, height: 280 };
 
@@ -326,6 +333,10 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
     // Wide and short: a ruler and a few rows, under the toolbar, left of the default windows' columns.
     const size = { width: Math.min(TIMELINE_WINDOW.width, width - 2 * MARGIN), height: Math.min(TIMELINE_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };
     return { kind: 'floating', bounds: { left: Math.max(MARGIN, columns - MARGIN - size.width), top: Math.max(TOP, height - BOTTOM - size.height), ...size } };
+  }
+  if (pane === PARTS_PANE) {
+    // A palette: in the left corner, as every CAD program has it, away from the tools on the right.
+    return { kind: 'floating', bounds: { left: MARGIN, top: TOP, width: PARTS_WINDOW.width, height: Math.min(PARTS_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) } };
   }
   if (pane === POINTS_PANE || pane === TYPED_NUMBERS_PANE || pane === CHECKS_PANE || pane === BOARD_PANE || pane === BOARD3D_PANE || pane === LINKS_PANE) {
     const size = { width: Math.min(LIST_WINDOW.width, width - 2 * MARGIN), height: Math.min(LIST_WINDOW.height, Math.max(LIST_LEAST, height - TOP - BOTTOM)) };

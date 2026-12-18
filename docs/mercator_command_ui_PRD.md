@@ -1,7 +1,8 @@
 # Mercator: finding the right command — PRD and plan
 
-**Status (2026-12-18):** M1 is built. D1–D3, D21–D25 and D31 are the owner's; the others are Claude's proposals, open to the owner's
-override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8.
+**Status (2026-12-18):** M1 to M7 are built. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
+owner's override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8. The third (D55) added the enclosure: D56–D59 and
+M14.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_tool_customization_PRD.md` ("TC" below: the tool sets a user
 arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schematic's and the board's tools) and D5 of
@@ -9,8 +10,9 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M6 are built and tried in the browser.
-- **Next:** M7 (the parts panel, what is left) and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M7 are built and tried in the browser.
+- **Next:** M8 (Place all, Autoroute's preview) and M14 (the enclosure), then ng-bootstrap and the layouts (M9–M11), which need to know every tool
+  there is.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -230,6 +232,8 @@ Two researchers read the programs' own documentation; what a page did not say is
   Gerber files. They select a circle and a rectangle and join them into one edge.
 - **SC13** Autoroute shows what it found, "11 of 12 connections". They keep it, and draw the last one themselves.
 - **SC14** One click on "3D" at the end of the tabs shows the board, from the schematic as well as from the layout.
+- **SC15** They click "Enclosure" after it: the case's drawing, with the board standing in it. They move the USB socket on the board: its cut-out in
+  the case goes along. They move a mounting hole in the case: the board's hole goes along, in the layout and in 3D.
 
 ## 4. Decisions
 
@@ -257,6 +261,10 @@ Two researchers read the programs' own documentation; what a page did not say is
     (copper line, ...) - check how other applications do that stuff. I can't even find how to draw copper traces between components their
     pads".
   - "The autoplace + autoroute functionality", and "The 3D viewer".
+
+- **D55 — A design has four views, and they stay in sync** (the owner's third round, during M7). In the owner's words: "The schematic", "the PCB
+  layout", "the 3D viewer", "But also: the enclosure, which is a normal drawing, in the same project as the other data. All of these should be
+  able to move in-sync".
 
 - **D47 — One pull request for everything in this repository** (Q6), queued when it is done: "Single pull-request - yes when done you can queue
   it". ng-bootstrap's is its own (D20).
@@ -415,6 +423,38 @@ Two researchers read the programs' own documentation; what a page did not say is
 - **D46 — A design's tabs follow the work: the sheets, then PCB layout, then 3D.** The last opens the 3D view beside the board, from anywhere in the
   design.
 
+- **D54 — The Basics are 35 of KiCad's parts, picked by hand** (`basics.json` in the pack builder), each for surface mounting, for through holes, or
+  for both. A switch on the panel says which is meant, and the browser remembers it.
+  - It starts on surface mounting, as fabs assemble it and most boards are made so. A hobbyist who solders by hand wants the other: **the owner
+    may turn this around**, it is one word.
+  - The pack build checks every one: the component and its footprint exist, and every pin has a pad. A list that no longer agrees with the
+    libraries fails the build, so no Basic ships that cannot be placed.
+  - They are one file of 30 KB with all they name. A first resistor stands on the sheet 1.3 s after the click, with the copy into the user's own
+    parts; the next takes 0.15 s. The server fetches their 3D models when it starts, so none has to be waited for.
+  - The search over all 25,000 shipped parts is ready 1.4 s after its first letter, and then answers in 1 to 16 ms.
+
+**The enclosure (D55)**
+
+Most of it exists since the PCB design's P5, and nobody finds it. OUTLINE's Drawing option takes the board's edge, cut-outs and holes from a drawing,
+XREF shows the board in a drawing, and both follow what they show, within a second when both are open. What is missing is below.
+
+- **D56 — "Enclosure" is the tab after 3D.** It opens the enclosure's drawing, and that drawing has the same tabs, which lead back to the sheets, the
+  board and 3D. So four views of one thing feel like one document, although they are two.
+  - Which drawing: the one the board takes its edge from, or the one in the project that shows the board. With none, it offers to make one or to
+    choose one.
+  - A new one is in millimetres at full size (not a survey's metres at 1:500), stands in the design's project, and shows the board at once. A design
+    without a project gets one, named after it.
+  - The edge comes from where it was drawn first. A board that has one shows it in the enclosure. A board without one takes it from the enclosure's
+    drawing, with one button there.
+- **D57 — What is tied moves along.** TIE joins a cut-out to a connector. Today a moved connector only gives a warning (D22 of the PCB PRD). Now the
+  cut-out moves by as much, as one step of the enclosure's own undo.
+  - The other way too: a tied cut-out that the user moves takes its connector on the board along, with its tracks (D43). S8 proves that the two come to
+    rest. If they don't, only the first way ships.
+  - A frozen side takes no moves, and the warning stays for that, and for a connector that is gone.
+- **D58 — The enclosure is seen from the board and in 3D.** On the board its lines stand behind the copper, locked, with a switch. In 3D they are lines
+  around the board. They are lines, because an enclosure is a flat drawing: it says nothing about heights.
+- **D59 — Both at once, beside each other,** if S8 says a second document can stand in a pane. Otherwise two browser tabs do it, as today.
+
 ## 5. Questions for the owner
 
 **All answered on 2026-12-18** (D21–D25, D47). They stay here for the options that were weighed.
@@ -497,6 +537,10 @@ The counts are by hand. A test counts them once the set exists.
 - **S7 — Placing automatically** (D45). Which simple method gives a board a person would keep, on three designs of 10, 30 and 80 parts? Measure the
   length of the unrouted lines, overlaps and time, beside a placement by hand.
 
+- **S8 — Two documents that follow each other** (D57, D59). First: a connector and its tied cut-out, moved on each side in turn, with both open and
+  with one closed. Does it come to rest after one update on each side, and what happens when both moved meanwhile? Second: a read-only view of another
+  document in a pane of the dock. What does it cost in memory and opening time?
+
 ## 8. Plan
 
 Each milestone ends in a working app, as a commit on the branch. One pull request here (D47) and one in ng-bootstrap (D20).
@@ -522,15 +566,24 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
 - [x] **M6 — Moving parts** (S6; D43, D53). Tried: dragging, R and F while dragging, two parts at once, MOVEPART, a flick that ends before the board is
   read, and one undo for all of it.
   - **Found on the way:** PLACE on the board snapped to 1.27 mm whatever the board's grid was. It takes the board's grid now.
-- [ ] **M7 — The parts panel** (D44), and the board's list of what is left (D45, with what exists by then).
+- [x] **M7 — The parts panel** (D44, D54), and the board's list of what is left (D45, with what exists by then). Tried: a Basic by a click, by dragging and
+  by the keyboard alone (type, Enter, R, click), shipped parts with their footprints, the parts that wait, the Dutch words ("elco", "potmeter",
+  "zekering"), and the board's list through placing and drawing.
+  - PLACE has no dialog any more: it opens the panel with its search ready. PLACEBOARD goes on with the next part until Enter.
+  - **Found on the way:** every component of an imported design (EAGLE, EasyEDA, KiCad) had an empty library id, so ADDUNIT and the waiting parts took
+    the design's first component for each of them. They go by the component's id in the design now.
+  - **Found on the way:** a copy was refused while the server was still downloading the part's 3D model. It waits for it now, up to 15 s.
+  - **Found on the way:** a board with one small part and no edge opened with that part filling the screen. It shows 30 × 20 mm at least.
+  - A letter or two at the end of a search ("usb c") only ranks what the other words found.
 - [ ] **M8 — Place all, and Autoroute with a preview** (S7; D45).
+- [ ] **M14 — The enclosure** (S8; D55–D59). After M8, and before the layouts, which need its tab.
 - [ ] **S1–S4.**
 - [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
   D20). Released before M10.
 - [ ] **M10 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
 - [ ] **M11 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
 - [ ] **M12 — Viewing offline** (D25, D27–D30). It needs nothing of the others.
-- [ ] **M13 — Tests and texts:** the E2E of SC1–SC14, the count of visible buttons per situation, three languages, the PRDs this amends.
+- [ ] **M13 — Tests and texts:** the E2E of SC1–SC15, the count of visible buttons per situation, three languages, the PRDs this amends.
 
 **What the tests must hold on to:** every command stands in every set (TC D25); no shipped id disappears (TC D8; its test compares exact
 group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the one PCB test that counts on a design opening on Model.
@@ -555,3 +608,5 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
   separate "Essential" set.
 - **2026-12-18, after M1** — The owner's second round (D31). Two researchers read how other programs do it (F12), and one read what Mercator does
   (F10, F11); its main claims were checked in the code. It gave D32–D46, S5–S7, M3–M8 and Q6. The milestones behind them were renumbered.
+- **2026-12-18, during M7** — The owner's third round: the enclosure belongs to it (D55). One investigator read how the links of the PCB design's P5 work,
+  which gave D56–D59, S8 and M14.

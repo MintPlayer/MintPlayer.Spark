@@ -28,6 +28,7 @@ import { isStarterKey } from '../viewer/local-source';
 import { PointsPanelComponent } from '../viewer/points/points-panel.component';
 import { TypedNumbersPanelComponent } from '../viewer/dimensions/typed-numbers-panel.component';
 import { PcbBoardPanelComponent } from '../viewer/pcb/pcb-board-panel.component';
+import { PcbPartsPanelComponent } from '../viewer/pcb/pcb-parts-panel.component';
 import { PcbBoard3dPanelComponent } from '../viewer/pcb/pcb-board3d-panel.component';
 import { PcbChecksPanelComponent } from '../viewer/pcb/pcb-checks-panel.component';
 import { LinksPanelComponent } from '../viewer/links/links-panel.component';
@@ -75,6 +76,7 @@ import {
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
   BOARD_PANE,
+  PARTS_PANE,
   BOARD3D_PANE,
   CHECKS_PANE,
   LINKS_PANE,
@@ -139,6 +141,7 @@ const SIZE_TOOL = 'cycleSize';
     TimelineComponent,
     TypedNumbersPanelComponent,
     PcbBoardPanelComponent,
+    PcbPartsPanelComponent,
     PcbBoard3dPanelComponent,
     PcbChecksPanelComponent,
     LinksPanelComponent,
@@ -172,6 +175,7 @@ export default class EditorComponent {
   protected readonly typedNumbersPane = TYPED_NUMBERS_PANE;
   protected readonly checksPane = CHECKS_PANE;
   protected readonly boardPane = BOARD_PANE;
+  protected readonly partsPane = PARTS_PANE;
   protected readonly board3dPane = BOARD3D_PANE;
   protected readonly linksPane = LINKS_PANE;
   protected readonly timelinePane = TIMELINE_PANE;

@@ -17,6 +17,7 @@
     (timelineRequested)="showWindow(timelinePane)"
     (checksRequested)="showWindow(checksPane)"
     (boardRequested)="showWindow(boardPane)"
+    (partsRequested)="showWindow(partsPane)"
     (board3dRequested)="showWindow(board3dPane)"
     (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
@@ -171,7 +172,20 @@
     } @else if (pane === boardPane) {
       <!-- PCB PRD §5.6 B2: the board's sync (Freeze, what waits) and the unplaced tray; the viewer asks the worker after each edit. -->
       @if (open().has(pane) && viewer(); as v) {
-        <app-pcb-board-panel [state]="v.pcbBoard()" (freeze)="v.setFrozen($event)" (place)="v.placeFromTray($event)" (units)="v.setBoardUnits($event)" [attr.data-tool-window]="pane" />
+        <app-pcb-board-panel
+          [state]="v.pcbBoard()"
+          [todo]="v.boardTodo()"
+          (run)="v.runBoardTodo($event)"
+          (freeze)="v.setFrozen($event)"
+          (place)="v.placeFromTray($event)"
+          (units)="v.setBoardUnits($event)"
+          [attr.data-tool-window]="pane"
+        />
+      }
+    } @else if (pane === partsPane) {
+      <!-- Command UI PRD D44: what can be placed; PLACE opens it. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-parts-panel [viewer]="v" [edits]="v.pcbEdits()" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === board3dPane) {
       <!-- PCB PRD §5.10 T7: the board in 3D; the panel asks the viewer for the board again after each edit of the design. -->

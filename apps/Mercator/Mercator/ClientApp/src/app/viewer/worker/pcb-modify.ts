@@ -83,7 +83,7 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
 const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 // The part the gates of the PLACE that is going on belong to, by component: a gate after the first is of the part placed last.
-const lastParts = new WeakMap<Opened, Map<string, number>>();
+const lastParts = new WeakMap<Opened, Map<number, number>>();
 
 /** The design's data as the head stores it, and the header record its command restores. */
 function designOf(view: Opened): { design: PcbDesign; header: RecordObject | undefined } | null {
@@ -95,6 +95,10 @@ function designOf(view: Opened): { design: PcbDesign; header: RecordObject | und
 
 /** The header operation that stores the design as it now is (changed in place). */
 const designCommand = (name: string, header: RecordObject | undefined, design: PcbDesign): Command => headerCommand(name, header, { pcb: recordValueOf(design) }, []);
+
+/** The design's component a place is of: its own copy by id (command UI PRD D44), else the copy of the library component. */
+const placedComponent = (design: PcbDesign, { component, libraryId }: { readonly component?: number; readonly libraryId: string }): PcbComponent | undefined =>
+  component === undefined ? componentOf(design, libraryId) : design.components.find((candidate) => candidate.id === component);
 
 async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[], owners: readonly string[] = []): Promise<void> {
   const recorded = host.recorded(await host.associated(request.owner, command));
@@ -134,7 +138,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'place') {
-    const component = componentOf(design, op.libraryId);
+    const component = placedComponent(design, op);
     const gate = component?.gates.find((g) => g.name === op.gate);
     const document = documentOf(view);
     const block = gate === undefined ? null : document.blockRecords.get(gate.symbolBlock);
@@ -144,10 +148,10 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // A gate goes on a sheet: model space is the board, whose sync takes a placed part for a footprint (PLACE puts the footprint there, D26).
     const board = document.modelSpace()?.handle;
     if (owner.handle === board) return nothing('pcbSheetOnly');
-    const parts = lastParts.get(view) ?? new Map<string, number>();
+    const parts = lastParts.get(view) ?? new Map<number, number>();
     lastParts.set(view, parts);
-    const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(op.libraryId)));
-    parts.set(op.libraryId, shape.part!.id);
+    const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(component.id)));
+    parts.set(component.id, shape.part!.id);
     if (op.part === undefined) {
       // Command UI PRD D51: numbered at once, as a part placed on the board is; the gates of one part share its number.
       const others = (await placedParts(host)).flatMap(({ entity }) => entity.pcb?.part ?? []);
@@ -196,7 +200,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const document = documentOf(view);
     const board = document.modelSpace();
     if (board === null) throw new Error('A design has a model space.');
-    const component = componentOf(design, op.libraryId);
+    const component = placedComponent(design, op);
     const footprint = component?.footprints[0]?.block;
     const block = footprint === undefined ? null : document.blockRecords.get(footprint);
     if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
