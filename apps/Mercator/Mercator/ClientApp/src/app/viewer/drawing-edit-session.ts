@@ -74,6 +74,12 @@ export class DrawingEditSession {
   private unsaved = false;
   /** The lease goes once the edits are saved. */
   private handingOver = false;
+  /** How many requests that may have edited the drawing went to the worker. */
+  private sent = 0;
+  /** For each save asked of the worker and not answered yet: how many had gone before it. */
+  private readonly asks: number[] = [];
+  /** How many the worker had handled when it last answered: of a later one the page does not know yet whether it left edits to save. */
+  private known = 0;
   private readonly pageHide = (): void => this.releaseOnExit();
 
   private get url(): string {
@@ -107,6 +113,11 @@ export class DrawingEditSession {
     return this.lease() === 'editing';
   }
 
+  /** A request went to the worker that may edit the drawing: until it has answered, "saved" says nothing of it. */
+  mayEdit(): void {
+    this.sent++;
+  }
+
   /** The worker applied an edit; `unsaved` is whether edits wait now. */
   edited(unsaved: boolean): void {
     this.unsaved = unsaved;
@@ -126,6 +137,7 @@ export class DrawingEditSession {
 
   /** The worker's batch: sent, or, without one, the edits are all saved (or one is on its way). */
   async send(batch: SaveBatch | null, unsaved: boolean, links: readonly StatedLink[] | null = null): Promise<void> {
+    this.answered();
     this.unsaved = unsaved;
     if (batch === null) {
       if (!unsaved) {
@@ -149,7 +161,7 @@ export class DrawingEditSession {
       );
       this.host?.saved(answer.version);
       // Edits made while it was on its way go next; with none, the worker answers with nothing and it reads saved.
-      this.host?.takeSave();
+      this.askSave();
     } catch (error) {
       this.host?.saveFailed();
       const code = error instanceof HttpErrorResponse ? (error.error as { code?: string } | null)?.code : undefined;
@@ -165,6 +177,14 @@ export class DrawingEditSession {
       }
       if (this.handingOver) void this.release();
     }
+  }
+
+  /** The worker could not make the save: the edits wait, the bar says it failed, and it is tried again. */
+  notMade(): void {
+    this.answered();
+    this.unsaved = true;
+    this.save.set('failed');
+    this.scheduleSave(RETRY_MS);
   }
 
   /** "Edit here": takes a free lease, or asks the holder for it. */
@@ -201,7 +221,16 @@ export class DrawingEditSession {
   private scheduleSave(ms: number): void {
     clearTimeout(this.saveTimer);
     if (!this.editing || this.save() === 'conflict') return;
-    this.saveTimer = setTimeout(() => this.host?.takeSave(), ms) as unknown as number;
+    this.saveTimer = setTimeout(() => this.askSave(), ms) as unknown as number;
+  }
+
+  private askSave(): void {
+    this.asks.push(this.sent);
+    this.host?.takeSave();
+  }
+
+  private answered(): void {
+    this.known = this.asks.shift() ?? this.known;
   }
 
   private async take(): Promise<void> {
@@ -286,16 +315,20 @@ export class DrawingEditSession {
   }
 
   /**
-   * Saves what waits and resolves once everything is saved: a snapshot is taken of the stored drawing, so the page saves
-   * first (§5.44). False when it did not get there within `timeoutMs` (a failed save, a conflict): the caller keeps the
-   * drawing as it is.
+   * Saves what waits and resolves once everything is saved, the last edit too, which may still be on its way to the worker: a snapshot
+   * is taken of the stored drawing, so the page saves first (§5.44), as it does before it goes elsewhere (command UI PRD D65). False
+   * when the save fails, a conflict stops it, the lease is gone, or it takes longer than `timeoutMs`: the caller keeps the drawing as it is.
    */
   async whenSaved(timeoutMs = 10_000): Promise<boolean> {
+    const sent = this.sent;
+    if (this.save() === 'saved' && (this.known >= sent || !this.editing)) return true;
+    // A save that failed before is tried again now, not at its next turn.
+    if (this.editing && this.save() === 'failed') this.save.set('unsaved');
     this.saveNow();
     const until = Date.now() + timeoutMs;
-    while (this.save() !== 'saved') {
-      if (this.save() === 'conflict' || Date.now() > until) return false;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+    while (this.save() !== 'saved' || this.known < sent) {
+      if (!this.editing || this.save() === 'conflict' || this.save() === 'failed' || Date.now() > until) return false;
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
     return true;
   }

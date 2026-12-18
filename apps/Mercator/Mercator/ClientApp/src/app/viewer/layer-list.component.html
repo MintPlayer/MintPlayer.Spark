@@ -1,38 +1,73 @@
 <p class="note">{{ 'app.layersMode' | t }}</p>
 <bs-form>
-  <ul class="layers" data-layers-panel>
-    @for (layer of layers(); track $index; let i = $index) {
-      <li class="layer" [class.hidden]="layer.mode === 'hidden'" [attr.data-layer]="layer.name" [attr.data-layer-mode]="layer.mode">
-        <button
-          type="button"
-          class="swatch"
-          [style.background]="hex(layer.rgb)"
-          [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
-          [title]="'app.layersSwatchTitle' | t"
-          [attr.aria-expanded]="picking() === i"
-          (click)="pick(i)"
-          data-layer-colour
-        ></button>
-        <span class="name" [title]="layer.name">{{ layer.name }}</span>
-        <!-- Styles PRD D14, D43: one dropdown of four states replaces the on, freeze and lock toggles. -->
-        <bs-select
-          class="mode"
-          [title]="'app.layersModeTitle' | t"
-          [ngModel]="layer.mode"
-          (ngModelChange)="set(i, { mode: $event })"
-          [attr.aria-label]="('app.layerMode' | t) + ' ' + layer.name"
-          data-layer-mode-select
-        >
-          @for (m of modes; track m.mode) {
-            <option [ngValue]="m.mode">{{ m.key | t }}</option>
+  @if (space() === 'board') {
+    <bs-checkbox type="switch" [title]="'app.pcbLayersDimTitle' | t" [checked]="dim()" (checkedChange)="dim.set($event === true)" data-layers-dim>{{ 'app.pcbLayersDim' | t }}</bs-checkbox>
+  }
+  <div data-layers-panel>
+    @for (group of groups(); track group.key) {
+      @if (group.key !== null) {
+        @if (group.folded) {
+          <button type="button" class="group fold" (click)="toggle(group.key)" [attr.aria-expanded]="unfolded().has(group.key)" [attr.data-layer-group]="group.key">
+            <spark-icon [name]="unfolded().has(group.key) ? 'chevron-down' : 'chevron-right'" />
+            {{ group.key | t }}
+          </button>
+        } @else {
+          <p class="group" [attr.data-layer-group]="group.key">{{ group.key | t }}</p>
+        }
+      }
+      @if (!group.folded || group.key === null || unfolded().has(group.key)) {
+        <ul class="layers">
+          @for (row of group.layers; track row.index) {
+            @let layer = row.layer;
+            @let i = row.index;
+            <li class="layer" [class.hidden]="layer.mode === 'hidden'" [class.current]="layer.name === current()" [attr.data-layer]="layer.name" [attr.data-layer-mode]="layer.mode">
+              <button
+                type="button"
+                class="swatch"
+                [style.background]="hex(layer.rgb)"
+                [attr.aria-label]="('app.layerColour' | t) + ' ' + layer.name"
+                [title]="'app.layersSwatchTitle' | t"
+                [attr.aria-expanded]="picking() === i"
+                (click)="pick(i)"
+                data-layer-colour
+              ></button>
+              <button
+                type="button"
+                class="name"
+                [title]="layer.name + ': ' + ('app.layerChooseTitle' | t)"
+                [attr.aria-pressed]="layer.name === current()"
+                (click)="chosen.emit(layer.name)"
+                data-layer-choose
+              >
+                @if (row.title; as title) {
+                  {{ (title.key | t).replace('{n}', '' + (title.n ?? '')) }} <small>{{ layer.name }}</small>
+                } @else {
+                  {{ layer.name }}
+                }
+              </button>
+              <!-- Styles PRD D14, D43: one dropdown of four states replaces the on, freeze and lock toggles. -->
+              <bs-select
+                class="mode"
+                [size]="space() === 'board' ? 'sm' : 'md'"
+                [title]="'app.layersModeTitle' | t"
+                [ngModel]="layer.mode"
+                (ngModelChange)="set(i, { mode: $event })"
+                [attr.aria-label]="('app.layerMode' | t) + ' ' + layer.name"
+                data-layer-mode-select
+              >
+                @for (m of modes; track m.mode) {
+                  <option [ngValue]="m.mode">{{ m.key | t }}</option>
+                }
+              </bs-select>
+            </li>
+            @if (picking() === i) {
+              <li class="picker">
+                <bs-color-picker [title]="'app.layersColourPickerTitle' | t" [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
+              </li>
+            }
           }
-        </bs-select>
-      </li>
-      @if (picking() === i) {
-        <li class="picker">
-          <bs-color-picker [title]="'app.layersColourPickerTitle' | t" [value]="hex(layer.rgb)" (valueChange)="colour(i, $event)" [size]="200" />
-        </li>
+        </ul>
       }
     }
-  </ul>
+  </div>
 </bs-form>

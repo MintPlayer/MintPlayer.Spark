@@ -1,4 +1,4 @@
-import { Routes } from '@angular/router';
+import type { CanDeactivateFn, Routes } from '@angular/router';
 import {
   githubProvider, googleProvider, microsoftProvider, sparkAuthRoutes, withAccount, withExternalLogin, withLocalLogin, withPasskeys,
   withRegistration, type SparkAuthRoutesFeature,
@@ -6,6 +6,7 @@ import {
 import { sparkAuthGuard } from '@mintplayer/ng-spark/auth/guards';
 import { SPARK_SHELL_FILL } from '@mintplayer/ng-spark/layout/shell';
 import { sparkObjectRoute, sparkRoutes } from '@mintplayer/ng-spark/routes';
+import type EditorComponent from './editor/editor.component';
 import { labRoutes } from './lab/lab.routes';
 import { ShellComponent } from './shell/shell.component';
 
@@ -32,6 +33,9 @@ const withFonts = (): SparkAuthRoutesFeature => ({
   children: [{ path: 'account/fonts', canActivate: [sparkAuthGuard], loadComponent: () => import('./pages/fonts/fonts.component') }],
   accountLinks: [{ key: 'fonts', path: '/account/fonts', label: { en: 'Fonts and pen tables', fr: 'Polices et tables de plumes', nl: 'Lettertypen en pentabellen' } }],
 });
+
+/** Leaving a drawing by a link of the app, also for another drawing: its edits are saved first (docs/mercator_command_ui_PRD.md D65). */
+const savedFirst: CanDeactivateFn<EditorComponent | null> = (editor) => editor?.mayLeave() ?? true;
 
 export const routes: Routes = [
   // The spike benches, in dev builds only (D31): production replaces them with none.
@@ -68,7 +72,7 @@ export const routes: Routes = [
         path: 'd/:id',
         loadComponent: () => import('./editor/editor.component'),
         data: { [SPARK_SHELL_FILL]: true },
-      }),
+      }).map((route) => ({ ...route, canDeactivate: [savedFirst] })),
       // Last: sparkRoutes() has parameterised first segments that would shadow anything after them.
       ...sparkRoutes(),
     ],

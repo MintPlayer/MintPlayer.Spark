@@ -6,7 +6,7 @@ import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstra
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import type { LinkPicker, LinkSourceRow } from './document-links';
+import type { LinkPicker, LinkPurpose, LinkSourceRow } from './document-links';
 
 /**
  * The document a link copies from (docs/mercator_pcb_PRD.md §5.8 J5, J6): one of the user's drawings for the board's edge, a drawing or
@@ -30,6 +30,8 @@ export class LinkSourceDialogComponent {
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
+  protected readonly titles: Readonly<Record<LinkPurpose, string>> = { outline: 'app.linkSourceOutline', reference: 'app.linkSourceReference', enclosure: 'app.linkSourceEnclosure' };
+  protected readonly notes: Readonly<Record<LinkPurpose, string>> = { outline: 'app.linkSourceOutlineNote', reference: 'app.linkSourceReferenceNote', enclosure: 'app.linkSourceEnclosureNote' };
   protected readonly filter = signal('');
   protected readonly checked = signal<ReadonlySet<string>>(new Set());
   protected readonly shown = computed(() => {

@@ -63,6 +63,7 @@ export class LinksPanelComponent {
 
   protected conflictText(conflict: LinkConflict): string {
     if (conflict.kind === 'shapeGone') return `${this.lang.t('app.linkConflictShapeGone')} (${this.lang.t(`app.linkRole_${conflict.role}`)})`;
+    if (conflict.kind === 'tieWaits') return `${this.lang.t('app.linkConflictTieWaits')} ${conflict.anchor} (${conflict.moved.toFixed(3)})`;
     return conflict.moved === null
       ? `${this.lang.t('app.linkConflictTieGone')} ${conflict.anchor}`
       : `${this.lang.t('app.linkConflictTieMoved')} ${conflict.anchor} (${conflict.moved.toFixed(3)})`;

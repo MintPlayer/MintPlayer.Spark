@@ -14,6 +14,9 @@ export * from './part-preview';
 export * from './component-map';
 export * from './new-component';
 export * from './pours';
+// What is drawn on the copper and outline layers (docs/mercator_command_ui_PRD.md D35, D36).
+export * from './copper-nets';
+export * from './outline-loops';
 export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
@@ -35,6 +38,7 @@ export * from './teardrops';
 export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 export * from './generated/autoroute';
+export * from './auto-place';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
 // The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.

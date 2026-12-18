@@ -38,7 +38,10 @@ internal static class PackBuilder
         PackChecks.Run(libraries, report);
         PackGaps.Find(libraries, report);
         var models = await PackModels.ResolveAsync(libraries, archives, options, report, cancellationToken);
-        PackOutput.Write(libraries, options.Out, report, clock, models);
+        // After the models: a footprint's version counts the one it names.
+        var basics = PackBasics.Pack(PackBasics.List(), libraries);
+        PackModels.FetchFirst(models, basics);
+        PackOutput.Write(libraries, options.Out, report, clock, models, basics);
         return report;
     }
 }

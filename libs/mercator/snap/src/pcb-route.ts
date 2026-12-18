@@ -1,9 +1,11 @@
 import type { Draft } from '@mintplayer/mercator-cad';
 import type { Vec2 } from '@mintplayer/mercator-core';
-import { Router, type RouteResult } from '@mintplayer/mercator-pcb';
-import { isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
+import type { RouteResult } from '@mintplayer/mercator-pcb';
+import { COPPER_OPTION, isOption, isPoint, type CommandOption, type CommandRun } from './command-session';
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
+import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
+export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
 
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
@@ -13,12 +15,33 @@ export { rulesOf as routeRulesOf };
 /** The dialog the page answers ROUTE and DRAG with, without a form: the board as the router takes it. */
 export const PCB_ROUTE_DIALOG = 'pcbRouteBoard';
 
+/** A footprint on the board: its insert, its designator, its origin, and the box round all it draws. */
+export interface BoardPart {
+  readonly handle: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  /** Left, bottom, right, top. */
+  readonly box: readonly [number, number, number, number];
+}
+
 /** The board for the router: its copper, by item, with handles to name what a route shoves. Lengths in mm. */
 export interface RouteBoard {
   readonly copperCount: number;
   /** The copper layer a route starts on when its start is on several (the current layer when it is copper). */
   readonly layer: number;
-  readonly tracks: readonly { readonly id: number; readonly handle: string; readonly layer: number; readonly net: number; readonly width: number; readonly points: readonly number[] }[];
+  readonly tracks: readonly {
+    readonly id: number;
+    readonly handle: string;
+    readonly layer: number;
+    readonly net: number;
+    readonly width: number;
+    readonly points: readonly number[];
+    /** Copper that stays where it is: a line, an arc, a letter (docs/mercator_command_ui_PRD.md D35). It is kept clear of, never shoved or dragged. */
+    readonly fixed?: boolean;
+  }[];
+  /** Filled copper that is no pour (D35): x, y pairs each. */
+  readonly areas?: readonly { readonly id: number; readonly layer: number; readonly net: number; readonly points: readonly number[] }[];
   readonly vias: readonly {
     readonly id: number;
     readonly net: number;
@@ -44,7 +67,22 @@ export interface RouteBoard {
     readonly handle?: string;
   }[];
   /** Each net's rules: its class's, or the board's. */
-  readonly nets: readonly { readonly id: number; readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number }[];
+  readonly nets: readonly {
+    readonly id: number;
+    readonly width: number;
+    readonly clearance: number;
+    readonly viaDiameter: number;
+    readonly viaDrill: number;
+    readonly name?: string;
+    /** One pin's own net, which nothing else is on and nobody named: a route may join it to another (command UI PRD D48). */
+    readonly free?: boolean;
+  }[];
+  /** The footprints, the board's grid and the nets that have a pour: what a move takes (command UI PRD D43). */
+  readonly parts?: readonly BoardPart[];
+  readonly grid?: number;
+  readonly poured?: readonly number[];
+  /** The copper layers' names from the top, in the user's language: the page's. */
+  readonly layerNames?: readonly string[];
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
   /** §5.9 A1: which via kinds the rules allow, and a micro via's size and the most layers it spans. */
   readonly viaRules?: { readonly blindBuried: boolean; readonly micro: boolean; readonly microDiameter: number; readonly microDrill: number; readonly microMaxSpan: number };
@@ -86,6 +124,7 @@ const VIA = option('via', 'V');
 const BLIND = option('blind', 'B');
 const MICRO = option('micro', 'M');
 const PAIR = option('pair', 'D');
+const WIDTH = option('width', 'I');
 
 /** The router's modes, as `propose` takes them. */
 export const RouteMode = { Highlight: 0, Walkaround: 1, Shove: 2 } as const;
@@ -117,62 +156,53 @@ export function trackOutline(points: readonly number[], width: number): Draft[] 
   return drafts;
 }
 
-/** The world for a net's route: every track, via and pad of the board, at the net's clearance. */
-export function routerOf(board: RouteBoard, clearance: number): Router {
-  const router = new Router(1.0, clearance);
-  for (const track of board.tracks) router.addTrack(track.id, 1 << track.layer, track.net, track.width, [...track.points]);
-  for (const via of board.vias) {
-    let mask = 0;
-    for (let copper = via.from; copper <= via.to; copper++) mask |= 1 << copper;
-    router.addCapsule(via.id, mask, via.net, via.x, via.y, via.x, via.y, via.diameter / 2);
-  }
-  for (const pad of board.pads) {
-    if (pad.layers === 0) continue;
-    if (pad.round || pad.polygon.length < 6) router.addCapsule(pad.id, pad.layers, pad.net, pad.x, pad.y, pad.x, pad.y, Math.max(pad.w, pad.h) / 2);
-    else router.addPolygon(pad.id, pad.layers, pad.net, [...pad.polygon]);
-  }
-  return router;
-}
-
-/** Whether (x, y) is on a pad: inside its polygon, or within its radius. */
-function onPad(pad: RouteBoard['pads'][number], x: number, y: number): boolean {
-  if (pad.round || pad.polygon.length < 6) return Math.hypot(x - pad.x, y - pad.y) <= Math.max(pad.w, pad.h) / 2;
-  let inside = false;
-  const p = pad.polygon;
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    if (p[i + 1] > y !== p[j + 1] > y && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) inside = !inside;
-  }
-  return inside;
-}
-
 /** The lowest copper layer of a mask, or -1. */
 const lowest = (mask: number): number => (mask === 0 ? -1 : Math.log2(mask & -mask));
 
-/** Where a route starts at a point: a pad's centre or a track's end, with its net and the layer it goes on. Null for neither. */
-export function routeStart(board: RouteBoard, at: Vec2): { x: number; y: number; net: number; layer: number; pad: number } | null {
+/** Where a route starts. */
+export interface RouteStart {
+  readonly x: number;
+  readonly y: number;
+  readonly net: number;
+  readonly layer: number;
+  /** The pad's id; 0 for a via, a track or no copper. */
+  readonly pad: number;
+}
+
+/**
+ * Where a route starts at a point: a pad's or a via's centre, a track's end or a place along it, with its net and the layer it goes on. Null where
+ * there is no copper. A track on the board's current layer goes before one on another.
+ */
+export function routeStart(board: RouteBoard, at: Vec2): RouteStart | null {
   const [x, y] = at;
   for (const pad of board.pads) {
     if (pad.layers === 0 || !onPad(pad, x, y)) continue;
     const layer = (pad.layers & (1 << board.layer)) !== 0 ? board.layer : lowest(pad.layers);
     return { x: pad.x, y: pad.y, net: pad.net, layer, pad: pad.id };
   }
-  let best: { x: number; y: number; net: number; layer: number; pad: number } | null = null;
-  let nearest = Infinity;
-  for (const track of board.tracks) {
-    const ends: Vec2[] = [
-      [track.points[0], track.points[1]],
-      [track.points[track.points.length - 2], track.points[track.points.length - 1]],
-    ];
-    for (const [ex, ey] of ends) {
-      const d = Math.hypot(ex - x, ey - y);
-      if (d <= Math.max(track.width, 0.5) && d < nearest) {
-        nearest = d;
-        best = { x: ex, y: ey, net: track.net, layer: track.layer, pad: 0 };
-      }
-    }
+  for (const via of board.vias) {
+    if (Math.hypot(x - via.x, y - via.y) > via.diameter / 2) continue;
+    return { x: via.x, y: via.y, net: via.net, layer: via.from <= board.layer && board.layer <= via.to ? board.layer : via.from, pad: 0 };
   }
-  return best;
+  const starts: { start: RouteStart; rank: number }[] = [];
+  for (const track of board.tracks) {
+    const reach = Math.max(track.width, 0.5);
+    // An end before a place along a track, and the current layer before both.
+    const other = track.layer === board.layer ? 0 : 2 * reach;
+    const start = { net: track.net, layer: track.layer, pad: 0 };
+    for (const end of [0, track.points.length - 2]) {
+      const [ex, ey] = [track.points[end], track.points[end + 1]];
+      const distance = Math.hypot(ex - x, ey - y);
+      if (distance <= reach) starts.push({ start: { x: ex, y: ey, ...start }, rank: distance + other });
+    }
+    const near = nearestOnTrack(track.points, x, y);
+    if (near.distance <= reach) starts.push({ start: { x: near.x, y: near.y, ...start }, rank: near.distance + reach + other });
+  }
+  return starts.reduce<(typeof starts)[number] | null>((best, one) => (best === null || one.rank < best.rank ? one : best), null)?.start ?? null;
 }
+
+/** An id no item of the board has, for what a route adds. */
+const freeId = (board: RouteBoard): number => Math.max(0, ...[board.tracks, board.vias, board.pads, board.areas ?? []].flatMap((items) => items.map(({ id }) => id))) + 1;
 
 const rulesOf = (board: RouteBoard, net: number) => board.nets.find((rules) => rules.id === net) ?? board.rules;
 
@@ -185,10 +215,12 @@ function collided(board: RouteBoard, ids: readonly number[]): Draft[] {
   const drafts: Draft[] = [];
   for (const track of board.tracks) if (wanted.has(track.id)) drafts.push(...trackOutline(track.points, track.width));
   for (const via of board.vias) if (wanted.has(via.id)) drafts.push({ kind: 'circle', center: [via.x, via.y], radius: via.diameter / 2 });
+  const ring = (points: readonly number[]): Draft => ({ kind: 'polyline', vertices: pairsOf(points).map(([x, y]) => [x, y, 0] as const), closed: true });
+  for (const area of board.areas ?? []) if (wanted.has(area.id)) drafts.push(ring(area.points));
   for (const pad of board.pads) {
     if (!wanted.has(pad.id)) continue;
     if (pad.round || pad.polygon.length < 6) drafts.push({ kind: 'circle', center: [pad.x, pad.y], radius: Math.max(pad.w, pad.h) / 2 });
-    else drafts.push({ kind: 'polyline', vertices: pairsOf(pad.polygon).map(([x, y]) => [x, y, 0] as const), closed: true });
+    else drafts.push(ring(pad.polygon));
   }
   return drafts;
 }
@@ -208,11 +240,12 @@ function resultDrafts(result: RouteResult): Draft[] {
 }
 
 /**
- * ROUTE (§5.6 B5): from a pad or a track's end, a head follows the pointer at 45° (or 90°, `/` switches the corner) and a click
- * keeps it; H, W and S pick the mode (highlight collisions, walk around, shove); V puts a through via at the head's end and goes on
- * on the other layer of the pair, B a blind or buried via to the next layer and M a micro via to it, as the rules allow (§5.9 A8). The
- * width and the clearance are the net class's. Enter, or a click on a pad of the net, ends the route, and the route is one step: its
- * tracks, its vias and the tracks it shoved. D at the start routes a differential pair as one (§5.9 A8).
+ * ROUTE (§5.6 B5): from a pad, a via, a track or a place with no copper, a head follows the pointer at 45° (or 90°, `/` switches the corner) and
+ * a click keeps it; H, W and S pick the mode (highlight collisions, walk around, shove). V puts a through via at the head's end and goes on
+ * on the other layer of the pair, B a blind or buried via to the next layer and M a micro via to it, as the rules allow (§5.9 A8). Another copper
+ * layer chosen in the layer list adds the via too (command UI PRD D40). The width is the net class's until I types one, the clearance is the
+ * class's. Enter, or a click on copper of the net, ends the route, and the route is one step: its tracks, its vias and the tracks it shoved. A
+ * pad that nothing is joined to yet is taken along, and the schematic follows (D48). D at the start routes a differential pair as one (§5.9 A8).
  */
 export const routeCommand: CommandRun = async (io) => {
   let pairMode = false;
@@ -229,11 +262,24 @@ export const routeCommand: CommandRun = async (io) => {
   }
 };
 
-/** The route's start, asked until it is a pad or a track's end; null when Enter ends the command. D switches the pair mode. */
-async function routeStartOf(io: Parameters<CommandRun>[0], board: RouteBoard, pairMode: boolean, setPair: (on: boolean) => void): Promise<ReturnType<typeof routeStart>> {
+/** The copper layer an answer chooses in the layer list (`CommandSession.chooseCopper`), or null. */
+function chosenCopper(answer: unknown): number | null {
+  const option = typeof answer === 'object' && answer !== null ? (answer as { option?: string }).option : undefined;
+  return option?.startsWith(COPPER_OPTION) === true ? Number(option.slice(COPPER_OPTION.length)) : null;
+}
+
+/** The route's start; null when Enter ends the command. D switches the pair mode, whose start is copper; a track's can be anywhere. */
+async function routeStartOf(io: Parameters<CommandRun>[0], read: RouteBoard, pairMode: boolean, setPair: (on: boolean) => void): Promise<RouteStart | null> {
   let pair = pairMode;
+  let board = read;
   for (;;) {
-    const first = await io.point({ prompt: pair ? 'pcbRoutePairStart' : 'pcbRouteStart', enter: true, options: [PAIR] });
+    // `raw`: no object snap. The route finds the copper under the click itself, and a pad's corner is no place to start.
+    const first = await io.point({ prompt: pair ? 'pcbRoutePairStart' : 'pcbRouteStart', enter: true, options: [PAIR], copper: board.layer, raw: true });
+    const copper = chosenCopper(first);
+    if (copper !== null) {
+      board = { ...board, layer: copper };
+      continue;
+    }
     if (isOption(first, 'pair')) {
       pair = !pair;
       setPair(pair);
@@ -242,8 +288,49 @@ async function routeStartOf(io: Parameters<CommandRun>[0], board: RouteBoard, pa
     if (!isPoint(first)) return null;
     const start = routeStart(board, first);
     if (start !== null) return start;
+    if (!pair) return { x: first[0], y: first[1], net: 0, layer: board.layer, pad: 0 };
     io.say('pcbRouteNoStart');
   }
+}
+
+/** A width as the prompt shows it, in mm. */
+const widthText = (width: number): string => String(Math.round(width * 1000) / 1000);
+
+/**
+ * VIA (command UI PRD D41): a through via at each click, on the net of what is under it, until Enter. One beside copper of another net is refused.
+ */
+export const viaCommand: CommandRun = async (io) => {
+  for (;;) {
+    const board = await io.dialog<RouteBoard>({ prompt: 'pcbViaAt', dialog: PCB_ROUTE_DIALOG });
+    if (board === null) return;
+    if (board.copperCount < 2) {
+      io.say('pcbRouteOneLayer');
+      return;
+    }
+    const at = await io.point({ prompt: 'pcbViaAt', enter: true, raw: true, preview: (cursor) => [{ kind: 'circle', center: viaPlace(board, cursor).at, radius: viaPlace(board, cursor).diameter / 2 }] });
+    if (!isPoint(at)) return;
+    const via = viaPlace(board, at);
+    if (!via.fits) {
+      io.say('pcbViaBlocked');
+      continue;
+    }
+    io.modify('pcbVia', [], {
+      kind: 'pcb',
+      op: { op: 'route', net: via.net, tracks: [], vias: [{ at: via.at, diameter: via.diameter, drill: via.drill, from: 0, to: board.copperCount - 1 }], moved: [] },
+    });
+  }
+};
+
+/** A via at a point: on the middle of the track under it, with its net and its class's size, and whether the clearance lets it stand there. */
+export function viaPlace(board: RouteBoard, at: Vec2): { at: Vec2; net: number; diameter: number; drill: number; fits: boolean } {
+  const layers = [board.layer, ...Array.from({ length: board.copperCount }, (_, copper) => copper).filter((copper) => copper !== board.layer)];
+  const under = layers.map((layer) => copperAt(board, at, layer)).find((target) => target !== null) ?? null;
+  const rules = rulesOf(board, under?.net ?? 0);
+  const place: Vec2 = under !== null && under.pad === 0 ? [under.x, under.y] : at;
+  const radius = rules.viaDiameter / 2;
+  // What the via would be too close to: a disc on every layer, and the router's own reading of the clearance.
+  const hit = routerOf(board, rules.clearance).propose(freeId(board), copperSpan(0, board.copperCount - 1), under?.net ?? 0, radius * 2, place[0], place[1], place[0], place[1], RouteMode.Highlight, 0);
+  return { at: place, net: under?.net ?? 0, diameter: rules.viaDiameter, drill: rules.viaDrill, fits: hit.collisions.every((id) => id === under?.id) };
 }
 
 /** The length of a polyline (x, y pairs). */
@@ -287,7 +374,7 @@ async function routePairFrom(
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
   const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
-  let nextId = Math.max(0, ...board.tracks.map((t) => t.id), ...board.vias.map((v) => v.id), ...board.pads.map((p) => p.id)) + 1;
+  let nextId = freeId(board);
   let shove = false;
   let diagonalFirst = true;
   const layer = start.layer;
@@ -306,6 +393,7 @@ async function routePairFrom(
       prompt: 'pcbRoutePairNext',
       options: [WALKAROUND, SHOVE, POSTURE],
       enter: true,
+      raw: true,
       preview: (at) => [...kept, ...resultDrafts(propose(at))],
     });
     if (isOption(answer, 'walkaround') || isOption(answer, 'shove')) {
@@ -338,52 +426,105 @@ async function routePairFrom(
   io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net: start.net, tracks, vias: [], moved: shoved } });
 }
 
-async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start: { x: number; y: number; net: number; layer: number; pad: number }): Promise<void> {
+async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start: RouteStart): Promise<void> {
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
+  const route = new RouteNet(board, router, start);
   const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
-  let nextId = Math.max(0, ...board.tracks.map((t) => t.id), ...board.vias.map((v) => v.id), ...board.pads.map((p) => p.id)) + 1;
+  let nextId = freeId(board);
   let mode: number = RouteMode.Walkaround;
   let posture = 0;
+  let width = rules.width;
   let [sx, sy, layer] = [start.x, start.y, start.layer];
   let cursor: Vec2 = [sx, sy];
-  /** The route so far: its tracks (one per layer run), its vias, and the shoved tracks' last points. */
-  const tracks: { copper: number; points: number[] }[] = [{ copper: layer, points: [sx, sy] }];
+  /** The layer a via at the next click goes to: chosen before the route had a point to put one at. */
+  let pending: number | null = null;
+  /** The route so far: its tracks (one per layer and width), its vias, and the shoved tracks' last points. */
+  const tracks: { copper: number; width: number; points: number[] }[] = [{ copper: layer, width, points: [sx, sy] }];
   const vias: RouteViaPlace[] = [];
   const moved = new Map<number, number[]>();
   const kept: Draft[] = [];
-  const propose = (at: Vec2): RouteResult => router.propose(nextId, 1 << layer, start.net, rules.width, sx, sy, at[0], at[1], mode, posture);
+  const propose = (at: Vec2): RouteResult => router.propose(nextId, 1 << layer, route.net, width, sx, sy, at[0], at[1], mode, posture);
+  /** The head to a point, with the net of what is there. */
+  const head = (at: Vec2): RouteResult => {
+    const to = route.aim(at, layer);
+    return propose(to);
+  };
   const keep = (result: RouteResult): void => {
     router.commit(result);
-    const head = result.lines[0];
+    const line = result.lines[0];
     const own = tracks[tracks.length - 1];
-    if (head !== undefined) {
+    if (line !== undefined) {
       // A head whose start was moved off another net's copper (`snapped`) starts elsewhere: its first point is kept too.
       const [lx, ly] = own.points.slice(-2);
-      const joins = Math.hypot(head.points[0] - lx, head.points[1] - ly) < 1e-9;
-      own.points.push(...(joins ? head.points.slice(2) : head.points));
+      const joins = Math.hypot(line.points[0] - lx, line.points[1] - ly) < 1e-9;
+      own.points.push(...(joins ? line.points.slice(2) : line.points));
+      route.lay(nextId, 1 << layer, width);
     }
-    for (const line of result.lines.slice(1)) {
-      if (handleOf.has(line.id)) moved.set(line.id, [...line.points]);
+    for (const shoved of result.lines.slice(1)) {
+      if (handleOf.has(shoved.id)) moved.set(shoved.id, [...shoved.points]);
     }
-    kept.push(...(head === undefined ? [] : trackOutline(head.points, head.width)));
+    kept.push(...(line === undefined ? [] : trackOutline(line.points, line.width)));
     nextId += 1;
     [sx, sy] = [result.endX, result.endY];
   };
+  /** The route goes on from where it is, on `copper` and at the width. */
+  const run = (copper: number): void => {
+    layer = copper;
+    const last = tracks[tracks.length - 1];
+    if (last.points.length < 4) tracks.pop();
+    tracks.push({ copper, width, points: [sx, sy] });
+  };
+  /** A via at the end of a head, from `span`, after which the route goes on on `to`. Says so when it has no room. */
+  const via = (result: RouteResult, to: number, span: readonly [number, number], micro = false): void => {
+    const diameter = micro ? board.viaRules!.microDiameter : rules.viaDiameter;
+    const drill = micro ? board.viaRules!.microDrill : rules.viaDrill;
+    const placed = router.insertVia(result, nextId + 1, diameter / 2, copperSpan(...span));
+    if (!placed.legal) {
+      io.say('pcbRouteBlocked');
+      return;
+    }
+    keep(placed);
+    route.lay(nextId, copperSpan(...span), diameter, [sx, sy]);
+    nextId += 1;
+    vias.push({ at: [sx, sy], diameter, drill, from: span[0], to: span[1], ...(micro ? { micro } : {}) });
+    kept.push({ kind: 'circle', center: [sx, sy], radius: diameter / 2 });
+    run(to);
+  };
+  /** A through via, or the layers between alone where the rules allow a blind one. */
+  const spanTo = (to: number): readonly [number, number] => (board.viaRules?.blindBuried === true ? [Math.min(layer, to), Math.max(layer, to)] : [0, board.copperCount - 1]);
+  /** Whether the copper the route stands on is on a layer already, so no via is needed: its first pad or via, or the via it just placed. */
+  const reaches = (to: number): boolean => {
+    if (tracks[tracks.length - 1].points.length >= 4) return false;
+    const last = vias[vias.length - 1];
+    if (last !== undefined) return last.from <= to && to <= last.to;
+    return copperAt(board, [start.x, start.y], start.layer) === null || copperAt(board, [start.x, start.y], to)?.net === start.net;
+  };
   const finish = (): void => {
-    const done: RouteTrack[] = tracks.filter((track) => track.points.length >= 4).map((track) => ({ copper: track.copper, width: rules.width, points: track.points }));
+    const done: RouteTrack[] = tracks.filter((track) => track.points.length >= 4).map(({ copper, width, points }) => ({ copper, width, points }));
     if (done.length === 0 && vias.length === 0) return;
     const shoved: RouteMoved[] = [...moved].map(([id, points]) => ({ handle: handleOf.get(id)!, points }));
-    io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net: start.net, tracks: done, vias, moved: shoved } });
+    const { net, joins, offSheet } = route.outcome(ended);
+    io.modify('pcbRoute', [], { kind: 'pcb', op: { op: 'route', net, tracks: done, vias, moved: shoved, ...(joins.length > 0 ? { joins } : {}) } });
+    if (offSheet) io.say('pcbRouteNotOnSheet');
   };
+  /** What the route ended on. */
+  let ended: RouteTarget | null = null;
+  // Command UI PRD D50: only the vias this board can have. Between two layers, a blind one is a through one.
+  const vialike = [...(board.copperCount > 1 ? [VIA] : []), ...(board.copperCount > 2 ? [BLIND] : []), ...(board.copperCount > 2 || board.viaRules?.micro === true ? [MICRO] : [])];
   for (;;) {
+    const name = route.name;
+    const layerName = board.layerNames?.[layer] ?? String(layer + 1);
     const answer = await io.point({
-      prompt: 'pcbRouteNext',
-      options: [HIGHLIGHT, WALKAROUND, SHOVE, POSTURE, VIA, BLIND, MICRO],
+      prompt: name === '' ? 'pcbRouteNextFree' : 'pcbRouteNext',
+      fills: name === '' ? [layerName, widthText(width)] : [name, layerName, widthText(width)],
+      options: [HIGHLIGHT, WALKAROUND, SHOVE, POSTURE, WIDTH, ...vialike],
       enter: true,
+      raw: true,
+      copper: layer,
       preview: (at) => {
         cursor = at;
-        const result = propose(at);
+        const result = head(at);
         // Highlight mode: what the straight head would hit, outlined.
         const hit = mode === RouteMode.Highlight ? collided(board, result.collisions) : [];
         return [...kept, ...resultDrafts(result), ...hit];
@@ -397,15 +538,39 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
       posture = (posture + 1) % 4;
       continue;
     }
+    if (isOption(answer, 'width')) {
+      const typed = await io.length({ prompt: 'pcbRouteWidth', default: width });
+      if (typeof typed === 'number' && typed > 0) {
+        width = typed;
+        run(layer);
+      }
+      continue;
+    }
+    const chosen = chosenCopper(answer);
+    if (chosen !== null) {
+      pending = null;
+      if (chosen === layer) continue;
+      if (reaches(chosen)) run(chosen);
+      else if (tracks[tracks.length - 1].points.length >= 4) via(propose([sx, sy]), chosen, spanTo(chosen));
+      else {
+        pending = chosen;
+        io.say('pcbRouteViaNext');
+      }
+      continue;
+    }
     if (isOption(answer, 'via') || isOption(answer, 'blind') || isOption(answer, 'micro')) {
       if (board.copperCount < 2) {
         io.say('pcbRouteOneLayer');
         continue;
       }
       // §5.9 A8: a through via to the pair's other layer; a blind, buried or micro via to the next layer, as the rules allow.
+      if (isOption(answer, 'via')) {
+        via(head(cursor), pairOf(layer, board.copperCount), [0, board.copperCount - 1]);
+        continue;
+      }
       const micro = isOption(answer, 'micro');
-      const next = isOption(answer, 'via') ? null : layer + 1 < board.copperCount ? layer + 1 : layer - 1;
-      if (isOption(answer, 'blind') && board.viaRules?.blindBuried !== true && board.copperCount > 2) {
+      const next = layer + 1 < board.copperCount ? layer + 1 : layer - 1;
+      if (!micro && board.viaRules?.blindBuried !== true && board.copperCount > 2) {
         io.say('pcbRouteBlindOff');
         continue;
       }
@@ -413,48 +578,42 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
         io.say('pcbRouteMicroOff');
         continue;
       }
-      const to = next ?? pairOf(layer, board.copperCount);
-      const diameter = micro ? board.viaRules!.microDiameter : rules.viaDiameter;
-      const drill = micro ? board.viaRules!.microDrill : rules.viaDrill;
-      const result = router.insertVia(propose(cursor), nextId + 1, diameter / 2, 1 << to);
-      if (!result.legal) {
-        io.say('pcbRouteBlocked');
-        continue;
-      }
-      keep(result);
-      nextId += 1;
-      vias.push({ at: [result.endX, result.endY], diameter, drill, from: Math.min(layer, to), to: Math.max(layer, to), ...(micro ? { micro } : {}) });
-      kept.push({ kind: 'circle', center: [result.endX, result.endY], radius: diameter / 2 });
-      layer = to;
-      tracks.push({ copper: layer, points: [sx, sy] });
+      via(head(cursor), next, [Math.min(layer, next), Math.max(layer, next)], micro);
       continue;
     }
     if (!isPoint(answer)) {
       finish();
       return;
     }
-    const result = propose(answer);
+    const result = head(answer);
     // A head that stopped short is still clean (`limited`): it is kept as far as it went.
     if (!result.ok || result.lines.length === 0) {
       io.say('pcbRouteBlocked');
       continue;
     }
+    if (pending !== null) {
+      const to = pending;
+      pending = null;
+      via(result, to, spanTo(to));
+      continue;
+    }
     keep(result);
-    // A click on a pad of the net, other than the start's, ends the route there.
-    const end = board.pads.find((pad) => pad.id !== start.pad && pad.net === start.net && pad.net !== 0 && (pad.layers & (1 << layer)) !== 0 && onPad(pad, sx, sy));
-    if (end !== undefined && result.complete) {
+    // A click on copper of the net, or on a pad it takes along, ends the route there.
+    ended = result.complete ? route.end() : null;
+    if (ended !== null) {
       finish();
       return;
     }
   }
 }
 
-/** The segment of a track nearest a point, within its width: its track's id and the segment's index. */
+/** The segment of a track nearest a point, within its width: its track's id and the segment's index. Copper that stays where it is has none. */
 export function trackSegmentAt(board: RouteBoard, at: Vec2): { track: RouteBoard['tracks'][number]; segment: number } | null {
   const [x, y] = at;
   let best: { track: RouteBoard['tracks'][number]; segment: number } | null = null;
   let nearest = Infinity;
   for (const track of board.tracks) {
+    if (track.fixed === true) continue;
     for (let i = 0; i + 3 < track.points.length; i += 2) {
       const [ax, ay, bx, by] = [track.points[i], track.points[i + 1], track.points[i + 2], track.points[i + 3]];
       const [dx, dy] = [bx - ax, by - ay];

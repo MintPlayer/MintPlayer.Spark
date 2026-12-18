@@ -120,6 +120,11 @@ canvas.loupe {
   white-space: pre-wrap;
   pointer-events: none;
   background: rgb(0 0 0 / 0.75);
+
+  /* A pad's name: a command asks for its point below the pointer. */
+  &.above {
+    transform: translate(0.75rem, calc(-100% - 0.75rem));
+  }
 }
 
 /* The one-off snap menu (§5.39), where Shift + right click was. */
@@ -160,27 +165,6 @@ canvas.loupe {
 
   polyline.band {
     fill: none;
-  }
-
-  /* The lines a redraw from codes adds, takes away and leaves alone; the points window's counts have the same colours. */
-  .planned path {
-    fill: none;
-    stroke-width: 2.5;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .planned .add {
-    stroke: #43a047;
-  }
-
-  .planned .remove {
-    stroke: #e53935;
-    stroke-dasharray: 6 4;
-  }
-
-  .planned .by-hand {
-    stroke: #ffb300;
   }
 
   .picked {
@@ -597,6 +581,13 @@ canvas.loupe {
   @include tool-button;
 }
 
+/* The magnifier: in the editor only where the page's header has no room for the search box. */
+:host(.bars-outside) .find {
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
 /*
  * The layouts' buttons (§5.54, §5.56 D91): a toolbar in the editor, the bottom bar's first item in the lab. A drawing with
  * many layouts scrolls them sideways: a group is one line, and the aids beside it keep their room.
@@ -619,6 +610,31 @@ canvas.loupe {
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0 0.5rem 0 0.25rem;
+}
+
+// On a narrow dock a bar is one row, which scrolls (`editor.component.scss`): its parts keep their own size.
+@container editor-dock (max-width: 991.98px) {
+  .name {
+    flex: none;
+    max-width: 8rem;
+  }
+
+  .save-status {
+    flex: none;
+  }
+
+  .layout-buttons {
+    flex: none;
+    max-width: none;
+    overflow-x: visible;
+  }
+
+  .coordinate-strip {
+    flex: none;
+    flex-wrap: nowrap;
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 
 /* A click on the name edits it (followups PRD D23, #898). */

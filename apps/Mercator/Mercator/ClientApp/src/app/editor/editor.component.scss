@@ -23,7 +23,7 @@
 bs-dock-manager {
   flex: 1 1 auto;
   min-height: 0;
-  container-type: inline-size;
+  container: editor-dock / inline-size;
 }
 
 // Styles PRD D54: an ordinary drawing's Layers window. The list fills its window and scrolls inside it, both ways,
@@ -84,6 +84,109 @@ app-layer-list.layers-window {
     writing-mode: vertical-rl;
     width: auto;
     max-width: none;
+  }
+}
+
+// On a phone's or a tablet's dock (`WIDE_DOCK`) a bar is one row, which scrolls sideways to what does not fit: wrapped, the four bars
+// took six rows and left the drawing less than half of a phone (command UI PRD D26, D64). A finger scrolls without a scroll bar; a mouse
+// has one. The toolbar does not scroll: what does not fit in it stands behind "More".
+@container editor-dock (max-width: 991.98px) {
+  .pane-bar:not([data-orientation='vertical']) .pane-bar__content,
+  .status-bar:not([data-orientation='vertical']) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+
+    @media (pointer: coarse) {
+      scrollbar-width: none;
+    }
+  }
+
+  .pane-bar:not([data-orientation='vertical']) .pane-bar__content.toolbar {
+    overflow: visible;
+    // As wide as the dock, so the nav in it knows its room.
+    width: calc(100cqi - var(--dock-toolbar-thumb, 24px) - 2px);
+  }
+}
+
+.bar-nav {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+
+  ::ng-deep {
+    .priority-nav-strip {
+      gap: 2px;
+    }
+
+    .priority-nav-more-slot {
+      margin-inline-start: auto;
+    }
+
+    .priority-nav-more-toggle {
+      @include tool-button;
+    }
+
+    .priority-nav-caret {
+      display: none;
+    }
+
+    // The dock clips its bars, and the nav opens its menu inside its own. Fixed, without a place from above, it stays where it would
+    // stand, right under the bar, and nothing clips it.
+    .priority-nav-overflow-open {
+      position: fixed;
+      inset: auto 0.25rem auto auto;
+      max-height: 70dvh;
+      overflow-y: auto;
+    }
+
+    .priority-nav-overflow-item {
+      padding: 0 0.5rem;
+    }
+
+    .bar-separator {
+      height: 1.5rem;
+    }
+
+    .priority-nav-overflow .bar-separator {
+      display: block;
+      width: auto;
+      height: 1px;
+      margin: 0.25rem 0;
+    }
+
+    // Behind "More" a tool has its name beside its icon, as in the tool windows' own "More".
+    .priority-nav-overflow .tool,
+    .priority-nav-overflow .indicator {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: flex-start;
+      width: 100%;
+      height: 2.5rem;
+      padding: 0 0.5rem;
+      font-size: 1rem;
+
+      &::before {
+        content: attr(aria-label);
+        order: 1;
+      }
+    }
+
+    .priority-nav-overflow .indicator {
+      color: inherit;
+      background: transparent;
+      border-color: transparent;
+
+      svg {
+        flex: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        background: #fff;
+        border-radius: 0.125rem;
+      }
+    }
   }
 }
 

@@ -27,6 +27,8 @@
 
 	<ItemGroup>
 		<None Include="pins.txt;fetch.sh;packs.nuget.config" />
+		<!-- The parts panel's Basics (PackBasics): in the tool, so every build of the packs checks them. -->
+		<EmbeddedResource Include="basics.json" LogicalName="basics.json" />
 	</ItemGroup>
 
 </Project>

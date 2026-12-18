@@ -987,14 +987,27 @@ describe('LibrepcbReader: where a symbol\'s texts and pin names sit (#895)', () 
   reader.addComponent(component(C1, 'LED', signals, gate(S, 'none')), 'L');
   const lib = reader.finish()[0].library;
 
-  it('keeps each text where LibrePCB puts it: the name above, the value below, both right of the origin', () => {
+  it('keeps each text where LibrePCB puts it: the name above, the value below, clear of each other, both right of the origin', () => {
     const [name, value] = lib.symbols[0].shapes.filter((s: any) => s.kind === PackShapeKind.Text);
     expect(name.text).toBe('{Designator}');
-    expect(name.points.slice(0, 2)).toEqual([1.7, 0]);
     expect([name.alignX, name.alignY]).toEqual([-1, -1]);
     expect(value.text).toBe('{Value}');
-    expect(value.points.slice(0, 2)).toEqual([1.7, 0]);
     expect([value.alignX, value.alignY]).toEqual([-1, 1]);
+    // A symbol's height is its font's size: capitals of 0.7 of it, 0.4 of it clear of the shared anchor.
+    for (const [text, y] of [[name, 1.016], [value, -1.016]] as const) {
+      expect(text.height).toBeCloseTo(1.778, 9);
+      expect(text.points[0]).toBeCloseTo(1.7, 9);
+      expect(text.points[1]).toBeCloseTo(y, 9);
+    }
+  });
+
+  it('clears a turned text from its anchor along its own up', () => {
+    const turned = new LibrepcbReader();
+    turned.addSymbol(symbolWith(S, 'Turned', '', texts.replaceAll('(rotation 0.0)', '(rotation 90.0)')), 'L');
+    const [name, value] = turned.finish()[0].library.symbols[0].shapes.filter((s: any) => s.kind === PackShapeKind.Text);
+    expect(name.points[0]).toBeCloseTo(1.7 - 1.016, 9);
+    expect(value.points[0]).toBeCloseTo(1.7 + 1.016, 9);
+    expect([name.points[1], value.points[1]]).toEqual([0, 0]);
   });
 
   it('hides the pin names a gate\'s (text none) hides, as LibrePCB does', () => {

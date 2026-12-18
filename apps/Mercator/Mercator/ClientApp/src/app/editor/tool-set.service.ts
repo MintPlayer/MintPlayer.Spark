@@ -21,8 +21,12 @@ export function toolSetChoiceOf(stored: unknown): ToolSetChoice {
     const { op, id, parent, after, before, data } = (change ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string') return [];
     const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
-    const { name, command } = (data ?? {}) as Record<string, unknown>;
-    const own: ToolData = { ...(typeof name === 'string' ? { name } : {}), ...(typeof command === 'string' ? { command } : {}) };
+    const { name, command, flyout } = (data ?? {}) as Record<string, unknown>;
+    const own: ToolData = {
+      ...(typeof name === 'string' ? { name } : {}),
+      ...(typeof command === 'string' ? { command } : {}),
+      ...(flyout === true ? { flyout } : {}),
+    };
     const hasData = Object.keys(own).length > 0;
     switch (op) {
       case 'remove':

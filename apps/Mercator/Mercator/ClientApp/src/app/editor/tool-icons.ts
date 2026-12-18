@@ -140,6 +140,10 @@ const MODIFY_ICONS: Readonly<Record<string, string>> = {
   fillet: icon(dashed('M3 8V13H8') + path('M3 2V8A5 5 0 0 0 8 13H14')),
   break: icon(path('M2 8H6M10 8H14') + dot(6, 8) + dot(10, 8)),
   join: icon(path('M2 11L7 7M9 7L14 11') + `<circle cx="8" cy="7" r="1.8" stroke="${ACCENT}"/>`),
+  // Two shapes that cross: as one, the first without the second, and what they have in common.
+  union: icon(path('M2 2H10V6H14V14H6V10H2Z')),
+  subtract: icon(path('M2 2H10V6H6V10H2Z') + dashed('M10 6H14V14H6V10')),
+  intersect: icon(dashed('M6 10H2V2H10V6M10 6H14V14H6V10') + path('M6 6H10V10H6Z')),
   explode: icon(path('M4 2.5H12M4 13.5H12M2.5 4V12M13.5 4V12')),
   array: icon('<rect x="2" y="2" width="5" height="5"/>' + ref('M9 2H14V7H9ZM2 9H7V14H2ZM9 9H14V14H9Z')),
   arrayrect: icon(
@@ -414,11 +418,17 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbOutline: icon(path('M2 3H11L14 6V13H2Z') + dot(2, 3)),
   // §5.6 B2: a footprint (two pads) set down on the board's edge; the sync frozen, a snowflake.
   pcbPlaceBoard: icon(path('M2 13H14') + ref('M4 6H7V10H4ZM9 6H12V10H9Z')),
+  // Command UI PRD D45: footprints in a board of their own, set out by themselves.
+  pcbPlaceAll: icon(path('M2 2H14V14H2Z') + ref('M4.5 4.5H7V7H4.5ZM9 4.5H11.5V7H9ZM4.5 9H7V11.5H4.5ZM9 9H11.5V11.5H9Z')),
   pcbFreeze: icon(path('M8 2V14M2.8 5L13.2 11M2.8 11L13.2 5') + ref('M6.5 3L8 4.5L9.5 3M6.5 13L8 11.5L9.5 13')),
   // §5.6 B4–B8: a footprint turned over; a track with a 45° bend between two pads; a segment dragged along its normal; a pour's
   // hatched area; the rules as a ruler; DRC, a board with a cross; a mounting hole.
+  // Command UI PRD D43: a footprint with an arrow each way.
+  pcbMove: icon(ref('M5.5 5.5H10.5V10.5H5.5Z') + path('M8 1V4M8 12V15M1 8H4M12 8H15M6.5 2.5L8 1L9.5 2.5M6.5 13.5L8 15L9.5 13.5M2.5 6.5L1 8L2.5 9.5M13.5 6.5L15 8L13.5 9.5')),
   pcbFlip: icon(path('M8 2V14') + ref('M3 5H6V11H3ZM10 5H13V11H10Z') + path('M5 3.5L8 2L11 3.5')),
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
+  // Command UI PRD D41: a via's ring and drill, with a track into it.
+  pcbVia: icon(path('M8 4A4 4 0 1 0 8.01 4Z') + dot(8, 8) + ref('M1 8H4M12 8H15')),
   pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
   pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),

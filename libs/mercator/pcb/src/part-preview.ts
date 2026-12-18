@@ -1,4 +1,4 @@
-import { PackLayerRole, PackPadKind, PackPadShape, PackShapeKind, type PackFootprint, type PackPad, type PackPin, type PackShape, type PackSymbol } from './generated/pack';
+import { PackLayerRole, PackPadKind, PackPadShape, PackShapeKind, type PackFootprint, PackPin, type PackPad, type PackShape, type PackSymbol } from './generated/pack';
 
 // SVG-ready previews of a library part (docs/mercator_pcb_PRD.md §5.4 L7): a symbol or a footprint as plain shapes, which the app
 // draws with its own `<svg>` template (Angular strips an SVG set through innerHTML, so no markup is made here).
@@ -61,6 +61,8 @@ const NAME_GAP = 0.5;
 const NUMBER_GAP = 0.6;
 /** A text's width per character, as a fraction of its size, for the bounds only. */
 const CHAR_WIDTH = 0.6;
+/** A font's capitals, as a fraction of its size. A shape's text height is its capitals', as on a drawing; SVG takes the font's size (#895). */
+const CAPITALS = 0.7;
 const OCTAGON_CUT = 1 / (2 + Math.SQRT2);
 
 type Point = readonly [number, number];
@@ -188,7 +190,7 @@ function addShape(sketch: Sketch, shape: PackShape, layer: PreviewLayer): void {
       return;
     }
     case PackShapeKind.Text:
-      if (shape.text !== '') sketch.text(x1, -y1, shape.text, shape.height, anchorOf(shape.alignX), baselineOf(shape.alignY), shape.rotation, layer);
+      if (shape.text !== '') sketch.text(x1, -y1, shape.text, round4(shape.height / CAPITALS), anchorOf(shape.alignX), baselineOf(shape.alignY), shape.rotation, layer);
       return;
   }
 }
@@ -234,6 +236,14 @@ export function symbolPreview(symbol: PackSymbol): PartPreview {
   const sketch = new Sketch();
   for (const shape of symbol.shapes) addShape(sketch, shape, 'body');
   for (const pin of symbol.pins) addPin(sketch, pin);
+  return sketch.done();
+}
+
+/** A symbol as a small picture, for a button: its lines and pins without any text, so the picture is as large as they are. */
+export function symbolPicture(symbol: PackSymbol): PartPreview {
+  const sketch = new Sketch();
+  for (const shape of symbol.shapes) if (shape.kind !== PackShapeKind.Text) addShape(sketch, shape, 'body');
+  for (const pin of symbol.pins) addPin(sketch, Object.assign(new PackPin(), pin, { showName: false, showNumber: false }));
   return sketch.done();
 }
 

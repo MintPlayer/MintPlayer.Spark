@@ -85,6 +85,16 @@ internal static class PackModels
         return manifest;
     }
 
+    /// <summary>
+    /// The models of the parts panel's Basics are fetched at the first boot too, whichever library they are from: what stands on the panel is
+    /// placed at a click, with no model to wait for (docs/mercator_command_ui_PRD.md D54).
+    /// </summary>
+    public static void FetchFirst(ModelManifest manifest, PackedBasics basics)
+    {
+        var ids = basics.Footprints.Select(footprint => footprint.Part.model?.sha256).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        manifest.Models = [.. manifest.Models.Select(model => ids.Contains(model.Id) ? model with { Eager = true } : model)];
+    }
+
     private static void ResolveLibrepcb(
         IReadOnlyList<SourcedLibrary> libraries,
         IReadOnlyDictionary<Pin, string> archives,

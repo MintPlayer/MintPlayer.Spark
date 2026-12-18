@@ -94,6 +94,7 @@ export const DESIGN_LAYERS: readonly PartLayer[] = [
   { name: PCB_WIRE_LAYER, role: PcbLayerRole.Schematic, copper: -1 },
   ...FOOTPRINT_LAYERS,
   { name: 'Edge.Cuts', role: PcbLayerRole.Outline, copper: -1 },
+  { name: 'KeepOut', role: PcbLayerRole.KeepOut, copper: -1 },
 ];
 
 /**
@@ -108,6 +109,12 @@ export function designTemplate(document: CadDocument): CadDocument {
   addLayers(document, DESIGN_LAYERS);
   addNewstrokeStyle(document);
   document.header.currentLayerName = DESIGN_LAYERS[0].name;
+  return atFullSize(document);
+}
+
+/** A bare template as a drawing of things at their own size, such as a design's enclosure (command UI PRD D56): in millimetres at 1:1. */
+export function millimetreDrawing(document: CadDocument): CadDocument {
+  document.header.insUnits = UnitsType.Millimeters;
   return atFullSize(document);
 }
 

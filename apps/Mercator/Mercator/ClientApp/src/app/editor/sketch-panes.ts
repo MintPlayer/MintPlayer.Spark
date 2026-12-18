@@ -339,9 +339,16 @@ export function keptSketches(store: unknown, drawing: string): KeptSketches | nu
   return keptDrawings(store).find((kept) => kept.drawing === drawing) ?? null;
 }
 
-/** The store with a drawing's sketches as they are now; with model space alone, as every drawing opens, there is nothing to keep. */
-export function keepSketches(store: unknown, drawing: string, { root, active }: KeptSketches): readonly KeptDrawing[] {
+/**
+ * The pane a drawing opens on when the browser keeps nothing for it: model space's, but a PCB design's first sheet, its schematic
+ * (docs/mercator_command_ui_PRD.md D1). A design without a sheet opens on its board.
+ */
+export const openingPane = (sketches: readonly Sketch[], design: boolean): string =>
+  (design ? sketches.find(({ pane }) => pane !== DRAWING_PANE)?.pane : undefined) ?? DRAWING_PANE;
+
+/** The store with a drawing's sketches as they are now; with the pane it opens on alone (`opening`), there is nothing to keep. */
+export function keepSketches(store: unknown, drawing: string, { root, active }: KeptSketches, opening: string = DRAWING_PANE): readonly KeptDrawing[] {
   const others = keptDrawings(store).filter((kept) => kept.drawing !== drawing);
-  const asOpened = root.kind === 'stack' && root.panes.length === 1 && root.panes[0] === DRAWING_PANE;
+  const asOpened = root.kind === 'stack' && root.panes.length === 1 && root.panes[0] === opening;
   return asOpened ? others : [{ drawing, root, active }, ...others].slice(0, KEPT_DRAWINGS);
 }

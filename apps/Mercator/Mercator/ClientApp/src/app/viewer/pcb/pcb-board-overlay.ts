@@ -18,6 +18,8 @@ export interface PcbOverlayPaths {
   readonly probe: string;
   /** §5.9 A10: the crosses over the parts the active variant leaves off. */
   readonly unfitted: string;
+  /** Where the board's outline is open (command UI PRD D37). */
+  readonly open: string;
   /** The check shown from the Checks window, marked where it is (followups PRD D19, #881); empty when none is on this pane. */
   readonly shown: string;
   /** For the end-to-end tests: the ratsnest's links, the fills' polygons, the probe's marks and the crosses. */
@@ -49,10 +51,15 @@ export function shownMarkPath(x: number, y: number, r = SHOWN_MARK_RADIUS): stri
   return marksPath({ segments: [x - reach, y, x + reach, y, x, y - reach, x, y + reach], dots: [x, y, r] });
 }
 
-/** The board's paths: the ratsnest, and how many links and fill polygons there are. */
-export function boardPaths(view: PcbBoardView): Pick<PcbOverlayPaths, 'ratsnest' | 'links' | 'polygons'> {
-  const ratsnest = marksPath({ segments: view.ratsnest, dots: [] });
-  return { ratsnest, links: view.ratsnest.length / 4, polygons: view.fills.length };
+/**
+ * The board's paths: the ratsnest, the rings round the outline's loose ends, and how many links and fill polygons there are. The lines of
+ * the nets in `without` are left out: the parts they run to are being moved, and the move's preview draws them.
+ */
+export function boardPaths(view: PcbBoardView, without: ReadonlySet<number> = new Set()): Pick<PcbOverlayPaths, 'ratsnest' | 'open' | 'links' | 'polygons'> {
+  const segments = without.size === 0 ? view.ratsnest : view.ratsnest.filter((_, i) => !without.has(view.ratsnestNets[Math.floor(i / 4)]));
+  const ratsnest = marksPath({ segments, dots: [] });
+  const open = marksPath({ segments: [], dots: view.openEnds.flatMap(([x, y]) => [x, y, SHOWN_MARK_RADIUS]) });
+  return { ratsnest, open, links: segments.length / 4, polygons: view.fills.length };
 }
 
 /** The transform that puts drawing units where `at` says they are on the screen. */
@@ -66,16 +73,20 @@ export class PcbBoardOverlay {
   readonly view = signal<PcbBoardView | null>(null);
   /** The last cross-probe; null when nothing is probed. */
   readonly probe = signal<PcbProbe | null>(null);
+  /** The net of the pad the pointer is on (command UI PRD D39), drawn in the probe's place while it is there. */
+  readonly hover = signal<PcbProbe | null>(null);
   /** The check the Checks window showed, by its pane's owner and place, until the next click (D19); null when none. */
   readonly shown = signal<{ readonly owner: string; readonly x: number; readonly y: number } | null>(null);
+  /** The nets whose unrouted lines a command's preview draws meanwhile (D43). */
+  readonly moving = signal<ReadonlySet<number>>(new Set());
   private readonly places = new Map<SketchView, WritableSignal<string>>();
 
   private readonly board = computed(() => {
     const view = this.view();
-    return view === null ? null : boardPaths(view);
+    return view === null ? null : boardPaths(view, this.moving());
   });
   private readonly probes = computed(() => {
-    const probe = this.probe();
+    const probe = this.hover() ?? this.probe();
     const byOwner = new Map<string, { d: string; marks: number }>();
     if (probe === null) return { board: { d: '', marks: 0 }, byOwner };
     for (const sheet of probe.sheets) byOwner.set(sheet.owner, { d: marksPath(sheet), marks: sheet.segments.length / 4 + sheet.dots.length / 3 });
@@ -99,11 +110,11 @@ export class PcbBoardOverlay {
       const board = this.board();
       const probe = this.probes().board;
       if (board === null && probe.d === '' && unfitted === '' && shown === '') return null;
-      return { ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses, shown };
+      return { ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses, shown };
     }
     const probe = owner === undefined ? undefined : this.probes().byOwner.get(owner);
     if (probe === undefined && unfitted === '' && shown === '') return null;
-    return { ratsnest: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
+    return { ratsnest: '', open: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */
@@ -122,6 +133,7 @@ export class PcbBoardOverlay {
   clear(): void {
     this.view.set(null);
     this.probe.set(null);
+    this.hover.set(null);
     this.shown.set(null);
   }
 }

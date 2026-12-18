@@ -20,7 +20,7 @@ const facts = (over: Partial<LinkFacts> = {}): LinkFacts => ({
   ...over,
 });
 
-const source = (modifiedAt: string | null): LinkSourceRow => ({ id: 'drawings/board', key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt });
+const source = (modifiedAt: string | null): LinkSourceRow => ({ id: 'drawings/board', key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt, links: [] });
 
 describe('the links’ state', () => {
   it('names a source by its key and its key by the id', () => {
@@ -61,6 +61,7 @@ describe('DocumentLinks', () => {
   let links: readonly LinkFacts[];
   let modified: unknown[];
   let answered: unknown[];
+  let opened: string[];
   const host = (editing = true): LinksHost => ({
     annotation: { ask: async () => ({ kind: 'links', links }) } as unknown as AnnotationHost,
     modify: (_name, _entities, change) => modified.push(change),
@@ -69,6 +70,7 @@ describe('DocumentLinks', () => {
     drawingKey: () => 'enclosure',
     unitsPerMetre: () => 1000,
     answerDialog: (answer) => answered.push(answer),
+    openEnclosure: (key) => opened.push(key),
   });
   const list = (rows: { key: string; name: string; kind: string; modifiedAt: string; entitiesModifiedAt?: string }[]) => (url: string) =>
     Promise.resolve(new Response(JSON.stringify({ drawings: rows.filter((row) => url.endsWith(`kind=${row.kind}`)) }), { status: 200 }));
@@ -80,6 +82,7 @@ describe('DocumentLinks', () => {
     links = [];
     modified = [];
     answered = [];
+    opened = [];
     sockets = [];
     vi.stubGlobal(
       'WebSocket',
@@ -132,8 +135,69 @@ describe('DocumentLinks', () => {
     subject.stop();
     expect(modified).toEqual([
       { kind: 'pcb', op: { op: 'outlineUpdate', sourceId: 'drawings/board', modified: '2026-12-17T12:00:00.000Z', shapes: [{ handle: '100', shape: null }] } },
-      { kind: 'link', op: { op: 'update', sourceId: 'drawings/board', modified: '2026-12-17T12:00:00.000Z', records } },
+      { kind: 'link', op: { op: 'update', sourceId: 'drawings/board', modified: '2026-12-17T12:00:00.000Z', later: true, records } },
     ]);
+  });
+
+  it('says whether the source or this drawing was changed last, which decides where a tied cut-out goes', async () => {
+    links = [facts()];
+    const rows = (own: string) => [
+      { key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' },
+      { key: 'enclosure', name: 'Enclosure', kind: 'Drawing', modifiedAt: own },
+    ];
+    const subject = new DocumentLinks(host());
+    vi.spyOn(subject as unknown as { readSource: (key: string) => Promise<unknown> }, 'readSource').mockResolvedValue({ records: {}, document: new CadDocument() });
+    vi.stubGlobal('fetch', vi.fn(list(rows('2026-12-17T11:00:00.000Z'))));
+    await subject.update('drawings/board', true);
+    vi.stubGlobal('fetch', vi.fn(list(rows('2026-12-17T13:00:00.000Z'))));
+    await subject.update('drawings/board', true);
+    subject.stop();
+    expect(modified).toMatchObject([{ op: { op: 'update', later: true } }, { op: { op: 'update', later: false } }]);
+  });
+
+  it('shows a design’s board once, and only where the user may edit', async () => {
+    vi.stubGlobal('fetch', vi.fn(list([{ key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' }])));
+    const records = { schema: 4 };
+    const opens = (editing: boolean): DocumentLinks => {
+      const subject = new DocumentLinks(host(editing));
+      vi.spyOn(subject as unknown as { readSource: (key: string) => Promise<unknown> }, 'readSource').mockResolvedValue({ records, document: new CadDocument() });
+      return subject;
+    };
+    const reader = opens(false);
+    expect(await reader.showBoard('board')).toBe(false);
+    reader.stop();
+
+    const subject = opens(true);
+    expect(await subject.showBoard('board')).toBe(true);
+    expect(modified).toMatchObject([{ kind: 'link', op: { op: 'attach', source: { id: 'drawings/board', name: 'Board' }, records } }]);
+    // It is there now, also after the user looked at it and went back.
+    links = [facts()];
+    expect(await subject.showBoard('board')).toBe(false);
+    expect(modified).toHaveLength(1);
+    subject.stop();
+  });
+
+  it('opens the drawing picked for an enclosure, and answers no command', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        list([
+          { key: 'box', name: 'Box', kind: 'Drawing', modifiedAt: '2026-12-17T12:00:00.000Z' },
+          { key: 'board', name: 'Board', kind: 'PcbDesign', modifiedAt: '2026-12-17T12:00:00.000Z' },
+        ]),
+      ),
+    );
+    const subject = new DocumentLinks(host());
+    subject.pickEnclosure();
+    await vi.waitFor(() => expect(subject.picker()?.rows).not.toBeNull());
+    // An enclosure is a drawing, never a design.
+    expect(subject.picker()!.rows!.map((row) => row.name)).toEqual(['Box']);
+    await subject.chosen(subject.picker()!.rows![0]);
+    expect(opened).toEqual(['box']);
+    subject.pickEnclosure();
+    subject.dismissed();
+    subject.stop();
+    expect(answered).toEqual([]);
   });
 
   it('takes no update when the copy is as late as the source', async () => {

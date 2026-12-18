@@ -462,6 +462,24 @@ export class DrawingUploadService {
     return { key: created.key, name: free };
   }
 
+  /**
+   * A new drawing for the enclosure of the design `designId` (command UI PRD D56): empty, in millimetres at full size, under `name` or the first
+   * free " (n)" after it, and in the design's project. A project that takes no more leaves it out of it, which is no reason to have none.
+   */
+  async makeEnclosure(name: string, designId: string): Promise<{ key: string }> {
+    const [{ writeDocumentDxf }, { millimetreDrawing }, { newDrawingTemplate }, listed] = await Promise.all([
+      import('@mintplayer/mercator-cad'),
+      import('@mintplayer/mercator-pcb'),
+      import('./new-drawing-template'),
+      firstValueFrom(this.http.get<{ drawings: { name: string }[] }>('/api/mercator/drawings?kind=Drawing')),
+    ]);
+    const document = millimetreDrawing(await newDrawingTemplate());
+    const created = await this.createDrawing({ name: freeName(name, listed.drawings.map((drawing) => drawing.name)), folderId: null });
+    await this.importOrDelete(created, new Blob([writeDocumentDxf(document).data as BlobPart]), {});
+    await firstValueFrom(this.http.post('/api/mercator/projects/beside', { drawing: `drawings/${created.key}`, beside: designId })).catch(() => undefined);
+    return { key: created.key };
+  }
+
   /** Deletes a drawing this upload made, when what it was made for failed. */
   async discard(key: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/mercator/drawings/${encodeURIComponent(key)}`)).catch(() => undefined);

@@ -3594,6 +3594,9 @@ What production lacks:
     - For "the sign-in state is known", `SparkAuthService` gained `settled`: false until `/me` has answered (or failed),
       or a sign-out or account deletion cleared the user. Before, a null `user()` meant both "not asked yet" and
       "signed out".
+    - **Corrected 2026-12-18:** the scope asks `confirmed`, not `settled`. A `/me` that failed for want of a connection, or
+      while the server restarted, settled as "nobody", and the kept drawings and the copied shapes were deleted. Now only a
+      user, a 401 or 403, or a sign-out counts as the server's word.
   - Mercator keeps only its parts: the client method (`import/upload-drawing.ts`: create, import, delete on failure)
     and the clear (`drawing-cache-scope.ts`: the `mercator-view` directory and the unlocked import directories).
 - **Upload is withheld on the list only, not at submit** (found in the browser, below). The action makes nothing itself:
@@ -6016,6 +6019,10 @@ topbar and the menu were gone. The owner wants them in place.
 > **Amended** by `docs/mercator_tool_customization_PRD.md` (#822), for §5.50–§5.54: the windows are three tool sets in
 > data, and a user changes them in place. `bs-button-bar` draws them instead of `app-tool-palette` (D22 there), and a kept
 > arrangement is reconciled with the user's windows instead of being dropped (D14 there).
+>
+> **Amended** by `docs/mercator_command_ui_PRD.md` (2026-12-18), for §5.50–§5.54: the tools stand in one docked column beside the drawing,
+> not in floating windows over it, in flyouts and groups that fold (D9–D11, D61 there). They and their arrangement follow the tab that is
+> open (D8, D14), and on a narrow screen every bar is one row (D64).
 
 The owner: "I want the UI to be more intuitive and match the pythagoras UI more. … I would love to see the drawing tools
 shown in a draggable "window" and modify tools in another … We may even use the bs-dock component", and "You don't need to

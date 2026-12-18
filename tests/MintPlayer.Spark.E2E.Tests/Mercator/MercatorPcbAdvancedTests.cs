@@ -64,10 +64,10 @@ public class MercatorPcbAdvancedTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await RecordCommandLinesAsync(page);
 
-        // The board's edge, and A8's keep-out in it: two corners, its flags as KEEPOUT starts them.
-        await LayoutTab(page, "Model").ClickAsync();
-        await WaitForViewerAsync(page);
+        // The board's edge, and A8's keep-out in it: two corners, its flags as KEEPOUT starts them. The design opened on its schematic, and
+        // OUTLINE goes to the board by itself (command UI PRD D6).
         await CommandAsync(page, "OUTLINE");
+        await Pw.Expect(LayoutTab(page, "PCB layout")).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
         await AnswerAsync(page, "0,0", "40,30");
         await SavedAsync(page);
         await CommandAsync(page, "KEEPOUT");

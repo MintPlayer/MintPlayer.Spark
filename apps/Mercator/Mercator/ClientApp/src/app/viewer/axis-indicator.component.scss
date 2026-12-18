@@ -24,6 +24,14 @@
   }
 }
 
+// On a phone's or a tablet's dock it is as high as the buttons beside it, so the one row of the bar is no higher for it (D64).
+@container editor-dock (max-width: 991.98px) {
+  .indicator {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
 svg {
   display: block;
   width: 100%;

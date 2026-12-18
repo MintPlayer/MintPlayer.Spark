@@ -1,0 +1,20 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.enclosureTitle' | t }}</ng-container>
+  @if (open()) {
+    <div data-enclosure-ask>
+      <p>{{ 'app.enclosureNone' | t }}</p>
+      <p>{{ 'app.enclosureFollows' | t }}</p>
+      @if (busy()) {
+        <p data-enclosure-busy>{{ 'app.enclosureMaking' | t }}</p>
+      }
+      @if (failed(); as why) {
+        <p class="text-danger" role="alert" data-enclosure-failed>{{ why }}</p>
+      }
+    </div>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [disabled]="busy()" (click)="dismissed.emit()" data-enclosure-cancel>{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.secondary" [disabled]="busy()" [title]="'app.enclosureChooseTitle' | t" (click)="choose.emit()" data-enclosure-choose>{{ 'app.enclosureChoose' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="busy()" [title]="'app.enclosureMakeTitle' | t" (click)="make.emit()" data-enclosure-make>{{ 'app.enclosureMake' | t }}</button>
+  </ng-container>
+</bs-modal>

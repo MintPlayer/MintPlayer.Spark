@@ -51,6 +51,8 @@ export class SketchView implements ViewHolder {
    * until the user chooses a view or touches the drawing.
    */
   fitting = true;
+  /** The fit takes what was drawn since it opened too: a board the page put in an empty enclosure (command UI PRD D56). */
+  fitsDrawn = false;
   detachGestures: (() => void) | undefined;
   /** GRID's lines (§5.39) as one SVG path, and the active system's axes (styles PRD D38), in this view's CSS pixels. */
   readonly grid = signal('');

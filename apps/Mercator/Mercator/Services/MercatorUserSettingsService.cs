@@ -34,7 +34,7 @@ public sealed record PcbPresetRequest(
     string? Checked = null);
 
 /// <summary>A window's or a group's name, or a button's command.</summary>
-public sealed record ToolChangeDataRequest(string? Name = null, string? Command = null);
+public sealed record ToolChangeDataRequest(string? Name = null, string? Command = null, bool? Flyout = null);
 
 /// <summary>
 /// What the caller may change of their settings: a member left out (null) is left as it is. An empty
@@ -85,10 +85,10 @@ public sealed partial class MercatorUserSettingsService
     internal static partial Regex CommandId();
 
     /// <summary>
-    /// What a tool change names: a window or a group in it (<c>draw</c>, <c>draw/circles</c>), a button (<c>cmd:line</c>),
-    /// or something of the user's own (<c>u-</c> and letters or digits).
+    /// What a tool change names: a window or a group in it (<c>draw</c>, <c>draw/circles</c>), a flyout (<c>fly:circle</c>), a
+    /// button (<c>cmd:line</c>), or something of the user's own (<c>u-</c> and letters or digits).
     /// </summary>
-    [GeneratedRegex(@"^(?:[a-z][A-Za-z0-9]{0,47}(?:/[a-z][A-Za-z0-9]{0,47})?|cmd:[a-z][A-Za-z0-9]{0,47}|u-[a-z0-9]{1,32})\z")]
+    [GeneratedRegex(@"^(?:[a-z][A-Za-z0-9]{0,47}(?:/[a-z][A-Za-z0-9]{0,47})?|(?:cmd|fly):[a-z][A-Za-z0-9]{0,47}|u-[a-z0-9]{1,32})\z")]
     internal static partial Regex ToolId();
 
     /// <summary>An alias: it starts with a letter, so it cannot be mistaken for a coordinate.</summary>
@@ -154,7 +154,7 @@ public sealed partial class MercatorUserSettingsService
                     Parent = c.Parent,
                     After = c.After,
                     Before = c.Before,
-                    Data = c.Data is null ? null : new ToolChangeData { Name = c.Data.Name?.Trim(), Command = c.Data.Command },
+                    Data = c.Data is null ? null : new ToolChangeData { Name = c.Data.Name?.Trim(), Command = c.Data.Command, Flyout = c.Data.Flyout },
                 })
                 .ToList();
         }
@@ -200,7 +200,7 @@ public sealed partial class MercatorUserSettingsService
                 parent = c.Parent,
                 after = c.After,
                 before = c.Before,
-                data = c.Data is null ? null : new { name = c.Data.Name, command = c.Data.Command },
+                data = c.Data is null ? null : new { name = c.Data.Name, command = c.Data.Command, flyout = c.Data.Flyout },
             })
             .ToList(),
         pcbPresets = (settings?.PcbPresets ?? [])
@@ -299,8 +299,9 @@ public sealed partial class MercatorUserSettingsService
             if (needsData != change.Data is not null)
                 return DrawingService.Problem(400, "settings.toolData", "What the user made or renamed comes with its data, and nothing else does.");
             if (change.Data is null) continue;
-            if (change.Data is { Name: null, Command: null } or { Name: not null, Command: not null } || (change.Op == "set" && change.Data.Name is null))
-                return DrawingService.Problem(400, "settings.toolData", "A window or a group has a name, and a button a command.");
+            var (hasName, hasCommand, isFlyout) = (change.Data.Name is not null, change.Data.Command is not null, change.Data.Flyout is true);
+            if (new[] { hasName, hasCommand, isFlyout }.Count(has => has) != 1 || change.Data.Flyout is false || (change.Op == "set" && !hasName))
+                return DrawingService.Problem(400, "settings.toolData", "A window or a group has a name, a button a command, and a flyout neither.");
             if (change.Data.Name is { } name && (name.Trim() is not { Length: > 0 and <= MaxToolNameLength } || name.Any(char.IsControl)))
                 return DrawingService.Problem(400, "settings.toolName", $"A name has 1 to {MaxToolNameLength} characters.");
             if (change.Data.Command is { } command && !CommandId().IsMatch(command))

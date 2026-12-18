@@ -117,7 +117,7 @@ export function seeded(seed: number): () => number {
   };
 }
 
-interface Footprint {
+export interface Footprint {
   name: string;
   w: number;
   h: number;
@@ -125,7 +125,7 @@ interface Footprint {
   pads: { x: number; y: number; w: number; h: number; round?: boolean; layers: number }[];
 }
 
-function twoPad(name: string, pitch: number, w: number, h: number): Footprint {
+export function twoPad(name: string, pitch: number, w: number, h: number): Footprint {
   return {
     name,
     w: pitch + w + 1.5,
@@ -137,7 +137,7 @@ function twoPad(name: string, pitch: number, w: number, h: number): Footprint {
   };
 }
 
-function soic(n: number): Footprint {
+export function soic(n: number): Footprint {
   const pads: Footprint['pads'] = [];
   for (let i = 0; i < n / 2; i++) {
     const y = (i - (n / 4 - 0.5)) * 1.27;
@@ -147,7 +147,7 @@ function soic(n: number): Footprint {
   return { name: `SOIC${n}`, w: 8, h: (n / 2) * 1.27 + 2, pads };
 }
 
-function qfp(perSide: number, pitch: number): Footprint {
+export function qfp(perSide: number, pitch: number): Footprint {
   const pads: Footprint['pads'] = [];
   const half = ((perSide - 1) * pitch) / 2;
   const edge = half + 2.2;
@@ -161,7 +161,7 @@ function qfp(perSide: number, pitch: number): Footprint {
   return { name: `QFP${perSide * 4}`, w: 2 * edge + 3, h: 2 * edge + 3, pads };
 }
 
-function header(cols: number, rows: number): Footprint {
+export function header(cols: number, rows: number): Footprint {
   const pads: Footprint['pads'] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {

@@ -1,9 +1,8 @@
-import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnapshot, type DockSplitNode } from '@mintplayer/ng-bootstrap/dock';
+import { closeDockPane, dockOpenPanes, type DockLayoutNode, type DockLayoutSnapshot } from '@mintplayer/ng-bootstrap/dock';
 import { describe, expect, it } from 'vitest';
-import { sketchPaneOptions } from './sketch-panes';
+import { sketchPaneOptions, withSketchInPlace } from './sketch-panes';
 import { toolSetOf, type ToolTree } from './tool-presets';
-import { toolShown } from './tool-commands';
-import { shownTree, withNewWindow, withoutWindow } from './tool-tree';
+import { usedWindows, withNewWindow, withoutWindow } from './tool-tree';
 import {
   AIDS_PANE,
   arrangedLayout,
@@ -17,10 +16,10 @@ import {
   keptLayout,
   LAYOUTS_PANE,
   LINKS_PANE,
+  PARTS_PANE,
   POINTS_PANE,
   TYPED_NUMBERS_PANE,
   TIMELINE_PANE,
-  repairedLayout,
   snapshotOf,
   STATUS_PANE,
   STYLES_PANE,
@@ -29,17 +28,23 @@ import {
   toolWindows,
   withToolPane,
   withToolPaneShown,
-  withoutEvenWeights,
   type ToolDock,
 } from './tool-windows';
 
 const t = (key: string) => key;
 const ALL = toolSetOf('all').tree;
+const AUTOCAD = toolSetOf('autocad').tree;
 const BARS = [TOOLBAR_PANE, STATUS_PANE, LAYOUTS_PANE, AIDS_PANE];
 
 /** A letter's width in a tab: 0 gives windows as wide as their bars. */
-function dockOf(tree: ToolTree = ALL, { width = 1600, height = 900, customizing = false, letter = 0 } = {}): ToolDock {
-  return { tree, options: toolPaneOptions(toolWindows(tree, false, t), customizing, t), width, height, textWidth: (title) => title.length * letter };
+function dockOf(tree: ToolTree = ALL, { width = 1600, height = 900, customizing = false, letter = 0, design = false } = {}): ToolDock {
+  return { tree, options: toolPaneOptions(toolWindows(tree, false, t, design), customizing, t), width, height, textWidth: (title) => title.length * letter };
+}
+/** The columns of a layout: the panes of each, with its width in pixels. */
+function columns(layout: DockLayoutSnapshot): [string[], number][] {
+  const { root } = layout;
+  if (root?.kind !== 'split' || root.direction !== 'horizontal') return [];
+  return root.children.map((child, i) => [panesIn(child), root.sizes?.[i] ?? NaN]);
 }
 /** A window of the user's own beside the default ones. */
 function own(tree: ToolTree = ALL): { readonly tree: ToolTree; readonly pane: string } {
@@ -55,7 +60,7 @@ const closed = (layout: DockLayoutSnapshot): string[] => (layout.closed ?? []).m
 describe('toolWindows', () => {
   it('lists the user’s windows, the points, then the Styles window, which is the Layers window in an ordinary drawing (styles PRD D54)', () => {
     const { tree, pane } = own();
-    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual([...ALL.map((window) => window.id), pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(toolWindows(tree, false, t).map((window) => window.pane)).toEqual(['draw', pane, TIMELINE_PANE, POINTS_PANE, TYPED_NUMBERS_PANE, LINKS_PANE, STYLES_PANE]);
     expect(toolWindows(tree, false, t).at(-1)?.title).toBe('app.layers');
     expect(toolWindows(tree, true, t).at(-1)?.title).toBe('app.windowStyles');
     // PCB PRD §5.8 J7: every drawing has the Links window, before the Styles window.
@@ -69,11 +74,17 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-6)).toEqual([TYPED_NUMBERS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-7)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, LINKS_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
     expect(untitled(CHECKS_PANE)).toEqual(untitled(POINTS_PANE));
+  });
+
+  it('has the Parts window in a PCB design only (command UI PRD D44)', () => {
+    const { tree } = own();
+    expect(toolWindows(tree, false, t).some((window) => window.pane === PARTS_PANE)).toBe(false);
+    expect(toolWindows(tree, false, t, true).find((window) => window.pane === PARTS_PANE)).toEqual({ pane: PARTS_PANE, title: 'app.windowParts', icon: 'tool-pcbPlace' });
   });
 
   it('has the Board window in a PCB design only, a list window (PCB PRD §5.6 B2)', () => {
@@ -83,7 +94,8 @@ describe('toolWindows', () => {
     expect(design.find((window) => window.pane === BOARD_PANE)).toEqual({ pane: BOARD_PANE, title: 'app.windowBoard', icon: 'tool-pcbPlaceBoard' });
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
-    expect(untitled(BOARD_PANE)).toEqual(untitled(POINTS_PANE));
+    // It stands beside the board, so it has a width of its own (command UI PRD D63).
+    expect(untitled(BOARD_PANE)).toEqual({ ...untitled(POINTS_PANE), size: 320 });
   });
 
   it('has the 3D window in a PCB design only, after the Board window, as large as a list (PCB PRD §5.10 T7)', () => {
@@ -105,11 +117,15 @@ describe('toolWindows', () => {
 });
 
 describe('the points window (surveying PRD D4)', () => {
-  it('opens with room for its columns, left of the tools and inside the dock', () => {
+  it('opens with room for its columns, beside the tools and the panels and inside the dock', () => {
     const shown = withToolPaneShown(defaultToolLayout(dockOf()), POINTS_PANE, dockOf());
     const { bounds } = windowOf(shown, POINTS_PANE)!;
     expect(bounds).toMatchObject({ width: 572, height: 440 });
-    expect(bounds.left + bounds.width!).toBeLessThan(windowOf(shown, 'draw')!.bounds.left);
+    expect(bounds.left).toBeGreaterThan(229);
+    expect(bounds.left + bounds.width!).toBeLessThanOrEqual(1600);
+    const design = dockOf(ALL, { design: true });
+    const beside = windowOf(withToolPaneShown(defaultToolLayout(design, 'board'), CHECKS_PANE, design), CHECKS_PANE)!.bounds;
+    expect(beside.left + beside.width!).toBeLessThanOrEqual(1600 - 320);
     const small = dockOf(ALL, { width: 1000, height: 500 });
     const { bounds: fitted } = windowOf(withToolPaneShown(defaultToolLayout(small), POINTS_PANE, small), POINTS_PANE)!;
     expect(fitted.left).toBeGreaterThanOrEqual(0);
@@ -124,7 +140,7 @@ describe('the points window (surveying PRD D4)', () => {
   });
 
   it('has no size of its own when it is docked: it holds a list', () => {
-    expect(dockOf().options[POINTS_PANE]).toEqual({ title: 'app.windowPoints', kind: 'tool', minSize: 180 });
+    expect(dockOf().options[POINTS_PANE]).toEqual({ title: 'app.windowPoints', kind: 'tool', minWidth: 180, minHeight: 180 });
   });
 });
 
@@ -144,10 +160,9 @@ describe('a drawing with sketches beside it (PRD §5.56)', () => {
 
   it('keeps the windows where they are while a paper layout alone is shown, and opens none of the sketches itself', () => {
     const dock = withPaper(dockOf(), PAPER);
-    const shown = { ...defaultToolLayout(dockOf()), root: only(PAPER).root };
-    const { layout } = arrangedLayout(shown, dock);
-    expect(panesIn(layout.root)).toEqual([PAPER]);
-    expect(stacks(layout)).toEqual(stacks(shown));
+    const { layout } = arrangedLayout(withSketchInPlace(defaultToolLayout(dockOf()), PAPER, DRAWING_PANE), dock);
+    expect(panesIn(layout.root)).toEqual(['draw', PAPER]);
+    expect(layout.floating).toEqual([]);
 
     const { layout: first } = arrangedLayout(defaultToolLayout(dockOf()), withPaper(dockOf(), DRAWING_PANE));
     expect(dockOpenPanes(first)).not.toContain(PAPER);
@@ -155,9 +170,8 @@ describe('a drawing with sketches beside it (PRD §5.56)', () => {
 
   it('docks a window below the sketch that is shown on a narrow screen', () => {
     const dock = withPaper(dockOf(ALL, { width: 390, height: 844 }), PAPER);
-    const pane = ALL[0].id;
-    const layout = withToolPaneShown(only(PAPER), pane, dock);
-    expect(panesIn(layout.root)).toEqual([PAPER, pane]);
+    const layout = withToolPaneShown(only(PAPER), 'draw', dock);
+    expect(panesIn(layout.root)).toEqual([PAPER, 'draw']);
   });
 
   it('keeps no sketch: they are the drawing’s own (D88)', () => {
@@ -169,23 +183,51 @@ describe('a drawing with sketches beside it (PRD §5.56)', () => {
 });
 
 describe('defaultToolLayout', () => {
-  it('stacks the windows as the map says (owner, 2026-12-08)', () => {
-    expect(stacks(defaultToolLayout(dockOf()))).toEqual([['select', 'navigate', 'measure'], ['draw', 'annotate', 'survey'], ['modify', 'organise'], ['properties', 'ucs']]);
+  it('stands the tools beside the drawing, six buttons wide, and gives the drawing the rest (command UI PRD D11, D61)', () => {
+    const layout = defaultToolLayout(dockOf());
+    expect(columns(layout)).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 229 - 14]]);
+    expect(layout.floating).toEqual([]);
+    // The end-to-end tests' screen: 1520 px less the side menu.
+    expect(columns(defaultToolLayout(dockOf(ALL, { width: 1280, height: 750 })))[1]).toEqual([[DRAWING_PANE], 1280 - 229 - 14]);
+  });
+
+  it('puts the panels of a design’s tab at the right: the parts, or what is left and the layers (D63)', () => {
+    const design = dockOf(ALL, { design: true });
+    expect(columns(defaultToolLayout(design, 'sheet'))).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 229 - 320 - 28], [[PARTS_PANE], 320]]);
+    expect(columns(defaultToolLayout(design, 'board'))).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 229 - 320 - 28], [[BOARD_PANE, STYLES_PANE], 320]]);
+    for (const situation of ['drawing', 'part'] as const) expect(columns(defaultToolLayout(dockOf(), situation)).map(([panes]) => panes), situation).toEqual([['draw'], [DRAWING_PANE]]);
+  });
+
+  it('has AutoCAD’s Modify across from its Draw, above a design’s panels (D12)', () => {
+    expect(columns(defaultToolLayout(dockOf(AUTOCAD)))).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 2 * 229 - 28], [['modify'], 229]]);
+    expect(columns(defaultToolLayout(dockOf(AUTOCAD, { design: true }), 'board')).at(-1)).toEqual([['modify', BOARD_PANE, STYLES_PANE], 320]);
+  });
+
+  it('leaves the drawing some room on the narrowest screen with columns', () => {
+    const design = dockOf(AUTOCAD, { width: 992, design: true });
+    expect(columns(defaultToolLayout(design, 'board'))[1][1]).toBeGreaterThanOrEqual(320);
   });
 
   it('leaves out a window the user removed, and gives one of their own a place', () => {
-    const { tree, pane } = own(['draw', 'annotate', 'survey'].reduce(withoutWindow, ALL));
+    const { tree, pane } = own(withoutWindow(ALL, 'draw'));
     const layout = defaultToolLayout(dockOf(tree));
-    expect(stacks(layout)).toEqual([['select', 'navigate', 'measure'], ['modify', 'organise'], ['properties', 'ucs'], [pane]]);
+    expect(panesIn(layout.root)).toEqual([DRAWING_PANE]);
+    expect(stacks(layout)).toEqual([[pane]]);
   });
 
-  it('docks them below the drawing on a phone, with Select in front (lasso PRD D9)', () => {
+  it('docks them below the drawing on a phone, with the tools in front and the panels closed (D26, D64)', () => {
     const { tree, pane } = own();
-    const layout = defaultToolLayout(dockOf(tree, { width: 390, height: 700 }));
-    const stack = layout.root?.kind === 'split' ? layout.root.children[1] : null;
-    expect(panesIn(stack)).toEqual([...ALL.map((window) => window.id), pane]);
-    expect(stack?.kind === 'stack' ? stack.activePane : null).toBe('select');
-    expect(layout.floating).toEqual([]);
+    for (const situation of ['drawing', 'board'] as const) {
+      const layout = defaultToolLayout(dockOf(tree, { width: 390, height: 700, design: true }), situation);
+      const root = layout.root?.kind === 'split' ? layout.root : null;
+      expect(root?.direction).toBe('vertical');
+      // Without weights the dock fits the split to the row of tools.
+      expect(root?.sizes).toBeUndefined();
+      const stack = root?.children[1];
+      expect(panesIn(stack)).toEqual(['draw', pane]);
+      expect(stack?.kind === 'stack' ? stack.activePane : null).toBe('draw');
+      expect(layout.floating).toEqual([]);
+    }
   });
 
   it('is the drawing alone when the user removed every window', () => {
@@ -204,7 +246,7 @@ describe('withToolPaneShown (styles PRD D54)', () => {
         direction: 'vertical',
         children: [
           { kind: 'stack', panes: [DRAWING_PANE] },
-          { kind: 'stack', panes: ['navigate', STYLES_PANE, 'draw'], activePane: 'navigate' },
+          { kind: 'stack', panes: [POINTS_PANE, STYLES_PANE, 'draw'], activePane: POINTS_PANE },
         ],
       },
       floating: [],
@@ -215,29 +257,82 @@ describe('withToolPaneShown (styles PRD D54)', () => {
     expect(dockOpenPanes(shown)).toContain(STYLES_PANE);
   });
 
-  it('opens it left of the default windows on a wide screen, covering none of their tools', () => {
-    const start = defaultToolLayout(dockOf());
-    const shown = withToolPaneShown(start, STYLES_PANE, dockOf());
-    const left = windowOf(shown, STYLES_PANE)!.bounds.left;
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(left + 290).toBeLessThanOrEqual(Math.min(...start.floating.map((window) => window.bounds.left)));
+  it('opens the layers beside the drawing on a wide screen, across from the tools (command UI PRD D63)', () => {
+    const shown = withToolPaneShown(defaultToolLayout(dockOf()), STYLES_PANE, dockOf());
+    // As wide as the default layout has a panel, and the tools as wide as they were: the drawing alone makes room.
+    const widths = columns(shown);
+    expect(widths.map(([panes]) => panes)).toEqual([['draw'], [DRAWING_PANE], [STYLES_PANE]]);
+    expect(widths.map(([, width]) => Math.round(width))).toEqual([229, 1600 - 229 - 320 - 28, 320]);
+    expect(shown.floating).toEqual([]);
   });
 });
 
 describe('withToolPane', () => {
   it('opens a window again where it stood', () => {
-    const start = defaultToolLayout(dockOf());
-    const moved = { ...start, floating: start.floating.map((window) => (window.id === 'modify' ? { ...window, bounds: { left: 40, top: 90 } } : window)) };
-    const without = ['modify', 'organise'].reduce((layout, pane) => closeDockPane(layout, pane, dockOf().options), moved);
-    expect(windowOf(withToolPane(without, 'modify', dockOf()), 'modify')!.bounds).toMatchObject({ left: 40, top: 90 });
+    const { tree, pane } = own();
+    const dock = dockOf(tree);
+    const start = defaultToolLayout(dock);
+    const moved = { ...start, floating: start.floating.map((window) => ({ ...window, bounds: { left: 40, top: 90 } })) };
+    expect(windowOf(withToolPane(closeDockPane(moved, pane, dock.options), pane, dock), pane)!.bounds).toMatchObject({ left: 40, top: 90 });
+    const tools = withToolPane(closeDockPane(start, 'draw', dock.options), 'draw', dock);
+    expect(panesIn(tools.root)).toEqual(['draw', DRAWING_PANE]);
   });
 
-  it('opens one that never stood anywhere with the windows it belongs to, or among the tabs of a phone', () => {
-    const tree = withoutWindow(ALL, 'organise');
-    const wide = withToolPane(defaultToolLayout(dockOf(tree)), 'organise', dockOf());
-    expect(panesIn(windowOf(wide, 'organise')!.root)).toEqual(['modify', 'organise']);
-    const phone = dockOf(tree, { width: 390, height: 700 });
-    expect(panesIn(withToolPane(defaultToolLayout(phone), 'organise', dockOf(ALL, { width: 390, height: 700 })).root)).toContain('organise');
+  it('gives a window that opens beside the drawing its own width, not a third of the screen, whatever else stands there', () => {
+    const roundedColumns = (layout: DockLayoutSnapshot) => columns(layout).map(([panes, width]) => [panes, Math.round(width)]);
+    // From the default set to AutoCAD's: Modify comes, and Draw stays six buttons wide.
+    expect(roundedColumns(arrangedLayout(defaultToolLayout(dockOf()), dockOf(AUTOCAD)).layout)).toEqual(roundedColumns(defaultToolLayout(dockOf(AUTOCAD))));
+    // The tools of a drawing that stood alone.
+    const bare = { ...defaultToolLayout(dockOf([])), closed: [] };
+    expect(roundedColumns(withToolPane(bare, 'draw', dockOf()))).toEqual([[['draw'], 229], [[DRAWING_PANE], 1600 - 229 - 14]]);
+    // Two sketches beside each other make room in the ratio they have.
+    const two: DockLayoutSnapshot = {
+      root: {
+        kind: 'split',
+        direction: 'horizontal',
+        children: ['draw', DRAWING_PANE, 'sketch:1B'].map((pane) => ({ kind: 'stack', panes: [pane], activePane: pane })),
+        sizes: [229, 1029, 314],
+      },
+      floating: [],
+    };
+    expect(roundedColumns(withToolPane(two, STYLES_PANE, dockOf()))).toEqual([[['draw'], 229], [[DRAWING_PANE], 773], [['sketch:1B'], 236], [[STYLES_PANE], 320]]);
+    // With a list docked below the drawing: in the drawing's column, or across the whole width.
+    const column = (pane: string): DockLayoutNode => ({ kind: 'stack', panes: [pane], activePane: pane });
+    const under = (node: DockLayoutNode): DockLayoutNode => ({ kind: 'split', direction: 'vertical', children: [node, column(POINTS_PANE)], sizes: [600, 250] });
+    const row = (drawing: DockLayoutNode): DockLayoutNode => ({ kind: 'split', direction: 'horizontal', children: [column('draw'), drawing], sizes: [229, 1357] });
+    const inColumn = withToolPane({ root: row(under(column(DRAWING_PANE))), floating: [] }, STYLES_PANE, dockOf());
+    expect(roundedColumns(inColumn)).toEqual([[['draw'], 229], [[DRAWING_PANE, POINTS_PANE], 1357 - 320 - 14], [[STYLES_PANE], 320]]);
+    const across = withToolPane({ root: under(row(column(DRAWING_PANE))), floating: [] }, STYLES_PANE, dockOf()).root;
+    const above = { root: across?.kind === 'split' ? across.children[0] : null, floating: [] };
+    expect(roundedColumns(above)).toEqual([[['draw'], 229], [[DRAWING_PANE], 1357 - 320 - 14], [[STYLES_PANE], 320]]);
+    // Where the drawing would have less than a panel, the dock's shares stay.
+    const small = dockOf(AUTOCAD, { width: 992, design: true });
+    const tight: DockLayoutSnapshot = {
+      root: {
+        kind: 'split',
+        direction: 'horizontal',
+        children: ['draw', DRAWING_PANE].map((pane) => ({ kind: 'stack', panes: [pane], activePane: pane })),
+        sizes: [600, 378],
+      },
+      floating: [],
+    };
+    expect(columns(withToolPane(tight, 'modify', small))[2][1]).toBeLessThan(1);
+  });
+
+  it('opens a panel that never stood anywhere under those at the right, or among the tabs of a phone', () => {
+    const design = dockOf(ALL, { design: true });
+    const wide = withToolPane(defaultToolLayout(design, 'board'), PARTS_PANE, design);
+    expect(panesIn(wide.root)).toEqual(['draw', DRAWING_PANE, BOARD_PANE, STYLES_PANE, PARTS_PANE]);
+    const phone = dockOf(ALL, { width: 390, height: 700, design: true });
+    expect(panesIn(withToolPane(defaultToolLayout(phone, 'board'), PARTS_PANE, phone).root)).toEqual([DRAWING_PANE, 'draw', PARTS_PANE]);
+  });
+
+  it('shows a window of before again once the user put tools in it (command UI PRD D61)', () => {
+    const [group] = ALL.find((window) => window.id === 'draw')!.children!;
+    const tree = ALL.map((window) => (window.id === 'annotate' ? { ...window, children: [group] } : window));
+    expect(usedWindows(tree).map((window) => window.id)).toEqual(['draw', 'annotate']);
+    expect(dockOpenPanes(defaultToolLayout(dockOf(tree)))).toContain('annotate');
+    expect(dockOpenPanes(defaultToolLayout(dockOf()))).not.toContain('annotate');
   });
 
   it('gives each window of the user’s own a place where its caption can be taken hold of', () => {
@@ -252,206 +347,88 @@ describe('withToolPane', () => {
 
 describe('arrangedLayout (tool windows PRD D14)', () => {
   it('keeps an arrangement as it was', () => {
-    const start = defaultToolLayout(dockOf());
-    const moved = { ...start, floating: start.floating.map((window) => ({ ...window, bounds: { ...window.bounds, left: 40 } })) };
-    const { layout, lost } = arrangedLayout(JSON.parse(JSON.stringify(moved)), dockOf());
-    expect(layout.floating.map((window) => window.bounds.left)).toEqual([40, 40, 40, 40]);
-    expect(stacks(layout)).toEqual(stacks(start));
+    const { tree, pane } = own();
+    const start = defaultToolLayout(dockOf(tree));
+    const root = start.root?.kind === 'split' ? { ...start.root, sizes: [400, 1200] } : null;
+    const moved = { ...start, root, floating: start.floating.map((window) => ({ ...window, bounds: { ...window.bounds, left: 40 } })) };
+    const { layout, lost } = arrangedLayout(JSON.parse(JSON.stringify(moved)), dockOf(tree));
+    const [[tools, narrow], [drawing, wide]] = columns(layout);
+    expect([tools, drawing]).toEqual([['draw'], [DRAWING_PANE]]);
+    expect(wide / narrow).toBeCloseTo(3);
+    expect(windowOf(layout, pane)!.bounds.left).toBe(40);
     expect(lost).toEqual([]);
   });
 
   it('opens a window it does not know, and leaves one the user closed closed (SC19)', () => {
-    const kept = closeDockPane(defaultToolLayout(dockOf()), 'ucs', dockOf().options);
+    const kept = closeDockPane(defaultToolLayout(dockOf()), 'draw', dockOf().options);
     const { tree, pane } = own();
     const { layout } = arrangedLayout(kept, dockOf(tree));
     expect(windowOf(layout, pane)).toBeDefined();
-    expect(closed(layout)).toEqual(expect.arrayContaining(['ucs', POINTS_PANE, STYLES_PANE]));
-    expect(dockOpenPanes(layout)).not.toContain('ucs');
+    expect(closed(layout)).toEqual(expect.arrayContaining(['draw', POINTS_PANE, STYLES_PANE]));
+    expect(dockOpenPanes(layout)).not.toContain('draw');
+  });
+
+  it('keeps the Customize window in front on a phone when the user makes a window, whose name it asks', () => {
+    const phone = (tree: ToolTree) => dockOf(tree, { width: 390, height: 700, customizing: true });
+    const customizing = arrangedLayout(defaultToolLayout(dockOf(ALL, { width: 390, height: 700 })), phone(ALL)).layout;
+    const front = (layout: DockLayoutSnapshot) => {
+      const stack = layout.root?.kind === 'split' ? layout.root.children[1] : null;
+      return stack?.kind === 'stack' ? [stack.panes, stack.activePane] : null;
+    };
+    expect(front(customizing)).toEqual([['draw', CUSTOMIZE_PANE], CUSTOMIZE_PANE]);
+    const { tree, pane } = own();
+    expect(front(arrangedLayout(customizing, phone(tree)).layout)).toEqual([['draw', CUSTOMIZE_PANE, pane], CUSTOMIZE_PANE]);
   });
 
   it('takes out a window that is gone, and says which were the user’s own', () => {
     const { tree, pane } = own();
-    const kept = defaultToolLayout(dockOf(tree));
-    const { layout, lost } = arrangedLayout(kept, dockOf(withoutWindow(ALL, 'draw')));
+    const { layout, lost } = arrangedLayout(defaultToolLayout(dockOf(tree)), dockOf(withoutWindow(ALL, 'draw')));
     expect(lost).toEqual([pane]);
     expect(dockOpenPanes(layout)).not.toContain(pane);
-    expect(stacks(layout)).toContainEqual(['annotate', 'survey']);
+    expect(panesIn(layout.root)).toEqual([DRAWING_PANE]);
   });
 
-  it('gives an arrangement from before §5.54 and the re-group its new bars and windows', () => {
-    const start = defaultToolLayout(dockOf());
-    const old: DockLayoutSnapshot = {
-      ...start,
-      toolbars: { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }] },
-      floating: [
-        { id: 'navigate', bounds: { left: 100, top: 60 }, root: { kind: 'stack', panes: ['navigate', 'measure'], activePane: 'navigate' }, activePane: 'navigate' },
-        { id: 'modify', bounds: { left: 500, top: 60 }, root: { kind: 'stack', panes: ['modify', 'organise'], activePane: 'modify' }, activePane: 'modify' },
-      ],
-    };
-    const { layout } = arrangedLayout(old, dockOf());
-    expect(tray(layout).sort()).toEqual([...BARS].sort());
-    expect([...dockOpenPanes(layout), POINTS_PANE, TYPED_NUMBERS_PANE, TIMELINE_PANE, LINKS_PANE, STYLES_PANE, 'sheets', 'insert'].sort()).toEqual(Object.keys(dockOf().options).sort());
-    expect(windowOf(layout, 'navigate')!.bounds).toMatchObject({ left: 100, top: 60 });
+  it('gives an arrangement from before §5.54 its new bars, and opens no list by itself', () => {
+    const old: DockLayoutSnapshot = { ...defaultToolLayout(dockOf()), toolbars: { top: [{ panes: [TOOLBAR_PANE] }], bottom: [{ panes: [STATUS_PANE] }] } };
+    for (const size of [{}, { width: 390, height: 700 }]) {
+      const { layout } = arrangedLayout(old, dockOf(ALL, size));
+      expect(tray(layout).sort()).toEqual([...BARS].sort());
+      for (const pane of [TYPED_NUMBERS_PANE, POINTS_PANE, TIMELINE_PANE, LINKS_PANE]) expect(dockOpenPanes(layout)).not.toContain(pane);
+    }
   });
 
-  it('leaves the windows no default stack has closed in an arrangement kept from before them (annotation PRD D30)', () => {
-    const before = ['sheets', 'insert'].reduce(withoutWindow, ALL);
-    const wide = arrangedLayout(defaultToolLayout(dockOf(before)), dockOf()).layout;
-    for (const pane of ['sheets', 'insert', TYPED_NUMBERS_PANE, POINTS_PANE, TIMELINE_PANE, LINKS_PANE]) expect(dockOpenPanes(wide)).not.toContain(pane);
-    expect(dockOpenPanes(wide)).toEqual(dockOpenPanes(defaultToolLayout(dockOf())));
-    // A narrow screen has every window of the set among its tabs, so there they join them; the lists still open by hand.
-    const phone = { width: 390, height: 700 };
-    const narrow = arrangedLayout(defaultToolLayout(dockOf(before, phone)), dockOf(ALL, phone)).layout;
-    expect(dockOpenPanes(narrow)).toEqual(expect.arrayContaining(['sheets', 'insert']));
-    expect(dockOpenPanes(narrow)).not.toContain(TYPED_NUMBERS_PANE);
-  });
-
-  it('opens the windows in two columns on the end-to-end tests’ screen, as before the stage’s tools (annotation PRD D30)', () => {
-    // 1520 × 860 less the side menu and the header. The Annotate window with every tool of the stage was 820 px high, and pushed
-    // the windows into three columns over the drawing. The tests' drawings are plain ones: the dock counts the buttons they show
-    // (PCB PRD §5.6), never a PCB design's groups.
-    const plain = shownTree(ALL, (command) => toolShown(command, false, false, 'Drawing'));
-    const windows = defaultToolLayout(dockOf(plain, { width: 1280, height: 750 })).floating;
-    expect(new Set(windows.map((window) => window.bounds.left)).size).toBe(2);
-    expect(stacks(defaultToolLayout(dockOf(plain, { width: 1280, height: 750 })))).toEqual([
-      ['select', 'navigate', 'measure'],
-      ['draw', 'annotate', 'survey'],
-      ['modify', 'organise'],
-      ['properties', 'ucs'],
-    ]);
+  it('gives a tab of a design its own arrangement when nothing was kept for it (command UI PRD D14)', () => {
+    const design = dockOf(ALL, { design: true });
+    for (const situation of ['sheet', 'board'] as const) expect(arrangedLayout(undefined, design, situation).layout).toEqual(defaultToolLayout(design, situation));
+    // Kept for the board, with the layers closed: they stay closed there.
+    const kept = closeDockPane(defaultToolLayout(design, 'board'), STYLES_PANE, design.options);
+    expect(dockOpenPanes(arrangedLayout(kept, design, 'board').layout)).not.toContain(STYLES_PANE);
   });
 
   it('moves the windows inside a smaller screen, as far as their bars are wide', () => {
-    const { layout } = arrangedLayout(defaultToolLayout(dockOf(ALL, { width: 2400 })), dockOf(ALL, { width: 1200 }));
-    for (const window of layout.floating) expect(window.bounds.left).toBeLessThanOrEqual(1200 - 200);
+    const { tree, pane } = own();
+    const kept = defaultToolLayout(dockOf(tree, { width: 2400 }));
+    expect(windowOf(kept, pane)!.bounds.left).toBeGreaterThan(1200);
+    expect(windowOf(arrangedLayout(kept, dockOf(tree, { width: 1200 })).layout, pane)!.bounds.left).toBe(1200 - 213);
+  });
+
+  it('moves a window inside as far as its tabs are wide, when their titles need more than its bar (#833)', () => {
+    const first = own();
+    const second = own(first.tree);
+    const dock = dockOf(second.tree, { width: 1200, letter: 40 });
+    const start = defaultToolLayout(dock);
+    const together: DockLayoutSnapshot = {
+      ...start,
+      floating: [{ id: 'both', bounds: { left: 1100, top: 60 }, root: { kind: 'stack', panes: [first.pane, second.pane], activePane: first.pane }, activePane: first.pane }],
+    };
+    // Each title 4 letters of 40 with 18 around it, 2 between the two, and 10 around both.
+    expect(windowOf(arrangedLayout(together, dock).layout, first.pane)!.bounds.left).toBe(1200 - (2 * (160 + 18) + 2 + 10));
   });
 
   it('opens with the default when nothing usable was kept', () => {
     for (const kept of [null, 'x', 7, {}, { root: null, floating: 'x' }, { root: { kind: 'stack', panes: ['x'] }, floating: [] }]) {
       expect(arrangedLayout(kept, dockOf()).layout).toEqual(defaultToolLayout(dockOf()));
     }
-  });
-});
-
-describe('default windows with long titles (#833)', () => {
-  /** As wide as the dock draws a window: its titles, each with 18 px around it and 2 between two, and 10 around all. */
-  const drawn = (dock: ToolDock, panes: string[]): number =>
-    panes.length < 2 ? 0 : panes.reduce((sum, pane) => sum + dock.textWidth(dock.options[pane]?.title ?? '') + 18, 10 + (panes.length - 1) * 2);
-
-  it('gives each column the room its widest tabs need, so no window reaches into the next or past the edge', () => {
-    const dock = dockOf(ALL, { width: 1280, height: 560, letter: 7 });
-    const windows = defaultToolLayout(dock).floating;
-    const columns = [...new Set(windows.map((window) => window.bounds.left))].sort((a, b) => b - a);
-    expect(columns.length).toBeGreaterThan(1);
-    for (const window of windows) {
-      const right = columns[columns.indexOf(window.bounds.left) - 1] ?? dock.width;
-      expect(window.bounds.left + Math.max(213, drawn(dock, panesIn(window.root)))).toBeLessThan(right);
-    }
-    // Wider than a bar, or this says nothing.
-    expect(Math.max(...windows.map((window) => drawn(dock, panesIn(window.root))))).toBeGreaterThan(213);
-  });
-});
-
-describe('repairedLayout: defaults made while the side menu slid open (library update PRD D14, #833)', () => {
-  const lefts = (layout: DockLayoutSnapshot) => layout.floating.map((window) => window.bounds.left);
-  const roundTrip = (layout: DockLayoutSnapshot): DockLayoutSnapshot => JSON.parse(JSON.stringify(layout));
-
-  it('puts the defaults right that were made before the tabs counted, for this dock or a wider one', () => {
-    const now = dockOf(ALL, { width: 1280, height: 560, letter: 7 });
-    for (const width of [1280, 1520]) {
-      const { layout } = arrangedLayout(roundTrip(defaultToolLayout(dockOf(ALL, { width, height: 560 }))), now);
-      expect(layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(now).floating.map((window) => window.bounds));
-    }
-    const wider = roundTrip(defaultToolLayout(dockOf(ALL, { width: 1520, height: 560, letter: 7 })));
-    expect(arrangedLayout(wider, now).layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(now).floating.map((window) => window.bounds));
-    const here = defaultToolLayout(now);
-    expect(repairedLayout(here, now)).toBe(here);
-  });
-
-  it('puts the defaults for 1520 px right at 1280 px: two distinct columns, as made for 1280', () => {
-    const kept = roundTrip(defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 })));
-    expect(new Set(lefts(kept)).size).toBeGreaterThan(1);
-    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
-    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
-    expect(layout.floating.map((window) => window.bounds)).toEqual(defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 })).floating.map((window) => window.bounds));
-  });
-
-  it('puts the capped variant right: the columns lie on each other at the default tops', () => {
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    const capped = roundTrip({ ...wide, floating: wide.floating.map((window) => ({ ...window, bounds: { ...window.bounds, left: 1280 - 200 } })) });
-    expect(new Set(lefts(capped)).size).toBe(1);
-    const { layout } = arrangedLayout(capped, dockOf(ALL, { width: 1280, height: 560 }));
-    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
-  });
-
-  it('ignores the z order and the active panes', () => {
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => ({ ...window, zIndex: 9 - i, activePane: window.activePane })).reverse() });
-    const { layout } = arrangedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }));
-    expect(new Set(lefts(layout)).size).toBeGreaterThan(1);
-  });
-
-  it('touches nothing when one window was moved', () => {
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    const kept = roundTrip({ ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, top: window.bounds.top + 5 } } : window)) });
-    expect(repairedLayout(kept, dockOf(ALL, { width: 1280, height: 560 }))).toBe(kept);
-  });
-
-  it('touches nothing when a window was resized, closed or added', () => {
-    const dock = dockOf(ALL, { width: 1280, height: 560 });
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    const resized = { ...wide, floating: wide.floating.map((window, i) => (i === 0 ? { ...window, bounds: { ...window.bounds, width: 300 } } : window)) };
-    expect(repairedLayout(resized, dock)).toBe(resized);
-    const shut = closeDockPane(wide, 'ucs', dockOf(ALL, { width: 1520, height: 560 }).options);
-    expect(repairedLayout(shut, dock)).toBe(shut);
-    const { tree } = own();
-    const added = defaultToolLayout(dockOf(tree, { width: 1520, height: 560 }));
-    expect(repairedLayout(added, dockOf(tree, { width: 1280, height: 560 }))).toBe(added);
-  });
-
-  it('touches nothing when the defaults are for this dock, or a narrower one, or a narrow dock', () => {
-    const here = defaultToolLayout(dockOf(ALL, { width: 1280, height: 560 }));
-    expect(repairedLayout(here, dockOf(ALL, { width: 1280, height: 560 }))).toBe(here);
-    expect(repairedLayout(here, dockOf(ALL, { width: 1600, height: 560 }))).toBe(here);
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    expect(repairedLayout(wide, dockOf(ALL, { width: 800, height: 560 }))).toBe(wide);
-  });
-
-  it('does not repair the arrangement on the screen', () => {
-    const wide = defaultToolLayout(dockOf(ALL, { width: 1520, height: 560 }));
-    expect(arrangedLayout(wide, dockOf(ALL, { width: 1280, height: 560 }), false).layout.floating.map((window) => window.bounds.left).every((left) => left <= 1280 - 200)).toBe(true);
-  });
-});
-
-describe('withoutEvenWeights (library update PRD D23, ng-bootstrap#498)', () => {
-  const phone = { width: 390, height: 700 };
-  const roundTrip = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-  /** The phone's default with these weights in its split, the drawing over its tools. */
-  const keptWith = (sizes: number[]): DockLayoutSnapshot => {
-    const fresh = defaultToolLayout(dockOf(ALL, phone));
-    return roundTrip({ ...fresh, root: { ...(fresh.root as DockSplitNode), sizes } });
-  };
-  const sizesOf = (layout: DockLayoutSnapshot) => (layout.root?.kind === 'split' ? layout.root.sizes : 'no split');
-
-  it('lets the dock fit a phone’s tools that an earlier version kept at half the screen', () => {
-    expect(sizesOf(defaultToolLayout(dockOf(ALL, phone)))).toBeUndefined();
-    for (const sizes of [[0.5, 0.5], [1, 1]]) {
-      const { layout } = arrangedLayout(keptWith(sizes), dockOf(ALL, phone));
-      expect(sizesOf(layout)).toBeUndefined();
-      expect(layout.root).toEqual(arrangedLayout(roundTrip(defaultToolLayout(dockOf(ALL, phone))), dockOf(ALL, phone)).layout.root);
-    }
-  });
-
-  it('keeps the weights the dock fitted or the user dragged, and the arrangement on the screen as it is', () => {
-    expect(sizesOf(arrangedLayout(keptWith([0.8, 0.2]), dockOf(ALL, phone)).layout)).toEqual([0.8, 0.2]);
-    expect(sizesOf(arrangedLayout(keptWith([0.5, 0.5]), dockOf(ALL, phone), false).layout)).toEqual([0.5, 0.5]);
-  });
-
-  it('drops them in a floating window too, and leaves what is no arrangement as it is', () => {
-    const split: DockSplitNode = { kind: 'split', direction: 'horizontal', children: [{ kind: 'stack', panes: ['draw'] }, { kind: 'stack', panes: ['modify'] }], sizes: [1, 1] };
-    const kept = withoutEvenWeights({ root: null, floating: [{ id: 'w', root: split, bounds: { left: 0, top: 0 } }] }) as DockLayoutSnapshot;
-    expect(kept.floating[0].root).toEqual({ kind: 'split', direction: 'horizontal', children: split.children });
-    for (const other of [null, 'x', 7, {}, { root: null, floating: 'x' }]) expect(withoutEvenWeights(other)).toEqual(other);
   });
 });
 
@@ -462,7 +439,8 @@ describe('keptLayout', () => {
     expect(dockOpenPanes(layout)).toContain(CUSTOMIZE_PANE);
     const kept = keptLayout(layout, dock.options);
     expect([...dockOpenPanes(kept), ...closed(kept)]).not.toContain(CUSTOMIZE_PANE);
-    expect(stacks(kept)).toEqual(stacks(defaultToolLayout(dockOf())));
+    expect(stacks(kept)).toEqual([]);
+    expect(panesIn(kept.root)).toEqual(['draw', DRAWING_PANE]);
     const shut = keptLayout(closeDockPane(layout, CUSTOMIZE_PANE, dock.options), dock.options);
     expect(closed(shut)).not.toContain(CUSTOMIZE_PANE);
   });
@@ -471,14 +449,13 @@ describe('keptLayout', () => {
 describe('snapshotOf', () => {
   it('keeps the windows a user auto-hid (ng-bootstrap#494)', () => {
     const layout = defaultToolLayout(dockOf());
-    const [first] = stacks(layout);
     const hidden: DockLayoutSnapshot = {
       ...layout,
-      floating: layout.floating.slice(1),
-      autoHidden: [{ side: 'left', panes: first, activePane: first[0], at: [{ kind: 'floating', bounds: layout.floating[0].bounds }] }],
+      root: { kind: 'stack', panes: [DRAWING_PANE] },
+      autoHidden: [{ side: 'left', panes: ['draw'], activePane: 'draw', at: [{ kind: 'floating', bounds: { left: 40, top: 60 } }] }],
     };
     const snapshot = snapshotOf(hidden);
     expect(snapshot.autoHidden).toEqual(hidden.autoHidden);
-    expect(dockOpenPanes(withToolPaneShown(snapshot, STYLES_PANE, dockOf()))).toEqual(expect.arrayContaining(first));
+    expect(dockOpenPanes(withToolPaneShown(snapshot, STYLES_PANE, dockOf()))).toContain('draw');
   });
 });

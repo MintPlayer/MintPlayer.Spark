@@ -15,6 +15,12 @@ export function barMessages(t: Translate): Partial<ButtonBarMessages> {
   const move = (key: string) => (m: Move): string => fill(key, m.item, m.position, m.count, m.list ?? '');
   return {
     more: t('app.barMore'),
+    flyoutHint: t('app.barFlyoutHint'),
+    flyoutName: (command) => (command === '' ? t('app.barFlyoutEmpty') : fill('app.barFlyoutName', command)),
+    makeFlyout: t('app.barMakeFlyout'),
+    removeFlyout: t('app.barRemoveFlyout'),
+    flyoutAdded: (command) => fill('app.barFlyoutAdded', command),
+    flyoutRemoved: (command) => fill('app.barFlyoutRemoved', command),
     instructions: t('app.barInstructions'),
     confirmReset: t('app.barConfirmReset'),
     // A window's only group is called what the window is.

@@ -1,19 +1,23 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import type { PackComponent, PackFile, PackFootprint, PackIndexEntry, PackLibrary, PackSymbol } from '@mintplayer/mercator-pcb';
-import { dictToNestedPo } from '@mintplayer/ng-spark/models';
+import { dictToNestedPo, type QueryResultItem } from '@mintplayer/ng-spark/models';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { fillText } from '../fill-text';
 import { DrawingUploadService, type PartModel } from '../import/drawing-upload.service';
-import { fetchModel } from './pcb-model-fetch';
-import { rowTypeResolver } from './pcb-component-rows';
-import { partId } from './pcb-parts';
+import { rowValue } from '../library/library-nodes';
+import { BASICS_SOURCE, type BasicDrawing, type BasicsData } from './basics';
+import { awaitModel } from './pcb-model-fetch';
+import { packagesOf, rowTypeResolver } from './pcb-component-rows';
+import { partId, partKey } from './pcb-parts';
 import {
   componentValues,
+  copiesOf,
   fileOf,
   MINE,
   overQuota,
+  ownRow,
   splitRef,
   splitUpstream,
   upstreamOf,
@@ -21,6 +25,7 @@ import {
   withVariant,
   type ComponentVariant,
   type MyCopies,
+  type PartKind,
   type PartRow,
   type PartsNeeded,
   type PcbUsage,
@@ -53,10 +58,25 @@ export interface ImportOutcome {
   readonly skipped: readonly string[];
 }
 
+/** The user's own parts, and each component's page, as its row of the query names it. */
+export interface MyParts {
+  readonly rows: readonly PartRow[];
+  readonly hrefs: ReadonlyMap<string, string>;
+}
+
+/** A built-in component with the one footprint it is placed with, as the Parts window offers it (command UI PRD D44). */
+export interface ShippedComponent {
+  readonly source: string;
+  readonly library: string;
+  /** The pack's version of it (#903, D28); null when the index has none. */
+  readonly version: string | null;
+  readonly component: PackComponent;
+}
+
 /** A built-in symbol or footprint, found by its reference. */
 interface FoundPart<T> {
   readonly part: T;
-  readonly file: PackFile;
+  readonly file: Pick<PackFile, 'source' | 'licence'>;
   readonly library: string;
   readonly upstream: string;
   /** The pack's version of it (its index hash), which a copy records (#903, D28); null when the index has none. */
@@ -72,6 +92,9 @@ async function readPackJson<T>(url: string): Promise<T> {
   if (!response.ok || response.body === null) throw new Error(`${url} answered ${response.status}.`);
   return (await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json()) as T;
 }
+
+/** How many components one page of the user's list has. */
+const TAKE = 1000;
 
 /** A pack file's address: each segment of its path escaped, as a LibrePCB library's name has spaces. */
 const packUrl = (file: PackFile): string => `/packs/${file.path.split('/').map(encodeURIComponent).join('/')}`;
@@ -117,9 +140,83 @@ export class PcbPartsLibraryService {
     return load;
   }
 
+  private basicsLoad: Promise<BasicsData> | null = null;
+  /** The symbols and footprints the Basics came with, by `kind source library:name`: copying one needs neither the index nor its library. */
+  private readonly known = new Map<string, FoundPart<PackSymbol | PackFootprint>>();
+
+  /** The Basics (command UI PRD D44, D54): one small file with all they name, read on first use. */
+  basics(): Promise<BasicsData> {
+    this.basicsLoad ??= readPackJson<BasicsData>('/packs/basics.json.gz').then(
+      (data) => {
+        const keep = (kind: 'symbol' | 'footprint', { library, licence, hash, part }: BasicDrawing<PackSymbol | PackFootprint>): void => {
+          const file = { source: BASICS_SOURCE, licence };
+          this.known.set(`${kind} ${BASICS_SOURCE} ${library}:${part.name}`, { part, file, library, upstream: upstreamOf(BASICS_SOURCE, library, part.name), version: hash });
+        };
+        for (const drawing of data.symbols) keep('symbol', drawing);
+        for (const drawing of data.footprints) keep('footprint', drawing);
+        return data;
+      },
+      (error: unknown) => {
+        this.basicsLoad = null;
+        throw error;
+      },
+    );
+    return this.basicsLoad;
+  }
+
+  /** The user's own symbols, footprints and components. A kind the user holds no right of answers 404, and has none. */
+  async myParts(): Promise<MyParts> {
+    const hrefs = new Map<string, string>();
+    const drawings = async (kind: 'PcbSymbol' | 'PcbFootprint', part: PartKind): Promise<PartRow[]> => {
+      const listed = await firstValueFrom(
+        this.http.get<{ drawings: { key: string; name: string; library: string | null; upstream: string | null; upstreamVersion?: string | null }[] }>(
+          `/api/mercator/drawings?kind=${kind}`,
+        ),
+      ).catch(() => ({ drawings: [] }));
+      return listed.drawings.map((drawing) =>
+        ownRow(part, { id: drawing.key, name: drawing.name, library: drawing.library, upstream: drawing.upstream, upstreamVersion: drawing.upstreamVersion }),
+      );
+    };
+    const components = async (): Promise<PartRow[]> => {
+      const items: QueryResultItem[] = [];
+      let versions: ReadonlyMap<string, string>;
+      try {
+        // Beside the query, which sends only the columns it draws: a version is a hash, and no column.
+        versions = await this.componentVersions();
+        for (let skip = 0; ; skip += TAKE) {
+          const page = await this.spark.executeQuery('my-components', { skip, take: TAKE });
+          items.push(...(page.items ?? []));
+          if ((page.items?.length ?? 0) < TAKE) break;
+        }
+      } catch {
+        return [];
+      }
+      const text = (item: QueryResultItem, key: string) => (rowValue(item, key) as string | null | undefined) ?? null;
+      for (const item of items) if (item.href) hrefs.set(item.id, item.href);
+      return items.map((item) =>
+        ownRow('component', {
+          id: item.id,
+          name: text(item, 'Name') ?? '',
+          library: text(item, 'Library'),
+          upstream: text(item, 'Upstream'),
+          upstreamVersion: versions.get(item.id) ?? null,
+          description: text(item, 'Description'),
+        }),
+      );
+    };
+    const rows = await Promise.all([drawings('PcbSymbol', 'symbol'), drawings('PcbFootprint', 'footprint'), components()]);
+    return { rows: rows.flat(), hrefs };
+  }
+
   /** How many parts the user has, and may have. */
   usage(): Promise<PcbUsage> {
     return firstValueFrom(this.http.get<PcbUsage>('/api/mercator/library/pcb-usage'));
+  }
+
+  /** The built-in version each of the user's copied components stands at (#903), by its id. One without a stamp is not in it. */
+  async componentVersions(): Promise<ReadonlyMap<string, string>> {
+    const { versions } = await firstValueFrom(this.http.get<{ versions: { id: string; version: string }[] }>('/api/mercator/library/component-versions'));
+    return new Map(versions.map(({ id, version }) => [id, version] as const));
   }
 
   /** A built-in row's part, as its library file has it, with the file. */
@@ -166,6 +263,50 @@ export class PcbPartsLibraryService {
     }
     // The one variant the user chose (D14): the component's other footprint choices are not copied.
     return this.copyComponent(row, upstream, withVariant(component, variant), copies, version);
+  }
+
+  /**
+   * The user's own copy of a built-in component with the footprint it is offered with (command UI PRD D44), made when they have none. `copy`
+   * looks at the component alone; here a resistor for through holes is not the 0805 one copied before, though both are KiCad's `R`. A second
+   * copy of one component has its footprint in its name.
+   */
+  async ownComponent(shipped: ShippedComponent, mine: readonly PartRow[]): Promise<CopyOutcome> {
+    const { source, library, component, version } = shipped;
+    const upstream = upstreamOf(source, library, component.name);
+    const copies = copiesOf(mine);
+    const reference = component.footprints[0]?.footprint;
+    const wanted = reference === undefined ? null : splitRef(reference);
+    const same = mine.filter((row) => row.kind === 'component' && row.upstream === upstream && row.id !== null);
+    // The user may have several copies of that footprint: any of them is it.
+    const footprints = new Set(
+      mine.filter((row) => row.kind === 'footprint' && wanted !== null && row.upstream === upstreamOf(source, wanted.library, wanted.name)).map((row) => row.id!),
+    );
+    for (const row of same) {
+      const first = packagesOf(await this.spark.get('pcbcomponent', row.id!))[0]?.footprint ?? null;
+      if (first === null ? reference === undefined : footprints.has(partKey(first))) return { id: row.id!, made: false };
+    }
+    const name = same.length === 0 || wanted === null ? component.name : `${component.name} (${wanted.name})`;
+    return this.copyComponent({ source, library }, upstream, { ...component, name } as PackComponent, copies, version);
+  }
+
+  /** A built-in component of the index with the chosen footprint, for {@link ownComponent}: one of its own, or one its filters offer (D15). */
+  async shipped(row: PartRow, variant = 0): Promise<ShippedComponent> {
+    const { component } = await this.builtIn(row);
+    if (component === undefined) throw new Error(this.missing(row.library, row.name));
+    const version = await this.versionOf('component', row.source, row.library, row.name);
+    if (component.footprints.length > 0) return { source: row.source, library: row.library, version, component: withVariant(component, variant) };
+    const offered = (await this.fittingVariants(row))[variant];
+    return { source: row.source, library: row.library, version, component: offered === undefined ? component : await this.withOfferedFootprint(row.source, component, offered.footprint) };
+  }
+
+  /** A built-in component's pictures: its first gate's symbol, and the footprint chosen for it, each null when it has none. */
+  async drawingsOf({ source, component }: ShippedComponent): Promise<{ symbol: PackSymbol | null; footprint: PackFootprint | null }> {
+    const gate = component.gates[0]?.symbol;
+    const footprint = component.footprints[0]?.footprint;
+    return {
+      symbol: gate === undefined ? null : (await this.find(source, gate, 'symbol')).part,
+      footprint: footprint === undefined ? null : (await this.find(source, footprint, 'footprint')).part,
+    };
   }
 
   private readonly fitting = new Map<string, Promise<ComponentVariant[]>>();
@@ -234,15 +375,15 @@ export class PcbPartsLibraryService {
   }
 
   /**
-   * The 3D models of the footprints about to be copied, from the mirror (#876, D11, D29). A model still being downloaded throws the
-   * sentence that says so, so the copy is never made without it silently; one the mirror cannot get is left out and `unavailable`
+   * The 3D models of the footprints about to be copied, from the mirror (#876, D11, D29). A model being downloaded is waited for; one that
+   * takes too long throws the sentence that says so, so the copy is never made without it silently; one the mirror cannot get is left out and `unavailable`
    * says so, for the copy to carry its generated body and tell the user.
    */
   private async fetchModels(footprints: readonly PackFootprint[]): Promise<{ files: Map<PackFootprint, PartModel>; unavailable: boolean }> {
     const files = new Map<PackFootprint, PartModel>();
     let unavailable = false;
     for (const footprint of footprints) {
-      const got = await fetchModel(footprint.model);
+      const got = await awaitModel(footprint.model);
       if (got.state === 'downloading') throw new Error(this.lang.t('app.pcbModelDownloading'));
       if (got.state === 'ready') files.set(footprint, { file: got.file, model: got.model });
       else if (got.state === 'unavailable') unavailable = true;
@@ -316,7 +457,7 @@ export class PcbPartsLibraryService {
     return { symbols: await listed('PcbSymbol'), footprints: await listed('PcbFootprint'), components: new Map() };
   }
 
-  private async copyComponent(row: PartRow, upstream: string, component: PackComponent, copies: MyCopies, version: string | null): Promise<CopyOutcome> {
+  private async copyComponent(row: Pick<PartRow, 'source' | 'library'>, upstream: string, component: PackComponent, copies: MyCopies, version: string | null): Promise<CopyOutcome> {
     const made: string[] = [];
     try {
       const { ids, unavailable } = await this.ownParts(row.source, component, copies, made);
@@ -396,6 +537,8 @@ export class PcbPartsLibraryService {
 
   /** A component's symbol or footprint, `library:name`, in the same source's packs. */
   private async find<K extends 'symbol' | 'footprint'>(source: string, ref: string, kind: K): Promise<FoundPart<K extends 'symbol' ? PackSymbol : PackFootprint>> {
+    const basic = this.known.get(`${kind} ${source} ${ref}`);
+    if (basic !== undefined) return basic as FoundPart<K extends 'symbol' ? PackSymbol : PackFootprint>;
     const split = splitRef(ref);
     const index = await this.index();
     const file = split === null ? undefined : fileOf(index.files, source, split.library);

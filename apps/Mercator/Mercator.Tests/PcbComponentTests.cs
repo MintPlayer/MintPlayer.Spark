@@ -290,6 +290,38 @@ public sealed class PcbComponentTests : MercatorTest
     }
 
     [Fact]
+    public async Task The_versions_name_the_callers_own_stamped_copies()
+    {
+        // #903, D28: the parts page compares each copy's stamp with the packs. Its query can't send one: no column draws it.
+        await SeedAsync(Alice.Id!, 2);
+        using (var session = Store.OpenSession())
+        {
+            await session.StoreAsync(Copy(Alice, "0123456789abcdef0123456789abcdef"), "pcbcomponents/alice-stamped");
+            await session.StoreAsync(Copy(Alice, null), "pcbcomponents/alice-unknown");
+            await session.StoreAsync(Copy(Bob, "fedcba9876543210fedcba9876543210"), "pcbcomponents/bob-stamped");
+            await session.SaveChangesAsync();
+        }
+
+        async Task<IResult> VersionsAsync(User user, HeldRights rights)
+        {
+            using var scope = Container(user, rights: rights).CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<PcbComponentService>().VersionsAsync(default);
+        }
+
+        var pcb = new HeldRights($"{PcbKinds.NewPcbSymbol}/Drawing");
+        var answer = JsonSerializer.SerializeToElement(((IValueHttpResult)await VersionsAsync(Alice, pcb)).Value, JsonSerializerOptions.Web);
+        var only = answer.GetProperty("versions").EnumerateArray().ToList().Should().ContainSingle().Which;
+        only.GetProperty("id").GetString().Should().Be("pcbcomponents/alice-stamped");
+        only.GetProperty("version").GetString().Should().Be("0123456789abcdef0123456789abcdef");
+
+        (await VersionsAsync(Alice, new HeldRights())).Should().BeOfType<NotFound>();
+        (await VersionsAsync(Anonymous, pcb)).Should().BeOfType<UnauthorizedHttpResult>();
+
+        static PcbComponent Copy(User owner, string? version)
+            => new() { Name = "R", CreatedBy = owner.Id, Upstream = "kicad/Device:R", UpstreamVersion = version };
+    }
+
+    [Fact]
     public void Without_the_packs_there_is_no_built_in_component()
     {
         // A development checkout before `Mercator.Pcb.Packs:packs`, or a folder that is not there: every copy is refused.
