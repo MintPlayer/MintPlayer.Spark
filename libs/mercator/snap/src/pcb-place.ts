@@ -684,7 +684,7 @@ async function placeFootprint(io: CommandIo, choice: PlaceChoice): Promise<void>
   let bottom = false;
   for (;;) {
     const answer = await io.point({
-      prompt: 'pcbPlaceBoardAt',
+      prompt: 'pcbPlaceFootprintAt',
       options: [ROTATE, FLIP],
       keys: true,
       enter: true,

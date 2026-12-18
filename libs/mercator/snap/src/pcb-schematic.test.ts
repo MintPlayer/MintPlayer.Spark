@@ -407,11 +407,12 @@ describe('PLACE on the board and on a sheet (D26)', () => {
     readonly dialogs: { dialog: string; data: unknown }[];
     readonly modified: { name: string; op: PcbOp }[];
     readonly said: string[];
+    readonly prompts: { prompt: string; fills?: readonly string[] }[];
   }
 
   /** PLACE on the given space, the dialogs answered in order, the clicks given in order and then Enter. */
   async function place(model: boolean, dialogs: unknown[], clicks: unknown[]): Promise<Ran> {
-    const ran: Ran = { dialogs: [], modified: [], said: [] };
+    const ran: Ran = { dialogs: [], modified: [], said: [], prompts: [] };
     const io = new Proxy({} as CommandIo, {
       get: (_target, key) => {
         if (key === 'then') return undefined;
@@ -422,7 +423,11 @@ describe('PLACE on the board and on a sheet (D26)', () => {
             ran.dialogs.push({ dialog: request.dialog, data: request.data });
             return dialogs.shift() ?? null;
           };
-        if (key === 'point') return async () => clicks.shift() ?? null;
+        if (key === 'point')
+          return async ({ prompt, fills }: { prompt: string; fills?: readonly string[] }) => {
+            ran.prompts.push({ prompt, fills });
+            return clicks.shift() ?? null;
+          };
         if (key === 'modify') return (name: string, _entities: unknown, change: PcbChange) => ran.modified.push({ name, op: change.op });
         return () => {
           throw new Error(`asked ${String(key)}`);
@@ -445,6 +450,8 @@ describe('PLACE on the board and on a sheet (D26)', () => {
     expect([first.at, first.rotation, first.bottom]).toEqual([[1.27, 2.54], 0, false]);
     expect([second.at, second.rotation, second.bottom]).toEqual([[5.08, 0], Math.PI / 2, true]);
     expect(ran.said).toEqual([]);
+    // Its own words: the tray's name a part and how many wait, and stood here with nothing filled in.
+    expect(new Set(ran.prompts.map(({ prompt }) => prompt))).toEqual(new Set(['pcbPlaceFootprintAt']));
   });
 
   it('says so for a component without a footprint, and copies nothing', async () => {

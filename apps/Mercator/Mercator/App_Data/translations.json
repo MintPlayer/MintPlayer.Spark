@@ -19139,6 +19139,11 @@
       "fr": "Choisissez un composant dans la fenêtre Composants",
       "nl": "Kies een onderdeel in het venster Onderdelen"
     },
+    "promptPcbPlaceFootprintAt": {
+      "en": "Place the part on the board [Enter to finish]",
+      "fr": "Placer le composant sur la carte [Entrée pour terminer]",
+      "nl": "Plaats het onderdeel op de printplaat [Enter om te stoppen]"
+    },
     "promptPcbPlaceholder": {
       "en": "Placeholder",
       "fr": "Espace réservé",
