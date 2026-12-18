@@ -2798,7 +2798,7 @@ on: P0–P4 are the MVP, design a 2-layer or 4-layer board with through-hole, SM
 - [x] P6: advanced layout (S9). The steps are §5.9. Merged as #872 (`08bbc436e`), which replaced #871.
 - [x] P7: the board in 3D. The steps are §5.10. Merged as #873 (`fbe278e3f`).
 - [x] P8: interchange. The steps are §5.11. Merged as #875 (`78a2efc53`), which closes the stages.
-- [ ] The follow-ups from the production demo (#876–#901), one pull request: `docs/mercator_pcb_followups_PRD.md`.
+- [x] The follow-ups from the production demo (#876–#904), merged as #902 (`a730b4873`): `docs/mercator_pcb_followups_PRD.md`.
 
 ## 8. Risks
 
