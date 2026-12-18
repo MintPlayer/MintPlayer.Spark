@@ -1,6 +1,6 @@
 # Mercator PCB: the follow-ups from the production demo (#876–#901) — PRD and plan
 
-**Status (2026-12-18):** built, merged as #902 (`a730b4873`) and deployed; the hand checks are being done (§0). D1–D31 in §3,
+**Status (2026-12-18):** built, merged as #902 (`a730b4873`) and deployed; the hand checks are done but for I8 (§0). D1–D31 in §3,
 where "owner" marks the owner's answers and the rest are Claude's, open to the owner's override.
 
 - **Where it comes from:** the PCB unit (#851, `docs/mercator_pcb_PRD.md`) is merged in full (P0–P8, #864–#875). On
@@ -15,7 +15,7 @@ where "owner" marks the owner's answers and the rest are Claude's, open to the o
 ## 0. Resume here
 
 - **NOW (2026-12-18):** #902 is merged and deployed, and the model mirror on production is filled (36 sampled models all
-  answered 200). The hand checks run on `fix/851-pcb-hand-checks`, with what they find fixed there.
+  answered 200). The hand checks are done, and what they found is fixed on `fix/851-pcb-hand-checks`. Only I8 is left, for the owner.
 - **Checked by hand, right:** both transforms of a library model (S3, S4, by measurement); a copy that fetches its model, one whose
   model can't be had (it says so and takes the generated body), and one whose model is still being downloaded; #901's offer (Conn_01x04 lists the 1x04
   connectors in about 2 s; SW_DIP_x04 offers none, because KiCad's own filter `SW?DIP?x4*` matches none of its footprints).
@@ -31,8 +31,14 @@ where "owner" marks the owner's answers and the rest are Claude's, open to the o
   line like the LED. The parts page's preview had hidden it: it drew a text's height as a font size, so KiCad's texts were too small
   there; it now draws the capitals as high as a sheet does.
   - The packs change with it, so a copy of such a symbol made before says that the library has a newer version (#903), rightly.
-- **Still to check by hand:** a copy with its library model shown in BOARD3D, #895 on a sheet, #889's redraw, D9's look, and I8
-  from #851 (`kicad-cli`, a Gerber viewer, real EAGLE and EasyEDA files).
+- **Checked by hand since, right (2026-12-18):**
+  - #895 on a sheet, with the corrected text; and #903's notice and update, on the LED copied before the correction.
+  - A copied connector in BOARD3D: its library model stands on its pads, beside the LED's generated body.
+  - D9: an autorouted track reads as a faint ridge under green, matte black and white. White silkscreen on a white mask is nearly
+    invisible, as on a real board.
+  - #889: in the footprint editor, Hidden takes away that layer alone, Snap and Frozen change nothing on screen, and Edit brings back the
+    same picture to the byte. A line drawn in between stays.
+- **Still to check by hand, by the owner:** I8 from #851 (`kicad-cli`, a Gerber viewer, real EAGLE and EasyEDA files).
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored
   `tmp/pcb-demo/` (`attention.md`, `findings.md`). Nothing from there enters the repository.
 
