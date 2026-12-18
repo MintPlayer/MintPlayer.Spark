@@ -122,6 +122,12 @@ export class PcbPartsLibraryService {
     return firstValueFrom(this.http.get<PcbUsage>('/api/mercator/library/pcb-usage'));
   }
 
+  /** The built-in version each of the user's copied components stands at (#903), by its id. One without a stamp is not in it. */
+  async componentVersions(): Promise<ReadonlyMap<string, string>> {
+    const { versions } = await firstValueFrom(this.http.get<{ versions: { id: string; version: string }[] }>('/api/mercator/library/component-versions'));
+    return new Map(versions.map(({ id, version }) => [id, version] as const));
+  }
+
   /** A built-in row's part, as its library file has it, with the file. */
   async builtIn(row: PartRow): Promise<{ file: PackFile; symbol?: PackSymbol; footprint?: PackFootprint; component?: PackComponent }> {
     const index = await this.index();

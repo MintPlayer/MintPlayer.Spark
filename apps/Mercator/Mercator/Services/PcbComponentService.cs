@@ -39,6 +39,23 @@ public sealed partial class PcbComponentService
         });
     }
 
+    /// <summary>
+    /// The version each of the caller's copied components stands at, by the component's id (#903, D28); one without a stamp is
+    /// left out. The parts page can't read it from its query: a query sends only the columns it draws, and a hash is no column.
+    /// A caller without a PCB right (D25) is answered as if there were no such address.
+    /// </summary>
+    public async Task<IResult> VersionsAsync(CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        if (!await PcbKinds.MayAnyAsync(permissions, ct)) return TypedResults.NotFound();
+        // Not stale: the page asks again right after a copy. One page, as the quota bounds it.
+        var components = await PageOfAsync(session, userId, 0, quotas.Value.MaxPcbComponents, ct);
+        return TypedResults.Ok(new
+        {
+            versions = components.Where(c => c.UpstreamVersion is not null).Select(c => new { id = c.Id, version = c.UpstreamVersion }),
+        });
+    }
+
     /// <summary>Why <paramref name="userId"/> may not make another component, or null while one more fits (D24).</summary>
     public async Task<MercatorRefusal?> NewComponentRefusalAsync(string userId, CancellationToken ct)
     {

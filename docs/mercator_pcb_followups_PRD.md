@@ -21,6 +21,10 @@ where "owner" marks the owner's answers and the rest are Claude's, open to the o
   connectors in about 2 s; SW_DIP_x04 offers none, because KiCad's own filter `SW?DIP?x4*` matches none of its footprints).
 - **Found and fixed by it:** the models endpoint answered without a sign-in (§8); the list of fitting footprints scrolled
   sideways on a long name.
+- **Found and fixed too:** a copied component never knew its version (#903). It was stored, but the parts page read it from its
+  query, and a query sends only the columns it draws (Spark's #264 G-Q4). So every copied component said "Copied before versions
+  were kept", and none could say that a newer one exists. `GET /api/mercator/library/component-versions` now answers them.
+  Symbols and footprints were right: they come from Mercator's own drawing list.
 - **Still to check by hand:** a copy with its library model shown in BOARD3D, #895 on a sheet, #889's redraw, D9's look, and I8
   from #851 (`kicad-cli`, a Gerber viewer, real EAGLE and EasyEDA files).
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored

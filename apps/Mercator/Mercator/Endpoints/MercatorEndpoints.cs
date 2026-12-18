@@ -572,6 +572,19 @@ internal sealed partial class PcbUsageEndpoint : IGetEndpoint
     public Task<IResult> HandleAsync(HttpContext httpContext) => components.UsageAsync(httpContext.RequestAborted);
 }
 
+/// <summary>
+/// <c>GET /api/mercator/library/component-versions</c>: the built-in version each of the caller's copied components stands at
+/// (docs/mercator_pcb_followups_PRD.md D28), so the parts page can say when the library has a newer one.
+/// </summary>
+[MemberOf<MercatorLibraryGroup>]
+internal sealed partial class ComponentVersionsEndpoint : IGetEndpoint
+{
+    public static string Path => "/component-versions";
+    [Inject] private readonly PcbComponentService components;
+
+    public Task<IResult> HandleAsync(HttpContext httpContext) => components.VersionsAsync(httpContext.RequestAborted);
+}
+
 /// <summary>The caller's projects (docs/mercator_pcb_PRD.md D21): what the project page reads and changes beside Spark's own saves.</summary>
 internal sealed class MercatorProjectsGroup : IEndpointGroup
 {
