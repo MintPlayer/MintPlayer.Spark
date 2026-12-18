@@ -168,7 +168,17 @@ describe('CustomizePanelComponent', () => {
     expect((stored['toolChanges'] as unknown[]).length).toBe(1);
   });
 
+  it('lists the windows there are, and none of the set’s spare ones (command UI PRD D61)', async () => {
+    await mount();
+    const listed = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-customize-window]')].map((row) => row.getAttribute('data-customize-window'));
+    expect(listed()).toEqual(['draw']);
+    expect(names()).toContain('annotate');
+    await choose('autocad');
+    expect(listed()).toEqual(['draw', 'modify']);
+  });
+
   it('asks its owner to show, to hide and to bring a window to the front', async () => {
+    stored = { ...stored, toolPreset: 'autocad' };
     await mount();
     const asked: string[] = [];
     fixture.componentInstance.toggled.subscribe((pane) => asked.push(`toggle ${pane}`));

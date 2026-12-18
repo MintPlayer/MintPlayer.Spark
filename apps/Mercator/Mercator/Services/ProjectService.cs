@@ -14,6 +14,9 @@ public sealed record ProjectDocument(string? Type, string? Id);
 /// <summary>A change to a project's members (docs/mercator_pcb_PRD.md D21): the documents to add, and the ones to take out. Nothing is deleted.</summary>
 public sealed record ProjectMembersRequest(List<ProjectDocument>? Add, List<ProjectDocument>? Remove);
 
+/// <summary>A drawing to put in the projects of another (docs/mercator_command_ui_PRD.md D56): both by id.</summary>
+public sealed record ProjectBesideRequest(string? Drawing, string? Beside);
+
 /// <summary>
 /// A user's projects (docs/mercator_pcb_PRD.md D21, D24, §5.8 J1, J3): the quota, the rules of the members, and what the project
 /// page reads. The server reads a drawing's metadata only (D32): its name, kind, modified time and <see cref="Drawing.Links"/>.
@@ -310,5 +313,43 @@ public sealed partial class ProjectService
         project.ModifiedBy = access.UserId;
         await session.SaveChangesAsync(ct);
         return TypedResults.Ok(new { members = members.Count });
+    }
+
+    /// <summary>
+    /// <c>POST /api/mercator/projects/beside</c>: puts a drawing in every project that lists another one (docs/mercator_command_ui_PRD.md
+    /// D56: a design's new enclosure). When none does, the two get a project of their own, named after the other one. The same rules
+    /// as a save of the project, and nothing is saved when one refuses.
+    /// </summary>
+    public async Task<IResult> PutBesideAsync(ProjectBesideRequest request, CancellationToken ct)
+    {
+        if (access.UserId is not { } userId) return TypedResults.Unauthorized();
+        if (string.IsNullOrWhiteSpace(request.Drawing) || string.IsNullOrWhiteSpace(request.Beside))
+            return new MercatorRefusal(400, "project.memberShape", "Each row names exactly one document.").ToResult();
+        var (added, besideId) = (request.Drawing.ToLowerInvariant(), request.Beside.ToLowerInvariant());
+        var beside = await session.LoadAsync<Drawing>(besideId, ct);
+        if (beside is null || beside.CreatedBy != userId) return TypedResults.NotFound();
+
+        var now = DateTimeOffset.UtcNow;
+        bool Lists(Project project, string id) => project.Members.Any(m => string.Equals(m.Drawing, id, StringComparison.OrdinalIgnoreCase));
+        var own = await Pages(session.Query<Project>(DrawingService.IndexWait).Where(p => p.CreatedBy == userId), p => p.Id!, ct);
+        var holders = own.Where(p => Lists(p, besideId)).ToList();
+        if (holders.Count == 0)
+        {
+            if (await NewProjectRefusalAsync(userId, ct) is { } full) return full.ToResult();
+            // This store is not Spark's save, so the owner History stamps is set here, as for a drawing.
+            var made = new Project { Name = beside.Name, Members = [RowOf(DrawingType, besideId)], CreatedBy = userId, CreatedAt = now };
+            await session.StoreAsync(made, ct);
+            holders.Add(made);
+        }
+        foreach (var project in holders.Where(p => !Lists(p, added)))
+        {
+            List<ProjectMember> members = [.. project.Members, RowOf(DrawingType, added)];
+            if (await CheckMembersAsync(members, project.Members, ct) is { } refusal) return refusal.ToResult();
+            project.Members = members;
+            project.ModifiedAt = now;
+            project.ModifiedBy = userId;
+        }
+        await session.SaveChangesAsync(ct);
+        return TypedResults.Ok(new { projects = holders.Select(p => p.Id) });
     }
 }

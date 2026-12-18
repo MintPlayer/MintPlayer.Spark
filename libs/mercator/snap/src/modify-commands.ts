@@ -13,6 +13,7 @@ import {
   segmentLength,
   sub,
   TAU,
+  type CombineHow,
   type CommandInfo,
   type Segment,
   type Vec2,
@@ -559,6 +560,24 @@ async function join(io: CommandIo): Promise<void> {
   io.modify('join', entities, { kind: 'kernel', op: { op: 'join' } });
 }
 
+/** UNION and INTERSECT (command UI PRD D38): the selected closed shapes as one, or what they have in common. */
+function combine(how: CombineHow): CommandRun {
+  return async (io) => {
+    const entities = await io.select({ prompt: 'combineShapes' });
+    if (entities.length === 0) return;
+    if (entities.length === 1) io.say('combineTwo');
+    else io.modify(how, entities, { kind: 'kernel', op: { op: 'combine', how, tools: 0 } });
+  };
+}
+
+/** SUBTRACT: the shapes to keep, then the ones to take away from them. */
+async function subtract(io: CommandIo): Promise<void> {
+  const kept = await io.select({ prompt: 'subtractFrom' });
+  if (kept.length === 0) return;
+  const tools = (await io.select({ prompt: 'subtractShapes', fresh: true })).filter((tool) => !kept.some((entity) => entity.handle === tool.handle));
+  if (tools.length > 0) io.modify('subtract', [...kept, ...tools], { kind: 'kernel', op: { op: 'combine', how: 'subtract', tools: tools.length } });
+}
+
 /** EXPLODE: each selected polyline into its lines and arcs, each insert into its block's entities. */
 async function explode(io: CommandIo): Promise<void> {
   const entities = await io.select({ prompt: 'selectObjects' });
@@ -878,6 +897,9 @@ export const MODIFY_COMMANDS: readonly ModifyCommand[] = [
   { id: 'fillet', group: 'modify', aliases: ['F'], run: fillet, pcb: 'guarded' },
   { id: 'break', group: 'modify', aliases: ['BR'], run: breakObject, pcb: 'guarded' },
   { id: 'join', group: 'modify', aliases: ['J'], run: join, pcb: 'guarded' },
+  { id: 'union', group: 'modify', aliases: ['UNI'], run: combine('union'), pcb: 'guarded' },
+  { id: 'subtract', group: 'modify', aliases: ['SU'], run: subtract, pcb: 'guarded' },
+  { id: 'intersect', group: 'modify', aliases: ['IN'], run: combine('intersect'), pcb: 'guarded' },
   { id: 'explode', group: 'modify', aliases: ['X'], run: explode, pcb: 'guarded' },
   { id: 'array', group: 'modify', aliases: ['AR'], run: array },
   { id: 'arrayrect', group: 'modify', aliases: [], run: arrayRect },

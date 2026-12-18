@@ -17,6 +17,9 @@ export type CommandGroup = 'draw' | 'modify' | 'survey' | 'annotate' | 'measure'
  */
 export type PcbUse = 'allow' | 'guarded' | 'refuse';
 
+/** Where a PCB design's command works: on its board, which is model space, or on a sheet of its schematic. */
+export type PcbSpace = 'board' | 'sheet';
+
 /** What the registry knows of a command: its English id, its group, and its AutoCAD-compatible aliases. */
 export interface CommandInfo {
   readonly id: string;
@@ -25,29 +28,12 @@ export interface CommandInfo {
   readonly aliases: readonly string[];
   /** What it does in a PCB drawing; absent is {@link pcbUseOf}'s default. */
   readonly pcb?: PcbUse;
+  /** The space of a PCB design it belongs to: the page goes there before the command starts. Absent, it runs where the user is. */
+  readonly pcbSpace?: PcbSpace;
 }
 
 /** A command's use in a PCB drawing: its own, or else `refuse` for the survey commands and `allow` for the rest. */
 export const pcbUseOf = (command: CommandInfo): PcbUse => command.pcb ?? (command.group === 'survey' ? 'refuse' : 'allow');
-
-/** Lower case, without accents: how the palette compares names ("décaler" is "decaler"). */
-const folded = (text: string): string =>
-  text
-    .normalize('NFD')
-    .replace(/\p{Mn}/gu, '')
-    .toLowerCase()
-    .trim();
-
-/** Whether the letters of `query` stand in `text` in order. */
-function inOrder(text: string, query: string): boolean {
-  let at = 0;
-  for (const letter of query) {
-    at = text.indexOf(letter, at);
-    if (at < 0) return false;
-    at++;
-  }
-  return true;
-}
 
 /** The commands, by every id and alias they answer to. */
 export class CommandRegistry<T extends CommandInfo> {
@@ -77,37 +63,6 @@ export class CommandRegistry<T extends CommandInfo> {
   /** A group's commands, in the registry's order: the toolbar's. */
   group(group: CommandGroup): T[] {
     return this.commands.filter((command) => command.group === group);
-  }
-
-  /**
-   * The palette's matches (Ctrl+K), best first, in the registry's order among equals:
-   * 1. an exact id or alias;
-   * 2. a localized name starting with the query;
-   * 3. an id starting with it;
-   * 4. a word of the name starting with it;
-   * 5. a name containing it;
-   * 6. from three letters, the query's letters in the name in order.
-   * Accents and case are ignored. An empty query lists every command.
-   */
-  search(query: string, nameOf: (command: T) => string, limit = 20): T[] {
-    const q = folded(query);
-    if (q === '') return this.commands.slice(0, limit);
-    const ranked: { command: T; rank: number; order: number }[] = [];
-    this.commands.forEach((command, order) => {
-      const name = folded(nameOf(command));
-      const id = command.id.toLowerCase();
-      let rank: number;
-      if (id === q || command.aliases.some((alias) => alias.toLowerCase() === q)) rank = 0;
-      else if (name.startsWith(q)) rank = 1;
-      else if (id.startsWith(q)) rank = 2;
-      else if (name.split(/[\s\-/]+/).some((word) => word.startsWith(q))) rank = 3;
-      else if (name.includes(q)) rank = 4;
-      else if (q.length >= 3 && inOrder(name, q)) rank = 5;
-      else return;
-      ranked.push({ command, rank, order });
-    });
-    ranked.sort((a, b) => a.rank - b.rank || a.order - b.order);
-    return ranked.slice(0, limit).map(({ command }) => command);
   }
 }
 

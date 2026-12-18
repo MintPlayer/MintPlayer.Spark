@@ -637,6 +637,21 @@ internal sealed partial class ChangeProjectMembersEndpoint : IPostEndpoint<Proje
         => projects.ChangeMembersAsync(Key, request, cancellationToken);
 }
 
+/// <summary>
+/// <c>POST /api/mercator/projects/beside</c> with <c>{ drawing, beside }</c>, two drawings by id: puts the one in every project of the
+/// other, or in a new one named after it (docs/mercator_command_ui_PRD.md D56).
+/// </summary>
+[MemberOf<MercatorProjectsGroup>]
+internal sealed partial class PutBesideEndpoint : IPostEndpoint<ProjectBesideRequest>
+{
+    public static string Path => "/beside";
+    static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.Save(builder);
+    [Inject] private readonly ProjectService projects;
+
+    public override Task<IResult> HandleAsync(ProjectBesideRequest request, CancellationToken cancellationToken)
+        => projects.PutBesideAsync(request, cancellationToken);
+}
+
 /// <summary>The starter style drawing (docs/mercator_styles_symbols_PRD.md D46, S10): read by everyone, copied by users.</summary>
 internal sealed class MercatorStarterGroup : IEndpointGroup
 {

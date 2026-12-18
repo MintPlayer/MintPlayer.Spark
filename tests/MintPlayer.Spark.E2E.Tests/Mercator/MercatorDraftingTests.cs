@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -30,7 +31,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await UploadAsync(page, file ?? LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
-        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
+        await Pw.Expect(TopBar(page, "[data-viewer-undo]")).ToBeDisabledAsync();
         // An edit needs the lease (§5.36): with it, the saves' status shows.
         await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
@@ -40,7 +41,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
     }
 
     /// <summary>
-    /// Zoom Out once in the Navigate window (§5.50: twice the drawing units per pixel, about the canvas's centre), and where
+    /// Zoom Out once, behind Zoom's button (§5.50: twice the drawing units per pixel, about the canvas's centre), and where
     /// a drawing point is then. Zoom extents leaves the lines 0.375 units (about 8 px) from the canvas's top and bottom
     /// (<c>FIT_MARGIN</c> 1.05), too little room for a lasso round them: a lasso that started below the bottom line started
     /// below the canvas, and drew nothing (PR #765's first CI run).
@@ -54,13 +55,9 @@ public class MercatorDraftingTests : MercatorBrowserTest
             var (sx, sy) = screen(x, y);
             return (cx + (sx - cx) / 2, cy + (sy - cy) / 2);
         }
-        // Zoom is in the View window (the re-group, D12), a tab of the stack that opens on Select.
-        await page.Locator(".dock-tab[data-pane='navigate']").ClickAsync();
-        await Tool(page, "navigate", "zoomOut").ClickAsync();
+        await RunFlyoutToolAsync(page, "zoomExtents", "zoomOut");
         // The top line where it is drawn now: before the zoom, that spot lay between the middle line and the top one.
         await WaitForPixelsAsync(page, Around(Zoomed, 152004, 168022), lit => lit > 0, "the view zoomed out");
-        // Select back in front, as the stack opened: the callers arm the lasso, which View's tab hides.
-        await page.Locator(".dock-tab[data-pane='select']").ClickAsync();
         return Zoomed;
     }
 
@@ -239,12 +236,10 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await second.GotoAsync(page.Url);
         await WaitForViewerAsync(second);
         await Pw.Expect(second.Locator("[data-viewer-lease='elsewhere']")).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await Pw.Expect(Tool(second, "draw", "line")).ToBeDisabledAsync();
-        // A tab that only looks pans (§5.53, lasso PRD D10): Select and Lasso are off, in the Select window; Pan is in View.
-        await Pw.Expect(Tool(second, "select", "select")).ToBeDisabledAsync();
-        await Pw.Expect(Tool(second, "select", "lasso")).ToBeDisabledAsync();
-        await second.Locator(".dock-tab[data-pane='navigate']").ClickAsync();
-        await Pw.Expect(Tool(second, "navigate", "pan")).ToHaveAttributeAsync("aria-pressed", "true");
+        await Pw.Expect(Tool(second, "line")).ToBeDisabledAsync();
+        // A tab that only looks pans (§5.53, lasso PRD D10): Select is off.
+        await Pw.Expect(Tool(second, "select")).ToBeDisabledAsync();
+        await Pw.Expect(Tool(second, "pan")).ToHaveAttributeAsync("aria-pressed", "true");
         await WaitForPixelsAsync(second, EmptyStrip(screen, 152008, 168016, 168020), lit => lit > 0, "the saved line is in the drawing");
 
         // "Edit here" asks the holder, which hands it over.
@@ -449,7 +444,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var cross = page.Locator("[data-viewer-lasso-cancel]");
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
         var screen = await ZoomOutAsync(page, opened);
-        await Tool(page, "select", "lasso").ClickAsync();
+        await RunFlyoutToolAsync(page, "select", "lasso");
 
         // Taps place vertices and never pick (D4): the first one lies on the middle line and selects nothing. The check
         // is disabled until three are down (D19), and the first vertex is a close target (D18).
@@ -485,12 +480,12 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(selected).ToHaveCountAsync(1);
 
         // Add adds (D19): with the toggle on, a polygon round the top line joins the bottom one.
-        await Tool(page, "select", "selectAdd").ClickAsync();
+        await Tool(page, "selectAdd").ClickAsync();
         (double X, double Y)[] top = [(151999.7, 168018), (152010.5, 168018), (152010.5, 168026), (151999.7, 168026)];
         await TapPointsAsync(page, screen, top);
         await check.ClickAsync();
         await Pw.Expect(selected).ToHaveCountAsync(2);
-        await Tool(page, "select", "selectAdd").ClickAsync();
+        await Tool(page, "selectAdd").ClickAsync();
 
         // A one-finger drag between taps pans and keeps the vertices (D4, D5): the outline moves with the view.
         await page.Keyboard.PressAsync("Escape");
@@ -535,7 +530,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var check = page.Locator("[data-viewer-lasso-close]");
         var cross = page.Locator("[data-viewer-lasso-cancel]");
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
-        await Tool(page, "select", "lasso").ClickAsync();
+        await RunFlyoutToolAsync(page, "select", "lasso");
         await CommandAsync(page, "E");
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Select objects");
         var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
@@ -601,8 +596,8 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var outline = page.Locator("[data-viewer-select-lasso]");
         await Pw.Expect(page.Locator("[data-viewer-canvas]")).ToHaveAttributeAsync("data-viewer-snaps", "ready", new() { Timeout = Timeout });
         var screen = await ZoomOutAsync(page, opened);
-        // Lasso is armed in the Navigate window (M1).
-        await Tool(page, "select", "lasso").ClickAsync();
+        // Lasso stands behind Select's button (command UI PRD D9).
+        await RunFlyoutToolAsync(page, "select", "lasso");
 
         // Left to right is a window (D6): this concave loop holds the middle line (y = 168010 to 168015) wholly, and its spike
         // crosses the top line without holding it, so only the middle line is taken. The bottom line is outside.
@@ -661,7 +656,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var screen = await ZoomOutAsync(page, opened);
         var top = Around(screen, 152004, 168022);
         var bottom = Around(screen, 152009, 168004.5);
-        await Tool(page, "select", "lasso").ClickAsync();
+        await RunFlyoutToolAsync(page, "select", "lasso");
 
         await CommandAsync(page, "E");
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Select objects");
@@ -1135,6 +1130,25 @@ public class MercatorDraftingTests : MercatorBrowserTest
         EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "and it is still there when the drawing opens again");
     }
 
+    /// <summary>
+    /// Command UI PRD D65: the editor saves a second after the last change, and a link of the app took the page away before that,
+    /// with what was drawn last.
+    /// </summary>
+    [Fact]
+    public async Task What_was_drawn_just_before_a_link_leads_away_is_saved()
+    {
+        var (page, key) = await NewDrawingAsync("leave-at-once", "Leave");
+        await Pw.Expect(page.Locator("[data-viewer-save]")).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
+        await CommandAsync(page, "L");
+        await CommandAsync(page, "0,0");
+        await CommandAsync(page, "10,0");
+        await CommandAsync(page, "");
+        // The menu's group of drawings is folded, so the link is followed by script; it is the router's all the same.
+        await page.Locator("a[href^='/query/my-drawings']").First.EvaluateAsync("(link) => link.click()");
+        await page.WaitForURLAsync(url => url.Contains("/query/my-drawings", StringComparison.Ordinal), new() { Timeout = Timeout });
+        EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line is saved before the drawing closes");
+    }
+
     [Fact]
     public async Task The_tool_windows_run_their_tools_and_come_back_from_the_windows_menu()
     {
@@ -1142,45 +1156,38 @@ public class MercatorDraftingTests : MercatorBrowserTest
         var save = page.Locator("[data-viewer-save]");
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
 
-        // On a desktop the tools stand in windows along the drawing's right edge (owner, 2026-12-03, §5.50), clear of its
-        // middle, and the drawing keeps the main area's width under them.
-        var navigate = page.Locator("[data-tool-window='select']");
+        // On a desktop the tools stand in one column left of the drawing (command UI PRD D11, D61), which has the rest of the main
+        // area: nothing floats over it.
         var draw = page.Locator("[data-tool-window='draw']");
-        var modify = page.Locator("[data-tool-window='modify']");
-        await Pw.Expect(navigate).ToBeVisibleAsync();
         await Pw.Expect(draw).ToBeVisibleAsync();
-        await Pw.Expect(modify).ToBeVisibleAsync();
+        await Pw.Expect(page.Locator(".dock-floating")).ToHaveCountAsync(0);
         var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
         var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
-        Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the drawing fills the main area under the windows");
-        foreach (var window in new[] { navigate, draw, modify })
-        {
-            var box = (await window.BoundingBoxAsync())!;
-            box.X.Should().BeGreaterThan(canvas.X + canvas.Width * 0.5f, "the windows stand along the drawing's right edge, in two columns when they do not fit one");
-            (box.X + box.Width).Should().BeLessThanOrEqualTo(canvas.X + canvas.Width, "and inside it");
-        }
+        var column = (await draw.BoundingBoxAsync())!;
+        (column.X + column.Width).Should().BeLessThanOrEqualTo(canvas.X, "the tools stand left of the drawing");
+        Math.Abs(canvas.X + canvas.Width - main.X - main.Width).Should().BeLessThanOrEqualTo(1, "which reaches to the main area's edge");
+        Math.Abs(canvas.X - main.X - 238).Should().BeLessThanOrEqualTo(2, "the column is six buttons and its divider wide");
 
-        // The Select window (the re-group, D12; docs/mercator_lasso_select_PRD.md D13): Select, Lasso, the groups toggle and
-        // Quick select; the touch-only Add and Remove are hidden by a mouse's pointer. Select is armed, so it is pressed.
-        var firstRow = await navigate.Locator("[data-bb-action='command'] [data-tool]").EvaluateAllAsync<string[]>(
+        // Its first line is what is always at hand, and the touch-only Add and Remove are hidden by a mouse's pointer. Select is armed,
+        // so it is pressed.
+        var firstRow = await draw.Locator("[data-bb-action='command'] [data-tool]").EvaluateAllAsync<string[]>(
             "(els) => els.filter((e) => e.offsetParent !== null).slice(0, 6).map((e) => e.getAttribute('data-tool'))");
-        firstRow.Should().Equal("select", "lasso", "toggleGroups", "quickSelect");
-        await Pw.Expect(Tool(page, "select", "select")).ToHaveAttributeAsync("aria-pressed", "true");
-        await Pw.Expect(Tool(page, "select", "toggleGroups")).ToHaveAttributeAsync("aria-pressed", "true");
+        firstRow.Should().Equal("select", "pan", "zoomExtents", "measureDistance", "layers", "properties");
+        await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "true");
 
-        // Each window is as large as its bar (§5.52): no bar scrolls, and none lost a column.
-        foreach (var window in new[] { navigate, draw, modify })
-        {
-            var overflow = await window.EvaluateAsync<int>("(e) => Math.max(e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight)");
-            overflow.Should().BeLessThanOrEqualTo(0, "the dock sizes a window to its bar");
-        }
-        foreach (var window in new[] { draw, modify })
-        {
-            // Each group stands on lines of its own, and the longest of each window has more than six buttons.
-            var longest = await window.Locator("[data-bb-action='command']").EvaluateAllAsync<int>(
-                "(els) => { const n = {}; for (const e of els) { const y = Math.round(e.getBoundingClientRect().top); n[y] = (n[y] ?? 0) + 1; } return Math.max(...Object.values(n)); }");
-            longest.Should().Be(6, "a window opens six buttons wide");
-        }
+        // Every group stands on lines of its own, and none is wider than the column.
+        (await draw.EvaluateAsync<int>("(e) => e.scrollWidth - e.clientWidth")).Should().BeLessThanOrEqualTo(0, "no button stands outside the column");
+        var longest = await draw.Locator("[data-bb-action='command']").EvaluateAllAsync<int>(
+            "(els) => { const n = {}; for (const e of els) { if (e.offsetParent === null) continue; const y = Math.round(e.getBoundingClientRect().top); n[y] = (n[y] ?? 0) + 1; } return Math.max(...Object.values(n)); }");
+        longest.Should().Be(6, "the column opens six buttons wide");
+
+        // What is needed less is folded under its name (D10, D62), and stays open once it was opened.
+        var survey = draw.GetByRole(AriaRole.Button, new() { Name = "Survey", Exact = true });
+        await Pw.Expect(survey).ToHaveAttributeAsync("aria-expanded", "false");
+        await Pw.Expect(Tool(page, "points")).ToBeHiddenAsync();
+        await survey.ClickAsync();
+        await Pw.Expect(survey).ToHaveAttributeAsync("aria-expanded", "true");
+        await Pw.Expect(Tool(page, "points")).ToBeVisibleAsync();
 
         // The toolbar stands in the dock's top tray, above the drawing and as tall as its buttons, and the status bar in
         // its bottom tray, below the drawing (owner, §5.51, §5.52).
@@ -1216,7 +1223,7 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(shown).ToHaveCountAsync(0);
 
         // A tool's button runs its command, as typing its name does, and shows it running until it ends.
-        var line = Tool(page, "draw", "line");
+        var line = Tool(page, "line");
         await line.ClickAsync();
         var prompt = page.Locator("[data-viewer-command-prompt]");
         await Pw.Expect(prompt).ToContainTextAsync("First point");
@@ -1230,20 +1237,14 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await Pw.Expect(save).ToHaveAttributeAsync("data-viewer-save", "saved", new() { Timeout = Timeout });
         EntitiesOf(await IndexAsync(page, key)).Should().Be(1, "the line drawn from the button is saved");
 
-        // A window's × closes the pane it shows, and the Windows menu opens it again where it stood. Draw shares its window with
-        // Annotate (the re-group, D12), which stays: the window count does not change.
-        var windows = page.Locator(".dock-floating");
-        var drawWindow = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
-        await windows.Filter(new() { Has = draw }).Locator(".dock-floating__close").ClickAsync();
-        await Pw.Expect(windows).ToHaveCountAsync(4);
+        // The × on its caption closes the column, and the drawing takes its room. The Windows menu opens it again where it stood.
+        await page.Locator(".dock-caption[data-pane='draw'] .dock-caption__close").ClickAsync();
         await Pw.Expect(draw).ToBeHiddenAsync();
+        await DrawingBeginsAsync(page, main.X, "the drawing takes the column's room");
         await page.Locator("[data-tool-windows]").ClickAsync();
         await page.Locator("[data-tool-window-toggle='draw']").ClickAsync();
-        await Pw.Expect(windows).ToHaveCountAsync(4);
         await Pw.Expect(draw).ToBeVisibleAsync();
-        var reopened = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
-        Math.Abs(reopened.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
-        Math.Abs(reopened.Y - drawWindow.Y).Should().BeLessThanOrEqualTo(1, "the window opens again where it stood");
+        await DrawingBeginsAsync(page, canvas.X, "the column opens again where it stood");
 
         // The toolbar's toggle closes it and brings it back where it stood too (owner, §5.53).
         var drawToggle = page.Locator("[data-tool-window-button='draw']");
@@ -1253,24 +1254,34 @@ public class MercatorDraftingTests : MercatorBrowserTest
         await drawToggle.ClickAsync();
         await Pw.Expect(draw).ToBeVisibleAsync();
         await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "true");
-        var toggled = (await windows.Filter(new() { Has = draw }).BoundingBoxAsync())!;
-        Math.Abs(toggled.X - drawWindow.X).Should().BeLessThanOrEqualTo(1, "the toggle opens it where it stood");
+        await DrawingBeginsAsync(page, canvas.X, "the toggle opens it where it stood");
 
-        // The arrangement is kept: a pane closed stays closed when the drawing opens again, until the layout is reset. A
-        // tool window's × closes the pane it shows (§5.52): Organise, which shares Modify's window, stays.
-        var organise = page.Locator("[data-tool-window='organise']");
-        await windows.Filter(new() { Has = modify }).Locator(".dock-floating__close").ClickAsync();
-        await Pw.Expect(modify).ToBeHiddenAsync();
-        await Pw.Expect(organise).ToBeVisibleAsync();
+        // The arrangement is kept: a pane closed stays closed when the drawing opens again, until the layout is reset. So is the
+        // group that was opened.
+        await drawToggle.ClickAsync();
+        await Pw.Expect(draw).ToBeHiddenAsync();
         await page.ReloadAsync();
         await WaitForViewerAsync(page);
-        await Pw.Expect(draw).ToBeVisibleAsync();
-        await Pw.Expect(windows).ToHaveCountAsync(4);
-        await Pw.Expect(modify).ToBeHiddenAsync();
-        await Pw.Expect(organise).ToBeVisibleAsync();
+        await Pw.Expect(drawToggle).ToHaveAttributeAsync("aria-pressed", "false");
+        await Pw.Expect(draw).ToBeHiddenAsync();
         await page.Locator("[data-tool-windows]").ClickAsync();
         await page.Locator("[data-tool-windows-reset]").ClickAsync();
-        await Pw.Expect(modify).ToBeVisibleAsync();
+        await Pw.Expect(draw).ToBeVisibleAsync();
+        await DrawingBeginsAsync(page, canvas.X, "the default arrangement has the column where it was");
+        await Pw.Expect(Tool(page, "points")).ToBeVisibleAsync();
+    }
+
+    /// <summary>Waits until the drawing begins at a place across the page: the dock shares the room a few frames after a window opens or closes.</summary>
+    private static async Task DrawingBeginsAsync(IPage page, float x, string because)
+    {
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var at = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!.X;
+            if (Math.Abs(at - x) <= 2) return;
+            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"{because}: the drawing begins at {at}, not at {x}");
+            await Task.Delay(50);
+        }
     }
 
     /// <summary>An 8-pixel square of the page around a drawing point.</summary>
@@ -1532,18 +1543,13 @@ public class MercatorDraftingTests : MercatorBrowserTest
     public async Task Ctrl_H_switches_to_Pan_and_again_back_to_Select_and_does_nothing_while_a_command_runs()
     {
         var (page, canvas, _) = await OpenLineDrawingAsync("pan-key");
-        var select = Tool(page, "select", "select");
-        var pan = Tool(page, "navigate", "pan");
-        // Pan is in the View window, a tab of the stack that opens on Select (the re-group, D12).
-        var viewTab = page.Locator(".dock-tab[data-pane='navigate']");
-        var selectTab = page.Locator(".dock-tab[data-pane='select']");
+        var select = Tool(page, "select");
+        var pan = Tool(page, "pan");
         await Pw.Expect(select).ToHaveAttributeAsync("aria-pressed", "true");
 
         // Pythagoras' Ctrl+H (D3); a second press goes back (D4).
         await page.Keyboard.PressAsync("Control+h");
-        await viewTab.ClickAsync();
         await Pw.Expect(pan).ToHaveAttributeAsync("aria-pressed", "true");
-        await selectTab.ClickAsync();
         await page.Keyboard.PressAsync("Control+h");
         await Pw.Expect(select).ToHaveAttributeAsync("aria-pressed", "true");
 

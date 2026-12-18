@@ -1119,6 +1119,11 @@ DocumentTie
   anchor = ""
   x = 0
   y = 0
+  boxed = false
+  left = 0
+  bottom = 0
+  right = 0
+  top = 0
 DxfClass
   applicationName = "ObjectDBX Classes"
   classNumber = 500

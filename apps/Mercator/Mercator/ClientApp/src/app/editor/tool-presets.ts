@@ -1,14 +1,19 @@
-import { DIMENSION_EDIT_GROUP, DIMENSION_GROUP, LABEL_GROUP, PLOT_CHECK_GROUP, TABLE_GROUP } from '../viewer/dimensions/annotate-commands';
-import { BLOCK_COMMANDS, DRAFTING_COMMANDS, IMAGE_COMMANDS, LEADER_COMMANDS, LINK_COMMANDS, LINKS_WINDOW, SHEET_COMMANDS, UNDERLAY_COMMANDS, NODE_COMMANDS, ORGANISE_COMMANDS, PARCEL_COMMANDS, POINT_COMMANDS, SURVEY_COMMANDS, TEXT_STYLE_COMMANDS, UCS_COMMANDS } from '@mintplayer/mercator-snap';
 import type { PresetNode } from '@mintplayer/preset-diff';
 
 /*
- * The tool sets (docs/mercator_tool_customization_PRD.md D4, D8, D23): which windows there are, their groups and their
- * buttons, as data. What a user changes is kept as a diff over one of them, so an id below that shipped is never renamed
- * or given to something else; `tool-presets.spec.ts` compares them with a checked-in list.
+ * The tool sets (docs/mercator_tool_customization_PRD.md D4, D8, D23; docs/mercator_command_ui_PRD.md D12, D61): which windows
+ * there are, their groups, their flyouts and their buttons, as data. What a user changes is kept as a diff over one of them, so an
+ * id below that shipped is never renamed or given to something else; `tool-presets.spec.ts` compares them with a checked-in list.
  */
 
-/** What a window, a group or a button is. A window and a group have a title or a name, a button has a command. */
+/** What the user is working on, as far as the tools and the windows differ: a drawing, a sheet of a design, its board, a symbol or a footprint. */
+export type Situation = 'drawing' | 'sheet' | 'board' | 'part';
+const DESIGN: readonly Situation[] = ['sheet', 'board'];
+/** Also in a symbol or a footprint, which is a few lines and pads: its own tools, drawing and editing stand open (D62). */
+const ALL_BUT_DRAWING: readonly Situation[] = [...DESIGN, 'part'];
+const EVERYWHERE: readonly Situation[] = ['drawing', 'sheet', 'board', 'part'];
+
+/** What a window, a group, a flyout or a button is. A window and a group have a title or a name, a button has a command. */
 export interface ToolData {
   /** The translation key of a window or a group that ships with a set. */
   readonly title?: string;
@@ -18,9 +23,17 @@ export interface ToolData {
   readonly icon?: string;
   /** The viewer command a button runs. */
   readonly command?: string;
+  /** Several buttons behind one: a click runs the first, a right click lists them (command UI PRD D9). */
+  readonly flyout?: true;
+  /** Where a group starts folded under its name (D62). Without it a group starts open. */
+  readonly folded?: readonly Situation[];
+  /** A group that shows no name and never folds: the tools that are always at hand. */
+  readonly plain?: true;
+  /** A window or a group that shipped and holds nothing of the set now (D61): it shows only with something of the user's in it. */
+  readonly spare?: true;
 }
 
-/** A window (its id is its pane's name), a group in it (`draw/circles`) or a button (`cmd:line`). */
+/** A window (its id is its pane's name), a group in it (`draw/circles`), a flyout (`fly:circle`) or a button (`cmd:line`). */
 export type ToolNode = PresetNode<ToolData>;
 /** The windows, in the Windows menu's order. */
 export type ToolTree = readonly ToolNode[];
@@ -30,153 +43,319 @@ export type ToolSetId = 'all' | 'autocad' | 'pythagoras';
 
 /** A button of a set: the command's id, prefixed, since `measure` is a window and a command. */
 export const buttonId = (command: string): string => `cmd:${command}`;
+/** A flyout of a set. */
+export const flyoutId = (name: string): string => `fly:${name}`;
 
-const buttons = (commands: readonly string[]): ToolNode[] => commands.map((command) => ({ id: buttonId(command), data: { command } }));
-
-/** A window of one group, which is called what the window is. */
-const single = (pane: string, title: string, icon: string, commands: readonly string[]): ToolNode => ({
-  id: pane,
-  data: { title, icon },
-  children: [{ id: `${pane}/main`, data: { title }, children: buttons(commands) }],
+const button = (command: string): ToolNode => ({ id: buttonId(command), data: { command } });
+/** Variants of one command behind one button; the first is the one a click runs. */
+const flyout = (name: string, ...commands: readonly string[]): ToolNode => ({ id: flyoutId(name), data: { flyout: true }, children: commands.map(button) });
+const group = (id: string, title: string, buttons: readonly (string | ToolNode)[], rest: ToolData = {}): ToolNode => ({
+  id,
+  data: { title, ...rest },
+  children: buttons.map((item) => (typeof item === 'string' ? button(item) : item)),
 });
+const window = (pane: string, title: string, icon: string, groups: readonly ToolNode[]): ToolNode => ({ id: pane, data: { title, icon }, children: groups });
 
-const grouped = (pane: string, title: string, icon: string, groups: readonly (readonly [key: string, title: string, commands: readonly string[]])[]): ToolNode => ({
-  id: pane,
-  data: { title, icon },
-  children: groups.map(([key, groupTitle, commands]) => ({ id: `${pane}/${key}`, data: { title: groupTitle }, children: buttons(commands) })),
-});
+/** A group, or a window with the groups it had, that holds nothing of the set any more. */
+const spareGroup = (id: string, title: string): ToolNode => ({ id, data: { title, spare: true }, children: [] });
+const spareWindow = (pane: string, title: string, icon: string, ...groups: readonly ToolNode[]): ToolNode => ({ id: pane, data: { title, icon, spare: true }, children: groups });
 
-const organise = (view: boolean): string[] => ORGANISE_COMMANDS.filter((c) => (c.group === 'view') === view).map((c) => c.id);
+/** The window every tool stands in; AutoCAD's set has those that change things in one of their own. */
+export const TOOLS_PANE = 'draw';
+export const MODIFY_PANE = 'modify';
 
-/** The Select window, which holds the pointer's tools and the selecting modes (the re-group, D12). */
+// ---- The groups, by verb (command UI PRD §6) --------------------------------------------------------------------------
+
+/** Always at hand, in six buttons: one line of the column. Add and Remove are a finger's, for Shift and Ctrl. */
+const NAVIGATE = group(
+  'navigate/main',
+  'app.toolGroupNavigate',
+  [
+    flyout('select', 'select', 'lasso', 'quickSelect'),
+    'pan',
+    flyout('zoom', 'zoomExtents', 'zoomWindow', 'zoomIn', 'zoomOut'),
+    flyout('measure', 'measureDistance', 'measureArea', 'measureAngle', 'measurePoint'),
+    'layers',
+    'properties',
+    'selectAdd',
+    'selectRemove',
+  ],
+  { plain: true },
+);
+
+/** The tools of a symbol and of a footprint drawing (PCB PRD §5.4 L6); no other drawing shows them (`toolShown`). */
+const PART = group('draw/pcb', 'app.toolGroupPcb', ['pcbPin', 'pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbPinsOnGrid', 'pcbBody3d']);
+
+/** A design's parts and wires on a sheet, and its parts on the board: each tab shows its own (D8). */
+const PLACE = group('draw/pcbSchematic', 'app.toolGroupPcbPlace', [
+  'pcbPlace',
+  'pcbPower',
+  flyout('wire', 'pcbWire', 'pcbBus'),
+  flyout('netLabel', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel'),
+  'pcbNoConnect',
+  'pcbJunction',
+  'pcbSheetSymbol',
+  'pcbAddUnit',
+  flyout('placeBoard', 'pcbPlaceBoard', 'pcbPlaceAll'),
+  'pcbMove',
+  'pcbFlip',
+]);
+const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
+  'pcbOutline',
+  'pcbHole',
+  'pcbKeepOut',
+  'pcbSilkImage',
+  flyout('boardSetup', 'pcbBoardSetup', 'pcbStackup', 'pcbRules'),
+]);
+const COPPER = group('draw/pcbCopper', 'app.toolGroupPcbCopper', [
+  flyout('route', 'pcbRoute', 'pcbDiffPair', 'pcbDrag', 'pcbRipup'),
+  'pcbVia',
+  'pcbAutoroute',
+  'pcbZone',
+  'pcbTeardrops',
+  flyout('lengths', 'pcbTune', 'pcbLengthGroup', 'pcbLengths'),
+]);
+const CHECK = group('draw/pcbCheck', 'app.toolGroupPcbCheck', ['pcbAnnotate', 'pcbErc', 'pcbDrc', flyout('swap', 'pcbPinSwap', 'pcbGateSwap'), 'pcbFreeze']);
+const OUTPUTS = group(
+  'draw/pcbOutputs',
+  'app.toolGroupPcbOutputs',
+  [
+    'pcbBoard3d',
+    'pcbBom',
+    'pcbFab',
+    flyout('boardExport', 'pcbBoardExport', 'pcbKicadExport'),
+    'pcbVariants',
+    flyout('library', 'pcbUpdate', 'pcbSaveLibrary'),
+  ],
+  { folded: ['sheet'] },
+);
+
+const DRAW = group(
+  'draw/lines',
+  'app.draw',
+  [
+    'line',
+    'polyline',
+    flyout('construction', 'xline', 'ray'),
+    flyout('parallel', 'parallel', 'perpendicular', 'drawParallel', 'bisector'),
+    flyout('circle', 'circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt'),
+    flyout('arc', 'arc', 'arcSce', 'arcSer', 'arcContinue'),
+    flyout('ellipse', 'ellipse', 'ellipseCenter', 'ellipseArc'),
+    'spline',
+    'rectangle',
+    'polygon',
+    'plane',
+    'point',
+    'insertSymbol',
+    flyout('text', 'text', 'mtext'),
+    // The style drawing's, which no other drawing shows.
+    'hotspot',
+    'snapPoint',
+  ],
+  { folded: DESIGN },
+);
+
+const EDIT = group('modify/transform', 'app.toolGroupEdit', [
+  'move',
+  'copy',
+  'rotate',
+  'mirror',
+  'scale',
+  'stretch',
+  flyout('array', 'array', 'arrayrect', 'arraypolar', 'arraypath'),
+  'align',
+  // Closed shapes as one (D38).
+  flyout('combine', 'union', 'subtract', 'intersect'),
+  'matchProperties',
+  'explode',
+  'erase',
+]);
+const EDGES = group(
+  'modify/edges',
+  'app.toolGroupEdges',
+  [
+    'offset',
+    flyout('trim', 'trim', 'trimSelected', 'connectTrim'),
+    flyout('extend', 'extend', 'extendSelected', 'lengthen', 'lengthenLine'),
+    flyout('break', 'break', 'split', 'removeSlice'),
+    'join',
+    flyout('corner', 'fillet', 'chamfer'),
+    flyout('divide', 'divide', 'measure'),
+    'reverse',
+    'overkill',
+  ],
+  { folded: ALL_BUT_DRAWING },
+);
+
+const DIMENSIONS = group(
+  'annotate/dimensions',
+  'app.toolGroupDimensions',
+  [
+    flyout('dimension', 'dimLinear', 'dimAligned', 'dimRadius', 'dimDiameter', 'dimAngular', 'dimArc', 'dimOrdinate', 'quickDim'),
+    flyout('chained', 'dimContinue', 'dimBaseline'),
+    flyout('leader', 'multileader', 'leader', 'leaderText', 'multileaderEdit'),
+    flyout('dimEdit', 'dimText', 'dimTextEdit', 'dimFlip', 'dimOverride', 'dimDissociate', 'dimReassociate', 'typedNumbers'),
+    flyout('styles', 'dimStyle', 'dimApplyStyle', 'leaderStyle', 'textStyle', 'textStyleCurrent'),
+    flyout('tables', 'boundaryLabels', 'labelsRefresh', 'coordinateTable', 'coordinatesCsv', 'legend', 'northArrow', 'scaleBar', 'tablesRefresh'),
+  ],
+  { folded: ALL_BUT_DRAWING },
+);
+
+/** The survey points (docs/mercator_surveying_PRD.md), and dividing a parcel with the parcels' form (D23, D24 there). */
+const SURVEY = group(
+  'survey/main',
+  'app.windowSurvey',
+  [
+    'points',
+    'importPoints',
+    'redrawCodes',
+    flyout('pointEdit', 'renumber', 'arrangeLabels', 'fitPoints'),
+    flyout('survey', 'surveyPolar', 'surveyIntersectBearings', 'surveyIntersectDistances', 'surveyIntersectBearingDistance', 'surveyPerpendicularFoot', 'surveyStation', 'surveyInverse'),
+    flyout('parcels', 'divideParcel', 'parcels'),
+  ],
+  { folded: EVERYWHERE },
+);
+
+/** Blocks with attributes, pictures, PDFs, and links to other documents (annotation PRD M6; PCB PRD §5.8 J5, J7). */
+const INSERT = group(
+  'insert/blocks',
+  'app.windowInsert',
+  [
+    flyout('block', 'insertBlock', 'blockBase', 'blockRename', 'blockPurge', 'replacedFonts'),
+    'makeBlock',
+    flyout('attributes', 'attdef', 'attdefEdit', 'attedit', 'attsync', 'attributeTable', 'titleBlock', 'updateField'),
+    flyout('picture', 'imagePlace', 'imageClip', 'imageAdjust', 'imageFrame', 'imageToBack', 'imageReplace', 'imageManager'),
+    flyout('pdf', 'pdfPlace', 'pdfClip', 'pdfAdjust', 'pdfScale', 'pdfLayers', 'pdfReplace'),
+    flyout('links', 'linkReference', 'linkTie', 'links'),
+  ],
+  { folded: EVERYWHERE },
+);
+
+/** The sheets, their views, the check of a boundary plan and the plot (annotation PRD D9 to D16, D24). */
+const SHEETS = group(
+  'sheets/sheets',
+  'app.toolGroupSheetsPlot',
+  [
+    flyout('sheetNew', 'sheetNew', 'sheetFromTemplate', 'sheetCopy'),
+    flyout('sheet', 'sheetSetup', 'sheetRename', 'sheetMove', 'sheetSaveTemplate', 'sheetDelete'),
+    flyout('view', 'viewAdd', 'viewScale', 'viewTurn', 'viewLock', 'viewOnOff', 'viewFreeze', 'viewClip', 'viewCorrection', 'viewShow'),
+    'plotCheck',
+    'plot',
+    'penTables',
+  ],
+  { folded: EVERYWHERE },
+);
+
+const ORGANISE = group(
+  'organise/main',
+  'app.windowOrganise',
+  [
+    flyout('group', 'group', 'ungroup', 'groupedit'),
+    'toggleGroups',
+    flyout('order', 'draworder', 'texttofront'),
+    flyout('hide', 'hideobjects', 'isolateobjects', 'unisolateobjects'),
+    flyout('nodes', 'linkVertices', 'detach', 'detachAll', 'checkNodes'),
+    'updateFromLibrary',
+  ],
+  { folded: EVERYWHERE },
+);
+
+const COORDINATES = group(
+  'ucs/main',
+  'app.windowCoordinateSystems',
+  [flyout('ucs', 'ucs', 'ucsObject', 'ucsTemporary', 'ucsWorld', 'ucsPrevious'), 'ucsPanel', 'planView', 'setCrs', 'convertCrs'],
+  { folded: EVERYWHERE },
+);
+
+// ---- What shipped and is empty now ------------------------------------------------------------------------------------
+
+const DRAW_SPARE = [
+  spareGroup('draw/circles', 'app.toolGroupCircles'),
+  spareGroup('draw/constructions', 'app.toolGroupConstructions'),
+  spareGroup('draw/shapes', 'app.toolGroupShapes'),
+  spareGroup('draw/points', 'app.toolGroupPoints'),
+];
+const MODIFY_SPARE = [spareGroup('modify/cleanup', 'app.toolGroupCleanup'), spareGroup('modify/combine', 'app.toolGroupCombine')];
+/** The Select window of before, which the pointer's tools stood in. */
 export const SELECT_PANE = 'select';
+const SPARE_BEFORE: ToolTree = [
+  spareWindow(SELECT_PANE, 'app.windowSelect', 'tool-select', spareGroup('select/main', 'app.windowSelect')),
+  spareWindow('navigate', 'app.windowView', 'tool-zoomExtents'),
+  spareWindow('measure', 'app.measure', 'tool-measureDistance', spareGroup('measure/main', 'app.measure')),
+];
+const SPARE_AFTER: ToolTree = [
+  spareWindow(
+    'annotate',
+    'app.windowAnnotate',
+    'tool-text',
+    spareGroup('annotate/main', 'app.windowAnnotate'),
+    spareGroup('annotate/dimensionEdit', 'app.toolGroupDimensionEdit'),
+    spareGroup('annotate/leaders', 'app.toolGroupLeaders'),
+    spareGroup('annotate/labels', 'app.toolGroupLabels'),
+    spareGroup('annotate/tables', 'app.toolGroupTables'),
+  ),
+  spareWindow('sheets', 'app.windowSheets', 'tool-sheetNew', spareGroup('sheets/views', 'app.toolGroupViews'), spareGroup('sheets/plot', 'app.toolGroupPlot')),
+  spareWindow('insert', 'app.windowInsert', 'tool-insertBlock', spareGroup('insert/pictures', 'app.toolGroupPictures'), spareGroup('insert/references', 'app.toolGroupReferences')),
+  spareWindow('survey', 'app.windowSurvey', 'tool-survey', spareGroup('survey/constructions', 'app.toolGroupConstructions'), spareGroup('survey/parcels', 'app.toolGroupParcels')),
+  spareWindow('organise', 'app.windowOrganise', 'tool-group'),
+  spareWindow('properties', 'app.windowProperties', 'tool-properties', spareGroup('properties/main', 'app.windowProperties')),
+  spareWindow('ucs', 'app.windowCoordinateSystems', 'tool-ucs'),
+];
+
+// ---- The sets ---------------------------------------------------------------------------------------------------------
 
 /**
- * Every tool, by the owner's map of 2026-12-08 (docs/mercator_point_on_shape_PRD.md S6, D12): one task to a window, and
- * every command in exactly one place. The rest are the keyboard's and the bars' (Undo and Redo, Import into, the size
- * toggle in the Windows menu, ...).
+ * Every tool in one column (D61): what is always at hand, the design's or the part's own, then draw, edit, dimensions, and what is
+ * needed less, folded. Every command stands in exactly one place. The rest are the keyboard's and the bars' (Undo and Redo, Import
+ * into, the size toggle in the Windows menu, ...).
  */
 const ALL: ToolTree = [
-  single(SELECT_PANE, 'app.windowSelect', 'tool-select', ['select', 'lasso', 'selectAdd', 'selectRemove', 'toggleGroups', 'quickSelect']),
-  // The Navigate window, titled View: Pan (the map moves it here from the lasso PRD D1's Select window, the newer
-  // approval winning), the zooms, Plan view and the commands that hide objects.
-  single('navigate', 'app.windowView', 'tool-zoomExtents', ['pan', 'zoomIn', 'zoomOut', 'zoomWindow', 'zoomExtents', 'planView', ...organise(true)]),
-  single('measure', 'app.measure', 'tool-measureDistance', ['measureDistance', 'measureArea', 'measureAngle', 'measurePoint']),
-  grouped('draw', 'app.draw', 'tool-line', [
-    ['lines', 'app.toolGroupLines', ['line', 'polyline', 'xline', 'ray']],
-    [
-      'circles',
-      'app.toolGroupCircles',
-      ['circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt', 'arc', 'arcSce', 'arcSer', 'arcContinue', 'ellipse', 'ellipseCenter', 'ellipseArc', 'spline'],
-    ],
-    ['constructions', 'app.toolGroupConstructions', ['parallel', 'perpendicular', 'drawParallel', 'bisector']],
-    ['shapes', 'app.toolGroupShapes', ['rectangle', 'polygon', 'plane']],
-    ['points', 'app.toolGroupPoints', ['point', 'insertSymbol', 'hotspot', 'snapPoint']],
-    // PCB PRD §5.4 L6: the tools of a symbol and of a footprint drawing; no other drawing shows them (`toolShown`).
-    ['pcb', 'app.toolGroupPcb', ['pcbPin', 'pcbPad', 'pcbPlaceholder', 'pcbPin1', 'pcbBody3d', 'pcbPinsOnGrid']],
-    // PCB PRD §5.5 C2: a design's schematic tools; no other drawing shows them.
-    // §5.9 A9: the sheet symbols, hierarchical labels and buses, the multi-unit parts and the swaps.
-    [
-      'pcbSchematic',
-      'app.toolGroupPcbSchematic',
-      [
-        'pcbPlace',
-        'pcbAddUnit',
-        'pcbWire',
-        'pcbBus',
-        'pcbLabel',
-        'pcbGlobalLabel',
-        'pcbHierLabel',
-        'pcbSheetSymbol',
-        'pcbPower',
-        'pcbNoConnect',
-        'pcbJunction',
-        'pcbAnnotate',
-        'pcbPinSwap',
-        'pcbGateSwap',
-        'pcbErc',
-        'pcbUpdate',
-        'pcbSaveLibrary',
-      ],
-    ],
-    // PCB PRD §5.6: a design's board tools; no other drawing shows them. §5.9 A2, A3, A6, A8: the autorouter, pairs, lengths,
-    // keep-outs and teardrops, the stack-up.
-    [
-      'pcbBoard',
-      'app.toolGroupPcbBoard',
-      [
-        'pcbBoardSetup',
-        'pcbStackup',
-        'pcbOutline',
-        'pcbKeepOut',
-        'pcbPlaceBoard',
-        'pcbFlip',
-        'pcbRoute',
-        'pcbAutoroute',
-        'pcbRipup',
-        'pcbDrag',
-        'pcbDiffPair',
-        'pcbLengthGroup',
-        'pcbTune',
-        'pcbLengths',
-        'pcbZone',
-        'pcbTeardrops',
-        'pcbHole',
-        'pcbSilkImage',
-        'pcbRules',
-        'pcbDrc',
-        'pcbFreeze',
-      ],
-    ],
-    // §5.7 F4-F6: what the board makes: the BOM, the fab's files, the board as a drawing. §5.9 A10: the assembly variants.
-    ['pcbOutputs', 'app.toolGroupPcbOutputs', ['pcbBom', 'pcbVariants', 'pcbFab', 'pcbBoardExport', 'pcbBoard3d', 'pcbKicadExport']],
+  ...SPARE_BEFORE,
+  window(TOOLS_PANE, 'app.windowTools', 'tools', [
+    NAVIGATE,
+    PART,
+    PLACE,
+    BOARD,
+    COPPER,
+    CHECK,
+    OUTPUTS,
+    DRAW,
+    EDIT,
+    EDGES,
+    DIMENSIONS,
+    SURVEY,
+    INSERT,
+    SHEETS,
+    ORGANISE,
+    COORDINATES,
+    ...DRAW_SPARE,
   ]),
-  // Annotation PRD D4 to D8, D23 (and M2): what is written on the plan. The texts keep the window's first group (its id stays), with
-  // the text styles beside them; dimensions, leaders, labels and tables follow. The sheets and the inserted things have windows of
-  // their own (D30): in this one they made a bar of 820 px, taller than a screen.
-  grouped('annotate', 'app.windowAnnotate', 'tool-text', [
-    ['main', 'app.windowAnnotate', [...DRAFTING_COMMANDS.filter((c) => c.group === 'annotate').map((c) => c.id), ...TEXT_STYLE_COMMANDS.map((c) => c.id)]],
-    ['dimensions', 'app.toolGroupDimensions', DIMENSION_GROUP],
-    ['dimensionEdit', 'app.toolGroupDimensionEdit', DIMENSION_EDIT_GROUP],
-    ['leaders', 'app.toolGroupLeaders', LEADER_COMMANDS.map((c) => c.id)],
-    ['labels', 'app.toolGroupLabels', LABEL_GROUP],
-    ['tables', 'app.toolGroupTables', TABLE_GROUP],
+  ...SPARE_AFTER,
+  spareWindow(MODIFY_PANE, 'app.modify', 'tool-move', ...MODIFY_SPARE),
+];
+
+const titled = (node: ToolNode, title: string): ToolNode => ({ ...node, data: { ...node.data, title } });
+
+/** AutoCAD's: Draw at the left edge and Modify at the right, with its names for the groups (D12). */
+const AUTOCAD: ToolTree = [
+  ...SPARE_BEFORE,
+  window(TOOLS_PANE, 'app.draw', 'tool-line', [
+    NAVIGATE,
+    PART,
+    PLACE,
+    BOARD,
+    COPPER,
+    CHECK,
+    OUTPUTS,
+    DRAW,
+    titled(DIMENSIONS, 'app.toolGroupAnnotation'),
+    titled(INSERT, 'app.toolGroupBlock'),
+    SURVEY,
+    SHEETS,
+    ...DRAW_SPARE,
   ]),
-  // Annotation PRD D9, D10, D12, D24 and the plot (D13 to D16): the sheets, their views, the check of a boundary plan and the plot.
-  grouped('sheets', 'app.windowSheets', 'tool-sheetNew', [
-    ['sheets', 'app.toolGroupSheets', SHEET_COMMANDS.filter((c) => c.id.startsWith('sheet')).map((c) => c.id)],
-    ['views', 'app.toolGroupViews', SHEET_COMMANDS.filter((c) => c.id.startsWith('view')).map((c) => c.id)],
-    ['plot', 'app.toolGroupPlot', [...PLOT_CHECK_GROUP, 'plot', 'penTables']],
-  ]),
-  // Annotation PRD M6, D17, D26: blocks with attributes (and the fonts their texts replace), pictures and PDFs.
-  grouped('insert', 'app.windowInsert', 'tool-insertBlock', [
-    ['blocks', 'app.toolGroupBlocks', [...BLOCK_COMMANDS.map((c) => c.id), 'replacedFonts']],
-    ['pictures', 'app.toolGroupPictures', [...IMAGE_COMMANDS, ...UNDERLAY_COMMANDS].map((c) => c.id)],
-    // PCB PRD §5.8 J5, J7: references to other documents, ties, and the Links window.
-    ['references', 'app.toolGroupReferences', [...LINK_COMMANDS.map((c) => c.id), LINKS_WINDOW]],
-  ]),
-  // The survey points (docs/mercator_surveying_PRD.md); the Point tool itself draws, and stands with those.
-  grouped('survey', 'app.windowSurvey', 'tool-survey', [
-    ['main', 'app.toolGroupSurveyPoints', ['points', 'importPoints', 'redrawCodes', ...POINT_COMMANDS.map((c) => c.id)]],
-    ['constructions', 'app.toolGroupConstructions', SURVEY_COMMANDS.map((c) => c.id)],
-    // Dividing a parcel and the parcels' form (D23, D24).
-    ['parcels', 'app.toolGroupParcels', PARCEL_COMMANDS.map((c) => c.id)],
-  ]),
-  grouped('modify', 'app.modify', 'tool-move', [
-    ['transform', 'app.toolGroupTransform', ['move', 'copy', 'rotate', 'scale', 'mirror', 'align', 'stretch', 'array', 'arrayrect', 'arraypolar', 'arraypath']],
-    [
-      'edges',
-      'app.toolGroupEdges',
-      [
-        'offset', 'trim', 'extend', 'extendSelected', 'trimSelected', 'connectTrim', 'lengthen', 'lengthenLine', 'removeSlice', 'split', 'break',
-        'join', 'fillet', 'chamfer', 'divide', 'measure',
-      ],
-    ],
-    ['cleanup', 'app.toolGroupCleanup', ['erase', 'explode', 'overkill', 'reverse']],
-  ]),
-  single('organise', 'app.windowOrganise', 'tool-group', [...organise(false), ...NODE_COMMANDS.map((c) => c.id)]),
-  single('properties', 'app.windowProperties', 'tool-properties', ['layers', 'properties', 'matchProperties', 'updateFromLibrary']),
-  single('ucs', 'app.windowCoordinateSystems', 'tool-ucs', [...UCS_COMMANDS.map((c) => c.id), 'ucsPanel', 'setCrs', 'convertCrs']),
+  ...SPARE_AFTER,
+  window(MODIFY_PANE, 'app.modify', 'tool-move', [titled(EDIT, 'app.modify'), EDGES, ORGANISE, COORDINATES, ...MODIFY_SPARE]),
 ];
 
 /** The line tools of one program that the other's set leaves out (D23; docs/mercator_line_tools_PRD.md D1, F5). */
@@ -201,7 +380,7 @@ export interface ToolSet {
 /** The sets, in the order the Customize window lists them. The first is what a user who never chose has. */
 export const TOOL_SETS: readonly [ToolSet, ...ToolSet[]] = [
   { id: 'all', title: 'app.toolSetAll', tree: ALL },
-  { id: 'autocad', title: 'app.shortcutsPresetAutocad', tree: without(ALL, PYTHAGORAS_LINE_TOOLS) },
+  { id: 'autocad', title: 'app.shortcutsPresetAutocad', tree: without(AUTOCAD, PYTHAGORAS_LINE_TOOLS) },
   { id: 'pythagoras', title: 'app.shortcutsPresetPythagoras', tree: without(ALL, AUTOCAD_LINE_TOOLS) },
 ];
 

@@ -59,17 +59,19 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         var sheet = LayoutTab(page, "Sheet 1");
         await Pw.Expect(sheet).ToHaveCountAsync(1, new() { Timeout = Timeout });
 
-        // The owner's report (2026-12-17): a design opens on the board (Model), where the second part placed took the first away. PLACE
-        // there places the component's footprint (D26): two of them, each its own part, numbered at once, kept by the board's sync while
-        // they wait for their symbols. The schematic's other tools refuse the board and say where they work.
-        await CommandAsync(page, "PLACE");
-        var place = page.Locator("[data-pcb-place]");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
+        // It opens on its schematic (command UI PRD D1). The board is one click away, and says that it has no outline yet (D7).
+        var model = LayoutTab(page, "PCB layout");
+        await Pw.Expect(sheet).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        var hint = page.Locator("[data-pcb-outline-hint]");
+        await Pw.Expect(hint).ToHaveCountAsync(0);
+        await model.ClickAsync();
+        await WaitForViewerAsync(page);
+        await Pw.Expect(hint).ToHaveAttributeAsync("data-pcb-outline-hint", "empty", new() { Timeout = Timeout });
+
+        // The owner's report (2026-12-17): on the board, the second part placed took the first away. PLACE there places the component's
+        // footprint (D26): two of them, each its own part, numbered at once, kept by the board's sync while they wait for their symbols.
+        await PlacePartAsync(page, Component);
         await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToBeVisibleAsync();
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
         await CommandAsync(page, "100,100");
         await AskingAsync(page);
         await CommandAsync(page, "120,100");
@@ -77,14 +79,18 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         await CommandAsync(page, "");
         await IdleAsync(page);
         await SavedAsync(page);
+        // The parts stand on the board, so the hint moved out of their way.
+        await Pw.Expect(hint).ToHaveAttributeAsync("data-pcb-outline-hint", "parts", new() { Timeout = Timeout });
+        // The schematic's other tools go to its sheet (command UI PRD D6).
         await CommandAsync(page, "WIRE");
-        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Wires, labels and the schematic's other tools work on a schematic sheet", new() { Timeout = Timeout });
+        await Pw.Expect(sheet).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        await AskingAsync(page);
+        await page.Keyboard.PressAsync("Escape");
         await IdleAsync(page);
 
         // S2 on a real sheet: the sheet's tab shown, the board's again, and the sheet once more, each timed to its tab being active.
-        var model = LayoutTab(page, "Model");
         var active = page.Locator("[data-viewer-layouts] button.active");
-        foreach (var (tab, name) in new[] { (sheet, "Sheet 1"), (model, "Model"), (sheet, "Sheet 1") })
+        foreach (var (tab, name) in new[] { (model, "PCB layout"), (sheet, "Sheet 1"), (model, "PCB layout"), (sheet, "Sheet 1") })
         {
             var clock = Stopwatch.StartNew();
             await tab.ClickAsync();
@@ -93,18 +99,16 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
             output.WriteLine($"S2: {name} shown in {clock.ElapsedMilliseconds} ms");
         }
 
-        // PLACE: the component from the form, then its one gate at a point; Enter ends (C3). On the sheet the form lists the two parts on
-        // the board first, waiting for their symbols (D26).
+        // PLACE: the component from the Parts window, then its one gate at a point; Enter ends (C3). On the sheet the window lists the two
+        // parts on the board first, waiting for their symbols (D26), while nothing is searched for.
         await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToBeHiddenAsync();
+        var search = page.Locator("[data-pcb-place-search]");
+        await search.FillAsync("", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToHaveCountAsync(0);
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row]")).ToHaveCountAsync(2, new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R1']")).ToHaveCountAsync(1);
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R2']")).ToHaveCountAsync(1);
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
+        await TakePartAsync(page, Component);
         await CommandAsync(page, "100,100");
         await AskingAsync(page);
         await CommandAsync(page, "");
@@ -121,11 +125,11 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         await IdleAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-dangling]")).ToHaveCountAsync(2, new() { Timeout = Timeout });
 
-        // ANNOTATE numbers the part that is still R? (C6): R3, the two waiting parts keeping theirs.
+        // PLACE numbered the part (command UI PRD D51): R3, beside the two that wait. ANNOTATE (C6) has none left to number.
         await CommandAsync(page, "ANNOTATE");
         await AskingAsync(page);
         await CommandAsync(page, "");
-        await Pw.Expect(CommandLines(page)).ToContainTextAsync("1 placed gates numbered.", new() { Timeout = Timeout });
+        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Every part is numbered already.", new() { Timeout = Timeout });
         await IdleAsync(page);
         await SavedAsync(page);
 
@@ -155,19 +159,18 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
 
         // D26: R1's symbol placed from the list, as R1; it waits no more, and R2 still does.
         await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await search.FillAsync("", new() { Timeout = Timeout });
         await page.Locator("[data-pcb-place-waiting-row='R1'] [data-pcb-place-waiting-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Place the gate", new() { Timeout = Timeout });
         await CommandAsync(page, "150,100");
         await IdleAsync(page);
         await SavedAsync(page);
-        await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R2']")).ToHaveCountAsync(1);
-        await page.Locator("[data-pcb-place-cancel]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
+        // PLACE is given up with Escape in its search.
+        await CommandAsync(page, "PLACE");
+        await AskingAsync(page);
+        await search.PressAsync("Escape");
         await IdleAsync(page);
     }
 }

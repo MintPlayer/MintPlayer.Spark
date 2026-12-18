@@ -21,8 +21,6 @@ public class MercatorLineToolsTests : MercatorBrowserTest
     private async Task<(IPage Page, Func<double, double, (float X, float Y)> Screen)> OpenAsync(string name, string device = "desktop")
     {
         var page = await SignedInPageAsync(Devices[device], name);
-        // The points reach to 152012.5, which is where the tool windows begin on the usual desktop with Linux' wider font.
-        if (device == "desktop") await page.SetViewportSizeAsync(Devices[device].Width + 160, Devices[device].Height);
         await page.GotoAsync("/query/my-drawings");
         await UploadAsync(page, LineFile());
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });

@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, TemplateRef, untracked, viewChild, viewChildren } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { provideAttributeRenderers } from '@mintplayer/ng-spark/renderers';
 import { ColorIndexRendererComponent } from './color-index-renderer.component';
@@ -77,6 +77,7 @@ import {
   type CoordinateRow,
   type LengthUnit,
   type MeasureKind,
+  type PcbSpace,
   type ReadoutAngleUnit,
   type ReadoutRow,
   type Segment,
@@ -85,7 +86,7 @@ import {
   WORLD_UCS,
 } from '@mintplayer/mercator-core';
 import { label } from '@mintplayer/keymap';
-import { pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
+import { PcbLayerRole, pointLabelHeight, type Draft, type ExportOptions, type GroupInfo, type Similarity } from '@mintplayer/mercator-cad';
 import {
   ACQUIRE_MS,
   acquiredAt,
@@ -94,6 +95,11 @@ import {
   gridPoints,
   GRIP_OBJECT_LIMIT,
   gripCommand,
+  movePartsCommand,
+  partAt,
+  type BoardPart,
+  type PlaceAnswer,
+  type PlaceChoice,
   guideSnapKind,
   type HeightBox,
   type HeightChoice,
@@ -124,6 +130,9 @@ import {
   type InputSettings,
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
+  type TrayRequest,
+  PCB_ARRANGE_DIALOG,
+  type ArrangeRequest,
   PCB_OUTLINE_SOURCE_DIALOG,
   LINK_REFERENCE_DIALOG,
   LINK_ANCHORS_DIALOG,
@@ -132,6 +141,8 @@ import {
   PCB_PIN_DIALOG,
   PCB_BOARD_SETUP_DIALOG,
   PCB_DRC,
+  nearestOnTrack,
+  onPad,
   PCB_ROUTE_DIALOG,
   PCB_RULES_DIALOG,
   PCB_ZONE_DIALOG,
@@ -198,6 +209,7 @@ import { BsContextMenuDirective } from '@mintplayer/ng-bootstrap/context-menu';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { SparkSessionNotifications } from '@mintplayer/ng-spark/client-operations';
 import { SparkFileTaskCancelled, SparkFileTaskDialogService, SparkUploadSessionsService } from '@mintplayer/ng-spark/files';
+import { SparkPriorityNavItemDirective, sparkPriorityNavItems } from '@mintplayer/ng-spark/grid';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { SPARK_AUTH_STATE } from '@mintplayer/ng-spark';
 import { SparkClientCustomActions } from '@mintplayer/ng-spark/client-objects';
@@ -208,6 +220,7 @@ import { shapeActions, type PatternOption, type StyleCopyContext } from './shape
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
 import { DrawingImportService } from '../import/drawing-import.service';
+import { DrawingUploadService } from '../import/drawing-upload.service';
 import { mainPointerIsFinger } from '../finger';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
@@ -265,22 +278,32 @@ import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { cssColor } from './plot/pen-table-model';
+import { CommandReviewComponent, type CommandReview } from './command-review.component';
+import { PcbOutlineHintComponent } from './pcb/pcb-outline-hint.component';
 import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
 import { PcbOutputs } from './pcb/pcb-outputs';
-import { DocumentLinks, hasConflict } from './links/document-links';
+import { DocumentLinks, hasConflict, linkIdOf } from './links/document-links';
+import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
+import { DESIGN_VIEWS, Enclosures, enclosuresOf } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
+import { recordsOfDrawing } from '../import/drawing-records';
+import { LeaveAskComponent } from './leave-ask.component';
 import { LinkSourceDialogComponent } from './links/link-source-dialog.component';
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
 import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
-import { PcbPlaceDialogComponent } from './pcb/pcb-place-dialog.component';
+import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
+import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbMarker, PcbRulesFacts, PcbWaitingPart } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
+import { CurrentLayer } from './pcb/current-layer';
 import { PCB_FILLS_ACTIVE, PCB_FILLS_BELOW, PcbBoardOverlay } from './pcb/pcb-board-overlay';
+import { copperOf, dimmedLayers, layerOfTool, layerTitle, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -304,10 +327,15 @@ import { PropertiesPanelComponent, type CornerEdit, type PanelEdit } from './pro
 import { QuickSelectComponent } from './quick-select.component';
 import { CommentDialogComponent } from './comment-dialog.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
 import { DisplayPreferencesService } from '../preferences/display-preferences.service';
+import { TOOL_ICONS } from '../editor/tool-icons';
 import type { PointerTool, ToolState } from '../editor/tool-modes';
+import { wrongDrawing } from '../editor/tool-commands';
+import { ToolSetService } from '../editor/tool-set.service';
+import { ToolFinderService } from './tool-finder.service';
+import { findTools, toolPlaces, toolSearch } from './tool-search';
 import { commandOfGesture, commandOfKey, commandOfTyped, isNativeClipboardKey, panToggled } from './keymap-dispatch';
 import { AID_COMMANDS, keyOf, NUMBERING_COMMAND_IDS, READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 import { printedHeight } from './text-defaults';
@@ -370,6 +398,28 @@ export { VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 
 /** How long after the last edit the board's ratsnest and fills are asked for again, in ms (PCB PRD §5.6 B6: debounced). */
 const BOARD_VIEW_DELAY = 150;
+
+/**
+ * What an empty PCB drawing shows of model space, in millimetres: a Eurocard's room for a board, and a few centimetres for a part. Any
+ * other empty drawing spans about a metre, on which a board drawn by hand is a speck (docs/mercator_command_ui_PRD.md M1).
+ */
+const EMPTY_VIEW: Partial<Record<DrawingKind, readonly number[]>> = {
+  PcbDesign: [-10, -10, 170, 110],
+  PcbSymbol: [-25, -20, 25, 20],
+  PcbFootprint: [-15, -12, 15, 12],
+};
+/** The least a whole board shows, in millimetres: one resistor on a board without an edge is no reason to fill the screen with it. */
+const LEAST_BOARD = [30, 20] as const;
+
+/** The height a command's question over the drawing takes at the top (docs/mercator_command_ui_PRD.md D45), in CSS pixels. */
+const REVIEW_BAR = 120;
+/** A box [x1, y1, x2, y2], grown about its middle to a least width and height. */
+function atLeast([x1, y1, x2, y2]: readonly number[], [width, height]: readonly [number, number]): number[] {
+  const dx = Math.max(0, width - (x2 - x1)) / 2;
+  const dy = Math.max(0, height - (y2 - y1)) / 2;
+  return [x1 - dx, y1 - dy, x2 + dx, y2 + dy];
+}
+
 /** The view's scale limits, the gestures' as well: units per device pixel. */
 const MIN_PIXEL = 2 ** -20;
 const MAX_PIXEL = 2 ** 32;
@@ -552,6 +602,8 @@ interface MeasureOverlay {
   closed: boolean;
   points: [number, number][];
   marker: { x: number; y: number; d: string; kind: SnapKind } | null;
+  /** What a command shows before it is kept (command UI PRD D45), as SVG points: `color` for copper, `wire` for a connection to make. */
+  shown: { points: string; color: string | null; wire: boolean }[];
   /** A drafting command's preview (§5.34): its outlines as SVG points, and its lone points. */
   preview: string[];
   dots: [number, number][];
@@ -597,6 +649,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   closed: false,
   points: [],
   marker: null,
+  shown: [],
   preview: [],
   dots: [],
   highlight: [],
@@ -632,6 +685,9 @@ interface SketchFrame {
 
 /** The commands that hold something of the sketch they began in before they are answered: the hot grip, the selection to copy. */
 const BOUND_COMMANDS: ReadonlySet<string> = new Set(['grip', 'clipboardCopyBase']);
+
+/** The worker's requests that never leave an edit of this tab's to save: what the frames ask for, and the saves' own (D65). */
+const NEVER_EDITS: ReadonlySet<ViewRequest['type']> = new Set(['open', 'want', 'viewports', 'sheetInfo', 'textTwins', 'correctedCells', 'snaps', 'save', 'saved', 'saveFailed', 'remote', 'rasterStored']);
 
 const noStats = (): FrameStats => ({ tiles: 0, drawCalls: 0, instances: 0, cpuMs: 0, impostorsDrawn: 0, impostorsRendered: 0 });
 
@@ -700,9 +756,12 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    PcbOutlineHintComponent,
+    EnclosureDialogComponent,
+    RouterLink,
+    CommandReviewComponent,
     PcbPadDialogComponent,
     PcbLibraryDialogComponent,
-    PcbPlaceDialogComponent,
     PcbPinDialogComponent,
     PcbBoardSetupDialogComponent,
     PcbRulesDialogComponent,
@@ -714,6 +773,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBomDialogComponent,
     PcbBoardExportDialogComponent,
     LinkSourceDialogComponent,
+    LeaveAskComponent,
     LinkOutputAskComponent,
     PcbZoneDialogComponent,
     RenumberDialogComponent,
@@ -724,6 +784,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     SketchPaneDirective,
     SnapshotsDialogComponent,
     SparkIconComponent,
+    SparkPriorityNavItemDirective,
     StyleLayerDialogComponent,
     StylesDialogsComponent,
     ResolveTranslationPipe,
@@ -751,7 +812,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
   ],
   host: { '[class.bars-outside]': 'barsOutside()' },
 })
-export class DrawingViewerComponent {
+export class DrawingViewerComponent implements PartsHost {
   readonly key = input.required<string>();
   /**
    * Whether the page shows the viewer's bars (`topBar`, `statusBar`) and its sketches (`sketchPane`) itself: the editor
@@ -764,8 +825,11 @@ export class DrawingViewerComponent {
   readonly openSketches = input<ReadonlySet<string>>(new Set());
   /** A layout's button was pressed, or its item in "Side by side" (D81): the page that docks the sketches shows it. */
   readonly layoutAsked = output<{ owner: string; beside: boolean; keepTool?: boolean }>();
-  /** The bar over the drawing: its name, its saves and the drawing's buttons and menus. */
-  readonly topBar = viewChild<TemplateRef<unknown>>('topBar');
+  /** The start of the bar over the drawing: its name and its saves. */
+  readonly nameBar = viewChild<TemplateRef<unknown>>('nameBar');
+  private readonly barButtons = viewChildren(SparkPriorityNavItemDirective);
+  /** The bar's buttons and menus of the drawing, in order, each with its importance on a narrow screen (command UI PRD D64). */
+  readonly barItems = sparkPriorityNavItems(this.barButtons);
   /** The bar's input group: the command line's toggle, the palette and the shortcuts (the re-group, D12). */
   readonly inputBar = viewChild<TemplateRef<unknown>>('inputBar');
   /** The layouts' buttons (§5.54): a toolbar of the editor's dock. */
@@ -829,6 +893,26 @@ export class DrawingViewerComponent {
     if (await this.editSession.whenSaved()) this.snapshotsOpen.set(true);
   }
 
+  /** The question before the drawing is left with edits that could not be saved (command UI PRD D65), and what its answer goes to; null when none stands. */
+  protected readonly leaveAsk = signal<{ readonly answer: (leave: boolean) => void } | null>(null);
+
+  /**
+   * Another page of the app was asked for, or another drawing: the edits are saved first, for the page that comes next may read them
+   * (a design and its enclosure), and they were lost with this one before. When they cannot be, the user says whether to go.
+   */
+  async mayLeave(): Promise<boolean> {
+    // A worker still at work on something else has not told of an edit that waits.
+    if ((await this.editSession.whenSaved()) || this.editSession.save() === 'saved') return true;
+    this.answerLeave(false);
+    return new Promise((answer) => this.leaveAsk.set({ answer }));
+  }
+
+  protected answerLeave(leave: boolean): void {
+    const ask = this.leaveAsk();
+    this.leaveAsk.set(null);
+    ask?.answer(leave);
+  }
+
   /** Once: both the live channel's message and the dialog's answer land here. */
   protected reopenDrawing(): void {
     if (this.reopening) return;
@@ -850,8 +934,17 @@ export class DrawingViewerComponent {
   /** The Points command asks the host for the points window (surveying PRD D4). */
   readonly pointsRequested = output<void>();
   private reopening = false;
-  /** The layouts' tabs, model space first (§5.23). */
+  /** The layouts, model space first (§5.23). */
   readonly layouts = signal<readonly OpenedLayout[]>([]);
+  /**
+   * The layouts as the tabs show them, each with its place in `layouts`. A PCB design's follow the work (docs/mercator_command_ui_PRD.md D46): the
+   * schematic's sheets, then the board, then its 3D view, which is no layout.
+   */
+  protected readonly layoutTabs = computed(() => {
+    const tabs = this.layouts().map((layout, index) => ({ layout, index }));
+    return this.isDesign() ? [...tabs.filter(({ layout }) => !layout.model), ...tabs.filter(({ layout }) => layout.model)] : tabs;
+  });
+  protected readonly board3dCommand = PCB_BOARD3D;
   /** Model space's sketch, there before the drawing opens: its pane shows the drawing opening. */
   private readonly model = new SketchView(true, (sketch, elements) => this.paneShown(sketch, elements));
   /** The layouts as their panes show them (§5.56), in the order of `layouts`. */
@@ -1078,6 +1171,8 @@ export class DrawingViewerComponent {
   readonly timelineRequested = output<void>();
   /** PCB PRD §5.5 C7: ERC ran; the page that docks the windows opens the Checks window. */
   readonly checksRequested = output<void>();
+  /** Command UI PRD D44: PLACE ran without a part; the page that docks the windows opens the Parts window. */
+  readonly partsRequested = output<void>();
   /** §5.6 B2: FREEZE ran; the page that docks the windows opens the Board window. */
   readonly boardRequested = output<void>();
   /** §5.8 J7: the Links command, or the question before an output, asks the page that docks the windows for the Links window. */
@@ -1086,6 +1181,13 @@ export class DrawingViewerComponent {
   readonly pcbMarkers = signal<readonly PcbMarker[] | null>(null);
   /** The worker is checking the design. */
   readonly pcbChecking = signal(false);
+  /** The design's edits (`pcbEdits`) the last check knew of. */
+  private readonly pcbCheckedAt = signal(0);
+  /** Command UI PRD D45: what the board still needs, for the Board window. */
+  readonly boardTodo = computed(() => {
+    const board = this.pcbBoard();
+    return board === null ? [] : boardTodo({ board, view: this.pcbOverlay.view(), markers: this.pcbMarkers(), changedSince: this.pcbCheckedAt() !== this.pcbEdits() });
+  });
   /** §5.6 B2: the board's state for the Board window and the banner; null for a drawing that is no design. */
   readonly pcbBoard = signal<PcbBoardState | null>(null);
   /** §5.10 T7: BOARD3D ran; the page that docks the windows opens the 3D window. */
@@ -1132,11 +1234,10 @@ export class DrawingViewerComponent {
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
   protected readonly pcbOverlay = new PcbBoardOverlay();
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
-  protected readonly pcbPlaceDialog = PCB_PLACE_DIALOG;
-  /** PCB PRD D26: PLACE runs on the board, where it places footprints; set when its form opens. */
-  protected readonly pcbPlaceOnBoard = signal(false);
-  /** D26: on a sheet, the parts waiting on the board for their gates, which PLACE's form lists; null while the worker reads them. */
-  protected readonly pcbWaiting = signal<readonly PcbWaitingPart[] | null>(null);
+  /** Command UI PRD D44: PLACE waits for a part, which the Parts window gives. */
+  readonly placingPart = computed(() => this.dialog() === PCB_PLACE_DIALOG);
+  /** PCB PRD D26: on the board PLACE places footprints. */
+  readonly partsOnBoard = computed(() => !this.inPaper());
   protected readonly parcelsDialog = PARCELS_DIALOG;
   /** Whether shapes are selected: a command then takes those instead of asking. */
   protected readonly hasSelection = signal(false);
@@ -1222,17 +1323,30 @@ export class DrawingViewerComponent {
    * lab, which has no toolbar to show it from, always shows it.
    */
   protected readonly commandShown = computed(
-    () => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null || this.pagePick() !== null || this.commandFlash.open(),
+    () => !this.barsOutside() || this.commandOpened() || (this.commandPrompt() !== null && this.review() === null) || this.pagePick() !== null || this.commandFlash.open(),
   );
+  /** The running command's question over the drawing (command UI PRD D45), which has its answers as buttons; and its last message. */
+  protected readonly review = signal<CommandReview | null>(null);
+  protected readonly reviewNote = signal<string | null>(null);
   /** A message opens the hidden strip briefly, without focus (D11); not "opened by the user", so it never outlasts a command. */
   protected readonly commandFlash = new CommandStripFlash();
   /** Counts the toolbar button's requests for the field's focus. */
   protected readonly commandFocus = signal(0);
   /** The strip's help (§5.54), behind its (i). */
   protected readonly commandHelpOpen = signal(false);
-  /** The strip's suggestions while no command runs: the registry's search, as the palette's, the best 8. */
+  /** The tools as the search knows them (docs/mercator_command_ui_PRD.md D16), built again for another language, other texts or other aliases. */
+  private readonly toolSearch = computed(() => toolSearch(VIEWER_COMMANDS, (key) => this.lang.texts(key), this.lang.language(), (command) => this.keymap().of(command.id).aliases));
+  /** Where each tool's button stands, in the windows as the user has them. The lab has no windows. */
+  private readonly toolPlaces = computed(() => (this.barsOutside() ? toolPlaces(this.toolSets.tree(), (key) => this.lang.t(key)) : null));
+  private readonly toolSets = inject(ToolSetService);
+  /** Why a command is of no use in this drawing, or null. */
+  private readonly elsewhere = (command: ViewerCommand): string | null => wrongDrawing(command, this.styles.isStyleDrawing(), this.styles.kind());
+  private findTools(text: string, limit: number): ViewerCommand[] {
+    return findTools(this.toolSearch(), text, (command) => this.elsewhere(command) !== null, limit);
+  }
+  /** The strip's suggestions while no command runs: the tool search's, as the palette's, the best 8. */
   protected readonly suggestCommands = (text: string): CommandSuggestion[] =>
-    this.registry.search(text, (command) => this.commandName(command), 8).map((command) => ({
+    this.findTools(text, 8).map((command) => ({
       value: command.id,
       label: this.commandName(command),
       hint: this.keymap().of(command.id).aliases[0] ?? '',
@@ -1243,9 +1357,19 @@ export class DrawingViewerComponent {
   /** The end and direction of the last thing drawn, kept across commands (§5.35). */
   private readonly lastDrawn: { end: DraftEnd | null } = { end: null };
   protected readonly paletteOpen = signal(false);
-  /** The palette's search: the registry's ranking, over the names in the user's language. */
+  /** The palette's matches: each with its icon, its key, and where its button stands or why it is of no use here. */
   protected readonly paletteSearch = (query: string): PaletteEntry[] =>
-    this.registry.search(query, (command) => this.commandName(command)).map((command) => ({ id: command.id, name: this.commandName(command), aliases: this.keymap().of(command.id).aliases, key: this.keyHint(command.id) }));
+    this.findTools(query, 20).map((command) => {
+      const elsewhere = this.elsewhere(command);
+      return {
+        id: command.id,
+        name: this.commandName(command),
+        aliases: this.keymap().of(command.id).aliases,
+        key: this.keyHint(command.id),
+        icon: TOOL_ICONS[command.id] === undefined ? undefined : `tool-${command.id}`,
+        place: elsewhere === null ? this.toolPlaces()?.get(command.id) : this.lang.t(elsewhere),
+      };
+    });
   private readonly registry = new CommandRegistry(VIEWER_COMMANDS);
   /** The last command run: Enter on an empty command line runs it again. */
   private lastCommand: string | null = null;
@@ -1279,6 +1403,8 @@ export class DrawingViewerComponent {
     return hint === '' ? '' : ` (${hint})`;
   }
 
+  private readonly paletteKey = computed(() => this.keyHint('palette'));
+
   /** The key each status-bar toggle shows. */
   protected readonly aidKeys = computed<Readonly<Record<string, string>>>(() =>
     Object.fromEntries(Object.entries(AID_COMMANDS).map(([id, command]) => [id, this.keyHint(command)])),
@@ -1305,14 +1431,19 @@ export class DrawingViewerComponent {
    * 2.54 is 2.54 mm. P3 adds mil and the board's own display unit.
    */
   protected readonly pcb = computed(() => isPcbKind(this.styles.kind()));
-  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in a PCB drawing. */
-  readonly angleUnit = computed(() => (this.pcb() ? ('deg' as const) : this.displayPreferences.angleUnit()));
   /**
-   * The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or in a PCB drawing mm, and in a design the
+   * The drawing is of a thing, not of a place: a PCB drawing, or a design's enclosure (command UI PRD D56). It is typed and shown in mm and degrees
+   * and has no coordinate system, whatever the user surveys in: a hole of 4 is 4 mm, not 4 m.
+   */
+  protected readonly ofThing = computed(() => this.pcb() || this.enclosures.designs().length > 0);
+  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in the drawing of a thing. */
+  readonly angleUnit = computed(() => (this.ofThing() ? ('deg' as const) : this.displayPreferences.angleUnit()));
+  /**
+   * The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or in the drawing of a thing mm, and in a design the
    * design's own (mm, mil or in; PCB PRD D10, §5.6 B9).
    */
   readonly lengthUnit = computed(() => {
-    if (!this.pcb()) return this.displayPreferences.lengthUnit();
+    if (!this.ofThing()) return this.displayPreferences.lengthUnit();
     const unit = this.styles.kind() === 'PcbDesign' ? this.pcbBoard()?.displayUnit : undefined;
     return isBoardUnit(unit) ? unit : 'mm';
   });
@@ -1327,8 +1458,8 @@ export class DrawingViewerComponent {
   /** What converts a typed or shown length to or from drawing units. */
   readonly lengthScale = computed(() => {
     const scale = lengthScaleOf(this.lengthUnit(), this.stylesPage.insUnits());
-    // A PCB drawing shows a micrometre or finer (§5.6 B9), where a survey shows a millimetre.
-    return this.pcb() ? { ...scale, decimals: BOARD_DECIMALS[scale.unit] } : scale;
+    // The drawing of a thing shows a micrometre or finer (§5.6 B9), where a survey shows a millimetre.
+    return this.ofThing() ? { ...scale, decimals: BOARD_DECIMALS[scale.unit] } : scale;
   });
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
@@ -1376,6 +1507,25 @@ export class DrawingViewerComponent {
   });
   /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
   protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  /** Whether the open drawing is a PCB design: its model space is the board, and its sheets are the schematic. */
+  protected readonly isDesign = computed(() => this.styles.kind() === 'PcbDesign');
+  /** Model space's name: "Model", or "PCB layout" in a design, whose board it is (docs/mercator_command_ui_PRD.md D5). Only the name shown differs. */
+  readonly modelName = computed(() => {
+    this.lang.language();
+    return this.lang.t(this.isDesign() ? 'app.pcbLayoutTab' : this.enclosures.designs().length > 0 ? 'app.enclosureTab' : 'app.modelSpace');
+  });
+  /**
+   * What a design's board says while it has no outline and nothing else runs (command UI PRD D7): `empty` in the middle of it, `parts` at its top
+   * once footprints stand there, or `open` when what is drawn does not close (D37); null when there is nothing to say, or the user can't draw one.
+   */
+  protected readonly outlineHint = computed<'empty' | 'parts' | 'open' | null>(() => {
+    const view = this.pcbOverlay.view();
+    if (view === null || view.outlined || !this.isDesign() || this.inPaper() || this.drafting() !== null || !this.editSession.editing) return null;
+    if (view.openEnds.length > 0) return 'open';
+    return view.parts.length > 0 ? 'parts' : 'empty';
+  });
+  /** The loose end the hint's button showed last: the next press shows the next one. */
+  private shownEnd = -1;
   // Styles PRD D37, D38: the coordinate systems; D39: the in-place text editor; D45: import into the open drawing.
   protected readonly ucs = new UcsController(
     (request) => this.send(request),
@@ -1441,6 +1591,7 @@ export class DrawingViewerComponent {
   );
   private readonly injector = inject(Injector);
   private readonly imports = inject(DrawingImportService);
+  private readonly newDrawings = inject(DrawingUploadService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
   /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
@@ -1477,7 +1628,24 @@ export class DrawingViewerComponent {
     drawingKey: () => this.key(),
     unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
     answerDialog: (answer) => this.answerDialog(answer),
+    openEnclosure: (key) => this.openEnclosure(key),
   });
+  /** Command UI PRD D55-D58: a design's enclosures, and the designs a drawing is the enclosure of. */
+  readonly enclosures = new Enclosures({
+    annotation: this.annotation,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    recordsOf: async (key) => (await recordsOfDrawing(key)).records,
+    drawingKey: () => this.key(),
+    isDesign: () => this.pcbDesign,
+  });
+  /** A design without an enclosure: what its tab offers (D56). */
+  protected readonly enclosureAsk = signal(false);
+  protected readonly enclosureBusy = signal(false);
+  protected readonly enclosureFailed = signal<string | null>(null);
+  /** The views of a design, as its enclosure's tabs lead back to them (D56). */
+  protected readonly designViews = DESIGN_VIEWS;
   /** Whether this tab holds the edit lease, for the windows the editor docks (the Links window's buttons). */
   readonly holdsLease = computed(() => this.editSession.lease() === 'editing');
   /** The links that need a look (PCB PRD §5.8 J7): the Checks window counts them beside its markers. */
@@ -1648,10 +1816,58 @@ export class DrawingViewerComponent {
     else if (!places) this.givePoint(point);
   }
 
-  /** Makes a layer the one new shapes go on: the user's current properties take its name (§4.4). */
+  /** Where the user works, for the layers: each has its own current one (command UI PRD D32). */
+  readonly layerSpace = computed<LayerSpace>(() => (!this.isDesign() ? 'drawing' : this.inPaper() ? 'sheet' : 'board'));
+  /** The layer new shapes go on (D32), which the user chooses in the layer list. */
+  private readonly currentLayer = new CurrentLayer(this.layers, this.layerSpace);
+  /** The layer the list marks: the running tool's own when it needs another than the current one (D34). */
+  readonly toolLayer = computed(() => {
+    const [current, copper] = [this.currentLayer.state(), this.promptCopper()];
+    if (this.layerSpace() !== 'board') return current;
+    return (copper === null ? null : this.layerOfCopper(copper)) ?? layerOfTool(this.drafting(), this.layers(), current);
+  });
+  /** The copper layer the running command works on (D40): ROUTE's, which its vias change. */
+  private readonly promptCopper = signal<number | null>(null);
+  private layerOfCopper(copper: number): LayerState | null {
+    return this.layers().find((layer) => copperOf(layer, this.copperCount()) === copper) ?? null;
+  }
+  /** The other layers are drawn towards the background (D33), on a board. */
+  readonly dimOtherLayers = signal(false);
+  /** The layers as they are drawn. */
+  private readonly drawnLayers = computed<readonly LayerState[]>(() => {
+    const bright = this.toolLayer()?.name ?? null;
+    if (!this.dimOtherLayers() || this.layerSpace() !== 'board' || bright === null) return this.layers();
+    return dimmedLayers(this.layers(), bright, BACKGROUND.dark.map((value) => value * 255) as [number, number, number]);
+  });
+  private readonly layerUpload = effect(() => {
+    this.renderer?.setLayers(this.drawnLayers());
+    this.schedule();
+  });
+  /** A board's fills lie over each other with the current layer's on top (followups PRD D20), so another layer asks for them again. */
+  private readonly layerFills = effect(() => {
+    if (this.layerSpace() === 'board' && this.currentLayer.state() !== null) untracked(() => this.refreshBoardView());
+  });
+
+  /** Makes a layer the one new shapes go on, from the layer list. */
+  chooseLayer(name: string): void {
+    this.setCurrentLayer(name);
+    const state = this.currentLayer.state();
+    // D40: a route goes on on the copper layer chosen, through a via.
+    const copper = state === null ? null : copperOf(state, this.copperCount());
+    if (copper !== null && this.tool instanceof CommandSession && this.tool.chooseCopper(copper)) return;
+    this.log(`${this.lang.t('app.layerCurrent')} ${state === null ? name : this.layerText(state)}`);
+  }
+
+  /** A layer's plain name in the user's language, or its own. */
+  private layerText(layer: LayerState): string {
+    const title = layerTitle(layer, this.copperCount());
+    return title === null ? layer.name : this.lang.t(title.key).replace('{n}', String(title.n ?? ''));
+  }
+
+  private readonly copperCount = computed(() => this.layers().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length);
+
   private setCurrentLayer(name: string): void {
-    const rest = this.currentStyle?.changes.filter((change) => change.key !== 'layer') ?? [];
-    this.currentStyle = { name, changes: [...rest, { key: 'layer', value: name }] };
+    this.currentLayer.choose(name);
     this.refreshSelectionData();
   }
 
@@ -1887,14 +2103,36 @@ export class DrawingViewerComponent {
       );
     });
     destroyRef.onDestroy(() => this.commandFlash.dispose());
+    // The header's search box (docs/mercator_command_ui_PRD.md D15) opens the palette of the editor's drawing.
+    const finder = inject(ToolFinderService);
+    effect((onCleanup) => {
+      if (this.barsOutside() && this.state() === 'ready') onCleanup(finder.provide({ open: () => this.paletteOpen.set(true), key: this.paletteKey }));
+    });
     // PCB PRD §5.8 J5: once the tab holds the lease on the open drawing, each link whose source changed meanwhile is updated.
     let linksLeased = false;
+    let linksRead = false;
     effect(() => {
-      const leased = this.editSession.lease() === 'editing' && this.layouts().length > 0;
-      if (leased && !linksLeased) untracked(() => void this.links.updateWaiting());
+      const lease = this.editSession.lease();
+      const opened = this.layouts().length > 0;
+      const leased = lease === 'editing' && opened;
+      if (leased && !linksLeased) untracked(() => void this.linksLeased());
+      // Without the lease nothing is updated, but the links are read once: they say which drawings belong together (command UI PRD D56).
+      else if (opened && !leased && lease !== 'pending' && !linksRead) untracked(() => void this.links.refresh());
       linksLeased = leased;
+      linksRead ||= opened && lease !== 'pending';
     });
     destroyRef.onDestroy(() => this.links.stop());
+    // Command UI PRD D56: the design's enclosures, or the enclosure's designs, as the links and the user's drawings say.
+    effect(() => {
+      const [links, known] = [this.links.rows(), this.links.sources()];
+      this.styles.kind();
+      if (known.size > 0) untracked(() => this.enclosures.found({ links, known }));
+    });
+    effect(() => {
+      const sets = this.enclosures.tileSets();
+      untracked(() => this.showEnclosures(sets));
+    });
+    destroyRef.onDestroy(() => this.enclosures.stop());
     destroyRef.onDestroy(() => this.stylesPage.detach());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
@@ -2037,13 +2275,15 @@ export class DrawingViewerComponent {
   }
 
   /** Shows the whole of a sketch's layout; one whose pane has no size yet does so once it has. */
-  private fitSketch(sketch: SketchView, extent = sketch.sheet === null ? sketch.tiled?.index.extent : sketch.extent()): void {
+  private fitSketch(sketch: SketchView, extent = sketch.sheet === null && !sketch.fitsDrawn ? sketch.tiled?.index.extent : sketch.extent()): void {
     if (!sketch.isShown()) {
       sketch.fitting = true;
       return;
     }
     const { width, height } = sketch.elements.canvas;
-    if (extent) sketch.place(fitView(extent, width, height, sketch.getView().rotation ?? 0));
+    const whole = extent ?? (sketch.model ? EMPTY_VIEW[this.styles.kind()] : undefined);
+    const box = whole && sketch.model && this.pcbDesign ? atLeast(whole, LEAST_BOARD) : whole;
+    if (box) sketch.place(fitView(box, width, height, sketch.getView().rotation ?? 0));
     this.schedule(sketch);
   }
 
@@ -2064,6 +2304,106 @@ export class DrawingViewerComponent {
     if (owner === this.activeOwner()) return;
     if (this.barsOutside()) this.layoutAsked.emit({ owner, beside: false, keepTool: true });
     else this.enterLayout(owner);
+  }
+
+  /** The sheet that was active last, by its owner: where a command of the schematic goes from the board. */
+  private lastSheet: string | null = null;
+
+  /** Goes to the space of a design a command belongs to (command UI PRD D6): the board, or the sheet open last, else the first. */
+  private showPcbSpace(space: PcbSpace): void {
+    if ((space === 'sheet') === this.inPaper()) return;
+    const layouts = this.layouts();
+    const target = space === 'board' ? layouts.find(({ model }) => model) : (layouts.find(({ owner }) => owner === this.lastSheet) ?? layouts.find(({ model }) => !model));
+    if (target !== undefined) this.showLayout(target.owner);
+  }
+
+  /** The tab took the edit lease: the links catch up, the board a design sent along is shown, and its connectors follow their cut-outs. */
+  private async linksLeased(): Promise<void> {
+    await this.links.updateWaiting();
+    this.enclosures.leased();
+    // D56: opened from a design's Enclosure tab, which says so in the page's history. Once: a board the user takes out again stays out.
+    const { boardOf, ...state } = (history.state ?? {}) as { boardOf?: unknown };
+    if (typeof boardOf !== 'string' || this.pcbDesign) return;
+    history.replaceState(state, '');
+    if (!(await this.links.showBoard(boardOf))) return;
+    this.sketch.fitsDrawn = true;
+    this.zoomExtents();
+  }
+
+  /** The design's Enclosure tab while it has none (D56): the drawings are read again, for one may have been made elsewhere, and the offer comes when there is none. */
+  protected async askEnclosure(): Promise<void> {
+    await this.links.refresh();
+    const [first] = enclosuresOf(this.key(), { links: this.links.rows(), known: this.links.sources() });
+    if (first !== undefined) return this.openEnclosure(first.key);
+    this.enclosureFailed.set(null);
+    this.enclosureAsk.set(true);
+  }
+
+  protected async makeEnclosure(): Promise<void> {
+    if (this.enclosureBusy()) return;
+    this.enclosureBusy.set(true);
+    this.enclosureFailed.set(null);
+    try {
+      const name = this.lang.t('app.enclosureName').replace('{0}', this.name());
+      const { key } = await this.newDrawings.makeEnclosure(name, linkIdOf(this.key()));
+      this.openEnclosure(key);
+    } catch (error) {
+      this.enclosureFailed.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.enclosureBusy.set(false);
+    }
+  }
+
+  protected chooseEnclosure(): void {
+    this.enclosureAsk.set(false);
+    this.links.pickEnclosure();
+  }
+
+  /** The design's enclosure is opened, and shows its board (D56). */
+  private openEnclosure(key: string): void {
+    this.enclosureAsk.set(false);
+    void this.router.navigate(['/d', linkIdOf(key)], { queryParamsHandling: 'preserve', state: { boardOf: this.key() } });
+  }
+
+  /** A design opened on one of its views, from its enclosure's tabs (D56): a sheet, the board, or the board in 3D. */
+  openDesignView(view: string): void {
+    if (!this.pcbDesign) return;
+    this.showPcbSpace(view === 'sheet' ? 'sheet' : 'board');
+    if (view === '3d') this.runCommand(PCB_BOARD3D);
+  }
+
+  /** D58: the enclosures' lines to the renderer, which lays them under the pours and the copper. */
+  private showEnclosures(sets: readonly { readonly key: string; readonly tiles: readonly Tile[] }[]): void {
+    const renderer = this.renderer;
+    if (renderer === undefined) return;
+    for (const key of this.enclosureSets) if (!sets.some((set) => set.key === key && set.tiles.length > 0)) renderer.deleteTileSet(key);
+    const drawn = sets.filter(({ tiles }) => tiles.length > 0);
+    for (const { key, tiles } of drawn) renderer.setTileSet(key, tiles);
+    this.enclosureSets = drawn.map(({ key }) => key);
+    this.schedule();
+  }
+  private enclosureSets: readonly string[] = [];
+
+  /** The hint's "From the enclosure" (D56): OUTLINE with its Drawing option, which takes that drawing without asking. */
+  protected outlineFromEnclosure(): void {
+    const [enclosure] = this.enclosures.drawings();
+    if (enclosure !== undefined) this.links.takeOutlineFrom(enclosure.key);
+    this.outlineFromDrawing();
+  }
+
+  /** The hint's "From a drawing…" (D7): OUTLINE with its Drawing option, as typed. */
+  protected outlineFromDrawing(): void {
+    this.runCommand('pcbOutline');
+    this.submitCommand('D');
+  }
+
+  /** The outline hint's "Show me" (command UI PRD D37): the board goes to a loose end of the outline, and to the next one at the next press. */
+  protected showOpenEnd(): void {
+    const ends = this.pcbOverlay.view()?.openEnds ?? [];
+    if (ends.length === 0) return;
+    this.shownEnd = (this.shownEnd + 1) % ends.length;
+    this.showAt([...ends[this.shownEnd]]);
+    this.placePcbOverlays();
   }
 
   /**
@@ -2139,6 +2479,7 @@ export class DrawingViewerComponent {
     clearTimeout(this.commentTipTimer);
     const left = this.sketch;
     this.activeLayout.set(index);
+    if (this.inPaper()) this.lastSheet = this.activeOwner();
     // Nothing of it is drawn yet: `whenComplete` waits for it.
     this.complete = false;
     if (!left.visible) left.release();
@@ -2165,7 +2506,7 @@ export class DrawingViewerComponent {
 
   /** A sketch's name, as its button has it. */
   private sketchName(sketch: SketchView): string {
-    return sketch.model ? this.lang.t('app.modelSpace') : (sketch.layout?.name ?? '');
+    return sketch.model ? this.modelName() : (sketch.layout?.name ?? '');
   }
 
   /** What its pane's drawing is called: "Drawing", and a paper layout's with its name. */
@@ -2239,6 +2580,7 @@ export class DrawingViewerComponent {
         this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
         this.scheduleCoordinates();
         this.scheduleCommentTip(e);
+        this.followPad(e);
       },
       { signal },
     );
@@ -2248,6 +2590,7 @@ export class DrawingViewerComponent {
         if (!active()) return;
         this.commentTip.set(null);
         this.coordinateCss = null;
+        this.followPad(null);
         this.scheduleCoordinates();
       },
       { signal },
@@ -2331,7 +2674,9 @@ export class DrawingViewerComponent {
 
   /** The user's current style (#761 §4.4), which new shapes take and the panel shows with nothing selected; none yet: undefined. */
   private currentStyleChanges(): PropertyChange[] | undefined {
-    return this.currentStyle === null ? undefined : [...this.currentStyle.changes];
+    const layer = this.currentLayer.change();
+    if (layer === null) return this.currentStyle === null ? undefined : [...this.currentStyle.changes];
+    return [...(this.currentStyle?.changes.filter((change) => change.key !== 'layer') ?? []), layer];
   }
 
   /**
@@ -2519,8 +2864,10 @@ export class DrawingViewerComponent {
     if (this.pcbChecking()) return;
     this.pcbChecking.set(true);
     try {
+      const checked = this.pcbEdits();
       const { markers } = await this.annotation.ask({ kind: 'pcbErc' });
       this.pcbMarkers.set(markers);
+      this.pcbCheckedAt.set(checked);
       const errors = markers.filter((marker) => marker.excluded === null && marker.severity === 'error').length;
       const warnings = markers.filter((marker) => marker.excluded === null && marker.severity === 'warning').length;
       const clean = drc ? 'pcbDrcClean' : 'pcbErcClean';
@@ -2665,8 +3012,29 @@ export class DrawingViewerComponent {
     // `windowDrag` routes by the armed tool, so `PressKind` has no kind of its own (lasso PRD D3, D7).
     if (tool !== undefined || !this.selectingArmed()) return 'pan';
     const onGrip = this.gripAt(point.css, this.sketch.getView(), this.canvas) !== null;
+    if (point.shift !== true && this.partToMove(point.css) !== null) return 'grab';
     return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
   }
+
+  /** The part of the board a press would move (command UI PRD D43): none on a grip of another shape, on a sheet, or without the right to edit. */
+  private partToMove(css: readonly [number, number]): BoardPart | null {
+    const view = this.pcbOverlay.view();
+    if (view === null || this.layerSpace() !== 'board' || !this.editSession.editing) return null;
+    const grip = this.gripAt(css, this.sketch.getView(), this.canvas);
+    if (grip !== null && !view.parts.some(({ handle }) => handle === grip.handle)) return null;
+    return partAt(view.parts, worldAt(this.sketch.getView(), this.canvas, css));
+  }
+
+  /** Moves a part held at a place, with its tracks (D43): every selected part, when it is one of them. */
+  private moveParts(handle: string, at: Vec2): void {
+    const selected = this.selection.handles;
+    const parts = this.pcbOverlay.view()?.parts ?? [];
+    this.dropped = null;
+    this.startDrafting('pcbMove', movePartsCommand({ handles: selected.has(handle) ? parts.map((part) => part.handle).filter((other) => selected.has(other)) : [handle], at }));
+  }
+
+  /** Where a part was let go before its move had read the board (D43): the move takes it as soon as it asks. */
+  private dropped: PickedPoint | null = null;
 
   /** A mouse's window (§5.53): drawn as it is dragged; on release, a command's prompt or the selection takes what it holds. */
   private windowDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
@@ -2829,6 +3197,10 @@ export class DrawingViewerComponent {
       return;
     }
     this.grabbing = false;
+    if (this.tool instanceof CommandSession && (this.tool.request === null || this.tool.request.kind === 'dialog')) {
+      this.dropped = to;
+      return;
+    }
     this.pick(to.world, { alt: to.alt, drag: true });
   }
 
@@ -2839,6 +3211,11 @@ export class DrawingViewerComponent {
    */
   private startGrab(css: readonly [number, number]): boolean {
     this.hoverCss = [css[0], css[1]];
+    const part = this.partToMove(css);
+    if (part !== null) {
+      this.moveParts(part.handle, worldAt(this.sketch.getView(), this.canvas, css));
+      return true;
+    }
     if (this.gripClick(false)) return true;
     const node = this.nodeAt(css);
     if (node === null) return false;
@@ -3451,6 +3828,11 @@ export class DrawingViewerComponent {
       this.scheduleMeasure();
       return true;
     }
+    // Command UI PRD D43: a part's grip moves it with its tracks, as pressing the part does.
+    if (this.layerSpace() === 'board' && this.pcbOverlay.view()?.parts.some(({ handle }) => handle === hit.handle) === true) {
+      this.moveParts(hit.handle, hit.at);
+      return true;
+    }
     const hot = this.pendingHot.some((g) => same(g, hit)) ? this.pendingHot : [...this.pendingHot, hit];
     this.pendingHot = [];
     const entities = this.selection.entities();
@@ -3566,6 +3948,9 @@ export class DrawingViewerComponent {
     this.drafting.set(null);
     this.commandPrompt.set(null);
     this.commandOptions.set([]);
+    this.review.set(null);
+    this.dropped = null;
+    this.showUnrouted(undefined);
     this.refreshLinkMarks();
     // The drafting aids' state ends with the command (§5.39).
     this.acquisition.clear();
@@ -3607,6 +3992,17 @@ export class DrawingViewerComponent {
       this.log(this.lang.t(keyOf('message', 'pcbRefused')));
       return;
     }
+    // Command UI PRD D34: on a board the layer decides what is drawn. A line on copper is a track.
+    const onLayer = this.layerSpace() === 'board' ? toolOnLayer(command.id, this.currentLayer.state()?.pcb) : null;
+    if (onLayer !== null) {
+      if ('refuse' in onLayer) {
+        this.log(this.lang.t(onLayer.refuse));
+        return;
+      }
+      this.runCommand(onLayer.run);
+      this.log(this.lang.t(onLayer.say));
+      return;
+    }
     // A drafting command or a measuring tool takes the running command's place: it is cancelled first, so the line
     // reads "*Cancelled*", then the new command's name.
     if ((command.run !== undefined || command.group === 'measure') && this.tool instanceof CommandSession) this.endMeasure();
@@ -3618,6 +4014,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
+    if (command.pcbSpace !== undefined && this.pcbDesign) this.showPcbSpace(command.pcbSpace);
     // Styles PRD D25, D27, D30: Insert symbol (once a symbol is picked), the size toggle and Update from library.
     const run = command.run;
     if (this.stylesPage.run(command.id, () => run !== undefined && this.startDrafting(command.id, run))) return;
@@ -3678,8 +4075,8 @@ export class DrawingViewerComponent {
       case 'applyCurrentProperties': {
         const targets = this.styleTargets();
         if (targets.length === 0) this.log(this.lang.t('app.styleSelectOne'));
-        else if (this.currentStyle === null) this.log(this.lang.t('app.styleNoCurrent'));
-        else this.modify('applyCurrentProperties', targets, { kind: 'properties', changes: this.currentStyle.changes });
+        else if (this.currentStyleChanges() === undefined) this.log(this.lang.t('app.styleNoCurrent'));
+        else this.modify('applyCurrentProperties', targets, { kind: 'properties', changes: this.currentStyleChanges()! });
         return;
       }
       case 'clipboardCopy':
@@ -4001,7 +4398,10 @@ export class DrawingViewerComponent {
       draw: (name, drafts, links, corners) => this.draw(name, drafts, links, corners),
       // The heights of what lies under a point (docs/mercator_leftovers_PRD.md D28), among what the snaps see.
       heightsAt: (at) => this.heightsAt(at),
-      modify: (name, entities, change) => this.modify(name, entities, change),
+      modify: (name, entities, change) => {
+        if (name === 'pcbMove' || name === 'pcbPlaceAll' || name === 'pcbAutoroute') this.partsMoved = true;
+        this.modify(name, entities, change);
+      },
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
       // Styles PRD D33: PLANE searches the curves near a click, and the page makes its hatch.
@@ -4111,10 +4511,76 @@ export class DrawingViewerComponent {
     return extent === null ? null : { min: [extent[0], extent[1]], max: [extent[2], extent[3]] };
   }
 
+  /** The layer list follows the copper layer a route is on (D40), and keeps the last one when the route ends. */
+  private followCopper(copper: number | null): void {
+    this.promptCopper.set(copper);
+    const [current, count] = [this.currentLayer.state(), this.copperCount()];
+    const layer = copper === null ? null : this.layerOfCopper(copper);
+    if (layer !== null && current !== null && current !== layer && copperOf(current, count) !== null) this.currentLayer.choose(layer.name);
+  }
+
+  /** Where ROUTE starts when the user pointed at it first (D39): a pad, or the end of an unrouted line. */
+  private routeFrom: Vec2 | null = null;
+
+  /** The board's pad at a point of the canvas, in CSS pixels; null off the board. */
+  private padAt(css: readonly [number, number] | null): PcbBoardView['pads'][number] | null {
+    const view = this.pcbOverlay.view();
+    if (css === null || view === null || this.layerSpace() !== 'board') return null;
+    const [x, y] = worldAt(this.sketch.getView(), this.canvas, css);
+    return view.pads.find((pad) => onPad(pad, x, y)) ?? null;
+  }
+
+  /** Where a route from a point of the canvas starts: the pad there, or the nearer end of the unrouted line there. */
+  private routeStartAt(css: readonly [number, number]): Vec2 | null {
+    const pad = this.padAt(css);
+    if (pad !== null) return [pad.x, pad.y];
+    const view = this.pcbOverlay.view();
+    if (view === null || this.layerSpace() !== 'board') return null;
+    const [x, y] = worldAt(this.sketch.getView(), this.canvas, css);
+    const reach = this.sketch.getView().pixel * devicePixelRatio * 6;
+    for (let i = 0; i + 3 < view.ratsnest.length; i += 4) {
+      const line = view.ratsnest.slice(i, i + 4);
+      if (nearestOnTrack(line, x, y).distance > reach) continue;
+      return Math.hypot(line[0] - x, line[1] - y) <= Math.hypot(line[2] - x, line[3] - y) ? [line[0], line[1]] : [line[2], line[3]];
+    }
+    return null;
+  }
+
+  /** The pad the pointer is on, named beside it with its net, whose copper and wires light up (D39). */
+  protected readonly padTip = signal<{ x: number; y: number; name: string; net: string } | null>(null);
+  private hoveredPad: PcbBoardView['pads'][number] | null = null;
+  private padCss: readonly [number, number] | null = null;
+  private followPad(e: PointerEvent | null): void {
+    this.padCss = e === null || e.pointerType !== 'mouse' || e.buttons !== 0 ? null : this.coordinateCss;
+    this.showPad();
+    // D43: the cursor says that the part under it can be dragged.
+    if (this.layerSpace() === 'board') this.canvas.style.cursor = this.padCss !== null && this.tool === undefined && this.selectingArmed() && this.partToMove(this.padCss) !== null ? 'move' : '';
+  }
+  private showPad(): void {
+    const css = this.padCss;
+    const pad = this.padAt(css);
+    if (pad === this.hoveredPad) return;
+    this.hoveredPad = pad;
+    this.pcbOverlay.hover.set(null);
+    this.padTip.set(pad === null || css === null ? null : { x: css[0], y: css[1], name: pad.name, net: pad.netName });
+    this.placePcbOverlays();
+    if (pad === null || pad.net === 0) return;
+    void this.annotation
+      .ask({ kind: 'pcbProbe', owner: '', handles: [], net: pad.net })
+      .then(({ probe }) => {
+        if (this.hoveredPad !== pad) return;
+        this.pcbOverlay.hover.set(probe);
+        this.placePcbOverlays();
+      })
+      .catch(() => undefined);
+  }
+
   /** A drafting command asks anew, or has ended (§5.34). */
   private commandChanged(session: CommandSession): void {
     if (this.tool !== session) return;
     if (session.done) {
+      this.promptCopper.set(null);
+      this.routeFrom = null;
       this.returnToSheet();
       this.endMeasure();
       this.replayTypeAhead();
@@ -4122,6 +4588,23 @@ export class DrawingViewerComponent {
     }
     const request = session.request;
     if (request === null) return;
+    this.followCopper(request.copper ?? null);
+    if (request.kind !== 'dialog') this.showUnrouted(request.unrouted);
+    if (request.kind === 'point' && this.dropped !== null) {
+      const dropped = this.dropped;
+      this.dropped = null;
+      queueMicrotask(() => {
+        if (this.tool === session && session.request === request) this.pick(dropped.world, { alt: dropped.alt, drag: true });
+      });
+    }
+    // D39: ROUTE was started on a pad or an unrouted line, which answers its first prompt.
+    if (request.kind === 'point' && request.prompt === 'pcbRouteStart' && this.routeFrom !== null) {
+      const from = this.routeFrom;
+      this.routeFrom = null;
+      queueMicrotask(() => {
+        if (this.tool === session && session.request === request) session.pick(from, this.measureContext());
+      });
+    }
     // A line typed while the command waited answers this prompt, once the page has set it up below.
     if (this.typeAhead.size > 0 && !holdsTypedLine(session)) queueMicrotask(() => this.feedTypeAhead(session));
     // Annotation PRD D9 (M5): a new view asks for its part of the drawing in model space, then comes back to the sheet.
@@ -4129,6 +4612,7 @@ export class DrawingViewerComponent {
     if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);
     else if (this.textAnswer !== null) this.closeEditor();
     this.commandPrompt.set(this.promptOf(request));
+    this.showReview(request);
     // Point-on-shape PRD D16: `/n` at a point prompt takes the hovered shape's points at each nth of its length, for one point.
     const divisions: CommandSuggestion[] =
       request.kind === 'point'
@@ -4183,18 +4667,19 @@ export class DrawingViewerComponent {
     // PCB PRD §5.6 B6, B7: ZONE's and RULES' forms open with the nets, the copper layers and the rules, which only the worker can read.
     if (request.kind === 'dialog' && (request.dialog === PCB_ZONE_DIALOG || request.dialog === PCB_RULES_DIALOG)) {
       this.pcbRules.set(null);
-      void this.annotation.ask({ kind: 'pcbRules' }).then(({ facts }) => this.pcbRules.set(facts));
+      void this.annotation.ask({ kind: 'pcbRules', ...this.layerAsked() }).then(({ facts }) => this.pcbRules.set(facts));
     }
-    // PCB PRD D26: PLACE's form says what goes on the board, and lists on a sheet the parts waiting there for their gates.
+    // Command UI PRD D44: PLACE's part is the one the Parts window just gave, or the window opens and gives one.
     if (request.kind === 'dialog' && request.dialog === PCB_PLACE_DIALOG) {
-      const board = !this.inPaper();
-      this.pcbPlaceOnBoard.set(board);
-      this.pcbWaiting.set(board ? [] : null);
-      if (!board)
-        void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'waiting' } }).then(
-          ({ answer }) => this.pcbWaiting.set(Array.isArray(answer) ? (answer as readonly PcbWaitingPart[]) : []),
-          () => this.pcbWaiting.set([]),
-        );
+      const part = this.partToPlace;
+      this.partToPlace = null;
+      if (part !== null) {
+        queueMicrotask(() => {
+          if (this.tool === session && session.request === request) this.answerDialog(part);
+        });
+        return;
+      }
+      this.partsRequested.emit();
     }
     // D26: a waiting part's gates, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_WAITING_DIALOG) {
@@ -4205,9 +4690,17 @@ export class DrawingViewerComponent {
       );
       return;
     }
+    // Command UI PRD D45: Place all's parts and the board, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_ARRANGE_DIALOG) {
+      void this.annotation.ask({ kind: 'pcbArrange', selected: (request.data as ArrangeRequest).selected }).then(
+        ({ facts }) => this.answerDialog(facts),
+        () => this.answerDialog(null),
+      );
+      return;
+    }
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
-      void this.answerTray();
+      void this.answerTray((request.data as TrayRequest).placed);
       return;
     }
     // PCB PRD §5.8 J5, J6: OUTLINE's Drawing option and XREF ask for a document; the links' picker answers with what it read of it.
@@ -4246,15 +4739,60 @@ export class DrawingViewerComponent {
     this.updateMeasure();
   }
 
+  /** A question over the drawing (command UI PRD D45); what it shows is brought into view when it is off the screen, or a speck on it. */
+  private showReview(request: CommandRequest): void {
+    this.reviewNote.set(null);
+    if (request.review !== true) {
+      this.review.set(null);
+      return;
+    }
+    this.review.set({
+      text: this.promptText(request),
+      options: (request.options ?? []).map(({ key, alias }) => ({ key, alias, label: this.lang.t(keyOf('option', key)) })),
+      primary: typeof request.default === 'string' ? request.default : null,
+    });
+    const points = (request.shown ?? []).flatMap(({ drafts }) => previewOutlines(drafts, 0)).flat();
+    if (points.length === 0) return;
+    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const { canvas } = this;
+    const css = cssMapper(this.sketch.getView(), canvas);
+    const corners = [css([box[0], box[1]]), css([box[2], box[1]]), css([box[2], box[3]]), css([box[0], box[3]])];
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const inView = corners.every(([x, y]) => x >= 0 && y >= REVIEW_BAR && x <= width && y <= height);
+    const across = Math.max(Math.abs(corners[2][0] - corners[0][0]) / width, Math.abs(corners[2][1] - corners[0][1]) / height);
+    // The question itself stands at the top, and what it is about below it.
+    if (!inView || across < 0.35) this.fit([box[0], box[1], box[2], box[3] + ((box[3] - box[1]) * REVIEW_BAR) / Math.max(REVIEW_BAR, height - REVIEW_BAR)]);
+  }
+
+  /** What the running review shows, as outlines in the world: made once for a question, and placed on the screen at each frame. */
+  private shownOutlines: { readonly request: CommandRequest; readonly shown: { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] } | null = null;
+  private shownOf(request: CommandRequest | null): { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] {
+    if (request?.shown === undefined) return [];
+    if (this.shownOutlines?.request !== request) {
+      const shown = request.shown.flatMap(({ drafts, copper, wires }) => {
+        const layer = copper === undefined ? null : this.layerOfCopper(copper);
+        const color = layer === null ? null : cssColor(layer.rgb);
+        return previewOutlines(drafts, 0).map((outline) => ({ outline, color, wire: wires === true }));
+      });
+      this.shownOutlines = { request, shown };
+    }
+    return this.shownOutlines.shown;
+  }
+
   /** A command's name in the user's language; a measuring tool's with its menu's ("Measure: Point"), as Point draws. */
   private commandName(command: ViewerCommand): string {
     const name = this.lang.t(command.name);
     return command.group === 'measure' ? `${this.lang.t('app.measure')}: ${name}` : name;
   }
 
+  private promptText(request: CommandRequest): string {
+    return (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
+  }
+
   /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`, a default as `<4>` or `<I>`. */
   private promptOf(request: CommandRequest): string {
-    const prompt = (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
+    const prompt = this.promptText(request);
     const options = (request.options ?? []).map((option) => {
       const name = this.lang.t(keyOf('option', option.key));
       return name.toUpperCase() === option.alias.toUpperCase() ? name : `${name} (${option.alias})`;
@@ -4280,6 +4818,7 @@ export class DrawingViewerComponent {
 
   private log(line: string): void {
     this.commandLines.update((lines) => [...lines, line].slice(-COMMAND_LINES));
+    if (this.review() !== null) this.reviewNote.set(line);
     // Hidden, the strip opens for the message (D11); while a command prompts it already shows.
     if (this.barsOutside() && !this.commandOpened() && this.commandPrompt() === null) this.commandFlash.message();
   }
@@ -4554,13 +5093,23 @@ export class DrawingViewerComponent {
 
   /** A file held over the drawing (surveying PRD D8): the browser lets it go here only when it is told so. */
   protected dragFile(event: DragEvent, sketch: SketchView): void {
+    if (this.draggedPart !== null && event.dataTransfer !== null) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      return;
+    }
     if (event.dataTransfer?.types.includes('Files') !== true) return;
     event.preventDefault();
     this.fileOver.set(sketch);
   }
 
   /** A file let go on the drawing: a drawing opens the Import dialog, any other file the one for survey points. */
-  protected async dropFile(event: DragEvent): Promise<void> {
+  protected async dropFile(event: DragEvent, sketch: SketchView): Promise<void> {
+    if (this.draggedPart !== null) {
+      event.preventDefault();
+      await this.dropPart(event, sketch, this.draggedPart);
+      return;
+    }
     const file = event.dataTransfer?.files[0];
     this.fileOver.set(null);
     if (file === undefined) return;
@@ -4923,6 +5472,12 @@ export class DrawingViewerComponent {
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
     const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.setCrsOpen() || this.convertCrsOpen() || this.commandHelpOpen() || this.plotOpen() || this.plotCheckFromPlot() || this.dialog() !== null;
+    // Command UI PRD D43: R turns the part that is moved or placed, with no Enter; the command line takes every other key.
+    if (!typing && !modal && !(e.ctrlKey || e.metaKey || e.altKey) && this.tool instanceof CommandSession && this.tool.key(e.key)) {
+      e.preventDefault();
+      this.updateMeasure();
+      return;
+    }
     const keymap = this.keymap();
     const emptyLine = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-viewer-command-input') && e.target.value === '';
     const command = commandOfKey(keymap, e, { typing, emptyLine, prompting, modal });
@@ -4961,6 +5516,15 @@ export class DrawingViewerComponent {
     if (this.tool instanceof CommandSession && this.lastToolPick !== null) {
       this.tool.pick(this.lastToolPick, this.measureContext(), { double: true });
       this.updateMeasure();
+      return;
+    }
+    // Command UI PRD D39: on a pad or an unrouted line it draws a track from there.
+    const box = this.canvas.getBoundingClientRect();
+    const from = running || !this.editSession.editing ? null : this.routeStartAt([e.clientX - box.left, e.clientY - box.top]);
+    if (from !== null) {
+      if (before !== null) this.selection.apply(before, 'replace');
+      this.routeFrom = from;
+      this.runCommand('pcbRoute');
       return;
     }
     const shape = running ? null : this.shapeAt(e.clientX, e.clientY);
@@ -5089,6 +5653,7 @@ export class DrawingViewerComponent {
         closed: false,
         points: from === undefined ? [] : [css(from)],
         marker,
+        shown: this.shownOf(tool.request).map(({ outline, color, wire }) => ({ points: svg(outline), color, wire })),
         preview: outlines.filter((outline) => outline.length > 1).map(svg),
         dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
         highlight: tool.highlight === null ? [] : previewOutlines([tool.highlight], reach).map(svg),
@@ -5291,6 +5856,11 @@ export class DrawingViewerComponent {
   }
 
   /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
+  /** D58: the enclosures' lines on the board, for its 3D window. */
+  enclosureRuns(): readonly number[] {
+    return this.enclosures.runs();
+  }
+
   async board3d(): Promise<Board3DFacts> {
     if (!this.pcbDesign) return { board: null, models: [], maskColor: '', silkColor: '' };
     const { board, models, maskColor, silkColor } = await this.annotation.ask({ kind: 'pcbBoard3d' });
@@ -5327,6 +5897,17 @@ export class DrawingViewerComponent {
   private boardViewTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
+   * Command UI PRD D43: the nets whose unrouted lines the running command draws, so the overlay leaves its own out. After a move those are the
+   * lines of before it, until the worker answers with the board's new ones (`refreshBoardView`).
+   */
+  private showUnrouted(nets: ReadonlySet<number> | undefined): void {
+    if (nets === undefined && this.partsMoved) return;
+    if (nets === undefined && this.pcbOverlay.moving().size === 0) return;
+    this.pcbOverlay.moving.set(nets ?? new Set());
+  }
+  private partsMoved = false;
+
+  /**
    * §5.6 B4, B6 (D12): the ratsnest and the pours' fills, asked of the worker a moment after the edits stop; the old ones stay on
    * screen meanwhile. The worker refills only the zones whose copper changed.
    */
@@ -5335,11 +5916,16 @@ export class DrawingViewerComponent {
     this.boardViewTimer = setTimeout(() => {
       this.boardViewTimer = null;
       void this.annotation
-        .ask({ kind: 'pcbBoardView' })
+        .ask({ kind: 'pcbBoardView', ...this.layerAsked() })
         .then(({ view }) => {
           this.pcbOverlay.view.set(view);
+          this.partsMoved = false;
+          this.showUnrouted(this.tool instanceof CommandSession ? this.tool.request?.unrouted : undefined);
           this.showPcbFills(view);
           this.placePcbOverlays();
+          // The pads are new ones: the one under the pointer may be on another net now, and what is selected may stand elsewhere.
+          this.showPad();
+          if (this.pcbOverlay.probe() !== null) void this.probeSelection();
         })
         .catch(() => undefined);
     }, BOARD_VIEW_DELAY);
@@ -5419,13 +6005,100 @@ export class DrawingViewerComponent {
     }
   }
 
-  /** §5.6 B5: ROUTE and DRAG's board, read by the worker; the board's pane is shown for the route. AUTOROUTE's has the ratsnest too. */
+  /** The current layer, for what the worker works out with it (command UI PRD D32). */
+  private layerAsked(): { layer?: string } {
+    const layer = this.currentLayer.state();
+    return layer === null ? {} : { layer: layer.name };
+  }
+
+  // ─── The Parts window (command UI PRD D44) ───
+
+  /** The part PLACE takes next, when the window gave one before the command ran. */
+  private partToPlace: PlaceAnswer | null = null;
+  /** The part being dragged from the window: what reads it, once it is dropped. */
+  private draggedPart: (() => Promise<PlaceAnswer | null>) | null = null;
+
+  async designParts(): Promise<PcbDesignParts> {
+    const none: PcbDesignParts = { components: [], waiting: [] };
+    if (!this.pcbDesign) return none;
+    const { answer } = await this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'parts' } });
+    return (answer as PcbDesignParts | null) ?? none;
+  }
+
+  async designChoice(component: number): Promise<PlaceChoice | null> {
+    const { answer } = await this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'componentChoice', component } });
+    return answer as PlaceChoice | null;
+  }
+
+  /** The chosen part follows the pointer: it answers the PLACE that waits for one, or starts PLACE. The keyboard goes to the drawing, where R turns it. */
+  placePart(answer: PlaceAnswer): void {
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    // On the board a part goes on the board's grid.
+    const part: PlaceAnswer = 'waiting' in answer ? answer : { ...answer, grid: this.pcbBoard()?.grid ?? BOARD_GRID.mm };
+    if (this.placingPart()) this.answerDialog(part);
+    else {
+      this.partToPlace = part;
+      this.runCommand('pcbPlace');
+    }
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  partDragged(read: (() => Promise<PlaceAnswer | null>) | null): void {
+    this.draggedPart = read;
+  }
+
+  cancelPart(): void {
+    if (this.placingPart()) this.answerDialog(null);
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  /** A part let go on the drawing: one of it is placed there. */
+  private async dropPart(event: DragEvent, sketch: SketchView, read: () => Promise<PlaceAnswer | null>): Promise<void> {
+    this.pressed(sketch, 0);
+    const rect = this.canvas.getBoundingClientRect();
+    const css: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
+    const world = worldAt(this.sketch.getView(), this.canvas, css);
+    const answer = await read();
+    if (answer === null) return;
+    if ('waiting' in answer && this.partsOnBoard()) {
+      this.placeFromTray(answer.waiting);
+      this.trayOnce = true;
+    } else this.placePart('waiting' in answer ? answer : { ...answer, once: true });
+    this.dropped = { world, css };
+  }
+
+  /** What a line of the Board window's list does (D45). */
+  runBoardTodo(action: BoardTodoAction): void {
+    switch (action) {
+      case 'schematic':
+        // An empty design: its parts begin there.
+        this.showPcbSpace('sheet');
+        this.runCommand('pcbPlace');
+        return;
+      case 'openEnd':
+        this.showPcbSpace('board');
+        this.showOpenEnd();
+        return;
+      case 'check':
+        this.runCommand(PCB_DRC);
+        return;
+      default:
+        this.runCommand(action);
+    }
+  }
+
+  /** §5.6 B5: ROUTE and DRAG's board, read by the worker. AUTOROUTE's has the ratsnest too. */
   private async answerRouteBoard(ratsnest = false): Promise<void> {
     try {
-      const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard', ratsnest });
-      const model = this.layouts().find((layout) => layout.model);
-      if (board !== null && model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
-      this.answerDialog(board);
+      const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard', ratsnest, ...this.layerAsked() });
+      const layerNames = Array.from({ length: board?.copperCount ?? 0 }, (_, copper) => {
+        const layer = this.layerOfCopper(copper);
+        return layer === null ? String(copper + 1) : this.layerText(layer);
+      });
+      this.answerDialog(board === null ? null : { ...board, layerNames });
     } catch {
       this.answerDialog(null);
     }
@@ -5461,19 +6134,20 @@ export class DrawingViewerComponent {
 
   /** The tray part PLACEBOARD takes; null takes the tray's first. Used once. */
   private trayPart: number | null = null;
+  /** That part was dragged to the board: PLACEBOARD ends with it. */
+  private trayOnce = false;
 
   /** PLACEBOARD's part (§5.6 B2): the one the tray chose, else the first; on the board, which is model space. None left: the line says so. */
-  private async answerTray(): Promise<void> {
+  private async answerTray(placed: readonly number[]): Promise<void> {
     const part = this.trayPart;
+    const once = this.trayOnce;
     this.trayPart = null;
+    this.trayOnce = false;
     try {
-      const { choice } = await this.annotation.ask({ kind: 'pcbTray', part });
+      const { choice } = await this.annotation.ask({ kind: 'pcbTray', part, placed });
       if (choice === null) this.log(this.lang.t(keyOf('message', 'pcbTrayEmpty')));
-      else {
-        const model = this.layouts().find((layout) => layout.model);
-        if (model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
-      }
-      this.answerDialog(choice);
+      else this.showPcbSpace('board');
+      this.answerDialog(choice === null ? null : { ...choice, once });
     } catch {
       this.answerDialog(null);
     }
@@ -5801,9 +6475,9 @@ export class DrawingViewerComponent {
       }
       this.sessionModes.add(layer.name);
     }
-    const layers =this.layers().map((layer, i) => (i === index ? { ...layer, ...change } : layer));
+    const layers = this.layers().map((layer, i) => (i === index ? { ...layer, ...change } : layer));
     this.layers.set(layers);
-    this.renderer?.setLayers(layers);
+    this.renderer?.setLayers(this.drawnLayers());
     this.pictures.layersChanged();
     this.schedule();
   }
@@ -6267,6 +6941,8 @@ export class DrawingViewerComponent {
           // the panel shows it with nothing selected. It is the user's, for this visit: the drawing's header is untouched.
           if (message.name !== null) {
             this.currentStyle = { name: message.name, changes: message.changes };
+            const layer = message.changes.find((change) => change.key === 'layer')?.value;
+            if (typeof layer === 'string') this.currentLayer.choose(layer);
             this.log(`${this.lang.t('app.styleTaken')} ${message.name}`);
             this.refreshSelectionData();
           }
@@ -6357,7 +7033,7 @@ export class DrawingViewerComponent {
         });
         this.layers.set(layers);
         this.propertyLayers.set(layers.map((layer) => layer.name));
-        this.renderer?.setLayers(layers);
+        this.renderer?.setLayers(this.drawnLayers());
         this.pictures.layersChanged();
         this.schedule();
         return;
@@ -6467,6 +7143,12 @@ export class DrawingViewerComponent {
           this.log(this.clipText('commandFailed', message.message));
           return;
         }
+        if (message.save) {
+          // Said once: the session tries again every few seconds, and the bar says "failed" meanwhile.
+          if (this.editSession.save() !== 'failed') this.log(this.clipText('saveNotMade', message.message));
+          this.editSession.notMade();
+          return;
+        }
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
         const inARow = message.throttled ? ++this.throttledInARow : ++this.failuresInARow;
         if (message.fatal || (!message.throttled && inARow > MAX_RETRIES)) {
@@ -6489,6 +7171,7 @@ export class DrawingViewerComponent {
   }
 
   private send(request: ViewRequest): void {
+    if (!NEVER_EDITS.has(request.type)) this.editSession.mayEdit();
     this.worker?.postMessage(request);
   }
 
@@ -6682,7 +7365,7 @@ export class DrawingViewerComponent {
     return renderer.renderTiles({
       ...own.frame,
       images: this.pictures.placementsOf(sketch.layout.owner),
-      underlay: [PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
+      underlay: [...this.enclosureSets, PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
       overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])],
     });
   }
@@ -6724,7 +7407,7 @@ export class DrawingViewerComponent {
     const ownFrame = { ...own.frame, overlay: [editLayerKey(sketch.layout.owner)], background: 'light' as const, images: this.pictures.placementsOf(sketch.layout.owner) };
     addStats(stats, renderer.renderTiles(ownFrame, { view: sketch.getView(), scissor: [0, 0, width, height], ...(paper == null ? {} : { printScale: printScaleOf({ kind: 'sheet', mmPerUnit: mmPerUnitOf(paper), viewScale: null }) }) }));
     // The dark screen's layer colours again, for the panes that draw model space.
-    renderer.setLayers(this.layers());
+    renderer.setLayers(this.drawnLayers());
     return stats;
   }
 }

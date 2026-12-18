@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolState } from './tool-modes';
-import { toolCommands, toolShown } from './tool-commands';
+import { situationOf, toolCommands, toolShown } from './tool-commands';
 
 const t = (key: string): string => key;
 const state = (over: Partial<ToolState> = {}): ToolState => ({ ready: true, editing: true, active: null, pointer: 'select', groups: true, touchSelect: null, ...over });
 const of = (id: string, tool: ToolState | null = state()) => toolCommands(tool ?? undefined, t).find((command) => command.id === id)!;
+
+describe('situationOf (command UI PRD D8, D62)', () => {
+  it('is a design’s tab, a part, or a drawing', () => {
+    expect(situationOf('PcbDesign', 'sheet')).toBe('sheet');
+    expect(situationOf('PcbDesign', 'board')).toBe('board');
+    for (const kind of ['PcbSymbol', 'PcbFootprint'] as const) expect(situationOf(kind, 'drawing'), kind).toBe('part');
+    expect(situationOf('Drawing', 'drawing')).toBe('drawing');
+    expect(situationOf('Drawing', undefined)).toBe('drawing');
+  });
+});
 
 describe('toolCommands', () => {
   it('names a tool with what can be typed for it, and its category as the keyboard page does', () => {
@@ -73,5 +83,21 @@ describe('toolShown (tool windows PRD D12)', () => {
       expect([tool, toolShown(tool, false, false), toolShown(tool, false, false, 'PcbSymbol'), toolShown(tool, false, false, 'PcbDesign')]).toEqual([tool, false, false, true]);
     }
     expect([toolShown('pcbPin', false, false, 'PcbDesign'), toolShown('surveyPolar', false, false, 'PcbDesign'), toolShown('line', false, false, 'PcbDesign')]).toEqual([false, false, true]);
+  });
+
+  it('follows the tab of a design: the schematic’s tools on a sheet, the board’s on the board (command UI PRD D8)', () => {
+    const on = (tool: string) => (['sheet', 'board'] as const).filter((space) => toolShown(tool, false, false, 'PcbDesign', space));
+    for (const tool of ['pcbWire', 'pcbPower', 'pcbGateSwap', 'pcbAnnotate', 'pcbErc']) expect([tool, on(tool)]).toEqual([tool, ['sheet']]);
+    for (const tool of ['pcbOutline', 'pcbRoute', 'pcbVia', 'pcbPlaceBoard', 'pcbRules', 'pcbDrc', 'pcbStackup']) expect([tool, on(tool)]).toEqual([tool, ['board']]);
+    // Of use on both: placing a part, swapping its pins, the outputs, and what every drawing has.
+    for (const tool of ['pcbPlace', 'pcbPinSwap', 'pcbBom', 'pcbBoard3d', 'pcbUpdate', 'line', 'move', 'text']) expect([tool, on(tool)]).toEqual([tool, ['sheet', 'board']]);
+    // A plain drawing has no tabs of that kind, and a tab brings no tools of another kind.
+    expect([toolShown('line', false, false, 'Drawing', 'drawing'), toolShown('pcbRoute', false, false, 'Drawing', 'board')]).toEqual([true, false]);
+  });
+
+  it('leaves no tool of a design without a tab that shows it', () => {
+    const ids = toolCommands(state(), t).map((command) => command.id);
+    const lost = ids.filter((id) => toolShown(id, false, true, 'PcbDesign') && !toolShown(id, false, true, 'PcbDesign', 'sheet') && !toolShown(id, false, true, 'PcbDesign', 'board'));
+    expect(lost).toEqual([]);
   });
 });

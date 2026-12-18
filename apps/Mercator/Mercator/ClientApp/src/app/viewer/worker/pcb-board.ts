@@ -15,7 +15,7 @@ import {
   type PcbPart,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { netlist, Schematic } from '@mintplayer/mercator-pcb';
+import { netlist, Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
 import {
   BOARD_GRID,
   boardSync,
@@ -105,6 +105,22 @@ export async function designSchematic(
   return { schematic, index, sheets, parts, gates, anchors };
 }
 
+/** The schematic's parts as the board's sync reads them, by id. */
+export const partFacts = (parts: ReadonlyMap<number, PcbPart>): Map<number, SchematicPartFacts> =>
+  new Map([...parts.values()].map((part) => [part.id, { id: part.id, component: part.component, designator: part.designator, footprint: part.footprint }]));
+
+/** The netlist's nets as the board's sync reads them, in their order: each with its pins' parts, gates and numbers. */
+export function netFacts(schematic: Schematic, nets: readonly SchematicNet[]): NetFacts[] {
+  const pins = new Map(schematic.pins.map((pin) => [pin.id, pin]));
+  return nets.map((net) => ({
+    name: net.name,
+    pins: net.pins.flatMap((id) => {
+      const pin = pins.get(id);
+      return pin === undefined ? [] : [{ part: pin.part, gate: pin.gate, number: pin.number }];
+    }),
+  }));
+}
+
 /** The footprints on the board: the placed INSERTs whose owner is model space. */
 export function boardFootprints(document: CadDocument, placed: readonly PlacedCopy[]): PlacedCopy[] {
   const board = document.modelSpace();
@@ -114,23 +130,16 @@ export function boardFootprints(document: CadDocument, placed: readonly PlacedCo
 /** The numbers of a footprint block's pads. */
 export const padNumbers = (block: BlockRecord): string[] => block.entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) => pad.number).filter((number) => number !== '');
 
-/** The plan that brings the board in step with the schematic as `overlay` leaves it, and the footprints it read. */
+/** The plan that brings the board in step with the schematic as `overlay` leaves it, the footprints it read, and where each part is drawn. */
 export async function boardPlan(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
   overlay: Overlay = new Map(),
-): Promise<{ plan: BoardSyncPlan; footprints: PlacedCopy[]; parts: Map<number, PcbPart> }> {
-  const { schematic, parts } = await designSchematic(host, document, overlay);
-  const facts: SchematicPartFacts[] = [...parts.values()].map((part) => ({ id: part.id, component: part.component, designator: part.designator, footprint: part.footprint }));
-  const pins = new Map(schematic.pins.map((pin) => [pin.id, pin]));
-  const nets: NetFacts[] = netlist(schematic).nets.map((net) => ({
-    name: net.name,
-    pins: net.pins.flatMap((id) => {
-      const pin = pins.get(id);
-      return pin === undefined ? [] : [{ part: pin.part, gate: pin.gate, number: pin.number }];
-    }),
-  }));
+): Promise<{ plan: BoardSyncPlan; footprints: PlacedCopy[]; parts: Map<number, PcbPart>; anchors: Map<number, { owner: string; x: number; y: number }> }> {
+  const { schematic, parts, anchors } = await designSchematic(host, document, overlay);
+  const facts = [...partFacts(parts).values()];
+  const nets = netFacts(schematic, netlist(schematic).nets);
   // The board as the command leaves it: a footprint the command touches is left as it is (its records are the command's own).
   const footprints = boardFootprints(document, await placedParts(host)).filter(({ records }) => !overlay.has(records[0][0]));
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {
@@ -151,6 +160,7 @@ export async function boardPlan(
     plan: { ...plan, remove: plan.remove.filter((handle) => handle !== ''), swap: plan.swap.filter(({ handle }) => handle !== ''), padNets: plan.padNets.filter(({ handle }) => handle !== '') },
     footprints,
     parts,
+    anchors,
   };
 }
 
@@ -172,18 +182,22 @@ export async function pcbBoardState(host: StylesHost): Promise<PcbBoardState> {
   return design.frozen ? { frozen: true, pending: planChanges(plan) + unplaced.length, unplaced: [], ...units } : { frozen: false, pending: 0, unplaced, ...units };
 }
 
-/** PLACEBOARD's part (§5.6 B2): `part`, or the tray's first when null, with its footprint's outline; null when the tray has none. */
-export async function pcbTrayChoice(host: StylesHost, part: number | null): Promise<TrayChoice | null> {
+/**
+ * PLACEBOARD's part (§5.6 B2): `part`, or the tray's first when null, with its footprint's outline; null when the tray has none. The parts
+ * the command `placed` already are left out, whether their change is in the drawing yet or not.
+ */
+export async function pcbTrayChoice(host: StylesHost, part: number | null, placedNow: readonly number[] = []): Promise<TrayChoice | null> {
   const document: CadDocument = host.view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || design.frozen || !isPcbDesign(document)) return null;
   const { plan, parts } = await boardPlan(host, document, design);
-  const id = part ?? plan.unplaced[0];
-  const placed = id === undefined || !plan.unplaced.includes(id) ? undefined : parts.get(id);
+  const unplaced = plan.unplaced.filter((waiting) => !placedNow.includes(waiting));
+  const id = part ?? unplaced[0];
+  const placed = id === undefined || !unplaced.includes(id) ? undefined : parts.get(id);
   const block = placed === undefined ? null : document.blockRecords.get(placed.footprint);
   if (placed === undefined || block === null) return null;
   const component = design.components.find((candidate) => candidate.id === placed.component)?.name ?? '';
-  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: plan.unplaced.length - 1 };
+  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: unplaced.length - 1, grid: design.grid };
 }
 
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */

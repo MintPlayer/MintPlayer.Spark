@@ -77,7 +77,10 @@ public class ShortcutChange
 public class ToolChange
 {
     public string Op { get; set; } = "";
-    /// <summary>A window (<c>draw</c>), a group (<c>draw/circles</c>), a button (<c>cmd:line</c>), or the user's own (<c>u-…</c>).</summary>
+    /// <summary>
+    /// A window (<c>draw</c>), a group (<c>draw/circles</c>), a flyout (<c>fly:circle</c>), a button (<c>cmd:line</c>), or the
+    /// user's own (<c>u-…</c>).
+    /// </summary>
     public string Id { get; set; } = "";
     /// <summary>Where a placed one stands. Null is the top level, so it is a window.</summary>
     public string? Parent { get; set; }
@@ -89,11 +92,13 @@ public class ToolChange
     public ToolChangeData? Data { get; set; }
 }
 
-/// <summary>A window's or a group's name, or the command a button runs.</summary>
+/// <summary>A window's or a group's name, the command a button runs, or that it is a flyout: several buttons behind one.</summary>
 public class ToolChangeData
 {
     public string? Name { get; set; }
     public string? Command { get; set; }
+    /// <summary>True for a flyout (docs/mercator_command_ui_PRD.md D9), and null for anything else.</summary>
+    public bool? Flyout { get; set; }
 }
 
 /// <summary>

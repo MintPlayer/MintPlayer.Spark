@@ -3891,7 +3891,7 @@ addEventListener('message', async ({ data }: MessageEvent<ViewRequest>) => {
           view.tightened = [];
         } else await takeSave(view);
       })
-      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false }));
+      .catch((error: unknown) => post({ type: 'failed', message: error instanceof Error ? error.message : String(error), fatal: false, throttled: false, ...(data.type === 'save' ? { save: true as const } : {}) }));
     return;
   }
   if (data.type === 'viewports') {

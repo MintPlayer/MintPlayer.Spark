@@ -77,14 +77,10 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await Pw.Expect(Box(page, "near")).ToHaveValueAsync("12.320");
         await Pw.Expect(Box(page, "far")).ToHaveValueAsync("12.680");
 
-        // The panel stands clear of the tool windows over the drawing (D20): a window would hide it, as an edge would.
+        // The panel stands on the drawing (D20), clear of the tools beside it.
         var panelBox = (await Panel(page, "held").BoundingBoxAsync())!;
-        foreach (var window in await page.Locator(".dock-floating").AllAsync())
-        {
-            var w = (await window.BoundingBoxAsync())!;
-            var overlaps = panelBox.X < w.X + w.Width && w.X < panelBox.X + panelBox.Width && panelBox.Y < w.Y + w.Height && w.Y < panelBox.Y + panelBox.Height;
-            overlaps.Should().BeFalse("a tool window over the drawing would hide the panel");
-        }
+        var area = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+        (panelBox.X >= area.X && panelBox.X + panelBox.Width <= area.X + area.Width).Should().BeTrue("the drawing's edge would hide the panel");
 
         // Or the last distance typed (the owner: "the user enters either the first or last distance value"): 5 from X's
         // top end, 20 from its foot.
@@ -255,7 +251,7 @@ public class MercatorPointOnShapeTests : MercatorBrowserTest
         await Pw.Expect(Box(page, "far")).ToHaveValueAsync("6.180");
         await Box(page, "near").PressAsync("Enter");
         await Pw.Expect(Panel(page, "held")).ToHaveCountAsync(0);
-        await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeEnabledAsync();
+        await Pw.Expect(TopBar(page, "[data-viewer-undo]")).ToBeEnabledAsync();
 
         // The command line's lines are only read: a tap on them goes to the drawing below (annotation PRD D33). After this first
         // point the notice of the replaced fonts stands there, and on CI's phone its three lines took the next tap.

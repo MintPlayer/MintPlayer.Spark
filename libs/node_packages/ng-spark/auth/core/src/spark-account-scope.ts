@@ -13,8 +13,8 @@ const ANONYMOUS = 'anonymous';
  * `anonymous`. When the signed-in account is another one (a sign-out, a different account, or the first time), it runs
  * `clear` before it records the new one. A `clear` that fails records nothing, so the next change tries again.
  *
- * It acts only once the sign-in state is known (`SparkAuthService.settled`), so the moments before `/me` answers do not
- * read as a sign-out. It does nothing outside the browser.
+ * It acts only on what the server said (`SparkAuthService.confirmed`): neither the moments before `/me` answers nor a check
+ * that reached nobody (no connection, a server being restarted) read as a sign-out. It does nothing outside the browser.
  */
 export function provideSparkAccountScope(storageKey: string, clear: () => Promise<void> | void): EnvironmentProviders {
   return provideAppInitializer(() => {
@@ -23,7 +23,7 @@ export function provideSparkAccountScope(storageKey: string, clear: () => Promis
     // One change at a time, in their order.
     let queue = Promise.resolve();
     effect(() => {
-      if (!auth.settled()) return;
+      if (!auth.confirmed()) return;
       const user = auth.user();
       const userName = user?.isAuthenticated ? user.userName : null;
       untracked(() => {

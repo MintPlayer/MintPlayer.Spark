@@ -8,6 +8,7 @@
       "@mintplayer/keymap": ["./libs/node_packages/keymap/src/index.ts"],
       "@mintplayer/constraint-solver": ["./libs/node_packages/constraint-solver/src/index.ts"],
       "@mintplayer/image-formats": ["./libs/node_packages/image-formats/src/index.ts"],
+      "@mintplayer/word-search": ["./libs/node_packages/word-search/src/index.ts"],
       "@mintplayer/mercator-core": ["./libs/mercator/core/src/index.ts"],
       "@mintplayer/mercator-core/bd72-grid": ["./libs/mercator/core/src/bd72-grid.ts"],
       "@mintplayer/mercator-core/hbg18-grid": ["./libs/mercator/core/src/hbg18-grid.ts"],

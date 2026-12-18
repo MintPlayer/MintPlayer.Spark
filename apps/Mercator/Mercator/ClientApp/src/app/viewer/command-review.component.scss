@@ -1,0 +1,25 @@
+/* Over the top of the drawing's pane, clear of what it shows. The tool windows float above it. */
+:host {
+  position: absolute;
+  z-index: 3;
+  top: 0.5rem;
+  left: 50%;
+  width: max-content;
+  max-width: min(32rem, calc(100% - 1rem));
+  transform: translateX(-50%);
+  font-size: 0.875rem;
+}
+
+p {
+  margin: 0 0 0.5rem;
+}
+
+.note {
+  color: var(--bs-secondary-color);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

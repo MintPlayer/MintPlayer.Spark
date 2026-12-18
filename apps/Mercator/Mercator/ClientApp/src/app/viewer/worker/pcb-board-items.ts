@@ -1,24 +1,37 @@
 import {
+  Arc,
+  Circle,
+  Ellipse,
   Hatch,
   Insert,
   Line,
   LwPolyline,
+  MText,
   PcbLayerRole,
   PcbPad,
   PcbPadKind,
   PcbPadShape,
   PcbVia,
   PcbZoneConnection,
+  Polyline,
+  Spline,
+  TextEntity,
+  TextMirrorFlag,
   XYZ,
+  rotationAbout,
+  transformEntity,
   type CadDocument,
   type Entity,
+  type Layer,
   type PcbPart,
   type PcbZone,
   type Similarity,
 } from '@mintplayer/mercator-cad';
-import { hatchLoops } from '@mintplayer/mercator-render';
-import { insertSimilarity } from '@mintplayer/mercator-snap';
+import { netsByTouch, outlineLoops, type CopperPiece, type OutlinePath } from '@mintplayer/mercator-pcb';
+import { BoundsSink, DrawContext, entityBounds, hatchLoops } from '@mintplayer/mercator-render';
+import { insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
+import { DrawnShapes } from './pcb-drawn';
 
 // The board as plain items (docs/mercator_pcb_PRD.md §5.6 B4–B7): what the board's model space holds, read once and handed to the pcb
 // library's kernels: the ratsnest (connectivity.pg), the router (router.pg), the pours (pours.ts) and DRC (drc.pg). Coordinates in mm,
@@ -26,11 +39,19 @@ import type { StylesHost } from '../styles/styles-host';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** A track: a polyline on a copper layer with a width and a net; each straight run between two vertices is a segment. */
+/**
+ * What a stroke of copper was drawn as: `track`, a polyline of straight runs, which the router moves; `line`, a line, an arc, or a polyline with
+ * arcs or closed, a track that stays where it is; `drawing`, a circle, a text, or what a symbol or a footprint draws, which is copper but no track.
+ */
+export type TrackKind = 'track' | 'line' | 'drawing';
+
+/** A stroke of copper with a width and a net; each straight run between two points is a segment. */
 export interface BoardTrackItem {
   readonly id: number;
   readonly handle: string;
+  readonly kind: TrackKind;
   readonly layer: number;
+  /** Its own, or that of the copper it touches when it has none (docs/mercator_command_ui_PRD.md D35). */
   readonly net: number;
   readonly width: number;
   /** x, y pairs. */
@@ -66,6 +87,16 @@ export interface BoardKeepOutItem {
 
 /** A teardrop TEARDROPS made (§5.9 A8): copper of its net on one layer. */
 export interface BoardTeardropItem {
+  readonly id: number;
+  readonly handle: string;
+  readonly net: number;
+  readonly layer: number;
+  /** x, y pairs. */
+  readonly points: readonly number[];
+}
+
+/** A filled piece of copper that is no pour: a solid hatch, a logo, a letter. Without holes. */
+export interface BoardAreaItem {
   readonly id: number;
   readonly handle: string;
   readonly net: number;
@@ -116,6 +147,8 @@ export interface BoardFootprintItem {
   readonly y: number;
   /** The insert's own turn, counter-clockwise in degrees (a part on the bottom is mirrored as well). */
   readonly rotation: number;
+  /** Where its block's drawing units lie on the board. */
+  readonly placed: Similarity;
 }
 
 /** A pour: its outline on one copper layer, its net, and its rules. */
@@ -136,8 +169,11 @@ export interface BoardModel {
   readonly zones: readonly BoardZoneItem[];
   readonly keepOuts: readonly BoardKeepOutItem[];
   readonly teardrops: readonly BoardTeardropItem[];
-  /** The board's edge and cut-outs, x, y pairs each. */
+  readonly areas: readonly BoardAreaItem[];
+  /** The board's edge and cut-outs, x, y pairs each: whatever closes on the outline layer, by the first of its shapes' handles. */
   readonly outlines: readonly { readonly id: number; readonly handle: string; readonly points: readonly number[] }[];
+  /** Where a shape on the outline layer ends without meeting another, x, y. */
+  readonly openEnds: readonly (readonly [number, number])[];
   /** Silkscreen strokes: side 0 the top, 1 the bottom. */
   readonly silk: readonly { readonly id: number; readonly side: number; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number; readonly width: number }[];
   readonly courtyards: readonly { readonly id: number; readonly part: number; readonly designator: string; readonly side: number; readonly points: readonly number[] }[];
@@ -146,6 +182,75 @@ export interface BoardModel {
   readonly handleOf: ReadonlyMap<number, string>;
   /** Where each entity is: its cell's number, or null for one this session added (what `readShapes` takes). */
   readonly cellOf: ReadonlyMap<string, number | null>;
+}
+
+/**
+ * A part's texts, its designator and its value, as they are read wherever the part was turned to: never upside down, each turned round in its own
+ * place. Those on the bottom are backward on the drawing, which looks through the board from above, so that they read right on the board itself.
+ */
+export function settleTexts(document: CadDocument, insert: Insert): void {
+  const bottom = insert.pcb?.part?.bottom === true;
+  const context = new DrawContext(document);
+  for (const text of insert.attributes) {
+    text.mirror = bottom ? text.mirror | TextMirrorFlag.Backward : text.mirror & ~TextMirrorFlag.Backward;
+    const [along, up] = [Math.cos(text.rotation), Math.sin(text.rotation)];
+    if (along > 1e-6 || (along > -1e-6 && (bottom ? up < 0 : up > 0))) continue;
+    const bounds = new BoundsSink();
+    entityBounds(text, context, bounds);
+    const box = bounds.bounds();
+    if (box !== null) transformEntity(text, rotationAbout([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], Math.PI));
+  }
+}
+
+/** The box of some shapes of a block where `m` puts it; null when there is nothing of them. */
+function boxIn(context: DrawContext, entities: readonly Entity[]): (m?: Similarity) => [number, number, number, number] | null {
+  const bounds = new BoundsSink();
+  for (const entity of entities) entityBounds(entity, context, bounds);
+  const box = bounds.bounds();
+  if (box === null) return () => null;
+  const [x0, y0, x1, y1] = box;
+  return (m) => {
+    if (m === undefined) return [x0, y0, x1, y1];
+    const corners = [apply(m, x0, y0), apply(m, x1, y0), apply(m, x1, y1), apply(m, x0, y1)];
+    const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+}
+
+/** What footprints cover, by their blocks and where they are put: the courtyard, or all that is drawn but the texts when there is none. */
+export function footprintBoxes(document: CadDocument): (block: string, m?: Similarity) => [number, number, number, number] | null {
+  const context = new DrawContext(document);
+  const boxes = new Map<string, ReturnType<typeof boxIn>>();
+  return (block, m) => {
+    let box = boxes.get(block);
+    if (box === undefined) {
+      const entities = document.blockRecords.get(block)?.entities ?? [];
+      const courtyard = entities.filter(({ layer }) => layer?.pcb?.role === PcbLayerRole.CourtyardTop || layer?.pcb?.role === PcbLayerRole.CourtyardBottom);
+      boxes.set(block, (box = boxIn(context, courtyard.length > 0 ? courtyard : entities.filter((entity) => !(entity instanceof TextEntity) && !(entity instanceof MText)))));
+    }
+    return box(m);
+  };
+}
+
+/** The footprints as the page takes them: by handle and designator, each with the box round all it draws but its texts, which a press on it is taken in. */
+export function boardParts(document: CadDocument, model: Pick<BoardModel, 'footprints'>): BoardPart[] {
+  const context = new DrawContext(document);
+  const boxes = new Map<string, readonly (readonly [number, number])[]>();
+  const cornersOf = (name: string): readonly (readonly [number, number])[] => {
+    let corners = boxes.get(name);
+    if (corners === undefined) {
+      const bounds = new BoundsSink();
+      for (const entity of document.blockRecords.get(name)?.entities ?? []) if (!(entity instanceof TextEntity) && !(entity instanceof MText)) entityBounds(entity, context, bounds);
+      const box = bounds.bounds();
+      boxes.set(name, (corners = box === null ? [] : [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]));
+    }
+    return corners;
+  };
+  return model.footprints.map(({ handle, part, block, x, y, placed }) => {
+    const corners = [[x, y] as const, ...cornersOf(block).map(([u, v]) => apply(placed, u, v))];
+    const [xs, ys] = [corners.map(([u]) => u), corners.map(([, v]) => v)];
+    return { handle, name: part.designator, x, y, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
 }
 
 /** All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. */
@@ -206,10 +311,11 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
   const copperOf = new Map(copperLayers.map((layer) => [layer.handle, layer.pcb!.copper]));
   const roleOf = (entity: Entity): PcbLayerRole => entity.layer?.pcb?.role ?? PcbLayerRole.None;
   const bottomCopper = copperCount - 1;
-  const copperIndex = (entity: Entity): number => {
-    const copper = entity.layer === null ? undefined : copperOf.get(entity.layer.handle);
+  const copperOn = (layer: Layer | null): number => {
+    const copper = layer === null ? undefined : copperOf.get(layer.handle);
     return copper === undefined || copper < 0 ? bottomCopper : Math.min(copper, bottomCopper);
   };
+  const copperIndex = (entity: Entity): number => copperOn(entity.layer);
 
   const model = {
     copperCount,
@@ -219,7 +325,9 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     zones: [] as BoardZoneItem[],
     keepOuts: [] as BoardKeepOutItem[],
     teardrops: [] as BoardTeardropItem[],
+    areas: [] as BoardAreaItem[],
     outlines: [] as { id: number; handle: string; points: number[] }[],
+    openEnds: [] as (readonly [number, number])[],
     silk: [] as { id: number; side: number; x0: number; y0: number; x1: number; y1: number; width: number }[],
     courtyards: [] as { id: number; part: number; designator: string; side: number; points: number[] }[],
     footprints: [] as BoardFootprintItem[],
@@ -245,6 +353,24 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     }
     return [];
   };
+  let shapes: DrawnShapes | null = null;
+  const drawn = (entity: Entity) => (shapes ??= new DrawnShapes(document)).read(entity);
+  /** D35: what an entity draws on the copper layers, as strokes and areas; `place` puts a footprint's where its insert does, its sides swapped on the bottom. */
+  const addCopper = (handle: string, entity: Entity, kind: TrackKind, net: number, width: number | null, place: { readonly m: Similarity; readonly bottom: boolean } | null = null): void => {
+    const { strokes: lines, areas } = drawn(entity);
+    const at = (points: number[]): number[] => (place === null ? points : points.flatMap((x, i) => (i % 2 === 0 ? apply(place.m, x, points[i + 1]) : [])));
+    const on = (layer: Layer): number => (place?.bottom === true ? bottomCopper - copperOn(layer) : copperOn(layer));
+    const scale = place === null ? 1 : Math.hypot(place.m[0], place.m[1]);
+    for (const { layer, weight, points } of lines) {
+      if (layer.pcb?.role !== PcbLayerRole.Copper) continue;
+      model.tracks.push({ id: idOf(handle), handle, kind, layer: on(layer), net, width: (width ?? (weight > 0 ? weight : DRAWN_WIDTH)) * scale, points: at(points) });
+    }
+    for (const { layer, points } of areas) {
+      if (layer.pcb?.role === PcbLayerRole.Copper) model.areas.push({ id: idOf(handle), handle, net, layer: on(layer), points: at(points) });
+    }
+  };
+  /** D36: what is drawn on the outline layer, for the loops it makes. */
+  const edges: (OutlinePath & { readonly handle: string })[] = [];
 
   for (const [handle, { entity, cell }] of await ownerEntities(host, hex(board.handle))) {
     model.cellOf.set(handle, cell);
@@ -276,15 +402,23 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
       continue;
     }
     if (entity instanceof LwPolyline && role === PcbLayerRole.Copper) {
+      const own = entity.constantWidth > 0 ? entity.constantWidth : (entity.vertices[0]?.startWidth ?? 0);
+      const width = own > 0 ? own : DRAWN_WIDTH;
+      const net = entity.pcb?.net ?? 0;
+      if (entity.isClosed || entity.vertices.some((vertex) => vertex.bulge !== 0)) {
+        addCopper(handle, entity, 'line', net, width);
+        continue;
+      }
       const points = entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]);
-      const width = entity.constantWidth > 0 ? entity.constantWidth : (entity.vertices[0]?.startWidth ?? 0);
-      if (points.length >= 4) model.tracks.push({ id: idOf(handle), handle, layer: copperIndex(entity), net: entity.pcb?.net ?? 0, width: width > 0 ? width : 0.25, points });
+      if (points.length >= 4) model.tracks.push({ id: idOf(handle), handle, kind: 'track', layer: copperIndex(entity), net, width, points });
       continue;
     }
-    if (role === PcbLayerRole.Outline && (entity instanceof LwPolyline || entity instanceof Line)) {
-      const runs = strokes(entity, null);
-      const points = entity instanceof LwPolyline ? entity.vertices.flatMap((vertex) => [vertex.location.x, vertex.location.y]) : runs.flat();
-      if (points.length >= 4) model.outlines.push({ id: idOf(handle), handle, points });
+    if (role === PcbLayerRole.Outline && isCurve(entity)) {
+      for (const { points } of drawn(entity).strokes) edges.push({ handle, points, closed: false });
+      continue;
+    }
+    if (role === PcbLayerRole.Copper && !(entity instanceof PcbPad) && !(entity instanceof Insert)) {
+      addCopper(handle, entity, entity instanceof Line || entity instanceof Arc ? 'line' : 'drawing', entity.pcb?.net ?? 0, null);
       continue;
     }
     if (role === PcbLayerRole.SilkTop || role === PcbLayerRole.SilkBottom) {
@@ -318,7 +452,12 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
       });
       continue;
     }
-    if (!(entity instanceof Insert) || entity.pcb?.part === null || entity.pcb?.part === undefined || entity.block === null) continue;
+    if (!(entity instanceof Insert) || entity.block === null) continue;
+    if (entity.pcb?.part === null || entity.pcb?.part === undefined) {
+      // A symbol that is no part: a logo, a fiducial, a title block.
+      addCopper(handle, entity, 'drawing', 0, null);
+      continue;
+    }
 
     // A footprint: its pads, silkscreen and courtyard where the insert puts them; a part on the bottom has its sides swapped (D9).
     const part = entity.pcb.part;
@@ -327,7 +466,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
     const scale = Math.hypot(m[0], m[1]);
     const netOf = new Map(part.padNets.map((padNet) => [padNet.pad, padNet.net]));
-    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360 });
+    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360, placed: m });
     for (const inner of entity.block.entities) {
       if (inner instanceof PcbPad) {
         const [x, y] = apply(m, inner.location.x, inner.location.y);
@@ -363,6 +502,11 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
         continue;
       }
       const innerRole = roleOf(inner);
+      if (innerRole === PcbLayerRole.Copper) {
+        // Copper the footprint draws beside its pads: an antenna, a net tie.
+        addCopper(handle, inner, 'drawing', 0, null, { m, bottom: part.bottom });
+        continue;
+      }
       // The side it is on: the block's top layer is the board's top unless the part is on the bottom.
       const sideOf = (top: PcbLayerRole): number => ((innerRole === top) !== part.bottom ? 0 : 1);
       if (innerRole === PcbLayerRole.SilkTop || innerRole === PcbLayerRole.SilkBottom) {
@@ -374,5 +518,37 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
       }
     }
   }
-  return model;
+  const { loops, openEnds } = outlineLoops(edges);
+  for (const { points, paths } of loops) {
+    const { handle } = edges[paths[0]];
+    model.outlines.push({ id: idOf(handle), handle, points });
+  }
+  model.openEnds = openEnds;
+  const nets = netsByTouch(copperPieces(model));
+  if (nets.size === 0) return model;
+  const netted = <T extends { readonly id: number; readonly net: number }>(item: T): T => (nets.has(item.id) ? { ...item, net: nets.get(item.id)! } : item);
+  return { ...model, tracks: model.tracks.map(netted), areas: model.areas.map(netted), vias: model.vias.map(netted) };
+}
+
+/** The width of copper drawn without one, in mm. */
+const DRAWN_WIDTH = 0.25;
+
+/** A shape that can be a part of the board's edge; a text or a dimension on its layer is none. */
+export const isCurve = (entity: Entity): boolean =>
+  entity instanceof Line || entity instanceof LwPolyline || entity instanceof Polyline || entity instanceof Arc || entity instanceof Circle || entity instanceof Ellipse || entity instanceof Spline;
+
+/** The board's copper as the pieces that give their net to what touches them (D35). A pad without a net gives none, and takes none: the schematic says what it is on. */
+function copperPieces(model: Pick<BoardModel, 'tracks' | 'areas' | 'vias' | 'pads'>): CopperPiece[] {
+  return [
+    ...model.tracks.map(({ id, net, layer, points, width }) => ({ id, net, layers: 1 << layer, points, width })),
+    ...model.areas.map(({ id, net, layer, points }) => ({ id, net, layers: 1 << layer, points, width: null })),
+    ...model.vias.map(({ id, net, x, y, diameter, from, to }) => {
+      let layers = 0;
+      for (let copper = from; copper <= to; copper++) layers |= 1 << copper;
+      return { id, net, layers, points: [x, y], width: diameter };
+    }),
+    ...model.pads
+      .filter((pad) => pad.net !== 0 && pad.layers !== 0)
+      .map(({ id, net, layers, x, y, w, h, polygon }) => (polygon.length >= 6 ? { id, net, layers, points: polygon, width: null } : { id, net, layers, points: [x, y], width: Math.max(w, h) })),
+  ];
 }

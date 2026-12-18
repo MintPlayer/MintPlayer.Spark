@@ -22,14 +22,57 @@
   min-width: 100%;
 }
 
+// On a board the window stands beside the drawing (command UI PRD D63), and what a layer is comes first in its name: the file's own name
+// after it is cut off when there is no room, and the button's tooltip has it. So no row is wider than the window.
+:host(.layers-window.board) {
+  .layers {
+    width: auto;
+  }
+
+  .layer {
+    font-size: 0.875rem;
+  }
+
+  .mode {
+    width: 6rem;
+  }
+}
+
+.group {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  width: 100%;
+  margin: 0.5rem 0 0.125rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: start;
+  opacity: 0.75;
+
+  &.fold {
+    cursor: pointer;
+  }
+}
+
 .layer {
   display: flex;
   gap: 0.375rem;
   align-items: center;
-  padding: 0.25rem 0;
+  padding: 0.25rem;
+  border-radius: 0.25rem;
 
   &.hidden .name {
     opacity: 0.5;
+  }
+
+  // The layer new shapes go on.
+  &.current {
+    background: rgb(var(--bs-primary-rgb) / 0.25);
+    box-shadow: inset 3px 0 0 var(--bs-primary);
   }
 }
 
@@ -46,6 +89,12 @@
 .name {
   flex: 1;
   min-width: 0;
+  padding: 0.125rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -85,25 +85,28 @@ export function pinPads(component: PcbComponent | undefined, footprint: string, 
 
 const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
+/** The pads of the board a net's pins stand for, as `padKey`s. */
+export function padsOfNet(design: PcbDesign, parts: ReadonlyMap<number, SchematicPartFacts>, net: NetFacts): string[] {
+  const pads = new Set<string>();
+  for (const pin of net.pins) {
+    const part = parts.get(pin.part);
+    if (part === undefined || part.footprint === '') continue;
+    const component = design.components.find((candidate) => candidate.id === part.component);
+    for (const pad of pinPads(component, part.footprint, pin.gate, pin.number)) pads.add(padKey(part.id, pad));
+  }
+  return [...pads];
+}
+
 /**
  * The plan that brings the board in step: footprints to take away or swap, the pads' nets, the design's nets and the tray. The
  * design is only read. A new net takes the id of the old net it shares the most pads with (each old id once, the largest shares
  * first, an old net of the same name first among equal shares: followups PRD D1), else a new id past every id the design has used.
  */
 export function boardSync(design: PcbDesign, parts: readonly SchematicPartFacts[], board: readonly BoardPartFacts[], nets: readonly NetFacts[]): BoardSyncPlan {
-  const components = new Map(design.components.map((component) => [component.id, component]));
   const partsById = new Map(parts.map((part) => [part.id, part]));
 
   // The netlist as pads of the board: each net's pads, and each pad's net index.
-  const netPads = nets.map((net) => {
-    const pads = new Set<string>();
-    for (const pin of net.pins) {
-      const part = partsById.get(pin.part);
-      if (part === undefined || part.footprint === '') continue;
-      for (const pad of pinPads(components.get(part.component), part.footprint, pin.gate, pin.number)) pads.add(padKey(part.id, pad));
-    }
-    return { name: net.name, pads: [...pads] };
-  });
+  const netPads = nets.map((net) => ({ name: net.name, pads: padsOfNet(design, partsById, net) }));
 
   // Each new net's id: the old net that shares the most of its pads, largest shares first.
   const oldNetOfPad = new Map<string, number>();

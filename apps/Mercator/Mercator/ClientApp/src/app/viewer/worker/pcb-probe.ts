@@ -1,11 +1,12 @@
 import { PcbLayerRole, currentLayer, type CadDocument, type PcbDesign } from '@mintplayer/mercator-cad';
-import { holeFreePieces, loopsOf, netlist, type PourPolygon } from '@mintplayer/mercator-pcb';
+import { holeFreePieces, inPolygon, loopsOf, netlist, segmentPolygon, type PourPolygon } from '@mintplayer/mercator-pcb';
 import type { PcbRulesSettings, RatsnestConnection, RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designSchematic } from './pcb-board';
-import { readBoard, type BoardModel } from './pcb-board-items';
+import { boardParts, readBoard, type BoardModel } from './pcb-board-items';
 import { boardWithFills, connectivityOf } from './pcb-board-view';
+import { freeNetNames } from './pcb-sheet-join';
 import { boardStackup, viaHeight } from './pcb-stackup';
 
 // Cross-probing (docs/mercator_pcb_PRD.md §5.6 B3) and what ROUTE, ZONE and RULES read of the design. A part is one id across the
@@ -13,11 +14,11 @@ import { boardStackup, viaHeight } from './pcb-stackup';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The parts and nets of what is selected in `owner` (a sheet or the board), and their copper and wires on every side. */
-export async function pcbProbe(host: StylesHost, document: CadDocument, design: PcbDesign, owner: string, handles: readonly string[]): Promise<PcbProbe> {
+/** The parts and nets of what is selected in `owner` (a sheet or the board), or the one net `net`, and their copper and wires on every side. */
+export async function pcbProbe(host: StylesHost, document: CadDocument, design: PcbDesign, owner: string, handles: readonly string[], net?: number): Promise<PcbProbe> {
   const empty: PcbProbe = { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] };
   const space = document.modelSpace();
-  if (space === null || handles.length === 0) return empty;
+  if (space === null || (handles.length === 0 && net === undefined)) return empty;
   const selected = new Set(handles);
   const { schematic, index, sheets } = await designSchematic(host, document);
   const nets = netlist(schematic).nets;
@@ -26,10 +27,11 @@ export async function pcbProbe(host: StylesHost, document: CadDocument, design: 
   const netNames = new Set<string>();
   const nameOf = new Map(design.nets.map((net) => [net.id, net.name]));
 
-  if (owner === hex(space.handle)) {
+  if (net !== undefined) netNames.add(nameOf.get(net) ?? '');
+  else if (owner === hex(space.handle)) {
     // From the board: a footprint names its part, copper names its net.
     for (const pad of board.pads) if (selected.has(pad.handle) && pad.part !== 0) parts.add(pad.part);
-    for (const item of [...board.tracks, ...board.vias, ...board.zones]) if (selected.has(item.handle) && item.net !== 0) netNames.add(nameOf.get(item.net) ?? '');
+    for (const item of [...board.tracks, ...board.areas, ...board.vias, ...board.zones]) if (selected.has(item.handle) && item.net !== 0) netNames.add(nameOf.get(item.net) ?? '');
   } else {
     // From a sheet: a placed gate names its part; a wire, a label or a pin's gate names the nets it is on.
     const ids = new Set([...index.handles].filter(([, handle]) => selected.has(handle)).map(([id]) => id));
@@ -83,9 +85,9 @@ function routeRules(design: PcbDesign, netClass: number) {
     : { width: found.trackWidth, clearance: found.clearance, viaDiameter: found.viaDiameter, viaDrill: found.viaDrill };
 }
 
-/** The copper layer a route or a zone starts on: the current layer when it is copper, else the top. */
-function currentCopper(document: CadDocument, copperCount: number): number {
-  const current = currentLayer(document);
+/** The copper layer a route or a zone starts on: the page's current layer when it is copper (command UI PRD D32), else the top. */
+function currentCopper(document: CadDocument, copperCount: number, layer: string | undefined): number {
+  const current = (layer === undefined ? null : document.layers.get(layer)) ?? currentLayer(document);
   return current?.pcb?.role === PcbLayerRole.Copper ? Math.max(0, Math.min(current.pcb.copper, copperCount - 1)) : 0;
 }
 
@@ -94,22 +96,23 @@ function currentCopper(document: CadDocument, copperCount: number): number {
  * length groups, the via kinds the rules allow, the edge and keep-outs (§5.9 A8). `ratsnest` adds the connections still to make, which
  * needs the pours filled: only AUTOROUTE asks for it.
  */
-export async function pcbRouteBoard(host: StylesHost, document: CadDocument, design: PcbDesign, ratsnest = false): Promise<RouteBoard> {
+export async function pcbRouteBoard(host: StylesHost, document: CadDocument, design: PcbDesign, ratsnest = false, current?: string): Promise<RouteBoard> {
   const filled = ratsnest ? await boardWithFills(host, document, design) : null;
   const model: BoardModel = filled?.model ?? (await readBoard(host, document));
-  const layer = currentCopper(document, model.copperCount);
+  const layer = currentCopper(document, model.copperCount, current);
   const stackup = boardStackup(design, model.copperCount);
   const rules = design.rules;
+  // A frozen design's board does not follow its schematic, so no track can join two nets there (D48).
+  const free = design.frozen ? new Set<string>() : freeNetNames((await designSchematic(host, document)).schematic);
   const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
-  // The board's edge is its largest outline; the others are its cut-outs.
-  const outlines = [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map((outline) => [...outline.points]);
   return {
     copperCount: model.copperCount,
     layer,
-    tracks: model.tracks.map(({ id, handle, layer: copper, net, width, points }) => ({ id, handle, layer: copper, net, width, points: [...points] })),
+    tracks: model.tracks.map(({ id, handle, kind, layer: copper, net, width, points }) => ({ id, handle, layer: copper, net, width, points: [...points], ...(kind === 'track' ? {} : { fixed: true }) })),
+    areas: model.areas.map(({ id, layer: copper, net, points }) => ({ id, layer: copper, net, points: [...points] })),
     vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to, height: viaHeight(stackup, from, to) })),
     pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers })),
-    nets: design.nets.map((net) => ({ id: net.id, ...routeRules(design, net.netClass) })),
+    nets: design.nets.map((net) => ({ id: net.id, name: net.name, free: free.has(net.name), ...routeRules(design, net.netClass) })),
     rules: routeRules(design, 0),
     viaRules: {
       blindBuried: rules.allowBlindBuried,
@@ -129,9 +132,12 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
       };
     }),
     groups: design.lengthGroups.map((group) => ({ name: group.name, nets: [...group.nets], target: group.target, tolerance: group.tolerance })),
-    outlines,
+    outlines: boardEdges(model),
     keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
     edgeClearance: rules.copperToEdge,
+    parts: boardParts(document, model),
+    grid: design.grid,
+    poured: [...new Set(model.zones.map(({ net }) => net))],
     ...(filled === null ? {} : ratsnestOf(model, filled.fills, design)),
   };
 }
@@ -142,6 +148,9 @@ function ratsnestOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>
   const { connections, left } = ratsnestConnections(model, fills, (net) => routeRules(design, classOf.get(net) ?? 0));
   return { ratsnest: connections, ratsnestLeft: left };
 }
+
+/** The board's outlines, x, y pairs each: its edge first, which is the largest, then its cut-outs. */
+export const boardEdges = (model: Pick<BoardModel, 'outlines'>): number[][] => [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map(({ points }) => [...points]);
 
 /** The area of a flat polygon's box: which outline is the edge. */
 function boxArea(flat: readonly number[]): number {
@@ -158,6 +167,7 @@ export interface ViaObstacles {
   readonly pads: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number }[];
   readonly tracks: readonly { readonly width: number; readonly points: readonly number[] }[];
   readonly vias: readonly { readonly x: number; readonly y: number; readonly diameter: number }[];
+  readonly areas?: readonly { readonly points: readonly number[] }[];
 }
 
 /** The distance from a point to a segment. */
@@ -196,6 +206,7 @@ export function viaSpot(
   const clear = (x: number, y: number): boolean =>
     others.pads.every((p) => Math.hypot(p.x - x, p.y - y) >= Math.hypot(p.w, p.h) / 2 + r + rules.clearance) &&
     others.vias.every((v) => Math.hypot(v.x - x, v.y - y) >= v.diameter / 2 + r + rules.clearance) &&
+    (others.areas ?? []).every(({ points }) => !inPolygon([...points], x, y) && segmentPolygon(x, y, x, y, [...points]) >= r + rules.clearance) &&
     others.tracks.every((t) => {
       for (let i = 0; i + 3 < t.points.length; i += 2) if (toSegment(x, y, t.points[i], t.points[i + 1], t.points[i + 2], t.points[i + 3]) < t.width / 2 + r + rules.clearance) return false;
       return true;
@@ -251,6 +262,7 @@ export function ratsnestConnections(
       pads: model.pads.filter((pad) => pad.net !== net && pad.layers !== 0),
       tracks: model.tracks.filter((track) => track.net !== net),
       vias: model.vias.filter((via) => via.net !== net),
+      areas: model.areas.filter((area) => area.net !== net),
     };
     for (const line of connectivity.ratsnest(net)) {
       const pour = pourOf.get(line.fromId) ?? pourOf.get(line.toId);
@@ -275,7 +287,7 @@ export function ratsnestConnections(
 }
 
 /** What RULES and ZONE show: the rules as they are, the nets, and the copper layers. */
-export function pcbRulesFacts(document: CadDocument, design: PcbDesign): PcbRulesFacts {
+export function pcbRulesFacts(document: CadDocument, design: PcbDesign, current?: string): PcbRulesFacts {
   const rules = design.rules;
   const settings: PcbRulesSettings = {
     preset: rules.preset,
@@ -298,5 +310,5 @@ export function pcbRulesFacts(document: CadDocument, design: PcbDesign): PcbRule
     .filter((layer) => layer.pcb?.role === PcbLayerRole.Copper)
     .sort((a, b) => a.pcb!.copper - b.pcb!.copper)
     .map((layer) => ({ copper: layer.pcb!.copper, name: layer.name }));
-  return { settings, nets: design.nets.map(({ id, name }) => ({ id, name })), copper, layer: currentCopper(document, copper.length) };
+  return { settings, nets: design.nets.map(({ id, name }) => ({ id, name })), copper, layer: currentCopper(document, copper.length, current) };
 }

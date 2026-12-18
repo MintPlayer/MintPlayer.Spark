@@ -22,6 +22,48 @@
   stroke-width: 2;
 }
 
+// The lines a redraw from codes adds, takes away and leaves alone; the points window's counts have the same colours.
+.measure-overlay .planned {
+  path {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .add {
+    stroke: #43a047;
+  }
+
+  .remove {
+    stroke: #e53935;
+    stroke-dasharray: 6 4;
+  }
+
+  .by-hand {
+    stroke: #ffb300;
+  }
+}
+
+// What a command shows before it is kept (docs/mercator_command_ui_PRD.md D45): footprints, the connections to make as the board draws
+// them, and copper in its layer's colour.
+.measure-overlay .shown {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1;
+
+  &.wire {
+    stroke: #e0e0e0;
+    stroke-opacity: 0.45;
+  }
+
+  &.copper {
+    fill: currentColor;
+    fill-opacity: 0.65;
+    stroke: currentColor;
+  }
+}
+
 // A typed number that differs from its measured length (D23): a red ring, never plotted.
 .measure-overlay .typed-mark {
   pointer-events: none;

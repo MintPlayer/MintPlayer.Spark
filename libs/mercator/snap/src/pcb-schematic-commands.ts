@@ -20,8 +20,10 @@ import {
   tuneCommand,
   variantsCommand,
 } from './pcb-advanced-commands';
+import { movePartsCommand } from './pcb-move';
+import { placeAllCommand } from './pcb-arrange';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
-import { dragCommand, routeCommand } from './pcb-route';
+import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { placeBoardCommand, placeCommand } from './pcb-place';
 import { PCB_BOARD3D } from './pcb-body3d';
 
@@ -163,46 +165,57 @@ export const onSheet =
     await run(io);
   };
 
-/** The commands of a PCB design's schematic. */
+/** A command of the schematic (docs/mercator_command_ui_PRD.md D6): the page opens a sheet for it. A design without one gets {@link onSheet}'s word. */
+const sheetCommand = (id: string, alias: string, run: CommandRun): DraftingCommand => ({ id, group: 'draw', aliases: [alias], pcbSpace: 'sheet', run: onSheet(run) });
+
+/** A command of the board (D6): the page opens the board for it. */
+const boardCommand = (id: string, alias: string, run: CommandRun): DraftingCommand => ({ id, group: 'draw', aliases: [alias], pcbSpace: 'board', run });
+
+/** The commands of a PCB design: the schematic's, then the board's. One that is of neither space (PLACE, RULES) runs where the user is. */
 export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbPlace', group: 'draw', aliases: ['PLACE'], run: placeCommand },
-  { id: 'pcbWire', group: 'draw', aliases: ['WIRE'], run: onSheet(wire) },
-  { id: 'pcbLabel', group: 'draw', aliases: ['LABEL'], run: onSheet(labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt')) },
-  { id: 'pcbGlobalLabel', group: 'draw', aliases: ['GLABEL'], run: onSheet(labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt')) },
+  sheetCommand('pcbWire', 'WIRE', wire),
+  sheetCommand('pcbLabel', 'LABEL', labelCommand(PcbLabelKind.Local, 'pcbLabel', 'pcbLabelAt')),
+  sheetCommand('pcbGlobalLabel', 'GLABEL', labelCommand(PcbLabelKind.Global, 'pcbGlobalLabel', 'pcbLabelAt')),
   // P6 (§5.9 A9): hierarchical sheets, buses, units placed later and the swaps.
-  { id: 'pcbHierLabel', group: 'draw', aliases: ['HLABEL'], run: onSheet(labelCommand(PcbLabelKind.Hierarchical, 'pcbHierLabel', 'pcbLabelAt')) },
-  { id: 'pcbSheetSymbol', group: 'draw', aliases: ['SHEETSYMBOL'], run: onSheet(sheetSymbolCommand) },
-  { id: 'pcbBus', group: 'draw', aliases: ['BUS'], run: onSheet(bus) },
-  { id: 'pcbAddUnit', group: 'draw', aliases: ['ADDUNIT'], run: onSheet(addUnitCommand) },
+  sheetCommand('pcbHierLabel', 'HLABEL', labelCommand(PcbLabelKind.Hierarchical, 'pcbHierLabel', 'pcbLabelAt')),
+  sheetCommand('pcbSheetSymbol', 'SHEETSYMBOL', sheetSymbolCommand),
+  sheetCommand('pcbBus', 'BUS', bus),
+  sheetCommand('pcbAddUnit', 'ADDUNIT', addUnitCommand),
+  // A part's pins swap on either of its copies, so also while routing.
   { id: 'pcbPinSwap', group: 'draw', aliases: ['PINSWAP'], run: pinSwapCommand },
-  { id: 'pcbGateSwap', group: 'draw', aliases: ['GATESWAP'], run: gateSwapCommand },
-  { id: 'pcbPower', group: 'draw', aliases: ['POWER'], run: onSheet(power) },
-  { id: 'pcbNoConnect', group: 'draw', aliases: ['NC'], run: onSheet(noConnect) },
-  { id: 'pcbJunction', group: 'draw', aliases: ['JUNCTION'], run: onSheet(junction) },
+  sheetCommand('pcbGateSwap', 'GATESWAP', gateSwapCommand),
+  sheetCommand('pcbPower', 'POWER', power),
+  sheetCommand('pcbNoConnect', 'NC', noConnect),
+  sheetCommand('pcbJunction', 'JUNCTION', junction),
   { id: 'pcbAnnotate', group: 'draw', aliases: ['ANNOTATE'], run: annotate },
   // The board (§5.6 B1, B2): its stack and edge, and a part from the unplaced tray.
   { id: 'pcbBoardSetup', group: 'draw', aliases: ['BOARDSETUP'], run: boardSetupCommand },
-  { id: 'pcbOutline', group: 'draw', aliases: ['OUTLINE'], run: outlineCommand },
+  boardCommand('pcbOutline', 'OUTLINE', outlineCommand),
   { id: 'pcbPlaceBoard', group: 'draw', aliases: ['PLACEBOARD'], run: placeBoardCommand },
+  // Command UI PRD D45: all that wait at once, arranged or in rows beside the board.
+  boardCommand('pcbPlaceAll', 'PLACEALL', placeAllCommand),
   // Placing and routing (B4, B5), pours (B6), the rules (B7) and the board's own holes (B8).
-  { id: 'pcbFlip', group: 'draw', aliases: ['FLIP'], run: flipCommand },
-  { id: 'pcbRoute', group: 'draw', aliases: ['ROUTE'], run: routeCommand },
-  { id: 'pcbDrag', group: 'draw', aliases: ['DRAG'], run: dragCommand },
-  { id: 'pcbZone', group: 'draw', aliases: ['ZONE'], run: zoneCommand },
+  boardCommand('pcbMove', 'MOVEPART', movePartsCommand()),
+  boardCommand('pcbFlip', 'FLIP', flipCommand),
+  boardCommand('pcbRoute', 'ROUTE', routeCommand),
+  boardCommand('pcbVia', 'VIA', viaCommand),
+  boardCommand('pcbDrag', 'DRAG', dragCommand),
+  boardCommand('pcbZone', 'ZONE', zoneCommand),
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },
-  { id: 'pcbHole', group: 'draw', aliases: ['HOLE'], run: holeCommand },
+  boardCommand('pcbHole', 'HOLE', holeCommand),
   // P6 (§5.9 A2, A4, A8, A10): advanced layout.
-  { id: 'pcbAutoroute', group: 'draw', aliases: ['AUTOROUTE'], run: autorouteCommand },
+  boardCommand('pcbAutoroute', 'AUTOROUTE', autorouteCommand),
   // Followups PRD D7 (#884): the routing taken off again.
-  { id: 'pcbRipup', group: 'draw', aliases: ['RIPUP'], run: ripupCommand },
-  { id: 'pcbKeepOut', group: 'draw', aliases: ['KEEPOUT'], run: keepOutCommand },
+  boardCommand('pcbRipup', 'RIPUP', ripupCommand),
+  boardCommand('pcbKeepOut', 'KEEPOUT', keepOutCommand),
   { id: 'pcbTeardrops', group: 'draw', aliases: ['TEARDROPS'], run: teardropsCommand },
   { id: 'pcbDiffPair', group: 'draw', aliases: ['DIFFPAIR'], run: diffPairCommand },
   { id: 'pcbLengthGroup', group: 'draw', aliases: ['LENGTHGROUP'], run: lengthGroupCommand },
-  { id: 'pcbTune', group: 'draw', aliases: ['TUNE'], run: tuneCommand },
+  boardCommand('pcbTune', 'TUNE', tuneCommand),
   { id: 'pcbLengths', group: 'draw', aliases: ['LENGTHS'], run: lengthsCommand },
   { id: 'pcbStackup', group: 'draw', aliases: ['STACKUP'], run: stackupCommand },
-  { id: 'pcbSilkImage', group: 'draw', aliases: ['SILKIMAGE'], run: silkImageCommand },
+  boardCommand('pcbSilkImage', 'SILKIMAGE', silkImageCommand),
   { id: 'pcbVariants', group: 'draw', aliases: ['VARIANTS'], run: variantsCommand },
 ];
 

@@ -6,6 +6,9 @@ import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import box from 'bootstrap-icons/icons/box.svg';
+import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
+import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
@@ -34,6 +37,7 @@ import sliders from 'bootstrap-icons/icons/sliders.svg';
 import snow from 'bootstrap-icons/icons/snow.svg';
 import sun from 'bootstrap-icons/icons/sun.svg';
 import tags from 'bootstrap-icons/icons/tags.svg';
+import threeDots from 'bootstrap-icons/icons/three-dots.svg';
 import trash from 'bootstrap-icons/icons/trash.svg';
 import unlock from 'bootstrap-icons/icons/unlock.svg';
 import upload from 'bootstrap-icons/icons/upload.svg';
@@ -43,6 +47,7 @@ import exclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
 import link45deg from 'bootstrap-icons/icons/link-45deg.svg';
 import xLg from 'bootstrap-icons/icons/x-lg.svg';
 import square from 'bootstrap-icons/icons/square.svg';
+import tools from 'bootstrap-icons/icons/tools.svg';
 import windowStack from 'bootstrap-icons/icons/window-stack.svg';
 import boundingBoxCircles from 'bootstrap-icons/icons/bounding-box-circles.svg';
 import fullscreen from 'bootstrap-icons/icons/fullscreen.svg';
@@ -61,11 +66,12 @@ import { TOOL_ICONS } from './editor/tool-icons';
  * `bi` classes in markup. These are build-time files from bootstrap-icons (the `.svg` loader is text), so trusting them
  * is safe.
  */
-const APP_ICONS: Record<string, string> = {
+export const APP_ICONS: Record<string, string> = {
   // The layers panel (PRD §5.21): on and off, frozen and thawed, locked and unlocked.
   'layers': layers,
   // Two layouts or more at once (PRD §5.56).
   'layout-split': layoutSplit,
+  box,
   'lightbulb': lightbulb,
   'lightbulb-off': lightbulbOff,
   'lock': lock,
@@ -114,6 +120,7 @@ const APP_ICONS: Record<string, string> = {
   'map': map,
   'folder': folder,
   'tags': tags,
+  'three-dots': threeDots,
   'download': download,
   'flag': flag,
   // The PCB group and its lists (docs/mercator_pcb_PRD.md D1): designs, components, schematic symbols and footprints.
@@ -123,6 +130,7 @@ const APP_ICONS: Record<string, string> = {
   'grid-3x3': grid3x3,
   // The tool windows (§5.50): the Windows menu, and whether a window is open.
   'window-stack': windowStack,
+  'tools': tools,
   'check2-square': check2Square,
   'square': square,
   // The finger's lasso polygon: close, and cancel (lasso PRD D19).
@@ -130,6 +138,9 @@ const APP_ICONS: Record<string, string> = {
   'x-lg': xLg,
   // A survey point with a mark that says to look at it (survey upload PRD D11).
   'exclamation-triangle': exclamationTriangle,
+  // A group of the layer list that folds (command UI PRD D33).
+  'chevron-down': chevronDown,
+  'chevron-right': chevronRight,
   // A corner of a polyline that a point is linked to (Properties window's list of corners, leftovers PRD D30).
   'link-45deg': link45deg,
   // The 3D window (PCB followups PRD D10): Fit, and full screen in and out; Zoom Extents' arrows read as a maximise there.

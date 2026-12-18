@@ -1,4 +1,4 @@
-import { CadDocument, Color, Layer, LayerFlags, LAYER_APP, readKeyValues } from '@mintplayer/mercator-cad';
+import { CadDocument, Color, Layer, LayerFlags, LAYER_APP, PcbLayer, PcbLayerRole, readKeyValues } from '@mintplayer/mercator-cad';
 import { DrawContext } from './draw';
 import { LAYER_HIDDEN, LAYER_SHOWN, LAYER_TEXTURE_WIDTH, applyLayerMode, layerAcceptsShapes, layerModeOf, layerStatePixels, layerStatesOf } from './layers';
 
@@ -28,11 +28,22 @@ describe('the layer state (§5.21, styles PRD D43)', () => {
   it('reads each layer as the drawing has it, in the draw context’s order, ACI 7 following the background', () => {
     const states = layerStatesOf(new DrawContext(layered(), { background: 'light' }));
     expect(states).toEqual([
-      { name: '0', rgb: [0, 0, 0], mode: 'edit' },
+      { name: '0', rgb: [0, 0, 0], mode: 'edit', current: true },
       { name: 'Uit', rgb: [255, 0, 0], mode: 'hidden' },
       { name: 'Bevroren', rgb: [0, 0, 0], mode: 'hidden' },
       { name: 'Slot', rgb: [10, 20, 30], mode: 'snap' },
       { name: 'Vast', rgb: [0, 0, 0], mode: 'frozen' },
+    ]);
+  });
+
+  it('says what a layer of a circuit board is for, and which layer the drawing has as its current one (command UI PRD D33)', () => {
+    const document = layered();
+    const copper = document.layers.get('Slot')!;
+    copper.pcb = Object.assign(new PcbLayer(), { role: PcbLayerRole.Copper, copper: 1 });
+    document.header.currentLayerName = 'SLOT';
+    const states = layerStatesOf(new DrawContext(document));
+    expect(states.filter((state) => state.pcb !== undefined || state.current === true)).toEqual([
+      { name: 'Slot', rgb: [10, 20, 30], mode: 'snap', pcb: { role: PcbLayerRole.Copper, copper: 1 }, current: true },
     ]);
   });
 

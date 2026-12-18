@@ -46,8 +46,8 @@ export function nearestAnchor(anchors: readonly LinkAnchorChoice[], [x, y]: Vec2
 }
 
 /**
- * TIE (J7): a shape of the drawing tied to a connector of a board reference. The tie keeps where the connector was; when an update
- * moves it, the tie is a conflict (a panel's cut-out no longer over its connector) until the shape is tied again.
+ * TIE (J7): a shape of the drawing tied to a connector of a board reference: a panel's cut-out over its connector. Each goes where the
+ * other is moved (command UI PRD D57).
  */
 export const tieCommand: CommandRun = async (io) => {
   const [reference] = await io.select({ prompt: 'linkTieReference', single: true, fresh: true });

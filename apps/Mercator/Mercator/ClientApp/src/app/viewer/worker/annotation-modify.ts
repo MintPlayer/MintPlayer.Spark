@@ -72,7 +72,7 @@ import { currentBlocks } from '../styles/block-records';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { appIdAdd, placeBlock } from '../styles/styles-apply';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
-import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue } from '../annotate/annotation.protocol';
+import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue, LinkFacts } from '../annotate/annotation.protocol';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { pcbCheck, pcbDangling } from './pcb-check';
@@ -81,8 +81,11 @@ import { pcbBoardState, pcbTrayChoice } from './pcb-board';
 import { boardStack } from './pcb-board-setup';
 import { linkFacts } from './document-links';
 import { referenceAnchors } from './reference-links';
+import { waitingTies } from './reference-ties';
+import { enclosureFacts } from './enclosure';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
 import { pcbFootprintCheck } from './pcb-footprint-check';
+import { arrangeFacts } from './pcb-arrange';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
 
@@ -175,7 +178,13 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbDangling') return { kind: 'pcbDangling', owner: query.owner, ends: await pcbDangling(host, query.owner) };
     if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host) };
-    if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part) };
+    if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part, query.placed) };
+    if (query.kind === 'pcbArrange') {
+      // Command UI PRD D45: Place all's parts and the board round them.
+      const document = host.view.builder.entities([]).document;
+      const design = document.header.pcb;
+      return { kind: 'pcbArrange', facts: design === null || !isPcbDesign(document) ? null : await arrangeFacts(host, document, design, query.selected) };
+    }
     if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, query.ask) };
     // §5.10 T6: BODY3D's form opens with the footprint's body as it is.
     if (query.kind === 'pcbBody3d') {
@@ -190,9 +199,9 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbBoardView' || query.kind === 'pcbRouteBoard' || query.kind === 'pcbProbe' || query.kind === 'pcbRules') {
       const document = host.view.builder.entities([]).document;
       const design = isPcbDesign(document) ? document.header.pcb : null;
-      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design) };
-      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true) };
-      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design) };
+      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design, query.layer) };
+      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true, query.layer) };
+      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design, query.layer) };
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }
@@ -200,7 +209,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
-    if (query.kind === 'links') return { kind: 'links', links: linkFacts(host.view.builder.entities([]).document) };
+    if (query.kind === 'links') return { kind: 'links', links: await linksNow(host) };
+    if (query.kind === 'enclosure') return { kind: 'enclosure', facts: await enclosureFacts(host, query.design, query.enclosure, query.records) };
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
@@ -211,6 +221,18 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     return { kind: 'sheetTexts', candidates: titleBlockCandidates(texts) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
+}
+
+/** The links as the Links window lists them: what the drawing's head says, and the ties whose connector has not followed (command UI PRD D57). */
+async function linksNow(host: StylesHost): Promise<LinkFacts[]> {
+  const document = host.view.builder.entities([]).document;
+  const blocks = new Map(document.blockRecords.entries().map((block) => [hex(block.handle), block]));
+  return Promise.all(
+    linkFacts(document).map(async (facts) => {
+      const link = facts.block === null ? null : (blocks.get(facts.block)?.link ?? null);
+      return link === null || link.ties.length === 0 ? facts : { ...facts, conflicts: [...facts.conflicts, ...(await waitingTies(host, link))] };
+    }),
+  );
 }
 
 /**

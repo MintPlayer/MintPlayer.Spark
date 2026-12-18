@@ -21,12 +21,13 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
 
     /// <remarks>
     /// The desktop's drawing area is the 1280 by 800 it had before the editor moved into the shell (PRD §5.49): the menu
-    /// (240 px) and the topbar sit beside and above it. The drafting tests pick points clear of the command line's panel
-    /// (40rem at the canvas's bottom left), and those points assume the drawing's centre at 640 px.
+    /// (240 px) and the topbar sit beside and above it, and since the command UI PRD (D61) the tools' column too (229 px and its
+    /// divider of 14). The drafting tests pick points clear of the command line's panel (40rem at the canvas's bottom left), and
+    /// those points assume the drawing's centre at 640 px.
     /// </remarks>
     protected static readonly Dictionary<string, Device> Devices = new()
     {
-        ["desktop"] = new(1520, 860, 1, Touch: false),
+        ["desktop"] = new(1763, 860, 1, Touch: false),
         ["tablet"] = new(820, 1180, 2, Touch: true),
         ["phone"] = new(390, 844, 3, Touch: true),
     };
@@ -398,24 +399,95 @@ public abstract class MercatorBrowserTest : IAsyncLifetime
     }
 
     /// <summary>
-    /// A tool's button in a tool window (<c>docs/mercator_tool_customization_PRD.md</c> D22). Its icon carries the tool's id.
-    /// A window of one row also holds a hidden copy of every button to measure them by, and those have no action.
+    /// A tool's button in the tools' window (<c>docs/mercator_tool_customization_PRD.md</c> D22), or in the window named. Its icon
+    /// carries the tool's id; a flyout's is its first tool's (<c>docs/mercator_command_ui_PRD.md</c> D9). A window of one row also
+    /// holds a hidden copy of every button to measure them by, and those have no action.
     /// </summary>
-    protected static ILocator Tool(IPage page, string window, string tool) =>
-        page.Locator($"[data-tool-window='{window}'] [data-bb-action='command']:has([data-tool='{tool}'])");
+    protected static ILocator Tool(IPage page, string tool, string? window = null) =>
+        page.Locator($"[data-tool-window{(window is null ? "" : $"='{window}'")}] [data-bb-action='command']:has([data-tool='{tool}'])");
+
+    /// <summary>The tools a flyout lists while it is open. A closed one stays on the page, hidden, so only what is seen counts.</summary>
+    protected static ILocator FlyoutTool(IPage page, string tool) =>
+        page.Locator($".button-bar-panel [data-bb-action='command']:has([data-tool='{tool}'])").Filter(new() { Visible = true });
+
+    /// <summary>Runs a tool that stands behind another's button: a right click lists them (command UI PRD D9).</summary>
+    protected static async Task RunFlyoutToolAsync(IPage page, string button, string tool)
+    {
+        await Tool(page, button).ClickAsync(new() { Button = MouseButton.Right });
+        await FlyoutTool(page, tool).ClickAsync();
+    }
+
+    /// <summary>
+    /// A button of the editor's top bar. On a phone and a tablet the bar is a priority nav, which holds each button three times: to
+    /// measure it, in the bar, and behind "More" (command UI PRD D64).
+    /// </summary>
+    protected static ILocator TopBar(IPage page, string selector) => page.Locator($"[data-bar='toolbar'] {selector}").Filter(new() { Visible = true });
+
+    /// <summary>
+    /// The Parts window's part of this name, taken to place (command UI PRD D44): the prompt asks where it goes after it. The window
+    /// stays open, and so does what was searched for.
+    /// </summary>
+    protected static async Task TakePartAsync(IPage page, string component)
+    {
+        var search = page.Locator("[data-pcb-place-search]");
+        await Pw.Expect(search).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await search.FillAsync(component);
+        // In the design already, it stands in both lists.
+        await page.Locator($"[data-pcb-place-row='{component}'] [data-pcb-place-choose]").First.ClickAsync(new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Place the", new() { Timeout = Timeout });
+    }
+
+    /// <summary>PLACE, and the part it asks for.</summary>
+    protected static async Task PlacePartAsync(IPage page, string component)
+    {
+        await CommandAsync(page, "PLACE");
+        await TakePartAsync(page, component);
+    }
+
+    /// <summary>
+    /// "Import a design…" on My PCB designs, with one file. What the import left out is listed first, when there is any; the design
+    /// opens from there.
+    /// </summary>
+    protected async Task ImportDesignAsync(IPage page, string name, string text)
+    {
+        await page.GotoAsync("/query/my-pcb-designs");
+        // The action bar draws each action more than once (to measure, and for "More"): the visible button opens the file chooser.
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => ClickInActionBarAsync(page, "[data-pcb-design-import]"), new() { Timeout = Timeout });
+        var opened = page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = name,
+            MimeType = "application/xml",
+            Buffer = Encoding.UTF8.GetBytes(text),
+        });
+        var report = page.Locator("[data-pcb-design-import-report]").Filter(new() { Visible = true });
+        var first = await Task.WhenAny(opened, report.WaitForAsync(new() { Timeout = Timeout }));
+        if (first != opened)
+        {
+            await Pw.Expect(page.Locator("[data-pcb-design-import-failed]").Filter(new() { Visible = true })).ToHaveCountAsync(0);
+            await page.Locator("[data-pcb-design-import-open]").Filter(new() { Visible = true }).ClickAsync();
+        }
+        await opened;
+        await WaitForViewerAsync(page);
+    }
 
     /// <summary>Runs a list action: from the action bar, or from its "More" menu on a narrow screen.</summary>
     protected static Task RunActionAsync(IPage page, string action) => ClickInActionBarAsync(page, $".spark-actionbar [data-action='{action}']");
+
+    /// <summary>Clicks a button of the editor's top bar: where it shows, or behind "More".</summary>
+    protected static Task ClickInTopBarAsync(IPage page, string selector) => ClickInNavAsync(page, $"[data-bar='toolbar'] {selector}", "[data-bar='toolbar']");
 
     /// <summary>
     /// Clicks a button of the action bar: where it shows, or in the "More" menu on a narrow screen. The bar's priority nav holds a copy of
     /// each button for measuring and one for the menu, so only a visible one is clicked. The nav measures again after its first layout:
     /// "More" can show at first and go once every button fits (the tablet, PR #870), so the choice is made again until a click lands.
     /// </summary>
-    protected static async Task ClickInActionBarAsync(IPage page, string selector)
+    protected static Task ClickInActionBarAsync(IPage page, string selector) => ClickInNavAsync(page, selector, ".spark-actionbar");
+
+    private static async Task ClickInNavAsync(IPage page, string selector, string bar)
     {
         var button = page.Locator(selector).Filter(new() { Visible = true });
-        var more = page.Locator(".spark-actionbar .priority-nav-more-label").Filter(new() { Visible = true });
+        var more = page.Locator($"{bar} .priority-nav-more-label").Filter(new() { Visible = true });
         var until = DateTime.UtcNow.AddMilliseconds(Timeout);
         while (true)
         {

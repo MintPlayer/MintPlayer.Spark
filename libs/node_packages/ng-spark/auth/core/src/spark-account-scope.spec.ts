@@ -83,6 +83,40 @@ describe('provideSparkAccountScope (docs/mercator_PRD.md §5.26)', () => {
     expect(recorded).not.toContain('alice');
   });
 
+  it.each([
+    ['no connection', 0],
+    ['the service worker without a connection', 504],
+    ['a server being restarted', 502],
+    ['a server error', 500],
+  ])('keeps the data when the sign-in check got no answer: %s', async (_, status) => {
+    let auth = await start();
+    http.expectOne('/spark/auth/me').flush(alice);
+    await settle();
+    const recorded = localStorage.getItem(KEY);
+    TestBed.resetTestingModule();
+
+    auth = await start();
+    const check = http.expectOne('/spark/auth/me');
+    if (status === 0) check.error(new ProgressEvent('error'));
+    else check.flush(null, { status, statusText: 'Failed' });
+    await settle();
+    expect(auth.settled()).toBe(true);
+    expect(auth.user()).toBeNull();
+    expect(clears).toBe(0);
+    expect(localStorage.getItem(KEY)).toBe(recorded);
+
+    // Back again, as the same account: still nothing to clear. A refusal is an answer, and clears.
+    void auth.checkAuth();
+    http.expectOne('/spark/auth/me').flush(alice);
+    await settle();
+    expect(clears).toBe(0);
+    void auth.checkAuth();
+    http.expectOne('/spark/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await settle();
+    expect(clears).toBe(1);
+    expect(localStorage.getItem(KEY)).toBe('anonymous');
+  });
+
   it('keeps the data for the same account, and clears it for a sign-out or another account', async () => {
     let auth = await start();
     http.expectOne('/spark/auth/me').flush(alice);

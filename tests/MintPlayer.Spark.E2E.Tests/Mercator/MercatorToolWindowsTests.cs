@@ -51,20 +51,65 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         }
     }
 
-    /// <summary>The same, for a window that begins with these tools.</summary>
-    private static Task ExpectFirstToolsAsync(IPage page, string window, params string[] first) =>
-        ExpectToolsAsync(page, window, tools => tools.Take(first.Length).SequenceEqual(first), $"{window} begins with {string.Join(' ', first)}");
+    /// <summary>The same, for tools that stand one after another in a window.</summary>
+    private static Task ExpectRunAsync(IPage page, string window, params string[] run) =>
+        ExpectToolsAsync(
+            page,
+            window,
+            tools => Enumerable.Range(0, Math.Max(0, tools.Length - run.Length + 1)).Any(i => tools.Skip(i).Take(run.Length).SequenceEqual(run)),
+            $"{window} holds {string.Join(' ', run)}, in that order");
 
     private static async Task CustomizeAsync(IPage page)
     {
-        await page.Locator("[data-tool-windows]").ClickAsync();
-        await page.Locator("[data-tool-windows-customize]").ClickAsync();
+        await ClickInTopBarAsync(page, "[data-tool-windows]");
+        // A phone's top bar holds the menu three times, as its buttons.
+        await page.Locator("[data-tool-windows-customize]").Filter(new() { Visible = true }).ClickAsync();
         await Pw.Expect(Window(page, "customize")).ToBeVisibleAsync();
     }
 
-    /// <summary>A window grows while it is customized and may cover its neighbour; its name in the list brings it forward (D18).</summary>
-    private static async Task BringForwardAsync(IPage page, string window) =>
-        await page.Locator($"[data-customize-window='{window}'] [data-customize-front]").ClickAsync();
+    /// <summary>
+    /// The AutoCAD set, taken at once while nothing is changed: Draw at the left of the drawing and Modify at the right (command UI
+    /// PRD D12). Every tool stands in one window in the other sets.
+    /// </summary>
+    private static async Task UseAutocadAsync(IPage page)
+    {
+        await page.Locator("[data-tool-set='autocad'] label").ClickAsync();
+        await Pw.Expect(Movable(page, "modify", "trim")).ToBeVisibleAsync();
+        await page.Locator("[data-tool-set-offer-no]").ClickAsync();
+    }
+
+    /// <summary>The settings of the user as another version of the app left them.</summary>
+    private static Task PutSettingsAsync(IPage page, string settingsJson) => page.EvaluateAsync("""
+        async (settings) => {
+          const cookie = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='));
+          const token = cookie === undefined ? null : decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
+          const response = await fetch('/api/mercator/settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...(token === null ? {} : { 'X-XSRF-TOKEN': token }) },
+            body: settings,
+          });
+          if (!response.ok) throw new Error('settings ' + response.status + ' ' + (await response.text()));
+        }
+        """, settingsJson);
+
+    /// <summary>A finger held on a button, through CDP: Playwright's touchscreen only taps.</summary>
+    private static async Task HoldAsync(IPage page, ILocator button)
+    {
+        var box = (await button.BoundingBoxAsync())!;
+        var cdp = await page.Context.NewCDPSessionAsync(page);
+        await cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = "touchStart",
+            ["touchPoints"] = new object[] { new Dictionary<string, object> { ["x"] = box.X + box.Width / 2, ["y"] = box.Y + box.Height / 2 } },
+        });
+        // The bar takes half a second for a hold.
+        await Task.Delay(800);
+        await cdp.SendAsync("Input.dispatchTouchEvent", new Dictionary<string, object>
+        {
+            ["type"] = "touchEnd",
+            ["touchPoints"] = Array.Empty<object>(),
+        });
+    }
 
     /// <summary>A window of the user's own. Its name is asked at once; without one typed it keeps the name it got.</summary>
     private static async Task NewWindowAsync(IPage page, string? name = null)
@@ -99,15 +144,17 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         var user = await OpenDrawingAsync("own-tools");
         var page = user.Page;
         await CustomizeAsync(page);
+        await UseAutocadAsync(page);
 
         // Every window is customized at once, and no tool runs from it (D17). A tool is taken away through its menu (SC4).
         await Pw.Expect(page.Locator("[data-tool-window] [data-bb-action='command']:visible")).ToHaveCountAsync(0);
-        await BringForwardAsync(page, "modify");
         await Movable(page, "modify", "break").ClickAsync();
         await ChooseAsync(page, "Remove");
         await Pw.Expect(Movable(page, "modify", "break")).ToHaveCountAsync(0);
 
-        // Another one is dragged into Draw, behind Line (SC5).
+        // Another one is dragged into Draw, behind Line (SC5), across the drawing.
+        await Movable(page, "modify", "move").ScrollIntoViewIfNeededAsync();
+        await Movable(page, "draw", "polyline").ScrollIntoViewIfNeededAsync();
         var from = (await Movable(page, "modify", "move").BoundingBoxAsync())!;
         var to = (await Movable(page, "draw", "polyline").BoundingBoxAsync())!;
         await page.Mouse.MoveAsync(from.X + from.Width / 2, from.Y + from.Height / 2);
@@ -116,7 +163,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await page.Mouse.MoveAsync(to.X + 4, to.Y + to.Height / 2, new() { Steps = 12 });
         await page.Mouse.UpAsync();
         await Pw.Expect(Movable(page, "draw", "move")).ToBeVisibleAsync();
-        await ExpectFirstToolsAsync(page, "draw", "line", "move", "polyline");
+        await ExpectRunAsync(page, "draw", "line", "move", "polyline");
 
         // A window of their own, named at once, with Line in it, which stays in Draw too (SC6, SC7, D25). What is typed in
         // "Add a tool" filters the list, and never reaches the command line (SC18).
@@ -132,17 +179,11 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(Movable(page, "draw", "line")).ToBeVisibleAsync();
         await Pw.Expect(page.Locator("[data-viewer-command-input]")).ToHaveValueAsync("");
 
-        // A window with tools asks before it goes (SC8).
-        await page.Locator("[data-customize-window='annotate'] [data-customize-remove]").ClickAsync();
-        await page.Locator("[data-customize-remove-confirm]").ClickAsync();
-        await Pw.Expect(page.Locator("[data-tool-window-button='annotate']")).ToHaveCountAsync(0);
-
         // Done in one window ends it in all of them (SC10).
-        await BringForwardAsync(page, "draw");
         await Window(page, "draw").Locator("[data-bb-action='done']").ClickAsync();
         await Pw.Expect(Window(page, "customize")).ToBeHiddenAsync();
         await Pw.Expect(page.Locator(".button-bar-customize:visible")).ToHaveCountAsync(0);
-        await StoredAsync(page, stored => stored.Contains("cmd:break") && stored.Contains("\"annotate\"") && stored.Contains("Daily"), "the changes are saved by themselves");
+        await StoredAsync(page, stored => stored.Contains("cmd:break") && stored.Contains("Daily"), "the changes are saved by themselves");
 
         // The tool that went has kept its alias (SC4).
         await page.Locator("[data-viewer-command-toggle]").ClickAsync();
@@ -158,13 +199,11 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await WaitForViewerAsync(other);
         await Pw.Expect(Window(other, own)).ToBeVisibleAsync(new() { Timeout = Timeout });
         await ExpectToolsAsync(other, own, tools => tools is ["line"], "the user's own window holds Line alone");
-        await ExpectFirstToolsAsync(other, "draw", "line", "move", "polyline");
+        await ExpectRunAsync(other, "draw", "line", "move", "polyline");
         await ExpectToolsAsync(other, "modify", tools => tools.Contains("copy") && !tools.Contains("break") && !tools.Contains("move"), "Break and Move left Modify");
-        await Pw.Expect(other.Locator("[data-tool-window-button='annotate']")).ToHaveCountAsync(0);
 
         // Reset puts one window back, after a question (SC9): a tool that was moved away returns with it.
         await CustomizeAsync(other);
-        await BringForwardAsync(other, "modify");
         await Window(other, "modify").Locator("[data-bb-action='reset']").ClickAsync();
         await Window(other, "modify").Locator("[data-bb-action='confirm-reset']").Or(other.Locator(".button-bar-panel [data-bb-action='confirm-reset']")).ClickAsync();
         await Pw.Expect(Movable(other, "modify", "break")).ToBeVisibleAsync();
@@ -172,15 +211,20 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(Movable(other, "draw", "move")).ToHaveCountAsync(0);
         await Pw.Expect(Movable(other, own, "line")).ToBeVisibleAsync();
 
+        // A window with tools asks before it goes (SC8).
+        await other.Locator("[data-customize-window='modify'] [data-customize-remove]").ClickAsync();
+        await other.Locator("[data-customize-remove-confirm]").ClickAsync();
+        await Pw.Expect(other.Locator("[data-tool-window-button='modify']")).ToHaveCountAsync(0);
+
         // Reset all puts everything back, and the first computer follows (SC9, SC23).
         await other.Locator("[data-customize-reset-all]").ClickAsync();
         await other.Locator("[data-tool-set-confirm]").ClickAsync();
         await Pw.Expect(other.Locator("[data-tool-window-button^='u-']")).ToHaveCountAsync(0);
-        await Pw.Expect(other.Locator("[data-tool-window-button='annotate']")).ToHaveCountAsync(1);
+        await Pw.Expect(other.Locator("[data-tool-window-button='modify']")).ToHaveCountAsync(1);
         await StoredAsync(other, stored => stored.Contains("\"toolChanges\":[]"), "nothing is left of the changes");
         await page.ReloadAsync();
         await WaitForViewerAsync(page);
-        await Pw.Expect(Tool(page, "modify", "break")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(Tool(page, "break", "modify")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-tool-window-button^='u-']")).ToHaveCountAsync(0);
     }
 
@@ -198,7 +242,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(selected).ToHaveCountAsync(1);
         await CustomizeAsync(page);
 
-        var scale = Movable(page, "modify", "scale");
+        var scale = Movable(page, "draw", "scale");
         await scale.FocusAsync();
         foreach (var key in new[] { "l", "Control+z", "Control+Shift+k" })
         {
@@ -211,27 +255,28 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-palette-search]")).ToHaveCountAsync(0);
 
         // Delete and Backspace remove the focused button and go on to the next one; the selected shape stays.
-        await Movable(page, "modify", "copy").FocusAsync();
+        var mirror = Movable(page, "draw", "mirror");
+        await ExpectRunAsync(page, "draw", "move", "copy", "rotate", "mirror", "scale");
+        await Movable(page, "draw", "copy").FocusAsync();
         await page.Keyboard.PressAsync("Delete");
-        await ExpectFirstToolsAsync(page, "modify", "move", "rotate", "scale", "mirror");
-        await Pw.Expect(Movable(page, "modify", "rotate")).ToBeFocusedAsync();
+        await ExpectRunAsync(page, "draw", "move", "rotate", "mirror", "scale");
+        await Pw.Expect(Movable(page, "draw", "rotate")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Backspace");
-        await ExpectFirstToolsAsync(page, "modify", "move", "scale", "mirror");
-        await Pw.Expect(scale).ToBeFocusedAsync();
+        await ExpectRunAsync(page, "draw", "move", "mirror", "scale");
+        await Pw.Expect(mirror).ToBeFocusedAsync();
         await Pw.Expect(selected).ToHaveCountAsync(1);
         await Pw.Expect(page.Locator("[data-viewer-undo]")).ToBeDisabledAsync();
 
-        // Without a mouse (SC16): Alt and an arrow move it within its group, and its menu into another window.
+        // Without a mouse (SC16): Alt and an arrow move it within its group, and its menu into another one.
         await page.Keyboard.PressAsync("Alt+ArrowRight");
-        await ExpectFirstToolsAsync(page, "modify", "move", "mirror", "scale");
-        await Pw.Expect(scale).ToBeFocusedAsync();
+        await ExpectRunAsync(page, "draw", "move", "scale", "mirror");
+        await Pw.Expect(mirror).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
-        var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasText = "Lines (Draw)" });
+        var target = page.Locator(".button-bar-panel [role='menuitem']").Filter(new() { HasTextRegex = new Regex(@"^\s*Move to Draw\s*$") });
         await Pw.Expect(target).ToBeVisibleAsync();
         await target.FocusAsync();
         await page.Keyboard.PressAsync("Enter");
-        await Pw.Expect(Movable(page, "draw", "scale")).ToBeVisibleAsync();
-        await Pw.Expect(scale).ToHaveCountAsync(0);
+        await ExpectRunAsync(page, "draw", "mirror", "move", "scale");
         await Pw.Expect(selected).ToHaveCountAsync(1);
 
         // Done gives the keys back to the drawing.
@@ -252,6 +297,9 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await page.Locator("[data-tool-set='autocad'] label").ClickAsync();
         await Pw.Expect(Movable(page, "modify", "connectTrim")).ToHaveCountAsync(0);
         await Pw.Expect(Movable(page, "modify", "trim")).ToBeVisibleAsync();
+        // Modify comes as wide as Draw, which keeps its six buttons a row: a window the dock had no place for got a third of the screen.
+        var (draw, modify) = ((await Window(page, "draw").BoundingBoxAsync())!, (await Window(page, "modify").BoundingBoxAsync())!);
+        Math.Abs(draw.Width - modify.Width).Should().BeLessThanOrEqualTo(2, "both hold six buttons a row");
         await page.Locator("[data-tool-set-offer-yes]").ClickAsync();
         await StoredAsync(page, stored => stored.Contains("\"toolPreset\":\"autocad\"") && stored.Contains("\"shortcutPreset\":\"autocad\""), "the set and its keys are saved");
 
@@ -265,8 +313,10 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await Pw.Expect(Movable(page, "modify", "extend")).ToBeVisibleAsync();
         await page.Locator("[data-tool-set='pythagoras'] label").ClickAsync();
         await page.Locator("[data-tool-set-confirm]").ClickAsync();
-        await Pw.Expect(Movable(page, "modify", "extend")).ToHaveCountAsync(0);
-        await Pw.Expect(Movable(page, "modify", "connectTrim")).ToBeVisibleAsync();
+        // The dock keeps a window that left the set on the page, hidden.
+        await Pw.Expect(Window(page, "modify")).ToBeHiddenAsync();
+        await Pw.Expect(Movable(page, "draw", "extend")).ToHaveCountAsync(0);
+        await Pw.Expect(Movable(page, "draw", "connectTrim")).ToBeVisibleAsync();
 
         // The keyboard's presets leave a window of the user's own alone, and offer nothing while there is one (SC3a).
         await page.Locator("[data-tool-set-offer-no]").ClickAsync();
@@ -287,33 +337,128 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         var page = (await OpenDrawingAsync("tool-phone", "phone")).Page;
 
         // A window is one row there, and what doesn't fit stands under More (D22).
-        await page.Locator(".dock-tab[data-pane='modify']").TapAsync();
-        await Pw.Expect(Tool(page, "modify", "move")).ToBeVisibleAsync();
-        await Window(page, "modify").Locator("[data-bb-action='more']").TapAsync();
+        await Pw.Expect(Tool(page, "pan")).ToBeVisibleAsync();
+        await Window(page, "draw").Locator("[data-bb-action='more']").TapAsync();
         await page.Locator(".button-bar-panel [data-tool='fillet']").TapAsync();
         await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).Not.ToHaveTextAsync("›");
         await page.Keyboard.PressAsync("Escape");
 
+        // A finger held on a tool lists its variants, and a tap runs one: no hover and no right click (command UI PRD D9, SC6).
+        await HoldAsync(page, Tool(page, "select"));
+        await Pw.Expect(FlyoutTool(page, "lasso")).ToBeVisibleAsync();
+        await FlyoutTool(page, "lasso").TapAsync();
+        await Pw.Expect(FlyoutTool(page, "lasso")).ToHaveCountAsync(0);
+        // The button shows that one of its variants is in use, not its own tool.
+        await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "mixed");
+        // A tap on the button itself runs its first tool, as ever.
+        await Tool(page, "select").TapAsync();
+        await Pw.Expect(Tool(page, "select")).ToHaveAttributeAsync("aria-pressed", "true");
+
         // Customizing leaves the drawing in sight (D17), and a tool goes to another window without a drag (SC15).
         await CustomizeAsync(page);
         (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!.Height.Should().BeGreaterThan(40);
-        await page.Locator(".dock-tab[data-pane='modify']").TapAsync();
-        await Movable(page, "modify", "move").TapAsync();
-        await ChooseAsync(page, "Move to Annotate");
-        await Pw.Expect(Movable(page, "modify", "move")).ToHaveCountAsync(0);
-        await page.Locator(".dock-tab[data-pane='annotate']").TapAsync();
-        await Window(page, "annotate").Locator("[data-bb-action='done']").TapAsync();
-        await Pw.Expect(Tool(page, "annotate", "move")).ToBeVisibleAsync();
+        await NewWindowAsync(page, "Daily");
+        var own = (await page.Locator("[data-customize-window^='u-']").GetAttributeAsync("data-customize-window"))!;
+        await page.Locator(".dock-tab[data-pane='draw']").TapAsync();
+        await Movable(page, "draw", "move").TapAsync();
+        await ChooseAsync(page, "Move to Tools (Daily)");
+        await Pw.Expect(Movable(page, "draw", "move")).ToHaveCountAsync(0);
+        await page.Locator($".dock-tab[data-pane='{own}']").TapAsync();
+        await Window(page, own).Locator("[data-bb-action='done']").TapAsync();
+        await Pw.Expect(Tool(page, "move", own)).ToBeVisibleAsync();
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth")).Should().BeLessThanOrEqualTo(0);
+    }
+
+    /// <summary>
+    /// Command UI PRD D9, SC4 and SC7: a click runs a tool's first variant, whatever was chosen last, and a right click, or Arrow down
+    /// on the button, lists them.
+    /// </summary>
+    [Fact]
+    public async Task A_click_runs_a_tool_and_a_right_click_or_Arrow_down_lists_its_variants()
+    {
+        var page = (await OpenDrawingAsync("tool-flyout")).Page;
+        var prompt = page.Locator("[data-viewer-command-prompt]");
+        var circle = Tool(page, "circle");
+        await circle.ClickAsync();
+        await Pw.Expect(prompt).ToContainTextAsync("Center of circle");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+
+        await circle.ClickAsync(new() { Button = MouseButton.Right });
+        var listed = page.Locator(".button-bar-panel [data-bb-action='command'] [data-tool]").Filter(new() { Visible = true });
+        await Pw.Expect(listed).ToHaveCountAsync(5);
+        (await listed.EvaluateAllAsync<string[]>("(icons) => icons.map((icon) => icon.getAttribute('data-tool'))"))
+            .Should().Equal("circle", "circle2p", "circle3p", "circleTtr", "circleTtt");
+        await Pw.Expect(circle).ToHaveAttributeAsync("aria-expanded", "true");
+        await FlyoutTool(page, "circle3p").ClickAsync();
+        await Pw.Expect(prompt).ToContainTextAsync("First point");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+        // The button stays the circle by its centre.
+        await circle.ClickAsync();
+        await Pw.Expect(prompt).ToContainTextAsync("Center of circle");
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(prompt).ToHaveTextAsync("›");
+
+        // By the keys alone: the arrows walk the bar, Arrow down lists, Escape closes and gives the button its focus back.
+        await circle.FocusAsync();
+        await page.Keyboard.PressAsync("ArrowDown");
+        await Pw.Expect(FlyoutTool(page, "circle")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Pw.Expect(listed).ToHaveCountAsync(0);
+        await Pw.Expect(circle).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowRight");
+        await Pw.Expect(Tool(page, "arc")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowLeft");
+        await page.Keyboard.PressAsync("ArrowDown");
+        await Pw.Expect(FlyoutTool(page, "circle")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("ArrowDown");
+        await Pw.Expect(FlyoutTool(page, "circle2p")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Enter");
+        await Pw.Expect(prompt).Not.ToHaveTextAsync("›");
+        await Pw.Expect(prompt).Not.ToContainTextAsync("Center of circle");
+    }
+
+    /// <summary>
+    /// Command UI PRD SC5: who arranged their tools before the layouts were tidied keeps all they made. A window the set has nothing in
+    /// any more shows with what they put there, and their own window opens with its tools.
+    /// </summary>
+    [Fact]
+    public async Task What_a_user_arranged_before_the_layouts_were_tidied_is_still_there()
+    {
+        var page = (await SignInNewUserAsync(Devices["desktop"], "tool-before")).Page;
+        await page.GotoAsync("/query/my-drawings");
+        await PutSettingsAsync(page, """
+            {
+              "toolPreset": "all",
+              "toolChanges": [
+                { "op": "place", "id": "cmd:move", "parent": "annotate/main", "after": null, "before": null },
+                { "op": "place", "id": "u-0a", "parent": null, "after": "draw", "before": null, "data": { "name": "Daily" } },
+                { "op": "place", "id": "u-0b", "parent": "u-0a", "after": null, "before": null, "data": { "name": "Tools" } },
+                { "op": "place", "id": "u-0c", "parent": "u-0b", "after": null, "before": null, "data": { "command": "line" } }
+              ]
+            }
+            """);
+        // The arrangement of those days, with its floating windows: the new layout takes its place.
+        await page.EvaluateAsync("() => localStorage.setItem('mercator.toolWindows', JSON.stringify({ root: { kind: 'stack', panes: ['drawing'] }, floating: [{ id: 'draw', bounds: { left: 900, top: 60 }, root: { kind: 'stack', panes: ['draw', 'annotate'] } }] }))");
+        await UploadAsync(page, LineFile());
+        await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
+        await WaitForViewerAsync(page);
+
+        await Pw.Expect(Tool(page, "line", "u-0a")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await Pw.Expect(Tool(page, "line", "draw")).ToBeVisibleAsync();
+        await Pw.Expect(Tool(page, "move", "annotate")).ToBeVisibleAsync();
+        await Pw.Expect(Tool(page, "move", "draw")).ToHaveCountAsync(0);
+        await Pw.Expect(page.Locator("[data-tool-window-button='survey']")).ToHaveCountAsync(0);
     }
 
     /// <summary>
     /// #833, library update PRD D13: on a direct link the shell's content still slides open (0.3 s) when the editor first
     /// renders, and the windows were placed for the wider area, two columns on the same left. They are placed once it stands
-    /// still, so no window covers another.
+    /// still: the tools' column is as wide as its six buttons, and the drawing has the rest.
     /// </summary>
     [Fact]
-    public async Task A_drawing_opened_by_its_address_in_a_fresh_browser_has_no_windows_over_each_other()
+    public async Task A_drawing_opened_by_its_address_in_a_fresh_browser_has_its_tools_beside_it()
     {
         var first = await OpenDrawingAsync("tool-direct");
         var address = first.Page.Url;
@@ -326,24 +471,19 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await Pw.Expect(Window(page, "draw")).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-        // The windows stand where they are placed once the count is there; a read before that would see none.
-        var boxes = page.Locator(".dock-floating");
+        // The shell slides and the dock shares its room some frames later, so a first read can find them on their way.
         var clock = Stopwatch.StartNew();
-        double[][] found;
-        while ((found = await boxes.EvaluateAllAsync<double[][]>("(boxes) => boxes.map((box) => { const r = box.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })")).Length < 2)
+        while (true)
         {
-            if (clock.ElapsedMilliseconds > Timeout) throw new Xunit.Sdk.XunitException($"Fewer than two windows float: {found.Length}");
+            var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
+            var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
+            var tools = (await Window(page, "draw").BoundingBoxAsync())!;
+            if (Math.Abs(canvas.X - main.X - 238) <= 2 && tools.X + tools.Width <= canvas.X && Math.Abs(canvas.X + canvas.Width - main.X - main.Width) <= 1) break;
+            if (clock.ElapsedMilliseconds > Timeout)
+                throw new Xunit.Sdk.XunitException($"The main area runs from {main.X} to {main.X + main.Width}, the tools from {tools.X} to {tools.X + tools.Width}, and the drawing from {canvas.X} to {canvas.X + canvas.Width}");
             await Task.Delay(50);
         }
-        for (var i = 0; i < found.Length; i++)
-        {
-            for (var j = i + 1; j < found.Length; j++)
-            {
-                var (a, b) = (found[i], found[j]);
-                var overlap = a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-                overlap.Should().BeFalse($"window {i} ({string.Join(' ', a)}) and window {j} ({string.Join(' ', b)}) must not overlap");
-            }
-        }
+        await Pw.Expect(page.Locator(".dock-floating")).ToHaveCountAsync(0);
     }
 
     /// <summary>
@@ -369,7 +509,7 @@ public class MercatorToolWindowsTests : MercatorBrowserTest
         var toggle = page.Locator("[data-tool-window-button^='u-']");
         var own = (await toggle.GetAttributeAsync("data-tool-window-button"))!;
         await StoredAsync(page, stored => stored.Contains(own), "the new window is saved");
-        const string kept = "() => localStorage.getItem('mercator.toolWindows')";
+        const string kept = "() => localStorage.getItem('mercator.toolLayouts')";
         var arrangement = await page.EvaluateAsync<string>(kept);
         arrangement.Should().Contain(own);
 

@@ -26,7 +26,9 @@ import {
   componentValue,
   designatorText,
   newPart,
+  nextDesignator,
   PCB_PLACE_DIALOG,
+  PCB_TRAY_DIALOG,
   PCB_WAITING_DIALOG,
   placeholdersToAttributes,
   placement,
@@ -125,8 +127,11 @@ describe('WIRE routes', () => {
       'pcbBoardSetup',
       'pcbOutline',
       'pcbPlaceBoard',
+      'pcbPlaceAll',
+      'pcbMove',
       'pcbFlip',
       'pcbRoute',
+      'pcbVia',
       'pcbDrag',
       'pcbZone',
       'pcbRules',
@@ -236,6 +241,7 @@ describe('placing parts (§5.5 C3, D5)', () => {
     const design = new PcbDesign();
     design.nextId = 10;
     const component = addComponentCopy(design, source());
+    expect(nextDesignator('R', new Set(['R1', 'R3', 'C2', undefined]))).toBe('R2');
     const first = newPart(design, component, 'A');
     expect(first.part?.designator).toBe('U?');
     expect(first.part?.footprint).toBe('fp-soic');
@@ -361,8 +367,16 @@ describe('the sheet tools on the board', () => {
       },
     });
 
-  // PLACE is not one: on the board it places the component's footprint (D26, below).
-  const SHEET_TOOLS = ['pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel', 'pcbSheetSymbol', 'pcbBus', 'pcbAddUnit', 'pcbPower', 'pcbNoConnect', 'pcbJunction'];
+  // PLACE is not one: on the board it places the component's footprint (D26, below). Nor is PINSWAP, which takes either copy of a part.
+  const SHEET_TOOLS = ['pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel', 'pcbSheetSymbol', 'pcbBus', 'pcbAddUnit', 'pcbGateSwap', 'pcbPower', 'pcbNoConnect', 'pcbJunction'];
+  const BOARD_TOOLS = ['pcbOutline', 'pcbPlaceAll', 'pcbMove', 'pcbFlip', 'pcbRoute', 'pcbVia', 'pcbDrag', 'pcbZone', 'pcbHole', 'pcbAutoroute', 'pcbRipup', 'pcbKeepOut', 'pcbTune', 'pcbSilkImage'];
+
+  it('name the space the page opens for them, and the rest name none (command UI PRD D6)', () => {
+    const of = (space: string | undefined): string[] => PCB_DESIGN_COMMANDS.filter((command) => command.pcbSpace === space).map(({ id }) => id);
+    expect(of('sheet')).toEqual(SHEET_TOOLS);
+    expect(of('board')).toEqual(BOARD_TOOLS);
+    expect(of(undefined)).toEqual(expect.arrayContaining(['pcbPlace', 'pcbPlaceBoard', 'pcbPinSwap', 'pcbAnnotate', 'pcbRules']));
+  });
 
   it('refuse to start in model space, each saying where parts go, and ask nothing', async () => {
     for (const id of SHEET_TOOLS) {
@@ -393,11 +407,12 @@ describe('PLACE on the board and on a sheet (D26)', () => {
     readonly dialogs: { dialog: string; data: unknown }[];
     readonly modified: { name: string; op: PcbOp }[];
     readonly said: string[];
+    readonly prompts: { prompt: string; fills?: readonly string[] }[];
   }
 
   /** PLACE on the given space, the dialogs answered in order, the clicks given in order and then Enter. */
   async function place(model: boolean, dialogs: unknown[], clicks: unknown[]): Promise<Ran> {
-    const ran: Ran = { dialogs: [], modified: [], said: [] };
+    const ran: Ran = { dialogs: [], modified: [], said: [], prompts: [] };
     const io = new Proxy({} as CommandIo, {
       get: (_target, key) => {
         if (key === 'then') return undefined;
@@ -408,7 +423,11 @@ describe('PLACE on the board and on a sheet (D26)', () => {
             ran.dialogs.push({ dialog: request.dialog, data: request.data });
             return dialogs.shift() ?? null;
           };
-        if (key === 'point') return async () => clicks.shift() ?? null;
+        if (key === 'point')
+          return async ({ prompt, fills }: { prompt: string; fills?: readonly string[] }) => {
+            ran.prompts.push({ prompt, fills });
+            return clicks.shift() ?? null;
+          };
         if (key === 'modify') return (name: string, _entities: unknown, change: PcbChange) => ran.modified.push({ name, op: change.op });
         return () => {
           throw new Error(`asked ${String(key)}`);
@@ -431,6 +450,8 @@ describe('PLACE on the board and on a sheet (D26)', () => {
     expect([first.at, first.rotation, first.bottom]).toEqual([[1.27, 2.54], 0, false]);
     expect([second.at, second.rotation, second.bottom]).toEqual([[5.08, 0], Math.PI / 2, true]);
     expect(ran.said).toEqual([]);
+    // Its own words: the tray's name a part and how many wait, and stood here with nothing filled in.
+    expect(new Set(ran.prompts.map(({ prompt }) => prompt))).toEqual(new Set(['pcbPlaceFootprintAt']));
   });
 
   it('says so for a component without a footprint, and copies nothing', async () => {
@@ -468,6 +489,71 @@ describe('PLACE on the board and on a sheet (D26)', () => {
       ['b', false],
       ['a', true],
     ]);
+  });
+});
+
+describe('PLACE of a part the design has, and of one that is dragged (command UI PRD D44)', () => {
+  const square: Draft = { kind: 'polyline', vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], closed: true };
+  const own: PlaceChoice = { libraryId: '', component: 7, gates: [{ name: 'a', outline: [square] }, { name: 'b', outline: [square] }], footprintOutline: [square] };
+
+  /** What a command did to the drawing and which dialogs it asked; each runs out of answers into the user's Enter. */
+  async function run(id: string, model: boolean, dialogs: unknown[], clicks: unknown[]) {
+    const asked: { dialog: string; data: unknown }[] = [];
+    const ops: PcbOp[] = [];
+    const io = new Proxy({} as CommandIo, {
+      get: (_target, key) => {
+        if (key === 'then') return undefined;
+        if (key === 'inModel') return () => model;
+        if (key === 'dialog')
+          return async ({ dialog, data }: { dialog: string; data?: unknown }) => {
+            asked.push({ dialog, data });
+            return dialogs.shift() ?? null;
+          };
+        if (key === 'point') return async () => clicks.shift() ?? null;
+        if (key === 'modify') return (_name: string, _entities: unknown, change: PcbChange) => ops.push(change.op);
+        return () => {
+          throw new Error(`asked ${String(key)}`);
+        };
+      },
+    });
+    await PCB_DESIGN_COMMANDS.find((command) => command.id === id)!.run(io);
+    return { asked, ops, left: clicks.length };
+  }
+
+  it('names the design\'s own component, which an import gave no library id, and copies nothing', async () => {
+    const { ops } = await run('pcbPlace', false, [own], [[0, 0], [10.16, 0]]);
+    expect(ops.map((op) => [op.op, (op as PcbPlaceOp).component, (op as PcbPlaceOp).gate])).toEqual([
+      ['place', 7, 'a'],
+      ['place', 7, 'b'],
+    ]);
+  });
+
+  it('names it on the board too', async () => {
+    const { ops } = await run('pcbPlace', true, [own], [[0, 0]]);
+    expect(ops).toEqual([expect.objectContaining({ op: 'placeFirst', component: 7 })]);
+  });
+
+  it('is done after one part when it was dragged, with every gate of it', async () => {
+    expect(await run('pcbPlace', false, [{ ...own, once: true }], [[0, 0], [10.16, 0], [20.32, 0]])).toMatchObject({ ops: [{ gate: 'a' }, { gate: 'b' }], left: 1 });
+    expect(await run('pcbPlace', true, [{ ...own, once: true }], [[0, 0], [10.16, 0]])).toMatchObject({ ops: [{ op: 'placeFirst' }], left: 1 });
+  });
+
+  const tray = (part: number) => ({ part, designator: `R${part}`, outline: [], component: 'R', waiting: 1, grid: 1 });
+
+  it('goes on with the next part that waits on the board, saying which it placed, until Enter', async () => {
+    const { asked, ops } = await run('pcbPlaceBoard', true, [tray(3), tray(5), tray(6)], [[0, 0], [10, 0]]);
+    expect(asked).toEqual([
+      { dialog: PCB_TRAY_DIALOG, data: { placed: [] } },
+      { dialog: PCB_TRAY_DIALOG, data: { placed: [3] } },
+      { dialog: PCB_TRAY_DIALOG, data: { placed: [3, 5] } },
+    ]);
+    expect(ops.map((op) => (op as Extract<PcbOp, { op: 'placeBoard' }>).part)).toEqual([3, 5]);
+  });
+
+  it('takes the one part that was dragged from the tray', async () => {
+    const { asked, ops } = await run('pcbPlaceBoard', true, [{ ...tray(5), once: true }, tray(3)], [[0, 0], [10, 0]]);
+    expect(asked).toHaveLength(1);
+    expect(ops).toHaveLength(1);
   });
 });
 

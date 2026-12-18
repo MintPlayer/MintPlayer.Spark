@@ -61,16 +61,11 @@ public class MercatorPcbInterchangeTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await LayoutTab(page, "Sheet 1").ClickAsync();
         await WaitForViewerAsync(page);
-        await CommandAsync(page, "PLACE");
-        var place = page.Locator("[data-pcb-place]");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
+        await PlacePartAsync(page, Component);
         await AnswerAsync(page, "100,100", "");
         await SavedAsync(page);
 
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         await CommandAsync(page, "PLACEBOARD");
         await AnswerAsync(page, "20.32,20.32");
@@ -122,29 +117,10 @@ public class MercatorPcbInterchangeTests : MercatorBrowserTest
         var page = (await SignInNewUserAsync(Devices["desktop"], "pcb-interchange-in")).Page;
 
         // I3, I6: "Import a design…" takes an EAGLE board alone; a design with nothing left out opens at once.
-        await page.GotoAsync("/query/my-pcb-designs");
-        // The action bar draws each action more than once (to measure, and for "More"): the visible button opens the file chooser.
-        var chooser = await page.RunAndWaitForFileChooserAsync(() => ClickInActionBarAsync(page, "[data-pcb-design-import]"), new() { Timeout = Timeout });
-        var opened = page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
-        await chooser.SetFilesAsync(new FilePayload
-        {
-            Name = "Divider.brd",
-            MimeType = "application/xml",
-            Buffer = Encoding.UTF8.GetBytes(EagleBoard),
-        });
-        // What the import left out is listed first, when there is any; the design opens from there.
-        var report = page.Locator("[data-pcb-design-import-report]").Filter(new() { Visible = true });
-        var first = await Task.WhenAny(opened, report.WaitForAsync(new() { Timeout = Timeout }));
-        if (first != opened)
-        {
-            await Pw.Expect(page.Locator("[data-pcb-design-import-failed]").Filter(new() { Visible = true })).ToHaveCountAsync(0);
-            await page.Locator("[data-pcb-design-import-open]").Filter(new() { Visible = true }).ClickAsync();
-        }
-        await opened;
-        await WaitForViewerAsync(page);
+        await ImportDesignAsync(page, "Divider.brd", EagleBoard);
 
         // The part and its net came in: the design's own KiCad export writes them again.
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         var project = await page.RunAndWaitForDownloadAsync(() => CommandAsync(page, "KICADEXPORT"), new() { Timeout = Timeout });
         var kicad = await ZipAsync(project);

@@ -16,6 +16,10 @@ export interface LayerState {
   /** Its colour as drawn: ACI 7 follows the background. */
   rgb: Rgb;
   mode: LayerStateMode;
+  /** What it is for on a circuit board (a `PcbLayerRole`), and which copper layer it is from the top, -1 the bottom (docs/mercator_command_ui_PRD.md D33). */
+  pcb?: { readonly role: number; readonly copper: number };
+  /** The drawing's own current layer, which its header names. */
+  current?: true;
 }
 
 /** A layer-state texel's alpha: what is on the layer is drawn. */
@@ -60,11 +64,14 @@ export const NO_LAYER = 0x7fff;
 
 /** The drawing's layers as it has them, in the draw context's order (the indexes primitives carry). */
 export function layerStatesOf(context: DrawContext): LayerState[] {
+  const current = context.document.layers.get(context.document.header.currentLayerName) ?? context.document.layer('0');
   return context.layers.map((layer) => ({
     name: layer.name,
     // A layer's own colour is never ByLayer or ByBlock; were it so, it reads as ACI 7.
     rgb: context.rgbOf(layer.color) ?? context.rgbOf(Color.fromIndex(7))!,
     mode: layerModeOf(layer),
+    ...(layer.pcb === null || layer.pcb === undefined ? {} : { pcb: { role: layer.pcb.role, copper: layer.pcb.copper } }),
+    ...(layer === current ? { current: true as const } : {}),
   }));
 }
 

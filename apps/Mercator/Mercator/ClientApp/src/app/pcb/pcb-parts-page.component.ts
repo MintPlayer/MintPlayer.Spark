@@ -13,13 +13,12 @@ import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@min
 import { BsListGroupComponent, BsListGroupItemComponent } from '@mintplayer/ng-bootstrap/list-group';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { BsTabControlComponent, BsTabPageComponent, BsTabPageHeaderDirective } from '@mintplayer/ng-bootstrap/tab-control';
-import type { QueryResultItem } from '@mintplayer/ng-spark/models';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { sparkLanguageParams } from '@mintplayer/ng-spark/routes';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { firstValueFrom } from 'rxjs';
 import { fillText } from '../fill-text';
-import { drawingIdOf, rowValue } from '../library/library-nodes';
+import { drawingIdOf } from '../library/library-nodes';
 import { PartPreviewComponent } from './part-preview.component';
 import { byKind, packageOf, packageRows, variantFor, type PackageRow } from './parts-catalogue';
 import {
@@ -31,7 +30,6 @@ import {
   MINE,
   newerCopies,
   originStatus,
-  ownRow,
   packVersions,
   searchWords,
   sourceOfUpstream,
@@ -50,8 +48,6 @@ import { newComponentUrl } from './wizard-choices';
 
 /** A group shows this many rows at first, and as many more on each "Show more": a library may have a thousand parts. */
 const PAGE = 100;
-/** `QueryReadPath.MaxTake`: the components come in pages of it (a user may have 2,000, D24). */
-const TAKE = 1000;
 /** A search that leaves this few groups opens them. */
 const OPEN_FEW = 3;
 
@@ -263,47 +259,10 @@ export default class PcbPartsPageComponent {
     }
   }
 
-  /** The user's own symbols, footprints and components. A kind the user holds no right of answers 404, and has none. */
   private async loadMine(): Promise<void> {
-    const drawings = async (kind: 'PcbSymbol' | 'PcbFootprint', part: PartKind): Promise<PartRow[]> => {
-      const listed = await firstValueFrom(
-        this.http.get<{ drawings: { key: string; name: string; library: string | null; upstream: string | null; upstreamVersion?: string | null }[] }>(
-          `/api/mercator/drawings?kind=${kind}`,
-        ),
-      ).catch(() => ({ drawings: [] }));
-      return listed.drawings.map((drawing) =>
-        ownRow(part, { id: drawing.key, name: drawing.name, library: drawing.library, upstream: drawing.upstream, upstreamVersion: drawing.upstreamVersion }),
-      );
-    };
-    const components = async (): Promise<PartRow[]> => {
-      const items: QueryResultItem[] = [];
-      let versions: ReadonlyMap<string, string>;
-      try {
-        // Beside the query, which sends only the columns it draws: a version is a hash, and no column.
-        versions = await this.library.componentVersions();
-        for (let skip = 0; ; skip += TAKE) {
-          const page = await this.spark.executeQuery('my-components', { skip, take: TAKE });
-          items.push(...(page.items ?? []));
-          if ((page.items?.length ?? 0) < TAKE) break;
-        }
-      } catch {
-        return [];
-      }
-      const text = (item: QueryResultItem, key: string) => (rowValue(item, key) as string | null | undefined) ?? null;
-      this.hrefs.set(new Map(items.flatMap((item) => (item.href ? [[item.id, item.href] as const] : []))));
-      return items.map((item) =>
-        ownRow('component', {
-          id: item.id,
-          name: text(item, 'Name') ?? '',
-          library: text(item, 'Library'),
-          upstream: text(item, 'Upstream'),
-          upstreamVersion: versions.get(item.id) ?? null,
-          description: text(item, 'Description'),
-        }),
-      );
-    };
-    const [symbols, footprints, mine] = await Promise.all([drawings('PcbSymbol', 'symbol'), drawings('PcbFootprint', 'footprint'), components()]);
-    this.mine.set([...symbols, ...footprints, ...mine]);
+    const { rows, hrefs } = await this.library.myParts();
+    this.hrefs.set(hrefs);
+    this.mine.set(rows);
   }
 
   /** Each of the user's components' page, as its row of the query names it. */

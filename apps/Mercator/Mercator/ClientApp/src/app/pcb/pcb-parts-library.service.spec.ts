@@ -6,7 +6,8 @@ import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/service
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrawingUploadService, type PartOrigin } from '../import/drawing-upload.service';
-import { builtInRow, type MyCopies, type PcbUsage } from './parts-library';
+import { builtInRow, type MyCopies, type PartRow, type PcbUsage } from './parts-library';
+import { MODEL_PATIENCE } from './pcb-model-fetch';
 import { PcbPartsLibraryService, type PackIndexData } from './pcb-parts-library.service';
 
 // The parts page's copy and import (docs/mercator_pcb_PRD.md §5.4 L8, D8, D24): what they make, what they reuse, and that nothing
@@ -119,7 +120,7 @@ describe('PcbPartsLibraryService', () => {
   let usage: PcbUsage;
   let made: { name: string; kind: string; origin: PartOrigin }[];
   let uploads: { makePcbPart: ReturnType<typeof vi.fn>; discard: ReturnType<typeof vi.fn> };
-  let spark: { getEntityTypes: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let spark: { getEntityTypes: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
   let service: PcbPartsLibraryService;
   const none: MyCopies = { symbols: new Map(), footprints: new Map(), components: new Map() };
 
@@ -143,6 +144,7 @@ describe('PcbPartsLibraryService', () => {
         } as unknown as EntityType,
       ]),
       create: vi.fn(async () => ({ id: 'pcbcomponents/1', href: '/po/pcbcomponent/pcbcomponents%2F1' })),
+      get: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -213,6 +215,56 @@ describe('PcbPartsLibraryService', () => {
     expect(uploads.makePcbPart).toHaveBeenCalledTimes(2);
   });
 
+  describe('a part placed from the Parts window (command UI PRD D44)', () => {
+    const mineRow = (over: Partial<PartRow>): PartRow => ({ ...row('component', 'Mine', 'R_Network02'), source: 'mine', id: 'pcbcomponents/1', upstream: 'kicad/Device:R_Network02', ...over });
+    /** The user's footprint as the list names it: by its drawing's key. */
+    const ownFootprint = (key: string, name: string): PartRow => mineRow({ kind: 'footprint', id: key, name, upstream: `kicad/Resistor_SMD:${name}` });
+    /** The user's component as the server gives it, its first package the footprint `id`. */
+    const stored = (id: string) => ({ attributes: [{ name: 'Footprints', dataType: 'AsDetail', isArray: true, objects: [{ attributes: [{ name: 'Footprint', dataType: 'Reference', value: id }] }] }] });
+
+    it('is the user\'s own copy, made once', async () => {
+      const shipped = await service.shipped(row('component', 'Device', 'R_Network02'));
+      expect(shipped.component.footprints.map((choice) => choice.footprint)).toEqual(['Resistor_SMD:R_Array_2']);
+      expect(await service.ownComponent(shipped, [])).toMatchObject({ id: 'pcbcomponents/1', made: true });
+      expect(made.map(({ name }) => name)).toEqual(['R_Net', 'R_Array_2']);
+
+      spark.get.mockResolvedValue(stored('Drawings/fp-2'));
+      const again = await service.ownComponent(shipped, [mineRow({}), ownFootprint('fp-2', 'R_Array_2')]);
+      expect(again).toEqual({ id: 'pcbcomponents/1', made: false });
+      expect(spark.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a second copy, with the footprint in its name, when the user\'s copy has another footprint', async () => {
+      const shipped = await service.shipped(row('component', 'Device', 'R_Network02'));
+      spark.get.mockResolvedValue(stored('drawings/fp-3'));
+      expect(await service.ownComponent(shipped, [mineRow({}), ownFootprint('fp-3', 'R_Array_3')])).toMatchObject({ made: true });
+      expect(JSON.stringify(spark.create.mock.calls[0][1])).toContain('R_Network02 (R_Array_2)');
+    });
+
+    it('needs nothing but the one file for a Basic', async () => {
+      const data = {
+        parts: [],
+        symbols: [{ library: 'Basic', licence: 'CC-BY-SA-4.0', hash: stamp('1'), part: symbol('X') }],
+        footprints: [{ library: 'Basic', licence: 'CC-BY-SA-4.0', hash: stamp('2'), part: footprint('FP') }],
+      };
+      const packed = await new Response(new Response(JSON.stringify(data)).body!.pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(packed, { status: 200 })));
+      try {
+        await service.basics();
+        const component = { ...network, name: 'X', gates: [{ name: 'A', symbol: 'Basic:X' }], footprints: [{ footprint: 'Basic:FP', pinPads: [] }] } as unknown as PackComponent;
+        await service.ownComponent({ source: 'kicad', library: 'Basic', component, version: stamp('3') }, []);
+        expect(made.map(({ name, origin }) => [name, origin.upstream, origin.upstreamVersion])).toEqual([
+          ['X', 'kicad/Basic:X', stamp('1')],
+          ['FP', 'kicad/Basic:FP', stamp('2')],
+        ]);
+        expect(service.index).not.toHaveBeenCalled();
+        expect(service.library).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
   it('refuses a component that does not fit before it makes anything, and deletes what it made when the component is refused', async () => {
     usage = { ...usage, footprints: { count: 2000, max: 2000 } };
     await expect(service.copy(row('component', 'Device', 'R_Network02'), none)).rejects.toThrow('app.pcbPartsOverQuota');
@@ -250,11 +302,18 @@ describe('PcbPartsLibraryService', () => {
       expect(passed.model).toBe(model);
     });
 
-    it('is waited for: a model still downloading refuses the copy, and nothing is made', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"downloading"}', { status: 202 })));
+    it('is waited for: a model that is still downloading after a while refuses the copy, and nothing is made', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"downloading"}', { status: 202 })));
 
-      await expect(service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none)).rejects.toThrow('app.pcbModelDownloading');
-      expect(made).toEqual([]);
+        const refused = expect(service.copy(row('footprint', 'Resistor_SMD', 'R_3D'), none)).rejects.toThrow('app.pcbModelDownloading');
+        await vi.advanceTimersByTimeAsync(MODEL_PATIENCE + 1_000);
+        await refused;
+        expect(made).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('is left out when the mirror cannot get it: the copy has the generated body and says so', async () => {

@@ -48,6 +48,9 @@
       @for (layer of layers; track layer) {
         <bs-checkbox [checked]="shown(layer)" (checkedChange)="toggle(layer, $event)" [attr.data-pcb-board3d-layer]="layer">{{ layerKeys[layer] | t }}</bs-checkbox>
       }
+      @if (hasEnclosure()) {
+        <bs-checkbox [checked]="enclosureShown()" (checkedChange)="showEnclosure($event === true)" data-pcb-board3d-enclosure>{{ 'app.enclosureTab' | t }}</bs-checkbox>
+      }
       <bs-checkbox [checked]="orthographic()" (checkedChange)="setOrthographic($event)" [title]="'app.pcbBoard3dOrthographicTitle' | t" data-pcb-board3d-orthographic>
         {{ 'app.pcbBoard3dOrthographic' | t }}
       </bs-checkbox>

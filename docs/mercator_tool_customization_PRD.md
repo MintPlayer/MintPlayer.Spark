@@ -11,6 +11,10 @@ This file is both the PRD and the plan. It amends, with a pointer there:
 
 One pull request for the whole of #822, on the branch `feat/822-customizable-tool-windows`.
 
+**Amended 2026-12-18 by `docs/mercator_command_ui_PRD.md`:** the sets keep their ids and every command, but their content is tidied. Most
+of the windows below hold nothing as shipped, and show only when a user has put something in them. A button can hold variants (a flyout,
+D9 and D19 there), a group has a name and folds (D10), and a button can belong to some situations only (D8).
+
 ## 1. Goal
 
 The owner, while grilling #804 (2026-12-11):

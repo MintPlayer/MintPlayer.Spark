@@ -1,0 +1,210 @@
+<!-- A part in a list: the whole of it is the button that places it; a shipped one has an arrow for its footprints. -->
+<ng-template #row let-item>
+  <li class="part" [class.busy]="reading() === keyOf(item)" [attr.data-pcb-place-row]="nameOf(item)" [attr.data-pcb-place-kind]="item.kind">
+    <button
+      type="button"
+      class="take"
+      draggable="true"
+      [disabled]="reading() !== null"
+      [title]="detailOf(item) || ('app.pcbPartsTakeTitle' | t)"
+      (click)="choose(item)"
+      (dragstart)="drag($event, item)"
+      (dragend)="dragged()"
+      data-pcb-place-choose
+    >
+      @if (pictureOf(item); as picture) {
+        <app-part-preview class="small" [icon]="true" [preview]="picture" aria-hidden="true" />
+      }
+      <span class="text">
+        <span class="name">{{ nameOf(item) }}</span>
+        @if (item.kind === 'design') {
+          <span class="count" [title]="'app.pcbPartsUses' | t">{{ item.part.uses }}×</span>
+        }
+        <span class="detail">{{ reading() === keyOf(item) ? ('app.pcbPartsReading' | t) : detailOf(item) }}</span>
+      </span>
+    </button>
+    @if (item.kind === 'shipped') {
+      <button
+        type="button"
+        class="more"
+        [disabled]="reading() !== null"
+        [title]="'app.pcbPartsMoreTitle' | t"
+        [attr.aria-label]="'app.pcbPartsMoreTitle' | t"
+        [attr.aria-expanded]="opened()?.key === keyOf(item)"
+        (click)="toggle(item)"
+        data-pcb-place-more
+      >
+        <spark-icon [name]="opened()?.key === keyOf(item) ? 'chevron-down' : 'chevron-right'" />
+      </button>
+    }
+  </li>
+  @if (item.kind === 'shipped' && opened()?.key === keyOf(item)) {
+    @let open = opened()!;
+    <li #footprints class="footprints" data-pcb-place-footprints>
+      <div class="pictures">
+        <app-part-preview class="medium" [preview]="open.symbol" [label]="'app.pcbPartsSymbol' | t" />
+        <app-part-preview class="medium" [preview]="open.footprint" [label]="'app.pcbPartsFootprint' | t" />
+      </div>
+      @if (open.variants.length > 0) {
+        <bs-select [title]="'app.pcbPartsFootprintTitle' | t" [attr.aria-label]="'app.pcbPartsFootprint' | t" [ngModel]="open.chosen" (ngModelChange)="chooseVariant(item, $event)" data-pcb-place-footprint>
+          @for (variant of open.variants; track variant.index) {
+            <option [ngValue]="variant">{{ variant.label }}</option>
+          }
+        </bs-select>
+        <button type="button" [color]="colors.primary" [disabled]="reading() !== null" [title]="'app.pcbPartsTakeTitle' | t" (click)="choose(item, open.chosen?.index)" data-pcb-place-with>
+          {{ 'app.pcbPlaceChoose' | t }}
+        </button>
+      } @else {
+        <p class="none">{{ 'app.pcbPartsNoFootprint' | t }}</p>
+      }
+    </li>
+  }
+</ng-template>
+
+<bs-form class="find" data-pcb-place>
+  <input
+    #searchField
+    type="search"
+    class="search"
+    spellcheck="false"
+    autocomplete="off"
+    [value]="query()"
+    [placeholder]="'app.pcbPartsSearch' | t"
+    [attr.aria-label]="'app.pcbPartsSearch' | t"
+    [title]="'app.pcbPartsFindTitle' | t"
+    (input)="setQuery(typed($event))"
+    (keydown)="searchKey($event)"
+    data-pcb-place-search
+  />
+  <div class="mounting" role="radiogroup" [attr.aria-label]="'app.pcbPartsMounting' | t" [title]="'app.pcbPartsMountingTitle' | t">
+    @for (way of mountings; track way) {
+      <bs-radio name="pcb-parts-mounting" [value]="way" [checked]="mounting() === way" (checkedChange)="$event && setMounting(way)" [attr.data-pcb-mounting]="way">
+        {{ (way === 'smd' ? 'app.pcbPartsSmd' : 'app.pcbPartsTht') | t }}
+      </bs-radio>
+    }
+  </div>
+</bs-form>
+
+@if (failed(); as message) {
+  <bs-alert color="danger" data-pcb-place-error>{{ message }}</bs-alert>
+}
+@if (notice(); as message) {
+  <p class="notice" role="status" data-pcb-place-notice>{{ message }}</p>
+}
+
+<div class="lists">
+  @if (viewer().partsOnBoard()) {
+    <p class="none" data-pcb-place-board>{{ 'app.pcbPlaceOnBoard' | t }}</p>
+  }
+  @if (searching()) {
+    <ul data-pcb-place-found>
+      @for (item of nearFound(); track keyOf(item)) {
+        <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item }" />
+      }
+    </ul>
+    @if (query().trim().length > 1) {
+      <h6>{{ 'app.pcbPartsShipped' | t }}</h6>
+      @switch (shipped()) {
+        @case ('loading') {
+          <p class="none" data-pcb-place-loading>{{ 'app.pcbPartsShippedReading' | t }}</p>
+        }
+        @case ('failed') {
+          <p class="none">
+            {{ 'app.pcbPartsShippedFailed' | t }}
+            <button type="button" [color]="colors.secondary" (click)="searchShipped()">{{ 'app.toolsRetry' | t }}</button>
+          </p>
+        }
+        @case ('ready') {
+          <ul data-pcb-place-shipped>
+            @for (item of shippedFound(); track keyOf(item)) {
+              <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item }" />
+            } @empty {
+              <li class="none" data-pcb-place-none>{{ 'app.pcbPlaceNone' | t }}</li>
+            }
+          </ul>
+        }
+      }
+    }
+  } @else {
+    @if (waiting().length > 0) {
+      <h6>{{ (viewer().partsOnBoard() ? 'app.pcbBoardTray' : 'app.pcbPlaceWaitingHeading') | t }}</h6>
+      <ul data-pcb-place-waiting>
+        @for (part of waiting(); track part.part) {
+          <li class="part" [attr.data-pcb-place-waiting-row]="part.designator">
+            <button
+              type="button"
+              class="take"
+              draggable="true"
+              [disabled]="reading() !== null"
+              [title]="(viewer().partsOnBoard() ? 'app.pcbBoardPlaceTitle' : 'app.pcbPlaceWaitingChooseTitle') | t"
+              (click)="chooseWaiting(part.part)"
+              (dragstart)="dragWaiting($event, part)"
+              (dragend)="dragged()"
+              data-pcb-place-waiting-choose
+            >
+              <span class="text">
+                <span class="name">{{ part.designator }}</span>
+                <span class="detail">{{ part.name }}</span>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    @switch (basicsState()) {
+      @case ('loading') {
+        <p class="none" data-pcb-basics-loading>{{ 'app.pcbPartsReading' | t }}</p>
+      }
+      @case ('failed') {
+        <p class="none" data-pcb-basics-failed>
+          {{ 'app.pcbPartsBasicsFailed' | t }}
+          <button type="button" [color]="colors.secondary" (click)="loadBasics()">{{ 'app.toolsRetry' | t }}</button>
+        </p>
+      }
+      @default {
+        @for (group of groups(); track group.group) {
+          <h6>{{ groupName(group.group) | t }}</h6>
+          <div class="tiles" [attr.data-pcb-basics]="group.group">
+            @for (tile of group.tiles; track tile.id) {
+              @let item = tileItem(tile);
+              <button
+                type="button"
+                class="tile"
+                draggable="true"
+                [class.busy]="reading() === keyOf(item)"
+                [disabled]="reading() !== null"
+                [title]="detailOf(item)"
+                (click)="choose(item)"
+                (dragstart)="drag($event, item)"
+                (dragend)="dragged()"
+                [attr.data-pcb-basic]="tile.id"
+              >
+                <app-part-preview class="small" [icon]="true" [preview]="pictureOf(item)" aria-hidden="true" />
+                <span>{{ basicName(tile.id) | t }}</span>
+              </button>
+            }
+          </div>
+        }
+      }
+    }
+    @if (design().components.length > 0) {
+      <h6>{{ 'app.pcbPartsInDesign' | t }}</h6>
+      <ul data-pcb-place-design>
+        @for (part of design().components; track part.component) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: { kind: 'design', part } }" />
+        }
+      </ul>
+    }
+    @if (mineShown().length > 0) {
+      <h6>{{ 'app.pcbPartsMine' | t }}</h6>
+      <ul data-pcb-place-mine>
+        @for (item of mineShown(); track keyOf(item)) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: item }" />
+        }
+      </ul>
+      @if (mineMore() > 0) {
+        <p class="none">{{ ('app.pcbPartsMineMore' | t).replace('{n}', '' + mineMore()) }}</p>
+      }
+    }
+  }
+</div>
