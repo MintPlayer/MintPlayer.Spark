@@ -47,6 +47,7 @@ export * from './pcb-board-commands';
 export * from './pcb-advanced-commands';
 export * from './link-shapes';
 export * from './document-link-ops';
+export * from './document-ties';
 export * from './document-link-commands';
 export * from './pcb-stack';
 export * from './pcb-route';

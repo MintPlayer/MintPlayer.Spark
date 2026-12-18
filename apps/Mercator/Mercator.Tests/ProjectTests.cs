@@ -292,6 +292,36 @@ public sealed class ProjectTests : MercatorTest
     }
 
     [Fact]
+    public async Task A_drawing_put_beside_another_joins_its_projects_or_the_two_get_one_named_after_it()
+    {
+        // docs/mercator_command_ui_PRD.md D56: a design's new enclosure stands in the design's project.
+        var design = await SeedDrawingAsync(Alice.Id!, "Doorbell", EMercatorDrawingKind.PcbDesign);
+        var loose = await SeedDrawingAsync(Alice.Id!, "Lamp", EMercatorDrawingKind.PcbDesign);
+        var box = await SeedDrawingAsync(Alice.Id!, "Doorbell enclosure");
+        var his = await SeedDrawingAsync(Bob.Id!, "His");
+        var first = await SeedProjectAsync(Alice.Id!, "Job", Drawing(design));
+        var second = await SeedProjectAsync(Alice.Id!, "Front door", Drawing(design), Drawing(box));
+        await using var sp = Container(Alice);
+        Task<IResult> Put(string drawing, string beside) => Call(sp, s => s.PutBesideAsync(new ProjectBesideRequest($"drawings/{drawing}", $"drawings/{beside}"), default));
+
+        Status(await Put(box, design)).Should().Be(200);
+        (await ReadProjectAsync(first)).Members.Select(m => m.Drawing).Should().Equal($"drawings/{design}", $"drawings/{box}");
+        // Already there: listed once.
+        (await ReadProjectAsync(second)).Members.Should().HaveCount(2);
+
+        var made = Body(await Put(box, loose)).GetProperty("projects").EnumerateArray().Single().GetString()!;
+        var project = await ReadProjectAsync(made[(made.IndexOf('/') + 1)..]);
+        project.Name.Should().Be("Lamp");
+        project.CreatedBy.Should().Be(Alice.Id);
+        project.Members.Select(m => m.Drawing).Should().Equal($"drawings/{loose}", $"drawings/{box}");
+
+        // Another user's drawing is nobody's to put anywhere, and nothing is put beside it.
+        Status(await Put(his, design)).Should().Be(400);
+        Status(await Put(box, his)).Should().Be(404);
+        (await ReadProjectAsync(first)).Members.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task Deleting_an_account_deletes_its_projects_and_no_documents()
     {
         var a = await SeedDrawingAsync(Alice.Id!, "A");

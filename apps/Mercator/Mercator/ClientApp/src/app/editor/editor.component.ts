@@ -1,7 +1,7 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   BsDockManagerComponent,
   BsDockManagerPaneDirective,
@@ -155,7 +155,11 @@ const SIZE_TOOL = 'cycleSize';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export default class EditorComponent {
-  protected readonly key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => drawingKeyOf(p.get('id')))));
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly key = toSignal(this.route.paramMap.pipe(map((p) => drawingKeyOf(p.get('id')))));
+  /** The view of a design the address asks for (`?view=board`); null for the one it was left on. */
+  private readonly viewAsked = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('view'))), { initialValue: null });
   private readonly lang = inject(SparkLanguageService);
   protected readonly tools = inject(ToolSetService);
   /** Counts the restores of a snapshot (§5.44): a restored drawing is another generation, so its viewer is made again. */
@@ -341,6 +345,17 @@ export default class EditorComponent {
       untracked(() => {
         if (!opened) this.foldDrawing();
         else if (this.unfolded() !== id) this.unfoldDrawing(id);
+      });
+    });
+    // Command UI PRD D56: opened from the tabs of its enclosure, a design shows the view they name; the address is the design's again then.
+    effect(() => {
+      const view = this.viewAsked();
+      const viewer = this.viewer();
+      // Coming from the enclosure in the same tab, its own viewer is still there for a moment: the design's is waited for.
+      if (view === null || viewer === undefined || viewer.key() !== this.key() || !this.sketched()) return;
+      untracked(() => {
+        viewer.openDesignView(view);
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { view: null }, queryParamsHandling: 'merge', replaceUrl: true });
       });
     });
     // The active sketch's pane closed (D83): another one that is open takes over.

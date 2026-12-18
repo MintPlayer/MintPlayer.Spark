@@ -4,7 +4,6 @@ import {
   currentLayer,
   DocumentAnchor,
   DocumentLink,
-  DocumentTie,
   drawingReferenceEntities,
   eraseCommand,
   fromRecords,
@@ -25,10 +24,11 @@ import { buildInsert, insertSimilarity, insertSpec, type LinkAnchorChoice, type 
 import { newLayer } from '../points/survey-setup';
 import { currentBlocks } from '../styles/block-records';
 import { placeBlock } from '../styles/styles-apply';
-import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
+import { emptyCommand, HEAD_PLACE, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { shapesOf } from './annotations/anonymous-blocks';
+import { newTie, settleTies } from './reference-ties';
 
 // The worker's side of a drawing's references (docs/mercator_pcb_PRD.md §5.8 J5, J7, D22): a block that shows another document's
 // content read-only, as AutoCAD's XREF does. The page reads the source's records (the server never reads content, D32); the copy is
@@ -133,13 +133,17 @@ function linkRecordCommand(host: StylesHost, name: string, block: BlockRecord, l
   const handle = hex(block.handle);
   const before = host.view.builder.record(handle);
   if (before === undefined) return emptyCommand(name);
+  // A block of an earlier visit is the head's: without its place nothing of the drawing is saved any more.
+  host.view.saves.loaded(handle, HEAD_PLACE);
   const after: RecordObject = { ...before, link: link === null ? null : recordValueOf(link) };
   return { name, operations: [{ op: 'put', handle, record: after }], inverses: [{ op: 'put', handle, record: before }] };
 }
 
 async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[]): Promise<void> {
   const recorded = host.recorded(await host.associated(request.owner, command));
-  await host.applyEdit(recorded.operations, [request.owner], started, [], said);
+  // A tied shape that moves along is in model space, whatever sheet the user looks at.
+  const model = documentOf(host.view).modelSpace();
+  await host.applyEdit(recorded.operations, [...new Set([request.owner, ...(model === null ? [] : [hex(model.handle)])])], started, [], said);
 }
 
 /** XREF (J5): the reference's block, and its insert at the drawing's origin in the space the command ran in. */
@@ -187,8 +191,9 @@ async function attach(host: StylesHost, request: ModifyRequest, op: Extract<Link
 }
 
 /**
- * The references of a source copied again (J5): each one not frozen takes the source's content as it is now. One that would copy the
- * same again only takes the source's time (the settle rule), a head record, which wakes no document that links to this one.
+ * The references of a source copied again (J5): each one not frozen takes the source's content as it is now, and the shapes tied to a
+ * connector that moved go along (command UI PRD D57). One that would copy the same again only takes the source's time (the settle rule), a head
+ * record, which wakes no document that links to this one.
  */
 async function update(host: StylesHost, request: ModifyRequest, op: Extract<LinkChange['op'], { op: 'update' }>, started: number): Promise<void> {
   const { view } = host;
@@ -198,6 +203,7 @@ async function update(host: StylesHost, request: ModifyRequest, op: Extract<Link
   const source = fromRecords(op.records as CadRecords);
   let command = emptyCommand(name);
   let changed = 0;
+  const tied: string[] = [];
   for (const block of blocks) {
     const link = block.link!;
     command = joined(command, ensureLayers(host, name, source, link.layers, link.preset));
@@ -215,9 +221,11 @@ async function update(host: StylesHost, request: ModifyRequest, op: Extract<Link
       host.placeNew(handle, documentOf(view), copy.entities, made.operations);
       command = joined(command, made);
     }
-    command = joined(command, linkRecordCommand(host, name, block, link));
+    const settled = await settleTies(host, name, block, link, op.later);
+    command = joined(joined(command, settled.command), linkRecordCommand(host, name, block, link));
+    tied.push(...settled.moved);
   }
-  return finish(host, request, command, started, changed > 0 ? [`linkUpdated:${changed}`] : []);
+  return finish(host, request, command, started, [...(changed > 0 ? [`linkUpdated:${changed}`] : []), ...(tied.length > 0 ? [`linkTiedMoved:${tied.join(', ')}`] : [])]);
 }
 
 /** A reference's ops (J5, J7): attach, update, freeze, detach and tie, each one command. */
@@ -242,7 +250,7 @@ export async function linkModify(host: StylesHost, request: ModifyRequest, chang
   const anchor = block?.link?.anchors.find((candidate) => candidate.name === op.anchor);
   if (block === undefined || anchor === undefined) return host.applyEdit([], [], started, [], ['linkTieNoAnchors']);
   const link = block.link!;
-  link.ties = [...link.ties.filter((tie) => tie.shape !== op.shape), Object.assign(new DocumentTie(), { shape: op.shape, anchor: anchor.name, x: anchor.x, y: anchor.y })];
+  link.ties = [...link.ties.filter((tie) => tie.shape !== op.shape), await newTie(host, op.shape, anchor)];
   return finish(host, request, linkRecordCommand(host, name, block, link), started, [`linkTied:${anchor.name}`]);
 }
 

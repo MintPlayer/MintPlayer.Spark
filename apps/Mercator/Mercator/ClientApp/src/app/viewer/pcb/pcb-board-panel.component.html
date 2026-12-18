@@ -53,6 +53,11 @@
         }
       </bs-select>
     </bs-form>
+    @if (enclosure() !== null) {
+      <bs-form>
+        <bs-checkbox [checked]="enclosure() === true" (checkedChange)="enclosureChange.emit($event === true)" [title]="'app.pcbBoardEnclosureTitle' | t" data-pcb-board-enclosure>{{ 'app.pcbBoardEnclosure' | t }}</bs-checkbox>
+      </bs-form>
+    }
 
     @if (!board.frozen) {
       <h6 class="heading">{{ 'app.pcbBoardTray' | t }} <bs-badge color="secondary" data-pcb-board-unplaced>{{ board.unplaced.length }}</bs-badge></h6>

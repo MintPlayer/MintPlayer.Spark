@@ -219,6 +219,7 @@ import { shapeActions, type PatternOption, type StyleCopyContext } from './shape
 import { describeSparkError, SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { drawingIdOf, withAttributeValues } from '../library/library-nodes';
 import { DrawingImportService } from '../import/drawing-import.service';
+import { DrawingUploadService } from '../import/drawing-upload.service';
 import { mainPointerIsFinger } from '../finger';
 import { menuHeight } from '../menu-height';
 import { openReportDialog } from '../import/report-file';
@@ -283,7 +284,9 @@ import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
 import { PcbOutputs } from './pcb/pcb-outputs';
-import { DocumentLinks, hasConflict } from './links/document-links';
+import { DocumentLinks, hasConflict, linkIdOf } from './links/document-links';
+import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
+import { DESIGN_VIEWS, Enclosures, enclosuresOf } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
 import { LinkSourceDialogComponent } from './links/link-source-dialog.component';
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
@@ -321,7 +324,7 @@ import { PropertiesPanelComponent, type CornerEdit, type PanelEdit } from './pro
 import { QuickSelectComponent } from './quick-select.component';
 import { CommentDialogComponent } from './comment-dialog.component';
 import { SnapshotsDialogComponent } from './snapshots-dialog.component';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { KeymapService } from '../keymap/keymap.service';
 import { DisplayPreferencesService } from '../preferences/display-preferences.service';
 import { TOOL_ICONS } from '../editor/tool-icons';
@@ -748,6 +751,8 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PropertiesPanelComponent,
     QuickSelectComponent,
     PcbOutlineHintComponent,
+    EnclosureDialogComponent,
+    RouterLink,
     CommandReviewComponent,
     PcbPadDialogComponent,
     PcbLibraryDialogComponent,
@@ -1395,14 +1400,19 @@ export class DrawingViewerComponent implements PartsHost {
    * 2.54 is 2.54 mm. P3 adds mil and the board's own display unit.
    */
   protected readonly pcb = computed(() => isPcbKind(this.styles.kind()));
-  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in a PCB drawing. */
-  readonly angleUnit = computed(() => (this.pcb() ? ('deg' as const) : this.displayPreferences.angleUnit()));
   /**
-   * The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or in a PCB drawing mm, and in a design the
+   * The drawing is of a thing, not of a place: a PCB drawing, or a design's enclosure (command UI PRD D56). It is typed and shown in mm and degrees
+   * and has no coordinate system, whatever the user surveys in: a hole of 4 is 4 mm, not 4 m.
+   */
+  protected readonly ofThing = computed(() => this.pcb() || this.enclosures.designs().length > 0);
+  /** The unit angles are typed and shown in: the user's, kept in their settings (line tools PRD D24), or degrees in the drawing of a thing. */
+  readonly angleUnit = computed(() => (this.ofThing() ? ('deg' as const) : this.displayPreferences.angleUnit()));
+  /**
+   * The unit lengths and coordinates are typed and shown in (D21, D22): the user's, or in the drawing of a thing mm, and in a design the
    * design's own (mm, mil or in; PCB PRD D10, §5.6 B9).
    */
   readonly lengthUnit = computed(() => {
-    if (!this.pcb()) return this.displayPreferences.lengthUnit();
+    if (!this.ofThing()) return this.displayPreferences.lengthUnit();
     const unit = this.styles.kind() === 'PcbDesign' ? this.pcbBoard()?.displayUnit : undefined;
     return isBoardUnit(unit) ? unit : 'mm';
   });
@@ -1417,8 +1427,8 @@ export class DrawingViewerComponent implements PartsHost {
   /** What converts a typed or shown length to or from drawing units. */
   readonly lengthScale = computed(() => {
     const scale = lengthScaleOf(this.lengthUnit(), this.stylesPage.insUnits());
-    // A PCB drawing shows a micrometre or finer (§5.6 B9), where a survey shows a millimetre.
-    return this.pcb() ? { ...scale, decimals: BOARD_DECIMALS[scale.unit] } : scale;
+    // The drawing of a thing shows a micrometre or finer (§5.6 B9), where a survey shows a millimetre.
+    return this.ofThing() ? { ...scale, decimals: BOARD_DECIMALS[scale.unit] } : scale;
   });
   protected readonly angleUnitLabel = computed(() => ANGLE_UNITS.find((unit) => unit.unit === this.angleUnit())?.label ?? '');
   /** The live result, each value with its unit. */
@@ -1471,7 +1481,7 @@ export class DrawingViewerComponent implements PartsHost {
   /** Model space's name: "Model", or "PCB layout" in a design, whose board it is (docs/mercator_command_ui_PRD.md D5). Only the name shown differs. */
   readonly modelName = computed(() => {
     this.lang.language();
-    return this.lang.t(this.isDesign() ? 'app.pcbLayoutTab' : 'app.modelSpace');
+    return this.lang.t(this.isDesign() ? 'app.pcbLayoutTab' : this.enclosures.designs().length > 0 ? 'app.enclosureTab' : 'app.modelSpace');
   });
   /**
    * What a design's board says while it has no outline and nothing else runs (command UI PRD D7): `empty` in the middle of it, `parts` at its top
@@ -1550,6 +1560,7 @@ export class DrawingViewerComponent implements PartsHost {
   );
   private readonly injector = inject(Injector);
   private readonly imports = inject(DrawingImportService);
+  private readonly newDrawings = inject(DrawingUploadService);
   private readonly starters = inject(StarterService);
   private readonly spark = inject(SparkService);
   /** PCB PRD §5.5 C9: a design's components and the user's library, both ways; `pcbDesign` is whether the drawing is a design. */
@@ -1586,7 +1597,23 @@ export class DrawingViewerComponent implements PartsHost {
     drawingKey: () => this.key(),
     unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
     answerDialog: (answer) => this.answerDialog(answer),
+    openEnclosure: (key) => this.openEnclosure(key),
   });
+  /** Command UI PRD D55-D58: a design's enclosures, and the designs a drawing is the enclosure of. */
+  readonly enclosures = new Enclosures({
+    annotation: this.annotation,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    editing: () => this.editSession.editing,
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    drawingKey: () => this.key(),
+    isDesign: () => this.pcbDesign,
+  });
+  /** A design without an enclosure: what its tab offers (D56). */
+  protected readonly enclosureAsk = signal(false);
+  protected readonly enclosureBusy = signal(false);
+  protected readonly enclosureFailed = signal<string | null>(null);
+  /** The views of a design, as its enclosure's tabs lead back to them (D56). */
+  protected readonly designViews = DESIGN_VIEWS;
   /** Whether this tab holds the edit lease, for the windows the editor docks (the Links window's buttons). */
   readonly holdsLease = computed(() => this.editSession.lease() === 'editing');
   /** The links that need a look (PCB PRD §5.8 J7): the Checks window counts them beside its markers. */
@@ -2051,12 +2078,29 @@ export class DrawingViewerComponent implements PartsHost {
     });
     // PCB PRD §5.8 J5: once the tab holds the lease on the open drawing, each link whose source changed meanwhile is updated.
     let linksLeased = false;
+    let linksRead = false;
     effect(() => {
-      const leased = this.editSession.lease() === 'editing' && this.layouts().length > 0;
-      if (leased && !linksLeased) untracked(() => void this.links.updateWaiting());
+      const lease = this.editSession.lease();
+      const opened = this.layouts().length > 0;
+      const leased = lease === 'editing' && opened;
+      if (leased && !linksLeased) untracked(() => void this.linksLeased());
+      // Without the lease nothing is updated, but the links are read once: they say which drawings belong together (command UI PRD D56).
+      else if (opened && !leased && lease !== 'pending' && !linksRead) untracked(() => void this.links.refresh());
       linksLeased = leased;
+      linksRead ||= opened && lease !== 'pending';
     });
     destroyRef.onDestroy(() => this.links.stop());
+    // Command UI PRD D56: the design's enclosures, or the enclosure's designs, as the links and the user's drawings say.
+    effect(() => {
+      const [links, known] = [this.links.rows(), this.links.sources()];
+      this.styles.kind();
+      if (known.size > 0) untracked(() => this.enclosures.found({ links, known }));
+    });
+    effect(() => {
+      const sets = this.enclosures.tileSets();
+      untracked(() => this.showEnclosures(sets));
+    });
+    destroyRef.onDestroy(() => this.enclosures.stop());
     destroyRef.onDestroy(() => this.stylesPage.detach());
     this.selection.changed = () => this.selectionChanged();
     // The browser's own copy, cut and paste events (D29); a rebound key calls the methods below directly.
@@ -2199,7 +2243,7 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** Shows the whole of a sketch's layout; one whose pane has no size yet does so once it has. */
-  private fitSketch(sketch: SketchView, extent = sketch.sheet === null ? sketch.tiled?.index.extent : sketch.extent()): void {
+  private fitSketch(sketch: SketchView, extent = sketch.sheet === null && !sketch.fitsDrawn ? sketch.tiled?.index.extent : sketch.extent()): void {
     if (!sketch.isShown()) {
       sketch.fitting = true;
       return;
@@ -2239,6 +2283,80 @@ export class DrawingViewerComponent implements PartsHost {
     const layouts = this.layouts();
     const target = space === 'board' ? layouts.find(({ model }) => model) : (layouts.find(({ owner }) => owner === this.lastSheet) ?? layouts.find(({ model }) => !model));
     if (target !== undefined) this.showLayout(target.owner);
+  }
+
+  /** The tab took the edit lease: the links catch up, the board a design sent along is shown, and its connectors follow their cut-outs. */
+  private async linksLeased(): Promise<void> {
+    await this.links.updateWaiting();
+    this.enclosures.leased();
+    // D56: opened from a design's Enclosure tab, which says so in the page's history. Once: a board the user takes out again stays out.
+    const { boardOf, ...state } = (history.state ?? {}) as { boardOf?: unknown };
+    if (typeof boardOf !== 'string' || this.pcbDesign) return;
+    history.replaceState(state, '');
+    if (!(await this.links.showBoard(boardOf))) return;
+    this.sketch.fitsDrawn = true;
+    this.zoomExtents();
+  }
+
+  /** The design's Enclosure tab while it has none (D56): the drawings are read again, for one may have been made elsewhere, and the offer comes when there is none. */
+  protected async askEnclosure(): Promise<void> {
+    await this.links.refresh();
+    const [first] = enclosuresOf(this.key(), { links: this.links.rows(), known: this.links.sources() });
+    if (first !== undefined) return this.openEnclosure(first.key);
+    this.enclosureFailed.set(null);
+    this.enclosureAsk.set(true);
+  }
+
+  protected async makeEnclosure(): Promise<void> {
+    if (this.enclosureBusy()) return;
+    this.enclosureBusy.set(true);
+    this.enclosureFailed.set(null);
+    try {
+      const name = this.lang.t('app.enclosureName').replace('{0}', this.name());
+      const { key } = await this.newDrawings.makeEnclosure(name, linkIdOf(this.key()));
+      this.openEnclosure(key);
+    } catch (error) {
+      this.enclosureFailed.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.enclosureBusy.set(false);
+    }
+  }
+
+  protected chooseEnclosure(): void {
+    this.enclosureAsk.set(false);
+    this.links.pickEnclosure();
+  }
+
+  /** The design's enclosure is opened, and shows its board (D56). */
+  private openEnclosure(key: string): void {
+    this.enclosureAsk.set(false);
+    void this.router.navigate(['/d', linkIdOf(key)], { queryParamsHandling: 'preserve', state: { boardOf: this.key() } });
+  }
+
+  /** A design opened on one of its views, from its enclosure's tabs (D56): a sheet, the board, or the board in 3D. */
+  openDesignView(view: string): void {
+    if (!this.pcbDesign) return;
+    this.showPcbSpace(view === 'sheet' ? 'sheet' : 'board');
+    if (view === '3d') this.runCommand(PCB_BOARD3D);
+  }
+
+  /** D58: the enclosures' lines to the renderer, which lays them under the pours and the copper. */
+  private showEnclosures(sets: readonly { readonly key: string; readonly tiles: readonly Tile[] }[]): void {
+    const renderer = this.renderer;
+    if (renderer === undefined) return;
+    for (const key of this.enclosureSets) if (!sets.some((set) => set.key === key && set.tiles.length > 0)) renderer.deleteTileSet(key);
+    const drawn = sets.filter(({ tiles }) => tiles.length > 0);
+    for (const { key, tiles } of drawn) renderer.setTileSet(key, tiles);
+    this.enclosureSets = drawn.map(({ key }) => key);
+    this.schedule();
+  }
+  private enclosureSets: readonly string[] = [];
+
+  /** The hint's "From the enclosure" (D56): OUTLINE with its Drawing option, which takes that drawing without asking. */
+  protected outlineFromEnclosure(): void {
+    const [enclosure] = this.enclosures.drawings();
+    if (enclosure !== undefined) this.links.takeOutlineFrom(enclosure.key);
+    this.outlineFromDrawing();
   }
 
   /** The hint's "From a drawing…" (D7): OUTLINE with its Drawing option, as typed. */
@@ -5706,6 +5824,11 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
+  /** D58: the enclosures' lines on the board, for its 3D window. */
+  enclosureRuns(): readonly number[] {
+    return this.enclosures.runs();
+  }
+
   async board3d(): Promise<Board3DFacts> {
     if (!this.pcbDesign) return { board: null, models: [], maskColor: '', silkColor: '' };
     const { board, models, maskColor, silkColor } = await this.annotation.ask({ kind: 'pcbBoard3d' });
@@ -6988,6 +7111,12 @@ export class DrawingViewerComponent implements PartsHost {
           this.log(this.clipText('commandFailed', message.message));
           return;
         }
+        if (message.save) {
+          // Said once: the session tries again every few seconds, and the bar says "failed" meanwhile.
+          if (this.editSession.save() !== 'failed') this.log(this.clipText('saveNotMade', message.message));
+          this.editSession.notMade();
+          return;
+        }
         // A refusal for too many requests is waited out, never given up on; another failure counts while in a row.
         const inARow = message.throttled ? ++this.throttledInARow : ++this.failuresInARow;
         if (message.fatal || (!message.throttled && inARow > MAX_RETRIES)) {
@@ -7203,7 +7332,7 @@ export class DrawingViewerComponent implements PartsHost {
     return renderer.renderTiles({
       ...own.frame,
       images: this.pictures.placementsOf(sketch.layout.owner),
-      underlay: [PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
+      underlay: [...this.enclosureSets, PCB_FILLS_BELOW, PCB_FILLS_ACTIVE],
       overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])],
     });
   }

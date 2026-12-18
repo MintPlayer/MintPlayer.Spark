@@ -23,5 +23,8 @@ export class PcbOutlineHintComponent {
   readonly showEnd = output<void>();
   readonly draw = output<void>();
   readonly fromDrawing = output<void>();
+  /** The design has an enclosure (D56): the edge is offered from it, and OUTLINE itself still takes one from any drawing. */
+  readonly enclosure = input(false);
+  readonly fromEnclosure = output<void>();
   protected readonly colors = Color;
 }

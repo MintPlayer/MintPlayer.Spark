@@ -1,6 +1,6 @@
 # Mercator: finding the right command — PRD and plan
 
-**Status (2026-12-18):** M1 to M7 are built. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
+**Status (2026-12-18):** M1 to M8 and M14 are built. D1–D3, D21–D25, D31, D47 and D55 are the owner's; the others are Claude's proposals, open to the
 owner's override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8. The third (D55) added the enclosure: D56–D59 and
 M14.
 
@@ -10,8 +10,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 are built and tried in the browser.
-- **Next:** M14 (the enclosure, S8 first), then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 and M14 are built and tried in the browser.
+- **Next:** S1–S4, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -446,20 +446,36 @@ XREF shows the board in a drawing, and both follow what they show, within a seco
 
 - **D56 — "Enclosure" is the tab after 3D.** It opens the enclosure's drawing, and that drawing has the same tabs, which lead back to the sheets, the
   board and 3D. So four views of one thing feel like one document, although they are two.
-  - Which drawing: the one the board takes its edge from, or the one in the project that shows the board. With none, it offers to make one or to
-    choose one.
+  - Which drawing: the one the board takes its edge from, or any of the user's that shows the board, the last changed first. With none, it offers to
+    make one or to choose one. A design with several has a tab for each, by its name.
+  - The list of the user's drawings says what each of them links to (`links`, which every save has stated since P5), so finding them reads no other
+    drawing and costs no request of its own.
   - A new one is in millimetres at full size (not a survey's metres at 1:500), stands in the design's project, and shows the board at once. A design
-    without a project gets one, named after it.
+    without a project gets one, named after it: `POST /api/mercator/projects/beside`, under the rules and the quota of a project's own save. A
+    project that is full leaves the enclosure out of it, which is no reason to have none.
+  - An enclosure is typed and read in mm and degrees, as a PCB drawing is, and shows no coordinate system. Tried: with the user's own units, a hole of
+    4 was 4 m.
+  - The tabs are links, so Ctrl+click opens the other drawing beside this one (D59). A link to a design names its view in the address
+    (`?view=board`), which goes away once it is shown.
   - The edge comes from where it was drawn first. A board that has one shows it in the enclosure. A board without one takes it from the enclosure's
     drawing, with one button there.
 - **D57 — What is tied moves along.** TIE joins a cut-out to a connector. Today a moved connector only gives a warning (D22 of the PCB PRD). Now the
   cut-out moves by as much, as one step of the enclosure's own undo.
-  - The other way too: a tied cut-out that the user moves takes its connector on the board along, with its tracks (D43). S8 proves that the two come to
-    rest. If they don't, only the first way ships.
+  - The other way too: a tied cut-out that the user moves takes its connector on the board along, with its tracks (D43).
+  - **The tie remembers where its two sides were when they last agreed** (the connector, and the box of the shape), so each drawing can tell which side
+    moved, and by how much. Each drawing changes only itself, when it has the edit lease: the enclosure as it copies the board again, the design as it
+    reads the enclosure.
+  - **When both moved, the later one counts:** the drawing that was changed last keeps its place, and the other follows.
+  - A shape that was made larger or smaller has not moved, so its connector stays. A shape that is gone takes its tie with it.
+  - A connector that the user moved away again is not taken back: the cut-out follows that one.
+  - Until the other drawing has followed, the Links window says what waits.
   - A frozen side takes no moves, and the warning stays for that, and for a connector that is gone.
 - **D58 — The enclosure is seen from the board and in 3D.** On the board its lines stand behind the copper, locked, with a switch. In 3D they are lines
   around the board. They are lines, because an enclosure is a flat drawing: it says nothing about heights.
-- **D59 — Both at once, beside each other,** if S8 says a second document can stand in a pane. Otherwise two browser tabs do it, as today.
+  - They are read from the enclosure and drawn over the design, never stored in it: no shapes to select, export, or check. The board that the enclosure
+    shows is left out, and so are texts, fills and hidden layers.
+- **D59 — Both at once, beside each other, in two browser tabs** (S8). Each saves within a second and the other follows it. With D58 the board already
+  shows its enclosure, and the enclosure its board, so a second document in a pane would add little.
 
 ## 5. Questions for the owner
 
@@ -561,6 +577,11 @@ The counts are by hand. A test counts them once the set exists.
 - **S8 — Two documents that follow each other** (D57, D59). First: a connector and its tied cut-out, moved on each side in turn, with both open and
   with one closed. Does it come to rest after one update on each side, and what happens when both moved meanwhile? Second: a read-only view of another
   document in a pane of the dock. What does it cost in memory and opening time?
+  - **Answer to the first: yes.** Moving the connector takes one update (the enclosure's), moving the cut-out two (the design follows, then the enclosure
+    copies the board and finds that they agree). `document-ties.test.ts` plays both sides, also with one closed, with both moved, and with a second move
+    before the first was answered. `enclosure.spec.ts` does it with a real design and a real drawing, and two browser tabs did it too (M14).
+  - **The second was not measured.** The editor has one viewer, with one worker, one edit lease and one undo, and every window talks to it. A second
+    document in a pane means a second one of each. D58 gives most of what that was wanted for, so two browser tabs do the rest (D59).
 
 ## 8. Plan
 
@@ -601,7 +622,18 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   schematic to a routed board (59 of 59, and 164 of 164 in 12 s) takes three buttons of the board's list.
   - **Left for M10:** the Board window floats over the question it starts, so the layouts must dock it. On a phone the toolbars leave the drawing a
     strip of 190 px, and the question takes most of it.
-- [ ] **M14 — The enclosure** (S8; D55–D59). After M8, and before the layouts, which need its tab.
+- [x] **M14 — The enclosure** (S8; D55–D59). Tried in two tabs on the 30-part design: its Enclosure tab made the drawing with the board in it, and
+  a project for the two. A wall and a hole drawn there stood on the board and in 3D. The hole, tied to connector J1 and moved, took J1 along within a
+  second, and J1 moved on the board took the hole along in about three. Undo on the board took both back. A hole moved while the design was closed moved J1
+  as soon as the design was opened. A new design took its edge from its enclosure. The specs written with it run with the rest at the end.
+  - A connector that follows its hole goes through the same move as a dragged part (D43), so a track that finds no way is taken off and said.
+  - **Found on the way, and live since #870:** after a drawing with a reference was opened again, freezing, detaching or updating it stopped every later
+    save of that drawing without a word. The reference's own record had no place to be saved in. It has one now, and a save that cannot be made
+    shows "failed", is said once, and is tried again.
+  - **Found on the way:** an enclosure read typed numbers in the user's metres, so a hole of 4 mm became one of 4 m. An enclosure is in millimetres,
+    without a coordinate system, as a design is.
+  - **Found on the way:** going from the enclosure to the design in the same tab asked the enclosure's viewer for the design's 3D view, and the design
+    opened on its sheet. It waits for the design's own viewer now.
 - [ ] **S1–S4.**
 - [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
   D20). Released before M10.

@@ -1,4 +1,5 @@
 import type { Board3D, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
   AttributeSpec,
@@ -20,6 +21,7 @@ import type {
   TrayChoice,
   ArrangeFacts,
   LinkAnchorChoice,
+  TiedPlace,
   PcbQuery,
   UnitsChoice,
   StackupLayerSettings,
@@ -210,7 +212,19 @@ export type AnnotationQuery =
   /** §5.8 J5–J7 (D22): the links the drawing holds, each with the conflicts the drawing knows of. */
   | { readonly kind: 'links' }
   /** §5.8 J7 (TIE): the named points of the reference `entity` is (a board's connectors), where the reference draws them now. */
-  | { readonly kind: 'linkAnchors'; readonly entity: SelectedEntity };
+  | { readonly kind: 'linkAnchors'; readonly entity: SelectedEntity }
+  /** Command UI PRD D57, D58: what the board `design` needs of its enclosure, another drawing, whose records the page read. */
+  | { readonly kind: 'enclosure'; readonly design: string; readonly enclosure: string; readonly records: CadRecords };
+
+/** An enclosure as its board shows and follows it (command UI PRD D57, D58). */
+export interface EnclosureFacts {
+  /** Its lines, as the renderer draws them behind the copper. */
+  readonly tiles: readonly Tile[];
+  /** Its lines as runs of x0, y0, x1, y1 on the board, each arc as chords: for 3D. */
+  readonly runs: readonly number[];
+  /** The connectors its shapes are tied to, where each belongs now, and the part on the board; null when the board has none by that name. */
+  readonly ties: readonly { readonly place: TiedPlace; readonly part: { readonly handle: string; readonly at: readonly [number, number] } | null }[];
+}
 
 /** What a link of the drawing copies (§5.8, D22): another document shown as a reference, or the board's edge from a drawing. */
 export type LinkKind = 'reference' | 'boardOutline';
@@ -220,7 +234,9 @@ export type LinkConflict =
   /** A shape of the linked drawing is gone from it: its copy stays as it was. */
   | { readonly kind: 'shapeGone'; readonly role: string; readonly copy: string }
   /** A connector of a board reference a shape is tied to moved `moved` drawing units since the tie, or is gone (`moved` null). */
-  | { readonly kind: 'tieOff'; readonly anchor: string; readonly shape: string; readonly moved: number | null };
+  | { readonly kind: 'tieOff'; readonly anchor: string; readonly shape: string; readonly moved: number | null }
+  /** A tied shape was moved, and its connector has not followed yet: its design does when it is open next (command UI PRD D57). */
+  | { readonly kind: 'tieWaits'; readonly anchor: string; readonly shape: string; readonly moved: number };
 
 /** A link the drawing holds (§5.8), as the Links window lists it. */
 export interface LinkFacts {
@@ -446,7 +462,8 @@ export type AnnotationAnswer =
   /** `board` null: the drawing is no design. */
   | ({ readonly kind: 'pcbBoard3d' } & Board3DFacts)
   | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
-  | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] };
+  | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] }
+  | { readonly kind: 'enclosure'; readonly facts: EnclosureFacts | null };
 
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery };
 

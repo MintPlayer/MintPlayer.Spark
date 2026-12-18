@@ -13,7 +13,11 @@
         <spark-icon name="tool-pcbOutline" />
         {{ 'app.pcbOutlineHintDraw' | t }}
       </button>
-      <button type="button" [color]="colors.secondary" (click)="fromDrawing.emit()" data-pcb-outline-hint-drawing>{{ 'app.pcbOutlineHintDrawing' | t }}</button>
+      @if (enclosure()) {
+        <button type="button" [color]="colors.secondary" (click)="fromEnclosure.emit()" data-pcb-outline-hint-enclosure>{{ 'app.pcbOutlineHintEnclosure' | t }}</button>
+      } @else {
+        <button type="button" [color]="colors.secondary" (click)="fromDrawing.emit()" data-pcb-outline-hint-drawing>{{ 'app.pcbOutlineHintDrawing' | t }}</button>
+      }
     </div>
   </bs-card-body>
 </bs-card>

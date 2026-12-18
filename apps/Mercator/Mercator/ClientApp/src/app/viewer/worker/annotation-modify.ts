@@ -72,7 +72,7 @@ import { currentBlocks } from '../styles/block-records';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { appIdAdd, placeBlock } from '../styles/styles-apply';
 import { HEAD_PLACE, joined, emptyCommand, type StylesHost } from '../styles/styles-host';
-import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue } from '../annotate/annotation.protocol';
+import type { AnnotationAnswer, AnnotationFacts, AnnotationRequest, InsertValue, LinkFacts } from '../annotate/annotation.protocol';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { pcbCheck, pcbDangling } from './pcb-check';
@@ -81,6 +81,8 @@ import { pcbBoardState, pcbTrayChoice } from './pcb-board';
 import { boardStack } from './pcb-board-setup';
 import { linkFacts } from './document-links';
 import { referenceAnchors } from './reference-links';
+import { waitingTies } from './reference-ties';
+import { enclosureFacts } from './enclosure';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
 import { pcbFootprintCheck } from './pcb-footprint-check';
 import { arrangeFacts } from './pcb-arrange';
@@ -207,7 +209,8 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       // §5.7 F4-F6: the worker's entry answers these through pcb-fab.ts, which this file must not import (see there).
       throw new Error(`${query.kind} is answered by answerPcbOutputs`);
     }
-    if (query.kind === 'links') return { kind: 'links', links: linkFacts(host.view.builder.entities([]).document) };
+    if (query.kind === 'links') return { kind: 'links', links: await linksNow(host) };
+    if (query.kind === 'enclosure') return { kind: 'enclosure', facts: await enclosureFacts(host, query.design, query.enclosure, query.records) };
     if (query.kind === 'linkAnchors') return { kind: 'linkAnchors', anchors: await referenceAnchors(host, query.entity) };
     if (query.kind === 'pageSetups') {
       const document = await host.freshDocument?.(null, []);
@@ -218,6 +221,18 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     return { kind: 'sheetTexts', candidates: titleBlockCandidates(texts) };
   };
   host.post({ type: 'annotationAnswer', seq: request.seq, answer: await answer() });
+}
+
+/** The links as the Links window lists them: what the drawing's head says, and the ties whose connector has not followed (command UI PRD D57). */
+async function linksNow(host: StylesHost): Promise<LinkFacts[]> {
+  const document = host.view.builder.entities([]).document;
+  const blocks = new Map(document.blockRecords.entries().map((block) => [hex(block.handle), block]));
+  return Promise.all(
+    linkFacts(document).map(async (facts) => {
+      const link = facts.block === null ? null : (blocks.get(facts.block)?.link ?? null);
+      return link === null || link.ties.length === 0 ? facts : { ...facts, conflicts: [...facts.conflicts, ...(await waitingTies(host, link))] };
+    }),
+  );
 }
 
 /**

@@ -386,9 +386,10 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'moveParts') {
-    // Command UI PRD D43: parts moved with their tracks, as one step.
+    // Command UI PRD D43: parts moved with their tracks, as one step. A connector follows its cut-out while a sheet is shown too (D57).
     const { command, moved } = await movePartsEdit(host, documentOf(view), name, op);
-    return moved === 0 ? nothing('pcbMoveNoParts') : finish(host, request, command, started, said);
+    const board = documentOf(view).modelSpace();
+    return moved === 0 ? nothing('pcbMoveNoParts') : finish(host, request, command, started, said, board === null ? [] : [hex(board.handle)]);
   }
 
   if (op.op === 'ripup') {

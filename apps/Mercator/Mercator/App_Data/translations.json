@@ -5344,6 +5344,66 @@
       "fr": "Afficher, masquer ou réorganiser les fenêtres d'outils",
       "nl": "De werkvensters tonen, verbergen of herschikken"
     },
+    "enclosureChoose": {
+      "en": "Choose a drawing…",
+      "fr": "Choisir un dessin…",
+      "nl": "Een tekening kiezen…"
+    },
+    "enclosureChooseTitle": {
+      "en": "A drawing you have already; the board is added to it",
+      "fr": "Un dessin que vous avez déjà ; la carte y est ajoutée",
+      "nl": "Een tekening die u al hebt; de print wordt eraan toegevoegd"
+    },
+    "enclosureFollows": {
+      "en": "The two stay in step: the board in it follows your design, and a cut-out you tie to a connector moves along with it.",
+      "fr": "Les deux restent synchronisés : la carte y suit votre conception, et une découpe liée à un connecteur se déplace avec lui.",
+      "nl": "De twee blijven gelijk: de print erin volgt uw ontwerp, en een uitsparing die u aan een connector vastmaakt verschuift mee."
+    },
+    "enclosureMake": {
+      "en": "Make one",
+      "fr": "En créer un",
+      "nl": "Er een maken"
+    },
+    "enclosureMakeTitle": {
+      "en": "A new drawing in millimetres at full size, in the project of this design",
+      "fr": "Un nouveau dessin en millimètres à l’échelle réelle, dans le projet de cette conception",
+      "nl": "Een nieuwe tekening in millimeter op ware grootte, in het project van dit ontwerp"
+    },
+    "enclosureMaking": {
+      "en": "The drawing is being made…",
+      "fr": "Création du dessin…",
+      "nl": "De tekening wordt gemaakt…"
+    },
+    "enclosureName": {
+      "en": "{0} enclosure",
+      "fr": "Boîtier de {0}",
+      "nl": "Behuizing van {0}"
+    },
+    "enclosureNone": {
+      "en": "This design has no enclosure yet. An enclosure is a drawing of its own that shows this board, so you can draw the case around it.",
+      "fr": "Cette conception n’a pas encore de boîtier. Un boîtier est un dessin à part qui montre cette carte, pour dessiner le coffret autour d’elle.",
+      "nl": "Dit ontwerp heeft nog geen behuizing. Een behuizing is een eigen tekening waarin deze print staat, zodat u de kast eromheen kunt tekenen."
+    },
+    "enclosureTab": {
+      "en": "Enclosure",
+      "fr": "Boîtier",
+      "nl": "Behuizing"
+    },
+    "enclosureTabNewTitle": {
+      "en": "The enclosure of this board: make its drawing, or choose one",
+      "fr": "Le boîtier de cette carte : créez son dessin ou choisissez-en un",
+      "nl": "De behuizing van deze print: maak er een tekening voor, of kies er een"
+    },
+    "enclosureTabTitle": {
+      "en": "The drawing the board stands in",
+      "fr": "Le dessin dans lequel se trouve la carte",
+      "nl": "De tekening waarin de print staat"
+    },
+    "enclosureTitle": {
+      "en": "Enclosure",
+      "fr": "Boîtier",
+      "nl": "Behuizing"
+    },
     "ercCodeAnnularRing": {
       "en": "An annular ring of {0} mm; the smallest is {1} mm",
       "fr": "Une couronne de {0} mm ; la plus petite est {1} mm",
@@ -8545,9 +8605,14 @@
       "nl": "De connector van een vastgemaakte vorm is verdwenen"
     },
     "linkConflictTieMoved": {
-      "en": "A tied shape no longer lines up: its connector moved",
-      "fr": "Une forme liée n’est plus alignée : son connecteur a bougé",
-      "nl": "Een vastgemaakte vorm sluit niet meer aan: zijn connector is verschoven"
+      "en": "A tied shape waits for its connector, which moved",
+      "fr": "Une forme liée attend son connecteur, qui a bougé",
+      "nl": "Een vastgemaakte vorm wacht op zijn connector, die verschoven is"
+    },
+    "linkConflictTieWaits": {
+      "en": "Moved here; its connector follows when the design is open",
+      "fr": "Déplacé ici ; son connecteur suit quand la conception est ouverte",
+      "nl": "Hier verplaatst; zijn connector volgt zodra het ontwerp open is"
     },
     "linkCopied": {
       "en": "Copied as of",
@@ -8663,6 +8728,16 @@
       "en": "Copy from this document",
       "fr": "Copier depuis ce document",
       "nl": "Uit dit document overnemen"
+    },
+    "linkSourceEnclosure": {
+      "en": "Choose the enclosure",
+      "fr": "Choisir le boîtier",
+      "nl": "De behuizing kiezen"
+    },
+    "linkSourceEnclosureNote": {
+      "en": "The drawing this board belongs in. The board is shown in it when it opens.",
+      "fr": "Le dessin auquel appartient cette carte. La carte y est affichée à l’ouverture.",
+      "nl": "De tekening waar deze print in hoort. De print wordt erin getoond zodra ze opent."
     },
     "linkSourceFilter": {
       "en": "Filter by name",
@@ -9549,6 +9624,11 @@
       "fr": "Lié à {0}",
       "nl": "Vastgemaakt aan {0}"
     },
+    "messageLinkTiedMoved": {
+      "en": "The shapes tied to {0} moved along",
+      "fr": "Les formes liées à {0} ont suivi",
+      "nl": "De vormen die aan {0} vastzitten zijn mee verplaatst"
+    },
     "messageLinkUpdated": {
       "en": "{0} reference(s) updated",
       "fr": "{0} référence(s) mise(s) à jour",
@@ -9793,6 +9873,11 @@
       "en": "Nothing selected is a footprint on the board.",
       "fr": "Rien de la sélection n'est une empreinte sur la carte.",
       "nl": "Niets in de selectie is een footprint op de printplaat."
+    },
+    "messagePcbFollowedEnclosure": {
+      "en": "{0} follows its cut-out in the enclosure",
+      "fr": "{0} suit sa découpe dans le boîtier",
+      "nl": "{0} volgt zijn uitsparing in de behuizing"
     },
     "messagePcbFrozen": {
       "en": "The board is frozen: unfreeze it in the Board window first.",
@@ -10313,6 +10398,11 @@
       "en": "The two points are the same.",
       "fr": "Les deux points sont identiques.",
       "nl": "De twee punten zijn dezelfde."
+    },
+    "messageSaveNotMade": {
+      "en": "Your changes could not be saved: {0} Keep this page open, download the drawing as a file, and report it.",
+      "fr": "Vos modifications n’ont pas pu être enregistrées : {0} Gardez cette page ouverte, téléchargez le dessin et signalez le problème.",
+      "nl": "Uw wijzigingen konden niet worden opgeslagen: {0} Houd deze pagina open, download de tekening als bestand en meld het."
     },
     "messageSheetEmpty": {
       "en": "The sheet needs a name.",
@@ -12479,6 +12569,16 @@
       "fr": "Vues",
       "nl": "Aanzichten"
     },
+    "pcbBoardEnclosure": {
+      "en": "Show the enclosure",
+      "fr": "Afficher le boîtier",
+      "nl": "De behuizing tonen"
+    },
+    "pcbBoardEnclosureTitle": {
+      "en": "The lines of the enclosure’s drawing, behind the copper",
+      "fr": "Les lignes du dessin du boîtier, derrière le cuivre",
+      "nl": "De lijnen van de tekening van de behuizing, achter het koper"
+    },
     "pcbBoardExportApply": {
       "en": "Export",
       "fr": "Exporter",
@@ -13494,6 +13594,11 @@
       "fr": "Circuit imprimé",
       "nl": "Printplaat"
     },
+    "pcbLayoutTabTitle": {
+      "en": "The board itself",
+      "fr": "La carte elle-même",
+      "nl": "De print zelf"
+    },
     "pcbLengthsClose": {
       "en": "Close",
       "fr": "Fermer",
@@ -13883,6 +13988,11 @@
       "en": "From a drawing…",
       "fr": "D'un dessin…",
       "nl": "Uit een tekening…"
+    },
+    "pcbOutlineHintEnclosure": {
+      "en": "From the enclosure",
+      "fr": "Depuis le boîtier",
+      "nl": "Uit de behuizing"
     },
     "pcbOutlineHintOpen": {
       "en": "The outline is not closed yet. Loose ends: {n}.",
@@ -15108,6 +15218,16 @@
       "en": "More than a year ago: check them against the fab's own pages.",
       "fr": "Il y a plus d'un an : vérifiez-les sur les pages du fabricant.",
       "nl": "Meer dan een jaar geleden: controleer ze op de pagina's van de fabrikant."
+    },
+    "pcbSheetTab": {
+      "en": "Schematic",
+      "fr": "Schéma",
+      "nl": "Schema"
+    },
+    "pcbSheetTabTitle": {
+      "en": "The schematic of the board",
+      "fr": "Le schéma de la carte",
+      "nl": "Het schema van de print"
     },
     "pcbStackupAddTitle": {
       "en": "Add a layer below this one",

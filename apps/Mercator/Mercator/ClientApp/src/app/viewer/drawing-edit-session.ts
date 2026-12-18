@@ -167,6 +167,13 @@ export class DrawingEditSession {
     }
   }
 
+  /** The worker could not make the save: the edits wait, the bar says it failed, and it is tried again. */
+  notMade(): void {
+    this.unsaved = true;
+    this.save.set('failed');
+    this.scheduleSave(RETRY_MS);
+  }
+
   /** "Edit here": takes a free lease, or asks the holder for it. */
   async askToEdit(): Promise<void> {
     try {

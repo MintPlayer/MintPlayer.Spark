@@ -179,6 +179,8 @@
           (freeze)="v.setFrozen($event)"
           (place)="v.placeFromTray($event)"
           (units)="v.setBoardUnits($event)"
+          [enclosure]="v.enclosures.drawings().length > 0 ? v.enclosures.shown() : null"
+          (enclosureChange)="v.enclosures.setShown($event)"
           [attr.data-tool-window]="pane"
         />
       }

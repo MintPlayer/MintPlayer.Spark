@@ -6,6 +6,7 @@ import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import box from 'bootstrap-icons/icons/box.svg';
 import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
 import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
@@ -68,6 +69,7 @@ const APP_ICONS: Record<string, string> = {
   'layers': layers,
   // Two layouts or more at once (PRD §5.56).
   'layout-split': layoutSplit,
+  box,
   'lightbulb': lightbulb,
   'lightbulb-off': lightbulbOff,
   'lock': lock,

@@ -112,6 +112,12 @@ export function designTemplate(document: CadDocument): CadDocument {
   return atFullSize(document);
 }
 
+/** A bare template as a drawing of things at their own size, such as a design's enclosure (command UI PRD D56): in millimetres at 1:1. */
+export function millimetreDrawing(document: CadDocument): CadDocument {
+  document.header.insUnits = UnitsType.Millimeters;
+  return atFullSize(document);
+}
+
 export function addLayers(document: CadDocument, layers: readonly PartLayer[]): void {
   let seed = document.header.handleSeed;
   for (const spec of layers) {
