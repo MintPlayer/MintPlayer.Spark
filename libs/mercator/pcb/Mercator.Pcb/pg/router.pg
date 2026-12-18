@@ -258,6 +258,16 @@ class Router {
     this.placeTrack(item)
   }
 
+  // A polyline with a width that is never shoved or dragged: a line or an arc drawn on copper.
+  fn addFixedTrack(id: i32, layers: i32, net: i32, width: f64, points: List<f64>) {
+    let item = this.makeItem(id, false, net, layers)
+    item.width = width
+    for v in points {
+      item.points.add(v)
+    }
+    this.placeTrack(item)
+  }
+
   // A fixed round or oblong obstacle: a pad or a via (a zero-length segment) with a radius.
   fn addCapsule(id: i32, layers: i32, net: i32, x0: f64, y0: f64, x1: f64, y1: f64, radius: f64) {
     let item = this.makeItem(id, false, net, layers)

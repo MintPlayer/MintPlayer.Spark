@@ -6,6 +6,8 @@ import arrowCounterclockwise from 'bootstrap-icons/icons/arrow-counterclockwise.
 import arrowsMove from 'bootstrap-icons/icons/arrows-move.svg';
 import bookmark from 'bootstrap-icons/icons/bookmark.svg';
 import boundingBox from 'bootstrap-icons/icons/bounding-box.svg';
+import chevronDown from 'bootstrap-icons/icons/chevron-down.svg';
+import chevronRight from 'bootstrap-icons/icons/chevron-right.svg';
 import clockHistory from 'bootstrap-icons/icons/clock-history.svg';
 import collection from 'bootstrap-icons/icons/collection.svg';
 import copy from 'bootstrap-icons/icons/copy.svg';
@@ -130,6 +132,9 @@ const APP_ICONS: Record<string, string> = {
   'x-lg': xLg,
   // A survey point with a mark that says to look at it (survey upload PRD D11).
   'exclamation-triangle': exclamationTriangle,
+  // A group of the layer list that folds (command UI PRD D33).
+  'chevron-down': chevronDown,
+  'chevron-right': chevronRight,
   // A corner of a polyline that a point is linked to (Properties window's list of corners, leftovers PRD D30).
   'link-45deg': link45deg,
   // The 3D window (PCB followups PRD D10): Fit, and full screen in and out; Zoom Extents' arrows read as a maximise there.

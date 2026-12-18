@@ -146,6 +146,7 @@ export function netLengths(model: BoardModel, design: PcbDesign): Map<number, nu
     if (net !== 0) lengths.set(net, (lengths.get(net) ?? 0) + length);
   };
   for (const track of model.tracks) {
+    if (track.kind === 'drawing') continue;
     let length = 0;
     for (let i = 0; i + 3 < track.points.length; i += 2) length += Math.hypot(track.points[i + 2] - track.points[i], track.points[i + 3] - track.points[i + 1]);
     add(track.net, length);

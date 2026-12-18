@@ -2,6 +2,7 @@ import { folded, likeness, wordsOf } from './words.js';
 
 /** A text of an entry, and how much a match in it counts beside the entry's other texts: a name more than a description. */
 export interface SearchField {
+  /** A comma separates names: "erase, remove, rub out" are three, and a question that is exactly one of them counts for more. */
   readonly text: string;
   readonly weight: number;
 }
@@ -30,6 +31,8 @@ type Postings = Map<number, number>;
 
 /** A longer name with the same words is a slightly worse answer: "Line" before "Line from a point". */
 const PER_WORD_OF_NAME = 0.02;
+/** A question that is a whole name counts this much more than its words in a longer one: "remove" is Erase before it is "Remove duplicates". */
+const WHOLE_NAME = 1.5;
 
 /**
  * Finds entries by the words a person types. Every word of the question is looked for in every entry; an entry's score is the sum of how well
@@ -40,6 +43,8 @@ const PER_WORD_OF_NAME = 0.02;
 export class WordSearch<T> {
   private readonly entries: readonly SearchEntry<T>[];
   private readonly words = new Map<string, Postings>();
+  /** The entries that have a question's words, in their order, as a whole name. */
+  private readonly names = new Map<string, Set<number>>();
   private readonly codes = new Map<string, number[]>();
   private readonly nameLengths: number[];
   private readonly stopWords: ReadonlySet<string>;
@@ -55,6 +60,13 @@ export class WordSearch<T> {
         else if (!same.includes(at)) same.push(at);
       }
       for (const { text, weight } of entry.fields) {
+        for (const name of text.split(',')) {
+          const key = wordsOf(name).join(' ');
+          if (key === '') continue;
+          const same = this.names.get(key);
+          if (same === undefined) this.names.set(key, new Set([at]));
+          else same.add(at);
+        }
         for (const word of wordsOf(text)) {
           let postings = this.words.get(word);
           if (postings === undefined) this.words.set(word, (postings = new Map()));
@@ -76,6 +88,7 @@ export class WordSearch<T> {
       for (const [at, score] of found) scores.set(at, (scores.get(at) ?? 0) + score * rarity);
     });
     for (const [at, score] of scores) scores.set(at, score / (1 + PER_WORD_OF_NAME * this.nameLengths[at]));
+    for (const at of this.names.get(wordsOf(question).join(' ')) ?? []) scores.set(at, (scores.get(at) ?? 0) * WHOLE_NAME);
     for (const at of this.codes.get(folded(question)) ?? []) scores.set(at, Infinity);
 
     return [...scores]

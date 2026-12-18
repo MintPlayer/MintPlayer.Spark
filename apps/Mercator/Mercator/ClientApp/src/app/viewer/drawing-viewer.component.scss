@@ -597,6 +597,13 @@ canvas.loupe {
   @include tool-button;
 }
 
+/* The magnifier: in the editor only where the page's header has no room for the search box. */
+:host(.bars-outside) .find {
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
 /*
  * The layouts' buttons (§5.54, §5.56 D91): a toolbar in the editor, the bottom bar's first item in the lab. A drawing with
  * many layouts scrolls them sideways: a group is one line, and the aids beside it keep their room.

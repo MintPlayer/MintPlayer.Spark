@@ -18,7 +18,18 @@ export interface RouteBoard {
   readonly copperCount: number;
   /** The copper layer a route starts on when its start is on several (the current layer when it is copper). */
   readonly layer: number;
-  readonly tracks: readonly { readonly id: number; readonly handle: string; readonly layer: number; readonly net: number; readonly width: number; readonly points: readonly number[] }[];
+  readonly tracks: readonly {
+    readonly id: number;
+    readonly handle: string;
+    readonly layer: number;
+    readonly net: number;
+    readonly width: number;
+    readonly points: readonly number[];
+    /** Copper that stays where it is: a line, an arc, a letter (docs/mercator_command_ui_PRD.md D35). It is kept clear of, never shoved or dragged. */
+    readonly fixed?: boolean;
+  }[];
+  /** Filled copper that is no pour (D35): x, y pairs each. */
+  readonly areas?: readonly { readonly id: number; readonly layer: number; readonly net: number; readonly points: readonly number[] }[];
   readonly vias: readonly {
     readonly id: number;
     readonly net: number;
@@ -120,7 +131,11 @@ export function trackOutline(points: readonly number[], width: number): Draft[] 
 /** The world for a net's route: every track, via and pad of the board, at the net's clearance. */
 export function routerOf(board: RouteBoard, clearance: number): Router {
   const router = new Router(1.0, clearance);
-  for (const track of board.tracks) router.addTrack(track.id, 1 << track.layer, track.net, track.width, [...track.points]);
+  for (const track of board.tracks) {
+    if (track.fixed === true) router.addFixedTrack(track.id, 1 << track.layer, track.net, track.width, [...track.points]);
+    else router.addTrack(track.id, 1 << track.layer, track.net, track.width, [...track.points]);
+  }
+  for (const area of board.areas ?? []) router.addPolygon(area.id, 1 << area.layer, area.net, [...area.points]);
   for (const via of board.vias) {
     let mask = 0;
     for (let copper = via.from; copper <= via.to; copper++) mask |= 1 << copper;
@@ -174,6 +189,9 @@ export function routeStart(board: RouteBoard, at: Vec2): { x: number; y: number;
   return best;
 }
 
+/** An id no item of the board has, for what a route adds. */
+const freeId = (board: RouteBoard): number => Math.max(0, ...[board.tracks, board.vias, board.pads, board.areas ?? []].flatMap((items) => items.map(({ id }) => id))) + 1;
+
 const rulesOf = (board: RouteBoard, net: number) => board.nets.find((rules) => rules.id === net) ?? board.rules;
 
 /** The other layer of a via's pair: the top and the bottom swap, an inner layer goes to the top. */
@@ -185,10 +203,12 @@ function collided(board: RouteBoard, ids: readonly number[]): Draft[] {
   const drafts: Draft[] = [];
   for (const track of board.tracks) if (wanted.has(track.id)) drafts.push(...trackOutline(track.points, track.width));
   for (const via of board.vias) if (wanted.has(via.id)) drafts.push({ kind: 'circle', center: [via.x, via.y], radius: via.diameter / 2 });
+  const ring = (points: readonly number[]): Draft => ({ kind: 'polyline', vertices: pairsOf(points).map(([x, y]) => [x, y, 0] as const), closed: true });
+  for (const area of board.areas ?? []) if (wanted.has(area.id)) drafts.push(ring(area.points));
   for (const pad of board.pads) {
     if (!wanted.has(pad.id)) continue;
     if (pad.round || pad.polygon.length < 6) drafts.push({ kind: 'circle', center: [pad.x, pad.y], radius: Math.max(pad.w, pad.h) / 2 });
-    else drafts.push({ kind: 'polyline', vertices: pairsOf(pad.polygon).map(([x, y]) => [x, y, 0] as const), closed: true });
+    else drafts.push(ring(pad.polygon));
   }
   return drafts;
 }
@@ -287,7 +307,7 @@ async function routePairFrom(
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
   const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
-  let nextId = Math.max(0, ...board.tracks.map((t) => t.id), ...board.vias.map((v) => v.id), ...board.pads.map((p) => p.id)) + 1;
+  let nextId = freeId(board);
   let shove = false;
   let diagonalFirst = true;
   const layer = start.layer;
@@ -342,7 +362,7 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   const rules = rulesOf(board, start.net);
   const router = routerOf(board, rules.clearance);
   const handleOf = new Map(board.tracks.map((track) => [track.id, track.handle]));
-  let nextId = Math.max(0, ...board.tracks.map((t) => t.id), ...board.vias.map((v) => v.id), ...board.pads.map((p) => p.id)) + 1;
+  let nextId = freeId(board);
   let mode: number = RouteMode.Walkaround;
   let posture = 0;
   let [sx, sy, layer] = [start.x, start.y, start.layer];
@@ -449,12 +469,13 @@ async function routeFrom(io: Parameters<CommandRun>[0], board: RouteBoard, start
   }
 }
 
-/** The segment of a track nearest a point, within its width: its track's id and the segment's index. */
+/** The segment of a track nearest a point, within its width: its track's id and the segment's index. Copper that stays where it is has none. */
 export function trackSegmentAt(board: RouteBoard, at: Vec2): { track: RouteBoard['tracks'][number]; segment: number } | null {
   const [x, y] = at;
   let best: { track: RouteBoard['tracks'][number]; segment: number } | null = null;
   let nearest = Infinity;
   for (const track of board.tracks) {
+    if (track.fixed === true) continue;
     for (let i = 0; i + 3 < track.points.length; i += 2) {
       const [ax, ay, bx, by] = [track.points[i], track.points[i + 1], track.points[i + 2], track.points[i + 3]];
       const [dx, dy] = [bx - ax, by - ay];

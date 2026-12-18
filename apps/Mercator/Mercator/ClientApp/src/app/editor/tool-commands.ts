@@ -48,16 +48,25 @@ export function toolCommands(state: ToolState | undefined, t: Translate): readon
 }
 
 /**
- * Whether a button shows here (D12). Left out are: what this version of the app does not know; Hotspot and Snap point
- * outside a style drawing (styles PRD D23); and Add and Remove, which stand for Shift and Ctrl, where the main pointer is
+ * Why a command is of no use in this drawing, as a text's key; null for one that is:
+ * - Hotspot and Snap point work in a style drawing (styles PRD D23);
+ * - a symbol and a footprint have tools of their own, which no other drawing has (PCB PRD §5.4 L6);
+ * - a design has its schematic's and its board's (PCB PRD §5.5 C2);
+ * - the survey tools are of no use in a PCB drawing.
+ */
+export function wrongDrawing(command: ViewerCommand, styleDrawing: boolean, kind: DrawingKind): string | null {
+  if (STYLE_DRAWING_COMMANDS.includes(command.id)) return styleDrawing ? null : 'app.toolInStyle';
+  if (PCB_PART_TOOL_IDS.has(command.id)) return (kind === 'PcbSymbol' || kind === 'PcbFootprint') && PCB_PART_TOOLS[kind].includes(command.id) ? null : 'app.toolInPart';
+  if (PCB_DESIGN_TOOLS.includes(command.id)) return kind === 'PcbDesign' ? null : 'app.toolInDesign';
+  return isPcbKind(kind) && command.group === 'survey' ? 'app.toolNotInPcb' : null;
+}
+
+/**
+ * Whether a button shows here (D12). Left out are: what this version of the app does not know; what belongs to another
+ * kind of drawing (`wrongDrawing`); and Add and Remove, which stand for Shift and Ctrl, where the main pointer is
  * not a finger (lasso PRD D11).
  */
 export function toolShown(command: string, styleDrawing: boolean, finger: boolean, kind: DrawingKind = 'Drawing'): boolean {
   const tool = TOOLS.get(command);
-  if (tool === undefined || !(styleDrawing || !STYLE_DRAWING_COMMANDS.includes(command)) || !(finger || tool.touchOnly !== true)) return false;
-  // PCB PRD §5.4 L6: a symbol and a footprint have their own tools, which no other drawing shows; the survey tools are of no use in them.
-  if (PCB_PART_TOOL_IDS.has(command)) return (kind === 'PcbSymbol' || kind === 'PcbFootprint') && PCB_PART_TOOLS[kind].includes(command);
-  // PCB PRD §5.5 C2: a design's schematic tools, which no other drawing shows.
-  if (PCB_DESIGN_TOOLS.includes(command)) return kind === 'PcbDesign';
-  return !(isPcbKind(kind) && tool.group === 'survey');
+  return tool !== undefined && (finger || tool.touchOnly !== true) && wrongDrawing(tool, styleDrawing, kind) === null;
 }

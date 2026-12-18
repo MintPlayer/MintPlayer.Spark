@@ -14,6 +14,9 @@ export * from './part-preview';
 export * from './component-map';
 export * from './new-component';
 export * from './pours';
+// What is drawn on the copper and outline layers (docs/mercator_command_ui_PRD.md D35, D36).
+export * from './copper-nets';
+export * from './outline-loops';
 export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';

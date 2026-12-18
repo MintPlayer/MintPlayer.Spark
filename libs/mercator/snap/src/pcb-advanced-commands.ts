@@ -302,7 +302,7 @@ function nearestTrack(board: RouteBoard, net: number, at: Vec2): RouteBoard['tra
   let best: RouteBoard['tracks'][number] | null = null;
   let nearest = Infinity;
   for (const track of board.tracks) {
-    if (track.net !== net) continue;
+    if (track.net !== net || track.fixed === true) continue;
     for (let i = 0; i + 1 < track.points.length; i += 2) {
       const d = Math.hypot(track.points[i] - at[0], track.points[i + 1] - at[1]);
       if (d < nearest) [nearest, best] = [d, track];
@@ -328,6 +328,10 @@ export function autoInput(board: RouteBoard, connections: NonNullable<RouteBoard
     input.pads.push(Object.assign(new AutoPad(), { id: pad.id, net: pad.net, layers: pad.layers, shape: round ? 0 : 1, x: pad.x, y: pad.y, size: Math.max(pad.w, pad.h), points: round ? [] : [...pad.polygon] }));
   }
   for (const track of board.tracks) input.tracks.push(Object.assign(new AutoTrack(), { id: track.id, net: track.net, layer: track.layer, width: track.width, points: [...track.points] }));
+  // Filled copper that is no pour (command UI PRD D35) is in the way like a pad of its net.
+  for (const area of board.areas ?? []) {
+    input.pads.push(Object.assign(new AutoPad(), { id: area.id, net: area.net, layers: 1 << area.layer, shape: 1, x: area.points[0], y: area.points[1], size: 0, points: [...area.points] }));
+  }
   for (const via of board.vias) input.vias.push(Object.assign(new AutoVia(), { id: via.id, net: via.net, x: via.x, y: via.y, diameter: via.diameter, fromLayer: via.from, toLayer: via.to }));
   for (const keepOut of board.keepOuts ?? []) {
     if (keepOut.noTracks || keepOut.noVias) input.keepouts.push(Object.assign(new AutoKeepout(), { points: [...keepOut.points], layers: keepOut.layers, noTracks: keepOut.noTracks, noVias: keepOut.noVias }));

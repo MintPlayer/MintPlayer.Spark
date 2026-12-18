@@ -141,6 +141,7 @@ export function teardropInput(model: BoardModel, clearance: number): TeardropInp
   const names = (mask: number): string[] => Array.from({ length: model.copperCount }, (_, copper) => copper).filter((copper) => (mask & (1 << copper)) !== 0).map(String);
   const tracks: TeardropInput['tracks'] = [];
   for (const track of model.tracks) {
+    if (track.kind === 'drawing') continue;
     for (let i = 0; i + 3 < track.points.length; i += 2) {
       tracks.push({ id: track.id, net: track.net, layer: String(track.layer), a: [track.points[i], track.points[i + 1]], b: [track.points[i + 2], track.points[i + 3]], width: track.width });
     }

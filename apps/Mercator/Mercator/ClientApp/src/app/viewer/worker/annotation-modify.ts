@@ -190,9 +190,9 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbBoardView' || query.kind === 'pcbRouteBoard' || query.kind === 'pcbProbe' || query.kind === 'pcbRules') {
       const document = host.view.builder.entities([]).document;
       const design = isPcbDesign(document) ? document.header.pcb : null;
-      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design) };
-      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true) };
-      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design) };
+      if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design, query.layer) };
+      if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null ? null : await pcbRouteBoard(host, document, design, query.ratsnest === true, query.layer) };
+      if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null ? null : pcbRulesFacts(document, design, query.layer) };
       const probe = design === null ? { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles);
       return { kind: 'pcbProbe', probe };
     }

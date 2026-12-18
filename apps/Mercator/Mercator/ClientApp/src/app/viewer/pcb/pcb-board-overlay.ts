@@ -18,6 +18,8 @@ export interface PcbOverlayPaths {
   readonly probe: string;
   /** §5.9 A10: the crosses over the parts the active variant leaves off. */
   readonly unfitted: string;
+  /** Where the board's outline is open (command UI PRD D37). */
+  readonly open: string;
   /** The check shown from the Checks window, marked where it is (followups PRD D19, #881); empty when none is on this pane. */
   readonly shown: string;
   /** For the end-to-end tests: the ratsnest's links, the fills' polygons, the probe's marks and the crosses. */
@@ -49,10 +51,11 @@ export function shownMarkPath(x: number, y: number, r = SHOWN_MARK_RADIUS): stri
   return marksPath({ segments: [x - reach, y, x + reach, y, x, y - reach, x, y + reach], dots: [x, y, r] });
 }
 
-/** The board's paths: the ratsnest, and how many links and fill polygons there are. */
-export function boardPaths(view: PcbBoardView): Pick<PcbOverlayPaths, 'ratsnest' | 'links' | 'polygons'> {
+/** The board's paths: the ratsnest, the rings round the outline's loose ends, and how many links and fill polygons there are. */
+export function boardPaths(view: PcbBoardView): Pick<PcbOverlayPaths, 'ratsnest' | 'open' | 'links' | 'polygons'> {
   const ratsnest = marksPath({ segments: view.ratsnest, dots: [] });
-  return { ratsnest, links: view.ratsnest.length / 4, polygons: view.fills.length };
+  const open = marksPath({ segments: [], dots: view.openEnds.flatMap(([x, y]) => [x, y, SHOWN_MARK_RADIUS]) });
+  return { ratsnest, open, links: view.ratsnest.length / 4, polygons: view.fills.length };
 }
 
 /** The transform that puts drawing units where `at` says they are on the screen. */
@@ -99,11 +102,11 @@ export class PcbBoardOverlay {
       const board = this.board();
       const probe = this.probes().board;
       if (board === null && probe.d === '' && unfitted === '' && shown === '') return null;
-      return { ratsnest: board?.ratsnest ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses, shown };
+      return { ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe.d, marks: probe.marks, unfitted, crosses, shown };
     }
     const probe = owner === undefined ? undefined : this.probes().byOwner.get(owner);
     if (probe === undefined && unfitted === '' && shown === '') return null;
-    return { ratsnest: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
+    return { ratsnest: '', open: '', links: 0, polygons: 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */

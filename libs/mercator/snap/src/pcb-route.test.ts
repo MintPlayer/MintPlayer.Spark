@@ -63,6 +63,19 @@ describe('ROUTE', () => {
   });
 });
 
+describe('copper that was drawn (command UI PRD D35)', () => {
+  it('is in the way along its whole length, and is never shoved', () => {
+    const router = routerOf(board({ tracks: [{ ...board().tracks[0], fixed: true }] }), 0.2);
+    // The track's first run is y = 5 from x 0 to 10, its last x = 10 from y 5 to 10.
+    for (const [from, to] of [[[5, 0], [5, 8]], [[5, 8], [14, 8]]]) {
+      const hit = router.propose(100, 1, 1, 0.3, from[0], from[1], to[0], to[1], RouteMode.Highlight, 0);
+      expect(hit.collisions).toEqual([3]);
+    }
+    const shoved = router.propose(100, 1, 1, 0.3, 5, 0, 5, 4.8, RouteMode.Shove, 0);
+    expect(shoved.lines.filter(({ id }) => id === 3)).toEqual([]);
+  });
+});
+
 describe('the fab presets (D13)', () => {
   it('fills every minimum, and asks for a new check after a year', () => {
     for (const preset of FAB_PRESETS) expect(Object.keys(preset.minimums).sort()).toEqual([...PCB_RULE_NAMES].sort());

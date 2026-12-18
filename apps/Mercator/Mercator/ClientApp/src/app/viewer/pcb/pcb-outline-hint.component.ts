@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsCardBodyComponent, BsCardComponent } from '@mintplayer/ng-bootstrap/card';
@@ -7,7 +7,8 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 
 /**
  * What a design's board says while it has no outline (docs/mercator_command_ui_PRD.md D7): the edge is what a board starts with, and its
- * button is one of many. It stands in the middle of an empty board, and at the top once parts stand on it (the `beside` class).
+ * button is one of many. It stands in the middle of an empty board, and at the top once something stands on it (the `beside` class). When shapes
+ * are drawn that do not close, it says so and shows where (D37).
  */
 @Component({
   selector: 'app-pcb-outline-hint',
@@ -17,6 +18,9 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PcbOutlineHintComponent {
+  /** How many ends of the outline meet nothing. */
+  readonly looseEnds = input(0);
+  readonly showEnd = output<void>();
   readonly draw = output<void>();
   readonly fromDrawing = output<void>();
   protected readonly colors = Color;

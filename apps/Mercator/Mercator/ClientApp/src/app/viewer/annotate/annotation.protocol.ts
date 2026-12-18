@@ -158,15 +158,16 @@ export type AnnotationQuery =
   /** §5.6 B1: the board's stack, for BOARDSETUP; null when the drawing is no design. */
   | { readonly kind: 'pcbStack' }
   /** §5.6 B4, B6: the ratsnest and the pours' fills, for the board's overlay. */
-  | { readonly kind: 'pcbBoardView' }
+  | { readonly kind: 'pcbBoardView'; readonly layer?: string }
   /** §5.6 B5: the board as ROUTE and DRAG take it; with the ratsnest's connections for AUTOROUTE (§5.9 A8). */
-  | { readonly kind: 'pcbRouteBoard'; readonly ratsnest?: boolean }
+  // `layer`: the page's current layer (command UI PRD D32), by name.
+  | { readonly kind: 'pcbRouteBoard'; readonly ratsnest?: boolean; readonly layer?: string }
   /** §5.9: what P6's commands and forms read of the design. */
   | { readonly kind: 'pcbAdvanced'; readonly ask: PcbAdvancedAsk }
   /** §5.6 B3: what the selection in `owner` names on every side. */
   | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[] }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
-  | { readonly kind: 'pcbRules' }
+  | { readonly kind: 'pcbRules'; readonly layer?: string }
   /** §5.7 F4: what FAB's form starts from: the fab last chosen, the turns per footprint, the footprints and the board's layers. */
   | { readonly kind: 'pcbFabFacts' }
   /** §5.7 F4: the fab files of the board, for the fab and the files asked for. */
@@ -301,6 +302,8 @@ export interface PcbBoardView {
   readonly copperCount: number;
   /** Whether the board has an outline, and how many footprints stand on it (docs/mercator_command_ui_PRD.md D7). */
   readonly outlined: boolean;
+  /** Where a shape on the outline layer ends without meeting another, x, y (command UI PRD D37). */
+  readonly openEnds: readonly (readonly [number, number])[];
   readonly parts: number;
   readonly ratsnest: readonly number[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];

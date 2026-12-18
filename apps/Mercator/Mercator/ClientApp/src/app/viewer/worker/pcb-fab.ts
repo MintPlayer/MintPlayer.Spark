@@ -22,6 +22,7 @@ import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
+import { arcPoints } from './pcb-drawn';
 import { board3dFacts } from './pcb-board-3d';
 import { pcbKicadProject } from './pcb-kicad';
 import { boardWithFills } from './pcb-board-view';
@@ -72,8 +73,6 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /** 1 oz of copper per square foot, in mm (pcb-stack.ts's OUNCE_MM). */
 const OUNCE_MM = 0.035;
-/** How far a chord of a flattened arc may lie inside the arc, in mm. */
-const ARC_TOLERANCE = 0.005;
 /** The segments a quarter of a round rectangle's corner takes. */
 const CORNER_STEPS = 6;
 
@@ -189,15 +188,8 @@ export function fabGraphics(entities: Iterable<Entity>, document: CadDocument, m
     segment: (a, b, _dist, style) => stroke(a, b, style),
     arc(center, radius, start, sweep, _dist, style) {
       if (graphics[style.layer] === null || graphics[style.layer] === undefined || radius <= 0) return;
-      const step = radius > ARC_TOLERANCE ? 2 * Math.acos(1 - ARC_TOLERANCE / radius) : Math.PI / 2;
-      const count = Math.max(2, Math.ceil(Math.abs(sweep) / step));
-      let previous: Vec2 = [center[0] + radius * Math.cos(start), center[1] + radius * Math.sin(start)];
-      for (let i = 1; i <= count; i++) {
-        const angle = start + (sweep * i) / count;
-        const next: Vec2 = [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)];
-        stroke(previous, next, style);
-        previous = next;
-      }
+      const points = arcPoints(center, radius, start, sweep);
+      for (let i = 1; i < points.length; i++) stroke(points[i - 1], points[i], style);
     },
     point: () => undefined,
     glyph: () => undefined,
@@ -282,8 +274,8 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: true })),
     regions: [
       ...model.zones.flatMap((zone) => holeFreePieces(fills.get(String(zone.id)) ?? []).map((points) => ({ net: netName(zone.net), layer: zone.layer, points }))),
-      // §5.9 A8: the teardrops are copper regions of their net.
-      ...model.teardrops.map((drop) => ({ net: netName(drop.net), layer: drop.layer, points: [...drop.points] })),
+      // §5.9 A8: the teardrops are copper regions of their net, and so are the areas drawn on a copper layer (command UI PRD D35).
+      ...[...model.teardrops, ...model.areas].map((drop) => ({ net: netName(drop.net), layer: drop.layer, points: [...drop.points] })),
     ],
     strokes,
     fills: graphicFills,

@@ -72,6 +72,17 @@ describe('the search', () => {
     expect(found('line').slice(0, 2)).toEqual(['line', 'lineFrom']);
   });
 
+  it('prefers a whole name, a synonym too, over a longer name with the word', () => {
+    const things = new WordSearch<string>([
+      { item: 'overkill', fields: [{ text: 'Remove duplicates', weight: 3 }] },
+      { item: 'erase', fields: [{ text: 'Erase', weight: 3 }, { text: 'delete, remove, rub out', weight: 2.5 }] },
+    ]);
+    const first = (question: string): string | undefined => things.search(question)[0]?.item;
+    expect(first('remove')).toBe('erase');
+    expect(first('rub out')).toBe('erase');
+    expect(first('remove duplicates')).toBe('overkill');
+  });
+
   it('forgives a typing error and a missing accent, and looks inside a compound word', () => {
     expect(found('board outlnie')[0]).toBe('outline');
     expect(found('decaler')[0]).toBe('offset');

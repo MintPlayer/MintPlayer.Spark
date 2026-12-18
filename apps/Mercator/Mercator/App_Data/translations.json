@@ -812,6 +812,11 @@
       "fr": "Tracer un arc passant par trois points",
       "nl": "Een boog tekenen door drie punten"
     },
+    "cmdArcWords": {
+      "en": "curve, part of a circle",
+      "fr": "courbe",
+      "nl": "kromme, cirkelboog"
+    },
     "cmdArrangeLabels": {
       "en": "Arrange labels",
       "fr": "Disposer les étiquettes",
@@ -842,6 +847,11 @@
       "fr": "Répéter les objets sélectionnés le long d'un chemin",
       "nl": "De geselecteerde objecten herhalen langs een pad"
     },
+    "cmdArraypathWords": {
+      "en": "repeat along a line, pattern",
+      "fr": "répéter le long, motif",
+      "nl": "langs een lijn herhalen, patroon"
+    },
     "cmdArraypolar": {
       "en": "Polar array",
       "fr": "Réseau polaire",
@@ -852,6 +862,11 @@
       "fr": "Répéter les objets sélectionnés autour d'un point central",
       "nl": "De geselecteerde objecten herhalen rond een middelpunt"
     },
+    "cmdArraypolarWords": {
+      "en": "repeat around, circular pattern",
+      "fr": "répéter autour, motif circulaire",
+      "nl": "rondom herhalen, cirkelvormig patroon"
+    },
     "cmdArrayrect": {
       "en": "Rectangular array",
       "fr": "Réseau rectangulaire",
@@ -861,6 +876,11 @@
       "en": "Repeat the selected objects in rows and columns",
       "fr": "Répéter les objets sélectionnés en lignes et en colonnes",
       "nl": "De geselecteerde objecten herhalen in rijen en kolommen"
+    },
+    "cmdArrayrectWords": {
+      "en": "repeat, grid, pattern, rows and columns",
+      "fr": "répéter, grille, motif, lignes et colonnes",
+      "nl": "herhalen, raster, patroon, rijen en kolommen"
     },
     "cmdAttdef": {
       "en": "Define attribute",
@@ -891,6 +911,11 @@
       "en": "Change the attribute values of an insert",
       "fr": "Modifier les valeurs d'attribut d'une insertion",
       "nl": "De attribuutwaarden van een invoeging wijzigen"
+    },
+    "cmdAtteditWords": {
+      "en": "fill in, title block values",
+      "fr": "remplir, cartouche",
+      "nl": "invullen, titelblok"
     },
     "cmdAttributeTable": {
       "en": "Attribute table",
@@ -972,6 +997,11 @@
       "fr": "Couper un objet en deux en un point, ou en supprimer une partie",
       "nl": "Een object op een punt in tweeën knippen, of een deel ervan wegnemen"
     },
+    "cmdBreakWords": {
+      "en": "cut, gap, interrupt",
+      "fr": "couper, interrompre",
+      "nl": "knippen, doorknippen, opening"
+    },
     "cmdChamfer": {
       "en": "Chamfer",
       "fr": "Chanfrein",
@@ -981,6 +1011,11 @@
       "en": "Bevel the corner between two lines with a straight cut",
       "fr": "Biseauter l'angle entre deux lignes par une coupe droite",
       "nl": "De hoek tussen twee lijnen afschuinen met een rechte snede"
+    },
+    "cmdChamferWords": {
+      "en": "bevel, cut a corner, slanted corner",
+      "fr": "biseau, couper un angle, coin coupé",
+      "nl": "schuine hoek, hoek afschuinen, afkanten"
     },
     "cmdCheckNodes": {
       "en": "Check nodes",
@@ -1042,6 +1077,11 @@
       "fr": "Tracer un cercle tangent à trois objets",
       "nl": "Een cirkel tekenen die drie objecten raakt"
     },
+    "cmdCircleWords": {
+      "en": "round, disc, ring",
+      "fr": "rond, disque",
+      "nl": "rond, schijf, ring"
+    },
     "cmdClipboardCopy": {
       "en": "Copy",
       "fr": "Copier",
@@ -1081,6 +1121,11 @@
       "en": "Bring a line to the point where it meets another object",
       "fr": "Amener une ligne au point où elle rencontre un autre objet",
       "nl": "Een lijn tot het punt brengen waar ze een ander object ontmoet"
+    },
+    "cmdConnectTrimWords": {
+      "en": "make a corner, meet",
+      "fr": "faire un angle, raccorder",
+      "nl": "hoek maken, aansluiten"
     },
     "cmdConvertCrs": {
       "en": "Convert coordinates",
@@ -1127,6 +1172,11 @@
       "fr": "Copier les objets sélectionnés à d'autres endroits",
       "nl": "Kopieën van de geselecteerde objecten op andere punten maken"
     },
+    "cmdCopyWords": {
+      "en": "duplicate, clone, double",
+      "fr": "dupliquer, cloner, doubler",
+      "nl": "dupliceren, klonen, verdubbelen"
+    },
     "cmdCycleSize": {
       "en": "Cycle size mode",
       "fr": "Changer le mode de taille",
@@ -1166,6 +1216,11 @@
       "en": "Dimension the distance between two points, along the line between them",
       "fr": "Coter la distance entre deux points, le long de la ligne qui les relie",
       "nl": "De afstand tussen twee punten bematen, langs de lijn ertussen"
+    },
+    "cmdDimAlignedWords": {
+      "en": "measure, size, length",
+      "fr": "cote, mesure, longueur",
+      "nl": "afmeting, bemating, lengte"
     },
     "cmdDimAngular": {
       "en": "Angle dimension",
@@ -1257,6 +1312,11 @@
       "fr": "Coter une distance horizontale ou verticale",
       "nl": "Een horizontale of verticale afstand bematen"
     },
+    "cmdDimLinearWords": {
+      "en": "measure, size, width, height",
+      "fr": "cote, mesure, largeur, hauteur",
+      "nl": "afmeting, bemating, breedte, hoogte"
+    },
     "cmdDimOrdinate": {
       "en": "Ordinate dimension",
       "fr": "Cote d'ordonnée",
@@ -1286,6 +1346,11 @@
       "en": "Dimension the radius of a circle or an arc",
       "fr": "Coter le rayon d'un cercle ou d'un arc",
       "nl": "De straal van een cirkel of boog bematen"
+    },
+    "cmdDimRadiusWords": {
+      "en": "size of a circle",
+      "fr": "cote de rayon",
+      "nl": "bemating van een cirkel"
     },
     "cmdDimReassociate": {
       "en": "Attach dimension to shapes",
@@ -1352,6 +1417,11 @@
       "fr": "Placer des points qui divisent un objet en parties égales",
       "nl": "Punten plaatsen die een object in gelijke delen verdelen"
     },
+    "cmdDivideWords": {
+      "en": "equal parts",
+      "fr": "parts égales, partager",
+      "nl": "gelijke delen, opdelen"
+    },
     "cmdDrawParallel": {
       "en": "Draw parallel",
       "fr": "Dessiner une parallèle",
@@ -1362,6 +1432,11 @@
       "fr": "Tracer des lignes dont les points restent dans la direction d'une ligne choisie",
       "nl": "Lijnen tekenen waarvan de punten in de richting van een gekozen lijn blijven"
     },
+    "cmdDrawParallelWords": {
+      "en": "parallel line",
+      "fr": "droite parallèle",
+      "nl": "evenwijdige lijn"
+    },
     "cmdDraworder": {
       "en": "Draw order",
       "fr": "Ordre d'affichage",
@@ -1371,6 +1446,11 @@
       "en": "Move objects in front of or behind other objects",
       "fr": "Placer des objets devant ou derrière d'autres objets",
       "nl": "Objecten voor of achter andere objecten plaatsen"
+    },
+    "cmdDraworderWords": {
+      "en": "bring to front, send to back, on top",
+      "fr": "premier plan, arrière-plan, au-dessus",
+      "nl": "naar voren, naar achteren, bovenaan"
     },
     "cmdDuplicate": {
       "en": "Duplicate",
@@ -1407,6 +1487,11 @@
       "fr": "Tracer une ellipse à partir d'un axe et de la longueur de l'autre",
       "nl": "Een ellips tekenen vanuit één as en de lengte van de andere"
     },
+    "cmdEllipseWords": {
+      "en": "oval",
+      "fr": "ovale",
+      "nl": "ovaal"
+    },
     "cmdErase": {
       "en": "Erase",
       "fr": "Effacer",
@@ -1417,6 +1502,11 @@
       "fr": "Supprimer les objets sélectionnés",
       "nl": "De geselecteerde objecten verwijderen"
     },
+    "cmdEraseWords": {
+      "en": "delete, remove, throw away",
+      "fr": "supprimer, enlever, retirer",
+      "nl": "verwijderen, weghalen, weggooien"
+    },
     "cmdExplode": {
       "en": "Explode",
       "fr": "Décomposer",
@@ -1426,6 +1516,11 @@
       "en": "Break an object up into its simple parts",
       "fr": "Décomposer un objet en ses éléments simples",
       "nl": "Een object ontbinden in zijn eenvoudige delen"
+    },
+    "cmdExplodeWords": {
+      "en": "break up, take apart, ungroup a block",
+      "fr": "défaire, séparer",
+      "nl": "uit elkaar halen, opsplitsen"
     },
     "cmdExtend": {
       "en": "Extend",
@@ -1447,6 +1542,11 @@
       "fr": "Prolonger des objets jusqu'à ce qu'ils atteignent une limite",
       "nl": "Objecten verlengen tot ze een grens bereiken"
     },
+    "cmdExtendWords": {
+      "en": "make longer, reach",
+      "fr": "allonger, rallonger",
+      "nl": "langer maken, doortrekken"
+    },
     "cmdFillet": {
       "en": "Fillet",
       "fr": "Raccord",
@@ -1456,6 +1556,11 @@
       "en": "Round the corner between two lines with an arc",
       "fr": "Arrondir l'angle entre deux lignes avec un arc",
       "nl": "De hoek tussen twee lijnen afronden met een boog"
+    },
+    "cmdFilletWords": {
+      "en": "round a corner, rounded corner, radius",
+      "fr": "arrondir un angle, coin arrondi, rayon",
+      "nl": "hoek afronden, ronde hoek, straal"
     },
     "cmdFitPoints": {
       "en": "Fit onto points",
@@ -1477,6 +1582,11 @@
       "fr": "Réunir les objets sélectionnés dans un groupe",
       "nl": "De geselecteerde objecten combineren tot een groep"
     },
+    "cmdGroupWords": {
+      "en": "keep together, combine",
+      "fr": "grouper ensemble, combiner",
+      "nl": "samen houden, combineren"
+    },
     "cmdGroupedit": {
       "en": "Edit group",
       "fr": "Modifier le groupe",
@@ -1497,6 +1607,11 @@
       "fr": "Masquer les objets sélectionnés",
       "nl": "De geselecteerde objecten verbergen"
     },
+    "cmdHideobjectsWords": {
+      "en": "invisible, make disappear",
+      "fr": "masquer, invisible",
+      "nl": "onzichtbaar, verstoppen"
+    },
     "cmdHotspot": {
       "en": "Mark hotspot",
       "fr": "Marquer le point d'ancrage",
@@ -1506,6 +1621,11 @@
       "en": "Mark the point of a symbol that is placed on the insertion point",
       "fr": "Marquer le point d'un symbole qui se place sur le point d'insertion",
       "nl": "Het punt van een symbool markeren dat op het invoegpunt komt te liggen"
+    },
+    "cmdHotspotWords": {
+      "en": "anchor",
+      "fr": "ancrage",
+      "nl": "anker"
     },
     "cmdImageAdjust": {
       "en": "Adjust picture",
@@ -1557,6 +1677,11 @@
       "fr": "Placer une image, comme une photo ou un scan, dans le dessin",
       "nl": "Een afbeelding, zoals een foto of een scan, in de tekening plaatsen"
     },
+    "cmdImagePlaceWords": {
+      "en": "photo, picture, scan, jpg, png",
+      "fr": "photo, scan, jpg, png",
+      "nl": "foto, scan, jpg, png"
+    },
     "cmdImageReplace": {
       "en": "Replace picture file",
       "fr": "Remplacer le fichier de l'image",
@@ -1592,6 +1717,11 @@
       "fr": "Importer un fichier dans le dessin ouvert",
       "nl": "Een bestand importeren in de geopende tekening"
     },
+    "cmdImportIntoWords": {
+      "en": "open a file, dwg, dxf",
+      "fr": "ouvrir un fichier, dwg, dxf",
+      "nl": "bestand openen, dwg, dxf"
+    },
     "cmdImportPoints": {
       "en": "Import points",
       "fr": "Importer des points",
@@ -1622,6 +1752,11 @@
       "fr": "Placer un symbole de la bibliothèque dans le dessin",
       "nl": "Een symbool uit de bibliotheek in de tekening plaatsen"
     },
+    "cmdInsertSymbolWords": {
+      "en": "tree, furniture, library",
+      "fr": "arbre, mobilier, bibliothèque",
+      "nl": "boom, meubel, bibliotheek"
+    },
     "cmdIsolateobjects": {
       "en": "Isolate objects",
       "fr": "Isoler les objets",
@@ -1632,6 +1767,11 @@
       "fr": "Afficher uniquement les objets sélectionnés et masquer les autres",
       "nl": "Alleen de geselecteerde objecten tonen en de rest verbergen"
     },
+    "cmdIsolateobjectsWords": {
+      "en": "show only",
+      "fr": "montrer seulement",
+      "nl": "alleen tonen"
+    },
     "cmdJoin": {
       "en": "Join",
       "fr": "Joindre",
@@ -1641,6 +1781,11 @@
       "en": "Join lines, arcs and polylines that touch into one object",
       "fr": "Joindre en un seul objet des lignes, arcs et polylignes qui se touchent",
       "nl": "Lijnen, bogen en polylijnen die elkaar raken samenvoegen tot één object"
+    },
+    "cmdJoinWords": {
+      "en": "connect, merge, one line",
+      "fr": "relier, fusionner, une seule ligne",
+      "nl": "verbinden, samenvoegen tot een lijn, aaneen"
     },
     "cmdLabelsRefresh": {
       "en": "Update boundary labels",
@@ -1661,6 +1806,11 @@
       "en": "Select objects by drawing a freehand loop around them",
       "fr": "Sélectionner des objets en traçant une boucle à main levée autour d'eux",
       "nl": "Objecten selecteren met een vrij getekende lus eromheen"
+    },
+    "cmdLassoWords": {
+      "en": "free form selection",
+      "fr": "sélection libre",
+      "nl": "vrije selectie"
     },
     "cmdLeader": {
       "en": "Leader",
@@ -1692,6 +1842,11 @@
       "fr": "Tracer une ligne de repère : une flèche d'un point vers un texte",
       "nl": "Een verwijslijn tekenen: een pijl van een punt naar een tekst"
     },
+    "cmdLeaderWords": {
+      "en": "arrow with text, callout",
+      "fr": "flèche avec texte, annotation",
+      "nl": "pijl met tekst, aanwijzing"
+    },
     "cmdLegend": {
       "en": "Legend",
       "fr": "Légende",
@@ -1701,6 +1856,11 @@
       "en": "Place a legend of the symbols, line styles and hatches the drawing uses",
       "fr": "Placer une légende des symboles, styles de ligne et hachures du dessin",
       "nl": "Een legende plaatsen van de symbolen, lijnstijlen en arceringen die de tekening gebruikt"
+    },
+    "cmdLegendWords": {
+      "en": "key, explanation of symbols",
+      "fr": "explication des symboles",
+      "nl": "verklaring van symbolen"
     },
     "cmdLengthen": {
       "en": "Lengthen",
@@ -1731,6 +1891,11 @@
       "en": "Draw a straight line from point to point",
       "fr": "Tracer une ligne droite de point en point",
       "nl": "Een rechte lijn van punt naar punt tekenen"
+    },
+    "cmdLineWords": {
+      "en": "straight line, segment",
+      "fr": "droite, trait",
+      "nl": "rechte, streep"
     },
     "cmdLinkMode": {
       "en": "Link mode",
@@ -1797,6 +1962,11 @@
       "fr": "Copier les propriétés d'un objet sur d'autres objets",
       "nl": "De eigenschappen van een object overnemen op andere objecten"
     },
+    "cmdMatchPropertiesWords": {
+      "en": "format painter, same look, copy layer and colour",
+      "fr": "même aspect, copier le calque et la couleur",
+      "nl": "zelfde uitzicht, opmaak kopiëren, laag en kleur kopiëren"
+    },
     "cmdMeasure": {
       "en": "Measure",
       "fr": "Mesurer",
@@ -1817,6 +1987,11 @@
       "fr": "Retourner les objets sélectionnés par rapport à une ligne",
       "nl": "De geselecteerde objecten spiegelen om een lijn"
     },
+    "cmdMirrorWords": {
+      "en": "flip, reflect, symmetric",
+      "fr": "miroir, retourner, symétrie",
+      "nl": "omkeren, symmetrisch"
+    },
     "cmdMove": {
       "en": "Move",
       "fr": "Déplacer",
@@ -1827,6 +2002,11 @@
       "fr": "Déplacer les objets sélectionnés d'un point à un autre",
       "nl": "De geselecteerde objecten van het ene punt naar het andere verplaatsen"
     },
+    "cmdMoveWords": {
+      "en": "shift, drag, displace",
+      "fr": "glisser, décaler",
+      "nl": "opschuiven, slepen"
+    },
     "cmdMtext": {
       "en": "Multiline text",
       "fr": "Texte multiligne",
@@ -1836,6 +2016,11 @@
       "en": "Place a block of text with several lines",
       "fr": "Placer un bloc de texte de plusieurs lignes",
       "nl": "Een tekstblok met meerdere regels plaatsen"
+    },
+    "cmdMtextWords": {
+      "en": "paragraph, write",
+      "fr": "paragraphe, écrire",
+      "nl": "alinea, schrijven"
     },
     "cmdMultileader": {
       "en": "Multileader",
@@ -1877,6 +2062,11 @@
       "fr": "Créer une copie parallèle d'un objet à une distance donnée",
       "nl": "Een evenwijdige kopie van een object op een opgegeven afstand maken"
     },
+    "cmdOffsetWords": {
+      "en": "parallel copy, at a distance",
+      "fr": "copie parallèle, à distance",
+      "nl": "evenwijdige kopie, op een afstand"
+    },
     "cmdOpenLibrary": {
       "en": "My drawings",
       "fr": "Mes dessins",
@@ -1891,6 +2081,11 @@
       "en": "Delete duplicate objects and merge overlapping lines and arcs",
       "fr": "Supprimer les objets en double et fusionner les lignes et arcs qui se chevauchent",
       "nl": "Dubbele objecten verwijderen en overlappende lijnen en bogen samenvoegen"
+    },
+    "cmdOverkillWords": {
+      "en": "clean up, double lines",
+      "fr": "nettoyer, doublons",
+      "nl": "opkuisen, opruimen, dubbele lijnen"
     },
     "cmdPalette": {
       "en": "Command palette",
@@ -1907,6 +2102,11 @@
       "fr": "Déplacer la vue en faisant glisser le dessin",
       "nl": "De weergave verschuiven door de tekening te slepen"
     },
+    "cmdPanWords": {
+      "en": "scroll, move the view, hand",
+      "fr": "défiler, déplacer la vue, main",
+      "nl": "schuiven, beeld verplaatsen, hand"
+    },
     "cmdParallel": {
       "en": "Parallel through a point",
       "fr": "Parallèle par un point",
@@ -1916,6 +2116,11 @@
       "en": "Draw a line parallel to an existing line or tangent to an arc",
       "fr": "Tracer une ligne parallèle à une ligne existante ou tangente à un arc",
       "nl": "Een lijn tekenen evenwijdig aan een bestaande lijn of rakend aan een boog"
+    },
+    "cmdParallelWords": {
+      "en": "parallel line",
+      "fr": "droite parallèle",
+      "nl": "evenwijdige lijn"
     },
     "cmdParcels": {
       "en": "Parcels: areas and coordinates",
@@ -1967,6 +2172,11 @@
       "fr": "Numéroter les composants par préfixe (R1, R2, U1…), feuille par feuille, de haut en bas et de gauche à droite",
       "nl": "De onderdelen per prefix nummeren (R1, R2, U1…), blad per blad, van boven naar onder en van links naar rechts"
     },
+    "cmdPcbAnnotateWords": {
+      "en": "number the parts, designators, R1, U1",
+      "fr": "numéroter les composants, repères, R1, U1",
+      "nl": "onderdelen nummeren, aanduidingen, R1, U1"
+    },
     "cmdPcbAutoroute": {
       "en": "Autoroute",
       "fr": "Routage automatique",
@@ -1977,6 +2187,11 @@
       "fr": "Router le chevelu, en entier ou les nets sélectionnés, passe après passe ; Échap arrête et garde ce qui est routé (AUTOROUTE)",
       "nl": "De ratsnest routeren, helemaal of de geselecteerde nets, ronde na ronde; Esc stopt en houdt wat gerouteerd is (AUTOROUTE)"
     },
+    "cmdPcbAutorouteWords": {
+      "en": "automatic tracks, route everything",
+      "fr": "pistes automatiques, tout router",
+      "nl": "automatische sporen, alles routeren, autorouter"
+    },
     "cmdPcbBoard3d": {
       "en": "Board in 3D",
       "fr": "Carte en 3D",
@@ -1986,6 +2201,11 @@
       "en": "Show the board in 3D, with its parts: turn it, see it from each side, and save the view as PNG or the board as GLB (BOARD3D, 3D)",
       "fr": "Montrer la carte en 3D, avec ses composants : la tourner, la voir de chaque côté, et enregistrer la vue en PNG ou la carte en GLB (BOARD3D, 3D)",
       "nl": "De printplaat in 3D tonen, met zijn onderdelen: draaien, van elke kant bekijken, en het beeld als PNG of de print als GLB bewaren (BOARD3D, 3D)"
+    },
+    "cmdPcbBoard3dWords": {
+      "en": "3d view, 3d viewer, preview",
+      "fr": "vue 3d, aperçu",
+      "nl": "3d-weergave, voorbeeld"
     },
     "cmdPcbBoardColors": {
       "en": "Board colours",
@@ -2001,6 +2221,11 @@
       "en": "Write the board as a drawing, each layer named as KiCad names it: DXF, DWG, or a PDF of the layers chosen (BOARDEXPORT)",
       "fr": "Écrire la carte en dessin, chaque couche nommée comme KiCad la nomme : DXF, DWG, ou un PDF des couches choisies (BOARDEXPORT)",
       "nl": "De printplaat als tekening schrijven, elke laag genoemd zoals KiCad ze noemt: DXF, DWG, of een PDF van de gekozen lagen (BOARDEXPORT)"
+    },
+    "cmdPcbBoardExportWords": {
+      "en": "dxf, enclosure, case",
+      "fr": "dxf, boîtier",
+      "nl": "dxf, behuizing, kast"
     },
     "cmdPcbBoardSetup": {
       "en": "Board setup",
@@ -2032,6 +2257,11 @@
       "fr": "Les composants groupés par composant, empreinte et paramètres ; appliquer un paramètre à tout un groupe à la fois (BOM)",
       "nl": "De onderdelen gegroepeerd per component, footprint en parameters; een parameter in één keer op een hele groep zetten (BOM)"
     },
+    "cmdPcbBomWords": {
+      "en": "parts list, components, order, shopping list",
+      "fr": "liste des pièces, composants, commander",
+      "nl": "onderdelenlijst, componenten, bestellen"
+    },
     "cmdPcbBus": {
       "en": "Bus",
       "fr": "Bus",
@@ -2051,6 +2281,11 @@
       "en": "Pair two nets to route together at a fixed gap, or pair every NAME_P with its NAME_N (DIFFPAIR)",
       "fr": "Apparier deux nets à router ensemble à écart fixe, ou chaque NOM_P avec son NOM_N (DIFFPAIR)",
       "nl": "Twee nets koppelen om samen op een vaste afstand te routeren, of elke NAAM_P met zijn NAAM_N (DIFFPAIR)"
+    },
+    "cmdPcbDiffPairWords": {
+      "en": "usb, two tracks together",
+      "fr": "usb, deux pistes ensemble",
+      "nl": "usb, twee sporen samen"
     },
     "cmdPcbDrag": {
       "en": "Drag track",
@@ -2072,6 +2307,11 @@
       "fr": "Vérifier la carte selon ses règles : isolements, largeurs, perçages, bord, sérigraphie, courts-circuits et nets non routés (DRC)",
       "nl": "De printplaat aan haar regels toetsen: afstanden, breedtes, boringen, de rand, zeefdruk, kortsluitingen en niet-gerouteerde nets (DRC)"
     },
+    "cmdPcbDrcWords": {
+      "en": "errors, clearance",
+      "fr": "erreurs, isolation",
+      "nl": "fouten, afstand, drc"
+    },
     "cmdPcbErc": {
       "en": "Electrical check",
       "fr": "Vérification électrique",
@@ -2081,6 +2321,11 @@
       "en": "Check the design's connections (ERC); the Checks window lists what it finds",
       "fr": "Vérifier les connexions de la conception (ERC) ; la fenêtre Contrôles liste ce qu'elle trouve",
       "nl": "De verbindingen van het ontwerp controleren (ERC); het venster Controles toont wat ze vindt"
+    },
+    "cmdPcbErcWords": {
+      "en": "errors, check the schematic",
+      "fr": "erreurs, vérifier le schéma",
+      "nl": "fouten, schema controleren"
     },
     "cmdPcbFab": {
       "en": "Fab files",
@@ -2092,6 +2337,11 @@
       "fr": "Faire les fichiers qu'il faut au fabricant : les Gerbers, les perçages, le fichier de travail, la nomenclature et le placement, dans un zip (FAB)",
       "nl": "De bestanden maken die een fabrikant nodig heeft: de Gerbers, de boringen, het jobbestand, de stuklijst en de pick-and-place, als één zip (FAB)"
     },
+    "cmdPcbFabWords": {
+      "en": "gerber, drill, order the board, production, jlcpcb",
+      "fr": "gerber, perçage, commander la carte, production",
+      "nl": "gerber, boren, print bestellen, productie"
+    },
     "cmdPcbFlip": {
       "en": "Flip",
       "fr": "Retourner",
@@ -2101,6 +2351,11 @@
       "en": "Turn footprints over to the other side of the board (FLIP)",
       "fr": "Retourner des empreintes vers l'autre face de la carte (FLIP)",
       "nl": "Footprints naar de andere kant van de printplaat omdraaien (FLIP)"
+    },
+    "cmdPcbFlipWords": {
+      "en": "other side, bottom, back",
+      "fr": "autre côté, dessous",
+      "nl": "andere kant, onderkant"
     },
     "cmdPcbFreeze": {
       "en": "Freeze board",
@@ -2132,6 +2387,11 @@
       "fr": "Nommer un net sur toutes les feuilles : les étiquettes globales de même nom sont reliées",
       "nl": "Een net op alle bladen benoemen: globale labels met dezelfde naam zijn verbonden"
     },
+    "cmdPcbGlobalLabelWords": {
+      "en": "net name on every sheet",
+      "fr": "nom de net sur toutes les feuilles",
+      "nl": "netnaam op elk blad"
+    },
     "cmdPcbHierLabel": {
       "en": "Hierarchical label",
       "fr": "Étiquette hiérarchique",
@@ -2152,6 +2412,11 @@
       "fr": "Placer des trous non métallisés, comme des trous de fixation (HOLE)",
       "nl": "Niet-gemetalliseerde gaten plaatsen, zoals montagegaten (HOLE)"
     },
+    "cmdPcbHoleWords": {
+      "en": "screw, drill, fixing",
+      "fr": "vis, percer, fixation, trou",
+      "nl": "schroef, boren, bevestiging, gat"
+    },
     "cmdPcbJunction": {
       "en": "Junction",
       "fr": "Jonction",
@@ -2162,6 +2427,11 @@
       "fr": "Relier des fils qui se croisent par un point ; une jonction en T reçoit son point d'elle-même",
       "nl": "Draden die elkaar kruisen met een punt verbinden; een T-verbinding krijgt haar punt vanzelf"
     },
+    "cmdPcbJunctionWords": {
+      "en": "dot, connect crossing wires",
+      "fr": "point, relier des fils croisés",
+      "nl": "stip, kruisende draden verbinden"
+    },
     "cmdPcbKeepOut": {
       "en": "Keep-out",
       "fr": "Zone d'exclusion",
@@ -2171,6 +2441,11 @@
       "en": "Draw a keep-out area where tracks, vias, pours or parts may not go (KEEPOUT)",
       "fr": "Dessiner une zone d'exclusion où pistes, vias, plans ou composants ne peuvent aller (KEEPOUT)",
       "nl": "Een verbodszone tekenen waar sporen, via’s, kopervlakken of onderdelen niet mogen komen (KEEPOUT)"
+    },
+    "cmdPcbKeepOutWords": {
+      "en": "forbidden area, no copper",
+      "fr": "zone interdite, sans cuivre",
+      "nl": "verboden gebied, geen koper"
     },
     "cmdPcbKicadExport": {
       "en": "Export to KiCad",
@@ -2191,6 +2466,11 @@
       "en": "Name a net on this sheet: wires with the same label are joined",
       "fr": "Nommer un net sur cette feuille : les fils de même étiquette sont reliés",
       "nl": "Een net op dit blad benoemen: draden met hetzelfde label zijn verbonden"
+    },
+    "cmdPcbLabelWords": {
+      "en": "name a wire, net name",
+      "fr": "nommer un fil, nom de net",
+      "nl": "draad benoemen, naam van een net"
     },
     "cmdPcbLengthGroup": {
       "en": "Length group",
@@ -2231,6 +2511,11 @@
       "en": "Draw the board's edge: two corners make a rectangle, P draws a polygon; an outline inside another is a cut-out",
       "fr": "Dessiner le bord de la carte : deux coins font un rectangle, P dessine un polygone ; un contour dans un autre est une découpe",
       "nl": "De rand van de printplaat tekenen: twee hoeken maken een rechthoek, P tekent een veelhoek; een omtrek binnen een andere is een uitsparing"
+    },
+    "cmdPcbOutlineWords": {
+      "en": "board shape, edge, border, contour, size of the board",
+      "fr": "forme de la carte, bord, taille de la carte, découpe",
+      "nl": "vorm van de print, rand, contour, grootte van de print, omtrek"
     },
     "cmdPcbPad": {
       "en": "Pad",
@@ -2297,10 +2582,20 @@
       "fr": "Placer l'empreinte d'un composant non placé sur la carte (R la tourne, F la met dessous)",
       "nl": "De footprint van een niet-geplaatst onderdeel op de printplaat zetten (R draait, F zet hem aan de onderkant)"
     },
+    "cmdPcbPlaceBoardWords": {
+      "en": "part, component, footprint",
+      "fr": "composant, pièce, empreinte",
+      "nl": "onderdeel, component, footprint"
+    },
     "cmdPcbPlaceTitle": {
       "en": "Place a component of your library on the sheet, gate by gate",
       "fr": "Placer un composant de votre bibliothèque sur la feuille, porte par porte",
       "nl": "Een component uit je bibliotheek op het blad plaatsen, poort per poort"
+    },
+    "cmdPcbPlaceWords": {
+      "en": "part, component, resistor, capacitor, chip, add",
+      "fr": "composant, pièce, résistance, condensateur, puce, ajouter",
+      "nl": "onderdeel, component, weerstand, condensator, chip, toevoegen"
     },
     "cmdPcbPlaceholder": {
       "en": "Placeholder",
@@ -2322,6 +2617,11 @@
       "fr": "Placer un symbole d'alimentation ou de masse, qui relie son net sur toutes les feuilles",
       "nl": "Een voedings- of massasymbool plaatsen, dat zijn net op alle bladen verbindt"
     },
+    "cmdPcbPowerWords": {
+      "en": "ground, gnd, vcc, 5v, 3v3, supply, earth",
+      "fr": "masse, gnd, vcc, 5v, 3v3, alimentation, terre",
+      "nl": "massa, aarde, gnd, vcc, 5v, 3v3, voeding"
+    },
     "cmdPcbRipup": {
       "en": "Rip up",
       "fr": "Dérouter",
@@ -2332,6 +2632,11 @@
       "fr": "Retirer des pistes et des vias de la carte : toutes, celles d'un net ou celles choisies ; les zones et les composants restent (RIPUP)",
       "nl": "Sporen en via's van de printplaat halen: alle, die van een net of de gekozen; vlakken en onderdelen blijven (RIPUP)"
     },
+    "cmdPcbRipupWords": {
+      "en": "remove tracks, unroute",
+      "fr": "supprimer les pistes",
+      "nl": "sporen verwijderen"
+    },
     "cmdPcbRoute": {
       "en": "Route",
       "fr": "Router",
@@ -2341,6 +2646,11 @@
       "en": "Route a track from a pad: walk round or shove what is in the way; V places a via (ROUTE)",
       "fr": "Router une piste depuis une pastille : contourner ou pousser ce qui gêne ; V place un via (ROUTE)",
       "nl": "Een spoor vanaf een pad routeren: om wat in de weg ligt heen lopen of het opzij duwen; V plaatst een via (ROUTE)"
+    },
+    "cmdPcbRouteWords": {
+      "en": "copper track, trace, draw copper, connect pads",
+      "fr": "piste, cuivre, tracer le cuivre, relier les pastilles",
+      "nl": "koperspoor, baan, koper tekenen, pads verbinden, sporen"
     },
     "cmdPcbRules": {
       "en": "Design rules",
@@ -2382,6 +2692,11 @@
       "fr": "Vectoriser une image sur la carte en sérigraphie, comme un logo (SILKIMAGE)",
       "nl": "Een afbeelding op de print overtrekken naar zeefdruk, zoals een logo (SILKIMAGE)"
     },
+    "cmdPcbSilkImageWords": {
+      "en": "logo",
+      "fr": "logo",
+      "nl": "logo"
+    },
     "cmdPcbStackup": {
       "en": "Stack-up",
       "fr": "Empilement",
@@ -2391,6 +2706,11 @@
       "en": "Edit the board's stack-up: each layer's material and thickness, with an impedance calculator (STACKUP)",
       "fr": "Modifier l'empilement de la carte : matériau et épaisseur de chaque couche, avec un calcul d'impédance (STACKUP)",
       "nl": "De opbouw van de print bewerken: materiaal en dikte van elke laag, met een impedantierekenaar (STACKUP)"
+    },
+    "cmdPcbStackupWords": {
+      "en": "number of layers, 4 layers, thickness",
+      "fr": "nombre de couches, 4 couches, épaisseur",
+      "nl": "aantal lagen, 4 lagen, dikte"
     },
     "cmdPcbTeardrops": {
       "en": "Teardrops",
@@ -2442,6 +2762,11 @@
       "fr": "Dessiner des fils sur la grille de 50 mil, avec un coin entre deux points",
       "nl": "Draden tekenen op het 50 mil-raster, met een hoek tussen twee punten"
     },
+    "cmdPcbWireWords": {
+      "en": "connect pins, connection, draw a connection",
+      "fr": "relier des broches, connexion",
+      "nl": "pinnen verbinden, verbinding"
+    },
     "cmdPcbZone": {
       "en": "Copper pour",
       "fr": "Plan de cuivre",
@@ -2451,6 +2776,11 @@
       "en": "Draw a copper pour for a net, filled round the copper of the other nets (ZONE)",
       "fr": "Dessiner un plan de cuivre pour un net, rempli autour du cuivre des autres nets (ZONE)",
       "nl": "Een kopervlak voor een net tekenen, gevuld rond het koper van de andere nets (ZONE)"
+    },
+    "cmdPcbZoneWords": {
+      "en": "ground plane, fill with copper, polygon",
+      "fr": "plan de masse, remplir de cuivre, polygone",
+      "nl": "massavlak, koper vullen, opvullen, vlak"
     },
     "cmdPdfAdjust": {
       "en": "Adjust PDF",
@@ -2532,6 +2862,11 @@
       "fr": "Tracer une ligne perpendiculaire à une ligne existante, ou suivant un rayon d'arc",
       "nl": "Een lijn tekenen loodrecht op een bestaande lijn, of langs een straal van een boog"
     },
+    "cmdPerpendicularWords": {
+      "en": "right angle, square, 90 degrees",
+      "fr": "angle droit, équerre, 90 degrés",
+      "nl": "haaks, rechte hoek, 90 graden"
+    },
     "cmdPlanView": {
       "en": "Plan view",
       "fr": "Vue en plan",
@@ -2552,6 +2887,11 @@
       "fr": "Créer un plan rempli à partir des lignes et arcs qui le délimitent",
       "nl": "Een gevuld vlak maken van de lijnen en bogen eromheen"
     },
+    "cmdPlaneWords": {
+      "en": "hatch, fill, area, pattern",
+      "fr": "hachure, remplissage, surface, motif",
+      "nl": "arcering, vullen, oppervlak, patroon"
+    },
     "cmdPlot": {
       "en": "Plot",
       "fr": "Imprimer",
@@ -2571,6 +2911,11 @@
       "en": "Plot sheets or model space as PDF, SVG or PNG (Ctrl+P)",
       "fr": "Imprimer des feuilles ou l'espace objet en PDF, SVG ou PNG (Ctrl+P)",
       "nl": "Bladen of modelruimte afdrukken als PDF, SVG of PNG (Ctrl+P)"
+    },
+    "cmdPlotWords": {
+      "en": "print, pdf, printer, paper",
+      "fr": "pdf, imprimante, papier, tracer",
+      "nl": "printen, pdf, printer, papier"
     },
     "cmdPoint": {
       "en": "Point",
@@ -2602,6 +2947,11 @@
       "fr": "Tracer un polygone régulier avec un nombre de côtés donné",
       "nl": "Een regelmatige veelhoek met een gekozen aantal zijden tekenen"
     },
+    "cmdPolygonWords": {
+      "en": "hexagon, triangle, regular shape",
+      "fr": "hexagone, triangle, forme régulière",
+      "nl": "zeshoek, driehoek, regelmatige vorm"
+    },
     "cmdPolyline": {
       "en": "Polyline",
       "fr": "Polyligne",
@@ -2611,6 +2961,11 @@
       "en": "Draw a connected series of line and arc segments as one object",
       "fr": "Tracer une série connectée de segments droits et d'arcs comme un seul objet",
       "nl": "Een aaneengesloten reeks lijn- en boogsegmenten als één object tekenen"
+    },
+    "cmdPolylineWords": {
+      "en": "connected lines, path",
+      "fr": "lignes reliées, tracé",
+      "nl": "aaneengesloten lijnen, pad"
     },
     "cmdQuickDim": {
       "en": "Quick dimensions",
@@ -2632,6 +2987,11 @@
       "fr": "Sélectionner tous les objets qui correspondent à une propriété ou à une valeur",
       "nl": "Alle objecten selecteren die overeenkomen met een eigenschap of waarde"
     },
+    "cmdQuickSelectWords": {
+      "en": "filter, find shapes, select similar",
+      "fr": "filtrer, trouver des formes, semblables",
+      "nl": "filteren, vormen zoeken, gelijkaardige"
+    },
     "cmdRay": {
       "en": "Ray",
       "fr": "Demi-droite",
@@ -2651,6 +3011,11 @@
       "en": "Draw a rectangle from two opposite corners",
       "fr": "Tracer un rectangle à partir de deux coins opposés",
       "nl": "Een rechthoek tekenen vanuit twee overstaande hoeken"
+    },
+    "cmdRectangleWords": {
+      "en": "square, box",
+      "fr": "carré, boîte",
+      "nl": "vierkant, kader"
     },
     "cmdRedo": {
       "en": "Redo",
@@ -2732,6 +3097,11 @@
       "fr": "Faire pivoter les objets sélectionnés autour d'un point",
       "nl": "De geselecteerde objecten rond een punt draaien"
     },
+    "cmdRotateWords": {
+      "en": "turn, spin",
+      "fr": "tourner, pivoter",
+      "nl": "draaien, kantelen"
+    },
     "cmdSaveNow": {
       "en": "Save now",
       "fr": "Enregistrer maintenant",
@@ -2756,6 +3126,11 @@
       "en": "Make the selected objects larger or smaller from a base point",
       "fr": "Agrandir ou réduire les objets sélectionnés à partir d'un point de base",
       "nl": "De geselecteerde objecten vanuit een basispunt groter of kleiner maken"
+    },
+    "cmdScaleWords": {
+      "en": "resize, bigger, smaller, enlarge",
+      "fr": "redimensionner, agrandir, réduire",
+      "nl": "vergroten, verkleinen, grootte wijzigen"
     },
     "cmdSelect": {
       "en": "Select (rectangle)",
@@ -2791,6 +3166,11 @@
       "en": "Select objects by dragging a rectangle",
       "fr": "Sélectionner des objets en traçant un rectangle",
       "nl": "Objecten selecteren met een sleeprechthoek"
+    },
+    "cmdSelectWords": {
+      "en": "pointer, arrow, cursor",
+      "fr": "pointeur, flèche",
+      "nl": "aanwijzer, pijl"
     },
     "cmdSetCrs": {
       "en": "Set the coordinate system",
@@ -2902,6 +3282,11 @@
       "fr": "Tracer une courbe lisse passant par une série de points",
       "nl": "Een vloeiende kromme door een reeks punten tekenen"
     },
+    "cmdSplineWords": {
+      "en": "smooth curve, free curve",
+      "fr": "courbe lisse, courbe libre",
+      "nl": "vloeiende kromme, vrije kromme"
+    },
     "cmdSplit": {
       "en": "Split",
       "fr": "Scinder",
@@ -2912,6 +3297,11 @@
       "fr": "Scinder un objet en deux à un endroit, ou un objet fermé à deux endroits",
       "nl": "Een object in twee splitsen op een plaats, of een gesloten object op twee plaatsen"
     },
+    "cmdSplitWords": {
+      "en": "cut in two",
+      "fr": "couper en deux",
+      "nl": "in twee knippen, doorknippen"
+    },
     "cmdStretch": {
       "en": "Stretch",
       "fr": "Étirer",
@@ -2921,6 +3311,11 @@
       "en": "Move the points inside a crossing window, stretching the objects attached to them",
       "fr": "Déplacer les points d'une fenêtre de capture en étirant les objets qui y sont attachés",
       "nl": "De punten binnen een kruisvenster verplaatsen en de eraan vastzittende objecten rekken"
+    },
+    "cmdStretchWords": {
+      "en": "make longer, deform",
+      "fr": "allonger, déformer",
+      "nl": "uitrekken, langer maken, vervormen"
     },
     "cmdSurveyIntersectBearingDistance": {
       "en": "Intersection of a bearing and a distance",
@@ -3037,6 +3432,11 @@
       "fr": "Placer une ligne de texte",
       "nl": "Een enkele regel tekst plaatsen"
     },
+    "cmdTextWords": {
+      "en": "write, letters, label",
+      "fr": "écrire, lettres",
+      "nl": "schrijven, letters, opschrift"
+    },
     "cmdTexttofront": {
       "en": "Text to front",
       "fr": "Texte au premier plan",
@@ -3152,6 +3552,11 @@
       "fr": "Couper des objets à l'endroit où ils croisent une limite",
       "nl": "Objecten afknippen op de plaats waar ze een grens kruisen"
     },
+    "cmdTrimWords": {
+      "en": "cut off, shorten, remove the rest",
+      "fr": "couper, raccourcir",
+      "nl": "afknippen, inkorten, wegknippen"
+    },
     "cmdTypedNumbers": {
       "en": "Typed numbers",
       "fr": "Nombres saisis",
@@ -3227,6 +3632,11 @@
       "fr": "Annuler",
       "nl": "Ongedaan maken"
     },
+    "cmdUndoWords": {
+      "en": "go back, mistake",
+      "fr": "revenir, erreur",
+      "nl": "terug, fout"
+    },
     "cmdUngroup": {
       "en": "Ungroup",
       "fr": "Dissocier",
@@ -3237,6 +3647,11 @@
       "fr": "Dissoudre un groupe en objets distincts",
       "nl": "Een groep opheffen tot afzonderlijke objecten"
     },
+    "cmdUngroupWords": {
+      "en": "take a group apart",
+      "fr": "défaire un groupe",
+      "nl": "groep uit elkaar halen"
+    },
     "cmdUnisolateobjects": {
       "en": "Show all objects",
       "fr": "Afficher tous les objets",
@@ -3246,6 +3661,11 @@
       "en": "Show all hidden objects again",
       "fr": "Afficher à nouveau tous les objets masqués",
       "nl": "Alle verborgen objecten weer tonen"
+    },
+    "cmdUnisolateobjectsWords": {
+      "en": "unhide, visible again",
+      "fr": "de nouveau visible",
+      "nl": "terug zichtbaar"
     },
     "cmdUpdateField": {
       "en": "Update fields",
@@ -3366,6 +3786,11 @@
       "en": "Draw a construction line that extends infinitely in both directions",
       "fr": "Tracer une droite de construction qui se prolonge à l'infini dans les deux sens",
       "nl": "Een constructielijn tekenen die in beide richtingen oneindig doorloopt"
+    },
+    "cmdXlineWords": {
+      "en": "guide line, infinite line, help line",
+      "fr": "ligne de guidage, ligne infinie",
+      "nl": "hulplijn, oneindige lijn"
     },
     "codeColorOwn": {
       "en": "A colour of its own",
@@ -3935,9 +4360,9 @@
       "nl": "De lijst sluiten zonder een opdracht uit te voeren"
     },
     "commandPaletteSearchTitle": {
-      "en": "Filter the commands by name or alias",
-      "fr": "Filtrer les commandes par nom ou alias",
-      "nl": "De opdrachten filteren op naam of alias"
+      "en": "Say what you want to do, in your own words",
+      "fr": "Dites ce que vous voulez faire, avec vos mots",
+      "nl": "Zeg wat u wilt doen, in uw eigen woorden"
     },
     "commandPlaceholder": {
       "en": "Type a command",
@@ -4943,6 +5368,11 @@
       "en": "{0} has no footprint",
       "fr": "{0} n'a pas d'empreinte",
       "nl": "{0} heeft geen footprint"
+    },
+    "ercCodeOutlineOpen": {
+      "en": "The outline is open here: this end meets no other",
+      "fr": "Le contour est ouvert ici : cette extrémité n'en rejoint aucune autre",
+      "nl": "De omtrek is hier open: dit uiteinde raakt geen ander"
     },
     "ercCodePadOutsideCourtyard": {
       "en": "Pad {0} sticks out of the courtyard",
@@ -7559,10 +7989,20 @@
       "fr": "Sélectionner le contenu du polygone",
       "nl": "Selecteer wat de veelhoek bevat"
     },
+    "layerChooseTitle": {
+      "en": "draw on this layer",
+      "fr": "dessiner sur ce calque",
+      "nl": "op deze laag tekenen"
+    },
     "layerColour": {
       "en": "Colour",
       "fr": "Couleur",
       "nl": "Kleur"
+    },
+    "layerCurrent": {
+      "en": "New shapes go on:",
+      "fr": "Les nouvelles formes vont sur :",
+      "nl": "Nieuwe vormen komen op:"
     },
     "layerFrozen": {
       "en": "Frozen",
@@ -7638,6 +8078,11 @@
       "en": "Show, hide and lock the layers of the drawing",
       "fr": "Afficher, masquer et verrouiller les calques du dessin",
       "nl": "De lagen van de tekening tonen, verbergen en vergrendelen"
+    },
+    "layersWords": {
+      "en": "current layer, visibility, colour",
+      "fr": "calque courant, visibilité, couleur",
+      "nl": "huidige laag, zichtbaarheid, kleur"
     },
     "lead": {
       "en": "CAD for land surveyors, in the browser. Mercator is being built: drawings open in the editor from Stage 1.",
@@ -8239,6 +8684,11 @@
       "fr": "Mesurer l'angle entre deux droites à partir de son sommet",
       "nl": "De hoek tussen twee lijnen meten vanaf het hoekpunt"
     },
+    "measureAngleWords": {
+      "en": "degrees",
+      "fr": "degrés",
+      "nl": "graden"
+    },
     "measureArea": {
       "en": "Area",
       "fr": "Surface",
@@ -8249,6 +8699,11 @@
       "fr": "Mesurer la surface délimitée par une série de points",
       "nl": "De oppervlakte binnen een reeks punten meten"
     },
+    "measureAreaWords": {
+      "en": "surface, square metres, size",
+      "fr": "superficie, mètres carrés",
+      "nl": "oppervlak, vierkante meter, grootte"
+    },
     "measureDistance": {
       "en": "Distance",
       "fr": "Distance",
@@ -8258,6 +8713,11 @@
       "en": "Measure the distance between two points",
       "fr": "Mesurer la distance entre deux points",
       "nl": "De afstand tussen twee punten meten"
+    },
+    "measureDistanceWords": {
+      "en": "length, how far, ruler",
+      "fr": "longueur, règle",
+      "nl": "lengte, hoe ver, meetlat"
     },
     "measureEnd": {
       "en": "End",
@@ -10745,14 +11205,14 @@
       "nl": "Ja"
     },
     "paletteEmpty": {
-      "en": "No command found",
-      "fr": "Aucune commande trouvée",
-      "nl": "Geen opdracht gevonden"
+      "en": "No tool found. Try another word.",
+      "fr": "Aucun outil trouvé. Essayez un autre mot.",
+      "nl": "Geen functie gevonden. Probeer een ander woord."
     },
     "paletteSearch": {
-      "en": "Search commands",
-      "fr": "Rechercher une commande",
-      "nl": "Zoek een opdracht"
+      "en": "Search tools",
+      "fr": "Rechercher un outil",
+      "nl": "Zoek een functie"
     },
     "panelDeltaTitle": {
       "en": "Δ: how much longer the line becomes (negative: shorter)",
@@ -11273,6 +11733,11 @@
       "en": "World",
       "fr": "Monde",
       "nl": "Wereld"
+    },
+    "pcb3dTab": {
+      "en": "3D view",
+      "fr": "Vue 3D",
+      "nl": "3D-weergave"
     },
     "pcbBoard3dFitTitle": {
       "en": "Frame the whole board",
@@ -12284,6 +12749,161 @@
       "fr": "Désactivée",
       "nl": "Uit"
     },
+    "pcbLayerCopperBottom": {
+      "en": "Copper, bottom",
+      "fr": "Cuivre, dessous",
+      "nl": "Koper, onderkant"
+    },
+    "pcbLayerCopperInner": {
+      "en": "Copper, inner {n}",
+      "fr": "Cuivre, interne {n}",
+      "nl": "Koper, binnen {n}"
+    },
+    "pcbLayerCopperTop": {
+      "en": "Copper, top",
+      "fr": "Cuivre, dessus",
+      "nl": "Koper, bovenkant"
+    },
+    "pcbLayerCourtyardBottom": {
+      "en": "Courtyard, bottom",
+      "fr": "Encombrement, dessous",
+      "nl": "Vrije ruimte, onderkant"
+    },
+    "pcbLayerCourtyardTop": {
+      "en": "Courtyard, top",
+      "fr": "Encombrement, dessus",
+      "nl": "Vrije ruimte, bovenkant"
+    },
+    "pcbLayerDrawsKeepOut": {
+      "en": "This layer holds keep-out areas, so you draw one.",
+      "fr": "Ce calque contient les zones d'exclusion : vous en dessinez une.",
+      "nl": "Deze laag bevat verboden zones, dus je tekent er een."
+    },
+    "pcbLayerDrawsTrack": {
+      "en": "On a copper layer a line is a track, so this is Route.",
+      "fr": "Sur un calque de cuivre, une ligne est une piste : voici Router.",
+      "nl": "Op een koperlaag is een lijn een spoor, dus dit is Routeren."
+    },
+    "pcbLayerDrawsZone": {
+      "en": "On a copper layer this is an area of copper, so this is Zone.",
+      "fr": "Sur un calque de cuivre, ceci est une surface de cuivre : voici Zone.",
+      "nl": "Op een koperlaag is dit een kopervlak, dus dit is Zone."
+    },
+    "pcbLayerFabBottom": {
+      "en": "Assembly, bottom",
+      "fr": "Assemblage, dessous",
+      "nl": "Assemblage, onderkant"
+    },
+    "pcbLayerFabTop": {
+      "en": "Assembly, top",
+      "fr": "Assemblage, dessus",
+      "nl": "Assemblage, bovenkant"
+    },
+    "pcbLayerKeepOut": {
+      "en": "Keep-out",
+      "fr": "Exclusion",
+      "nl": "Verboden zone"
+    },
+    "pcbLayerKeepOutAreas": {
+      "en": "The keep-out layer holds areas only. Draw one with Keep-out, or choose another layer.",
+      "fr": "Le calque d'exclusion ne contient que des surfaces. Utilisez Zone d'exclusion, ou choisissez un autre calque.",
+      "nl": "De laag met verboden zones bevat alleen vlakken. Teken er een met Verboden zone, of kies een andere laag."
+    },
+    "pcbLayerMaskBottom": {
+      "en": "Solder mask, bottom",
+      "fr": "Vernis épargne, dessous",
+      "nl": "Soldeermasker, onderkant"
+    },
+    "pcbLayerMaskTop": {
+      "en": "Solder mask, top",
+      "fr": "Vernis épargne, dessus",
+      "nl": "Soldeermasker, bovenkant"
+    },
+    "pcbLayerOutline": {
+      "en": "Board outline",
+      "fr": "Contour de la carte",
+      "nl": "Omtrek van de printplaat"
+    },
+    "pcbLayerOutlineLines": {
+      "en": "The outline layer holds the board's edge, which is a line. Choose another layer for a fill.",
+      "fr": "Le calque du contour contient le bord de la carte, une ligne. Choisissez un autre calque pour un remplissage.",
+      "nl": "De omtreklaag bevat de rand van de printplaat, een lijn. Kies een andere laag voor een vulling."
+    },
+    "pcbLayerPasteBottom": {
+      "en": "Solder paste, bottom",
+      "fr": "Pâte à braser, dessous",
+      "nl": "Soldeerpasta, onderkant"
+    },
+    "pcbLayerPasteTop": {
+      "en": "Solder paste, top",
+      "fr": "Pâte à braser, dessus",
+      "nl": "Soldeerpasta, bovenkant"
+    },
+    "pcbLayerSchematic": {
+      "en": "Schematic",
+      "fr": "Schéma",
+      "nl": "Schema"
+    },
+    "pcbLayerSilkBottom": {
+      "en": "Silkscreen, bottom",
+      "fr": "Sérigraphie, dessous",
+      "nl": "Zeefdruk, onderkant"
+    },
+    "pcbLayerSilkTop": {
+      "en": "Silkscreen, top",
+      "fr": "Sérigraphie, dessus",
+      "nl": "Zeefdruk, bovenkant"
+    },
+    "pcbLayerWires": {
+      "en": "Wires",
+      "fr": "Fils",
+      "nl": "Draden"
+    },
+    "pcbLayersBoard": {
+      "en": "Board layers",
+      "fr": "Calques de la carte",
+      "nl": "Lagen van de printplaat"
+    },
+    "pcbLayersCopper": {
+      "en": "Copper",
+      "fr": "Cuivre",
+      "nl": "Koper"
+    },
+    "pcbLayersDim": {
+      "en": "Dim the other layers",
+      "fr": "Estomper les autres calques",
+      "nl": "Andere lagen dimmen"
+    },
+    "pcbLayersDimTitle": {
+      "en": "Show the layer you draw on at full strength, and the others faintly",
+      "fr": "Afficher le calque de dessin normalement et les autres en estompé",
+      "nl": "De laag waarop je tekent gewoon tonen, en de andere vaag"
+    },
+    "pcbLayersKeepOut": {
+      "en": "Keep-out",
+      "fr": "Exclusion",
+      "nl": "Verboden zones"
+    },
+    "pcbLayersOther": {
+      "en": "Other layers",
+      "fr": "Autres calques",
+      "nl": "Andere lagen"
+    },
+    "pcbLayersOutline": {
+      "en": "Outline",
+      "fr": "Contour",
+      "nl": "Omtrek"
+    },
+    "pcbLayersSheet": {
+      "en": "On the sheet",
+      "fr": "Sur la feuille",
+      "nl": "Op het blad"
+    },
+    "pcbLayersSilk": {
+      "en": "Silkscreen",
+      "fr": "Sérigraphie",
+      "nl": "Zeefdruk"
+    },
     "pcbLayoutTab": {
       "en": "PCB layout",
       "fr": "Circuit imprimé",
@@ -12678,6 +13298,16 @@
       "en": "From a drawing…",
       "fr": "D'un dessin…",
       "nl": "Uit een tekening…"
+    },
+    "pcbOutlineHintOpen": {
+      "en": "The outline is not closed yet. Loose ends: {n}.",
+      "fr": "Le contour n'est pas encore fermé. Extrémités libres : {n}.",
+      "nl": "De omtrek is nog niet gesloten. Losse uiteinden: {n}."
+    },
+    "pcbOutlineHintShow": {
+      "en": "Show me",
+      "fr": "Montrer",
+      "nl": "Toon mij"
     },
     "pcbOutputCancelTitle": {
       "en": "Close without making a file",
@@ -21429,10 +22059,30 @@
       "fr": "Vues",
       "nl": "Weergaven"
     },
+    "toolInDesign": {
+      "en": "Works in a PCB design",
+      "fr": "Fonctionne dans une conception de circuit imprimé",
+      "nl": "Werkt in een printontwerp"
+    },
+    "toolInPart": {
+      "en": "Works in a symbol or a footprint",
+      "fr": "Fonctionne dans un symbole ou une empreinte",
+      "nl": "Werkt in een symbool of een footprint"
+    },
+    "toolInStyle": {
+      "en": "Works in a style drawing",
+      "fr": "Fonctionne dans un dessin de style",
+      "nl": "Werkt in een stijltekening"
+    },
     "toolLasso": {
       "en": "Lasso select",
       "fr": "Sélection au lasso",
       "nl": "Lassoselectie"
+    },
+    "toolNotInPcb": {
+      "en": "Works in a survey drawing",
+      "fr": "Fonctionne dans un dessin de relevé",
+      "nl": "Werkt in een opmetingstekening"
     },
     "toolPan": {
       "en": "Pan",
@@ -22216,6 +22866,11 @@
       "fr": "Mercator ne lit pas ce type de fichier. L'envoi accepte les dessins (DWG, DXF, PYT), les bibliothèques Pythagoras (LIB) et les levés Trimble (.job ou JobXML).",
       "nl": "Mercator leest dit soort bestand niet. Uploaden kan met tekeningen (DWG, DXF, PYT), Pythagoras-bibliotheken (LIB) en Trimble-opmetingen (.job of JobXML)."
     },
+    "viewer3dTabTitle": {
+      "en": "Show the board in 3D, beside the drawing",
+      "fr": "Montrer la carte en 3D, à côté du dessin",
+      "nl": "De printplaat in 3D tonen, naast de tekening"
+    },
     "viewerAngleUnitTitle": {
       "en": "Choose the unit the angles are shown in",
       "fr": "Choisir l'unité d'affichage des angles",
@@ -22317,9 +22972,9 @@
       "nl": "De tekening wordt geopend"
     },
     "viewerPaletteTitle": {
-      "en": "Find and run any command",
-      "fr": "Trouver et lancer une commande",
-      "nl": "Een opdracht zoeken en uitvoeren"
+      "en": "Find any tool and run it",
+      "fr": "Trouver un outil et le lancer",
+      "nl": "Een functie zoeken en uitvoeren"
     },
     "viewerPropertiesTitle": {
       "en": "Show or hide the properties of the selected objects",
@@ -22576,6 +23231,11 @@
       "fr": "Zoomer pour afficher le dessin entier",
       "nl": "Zoomen tot de hele tekening zichtbaar is"
     },
+    "zoomExtentsWords": {
+      "en": "show everything, fit",
+      "fr": "tout afficher",
+      "nl": "alles tonen, passend"
+    },
     "zoomIn": {
       "en": "Zoom in",
       "fr": "Zoom avant",
@@ -22605,6 +23265,11 @@
       "en": "Zoom in on an area drawn as a rectangle",
       "fr": "Zoomer sur une zone tracée sous forme de rectangle",
       "nl": "Inzoomen op een gebied dat als rechthoek wordt getekend"
+    },
+    "zoomWindowWords": {
+      "en": "enlarge a part, magnify",
+      "fr": "agrandir une partie",
+      "nl": "deel vergroten, inzoomen"
     }
   },
   "model": {

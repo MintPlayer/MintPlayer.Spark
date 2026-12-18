@@ -130,7 +130,17 @@
         @if (styleDrawing()) {
           <app-styles-panel [host]="v.styles" [name]="v.name()" [starter]="isStarter(key() ?? '')" [attr.data-tool-window]="pane" />
         } @else {
-          <app-layer-list class="layers-window" [layers]="v.layers()" (changed)="v.setLayer($event.index, $event.change)" [attr.data-tool-window]="pane" />
+          <app-layer-list
+            class="layers-window"
+            [layers]="v.layers()"
+            [space]="v.layerSpace()"
+            [current]="v.toolLayer()?.name ?? null"
+            [dim]="v.dimOtherLayers()"
+            (dimChange)="v.dimOtherLayers.set($event)"
+            (chosen)="v.chooseLayer($event)"
+            (changed)="v.setLayer($event.index, $event.change)"
+            [attr.data-tool-window]="pane"
+          />
         }
       }
     } @else if (pane === pointsPane) {

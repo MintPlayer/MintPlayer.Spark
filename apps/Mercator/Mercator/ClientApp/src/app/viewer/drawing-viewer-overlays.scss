@@ -66,6 +66,7 @@
   }
 
   /* PCB PRD §5.9 A10: a part the active variant leaves off, crossed. */
+  .open,
   .unfitted {
     fill: none;
     stroke: #e5533d;

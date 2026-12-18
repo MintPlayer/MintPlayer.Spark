@@ -1,0 +1,35 @@
+// The header's search box: a button that looks like the field it opens.
+.box {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 16rem;
+  padding: 0.3rem 0.6rem;
+  color: var(--bs-secondary-color);
+  text-align: start;
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--bs-body-color);
+    border-color: var(--bs-primary);
+  }
+
+  // The drawing's toolbar has a magnifier below this width (drawing-viewer.component.scss).
+  @media (min-width: 768px) {
+    display: flex;
+  }
+}
+
+.text {
+  flex: 1 1 auto;
+}
+
+.key {
+  color: inherit;
+  font-size: 0.75rem;
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+}

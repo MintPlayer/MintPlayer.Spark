@@ -84,8 +84,8 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
           }
           return runs;
         }),
-      // §5.9 A8: the teardrops, copper the other nets' pours keep clear of and their own net's join.
-      polygons: model.teardrops.filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
+      // §5.9 A8: the teardrops and the areas drawn as copper, which the other nets' pours keep clear of and their own net's join.
+      polygons: [...model.teardrops, ...model.areas].filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
     };
   }
   const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), design));
@@ -224,6 +224,7 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
     for (let copper = via.from; copper <= via.to; copper++) mask |= 1 << copper;
     connectivity.addCapsule(via.id, 0, mask, via.x, via.y, via.x, via.y, via.diameter, via.net);
   }
+  for (const area of model.areas) connectivity.addPolygon(area.id, 0, 1 << area.layer, [...area.points], area.net);
   let piece = 2_000_000_000;
   for (const zone of model.zones) {
     for (const points of holeFreePieces(fills.get(String(zone.id)) ?? [])) connectivity.addPolygon(piece--, 0, 1 << zone.layer, points, zone.net);
@@ -232,8 +233,8 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 }
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
-export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, outlined: false, parts: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, layer?: string): Promise<PcbBoardView> {
+  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
   const nets = new Set<number>();
@@ -244,10 +245,11 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
   return {
     copperCount: model.copperCount,
     outlined: model.outlines.length > 0,
+    openEnds: model.openEnds,
     parts: model.footprints.length,
     ratsnest,
     fills: drawn,
-    fillTiles: fillTiles(host, document, drawn),
+    fillTiles: fillTiles(host, document, drawn, layer),
     unfitted: await unfittedMarks(host, document, design),
   };
 }
@@ -257,10 +259,11 @@ const FILL_TRANSPARENCY = 55;
 
 /**
  * The fills as tiles the page lays under the board's vectors (followups PRD D20, #894), each polygon a solid hatch on its zone's copper
- * layer, so it takes that layer's colour and is hidden with it: the current layer's in `active`, drawn last, the others in `below`.
+ * layer, so it takes that layer's colour and is hidden with it: the current layer's (the page's, or the drawing's own) in `active`, drawn last,
+ * the others in `below`.
  */
-export function fillTiles(host: StylesHost, document: CadDocument, fills: PcbBoardView['fills']): PcbBoardView['fillTiles'] {
-  const current = document.header.currentLayerName.toUpperCase();
+export function fillTiles(host: StylesHost, document: CadDocument, fills: PcbBoardView['fills'], layer?: string): PcbBoardView['fillTiles'] {
+  const current = (layer ?? document.header.currentLayerName).toUpperCase();
   const below: Hatch[] = [];
   const active: Hatch[] = [];
   for (const { copper, loops } of fills) {
@@ -348,6 +351,7 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   for (const zone of model.zones) {
     for (const points of holeFreePieces(fills.get(String(zone.id)) ?? [])) board.zones.push(Object.assign(new BoardZoneFill(), { id: zone.id, net: zone.net, layer: zone.layer, points }));
   }
+  for (const area of model.areas) board.zones.push(Object.assign(new BoardZoneFill(), { id: area.id, net: area.net, layer: area.layer, points: [...area.points] }));
   for (const outline of model.outlines) board.outlines.push(Object.assign(new BoardOutline(), { id: outline.id, points: [...outline.points] }));
   for (const silk of model.silk) board.silk.push(Object.assign(new BoardSilk(), silk));
   for (const courtyard of model.courtyards) board.courtyards.push(Object.assign(new BoardCourtyard(), { ...courtyard, points: [...courtyard.points] }));
@@ -391,20 +395,26 @@ export async function pcbDrc(host: StylesHost, document: CadDocument, design: Pc
   const owner = hex(board.handle);
   // A board's marker names no sheet; its owner is model space, where "Show" goes.
   const sheet = '';
-  return drc(drcBoard(model, fills, design), drcRules(design)).map((marker): PcbMarker => {
-    const args = [...marker.args];
-    const key = markerKey(marker.code, sheet, marker.x, marker.y, args);
+  const found = (code: string, severity: PcbMarker['severity'], x: number, y: number, args: string[], items: readonly number[]): PcbMarker => {
+    const key = markerKey(code, sheet, x, y, args);
     return {
-      code: marker.code,
-      severity: marker.severity === DrcSeverity.Error ? 'error' : 'warning',
+      code,
+      severity,
       sheet,
       owner,
-      x: marker.x,
-      y: marker.y,
+      x,
+      y,
       args,
-      handles: [...new Set(marker.items.map((id) => model.handleOf.get(id)).filter((handle): handle is string => handle !== undefined))],
+      handles: [...new Set(items.map((id) => model.handleOf.get(id)).filter((handle): handle is string => handle !== undefined))],
       key,
       excluded: excluded.get(key) ?? null,
     };
-  });
+  };
+  return [
+    // D37 of the command UI PRD: what does not close is not cut. Without any edge there is no board; beside one it is a line too many.
+    ...model.openEnds.map(([x, y]) => found('outlineOpen', model.outlines.length === 0 ? 'error' : 'warning', x, y, [], [])),
+    ...drc(drcBoard(model, fills, design), drcRules(design)).map((marker) =>
+      found(marker.code, marker.severity === DrcSeverity.Error ? 'error' : 'warning', marker.x, marker.y, [...marker.args], marker.items),
+    ),
+  ];
 }

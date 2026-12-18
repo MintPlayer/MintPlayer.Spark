@@ -84,6 +84,7 @@
         <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
+          <path class="open" [attr.d]="pcb.open" [attr.data-pcb-outline-open]="pcb.open === '' ? null : ''" />
           <path class="probe" [attr.d]="pcb.probe" />
           <path class="shown" [attr.d]="pcb.shown" [attr.data-pcb-shown-marker]="pcb.shown === '' ? null : ''" />
         </g>
@@ -295,8 +296,8 @@
     <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>
   }
   @if (outlineHint(); as hint) {
-    <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7): what to do first. -->
-    <app-pcb-outline-hint [class.beside]="hint === 'parts'" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" [attr.data-pcb-outline-hint]="hint" />
+    <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7), or with one that does not close (D37): what to do first. -->
+    <app-pcb-outline-hint [class.beside]="hint !== 'empty'" [looseEnds]="pcbOverlay.view()?.openEnds?.length ?? 0" (showEnd)="showOpenEnd()" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" [attr.data-pcb-outline-hint]="hint" />
   }
   @if (snapMenu(); as m) {
     <!-- Shift + right click (§5.39): the object snap for the next point only. -->
@@ -649,9 +650,10 @@
         <spark-icon name="terminal" />
       </button>
     }
+    <!-- The page's header has a search box where there is room (shell/tool-search-box.component.ts). -->
     <button
       type="button"
-      class="tool"
+      class="tool find"
       [title]="('app.viewerPaletteTitle' | t) + keyTip('palette')"
       [attr.aria-label]="'app.cmdPalette' | t"
       (click)="paletteOpen.set(true)"
@@ -673,7 +675,9 @@
     <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as one group of buttons in a toolbar of their own
          (owner, §5.54 and §5.56 D91). -->
     <bs-button-group class="layout-buttons" [label]="'app.windowLayouts' | t" data-bs-theme="dark" data-viewer-layouts>
-      @for (layout of layouts(); track layout.owner; let i = $index) {
+      @for (tab of layoutTabs(); track tab.layout.owner) {
+        @let layout = tab.layout;
+        @let i = tab.index;
         <button
           type="button"
           [color]="i === activeLayout() ? colors.primary : colors.secondary"
@@ -690,13 +694,20 @@
           {{ layout.model ? modelName() : layout.name }}
         </button>
       }
+      @if (isDesign() && barsOutside()) {
+        <button type="button" [color]="colors.secondary" (click)="runCommand(board3dCommand)" [title]="'app.viewer3dTabTitle' | t" data-viewer-3d>
+          <spark-icon name="tool-pcbBoard3d" />
+          {{ 'app.pcb3dTab' | t }}
+        </button>
+      }
     </bs-button-group>
     @if (barsOutside() && layouts().length > 1) {
       <!-- Two sketches or more at once (§5.56, D81): an item opens its sketch beside the active one, or closes it again. -->
       <button type="button" class="tool menu" [title]="'app.viewerSideBySideTitle' | t" [attr.aria-label]="'app.sideBySide' | t" data-viewer-side-by-side>
         <spark-icon name="layout-split" />
         <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="askLayout($event.value, true)">
-          @for (layout of layouts(); track layout.owner) {
+          @for (tab of layoutTabs(); track tab.layout.owner) {
+            @let layout = tab.layout;
             <!-- The last one open stays. -->
             <bs-dropdown-item
               [value]="layout.owner"
@@ -848,7 +859,15 @@
 />
 <app-import-dialog [(open)]="importOpen" [running]="importRunning()" [message]="importMessage()" (start)="startImport($event)" [dropped]="importFile()" (pointsPicked)="importPointsOf($event)" />
 <app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
-<app-layers-panel [(open)]="layersOpen" [layers]="layers()" (changed)="setLayer($event.index, $event.change)" />
+<app-layers-panel
+  [(open)]="layersOpen"
+  [layers]="layers()"
+  [space]="layerSpace()"
+  [current]="toolLayer()?.name ?? null"
+  [(dim)]="dimOtherLayers"
+  (chosen)="chooseLayer($event)"
+  (changed)="setLayer($event.index, $event.change)"
+/>
 @if (editable()) {
   <app-snapshots-dialog [(open)]="snapshotsOpen" [key]="key()" [origin]="editSession.origin" (restored)="reopenDrawing()" />
   <app-set-crs-dialog [(open)]="setCrsOpen" [key]="key()" [crs]="crs()" [liesIn]="liesIn()" [saved]="savedFirst" (changed)="reopenDrawing()" />

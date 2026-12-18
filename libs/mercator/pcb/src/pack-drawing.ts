@@ -94,6 +94,7 @@ export const DESIGN_LAYERS: readonly PartLayer[] = [
   { name: PCB_WIRE_LAYER, role: PcbLayerRole.Schematic, copper: -1 },
   ...FOOTPRINT_LAYERS,
   { name: 'Edge.Cuts', role: PcbLayerRole.Outline, copper: -1 },
+  { name: 'KeepOut', role: PcbLayerRole.KeepOut, copper: -1 },
 ];
 
 /**

@@ -15,10 +15,15 @@ export interface PaletteEntry {
   aliases: readonly string[];
   /** The command's first key as the user's keymap shows it (D22); empty when it has none. */
   key?: string;
+  /** Its button's icon; none for a command without a button. */
+  icon?: string;
+  /** Where its button stands, or why it is of no use in this drawing (docs/mercator_command_ui_PRD.md D16). */
+  place?: string;
 }
 
 /**
- * The command palette (Ctrl+K, D30, PRD §5.34): a search over the registry, which matches the localized names too.
+ * The command palette (Ctrl+K, D30, PRD §5.34), the search box of the page's header: the tools by what a user calls them (tool-search.ts). A
+ * match shows where its button stands, to find it there the next time.
  * The arrows move the choice, Enter runs it, and Escape closes the palette.
  */
 @Component({
@@ -41,7 +46,7 @@ export interface PaletteEntry {
 })
 export class CommandPaletteComponent {
   readonly open = model(false);
-  /** The matches for a query, best first: the registry's search. */
+  /** The matches for a query, best first. */
   readonly search = input.required<(query: string) => readonly PaletteEntry[]>();
   readonly chosen = output<string>();
 

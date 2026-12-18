@@ -180,7 +180,8 @@ export async function ripupCommand(
   picked: readonly SelectedEntity[],
 ): Promise<{ command: Command; removed: number }> {
   const model = await readBoard(host, document);
-  const routing = [...model.tracks, ...model.vias];
+  // A logo, a letter or a footprint's own copper is no routing, and its handle may be the whole footprint's.
+  const routing = [...model.tracks.filter((track) => track.kind !== 'drawing'), ...model.vias];
   const handles = ripupHandles(routing, [...routing, ...model.zones], scope, new Set(picked.map((entity) => entity.handle)));
   const copies = await copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
   return { command: copies.length === 0 ? emptyCommand(name) : eraseCommand(name, copies.map((copy) => copy.records)), removed: copies.length };

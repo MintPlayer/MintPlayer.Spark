@@ -11,7 +11,7 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 - **NOW:** `feat/mercator-command-ui`. M1 is built; M2, the search, is being built (`libs/node_packages/word-search`).
 - **Next:** the board's tools, M3–M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
-- **Q6 is open:** one pull request for all of it, or one per group of milestones.
+- **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
 
@@ -245,6 +245,9 @@ Two researchers read the programs' own documentation; what a page did not say is
     pads".
   - "The autoplace + autoroute functionality", and "The 3D viewer".
 
+- **D47 — One pull request for everything in this repository** (Q6), queued when it is done: "Single pull-request - yes when done you can queue
+  it". ng-bootstrap's is its own (D20).
+
 ### Claude's proposals
 
 **Opening and switching**
@@ -371,11 +374,7 @@ Two researchers read the programs' own documentation; what a page did not say is
 
 ## 5. Questions for the owner
 
-- **Q6 — One pull request for everything, or one per group of milestones?** **Recommended:** one per group, as for the PCB design (#851): first
-  M1–M3, then M4–M6, M7–M8, M9–M11 and M12. What is finished helps at once, and D35 is a defect in production. The trap: the buttons move twice, once for
-  the new tools and once for the tidy layouts.
-
-**Q1–Q5 were answered on 2026-12-18** (D21–D25). They stay here for the options that were weighed.
+**All answered on 2026-12-18** (D21–D25, D47). They stay here for the options that were weighed.
 
 - **Q1 — Which set does a user get who never chose one?** TC D23 says "All tools", so that no button disappears.
   - A: "Essential", for everyone who never chose or changed a set. **Recommended:** the clutter is what a new user meets first. The trap: an
@@ -393,6 +392,9 @@ Two researchers read the programs' own documentation; what a page did not say is
 - **Q5 — Should Mercator start and edit without a connection?** **Recommended:** not in this work. The search will not stand in its way. It
   means keeping texts and drawings in the browser and merging edits made meanwhile, and it reverses D5 of the Mercator PRD. If wanted,
   it deserves an issue of its own.
+- **Q6 — One pull request for everything, or one per group of milestones?** **Recommended:** one per group, so that what is finished helps at once and
+  D35's defect is gone from production first. The trap: the buttons move twice, once for the new tools and once for the tidy layouts. The owner chose one
+  for everything (D47).
 
 ## 6. The content of the layouts (a first draft, for the owner to correct)
 
@@ -451,7 +453,7 @@ The counts are by hand. A test counts them once the set exists.
 
 ## 8. Plan
 
-Each milestone ends in a working app. Q6 says how many pull requests; ng-bootstrap has its own (D20).
+Each milestone ends in a working app, as a commit on the branch. One pull request here (D47) and one in ng-bootstrap (D20).
 
 - [x] **M1 — The design's opening** (D1, D4–D7). Built on 2026-12-18 and tried in the browser; its tests run with the rest at the end.
   - A command says which space of a design it belongs to (`CommandInfo.pcbSpace`), and the viewer goes there before it starts. This replaced

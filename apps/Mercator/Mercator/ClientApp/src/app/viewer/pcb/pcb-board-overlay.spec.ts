@@ -22,6 +22,7 @@ describe('the board overlay', () => {
         { copper: 1, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
       ],
       outlined: true,
+      openEnds: [[5, 6]],
       parts: 0,
       fillTiles: { below: [], active: [] },
       unfitted: [],
@@ -29,6 +30,8 @@ describe('the board overlay', () => {
     const paths = boardPaths(view);
     expect(paths.polygons).toBe(2);
     expect(paths.links).toBe(1);
+    // One ring round the outline's loose end (command UI PRD D37).
+    expect(paths.open).toMatch(/^M3\.5 6A/);
     expect(paths).not.toHaveProperty('fills');
   });
 });
