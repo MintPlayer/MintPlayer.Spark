@@ -16,6 +16,7 @@
     "libs/node_packages/keymap",
     "libs/node_packages/constraint-solver",
     "libs/node_packages/image-formats",
+    "libs/node_packages/word-search",
     "apps/DemoApp/DemoApp/ClientApp",
     "apps/Fleet/Fleet/ClientApp",
     "apps/HR/HR/ClientApp",

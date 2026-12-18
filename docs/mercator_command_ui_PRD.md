@@ -1,7 +1,7 @@
 # Mercator: finding the right command — PRD and plan
 
-**Status (2026-12-18):** investigated and settled with the owner, nothing built. D1–D3 and D21–D25 are the owner's; D4–D20 are
-Claude's proposals, open to the owner's override.
+**Status (2026-12-18):** M1 is built. D1–D3, D21–D25 and D31 are the owner's; the others are Claude's proposals, open to the owner's
+override. The owner's second round (D31) added the board's own tools: D32–D46 and M3–M8.
 
 This file is both the PRD and the plan. It builds on `docs/mercator_tool_customization_PRD.md` ("TC" below: the tool sets a user
 arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schematic's and the board's tools) and D5 of
@@ -9,8 +9,9 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`. M1 is built; M2, the search, is next.
-- **Next:** the spikes S1–S4, then ng-bootstrap (M3).
+- **NOW:** `feat/mercator-command-ui`. M1 is built; M2, the search, is being built (`libs/node_packages/word-search`).
+- **Next:** the board's tools, M3–M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **Q6 is open:** one pull request for all of it, or one per group of milestones.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
 
@@ -138,6 +139,60 @@ at exactly what matters here: names, abbreviations and Dutch trade words. A list
   no accounts:** it answers by address, and the drawing list has the same address for everyone. Left alone, the next user of a browser
   would see the last one's list when offline.
 
+### F10 — Drawing copper today
+
+The owner, after M1: "I can't even find how to draw copper traces between components their pads." The command exists: ROUTE, a button
+without a name between 40 others. Read in the code on 2026-12-18:
+
+- **Nothing on the board leads to it.** Hovering a pad shows no net, a click selects the part, and no text names the tool.
+- **The layer a user picks does not reach it.** There are two current layers. Drawing takes the page's; ROUTE, ZONE and KEEPOUT read the one
+  in the file (`pcb-probe.ts:87`), which only the template writes, to the schematic's layer. So a route always starts on the top copper.
+- **The layer list is the CAD one:** a name such as `F.SilkS`, a colour, and Edit, Snap, Frozen or Hidden. It shows no meaning and no
+  current layer.
+- **Copper drawn with the plain tools is partly lost.** On a copper layer a polyline is a track. **A line, an arc, a circle or a hatch shows as
+  copper on the screen, but is missing from the check, the Gerber files and the 3D view** (`pcb-board-items.ts:278`).
+- **Pads without a net:** ROUTE starts there, but the clearance keeps it away from its own pad, and it never ends on another. It says nothing.
+- A via only comes from changing layers in ROUTE, or from the autorouter. There is no tool for one.
+
+### F11 — The outline, the parts and the rest today
+
+- **Arcs in an outline are lost** everywhere but on the drawing: the reader takes corners only (`pcb-board-items.ts:286`), so the check, Gerber,
+  3D and KiCad get a chord. Rounding a corner with FILLET meets the same.
+- **Four lines that make a rectangle are four outlines**, and then there is no board in 3D. Arcs and circles on the layer are ignored. An open
+  outline counts as closed, without a word.
+- Nothing joins or subtracts shapes. OUTLINE takes shapes from another drawing, but not from the board itself.
+- **A part does not move by dragging it:** that draws a selection window. Select it, then drag its one grip. No key turns or flips it
+  meanwhile, its tracks stay behind, and the unrouted lines follow only after it is put down.
+- Parts waiting for the board are placed one at a time. **There is no automatic placement.** AUTOROUTE works, with a line per pass.
+- **PLACE is a dialog that lists a user's own parts only**, without pictures. A built-in part must first be copied on another page.
+- The 3D view is the last button but one of the Draw window.
+
+### F12 — How others do this
+
+Two researchers read the programs' own documentation; what a page did not say is left out here.
+
+| | What the active layer does | Copper | Layer change | Outline | Parts |
+|---|---|---|---|---|---|
+| KiCad 9 | New shapes go on it, it is drawn on top, the others can be dimmed or hidden | Route tool (X); a line on copper is a shape that may have a net, and can be converted to a track | V, adds the via | Shapes on `Edge.Cuts`, closed; shapes can be merged and subtracted | A dialog; R and F while moving |
+| EasyEDA Std | "To work on a layer then you must make it the Active layer" | Track tool (W) on the active layer | B, adds the via | **The same Track and Arc tools, with the outline layer active**; a wizard for rectangle, circle and round rectangle | A panel with common parts |
+| EasyEDA Pro | | Track (W); Line has "no electrical properties" | | Rectangle, circle, polygon, DXF, or "any type of contour object"; corners rounded afterwards | |
+| LibrePCB | | Draw Trace, then click a pad | Page Up/Down, adds the via | One closed polygon | A dialog |
+| Altium | | Starts on a pad or on an unrouted line | `*` or the layer's key, adds the via | | A panel, drag or double-click |
+| Fusion | | Route, then click | A menu, adds the via | A layer of its own | A panel, drag or double-click |
+
+- **In common:** one active layer; one route tool that starts on a pad; one key to change layers, which adds the via; a closed shape on a layer
+  of its own as the outline; R and F while a part moves.
+- **EasyEDA Pro's autorouter shows its result first** and changes the board only on "Apply".
+- **Flux has Schematic, Layout and 3D as tabs** in one bar. Tinkercad opens on "Basic" parts, with "All" behind a choice.
+- Sources: [KiCad](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html), EasyEDA Std
+  ([layers](https://docs.easyeda.com/en/PCB/Layers-Tool/), [outline](https://docs.easyeda.com/en/PCB/Board-Outline/),
+  [routing](https://docs.easyeda.com/en/PCB/Route/), [library](https://docs.easyeda.com/en/Schematic/Libraries/)), EasyEDA Pro
+  ([line](https://prodocs.easyeda.com/en/pcb/place-line/), [outline](https://prodocs.easyeda.com/en/pcb/place-board-outline/),
+  [autorouter](https://prodocs.easyeda.com/en/pcb/route-auto-routing/)),
+  [LibrePCB](https://librepcb.org/docs/quickstart/create-project/board),
+  [Altium](https://www.altium.com/documentation/altium-designer/interactive-routing-pcb),
+  [Flux](https://docs.flux.ai/Introduction/getting-started-in-flux--schematic).
+
 ## 3. Scenarios
 
 - **SC1** A user makes a PCB design: it opens on the empty schematic, with the schematic's tools beside it.
@@ -152,6 +207,16 @@ at exactly what matters here: names, abbreviations and Dutch trade words. A list
 - **SC7** With the keyboard only: the arrows walk the bar, one key opens a flyout, Escape closes it.
 - **SC8** In the field without a connection, they open Mercator and a drawing they had open before. They can look, zoom and measure; the
   editing tools are off and a line says why. Once connected, editing works again without loading the page anew.
+- **SC9** On the empty schematic, the parts stand in a panel: resistor, capacitor, LED. They click the resistor and then the sheet, twice, and
+  press Escape. They type "ne555" and place the one Mercator ships, without visiting another page.
+- **SC10** On the board, "4 parts to place" has a button that places them all. They drag one by its body, press R to turn it, and see the
+  unrouted lines move along.
+- **SC11** They point at a pad: its net lights up. They click Route (or double-click the pad), draw to the other pad and click: a copper track.
+  Halfway they choose the bottom copper: a via appears and the track goes on there.
+- **SC12** They choose "Outline" in the layers, and draw two lines and an arc that meet: the board's edge, with its round side in 3D and in the
+  Gerber files. They select a circle and a rectangle and join them into one edge.
+- **SC13** Autoroute shows what it found, "11 of 12 connections". They keep it, and draw the last one themselves.
+- **SC14** One click on "3D" at the end of the tabs shows the board, from the schematic as well as from the layout.
 
 ## 4. Decisions
 
@@ -168,6 +233,17 @@ at exactly what matters here: names, abbreviations and Dutch trade words. A list
 - **D24 — No names beside the icons** (Q4): "as long as the icons are informative (I think they are) and the commands are properly sorted
   and grouped."
 - **D25 — Offline is for viewing, never for editing** (Q5), by letting Angular's service worker cache the requests that open a drawing.
+
+- **D31 — The board's work must be easy** (the owner's second round, after M1). In the owner's words:
+
+  - **The schematic:** "the default/custom components list should probably be a panel of its own, so users can easily place components on the
+    schematic".
+  - **The PCB layout:** "users should be able to move/rearrange the parts, easily draw the outline (any combined shape), easily open the 3D
+    viewer, easily draw the copper-lines, easily place VIAs to swap between layers". "The layers should probably have meaning -
+    copper-top/copper-bottom/silkscreen-top/outline/... - drawing lines on a layer could perhaps correspond to what that layer stands for
+    (copper line, ...) - check how other applications do that stuff. I can't even find how to draw copper traces between components their
+    pads".
+  - "The autoplace + autoroute functionality", and "The 3D viewer".
 
 ### Claude's proposals
 
@@ -235,9 +311,71 @@ at exactly what matters here: names, abbreviations and Dutch trade words. A list
 - **D30 — The service worker's copies belong to the account**, as the private store does (F9): they are emptied at a sign-out and when
   another account signs in, by the same code. A test signs in as a second user, goes offline, and must not see the first one's list.
 
+**The layers mean something (D31)**
+
+- **D32 — One current layer.** What a user picks is what every tool uses: the drawing tools, Route, Zone and Keep-out. A board opens with the
+  top copper, a sheet with the schematic's layer. Each tab remembers its own.
+- **D33 — On a board the layer list speaks plainly and is clicked to choose:** "Copper, top", with `F.Cu` small beside it. Groups in the order of
+  use: Copper, Outline, Silkscreen, Keep-out, then the folded rest (mask, paste, assembly, courtyard). The current one is marked, and a
+  switch dims the others. Another drawing's list stays as it is.
+- **D34 — The layer decides what is drawn** (D31, as EasyEDA Std does):
+
+  | Current layer | Line, Polyline | Arc, Circle | Rectangle, Polygon | Hatch |
+  |---|---|---|---|---|
+  | Copper | **A track: the Route tool starts** | A copper shape with the net it touches | A copper area (Zone) | A copper area |
+  | Outline | A part of the board's edge | A part of the edge | An edge, or a cut-out inside one | refused, with the reason |
+  | Keep-out | refused, with the reason | refused | A keep-out area | A keep-out area |
+  | Silkscreen and the rest | A drawn line | A drawn shape | A drawn shape | A drawn fill |
+
+  - It works both ways: Route, Zone, Outline, Keep-out and Hole go to the layer they need, and the user's layer is back when they end.
+  - The trap: who wants a copper line that ignores the rules, for an antenna or a logo. Route's "highlight" mode allows it, and says what it hits.
+- **D35 — What looks like copper is copper.** Every line, arc, circle and fill on a copper layer is in the check, the Gerber files and the 3D view.
+  This is a defect today (F10), whatever becomes of D34.
+
+**The outline: any shape (D31)**
+
+- **D36 — Whatever closes on the outline layer is the edge:** lines, arcs, circles and polylines that meet, within a small tolerance. Arcs stay
+  round in the check, in 3D, in the Gerber files and for KiCad. A closed shape inside another is a cut-out.
+- **D37 — An outline that does not close says where:** a mark at each gap on the board, an error in the check, and the hint of D7 says "The outline
+  is open in 2 places" with a button that goes there.
+- **D38 — Shapes can be joined, subtracted and intersected.** They are ordinary editing commands for closed shapes, in any drawing: UNION,
+  SUBTRACT and INTERSECT, as in AutoCAD. OUTLINE gets a circle, a rounded rectangle and "from the selected shapes".
+
+**Copper, vias and parts (D31)**
+
+- **D39 — Route is found at the pad.** Pointing at a pad shows its net and lights up what belongs to it. A double click on a pad or on an
+  unrouted line starts Route there, and so does its key with the pointer on one. While it runs, the strip says the net, the layer and the width.
+- **D40 — Choosing another copper layer while routing adds the via** and goes on there: by its key, or by a click in the layer list. The width
+  can be typed.
+- **D41 — VIA places a via by itself,** again and again until Escape, with the net of what is under it.
+- **D42 — Pads without a net can be joined by a track.** S5 says how: a new net for both pads, or the schematic's own. Until then Route says why
+  it cannot.
+- **D43 — A part moves by dragging it,** without a tool. R turns it and F flips it meanwhile, and the unrouted lines follow live. Tracks that end
+  on it follow when there is room (S6); otherwise those ends go, and the unrouted line is back.
+
+**Parts, automatic work and 3D (D31)**
+
+- **D44 — The parts are a panel of their own,** beside the schematic. On the board it lists what still has to be placed.
+  - It opens on **Basics**, about 30 parts in groups, drawn as their symbols. Then "Mine", "In this design", and one search over those and
+    everything Mercator ships.
+  - Click and then click on the sheet, until Escape; or drag it there. R and M turn and mirror it.
+  - A built-in part is copied into the user's library as it is placed. That keeps "copies, never links" without the trip to another page.
+  - PLACE opens the panel, with its search ready. On a phone it comes up from below.
+- **D45 — The board has a list of what is left,** on top of its panel: parts to place, the outline, connections to make, the check. Each line has
+  its number and its button: Place all, Draw the outline, Route, Autoroute, Check. It is the answer to "what now?" without a manual.
+  - **Place all** arranges the waiting parts: those that share connections together, connectors at an edge, none overlapping, all inside the
+    outline when there is one. It also works on a selection.
+  - **Autoroute and Place all show their result first,** with what they reached, and "Keep" or "Discard". Nothing changes before that.
+- **D46 — A design's tabs follow the work: the sheets, then PCB layout, then 3D.** The last opens the 3D view beside the board, from anywhere in the
+  design.
+
 ## 5. Questions for the owner
 
-**All answered on 2026-12-18** (D21–D25). They stay here for the options that were weighed.
+- **Q6 — One pull request for everything, or one per group of milestones?** **Recommended:** one per group, as for the PCB design (#851): first
+  M1–M3, then M4–M6, M7–M8, M9–M11 and M12. What is finished helps at once, and D35 is a defect in production. The trap: the buttons move twice, once for
+  the new tools and once for the tidy layouts.
+
+**Q1–Q5 were answered on 2026-12-18** (D21–D25). They stay here for the options that were weighed.
 
 - **Q1 — Which set does a user get who never chose one?** TC D23 says "All tools", so that no button disappears.
   - A: "Essential", for everyone who never chose or changed a set. **Recommended:** the clutter is what a new user meets first. The trap: an
@@ -273,15 +411,18 @@ at exactly what matters here: names, abbreviations and Dutch trade words. A list
 - *Folded:* Survey, Sheets and plot, Insert, Organise, Coordinate systems, More editing.
 
 **Schematic** (about 24 visible)
+- The **Parts** panel (D44) stands above these.
 - **Place:** **Place part**, Power, Wire ▾ (Wire, Bus), Net label ▾ (Label, Global, Hierarchical), No connect, Junction, Sheet symbol, Add unit.
 - **Check:** Annotate, Check the schematic, Swap ▾ (Pins, Gates).
 - **Edit:** Move, Copy, Rotate, Mirror, Erase, Text ▾.
 - *Folded:* Library, Outputs, Draw, Sheets and plot, More editing.
 
 **PCB layout** (about 30 visible)
-- **Board:** **Board outline**, Setup ▾ (Board setup, Stack-up, Rules), Hole, Keep-out.
-- **Parts:** Place on board, Flip, Move, Rotate, Erase.
-- **Copper:** Route ▾ (Route, Differential pair, Drag, Rip up), Autoroute, Zone, Teardrops, Lengths ▾ (Group, Tune, Lengths).
+- The **Board** panel (what is left, D45) and the layers (D33) stand above these.
+- **Board:** **Board outline** ▾ (Rectangle, Circle, Rounded, From shapes), Combine ▾ (Join, Subtract, Intersect), Hole, Keep-out, Setup ▾
+  (Board setup, Stack-up, Rules).
+- **Parts:** Place ▾ (Place on board, Place all), Flip, Move, Rotate, Erase.
+- **Copper:** **Route** ▾ (Route, Differential pair, Drag, Rip up), Via, Autoroute, Zone, Teardrops, Lengths ▾ (Group, Tune, Lengths).
 - **Check and make:** Check the board, 3D view, BOM, Fabrication files, Text ▾, Export ▾ (Board, KiCad), Silkscreen image, Variants, Freeze.
 - *Folded:* Draw, Dimensions, Sheets and plot, More editing.
 
@@ -301,9 +442,16 @@ The counts are by hand. A test counts them once the set exists.
   keep. Open points: the session check, requests for part of a file (PDFs and large pictures), what a worker requests, and whether
   Angular's service worker can be told to empty its data, or its caches have to be deleted by name.
 
+- **S5 — A track between pads without a net** (D42). Where does a design's net list come from, and what does "Check the schematic" say about a net
+  that only the board has? Try both: a new net for the two pads, and a wire on the sheet.
+- **S6 — Tracks that follow a part** (D43). Stretch the last segments, or let the router redo them, on the sample board: which looks right, and is
+  it fast enough while dragging?
+- **S7 — Placing automatically** (D45). Which simple method gives a board a person would keep, on three designs of 10, 30 and 80 parts? Measure the
+  length of the unrouted lines, overlaps and time, beside a placement by hand.
+
 ## 8. Plan
 
-Each milestone ends in a working app. One pull request here and one in ng-bootstrap (D20).
+Each milestone ends in a working app. Q6 says how many pull requests; ng-bootstrap has its own (D20).
 
 - [x] **M1 — The design's opening** (D1, D4–D7). Built on 2026-12-18 and tried in the browser; its tests run with the rest at the end.
   - A command says which space of a design it belongs to (`CommandInfo.pcbSpace`), and the viewer goes there before it starts. This replaced
@@ -312,14 +460,20 @@ Each milestone ends in a working app. One pull request here and one in ng-bootst
   - The board's hint stands in the middle of an empty board, and at its top once parts are placed. It is away while a command runs.
   - **Found on the way:** an empty board showed about a metre of space, on which a 40 × 30 mm outline was a speck. An empty design shows a
     Eurocard's room now, and an empty symbol or footprint a few centimetres.
-- [ ] **M2 — The search** (D15–D18), with F8's questions as its test.
+- [ ] **M2 — Finding by name, and 3D** (D15–D18, D46): the search with F8's questions as its test, the order of the tabs, and the 3D tab.
+- [ ] **M3 — The layers mean something** (D32–D35). D35 first: it is a defect.
+- [ ] **M4 — An outline of any shape** (D36–D38).
+- [ ] **M5 — Copper and vias** (S5; D39–D42).
+- [ ] **M6 — Moving parts** (S6; D43).
+- [ ] **M7 — The parts panel** (D44), and the board's list of what is left (D45, with what exists by then).
+- [ ] **M8 — Place all, and Autoroute with a preview** (S7; D45).
 - [ ] **S1–S4.**
-- [ ] **M3 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
-  D20). Released before M4.
-- [ ] **M4 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
-- [ ] **M5 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
-- [ ] **M6 — Viewing offline** (D25, D27–D30). It needs nothing of M3 to M5.
-- [ ] **M7 — Tests and texts:** the E2E of SC1–SC8, the count of visible buttons per situation, three languages, the PRDs this amends.
+- [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
+  D20). Released before M10.
+- [ ] **M10 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
+- [ ] **M11 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
+- [ ] **M12 — Viewing offline** (D25, D27–D30). It needs nothing of the others.
+- [ ] **M13 — Tests and texts:** the E2E of SC1–SC14, the count of visible buttons per situation, three languages, the PRDs this amends.
 
 **What the tests must hold on to:** every command stands in every set (TC D25); no shipped id disappears (TC D8; its test compares exact
 group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the one PCB test that counts on a design opening on Model.
@@ -329,14 +483,18 @@ group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the 
 - **Muscle memory.** Moving buttons annoys who knows them. The owner accepts that (D21); later it would cost more.
 - **Hidden means forgotten.** A command in a flyout is seen less, and a right click is not something people try. The triangle marks it, the
   button's tooltip says "right-click for more", and search shows where a command stands (D16).
-- **Icons must speak for themselves** (D24). Several look alike at this size, such as the four PCB outputs. M4 checks them side by side.
+- **Icons must speak for themselves** (D24). Several look alike at this size, such as the four PCB outputs. M10 checks them side by side.
 - **One account's drawings shown to another** through the offline copies. D30 and its test.
-- **Two repositories.** M4 waits for a release of ng-bootstrap. M1 and M2 don't.
+- **Two repositories.** M10 waits for a release of ng-bootstrap. The board's tools don't.
+- **Reading a board differently** (D35, D36) changes what an existing design's check, Gerber files and 3D view say. That is the point, but the
+  sample designs' outputs must be compared before and after.
 - **The button bar has other users.** Everything new is optional, but one change type gets a new member, which breaks an exhaustive `switch`
   over it when compiling.
 
 ## 10. Log
 
 - **2026-12-18** — The owner asked for it. Three investigators (ng-bootstrap, Mercator's tool sets, other programs), the measurements of F1
-  and F8, and this file. The owner answered Q1–Q5 the same day (D21–D25), which added viewing offline (D27–D30, S4, M6) and dropped the
+  and F8, and this file. The owner answered Q1–Q5 the same day (D21–D25), which added viewing offline (D27–D30, S4, M12) and dropped the
   separate "Essential" set.
+- **2026-12-18, after M1** — The owner's second round (D31). Two researchers read how other programs do it (F12), and one read what Mercator does
+  (F10, F11); its main claims were checked in the code. It gave D32–D46, S5–S7, M3–M8 and Q6. The milestones behind them were renumbered.
