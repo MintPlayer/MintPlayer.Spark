@@ -541,10 +541,18 @@ The counts are by hand. A test counts them once the set exists.
 
 - **S1 — A third level in a stored change.** Take real diffs of #822, resolve them over a preset with flyouts, and check that nothing a user
   made is lost: a moved button, a removed group, a group of their own, a button now inside a flyout.
+  - **Answer (2026-12-18): the engine needs nothing.** `@mintplayer/preset-diff` reads only ids, places and children, and its generated test trees are
+    four levels deep. A change names a button wherever the preset has it, so a button the user had moved stays where they put it, and one they
+    removed stays out of the flyout.
+  - What is missing is the kind: a flyout the user made has no name and no command, and the server refuses a change without either. So the stored data gets
+    a mark `flyout`, and an id may start with `fly:` (a preset's flyout).
 - **S2 — A flyout by touch.** Holding a button in the bar, with Chromium's touch emulation and the owner's phone: no text selection, no
   context menu of the browser, no clash with the 600 ms hold that starts a drag while customizing.
 - **S3 — Windows per situation in the dock.** Switch between a schematic and a board arrangement: do a closed, a floating and a tabbed
   window each come back where they were? Decides D14.
+  - **Answer (2026-12-18): yes, so D14 holds as written.** An arrangement is one value (the dock's `layout`). Another one with a window closed and one
+    moved, and back again, took 84 and 66 ms; every window stood exactly where it was, and the drawing's canvas and the Parts window were still the same ones,
+    with their contents.
 - **S4 — Opening a drawing offline.** List every request from a cold start to a drawing on screen, and which of them the service worker can
   keep. Open points: the session check, requests for part of a file (PDFs and large pictures), what a worker requests, and whether
   Angular's service worker can be told to empty its data, or its caches have to be deleted by name.
