@@ -3,6 +3,7 @@ import { pcbUseOf } from '@mintplayer/mercator-core';
 import { PCB_DESIGN_TOOLS, PCB_PART_TOOLS, PCB_PART_TOOL_IDS } from '@mintplayer/mercator-snap';
 import { isPcbKind, STYLE_DRAWING_COMMANDS, type DrawingKind } from '../viewer/style-protocol';
 import { READING_COMMAND_IDS, VIEWER_COMMANDS, type ViewerCommand } from '../viewer/viewer-commands';
+import type { LayerSpace } from '../viewer/pcb/pcb-layers';
 import { TOOL_ICONS } from './tool-icons';
 import { isMode, modeDisabled, modePressed, type ToolState } from './tool-modes';
 import type { Translate } from './tool-tree';
@@ -62,11 +63,23 @@ export function wrongDrawing(command: ViewerCommand, styleDrawing: boolean, kind
 }
 
 /**
- * Whether a button shows here (D12). Left out are: what this version of the app does not know; what belongs to another
- * kind of drawing (`wrongDrawing`); and Add and Remove, which stand for Shift and Ctrl, where the main pointer is
- * not a finger (lasso PRD D11).
+ * A design's tools that are of use on one of its tabs only, though the page opens none for them (`pcbSpace`): they run
+ * anywhere, as their dialogs and checks need no tab (docs/mercator_command_ui_PRD.md D8).
  */
-export function toolShown(command: string, styleDrawing: boolean, finger: boolean, kind: DrawingKind = 'Drawing'): boolean {
+const ONE_TAB: ReadonlyMap<string, LayerSpace> = new Map<string, LayerSpace>([
+  ...['pcbAnnotate', 'pcbErc'].map((id) => [id, 'sheet'] as const),
+  ...['pcbBoardSetup', 'pcbStackup', 'pcbRules', 'pcbDrc', 'pcbPlaceBoard', 'pcbDiffPair', 'pcbLengthGroup', 'pcbLengths', 'pcbTeardrops'].map((id) => [id, 'board'] as const),
+]);
+
+/**
+ * Whether a button shows here (D12). Left out are: what this version of the app does not know; what belongs to another
+ * kind of drawing (`wrongDrawing`); Add and Remove, which stand for Shift and Ctrl, where the main pointer is not a finger
+ * (lasso PRD D11); and in a design, the schematic's tools on the board and the board's on a sheet (command UI PRD D8). The
+ * search still finds those, and the page goes to their tab.
+ */
+export function toolShown(command: string, styleDrawing: boolean, finger: boolean, kind: DrawingKind = 'Drawing', space: LayerSpace = 'drawing'): boolean {
   const tool = TOOLS.get(command);
-  return tool !== undefined && (finger || tool.touchOnly !== true) && wrongDrawing(tool, styleDrawing, kind) === null;
+  if (tool === undefined || (!finger && tool.touchOnly === true) || wrongDrawing(tool, styleDrawing, kind) !== null) return false;
+  const tab = tool.pcbSpace ?? ONE_TAB.get(command);
+  return space === 'drawing' || tab === undefined || tab === space;
 }

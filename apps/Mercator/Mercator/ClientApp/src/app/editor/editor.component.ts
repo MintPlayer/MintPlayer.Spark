@@ -239,13 +239,18 @@ export default class EditorComponent {
     this.lang.language();
     return toolCommands(this.viewer()?.toolState(), this.t);
   });
-  /** Each window's bar. What can't be used here is left out, but not while customizing: a change counts positions (D12). */
-  protected readonly bars = computed<ReadonlyMap<string, readonly ToolBarGroup[]>>(() => {
-    this.lang.language();
+  /** Which buttons this drawing shows, on the tab it is on (command UI PRD D8). */
+  private readonly shown = computed<(command: string) => boolean>(() => {
     const styleDrawing = this.styleDrawing();
     const finger = this.finger();
     const kind = this.drawingKind();
-    const shown = this.customizing() ? undefined : (command: string) => toolShown(command, styleDrawing, finger, kind);
+    const space = this.viewer()?.layerSpace();
+    return (command) => toolShown(command, styleDrawing, finger, kind, space);
+  });
+  /** Each window's bar. What can't be used here is left out, but not while customizing: a change counts positions (D12). */
+  protected readonly bars = computed<ReadonlyMap<string, readonly ToolBarGroup[]>>(() => {
+    this.lang.language();
+    const shown = this.customizing() ? undefined : this.shown();
     return new Map(this.tools.tree().map((window) => [window.id, barGroups(window, this.t, shown)]));
   });
   protected readonly messages = computed(() => {
@@ -517,11 +522,7 @@ export default class EditorComponent {
 
   /** The tree the dock lays the windows out by: the buttons this drawing shows, as the bars do; all of them while customizing. */
   private shownTools(): ToolTree {
-    if (this.customizing()) return this.tools.tree();
-    const styleDrawing = this.styleDrawing();
-    const finger = this.finger();
-    const kind = this.drawingKind();
-    return shownTree(this.tools.tree(), (command) => toolShown(command, styleDrawing, finger, kind));
+    return this.customizing() ? this.tools.tree() : shownTree(this.tools.tree(), this.shown());
   }
 
   /**

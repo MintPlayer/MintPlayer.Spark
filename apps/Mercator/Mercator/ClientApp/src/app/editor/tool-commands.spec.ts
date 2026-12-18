@@ -74,4 +74,20 @@ describe('toolShown (tool windows PRD D12)', () => {
     }
     expect([toolShown('pcbPin', false, false, 'PcbDesign'), toolShown('surveyPolar', false, false, 'PcbDesign'), toolShown('line', false, false, 'PcbDesign')]).toEqual([false, false, true]);
   });
+
+  it('follows the tab of a design: the schematic’s tools on a sheet, the board’s on the board (command UI PRD D8)', () => {
+    const on = (tool: string) => (['sheet', 'board'] as const).filter((space) => toolShown(tool, false, false, 'PcbDesign', space));
+    for (const tool of ['pcbWire', 'pcbPower', 'pcbGateSwap', 'pcbAnnotate', 'pcbErc']) expect([tool, on(tool)]).toEqual([tool, ['sheet']]);
+    for (const tool of ['pcbOutline', 'pcbRoute', 'pcbVia', 'pcbPlaceBoard', 'pcbRules', 'pcbDrc', 'pcbStackup']) expect([tool, on(tool)]).toEqual([tool, ['board']]);
+    // Of use on both: placing a part, swapping its pins, the outputs, and what every drawing has.
+    for (const tool of ['pcbPlace', 'pcbPinSwap', 'pcbBom', 'pcbBoard3d', 'pcbUpdate', 'line', 'move', 'text']) expect([tool, on(tool)]).toEqual([tool, ['sheet', 'board']]);
+    // A plain drawing has no tabs of that kind, and a tab brings no tools of another kind.
+    expect([toolShown('line', false, false, 'Drawing', 'drawing'), toolShown('pcbRoute', false, false, 'Drawing', 'board')]).toEqual([true, false]);
+  });
+
+  it('leaves no tool of a design without a tab that shows it', () => {
+    const ids = toolCommands(state(), t).map((command) => command.id);
+    const lost = ids.filter((id) => toolShown(id, false, true, 'PcbDesign') && !toolShown(id, false, true, 'PcbDesign', 'sheet') && !toolShown(id, false, true, 'PcbDesign', 'board'));
+    expect(lost).toEqual([]);
+  });
 });
