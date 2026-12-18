@@ -488,27 +488,39 @@ fn lpAlign(token: string): i32 {
   return 0
 }
 
-fn lpTextShape(el: SExpr, role: PackLayerRole, out: List<PackShape>) {
+// A symbol's text is drawn in a font, and its height is the font's size (#895). Its capitals are 0.7 of that, and a text aligned on
+// its bottom or top keeps 0.4 of it clear of its anchor, so a name above and a value below one anchor don't touch. Measured on the
+// two pictures of LibrePCB's symbol conventions (2.5 mm: capitals of 1.75 mm, 0.9 to 1.2 mm clear). Ours is the capitals' height.
+let lpFontCapitals: f64 = 0.7
+let lpFontClearance: f64 = 0.4
+
+// `font`: a symbol's text; a footprint's stroke text is as high as its letters, and stands on its anchor.
+fn lpTextShape(el: SExpr, role: PackLayerRole, font: bool, out: List<PackShape>) {
   let shape = PackShape()
   shape.kind = PackShapeKind.Text
   shape.role = role
-  let p = el.child("position")
-  if p != null {
-    shape.points.add(p.number(1, 0.0))
-    shape.points.add(p.number(2, 0.0))
-  } else {
-    shape.points.add(0.0)
-    shape.points.add(0.0)
-  }
+  let degrees = lpNumber(el, "rotation", 1, 0.0)
   shape.text = lpPlaceholders(el.childText("value"))
   shape.height = lpNumber(el, "height", 1, 1.0)
-  shape.rotation = lpWrap(lpRadians(lpNumber(el, "rotation", 1, 0.0)))
+  shape.rotation = lpWrap(lpRadians(degrees))
   shape.width = lpNumber(el, "stroke_width", 1, 0.0)
   let align = el.child("align")
   if align != null {
     shape.alignX = lpAlign(align.text(1))
     shape.alignY = lpAlign(align.text(2))
   }
+  var up = 0.0
+  if font {
+    if shape.alignY < 0 {
+      up = shape.height * lpFontClearance
+    }
+    if shape.alignY > 0 {
+      up = 0.0 - shape.height * lpFontClearance
+    }
+    shape.height = shape.height * lpFontCapitals
+  }
+  shape.points.add(lpNumber(el, "position", 1, 0.0) - up * lpSin(degrees))
+  shape.points.add(lpNumber(el, "position", 2, 0.0) + up * lpCos(degrees))
   out.add(shape)
 }
 
@@ -829,13 +841,13 @@ fn lpShapesOfPrimitives(el: SExpr, symbol: bool, shapes: List<PackShape>) {
   for c in el.children("text") {
     let role = lpSymbolRole(c.childText("layer"))
     if role != PackLayerRole.None {
-      lpTextShape(c, role, shapes)
+      lpTextShape(c, role, true, shapes)
     }
   }
   for c in el.children("stroke_text") {
     let role = lpFootprintRole(c.childText("layer"))
     if role != PackLayerRole.None {
-      lpTextShape(c, role, shapes)
+      lpTextShape(c, role, false, shapes)
     }
   }
 }

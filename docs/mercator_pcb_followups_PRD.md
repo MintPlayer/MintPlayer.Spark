@@ -16,8 +16,8 @@ where "owner" marks the owner's answers and the rest are Claude's, open to the o
 
 - **NOW (2026-12-18):** #902 is merged and deployed, and the model mirror on production is filled (36 sampled models all
   answered 200). The hand checks run on `fix/851-pcb-hand-checks`, with what they find fixed there.
-- **Checked by hand, right:** both transforms of a library model (S3, S4, by measurement); #895 in the parts page's preview
-  (the LED's designator and value beside the diode, no pin names over it); #901's offer (Conn_01x04 lists the 1x04
+- **Checked by hand, right:** both transforms of a library model (S3, S4, by measurement); a copy that fetches its model, one whose
+  model can't be had (it says so and takes the generated body), and one whose model is still being downloaded; #901's offer (Conn_01x04 lists the 1x04
   connectors in about 2 s; SW_DIP_x04 offers none, because KiCad's own filter `SW?DIP?x4*` matches none of its footprints).
 - **Found and fixed by it:** the models endpoint answered without a sign-in (§8); the list of fitting footprints scrolled
   sideways on a long name.
@@ -25,6 +25,12 @@ where "owner" marks the owner's answers and the rest are Claude's, open to the o
   query, and a query sends only the columns it draws (Spark's #264 G-Q4). So every copied component said "Copied before versions
   were kept", and none could say that a newer one exists. `GET /api/mercator/library/component-versions` now answers them.
   Symbols and footprints were right: they come from Mercator's own drawing list.
+- **#895 was half fixed.** On a sheet the LED's designator and value touched, and were too big. A LibrePCB symbol's text height is its
+  font's size, and we took it for the height of the capitals. On the two pictures of LibrePCB's symbol conventions the capitals are 0.7 of
+  it, and 0.4 of it stays clear of the anchor. The converter now does the same. 48 of the 727 symbols with both texts hang them on one
+  line like the LED. The parts page's preview had hidden it: it drew a text's height as a font size, so KiCad's texts were too small
+  there; it now draws the capitals as high as a sheet does.
+  - The packs change with it, so a copy of such a symbol made before says that the library has a newer version (#903), rightly.
 - **Still to check by hand:** a copy with its library model shown in BOARD3D, #895 on a sheet, #889's redraw, D9's look, and I8
   from #851 (`kicad-cli`, a Gerber viewer, real EAGLE and EasyEDA files).
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored
