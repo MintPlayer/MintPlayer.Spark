@@ -1,0 +1,336 @@
+# Mercator: finding the right command — PRD and plan
+
+**Status (2026-12-18):** investigated and settled with the owner, nothing built. D1–D3 and D21–D25 are the owner's; D4–D20 are
+Claude's proposals, open to the owner's override.
+
+This file is both the PRD and the plan. It builds on `docs/mercator_tool_customization_PRD.md` ("TC" below: the tool sets a user
+arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schematic's and the board's tools) and D5 of
+`docs/mercator_PRD.md` ("online only").
+
+## 0. Resume here
+
+- **NOW:** ready to build. No branch has code for it.
+- **Next:** M1, then M2, then the spikes.
+- The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
+  `artifacts/pythagoras.png`. Neither enters the repository.
+
+## 1. Goal
+
+The owner, 2026-12-18:
+
+> The Schematic is the first thing the user should end up on. From the schematic the user should be able to switch to the
+> PCB-layout and easily find the OUTLINE button/command.
+>
+> At the moment, both for CAD, schematics, PCB layout the list of commands is really a clutter where users cannot properly find the
+> command they need. I think we probably need a feature to group (sub)commands under a single button, or reorder the panels or so.
+>
+> We can already let the user modify the buttons/order/tool-windows themselves so that's something we can really leverage too.
+>
+> The goal would be mostly to enhance user-experience. I was also considering to add a searchbox to search for the correct tool. I
+> don't want to rely on third-party services, and ideally it would work offline too.
+
+**Done when:**
+- a new PCB design opens on its schematic, and its board is one clearly named click away;
+- someone who has never used Mercator finds the board outline without help;
+- each situation (CAD drawing, schematic, board) shows about 40 buttons or fewer by default, against 178 today;
+- every command is still there: in a flyout, in a folded group, or by search, in English, Dutch and French.
+
+## 2. Findings
+
+### F1 — What a user sees today (measured at 1600 × 900, the default arrangement)
+
+- A new PCB design has **178 tool buttons, 109 of them on screen at once**, all without a name.
+- They are **the same 178 on the Model tab and on Sheet 1**. Nothing follows what the user is doing.
+- The Draw window alone holds 70 buttons. **Board outline is the 46th**, in the seventh of its eight groups.
+- The groups have names (`Lines`, `Board`, …), but the bar only shows them while customizing. In use they are an `aria-label`.
+- The windows float over the drawing: on Sheet 1 they cover the paper's upper right corner.
+- A plain CAD drawing has the same windows, with the survey tools instead of the PCB ones.
+- **On a phone** (390 × 844) nothing floats, but the drawing gets only 40% of the height. The top bar takes three rows of icons, the
+  tabs, the drafting toggles and the status bar take four more, and the tool panel between them is too low to show one button.
+
+### F2 — Why Pythagoras looks calm (the owner's screenshot)
+
+- About 40 tool icons in **one column at the side**, never over the drawing.
+- Four panels named by verb, each foldable: Navigate (5), Create (20), Edit (15), Point cloud (folded).
+- **Corner triangles** on several buttons, such as text and the eraser. In other programs those open a flyout of variants; the picture
+  can't show that they do here.
+- What is rarely used is in the menus on top.
+
+### F3 — How others do it
+
+- **KiCad** has an editor for the schematic and one for the board, each with a toolbar of its own of about 15 slots. A corner arrow marks a
+  palette; pressing and holding opens it, and the button keeps the last tool used
+  ([manual](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html)).
+- **Altium** has the same: a triangle, hold to open, the last tool stays
+  ([Active Bar](https://www.altium.com/documentation/knowledge-base/altium-designer/active-bar-how-to-disable-or-customize)).
+- **The board outline** is hard to find elsewhere too. KiCad has no button for it (draw on the layer Edge.Cuts). The programs that lead
+  a user well name it in a menu or a wizard, as [Altium](https://www.altium.com/documentation/altium-designer/defining-board-shape)
+  does, or start with a default board, as Fusion does.
+- **Menus that rearrange themselves** were not faster than fixed ones in a study of 27 people, and people preferred menus they could
+  change themselves ([Findlater and McGrenere, 2004](https://www.cs.ubc.ca/labs/edapt/papers/findlater2004.pdf)). So Mercator never
+  moves a button by itself; only the user does.
+- **Names beat bare icons**, and a name that only shows on hover does not exist on a touch screen
+  ([Nielsen Norman Group](https://www.nngroup.com/articles/icon-usability/); guidance, not a measurement).
+- No study of labelled against unlabelled CAD toolbars was found. Several of these pages were read through search summaries only.
+
+### F4 — Opening on the schematic
+
+- The viewer always opens tab 0, which is Model (`viewer/drawing-viewer.component.ts`). `unfoldDrawing`
+  (`editor/editor.component.ts:409`) then opens the tab the browser remembers for the drawing.
+- "Model alone" is deliberately not remembered (`keepSketches`, `editor/sketch-panes.ts:343`), as that is how every drawing opens. Once
+  a design opens on its schematic, a design left on its board would wrongly come back on the schematic.
+- A sheet's name is translated, so nothing may look for the text "Sheet 1".
+
+### F5 — A command on the wrong tab
+
+- Ten schematic commands refuse on the board and say which tab to open.
+- Route, Drag, Autoroute, Tune, Keep-out and Place on board switch to the board by themselves.
+- **Outline, Zone and Hole do neither.** Read in the code, not tried: points clicked on a sheet would land on the board at those
+  coordinates. Opening on the schematic makes that mistake likely, so D6 belongs in the same change as D1.
+- Flip finds nothing on a sheet.
+
+### F6 — What customizing allows
+
+- `@mintplayer/preset-diff` takes a tree of any depth. Moving a button in a preset is allowed (TC D8), and what a user changed is kept.
+- **A group's id must stay.** Deleting one hides what a user put in it.
+- Three things are fixed at window > group > button, and need work for flyouts:
+  - `editor/tool-tree.ts` (a nested button would be dropped, and the user's next edit would store it as removed);
+  - ng-bootstrap's button bar (a button is one command);
+  - the server's check, which takes a name or a command but never both, and ids of one slash (`draw/arcs` passes).
+- There is one window arrangement for every drawing (`mercator.toolWindows`, in the browser).
+- `toolShown` knows the kind of drawing, not the tab.
+
+### F7 — What ng-bootstrap has
+
+- Its button bar has neither flyouts nor folding groups. Both can be added as options, so nothing changes for who does not use them.
+- Its ribbon has split buttons and groups, but a user cannot customize it and it cannot float. Moving to it would throw #822 away.
+
+### F8 — The search that is there
+
+Ctrl+K already opens a search, behind a magnifier without a name. It compares letters with the command's **name** in the page's
+language, and with its id and aliases. It knows no descriptions, synonyms, typos or other languages.
+
+**Measured** on 35 questions in three languages, written before any result was seen ("edge of the board", "koper vullen", "arrondir un
+angle", "board outlnie"), over the 244 commands that have a description:
+
+| | Right tool first | In the top 3 | In the top 8 |
+|---|---|---|---|
+| Today | 10 | 11 | 11 |
+| A prototype by words, without synonyms | 24 | 29 | 31 |
+
+- The prototype looks for each **word** in the name, the id and the description, in the page's language and in English. It forgives a typo
+  and weighs rare words more. Every command already has a description in the three languages, so there is nothing to write for it.
+- It takes 13 ms a search without any tuning.
+- The four it misses are synonyms: "print" (Plot), "duplicate" (Copy), "parts list" (BOM), "connect two pins" (Wire).
+- The questions are Claude's, so the figures compare the two searches; they do not predict what users will type.
+
+**So no trained model is needed.** A language model small enough for a browser is tens of megabytes to download, and it would be worse
+at exactly what matters here: names, abbreviations and Dutch trade words. A list of synonyms is readable, testable and costs nothing.
+
+### F9 — Offline
+
+- The search runs in the page, with texts the page already has. It keeps working when the connection drops.
+- **Mercator itself does not start offline today.** The service worker caches the app's files (`ngsw-config.json` has no `dataGroups`),
+  but not its texts or any answer of the server, and the Mercator PRD's D5 says "online only".
+- The cells and rasters of an opened drawing are already kept in the browser's private file system, by their version. The list, the
+  drawing's index, the texts and who is signed in are not.
+- That store is emptied when another account signs in or the user signs out (`drawing-cache-scope.ts`). **The service worker's cache knows
+  no accounts:** it answers by address, and the drawing list has the same address for everyone. Left alone, the next user of a browser
+  would see the last one's list when offline.
+
+## 3. Scenarios
+
+- **SC1** A user makes a PCB design: it opens on the empty schematic, with the schematic's tools beside it.
+- **SC2** They click "PCB layout" at the bottom: the tools change to the board's. The board has no outline yet, and the screen says so
+  with a button that draws one.
+- **SC3** They type "rand" in the search: "Printplaatomtrek" is on top, with its icon and where its button stands. Enter runs it, and
+  switches to the board when needed.
+- **SC4** They click the Circle button: a circle by its centre, always. They right-click it, or hold it with a finger: the five ways to draw
+  a circle, each with its name.
+- **SC5** A user who arranged their own windows in #822 opens Mercator after this ships: nothing they made is gone.
+- **SC6** On a phone, all of it works with a finger: no hover, no right click.
+- **SC7** With the keyboard only: the arrows walk the bar, one key opens a flyout, Escape closes it.
+- **SC8** In the field without a connection, they open Mercator and a drawing they had open before. They can look, zoom and measure; the
+  editing tools are off and a line says why. Once connected, editing works again without loading the page anew.
+
+## 4. Decisions
+
+### The owner's (2026-12-18)
+
+- **D1 — A PCB design opens on its schematic.** From there the board is easy to reach, and so is the outline.
+- **D2 — Build on what users can already change** (#822). New features in ng-bootstrap are allowed for it.
+- **D3 — A tool search without third-party services**, which keeps working without a connection.
+- **D21 — Everyone gets the new layout** (Q1). "I'm pretty sure other people haven't created accounts or custom UI's yet."
+- **D22 — The dock, with a good layout as shipped; no ribbon** (Q2). "The ribbon would be interesting too, but I think we should be fine
+  with just the BsDock, and a good default-shipped layout. We just need to make sure the default-shipped layouts for Pythagoras and
+  AutoCAD aren't too cluttered and users can find the buttons they're looking for easily."
+- **D23 — A left click runs the button's default action; a right click opens the list of sub-commands** (Q3).
+- **D24 — No names beside the icons** (Q4): "as long as the icons are informative (I think they are) and the commands are properly sorted
+  and grouped."
+- **D25 — Offline is for viewing, never for editing** (Q5), by letting Angular's service worker cache the requests that open a drawing.
+
+### Claude's proposals
+
+**Opening and switching**
+
+- **D4 — The remembered tab wins over D1.** Only a design the browser has no tab for opens on its first sheet. For a design, "the board
+  alone" is remembered too (F4). A design without a sheet opens on its board.
+- **D5 — In a PCB design the Model tab is called "PCB layout"** ("Printplaat", "Circuit imprimé"), and it has an icon. "Model" means
+  nothing to who draws a circuit. Only the shown name changes; the file, the commands and every other drawing keep Model.
+- **D6 — A command that belongs to the other tab switches to it.** Outline, Zone, Hole and Flip do what Route does already. A schematic
+  command typed on the board goes to the sheet last open.
+- **D7 — A board without an outline says so**, in the middle of the empty board: "This board has no outline yet", with "Draw the outline"
+  and "From a drawing…". It is gone once there is one.
+
+**Less at once**
+
+- **D8 — Tools follow the situation:** CAD drawing, schematic, board, symbol, footprint. A button of a preset may name the situations it is
+  for; without one it always shows. The situation is the drawing's kind and the active tab. While customizing every button shows (TC D12).
+- **D9 — Flyouts.** Variants of one command share a button with a corner triangle.
+  - **A click always runs the same command** (D23): the first of its list. The button and its icon never change, unlike KiCad's and Altium's,
+    which show the tool used last. What a button does can be learned once. Who wants another default puts it first while customizing.
+  - A right click opens the list, with icon, name and key. **A finger holds the button, and the keyboard has a key for it**, as neither has
+    a right click. The triangle only marks the button; it is too small to aim at.
+- **D10 — Groups get a visible name and fold.** The browser remembers which are folded; a preset says which start folded. These names are
+  what carries D24: icons without names are found by their group.
+- **D11 — The tools stand beside the drawing**, docked, instead of over it. Each set ships its own arrangement (D12). A user can still
+  float every window.
+- **D12 — The three sets stay, and each gets a tidy layout** (D21, D22): "All tools", AutoCAD and Pythagoras, with their ids. There is no
+  fourth set. §6 is the content they share; they differ in their line tools, as today, and in how they look:
+  - **"All tools" and Pythagoras:** one column at the left, with panels named by verb, as in the owner's picture.
+  - **AutoCAD:** Draw at the left edge and Modify at the right, as in its classic workspace, with its names for the groups (Draw, Modify,
+    Annotation, Layers, Block, Utilities).
+  - Who had arranged windows starts over with the new layout. That is the owner's account at most (D21). Changes of buttons are kept.
+- **D13 — Nothing is removed.** Each command keeps a place in every set: its own button, a flyout, or a folded group (TC D1).
+- **D14 — The window arrangement is kept per situation** when the windows differ per situation. S3 says whether the dock can do that, or
+  whether the windows stay the same and only their buttons follow the tab.
+- **D26 — On a phone the drawing gets at least 60% of the height.** One row of buttons on top, with the rest behind "More"; the tools come
+  up as a sheet from below when asked for, and go when one is chosen; the drafting toggles join that sheet.
+
+**Finding by name**
+
+- **D15 — The search is a visible box in the top bar**, "Search tools", with Ctrl+K as its key. On a phone it is the magnifier it is today.
+- **D16 — It searches by word**, as the prototype does: name, id, aliases, description, in the page's language and English, with typos.
+  - It never hides a command that is of no use here. It lists it lower, and says why ("on the PCB layout") or switches (D6).
+  - A result shows its icon, name, key and where its button stands, so the user finds it there the next time.
+- **D17 — Synonyms are a list in the texts**, per command and language, beside the name and the description.
+  - The questions of F8, and each one a user reports, become a test: the right tool must be in the top 3.
+- **D18 — The engine is a library of its own** (TC D2): it knows words, weights and languages, and nothing of Mercator. What a user
+  types is not sent anywhere.
+
+**Customizing**
+
+- **D19 — A user can change flyouts as they change groups:** make one by putting a button in another, take it out, reorder it. The server
+  takes the third level under the rules the other two have.
+- **D20 — The widgets go into ng-bootstrap first:** the flyout, the named folding group, and their customizing. One pull request there, one
+  here.
+
+**Viewing offline (D25)**
+
+- **D27 — What opens offline is what was opened before**, on that device: the app, the lists, and those drawings. Any other drawing says it
+  needs a connection.
+- **D28 — Network first.** With a connection the server's answer always wins, after a short wait at most. A kept answer is only for when
+  there is none, so nobody looks at an old drawing unknowingly. Offline, a line says when the drawing was last fetched.
+- **D29 — Offline, the drawing is read-only.** The editing tools are off, with the reason. Nothing is queued for later.
+- **D30 — The service worker's copies belong to the account**, as the private store does (F9): they are emptied at a sign-out and when
+  another account signs in, by the same code. A test signs in as a second user, goes offline, and must not see the first one's list.
+
+## 5. Questions for the owner
+
+**All answered on 2026-12-18** (D21–D25). They stay here for the options that were weighed.
+
+- **Q1 — Which set does a user get who never chose one?** TC D23 says "All tools", so that no button disappears.
+  - A: "Essential", for everyone who never chose or changed a set. **Recommended:** the clutter is what a new user meets first. The trap: an
+    existing user sees their buttons move one day. A message with a button that brings "All tools" back softens that.
+  - B: "Essential" for new accounts only. Nobody is surprised, but the owner's own account and every current user keep the clutter.
+  - C: "All tools" stays. Then this only helps who finds the setting.
+- **Q2 — One column at the side (D11), or a ribbon on top?** **Recommended:** the column, as in Pythagoras. It leaves the drawing's height
+  alone, works with the dock and keeps customizing. A ribbon is more familiar to AutoCAD users, but cannot be customized today (F7).
+- **Q3 — What does a click on a flyout button do?**
+  - A: it runs the command used last, and the triangle opens the list, as in KiCad and Altium. **Recommended:** fast for who repeats a tool.
+    The trap: the button's icon changes, so it is not where the eye expects it.
+  - B: it always opens the list. Simpler to learn, one click more each time.
+- **Q4 — Should the tools show their names beside the icons?** **Recommended:** only for the few that matter most in a situation (Outline on
+  the board, Place part on the schematic), and for everything in flyouts and search. Names everywhere would double the column's width.
+- **Q5 — Should Mercator start and edit without a connection?** **Recommended:** not in this work. The search will not stand in its way. It
+  means keeping texts and drawings in the browser and merging edits made meanwhile, and it reverses D5 of the Mercator PRD. If wanted,
+  it deserves an issue of its own.
+
+## 6. The content of the layouts (a first draft, for the owner to correct)
+
+`▾` is a flyout, with its commands in brackets; a click runs the first (D9). *Folded* groups show only their name.
+
+**Every situation**
+- **Navigate:** Select ▾ (Select, Lasso, Quick select), Pan, Zoom ▾ (Extents, Window, In, Out), Measure ▾ (Distance, Area, Angle, Point).
+- **Properties:** Layers, Properties, Match properties.
+
+**CAD drawing** (about 41 visible, with the seven above)
+- **Create:** Line, Polyline, Construction line ▾ (XLine, Ray), Parallel ▾ (Parallel, Perpendicular, Draw parallel, Bisector), Circle ▾ (5),
+  Arc ▾ (4), Ellipse ▾ (3), Spline, Rectangle, Polygon, Plane, Point, Symbol, Text ▾ (Text, Multiline).
+- **Edit:** Move, Copy, Rotate, Scale, Mirror, Stretch, Array ▾ (4), Offset, Trim ▾, Extend ▾, Break ▾, Join, Corner ▾ (Fillet, Chamfer),
+  Erase, Explode.
+- **Dimensions:** Dimension ▾ (8), Chained ▾ (Baseline, Continue), Leader ▾, Edit dimension ▾, Labels and tables ▾.
+- *Folded:* Survey, Sheets and plot, Insert, Organise, Coordinate systems, More editing.
+
+**Schematic** (about 24 visible)
+- **Place:** **Place part**, Power, Wire ▾ (Wire, Bus), Net label ▾ (Label, Global, Hierarchical), No connect, Junction, Sheet symbol, Add unit.
+- **Check:** Annotate, Check the schematic, Swap ▾ (Pins, Gates).
+- **Edit:** Move, Copy, Rotate, Mirror, Erase, Text ▾.
+- *Folded:* Library, Outputs, Draw, Sheets and plot, More editing.
+
+**PCB layout** (about 30 visible)
+- **Board:** **Board outline**, Setup ▾ (Board setup, Stack-up, Rules), Hole, Keep-out.
+- **Parts:** Place on board, Flip, Move, Rotate, Erase.
+- **Copper:** Route ▾ (Route, Differential pair, Drag, Rip up), Autoroute, Zone, Teardrops, Lengths ▾ (Group, Tune, Lengths).
+- **Check and make:** Check the board, 3D view, BOM, Fabrication files, Text ▾, Export ▾ (Board, KiCad), Silkscreen image, Variants, Freeze.
+- *Folded:* Draw, Dimensions, Sheets and plot, More editing.
+
+**Symbol and footprint:** their own tools of `docs/mercator_pcb_PRD.md` §5.4 first, then Create and Edit as in a CAD drawing.
+
+The counts are by hand. A test counts them once the set exists.
+
+## 7. Spikes
+
+- **S1 — A third level in a stored change.** Take real diffs of #822, resolve them over a preset with flyouts, and check that nothing a user
+  made is lost: a moved button, a removed group, a group of their own, a button now inside a flyout.
+- **S2 — A flyout by touch.** Holding a button in the bar, with Chromium's touch emulation and the owner's phone: no text selection, no
+  context menu of the browser, no clash with the 600 ms hold that starts a drag while customizing.
+- **S3 — Windows per situation in the dock.** Switch between a schematic and a board arrangement: do a closed, a floating and a tabbed
+  window each come back where they were? Decides D14.
+- **S4 — Opening a drawing offline.** List every request from a cold start to a drawing on screen, and which of them the service worker can
+  keep. Open points: the session check, requests for part of a file (PDFs and large pictures), what a worker requests, and whether
+  Angular's service worker can be told to empty its data, or its caches have to be deleted by name.
+
+## 8. Plan
+
+Each milestone ends in a working app. One pull request here and one in ng-bootstrap (D20).
+
+- [ ] **M1 — The design's opening** (D1, D4–D7). It stands alone and helps at once.
+- [ ] **M2 — The search** (D15–D18), with F8's questions as its test.
+- [ ] **S1–S4.**
+- [ ] **M3 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
+  D20). Released before M4.
+- [ ] **M4 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
+- [ ] **M5 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
+- [ ] **M6 — Viewing offline** (D25, D27–D30). It needs nothing of M3 to M5.
+- [ ] **M7 — Tests and texts:** the E2E of SC1–SC8, the count of visible buttons per situation, three languages, the PRDs this amends.
+
+**What the tests must hold on to:** every command stands in every set (TC D25); no shipped id disappears (TC D8; its test compares exact
+group contents and must be loosened to ids); `MercatorPcbSchematicTests` is the one PCB test that counts on a design opening on Model.
+
+## 9. Risks
+
+- **Muscle memory.** Moving buttons annoys who knows them. The owner accepts that (D21); later it would cost more.
+- **Hidden means forgotten.** A command in a flyout is seen less, and a right click is not something people try. The triangle marks it, the
+  button's tooltip says "right-click for more", and search shows where a command stands (D16).
+- **Icons must speak for themselves** (D24). Several look alike at this size, such as the four PCB outputs. M4 checks them side by side.
+- **One account's drawings shown to another** through the offline copies. D30 and its test.
+- **Two repositories.** M4 waits for a release of ng-bootstrap. M1 and M2 don't.
+- **The button bar has other users.** Everything new is optional, but one change type gets a new member, which breaks an exhaustive `switch`
+  over it when compiling.
+
+## 10. Log
+
+- **2026-12-18** — The owner asked for it. Three investigators (ng-bootstrap, Mercator's tool sets, other programs), the measurements of F1
+  and F8, and this file. The owner answered Q1–Q5 the same day (D21–D25), which added viewing offline (D27–D30, S4, M6) and dropped the
+  separate "Essential" set.
