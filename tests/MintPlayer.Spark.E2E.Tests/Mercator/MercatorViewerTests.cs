@@ -33,7 +33,7 @@ public class MercatorViewerTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
 
         // It fits the screen: no sideways scrolling, and every control of the toolbar (in the dock's top tray, §5.52) is
-        // on screen: the toolbar wraps on a narrow screen.
+        // on screen: on a narrow one the toolbar is one row, the rest behind "More" (command UI PRD D64).
         (await page.EvaluateAsync<int>("() => document.documentElement.scrollWidth - window.innerWidth")).Should().BeLessThanOrEqualTo(0);
         var offscreen = await page.EvaluateAsync<string[]>("""
             () => [...document.querySelectorAll("[data-bar='toolbar'] > .pane-bar__content > *")]
@@ -45,29 +45,27 @@ public class MercatorViewerTests : MercatorBrowserTest
             """);
         offscreen.Should().BeEmpty("the toolbar's controls are all on a {0} pixel wide screen", device.Width);
         // Inside the shell (§5.49): the canvas fills its main area, beside the menu where the screen keeps one open (from
-        // md, a tablet's 820 px) and the whole width where the menu is a drawer (a phone).
+        // md, a tablet's 820 px) and the whole width where the menu is a drawer (a phone). On a desktop the tools stand beside it.
         var canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
         var main = (await page.Locator("main#spark-main").BoundingBoxAsync())!;
-        Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
-        if (name == "phone") Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
-
-        // A tablet and a phone open with Select in front of the tabs below the drawing (lasso PRD D9, the re-group's map), and not Draw.
-        if (name != "desktop")
+        var tools = (await page.Locator("[data-tool-window='draw']").BoundingBoxAsync())!;
+        if (name == "desktop") (tools.X + tools.Width).Should().BeLessThanOrEqualTo(canvas.X, "the tools stand beside the drawing");
+        else
         {
-            await Pw.Expect(page.Locator("[data-tool-window='select']")).ToBeVisibleAsync();
-            await Pw.Expect(page.Locator("[data-tool-window='draw']")).ToBeHiddenAsync();
+            Math.Abs(canvas.Width - main.Width).Should().BeLessThanOrEqualTo(1, "the canvas is as wide as the shell's main area");
+            tools.Y.Should().BeGreaterThanOrEqualTo(canvas.Y + canvas.Height, "the tools stand in a row below the drawing");
+        }
+        if (name == "phone")
+        {
+            Math.Abs(canvas.Width - device.Width).Should().BeLessThanOrEqualTo(1, "a phone's menu is a drawer");
+            // Command UI PRD D26: 61 % here; the bars took more than half of it before.
+            canvas.Height.Should().BeGreaterThanOrEqualTo(device.Height * 0.6f, "the drawing has most of a phone's screen");
         }
 
-        // The Measure window's distance tool (§5.53): a tab of the window it shares with Navigate on a desktop, and of the
-        // windows docked below the drawing on a tablet and a phone. The toolbar no longer repeats it.
-        await page.Locator(".dock-tab[data-pane='measure']").ClickAsync();
-        var distanceTool = Tool(page, "measure", "measureDistance");
+        // The distance tool (§5.53), in the first line of the tools on every screen. The toolbar no longer repeats it.
+        var distanceTool = Tool(page, "measureDistance");
         await distanceTool.ClickAsync();
         await Pw.Expect(distanceTool).ToHaveAttributeAsync("aria-pressed", "true");
-        // Measured again: on a phone the Measure tab's palette is shorter than Draw's, so the canvas grew as it came to
-        // the front (327 to 342 pixels at 390 by 844), and the viewer fitted the drawing to it again (its opening fit holds
-        // until the canvas is first pressed).
-        canvas = (await page.Locator("[data-viewer-canvas]").BoundingBoxAsync())!;
 
         // line.dxf holds three parallel lines, each 10 by 5 units, 10 apart: from (152000, 168000), (152000, 168010) and
         // (152000, 168020), a box of 10 by 25. Zoom extents fits it with 5 % to spare (FIT_MARGIN), its centre at the

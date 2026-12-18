@@ -67,12 +67,7 @@ public class MercatorPcbOutputsTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
         await LayoutTab(page, "Sheet 1").ClickAsync();
         await WaitForViewerAsync(page);
-        await CommandAsync(page, "PLACE");
-        var place = page.Locator("[data-pcb-place]");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
+        await PlacePartAsync(page, Component);
         await AnswerAsync(page, "100,100", "");
         await SavedAsync(page);
 

@@ -101,6 +101,8 @@ describe('the tool search (D16, D17)', () => {
     expect(find('nl', 'outline')[0]).toBe('pcbOutline');
     expect(find('fr', 'trim')[0]).toBe('trim');
     expect(find('en', 'poin', 'Drawing')[0]).toBe('point');
+    expect(find('en', 'pan', 'Drawing')[0]).toBe('pan');
+    expect(find('en', 'lin', 'Drawing', 5)).toContain('line');
   });
 
   it('lists a tool of another kind of drawing lower, and not at all without a question', () => {

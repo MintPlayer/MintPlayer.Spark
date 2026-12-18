@@ -1770,6 +1770,9 @@ them side by side. L6–L8 are the app's, and L9 waits for L3's and L4's gap lis
 
 ### 5.5 P2, the schematic: the steps (2026-12-17)
 
+> **Amended** by `docs/mercator_command_ui_PRD.md` (2026-12-18): a design opens on its schematic (D1, D4 there), the parts are a window beside it
+> instead of PLACE's form (D44), and PLACE numbers a part at once (D51).
+
 Branch `feat/851-mercator-pcb-p2`, from P1's head while #866 waits in the queue; it is rebased onto master once #866 merges
 (`rebase --onto`). One pull request (D23), still behind D25's rights. The owner (2026-12-17): a pull request per stage, each
 squashed into master through `/queue` once the stage is fully built. Code and tests first; the build and the touched suites run
@@ -1918,6 +1921,10 @@ else, so an agent writes them beside C1–C4. C2–C4, C6 and C8–C9 are the ap
       sheet tab switch and writes it to the test output (S2). Written without a local run: the pull request's E2E job is its first.
 
 ### 5.6 P3, the board kept in step: the steps (2026-12-17)
+
+> **Amended** by `docs/mercator_command_ui_PRD.md` (2026-12-18): the board's layers have a meaning, so what stands on copper is copper and what
+> closes on the outline layer is the edge (D32–D37 there). Tracks start at a pad and may join two nets (D39, D42, D48), parts move by
+> dragging (D43), and the board lists what is left, with Place all and Autoroute (D45).
 
 Branch `feat/851-mercator-pcb-p3`, from P2's head (`a4da89804`) while #867 waits in the queue; rebased onto master once #867
 merges (`rebase --onto`). One pull request (D23), still behind D25's rights.
@@ -2155,6 +2162,9 @@ In the running app, on B10's design, at 1520 × 860 and at 390 × 844:
   - Inserts placed before the fix keep their blank attributes. The values were never saved and cannot come back.
 
 ### 5.8 P5, projects and links: the steps (2026-12-17)
+
+> **Amended** by `docs/mercator_command_ui_PRD.md` (2026-12-18): the enclosure has a tab of its own beside the board and 3D (D56 there), and what
+> is tied moves along instead of only giving D22's warning (D57).
 
 P5 groups a job's documents in a project (D21) and links documents to each other (D22): a generic reference that shows another
 document's content read-only, and the board's outline taken from a drawing. The server never reads a drawing's content (D32), so the

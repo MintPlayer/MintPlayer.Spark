@@ -11,11 +11,12 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 ## 0. Resume here
 
 - **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M11 and M14 are committed and tried in the browser.
-- **Next:** M13.
+- **Next:** M13: the failing specs listed there, then the browser tests, which are rewritten and have not run.
 - **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in this pull request.
-- **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. A defect of its dock is to be reported there (M11).
-- **Before the pull request:** the list under M13. No spec written since M5 has run, except the few named there.
-- **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
+- **Elsewhere:** M9 is released, as `@mintplayer/ng-bootstrap` 22.43.0, and installed here. Two defects found while using it are reported there:
+  #511 (the dock) and #512 (the priority nav), see M11.
+- **Before it is queued:** the list under M13.
+- **One pull request** for all of it (D47), queued when every milestone is done. It is open as a draft since 2026-12-18, at the owner's word.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
 
@@ -738,6 +739,16 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
     also makes the production build; and `Mercator.Tests` for `PackBasicsTests`, `ProjectTests`, `RouteTableSnapshotTests` and `UserSettingsTests`.
     - Run so far: ng-spark's `auth/core`, snap's `document-ties` and `document-link-commands`, one case of `ProjectTests`, and `RouteTableSnapshotTests`.
     - Two specs went over their 5 s and have no cause named yet: `command-prompts` and `pages/shortcuts/shortcuts.component`.
+  - **Run on 2026-12-18:** `word-search` and `mercator-core`, `-snap`, `-render`, `-pcb` and `-cad` pass; so do the four classes of `Mercator.Tests` (112 tests), the
+    production build, and the goldens in `MintPlayer.Spark.Tests`, which needed no change. The app's specs: 1615 pass, 9 fail, and one file does not load.
+    The two specs that went over their 5 s passed.
+  - **The failing specs, all new in this branch and run for the first time.** What was read so far points at the specs and their test host, not at the app:
+    - `worker/pcb-arrange.spec` (4) and two of `worker/enclosure.spec`: `survey-host.testing.ts` has no `contentHead`, no `fonts`, and only the model space in
+      `layoutOwners`, so a schematic's sheets are not read;
+    - the third of `worker/enclosure.spec` (the arc's way round): it reads lines that were never applied to the drawing;
+    - `pcb-parts-library.service.spec` (2): a footprint row's `id` is the drawing's key, not its document id, and the Basics' file is gzipped;
+    - `links/enclosures.spec` does not load: Angular's test system refuses `vi.mock` of a relative import, so the host has to hand over the records.
+  - **The browser tests** are rewritten for the docked column, the flyouts and the Parts window, with `MercatorPcbWorkflowTests` new. They compile; none has run.
   - **The translations' goldens** in `MintPlayer.Spark.Tests`, in the commit that has the texts.
   - **Built earlier and not seen in the browser:** the switch that dims the other layers, the copper's Gerber file, the Parts window on a phone, a plain
     drawing that opens on Model, the alias LAYER, "copper line" in the search after its fix, the newest chip pictures and their notice, the bottom

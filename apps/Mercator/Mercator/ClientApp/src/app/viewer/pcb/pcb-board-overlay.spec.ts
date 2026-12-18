@@ -25,6 +25,7 @@ describe('the board overlay', () => {
       outlined: true,
       openEnds: [[5, 6]],
       parts: [],
+      pads: [],
       fillTiles: { below: [], active: [] },
       unfitted: [],
     };

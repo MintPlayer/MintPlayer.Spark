@@ -70,14 +70,8 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
 
         // The owner's report (2026-12-17): on the board, the second part placed took the first away. PLACE there places the component's
         // footprint (D26): two of them, each its own part, numbered at once, kept by the board's sync while they wait for their symbols.
-        await CommandAsync(page, "PLACE");
-        var place = page.Locator("[data-pcb-place]");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await PlacePartAsync(page, Component);
         await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToBeVisibleAsync();
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
         await CommandAsync(page, "100,100");
         await AskingAsync(page);
         await CommandAsync(page, "120,100");
@@ -105,18 +99,16 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
             output.WriteLine($"S2: {name} shown in {clock.ElapsedMilliseconds} ms");
         }
 
-        // PLACE: the component from the form, then its one gate at a point; Enter ends (C3). On the sheet the form lists the two parts on
-        // the board first, waiting for their symbols (D26).
+        // PLACE: the component from the Parts window, then its one gate at a point; Enter ends (C3). On the sheet the window lists the two
+        // parts on the board first, waiting for their symbols (D26), while nothing is searched for.
         await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
-        await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToBeHiddenAsync();
+        var search = page.Locator("[data-pcb-place-search]");
+        await search.FillAsync("", new() { Timeout = Timeout });
+        await Pw.Expect(page.Locator("[data-pcb-place-board]")).ToHaveCountAsync(0);
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row]")).ToHaveCountAsync(2, new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R1']")).ToHaveCountAsync(1);
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R2']")).ToHaveCountAsync(1);
-        await page.Locator("[data-pcb-place-search]").FillAsync(Component);
-        await page.Locator($"[data-pcb-place-row='{Component}'] [data-pcb-place-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
+        await TakePartAsync(page, Component);
         await CommandAsync(page, "100,100");
         await AskingAsync(page);
         await CommandAsync(page, "");
@@ -167,19 +159,18 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
 
         // D26: R1's symbol placed from the list, as R1; it waits no more, and R2 still does.
         await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await search.FillAsync("", new() { Timeout = Timeout });
         await page.Locator("[data-pcb-place-waiting-row='R1'] [data-pcb-place-waiting-choose]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
-        await AskingAsync(page);
+        await Pw.Expect(page.Locator("[data-viewer-command-prompt]")).ToContainTextAsync("Place the gate", new() { Timeout = Timeout });
         await CommandAsync(page, "150,100");
         await IdleAsync(page);
         await SavedAsync(page);
-        await CommandAsync(page, "PLACE");
-        await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row]")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Pw.Expect(page.Locator("[data-pcb-place-waiting-row='R2']")).ToHaveCountAsync(1);
-        await page.Locator("[data-pcb-place-cancel]").ClickAsync();
-        await Pw.Expect(place).ToBeHiddenAsync(new() { Timeout = Timeout });
+        // PLACE is given up with Escape in its search.
+        await CommandAsync(page, "PLACE");
+        await AskingAsync(page);
+        await search.PressAsync("Escape");
         await IdleAsync(page);
     }
 }
