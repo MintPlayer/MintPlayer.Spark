@@ -10,9 +10,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M7 are built and tried in the browser.
-- **Next:** M8 (Place all, Autoroute's preview) and M14 (the enclosure), then ng-bootstrap and the layouts (M9–M11), which need to know every tool
-  there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 are built and tried in the browser.
+- **Next:** M14 (the enclosure, S8 first), then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -418,8 +417,15 @@ Two researchers read the programs' own documentation; what a page did not say is
   - **Place all** arranges the waiting parts: those that share connections together, connectors at an edge, none overlapping, all inside the
     outline when there is one. It also works on a selection.
   - **Autoroute and Place all show their result first,** with what they reached, and "Keep" or "Discard". Nothing changes before that.
+    - The question stands over the drawing with a button for each answer, and the letters work too. The command line stays hidden for it.
+    - While they work, the same place says how far they are, with "Stop": that shows the best so far. Escape ends the command and changes nothing.
+    - Autoroute no longer asks "all or selected" first: it takes the nets of what is selected, or all of them.
+    - Selected parts that Place all moves lose their tracks, because each goes its own way. The message says how many.
 - **D49 — The parts can wait beside the board** (F12: EAGLE and Ultiboard). "Place all" has two ways: arranged on the board (D45), or set out in rows
   beside the outline, to be dragged in one by one (D43). The second needs no guess about what goes where, and it is what their users know.
+- **D60 — A part's name is always readable** (M8; KiCad's "keep upright"). Placing, moving, flipping and Place all turn it round in its own place when
+  it would stand upside down. On the bottom it is backward in the drawing, which looks through the board from above, so that it reads right on the
+  board itself. Before this it read right on the screen and came out mirrored on the board.
 - **D46 — A design's tabs follow the work: the sheets, then PCB layout, then 3D.** The last opens the 3D view beside the board, from anywhere in the
   design.
 
@@ -536,6 +542,21 @@ The counts are by hand. A test counts them once the set exists.
     dragging, the search round gets 12 ms, which makes 24 ms a place. The drop gets up to 2 s.
 - **S7 — Placing automatically** (D45). Which simple method gives a board a person would keep, on three designs of 10, 30 and 80 parts? Measure the
   length of the unrouted lines, overlaps and time, beside a placement by hand.
+  - **Answer: greedy by connections, then taking a few related parts off and putting them back better,** thousands of times (`auto-place.ts` in
+    `mercator-pcb`). Supply nets count for little, a small capacitor of two supplies belongs to the chip nearest to it on the schematic, a connector lies along
+    the edge, and a mounting hole goes to a corner.
+
+    | Parts | Board (mm) | Rows | First arrangement | Result | Time | Our router then |
+    |---|---|---|---|---|---|---|
+    | 10 | 32 × 24 | 220 mm | 114 mm | 105 mm | 0.4 s | 17 of 17, 2 vias, no errors |
+    | 30 | 55 × 42 | 999 mm | 544 mm | 426 mm | 1.1 s | 58 of 58, 23 vias, no errors |
+    | 80 | 94 × 71 | 3448 mm | 1882 mm | 1521 mm | 1.6 s | 165 of 165, 110 vias, no errors |
+
+  - The designs are made by a program (`makeDesign`), with blocks of a chip, its capacitors, resistors, an LED and a header. **No placement by hand was
+    measured beside it**: there is no design of ours that a person placed.
+  - The search must be allowed to get worse for a while. With a sixth of today's freedom, the order of the parts in the list made 25% difference (414 to
+    531 mm for 30 parts); now it makes 7%, in the same time.
+  - A header with only its short end at the edge must cost much, or it saves wire by standing upright in the middle of a large board.
 
 - **S8 — Two documents that follow each other** (D57, D59). First: a connector and its tied cut-out, moved on each side in turn, with both open and
   with one closed. Does it come to rest after one update on each side, and what happens when both moved meanwhile? Second: a read-only view of another
@@ -575,7 +596,11 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   - **Found on the way:** a copy was refused while the server was still downloading the part's 3D model. It waits for it now, up to 15 s.
   - **Found on the way:** a board with one small part and no edge opened with that part filling the screen. It shows 30 × 20 mm at least.
   - A letter or two at the end of a search ("usb c") only ranks what the other words found.
-- [ ] **M8 — Place all, and Autoroute with a preview** (S7; D45).
+- [x] **M8 — Place all, and Autoroute with a preview** (S7; D45, D49, D60). Tried on two invented EAGLE schematics of 30 and 80 parts: arranged with
+  and without an outline, another way, beside the board, kept, moved again as a selection, and routed, with Stop, Escape and Discard. From the
+  schematic to a routed board (59 of 59, and 164 of 164 in 12 s) takes three buttons of the board's list.
+  - **Left for M10:** the Board window floats over the question it starts, so the layouts must dock it. On a phone the toolbars leave the drawing a
+    strip of 190 px, and the question takes most of it.
 - [ ] **M14 — The enclosure** (S8; D55–D59). After M8, and before the layouts, which need its tab.
 - [ ] **S1–S4.**
 - [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,

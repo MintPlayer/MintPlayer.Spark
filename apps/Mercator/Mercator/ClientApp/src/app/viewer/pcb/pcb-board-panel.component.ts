@@ -11,10 +11,10 @@ import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { PcbBoardState } from '../annotate/annotation.protocol';
-import type { BoardTodo, BoardTodoId } from './board-todo';
+import type { BoardTodo, BoardTodoAction } from './board-todo';
 
 /**
- * The Board window. On top, what the board still needs, each with its button (docs/mercator_command_ui_PRD.md D45).
+ * The Board window. On top, what the board still needs, each with its buttons (docs/mercator_command_ui_PRD.md D45).
  *
  * Then its sync (docs/mercator_pcb_PRD.md §5.6 B2, D4): the board follows the schematic as it changes; Freeze stops that, and the
  * window counts what waits until Unfreeze applies it, as one step. The unplaced tray lists the parts whose footprint is not on the
@@ -34,7 +34,7 @@ export class PcbBoardPanelComponent {
   readonly state = input.required<PcbBoardState | null>();
   /** What is left to do. */
   readonly todo = input<readonly BoardTodo[]>([]);
-  readonly run = output<BoardTodoId>();
+  readonly run = output<BoardTodoAction>();
   readonly freeze = output<boolean>();
   readonly place = output<number>();
   /** §5.6 B9: a grid or a unit chosen; the page stores it in the design, as one step. */

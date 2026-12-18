@@ -110,6 +110,7 @@ const ALL: ToolTree = [
         'pcbOutline',
         'pcbKeepOut',
         'pcbPlaceBoard',
+        'pcbPlaceAll',
         'pcbMove',
         'pcbFlip',
         'pcbRoute',

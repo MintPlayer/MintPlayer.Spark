@@ -418,6 +418,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbOutline: icon(path('M2 3H11L14 6V13H2Z') + dot(2, 3)),
   // §5.6 B2: a footprint (two pads) set down on the board's edge; the sync frozen, a snowflake.
   pcbPlaceBoard: icon(path('M2 13H14') + ref('M4 6H7V10H4ZM9 6H12V10H9Z')),
+  // Command UI PRD D45: footprints in a board of their own, set out by themselves.
+  pcbPlaceAll: icon(path('M2 2H14V14H2Z') + ref('M4.5 4.5H7V7H4.5ZM9 4.5H11.5V7H9ZM4.5 9H7V11.5H4.5ZM9 9H11.5V11.5H9Z')),
   pcbFreeze: icon(path('M8 2V14M2.8 5L13.2 11M2.8 11L13.2 5') + ref('M6.5 3L8 4.5L9.5 3M6.5 13L8 11.5L9.5 13')),
   // §5.6 B4–B8: a footprint turned over; a track with a 45° bend between two pads; a segment dragged along its normal; a pour's
   // hatched area; the rules as a ruler; DRC, a board with a cross; a mounting hole.

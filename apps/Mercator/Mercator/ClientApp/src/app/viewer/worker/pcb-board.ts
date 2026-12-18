@@ -130,14 +130,14 @@ export function boardFootprints(document: CadDocument, placed: readonly PlacedCo
 /** The numbers of a footprint block's pads. */
 export const padNumbers = (block: BlockRecord): string[] => block.entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) => pad.number).filter((number) => number !== '');
 
-/** The plan that brings the board in step with the schematic as `overlay` leaves it, and the footprints it read. */
+/** The plan that brings the board in step with the schematic as `overlay` leaves it, the footprints it read, and where each part is drawn. */
 export async function boardPlan(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
   overlay: Overlay = new Map(),
-): Promise<{ plan: BoardSyncPlan; footprints: PlacedCopy[]; parts: Map<number, PcbPart> }> {
-  const { schematic, parts } = await designSchematic(host, document, overlay);
+): Promise<{ plan: BoardSyncPlan; footprints: PlacedCopy[]; parts: Map<number, PcbPart>; anchors: Map<number, { owner: string; x: number; y: number }> }> {
+  const { schematic, parts, anchors } = await designSchematic(host, document, overlay);
   const facts = [...partFacts(parts).values()];
   const nets = netFacts(schematic, netlist(schematic).nets);
   // The board as the command leaves it: a footprint the command touches is left as it is (its records are the command's own).
@@ -160,6 +160,7 @@ export async function boardPlan(
     plan: { ...plan, remove: plan.remove.filter((handle) => handle !== ''), swap: plan.swap.filter(({ handle }) => handle !== ''), padNets: plan.padNets.filter(({ handle }) => handle !== '') },
     footprints,
     parts,
+    anchors,
   };
 }
 

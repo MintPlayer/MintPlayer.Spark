@@ -18,6 +18,7 @@ import type {
   RouteBoard,
   BoardPart,
   TrayChoice,
+  ArrangeFacts,
   LinkAnchorChoice,
   PcbQuery,
   UnitsChoice,
@@ -176,6 +177,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbBoard' }
   /** §5.6 B2: a tray part for PLACEBOARD, with its footprint's outline; null when it is placed already. */
   | { readonly kind: 'pcbTray'; readonly part: number | null; readonly placed?: readonly number[] }
+  /** Command UI PRD D45: what Place all arranges, the parts among `selected` or those that wait, and the board round them. */
+  | { readonly kind: 'pcbArrange'; readonly selected: readonly string[] }
   /** §5.6 B1: the board's stack, for BOARDSETUP; null when the drawing is no design. */
   | { readonly kind: 'pcbStack' }
   /** §5.6 B4, B6: the ratsnest and the pours' fills, for the board's overlay. */
@@ -425,6 +428,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbExport'; readonly parts: readonly PcbPartExport[] }
   | { readonly kind: 'pcbBoard'; readonly state: PcbBoardState }
   | { readonly kind: 'pcbTray'; readonly choice: TrayChoice | null }
+  | { readonly kind: 'pcbArrange'; readonly facts: ArrangeFacts | null }
   | { readonly kind: 'pcbStack'; readonly stack: BoardStack | null }
   | { readonly kind: 'pcbBoardView'; readonly view: PcbBoardView }
   | { readonly kind: 'pcbRouteBoard'; readonly board: RouteBoard | null }

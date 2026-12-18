@@ -83,6 +83,7 @@ import { linkFacts } from './document-links';
 import { referenceAnchors } from './reference-links';
 import { pcbBoardView, pcbDrc } from './pcb-board-view';
 import { pcbFootprintCheck } from './pcb-footprint-check';
+import { arrangeFacts } from './pcb-arrange';
 import { pcbProbe, pcbRouteBoard, pcbRulesFacts } from './pcb-probe';
 import { pcbAdvancedAnswer } from './pcb-advanced-query';
 
@@ -176,6 +177,12 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
     if (query.kind === 'pcbExport') return { kind: 'pcbExport', parts: await exportComponent(host, query.libraryId) };
     if (query.kind === 'pcbBoard') return { kind: 'pcbBoard', state: await pcbBoardState(host) };
     if (query.kind === 'pcbTray') return { kind: 'pcbTray', choice: await pcbTrayChoice(host, query.part, query.placed) };
+    if (query.kind === 'pcbArrange') {
+      // Command UI PRD D45: Place all's parts and the board round them.
+      const document = host.view.builder.entities([]).document;
+      const design = document.header.pcb;
+      return { kind: 'pcbArrange', facts: design === null || !isPcbDesign(document) ? null : await arrangeFacts(host, document, design, query.selected) };
+    }
     if (query.kind === 'pcbAdvanced') return { kind: 'pcbAdvanced', answer: await pcbAdvancedAnswer(host, query.ask) };
     // §5.10 T6: BODY3D's form opens with the footprint's body as it is.
     if (query.kind === 'pcbBody3d') {

@@ -51,6 +51,7 @@ export * from './document-link-commands';
 export * from './pcb-stack';
 export * from './pcb-route';
 export * from './pcb-move';
+export * from './pcb-arrange';
 export * from './pcb-join';
 export * from './pcb-rules';
 export * from './pcb-grid';

@@ -105,8 +105,6 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
   // A frozen design's board does not follow its schematic, so no track can join two nets there (D48).
   const free = design.frozen ? new Set<string>() : freeNetNames((await designSchematic(host, document)).schematic);
   const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
-  // The board's edge is its largest outline; the others are its cut-outs.
-  const outlines = [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map((outline) => [...outline.points]);
   return {
     copperCount: model.copperCount,
     layer,
@@ -134,7 +132,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
       };
     }),
     groups: design.lengthGroups.map((group) => ({ name: group.name, nets: [...group.nets], target: group.target, tolerance: group.tolerance })),
-    outlines,
+    outlines: boardEdges(model),
     keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
     edgeClearance: rules.copperToEdge,
     parts: boardParts(document, model),
@@ -150,6 +148,9 @@ function ratsnestOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>
   const { connections, left } = ratsnestConnections(model, fills, (net) => routeRules(design, classOf.get(net) ?? 0));
   return { ratsnest: connections, ratsnestLeft: left };
 }
+
+/** The board's outlines, x, y pairs each: its edge first, which is the largest, then its cut-outs. */
+export const boardEdges = (model: Pick<BoardModel, 'outlines'>): number[][] => [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map(({ points }) => [...points]);
 
 /** The area of a flat polygon's box: which outline is the edge. */
 function boxArea(flat: readonly number[]): number {

@@ -2198,9 +2198,9 @@
       "nl": "Automatisch routeren"
     },
     "cmdPcbAutorouteTitle": {
-      "en": "Route the ratsnest, all of it or the selected nets, pass by pass; Esc stops and keeps what is routed (AUTOROUTE)",
-      "fr": "Router le chevelu, en entier ou les nets sélectionnés, passe après passe ; Échap arrête et garde ce qui est routé (AUTOROUTE)",
-      "nl": "De ratsnest routeren, helemaal of de geselecteerde nets, ronde na ronde; Esc stopt en houdt wat gerouteerd is (AUTOROUTE)"
+      "en": "Draw the copper for every connection, or for the selected parts; you see it before it is kept (AUTOROUTE)",
+      "fr": "Dessiner le cuivre de chaque connexion, ou des composants sélectionnés ; vous voyez le résultat avant de le garder (AUTOROUTE)",
+      "nl": "Het koper voor elke verbinding tekenen, of voor de geselecteerde onderdelen; je ziet het voor je het behoudt (AUTOROUTE)"
     },
     "cmdPcbAutorouteWords": {
       "en": "automatic tracks, route everything",
@@ -2601,6 +2601,21 @@
       "en": "Place",
       "fr": "Placer",
       "nl": "Plaatsen"
+    },
+    "cmdPcbPlaceAll": {
+      "en": "Place all",
+      "fr": "Tout placer",
+      "nl": "Alles plaatsen"
+    },
+    "cmdPcbPlaceAllTitle": {
+      "en": "Arrange the parts that wait, or the selected ones, on the board or in rows beside it; you see it before it is kept (PLACEALL)",
+      "fr": "Disposer les composants en attente, ou ceux sélectionnés, sur la carte ou en rangées à côté ; vous voyez le résultat avant de le garder (PLACEALL)",
+      "nl": "De wachtende onderdelen, of de geselecteerde, op de printplaat schikken of in rijen ernaast; je ziet het voor je het behoudt (PLACEALL)"
+    },
+    "cmdPcbPlaceAllWords": {
+      "en": "autoplace, automatic placement, arrange components, all parts on the board, place everything",
+      "fr": "placement automatique, disposer les composants, tous les composants sur la carte, tout disposer",
+      "nl": "autoplace, automatisch plaatsen, componenten schikken, alle onderdelen op de printplaat"
     },
     "cmdPcbPlaceBoard": {
       "en": "Place on board",
@@ -10614,6 +10629,11 @@
       "fr": "Angle",
       "nl": "Hoek"
     },
+    "optionAnother": {
+      "en": "Another way",
+      "fr": "Une autre disposition",
+      "nl": "Anders schikken"
+    },
     "optionArc": {
       "en": "Arc",
       "fr": "Arc",
@@ -10648,6 +10668,11 @@
       "en": "Base point",
       "fr": "Point de base",
       "nl": "Basispunt"
+    },
+    "optionBeside": {
+      "en": "Beside the board",
+      "fr": "À côté de la carte",
+      "nl": "Naast de printplaat"
     },
     "optionBlind": {
       "en": "Blind via",
@@ -10763,6 +10788,11 @@
       "en": "Dimensions",
       "fr": "Cotes",
       "nl": "Maatlijnen"
+    },
+    "optionDiscard": {
+      "en": "Discard",
+      "fr": "Abandonner",
+      "nl": "Verwerpen"
     },
     "optionDisplacement": {
       "en": "Displacement",
@@ -10999,6 +11029,11 @@
       "fr": "Activée",
       "nl": "Aan"
     },
+    "optionOnBoard": {
+      "en": "On the board",
+      "fr": "Sur la carte",
+      "nl": "Op de printplaat"
+    },
     "optionOwnSlopes": {
       "en": "Own slopes",
       "fr": "Pentes propres",
@@ -11183,6 +11218,11 @@
       "en": "Spacing",
       "fr": "Espacement",
       "nl": "Tussenafstand"
+    },
+    "optionStop": {
+      "en": "Stop",
+      "fr": "Arrêter",
+      "nl": "Stoppen"
     },
     "optionStraight": {
       "en": "Straight",
@@ -15249,6 +15289,16 @@
       "fr": "Ce qu’il reste à faire sur la carte",
       "nl": "Wat de printplaat nog nodig heeft"
     },
+    "pcbTodoAutorouteButton": {
+      "en": "Autoroute",
+      "fr": "Routage auto",
+      "nl": "Autorouter"
+    },
+    "pcbTodoAutorouteButtonTitle": {
+      "en": "Let the copper be drawn; you see it before it is kept",
+      "fr": "Laisser dessiner le cuivre ; vous voyez le résultat avant de le garder",
+      "nl": "Het koper laten tekenen; je ziet het voor je het behoudt"
+    },
     "pcbTodoCheck": {
       "en": "Not checked yet",
       "fr": "Pas encore vérifiée",
@@ -15329,12 +15379,32 @@
       "fr": "Tous les composants sont sur la carte",
       "nl": "Elk onderdeel staat op de print"
     },
+    "pcbTodoPlaceAllButton": {
+      "en": "Place all",
+      "fr": "Tout placer",
+      "nl": "Alles plaatsen"
+    },
+    "pcbTodoPlaceAllButtonTitle": {
+      "en": "Arrange them on the board; you see it before it is kept",
+      "fr": "Les disposer sur la carte ; vous voyez le résultat avant de le garder",
+      "nl": "Ze op de printplaat schikken; je ziet het voor je het behoudt"
+    },
     "pcbTodoPlaceButton": {
       "en": "Place",
       "fr": "Placer",
       "nl": "Plaatsen"
     },
     "pcbTodoPlaceButtonTitle": {
+      "en": "Place the part that waits",
+      "fr": "Placer le composant en attente",
+      "nl": "Het wachtende onderdeel plaatsen"
+    },
+    "pcbTodoPlaceEachButton": {
+      "en": "One by one",
+      "fr": "Un par un",
+      "nl": "Een voor een"
+    },
+    "pcbTodoPlaceEachButtonTitle": {
       "en": "Place the waiting parts one after another",
       "fr": "Placer les composants en attente l’un après l’autre",
       "nl": "De wachtende onderdelen een voor een plaatsen"
@@ -18624,15 +18694,15 @@
       "fr": "Routage automatique",
       "nl": "Automatisch routeren"
     },
-    "promptPcbAutorouteRunning": {
-      "en": "Routing… [Esc to stop and keep what is routed]",
-      "fr": "Routage… [Échap pour arrêter et garder ce qui est routé]",
-      "nl": "Bezig met routeren… [Esc om te stoppen en te houden wat gerouteerd is]"
+    "promptPcbAutorouteFound": {
+      "en": "Connections routed: {0} of {1}.",
+      "fr": "Connexions routées : {0} sur {1}.",
+      "nl": "Verbindingen gerouteerd: {0} van {1}."
     },
-    "promptPcbAutorouteSelect": {
-      "en": "Select the pads, tracks or parts whose nets to route",
-      "fr": "Sélectionner les pastilles, pistes ou composants dont les nets sont à router",
-      "nl": "Selecteer de pads, sporen of onderdelen waarvan de nets gerouteerd moeten worden"
+    "promptPcbAutorouteRunning": {
+      "en": "Routing…",
+      "fr": "Routage…",
+      "nl": "Bezig met routeren…"
     },
     "promptPcbBoardSetup": {
       "en": "Set up the board",
@@ -18858,6 +18928,31 @@
       "en": "Second pin number",
       "fr": "Numéro de la seconde broche",
       "nl": "Nummer van de tweede pin"
+    },
+    "promptPcbPlaceAll": {
+      "en": "Place all",
+      "fr": "Tout placer",
+      "nl": "Alles plaatsen"
+    },
+    "promptPcbPlaceAllArranged": {
+      "en": "Parts arranged: {0}. Connections to make: {1} mm.",
+      "fr": "Composants disposés : {0}. Connexions à faire : {1} mm.",
+      "nl": "Onderdelen geschikt: {0}. Verbindingen te maken: {1} mm."
+    },
+    "promptPcbPlaceAllBeside": {
+      "en": "Parts in rows beside the board: {0}. Drag them onto it one by one.",
+      "fr": "Composants en rangées à côté de la carte : {0}. Glissez-les dessus un par un.",
+      "nl": "Onderdelen in rijen naast de printplaat: {0}. Sleep ze er een voor een op."
+    },
+    "promptPcbPlaceAllNoRoom": {
+      "en": "Parts arranged: {0}. The board has no room for {2} more. Connections to make: {1} mm.",
+      "fr": "Composants disposés : {0}. La carte n’a pas de place pour {2} autres. Connexions à faire : {1} mm.",
+      "nl": "Onderdelen geschikt: {0}. De printplaat heeft geen plaats voor nog {2}. Verbindingen te maken: {1} mm."
+    },
+    "promptPcbPlaceAllRunning": {
+      "en": "Arranging…",
+      "fr": "Disposition…",
+      "nl": "Bezig met schikken…"
     },
     "promptPcbPlaceAt": {
       "en": "Place the gate [Enter to finish]",

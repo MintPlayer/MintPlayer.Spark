@@ -24,7 +24,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/pcbSchematic':
     'pcbPlace pcbAddUnit pcbWire pcbBus pcbLabel pcbGlobalLabel pcbHierLabel pcbSheetSymbol pcbPower pcbNoConnect pcbJunction pcbAnnotate pcbPinSwap pcbGateSwap pcbErc pcbUpdate pcbSaveLibrary',
   'draw/pcbBoard':
-    'pcbBoardSetup pcbStackup pcbOutline pcbKeepOut pcbPlaceBoard pcbMove pcbFlip pcbRoute pcbVia pcbAutoroute pcbRipup pcbDrag pcbDiffPair pcbLengthGroup pcbTune pcbLengths pcbZone pcbTeardrops pcbHole pcbSilkImage pcbRules pcbDrc pcbFreeze',
+    'pcbBoardSetup pcbStackup pcbOutline pcbKeepOut pcbPlaceBoard pcbPlaceAll pcbMove pcbFlip pcbRoute pcbVia pcbAutoroute pcbRipup pcbDrag pcbDiffPair pcbLengthGroup pcbTune pcbLengths pcbZone pcbTeardrops pcbHole pcbSilkImage pcbRules pcbDrc pcbFreeze',
   'draw/pcbOutputs': 'pcbBom pcbVariants pcbFab pcbBoardExport pcbBoard3d pcbKicadExport',
   'annotate/main': 'text mtext textStyle textStyleCurrent',
   'annotate/dimensions': 'dimLinear dimAligned dimBaseline dimContinue dimRadius dimDiameter dimAngular dimOrdinate dimArc quickDim',

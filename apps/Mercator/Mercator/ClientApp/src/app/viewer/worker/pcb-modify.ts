@@ -8,7 +8,6 @@ import {
   PcbExclusion,
   PcbLayerRole,
   PcbParameter,
-  PcbPart,
   PcbPartInfo,
   PcbPinSwap,
   PcbRotationOffset,
@@ -31,7 +30,6 @@ import {
   DESIGNATOR_TAG,
   designatorText,
   fillNewInsert,
-  footprintPadNets,
   insertSpec,
   isPcbDesign,
   newPart,
@@ -52,7 +50,8 @@ import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
-import { boardPlan, padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
+import { padNetsOf, padNumbers, placedParts } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
@@ -353,44 +352,14 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
 
   if (op.op === 'placeBoard') {
     // §5.6 B2: a part from the tray, its footprint on the board with its pads' nets.
-    const document = documentOf(view);
-    const board = document.modelSpace();
-    if (board === null) throw new Error('A design has a model space.');
-    if (design.frozen) return nothing('pcbFrozen');
-    const { plan, parts } = await boardPlan(host, document, design);
-    const part = parts.get(op.part);
-    if (part === undefined || !plan.unplaced.includes(op.part)) return nothing('pcbPartPlaced');
-    const component = design.components.find((candidate) => candidate.id === part.component);
-    const block = document.blockRecords.get(part.footprint);
-    if (component === undefined || block === null) return nothing('pcbComponentMissing');
-    const placed = Object.assign(new PcbPart(), {
-      id: part.id,
-      component: part.component,
-      designator: part.designator,
-      gate: '',
-      footprint: part.footprint,
-      bottom: op.bottom,
-      parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
-      padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
-    });
-    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
-    const insert = buildInsert(block, insertSpec(op.at, { rotation: op.rotation, values }), stylesOf(view));
-    if (op.bottom) {
-      insert.xScale = -1;
-      fillNewInsert(insert, stylesOf(view), new Map(Object.entries(values)));
-    }
-    insert.pcb = Object.assign(new PcbShape(), { part: placed });
-    const layer = layerOfRole(document, op.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
-    addEntitiesCommand(name, [insert], board, layer, view.seed);
-    numberInsert(insert, () => view.seed.take());
-    const added = newEntitiesCommand(name, [insert]);
-    host.placeNew(hex(board.handle), document, [insert], added.operations);
-    let command = added;
-    if (plan.netsChanged) {
-      design.nets = [...plan.nets];
-      command = joined(command, designCommand(name, header, design));
-    }
-    return finish(host, request, command, started, said);
+    const { command, placed, said: why } = await placeOnBoard(host, documentOf(view), design, header, name, [op]);
+    return placed === 0 ? nothing(why[0]) : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'arrange') {
+    // Command UI PRD D45: Place all, as one step.
+    const { command, said: why } = await arrangeEdit(host, documentOf(view), design, header, name, op);
+    return command.operations.length === 0 ? nothing(why[0] ?? 'pcbMoveNoParts') : finish(host, request, command, started, [...said, ...why]);
   }
 
   if (op.op === 'route') {

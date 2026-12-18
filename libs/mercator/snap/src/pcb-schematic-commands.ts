@@ -21,6 +21,7 @@ import {
   variantsCommand,
 } from './pcb-advanced-commands';
 import { movePartsCommand } from './pcb-move';
+import { placeAllCommand } from './pcb-arrange';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { placeBoardCommand, placeCommand } from './pcb-place';
@@ -192,6 +193,8 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbBoardSetup', group: 'draw', aliases: ['BOARDSETUP'], run: boardSetupCommand },
   boardCommand('pcbOutline', 'OUTLINE', outlineCommand),
   { id: 'pcbPlaceBoard', group: 'draw', aliases: ['PLACEBOARD'], run: placeBoardCommand },
+  // Command UI PRD D45: all that wait at once, arranged or in rows beside the board.
+  boardCommand('pcbPlaceAll', 'PLACEALL', placeAllCommand),
   // Placing and routing (B4, B5), pours (B6), the rules (B7) and the board's own holes (B8).
   boardCommand('pcbMove', 'MOVEPART', movePartsCommand()),
   boardCommand('pcbFlip', 'FLIP', flipCommand),

@@ -13,8 +13,8 @@
               }
             </span>
             <span class="what">{{ counted(line.text | t, line) }}</span>
-            @if (line.button; as button) {
-              <button type="button" [color]="colors.secondary" [title]="button.title | t" (click)="run.emit(line.id)" data-pcb-todo-run>{{ button.text | t }}</button>
+            @for (button of line.buttons; track button.action) {
+              <button type="button" [color]="colors.secondary" [title]="button.title | t" (click)="run.emit(button.action)" [attr.data-pcb-todo-run]="button.action">{{ button.text | t }}</button>
             }
           </li>
         }

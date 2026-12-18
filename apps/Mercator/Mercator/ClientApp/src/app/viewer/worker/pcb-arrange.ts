@@ -1,0 +1,266 @@
+import {
+  addEntitiesCommand,
+  composeSimilarity,
+  currentLayer,
+  eraseCommand,
+  headerCommand,
+  layerOfRole,
+  newEntitiesCommand,
+  PcbLayerRole,
+  PcbPad,
+  PcbParameter,
+  PcbPart,
+  PcbShape,
+  recordValueOf,
+  replaceCommand,
+  transformDraft,
+  transformEntity,
+  translation,
+  type CadDocument,
+  type Command,
+  type Insert,
+  type PcbDesign,
+  type RecordObject,
+} from '@mintplayer/mercator-cad';
+import { type ArrangeInput, type ArrangePad, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
+import {
+  buildInsert,
+  componentValue,
+  DESIGNATOR_TAG,
+  fillNewInsert,
+  footprintOutline,
+  footprintPadNets,
+  insertSpec,
+  onPad,
+  partFieldValues,
+  VALUE_TAG,
+  type ArrangeFacts,
+  type BoardMove,
+  type BoardPlacement,
+  type PartToArrange,
+  type StyleLookup,
+} from '@mintplayer/mercator-snap';
+import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
+import { numberInsert } from './annotation-modify';
+import { boardPlan, padNetsOf, padNumbers } from './pcb-board';
+import { copiesOf } from './pcb-board-edits';
+import { footprintBoxes, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
+import { boardEdges } from './pcb-probe';
+
+// Parts that wait put on the board, one (PLACEBOARD) or many (Place all), and what Place all has to know of the board
+// (docs/mercator_command_ui_PRD.md D45, D49).
+
+const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** The letters a connector's designator starts with. X is a connector's in EAGLE and a crystal's elsewhere: one of many pins is a connector. */
+const CONNECTORS = new Set(['J', 'P', 'CN', 'CON', 'SV', 'USB']);
+const MANY_PINS = 5;
+const HOLES = new Set(['H', 'MH']);
+
+export function standsOf(designator: string, pads: readonly ArrangePad[]): ArrangePart['stands'] {
+  const letters = /^[A-Za-z]+/.exec(designator)?.[0].toUpperCase() ?? '';
+  if (CONNECTORS.has(letters) || (letters === 'X' && pads.length >= MANY_PINS)) return 'edge';
+  return HOLES.has(letters) ? 'corner' : undefined;
+}
+
+/** A track's runs as boxes a part keeps off: a slanting one in pieces, whose box would be a large square otherwise. */
+function trackBoxes({ points, width }: BoardModel['tracks'][number]): Box[] {
+  const boxes: Box[] = [];
+  const r = width / 2 + 0.2;
+  for (let i = 0; i + 3 < points.length; i += 2) {
+    const [x0, y0, x1, y1] = points.slice(i, i + 4);
+    const pieces = x0 === x1 || y0 === y1 ? 1 : Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
+    for (let k = 0; k < pieces; k++) {
+      const [ax, ay] = [x0 + ((x1 - x0) * k) / pieces, y0 + ((y1 - y0) * k) / pieces];
+      const [bx, by] = [x0 + ((x1 - x0) * (k + 1)) / pieces, y0 + ((y1 - y0) * (k + 1)) / pieces];
+      boxes.push([Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r]);
+    }
+  }
+  return boxes;
+}
+
+const around = (x: number, y: number, w: number, h: number): Box => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+const union = (boxes: readonly Box[]): Box | null =>
+  boxes.length === 0 ? null : [Math.min(...boxes.map((box) => box[0])), Math.min(...boxes.map((box) => box[1])), Math.max(...boxes.map((box) => box[2])), Math.max(...boxes.map((box) => box[3]))];
+
+/** The tracks that end on pads of some footprints, and the teardrops there: what is taken off when those parts go elsewhere on their own. */
+function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: string[]; teardrops: string[] } {
+  const pads = model.pads.filter(({ handle }) => handles.has(handle));
+  const held = (net: number, layer: number, x: number, y: number): boolean => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && onPad(pad, x, y));
+  return {
+    tracks: model.tracks.filter(({ kind, net, layer, points }) => kind === 'track' && (held(net, layer, points[0], points[1]) || held(net, layer, points[points.length - 2], points[points.length - 1]))).map(({ handle }) => handle),
+    teardrops: model.teardrops.filter(({ net, layer, points }) => points.some((_, i) => i % 2 === 0 && held(net, layer, points[i], points[i + 1]))).map(({ handle }) => handle),
+  };
+}
+
+/** What Place all arranges, and the board round it: the selected parts of the board, or those that wait. */
+export async function arrangeFacts(host: StylesHost, document: CadDocument, design: PcbDesign, selected: readonly string[]): Promise<ArrangeFacts> {
+  const model = await readBoard(host, document);
+  const boxOf = footprintBoxes(document);
+  const picked = new Set(selected);
+  const moving = new Set(model.footprints.filter(({ handle }) => picked.has(handle)).map(({ handle }) => handle));
+  const padsOf = (of: string): ArrangePad[] => model.pads.filter(({ handle }) => handle === of).map(({ x, y, net }) => ({ x, y, net }));
+  const parts: PartToArrange[] = [];
+  const { plan, parts: placeable, anchors } = await boardPlan(host, document, design);
+  const drawnOf = (id: number): ArrangePart['drawn'] => {
+    const anchor = anchors.get(id);
+    return anchor === undefined ? undefined : { sheet: anchor.owner, x: anchor.x, y: anchor.y };
+  };
+  for (const { handle, part, block, x, y, placed } of model.footprints) {
+    if (!moving.has(handle)) continue;
+    const entities = document.blockRecords.get(block)?.entities ?? [];
+    const own = composeSimilarity(translation(-x, -y), placed);
+    const pads = padsOf(handle).map((pad) => ({ ...pad, x: pad.x - x, y: pad.y - y }));
+    parts.push({
+      id: part.id,
+      box: boxOf(block, own) ?? [-0.5, -0.5, 0.5, 0.5],
+      pads,
+      stands: standsOf(part.designator, pads),
+      drawn: drawnOf(part.id),
+      outline: footprintOutline(entities).map((draft) => transformDraft(draft, own)),
+      on: { handle, at: [x, y] },
+    });
+  }
+  if (parts.length === 0 && !design.frozen) {
+    for (const id of plan.unplaced) {
+      const part = placeable.get(id);
+      const block = part === undefined ? null : document.blockRecords.get(part.footprint);
+      if (part === undefined || block === null) continue;
+      const netOf = new Map(footprintPadNets(plan, id, padNumbers(block)));
+      const pads = block.entities.flatMap((entity): ArrangePad[] => (entity instanceof PcbPad ? [{ x: entity.location.x, y: entity.location.y, net: netOf.get(entity.number) ?? 0 }] : []));
+      parts.push({ id, box: boxOf(part.footprint) ?? [-0.5, -0.5, 0.5, 0.5], pads, stands: standsOf(part.designator, pads), drawn: drawnOf(id), outline: footprintOutline(block.entities) });
+    }
+  }
+  const stays = model.footprints.filter(({ handle }) => !moving.has(handle));
+  const gone = new Set(copperOn(model, moving).tracks);
+  const footprints = new Set(model.footprints.map(({ handle }) => handle));
+  const fixed: ArrangeInput['fixed'] = [
+    ...stays.map(({ handle, block, x, y, placed }) => ({ box: boxOf(block, placed) ?? around(x, y, 1, 1), pads: padsOf(handle) })),
+    // The board's own holes, and the copper that is there: a pad on either is a short.
+    ...model.pads.filter(({ handle }) => !footprints.has(handle)).map(({ x, y, w, h, net }) => ({ box: around(x, y, w + 1, h + 1), pads: [{ x, y, net }] })),
+    ...model.tracks.filter(({ handle }) => !gone.has(handle)).flatMap((track) => trackBoxes(track).map((box) => ({ box, pads: [] }))),
+    ...model.vias.map(({ x, y, diameter }) => ({ box: around(x, y, diameter + 0.4, diameter + 0.4), pads: [] })),
+  ];
+  const [outline, ...cutOuts] = boardEdges(model);
+  const there = [...stays.map(({ block, placed }) => boxOf(block, placed)), outline === undefined ? null : flatBox(outline)];
+  return {
+    parts,
+    fixed,
+    outline: outline ?? null,
+    holes: [...cutOuts, ...model.keepOuts.filter(({ noParts }) => noParts).map(({ points }) => [...points])],
+    edgeClearance: design.rules.copperToEdge,
+    grid: design.grid,
+    beside: union(there.filter((box) => box !== null)),
+    ...(design.frozen ? { frozen: true } : {}),
+  };
+}
+
+function flatBox(points: readonly number[]): Box {
+  const xs = points.filter((_, i) => i % 2 === 0);
+  const ys = points.filter((_, i) => i % 2 === 1);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/**
+ * Parts that wait, put on the board (§5.6 B2), as one command: each one's footprint where it goes, with its pads' nets. `said` is why one was left out:
+ * it is there already, or its component is gone.
+ */
+export async function placeOnBoard(
+  host: StylesHost,
+  document: CadDocument,
+  design: PcbDesign,
+  header: RecordObject | undefined,
+  name: string,
+  placements: readonly BoardPlacement[],
+): Promise<{ command: Command; placed: number; said: string[] }> {
+  const board = document.modelSpace();
+  if (board === null) throw new Error('A design has a model space.');
+  if (design.frozen) return { command: emptyCommand(name), placed: 0, said: ['pcbFrozen'] };
+  const { seed } = host.view;
+  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
+  const { plan, parts } = await boardPlan(host, document, design);
+  const waiting = new Set(plan.unplaced);
+  const said = new Set<string>();
+  const inserts: Insert[] = [];
+  for (const { part: id, at, rotation, bottom } of placements) {
+    const part = parts.get(id);
+    if (part === undefined || !waiting.delete(id)) {
+      said.add('pcbPartPlaced');
+      continue;
+    }
+    const component = design.components.find((candidate) => candidate.id === part.component);
+    const block = document.blockRecords.get(part.footprint);
+    if (component === undefined || block === null) {
+      said.add('pcbComponentMissing');
+      continue;
+    }
+    const placed = Object.assign(new PcbPart(), {
+      id: part.id,
+      component: part.component,
+      designator: part.designator,
+      gate: '',
+      footprint: part.footprint,
+      bottom,
+      parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+      padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
+    });
+    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+    const insert = buildInsert(block, insertSpec(at, { rotation, values }), styles);
+    if (bottom) {
+      insert.xScale = -1;
+      fillNewInsert(insert, styles, new Map(Object.entries(values)));
+    }
+    insert.pcb = Object.assign(new PcbShape(), { part: placed });
+    settleTexts(document, insert);
+    const layer = layerOfRole(document, bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
+    addEntitiesCommand(name, [insert], board, layer, seed);
+    numberInsert(insert, () => seed.take());
+    inserts.push(insert);
+  }
+  if (inserts.length === 0) return { command: emptyCommand(name), placed: 0, said: [...said] };
+  let command = newEntitiesCommand(name, inserts);
+  host.placeNew(hex(board.handle), document, inserts, command.operations);
+  if (plan.netsChanged) {
+    design.nets = [...plan.nets];
+    command = joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, []));
+  }
+  return { command, placed: inserts.length, said: [...said] };
+}
+
+/**
+ * Place all (D45): the waiting parts on the board and the selected ones elsewhere on it, as one step. Each selected part goes its own way, so the tracks
+ * on its pads are taken off, and their unrouted lines are back.
+ */
+export async function arrangeCommand(
+  host: StylesHost,
+  document: CadDocument,
+  design: PcbDesign,
+  header: RecordObject | undefined,
+  name: string,
+  { place, move }: { readonly place: readonly BoardPlacement[]; readonly move: readonly BoardMove[] },
+): Promise<{ command: Command; said: string[] }> {
+  let command = emptyCommand(name);
+  const said: string[] = [];
+  if (move.length > 0) {
+    const model = await readBoard(host, document);
+    const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
+    const parts = new Set(model.footprints.map(({ handle }) => handle));
+    const matrixOf = new Map(move.filter(({ handle }) => parts.has(handle)).map(({ handle, matrix }) => [handle, matrix]));
+    const copies = await read([...matrixOf.keys()]);
+    for (const { records, entity } of copies) {
+      transformEntity(entity, matrixOf.get(records[0][0])!);
+      settleTexts(document, entity as Insert);
+    }
+    if (copies.length > 0) command = replaceCommand(name, copies);
+    const { tracks, teardrops } = copperOn(model, new Set(matrixOf.keys()));
+    const gone = await read([...tracks, ...teardrops]);
+    if (gone.length > 0) command = joined(command, eraseCommand(name, gone.map(({ records }) => records)));
+    if (tracks.length > 0) said.push(`pcbMoveUnrouted:${tracks.length}`);
+  }
+  if (place.length > 0) {
+    const placed = await placeOnBoard(host, document, design, header, name, place);
+    if (placed.placed > 0) command = joined(command, placed.command);
+    said.push(...placed.said);
+  }
+  return { command, said };
+}

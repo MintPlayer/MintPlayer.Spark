@@ -39,7 +39,7 @@
   }
 }
 
-// What the board still needs: a tick or an empty ring, what it says, and its button, all the buttons as wide as each other.
+// What the board still needs: a tick or an empty ring, what it says, and its buttons, which go to the next line in a narrow window.
 .todo {
   flex: 0 0 auto;
   margin: 0;
@@ -48,9 +48,12 @@
 
   li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: flex-end;
+    gap: 0.25rem 0.5rem;
     min-height: 2.5rem;
+    padding: 0.25rem 0;
     border-bottom: 1px solid var(--bs-border-color-translucent);
   }
 
@@ -74,12 +77,13 @@
   }
 
   .what {
-    flex: 1 1 auto;
+    flex: 1 1 10rem;
     min-width: 0;
   }
 
   button {
-    flex: 0 0 7.5rem;
+    flex: 0 0 7rem;
+    padding-inline: 0.25rem;
   }
 }
 

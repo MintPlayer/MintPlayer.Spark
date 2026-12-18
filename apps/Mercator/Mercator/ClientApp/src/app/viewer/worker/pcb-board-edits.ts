@@ -52,7 +52,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
-import { isCurve, readBoard } from './pcb-board-items';
+import { isCurve, readBoard, settleTexts } from './pcb-board-items';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
 // mounting hole, and the rules. Each is part of one undoable command, which `pcb-modify.ts` finishes.
@@ -148,6 +148,7 @@ export async function movePartsCommand(
     if (mirrored) flipInsert(host, document, insert);
     // A flip is the mirror about the part's own upright axis; what is left of the move is a turn and a shift.
     transformEntity(insert, mirrored ? composeSimilarity(matrix, mirrorAcross([x, y], [x, y + 1])) : matrix);
+    settleTexts(document, insert);
   }
   const followed = await read(tracks.map(({ handle }) => handle));
   repoint(followed, tracks);
@@ -196,7 +197,10 @@ export function zoneCommand(host: StylesHost, document: CadDocument, name: strin
  */
 export async function flipCommand(host: StylesHost, document: CadDocument, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number }> {
   const copies = (await copiesOf(host, entities)).filter(({ entity }) => isBoardPart(document, entity));
-  for (const { entity } of copies) flipInsert(host, document, entity as Insert);
+  for (const { entity } of copies) {
+    flipInsert(host, document, entity as Insert);
+    settleTexts(document, entity as Insert);
+  }
   return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length };
 }
 

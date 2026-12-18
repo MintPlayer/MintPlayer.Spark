@@ -175,12 +175,31 @@ export interface CountRequest {
   readonly max?: number;
 }
 
+/** Shapes that stand on the drawing while the user chooses: in the colour of a copper layer, as connections still to make, or as a preview. */
+export interface ShownDrafts {
+  readonly drafts: readonly Draft[];
+  /** A copper layer, from the top. */
+  readonly copper?: number;
+  readonly wires?: boolean;
+}
+
 /** A command's request for one of its options, typed or Enter for the default (POLYGON's Inscribed or Circumscribed). */
 export interface ChoiceRequest {
   readonly prompt: string;
+  /** What the prompt's `{0}`, `{1}` stand for: see {@link PointRequest.fills}. */
+  readonly fills?: readonly string[];
   readonly options: readonly CommandOption[];
   /** The option's key Enter takes. */
   readonly default?: string;
+  /**
+   * The page shows the prompt over the drawing with a button per option, not only on the command line (docs/mercator_command_ui_PRD.md D45): the
+   * result of a command that is kept or discarded, or one at work that can be stopped. An option's letter answers it, with no Enter.
+   */
+  readonly review?: boolean;
+  /** What is drawn meanwhile. */
+  readonly shown?: readonly ShownDrafts[];
+  /** The nets whose unrouted lines `shown` draws, or leaves none of: see {@link PointRequest.unrouted}. */
+  readonly unrouted?: ReadonlySet<number>;
 }
 
 /** A command's request for a line of text, typed only (a group's name, §5.41): Enter answers the empty string. */
@@ -445,6 +464,9 @@ export interface CommandRequest {
   readonly inPlace?: InPlaceEdit;
   /** A text prompt: see {@link TextRequest.label}. */
   readonly label?: string;
+  /** A choice: see {@link ChoiceRequest.review}. */
+  readonly review?: boolean;
+  readonly shown?: readonly ShownDrafts[];
 }
 
 /** A point (picked at the snap, or typed), an option chosen, or null for Enter. */
@@ -1331,10 +1353,10 @@ export class CommandSession {
   /** A key pressed at a prompt whose options take one (`PointRequest.keys`). True when it answered. */
   key(key: string): boolean {
     const request = this.request;
-    if (request?.kind !== 'point' || request.keys !== true) return false;
+    if (request === null || (request.keys !== true && request.review !== true)) return false;
     const option = request.options?.find(({ alias }) => alias.length === 1 && alias === key.toUpperCase());
     if (option === undefined) return false;
-    this.respond({ option: option.key });
+    this.respond(request.kind === 'choice' ? option.key : { option: option.key });
     return true;
   }
 

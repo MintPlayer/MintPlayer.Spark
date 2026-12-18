@@ -193,6 +193,9 @@
       @for (h of o.highlight; track $index) {
         <polyline class="highlight" [attr.points]="h" data-viewer-highlight />
       }
+      @for (s of o.shown; track $index) {
+        <polyline class="shown" [class.wire]="s.wire" [class.copper]="s.color !== null" [style.color]="s.color" [attr.points]="s.points" data-viewer-shown />
+      }
       @for (p of o.preview; track $index) {
         <polyline class="preview" [attr.points]="p" data-viewer-preview />
       }
@@ -297,6 +300,10 @@
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
     <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>
+  }
+  @if (review(); as asked) {
+    <!-- Place all's and Autoroute's result, kept or discarded (docs/mercator_command_ui_PRD.md D45). -->
+    <app-command-review [review]="asked" [note]="reviewNote()" (answered)="submitCommand($event)" data-viewer-review />
   }
   @if (outlineHint(); as hint) {
     <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7), or with one that does not close (D37): what to do first. -->

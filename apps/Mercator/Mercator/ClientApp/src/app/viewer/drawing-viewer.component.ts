@@ -131,6 +131,8 @@ import {
   PCB_SAVE_LIBRARY,
   PCB_TRAY_DIALOG,
   type TrayRequest,
+  PCB_ARRANGE_DIALOG,
+  type ArrangeRequest,
   PCB_OUTLINE_SOURCE_DIALOG,
   LINK_REFERENCE_DIALOG,
   LINK_ANCHORS_DIALOG,
@@ -274,6 +276,8 @@ import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { cssColor } from './plot/pen-table-model';
+import { CommandReviewComponent, type CommandReview } from './command-review.component';
 import { PcbOutlineHintComponent } from './pcb/pcb-outline-hint.component';
 import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
@@ -285,7 +289,7 @@ import { LinkSourceDialogComponent } from './links/link-source-dialog.component'
 import { PcbBoardExportDialogComponent } from './pcb/pcb-board-export-dialog.component';
 import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
-import { boardTodo, type BoardTodoId } from './pcb/board-todo';
+import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
 import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
@@ -400,6 +404,9 @@ const EMPTY_VIEW: Partial<Record<DrawingKind, readonly number[]>> = {
 };
 /** The least a whole board shows, in millimetres: one resistor on a board without an edge is no reason to fill the screen with it. */
 const LEAST_BOARD = [30, 20] as const;
+
+/** The height a command's question over the drawing takes at the top (docs/mercator_command_ui_PRD.md D45), in CSS pixels. */
+const REVIEW_BAR = 120;
 /** A box [x1, y1, x2, y2], grown about its middle to a least width and height. */
 function atLeast([x1, y1, x2, y2]: readonly number[], [width, height]: readonly [number, number]): number[] {
   const dx = Math.max(0, width - (x2 - x1)) / 2;
@@ -589,6 +596,8 @@ interface MeasureOverlay {
   closed: boolean;
   points: [number, number][];
   marker: { x: number; y: number; d: string; kind: SnapKind } | null;
+  /** What a command shows before it is kept (command UI PRD D45), as SVG points: `color` for copper, `wire` for a connection to make. */
+  shown: { points: string; color: string | null; wire: boolean }[];
   /** A drafting command's preview (§5.34): its outlines as SVG points, and its lone points. */
   preview: string[];
   dots: [number, number][];
@@ -634,6 +643,7 @@ const EMPTY_OVERLAY: MeasureOverlay = {
   closed: false,
   points: [],
   marker: null,
+  shown: [],
   preview: [],
   dots: [],
   highlight: [],
@@ -738,6 +748,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PropertiesPanelComponent,
     QuickSelectComponent,
     PcbOutlineHintComponent,
+    CommandReviewComponent,
     PcbPadDialogComponent,
     PcbLibraryDialogComponent,
     PcbPinDialogComponent,
@@ -1276,8 +1287,11 @@ export class DrawingViewerComponent implements PartsHost {
    * lab, which has no toolbar to show it from, always shows it.
    */
   protected readonly commandShown = computed(
-    () => !this.barsOutside() || this.commandOpened() || this.commandPrompt() !== null || this.pagePick() !== null || this.commandFlash.open(),
+    () => !this.barsOutside() || this.commandOpened() || (this.commandPrompt() !== null && this.review() === null) || this.pagePick() !== null || this.commandFlash.open(),
   );
+  /** The running command's question over the drawing (command UI PRD D45), which has its answers as buttons; and its last message. */
+  protected readonly review = signal<CommandReview | null>(null);
+  protected readonly reviewNote = signal<string | null>(null);
   /** A message opens the hidden strip briefly, without focus (D11); not "opened by the user", so it never outlasts a command. */
   protected readonly commandFlash = new CommandStripFlash();
   /** Counts the toolbar button's requests for the field's focus. */
@@ -3784,6 +3798,7 @@ export class DrawingViewerComponent implements PartsHost {
     this.drafting.set(null);
     this.commandPrompt.set(null);
     this.commandOptions.set([]);
+    this.review.set(null);
     this.dropped = null;
     this.showUnrouted(undefined);
     this.refreshLinkMarks();
@@ -4234,7 +4249,7 @@ export class DrawingViewerComponent implements PartsHost {
       // The heights of what lies under a point (docs/mercator_leftovers_PRD.md D28), among what the snaps see.
       heightsAt: (at) => this.heightsAt(at),
       modify: (name, entities, change) => {
-        if (name === 'pcbMove') this.partsMoved = true;
+        if (name === 'pcbMove' || name === 'pcbPlaceAll' || name === 'pcbAutoroute') this.partsMoved = true;
         this.modify(name, entities, change);
       },
       outlines: (entities) => this.outlines(entities),
@@ -4447,6 +4462,7 @@ export class DrawingViewerComponent implements PartsHost {
     if (request.kind === 'text' && request.inPlace !== undefined) this.openInPlace(session, request.inPlace);
     else if (this.textAnswer !== null) this.closeEditor();
     this.commandPrompt.set(this.promptOf(request));
+    this.showReview(request);
     // Point-on-shape PRD D16: `/n` at a point prompt takes the hovered shape's points at each nth of its length, for one point.
     const divisions: CommandSuggestion[] =
       request.kind === 'point'
@@ -4524,6 +4540,14 @@ export class DrawingViewerComponent implements PartsHost {
       );
       return;
     }
+    // Command UI PRD D45: Place all's parts and the board, which the worker reads; the page answers for the user.
+    if (request.kind === 'dialog' && request.dialog === PCB_ARRANGE_DIALOG) {
+      void this.annotation.ask({ kind: 'pcbArrange', selected: (request.data as ArrangeRequest).selected }).then(
+        ({ facts }) => this.answerDialog(facts),
+        () => this.answerDialog(null),
+      );
+      return;
+    }
     // PCB PRD §5.6 B2: PLACEBOARD's part is the tray's, which the worker reads; the page answers for the user.
     if (request.kind === 'dialog' && request.dialog === PCB_TRAY_DIALOG) {
       void this.answerTray((request.data as TrayRequest).placed);
@@ -4565,15 +4589,60 @@ export class DrawingViewerComponent implements PartsHost {
     this.updateMeasure();
   }
 
+  /** A question over the drawing (command UI PRD D45); what it shows is brought into view when it is off the screen, or a speck on it. */
+  private showReview(request: CommandRequest): void {
+    this.reviewNote.set(null);
+    if (request.review !== true) {
+      this.review.set(null);
+      return;
+    }
+    this.review.set({
+      text: this.promptText(request),
+      options: (request.options ?? []).map(({ key, alias }) => ({ key, alias, label: this.lang.t(keyOf('option', key)) })),
+      primary: typeof request.default === 'string' ? request.default : null,
+    });
+    const points = (request.shown ?? []).flatMap(({ drafts }) => previewOutlines(drafts, 0)).flat();
+    if (points.length === 0) return;
+    const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)];
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const { canvas } = this;
+    const css = cssMapper(this.sketch.getView(), canvas);
+    const corners = [css([box[0], box[1]]), css([box[2], box[1]]), css([box[2], box[3]]), css([box[0], box[3]])];
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const inView = corners.every(([x, y]) => x >= 0 && y >= REVIEW_BAR && x <= width && y <= height);
+    const across = Math.max(Math.abs(corners[2][0] - corners[0][0]) / width, Math.abs(corners[2][1] - corners[0][1]) / height);
+    // The question itself stands at the top, and what it is about below it.
+    if (!inView || across < 0.35) this.fit([box[0], box[1], box[2], box[3] + ((box[3] - box[1]) * REVIEW_BAR) / Math.max(REVIEW_BAR, height - REVIEW_BAR)]);
+  }
+
+  /** What the running review shows, as outlines in the world: made once for a question, and placed on the screen at each frame. */
+  private shownOutlines: { readonly request: CommandRequest; readonly shown: { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] } | null = null;
+  private shownOf(request: CommandRequest | null): { readonly outline: readonly Vec2[]; readonly color: string | null; readonly wire: boolean }[] {
+    if (request?.shown === undefined) return [];
+    if (this.shownOutlines?.request !== request) {
+      const shown = request.shown.flatMap(({ drafts, copper, wires }) => {
+        const layer = copper === undefined ? null : this.layerOfCopper(copper);
+        const color = layer === null ? null : cssColor(layer.rgb);
+        return previewOutlines(drafts, 0).map((outline) => ({ outline, color, wire: wires === true }));
+      });
+      this.shownOutlines = { request, shown };
+    }
+    return this.shownOutlines.shown;
+  }
+
   /** A command's name in the user's language; a measuring tool's with its menu's ("Measure: Point"), as Point draws. */
   private commandName(command: ViewerCommand): string {
     const name = this.lang.t(command.name);
     return command.group === 'measure' ? `${this.lang.t('app.measure')}: ${name}` : name;
   }
 
+  private promptText(request: CommandRequest): string {
+    return (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
+  }
+
   /** A prompt as the command line shows it: `Next point [Undo (U) / Close (C)]:`, a default as `<4>` or `<I>`. */
   private promptOf(request: CommandRequest): string {
-    const prompt = (request.fills ?? []).reduce((text, fill, i) => text.replaceAll(`{${i}}`, fill), this.lang.t(keyOf('prompt', request.prompt)));
+    const prompt = this.promptText(request);
     const options = (request.options ?? []).map((option) => {
       const name = this.lang.t(keyOf('option', option.key));
       return name.toUpperCase() === option.alias.toUpperCase() ? name : `${name} (${option.alias})`;
@@ -4599,6 +4668,7 @@ export class DrawingViewerComponent implements PartsHost {
 
   private log(line: string): void {
     this.commandLines.update((lines) => [...lines, line].slice(-COMMAND_LINES));
+    if (this.review() !== null) this.reviewNote.set(line);
     // Hidden, the strip opens for the message (D11); while a command prompts it already shows.
     if (this.barsOutside() && !this.commandOpened() && this.commandPrompt() === null) this.commandFlash.message();
   }
@@ -5433,6 +5503,7 @@ export class DrawingViewerComponent implements PartsHost {
         closed: false,
         points: from === undefined ? [] : [css(from)],
         marker,
+        shown: this.shownOf(tool.request).map(({ outline, color, wire }) => ({ points: svg(outline), color, wire })),
         preview: outlines.filter((outline) => outline.length > 1).map(svg),
         dots: outlines.filter((outline) => outline.length === 1).map((outline) => css(outline[0])),
         highlight: tool.highlight === null ? [] : previewOutlines([tool.highlight], reach).map(svg),
@@ -5845,28 +5916,22 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** What a line of the Board window's list does (D45). */
-  runBoardTodo(id: BoardTodoId): void {
-    const view = this.pcbOverlay.view();
-    switch (id) {
-      case 'parts':
-        if ((this.pcbBoard()?.unplaced.length ?? 0) > 0) this.runCommand('pcbPlaceBoard');
-        else {
-          // An empty design: its parts begin on the schematic.
-          this.showPcbSpace('sheet');
-          this.runCommand('pcbPlace');
-        }
+  runBoardTodo(action: BoardTodoAction): void {
+    switch (action) {
+      case 'schematic':
+        // An empty design: its parts begin there.
+        this.showPcbSpace('sheet');
+        this.runCommand('pcbPlace');
         return;
-      case 'outline':
-        if ((view?.openEnds.length ?? 0) > 0) {
-          this.showPcbSpace('board');
-          this.showOpenEnd();
-        } else this.runCommand('pcbOutline');
-        return;
-      case 'connections':
-        this.runCommand('pcbRoute');
+      case 'openEnd':
+        this.showPcbSpace('board');
+        this.showOpenEnd();
         return;
       case 'check':
         this.runCommand(PCB_DRC);
+        return;
+      default:
+        this.runCommand(action);
     }
   }
 

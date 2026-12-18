@@ -32,6 +32,7 @@ import type { PolylineVertex, Vec2 } from '@mintplayer/mercator-core';
 import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
+import type { BoardMove, BoardPlacement } from './pcb-arrange';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
@@ -412,6 +413,8 @@ export type PcbOp =
   | { readonly op: 'freeze'; readonly frozen: boolean }
   /** §5.6 B2: a part from the unplaced tray, its footprint placed on the board at `at`. */
   | { readonly op: 'placeBoard'; readonly part: number; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
+  /** Command UI PRD D45: Place all. The parts that wait, each where the arrangement puts it, or the selected ones moved there; one step. */
+  | { readonly op: 'arrange'; readonly place: readonly BoardPlacement[]; readonly move: readonly BoardMove[] }
   /** D26: PLACE on the board, a new part of the component, its first footprint at `at`; the sheets get its gates later. */
   | { readonly op: 'placeFirst'; readonly libraryId: string; readonly component?: number; readonly at: Vec2; readonly rotation: number; readonly bottom: boolean }
   /** §5.6 B1 (D9): the copper preset, the thickness, the weights and the finish (BOARDSETUP). */

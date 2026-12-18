@@ -16,7 +16,10 @@ import {
   Polyline,
   Spline,
   TextEntity,
+  TextMirrorFlag,
   XYZ,
+  rotationAbout,
+  transformEntity,
   type CadDocument,
   type Entity,
   type Layer,
@@ -179,6 +182,54 @@ export interface BoardModel {
   readonly handleOf: ReadonlyMap<number, string>;
   /** Where each entity is: its cell's number, or null for one this session added (what `readShapes` takes). */
   readonly cellOf: ReadonlyMap<string, number | null>;
+}
+
+/**
+ * A part's texts, its designator and its value, as they are read wherever the part was turned to: never upside down, each turned round in its own
+ * place. Those on the bottom are backward on the drawing, which looks through the board from above, so that they read right on the board itself.
+ */
+export function settleTexts(document: CadDocument, insert: Insert): void {
+  const bottom = insert.pcb?.part?.bottom === true;
+  const context = new DrawContext(document);
+  for (const text of insert.attributes) {
+    text.mirror = bottom ? text.mirror | TextMirrorFlag.Backward : text.mirror & ~TextMirrorFlag.Backward;
+    const [along, up] = [Math.cos(text.rotation), Math.sin(text.rotation)];
+    if (along > 1e-6 || (along > -1e-6 && (bottom ? up < 0 : up > 0))) continue;
+    const bounds = new BoundsSink();
+    entityBounds(text, context, bounds);
+    const box = bounds.bounds();
+    if (box !== null) transformEntity(text, rotationAbout([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], Math.PI));
+  }
+}
+
+/** The box of some shapes of a block where `m` puts it; null when there is nothing of them. */
+function boxIn(context: DrawContext, entities: readonly Entity[]): (m?: Similarity) => [number, number, number, number] | null {
+  const bounds = new BoundsSink();
+  for (const entity of entities) entityBounds(entity, context, bounds);
+  const box = bounds.bounds();
+  if (box === null) return () => null;
+  const [x0, y0, x1, y1] = box;
+  return (m) => {
+    if (m === undefined) return [x0, y0, x1, y1];
+    const corners = [apply(m, x0, y0), apply(m, x1, y0), apply(m, x1, y1), apply(m, x0, y1)];
+    const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+}
+
+/** What footprints cover, by their blocks and where they are put: the courtyard, or all that is drawn but the texts when there is none. */
+export function footprintBoxes(document: CadDocument): (block: string, m?: Similarity) => [number, number, number, number] | null {
+  const context = new DrawContext(document);
+  const boxes = new Map<string, ReturnType<typeof boxIn>>();
+  return (block, m) => {
+    let box = boxes.get(block);
+    if (box === undefined) {
+      const entities = document.blockRecords.get(block)?.entities ?? [];
+      const courtyard = entities.filter(({ layer }) => layer?.pcb?.role === PcbLayerRole.CourtyardTop || layer?.pcb?.role === PcbLayerRole.CourtyardBottom);
+      boxes.set(block, (box = boxIn(context, courtyard.length > 0 ? courtyard : entities.filter((entity) => !(entity instanceof TextEntity) && !(entity instanceof MText)))));
+    }
+    return box(m);
+  };
 }
 
 /** The footprints as the page takes them: by handle and designator, each with the box round all it draws but its texts, which a press on it is taken in. */
