@@ -2648,9 +2648,9 @@
       "nl": "Een spoor vanaf een pad routeren: om wat in de weg ligt heen lopen of het opzij duwen; V plaatst een via (ROUTE)"
     },
     "cmdPcbRouteWords": {
-      "en": "copper track, trace, draw copper, connect pads",
-      "fr": "piste, cuivre, tracer le cuivre, relier les pastilles",
-      "nl": "koperspoor, baan, koper tekenen, pads verbinden, sporen"
+      "en": "copper line, copper track, trace, draw copper, connect pads",
+      "fr": "ligne de cuivre, piste, cuivre, tracer le cuivre, relier les pastilles",
+      "nl": "koperlijn, koperspoor, baan, koper tekenen, pads verbinden, sporen"
     },
     "cmdPcbRules": {
       "en": "Design rules",
@@ -2751,6 +2751,21 @@
       "en": "Edit the assembly variants: which parts each fits and the values it changes (VARIANTS)",
       "fr": "Modifier les variantes d'assemblage : les composants que chacune monte et les valeurs qu'elle change (VARIANTS)",
       "nl": "De assemblagevarianten bewerken: welke onderdelen elk plaatst en welke waarden het verandert (VARIANTS)"
+    },
+    "cmdPcbVia": {
+      "en": "Via",
+      "fr": "Via",
+      "nl": "Via"
+    },
+    "cmdPcbViaTitle": {
+      "en": "Place vias, which join the copper layers (VIA)",
+      "fr": "Placer des vias, qui relient les couches de cuivre (VIA)",
+      "nl": "Via's plaatsen, die de koperlagen verbinden (VIA)"
+    },
+    "cmdPcbViaWords": {
+      "en": "through hole, change layer, plated hole, other side",
+      "fr": "trou traversant, changer de couche, trou métallisé, autre côté",
+      "nl": "doorverbinding, andere laag, gemetalliseerd gat, andere kant"
     },
     "cmdPcbWire": {
       "en": "Wire",
@@ -9909,6 +9924,11 @@
       "fr": "La piste ne peut pas y arriver sans enfreindre l'isolement.",
       "nl": "Het spoor kan daar niet komen zonder de afstand te schenden."
     },
+    "messagePcbRouteJoined": {
+      "en": "The schematic follows: both pins have the label {0} now.",
+      "fr": "Le schéma suit : les deux broches portent maintenant le label {0}.",
+      "nl": "Het schema volgt: beide pinnen hebben nu het label {0}."
+    },
     "messagePcbRouteMicroOff": {
       "en": "The rules allow no micro vias.",
       "fr": "Les règles ne permettent pas de micro-vias.",
@@ -9924,10 +9944,25 @@
       "fr": "Commencez à une pastille ou au bout d'une piste.",
       "nl": "Begin bij een pad of aan het eind van een spoor."
     },
+    "messagePcbRouteNotJoined": {
+      "en": "The schematic could not follow: join these two pins there.",
+      "fr": "Le schéma n'a pas pu suivre : reliez-y ces deux broches.",
+      "nl": "Het schema kon niet volgen: verbind deze twee pinnen daar."
+    },
+    "messagePcbRouteNotOnSheet": {
+      "en": "One of these parts is not on the schematic yet, so the check does not know this connection. Place it on a sheet and join it there.",
+      "fr": "L'un de ces composants n'est pas encore sur le schéma : la vérification ne connaît donc pas cette liaison. Placez-le sur une feuille et reliez-le.",
+      "nl": "Een van deze onderdelen staat nog niet op het schema, dus de controle kent deze verbinding niet. Plaats het op een blad en verbind het daar."
+    },
     "messagePcbRouteOneLayer": {
       "en": "The board has one copper layer: a via has no other side to go to.",
       "fr": "La carte n'a qu'une couche de cuivre : un via n'a pas d'autre face où aller.",
       "nl": "De printplaat heeft één koperlaag: een via kan nergens anders heen."
+    },
+    "messagePcbRouteViaNext": {
+      "en": "Click where the via goes.",
+      "fr": "Cliquez là où placer le via.",
+      "nl": "Klik waar de via komt."
     },
     "messagePcbSheetOnly": {
       "en": "This design has no schematic sheet, where wires, labels and the schematic's other tools work. Add one first: New sheet.",
@@ -10013,6 +10048,11 @@
       "en": "{0} components updated from the library, {1} placed gates with them.",
       "fr": "{0} composants mis à jour depuis la bibliothèque, avec {1} portes placées.",
       "nl": "{0} componenten bijgewerkt uit de bibliotheek, met {1} geplaatste poorten."
+    },
+    "messagePcbViaBlocked": {
+      "en": "A via does not fit here: it is too close to copper of another net.",
+      "fr": "Un via ne tient pas ici : il est trop proche du cuivre d'un autre réseau.",
+      "nl": "Hier past geen via: het is te dicht bij koper van een ander net."
     },
     "messagePictureNotPasted": {
       "en": "Some pictures could not be pasted: their file could not be copied.",
@@ -11178,6 +11218,11 @@
       "en": "Walk around",
       "fr": "Contourner",
       "nl": "Omheen"
+    },
+    "optionWidth": {
+      "en": "Width",
+      "fr": "Largeur",
+      "nl": "Breedte"
     },
     "optionWindow": {
       "en": "Window",
@@ -13448,6 +13493,11 @@
       "en": "How far the solder mask opening is larger than the copper",
       "fr": "De combien l'ouverture du masque est plus grande que le cuivre",
       "nl": "Hoeveel groter de maskeropening is dan het koper"
+    },
+    "pcbPadNoNet": {
+      "en": "Not connected",
+      "fr": "Non relié",
+      "nl": "Niet verbonden"
     },
     "pcbPadNumber": {
       "en": "Number",
@@ -18170,9 +18220,14 @@
       "nl": "Selecteer de sporen en via's om weg te halen"
     },
     "promptPcbRouteNext": {
-      "en": "Next point [Enter to finish]",
-      "fr": "Point suivant [Entrée pour terminer]",
-      "nl": "Volgend punt [Enter om te stoppen]"
+      "en": "{0}, {1}, {2} mm wide. Next point [Enter to finish]",
+      "fr": "{0}, {1}, largeur {2} mm. Point suivant [Entrée pour terminer]",
+      "nl": "{0}, {1}, {2} mm breed. Volgend punt [Enter om te stoppen]"
+    },
+    "promptPcbRouteNextFree": {
+      "en": "New track, {0}, {1} mm wide. Next point [Enter to finish]",
+      "fr": "Nouvelle piste, {0}, largeur {1} mm. Point suivant [Entrée pour terminer]",
+      "nl": "Nieuw spoor, {0}, {1} mm breed. Volgend punt [Enter om te stoppen]"
     },
     "promptPcbRoutePairNext": {
       "en": "Next point of the pair",
@@ -18185,9 +18240,14 @@
       "nl": "Begin het paar bij een pad of aan het eind van een spoor van een van zijn nets [Enter om te stoppen]"
     },
     "promptPcbRouteStart": {
-      "en": "Start at a pad or at the end of a track [Enter to finish]",
-      "fr": "Commencer à une pastille ou au bout d'une piste [Entrée pour terminer]",
-      "nl": "Begin bij een pad of aan het eind van een spoor [Enter om te stoppen]"
+      "en": "Start at a pad, a via or a track [Enter to finish]",
+      "fr": "Commencer à une pastille, un via ou une piste [Entrée pour terminer]",
+      "nl": "Begin bij een pad, een via of een spoor [Enter om te stoppen]"
+    },
+    "promptPcbRouteWidth": {
+      "en": "Width of the track, in mm",
+      "fr": "Largeur de la piste, en mm",
+      "nl": "Breedte van het spoor, in mm"
     },
     "promptPcbRules": {
       "en": "Design rules",
@@ -18248,6 +18308,11 @@
       "en": "Variants",
       "fr": "Variantes",
       "nl": "Varianten"
+    },
+    "promptPcbViaAt": {
+      "en": "Place the via [Enter to finish]",
+      "fr": "Placer le via [Entrée pour terminer]",
+      "nl": "Plaats de via [Enter om te stoppen]"
     },
     "promptPcbWireFrom": {
       "en": "Start of the wire",

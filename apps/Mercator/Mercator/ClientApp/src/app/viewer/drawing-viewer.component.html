@@ -291,6 +291,9 @@
     <!-- Leftovers PRD D28: points at one place and at different heights; the list asks which one is meant. -->
     <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
+  @if (padTip(); as tip) {
+    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>{{ tip.name }}<br />{{ tip.net || ('app.pcbPadNoNet' | t) }}</div>
+  }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
     <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>

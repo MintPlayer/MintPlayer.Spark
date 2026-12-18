@@ -15,7 +15,7 @@ import {
   type PcbPart,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { netlist, Schematic } from '@mintplayer/mercator-pcb';
+import { netlist, Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
 import {
   BOARD_GRID,
   boardSync,
@@ -105,6 +105,22 @@ export async function designSchematic(
   return { schematic, index, sheets, parts, gates, anchors };
 }
 
+/** The schematic's parts as the board's sync reads them, by id. */
+export const partFacts = (parts: ReadonlyMap<number, PcbPart>): Map<number, SchematicPartFacts> =>
+  new Map([...parts.values()].map((part) => [part.id, { id: part.id, component: part.component, designator: part.designator, footprint: part.footprint }]));
+
+/** The netlist's nets as the board's sync reads them, in their order: each with its pins' parts, gates and numbers. */
+export function netFacts(schematic: Schematic, nets: readonly SchematicNet[]): NetFacts[] {
+  const pins = new Map(schematic.pins.map((pin) => [pin.id, pin]));
+  return nets.map((net) => ({
+    name: net.name,
+    pins: net.pins.flatMap((id) => {
+      const pin = pins.get(id);
+      return pin === undefined ? [] : [{ part: pin.part, gate: pin.gate, number: pin.number }];
+    }),
+  }));
+}
+
 /** The footprints on the board: the placed INSERTs whose owner is model space. */
 export function boardFootprints(document: CadDocument, placed: readonly PlacedCopy[]): PlacedCopy[] {
   const board = document.modelSpace();
@@ -122,15 +138,8 @@ export async function boardPlan(
   overlay: Overlay = new Map(),
 ): Promise<{ plan: BoardSyncPlan; footprints: PlacedCopy[]; parts: Map<number, PcbPart> }> {
   const { schematic, parts } = await designSchematic(host, document, overlay);
-  const facts: SchematicPartFacts[] = [...parts.values()].map((part) => ({ id: part.id, component: part.component, designator: part.designator, footprint: part.footprint }));
-  const pins = new Map(schematic.pins.map((pin) => [pin.id, pin]));
-  const nets: NetFacts[] = netlist(schematic).nets.map((net) => ({
-    name: net.name,
-    pins: net.pins.flatMap((id) => {
-      const pin = pins.get(id);
-      return pin === undefined ? [] : [{ part: pin.part, gate: pin.gate, number: pin.number }];
-    }),
-  }));
+  const facts = [...partFacts(parts).values()];
+  const nets = netFacts(schematic, netlist(schematic).nets);
   // The board as the command leaves it: a footprint the command touches is left as it is (its records are the command's own).
   const footprints = boardFootprints(document, await placedParts(host)).filter(({ records }) => !overlay.has(records[0][0]));
   const board: BoardPartFacts[] = footprints.map(({ records, entity }) => {

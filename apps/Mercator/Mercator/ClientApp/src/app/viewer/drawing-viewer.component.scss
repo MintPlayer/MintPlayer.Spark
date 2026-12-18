@@ -120,6 +120,11 @@ canvas.loupe {
   white-space: pre-wrap;
   pointer-events: none;
   background: rgb(0 0 0 / 0.75);
+
+  /* A pad's name: a command asks for its point below the pointer. */
+  &.above {
+    transform: translate(0.75rem, calc(-100% - 0.75rem));
+  }
 }
 
 /* The one-off snap menu (§5.39), where Shift + right click was. */

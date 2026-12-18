@@ -234,9 +234,10 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, layer?: string): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: 0, ratsnest: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
+  const netNames = new Map(design.nets.map((net) => [net.id, net.name]));
   const nets = new Set<number>();
   for (const item of [...model.pads, ...model.tracks, ...model.vias]) if (item.net !== 0) nets.add(item.net);
   const ratsnest: number[] = [];
@@ -248,6 +249,9 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
     openEnds: model.openEnds,
     parts: model.footprints.length,
     ratsnest,
+    pads: model.pads
+      .filter(({ layers }) => layers !== 0)
+      .map(({ x, y, w, h, round, polygon, net, designator, number }) => ({ x, y, w, h, round, polygon: [...polygon], net, netName: netNames.get(net) ?? '', name: `${designator}-${number}` })),
     fills: drawn,
     fillTiles: fillTiles(host, document, drawn, layer),
     unfitted: await unfittedMarks(host, document, design),

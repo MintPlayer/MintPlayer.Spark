@@ -9,8 +9,9 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`. M1 is built; M2, the search, is being built (`libs/node_packages/word-search`).
-- **Next:** the board's tools, M3–M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1, M2, M3 and M5 are built and tried in the browser, and so are D36 and D37.
+- **Next:** D38, then M6 (moving parts), M7 and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
@@ -179,12 +180,24 @@ Two researchers read the programs' own documentation; what a page did not say is
 | LibrePCB | | Draw Trace, then click a pad | Page Up/Down, adds the via | One closed polygon | A dialog |
 | Altium | | Starts on a pad or on an unrouted line | `*` or the layer's key, adds the via | | A panel, drag or double-click |
 | Fusion | | Route, then click | A menu, adds the via | A layer of its own | A panel, drag or double-click |
+| EAGLE | A plain line on Top or Bottom is a track: "treated as signals" | ROUTE starts on an unrouted line; the width is typed; it ends by itself, with a beep, when the connection is made | The middle mouse button, adds the via | Plain lines on the layer Dimension | Wait **beside the board**, at its lower left corner |
+| Ultiboard | "The layer where any new elements will be placed" | The Line button "places a trace, if the active layer is a copper one"; also Follow-me, Connection machine and the autorouter | Not found | Drawn, from a DXF, or with a Board Wizard | Wait **beside the board**: "Drag them from outside the board outline" |
 
 - **In common:** one active layer; one route tool that starts on a pad; one key to change layers, which adds the via; a closed shape on a layer
   of its own as the outline; R and F while a part moves.
 - **EasyEDA Pro's autorouter shows its result first** and changes the board only on "Apply".
 - **Flux has Schematic, Layout and 3D as tabs** in one bar. Tinkercad opens on "Basic" parts, with "All" behind a choice.
-- Sources: [KiCad](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html), EasyEDA Std
+- **EAGLE and Ultiboard were added on 2026-12-18,** when the owner asked for them. They agree with D34: there too, a line on copper is a track. EAGLE's
+  SIGNAL asks whether to join two nets when their pads are picked, which is D48 with a question. Its RATSNEST says "Nothing to do!" when all is
+  connected, which is D45's list in one line. What is new is where the parts wait (D49).
+  - **How far this goes:** EAGLE's own help pages were read, except MOVE, MIRROR and RIPUP. Of Ultiboard only the 2008 manual's contents and a vendor's
+    tutorial could be read, so how it changes layers while routing, and whether tracks follow a part, is not known.
+- Sources: EAGLE's help ([ROUTE](https://web.mit.edu/xavid/arch/i386_linux24/help/83.htm), [WIRE](https://web.mit.edu/xavid/arch/i386_linux24/help/100.htm),
+  [SIGNAL](https://web.mit.edu/xavid/arch/i386_linux24/help/88.htm), [RATSNEST](https://web.mit.edu/xavid/arch/i386_linux24/help/75.htm),
+  [annotation](https://web.mit.edu/xavid/arch/i386_linux24/help/321.htm)), Ultiboard
+  ([manual, 2008](https://www.manualslib.com/manual/109320/National-Instruments-Graphical-User-Interface-Ultiboard.html),
+  [tutorial](https://www.pcbcart.com/article/content/Ultiboard-PCB-design-tutorial.html)),
+  [KiCad](https://docs.kicad.org/9.0/en/pcbnew/pcbnew.html), EasyEDA Std
   ([layers](https://docs.easyeda.com/en/PCB/Layers-Tool/), [outline](https://docs.easyeda.com/en/PCB/Board-Outline/),
   [routing](https://docs.easyeda.com/en/PCB/Route/), [library](https://docs.easyeda.com/en/Schematic/Libraries/)), EasyEDA Pro
   ([line](https://prodocs.easyeda.com/en/pcb/place-line/), [outline](https://prodocs.easyeda.com/en/pcb/place-board-outline/),
@@ -353,6 +366,23 @@ Two researchers read the programs' own documentation; what a page did not say is
 - **D41 — VIA places a via by itself,** again and again until Escape, with the net of what is under it.
 - **D42 — Pads without a net can be joined by a track.** S5 says how: a new net for both pads, or the schematic's own. Until then Route says why
   it cannot.
+- **D50 — A running command's options stand in a row, not in a list** (found in the browser on 2026-12-18). The command line shows itself while a
+  command asks for something, with the options above its field. ROUTE's eight took 12 rem of the board, and a click meant for a pad there chose
+  "Posture". The row was already there for phones (surveying PRD D4), and it counts for every width now.
+  - ROUTE offers only the vias that the board can have: V with two copper layers, and B and M from three layers on.
+- **D51 — PLACE numbers a part at once** (R3 beside R1 and R2), on a sheet as it already did on the board. Found in the browser on 2026-12-18: two
+  LEDs that were both "LED?" had nets of one name, and a track from the one put its label at the other. ANNOTATE stays, to number again by place.
+  - A net is found by its pins now, never by its name, so a design that still holds parts without a number is safe too.
+- **D52 — Route and Via take a click where it is,** without object snap. They find the pad, the via or the track under it themselves, and a track starts
+  and ends in the middle of a pad. With object snap, a click near a pad's corner started a loose track there.
+- **D48 — A track that joins two nets joins them on the schematic too,** with a label of one name at a pin of each (S5's answer).
+  - **Why not a net of the board's own:** `boardSync` (`pcb-board-sync.ts`) writes the design's nets anew from the sheets at every change there.
+    Such a net would be gone, and its pads would be loose again. It is also the owner's word for PLACE on the board: "Schematic follows".
+  - **Why labels, not a wire:** a wire has to find its way between the parts already drawn. A label needs no room, and joins across sheets.
+  - **A pad nobody wired is not without a net.** The netlist gives every pin one, "Net-(R1-1)". So Route saw two loose pads as two nets, and kept
+    its distance. It takes a net along when one pin is all it has and no label names it. Two nets with more than that stay apart.
+  - The name is the one that one of them has, else NET1, NET2. The label is local on one sheet and global across two.
+  - A part that stands on the board alone has no pins to join yet. The track is drawn, and the message says what is left to do.
 - **D43 — A part moves by dragging it,** without a tool. R turns it and F flips it meanwhile, and the unrouted lines follow live. Tracks that end
   on it follow when there is room (S6); otherwise those ends go, and the unrouted line is back.
 
@@ -369,6 +399,8 @@ Two researchers read the programs' own documentation; what a page did not say is
   - **Place all** arranges the waiting parts: those that share connections together, connectors at an edge, none overlapping, all inside the
     outline when there is one. It also works on a selection.
   - **Autoroute and Place all show their result first,** with what they reached, and "Keep" or "Discard". Nothing changes before that.
+- **D49 — The parts can wait beside the board** (F12: EAGLE and Ultiboard). "Place all" has two ways: arranged on the board (D45), or set out in rows
+  beside the outline, to be dragged in one by one (D43). The second needs no guess about what goes where, and it is what their users know.
 - **D46 — A design's tabs follow the work: the sheets, then PCB layout, then 3D.** The last opens the 3D view beside the board, from anywhere in the
   design.
 
@@ -444,8 +476,7 @@ The counts are by hand. A test counts them once the set exists.
   keep. Open points: the session check, requests for part of a file (PDFs and large pictures), what a worker requests, and whether
   Angular's service worker can be told to empty its data, or its caches have to be deleted by name.
 
-- **S5 — A track between pads without a net** (D42). Where does a design's net list come from, and what does "Check the schematic" say about a net
-  that only the board has? Try both: a new net for the two pads, and a wire on the sheet.
+- **S5 — A track between pads without a net** (D42). **Answered by reading the code on 2026-12-18: D48.** The net list comes from the sheets alone.
 - **S6 — Tracks that follow a part** (D43). Stretch the last segments, or let the router redo them, on the sample board: which looks right, and is
   it fast enough while dragging?
 - **S7 — Placing automatically** (D45). Which simple method gives a board a person would keep, on three designs of 10, 30 and 80 parts? Measure the
@@ -462,10 +493,17 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   - The board's hint stands in the middle of an empty board, and at its top once parts are placed. It is away while a command runs.
   - **Found on the way:** an empty board showed about a metre of space, on which a 40 × 30 mm outline was a speck. An empty design shows a
     Eurocard's room now, and an empty symbol or footprint a few centimetres.
-- [ ] **M2 — Finding by name, and 3D** (D15–D18, D46): the search with F8's questions as its test, the order of the tabs, and the 3D tab.
-- [ ] **M3 — The layers mean something** (D32–D35). D35 first: it is a defect.
-- [ ] **M4 — An outline of any shape** (D36–D38).
-- [ ] **M5 — Copper and vias** (S5; D39–D42).
+- [x] **M2 — Finding by name, and 3D** (D15–D18, D46): the search with F8's questions as its test, the order of the tabs, and the 3D tab.
+  - "copper line" gave the copper fill before Route in the browser, so Route has those words now.
+- [x] **M3 — The layers mean something** (D32–D35).
+  - The current layer is the user's for the visit. The drawing's header keeps its own, so choosing a layer is no change to save.
+  - **Found on the way:** copper drawn as a polyline kept only its last run as an obstacle for Route, because the router replaces an item added
+    twice under one id. `addFixedTrack` in `router.pg` takes the whole line.
+- [ ] **M4 — An outline of any shape** (D36–D38). D36 and D37 are written; D38 is not.
+- [x] **M5 — Copper and vias** (S5; D39–D42, D48, D50–D52). Tried on a new design: two LEDs and a connector, joined by a track and by a track that
+  changes to the bottom copper half-way. The labels stood at the right pins, one undo took back the track and its labels, and the check found only
+  the four pins that nothing is joined to.
+  - **Found on the way:** V on an inner layer made a blind via from there to the top, whatever the rules allowed. It goes through the board now.
 - [ ] **M6 — Moving parts** (S6; D43).
 - [ ] **M7 — The parts panel** (D44), and the board's list of what is left (D45, with what exists by then).
 - [ ] **M8 — Place all, and Autoroute with a preview** (S7; D45).

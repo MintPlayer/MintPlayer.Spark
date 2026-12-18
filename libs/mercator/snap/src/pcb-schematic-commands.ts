@@ -21,7 +21,7 @@ import {
   variantsCommand,
 } from './pcb-advanced-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
-import { dragCommand, routeCommand } from './pcb-route';
+import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { placeBoardCommand, placeCommand } from './pcb-place';
 import { PCB_BOARD3D } from './pcb-body3d';
 
@@ -194,6 +194,7 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   // Placing and routing (B4, B5), pours (B6), the rules (B7) and the board's own holes (B8).
   boardCommand('pcbFlip', 'FLIP', flipCommand),
   boardCommand('pcbRoute', 'ROUTE', routeCommand),
+  boardCommand('pcbVia', 'VIA', viaCommand),
   boardCommand('pcbDrag', 'DRAG', dragCommand),
   boardCommand('pcbZone', 'ZONE', zoneCommand),
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },

@@ -419,6 +419,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   // hatched area; the rules as a ruler; DRC, a board with a cross; a mounting hole.
   pcbFlip: icon(path('M8 2V14') + ref('M3 5H6V11H3ZM10 5H13V11H10Z') + path('M5 3.5L8 2L11 3.5')),
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
+  // Command UI PRD D41: a via's ring and drill, with a track into it.
+  pcbVia: icon(path('M8 4A4 4 0 1 0 8.01 4Z') + dot(8, 8) + ref('M1 8H4M12 8H15')),
   pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
   pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),

@@ -6,6 +6,7 @@ import type { StylesHost } from '../styles/styles-host';
 import { designSchematic } from './pcb-board';
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { boardWithFills, connectivityOf } from './pcb-board-view';
+import { freeNetNames } from './pcb-sheet-join';
 import { boardStackup, viaHeight } from './pcb-stackup';
 
 // Cross-probing (docs/mercator_pcb_PRD.md §5.6 B3) and what ROUTE, ZONE and RULES read of the design. A part is one id across the
@@ -13,11 +14,11 @@ import { boardStackup, viaHeight } from './pcb-stackup';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The parts and nets of what is selected in `owner` (a sheet or the board), and their copper and wires on every side. */
-export async function pcbProbe(host: StylesHost, document: CadDocument, design: PcbDesign, owner: string, handles: readonly string[]): Promise<PcbProbe> {
+/** The parts and nets of what is selected in `owner` (a sheet or the board), or the one net `net`, and their copper and wires on every side. */
+export async function pcbProbe(host: StylesHost, document: CadDocument, design: PcbDesign, owner: string, handles: readonly string[], net?: number): Promise<PcbProbe> {
   const empty: PcbProbe = { board: { segments: [], dots: [] }, sheets: [], parts: [], nets: [] };
   const space = document.modelSpace();
-  if (space === null || handles.length === 0) return empty;
+  if (space === null || (handles.length === 0 && net === undefined)) return empty;
   const selected = new Set(handles);
   const { schematic, index, sheets } = await designSchematic(host, document);
   const nets = netlist(schematic).nets;
@@ -26,7 +27,8 @@ export async function pcbProbe(host: StylesHost, document: CadDocument, design: 
   const netNames = new Set<string>();
   const nameOf = new Map(design.nets.map((net) => [net.id, net.name]));
 
-  if (owner === hex(space.handle)) {
+  if (net !== undefined) netNames.add(nameOf.get(net) ?? '');
+  else if (owner === hex(space.handle)) {
     // From the board: a footprint names its part, copper names its net.
     for (const pad of board.pads) if (selected.has(pad.handle) && pad.part !== 0) parts.add(pad.part);
     for (const item of [...board.tracks, ...board.areas, ...board.vias, ...board.zones]) if (selected.has(item.handle) && item.net !== 0) netNames.add(nameOf.get(item.net) ?? '');
@@ -100,6 +102,8 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
   const layer = currentCopper(document, model.copperCount, current);
   const stackup = boardStackup(design, model.copperCount);
   const rules = design.rules;
+  // A frozen design's board does not follow its schematic, so no track can join two nets there (D48).
+  const free = design.frozen ? new Set<string>() : freeNetNames((await designSchematic(host, document)).schematic);
   const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
   // The board's edge is its largest outline; the others are its cut-outs.
   const outlines = [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map((outline) => [...outline.points]);
@@ -110,7 +114,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     areas: model.areas.map(({ id, layer: copper, net, points }) => ({ id, layer: copper, net, points: [...points] })),
     vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to, height: viaHeight(stackup, from, to) })),
     pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers })),
-    nets: design.nets.map((net) => ({ id: net.id, ...routeRules(design, net.netClass) })),
+    nets: design.nets.map((net) => ({ id: net.id, name: net.name, free: free.has(net.name), ...routeRules(design, net.netClass) })),
     rules: routeRules(design, 0),
     viaRules: {
       blindBuried: rules.allowBlindBuried,

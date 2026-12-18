@@ -26,6 +26,7 @@ import {
   componentValue,
   designatorText,
   newPart,
+  nextDesignator,
   PCB_PLACE_DIALOG,
   PCB_WAITING_DIALOG,
   placeholdersToAttributes,
@@ -127,6 +128,7 @@ describe('WIRE routes', () => {
       'pcbPlaceBoard',
       'pcbFlip',
       'pcbRoute',
+      'pcbVia',
       'pcbDrag',
       'pcbZone',
       'pcbRules',
@@ -236,6 +238,7 @@ describe('placing parts (§5.5 C3, D5)', () => {
     const design = new PcbDesign();
     design.nextId = 10;
     const component = addComponentCopy(design, source());
+    expect(nextDesignator('R', new Set(['R1', 'R3', 'C2', undefined]))).toBe('R2');
     const first = newPart(design, component, 'A');
     expect(first.part?.designator).toBe('U?');
     expect(first.part?.footprint).toBe('fp-soic');
@@ -363,7 +366,7 @@ describe('the sheet tools on the board', () => {
 
   // PLACE is not one: on the board it places the component's footprint (D26, below). Nor is PINSWAP, which takes either copy of a part.
   const SHEET_TOOLS = ['pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel', 'pcbSheetSymbol', 'pcbBus', 'pcbAddUnit', 'pcbGateSwap', 'pcbPower', 'pcbNoConnect', 'pcbJunction'];
-  const BOARD_TOOLS = ['pcbOutline', 'pcbFlip', 'pcbRoute', 'pcbDrag', 'pcbZone', 'pcbHole', 'pcbAutoroute', 'pcbRipup', 'pcbKeepOut', 'pcbTune', 'pcbSilkImage'];
+  const BOARD_TOOLS = ['pcbOutline', 'pcbFlip', 'pcbRoute', 'pcbVia', 'pcbDrag', 'pcbZone', 'pcbHole', 'pcbAutoroute', 'pcbRipup', 'pcbKeepOut', 'pcbTune', 'pcbSilkImage'];
 
   it('name the space the page opens for them, and the rest name none (command UI PRD D6)', () => {
     const of = (space: string | undefined): string[] => PCB_DESIGN_COMMANDS.filter((command) => command.pcbSpace === space).map(({ id }) => id);

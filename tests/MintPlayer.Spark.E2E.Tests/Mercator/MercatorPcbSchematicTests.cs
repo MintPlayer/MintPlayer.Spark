@@ -133,11 +133,11 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         await IdleAsync(page);
         await Pw.Expect(page.Locator("[data-viewer-dangling]")).ToHaveCountAsync(2, new() { Timeout = Timeout });
 
-        // ANNOTATE numbers the part that is still R? (C6): R3, the two waiting parts keeping theirs.
+        // PLACE numbered the part (command UI PRD D51): R3, beside the two that wait. ANNOTATE (C6) has none left to number.
         await CommandAsync(page, "ANNOTATE");
         await AskingAsync(page);
         await CommandAsync(page, "");
-        await Pw.Expect(CommandLines(page)).ToContainTextAsync("1 placed gates numbered.", new() { Timeout = Timeout });
+        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Every part is numbered already.", new() { Timeout = Timeout });
         await IdleAsync(page);
         await SavedAsync(page);
 

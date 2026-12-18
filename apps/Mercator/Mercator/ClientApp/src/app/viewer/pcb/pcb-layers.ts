@@ -44,6 +44,12 @@ export function layerTitle({ name, pcb }: Pick<LayerState, 'name' | 'pcb'>, copp
   return title === undefined ? null : { key: `app.pcbLayer${title}` };
 }
 
+/** A copper layer's place from the top, as ROUTE counts; null for a layer that is none. */
+export function copperOf({ pcb }: Pick<LayerState, 'pcb'>, copperCount: number): number | null {
+  if (pcb?.role !== PcbLayerRole.Copper) return null;
+  return pcb.copper < 0 ? copperCount - 1 : pcb.copper;
+}
+
 /** A group of the layer list: its heading, none for a list without groups, and its layers by their place in the drawing. */
 export interface LayerGroup {
   readonly key: string | null;
@@ -119,6 +125,7 @@ export function layerRoleOfTool(command: string | null): number | null {
     case 'pcbKeepOut':
       return PcbLayerRole.KeepOut;
     case 'pcbRoute':
+    case 'pcbVia':
     case 'pcbZone':
       return PcbLayerRole.Copper;
     default:

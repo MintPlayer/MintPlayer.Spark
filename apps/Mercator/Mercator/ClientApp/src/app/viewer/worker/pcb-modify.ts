@@ -35,6 +35,7 @@ import {
   insertSpec,
   isPcbDesign,
   newPart,
+  nextDesignator,
   partFieldValues,
   refreshComponent,
   sheetsOf,
@@ -52,6 +53,7 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { boardPlan, padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
   flipCommand as flipEdit,
@@ -92,9 +94,9 @@ function designOf(view: Opened): { design: PcbDesign; header: RecordObject | und
 /** The header operation that stores the design as it now is (changed in place). */
 const designCommand = (name: string, header: RecordObject | undefined, design: PcbDesign): Command => headerCommand(name, header, { pcb: recordValueOf(design) }, []);
 
-async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[]): Promise<void> {
+async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[], owners: readonly string[] = []): Promise<void> {
   const recorded = host.recorded(await host.associated(request.owner, command));
-  await host.applyEdit(recorded.operations, [request.owner], started, [], said);
+  await host.applyEdit(recorded.operations, [request.owner, ...owners], started, [], said);
 }
 
 export async function pcbModify(host: StylesHost, request: ModifyRequest, change: PcbChange): Promise<void> {
@@ -144,6 +146,11 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     lastParts.set(view, parts);
     const shape = newPart(design, component, gate.name, op.part ?? (op.first ? undefined : parts.get(op.libraryId)));
     parts.set(op.libraryId, shape.part!.id);
+    if (op.part === undefined) {
+      // Command UI PRD D51: numbered at once, as a part placed on the board is; the gates of one part share its number.
+      const others = (await placedParts(host)).flatMap(({ entity }) => entity.pcb?.part ?? []);
+      shape.part!.designator = others.find(({ id }) => id === shape.part!.id)?.designator ?? nextDesignator(component.prefix, new Set(others.map(({ designator }) => designator)));
+    }
     // A part's footprint placed on the board first (D26) waits no more once its first gate is on a sheet: the same step clears its flag.
     let settled: PlacedCopy | undefined;
     if (op.part !== undefined) {
@@ -192,11 +199,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const block = footprint === undefined ? null : document.blockRecords.get(footprint);
     if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
     const used = new Set((await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator));
-    let number = 1;
-    while (used.has(`${component.prefix}${number}`)) number++;
     const shape = newPart(design, component, '');
     Object.assign(shape.part!, {
-      designator: `${component.prefix}${number}`,
+      designator: nextDesignator(component.prefix, used),
       bottom: op.bottom,
       boardFirst: true,
       padNets: padNetsOf([...new Set(padNumbers(block))].sort((a, b) => naturalOrder.compare(a, b)).map((pad) => [pad, 0] as const)),
@@ -379,7 +384,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'route') {
     // §5.6 B5: a route, or a drag, as one step: its tracks and vias, and the tracks it shoved.
     if (op.tracks.length === 0 && op.vias.length === 0 && op.moved.length === 0) return nothing();
-    return finish(host, request, await routeEdit(host, documentOf(view), name, op.net, op.tracks, op.vias, op.moved), started, said);
+    const route = await routeEdit(host, documentOf(view), name, op.net, op.tracks, op.vias, op.moved);
+    if (op.joins === undefined) return finish(host, request, route, started, said);
+    // Command UI PRD D48: a track that makes two nets one joins them on the schematic too, in the same step.
+    const join = await joinOnSheets(host, documentOf(view), design, name, op.joins);
+    if (join === null) return finish(host, request, route, started, [...said, 'pcbRouteNotJoined']);
+    return finish(host, request, joined(route, join.command), started, [...said, `pcbRouteJoined:${join.net}`], join.owners);
   }
 
   if (op.op === 'zone') {

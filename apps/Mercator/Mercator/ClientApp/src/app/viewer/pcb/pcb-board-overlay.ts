@@ -69,6 +69,8 @@ export class PcbBoardOverlay {
   readonly view = signal<PcbBoardView | null>(null);
   /** The last cross-probe; null when nothing is probed. */
   readonly probe = signal<PcbProbe | null>(null);
+  /** The net of the pad the pointer is on (command UI PRD D39), drawn in the probe's place while it is there. */
+  readonly hover = signal<PcbProbe | null>(null);
   /** The check the Checks window showed, by its pane's owner and place, until the next click (D19); null when none. */
   readonly shown = signal<{ readonly owner: string; readonly x: number; readonly y: number } | null>(null);
   private readonly places = new Map<SketchView, WritableSignal<string>>();
@@ -78,7 +80,7 @@ export class PcbBoardOverlay {
     return view === null ? null : boardPaths(view);
   });
   private readonly probes = computed(() => {
-    const probe = this.probe();
+    const probe = this.hover() ?? this.probe();
     const byOwner = new Map<string, { d: string; marks: number }>();
     if (probe === null) return { board: { d: '', marks: 0 }, byOwner };
     for (const sheet of probe.sheets) byOwner.set(sheet.owner, { d: marksPath(sheet), marks: sheet.segments.length / 4 + sheet.dots.length / 3 });
@@ -125,6 +127,7 @@ export class PcbBoardOverlay {
   clear(): void {
     this.view.set(null);
     this.probe.set(null);
+    this.hover.set(null);
     this.shown.set(null);
   }
 }

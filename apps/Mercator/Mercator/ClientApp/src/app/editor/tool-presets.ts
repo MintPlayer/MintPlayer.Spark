@@ -112,6 +112,7 @@ const ALL: ToolTree = [
         'pcbPlaceBoard',
         'pcbFlip',
         'pcbRoute',
+        'pcbVia',
         'pcbAutoroute',
         'pcbRipup',
         'pcbDrag',

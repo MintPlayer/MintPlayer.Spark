@@ -250,9 +250,16 @@ export const componentValue = (component: PcbComponent): string => partValue([],
 /** What a placed gate's DESIGNATOR attribute shows: the designator, and the gate's name when the component has more than one (U1A). */
 export const designatorText = (designator: string, gate: string, component: PcbComponent): string => (component.gates.length > 1 ? `${designator}${gate}` : designator);
 
+/** The first number of a prefix that no part of the design has: R3 beside R1 and R2. */
+export function nextDesignator(prefix: string, used: ReadonlySet<string | undefined>): string {
+  let number = 1;
+  while (used.has(`${prefix}${number}`)) number++;
+  return `${prefix}${number}`;
+}
+
 /**
  * A placed gate's part data (D19): the part's id (a new one from the design's counter for its first gate; the gates of one part share
- * it), the prefix with `?` until ANNOTATE numbers it, the gate and the first footprint.
+ * it), the prefix with `?` until it is numbered (PLACE does, command UI PRD D51), the gate and the first footprint.
  */
 export function newPart(design: PcbDesign, component: PcbComponent, gate: string, partId?: number): PcbShape {
   const part = new PcbPart();
@@ -403,7 +410,7 @@ export type PcbOp =
   /** §5.6 B1: the board's edge, a closed polyline on the outline layer (OUTLINE). */
   | { readonly op: 'outline'; readonly vertices: readonly Vec2[] }
   /** §5.6 B5: a route's new tracks and vias, and the tracks it shoved (by handle), as one step (ROUTE, DRAG). */
-  | { readonly op: 'route'; readonly net: number; readonly tracks: readonly RouteTrack[]; readonly vias: readonly RouteViaPlace[]; readonly moved: readonly RouteMoved[] }
+  | { readonly op: 'route'; readonly net: number; readonly tracks: readonly RouteTrack[]; readonly vias: readonly RouteViaPlace[]; readonly moved: readonly RouteMoved[]; readonly joins?: readonly number[] }
   /** §5.6 B6 (D12): a pour, its outline on a copper layer with its net and rules (ZONE). */
   | { readonly op: 'zone'; readonly vertices: readonly Vec2[]; readonly zone: ZoneSettings }
   /** §5.6 B4 (D9): footprints sent to the other side of the board, mirrored, their layers swapped by role (FLIP). */

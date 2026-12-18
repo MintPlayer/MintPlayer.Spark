@@ -165,7 +165,8 @@ export type AnnotationQuery =
   /** §5.9: what P6's commands and forms read of the design. */
   | { readonly kind: 'pcbAdvanced'; readonly ask: PcbAdvancedAsk }
   /** §5.6 B3: what the selection in `owner` names on every side. */
-  | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[] }
+  // `net`: that net alone, for the pad the pointer is on (command UI PRD D39).
+  | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[]; readonly net?: number }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
   | { readonly kind: 'pcbRules'; readonly layer?: string }
   /** §5.7 F4: what FAB's form starts from: the fab last chosen, the turns per footprint, the footprints and the board's layers. */
@@ -306,6 +307,18 @@ export interface PcbBoardView {
   readonly openEnds: readonly (readonly [number, number])[];
   readonly parts: number;
   readonly ratsnest: readonly number[];
+  /** The pads, for what the pointer is on (command UI PRD D39): the part and the pad's number as `name`, and its net's name. */
+  readonly pads: readonly {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly round: boolean;
+    readonly polygon: readonly number[];
+    readonly net: number;
+    readonly netName: string;
+    readonly name: string;
+  }[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];
   /**
    * The fills drawn, as tiles the renderer lays under the board's vectors (followups PRD D20, #894): the other sides' first, then the

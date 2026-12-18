@@ -133,6 +133,8 @@ import {
   PCB_PIN_DIALOG,
   PCB_BOARD_SETUP_DIALOG,
   PCB_DRC,
+  nearestOnTrack,
+  onPad,
   PCB_ROUTE_DIALOG,
   PCB_RULES_DIALOG,
   PCB_ZONE_DIALOG,
@@ -284,7 +286,7 @@ import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
 import { PCB_FILLS_ACTIVE, PCB_FILLS_BELOW, PcbBoardOverlay } from './pcb/pcb-board-overlay';
-import { dimmedLayers, layerOfTool, layerTitle, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
+import { copperOf, dimmedLayers, layerOfTool, layerTitle, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -1723,7 +1725,16 @@ export class DrawingViewerComponent {
   /** The layer new shapes go on (D32), which the user chooses in the layer list. */
   private readonly currentLayer = new CurrentLayer(this.layers, this.layerSpace);
   /** The layer the list marks: the running tool's own when it needs another than the current one (D34). */
-  readonly toolLayer = computed(() => (this.layerSpace() === 'board' ? layerOfTool(this.drafting(), this.layers(), this.currentLayer.state()) : this.currentLayer.state()));
+  readonly toolLayer = computed(() => {
+    const [current, copper] = [this.currentLayer.state(), this.promptCopper()];
+    if (this.layerSpace() !== 'board') return current;
+    return (copper === null ? null : this.layerOfCopper(copper)) ?? layerOfTool(this.drafting(), this.layers(), current);
+  });
+  /** The copper layer the running command works on (D40): ROUTE's, which its vias change. */
+  private readonly promptCopper = signal<number | null>(null);
+  private layerOfCopper(copper: number): LayerState | null {
+    return this.layers().find((layer) => copperOf(layer, this.copperCount()) === copper) ?? null;
+  }
   /** The other layers are drawn towards the background (D33), on a board. */
   readonly dimOtherLayers = signal(false);
   /** The layers as they are drawn. */
@@ -1745,8 +1756,16 @@ export class DrawingViewerComponent {
   chooseLayer(name: string): void {
     this.setCurrentLayer(name);
     const state = this.currentLayer.state();
-    const title = state === null ? null : layerTitle(state, this.copperCount());
-    this.log(`${this.lang.t('app.layerCurrent')} ${title === null ? name : this.lang.t(title.key).replace('{n}', String(title.n ?? ''))}`);
+    // D40: a route goes on on the copper layer chosen, through a via.
+    const copper = state === null ? null : copperOf(state, this.copperCount());
+    if (copper !== null && this.tool instanceof CommandSession && this.tool.chooseCopper(copper)) return;
+    this.log(`${this.lang.t('app.layerCurrent')} ${state === null ? name : this.layerText(state)}`);
+  }
+
+  /** A layer's plain name in the user's language, or its own. */
+  private layerText(layer: LayerState): string {
+    const title = layerTitle(layer, this.copperCount());
+    return title === null ? layer.name : this.lang.t(title.key).replace('{n}', String(title.n ?? ''));
   }
 
   private readonly copperCount = computed(() => this.layers().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length);
@@ -2373,6 +2392,7 @@ export class DrawingViewerComponent {
         this.coordinateCss = [e.clientX - rect.left, e.clientY - rect.top];
         this.scheduleCoordinates();
         this.scheduleCommentTip(e);
+        this.followPad(e);
       },
       { signal },
     );
@@ -2382,6 +2402,7 @@ export class DrawingViewerComponent {
         if (!active()) return;
         this.commentTip.set(null);
         this.coordinateCss = null;
+        this.followPad(null);
         this.scheduleCoordinates();
       },
       { signal },
@@ -4259,10 +4280,74 @@ export class DrawingViewerComponent {
     return extent === null ? null : { min: [extent[0], extent[1]], max: [extent[2], extent[3]] };
   }
 
+  /** The layer list follows the copper layer a route is on (D40), and keeps the last one when the route ends. */
+  private followCopper(copper: number | null): void {
+    this.promptCopper.set(copper);
+    const [current, count] = [this.currentLayer.state(), this.copperCount()];
+    const layer = copper === null ? null : this.layerOfCopper(copper);
+    if (layer !== null && current !== null && current !== layer && copperOf(current, count) !== null) this.currentLayer.choose(layer.name);
+  }
+
+  /** Where ROUTE starts when the user pointed at it first (D39): a pad, or the end of an unrouted line. */
+  private routeFrom: Vec2 | null = null;
+
+  /** The board's pad at a point of the canvas, in CSS pixels; null off the board. */
+  private padAt(css: readonly [number, number] | null): PcbBoardView['pads'][number] | null {
+    const view = this.pcbOverlay.view();
+    if (css === null || view === null || this.layerSpace() !== 'board') return null;
+    const [x, y] = worldAt(this.sketch.getView(), this.canvas, css);
+    return view.pads.find((pad) => onPad(pad, x, y)) ?? null;
+  }
+
+  /** Where a route from a point of the canvas starts: the pad there, or the nearer end of the unrouted line there. */
+  private routeStartAt(css: readonly [number, number]): Vec2 | null {
+    const pad = this.padAt(css);
+    if (pad !== null) return [pad.x, pad.y];
+    const view = this.pcbOverlay.view();
+    if (view === null || this.layerSpace() !== 'board') return null;
+    const [x, y] = worldAt(this.sketch.getView(), this.canvas, css);
+    const reach = this.sketch.getView().pixel * devicePixelRatio * 6;
+    for (let i = 0; i + 3 < view.ratsnest.length; i += 4) {
+      const line = view.ratsnest.slice(i, i + 4);
+      if (nearestOnTrack(line, x, y).distance > reach) continue;
+      return Math.hypot(line[0] - x, line[1] - y) <= Math.hypot(line[2] - x, line[3] - y) ? [line[0], line[1]] : [line[2], line[3]];
+    }
+    return null;
+  }
+
+  /** The pad the pointer is on, named beside it with its net, whose copper and wires light up (D39). */
+  protected readonly padTip = signal<{ x: number; y: number; name: string; net: string } | null>(null);
+  private hoveredPad: PcbBoardView['pads'][number] | null = null;
+  private padCss: readonly [number, number] | null = null;
+  private followPad(e: PointerEvent | null): void {
+    this.padCss = e === null || e.pointerType !== 'mouse' || e.buttons !== 0 ? null : this.coordinateCss;
+    this.showPad();
+  }
+  private showPad(): void {
+    const css = this.padCss;
+    const pad = this.padAt(css);
+    if (pad === this.hoveredPad) return;
+    this.hoveredPad = pad;
+    this.pcbOverlay.hover.set(null);
+    this.padTip.set(pad === null || css === null ? null : { x: css[0], y: css[1], name: pad.name, net: pad.netName });
+    this.placePcbOverlays();
+    if (pad === null || pad.net === 0) return;
+    void this.annotation
+      .ask({ kind: 'pcbProbe', owner: '', handles: [], net: pad.net })
+      .then(({ probe }) => {
+        if (this.hoveredPad !== pad) return;
+        this.pcbOverlay.hover.set(probe);
+        this.placePcbOverlays();
+      })
+      .catch(() => undefined);
+  }
+
   /** A drafting command asks anew, or has ended (§5.34). */
   private commandChanged(session: CommandSession): void {
     if (this.tool !== session) return;
     if (session.done) {
+      this.promptCopper.set(null);
+      this.routeFrom = null;
       this.returnToSheet();
       this.endMeasure();
       this.replayTypeAhead();
@@ -4270,6 +4355,15 @@ export class DrawingViewerComponent {
     }
     const request = session.request;
     if (request === null) return;
+    this.followCopper(request.copper ?? null);
+    // D39: ROUTE was started on a pad or an unrouted line, which answers its first prompt.
+    if (request.kind === 'point' && request.prompt === 'pcbRouteStart' && this.routeFrom !== null) {
+      const from = this.routeFrom;
+      this.routeFrom = null;
+      queueMicrotask(() => {
+        if (this.tool === session && session.request === request) session.pick(from, this.measureContext());
+      });
+    }
     // A line typed while the command waited answers this prompt, once the page has set it up below.
     if (this.typeAhead.size > 0 && !holdsTypedLine(session)) queueMicrotask(() => this.feedTypeAhead(session));
     // Annotation PRD D9 (M5): a new view asks for its part of the drawing in model space, then comes back to the sheet.
@@ -5111,6 +5205,15 @@ export class DrawingViewerComponent {
       this.updateMeasure();
       return;
     }
+    // Command UI PRD D39: on a pad or an unrouted line it draws a track from there.
+    const box = this.canvas.getBoundingClientRect();
+    const from = running || !this.editSession.editing ? null : this.routeStartAt([e.clientX - box.left, e.clientY - box.top]);
+    if (from !== null) {
+      if (before !== null) this.selection.apply(before, 'replace');
+      this.routeFrom = from;
+      this.runCommand('pcbRoute');
+      return;
+    }
     const shape = running ? null : this.shapeAt(e.clientX, e.clientY);
     const command = commandOfGesture(this.keymap(), e, shape !== null, running);
     if (command === null) return;
@@ -5488,6 +5591,8 @@ export class DrawingViewerComponent {
           this.pcbOverlay.view.set(view);
           this.showPcbFills(view);
           this.placePcbOverlays();
+          // The pads are new ones: the one under the pointer may be on another net now.
+          this.showPad();
         })
         .catch(() => undefined);
     }, BOARD_VIEW_DELAY);
@@ -5577,7 +5682,11 @@ export class DrawingViewerComponent {
   private async answerRouteBoard(ratsnest = false): Promise<void> {
     try {
       const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard', ratsnest, ...this.layerAsked() });
-      this.answerDialog(board);
+      const layerNames = Array.from({ length: board?.copperCount ?? 0 }, (_, copper) => {
+        const layer = this.layerOfCopper(copper);
+        return layer === null ? String(copper + 1) : this.layerText(layer);
+      });
+      this.answerDialog(board === null ? null : { ...board, layerNames });
     } catch {
       this.answerDialog(null);
     }

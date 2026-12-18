@@ -68,6 +68,11 @@ export interface PointRequest {
   readonly constrain?: (point: Vec2) => Vec2;
   /** Ctrl answers the option `cycle` (Insert symbol's insertion point, styles PRD D27); see `CommandSession.cycle`. */
   readonly cycle?: boolean;
+  /**
+   * The copper layer the command works on, from the top (ROUTE, docs/mercator_command_ui_PRD.md D40): the page marks it in the layer list, and
+   * another one chosen there answers the prompt (`CommandSession.chooseCopper`).
+   */
+  readonly copper?: number;
   /** Takes the click where it is, with no object snap: a command that picks the curve under it (PLANE) finds it itself. */
   readonly raw?: boolean;
   /**
@@ -421,6 +426,8 @@ export interface CommandRequest {
   readonly points?: boolean;
   /** A point prompt Ctrl answers: see {@link PointRequest.cycle}. */
   readonly cycle?: boolean;
+  /** A point prompt that has a copper layer: see {@link PointRequest.copper}. */
+  readonly copper?: number;
   /** A point prompt whose point has a height: see {@link PointRequest.corner}. */
   readonly corner?: CornerRequest;
   /** A select prompt: see {@link SelectRequest}. */
@@ -439,6 +446,9 @@ export type PointAnswer = Vec2 | { readonly option: string } | null;
 /** A number (a distance, an angle in radians from +x, a count), an option chosen, or null for Enter. */
 export type ValueAnswer = number | { readonly option: string } | null;
 export type ObjectAnswer = PickedObject | { readonly option: string } | null;
+
+/** The start of the option a copper layer chosen in the layer list answers, before its number from the top. */
+export const COPPER_OPTION = 'copper:';
 
 /** Whether an answer is the option `key`. */
 export const isOption = (answer: unknown, key: string): boolean =>
@@ -1299,6 +1309,13 @@ export class CommandSession {
   cycle(): boolean {
     if (this.request?.cycle !== true) return false;
     this.respond({ option: 'cycle' });
+    return true;
+  }
+
+  /** A copper layer chosen in the layer list, from the top: ROUTE goes on there (D40). False at a prompt that has no copper layer. */
+  chooseCopper(copper: number): boolean {
+    if (this.request?.copper === undefined) return false;
+    this.respond({ option: `${COPPER_OPTION}${copper}` });
     return true;
   }
 
