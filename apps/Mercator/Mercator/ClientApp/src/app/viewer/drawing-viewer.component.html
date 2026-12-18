@@ -294,6 +294,10 @@
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
     <div class="comment-tip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 22" role="tooltip" data-viewer-comment-tip>{{ tip.text }}</div>
   }
+  @if (outlineHint(); as hint) {
+    <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7): what to do first. -->
+    <app-pcb-outline-hint [class.beside]="hint === 'parts'" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" [attr.data-pcb-outline-hint]="hint" />
+  }
   @if (snapMenu(); as m) {
     <!-- Shift + right click (§5.39): the object snap for the next point only. -->
     <bs-card class="snap-menu" data-bs-theme="dark" [style.left.px]="m.x" [style.top.px]="m.y" data-viewer-snap-menu>
@@ -680,7 +684,10 @@
           [title]="(barsOutside() ? 'app.viewerLayoutBesideTitle' : 'app.viewerLayoutTitle') | t"
           [attr.data-layout]="layout.owner"
         >
-          {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
+          @if (layout.model && isDesign()) {
+            <spark-icon name="tool-pcbBoardExport" />
+          }
+          {{ layout.model ? modelName() : layout.name }}
         </button>
       }
     </bs-button-group>
@@ -698,7 +705,7 @@
               [attr.data-open]="openSketches().has(layout.owner)"
             >
               <spark-icon [name]="openSketches().has(layout.owner) ? 'check2-square' : 'square'" />
-              {{ layout.model ? ('app.modelSpace' | t) : layout.name }}
+              {{ layout.model ? modelName() : layout.name }}
             </bs-dropdown-item>
           }
         </bs-dropdown-menu>

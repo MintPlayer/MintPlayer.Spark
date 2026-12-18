@@ -38,6 +38,7 @@ import {
   foldSketches,
   keepSketches,
   keptSketches,
+  openingPane,
   sketchesOf,
   sketchPaneOptions,
   sketchTree,
@@ -215,9 +216,11 @@ export default class EditorComponent {
   });
   /** The drawing's sketches (§5.56), once it has opened. */
   private readonly sketches = computed<readonly Sketch[]>(() => {
-    this.lang.language();
-    return sketchesOf(this.viewer()?.layouts() ?? [], this.lang.t('app.modelSpace'));
+    const viewer = this.viewer();
+    return viewer === undefined ? [] : sketchesOf(viewer.layouts(), viewer.modelName());
   });
+  /** The pane the drawing opens on when the browser keeps nothing for it. */
+  private readonly opening = computed(() => openingPane(this.sketches(), this.drawingKind() === 'PcbDesign'));
   /** What each pane is (§5.52), with its title in the page's language: the windows' captions and tabs. */
   protected readonly paneOptions = computed(() => ({ ...this.toolOptions(), ...sketchPaneOptions(this.sketches(), this.open()) }));
   /** The sketches that have a pane, by their layouts' owners: their buttons are marked. */
@@ -355,7 +358,7 @@ export default class EditorComponent {
       const root = sketchTree(snapshotOf(this.layout()));
       const active = this.sketches().find(({ owner }) => owner === this.viewer()?.activeOwner())?.pane;
       if (!this.sketched() || !drawing || root === null || active === undefined) return;
-      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active }));
+      this.store(SKETCHES_KEY, keepSketches(this.stored(SKETCHES_KEY), drawing, { root, active }, this.opening()));
     });
     // Whoever signs out, or loses the connection while signing in again, has nothing to change.
     effect(() => {
@@ -410,7 +413,9 @@ export default class EditorComponent {
     const viewer = this.viewer();
     const drawing = this.key();
     if (viewer === undefined || !drawing) return;
-    const kept = keptSketches(this.stored(SKETCHES_KEY), drawing);
+    const opening = this.opening();
+    const asOpened = opening === DRAWING_PANE ? null : { root: { kind: 'stack' as const, panes: [opening] }, active: opening };
+    const kept = keptSketches(this.stored(SKETCHES_KEY), drawing) ?? asOpened;
     const layout = unfoldSketches(foldSketches(snapshotOf(this.layout())), kept?.root ?? null, this.sketchPanes());
     const open = dockOpenPanes(layout);
     const active = this.sketches().find(({ pane }) => pane === kept?.active && open.includes(pane)) ?? this.sketches().find(({ pane }) => open.includes(pane));

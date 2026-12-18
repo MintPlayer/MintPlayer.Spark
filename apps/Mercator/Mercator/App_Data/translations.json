@@ -9470,9 +9470,9 @@
       "nl": "De printplaat heeft één koperlaag: een via kan nergens anders heen."
     },
     "messagePcbSheetOnly": {
-      "en": "Wires, labels and the schematic's other tools work on a schematic sheet: open its tab (Sheet 1). The Model tab is the board, where PLACE puts a component's footprint.",
-      "fr": "Les fils, les étiquettes et les autres outils du schéma s’utilisent sur une feuille du schéma : ouvrez son onglet (Feuille 1). L’onglet Objet est la carte, où PLACE pose l’empreinte d’un composant.",
-      "nl": "Draden, labels en de andere schemagereedschappen werken op een schemablad: open het tabblad ervan (Blad 1). Het tabblad Model is de printplaat, waar PLACE de footprint van een component plaatst."
+      "en": "This design has no schematic sheet, where wires, labels and the schematic's other tools work. Add one first: New sheet.",
+      "fr": "Ce circuit n'a pas de feuille de schéma, où s'utilisent les fils, les étiquettes et les autres outils du schéma. Ajoutez-en une d'abord : Nouvelle feuille.",
+      "nl": "Dit ontwerp heeft geen schemablad, waar draden, labels en de andere schemagereedschappen werken. Voeg er eerst een toe: Nieuw blad."
     },
     "messagePcbSheetSymbolNoSheet": {
       "en": "There is no sheet of that name: make it with NEWSHEET first.",
@@ -12284,6 +12284,11 @@
       "fr": "Désactivée",
       "nl": "Uit"
     },
+    "pcbLayoutTab": {
+      "en": "PCB layout",
+      "fr": "Circuit imprimé",
+      "nl": "Printplaat"
+    },
     "pcbLengthsClose": {
       "en": "Close",
       "fr": "Fermer",
@@ -12658,6 +12663,21 @@
       "en": "Up",
       "fr": "Haut",
       "nl": "Omhoog"
+    },
+    "pcbOutlineHint": {
+      "en": "This board has no outline yet: the edge it will be cut along.",
+      "fr": "Cette carte n'a pas encore de contour : le bord selon lequel elle sera découpée.",
+      "nl": "Deze printplaat heeft nog geen omtrek: de rand waarlangs ze wordt uitgesneden."
+    },
+    "pcbOutlineHintDraw": {
+      "en": "Draw the outline",
+      "fr": "Dessiner le contour",
+      "nl": "Omtrek tekenen"
+    },
+    "pcbOutlineHintDrawing": {
+      "en": "From a drawing…",
+      "fr": "D'un dessin…",
+      "nl": "Uit een tekening…"
     },
     "pcbOutputCancelTitle": {
       "en": "Close without making a file",

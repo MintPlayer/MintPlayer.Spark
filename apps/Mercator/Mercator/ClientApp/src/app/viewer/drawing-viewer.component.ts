@@ -77,6 +77,7 @@ import {
   type CoordinateRow,
   type LengthUnit,
   type MeasureKind,
+  type PcbSpace,
   type ReadoutAngleUnit,
   type ReadoutRow,
   type Segment,
@@ -265,6 +266,7 @@ import { FitDialogComponent } from './fit/fit-dialog.component';
 import { FitHost } from './fit/fit-host';
 import { PasteSpecialDialogComponent } from './fit/paste-special-dialog.component';
 import { RenumberDialogComponent } from './points/renumber-dialog.component';
+import { PcbOutlineHintComponent } from './pcb/pcb-outline-hint.component';
 import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
@@ -370,6 +372,16 @@ export { VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
 
 /** How long after the last edit the board's ratsnest and fills are asked for again, in ms (PCB PRD §5.6 B6: debounced). */
 const BOARD_VIEW_DELAY = 150;
+
+/**
+ * What an empty PCB drawing shows of model space, in millimetres: a Eurocard's room for a board, and a few centimetres for a part. Any
+ * other empty drawing spans about a metre, on which a board drawn by hand is a speck (docs/mercator_command_ui_PRD.md M1).
+ */
+const EMPTY_VIEW: Partial<Record<DrawingKind, readonly number[]>> = {
+  PcbDesign: [-10, -10, 170, 110],
+  PcbSymbol: [-25, -20, 25, 20],
+  PcbFootprint: [-15, -12, 15, 12],
+};
 /** The view's scale limits, the gestures' as well: units per device pixel. */
 const MIN_PIXEL = 2 ** -20;
 const MAX_PIXEL = 2 ** 32;
@@ -700,6 +712,7 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     NgTemplateOutlet,
     PropertiesPanelComponent,
     QuickSelectComponent,
+    PcbOutlineHintComponent,
     PcbPadDialogComponent,
     PcbLibraryDialogComponent,
     PcbPlaceDialogComponent,
@@ -1376,6 +1389,22 @@ export class DrawingViewerComponent {
   });
   /** Whether a paper layout is open: its coordinates are paper space's, without a CRS. */
   protected readonly inPaper = computed(() => this.layouts()[this.activeLayout()]?.model === false);
+  /** Whether the open drawing is a PCB design: its model space is the board, and its sheets are the schematic. */
+  protected readonly isDesign = computed(() => this.styles.kind() === 'PcbDesign');
+  /** Model space's name: "Model", or "PCB layout" in a design, whose board it is (docs/mercator_command_ui_PRD.md D5). Only the name shown differs. */
+  readonly modelName = computed(() => {
+    this.lang.language();
+    return this.lang.t(this.isDesign() ? 'app.pcbLayoutTab' : 'app.modelSpace');
+  });
+  /**
+   * What a design's board says while it has no outline and nothing else runs (command UI PRD D7): `empty` in the middle of it, or `parts` at its
+   * top once footprints stand there; null when there is nothing to say, or the user can't draw one.
+   */
+  protected readonly outlineHint = computed<'empty' | 'parts' | null>(() => {
+    const view = this.pcbOverlay.view();
+    if (view === null || view.outlined || !this.isDesign() || this.inPaper() || this.drafting() !== null || !this.editSession.editing) return null;
+    return view.parts > 0 ? 'parts' : 'empty';
+  });
   // Styles PRD D37, D38: the coordinate systems; D39: the in-place text editor; D45: import into the open drawing.
   protected readonly ucs = new UcsController(
     (request) => this.send(request),
@@ -2043,7 +2072,8 @@ export class DrawingViewerComponent {
       return;
     }
     const { width, height } = sketch.elements.canvas;
-    if (extent) sketch.place(fitView(extent, width, height, sketch.getView().rotation ?? 0));
+    const box = extent ?? (sketch.model ? EMPTY_VIEW[this.styles.kind()] : undefined);
+    if (box) sketch.place(fitView(box, width, height, sketch.getView().rotation ?? 0));
     this.schedule(sketch);
   }
 
@@ -2064,6 +2094,23 @@ export class DrawingViewerComponent {
     if (owner === this.activeOwner()) return;
     if (this.barsOutside()) this.layoutAsked.emit({ owner, beside: false, keepTool: true });
     else this.enterLayout(owner);
+  }
+
+  /** The sheet that was active last, by its owner: where a command of the schematic goes from the board. */
+  private lastSheet: string | null = null;
+
+  /** Goes to the space of a design a command belongs to (command UI PRD D6): the board, or the sheet open last, else the first. */
+  private showPcbSpace(space: PcbSpace): void {
+    if ((space === 'sheet') === this.inPaper()) return;
+    const layouts = this.layouts();
+    const target = space === 'board' ? layouts.find(({ model }) => model) : (layouts.find(({ owner }) => owner === this.lastSheet) ?? layouts.find(({ model }) => !model));
+    if (target !== undefined) this.showLayout(target.owner);
+  }
+
+  /** The hint's "From a drawing…" (D7): OUTLINE with its Drawing option, as typed. */
+  protected outlineFromDrawing(): void {
+    this.runCommand('pcbOutline');
+    this.submitCommand('D');
   }
 
   /**
@@ -2139,6 +2186,7 @@ export class DrawingViewerComponent {
     clearTimeout(this.commentTipTimer);
     const left = this.sketch;
     this.activeLayout.set(index);
+    if (this.inPaper()) this.lastSheet = this.activeOwner();
     // Nothing of it is drawn yet: `whenComplete` waits for it.
     this.complete = false;
     if (!left.visible) left.release();
@@ -2165,7 +2213,7 @@ export class DrawingViewerComponent {
 
   /** A sketch's name, as its button has it. */
   private sketchName(sketch: SketchView): string {
-    return sketch.model ? this.lang.t('app.modelSpace') : (sketch.layout?.name ?? '');
+    return sketch.model ? this.modelName() : (sketch.layout?.name ?? '');
   }
 
   /** What its pane's drawing is called: "Drawing", and a paper layout's with its name. */
@@ -3618,6 +3666,7 @@ export class DrawingViewerComponent {
       this.log(this.lang.t('app.editElsewhere'));
       return;
     }
+    if (command.pcbSpace !== undefined && this.pcbDesign) this.showPcbSpace(command.pcbSpace);
     // Styles PRD D25, D27, D30: Insert symbol (once a symbol is picked), the size toggle and Update from library.
     const run = command.run;
     if (this.stylesPage.run(command.id, () => run !== undefined && this.startDrafting(command.id, run))) return;
@@ -5419,12 +5468,10 @@ export class DrawingViewerComponent {
     }
   }
 
-  /** §5.6 B5: ROUTE and DRAG's board, read by the worker; the board's pane is shown for the route. AUTOROUTE's has the ratsnest too. */
+  /** §5.6 B5: ROUTE and DRAG's board, read by the worker. AUTOROUTE's has the ratsnest too. */
   private async answerRouteBoard(ratsnest = false): Promise<void> {
     try {
       const { board } = await this.annotation.ask({ kind: 'pcbRouteBoard', ratsnest });
-      const model = this.layouts().find((layout) => layout.model);
-      if (board !== null && model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
       this.answerDialog(board);
     } catch {
       this.answerDialog(null);
@@ -5469,10 +5516,7 @@ export class DrawingViewerComponent {
     try {
       const { choice } = await this.annotation.ask({ kind: 'pcbTray', part });
       if (choice === null) this.log(this.lang.t(keyOf('message', 'pcbTrayEmpty')));
-      else {
-        const model = this.layouts().find((layout) => layout.model);
-        if (model !== undefined && this.activeOwner() !== model.owner) this.showLayout(model.owner);
-      }
+      else this.showPcbSpace('board');
       this.answerDialog(choice);
     } catch {
       this.answerDialog(null);

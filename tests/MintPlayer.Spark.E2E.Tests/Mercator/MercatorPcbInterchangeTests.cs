@@ -70,7 +70,7 @@ public class MercatorPcbInterchangeTests : MercatorBrowserTest
         await AnswerAsync(page, "100,100", "");
         await SavedAsync(page);
 
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         await CommandAsync(page, "PLACEBOARD");
         await AnswerAsync(page, "20.32,20.32");
@@ -144,7 +144,7 @@ public class MercatorPcbInterchangeTests : MercatorBrowserTest
         await WaitForViewerAsync(page);
 
         // The part and its net came in: the design's own KiCad export writes them again.
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         var project = await page.RunAndWaitForDownloadAsync(() => CommandAsync(page, "KICADEXPORT"), new() { Timeout = Timeout });
         var kicad = await ZipAsync(project);

@@ -17,6 +17,9 @@ export type CommandGroup = 'draw' | 'modify' | 'survey' | 'annotate' | 'measure'
  */
 export type PcbUse = 'allow' | 'guarded' | 'refuse';
 
+/** Where a PCB design's command works: on its board, which is model space, or on a sheet of its schematic. */
+export type PcbSpace = 'board' | 'sheet';
+
 /** What the registry knows of a command: its English id, its group, and its AutoCAD-compatible aliases. */
 export interface CommandInfo {
   readonly id: string;
@@ -25,6 +28,8 @@ export interface CommandInfo {
   readonly aliases: readonly string[];
   /** What it does in a PCB drawing; absent is {@link pcbUseOf}'s default. */
   readonly pcb?: PcbUse;
+  /** The space of a PCB design it belongs to: the page goes there before the command starts. Absent, it runs where the user is. */
+  readonly pcbSpace?: PcbSpace;
 }
 
 /** A command's use in a PCB drawing: its own, or else `refuse` for the survey commands and `allow` for the rest. */

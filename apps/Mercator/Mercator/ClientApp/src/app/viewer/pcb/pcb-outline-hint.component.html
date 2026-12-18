@@ -1,0 +1,12 @@
+<bs-card data-bs-theme="dark">
+  <bs-card-body>
+    <p>{{ 'app.pcbOutlineHint' | t }}</p>
+    <div class="buttons">
+      <button type="button" [color]="colors.primary" (click)="draw.emit()" data-pcb-outline-hint-draw>
+        <spark-icon name="tool-pcbOutline" />
+        {{ 'app.pcbOutlineHintDraw' | t }}
+      </button>
+      <button type="button" [color]="colors.secondary" (click)="fromDrawing.emit()" data-pcb-outline-hint-drawing>{{ 'app.pcbOutlineHintDrawing' | t }}</button>
+    </div>
+  </bs-card-body>
+</bs-card>

@@ -79,7 +79,7 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         await SavedAsync(page);
 
         // B2: the part waits in the tray; PLACEBOARD puts its footprint on the board at a point of the 50 mil grid.
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         await CommandAsync(page, "PLACEBOARD");
         await AnswerAsync(page, "20.32,20.32");
@@ -178,7 +178,7 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
             await AnswerAsync(page, at, "");
             await SavedAsync(page);
         }
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         foreach (var at in new[] { "20.32,20.32", "30.48,20.32" })
         {
@@ -198,8 +198,8 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         // PCBUPDATE takes the newer version.
         await page.GotoAsync(design);
         await WaitForViewerAsync(page);
-        await LayoutTab(page, "Model").ClickAsync();
-        await WaitForViewerAsync(page);
+        // The design was left on its board, so it opens there, not on its schematic (command UI PRD D4).
+        await Pw.Expect(LayoutTab(page, "PCB layout")).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
         await CommandAsync(page, "PCBUPDATE");
         var row = page.Locator($"[data-pcb-library-row='{updated}']");
         await Pw.Expect(row).ToContainTextAsync("Newer in the library", new() { Timeout = Timeout });

@@ -21,6 +21,8 @@ describe('the board overlay', () => {
         { copper: 0, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
         { copper: 1, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
       ],
+      outlined: true,
+      parts: 0,
       fillTiles: { below: [], active: [] },
       unfitted: [],
     };

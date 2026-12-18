@@ -233,7 +233,7 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+  if (design === null) return { copperCount: 0, outlined: false, parts: 0, ratsnest: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
   const nets = new Set<number>();
@@ -241,7 +241,15 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
   const ratsnest: number[] = [];
   for (const net of [...nets].sort((a, b) => a - b)) for (const line of connectivity.ratsnest(net)) ratsnest.push(line.x0, line.y0, line.x1, line.y1);
   const drawn = model.zones.flatMap((zone) => (fills.get(String(zone.id)) ?? []).map((polygon) => ({ copper: zone.layer, net: zone.net, loops: loopsOf(polygon) })));
-  return { copperCount: model.copperCount, ratsnest, fills: drawn, fillTiles: fillTiles(host, document, drawn), unfitted: await unfittedMarks(host, document, design) };
+  return {
+    copperCount: model.copperCount,
+    outlined: model.outlines.length > 0,
+    parts: model.footprints.length,
+    ratsnest,
+    fills: drawn,
+    fillTiles: fillTiles(host, document, drawn),
+    unfitted: await unfittedMarks(host, document, design),
+  };
 }
 
 /** How transparent a pour's fill is drawn, in percent: its own tracks and pads stay apart from it, and the other side shows through. */

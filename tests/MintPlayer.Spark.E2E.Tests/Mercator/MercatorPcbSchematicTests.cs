@@ -59,9 +59,17 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         var sheet = LayoutTab(page, "Sheet 1");
         await Pw.Expect(sheet).ToHaveCountAsync(1, new() { Timeout = Timeout });
 
-        // The owner's report (2026-12-17): a design opens on the board (Model), where the second part placed took the first away. PLACE
-        // there places the component's footprint (D26): two of them, each its own part, numbered at once, kept by the board's sync while
-        // they wait for their symbols. The schematic's other tools refuse the board and say where they work.
+        // It opens on its schematic (command UI PRD D1). The board is one click away, and says that it has no outline yet (D7).
+        var model = LayoutTab(page, "PCB layout");
+        await Pw.Expect(sheet).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        var hint = page.Locator("[data-pcb-outline-hint]");
+        await Pw.Expect(hint).ToHaveCountAsync(0);
+        await model.ClickAsync();
+        await WaitForViewerAsync(page);
+        await Pw.Expect(hint).ToHaveAttributeAsync("data-pcb-outline-hint", "empty", new() { Timeout = Timeout });
+
+        // The owner's report (2026-12-17): on the board, the second part placed took the first away. PLACE there places the component's
+        // footprint (D26): two of them, each its own part, numbered at once, kept by the board's sync while they wait for their symbols.
         await CommandAsync(page, "PLACE");
         var place = page.Locator("[data-pcb-place]");
         await Pw.Expect(place).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -77,14 +85,18 @@ public class MercatorPcbSchematicTests : MercatorBrowserTest
         await CommandAsync(page, "");
         await IdleAsync(page);
         await SavedAsync(page);
+        // The parts stand on the board, so the hint moved out of their way.
+        await Pw.Expect(hint).ToHaveAttributeAsync("data-pcb-outline-hint", "parts", new() { Timeout = Timeout });
+        // The schematic's other tools go to its sheet (command UI PRD D6).
         await CommandAsync(page, "WIRE");
-        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Wires, labels and the schematic's other tools work on a schematic sheet", new() { Timeout = Timeout });
+        await Pw.Expect(sheet).ToHaveAttributeAsync("aria-current", "true", new() { Timeout = Timeout });
+        await AskingAsync(page);
+        await page.Keyboard.PressAsync("Escape");
         await IdleAsync(page);
 
         // S2 on a real sheet: the sheet's tab shown, the board's again, and the sheet once more, each timed to its tab being active.
-        var model = LayoutTab(page, "Model");
         var active = page.Locator("[data-viewer-layouts] button.active");
-        foreach (var (tab, name) in new[] { (sheet, "Sheet 1"), (model, "Model"), (sheet, "Sheet 1") })
+        foreach (var (tab, name) in new[] { (model, "PCB layout"), (sheet, "Sheet 1"), (model, "PCB layout"), (sheet, "Sheet 1") })
         {
             var clock = Stopwatch.StartNew();
             await tab.ClickAsync();

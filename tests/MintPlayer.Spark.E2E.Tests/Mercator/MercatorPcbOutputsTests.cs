@@ -77,7 +77,7 @@ public class MercatorPcbOutputsTests : MercatorBrowserTest
         await SavedAsync(page);
 
         // The board: the footprint from the tray, the edge, and a track from the left pad.
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         await CommandAsync(page, "PLACEBOARD");
         await AnswerAsync(page, "20.32,20.32");

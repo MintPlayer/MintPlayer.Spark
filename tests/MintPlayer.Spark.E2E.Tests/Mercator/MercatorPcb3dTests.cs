@@ -67,7 +67,7 @@ public class MercatorPcb3dTests : MercatorBrowserTest
         await AnswerAsync(page, "100,100", "");
         await SavedAsync(page);
 
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
         await CommandAsync(page, "PLACEBOARD");
         await AnswerAsync(page, "20.32,20.32");

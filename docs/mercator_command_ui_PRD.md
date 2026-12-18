@@ -9,8 +9,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** ready to build. No branch has code for it.
-- **Next:** M1, then M2, then the spikes.
+- **NOW:** `feat/mercator-command-ui`. M1 is built; M2, the search, is next.
+- **Next:** the spikes S1–S4, then ng-bootstrap (M3).
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
   `artifacts/pythagoras.png`. Neither enters the repository.
 
@@ -305,7 +305,13 @@ The counts are by hand. A test counts them once the set exists.
 
 Each milestone ends in a working app. One pull request here and one in ng-bootstrap (D20).
 
-- [ ] **M1 — The design's opening** (D1, D4–D7). It stands alone and helps at once.
+- [x] **M1 — The design's opening** (D1, D4–D7). Built on 2026-12-18 and tried in the browser; its tests run with the rest at the end.
+  - A command says which space of a design it belongs to (`CommandInfo.pcbSpace`), and the viewer goes there before it starts. This replaced
+    Route's own switch. Besides D6's four, it covers Drag, Autoroute, Rip up, Keep-out, Tune and Silkscreen image.
+  - PINSWAP stays where the user is: it takes a part on the board too, which is where a router wants it. GATESWAP goes to the sheet.
+  - The board's hint stands in the middle of an empty board, and at its top once parts are placed. It is away while a command runs.
+  - **Found on the way:** an empty board showed about a metre of space, on which a 40 × 30 mm outline was a speck. An empty design shows a
+    Eurocard's room now, and an empty symbol or footprint a few centimetres.
 - [ ] **M2 — The search** (D15–D18), with F8's questions as its test.
 - [ ] **S1–S4.**
 - [ ] **M3 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,

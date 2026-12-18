@@ -299,6 +299,9 @@ export interface PcbBoardState {
 /** The board's overlay (§5.6 B4, B6): the ratsnest's links (x0, y0, x1, y1 runs) and each pour's fill as loops, by copper layer. */
 export interface PcbBoardView {
   readonly copperCount: number;
+  /** Whether the board has an outline, and how many footprints stand on it (docs/mercator_command_ui_PRD.md D7). */
+  readonly outlined: boolean;
+  readonly parts: number;
   readonly ratsnest: readonly number[];
   readonly fills: readonly { readonly copper: number; readonly net: number; readonly loops: readonly (readonly number[])[] }[];
   /**

@@ -85,11 +85,11 @@ public class MercatorPcbLinksTests : MercatorBrowserTest
         await page.WaitForURLAsync(new Regex("/d/"), new() { Timeout = Timeout });
         await WaitForViewerAsync(page);
         var design = page.Url;
-        await LayoutTab(page, "Model").ClickAsync();
+        await LayoutTab(page, "PCB layout").ClickAsync();
         await WaitForViewerAsync(page);
-        await CommandAsync(page, "OUTLINE");
-        await AskingAsync(page);
-        await CommandAsync(page, "D");
+        // The board says it has no outline yet, and its "From a drawing…" is OUTLINE with that option (command UI PRD D7).
+        await Pw.Expect(page.Locator("[data-pcb-outline-hint='empty']")).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await page.Locator("[data-pcb-outline-hint-drawing]").ClickAsync();
         await ChooseSourceAsync(page, Enclosure);
         await AnswerAsync(page, "20,15", "");
         await SavedAsync(page);
