@@ -11,7 +11,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 ## 0. Resume here
 
 - **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M8 and M14 are built and tried in the browser.
-- **Next:** S4 and viewing offline (M12), then the arrangements (M11). S1 and S3 are answered.
+- **Next:** the arrangements (M11). S1 and S3 are answered.
+- **Postponed:** viewing offline (M12, S4). The owner, 2026-12-18: "We'll look at the offline viewing feature later". It is not in this pull request.
 - **Elsewhere:** M9 is ng-bootstrap's #509, finished by a session in that repository. M10 and S2 wait for its release.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
@@ -325,7 +326,7 @@ Two researchers read the programs' own documentation; what a page did not say is
 - **D20 — The widgets go into ng-bootstrap first:** the flyout, the named folding group, and their customizing. One pull request there, one
   here.
 
-**Viewing offline (D25)**
+**Viewing offline (D25). Postponed by the owner on 2026-12-18; the decisions stay for when it is picked up.**
 
 - **D27 — What opens offline is what was opened before**, on that device: the app, the lists, and those drawings. Any other drawing says it
   needs a connection.
@@ -557,6 +558,16 @@ The counts are by hand. A test counts them once the set exists.
 - **S4 — Opening a drawing offline.** List every request from a cold start to a drawing on screen, and which of them the service worker can
   keep. Open points: the session check, requests for part of a file (PDFs and large pictures), what a worker requests, and whether
   Angular's service worker can be told to empty its data, or its caches have to be deleted by name.
+  - **Postponed with M12.** What reading the code showed, for whoever picks it up:
+    - The cells and rasters are already in the private store. Missing are the drawing's index (`GET /api/mercator/drawings/{key}`), its files, the
+      settings and the account's fonts, all under `/api/mercator`, where the service worker may keep them.
+    - **Open, the owner's to decide:** the texts come from `/spark/translations` and `/spark/culture`, the same for everyone, but `docs/guide-pwa.md` and
+      `tools/verify-ngsw-config.test.mjs` let nothing under `/spark` come from a cache. Without texts the app shows its keys.
+    - Without a connection, Angular's worker answers 504 instead of failing the request, so "offline" is 504 as well as a failed fetch.
+    - A drawing opened without a connection is read-only by itself: editing needs the lease, which the server gives.
+    - Deleting a cache by name does not reach a worker that has it open: its entries have to be deleted.
+    - **Fixed now, because it was wrong already:** a sign-in check that reached no server counted as a sign-out, which emptied the private store. Opening
+      the app without a connection deleted the kept drawings (`SparkAuthService.confirmed`).
 
 - **S5 — A track between pads without a net** (D42). **Answered by reading the code on 2026-12-18: D48.** The net list comes from the sheets alone.
 - **S6 — Tracks that follow a part** (D43). Stretch the last segments, or let the router redo them, on the sample board: which looks right, and is
@@ -643,7 +654,7 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
     without a coordinate system, as a design is.
   - **Found on the way:** going from the enclosure to the design in the same tab asked the enclosure's viewer for the design's 3D view, and the design
     opened on its sheet. It waits for the design's own viewer now.
-- [ ] **S1–S4.**
+- [ ] **S2,** with M9's flyout. S1 and S3 are answered; S4 is postponed with M12.
 - [ ] **M9 — ng-bootstrap:** flyouts and named, folding groups in the button bar, with keyboard, touch, customizing and texts (D9, D10, D19,
   D20). Released before M10.
   - Issue MintPlayer/mintplayer-ng-bootstrap#509. A first version is in the working tree of that checkout, on `feat/button-bar-flyouts`: uncommitted, its
@@ -652,7 +663,7 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
     and `flyout-remove`.
 - [ ] **M10 — The situations and the three layouts' content** (D8, D12, D13, §6), and the server's third level (D19).
 - [ ] **M11 — The arrangements** (D11, D12, D14, D26), on a desktop, a tablet and a phone.
-- [ ] **M12 — Viewing offline** (D25, D27–D30). It needs nothing of the others.
+- **M12 — Viewing offline** (D25, D27–D30): postponed, not in this pull request. It needs nothing of the others.
 - [ ] **M13 — Tests and texts:** the E2E of SC1–SC15, the count of visible buttons per situation, three languages, the PRDs this amends.
 
 **What the tests must hold on to:** every command stands in every set (TC D25); no shipped id disappears (TC D8; its test compares exact

@@ -3594,6 +3594,9 @@ What production lacks:
     - For "the sign-in state is known", `SparkAuthService` gained `settled`: false until `/me` has answered (or failed),
       or a sign-out or account deletion cleared the user. Before, a null `user()` meant both "not asked yet" and
       "signed out".
+    - **Corrected 2026-12-18:** the scope asks `confirmed`, not `settled`. A `/me` that failed for want of a connection, or
+      while the server restarted, settled as "nobody", and the kept drawings and the copied shapes were deleted. Now only a
+      user, a 401 or 403, or a sign-out counts as the server's word.
   - Mercator keeps only its parts: the client method (`import/upload-drawing.ts`: create, import, delete on failure)
     and the clear (`drawing-cache-scope.ts`: the `mercator-view` directory and the unlocked import directories).
 - **Upload is withheld on the list only, not at submit** (found in the browser, below). The action makes nothing itself:
