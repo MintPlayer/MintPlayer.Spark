@@ -6,6 +6,7 @@ import {
   Insert,
   Line,
   LwPolyline,
+  MText,
   PcbLayerRole,
   PcbPad,
   PcbPadKind,
@@ -14,6 +15,7 @@ import {
   PcbZoneConnection,
   Polyline,
   Spline,
+  TextEntity,
   XYZ,
   type CadDocument,
   type Entity,
@@ -23,8 +25,8 @@ import {
   type Similarity,
 } from '@mintplayer/mercator-cad';
 import { netsByTouch, outlineLoops, type CopperPiece, type OutlinePath } from '@mintplayer/mercator-pcb';
-import { hatchLoops } from '@mintplayer/mercator-render';
-import { insertSimilarity } from '@mintplayer/mercator-snap';
+import { BoundsSink, DrawContext, entityBounds, hatchLoops } from '@mintplayer/mercator-render';
+import { insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { DrawnShapes } from './pcb-drawn';
 
@@ -142,6 +144,8 @@ export interface BoardFootprintItem {
   readonly y: number;
   /** The insert's own turn, counter-clockwise in degrees (a part on the bottom is mirrored as well). */
   readonly rotation: number;
+  /** Where its block's drawing units lie on the board. */
+  readonly placed: Similarity;
 }
 
 /** A pour: its outline on one copper layer, its net, and its rules. */
@@ -175,6 +179,27 @@ export interface BoardModel {
   readonly handleOf: ReadonlyMap<number, string>;
   /** Where each entity is: its cell's number, or null for one this session added (what `readShapes` takes). */
   readonly cellOf: ReadonlyMap<string, number | null>;
+}
+
+/** The footprints as the page takes them: by handle and designator, each with the box round all it draws but its texts, which a press on it is taken in. */
+export function boardParts(document: CadDocument, model: Pick<BoardModel, 'footprints'>): BoardPart[] {
+  const context = new DrawContext(document);
+  const boxes = new Map<string, readonly (readonly [number, number])[]>();
+  const cornersOf = (name: string): readonly (readonly [number, number])[] => {
+    let corners = boxes.get(name);
+    if (corners === undefined) {
+      const bounds = new BoundsSink();
+      for (const entity of document.blockRecords.get(name)?.entities ?? []) if (!(entity instanceof TextEntity) && !(entity instanceof MText)) entityBounds(entity, context, bounds);
+      const box = bounds.bounds();
+      boxes.set(name, (corners = box === null ? [] : [[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]));
+    }
+    return corners;
+  };
+  return model.footprints.map(({ handle, part, block, x, y, placed }) => {
+    const corners = [[x, y] as const, ...cornersOf(block).map(([u, v]) => apply(placed, u, v))];
+    const [xs, ys] = [corners.map(([u]) => u), corners.map(([, v]) => v)];
+    return { handle, name: part.designator, x, y, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
 }
 
 /** All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. */
@@ -390,7 +415,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
     const scale = Math.hypot(m[0], m[1]);
     const netOf = new Map(part.padNets.map((padNet) => [padNet.pad, padNet.net]));
-    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360 });
+    model.footprints.push({ handle, part, block: entity.block.name, x: entity.insertPoint.x, y: entity.insertPoint.y, rotation: ((((entity.rotation * 180) / Math.PI) % 360) + 360) % 360, placed: m });
     for (const inner of entity.block.entities) {
       if (inner instanceof PcbPad) {
         const [x, y] = apply(m, inner.location.x, inner.location.y);

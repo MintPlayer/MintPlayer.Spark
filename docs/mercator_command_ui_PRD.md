@@ -9,8 +9,8 @@ arranges, #822). It amends `docs/mercator_pcb_PRD.md` §5.5 and §5.6 (the schem
 
 ## 0. Resume here
 
-- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M5 are built and tried in the browser.
-- **Next:** M6 (moving parts), M7 and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
+- **NOW:** `feat/mercator-command-ui`, on the master of #905. M1 to M6 are built and tried in the browser.
+- **Next:** M7 (the parts panel, what is left) and M8, then ng-bootstrap and the layouts (M9–M11), which need to know every tool there is.
 - **Before the pull request:** the app's own tests (`@spark-apps/mercator:test`), the translations' goldens, and the browser tests of M13.
 - **One pull request** for all of it (D47), queued when every milestone is done. Nothing is pushed before that.
 - The screenshots are in the git-ignored `tmp/hand-check/` (`ui-*.png`). The owner's picture of Pythagoras is the git-ignored
@@ -389,6 +389,13 @@ Two researchers read the programs' own documentation; what a page did not say is
   - A part that stands on the board alone has no pins to join yet. The track is drawn, and the message says what is left to do.
 - **D43 — A part moves by dragging it,** without a tool. R turns it and F flips it meanwhile, and the unrouted lines follow live. Tracks that end
   on it follow when there is room (S6); otherwise those ends go, and the unrouted line is back.
+  - **Why dragging does more than MOVE:** MOVE and ROTATE stay the general commands, and leave the tracks where they are, as in KiCad. Dragging a part,
+    or its grip, or MOVEPART takes the tracks along.
+  - Several selected parts move as one. A part between two grid lines comes onto the board's grid; typed coordinates are taken exactly.
+  - A part is taken at everything it draws, except its texts. The cursor says so. Shift still draws a selection window from there.
+- **D53 — A track that follows never crosses over, doubles back or circles a pad** (found in the browser on 2026-12-18). Turning an LED swaps its two
+  pins, so its nets cross. The router then found a way once round the connector's pad and back beside itself. It was allowed, and nobody would draw it.
+  Such a track comes off, and the message says how many did: the unrouted line shows better what there is to solve, with a via or by turning the part.
 
 **Parts, automatic work and 3D (D31)**
 
@@ -482,7 +489,11 @@ The counts are by hand. A test counts them once the set exists.
 
 - **S5 — A track between pads without a net** (D42). **Answered by reading the code on 2026-12-18: D48.** The net list comes from the sheets alone.
 - **S6 — Tracks that follow a part** (D43). Stretch the last segments, or let the router redo them, on the sample board: which looks right, and is
-  it fast enough while dragging?
+  it fast enough while dragging? **Answered on 2026-12-18: first the one, then the other.**
+  - A track keeps as much of itself as it can. From its last corner back, the first that reaches the pad's new place at 45° without touching anything
+    is taken; then the shortest with a square corner; then the router's way round what stands between.
+  - Measured with a part of 64 pads among 2,000 tracks: 36 ms a place when the ways are free, 191 ms when every one must go round something. While
+    dragging, the search round gets 12 ms, which makes 24 ms a place. The drop gets up to 2 s.
 - **S7 — Placing automatically** (D45). Which simple method gives a board a person would keep, on three designs of 10, 30 and 80 parts? Measure the
   length of the unrouted lines, overlaps and time, beside a placement by hand.
 
@@ -508,7 +519,9 @@ Each milestone ends in a working app, as a commit on the branch. One pull reques
   changes to the bottom copper half-way. The labels stood at the right pins, one undo took back the track and its labels, and the check found only
   the four pins that nothing is joined to.
   - **Found on the way:** V on an inner layer made a blind via from there to the top, whatever the rules allowed. It goes through the board now.
-- [ ] **M6 — Moving parts** (S6; D43).
+- [x] **M6 — Moving parts** (S6; D43, D53). Tried: dragging, R and F while dragging, two parts at once, MOVEPART, a flick that ends before the board is
+  read, and one undo for all of it.
+  - **Found on the way:** PLACE on the board snapped to 1.27 mm whatever the board's grid was. It takes the board's grid now.
 - [ ] **M7 — The parts panel** (D44), and the board's list of what is left (D45, with what exists by then).
 - [ ] **M8 — Place all, and Autoroute with a preview** (S7; D45).
 - [ ] **S1–S4.**

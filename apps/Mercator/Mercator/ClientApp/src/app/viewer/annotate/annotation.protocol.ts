@@ -15,6 +15,7 @@ import type {
   TextStyleSpec,
   TitleBlockCandidate,
   RouteBoard,
+  BoardPart,
   TrayChoice,
   LinkAnchorChoice,
   PcbQuery,
@@ -305,8 +306,11 @@ export interface PcbBoardView {
   readonly outlined: boolean;
   /** Where a shape on the outline layer ends without meeting another, x, y (command UI PRD D37). */
   readonly openEnds: readonly (readonly [number, number])[];
-  readonly parts: number;
+  /** The footprints, with the box a press on them is taken in (D43). */
+  readonly parts: readonly BoardPart[];
   readonly ratsnest: readonly number[];
+  /** The net of each of the ratsnest's lines. */
+  readonly ratsnestNets: readonly number[];
   /** The pads, for what the pointer is on (command UI PRD D39): the part and the pad's number as `name`, and its net's name. */
   readonly pads: readonly {
     readonly x: number;

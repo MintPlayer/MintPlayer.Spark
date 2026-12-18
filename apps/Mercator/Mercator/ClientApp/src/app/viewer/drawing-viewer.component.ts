@@ -95,6 +95,10 @@ import {
   gridPoints,
   GRIP_OBJECT_LIMIT,
   gripCommand,
+  movePartsCommand,
+  partAt,
+  type BoardPart,
+  type PlaceAnswer,
   guideSnapKind,
   type HeightBox,
   type HeightChoice,
@@ -1444,7 +1448,7 @@ export class DrawingViewerComponent {
     const view = this.pcbOverlay.view();
     if (view === null || view.outlined || !this.isDesign() || this.inPaper() || this.drafting() !== null || !this.editSession.editing) return null;
     if (view.openEnds.length > 0) return 'open';
-    return view.parts > 0 ? 'parts' : 'empty';
+    return view.parts.length > 0 ? 'parts' : 'empty';
   });
   /** The loose end the hint's button showed last: the next press shows the next one. */
   private shownEnd = -1;
@@ -2822,8 +2826,29 @@ export class DrawingViewerComponent {
     // `windowDrag` routes by the armed tool, so `PressKind` has no kind of its own (lasso PRD D3, D7).
     if (tool !== undefined || !this.selectingArmed()) return 'pan';
     const onGrip = this.gripAt(point.css, this.sketch.getView(), this.canvas) !== null;
+    if (point.shift !== true && this.partToMove(point.css) !== null) return 'grab';
     return onGrip || this.nodeAt(point.css) !== null ? 'grab' : 'window';
   }
+
+  /** The part of the board a press would move (command UI PRD D43): none on a grip of another shape, on a sheet, or without the right to edit. */
+  private partToMove(css: readonly [number, number]): BoardPart | null {
+    const view = this.pcbOverlay.view();
+    if (view === null || this.layerSpace() !== 'board' || !this.editSession.editing) return null;
+    const grip = this.gripAt(css, this.sketch.getView(), this.canvas);
+    if (grip !== null && !view.parts.some(({ handle }) => handle === grip.handle)) return null;
+    return partAt(view.parts, worldAt(this.sketch.getView(), this.canvas, css));
+  }
+
+  /** Moves a part held at a place, with its tracks (D43): every selected part, when it is one of them. */
+  private moveParts(handle: string, at: Vec2): void {
+    const selected = this.selection.handles;
+    const parts = this.pcbOverlay.view()?.parts ?? [];
+    this.dropped = null;
+    this.startDrafting('pcbMove', movePartsCommand({ handles: selected.has(handle) ? parts.map((part) => part.handle).filter((other) => selected.has(other)) : [handle], at }));
+  }
+
+  /** Where a part was let go before its move had read the board (D43): the move takes it as soon as it asks. */
+  private dropped: PickedPoint | null = null;
 
   /** A mouse's window (§5.53): drawn as it is dragged; on release, a command's prompt or the selection takes what it holds. */
   private windowDrag(from: PickedPoint, to: PickedPoint | null, done: boolean): void {
@@ -2986,6 +3011,10 @@ export class DrawingViewerComponent {
       return;
     }
     this.grabbing = false;
+    if (this.tool instanceof CommandSession && (this.tool.request === null || this.tool.request.kind === 'dialog')) {
+      this.dropped = to;
+      return;
+    }
     this.pick(to.world, { alt: to.alt, drag: true });
   }
 
@@ -2996,6 +3025,11 @@ export class DrawingViewerComponent {
    */
   private startGrab(css: readonly [number, number]): boolean {
     this.hoverCss = [css[0], css[1]];
+    const part = this.partToMove(css);
+    if (part !== null) {
+      this.moveParts(part.handle, worldAt(this.sketch.getView(), this.canvas, css));
+      return true;
+    }
     if (this.gripClick(false)) return true;
     const node = this.nodeAt(css);
     if (node === null) return false;
@@ -3608,6 +3642,11 @@ export class DrawingViewerComponent {
       this.scheduleMeasure();
       return true;
     }
+    // Command UI PRD D43: a part's grip moves it with its tracks, as pressing the part does.
+    if (this.layerSpace() === 'board' && this.pcbOverlay.view()?.parts.some(({ handle }) => handle === hit.handle) === true) {
+      this.moveParts(hit.handle, hit.at);
+      return true;
+    }
     const hot = this.pendingHot.some((g) => same(g, hit)) ? this.pendingHot : [...this.pendingHot, hit];
     this.pendingHot = [];
     const entities = this.selection.entities();
@@ -3723,6 +3762,8 @@ export class DrawingViewerComponent {
     this.drafting.set(null);
     this.commandPrompt.set(null);
     this.commandOptions.set([]);
+    this.dropped = null;
+    this.showUnrouted(undefined);
     this.refreshLinkMarks();
     // The drafting aids' state ends with the command (§5.39).
     this.acquisition.clear();
@@ -4170,7 +4211,10 @@ export class DrawingViewerComponent {
       draw: (name, drafts, links, corners) => this.draw(name, drafts, links, corners),
       // The heights of what lies under a point (docs/mercator_leftovers_PRD.md D28), among what the snaps see.
       heightsAt: (at) => this.heightsAt(at),
-      modify: (name, entities, change) => this.modify(name, entities, change),
+      modify: (name, entities, change) => {
+        if (name === 'pcbMove') this.partsMoved = true;
+        this.modify(name, entities, change);
+      },
       outlines: (entities) => this.outlines(entities),
       edgesNear: (entity) => this.edgesNear(entity),
       // Styles PRD D33: PLANE searches the curves near a click, and the page makes its hatch.
@@ -4322,6 +4366,8 @@ export class DrawingViewerComponent {
   private followPad(e: PointerEvent | null): void {
     this.padCss = e === null || e.pointerType !== 'mouse' || e.buttons !== 0 ? null : this.coordinateCss;
     this.showPad();
+    // D43: the cursor says that the part under it can be dragged.
+    if (this.layerSpace() === 'board') this.canvas.style.cursor = this.padCss !== null && this.tool === undefined && this.selectingArmed() && this.partToMove(this.padCss) !== null ? 'move' : '';
   }
   private showPad(): void {
     const css = this.padCss;
@@ -4356,6 +4402,14 @@ export class DrawingViewerComponent {
     const request = session.request;
     if (request === null) return;
     this.followCopper(request.copper ?? null);
+    if (request.kind !== 'dialog') this.showUnrouted(request.unrouted);
+    if (request.kind === 'point' && this.dropped !== null) {
+      const dropped = this.dropped;
+      this.dropped = null;
+      queueMicrotask(() => {
+        if (this.tool === session && session.request === request) this.pick(dropped.world, { alt: dropped.alt, drag: true });
+      });
+    }
     // D39: ROUTE was started on a pad or an unrouted line, which answers its first prompt.
     if (request.kind === 'point' && request.prompt === 'pcbRouteStart' && this.routeFrom !== null) {
       const from = this.routeFrom;
@@ -5165,6 +5219,12 @@ export class DrawingViewerComponent {
     const typing = typesItself(e.target);
     const prompting = this.tool !== undefined || this.windowArmed();
     const modal = this.paletteOpen() || this.exportOpen() || this.snapshotsOpen() || this.setCrsOpen() || this.convertCrsOpen() || this.commandHelpOpen() || this.plotOpen() || this.plotCheckFromPlot() || this.dialog() !== null;
+    // Command UI PRD D43: R turns the part that is moved or placed, with no Enter; the command line takes every other key.
+    if (!typing && !modal && !(e.ctrlKey || e.metaKey || e.altKey) && this.tool instanceof CommandSession && this.tool.key(e.key)) {
+      e.preventDefault();
+      this.updateMeasure();
+      return;
+    }
     const keymap = this.keymap();
     const emptyLine = e.target instanceof HTMLInputElement && e.target.hasAttribute('data-viewer-command-input') && e.target.value === '';
     const command = commandOfKey(keymap, e, { typing, emptyLine, prompting, modal });
@@ -5578,6 +5638,17 @@ export class DrawingViewerComponent {
   private boardViewTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
+   * Command UI PRD D43: the nets whose unrouted lines the running command draws, so the overlay leaves its own out. After a move those are the
+   * lines of before it, until the worker answers with the board's new ones (`refreshBoardView`).
+   */
+  private showUnrouted(nets: ReadonlySet<number> | undefined): void {
+    if (nets === undefined && this.partsMoved) return;
+    if (nets === undefined && this.pcbOverlay.moving().size === 0) return;
+    this.pcbOverlay.moving.set(nets ?? new Set());
+  }
+  private partsMoved = false;
+
+  /**
    * §5.6 B4, B6 (D12): the ratsnest and the pours' fills, asked of the worker a moment after the edits stop; the old ones stay on
    * screen meanwhile. The worker refills only the zones whose copper changed.
    */
@@ -5589,10 +5660,13 @@ export class DrawingViewerComponent {
         .ask({ kind: 'pcbBoardView', ...this.layerAsked() })
         .then(({ view }) => {
           this.pcbOverlay.view.set(view);
+          this.partsMoved = false;
+          this.showUnrouted(this.tool instanceof CommandSession ? this.tool.request?.unrouted : undefined);
           this.showPcbFills(view);
           this.placePcbOverlays();
-          // The pads are new ones: the one under the pointer may be on another net now.
+          // The pads are new ones: the one under the pointer may be on another net now, and what is selected may stand elsewhere.
           this.showPad();
+          if (this.pcbOverlay.probe() !== null) void this.probeSelection();
         })
         .catch(() => undefined);
     }, BOARD_VIEW_DELAY);
@@ -5676,6 +5750,11 @@ export class DrawingViewerComponent {
   private layerAsked(): { layer?: string } {
     const layer = this.currentLayer.state();
     return layer === null ? {} : { layer: layer.name };
+  }
+
+  /** PLACE's choice, with the board's grid, which a part goes on there. */
+  protected placeChosen(choice: PlaceAnswer): void {
+    this.answerDialog('waiting' in choice ? choice : { ...choice, grid: this.pcbBoard()?.grid ?? BOARD_GRID.mm });
   }
 
   /** §5.6 B5: ROUTE and DRAG's board, read by the worker. AUTOROUTE's has the ratsnest too. */

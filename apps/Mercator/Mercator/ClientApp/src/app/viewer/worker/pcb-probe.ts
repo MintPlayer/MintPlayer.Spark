@@ -4,7 +4,7 @@ import type { PcbRulesSettings, RatsnestConnection, RouteBoard } from '@mintplay
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designSchematic } from './pcb-board';
-import { readBoard, type BoardModel } from './pcb-board-items';
+import { boardParts, readBoard, type BoardModel } from './pcb-board-items';
 import { boardWithFills, connectivityOf } from './pcb-board-view';
 import { freeNetNames } from './pcb-sheet-join';
 import { boardStackup, viaHeight } from './pcb-stackup';
@@ -137,6 +137,9 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     outlines,
     keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
     edgeClearance: rules.copperToEdge,
+    parts: boardParts(document, model),
+    grid: design.grid,
+    poured: [...new Set(model.zones.map(({ net }) => net))],
     ...(filled === null ? {} : ratsnestOf(model, filled.fills, design)),
   };
 }

@@ -17,13 +17,14 @@ describe('the board overlay', () => {
     const view: PcbBoardView = {
       copperCount: 2,
       ratsnest: [0, 0, 1, 1],
+      ratsnestNets: [3],
       fills: [
         { copper: 0, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
         { copper: 1, net: 1, loops: [[0, 0, 1, 0, 1, 1]] },
       ],
       outlined: true,
       openEnds: [[5, 6]],
-      parts: 0,
+      parts: [],
       fillTiles: { below: [], active: [] },
       unfitted: [],
     };

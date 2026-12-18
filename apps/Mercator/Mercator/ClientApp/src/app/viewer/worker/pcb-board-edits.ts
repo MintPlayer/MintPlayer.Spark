@@ -1,11 +1,13 @@
 import {
   addEntitiesCommand,
+  composeSimilarity,
   currentLayer,
   eraseCommand,
   Insert,
   layerOfRole,
   LwPolyline,
   LwPolylineVertex,
+  mirrorAcross,
   newEntitiesCommand,
   PcbLayerRole,
   PcbLinkedShape,
@@ -20,6 +22,7 @@ import {
   PcbZone,
   PcbZoneConnection,
   replaceCommand,
+  transformEntity,
   XY,
   XYZ,
   type CadDocument,
@@ -36,6 +39,8 @@ import {
   type LinkShape,
   type LinkSource,
   type OutlineRole,
+  onPad,
+  type PcbOp,
   type PcbRulesSettings,
   type RouteMoved,
   type RouteTrack,
@@ -103,19 +108,72 @@ export async function routeCommand(host: StylesHost, document: CadDocument, name
       host,
       moved.map(({ handle }) => ({ handle, cell: cellOf.get(handle) ?? null })),
     );
-    const pointsOf = new Map(moved.map(({ handle, points }) => [handle, points]));
-    for (const copy of copies) {
-      const points = pointsOf.get(copy.records[0][0]);
-      if (points === undefined || !(copy.entity instanceof LwPolyline)) continue;
-      const line = copy.entity;
-      const width = line.constantWidth;
-      line.vertices = [];
-      for (let i = 0; i + 1 < points.length; i += 2) line.vertices.push(new LwPolylineVertex(new XY(points[i], points[i + 1])));
-      line.constantWidth = width;
-    }
+    repoint(copies, moved);
     command = joined(command, replaceCommand(name, copies));
   }
   return command;
+}
+
+/** Gives the tracks among `copies` their new points. */
+function repoint(copies: readonly PlacedCopy[], moved: readonly RouteMoved[]): void {
+  const pointsOf = new Map(moved.map(({ handle, points }) => [handle, points]));
+  for (const { records, entity } of copies) {
+    const points = pointsOf.get(records[0][0]);
+    if (points === undefined || !(entity instanceof LwPolyline)) continue;
+    const width = entity.constantWidth;
+    entity.vertices = [];
+    for (let i = 0; i + 1 < points.length; i += 2) entity.vertices.push(new LwPolylineVertex(new XY(points[i], points[i + 1])));
+    entity.constantWidth = width;
+  }
+}
+
+/**
+ * MOVEPART (command UI PRD D43): the parts where `matrix` puts them, on the other side when it mirrors, and their tracks' new points. The
+ * tracks that found no way go, and so do the teardrops of the pads that moved: TEARDROPS makes them again where the tracks are now.
+ */
+export async function movePartsCommand(
+  host: StylesHost,
+  document: CadDocument,
+  name: string,
+  { parts, matrix, tracks, lost }: Extract<PcbOp, { op: 'moveParts' }>,
+): Promise<{ command: Command; moved: number }> {
+  const model = await readBoard(host, document);
+  const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
+  const footprints = (await read(parts)).filter(({ entity }) => isBoardPart(document, entity));
+  if (footprints.length === 0) return { command: emptyCommand(name), moved: 0 };
+  const mirrored = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0;
+  for (const { entity } of footprints) {
+    const insert = entity as Insert;
+    const { x, y } = insert.insertPoint;
+    if (mirrored) flipInsert(host, document, insert);
+    // A flip is the mirror about the part's own upright axis; what is left of the move is a turn and a shift.
+    transformEntity(insert, mirrored ? composeSimilarity(matrix, mirrorAcross([x, y], [x, y + 1])) : matrix);
+  }
+  const followed = await read(tracks.map(({ handle }) => handle));
+  repoint(followed, tracks);
+  const moving = new Set(parts);
+  const pads = model.pads.filter(({ handle }) => moving.has(handle));
+  const drops = model.teardrops.filter(({ net, layer, points }) => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && points.some((_, i) => i % 2 === 0 && onPad(pad, points[i], points[i + 1]))));
+  const gone = await read([...lost, ...drops.map(({ handle }) => handle)]);
+  const command = replaceCommand(name, [...footprints, ...followed]);
+  return { command: gone.length === 0 ? command : joined(command, eraseCommand(name, gone.map(({ records }) => records))), moved: footprints.length };
+}
+
+/** Whether an entity is a footprint on the board. */
+const isBoardPart = (document: CadDocument, entity: Entity): boolean =>
+  entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined && entity.owner?.handle === document.modelSpace()?.handle;
+
+/** A footprint on the other side of the board, mirrored where it is (D9): its part, its layer and its texts follow. */
+function flipInsert(host: StylesHost, document: CadDocument, insert: Insert): void {
+  const part = insert.pcb!.part!;
+  const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+  insert.xScale = -insert.xScale;
+  insert.rotation = -insert.rotation;
+  part.bottom = !part.bottom;
+  const fab = layerOfRole(document, part.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop);
+  if (fab !== null) insert.layer = fab;
+  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  numberInsert(insert, () => host.view.seed.take());
 }
 
 /** ZONE (B6, D12): the pour, a solid hatch on its copper layer with its net and rules; its fill is the worker's, never stored. */
@@ -137,20 +195,8 @@ export function zoneCommand(host: StylesHost, document: CadDocument, name: strin
  * the insert on the other fabrication layer; the pads and the block's layers follow by role. What is no footprint is left alone.
  */
 export async function flipCommand(host: StylesHost, document: CadDocument, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number }> {
-  const styles = (style: string) => document.textStyles.get(style) ?? null;
-  const copies = (await copiesOf(host, entities)).filter(({ entity }) => entity instanceof Insert && entity.pcb?.part !== null && entity.pcb?.part !== undefined && entity.owner?.handle === document.modelSpace()?.handle);
-  for (const { entity } of copies) {
-    const insert = entity as Insert;
-    const part = insert.pcb!.part!;
-    const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
-    insert.xScale = -insert.xScale;
-    insert.rotation = -insert.rotation;
-    part.bottom = !part.bottom;
-    const fab = layerOfRole(document, part.bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop);
-    if (fab !== null) insert.layer = fab;
-    fillNewInsert(insert, styles, values);
-    numberInsert(insert, () => host.view.seed.take());
-  }
+  const copies = (await copiesOf(host, entities)).filter(({ entity }) => isBoardPart(document, entity));
+  for (const { entity } of copies) flipInsert(host, document, entity as Insert);
   return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length };
 }
 

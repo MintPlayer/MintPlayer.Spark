@@ -192,7 +192,7 @@ export async function pcbTrayChoice(host: StylesHost, part: number | null): Prom
   const block = placed === undefined ? null : document.blockRecords.get(placed.footprint);
   if (placed === undefined || block === null) return null;
   const component = design.components.find((candidate) => candidate.id === placed.component)?.name ?? '';
-  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: plan.unplaced.length - 1 };
+  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: plan.unplaced.length - 1, grid: design.grid };
 }
 
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */

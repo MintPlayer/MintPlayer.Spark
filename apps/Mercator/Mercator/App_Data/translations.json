@@ -2507,6 +2507,21 @@
       "fr": "Afficher chaque net groupé et chaque paire avec sa longueur, sa cible et son écart (LENGTHS)",
       "nl": "Elk gegroepeerd net en elk paar tonen met zijn lengte, zijn doel en hoe ver het ernaast zit (LENGTHS)"
     },
+    "cmdPcbMove": {
+      "en": "Move part",
+      "fr": "Déplacer un composant",
+      "nl": "Onderdeel verplaatsen"
+    },
+    "cmdPcbMoveTitle": {
+      "en": "Move a part on the board, its tracks follow; or drag it with Select (MOVEPART)",
+      "fr": "Déplacer un composant sur la carte, ses pistes suivent ; ou le glisser avec Sélectionner (MOVEPART)",
+      "nl": "Een onderdeel op de printplaat verplaatsen, de sporen volgen; of versleep het met Selecteren (MOVEPART)"
+    },
+    "cmdPcbMoveWords": {
+      "en": "move component, rearrange components, arrange parts, drag footprint, shift",
+      "fr": "déplacer une empreinte, réorganiser les composants, glisser",
+      "nl": "component verplaatsen, onderdelen herschikken, footprint verslepen, verschuiven"
+    },
     "cmdPcbNoConnect": {
       "en": "No connect",
       "fr": "Non connecté",
@@ -9868,6 +9883,21 @@
       "en": "{0} saved to your library.",
       "fr": "{0} enregistré dans votre bibliothèque.",
       "nl": "{0} opgeslagen in je bibliotheek."
+    },
+    "messagePcbMoveNoPart": {
+      "en": "There is no part here.",
+      "fr": "Il n'y a pas de composant ici.",
+      "nl": "Hier staat geen onderdeel."
+    },
+    "messagePcbMoveNoParts": {
+      "en": "There are no parts on the board yet.",
+      "fr": "Il n'y a pas encore de composants sur la carte.",
+      "nl": "Er staan nog geen onderdelen op de printplaat."
+    },
+    "messagePcbMoveUnrouted": {
+      "en": "Tracks that found no way to the new place and were taken off: {0}. Their unrouted lines are back.",
+      "fr": "Pistes sans chemin vers la nouvelle place, retirées : {0}. Leurs lignes non routées sont de retour.",
+      "nl": "Sporen zonder weg naar de nieuwe plaats, weggehaald: {0}. Hun niet-gerouteerde lijnen zijn terug."
     },
     "messagePcbNetMissing": {
       "en": "That net is not in the design.",
@@ -18153,6 +18183,21 @@
       "en": "Lengths",
       "fr": "Longueurs",
       "nl": "Lengtes"
+    },
+    "promptPcbMoveAllTo": {
+      "en": "Place for {0} and the other parts ({1} in all)",
+      "fr": "Place de {0} et des autres composants ({1} en tout)",
+      "nl": "Plaats voor {0} en de andere onderdelen ({1} in totaal)"
+    },
+    "promptPcbMovePick": {
+      "en": "Click the part to move",
+      "fr": "Cliquer sur le composant à déplacer",
+      "nl": "Klik op het onderdeel dat je wilt verplaatsen"
+    },
+    "promptPcbMoveTo": {
+      "en": "Place for {0}",
+      "fr": "Place de {0}",
+      "nl": "Plaats voor {0}"
     },
     "promptPcbNoConnectAt": {
       "en": "Place the flag on the pin's end [Enter to finish]",

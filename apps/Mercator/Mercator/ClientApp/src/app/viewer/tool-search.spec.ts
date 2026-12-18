@@ -42,6 +42,8 @@ const QUESTIONS: Readonly<Record<string, readonly (readonly [question: string, t
     ['draw copper traces between pads', 'pcbRoute'],
     ['copper trace', 'pcbRoute'],
     ['track', 'pcbRoute'],
+    ['move a part', 'pcbMove'],
+    ['rearrange components', 'pcbMove'],
     ['resistor', 'pcbPlace'],
   ],
   nl: [

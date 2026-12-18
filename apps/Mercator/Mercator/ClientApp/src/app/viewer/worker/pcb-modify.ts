@@ -57,6 +57,7 @@ import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
   flipCommand as flipEdit,
+  movePartsCommand as movePartsEdit,
   holeCommand as holeEdit,
   outlineLinkCommand,
   outlineUpdateCommand,
@@ -409,6 +410,12 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // §5.6 B4 (D9): footprints to the other side.
     const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
     return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+  }
+
+  if (op.op === 'moveParts') {
+    // Command UI PRD D43: parts moved with their tracks, as one step.
+    const { command, moved } = await movePartsEdit(host, documentOf(view), name, op);
+    return moved === 0 ? nothing('pcbMoveNoParts') : finish(host, request, command, started, said);
   }
 
   if (op.op === 'ripup') {

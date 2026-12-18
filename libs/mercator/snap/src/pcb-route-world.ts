@@ -1,5 +1,5 @@
 import type { Vec2 } from '@mintplayer/mercator-core';
-import { Router } from '@mintplayer/mercator-pcb';
+import { Router, type Connectivity } from '@mintplayer/mercator-pcb';
 import type { RouteBoard } from './pcb-route';
 
 // The board as the router takes it, and the net a route is on (docs/mercator_command_ui_PRD.md D42, D48). Every pin is a net of its own until
@@ -26,7 +26,7 @@ const putArea = (router: Router, area: BoardArea, net: number): void => router.a
 
 const putVia = (router: Router, via: BoardVia, net: number): void => router.addCapsule(via.id, copperSpan(via.from, via.to), net, via.x, via.y, via.x, via.y, via.diameter / 2);
 
-function putPad(router: Router, pad: BoardPad, net: number): void {
+export function putPad(router: Router, pad: BoardPad, net: number): void {
   if (pad.layers === 0) return;
   if (pad.round || pad.polygon.length < 6) router.addCapsule(pad.id, pad.layers, net, pad.x, pad.y, pad.x, pad.y, Math.max(pad.w, pad.h) / 2);
   else router.addPolygon(pad.id, pad.layers, net, [...pad.polygon]);
@@ -40,6 +40,32 @@ export function routerOf(board: RouteBoard, clearance: number): Router {
   for (const via of board.vias) putVia(router, via, via.net);
   for (const pad of board.pads) putPad(router, pad, pad.net);
   return router;
+}
+
+/** The ids of a track's runs after its first, past the board's own: one item per run, the first with the track's id. */
+const RUN_IDS = 1_000_000;
+
+/** A pad, a track or a via as the ratsnest takes it; the ids it has there. */
+export function connectPad(connectivity: Connectivity, pad: BoardPad): number[] {
+  if (pad.layers === 0) return [];
+  if (pad.round || pad.polygon.length < 6) connectivity.addCapsule(pad.id, 0, pad.layers, pad.x, pad.y, pad.x, pad.y, Math.max(pad.w, pad.h), pad.net);
+  else connectivity.addPolygon(pad.id, 0, pad.layers, [...pad.polygon], pad.net);
+  return [pad.id];
+}
+
+export function connectTrack(connectivity: Connectivity, track: Pick<BoardTrack, 'id' | 'layer' | 'net' | 'width' | 'points'>): number[] {
+  const ids: number[] = [];
+  for (let i = 0; i + 3 < track.points.length; i += 2) {
+    const id = i === 0 ? track.id : RUN_IDS + track.id * 1000 + i / 2;
+    connectivity.addCapsule(id, 0, 1 << track.layer, track.points[i], track.points[i + 1], track.points[i + 2], track.points[i + 3], track.width, track.net);
+    ids.push(id);
+  }
+  return ids;
+}
+
+export function connectVia(connectivity: Connectivity, via: Pick<BoardVia, 'id' | 'net' | 'x' | 'y' | 'diameter' | 'from' | 'to'>): number[] {
+  connectivity.addCapsule(via.id, 0, copperSpan(via.from, via.to), via.x, via.y, via.x, via.y, via.diameter, via.net);
+  return [via.id];
 }
 
 /** Whether (x, y) is on a pad: inside its polygon, or within its radius. */

@@ -126,6 +126,7 @@ describe('WIRE routes', () => {
       'pcbBoardSetup',
       'pcbOutline',
       'pcbPlaceBoard',
+      'pcbMove',
       'pcbFlip',
       'pcbRoute',
       'pcbVia',
@@ -366,7 +367,7 @@ describe('the sheet tools on the board', () => {
 
   // PLACE is not one: on the board it places the component's footprint (D26, below). Nor is PINSWAP, which takes either copy of a part.
   const SHEET_TOOLS = ['pcbWire', 'pcbLabel', 'pcbGlobalLabel', 'pcbHierLabel', 'pcbSheetSymbol', 'pcbBus', 'pcbAddUnit', 'pcbGateSwap', 'pcbPower', 'pcbNoConnect', 'pcbJunction'];
-  const BOARD_TOOLS = ['pcbOutline', 'pcbFlip', 'pcbRoute', 'pcbVia', 'pcbDrag', 'pcbZone', 'pcbHole', 'pcbAutoroute', 'pcbRipup', 'pcbKeepOut', 'pcbTune', 'pcbSilkImage'];
+  const BOARD_TOOLS = ['pcbOutline', 'pcbMove', 'pcbFlip', 'pcbRoute', 'pcbVia', 'pcbDrag', 'pcbZone', 'pcbHole', 'pcbAutoroute', 'pcbRipup', 'pcbKeepOut', 'pcbTune', 'pcbSilkImage'];
 
   it('name the space the page opens for them, and the rest name none (command UI PRD D6)', () => {
     const of = (space: string | undefined): string[] => PCB_DESIGN_COMMANDS.filter((command) => command.pcbSpace === space).map(({ id }) => id);

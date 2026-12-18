@@ -112,7 +112,7 @@ export function reopened(host: SurveyHost): SurveyHost {
     const name = `${owner}:0:0:0`;
     cells.set(name, [...(cells.get(name) ?? []), [handle, record]]);
   }
-  return hostOf({ ...head, records }, cells, host.view.seed.take());
+  return hostOf({ ...head, records }, cells, host.view.seed.take(), host.view.layoutOwners[0], host.view.rootHandle);
 }
 
 /** The host of a drawing with this head and these cells. */

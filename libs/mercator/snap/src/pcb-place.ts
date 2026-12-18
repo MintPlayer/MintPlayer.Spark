@@ -339,6 +339,8 @@ export interface PlaceChoice {
   readonly gates: readonly { readonly name: string; readonly outline: readonly Draft[] }[];
   /** The outline of the component's first footprint, PLACE's preview on the board (D26); absent for a component without one. */
   readonly footprintOutline?: readonly Draft[];
+  /** The board's grid in mm, where the part goes on the board. */
+  readonly grid?: number;
 }
 
 /** What the PLACE form answers: a component, or a part waiting on the board for its gates (D26). */
@@ -417,6 +419,11 @@ export type PcbOp =
   | { readonly op: 'zone'; readonly vertices: readonly Vec2[]; readonly zone: ZoneSettings }
   /** §5.6 B4 (D9): footprints sent to the other side of the board, mirrored, their layers swapped by role (FLIP). */
   | { readonly op: 'flip'; readonly handles: readonly string[] }
+  /**
+   * Command UI PRD D43: parts moved on the board, by handle, with their tracks, as one step (MOVEPART). A mirrored `matrix` sends them to the
+   * other side. `tracks` have new points; those of `lost` found no way and are taken off.
+   */
+  | { readonly op: 'moveParts'; readonly parts: readonly string[]; readonly matrix: Similarity; readonly tracks: readonly RouteMoved[]; readonly lost: readonly string[] }
   /**
    * Followups PRD D7 (#884): tracks and vias taken off the board, as one step (RIPUP): all of them, those of the nets the picked items
    * are on, or the picked ones. Zones and parts stay.
@@ -564,6 +571,7 @@ export async function placeGatesOf(io: CommandIo, choice: PartGates, command: st
       const answer = await io.point({
         prompt,
         options: [ROTATE, MIRROR],
+        keys: true,
         enter: true,
         constrain: (point) => onGrid(point, PIN_GRID),
         preview: (cursor) => gate.outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, mirrored))),
@@ -618,6 +626,7 @@ export const placeCommand: CommandRun = async (io) => {
     const answer = await io.point({
       prompt: 'pcbPlaceAt',
       options: [ROTATE, MIRROR],
+      keys: true,
       enter: true,
       constrain: (point) => onGrid(point, PIN_GRID),
       preview: (cursor) => {
@@ -654,15 +663,17 @@ async function placeFootprint(io: CommandIo, choice: PlaceChoice): Promise<void>
     return;
   }
   io.modify('pcbComponent', [], { kind: 'pcb', op: { op: 'component', source: choice.source } });
+  const grid = choice.grid ?? PIN_GRID;
   let rotation = 0;
   let bottom = false;
   for (;;) {
     const answer = await io.point({
       prompt: 'pcbPlaceBoardAt',
       options: [ROTATE, FLIP],
+      keys: true,
       enter: true,
-      constrain: (point) => onGrid(point, PIN_GRID),
-      preview: (cursor) => outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, PIN_GRID), rotation, bottom))),
+      constrain: (point) => onGrid(point, grid),
+      preview: (cursor) => outline.map((draft) => transformDraft(draft, placement(onGrid(cursor, grid), rotation, bottom))),
     });
     if (isOption(answer, 'rotate')) {
       rotation = (rotation + Math.PI / 2) % (2 * Math.PI);
@@ -673,7 +684,7 @@ async function placeFootprint(io: CommandIo, choice: PlaceChoice): Promise<void>
       continue;
     }
     if (!isPoint(answer)) return;
-    io.modify('pcbPlace', [], { kind: 'pcb', op: { op: 'placeFirst', libraryId: choice.libraryId, at: onGrid(answer, PIN_GRID), rotation, bottom } });
+    io.modify('pcbPlace', [], { kind: 'pcb', op: { op: 'placeFirst', libraryId: choice.libraryId, at: onGrid(answer, grid), rotation, bottom } });
   }
 }
 
@@ -688,6 +699,8 @@ export interface TrayChoice {
   /** Its component's name, and how many other parts wait in the tray: the prompt names them (followups PRD D21). */
   readonly component: string;
   readonly waiting: number;
+  /** The board's grid in mm, which the part's origin goes on. */
+  readonly grid: number;
 }
 
 /**
@@ -705,9 +718,10 @@ export const placeBoardCommand: CommandRun = async (io) => {
       prompt: choice.waiting === 0 ? 'pcbPlaceBoardAtLast' : choice.waiting === 1 ? 'pcbPlaceBoardAtOne' : 'pcbPlaceBoardAt',
       fills: [choice.designator, choice.component, String(choice.waiting)],
       options: [ROTATE, FLIP],
-      constrain: (point) => onGrid(point, PIN_GRID),
+      keys: true,
+      constrain: (point) => onGrid(point, choice.grid),
       preview: (cursor) => {
-        const m = placement(onGrid(cursor, PIN_GRID), rotation, bottom);
+        const m = placement(onGrid(cursor, choice.grid), rotation, bottom);
         return choice.outline.map((draft) => transformDraft(draft, m));
       },
     });
@@ -720,7 +734,7 @@ export const placeBoardCommand: CommandRun = async (io) => {
       continue;
     }
     if (!isPoint(answer)) return;
-    io.modify('pcbPlaceBoard', [], { kind: 'pcb', op: { op: 'placeBoard', part: choice.part, at: onGrid(answer, PIN_GRID), rotation, bottom } });
+    io.modify('pcbPlaceBoard', [], { kind: 'pcb', op: { op: 'placeBoard', part: choice.part, at: onGrid(answer, choice.grid), rotation, bottom } });
     return;
   }
 };

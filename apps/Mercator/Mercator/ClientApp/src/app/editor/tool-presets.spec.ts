@@ -24,7 +24,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'draw/pcbSchematic':
     'pcbPlace pcbAddUnit pcbWire pcbBus pcbLabel pcbGlobalLabel pcbHierLabel pcbSheetSymbol pcbPower pcbNoConnect pcbJunction pcbAnnotate pcbPinSwap pcbGateSwap pcbErc pcbUpdate pcbSaveLibrary',
   'draw/pcbBoard':
-    'pcbBoardSetup pcbStackup pcbOutline pcbKeepOut pcbPlaceBoard pcbFlip pcbRoute pcbAutoroute pcbRipup pcbDrag pcbDiffPair pcbLengthGroup pcbTune pcbLengths pcbZone pcbTeardrops pcbHole pcbSilkImage pcbRules pcbDrc pcbFreeze',
+    'pcbBoardSetup pcbStackup pcbOutline pcbKeepOut pcbPlaceBoard pcbMove pcbFlip pcbRoute pcbVia pcbAutoroute pcbRipup pcbDrag pcbDiffPair pcbLengthGroup pcbTune pcbLengths pcbZone pcbTeardrops pcbHole pcbSilkImage pcbRules pcbDrc pcbFreeze',
   'draw/pcbOutputs': 'pcbBom pcbVariants pcbFab pcbBoardExport pcbBoard3d pcbKicadExport',
   'annotate/main': 'text mtext textStyle textStyleCurrent',
   'annotate/dimensions': 'dimLinear dimAligned dimBaseline dimContinue dimRadius dimDiameter dimAngular dimOrdinate dimArc quickDim',
@@ -44,6 +44,7 @@ const SHIPPED: Readonly<Record<string, string>> = {
   'modify/transform': 'move copy rotate scale mirror align stretch array arrayrect arraypolar arraypath',
   'modify/edges': 'offset trim extend extendSelected trimSelected connectTrim lengthen lengthenLine removeSlice split break join fillet chamfer divide measure',
   'modify/cleanup': 'erase explode overkill reverse',
+  'modify/combine': 'union subtract intersect',
   'organise/main': 'draworder texttofront group ungroup groupedit detach linkVertices detachAll checkNodes',
   'properties/main': 'layers properties matchProperties updateFromLibrary',
   'ucs/main': 'ucs ucsObject ucsTemporary ucsWorld ucsPrevious ucsPanel setCrs convertCrs',

@@ -5,7 +5,7 @@ import { COPPER_OPTION, isOption, isPoint, type CommandOption, type CommandRun }
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
-export { nearestOnTrack, onPad, routerOf } from './pcb-route-world';
+export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
 export { rulesOf as routeRulesOf };
 
 // ROUTE and DRAG (docs/mercator_pcb_PRD.md §5.6 B5, D14). The router (pcb/router.pg) runs on the page, inside the command: a head
@@ -14,6 +14,16 @@ export { rulesOf as routeRulesOf };
 
 /** The dialog the page answers ROUTE and DRAG with, without a form: the board as the router takes it. */
 export const PCB_ROUTE_DIALOG = 'pcbRouteBoard';
+
+/** A footprint on the board: its insert, its designator, its origin, and the box round all it draws. */
+export interface BoardPart {
+  readonly handle: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  /** Left, bottom, right, top. */
+  readonly box: readonly [number, number, number, number];
+}
 
 /** The board for the router: its copper, by item, with handles to name what a route shoves. Lengths in mm. */
 export interface RouteBoard {
@@ -67,6 +77,10 @@ export interface RouteBoard {
     /** One pin's own net, which nothing else is on and nobody named: a route may join it to another (command UI PRD D48). */
     readonly free?: boolean;
   }[];
+  /** The footprints, the board's grid and the nets that have a pour: what a move takes (command UI PRD D43). */
+  readonly parts?: readonly BoardPart[];
+  readonly grid?: number;
+  readonly poured?: readonly number[];
   /** The copper layers' names from the top, in the user's language: the page's. */
   readonly layerNames?: readonly string[];
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };

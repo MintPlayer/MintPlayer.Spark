@@ -51,11 +51,15 @@ export function shownMarkPath(x: number, y: number, r = SHOWN_MARK_RADIUS): stri
   return marksPath({ segments: [x - reach, y, x + reach, y, x, y - reach, x, y + reach], dots: [x, y, r] });
 }
 
-/** The board's paths: the ratsnest, the rings round the outline's loose ends, and how many links and fill polygons there are. */
-export function boardPaths(view: PcbBoardView): Pick<PcbOverlayPaths, 'ratsnest' | 'open' | 'links' | 'polygons'> {
-  const ratsnest = marksPath({ segments: view.ratsnest, dots: [] });
+/**
+ * The board's paths: the ratsnest, the rings round the outline's loose ends, and how many links and fill polygons there are. The lines of
+ * the nets in `without` are left out: the parts they run to are being moved, and the move's preview draws them.
+ */
+export function boardPaths(view: PcbBoardView, without: ReadonlySet<number> = new Set()): Pick<PcbOverlayPaths, 'ratsnest' | 'open' | 'links' | 'polygons'> {
+  const segments = without.size === 0 ? view.ratsnest : view.ratsnest.filter((_, i) => !without.has(view.ratsnestNets[Math.floor(i / 4)]));
+  const ratsnest = marksPath({ segments, dots: [] });
   const open = marksPath({ segments: [], dots: view.openEnds.flatMap(([x, y]) => [x, y, SHOWN_MARK_RADIUS]) });
-  return { ratsnest, open, links: view.ratsnest.length / 4, polygons: view.fills.length };
+  return { ratsnest, open, links: segments.length / 4, polygons: view.fills.length };
 }
 
 /** The transform that puts drawing units where `at` says they are on the screen. */
@@ -73,11 +77,13 @@ export class PcbBoardOverlay {
   readonly hover = signal<PcbProbe | null>(null);
   /** The check the Checks window showed, by its pane's owner and place, until the next click (D19); null when none. */
   readonly shown = signal<{ readonly owner: string; readonly x: number; readonly y: number } | null>(null);
+  /** The nets whose unrouted lines a command's preview draws meanwhile (D43). */
+  readonly moving = signal<ReadonlySet<number>>(new Set());
   private readonly places = new Map<SketchView, WritableSignal<string>>();
 
   private readonly board = computed(() => {
     const view = this.view();
-    return view === null ? null : boardPaths(view);
+    return view === null ? null : boardPaths(view, this.moving());
   });
   private readonly probes = computed(() => {
     const probe = this.hover() ?? this.probe();

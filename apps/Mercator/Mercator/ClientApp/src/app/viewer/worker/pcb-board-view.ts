@@ -27,11 +27,11 @@ import {
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
 import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
-import { fillEntity } from '@mintplayer/mercator-snap';
+import { connectPad, connectTrack, connectVia, fillEntity } from '@mintplayer/mercator-snap';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
-import { readBoard, type BoardModel, type BoardZoneItem } from './pcb-board-items';
+import { boardParts, readBoard, type BoardModel, type BoardZoneItem } from './pcb-board-items';
 import { markerKey } from './pcb-check';
 import { boardStackup, viaHeight } from './pcb-stackup';
 import { unfittedCrosses } from './pcb-variant';
@@ -207,23 +207,9 @@ export async function boardWithFills(host: StylesHost, document: CadDocument, de
 /** The board's copper as connectivity sees it: pads, tracks, vias and the pours' fills, each with its net. */
 export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>): Connectivity {
   const connectivity = new Connectivity();
-  for (const pad of model.pads) {
-    if (pad.layers === 0) continue;
-    if (pad.round || pad.polygon.length < 6) connectivity.addCapsule(pad.id, 0, pad.layers, pad.x, pad.y, pad.x, pad.y, Math.max(pad.w, pad.h), pad.net);
-    else connectivity.addPolygon(pad.id, 0, pad.layers, [...pad.polygon], pad.net);
-  }
-  for (const track of model.tracks) {
-    // One item per track, its first run; the others join it with ids past the board's own.
-    for (let i = 0; i + 3 < track.points.length; i += 2) {
-      const id = i === 0 ? track.id : 1_000_000 + track.id * 1000 + i / 2;
-      connectivity.addCapsule(id, 0, 1 << track.layer, track.points[i], track.points[i + 1], track.points[i + 2], track.points[i + 3], track.width, track.net);
-    }
-  }
-  for (const via of model.vias) {
-    let mask = 0;
-    for (let copper = via.from; copper <= via.to; copper++) mask |= 1 << copper;
-    connectivity.addCapsule(via.id, 0, mask, via.x, via.y, via.x, via.y, via.diameter, via.net);
-  }
+  for (const pad of model.pads) connectPad(connectivity, pad);
+  for (const track of model.tracks) connectTrack(connectivity, track);
+  for (const via of model.vias) connectVia(connectivity, via);
   for (const area of model.areas) connectivity.addPolygon(area.id, 0, 1 << area.layer, [...area.points], area.net);
   let piece = 2_000_000_000;
   for (const zone of model.zones) {
@@ -234,21 +220,28 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 
 /** The ratsnest and the fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, layer?: string): Promise<PcbBoardView> {
-  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: 0, ratsnest: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+  if (design === null) return { copperCount: 0, outlined: false, openEnds: [], parts: [], ratsnest: [], ratsnestNets: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design);
   const connectivity = connectivityOf(model, fills);
   const netNames = new Map(design.nets.map((net) => [net.id, net.name]));
   const nets = new Set<number>();
   for (const item of [...model.pads, ...model.tracks, ...model.vias]) if (item.net !== 0) nets.add(item.net);
   const ratsnest: number[] = [];
-  for (const net of [...nets].sort((a, b) => a - b)) for (const line of connectivity.ratsnest(net)) ratsnest.push(line.x0, line.y0, line.x1, line.y1);
+  const ratsnestNets: number[] = [];
+  for (const net of [...nets].sort((a, b) => a - b)) {
+    for (const line of connectivity.ratsnest(net)) {
+      ratsnest.push(line.x0, line.y0, line.x1, line.y1);
+      ratsnestNets.push(net);
+    }
+  }
   const drawn = model.zones.flatMap((zone) => (fills.get(String(zone.id)) ?? []).map((polygon) => ({ copper: zone.layer, net: zone.net, loops: loopsOf(polygon) })));
   return {
     copperCount: model.copperCount,
     outlined: model.outlines.length > 0,
     openEnds: model.openEnds,
-    parts: model.footprints.length,
+    parts: boardParts(document, model),
     ratsnest,
+    ratsnestNets,
     pads: model.pads
       .filter(({ layers }) => layers !== 0)
       .map(({ x, y, w, h, round, polygon, net, designator, number }) => ({ x, y, w, h, round, polygon: [...polygon], net, netName: netNames.get(net) ?? '', name: `${designator}-${number}` })),

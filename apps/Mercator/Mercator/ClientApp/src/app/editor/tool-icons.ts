@@ -421,6 +421,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbFreeze: icon(path('M8 2V14M2.8 5L13.2 11M2.8 11L13.2 5') + ref('M6.5 3L8 4.5L9.5 3M6.5 13L8 11.5L9.5 13')),
   // §5.6 B4–B8: a footprint turned over; a track with a 45° bend between two pads; a segment dragged along its normal; a pour's
   // hatched area; the rules as a ruler; DRC, a board with a cross; a mounting hole.
+  // Command UI PRD D43: a footprint with an arrow each way.
+  pcbMove: icon(ref('M5.5 5.5H10.5V10.5H5.5Z') + path('M8 1V4M8 12V15M1 8H4M12 8H15M6.5 2.5L8 1L9.5 2.5M6.5 13.5L8 15L9.5 13.5M2.5 6.5L1 8L2.5 9.5M13.5 6.5L15 8L13.5 9.5')),
   pcbFlip: icon(path('M8 2V14') + ref('M3 5H6V11H3ZM10 5H13V11H10Z') + path('M5 3.5L8 2L11 3.5')),
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
   // Command UI PRD D41: a via's ring and drill, with a track into it.
