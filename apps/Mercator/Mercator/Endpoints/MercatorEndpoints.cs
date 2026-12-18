@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using MintPlayer.AspNetCore.Endpoints;
+using MintPlayer.Spark.Abstractions.Authentication;
 using MintPlayer.Spark.Extensions;
 using MintPlayer.SourceGenerators.Attributes;
 
@@ -438,6 +439,7 @@ internal sealed class MercatorModelsGroup : IEndpointGroup
 /// (<c>model.sha256</c>: 64 hex digits for LibrePCB's, 40 for KiCad's). 200 with the file, which never changes (immutable); 202
 /// <c>{"state":"downloading"}</c> with Retry-After while the mirror has not got it yet (and a KiCad model's first request starts the
 /// fetch); 503 <c>{"state":"unavailable"}</c> when it cannot (no folder, a full disk, a failed download); 404 for an id the packs do not name.
+/// 401 without a sign-in, before the mirror is asked: asking is what fetches a KiCad model, and only a signed-in user copies parts.
 /// </summary>
 [MemberOf<MercatorModelsGroup>]
 internal sealed partial class GetModelEndpoint : IGetEndpoint
@@ -446,14 +448,16 @@ internal sealed partial class GetModelEndpoint : IGetEndpoint
     static void IEndpointBase.Configure(RouteHandlerBuilder builder, IServiceProvider services) => MercatorEndpoint.ContentRead(builder);
     [RouteParam] public string Id { get; set; } = "";
     [Inject] private readonly ModelStore models;
+    [Inject] private readonly ISparkCurrentPrincipal currentUser;
 
     public Task<IResult> HandleAsync(HttpContext httpContext)
     {
+        if (!currentUser.IsAuthenticated || currentUser.Id is null) return Task.FromResult<IResult>(TypedResults.Unauthorized());
         var id = Id.ToLowerInvariant();
         switch (models.StateOf(id))
         {
             case ModelState.Ready:
-                httpContext.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                httpContext.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
                 return Task.FromResult<IResult>(TypedResults.PhysicalFile(models.PathOf(id)!, "model/step"));
             case ModelState.Downloading:
                 httpContext.Response.Headers.RetryAfter = "5";
