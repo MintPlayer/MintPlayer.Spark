@@ -1,7 +1,7 @@
 # Mercator PCB: the follow-ups from the production demo (#876–#901) — PRD and plan
 
-**Status (2026-12-17):** investigated and grilled (Q1–Q9, §4.1); D1–D31 in §3, where "owner" marks the owner's answers and
-the rest are Claude's, open to the owner's override. No code yet.
+**Status (2026-12-18):** built, merged as #902 (`a730b4873`) and deployed; the hand checks are done but for I8 (§0). D1–D31 in §3,
+where "owner" marks the owner's answers and the rest are Claude's, open to the owner's override.
 
 - **Where it comes from:** the PCB unit (#851, `docs/mercator_pcb_PRD.md`) is merged in full (P0–P8, #864–#875). On
   2026-12-17 Claude demonstrated it on production, from a schematic to the board in 3D. Every problem and missing feature
@@ -14,11 +14,31 @@ the rest are Claude's, open to the owner's override. No code yet.
 
 ## 0. Resume here
 
-- **NOW (2026-12-17):** every spike and milestone is written, on `feat/851-pcb-followups` (pull request #902), and checked
-  locally (§7, "Checked locally"). The grill (§4.1) added #903 (copies' versions, D28), #904 (package catalogue, D30), and
-  MintPlayer/mintplayer-ng-bootstrap#507 (the dock's maximise, D10), released as ui-core 1.21.0.
-- **Left to the owner:** the server's model folder (§8), and the checks by hand: both transforms of a library model on a
-  rendered part (S3, S4), #895 by eye (S7 was found by reading), #889's redraw, D9's look, and I8 from #851.
+- **NOW (2026-12-18):** #902 is merged and deployed, and the model mirror on production is filled (36 sampled models all
+  answered 200). The hand checks are done, and what they found is fixed on `fix/851-pcb-hand-checks`. Only I8 is left, for the owner.
+- **Checked by hand, right:** both transforms of a library model (S3, S4, by measurement); a copy that fetches its model, one whose
+  model can't be had (it says so and takes the generated body), and one whose model is still being downloaded; #901's offer (Conn_01x04 lists the 1x04
+  connectors in about 2 s; SW_DIP_x04 offers none, because KiCad's own filter `SW?DIP?x4*` matches none of its footprints).
+- **Found and fixed by it:** the models endpoint answered without a sign-in (§8); the list of fitting footprints scrolled
+  sideways on a long name.
+- **Found and fixed too:** a copied component never knew its version (#903). It was stored, but the parts page read it from its
+  query, and a query sends only the columns it draws (Spark's #264 G-Q4). So every copied component said "Copied before versions
+  were kept", and none could say that a newer one exists. `GET /api/mercator/library/component-versions` now answers them.
+  Symbols and footprints were right: they come from Mercator's own drawing list.
+- **#895 was half fixed.** On a sheet the LED's designator and value touched, and were too big. A LibrePCB symbol's text height is its
+  font's size, and we took it for the height of the capitals. On the two pictures of LibrePCB's symbol conventions the capitals are 0.7 of
+  it, and 0.4 of it stays clear of the anchor. The converter now does the same. 48 of the 727 symbols with both texts hang them on one
+  line like the LED. The parts page's preview had hidden it: it drew a text's height as a font size, so KiCad's texts were too small
+  there; it now draws the capitals as high as a sheet does.
+  - The packs change with it, so a copy of such a symbol made before says that the library has a newer version (#903), rightly.
+- **Checked by hand since, right (2026-12-18):**
+  - #895 on a sheet, with the corrected text; and #903's notice and update, on the LED copied before the correction.
+  - A copied connector in BOARD3D: its library model stands on its pads, beside the LED's generated body.
+  - D9: an autorouted track reads as a faint ridge under green, matte black and white. White silkscreen on a white mask is nearly
+    invisible, as on a real board.
+  - #889: in the footprint editor, Hidden takes away that layer alone, Snap and Frozen change nothing on screen, and Edit brings back the
+    same picture to the byte. A line drawn in between stays.
+- **Still to check by hand, by the owner:** I8 from #851 (`kicad-cli`, a Gerber viewer, real EAGLE and EasyEDA files).
 - The demo's own notes (screenshots, the models it used, what it left on production) are in the git-ignored
   `tmp/pcb-demo/` (`attention.md`, `findings.md`). Nothing from there enters the repository.
 
@@ -414,8 +434,13 @@ Each spike answers one question, records the answer here with its evidence, and 
     footprint has `(3d_position x y z)`, `(3d_rotation x y z)` (mm and degrees) and `(3d_model <uuid>)`; the file is
     `pkg/<package uuid>/<model uuid>.step`. So the reader keeps the path and the placement, and the pack build, which has the
     archive, fills the file's SHA-256 (`PackModel.sha256`). The footprint's position and rotation go into BODY3D as they are
-    (LibrePCB's axes are the footprint's: y up, z up from the board); that is **not yet checked on a rendered part** (the main
-    thread's hand check: LibrePCB's `3d_rotation` order against BOARD3D's Rz·Ry·Rx, on a part whose rotation is not 0).
+    (LibrePCB's axes are the footprint's: y up, z up from the board).
+  - **Checked by measurement (2026-12-18).** With the app's STEP reader and BOARD3D's matrix, the models of 16 through-hole
+    and 16 SMD footprints spread over the libraries sit on their footprints: every lead below the board comes out through a
+    hole, every SMD part stands on its pads, centred to 0.01 mm. **The order of the rotations does not matter today:** every
+    LibrePCB model that ships is at position 0 and rotation 0. The archives hold four packages with another placement (GCT
+    USB4105, Lolin D1 mini, Pulse J30xxG21DNL at `90 0 90`, CUI PJ-037B[H]), and none of them ships a model file. If a later
+    pin brings one turned about two axes, the order needs LibrePCB's own rendering to compare with.
 - **S4 (#876, D29, D31): KiCad's models for the mirror.** The size of the STEP files the standard families' 3,641
   footprints name (the eager set; above about 1 GB, only the merged rows' defaults), how the mirror fetches one file at
   the pinned commit and checks it, and the `(model ...)` transform in KiCad's axes, checked on a rendered part.
@@ -434,9 +459,10 @@ Each spike answers one question, records the answer here with its evidence, and 
     git blob id (`SHA-1("blob <length>\0" + bytes)`) that GitLab's tree API lists at that commit (`PackModels`, `ModelMirror.GitBlobId`).
   - **The transform:** KiCad's viewer places a model by T(offset)·Rz·Ry·Rx·S with its angles negated; `kicad.pg` (`kcModelOf`) therefore
     takes the offset (mm) as it is, negates the angles and keeps the scale 1 (the STEP is in mm; the WRL's `scale` is not its).
-    **Not yet checked on a rendered part**: it needs the running app. The main thread's check: a footprint with a non-zero `(rotate ...)`,
-    e.g. a `Connector_PinHeader` or a TO-92, shown in BOARD3D, against KiCad's own rendering of it. If the sign is wrong, it is one line
-    in `kcModelOf`.
+  - **Checked by measurement (2026-12-18): the sign is right.** Only 83 footprints turn their model, all DIP switches
+    (Button_Switch_SMD and _THT), all by 90° about z; two more shift it. On 12 of the turned through-hole ones 100% of the leads
+    come out through the holes and every hole is used; with the other sign 4–50% do. The SMD switches are symmetric, so they
+    can't tell the signs apart, but the same line reads them. The two shifted ones and 28 unturned ones fit too.
 - **S5 (#882): a via into a pour.** Where the router may place it (beside the pad, inside the fill, clear of the rest), and
   how the fill's thermal relief and clearance treat it.
   - **Done (2026-12-17), by reading.** The router (`autoroute.pg`) knows pads, tracks and vias, and no pour: a connection is
@@ -670,9 +696,13 @@ Each spike answers one question, records the answer here with its evidence, and 
 - **The board sync is the riskiest change** (M1): it runs on every edit of a schematic with a board. D2 makes its errors
   visible instead of swallowed, which may surface failures that were silent before. The tests of P3 (#868) must stay
   green.
-- **The models are not in the image** (M4, D29): the server mirrors them on the volume. **One-time server step, the
-  owner's:** create `/mnt/HC_Volume_105198417/mercator-models` and `chown` it to the app's uid (`id app` in the container;
-  1654 by default). Without it the mirror answers 503, and a copy keeps its generated body and says so.
+- **The models are not in the image** (M4, D29): the server mirrors them on the volume. The one-time server step is **done
+  (2026-12-17)**: `/mnt/HC_Volume_105198417/mercator-models`, owned by the app's uid and gid (1654), mode 755. Without the
+  folder the mirror answers 503, and a copy keeps its generated body and says so.
+- **The model endpoint was open to anyone** (found 2026-12-18; #902's description said it needed a sign-in). The files are
+  public library data, but asking is what makes the server fetch a KiCad model, and a volume at its floor stops the mirror
+  for everyone. It now answers 401 before the mirror is asked. Mercator has no fallback policy: an endpoint that needs a
+  sign-in checks it itself, and a line of the route snapshot without `authorize(...)` proves nothing about it.
 - **The Docker `packs` stage needs network** (#876): KiCad's model blob ids come from GitLab's tree API per `.3dshapes`
   folder, cached in `.cache`, even under `--offline`.
 - **KiCad's model licence** (CC-BY-SA-4.0 with the design exception) is credited on the licences page beside the

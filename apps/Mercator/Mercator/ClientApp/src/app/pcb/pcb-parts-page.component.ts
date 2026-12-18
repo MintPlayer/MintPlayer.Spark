@@ -277,7 +277,10 @@ export default class PcbPartsPageComponent {
     };
     const components = async (): Promise<PartRow[]> => {
       const items: QueryResultItem[] = [];
+      let versions: ReadonlyMap<string, string>;
       try {
+        // Beside the query, which sends only the columns it draws: a version is a hash, and no column.
+        versions = await this.library.componentVersions();
         for (let skip = 0; ; skip += TAKE) {
           const page = await this.spark.executeQuery('my-components', { skip, take: TAKE });
           items.push(...(page.items ?? []));
@@ -294,7 +297,7 @@ export default class PcbPartsPageComponent {
           name: text(item, 'Name') ?? '',
           library: text(item, 'Library'),
           upstream: text(item, 'Upstream'),
-          upstreamVersion: text(item, 'UpstreamVersion'),
+          upstreamVersion: versions.get(item.id) ?? null,
           description: text(item, 'Description'),
         }),
       );

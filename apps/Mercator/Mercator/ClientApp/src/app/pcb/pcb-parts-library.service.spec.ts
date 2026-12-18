@@ -171,6 +171,14 @@ describe('PcbPartsLibraryService', () => {
     expect(made).toHaveLength(1);
   });
 
+  it("reads the versions the user's copied components stand at from Mercator, as the components' query sends none (#903)", async () => {
+    const get = TestBed.inject(HttpClient).get as unknown as ReturnType<typeof vi.fn>;
+    get.mockReturnValue(of({ versions: [{ id: 'pcbcomponents/1', version: stamp('c') }] }));
+
+    expect(await service.componentVersions()).toEqual(new Map([['pcbcomponents/1', stamp('c')]]));
+    expect(get).toHaveBeenCalledWith('/api/mercator/library/component-versions');
+  });
+
   it('copies a component with each part it names once, reusing the copies the user has, and names the part it copies', async () => {
     const outcome = await service.copy(row('component', 'Device', 'R_Network02'), { ...none, symbols: new Map([['kicad/Device:R_Net', 'mine']]) });
 

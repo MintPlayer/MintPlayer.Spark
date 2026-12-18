@@ -82,7 +82,8 @@ describe('the footprint preview', () => {
     );
     expect(preview.items.map((i) => i.layer)).toEqual(['silk', 'fab', 'courtyard', 'copperBottom', 'other', 'fab']);
     expect(preview.items[0]).toMatchObject({ d: 'M0 0 L1 -1', width: 0.15, filled: false });
-    expect(preview.items[5]).toEqual({ kind: 'text', x: 0, y: -2, text: '{Designator}', size: 1, anchor: 'middle', baseline: 'middle', rotation: -90, layer: 'fab' });
+    // A height of 1 is the capitals': the font's size is 1 / 0.7 (#895).
+    expect(preview.items[5]).toEqual({ kind: 'text', x: 0, y: -2, text: '{Designator}', size: 1.4286, anchor: 'middle', baseline: 'middle', rotation: -90, layer: 'fab' });
   });
 
   it('draws arcs counter-clockwise on screen and gives an empty part a 10 mm box', () => {

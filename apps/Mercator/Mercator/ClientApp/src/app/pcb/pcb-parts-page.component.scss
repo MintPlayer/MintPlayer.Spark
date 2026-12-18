@@ -77,6 +77,11 @@
   display: block;
   max-height: 20rem;
   overflow-y: auto;
+
+  // A footprint's name has no place to break (Connector_Hirose:Hirose_DF13-04P-…), and would make the list scroll sideways.
+  .part > span {
+    overflow-wrap: anywhere;
+  }
 }
 
 // A row is a button filling its list item, so the keyboard reaches it; the item draws the active one.

@@ -1,7 +1,10 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Mercator.Endpoints;
 using Mercator.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -145,6 +148,28 @@ public sealed class ModelMirrorTests : IDisposable
 
         store.StateOf(lazy).Should().Be(ModelState.Ready);
         File.ReadAllBytes(store.PathOf(lazy)!).Should().Equal(kicadLazy);
+    }
+
+    // Asking is what fetches a KiCad model, so a caller without a sign-in is refused before the mirror is asked.
+    [Fact]
+    public async Task An_anonymous_request_gets_401_and_fetches_nothing()
+    {
+        var (store, mirror, libre, _, lazy) = Build();
+        store.Prepare();
+        await mirror.RunEagerAsync(default);
+        store.EagerFinished();
+
+        Task<IResult> Ask(string? user, string id) =>
+            new GetModelEndpoint(store, new DrawingFileFlowTests.User(user)) { Id = id }.HandleAsync(new DefaultHttpContext());
+
+        (await Ask(null, lazy)).Should().BeOfType<UnauthorizedHttpResult>();
+        (await Ask(null, libre)).Should().BeOfType<UnauthorizedHttpResult>();
+        store.LazyReader.TryRead(out _).Should().BeFalse("nobody signed in asked for it");
+
+        (await Ask("users/alice", libre)).Should().BeOfType<PhysicalFileHttpResult>();
+        (await Ask("users/alice", lazy)).Should().BeAssignableTo<IStatusCodeHttpResult>().Which.StatusCode.Should().Be(202);
+        store.LazyReader.TryRead(out var queued).Should().BeTrue();
+        queued.Should().Be(lazy);
     }
 
     [Fact]

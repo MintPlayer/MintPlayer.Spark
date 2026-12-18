@@ -61,6 +61,8 @@ const NAME_GAP = 0.5;
 const NUMBER_GAP = 0.6;
 /** A text's width per character, as a fraction of its size, for the bounds only. */
 const CHAR_WIDTH = 0.6;
+/** A font's capitals, as a fraction of its size. A shape's text height is its capitals', as on a drawing; SVG takes the font's size (#895). */
+const CAPITALS = 0.7;
 const OCTAGON_CUT = 1 / (2 + Math.SQRT2);
 
 type Point = readonly [number, number];
@@ -188,7 +190,7 @@ function addShape(sketch: Sketch, shape: PackShape, layer: PreviewLayer): void {
       return;
     }
     case PackShapeKind.Text:
-      if (shape.text !== '') sketch.text(x1, -y1, shape.text, shape.height, anchorOf(shape.alignX), baselineOf(shape.alignY), shape.rotation, layer);
+      if (shape.text !== '') sketch.text(x1, -y1, shape.text, round4(shape.height / CAPITALS), anchorOf(shape.alignX), baselineOf(shape.alignY), shape.rotation, layer);
       return;
   }
 }
