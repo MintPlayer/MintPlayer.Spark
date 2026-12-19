@@ -174,9 +174,8 @@ export class PcbBoardsPage {
     if (dialog === PCB_BOARD_DIALOG) this.about.set(data as BoardFormRequest);
     else if (dialog === PCB_TAKE_LAYOUT_DIALOG) {
       this.layout.set(null);
-      const [first] = this.others();
-      if (first === undefined) this.refuse('pcbTakeLayoutNone');
-      else void this.askLayout(first.id);
+      if (this.others().length === 0) this.refuse('pcbTakeLayoutNone');
+      else void this.askLayout(null);
     } else if (dialog === PCB_SEND_DIALOG) void this.askBlock(data as SendRequest);
     else if (dialog === PCB_FOOTPRINT_DIALOG) void this.askFootprints(data as SendRequest);
   }
@@ -190,7 +189,8 @@ export class PcbBoardsPage {
       .map(({ id, implementation, name }) => ({ id, name: `${names.get(implementation) ?? ''}: ${name}` }));
   });
 
-  async askLayout(from: number): Promise<void> {
+  /** What taking the layout of a board over would do; null: of the board that has the most of the same parts. */
+  async askLayout(from: number | null): Promise<void> {
     this.layout.set(null);
     const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'layout', from } });
     this.layout.set(answer as PcbLayoutFacts | null);

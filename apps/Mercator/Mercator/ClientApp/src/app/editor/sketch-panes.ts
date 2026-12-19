@@ -154,6 +154,19 @@ export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLay
   };
 }
 
+/**
+ * The layout without the panes of layouts that the drawing no longer has (a board or a sheet was deleted); `sketches` are the panes of those it
+ * has. With none of them open, `next` takes the place of the first one that goes: the dock, asked to open it, has no place for it and floats it.
+ */
+export function withoutGoneSketches(layout: DockLayoutSnapshot, sketches: ReadonlySet<string>, next: string): DockLayoutSnapshot {
+  const open = layout.root === null ? [] : panesOf(layout.root);
+  const gone = open.filter((pane) => isSketchPane(pane) && !sketches.has(pane));
+  const [first] = gone;
+  if (first === undefined) return layout;
+  const kept = open.some((pane) => sketches.has(pane)) ? layout : withSketchInPlace(layout, next, first);
+  return gone.reduce((left, pane) => withoutSketch(left, pane), kept);
+}
+
 /** Which panes stand where, without their sizes and which is in front. */
 const shapeOf = (node: DockLayoutNode): string => (node.kind === 'stack' ? `[${node.panes.join()}]` : `${node.direction}(${node.children.map(shapeOf).join()})`);
 

@@ -66,7 +66,8 @@ export type PcbAdvancedAsk =
   /** "Send to board" (multi-board PRD D8): what goes along with the selected gates or footprints, or with `parts`. */
   | { readonly q: 'block'; readonly handles: readonly string[]; readonly parts?: readonly number[] }
   /** Multi-board PRD D43: what taking over the layout of the board `from` would do to the one it is asked of. */
-  | { readonly q: 'layout'; readonly from: number }
+  /** D43: `from` null asks for the board that has the most parts of the one in view. */
+  | { readonly q: 'layout'; readonly from: number | null }
   /** What the shape's menu opens on, so that it offers what can be done with it (multi-board PRD D8, D44). */
   | { readonly q: 'pick'; readonly handle: string }
   /** Multi-board PRD D42: the footprints the selected parts may have. */

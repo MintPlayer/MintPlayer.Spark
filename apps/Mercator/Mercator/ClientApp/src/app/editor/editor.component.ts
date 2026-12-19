@@ -48,6 +48,7 @@ import {
   sketchPaneOptions,
   sketchTree,
   unfoldSketches,
+  withoutGoneSketches,
   withoutSketch,
   withSketchBeside,
   withSketchInPlace,
@@ -424,6 +425,18 @@ export default class EditorComponent {
       untracked(() => {
         viewer.openDesignView(view);
         void this.router.navigate([], { relativeTo: this.route, queryParams: { view: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      });
+    });
+    // A board or a sheet was deleted, here or by an undo: its pane goes with it.
+    effect(() => {
+      const sketches = this.sketches();
+      if (sketches.length === 0 || !this.sketched()) return;
+      const owner = this.viewer()?.activeOwner();
+      const next = sketches.find((sketch) => sketch.owner === owner) ?? sketches[0];
+      untracked(() => {
+        const layout = snapshotOf(this.layout());
+        const left = withoutGoneSketches(layout, this.sketchPanes(), next.pane);
+        if (left !== layout) this.layout.set(left);
       });
     });
     // The active sketch's pane closed (D83): another one that is open takes over.

@@ -56,6 +56,7 @@ import { designSchematic, padNetsOf, padNumbers } from './pcb-board';
 import { addToBoard, copiesOf } from './pcb-board-edits';
 import { ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { stackCommand } from './pcb-board-setup';
+import { connectorParts } from './pcb-wiring';
 import { documentFor, oneStep, store } from './sheet-modify';
 
 // The boards of a design and the ways it is built, changed (docs/mercator_multi_board_PRD.md D2, D38, D42, D43): the plans of the snap library
@@ -141,7 +142,8 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const from = boardById(design, change.from);
     if (from === null || from === shown) return 'pcbBoardUnknown';
     if (shown.frozen) return 'pcbFrozen';
-    command = await takeLayoutCommand(host, documentNow(host), from, shown, name, change);
+    command = await takeLayoutCommand(host, documentNow(host), design, from, shown, name, change);
+    if (command.operations.length === 0 && !change.rules) return 'pcbTakeLayoutSame';
   }
   await finish(host, request, joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, [])), started, []);
   return null;
@@ -280,22 +282,29 @@ const read = (host: StylesHost, model: BoardModel, handles: Iterable<string>): P
   copiesOf(host, [...handles].map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
 
 /** What taking a layout over would do (D43), said before anything moves. */
-export async function layoutFacts(host: StylesHost, document: CadDocument, design: PcbDesign, to: PcbBoard, from: number): Promise<PcbLayoutFacts | null> {
-  const source = boardById(design, from);
-  if (source === null || source === to) return null;
-  const layouts = await twoLayouts(host, document, source, to);
+export async function layoutFacts(host: StylesHost, document: CadDocument, design: PcbDesign, to: PcbBoard, from: number | null): Promise<PcbLayoutFacts | null> {
+  const own = implementationOf(design, to)?.boards ?? [];
+  const asked = design.boards.filter(({ id }) => (from === null ? !own.includes(id) : id === from && id !== to.id));
+  let [source, layouts] = [asked[0], null as TwoLayouts | null];
+  for (const board of asked) {
+    const read = await twoLayouts(host, document, board, to);
+    if (layouts === null || read.both.length > layouts.both.length) [source, layouts] = [board, read];
+  }
+  if (layouts === null) return null;
   const stands = async (model: BoardModel, side: 'from' | 'to') => {
     const copies = await read(host, model, layouts.both.map((each) => each[side]));
     return new Map(copies.map(({ records, entity }) => [records[0][0], stanceOf(entity as Insert)]));
   };
+  // The connectors are placed by their connections, in each implementation for itself.
+  const connectors = connectorParts(design);
   const [was, is] = [await stands(layouts.from, 'from'), await stands(layouts.to, 'to')];
   const moving = layouts.both.filter((each) => was.get(each.from) !== is.get(each.to));
   const shared = new Set(layouts.both.map(({ to: handle }) => handle));
   return {
-    from,
+    from: source.id,
     moves: moving.map(({ designator }) => designator),
     same: layouts.both.length - moving.length,
-    stays: layouts.to.footprints.filter(({ handle }) => !shared.has(handle)).map(({ part }) => part.designator),
+    stays: layouts.to.footprints.filter(({ handle, part }) => !shared.has(handle) && !connectors.has(part.id)).map(({ part }) => part.designator),
   };
 }
 
@@ -316,11 +325,69 @@ async function ownShapes(host: StylesHost, document: CadDocument, board: PcbBoar
 const isEdge = (entity: Entity): boolean => entity instanceof PcbPad || entity.layer?.pcb?.role === PcbLayerRole.Outline;
 const isPour = (entity: Entity): boolean => entity.pcb?.zone !== null && entity.pcb?.zone !== undefined;
 
+/** A shape as its records say it, whatever its handle, the board it is on and its place in that board's list. */
+const shapeKey = ({ records }: PlacedCopy): string =>
+  JSON.stringify(records.map(([, record]) => Object.entries(record).filter(([member]) => member !== 'owner' && !member.startsWith('$'))));
+
+/** What comes to a board, and what goes from it, by their handles. */
+interface Exchange {
+  readonly arrives: string[];
+  readonly leaves: string[];
+}
+
+/** The shapes of a kind that one of the two boards has and the other has not. */
+async function exchangedShapes(host: StylesHost, document: CadDocument, layouts: TwoLayouts, wanted: (entity: Entity) => boolean): Promise<Exchange> {
+  const keyed = async (model: BoardModel) => (await read(host, model, await ownShapes(host, document, model.board, wanted))).map((copy) => [copy.records[0][0], shapeKey(copy)] as const);
+  const [there, here] = [await keyed(layouts.from), await keyed(layouts.to)];
+  const without = (shapes: typeof there, others: typeof there): string[] => {
+    const known = new Set(others.map(([, key]) => key));
+    return shapes.filter(([, key]) => !known.has(key)).map(([handle]) => handle);
+  };
+  return { arrives: without(there, here), leaves: without(here, there) };
+}
+
+/**
+ * The connectors that stand in the same place on both boards, by their handles. Each implementation has connectors of its own (D9), which
+ * their connections place. So none is moved here; where two stand alike, the tracks to them are alike too.
+ */
+async function sameConnectors(host: StylesHost, design: PcbDesign, { from, to }: TwoLayouts): Promise<{ readonly from: string; readonly to: string }[]> {
+  const connectors = connectorParts(design);
+  const standing = async (model: BoardModel) => {
+    const copies = await read(host, model, model.footprints.filter(({ part }) => connectors.has(part.id)).map(({ handle }) => handle));
+    return copies.map(({ records, entity }) => [`${(entity as Insert).block?.name}/${stanceOf(entity as Insert)}`, records[0][0]] as const);
+  };
+  const there = new Map(await standing(from));
+  return (await standing(to)).flatMap(([key, handle]) => (there.has(key) ? [{ from: there.get(key)!, to: handle }] : []));
+}
+
+/**
+ * The tracks and vias that a layout taken over brings: those between the parts that are `alike` on both boards now. They take the place of the ones
+ * between the same parts here. What led from a part that moved to one that only this board has goes; what leads there from a part that stands as it
+ * did stays.
+ */
+function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange {
+  const layers = boardCopperLayers(document, to.board).length;
+  const bottom = from.copperCount - 1;
+  const between = (model: BoardModel, handles: readonly string[]) =>
+    divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => copper === 0 || copper === bottom || copper < layers - 1);
+  const come = new Map([...between(from, alike.map((pair) => pair.from)).along].map((handle) => [copperKey(from, handle), handle]));
+  const there = new Set([...between(to, [...both, ...alike.map((pair) => pair.to)]).along, ...between(to, moved).gone]);
+  // What is the same on both boards stays as it is.
+  const kept = new Set<string | null>();
+  const leaves = [...there].filter((handle) => {
+    const key = copperKey(to, handle);
+    if (!come.has(key)) return true;
+    kept.add(key);
+    return false;
+  });
+  return { arrives: [...come].filter(([key]) => !kept.has(key)).map(([, handle]) => handle), leaves };
+}
+
 /**
  * The command that gives the parts of `to` the places they have on `from` (D43), and by choice the copper between them, the edge with its holes, and
  * the rules. Parts that only `to` has stay where they are. A part with another footprint gets its place, and no tracks.
  */
-async function takeLayoutCommand(host: StylesHost, document: CadDocument, from: PcbBoard, to: PcbBoard, name: string, taken: TakenLayout): Promise<Command> {
+async function takeLayoutCommand(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, to: PcbBoard, name: string, taken: TakenLayout): Promise<Command> {
   const layouts = await twoLayouts(host, document, from, to);
   const styles = (style: string) => document.textStyles.get(style) ?? null;
   const sources = new Map((await read(host, layouts.from, layouts.both.map((each) => each.from))).map(({ records, entity }) => [records[0][0], entity as Insert]));
@@ -349,38 +416,21 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, from: 
   }
   let command = changed.length === 0 ? emptyCommand(name) : replaceCommand(name, changed);
 
-  const arrives: string[] = [];
-  const leaves: string[] = [];
+  const exchanged: Exchange[] = [];
   if (taken.copper) {
-    const layers = boardCopperLayers(document, to).length;
-    const bottom = layouts.from.copperCount - 1;
-    const between = (model: BoardModel, handles: ReadonlySet<string>) =>
-      divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, handles, (copper) => copper === 0 || copper === bottom || copper < layers - 1);
-    const come = between(layouts.from, new Set(layouts.both.filter((each) => alike.has(each.to)).map((each) => each.from))).along;
-    const there = between(layouts.to, new Set(layouts.both.map((each) => each.to)));
-    const keyOf = new Map([...come].map((handle) => [copperKey(layouts.from, handle), handle]));
-    const kept = new Set<string>();
-    // What is the same on both boards stays as it is.
-    for (const handle of new Set([...there.along, ...there.gone])) {
-      const key = copperKey(layouts.to, handle);
-      if (key !== null && keyOf.has(key)) kept.add(key);
-      else leaves.push(handle);
-    }
-    arrives.push(...[...keyOf].filter(([key]) => key !== null && !kept.has(key)).map(([, handle]) => handle));
-    arrives.push(...(await ownShapes(host, document, from, isPour)));
-    leaves.push(...(await ownShapes(host, document, to, isPour)));
-    leaves.push(...layouts.to.teardrops.map(({ handle }) => handle));
+    const pairs = [...layouts.both.filter((each) => alike.has(each.to)), ...(await sameConnectors(host, design, layouts))];
+    const copper = exchangedCopper(document, layouts, pairs, layouts.both.map((each) => each.to), changed.map(({ records }) => records[0][0]));
+    exchanged.push(copper, await exchangedShapes(host, document, layouts, isPour));
+    // They are made from the tracks: where those change, they are made again.
+    if (copper.arrives.length + copper.leaves.length > 0) exchanged.push({ arrives: [], leaves: layouts.to.teardrops.map(({ handle }) => handle) });
   }
-  if (taken.outline) {
-    arrives.push(...(await ownShapes(host, document, from, isEdge)));
-    leaves.push(...(await ownShapes(host, document, to, isEdge)));
-  }
+  if (taken.outline) exchanged.push(await exchangedShapes(host, document, layouts, isEdge));
   if (taken.rules) {
     Object.assign(to.rules, from.rules);
     if (from.copperLayers === to.copperLayers) to.copperThickness = [...from.copperThickness];
   }
-  const gone = await read(host, layouts.to, leaves);
+  const gone = await read(host, layouts.to, exchanged.flatMap(({ leaves }) => leaves));
   if (gone.length > 0) command = joined(command, eraseCommand(name, gone.map(({ records }) => records)));
-  const come = (await read(host, layouts.from, arrives)).map(({ entity }) => cloneEntity(entity));
+  const come = (await read(host, layouts.from, exchanged.flatMap(({ arrives }) => arrives))).map(({ entity }) => cloneEntity(entity));
   return come.length === 0 ? command : joined(command, addToBoard(host, document, to, name, come.map((entity) => ({ entity, layer: entity.layer }))));
 }

@@ -22,6 +22,8 @@
       @if (facts(); as facts) {
         @if (facts.moves.length > 0) {
           <p class="note" data-pcb-take-layout-moves>{{ 'app.pcbTakeLayoutMoves' | t }} {{ facts.moves.join(', ') }}</p>
+        } @else if (facts.same === 0) {
+          <p class="note" data-pcb-take-layout-nothing>{{ 'app.pcbTakeLayoutNothing' | t }}</p>
         } @else {
           <p class="note" data-pcb-take-layout-same>{{ 'app.pcbTakeLayoutSame' | t }}</p>
         }

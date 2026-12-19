@@ -20,6 +20,7 @@ import {
   Spline,
   TextEntity,
   TextMirrorFlag,
+  Viewport,
   XYZ,
   rotationAbout,
   transformEntity,
@@ -262,7 +263,10 @@ export function boardParts(document: CadDocument, model: Pick<BoardModel, 'footp
   });
 }
 
-/** All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. */
+/**
+ * All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. Without the viewport of a board's
+ * layout, which is the sheet of paper and no shape of the board: a copy of a board had it twice, and the second was drawn.
+ */
 export async function ownerEntities(host: StylesHost, owner: string): Promise<Map<string, { entity: Entity; cell: number | null }>> {
   const { view } = host;
   const cells = view.cells.map((cell, number) => ({ cell, number })).filter(({ cell }) => cell.owner === owner && view.cellVersions.has(cell.name));
@@ -270,6 +274,7 @@ export async function ownerEntities(host: StylesHost, owner: string): Promise<Ma
   const items = new Map<string, { entity: Entity; cell: number | null }>();
   view.builder.entities(keyed).entities.forEach((list, at) => list.forEach(([handle, entity]) => items.set(handle, { entity, cell: cells[at].number })));
   for (const [handle, entity] of view.builder.editEntities(owner).entities) items.set(handle, { entity, cell: null });
+  for (const [handle, { entity }] of items) if (entity instanceof Viewport) items.delete(handle);
   return items;
 }
 

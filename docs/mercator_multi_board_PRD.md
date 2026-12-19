@@ -213,7 +213,9 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it leaves:** components that are only on this board stay where they are. With another footprint (D42) the place comes over and the tracks don't.
   - **It shows first what it will do,** on the board: what moves, what stays, and what would come to stand on something else. Then it is one undo step.
   - **Again later:** used a second time it lists only what differs since, so a change on one Main reaches the other with two clicks. A locked component stays.
-  - **The connectors stay too:** each implementation has connectors of its own, at the place of its own connection (D9). Tracks to them don't come over.
+  - **The connectors stay too:** each implementation has connectors of its own, at the place of its own connection (D9). Tracks to one come over when it stands in the same place on both boards: taking a layout
+    over that is the same already took those tracks off.
+  - **What is the same stays untouched,** and then Mercator says that there was nothing to take over. The board it proposes is the one with the most of the same parts.
   - **Headers that Mercator made** belong to one implementation (D9), so they have no counterpart by id. One is only taken over when it carries exactly the same signals.
   - Nothing like it exists yet.
 - **D39 (owner, 2026-12-19) — No backward compatibility.** PCB designs saved before this need not open afterwards. A design from before gets a clear message, never a half-read
@@ -640,7 +642,7 @@ Known and not done yet. A line goes when it is.
   golden `cad/conformance/records-schema.golden.txt`.
 - **Tests to write:** the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`, `PartBoards`, `divideCopper`, `shiftFor`, `cutCommand`, `PcbBoardsPage`, the new commands, a cell that is gone after undo and redo, printing a board,
   the total parts list, a reference per board. `boardOfPart` in `cad/src/pcb-boards.ts` has no user left: it goes, and its tests move to `PartBoards`.
-- **Not checked by hand yet:** TAKELAYOUT with nothing left, deleting an implementation, an enclosure with several boards, files and KiCad per board, links and references per board, a print of a board, a second
+- **Not checked by hand yet:** an enclosure with several boards, files and KiCad per board, links and references per board, a print of a board, a second
   outline, supplies that are apart, the light on a net from the Connections window, 390 px, Dutch and French.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so).
 
@@ -677,6 +679,9 @@ Known and not done yet. A line goes when it is.
   - The Board and Layers windows opened under everything else, and not in the panels' column: a place "under" a window that stands alone means under the whole row (mintplayer-ng-bootstrap#516, worked around in
     `editor/tool-windows.ts`).
   - The board's name was cut off in the Board window; its part counts are under it now.
+  - A copied implementation had each board's sheet of paper twice, and the second was drawn around the board (`ownerEntities`).
+  - When the board or sheet in view was deleted, the next one opened in a window of its own over the whole page (`withoutGoneSketches`).
+  - Taking over a layout that was the same already took the tracks to the connectors off. The form proposed the first board, not the one with the same parts (D43).
 - **2026-12-19** — The Connections window, the checks of the connections and the light on a net built (§8). Decided on the way: where a pin goes is said at the pointer and in the window, not drawn (D17); a new connector
   may take the place of the one that the same change takes away.
 - **2026-12-19** — M2's core built: the model, the connectors, the plan and the placing (§8). Decided on the way: Mercator's own connectors (D14, S5 dropped), boards are plugged into each other by

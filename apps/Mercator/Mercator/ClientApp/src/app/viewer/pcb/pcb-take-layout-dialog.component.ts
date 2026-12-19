@@ -40,11 +40,17 @@ export class PcbTakeLayoutDialogComponent {
   private readonly reset = effect(() => {
     if (!this.open()) return;
     untracked(() => {
-      this.from.set(this.boards()[0]?.id ?? null);
+      this.from.set(null);
       this.copper.set(true);
       this.outline.set(false);
       this.rules.set(false);
     });
+  });
+
+  /** The board that the worker found to have the most of the same parts. */
+  private readonly found = effect(() => {
+    const facts = this.facts();
+    if (facts !== null) untracked(() => this.from.set(facts.from));
   });
 
   protected choose(board: number): void {

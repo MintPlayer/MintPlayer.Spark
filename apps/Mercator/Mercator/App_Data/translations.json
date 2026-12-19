@@ -10579,6 +10579,11 @@
       "fr": "Il n'y a pas d'autre réalisation dont reprendre l'implantation. Créez-en une d'abord : Nouvelle réalisation.",
       "nl": "Er is geen andere uitvoering om een indeling van over te nemen. Maak er eerst een: Nieuwe uitvoering."
     },
+    "messagePcbTakeLayoutSame": {
+      "en": "There was nothing to take over: this board is like that one already.",
+      "fr": "Il n'y avait rien à reprendre : cette carte est déjà comme l'autre.",
+      "nl": "Er viel niets over te nemen: dit bord is al zoals dat andere."
+    },
     "messagePcbTeardropsMade": {
       "en": "{0} teardrops made.",
       "fr": "{0} larmes créées.",
@@ -16353,6 +16358,11 @@
       "en": "The parts that are on both boards get the places they have there.",
       "fr": "Les composants présents sur les deux cartes prennent la place qu'ils ont là-bas.",
       "nl": "De onderdelen die op beide borden staan, krijgen de plaatsen die ze daar hebben."
+    },
+    "pcbTakeLayoutNothing": {
+      "en": "No part is on both boards.",
+      "fr": "Aucun composant n'est sur les deux cartes.",
+      "nl": "Geen enkel onderdeel staat op beide borden."
     },
     "pcbTakeLayoutOutline": {
       "en": "The board outline with its holes",

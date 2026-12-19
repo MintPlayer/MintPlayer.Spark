@@ -10,6 +10,7 @@ import {
   sketchPaneOptions,
   sketchTree,
   unfoldSketches,
+  withoutGoneSketches,
   withoutSketch,
   withSketchBeside,
   withWindowsKept,
@@ -107,6 +108,30 @@ describe('the room of a sketch that closes (D81)', () => {
 
   it('forgets where it stood: its button chooses that', () => {
     expect(withoutSketch(layoutOf(stack(DRAWING_PANE), [PAPER, 'draw']), PAPER).closed?.map(({ pane }) => pane)).toEqual(['draw']);
+  });
+});
+
+describe('a layout that is deleted', () => {
+  const left = new Set([DRAWING_PANE, SECOND]);
+
+  it('leaves its place to the one the page shows next', () => {
+    const layout = layoutOf(split('horizontal', [3, 1], stack(PAPER), stack('draw')));
+    expect(withoutGoneSketches(layout, left, SECOND).root).toEqual(split('horizontal', [3, 1], stack(SECOND), stack('draw')));
+  });
+
+  it('gives its room to the sketches that are open beside it', () => {
+    const layout = layoutOf(split('horizontal', [1, 1, 1], stack(DRAWING_PANE), stack(PAPER), stack('draw')));
+    expect(withoutGoneSketches(layout, left, SECOND).root).toEqual(split('horizontal', [2, 1], stack(DRAWING_PANE), stack('draw')));
+  });
+
+  it('takes the place of the first of several that are open', () => {
+    const layout = layoutOf(split('horizontal', [1, 1, 1], stack(PAPER), stack(SECOND), stack('draw')));
+    expect(withoutGoneSketches(layout, new Set([DRAWING_PANE]), DRAWING_PANE).root).toEqual(split('horizontal', [2, 1], stack(DRAWING_PANE), stack('draw')));
+  });
+
+  it('changes nothing while every one is there', () => {
+    const layout = layoutOf(split('horizontal', [3, 1], stack(PAPER), stack('draw')));
+    expect(withoutGoneSketches(layout, ALL, DRAWING_PANE)).toBe(layout);
   });
 });
 
