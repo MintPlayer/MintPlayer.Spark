@@ -353,6 +353,7 @@ From `docs/mercator_PRD.md` §4 (line numbers there) and the #850 PRD:
     - Each PCB shape is guarded in `like()` and `transformEntity` as P1–P3 add them.
 - **D4 (owner, grill Q4, 2026-12-16; S2 decides how sheets are held): one project is one document, kept consistent: the EAGLE and
   LibrePCB model, not KiCad's, with a Freeze switch.**
+  - Proposed on 2026-12-19, not decided: several boards in that one document (D1 of `docs/mercator_multi_board_PRD.md`).
   - **Freeze** (the owner's): it stops the sync for a while.
     - **While frozen:** the board keeps its own netlist, and both panes show a banner with the number of changes waiting. Back
       annotation waits too.
