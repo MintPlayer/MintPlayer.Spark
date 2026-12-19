@@ -75,6 +75,8 @@ interface Hit extends Point {
   diameter: number;
 }
 function readDrill(text: string): { tree: Node; hits: Hit[] } {
+  // A number without a decimal point is read in a fixed format: X22 is 0.022 mm, and the parser here would take it as 22 (SP4 at JLCPCB).
+  expect(text.match(/^(?:X|T\d+C).*$/gm)!.filter((line) => !/^(?:X-?\d+\.\d+Y-?\d+\.\d+|T\d+C\d+\.\d+)$/.test(line))).toEqual([]);
   const tree = parseTree(text, true);
   const diameters = new Map<string, number>();
   let tool = '';
@@ -401,6 +403,12 @@ describe('fab set: Gerber read back by an independent parser (S7)', () => {
       expect(text.trimEnd().endsWith('M30')).toBe(true);
     });
   }
+
+  it('writes a hole at whole millimetres, and a whole tool, with a decimal point', () => {
+    const text = byName(fabFiles({ ...boardOf(2), vias: [], pads: [pad({ designator: 'J1', number: '1', x: 22, y: 0, layers: 3, drill: 1 })] }, optionsFor('jlcpcb')), 'Test_board-PTH.drl').text;
+    expect(text).toContain('\nT1C1.0\n');
+    expect(text).toContain('\nX22.0Y0.0\n');
+  });
 
   it('is deterministic: the same board and options give the same files, with the given date', () => {
     const a = fabFiles(boardOf(4), optionsFor('jlcpcb'));

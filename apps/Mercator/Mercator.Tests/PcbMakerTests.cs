@@ -136,6 +136,10 @@ public sealed class PcbMakerTests : MercatorTest
             maker.Id.Should().MatchRegex("^pcbmakers/[0-9a-f-]{36}$");
         }
 
+        // How a fab reads the turn of a part on the bottom: seen in JLCPCB's viewer (SP4), and said on PCBWay's page.
+        PcbMakerStarters.All.Where(m => m.BottomParts != EMercatorBottomParts.NotChecked).Select(m => (m.Name, m.BottomParts)).Should().Equal(
+            ("JLCPCB", EMercatorBottomParts.SeenFromBelow), ("PCBWay", EMercatorBottomParts.SeenFromAbove));
+
         // The owner's own sizes: copper of 3 mm round a rivet, and tracks of 0.6 mm (Q-D21e).
         var rivets = PcbMakerStarters.All.Single(m => m.Id == PcbMakerStarters.RivetsId);
         (rivets.StartViaDiameter, rivets.StartTrackWidth, rivets.ViaDrills).Should().Be((3, 0.6, "0.7 0.9 1.1 1.5 1.7 2"));

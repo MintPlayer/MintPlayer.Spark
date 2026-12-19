@@ -9,7 +9,7 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 ## 0. Resume here
 
 - **NOW:** Q1, Q2 and Q3 are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. Left for that pull request: the check by hand
-  in the browser (Q1 to Q3, the open question of SP1, and SP6's view from below), SP4 with the owner signed in at JLCPCB, and the two E2E classes of §8.2.
+  in the browser (Q1 to Q3, the open question of SP1, and SP6's view from below).
 - **NEXT:** Q4, the autorouter, on a fresh branch (SP7 and SP8 first, then §4.5's bench).
 - #910 (M1 and M2 of MB) is merged, so the work starts on a fresh branch from master; this file goes in with the first milestone, not in a pull request of
   its own.
@@ -356,6 +356,15 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
   goes from the drawing to the screen and back (`view-math.ts`), so drawing, picking, snapping, the grid and the gestures follow without knowing it. A
   mirrored copy of the drawing would have asked each tool to translate its points. Only what goes by left and right by itself had to learn of it: the window
   selection, and the field that a text is typed in.
+- **SP4 (2026-12-19, in JLCPCB's own viewer; nothing ordered).** **As seen from below**, so that is in JLCPCB's entry now. Four SOT-23 on each side at 0°, 90°, 180°
+  and 270°, written as seen from above: on the top all four were 180° off, which is that package's own turn in JLCPCB's library (an offset per footprint). On the
+  bottom those at 0° and 180° were off and those at 90° and 270° were right, which only `offset − turn` explains. A second board, with SOT-23 (offset 180) and
+  SOIC-8 (offset 270) on both sides and the turn as seen from below, was right for all eight. The uploads showed two more things:
+  - **Our drill file was wrong** for every hole at a whole millimetre, and is in production. It said `X22Y15`, and a number without a decimal point is read in a
+    fixed format: JLCPCB put that hole in the board's corner. Numbers have a point now (`X22.0Y15.0`, as KiCad writes them), and the tests' reader refuses one
+    without.
+  - JLCPCB shifts the bottom copper by itself when the bottom has the same parts at the same places as the top: it lines the two up. Our files were right, and with
+    other parts on the bottom nothing moved.
 - **SP5 (2026-12-19).** From the fabs' own pages. "Ring" is the copper beside the hole.
 
   | | Via: drill, ring | Component hole: drill, ring | Copper to an unplated hole | Other |
@@ -368,7 +377,7 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
 
   Pages: jlcpcb.com/capabilities/pcb-capabilities; pcbway.com/capabilities.html; Eurocircuits' classification table of 07/05/2024; Aisler's community pages
   3735 and 3733. Aisler's numbers differ per number of layers, so its two services are two makers. PCBWay says that a bottom part's turn is "from a top point
-  of view", which is what we write today; JLCPCB says nothing of it (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
+  of view", which is what we write today; JLCPCB says nothing of it, and takes the other one (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
   is open by itself does not survive a KiCad export.
 
 ## 7. Milestones
@@ -495,3 +504,5 @@ The whole bench is too long for every run of CI; the tests take the two boards t
 - **2026-12-19, Q2:** the makers as documents, their reports, the maker of a board and of an account, the sizes used last, and plating by footprint and maker.
 - **2026-12-19, Q3:** one function that fills a footprint's texts, "Place all" on either side, the board from below, and the turn of bottom parts in the
   pick-and-place file. Found on the way: the turn per footprint had the wrong sign on the bottom.
+- **2026-12-19, SP4:** test boards in JLCPCB's viewer: it takes the turn of bottom parts as seen from below. Found on the way: holes at whole millimetres were
+  written without a decimal point, so a fab drills them elsewhere.

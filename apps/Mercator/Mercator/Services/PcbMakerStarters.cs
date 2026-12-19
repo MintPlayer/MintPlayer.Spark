@@ -48,6 +48,7 @@ internal static class PcbMakerStarters
             MaxCopperLayers = 32,
             StartViaDiameter = 0.6,
             FileNames = EMercatorFabFiles.Jlcpcb,
+            BottomParts = EMercatorBottomParts.SeenFromBelow,
             Notes = "Holes of 0.5 mm and more are advised for components. From 4 layers on, a component's ring may be 0.15 mm.",
         }),
         Starter(PcbwayId, new PcbMaker
