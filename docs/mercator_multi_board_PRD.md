@@ -247,7 +247,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
 - **D3 — The board of a block (D44), per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what
   the KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
   - A block can stand on several sheets. Their choice counts only when they all say the same board; otherwise the block waits, and the list says why.
-  - "On no board" is a choice too, for a loudspeaker or a battery: such a part stays in the parts list and gives no "still to place".
+  - "On no board" is a choice too, for a loudspeaker or a battery: such a part stays in the parts list and gives no "still to place". What follows such a part (D49) goes with it, with one board too,
+    and is in the total parts list as well.
 - **D4 — What belongs to the design, to an implementation, and to a board:**
 
   | The design | An implementation | Each board |

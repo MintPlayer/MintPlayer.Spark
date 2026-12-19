@@ -60,11 +60,12 @@ export function addBoard(document: CadDocument, design: PcbDesign, implementatio
   }
   const source = like === undefined ? null : boardById(design, like);
   if (source !== null) takeSettings(board, source);
+  // First in the design: until then its own layout counts as a sheet.
+  design.boards = [...design.boards, board];
   if (implementation.boards.length === 1) {
     const chosen = new Set(implementation.sheets.map(({ sheet }) => sheet.toUpperCase()));
     for (const sheet of sheetsOf(document)) if (!chosen.has(sheet.name.toUpperCase())) sendSheet(implementation, sheet.name, implementation.boards[0]);
   }
-  design.boards = [...design.boards, board];
   implementation.boards = [...implementation.boards, board.id];
   return board;
 }

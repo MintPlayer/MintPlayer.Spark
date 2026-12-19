@@ -3,6 +3,7 @@ import { connectorBox, type Box } from '@mintplayer/mercator-pcb';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { insideWindow } from './more-modify';
 import { offStackBoard, plugConnector } from './pcb-connections';
+import { segmentTouchesRect } from './selection';
 
 // Where Mercator puts a connector it made (docs/mercator_multi_board_PRD.md D37, D46): at the edge of its board, where nothing stands, and in a stack at one
 // place that is free on every board.
@@ -60,8 +61,9 @@ function isFree({ ring, boxes }: FramedRoom, box: Box): boolean {
   if (ring === null) return true;
   const [x0, y0, x1, y1] = [box[0] - EDGE_ROOM, box[1] - EDGE_ROOM, box[2] + EDGE_ROOM, box[3] + EDGE_ROOM];
   const corners: Vec2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-  // A corner of the edge inside the box cuts into it, though the box's own corners are all in the board.
-  return corners.every((corner) => insideWindow(ring, corner)) && !ring.some(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1);
+  // An edge that runs through the box cuts into it, though the box's own corners are all in the board: a notch, or a slot right across.
+  const inner: Box = [x0 + 1e-9, y0 + 1e-9, x1 - 1e-9, y1 - 1e-9];
+  return corners.every((corner) => insideWindow(ring, corner)) && !ring.some((from, i) => segmentTouchesRect(from, ring[(i + 1) % ring.length], inner));
 }
 
 /** The free place at the edge that is nearest to what the connector is for, over the turns it may have; null when there is none. */

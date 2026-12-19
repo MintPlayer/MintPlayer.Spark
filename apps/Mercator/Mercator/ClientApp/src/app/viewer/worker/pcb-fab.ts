@@ -38,7 +38,7 @@ import { isPcbDesign, partValue } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
-import { boardFootprints, onBoard, placedParts } from './pcb-board';
+import { boardFootprints, designPlan, onBoard, placedParts, planOf } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
 import { copperThicknessOf } from './pcb-board-setup';
 import { arcPoints } from './pcb-drawn';
@@ -77,7 +77,7 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
   const answer = async (): Promise<AnnotationAnswer> => {
     if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null || board === null ? null : await pcbFabFacts(host, document, design, board) };
     if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null || board === null ? [] : await pcbFab(host, document, design, board, query.request) };
-    if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: design === null || board === null ? null : await totalBom(host, document, design, board, query.name, query.fab) };
+    if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: design === null || board === null ? null : await pcbTotalBom(host, document, design, board, query.name, query.fab) };
     if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null || board === null ? [] : await pcbBom(host, document, design, board) };
     // §5.10 T7: the board in 3D, from the same board the fab files take.
     if (query.kind === 'pcbBoard3d') {
@@ -259,15 +259,19 @@ function fabPartsOf(design: PcbDesign, placed: readonly { readonly part: PcbPart
 
 /**
  * The total parts list of the implementation `board` is of (multi-board PRD D32): what stands on its boards, and the parts that were sent to
- * none of them, such as a battery (D3). A part that waits for a place is in no list, as for one board.
+ * none of them, such as a battery (D3), with what follows those. A part that waits for a place is in no list, as for one board.
  */
-async function totalBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string, fab: PcbFabRequest['fab']): Promise<FabFile> {
+export async function pcbTotalBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string, fab: PcbFabRequest['fab']): Promise<FabFile> {
   const parts: FabPart[] = [];
   for (const each of boardsBeside(design, board)) parts.push(...fabPartsOf(design, (await readBoard(host, document, each)).footprints));
-  const implementation = implementationOf(design, board);
-  const loose = new Set(implementation?.parts.filter((choice) => choice.board === ON_NO_BOARD).map(({ part }) => part));
   const gates = new Map<number, PcbPart>();
-  if (loose.size > 0) for (const { entity } of await placedParts(host)) if (entity.pcb?.part != null && loose.has(entity.pcb.part.id) && !gates.has(entity.pcb.part.id)) gates.set(entity.pcb.part.id, entity.pcb.part);
+  if (implementationOf(design, board)?.parts.some((choice) => choice.board === ON_NO_BOARD)) {
+    const places = planOf(await designPlan(host, document, design), board)?.places;
+    for (const { entity } of await placedParts(host)) {
+      const part = entity.pcb?.part;
+      if (part != null && !gates.has(part.id) && places?.of(part.id) === ON_NO_BOARD) gates.set(part.id, part);
+    }
+  }
   parts.push(...fabPartsOf(design, [...gates.values()].map((part) => ({ part, block: part.footprint, x: 0, y: 0, rotation: 0 }))));
   return fabBomFile(name, parts, fab);
 }

@@ -46,9 +46,9 @@ export class PartBoards {
   private find(part: number): number | null {
     const said = this.said(part);
     if (said !== undefined) return said;
-    if (this.implementation.boards.length === 1) return this.implementation.boards[0];
     const host = this.circuit.follows.get(part);
     if (host !== undefined) return this.of(host);
+    if (this.implementation.boards.length === 1) return this.implementation.boards[0];
     const block = this.circuit.blockOf(part).filter((other) => !this.circuit.follows.has(other));
     const chosen = new Set(block.flatMap((other) => this.said(other) ?? []));
     if (chosen.size > 0) return chosen.size === 1 ? [...chosen][0] : null;

@@ -155,8 +155,8 @@ describe('the points window (surveying PRD D4)', () => {
 describe('a drawing with sketches beside it (PRD §5.56)', () => {
   const PAPER = 'sketch:1B';
   const SKETCHES = [
-    { pane: DRAWING_PANE, owner: '17', title: 'Model' },
-    { pane: PAPER, owner: '1B', title: 'Layout1' },
+    { pane: DRAWING_PANE, owner: '17', title: 'Model', sheet: false },
+    { pane: PAPER, owner: '1B', title: 'Layout1', sheet: true },
   ];
   /** The dock's options once the drawing has opened, with these sketches open. */
   const withPaper = (dock: ToolDock, ...open: string[]): ToolDock => ({ ...dock, options: { ...dock.options, ...sketchPaneOptions(SKETCHES, new Set(open)) } });

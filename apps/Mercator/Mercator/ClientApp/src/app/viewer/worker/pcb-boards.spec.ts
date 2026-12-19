@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newDrawingBytes } from '../../repo-files-test-kit';
 import type { PcbConnectionsState } from '../annotate/annotation.protocol';
 import { boardRef } from '../pcb/board-refs';
+import { ON_NO_BOARD } from '../pcb/design-boards';
 import { hexOf } from '../styles/styles-host';
 import { designPlan, pcbBoardState } from './pcb-board';
 import { pcbCheck } from './pcb-check';
 import { netAbout } from './pcb-connection-state';
 import { CHAIN, LADDER, OpenDesign } from './pcb-design-test-kit';
-import { pcbBom, pcbFab } from './pcb-fab';
+import { pcbBom, pcbFab, pcbTotalBom } from './pcb-fab';
 
 // A design with several boards (docs/mercator_multi_board_PRD.md M1, M2), changed as the page changes it: four resistors in a chain, R1 to R4, with
 // the nets A, B and C between them. Sending a part to a board, the connectors between two boards, a copy of an implementation and the layout that one
@@ -421,5 +422,17 @@ describe('the files of one board', () => {
     const files = await pcbFab(open.host, open.document, open.design, open.board('Display'), choice);
     const bom = files.find(({ name }) => /bom/i.test(name))!.text;
     expect(['R1', 'R2', 'R3', 'R4', 'J1', 'J2'].filter((designator) => bom.includes(designator))).toEqual(['R3', 'R4', 'J2']);
+  });
+
+  it('are totalled over the boards, with the parts that are sent to none of them', async () => {
+    const open = await divided();
+    const listed = async (): Promise<string[]> => {
+      const { text } = await pcbTotalBom(open.host, open.document, open.design, open.board(''), 'Test', 'jlcpcb');
+      return ['R1', 'R2', 'R3', 'R4', 'J1', 'J2'].filter((designator) => text.includes(designator));
+    };
+    expect(await listed()).toEqual(['R1', 'R2', 'R3', 'R4', 'J1', 'J2']);
+    await open.change({ op: 'send', parts: await open.ids('R4'), board: ON_NO_BOARD, cut: true }, 'Display');
+    expect(await open.partsOn()).toEqual({ '': ['J1', 'R1', 'R2'], Display: ['J2', 'R3'] });
+    expect(await listed()).toEqual(['R1', 'R2', 'R3', 'R4', 'J1', 'J2']);
   });
 });
