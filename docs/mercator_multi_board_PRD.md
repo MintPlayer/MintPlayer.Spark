@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39 and D42 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39, D42 and D43 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39 and D42. Open: whether two implementations can share a board, then the rest of §5.
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 and D43. Open: whether the connectors between boards are on the schematic (Q3), then the rest of §5.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -189,11 +189,20 @@ On the owner's regulator design, its enclosure and its project, with a second te
     A component may also be marked "on no board" (D3).
   - **An implementation is what is ordered and built:** the parts list, the connections, the stack, the enclosures and the 3D view of the set are per implementation.
   - **A component can have another footprint per implementation:** through-hole on the prototype, SMD on the product. Without that, two implementations could only differ in where parts stand.
-  - **A new one** starts empty, as a copy of another, or from "Suggest a split" (D18), which then never touches what exists.
+  - **A new one** starts empty (and D43 brings over what is the same), as a copy of another, or from "Suggest a split" (D18), which then never touches what exists.
   - **Better than Claude's own proposal,** versions of a single board: that one needed a mark for which version is in use, and couldn't hold two ways to divide the parts.
   - **How it is stored:** the schematic, and every board, as a stored part with a version of its own, under one design. That also gives D40 what it needs, and a design with many
     implementations only loads the one that is open. An implementation that isn't open takes the schematic's changes when it opens, and the project page shows that it is behind.
   - Not to be confused with the *variants* that exist: those say which parts are fitted on a board that stays the same.
+- **D43 (owner, 2026-12-19) — Implementations don't share boards; a tool takes a layout over.** "If users want the same layout from another implementation, they just use a button/tool,
+  pick another implementation, pick the other pcb layout from that implementation, then the tool copies the positions of each component that lives on both boards."
+  - **Why:** an implementation then never changes because somebody worked on another one. The details are Claude's:
+  - **What it takes over:** for each component on both boards its place, turn and side, and by choice the tracks, vias and copper areas between them, the outline with its holes, and the rules.
+    The two boards have the same components by id, so nothing is guessed.
+  - **What it leaves:** components that are only on this board stay where they are. With another footprint (D42) the place comes over and the tracks don't.
+  - **It shows first what it will do,** on the board: what moves, what stays, and what would come to stand on something else. Then it is one undo step.
+  - **Again later:** used a second time it lists only what differs since, so a change on one Main reaches the other with two clicks. A locked component stays.
+  - Nothing like it exists yet. It also serves two boards of one implementation when parts were moved between them.
 - **D39 (owner, 2026-12-19) — No backward compatibility.** PCB designs saved before this need not open afterwards. A design from before gets a clear message, never a half-read
   board. Ordinary drawings are not touched by any of this.
   - The owner: "We can still rearrange the data structure in the database. The stored documents can be deleted for now." What goes, and when, is listed and confirmed before the deploy that
@@ -439,7 +448,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | | What | Spikes | Size |
 |---|---|---|---|
 | **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
-| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | | L |
+| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42, D43. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
 | **M3** | **Connections.** D9–D17, D37, D41; ribbon and stacked boards first | S5, S6, S13, S14 | L |
 | **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
@@ -492,6 +501,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **A shared connector that moves:** try it on every board, and a conflict where it can't (D37).
   - **Several layouts of one schematic: yes** (D38), and **no backward compatibility** (D39).
   - **Which parts a new layout gets:** the owner answered with a better model, implementations (D42), and allowed another data structure.
+  - **Two implementations sharing a board: no.** Claude proposed the choice per board; the owner chose copies, with a tool that takes a layout over (D43).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
 - **2026-12-19** — The owner's request (§1). Eight read-only investigators: the model and sync, splitting and connections, 3D and enclosure, projects, and four on other
