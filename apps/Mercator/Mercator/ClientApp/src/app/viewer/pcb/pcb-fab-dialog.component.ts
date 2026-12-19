@@ -66,6 +66,8 @@ export class PcbFabDialogComponent {
   /** The boards to choose from, and the one whose files are made: null for every one of them (multi-board PRD D32). */
   readonly boards = input<readonly OutputBoard[]>([]);
   readonly board = input<number | null>(null);
+  /** The boards among those that have no outline. */
+  readonly bare = input<readonly string[]>([]);
   readonly boardChange = output<number | null>();
   readonly submitted = output<FabChoice>();
   readonly dismissed = output<void>();

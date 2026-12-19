@@ -901,9 +901,13 @@ export class DrawingViewerComponent implements PartsHost {
       const tab = this.layouts()[this.activeLayout()];
       return tab === undefined || tab.model ? null : tab.name;
     },
-    openBoard: () => {
+    board: () => {
       const tab = this.layouts()[this.activeLayout()];
-      return tab !== undefined && tab.board !== null && tab.owner !== this.model.layout?.owner ? tab.owner : undefined;
+      const model = this.model.layout?.owner;
+      const inView = tab !== undefined && tab.board !== null;
+      const owner = inView ? tab.owner : model;
+      const board = this.pcbBoards.all().find((one) => one.owner === owner);
+      return board === undefined ? null : { name: board.name, inView, ...(owner === model ? {} : { owner }) };
     },
   });
 

@@ -6,7 +6,13 @@
       @if (facts(); as f) {
         <p class="note">{{ 'app.pcbFabNote' | t }}</p>
         @if (!f.outlined) {
-          <bs-alert color="warning" data-pcb-fab-no-outline>{{ 'app.pcbFabNoOutline' | t }}</bs-alert>
+          <bs-alert color="warning" data-pcb-fab-no-outline>
+            @if (boards().length > 1) {
+              {{ 'app.pcbFabNoOutlines' | t }} {{ bare().join(', ') }}
+            } @else {
+              {{ 'app.pcbFabNoOutline' | t }}
+            }
+          </bs-alert>
         }
         <bs-grid stopFullWidthAt="never">
           @if (boards().length > 1) {
@@ -77,7 +83,7 @@
             <tbody>
               @for (footprint of f.footprints; track footprint) {
                 <tr [attr.data-pcb-fab-offset]="footprint">
-                  <td>{{ footprint }}</td>
+                  <td class="footprint">{{ footprint }}</td>
                   <td>
                     <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
                   </td>

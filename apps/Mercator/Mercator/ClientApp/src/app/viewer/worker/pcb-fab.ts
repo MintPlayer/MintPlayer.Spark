@@ -360,7 +360,8 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
 /**
  * The design's parts for the BOM editor (§5.7 F5): each part once, by its id, from every copy (its gates on the sheets, its footprints
  * on the boards). A part's own parameters are the same on every copy (the editor sets them on all); the component's are the defaults. Its
- * footprint, and whether it is placed, are those of the implementation `board` is of (multi-board PRD D42).
+ * footprint, and whether it is placed, are those of the implementation `board` is of (multi-board PRD D42), and a part that only stands on
+ * another implementation's boards, as its connectors do, is left out.
  */
 export async function pcbBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<PcbBomPart[]> {
   const implementation = implementationOf(design, board);
@@ -370,12 +371,15 @@ export async function pcbBom(host: StylesHost, document: CadDocument, design: Pc
   const parts = new Map<number, PcbBomPart>();
   // What the schematic says of each part: a footprint on a board has its implementation's.
   const own = new Map<number, string>();
+  const onSheets = new Set<number>();
   for (const { entity } of placed) {
     const part = entity.pcb?.part;
     if (part === null || part === undefined) continue;
     const known = parts.get(part.id);
     const component = components.get(part.component);
-    if (part.footprint !== '' && (onBoard(document, entity) ? !own.has(part.id) : true)) own.set(part.id, part.footprint);
+    const footprintOnly = onBoard(document, entity);
+    if (!footprintOnly) onSheets.add(part.id);
+    if (part.footprint !== '' && !(footprintOnly && own.has(part.id))) own.set(part.id, part.footprint);
     const footprint = implementation === null ? (own.get(part.id) ?? '') : footprintOfPart(implementation, part.id, own.get(part.id) ?? '');
     parts.set(part.id, {
       part: part.id,
@@ -387,7 +391,7 @@ export async function pcbBom(host: StylesHost, document: CadDocument, design: Pc
       defaults: Object.fromEntries((component?.parameters ?? []).map((parameter) => [parameter.name, parameter.value])),
     });
   }
-  return [...parts.values()].sort((a, b) => a.designator.localeCompare(b.designator, 'en', { numeric: true }));
+  return [...parts.values()].filter(({ part }) => implementation === null || onSheets.has(part) || onBoards.has(part)).sort((a, b) => a.designator.localeCompare(b.designator, 'en', { numeric: true }));
 }
 
 /**
@@ -409,7 +413,7 @@ export async function pcbBoardExport(host: StylesHost, document: CadDocument, de
     y1 = Math.max(y1, points[i + 1]);
   }
   const zone = { centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0 + 2 * PAGE_MARGIN, height: y1 - y0 + 2 * PAGE_MARGIN, angle: 0 };
-  // One model unit is one millimetre on the page, and a drawing scale of 1 draws a track's width as the track is wide.
+  // One model unit is one millimetre on the page.
   const plotted = await plotPdf(documentSource(drawing, { drawingScale: 1 }), [{ kind: 'zone', zone, name: 'Board' }], {
     fonts: workerFonts().set,
     lineweights: true,

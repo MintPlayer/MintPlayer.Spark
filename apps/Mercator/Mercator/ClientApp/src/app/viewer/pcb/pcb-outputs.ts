@@ -143,6 +143,8 @@ export class PcbOutputs {
     const facts = this.boardFacts();
     return facts === null ? null : joinedFacts(this.chosen().flatMap(({ id }) => facts.get(id) ?? []));
   });
+  /** The boards among them that have no outline, by name: a fab can't make those. */
+  readonly fabBare = computed<readonly string[]>(() => this.chosen().flatMap(({ id, name }) => (this.boardFacts()?.get(id)?.outlined === false ? [name] : [])));
   readonly fabChecks = signal<FabChecks | null>(null);
   readonly busy = signal(false);
   /** The BOM editor: open, and the parts (null while read). */

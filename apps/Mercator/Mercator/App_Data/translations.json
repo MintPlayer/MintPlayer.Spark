@@ -13914,6 +13914,11 @@
       "fr": "La carte n'a pas de contour : dessinez-le d'abord avec OUTLINE, sinon le fabricant ne peut pas la faire.",
       "nl": "De printplaat heeft geen omtrek: teken die eerst met OUTLINE, anders kan de fabrikant ze niet maken."
     },
+    "pcbFabNoOutlines": {
+      "en": "Without an outline the fab cannot make a board. Draw one with OUTLINE first on:",
+      "fr": "Sans contour, le fabricant ne peut pas faire une carte. Dessinez-le d'abord avec OUTLINE sur :",
+      "nl": "Zonder omtrek kan de fabrikant een bord niet maken. Teken die eerst met OUTLINE op:"
+    },
     "pcbFabNote": {
       "en": "The Gerbers (X2) and the drill files are always made, named as the fab asks. The checks run first.",
       "fr": "Les Gerbers (X2) et les fichiers de perçage sont toujours faits, nommés comme le fabricant le demande. Les contrôles passent d'abord.",

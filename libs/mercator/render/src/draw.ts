@@ -46,6 +46,8 @@ export interface DrawStyle {
    * thinnest line.
    */
   weight: number;
+  /** Its own width in world units, which a print draws in its weight's place: a line of a PCB's layer, as a track is. */
+  width?: number;
   /** What its linetype's pattern is scaled by: its own linetype scale times the drawing's `$LTSCALE` (D55). */
   pattern: number;
   layer: number;
@@ -665,7 +667,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   } else if (entity instanceof LwPolyline) {
     const om = multiply(m, ocs(entity.normal, entity.elevation));
     const points = entity.vertices.map((v) => [v.location.x, v.location.y, v.bulge] as const);
-    polyline(sink, om, points, (entity.flags & LwPolylineFlags.Closed) !== 0, style);
+    const wide = entity.constantWidth > 0 && (entity.layer?.pcb ?? null) !== null;
+    polyline(sink, om, points, (entity.flags & LwPolylineFlags.Closed) !== 0, wide ? { ...style, width: entity.constantWidth * Math.hypot(m[0], m[1]) } : style);
   } else if (entity instanceof Polyline) {
     polylineEntity(entity, sink, m, style);
   } else if (entity instanceof Point) {
