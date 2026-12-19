@@ -158,6 +158,7 @@ class Router {
   private var prims: List<RouterPrim> = List<RouterPrim>()
   private var freePrims: List<i32> = List<i32>()
   private var items: List<RouterItem> = List<RouterItem>()
+  private var freeItems: List<i32> = List<i32>()
   private var slotOf: Map<i32, i32> = Map<i32, i32>()
   private var grid: Map<i53, List<i32>> = Map<i53, List<i32>>()
   private var stamp: i32 = 0
@@ -341,7 +342,8 @@ class Router {
     }
     item.prims.clear()
     item.live = false
-    this.slotOf.set(id, -1)
+    this.freeItems.add(slot)
+    this.slotOf.remove(id)
     return true
   }
 
@@ -895,8 +897,10 @@ class Router {
     return this.single(id, false, item.net, item.layers, item.width, head)
   }
 
-  // Whether a result keeps the clearance: every line against the world (but the tracks the result replaces) and against each other.
-  fn violates(result: RouteResult): bool {
+  // The ids of what a result is too close to in the world, each once (but the tracks the result replaces): what would have to be taken
+  // up first. With `first`, the first one found is enough.
+  fn hits(result: RouteResult, first: bool = false): List<i32> {
+    let found = List<i32>()
     let ids = List<i32>()
     for line in result.lines {
       ids.add(line.id)
@@ -917,11 +921,22 @@ class Router {
         let by = line.points[2 * s + 3]
         this.candidates(ax, ay, bx, by)
         for p in this.cand {
-          if this.distance(p, ax, ay, bx, by) < this.clearance + r + p.radius - checkTolerance {
-            return true
+          if this.distance(p, ax, ay, bx, by) < this.clearance + r + p.radius - checkTolerance && !this.listHas(found, p.owner) {
+            found.add(p.owner)
+            if first {
+              return found
+            }
           }
         }
       }
+    }
+    return found
+  }
+
+  // Whether a result keeps the clearance: every line against the world (but the tracks the result replaces) and against each other.
+  fn violates(result: RouteResult): bool {
+    if this.hits(result, true).count > 0 {
+      return true
     }
     for i in 0..result.lines.count {
       for j in (i + 1)..result.lines.count {
@@ -2354,14 +2369,20 @@ class Router {
 
   private fn makeItem(id: i32, movable: bool, net: i32, layers: i32): RouterItem {
     this.removeItem(id)
-    let slot = this.items.count
     let item = RouterItem()
     item.id = id
     item.live = true
     item.movable = movable
     item.net = net
     item.layers = layers
-    this.items.add(item)
+    var slot = this.items.count
+    if this.freeItems.count > 0 {
+      slot = this.freeItems[this.freeItems.count - 1]
+      this.freeItems.removeAt(this.freeItems.count - 1)
+      this.items[slot] = item
+    } else {
+      this.items.add(item)
+    }
     this.slotOf.set(id, slot)
     return item
   }
@@ -2441,6 +2462,15 @@ class Router {
 
   private fn key(cx: i53, cy: i53): i53 => (cx + 33554432) * 67108864 + (cy + 33554432)
 
+  // Whether a primitive comes into a cell of its box: a long slanted segment is only in those along it.
+  private fn comesInto(p: RouterPrim, cx: i53, cy: i53): bool {
+    if p.polygon || p.maxX - p.minX < 2.0 * this.cell || p.maxY - p.minY < 2.0 * this.cell {
+      return true
+    }
+    let reach = this.cell * 0.70711 + Math.max(p.radius, 0.0)
+    return pointSegment(((f64)cx + 0.5) * this.cell, ((f64)cy + 0.5) * this.cell, p.x0, p.y0, p.x1, p.y1) <= reach
+  }
+
   private fn place(p: RouterPrim) {
     this.cacheValid = false
     this.forget()
@@ -2448,14 +2478,16 @@ class Router {
     while cx <= this.cellOf(p.maxX) {
       var cy = this.cellOf(p.minY)
       while cy <= this.cellOf(p.maxY) {
-        let k = this.key(cx, cy)
-        let list = this.grid.get(k)
-        if list == null {
-          let fresh = List<i32>()
-          fresh.add(p.slot)
-          this.grid.set(k, fresh)
-        } else {
-          list.add(p.slot)
+        if this.comesInto(p, cx, cy) {
+          let k = this.key(cx, cy)
+          let list = this.grid.get(k)
+          if list == null {
+            let fresh = List<i32>()
+            fresh.add(p.slot)
+            this.grid.set(k, fresh)
+          } else {
+            list.add(p.slot)
+          }
         }
         cy += 1
       }

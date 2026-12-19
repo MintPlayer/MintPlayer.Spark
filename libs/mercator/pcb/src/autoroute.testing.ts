@@ -54,7 +54,7 @@ export function toBoard(input: AutoInput, result: AutoResult): Board {
   let id = 1;
   for (const p of input.pads) {
     const bp = new BoardPad();
-    Object.assign(bp, { id: id++, part: 1, designator: 'U', number: String(p.id), net: p.net, x: p.x, y: p.y, shape: p.shape, size: p.size, points: p.points, layers: p.layers, drill: 0, plated: true });
+    Object.assign(bp, { id: id++, part: 1, designator: 'U', number: String(p.id), net: p.net, x: p.x, y: p.y, shape: p.shape, size: p.size, points: p.points, layers: p.layers, drill: p.drill, plated: true });
     b.pads.push(bp);
     if (p.net > 0) nets.add(p.net);
   }
@@ -66,7 +66,7 @@ export function toBoard(input: AutoInput, result: AutoResult): Board {
       b.tracks.push(bt);
     }
   }
-  for (const v of result.vias) {
+  for (const v of [...result.vias, ...input.vias]) {
     const bv = new BoardVia();
     Object.assign(bv, { id: id++, net: v.net, x: v.x, y: v.y, diameter: v.diameter, drill: v.drill, fromLayer: v.fromLayer, toLayer: v.toLayer });
     b.vias.push(bv);
@@ -97,12 +97,18 @@ export function drcOf(input: AutoInput, result: AutoResult): DrcMarker[] {
   rules.minClearance = input.defaultClearance;
   rules.minTrackWidth = input.defaultWidth;
   rules.copperToEdge = input.edgeClearance;
+  rules.minHoleToHole = input.holeToHole;
   return drc(toBoard(input, result), rules);
 }
 
 /** The codes that mean the routing is wrong (the checks of the router's own work). */
 export function routingErrors(markers: DrcMarker[]): DrcMarker[] {
-  return markers.filter(m => m.code === 'clearance' || m.code === 'short' || m.code === 'copperToEdge' || m.code === 'trackWidth');
+  return markers.filter(m => ['clearance', 'short', 'copperToEdge', 'copperOutside', 'trackWidth', 'holeToHole', 'danglingVia'].includes(m.code));
+}
+
+/** How many links the nets still lack, by the check: what the router says it left open must be as many. */
+export function openLinks(markers: DrcMarker[]): number {
+  return markers.filter(m => m.code === 'unroutedNet').length;
 }
 
 /** A seeded random number in [0, 1). */

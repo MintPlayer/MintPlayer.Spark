@@ -35,7 +35,7 @@ import "std.collections"
 import "std.strings"
 import { Math } from "std.math"
 import { Router, RouteResult, RouteLine } from "./router"
-import { pointSegment, segmentSegment, segmentPolygon, inPolygon } from "./connectivity"
+import { Connectivity, pointSegment, segmentSegment, segmentPolygon, inPolygon } from "./connectivity"
 import { polylineLength } from "./meander"
 
 // ---- The input ----
@@ -60,6 +60,8 @@ class AutoPad {
   var y: f64 = 0.0
   var size: f64 = 1.0
   var points: List<f64> = List<f64>()
+  // The hole in it; 0 = none.
+  var drill: f64 = 0.0
 }
 
 // A track that is already on the board: a polyline on one layer.
@@ -120,11 +122,30 @@ class AutoInput {
   var defaultViaDrill: f64 = 0.3
   // How far copper stays from the board's edge and its cut-outs.
   var edgeClearance: f64 = 0.3
+  // How far the edges of two holes stay from each other, whatever their nets; 0 = not looked at.
+  var holeToHole: f64 = 0.0
   // The passes of negotiation at most.
   var maxPasses: i32 = 40
-  // The cost of a via and of a straight step against the layer's direction, in pitches.
+  // The cost of a via and of a straight step against the layer's direction while negotiating, in pitches.
   var viaCost: f64 = 12.0
   var wrongWayCost: f64 = 2.0
+  // What a board is judged by once every connection has had its turn: a via is worth this many pitches of track, and a straight step
+  // against the layer's direction costs this much more.
+  var finalViaCost: f64 = 25.0
+  var finalWrongWayCost: f64 = 0.1
+  // How long the router goes on without finding something better, in tries per connection.
+  var patience: i32 = 30
+  // What a try may make worse, in pitches: it lets the router out of a corner. The best board is kept.
+  var slack: f64 = 0.0
+  // TUNING
+  var t1: f64 = 15.0
+  var t2: f64 = 2.0
+  var t3: f64 = 2.0
+  var t4: f64 = 12.0
+  var t5: f64 = 1.0
+  var t6: f64 = 4.0
+  var t7: f64 = 0.6
+  var t8: f64 = 0.0
 }
 
 // ---- The output ----
@@ -193,6 +214,8 @@ class ArObs {
   var margin: f64 = 0.0
   // Blocks a via whatever the net: a pad.
   var viaStrict: bool = false
+  // A hole, which a via's hole keeps its distance from.
+  var hole: bool = false
   var minX: f64 = 0.0
   var minY: f64 = 0.0
   var maxX: f64 = 0.0
@@ -216,6 +239,9 @@ class ArClass {
   // The cell offsets whose claims keep a via off.
   var viaOffX: List<i32> = List<i32>()
   var viaOffY: List<i32> = List<i32>()
+  // The cell offsets where another via's hole is too close to that of a via.
+  var holeOffX: List<i32> = List<i32>()
+  var holeOffY: List<i32> = List<i32>()
   // How close another net's cell centre may come to a segment or a via of this class.
   var claimTrack: f64 = 0.0
   var claimVia: f64 = 0.0
@@ -226,26 +252,72 @@ class ArTerm {
   var node: i32 = 0
   var cost: f64 = 0.0
   var stub: List<f64> = List<f64>()
+  // The nodes beside the stub: while no other net claims one of them, nothing is too close to it.
+  var near: List<i32> = List<i32>()
+}
+
+class ArPad {
+  var ready: bool = false
+  var terms: List<ArTerm> = List<ArTerm>()
+}
+
+// The copper of a connection: its way over the grid, and the tracks and vias made of it. It is made once and stays as it is, so it can
+// be taken up and put back.
+class ArRoute {
+  var path: List<i32> = List<i32>()
+  // The nodes where another track of its net may join it: its own, and at a via those on every layer.
+  var on: List<i32> = List<i32>()
+  // What its ends stand on: the copper of another connection, by its index, or a pad, as -1 - its index.
+  var headOn: i32 = -1
+  var tailOn: i32 = -1
+  // From the pad's centre to the grid, when an end stands on a pad.
+  var head: List<f64> = List<f64>()
+  var tail: List<f64> = List<f64>()
+  var ends: f64 = 0.0
+  // The nodes that no other net may take while it lies.
+  var claimed: List<i32> = List<i32>()
+  var tracks: List<AutoTrackOut> = List<AutoTrackOut>()
+  var vias: List<AutoViaOut> = List<AutoViaOut>()
+  // What the kernel holds of it: the tracks first, then the vias; and the vias' holes, which keep their distance from every hole.
+  var lines: RouteResult = RouteResult()
+  var holes: RouteResult = RouteResult()
+  var cost: f64 = 0.0
 }
 
 class ArConn {
+  var at: i32 = 0
   var net: i32 = 0
+  // The pads, by their index.
   var fromPad: i32 = 0
   var toPad: i32 = 0
   var length: f64 = 0.0
   var cls: i32 = 0
-  // 0 = to route, 1 = has a path, 2 = no way (cannot be routed).
-  var state: i32 = 0
-  var prepared: bool = false
-  var src: List<ArTerm> = List<ArTerm>()
-  var dst: List<ArTerm> = List<ArTerm>()
-  var srcAt: i32 = 0
-  var dstAt: i32 = 0
-  var path: List<i32> = List<i32>()
-  var claimed: List<i32> = List<i32>()
+  var tree: i32 = 0
+  // No way, whatever is taken up.
+  var dead: bool = false
+  // Waits for its turn in this pass; shares a claim with another net.
+  var waiting: bool = false
   var dirty: bool = false
-  var rescued: bool = false
+  var planned: bool = false
+  // Its copper, when it lies.
+  var laid: bool = false
+  var route: ArRoute = ArRoute()
+  // The same in the best board so far.
+  var bestLaid: bool = false
+  var best: ArRoute = ArRoute()
+  // What it would cost from pad to pad on an empty board.
+  var ideal: f64 = 0.0
 }
+
+// The pads that the given connections join into one, and those connections: one fewer than the pads. Which pads a connection's copper
+// joins is free, as long as every one of them joins two pieces: that is what lets a track branch off another one of its net.
+class ArTree {
+  var pads: List<i32> = List<i32>()
+  var conns: List<i32> = List<i32>()
+}
+
+// What an open connection counts for when a board is judged, in pitches: more than any way across a board costs.
+const OPEN_COST: f64 = 100000.0
 
 fn arBit(k: i32): i32 {
   var m = 1
@@ -296,14 +368,24 @@ class Autorouter {
   private var classes: List<ArClass> = List<ArClass>()
   private var obstacles: List<ArObs> = List<ArObs>()
   private var outside: List<bool> = List<bool>()
+  // The tracks and vias that are on the board already, and which of them and of the pads hang together: the pads by their index, then these.
+  private var fixed: List<ArObs> = List<ArObs>()
+  private var world: Connectivity = Connectivity()
   private var padAt: Map<i32, i32> = Map<i32, i32>()
   private var layerDir: List<i32> = List<i32>()
   private var dirX: List<i32> = List<i32>()
   private var dirY: List<i32> = List<i32>()
+  // Per direction: how far on the node is, and where its step is in `eblk` (at the node it goes to when `dirBack`, as entry `dirK`).
+  private var dirN: List<i32> = List<i32>()
+  private var dirBack: List<bool> = List<bool>()
+  private var dirK: List<i32> = List<i32>()
   private var hist: List<f64> = List<f64>()
-  // The claims: a linked list per node, in a pool.
+  // The claims: a linked list per node, in a pool, with each net once and how often it claims the node. `claimBy` says it at a glance:
+  // 0 = nobody, a net id = that net alone, -1 = several.
+  private var claimBy: List<i32> = List<i32>()
   private var claimHead: List<i32> = List<i32>()
   private var claimNet: List<i32> = List<i32>()
+  private var claimCount: List<i32> = List<i32>()
   private var claimNext: List<i32> = List<i32>()
   private var claimFree: List<i32> = List<i32>()
   private var markStamp: List<i32> = List<i32>()
@@ -312,29 +394,71 @@ class Autorouter {
   private var gScore: List<f64> = List<f64>()
   private var parent: List<i32> = List<i32>()
   private var seen: List<i32> = List<i32>()
+  private var closed: List<i32> = List<i32>()
   private var goalSeen: List<i32> = List<i32>()
+  private var goalCost: List<f64> = List<f64>()
+  private var goalWho: List<i32> = List<i32>()
+  private var startPads: List<i32> = List<i32>()
+  private var startConns: List<i32> = List<i32>()
+  private var goalPads: List<i32> = List<i32>()
+  private var goalConns: List<i32> = List<i32>()
   private var searchGen: i32 = 0
+  private var foundCost: f64 = 0.0
+  private var bits: List<i32> = List<i32>()
+  // Where the search ends: boxes of cells, with the layers of each.
+  private var goalX0: List<i32> = List<i32>()
+  private var goalY0: List<i32> = List<i32>()
+  private var goalX1: List<i32> = List<i32>()
+  private var goalY1: List<i32> = List<i32>()
+  private var goalLayers: List<i32> = List<i32>()
+  // How the search weighs: whether claims are walls, what one costs when they are not, whether what was fought over before counts, and the
+  // cost of a via and of a step against the layer's direction.
+  private var hard: bool = false
+  private var present: f64 = 0.5
+  private var useHist: bool = true
+  private var viaCost: f64 = 12.0
+  private var wayCost: f64 = 2.0
   private var heapF: List<f64> = List<f64>()
   private var heapN: List<i32> = List<i32>()
+  private var heapCount: i32 = 0
   private var conns: List<ArConn> = List<ArConn>()
+  private var trees: List<ArTree> = List<ArTree>()
+  private var pads: List<ArPad> = List<ArPad>()
+  // Every connection that was asked for, in that order.
+  private var asked: List<AutoConnection> = List<AutoConnection>()
+  // The pieces of a tree: per pad, and after the pads per connection, one of the same piece.
+  private var root: List<i32> = List<i32>()
+  // The holes, each of its own net, so that all of them keep their distance from each other.
+  private var drills: Router = Router(1.0, 0.0)
+  private var maxDrill: f64 = 0.0
+  // The nodes after the board's own: one per cell, which a via's hole claims.
+  private var holesAt: i32 = 0
   private var queue: List<i32> = List<i32>()
   private var queuePos: i32 = 0
   private var pass: i32 = 0
   private var presentFactor: f64 = 0.5
+  // 0 = negotiating, 1 = laying what came of it, 3 = the open ones take up what is in their way, 4 = improving, 2 = done.
   private var phase: i32 = 0
-  private var keepAt: i32 = 0
+  private var order: List<i32> = List<i32>()
+  private var orderAt: i32 = 0
   private var lastConflicts: i32 = 0
   private var nextId: i32 = 1
   private var out: AutoResult = AutoResult()
   private var why: string = ""
-  private var rescue: List<ArConn> = List<ArConn>()
-  private var rescueAt: i32 = 0
-  // The kernel's id of each kept track, beside `out.tracks`: what the pull-tight pass replaces (followups PRD D6).
-  private var keptIds: List<i32> = List<i32>()
-  // Whether claims are walls (the rescue) instead of costs.
-  private var hardClaims: bool = false
   // How many cells a pad offers the search to start from.
-  private var termLimit: i32 = 3
+  private var termLimit: i32 = 8
+  // Whose copper a kernel id is.
+  private var ownerOf: Map<i32, i32> = Map<i32, i32>()
+  private var left: List<i32> = List<i32>()
+  private var tries: i32 = 0
+  private var lastGain: i32 = 0
+  private var cost: f64 = 0.0
+  private var bestCost: f64 = 1.0e300
+  // What a try took up, and how it was.
+  private var tryAt: List<i32> = List<i32>()
+  private var tryRoute: List<ArRoute> = List<ArRoute>()
+  private var tryLaid: List<bool> = List<bool>()
+  private var chance: i53 = 1
 
   // ---- Starting ----
 
@@ -346,18 +470,23 @@ class Autorouter {
     this.pass = 0
     this.presentFactor = 0.5
     this.queuePos = 0
-    this.keepAt = 0
     this.lastConflicts = 0
     this.out = AutoResult()
-    this.rescue = List<ArConn>()
-    this.rescueAt = 0
-    this.keptIds = List<i32>()
-    this.hardClaims = false
-    this.termLimit = 3
+    this.order = List<i32>()
+    this.orderAt = 0
+    this.ownerOf = Map<i32, i32>()
+    this.left = List<i32>()
+    this.tries = 0
+    this.lastGain = 0
+    this.cost = 0.0
+    this.bestCost = 1.0e300
+    this.chance = 20261219
+    this.negotiating()
     this.conns = List<ArConn>()
     this.queue = List<i32>()
     this.classes = List<ArClass>()
     this.obstacles = List<ArObs>()
+    this.fixed = List<ArObs>()
     this.rules = List<AutoNetRule>()
     this.ruleAt = Map<i32, i32>()
     this.padAt = Map<i32, i32>()
@@ -380,7 +509,9 @@ class Autorouter {
     this.baseWidth = minWidth
     this.pitch = minWidth + minClearance + 0.001
     this.layerDir = List<i32>()
+    this.bits = List<i32>()
     for k in 0..this.layers {
+      this.bits.add(arBit(k))
       if k < input.directions.count {
         this.layerDir.add(input.directions[k])
       } else {
@@ -389,26 +520,39 @@ class Autorouter {
     }
     this.dirX = List<i32>()
     this.dirY = List<i32>()
+    this.dirBack = List<bool>()
+    this.dirK = List<i32>()
     // Straight steps first: the four first entries are the axes.
-    this.addDir(1, 0)
-    this.addDir(-1, 0)
-    this.addDir(0, 1)
-    this.addDir(0, -1)
-    this.addDir(1, 1)
-    this.addDir(1, -1)
-    this.addDir(-1, 1)
-    this.addDir(-1, -1)
+    this.addDir(1, 0, false, 0)
+    this.addDir(-1, 0, true, 0)
+    this.addDir(0, 1, false, 1)
+    this.addDir(0, -1, true, 1)
+    this.addDir(1, 1, false, 2)
+    this.addDir(1, -1, false, 3)
+    this.addDir(-1, 1, true, 3)
+    this.addDir(-1, -1, true, 2)
 
+    this.maxDrill = input.defaultViaDrill
+    for rule in input.rules {
+      this.maxDrill = Math.max(this.maxDrill, rule.viaDrill)
+    }
     this.router = Router(1.0, maxClearance)
+    this.drills = Router(1.0, input.holeToHole)
     this.buildObstacles()
     this.buildGrid()
+    this.dirN = List<i32>()
+    for d in 0..8 {
+      this.dirN.add(this.dirY[d] * this.gw + this.dirX[d])
+    }
     this.buildConnections()
-    this.out.total = this.conns.count
+    this.out.total = this.asked.count
   }
 
-  private fn addDir(x: i32, y: i32) {
+  private fn addDir(x: i32, y: i32, back: bool, k: i32) {
     this.dirX.add(x)
     this.dirY.add(y)
+    this.dirBack.add(back)
+    this.dirK.add(k)
   }
 
   private fn ruleOf(net: i32): AutoNetRule {
@@ -479,11 +623,14 @@ class Autorouter {
       }
       o.viaStrict = true
       this.obstacles.add(o)
+      if pad.drill > 0.0 {
+        this.addHole(pad.x, pad.y, pad.drill / 2.0)
+      }
     }
     for track in this.input.tracks {
       let mask = arBit(track.layer)
       for i in 0..(track.points.count / 2 - 1) {
-        this.obstacles.add(this.capsuleObs(track.points[2 * i], track.points[2 * i + 1], track.points[2 * i + 2], track.points[2 * i + 3], track.width / 2.0, track.net, mask, mask))
+        this.fixed.add(this.capsuleObs(track.points[2 * i], track.points[2 * i + 1], track.points[2 * i + 2], track.points[2 * i + 3], track.width / 2.0, track.net, mask, mask))
       }
       this.router.addTrack(this.newId(), mask, track.net, track.width, track.points)
     }
@@ -492,8 +639,26 @@ class Autorouter {
       for k in via.fromLayer..(via.toLayer + 1) {
         mask = mask | arBit(k)
       }
-      this.obstacles.add(this.capsuleObs(via.x, via.y, via.x, via.y, via.diameter / 2.0, via.net, mask, mask))
+      this.fixed.add(this.capsuleObs(via.x, via.y, via.x, via.y, via.diameter / 2.0, via.net, mask, mask))
       this.router.addCapsule(this.newId(), mask, via.net, via.x, via.y, via.x, via.y, via.diameter / 2.0)
+      this.addHole(via.x, via.y, via.drill / 2.0)
+    }
+    this.world = Connectivity()
+    if this.fixed.count > 0 {
+      var i = 0
+      for pad in this.input.pads {
+        if pad.shape == 0 {
+          this.world.addCapsule(i, 0, pad.layers & all, pad.x, pad.y, pad.x, pad.y, pad.size, pad.net)
+        } else {
+          this.world.addPolygon(i, 0, pad.layers & all, pad.points, pad.net)
+        }
+        i += 1
+      }
+      for o in this.fixed {
+        this.obstacles.add(o)
+        this.world.addCapsule(i, 0, o.trackLayers, o.x0, o.y0, o.x1, o.y1, 2.0 * o.r, o.net)
+        i += 1
+      }
     }
     for keepout in this.input.keepouts {
       let mask = keepout.layers & all
@@ -510,6 +675,18 @@ class Autorouter {
       o.margin = this.input.edgeClearance
       this.obstacles.add(o)
     }
+  }
+
+  // A hole that is there: vias keep theirs away from it, whatever the net.
+  private fn addHole(x: f64, y: f64, r: f64) {
+    if this.input.holeToHole <= 0.0 {
+      return
+    }
+    let o = this.capsuleObs(x, y, x, y, r, 0, 0, arBit(this.layers) - 1)
+    o.hole = true
+    this.obstacles.add(o)
+    let id = this.newId()
+    this.drills.addCapsule(id, 1, id, x, y, x, y, r)
   }
 
   private fn addEdges(points: List<f64>, all: i32) {
@@ -580,33 +757,49 @@ class Autorouter {
     }
     let total = this.layers * this.cells
     this.hist = List<f64>()
+    this.claimBy = List<i32>()
     this.claimHead = List<i32>()
     this.markStamp = List<i32>()
     this.gScore = List<f64>()
     this.parent = List<i32>()
     this.seen = List<i32>()
+    this.closed = List<i32>()
     this.goalSeen = List<i32>()
-    for i in 0..total {
-      this.hist.add(0.0)
-      this.claimHead.add(-1)
-      this.markStamp.add(0)
+    this.goalCost = List<f64>()
+    this.goalWho = List<i32>()
+    this.holesAt = total + 1
+    for i in 0..(total + 1) {
+      this.goalCost.add(0.0)
+      this.goalWho.add(0)
       this.gScore.add(0.0)
       this.parent.add(-1)
       this.seen.add(0)
+      this.closed.add(0)
       this.goalSeen.add(0)
     }
+    for i in 0..(total + 1 + this.cells) {
+      this.hist.add(0.0)
+      this.claimBy.add(0)
+      this.claimHead.add(-1)
+      this.markStamp.add(0)
+    }
     this.claimNet = List<i32>()
+    this.claimCount = List<i32>()
     this.claimNext = List<i32>()
     this.claimFree = List<i32>()
   }
 
   // ---- The connections ----
 
-  private fn padOf(id: i32): AutoPad {
-    return this.input.pads[this.padAt.get(id) ?? 0]
-  }
-
   private fn buildConnections() {
+    this.pads = List<ArPad>()
+    this.root = List<i32>()
+    this.trees = List<ArTree>()
+    this.asked = List<AutoConnection>()
+    for i in 0..this.input.pads.count {
+      this.pads.add(ArPad())
+      this.root.add(i)
+    }
     if this.input.connections.count > 0 {
       for c in this.input.connections {
         if (this.padAt.get(c.fromPad) ?? -1) >= 0 && (this.padAt.get(c.toPad) ?? -1) >= 0 {
@@ -627,23 +820,142 @@ class Autorouter {
       }
       this.conns[j + 1] = c
     }
+    let treeOf = Map<i32, i32>()
     for i in 0..n {
+      let c = this.conns[i]
+      c.at = i
+      c.waiting = true
       this.queue.add(i)
+      let top = this.find(c.fromPad)
+      var tree = treeOf.get(top) ?? -1
+      if tree < 0 {
+        tree = this.trees.count
+        treeOf.set(top, tree)
+        this.trees.add(ArTree())
+      }
+      c.tree = tree
+      this.trees[tree].conns.add(i)
+    }
+    for p in 0..this.pads.count {
+      let tree = treeOf.get(this.find(p)) ?? -1
+      if tree >= 0 {
+        this.trees[tree].pads.add(p)
+      }
+    }
+    for i in 0..n {
+      this.root.add(this.pads.count + i)
     }
   }
 
+  // One that joins nothing new, as the last of a ring does, is made when the others are.
   private fn addConn(net: i32, fromPad: i32, toPad: i32) {
-    let a = this.padOf(fromPad)
-    let b = this.padOf(toPad)
+    let asked = AutoConnection()
+    asked.net = net
+    asked.fromPad = fromPad
+    asked.toPad = toPad
+    this.asked.add(asked)
     let c = ArConn()
     c.net = net
-    c.fromPad = fromPad
-    c.toPad = toPad
+    c.fromPad = this.padAt.get(fromPad) ?? 0
+    c.toPad = this.padAt.get(toPad) ?? 0
+    if this.find(c.fromPad) == this.find(c.toPad) {
+      return
+    }
+    this.join(c.fromPad, c.toPad)
+    let a = this.input.pads[c.fromPad]
+    let b = this.input.pads[c.toPad]
     let dx = a.x - b.x
     let dy = a.y - b.y
     c.length = Math.sqrt(dx * dx + dy * dy)
     c.cls = this.classOf(net)
     this.conns.add(c)
+  }
+
+  // ---- The pieces of a tree ----
+
+  private fn find(k: i32): i32 {
+    let root = this.root
+    var at = k
+    while root[at] != at {
+      root[at] = root[root[at]]
+      at = root[at]
+    }
+    return at
+  }
+
+  private fn join(a: i32, b: i32) {
+    this.root[this.find(a)] = this.find(b)
+  }
+
+  // Where `root` holds what an end of a route stands on.
+  private fn rootAt(on: i32): i32 {
+    return if on < 0 { -1 - on } else { this.pads.count + on }
+  }
+
+  // Which of a tree's pads and routes hang together, in `root`.
+  private fn piecesOf(tree: ArTree) {
+    let first = this.pads.count
+    for p in tree.pads {
+      this.root[p] = p
+    }
+    for at in tree.conns {
+      this.root[first + at] = first + at
+    }
+    for at in tree.conns {
+      let c = this.conns[at]
+      if c.laid {
+        this.join(first + at, this.rootAt(c.route.headOn))
+        this.join(first + at, this.rootAt(c.route.tailOn))
+      }
+    }
+  }
+
+  // What the search for a connection begins and ends on: the piece with one of its pads, and every other one of its tree.
+  private fn sides(c: ArConn, pad: i32) {
+    this.startPads.clear()
+    this.startConns.clear()
+    this.goalPads.clear()
+    this.goalConns.clear()
+    let tree = this.trees[c.tree]
+    let top = this.find(pad)
+    for p in tree.pads {
+      if this.find(p) == top {
+        this.startPads.add(p)
+      } else {
+        this.goalPads.add(p)
+      }
+    }
+    for at in tree.conns {
+      if this.conns[at].laid {
+        if this.find(this.pads.count + at) == top {
+          this.startConns.add(at)
+        } else {
+          this.goalConns.add(at)
+        }
+      }
+    }
+  }
+
+  // The cheapest way from the piece with the connection's first pad to another piece of its tree; when there is none, from the piece with
+  // its second pad.
+  private fn way(c: ArConn, window: bool, limit: f64): ArRoute? {
+    this.piecesOf(this.trees[c.tree])
+    this.sides(c, c.fromPad)
+    if this.hard && this.startConns.count > this.goalConns.count {
+      // The same way from the other end, and fewer nodes to begin at.
+      let pads = this.startPads
+      let conns = this.startConns
+      this.startPads = this.goalPads
+      this.startConns = this.goalConns
+      this.goalPads = pads
+      this.goalConns = conns
+    }
+    let found = this.search(c, window, limit)
+    if found != null || this.hard || this.find(c.fromPad) == this.find(c.toPad) {
+      return found
+    }
+    this.sides(c, c.toPad)
+    return this.search(c, window, limit)
   }
 
   // Prim's algorithm over each net's pads.
@@ -706,7 +1018,7 @@ class Autorouter {
 
   private fn classOf(net: i32): i32 {
     let r = this.ruleOf(net)
-    let key = "${r.width}|${r.clearance}|${r.viaDiameter}"
+    let key = "${r.width}|${r.clearance}|${r.viaDiameter}|${r.viaDrill}"
     for i in 0..this.classes.count {
       if this.classes[i].key == key {
         return i
@@ -720,13 +1032,18 @@ class Autorouter {
     cls.viaDrill = r.viaDrill
     cls.claimTrack = r.clearance + r.width / 2.0 + this.baseWidth / 2.0
     cls.claimVia = r.clearance + r.viaDiameter / 2.0 + this.baseWidth / 2.0
-    let reach = arFloor(cls.claimVia / this.pitch) + 1
+    let holes = if this.input.holeToHole > 0.0 { this.input.holeToHole + (r.viaDrill + this.maxDrill) / 2.0 } else { 0.0 }
+    let reach = arFloor(Math.max(cls.claimVia, holes) / this.pitch) + 1
     for dy in (-reach)..(reach + 1) {
       for dx in (-reach)..(reach + 1) {
         let d = Math.sqrt((f64)(dx * dx + dy * dy)) * this.pitch
         if d < cls.claimVia - 0.000001 {
           cls.viaOffX.add(dx)
           cls.viaOffY.add(dy)
+        }
+        if d < holes - 0.000001 {
+          cls.holeOffX.add(dx)
+          cls.holeOffY.add(dy)
         }
       }
     }
@@ -834,7 +1151,7 @@ class Autorouter {
     for o in this.obstacles {
       let m = Math.max(cls.clearance, o.margin)
       let needTrack = m + cls.width / 2.0 + o.r
-      let needVia = m + cls.viaDiameter / 2.0 + o.r
+      let needVia = if o.hole { this.input.holeToHole + cls.viaDrill / 2.0 + o.r } else { m + cls.viaDiameter / 2.0 + o.r }
       for k in 0..this.layers {
         if (o.trackLayers & arBit(k)) != 0 {
           this.block(cls.blk, k * this.cells, o, needTrack)
@@ -866,7 +1183,15 @@ class Autorouter {
 
   // ---- Claims ----
 
+  // How many other nets claim a node.
   private fn foreign(node: i32, net: i32): i32 {
+    let by = this.claimBy[node]
+    if by == 0 || by == net {
+      return 0
+    }
+    if by > 0 {
+      return 1
+    }
     var n = 0
     var k = this.claimHead[node]
     while k >= 0 {
@@ -879,18 +1204,28 @@ class Autorouter {
   }
 
   private fn addClaim(node: i32, net: i32) {
-    var k = 0
+    var k = this.claimHead[node]
+    while k >= 0 {
+      if this.claimNet[k] == net {
+        this.claimCount[k] = this.claimCount[k] + 1
+        return
+      }
+      k = this.claimNext[k]
+    }
     if this.claimFree.count > 0 {
       k = this.claimFree[this.claimFree.count - 1]
       this.claimFree.removeAt(this.claimFree.count - 1)
       this.claimNet[k] = net
+      this.claimCount[k] = 1
       this.claimNext[k] = this.claimHead[node]
     } else {
       k = this.claimNet.count
       this.claimNet.add(net)
+      this.claimCount.add(1)
       this.claimNext.add(this.claimHead[node])
     }
     this.claimHead[node] = k
+    this.claimBy[node] = if this.claimNext[k] < 0 { net } else { -1 }
   }
 
   private fn removeClaim(node: i32, net: i32) {
@@ -898,12 +1233,22 @@ class Autorouter {
     var k = this.claimHead[node]
     while k >= 0 {
       if this.claimNet[k] == net {
+        this.claimCount[k] = this.claimCount[k] - 1
+        if this.claimCount[k] > 0 {
+          return
+        }
         if prev < 0 {
           this.claimHead[node] = this.claimNext[k]
         } else {
           this.claimNext[prev] = this.claimNext[k]
         }
         this.claimFree.add(k)
+        let head = this.claimHead[node]
+        if head < 0 {
+          this.claimBy[node] = 0
+        } else if this.claimNext[head] < 0 {
+          this.claimBy[node] = this.claimNet[head]
+        }
         return
       }
       prev = k
@@ -911,23 +1256,16 @@ class Autorouter {
     }
   }
 
-  private fn release(c: ArConn) {
-    for node in c.claimed {
-      this.removeClaim(node, c.net)
-    }
-    c.claimed.clear()
-  }
 
-  private fn mark(c: ArConn, node: i32) {
+  private fn mark(into: List<i32>, node: i32) {
     if this.markStamp[node] != this.markGen {
       this.markStamp[node] = this.markGen
-      this.addClaim(node, c.net)
-      c.claimed.add(node)
+      into.add(node)
     }
   }
 
   // The cells within `radius` of a segment, on a layer.
-  private fn markSegment(c: ArConn, layer: i32, ax: f64, ay: f64, bx: f64, by: f64, radius: f64) {
+  private fn markSegment(into: List<i32>, layer: i32, ax: f64, ay: f64, bx: f64, by: f64, radius: f64) {
     let reach = radius - 0.000001
     let x0 = Math.max(0, arFloor((Math.min(ax, bx) - reach - this.originX) / this.pitch))
     let x1 = Math.min(this.gw - 1, arFloor((Math.max(ax, bx) + reach - this.originX) / this.pitch) + 1)
@@ -938,7 +1276,7 @@ class Autorouter {
         let x = this.originX + (f64)cx * this.pitch
         let y = this.originY + (f64)cy * this.pitch
         if pointSegment(x, y, ax, ay, bx, by) < reach {
-          this.mark(c, layer * this.cells + cy * this.gw + cx)
+          this.mark(into, layer * this.cells + cy * this.gw + cx)
         }
       }
     }
@@ -950,37 +1288,36 @@ class Autorouter {
   private fn centreX(node: i32): f64 => this.originX + (f64)this.cellX(node) * this.pitch
   private fn centreY(node: i32): f64 => this.originY + (f64)this.cellY(node) * this.pitch
 
-  // A routed path takes its claims: its segments on each layer and its vias on every layer.
-  private fn claimPath(c: ArConn) {
+  // What a way claims: the nodes round its segments on each layer, and round its vias on every layer.
+  private fn claimsOf(c: ArConn, r: ArRoute): List<i32> {
+    let into = List<i32>()
     let cls = this.classes[c.cls]
     this.markGen += 1
     // The stubs from the pads' centres are copper too: the cells beside them are not free for other nets.
-    let stubs = List<List<f64>>()
-    stubs.add(c.src[c.srcAt].stub)
-    stubs.add(c.dst[c.dstAt].stub)
-    let stubLayers = List<i32>()
-    stubLayers.add(this.layerOf(c.path[0]))
-    stubLayers.add(this.layerOf(c.path[c.path.count - 1]))
-    for s in 0..2 {
-      let pts = stubs[s]
-      for j in 0..(pts.count / 2 - 1) {
-        this.markSegment(c, stubLayers[s], pts[2 * j], pts[2 * j + 1], pts[2 * j + 2], pts[2 * j + 3], cls.claimTrack)
-      }
-    }
-    for i in 0..c.path.count {
-      let a = c.path[i]
-      if i + 1 < c.path.count {
-        let b = c.path[i + 1]
+    this.markLine(into, this.layerOf(r.path[0]), r.head, cls.claimTrack)
+    this.markLine(into, this.layerOf(r.path[r.path.count - 1]), r.tail, cls.claimTrack)
+    for i in 0..r.path.count {
+      let a = r.path[i]
+      if i + 1 < r.path.count {
+        let b = r.path[i + 1]
         if this.layerOf(a) == this.layerOf(b) {
-          this.markSegment(c, this.layerOf(a), this.centreX(a), this.centreY(a), this.centreX(b), this.centreY(b), cls.claimTrack)
+          this.markSegment(into, this.layerOf(a), this.centreX(a), this.centreY(a), this.centreX(b), this.centreY(b), cls.claimTrack)
         } else {
           for k in 0..this.layers {
-            this.markSegment(c, k, this.centreX(a), this.centreY(a), this.centreX(a), this.centreY(a), cls.claimVia)
+            this.markSegment(into, k, this.centreX(a), this.centreY(a), this.centreX(a), this.centreY(a), cls.claimVia)
           }
+          this.mark(into, this.holesAt + a % this.cells)
         }
       } else {
-        this.markSegment(c, this.layerOf(a), this.centreX(a), this.centreY(a), this.centreX(a), this.centreY(a), cls.claimTrack)
+        this.markSegment(into, this.layerOf(a), this.centreX(a), this.centreY(a), this.centreX(a), this.centreY(a), cls.claimTrack)
       }
+    }
+    return into
+  }
+
+  private fn markLine(into: List<i32>, layer: i32, pts: List<f64>, radius: f64) {
+    for j in 0..(pts.count / 2 - 1) {
+      this.markSegment(into, layer, pts[2 * j], pts[2 * j + 1], pts[2 * j + 2], pts[2 * j + 3], radius)
     }
   }
 
@@ -1040,8 +1377,7 @@ class Autorouter {
   }
 
   // The cells round a pad that its track can start from: free for the net, and with a clean stub from the pad's centre.
-  private fn terminals(c: ArConn, padId: i32): List<ArTerm> {
-    let pad = this.padOf(padId)
+  private fn terminals(c: ArConn, pad: AutoPad): List<ArTerm> {
     let cls = this.classes[c.cls]
     var extent = pad.size / 2.0
     if pad.shape == 1 {
@@ -1107,6 +1443,8 @@ class Autorouter {
         t.node = node
         t.cost = dists[i] / this.pitch
         t.stub = stub
+        this.markGen += 1
+        this.markLine(t.near, layer, stub, this.pitch)
         terms.add(t)
       }
       i += 1
@@ -1114,86 +1452,117 @@ class Autorouter {
     return terms
   }
 
+  // What hangs together with a pad before the run is as good as the pad: its other pads, and any place on its tracks and vias.
+  private fn addFixed(c: ArConn, p: i32, terms: List<ArTerm>) {
+    for id in this.world.clusterItems(this.world.clusterOf(p)) {
+      if id >= this.pads.count {
+        this.alongFixed(c, this.fixed[id - this.pads.count], terms)
+      } else if id != p && this.input.pads[id].net == c.net {
+        for t in this.terminals(c, this.input.pads[id]) {
+          terms.add(t)
+        }
+      }
+    }
+  }
+
+  // The cells beside a track that is there, each with the short way to its nearest point.
+  private fn alongFixed(c: ArConn, o: ArObs, terms: List<ArTerm>) {
+    if o.net != c.net {
+      return
+    }
+    let cls = this.classes[c.cls]
+    let reach = this.pitch * 0.75
+    let x0 = Math.max(0, arFloor((Math.min(o.x0, o.x1) - reach - this.originX) / this.pitch) + 1)
+    let x1 = Math.min(this.gw - 1, arFloor((Math.max(o.x0, o.x1) + reach - this.originX) / this.pitch))
+    let y0 = Math.max(0, arFloor((Math.min(o.y0, o.y1) - reach - this.originY) / this.pitch) + 1)
+    let y1 = Math.min(this.gh - 1, arFloor((Math.max(o.y0, o.y1) + reach - this.originY) / this.pitch))
+    let dx = o.x1 - o.x0
+    let dy = o.y1 - o.y0
+    let len2 = dx * dx + dy * dy
+    for cy in y0..(y1 + 1) {
+      for cx in x0..(x1 + 1) {
+        let x = this.originX + (f64)cx * this.pitch
+        let y = this.originY + (f64)cy * this.pitch
+        let d = pointSegment(x, y, o.x0, o.y0, o.x1, o.y1)
+        if d > reach {
+          continue
+        }
+        let at = if len2 > 0.0 { Math.max(0.0, Math.min(1.0, ((x - o.x0) * dx + (y - o.y0) * dy) / len2)) } else { 0.0 }
+        let stub = List<f64>()
+        if d > 0.000001 {
+          stub.add(o.x0 + at * dx)
+          stub.add(o.y0 + at * dy)
+          stub.add(x)
+          stub.add(y)
+        }
+        for k in 0..this.layers {
+          let node = k * this.cells + cy * this.gw + cx
+          if (o.trackLayers & this.bits[k]) != 0 && this.staticFree(cls, node, c.net) && (stub.count == 0 || this.stubOk(c.net, k, cls.width, stub)) {
+            let t = ArTerm()
+            t.node = node
+            t.cost = d / this.pitch
+            t.stub = stub
+            this.markGen += 1
+            this.markLine(t.near, k, stub, this.pitch)
+            terms.add(t)
+          }
+        }
+      }
+    }
+  }
+
   // ---- The search ----
 
   private fn heapPush(f: f64, n: i32) {
-    this.heapF.add(f)
-    this.heapN.add(n)
-    var i = this.heapF.count - 1
+    let heapF = this.heapF
+    let heapN = this.heapN
+    var i = this.heapCount
+    this.heapCount = i + 1
+    if i == heapF.count {
+      heapF.add(f)
+      heapN.add(n)
+    }
     while i > 0 {
       let p = (i - 1) / 2
-      if this.heapF[p] <= this.heapF[i] {
+      if heapF[p] <= f {
         break
       }
-      let tf = this.heapF[p]
-      let tn = this.heapN[p]
-      this.heapF[p] = this.heapF[i]
-      this.heapN[p] = this.heapN[i]
-      this.heapF[i] = tf
-      this.heapN[i] = tn
+      heapF[i] = heapF[p]
+      heapN[i] = heapN[p]
       i = p
     }
+    heapF[i] = f
+    heapN[i] = n
   }
 
-  // Takes the smallest entry off; its node is `heapN[heapN.count]` no more: returned through `popped`.
-  private var popped: i32 = 0
-
-  private fn heapPop() {
-    this.popped = this.heapN[0]
-    let last = this.heapF.count - 1
-    this.heapF[0] = this.heapF[last]
-    this.heapN[0] = this.heapN[last]
-    this.heapF.removeAt(last)
-    this.heapN.removeAt(last)
-    let n = this.heapF.count
+  // Takes the smallest entry off and gives its node.
+  private fn heapPop(): i32 {
+    let heapF = this.heapF
+    let heapN = this.heapN
+    let top = heapN[0]
+    let n = this.heapCount - 1
+    this.heapCount = n
+    let f = heapF[n]
+    let node = heapN[n]
     var i = 0
     while true {
-      let l = 2 * i + 1
-      let r = l + 1
-      var m = i
-      if l < n && this.heapF[l] < this.heapF[m] {
-        m = l
-      }
-      if r < n && this.heapF[r] < this.heapF[m] {
-        m = r
-      }
-      if m == i {
+      var m = 2 * i + 1
+      if m >= n {
         break
       }
-      let tf = this.heapF[m]
-      let tn = this.heapN[m]
-      this.heapF[m] = this.heapF[i]
-      this.heapN[m] = this.heapN[i]
-      this.heapF[i] = tf
-      this.heapN[i] = tn
+      if m + 1 < n && heapF[m + 1] < heapF[m] {
+        m += 1
+      }
+      if heapF[m] >= f {
+        break
+      }
+      heapF[i] = heapF[m]
+      heapN[i] = heapN[m]
       i = m
     }
-  }
-
-  // Whether the step from (ux, uy) in direction `d` keeps clear of what is fixed. A step is stored at its lower end, in the forward direction.
-  private fn stepFree(cls: ArClass, layer: i32, ux: i32, uy: i32, d: i32, net: i32): bool {
-    var x = ux
-    var y = uy
-    var k = 0
-    if d == 2 {
-      k = 1
-    } else if d == 4 {
-      k = 2
-    } else if d == 5 {
-      k = 3
-    } else if d == 1 || d == 3 || d == 6 || d == 7 {
-      x = ux + this.dirX[d]
-      y = uy + this.dirY[d]
-      if d == 3 {
-        k = 1
-      } else if d == 6 {
-        k = 3
-      } else if d == 7 {
-        k = 2
-      }
-    }
-    let b = cls.eblk[(layer * this.cells + y * this.gw + x) * 4 + k]
-    return b == 0 || b == net
+    heapF[i] = f
+    heapN[i] = node
+    return top
   }
 
   private fn staticFree(cls: ArClass, node: i32, net: i32): bool {
@@ -1201,155 +1570,360 @@ class Autorouter {
     return b == 0 || b == net
   }
 
-  // The distance in pitches from a cell to the nearest goal, as steps in eight directions.
-  private fn estimate(c: ArConn, x: i32, y: i32): f64 {
-    var best = 1.0e300
-    for t in c.dst {
-      let dx = Math.abs(this.cellX(t.node) - x)
-      let dy = Math.abs(this.cellY(t.node) - y)
-      let lo = Math.min(dx, dy)
-      let hi = Math.max(dx, dy)
-      best = Math.min(best, (f64)(hi - lo) + (f64)lo * 1.41421356)
-    }
-    return best
+  // The weights of the negotiation: the others' claims cost, and so does what was fought over before.
+  private fn negotiating() {
+    this.hard = false
+    this.useHist = true
+    this.present = this.presentFactor
+    this.viaCost = this.input.viaCost
+    this.wayCost = this.input.wrongWayCost
   }
 
-  // A* from the source cells to the goal cells; fills `c.path`. `window` limits the search to the connection's neighbourhood.
-  private fn search(c: ArConn, window: bool): bool {
+  // The weights a board is judged by, with the claims as walls or at a price.
+  private fn judging(hard: bool, price: f64, useHist: bool) {
+    this.hard = hard
+    this.useHist = useHist
+    this.present = price
+    this.viaCost = this.input.finalViaCost
+    this.wayCost = this.input.finalWrongWayCost
+  }
+
+  // Whether the search may begin or end at a cell of a pad: always, or with walls when others leave it free, the way to it too.
+  private fn usable(t: ArTerm, net: i32, width: f64): bool {
+    if !this.hard {
+      return true
+    }
+    let claimBy = this.claimBy
+    let by = claimBy[t.node]
+    if by != 0 && by != net {
+      return false
+    }
+    for node in t.near {
+      let near = claimBy[node]
+      if near != 0 && near != net {
+        return !this.router.violates(this.lineResult(net, this.layerOf(t.node), width, t.stub))
+      }
+    }
+    return true
+  }
+
+  private fn addGoal(node: i32, cost: f64, who: i32) {
+    if this.goalSeen[node] != this.searchGen || cost < this.goalCost[node] {
+      this.goalSeen[node] = this.searchGen
+      this.goalCost[node] = cost
+      this.goalWho[node] = who
+    }
+  }
+
+  // A box round more of where the search ends: the last box again when `grow`.
+  private fn addBox(x: i32, y: i32, mask: i32, grow: bool) {
+    let i = this.goalX0.count - 1
+    if grow {
+      this.goalX0[i] = Math.min(this.goalX0[i], x)
+      this.goalY0[i] = Math.min(this.goalY0[i], y)
+      this.goalX1[i] = Math.max(this.goalX1[i], x)
+      this.goalY1[i] = Math.max(this.goalY1[i], y)
+      this.goalLayers[i] = this.goalLayers[i] | mask
+      return
+    }
+    this.goalX0.add(x)
+    this.goalY0.add(y)
+    this.goalX1.add(x)
+    this.goalY1.add(y)
+    this.goalLayers.add(mask)
+  }
+
+  // Where the search for `c` ends: marks the nodes, and boxes round them for the estimate.
+  private fn aim(c: ArConn) {
+    this.goalX0.clear()
+    this.goalY0.clear()
+    this.goalX1.clear()
+    this.goalY1.clear()
+    this.goalLayers.clear()
+    let width = this.classes[c.cls].width
+    for p in this.goalPads {
+      var some = false
+      for t in this.pads[p].terms {
+        if this.usable(t, c.net, width) {
+          this.addGoal(t.node, t.cost, -1 - p)
+          this.addBox(this.cellX(t.node), this.cellY(t.node), this.bits[this.layerOf(t.node)], some)
+          some = true
+        }
+      }
+    }
+    for at in this.goalConns {
+      let r = this.conns[at].route
+      for node in r.on {
+        this.addGoal(node, 0.0, at)
+      }
+      // A box per stretch that is narrow or short, on one layer.
+      var layer = -1
+      for node in r.path {
+        let x = this.cellX(node)
+        let y = this.cellY(node)
+        let l = this.layerOf(node)
+        var grow = l == layer
+        if grow {
+          let i = this.goalX0.count - 1
+          let w = Math.max(this.goalX1[i], x) - Math.min(this.goalX0[i], x)
+          let h = Math.max(this.goalY1[i], y) - Math.min(this.goalY0[i], y)
+          grow = Math.min(w, h) <= 3 || Math.max(w, h) <= 8
+        }
+        this.addBox(x, y, this.bits[l], grow)
+        layer = l
+      }
+    }
+    // Every step of the search asks all of them: no more than a few.
+    while this.goalX0.count > 20 {
+      let n = this.goalX0.count
+      let half = (n + 1) / 2
+      for i in 0..half {
+        let a = 2 * i
+        let b = Math.min(2 * i + 1, n - 1)
+        this.goalX0[i] = Math.min(this.goalX0[a], this.goalX0[b])
+        this.goalY0[i] = Math.min(this.goalY0[a], this.goalY0[b])
+        this.goalX1[i] = Math.max(this.goalX1[a], this.goalX1[b])
+        this.goalY1[i] = Math.max(this.goalY1[a], this.goalY1[b])
+        this.goalLayers[i] = this.goalLayers[a] | this.goalLayers[b]
+      }
+      while this.goalX0.count > half {
+        this.goalX0.removeAt(this.goalX0.count - 1)
+        this.goalY0.removeAt(this.goalY0.count - 1)
+        this.goalX1.removeAt(this.goalX1.count - 1)
+        this.goalY1.removeAt(this.goalY1.count - 1)
+        this.goalLayers.removeAt(this.goalLayers.count - 1)
+      }
+    }
+  }
+
+  // A node where the search begins; `who` says what stands there, as a route's ends do.
+  private fn begin(node: i32, cost: f64, who: i32) {
+    if this.seen[node] != this.searchGen || cost < this.gScore[node] {
+      this.seen[node] = this.searchGen
+      this.gScore[node] = cost
+      this.parent[node] = -2 - (who + this.pads.count)
+      this.heapPush(cost + this.estimate(this.cellX(node), this.cellY(node), this.layerOf(node)), node)
+    }
+  }
+
+  // The least it can cost from a cell to where the search ends, in pitches, and a hair more: of ways that cost the same, the search then goes
+  // on with the one that is furthest.
+  private fn estimate(x: i32, y: i32, layer: i32): f64 {
+    var best = 1.0e300
+    for i in 0..this.goalX0.count {
+      var dx = 0
+      if x < this.goalX0[i] {
+        dx = this.goalX0[i] - x
+      } else if x > this.goalX1[i] {
+        dx = x - this.goalX1[i]
+      }
+      var dy = 0
+      if y < this.goalY0[i] {
+        dy = this.goalY0[i] - y
+      } else if y > this.goalY1[i] {
+        dy = y - this.goalY1[i]
+      }
+      var d = if dx > dy { (f64)dx + (f64)dy * 0.41421356 } else { (f64)dy + (f64)dx * 0.41421356 }
+      if (this.goalLayers[i] & this.bits[layer]) == 0 {
+        d += this.viaCost
+      }
+      if d < best {
+        best = d
+      }
+    }
+    return best * 1.001
+  }
+
+  // A* from where `sides` says to where it says; `foundCost` is what the way costs. `window` limits the search to the connection's
+  // neighbourhood, and nothing dearer than `limit` is looked for.
+  private fn search(c: ArConn, window: bool, limit: f64): ArRoute? {
     let cls = this.classes[c.cls]
     let net = c.net
     this.searchGen += 1
     let gen = this.searchGen
-    this.heapF.clear()
-    this.heapN.clear()
-    var minX = 1000000000
-    var minY = 1000000000
-    var maxX = -1000000000
-    var maxY = -1000000000
-    for t in c.dst {
-      this.goalSeen[t.node] = gen
-      minX = Math.min(minX, this.cellX(t.node))
-      maxX = Math.max(maxX, this.cellX(t.node))
-      minY = Math.min(minY, this.cellY(t.node))
-      maxY = Math.max(maxY, this.cellY(t.node))
+    this.heapCount = 0
+    this.aim(c)
+    if this.goalX0.count == 0 {
+      return null
     }
-    for t in c.src {
-      minX = Math.min(minX, this.cellX(t.node))
-      maxX = Math.max(maxX, this.cellX(t.node))
-      minY = Math.min(minY, this.cellY(t.node))
-      maxY = Math.max(maxY, this.cellY(t.node))
-      this.seen[t.node] = gen
-      this.gScore[t.node] = t.cost
-      this.parent[t.node] = -1
-      this.heapPush(t.cost + this.estimate(c, this.cellX(t.node), this.cellY(t.node)), t.node)
+    let blk = cls.blk
+    let eblk = cls.eblk
+    let vblk = cls.vblk
+    let claimBy = this.claimBy
+    let gScore = this.gScore
+    let parent = this.parent
+    let seen = this.seen
+    let closed = this.closed
+    let hist = this.hist
+    let cells = this.cells
+    let gw = this.gw
+    let walls = this.hard
+    let present = this.present
+    let useHist = this.useHist
+    let viaCost = this.viaCost
+    let wayCost = this.wayCost
+    // The search ends at one node more, which stands for what it looks for.
+    let sink = this.layers * cells
+    for p in this.startPads {
+      for t in this.pads[p].terms {
+        if this.usable(t, net, cls.width) {
+          this.begin(t.node, t.cost + (if walls { 0.0 } else { present * (f64)this.foreign(t.node, net) }), -1 - p)
+        }
+      }
+    }
+    for at in this.startConns {
+      for node in this.conns[at].route.on {
+        this.begin(node, 0.0, at)
+      }
     }
     var wx0 = 0
     var wy0 = 0
-    var wx1 = this.gw - 1
+    var wx1 = gw - 1
     var wy1 = this.gh - 1
     if window {
-      let margin = 24
-      wx0 = Math.max(0, minX - margin)
-      wy0 = Math.max(0, minY - margin)
-      wx1 = Math.min(this.gw - 1, maxX + margin)
-      wy1 = Math.min(this.gh - 1, maxY + margin)
+      let a = this.input.pads[c.fromPad]
+      let b = this.input.pads[c.toPad]
+      wx0 = Math.max(wx0, arFloor((Math.min(a.x, b.x) - this.originX) / this.pitch) - 26)
+      wy0 = Math.max(wy0, arFloor((Math.min(a.y, b.y) - this.originY) / this.pitch) - 26)
+      wx1 = Math.min(wx1, arFloor((Math.max(a.x, b.x) - this.originX) / this.pitch) + 26)
+      wy1 = Math.min(wy1, arFloor((Math.max(a.y, b.y) - this.originY) / this.pitch) + 26)
     }
-    let present = this.presentFactor
-    while this.heapF.count > 0 {
-      let f = this.heapF[0]
-      this.heapPop()
-      let u = this.popped
-      let g = this.gScore[u]
-      let ux = this.cellX(u)
-      let uy = this.cellY(u)
-      let ul = this.layerOf(u)
-      if f > g + this.estimate(c, ux, uy) + 0.000001 {
-        // A stale entry: the node was reached better since.
+    let apart = walls || present > 0.0
+    while this.heapCount > 0 {
+      if this.heapF[0] > limit {
+        return null
+      }
+      let u = this.heapPop()
+      if closed[u] == gen {
         continue
       }
-      if this.goalSeen[u] == gen {
-        // The path, back to its source.
-        let rev = List<i32>()
-        var at = u
-        while at >= 0 {
-          rev.add(at)
-          at = this.parent[at]
-        }
-        c.path.clear()
-        var i = rev.count - 1
-        while i >= 0 {
-          c.path.add(rev[i])
-          i -= 1
-        }
-        return true
+      closed[u] = gen
+      let g = gScore[u]
+      if u == sink {
+        this.foundCost = g
+        return this.trace(parent[sink])
       }
-      let base = ul * this.cells
+      if this.goalSeen[u] == gen {
+        let done = g + this.goalCost[u]
+        if seen[sink] != gen || done < gScore[sink] {
+          seen[sink] = gen
+          gScore[sink] = done
+          parent[sink] = u
+          this.heapPush(done, sink)
+        }
+      }
+      let ul = u / cells
+      let cell = u - ul * cells
+      let uy = cell / gw
+      let ux = cell - uy * gw
+      let dir = this.layerDir[ul]
       for d in 0..8 {
         let nx = ux + this.dirX[d]
         let ny = uy + this.dirY[d]
         if nx < wx0 || nx > wx1 || ny < wy0 || ny > wy1 {
           continue
         }
-        let v = base + ny * this.gw + nx
-        if !this.staticFree(cls, v, net) || !this.stepFree(cls, ul, ux, uy, d, net) {
+        let v = u + this.dirN[d]
+        if closed[v] == gen {
           continue
         }
+        let b = blk[v]
+        if b != 0 && b != net {
+          continue
+        }
+        // A step is stored at its lower end, in the forward direction.
+        let s = eblk[(if this.dirBack[d] { v } else { u }) * 4 + this.dirK[d]]
+        if s != 0 && s != net {
+          continue
+        }
+        let by = claimBy[v]
         var len = 1.0
-        var crowd = this.foreign(v, net)
-        var hist = this.hist[v]
-        if d >= 4 {
-          // A diagonal step passes between two cells: their claims count (a track on one of them is too close).
-          let s1 = base + uy * this.gw + nx
-          let s2 = base + ny * this.gw + ux
-          len = 1.41421356
-          crowd += this.foreign(s1, net) + this.foreign(s2, net)
-          hist += this.hist[s1] + this.hist[s2]
-        } else {
-          let dir = this.layerDir[ul]
-          if (dir == 0 && d >= 2) || (dir == 1 && d < 2) {
-            len += this.input.wrongWayCost
+        var crowd = 0
+        if by != 0 && by != net {
+          if walls {
+            continue
           }
+          crowd = this.foreign(v, net)
         }
-        if this.hardClaims && crowd > 0 {
-          continue
+        var old = if useHist { hist[v] } else { 0.0 }
+        if d >= 4 {
+          // A slanted step passes between two cells: their claims count (a track on one of them is too close).
+          let s1 = u + this.dirX[d]
+          let s2 = v - this.dirX[d]
+          let b1 = claimBy[s1]
+          let b2 = claimBy[s2]
+          if (b1 != 0 && b1 != net) || (b2 != 0 && b2 != net) {
+            if walls {
+              continue
+            }
+            crowd += this.foreign(s1, net) + this.foreign(s2, net)
+          }
+          len = 1.41421356
+          if useHist {
+            old += hist[s1] + hist[s2]
+          }
+        } else if (dir == 0 && d >= 2) || (dir == 1 && d < 2) {
+          len += wayCost
         }
-        let step = len * (1.0 + present * (f64)crowd) + hist
-        let ng = g + step
-        if this.seen[v] != gen || ng < this.gScore[v] - 0.0000001 {
-          this.seen[v] = gen
-          this.gScore[v] = ng
-          this.parent[v] = u
-          this.heapPush(ng + this.estimate(c, nx, ny), v)
+        let ng = g + len * (1.0 + present * (f64)crowd) + old
+        if seen[v] != gen || ng < gScore[v] - 0.0000001 {
+          seen[v] = gen
+          gScore[v] = ng
+          parent[v] = u
+          this.heapPush(ng + this.estimate(nx, ny, ul), v)
         }
       }
       // A via: every other layer, at this cell, when it is free for a via and for a track on the other layer.
       if this.layers > 1 {
-        let cell = u % this.cells
-        let vb = cls.vblk[cell]
+        let vb = vblk[cell]
         if vb == 0 || vb == net {
-          var crowd = 0
-          var hist = 0.0
+          var worth = false
           for k in 0..this.layers {
-            for o in 0..cls.viaOffX.count {
-              let ox = ux + cls.viaOffX[o]
-              let oy = uy + cls.viaOffY[o]
-              if ox >= 0 && ox < this.gw && oy >= 0 && oy < this.gh {
-                crowd += this.foreign(k * this.cells + oy * this.gw + ox, net)
+            let v = k * cells + cell
+            if k != ul && closed[v] != gen && (seen[v] != gen || g + viaCost < gScore[v]) {
+              worth = true
+            }
+          }
+          if worth {
+            var crowd = 0
+            var old = 0.0
+            for k in 0..this.layers {
+              for o in 0..cls.viaOffX.count {
+                let ox = ux + cls.viaOffX[o]
+                let oy = uy + cls.viaOffY[o]
+                if ox >= 0 && ox < gw && oy >= 0 && oy < this.gh && !(walls && crowd > 0) {
+                  crowd += this.foreign(k * cells + oy * gw + ox, net)
+                }
+              }
+              if useHist {
+                old += hist[k * cells + cell]
               }
             }
-            hist += this.hist[k * this.cells + cell]
-          }
-          let step = this.input.viaCost * (1.0 + present * (f64)crowd) + hist
-          for k in 0..this.layers {
-            if k != ul && !(this.hardClaims && crowd > 0) {
-              let v = k * this.cells + cell
-              if this.staticFree(cls, v, net) {
-                let ng = g + step
-                if this.seen[v] != gen || ng < this.gScore[v] - 0.0000001 {
-                  this.seen[v] = gen
-                  this.gScore[v] = ng
-                  this.parent[v] = u
-                  this.heapPush(ng + this.estimate(c, ux, uy), v)
+            // No hole too close to another, of its own net neither.
+            var tooClose = false
+            if apart {
+              for o in 0..cls.holeOffX.count {
+                let ox = ux + cls.holeOffX[o]
+                let oy = uy + cls.holeOffY[o]
+                if ox >= 0 && ox < gw && oy >= 0 && oy < this.gh {
+                  let by = claimBy[this.holesAt + oy * gw + ox]
+                  if by == net || (walls && by != 0) {
+                    tooClose = true
+                  } else if by != 0 {
+                    crowd += 1
+                  }
+                }
+              }
+            }
+            if !tooClose && !(walls && crowd > 0) {
+              let ng = g + viaCost * (1.0 + present * (f64)crowd) + old
+              for k in 0..this.layers {
+                let v = k * cells + cell
+                if k != ul && closed[v] != gen && this.staticFree(cls, v, net) && (seen[v] != gen || ng < gScore[v] - 0.0000001) {
+                  seen[v] = gen
+                  gScore[v] = ng
+                  parent[v] = u
+                  this.heapPush(ng + this.estimate(ux, uy, k), v)
                 }
               }
             }
@@ -1357,51 +1931,535 @@ class Autorouter {
         }
       }
     }
+    return null
+  }
+
+  // The way back from where the search ended.
+  private fn trace(end: i32): ArRoute {
+    let rev = List<i32>()
+    var at = end
+    while at >= 0 {
+      rev.add(at)
+      at = this.parent[at]
+    }
+    let r = ArRoute()
+    r.headOn = -2 - at - this.pads.count
+    r.tailOn = this.goalWho[end]
+    var i = rev.count - 1
+    while i >= 0 {
+      let node = rev[i]
+      r.path.add(node)
+      if i > 0 && this.layerOf(rev[i - 1]) != this.layerOf(node) {
+        for k in 0..this.layers {
+          r.on.add(k * this.cells + node % this.cells)
+        }
+      } else if i == rev.count - 1 || this.layerOf(rev[i + 1]) == this.layerOf(node) {
+        r.on.add(node)
+      }
+      i -= 1
+    }
+    if r.headOn < 0 {
+      let t = this.termAt(-1 - r.headOn, r.path[0])
+      r.head = t.stub
+      r.ends += t.cost
+    }
+    if r.tailOn < 0 {
+      let t = this.termAt(-1 - r.tailOn, end)
+      r.tail = t.stub
+      r.ends += t.cost
+    }
+    return r
+  }
+
+  // The nearest way from a pad, or from what hangs together with it, to a node.
+  private fn termAt(pad: i32, node: i32): ArTerm {
+    var best = ArTerm()
+    best.cost = 1.0e300
+    for t in this.pads[pad].terms {
+      if t.node == node && t.cost < best.cost {
+        best = t
+      }
+    }
+    return best
+  }
+
+  // What the way that was found costs on a board where nothing is in its way: what a board is judged by.
+  private fn costOf(r: ArRoute): f64 {
+    var total = r.ends
+    for i in 1..r.path.count {
+      let a = r.path[i - 1]
+      let b = r.path[i]
+      let l = this.layerOf(b)
+      if this.layerOf(a) != l {
+        total += this.input.finalViaCost
+      } else {
+        let dx = this.cellX(a) != this.cellX(b)
+        let dy = this.cellY(a) != this.cellY(b)
+        if dx && dy {
+          total += 1.41421356
+        } else {
+          total += 1.0
+          if (this.layerDir[l] == 0 && dy) || (this.layerDir[l] == 1 && dx) {
+            total += this.input.finalWrongWayCost
+          }
+        }
+      }
+    }
+    return total
+  }
+
+  // ---- Negotiating ----
+
+  // Routes one connection: takes its way up and what branches off it, which then waits for its turn again, searches, and claims the new way.
+  private fn routeOne(c: ArConn) {
+    let up = List<i32>()
+    this.takeUp(c, up)
+    for at in up {
+      let o = this.conns[at]
+      if at != c.at && !o.waiting {
+        o.waiting = true
+        this.queue.add(at)
+      }
+    }
+    if c.dead {
+      return
+    }
+    this.fill(this.classes[c.cls])
+    for p in this.trees[c.tree].pads {
+      let pad = this.pads[p]
+      if !pad.ready {
+        pad.ready = true
+        pad.terms = this.terminals(c, this.input.pads[p])
+        this.addFixed(c, p, pad.terms)
+      }
+    }
+    var r = this.way(c, true, 1.0e300)
+    if r == null {
+      r = this.way(c, false, 1.0e300)
+    }
+    if r != null {
+      r.claimed = this.claimsOf(c, r)
+      this.lay(c, r)
+    } else {
+      // What others claim is no wall here, so nothing that is taken up can help.
+      c.dead = true
+    }
+  }
+
+  // After a pass: the connections that share claims go on the next queue, and the cells they share get history.
+  private fn endPass() {
+    this.queue = List<i32>()
+    this.queuePos = 0
+    for i in 0..this.conns.count {
+      let c = this.conns[i]
+      c.dirty = false
+      if c.laid {
+        for node in c.route.claimed {
+          if this.foreign(node, c.net) > 0 {
+            c.dirty = true
+            this.hist[node] = this.hist[node] + 0.5
+          }
+        }
+      }
+    }
+    var n = 0
+    for i in 0..this.conns.count {
+      if this.conns[i].dirty {
+        this.conns[i].waiting = true
+        n += 1
+        this.queue.add(i)
+      }
+    }
+    this.lastConflicts = n
+    if n == 0 || this.pass >= this.input.maxPasses {
+      this.startLaying()
+      return
+    }
+    this.pass += 1
+    this.presentFactor = this.presentFactor * 1.5
+    this.present = this.presentFactor
+  }
+
+  // ---- Laying what came of it ----
+
+  // The connections that share nothing first, then the others, the shortest first.
+  private fn startLaying() {
+    this.phase = 1
+    this.order = List<i32>()
+    this.orderAt = 0
+    for c in this.conns {
+      if !c.dirty {
+        this.order.add(c.at)
+      }
+    }
+    for c in this.conns {
+      if c.dirty {
+        this.order.add(c.at)
+      }
+    }
+    for c in this.conns {
+      c.planned = c.laid
+      if c.laid {
+        this.putAway(c)
+      }
+    }
+    this.cost = OPEN_COST * (f64)this.conns.count
+  }
+
+  // What its ends stand on comes first.
+  private fn layOne(c: ArConn) {
+    if c.laid || c.dead || !c.planned {
+      return
+    }
+    c.planned = false
+    let r = c.route
+    if r.headOn >= 0 {
+      this.layOne(this.conns[r.headOn])
+    }
+    if r.tailOn >= 0 {
+      this.layOne(this.conns[r.tailOn])
+    }
+    if this.stands(r) && this.build(c, r) && this.clear(r) {
+      this.lay(c, r)
+    } else {
+      this.left.add(c.at)
+    }
+  }
+
+  // Whether what a route's ends stand on is there.
+  private fn stands(r: ArRoute): bool => (r.headOn < 0 || this.conns[r.headOn].laid) && (r.tailOn < 0 || this.conns[r.tailOn].laid)
+
+  // Whether nothing of another net is too close to a route, and no hole to its holes.
+  private fn clear(r: ArRoute): bool => !this.router.violates(r.lines) && !(r.holes.lines.count > 0 && this.drills.violates(r.holes))
+
+  private fn lay(c: ArConn, r: ArRoute) {
+    c.route = r
+    c.laid = true
+    for node in r.claimed {
+      this.addClaim(node, c.net)
+    }
+    if r.lines.lines.count > 0 {
+      this.router.commit(r.lines)
+      for line in r.lines.lines {
+        this.ownerOf.set(line.id, c.at)
+      }
+    }
+    if r.holes.lines.count > 0 {
+      this.drills.commit(r.holes)
+    }
+    this.cost += r.cost - OPEN_COST
+  }
+
+  // Takes one route off the board, and nothing else.
+  private fn putAway(c: ArConn) {
+    c.laid = false
+    for node in c.route.claimed {
+      this.removeClaim(node, c.net)
+    }
+    for line in c.route.lines.lines {
+      this.router.removeItem(line.id)
+      this.ownerOf.remove(line.id)
+    }
+    for line in c.route.holes.lines {
+      this.drills.removeItem(line.id)
+    }
+    this.cost += OPEN_COST - c.route.cost
+  }
+
+  // Takes a route up with everything that branches off it; `up` gets them all.
+  private fn takeUp(c: ArConn, up: List<i32>) {
+    if !c.laid {
+      return
+    }
+    this.putAway(c)
+    up.add(c.at)
+    for at in this.trees[c.tree].conns {
+      let o = this.conns[at]
+      if o.laid && (o.route.headOn == c.at || o.route.tailOn == c.at) {
+        this.takeUp(o, up)
+      }
+    }
+  }
+
+  // Remembers the board when it is the best so far.
+  private fn keepBest() {
+    if this.cost > this.bestCost - 0.000001 {
+      return
+    }
+    this.bestCost = this.cost
+    this.lastGain = this.tries
+    for c in this.conns {
+      c.bestLaid = c.laid
+      c.best = c.route
+    }
+  }
+
+  // ---- The open ones take up what is in their way ----
+
+  // One open connection is laid through the copper of others where that is cheapest; what it hits is taken up and waits for its turn. What
+  // they fought over gets dearer, so the next one looks elsewhere. The pads and the board's own copper are never taken up.
+  private fn repairOne() {
+    let c = this.conns[this.left[0]]
+    this.left.removeAt(0)
+    if c.laid || c.dead {
+      return
+    }
+    this.tries += 1
+    this.judging(false, this.input.t1, true)
+    this.wayCost = this.input.t3
+    this.viaCost = this.input.t4
+    let r = this.way(c, false, 1.0e300)
+    if r == null {
+      c.dead = true
+      return
+    }
+    for node in r.path {
+      if this.foreign(node, c.net) > 0 {
+        this.hist[node] = this.hist[node] + this.input.t2
+      }
+    }
+    let inWay = List<i32>()
+    if this.build(c, r) && this.ownersOf(this.blockers(r), inWay) {
+      for at in inWay {
+        this.takeUp(this.conns[at], this.left)
+      }
+      if this.stands(r) {
+        this.lay(c, r)
+        this.keepBest()
+        return
+      }
+    } else {
+      // Something that stays is in the way: the next try goes elsewhere.
+      for node in r.path {
+        this.hist[node] = this.hist[node] + 2.0
+      }
+    }
+    this.left.add(c.at)
+  }
+
+  // The kernel's ids of what is too close to a route.
+  private fn blockers(r: ArRoute): List<i32> {
+    let ids = this.router.hits(r.lines)
+    if r.holes.lines.count > 0 {
+      for id in this.drills.hits(r.holes) {
+        ids.add(id)
+      }
+    }
+    return ids
+  }
+
+  // The connections whose copper the ids are, each once; false when one is nobody's.
+  private fn ownersOf(ids: List<i32>, into: List<i32>): bool {
+    for id in ids {
+      let at = this.ownerOf.get(id) ?? -1
+      if at < 0 {
+        return false
+      }
+      if !this.has(into, at) {
+        into.add(at)
+      }
+    }
+    return true
+  }
+
+  private fn has(list: List<i32>, value: i32): bool {
+    for v in list {
+      if v == value {
+        return true
+      }
+    }
     return false
   }
 
-  // Routes one connection: rips up its old path, searches, claims the new one.
-  private fn routeOne(c: ArConn) {
-    this.release(c)
-    c.path.clear()
-    let cls = this.classes[c.cls]
-    this.fill(cls)
-    if !c.prepared {
-      c.prepared = true
-      c.src = this.terminals(c, c.fromPad)
-      c.dst = this.terminals(c, c.toPad)
-    }
-    if c.state == 2 || c.src.count == 0 || c.dst.count == 0 {
-      c.state = 2
+  // ---- Improving ----
+
+  // A number from 0 up to `n`, the same ones in every run.
+  private fn random(n: i32): i32 {
+    this.chance = (this.chance * 16807) % 2147483647
+    return (i32)(this.chance % (i53)n)
+  }
+
+  // What a connection would cost from pad to pad with the board to itself.
+  private fn findIdeal(c: ArConn) {
+    c.ideal = 0.0
+    if c.dead {
       return
     }
-    var found = this.search(c, true)
-    if !found {
-      found = this.search(c, false)
+    this.judging(false, 0.0, false)
+    this.startPads.clear()
+    this.startConns.clear()
+    this.goalPads.clear()
+    this.goalConns.clear()
+    this.startPads.add(c.fromPad)
+    this.goalPads.add(c.toPad)
+    if this.search(c, false, 1.0e300) != null {
+      c.ideal = this.foundCost
     }
-    if !found {
-      c.state = 2
+  }
+
+  // What a connection costs at least: where its net has more of them it can branch off one, so less than from pad to pad.
+  private fn least(c: ArConn): f64 => if this.trees[c.tree].conns.count > 1 { c.ideal * this.input.t7 } else { c.ideal }
+
+  // The connection to begin with: an open one, or the one of a few that pays most over what it would cost alone.
+  private fn pickSeed(): i32 {
+    let left = List<i32>()
+    for c in this.conns {
+      if !c.laid && !c.dead {
+        left.add(c.at)
+      }
+    }
+    if left.count > 0 && this.random(2) == 0 {
+      return left[this.random(left.count)]
+    }
+    var pick = -1
+    var most = 0.3
+    for i in 0..3 {
+      let c = this.conns[this.random(this.conns.count)]
+      if c.laid && c.route.cost - this.least(c) > most {
+        most = c.route.cost - this.least(c)
+        pick = c.at
+      }
+    }
+    return pick
+  }
+
+  // Takes a connection up for a try, with what branches off it.
+  private fn lift(c: ArConn) {
+    let up = List<i32>()
+    this.takeUp(c, up)
+    for at in up {
+      this.tryAt.add(at)
+      this.tryRoute.add(this.conns[at].route)
+      this.tryLaid.add(true)
+    }
+  }
+
+  // One try: a connection and some that are near it or in its way are taken up and laid again, in another order. The board stays as it was
+  // when that does not make it better.
+  private fn improveOne() {
+    this.tries += 1
+    let seed = this.pickSeed()
+    if seed < 0 {
       return
     }
-    c.state = 1
-    let first = c.path[0]
-    let last = c.path[c.path.count - 1]
-    for i in 0..c.src.count {
-      if c.src[i].node == first {
-        c.srcAt = i
+    let c = this.conns[seed]
+    let before = this.cost
+    let most = before + this.input.slack + 0.000001
+    this.tryAt.clear()
+    this.tryRoute.clear()
+    this.tryLaid.clear()
+    let through = !c.laid || this.random(2) == 0
+    let near = if through { List<i32>() } else { this.neighbours(c) }
+    if c.laid {
+      this.lift(c)
+    } else {
+      this.tryAt.add(seed)
+      this.tryRoute.add(c.route)
+      this.tryLaid.add(false)
+    }
+    var ok = true
+    if through {
+      // The way it would like, with what is in it taken up.
+      ok = false
+      this.judging(false, 0.25 * (f64)(1 + this.random(16)), false)
+      let r = this.way(c, false, 1.0e300)
+      if r != null {
+        if this.build(c, r) && this.ownersOf(this.blockers(r), near) && near.count <= 8 {
+          for at in near {
+            this.lift(this.conns[at])
+          }
+          if this.stands(r) {
+            this.lay(c, r)
+            ok = true
+          }
+        }
+      }
+    } else {
+      for at in near {
+        this.lift(this.conns[at])
       }
     }
-    for i in 0..c.dst.count {
-      if c.dst[i].node == last {
-        c.dstAt = i
+    if ok && this.tryAt.count <= 14 {
+      // The others in any order, each the cheapest way that is left, as long as the whole can still come out better.
+      let rest = List<i32>()
+      var hope = 0.0
+      for at in this.tryAt {
+        let o = this.conns[at]
+        if !o.laid {
+          rest.add(at)
+          hope += OPEN_COST - this.least(o)
+        }
+      }
+      this.judging(true, 0.0, false)
+      while ok && rest.count > 0 {
+        let k = this.random(rest.count)
+        let o = this.conns[rest[k]]
+        rest.removeAt(k)
+        hope -= OPEN_COST - this.least(o)
+        let r = this.way(o, false, most - this.cost + OPEN_COST + hope)
+        if r != null {
+          if this.build(o, r) && this.clear(r) {
+            this.lay(o, r)
+          }
+        }
+        ok = this.cost - hope <= most
+      }
+      if ok && this.cost <= most {
+        this.keepBest()
+        return
       }
     }
-    this.claimPath(c)
+    for at in this.tryAt {
+      if this.conns[at].laid {
+        this.putAway(this.conns[at])
+      }
+    }
+    for i in 0..this.tryAt.count {
+      if this.tryLaid[i] {
+        this.lay(this.conns[this.tryAt[i]], this.tryRoute[i])
+      }
+    }
+    this.cost = before
+  }
+
+  // Some connections that pass near a place on the way of `c`.
+  private fn neighbours(c: ArConn): List<i32> {
+    let node = c.route.path[this.random(c.route.path.count)]
+    let x = this.cellX(node)
+    let y = this.cellY(node)
+    let reach = 4 + this.random(12)
+    let near = List<i32>()
+    for o in this.conns {
+      if o.laid && o.at != c.at {
+        var i = 0
+        var hit = false
+        while !hit && i < o.route.path.count {
+          let n = o.route.path[i]
+          let dx = Math.abs(this.cellX(n) - x)
+          let dy = Math.abs(this.cellY(n) - y)
+          let far = Math.max(dx, dy)
+          hit = far <= reach
+          // No node of this way can be nearer before this many steps.
+          i += Math.max(1, far - reach)
+        }
+        if hit {
+          near.add(o.at)
+        }
+      }
+    }
+    let some = List<i32>()
+    let want = this.random(6)
+    while some.count < want && near.count > 0 {
+      let k = this.random(near.count)
+      some.add(near[k])
+      near.removeAt(k)
+    }
+    return some
   }
 
   // ---- Stepping ----
 
-  // One bounded piece of work: a connection routed (or, once the negotiation is over, a connection checked and kept). False when done.
+  // One bounded piece of work; false when the router is done.
   fn step(): bool {
     if !this.started || this.phase == 2 {
       return false
@@ -1410,6 +2468,7 @@ class Autorouter {
       if this.queuePos < this.queue.count {
         let c = this.conns[this.queue[this.queuePos]]
         this.queuePos += 1
+        c.waiting = false
         if this.pass == 0 {
           this.pass = 1
         }
@@ -1421,119 +2480,147 @@ class Autorouter {
       return true
     }
     if this.phase == 1 {
-      if this.keepAt < this.conns.count {
-        this.keepOne(this.conns[this.keepAt])
-        this.keepAt += 1
+      if this.orderAt < this.order.count {
+        this.layOne(this.conns[this.order[this.orderAt]])
+        this.orderAt += 1
       }
-      if this.keepAt >= this.conns.count {
-        if this.rescue.count > 0 {
-          this.phase = 3
-          this.hardClaims = true
-          this.termLimit = 10
-        } else {
-          this.tighten()
-          this.phase = 2
-          return false
+      if this.orderAt >= this.order.count {
+        this.keepBest()
+        this.phase = 3
+        if this.input.t5 < 0.5 {
+          for i in 0..this.hist.count {
+            this.hist[i] = 0.0
+          }
         }
       }
       return true
     }
-    // The rescue: a connection that did not pass is routed again round everything that was kept (the kept claims are walls now).
-    if this.rescueAt < this.rescue.count {
-      let c = this.rescue[this.rescueAt]
-      this.rescueAt += 1
-      this.release(c)
-      c.state = 0
-      c.prepared = false
-      c.rescued = true
-      this.routeOne(c)
-      this.keepOne(c)
+    if this.phase == 3 {
+      if this.left.count > 0 && (f64)(this.tries - this.lastGain) <= 100.0 + this.input.t6 * (f64)this.conns.count {
+        this.repairOne()
+        return true
+      }
+      this.phase = 4
+      this.orderAt = 0
+      this.backToBest()
+      this.lastGain = this.tries
+      return true
     }
-    if this.rescueAt >= this.rescue.count {
-      this.tighten()
-      this.phase = 2
-      return false
+    if this.orderAt < this.conns.count {
+      this.findIdeal(this.conns[this.orderAt])
+      this.orderAt += 1
+      return true
     }
-    return true
+    if this.conns.count > 0 && this.tries - this.lastGain <= this.input.patience * this.conns.count && this.canGain() {
+      this.improveOne()
+      return true
+    }
+    this.finish()
+    return false
   }
 
-  // After a pass: the connections that share claims go on the next queue, and the cells they share get history.
-  private fn endPass() {
-    this.queue = List<i32>()
-    this.queuePos = 0
-    for i in 0..this.conns.count {
-      let c = this.conns[i]
-      c.dirty = false
-      if c.state == 1 {
-        for node in c.claimed {
-          if this.foreign(node, c.net) > 0 {
-            c.dirty = true
-            this.hist[node] = this.hist[node] + 0.5
-          }
+  // Whether any connection costs more than it would alone.
+  private fn canGain(): bool {
+    for c in this.conns {
+      if (!c.laid && !c.dead) || (c.laid && c.route.cost - this.least(c) > 0.3) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private fn backToBest() {
+    for c in this.conns {
+      if c.laid {
+        this.putAway(c)
+      }
+    }
+    for c in this.conns {
+      if c.bestLaid {
+        this.lay(c, c.best)
+      }
+    }
+    this.cost = this.bestCost
+  }
+
+  // The best board becomes the result, its tracks pulled tight.
+  private fn finish() {
+    this.phase = 2
+    this.keepBest()
+    this.backToBest()
+    this.tighten()
+    for c in this.conns {
+      if c.laid {
+        for t in c.route.tracks {
+          this.out.tracks.add(t)
+        }
+        for v in c.route.vias {
+          this.out.vias.add(v)
         }
       }
     }
-    var n = 0
-    for i in 0..this.conns.count {
-      if this.conns[i].dirty {
-        n += 1
-        this.queue.add(i)
+    // What was asked for and is not joined, by its copper or by what is reported already: so many of them as it takes to join the rest.
+    for tree in this.trees {
+      this.piecesOf(tree)
+    }
+    let dead = Map<i32, bool>()
+    for c in this.conns {
+      if c.dead {
+        dead.set(c.net, true)
       }
     }
-    this.lastConflicts = n
-    if n == 0 || this.pass >= this.input.maxPasses {
-      this.phase = 1
-      return
+    for q in this.asked {
+      let a = this.padAt.get(q.fromPad) ?? 0
+      let b = this.padAt.get(q.toPad) ?? 0
+      if this.find(a) == this.find(b) {
+        this.out.routed += 1
+      } else {
+        this.join(a, b)
+        let u = AutoUnrouted()
+        u.net = q.net
+        u.fromPad = q.fromPad
+        u.toPad = q.toPad
+        u.reason = if dead.get(q.net) ?? false { "no path" } else { "no room" }
+        this.out.unrouted.add(u)
+      }
     }
-    this.pass += 1
-    this.presentFactor = this.presentFactor * 1.5
   }
 
   fn progress(): AutoProgress {
     let p = AutoProgress()
     p.pass = this.pass
-    p.total = this.conns.count
+    p.total = this.asked.count
+    var all = true
     for c in this.conns {
-      if c.state == 1 {
+      if (this.phase < 3 && (c.laid || c.planned)) || (this.phase >= 3 && c.bestLaid) {
         p.routed += 1
+      } else {
+        all = false
       }
+    }
+    if all {
+      p.routed = p.total
     }
     p.conflicts = this.lastConflicts
     p.phase = this.phase
     return p
   }
 
-  // What is kept so far. Anything not yet checked is checked now, and the run is over.
+  // The best board so far, and the run is over. While negotiating nothing lies yet: what keeps its clearance is laid first.
   fn result(): AutoResult {
-    if this.started && this.phase < 2 {
+    if this.started && this.phase != 2 {
       if this.phase == 0 {
-        this.phase = 1
+        this.endPass()
+        if this.phase == 0 {
+          this.startLaying()
+        }
       }
-      while this.step() {
+      while this.phase == 1 {
+        this.step()
       }
+      this.finish()
     }
     return this.out
-  }
-
-  // ---- Keeping a connection ----
-
-  // The track (as the points of each layer) and vias of a path; true when the geometry is clean.
-  private fn keepOne(c: ArConn) {
-    if c.state != 1 || !this.buildAndKeep(c) {
-      if !c.rescued {
-        // Not yet: it gets a second go at the end, with the kept copper as walls.
-        this.rescue.add(c)
-        return
-      }
-      let u = AutoUnrouted()
-      u.net = c.net
-      u.fromPad = c.fromPad
-      u.toPad = c.toPad
-      u.reason = if c.state != 1 { "no path" } else { this.why }
-      this.out.unrouted.add(u)
-    } else {
-      this.out.routed += 1
-    }
   }
 
   private fn simplify(pts: List<f64>): List<f64> {
@@ -1570,19 +2657,23 @@ class Autorouter {
     return out
   }
 
-  // Turns the path into tracks and vias, checks them, and keeps them (in the kernel's world too) when clean.
-  private fn buildAndKeep(c: ArConn): bool {
+  // Makes the tracks and vias of a way; false when the edge or a keep-out is in its way.
+  private fn build(c: ArConn, r: ArRoute): bool {
     let cls = this.classes[c.cls]
     let rule = this.ruleOf(c.net)
-    let tracks = List<AutoTrackOut>()
-    let vias = List<AutoViaOut>()
-    var layer = this.layerOf(c.path[0])
+    let tracks = r.tracks
+    let vias = r.vias
+    var layer = this.layerOf(r.path[0])
     var pts = List<f64>()
-    for v in c.src[c.srcAt].stub {
+    for v in r.head {
       pts.add(v)
     }
-    for i in 1..c.path.count {
-      let node = c.path[i]
+    if pts.count == 0 {
+      pts.add(this.centreX(r.path[0]))
+      pts.add(this.centreY(r.path[0]))
+    }
+    for i in 1..r.path.count {
+      let node = r.path[i]
       let l = this.layerOf(node)
       if l == layer {
         pts.add(this.centreX(node))
@@ -1623,7 +2714,7 @@ class Autorouter {
         pts.add(y)
       }
     }
-    let goal = c.dst[c.dstAt].stub
+    let goal = r.tail
     var j = goal.count / 2 - 1
     while j >= 0 {
       pts.add(goal[2 * j])
@@ -1639,19 +2730,15 @@ class Autorouter {
       t.points = last
       tracks.add(t)
     }
-    // The check: the kernel against the world, our own against the edge and the keep-outs.
-    let result = RouteResult()
     let all = arBit(this.layers) - 1
     for t in tracks {
       if !this.trackOk(t.points, t.layer, t.width / 2.0) {
-        this.why = "track vs edge or keep-out"
         return false
       }
-      result.lines.add(this.routeLine(c.net, arBit(t.layer), t.width, t.points))
+      r.lines.lines.add(this.routeLine(c.net, arBit(t.layer), t.width, t.points))
     }
     for via in vias {
       if !this.viaOk(via.x, via.y, via.diameter / 2.0) {
-        this.why = "via vs edge or keep-out"
         return false
       }
       let at = List<f64>()
@@ -1659,31 +2746,23 @@ class Autorouter {
       at.add(via.y)
       at.add(via.x)
       at.add(via.y)
-      result.lines.add(this.routeLine(c.net, all, via.diameter, at))
-    }
-    if result.lines.count == 0 || this.router.violates(result) {
-      this.why = "clearance"
-      for line in result.lines {
-        let single = RouteResult()
-        single.lines.add(line)
-        if this.router.violates(single) {
-          this.why = "clearance: net ${c.net} at ${line.points[0]}, ${line.points[1]} width ${line.width} layers ${line.layers} points ${line.points.count / 2}"
-          for q in 0..line.points.count {
-            this.why = "${this.why} ${line.points[q]}"
-          }
-        }
+      let line = this.routeLine(c.net, all, via.diameter, at)
+      r.lines.lines.add(line)
+      if this.input.holeToHole > 0.0 {
+        let hole = this.routeLine(line.id, 1, via.drill, at)
+        hole.id = line.id
+        r.holes.lines.add(hole)
       }
-      return false
     }
-    this.router.commit(result)
-    // The tracks are the result's first lines, in order: each keeps its kernel id for the pull-tight pass.
-    for k in 0..tracks.count {
-      this.out.tracks.add(tracks[k])
-      this.keptIds.add(result.lines[k].id)
+    for i in 1..vias.count {
+      let dx = vias[i].x - vias[i - 1].x
+      let dy = vias[i].y - vias[i - 1].y
+      if Math.sqrt(dx * dx + dy * dy) < this.input.holeToHole + rule.viaDrill - 0.000001 {
+        return false
+      }
     }
-    for via in vias {
-      this.out.vias.add(via)
-    }
+    r.claimed = this.claimsOf(c, r)
+    r.cost = this.costOf(r)
     return true
   }
 
@@ -1692,26 +2771,91 @@ class Autorouter {
   // After everything is kept, each kept track is pulled tight against the world as it is then, so it can never cut through copper
   // kept after it. Its ends stay, where its pads and vias are.
   private fn tighten() {
-    for k in 0..this.out.tracks.count {
-      let t = this.out.tracks[k]
-      let id = this.keptIds[k]
-      let pts = this.pullTight(id, t.net, t.layer, t.width, t.points)
-      if pts.count != t.points.count || polylineLength(pts) < polylineLength(t.points) - 0.000001 {
-        t.points = pts
-        this.router.commit(this.keptLine(id, t.net, t.layer, t.width, pts))
+    for c in this.conns {
+      if c.laid {
+        // Where others branch off, the track stays.
+        let pins = List<f64>()
+        for at in this.trees[c.tree].conns {
+          let o = this.conns[at]
+          if o.laid && o.route.headOn == c.at {
+            pins.add(this.centreX(o.route.path[0]))
+            pins.add(this.centreY(o.route.path[0]))
+          }
+          if o.laid && o.route.tailOn == c.at {
+            pins.add(this.centreX(o.route.path[o.route.path.count - 1]))
+            pins.add(this.centreY(o.route.path[o.route.path.count - 1]))
+          }
+        }
+        for k in 0..c.route.tracks.count {
+          let t = c.route.tracks[k]
+          let id = c.route.lines.lines[k].id
+          let pts = this.pullTight(id, t.net, t.layer, t.width, t.points, pins)
+          if pts.count != t.points.count || polylineLength(pts) < polylineLength(t.points) - 0.000001 {
+            t.points = pts
+            this.router.commit(this.keptLine(id, t.net, t.layer, t.width, pts))
+          }
+        }
       }
     }
+  }
+
+  // The points of a track with those of the pins that lie on it between two of them; `pinned` gets which are pins.
+  private fn withPins(pts: List<f64>, pins: List<f64>, pinned: List<bool>): List<f64> {
+    let out = List<f64>()
+    for i in 0..(pts.count / 2) {
+      let x = pts[2 * i]
+      let y = pts[2 * i + 1]
+      if i > 0 {
+        let px = pts[2 * i - 2]
+        let py = pts[2 * i - 1]
+        // In the order they come.
+        var from = 0.000001
+        while from >= 0.0 {
+          var next = 1.0e300
+          var at = -1
+          for k in 0..(pins.count / 2) {
+            if pointSegment(pins[2 * k], pins[2 * k + 1], px, py, x, y) < 0.000001 {
+              let d = Math.sqrt((pins[2 * k] - px) * (pins[2 * k] - px) + (pins[2 * k + 1] - py) * (pins[2 * k + 1] - py))
+              if d > from && d < next {
+                next = d
+                at = k
+              }
+            }
+          }
+          if at >= 0 && next < Math.sqrt((x - px) * (x - px) + (y - py) * (y - py)) - 0.000001 {
+            out.add(pins[2 * at])
+            out.add(pins[2 * at + 1])
+            pinned.add(true)
+            from = next + 0.000001
+          } else {
+            from = -1.0
+          }
+        }
+      }
+      out.add(x)
+      out.add(y)
+      var held = false
+      for k in 0..(pins.count / 2) {
+        if Math.abs(pins[2 * k] - x) < 0.000001 && Math.abs(pins[2 * k + 1] - y) < 0.000001 {
+          held = true
+        }
+      }
+      pinned.add(held)
+    }
+    return out
   }
 
   // A track pulled tight: from each point, the farthest later point that the shortest octilinear way reaches (one straight or 45° leg,
   // or a 45° and a straight one, in either order) while it stays clear of the edge, the keep-outs and the other nets' copper. The legs
   // replace the points between. That also merges a zig-zag. A clearance is never traded for length: a leg that is not clear, or
   // longer than the run it replaces, is never taken.
-  private fn pullTight(id: i32, net: i32, layer: i32, width: f64, pts: List<f64>): List<f64> {
-    let n = pts.count / 2
-    if n < 3 {
-      return pts
+  private fn pullTight(id: i32, net: i32, layer: i32, width: f64, track: List<f64>, pins: List<f64>): List<f64> {
+    if track.count < 6 {
+      return track
     }
+    let pinned = List<bool>()
+    let pts = this.withPins(track, pins, pinned)
+    let n = pts.count / 2
     let out = List<f64>()
     out.add(pts[0])
     out.add(pts[1])
@@ -1719,7 +2863,10 @@ class Autorouter {
     while i < n - 1 {
       var next = i + 1
       var corner = List<f64>()
-      var j = n - 1
+      var j = i + 1
+      while j < n - 1 && !pinned[j] {
+        j += 1
+      }
       while j > i + 1 {
         let ax = pts[2 * i]
         let ay = pts[2 * i + 1]
