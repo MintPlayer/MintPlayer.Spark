@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39, D42 and D43 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39 and D42 to D44 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 and D43. Open: whether the connectors between boards are on the schematic (Q3), then the rest of §5.
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D44. Open: whether Mercator may propose the symbols of D44 itself, then the rest of §5.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -228,7 +228,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   between them is an error, with a button to add it.
 - **D7 — The schematic shows which board a part is on:** a colour per board and its name, with a switch. No other tool found does this (F19). A colour never stands
   alone: the name is in the properties and on hover.
-- **D8 — "Move to board"** works on a selection, from a sheet or a board, and from the tray. Tracks between the moved parts go along; tracks to what stays are
+- **D8 — "Send to board"** takes the whole block of what is selected (D44), and lights it up first. It works on a selection, from a sheet or a board, and from the tray. Tracks between the moved parts go along; tracks to what stays are
   removed. One undo step.
 
 - **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic, with the nets, components
@@ -256,12 +256,33 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **The check** also finds a pin that passes through a board which uses the same pin for something else: the classic clash of two shields.
   - **"Suggest an order"** tries them all (six boards have 720) and shows the three with the fewest passing pins. The user can fix a board at the top or the bottom, such as a display.
 
+- **D44 (owner, 2026-12-19) — The schematic says where it may be divided, with a board connection symbol.** In the owner's words:
+  - "When the user does NOT place a board-interconnection-symbol in the schematic, the adjacent components cannot be spread over several boards";
+  - "When the user does place a board-interconnection-symbol, the components can be spread in that way. [...] But they don't necessarily need to be on a seperate board";
+  - "the user can select several wires, right-click, and click a menu-item (or just a tool in a tool window), that tool then inserts an inter-board-connector on the schematic".
+
+  What follows from it is Claude's:
+  - **Blocks.** Components that are joined by a signal without a symbol in between are a block, and a block goes to a board as a whole. An implementation divides blocks, not components.
+  - **The symbol is not a connector yet.** It says "these signals may cross here". Per implementation it becomes pins of a real connector when its two sides are on different boards, and nothing at
+    all when they are on the same one. So it needs no exception for a prototype on one board, and the schematic holds one mark for all implementations.
+  - **Which connector** is the implementation's choice (D9): its family, its pin order, its spare pins. One header can carry several symbols between the same two boards, and a stack's header
+    carries those of the whole stack (D41).
+  - **Supplies are the exception.** Nearly every component hangs on GND, so counting it would make every schematic a single block. A net with a power port doesn't hold components together; each
+    connector gets pins for the supplies that both its boards use. The user can mark another net as a supply.
+  - **A component that hangs on supplies only,** such as a decoupling capacitor, belongs to the chip it stands beside on the sheet, until the user sends it elsewhere.
+  - **It must split the circuit completely** (the owner: "the interconnector would need to completely split the circuit though"). The test: without the symbols and the supplies, nothing joins
+    its two sides any more. All symbols count together, because with boards in a triangle no single one divides by itself.
+    - **While it isn't complete** the symbol is marked as an error, names what still joins its sides ("LED_K, between U2 and R5") and can add those wires. Its two sides are one block until then,
+      so nothing can be sent to another board through a half-finished symbol.
+    - **A later wire that joins the two sides again** gives the same error. If the sides are on different boards already, the parts stay where they are and the check reports it.
+  - **Why it is easier to build:** a signal on two boards always has a symbol, so the pins of a connector follow from the drawing. A net stays one net (D6): the symbol is only left out
+    when the blocks are worked out. The split (D19) divides a handful of blocks instead of hundreds of components.
 - **D9 — A connection is an object of an implementation,** with a name, its kind, its connectors (two or more: a ribbon can have three plugs), a pin table (pin, net) and
   for a cable its type and length.
   - Its connectors are ordinary parts on their boards. They reach the nets through the same netlist as every other part, so the sync, the router,
     the parts list and the checks need nothing special.
-- **D10 — Made by Mercator, or drawn by the user.** The user may draw connectors on the schematic as today, and join two of them into a connection. Those that
-  Mercator makes stand on the boards only.
+- **D10 — The connector itself stands on the boards only.** The schematic has the symbol (D44). An ordinary connector on the schematic, such as a USB socket or a power input, is a component like
+  any other and is in every implementation.
 - **D11 — Mercator keeps it right, but asks before it changes a footprint.**
 
   | By itself, with a message | Waits for the user |
@@ -284,8 +305,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   has the most ways to go wrong.
 - **D16 — The design's check** lists, beside ERC and DRC: a net that crosses without a connection; two connectors that don't mate; pins that don't agree; too little
   current; a supply with no source on a board; spare pins used up; a cable shorter than the way between its ends (with an enclosure).
-- **D17 — A connection is visible where you work:** a "Connections" window with the pin tables; on the schematic a small tag at a net that leaves the board ("Display,
-  J2 pin 5"); on a board, its name at the connector. Choosing a net lights it up on every board.
+- **D17 — A connection is visible where you work:** a "Connections" window with the pin tables; on the schematic each pin of the symbol (D44) says where it goes in the chosen implementation ("Display,
+  J2 pin 5"), or "same board"; on a board, its name at the connector. Choosing a net lights it up on every board.
 
 - **D37 (owner, 2026-12-19) — A shared connector has one position, and a move is tried on every board.** "Attempting a move, and if not possible, causing a 'conflict'". The
   rest is Claude's reading of it:
@@ -392,7 +413,7 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
   - A: only when no footprint changes: spare pins, freed pins. **Recommended** (D11).
   - B: always, also larger connectors. Less work, but a routed board can change without being asked.
   - C: never; everything waits in a list.
-- **Q3 — Do connectors that Mercator makes appear on the schematic?**
+- **Q3 — Do connectors that Mercator makes appear on the schematic?** **Answered: a hybrid** (D44). A symbol says where signals may cross; the connector belongs to the implementation.
   - A: as a tag at the net ("Display, J2 pin 5"). **Recommended** (D17): the schematic stays about the circuit.
   - B: as real symbols, as KiCad users draw them. More to keep tidy.
 - **Q4 — Which connections first?** **Recommended:** boards plugged into each other, and ribbon cables with 2.54 mm plugs (D15).
@@ -435,6 +456,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
   pins than the best of 1,000 random tries; on the sample, no more than a split made by hand.
 
+- **S15 — Blocks** (D44). The owner's regulator and the 30-part sample, with symbols on chosen wires. **Pass:** the blocks equal those found by hand; without supplies left out each is a single
+  block, with it they divide; an incomplete symbol names every net that still joins its sides, also with three boards in a triangle; both sides on one board give the same board as without the symbol.
 - **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored. Two tabs each make 200 changes at once, in their own part.
   - **Pass:** no save is refused, nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
     schematic. Ctrl+Z in one tab leaves the other's work alone. A track that joins two nets reaches the schematic in the other tab.
@@ -448,7 +471,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | | What | Spikes | Size |
 |---|---|---|---|
 | **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
-| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42, D43. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | | L |
+| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | S15 | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
 | **M3** | **Connections.** D9–D17, D37, D41; ribbon and stacked boards first | S5, S6, S13, S14 | L |
 | **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
@@ -502,6 +525,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Several layouts of one schematic: yes** (D38), and **no backward compatibility** (D39).
   - **Which parts a new layout gets:** the owner answered with a better model, implementations (D42), and allowed another data structure.
   - **Two implementations sharing a board: no.** Claude proposed the choice per board; the owner chose copies, with a tool that takes a layout over (D43).
+    The owner, on Claude's details: "It's not a real copy of a layout, but updating the positions according to another layout - yes, your interpretation is correct."
+  - **Connectors on the schematic:** a hybrid, the board connection symbol (D44). Claude added the exception for supplies: without it GND would make every schematic one block.
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
 - **2026-12-19** — The owner's request (§1). Eight read-only investigators: the model and sync, splitting and connections, 3D and enclosure, projects, and four on other
