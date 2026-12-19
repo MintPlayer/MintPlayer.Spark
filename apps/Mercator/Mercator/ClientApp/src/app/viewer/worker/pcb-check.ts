@@ -5,6 +5,7 @@ import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { circuitOf, designPlan, designSchematic, type DesignPlan, type DesignSheets } from './pcb-board';
 import { openSymbols } from './pcb-board-symbols';
+import { connectionMarkers } from './pcb-connection-state';
 import { addSheet, newSheetIndex, sheetItems } from './pcb-sheet';
 
 // The electrical rules check of a design (docs/mercator_pcb_PRD.md §5.5 C7, D13): every sheet read as the netlist reads it, the
@@ -80,7 +81,9 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
       excluded: excluded.get(key) ?? null,
     };
   });
-  const divided = [...symbolMarkers(read, circuit), ...boardMarkers(design, read, await designPlan(host, document, design))];
+  const all = await designPlan(host, document, design);
+  const connections = connectionMarkers(document, design, all, (code, place, args) => markerKey(code, place, 0, 0, args));
+  const divided = [...symbolMarkers(read, circuit), ...boardMarkers(design, read, all), ...connections];
   return [...divided.map((marker) => ({ ...marker, excluded: excluded.get(marker.key) ?? null })), ...own];
 }
 

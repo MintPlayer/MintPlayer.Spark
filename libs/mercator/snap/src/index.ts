@@ -47,6 +47,7 @@ export * from './pcb-board-plans';
 export * from './pcb-boards-commands';
 export * from './pcb-divide';
 export * from './pcb-connections';
+export * from './pcb-connection-changes';
 export * from './pcb-connector-place';
 export * from './pcb-board-commands';
 export * from './pcb-advanced-commands';

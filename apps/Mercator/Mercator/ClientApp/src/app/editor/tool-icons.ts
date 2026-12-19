@@ -476,6 +476,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbFootprint: icon(path('M5 3H11V13H5Z') + ref('M2 5H4M2 8H4M2 11H4') + dot(13, 5) + dot(13, 8) + dot(13, 11)),
   pcbNewImplementation: icon(path('M2 2H9V7H2Z') + ref('M2 9H5V14H2ZM6 9H9V14H6Z') + path('M13 5V11M10.5 8H15.5')),
   pcbTakeLayout: icon(ref('M2 2H10V8H2Z') + path('M6 8V14H14V6H10') + path('M4 5H8M10 11L12 13M12 11L10 13')),
+  // Multi-board PRD D17: the connections, two boards with a connector between them.
+  pcbConnections: icon(path('M1 3H15M1 13H15') + ref('M5 3V6M8 3V6M11 3V6M5 10V13M8 10V13M11 10V13') + path('M3.5 6H12.5V10H3.5Z')),
   // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.
   linkReference: icon(path('M2 2H10V10H2Z') + ref('M6 6H14V14H6Z')),
   linkTie: icon(path('M3 3H9V9H3Z') + ref('M9 9L13 13') + dot(13, 13)),

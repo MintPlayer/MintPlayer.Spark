@@ -98,12 +98,14 @@ class BoardRooms {
     private readonly document: CadDocument,
     private readonly overlay: Overlay,
     private readonly arrived: readonly { readonly insert: Insert; readonly board: PcbBoard }[],
+    /** The footprints that the same command takes away: another connector may take the place of one. */
+    private readonly going: ReadonlySet<string>,
   ) {}
 
   private async read(board: PcbBoard) {
     const model = await readBoard(this.host, this.document, board);
     const boxOf = footprintBoxes(this.document);
-    const stays = model.footprints.filter(({ handle }) => !this.overlay.has(handle));
+    const stays = model.footprints.filter(({ handle }) => !this.overlay.has(handle) && !this.going.has(handle));
     const footprints = new Set(model.footprints.map(({ handle }) => handle));
     const around = (x: number, y: number, w: number, h: number): Box => [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
     const boxes: (Box | null)[] = [
@@ -113,7 +115,7 @@ class BoardRooms {
       ...model.vias.map(({ x, y, diameter }) => around(x, y, diameter + 0.4, diameter + 0.4)),
       ...model.tracks.filter(({ handle }) => !this.overlay.has(handle)).flatMap(trackBoxes),
     ];
-    return { edge: boardEdges(model)[0] ?? null, boxes: boxes.filter((box): box is Box => box !== null), pads: model.pads };
+    return { edge: boardEdges(model)[0] ?? null, boxes: boxes.filter((box): box is Box => box !== null), pads: model.pads.filter(({ handle }) => !this.going.has(handle)) };
   }
 
   /** A board's room for a connector with these nets. */
@@ -182,7 +184,7 @@ export async function applyConnectors(
     followUser(own, edges);
     const standing = new Map([...footprints].map(([handle, { copy, board }]) => [copy.entity.pcb!.part!.id, { handle, copy, board }]));
     const arrived = new Set(touched.map(({ insert }) => insert.pcb!.part!.id));
-    const rooms = new BoardRooms(host, document, overlay, touched);
+    const rooms = new BoardRooms(host, document, overlay, touched, new Set(plan.remove));
 
     for (const connection of connections) {
       for (const plug of connection.plugs) if (standing.has(plug.part) || arrived.has(plug.part)) plug.placed = true;

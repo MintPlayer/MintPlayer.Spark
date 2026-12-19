@@ -30,6 +30,7 @@ import { addToBoard, copiesOf } from './pcb-board-edits';
 import { footprintBoxes, ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { cutCommand } from './pcb-board-symbols';
 import { boardEdges, outlineBeside } from './pcb-probe';
+import { connectorParts } from './pcb-wiring';
 import { drawnBox } from './reference-ties';
 
 // "Send to board" (docs/mercator_multi_board_PRD.md D8): the parts that stay together go to another board of the same implementation, with the
@@ -218,7 +219,7 @@ export async function partsBeside(host: StylesHost, document: CadDocument, board
   if (outline === null) return null;
   const ring = ringOf(outline);
   // A connector stays with its connection, which makes one on the other board.
-  const plugs = new Set(document.header.pcb?.implementations.flatMap(({ connections }) => connections.flatMap((connection) => connection.plugs.map(({ part }) => part))));
+  const plugs = connectorParts(document.header.pcb);
   return { outline, parts: model.footprints.filter(({ x, y, part }) => !plugs.has(part.id) && insideWindow(ring, [x, y])).map(({ part }) => part.id) };
 }
 

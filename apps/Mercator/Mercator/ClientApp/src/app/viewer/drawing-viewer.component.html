@@ -302,7 +302,15 @@
     <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
   @if (padTip(); as tip) {
-    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>{{ tip.name }}<br />{{ tip.net }}</div>
+    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>
+      @if (tip.name !== '') {
+        <div>{{ tip.name }}</div>
+      }
+      <div>{{ tip.net }}</div>
+      @for (line of tip.lines; track $index) {
+        <div class="joins" data-net-joins>{{ line }}</div>
+      }
+    </div>
   }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->

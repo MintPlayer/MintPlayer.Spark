@@ -15,12 +15,12 @@ const answer = (value: unknown) => (s: CommandSession) => expect(s.submit(value)
 describe('XREF', () => {
   it('asks for the document and attaches what the page read of it, as one change', async () => {
     const records = { schema: 4, document: { $t: 'CadDocument' }, records: new Map() };
-    const choice: ReferenceChoice = { source: { id: 'drawings/board', name: 'Board', modified: '2026-12-17T10:00:00.000Z' }, layers: [], preset: BOARD_REFERENCE_PRESET, records };
+    const choice: ReferenceChoice = { source: { id: 'drawings/board', name: 'Board', modified: '2026-12-17T10:00:00.000Z' }, layers: [], preset: BOARD_REFERENCE_PRESET, boards: [{ id: 2, name: 'Display' }], records };
     const { modified } = await drive(xrefCommand, [
       (s) => expect(s.request).toMatchObject({ kind: 'dialog', dialog: LINK_REFERENCE_DIALOG }),
       answer(choice),
     ]);
-    expect(modified).toEqual([{ name: 'linkAttach', entities: [], change: { kind: 'link', op: { op: 'attach', source: choice.source, layers: [], preset: 'board', records } } }]);
+    expect(modified).toEqual([{ name: 'linkAttach', entities: [], change: { kind: 'link', op: { op: 'attach', source: choice.source, layers: [], preset: 'board', boards: choice.boards, records } } }]);
   });
 
   it('makes nothing when the picker is dismissed', async () => {

@@ -34,6 +34,7 @@ import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun 
 import { entityPolyline } from './entity-polyline';
 import type { BoardMove, BoardPlacement } from './pcb-arrange';
 import type { NewBoard } from './pcb-board-plans';
+import type { ConnectionChange } from './pcb-connection-changes';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
@@ -519,7 +520,9 @@ export type PcbOp =
   /** D2, D42, D43: the boards and the ways the design is built. */
   | { readonly op: 'boards'; readonly change: BoardsChange }
   /** D44: whether nets, by name, are a supply, and whether they are kept on one board. */
-  | { readonly op: 'netMarks'; readonly nets: readonly string[]; readonly supply?: boolean; readonly keep?: boolean }
+  | { readonly op: 'netMarks'; readonly nets: readonly string[]; readonly supply?: boolean; readonly keep?: boolean; readonly current?: number }
+  /** Multi-board PRD D17: the connections between the boards of the shown board's implementation. */
+  | { readonly op: 'connection'; readonly change: ConnectionChange }
   // §5.10 T7: the board's solder mask and silkscreen colours, by name or #rrggbb (the 3D view's).
   | { readonly op: 'boardColors'; readonly mask: string; readonly silk: string };
 

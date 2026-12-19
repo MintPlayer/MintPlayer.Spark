@@ -36,6 +36,7 @@ import { arrangePorts } from './pcb-advanced-modify';
 import { symbolNamesCommand } from './pcb-board-symbols';
 import { componentBlocks } from './pcb-library';
 import { addSheet, connectionPoints, isSchematicItem, isWire, newSheetIndex, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
+import { connectorParts } from './pcb-wiring';
 
 // The schematic's followers (docs/mercator_pcb_PRD.md §5.5 C4), in the command that changes the sheet, so one undo takes back both:
 // - a wire stays on what it ended on: a moved gate, label, junction or flag takes the wire ends at its old points to its new ones
@@ -201,7 +202,7 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   const decodeWas = decodeIn(was);
   const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && !onBoard(document, entity) && isSchematicItem(entity);
   const header = command.operations.some((operation) => operation.op === 'header' || isDesignPiece(operation.handle));
-  const connectors = new Set(design.implementations.flatMap(({ connections }) => connections.flatMap(({ plugs }) => plugs.map(({ part }) => part))));
+  const connectors = connectorParts(design);
   const isConnector = (entity: Entity | null): boolean => connectors.has(entity?.pcb?.part?.id ?? 0);
   try {
     const overlay = new Map<string, Entity | null>();

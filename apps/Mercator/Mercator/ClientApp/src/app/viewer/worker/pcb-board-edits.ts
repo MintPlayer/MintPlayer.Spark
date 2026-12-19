@@ -11,6 +11,7 @@ import {
   LwPolylineVertex,
   mirrorAcross,
   newEntitiesCommand,
+  PcbConnectionKind,
   PcbLayerRole,
   PcbLinkedShape,
   PcbNetClass,
@@ -57,6 +58,7 @@ import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { onBoard } from './pcb-board';
 import { isCurve, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
+import { connectorParts } from './pcb-wiring';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
 // mounting hole, and the rules. Each is part of one undoable command, which `pcb-modify.ts` finishes.
@@ -149,9 +151,10 @@ export async function movePartsCommand(
 ): Promise<{ command: Command; moved: number }> {
   const model = await readBoard(host, document, board);
   const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
-  const footprints = (await read(parts)).filter(({ entity }) => isBoardPart(document, entity));
-  if (footprints.length === 0) return { command: emptyCommand(name), moved: 0 };
   const mirrored = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0;
+  const connectors = mirrored ? connectorParts(document.header.pcb, PcbConnectionKind.Stacked) : new Set<number>();
+  const footprints = (await read(parts)).filter(({ entity }) => isBoardPart(document, entity) && !connectors.has(entity.pcb!.part!.id));
+  if (footprints.length === 0) return { command: emptyCommand(name), moved: 0 };
   for (const { entity } of footprints) {
     const insert = entity as Insert;
     const { x, y } = insert.insertPoint;
@@ -208,15 +211,20 @@ export function zoneCommand(host: StylesHost, document: CadDocument, board: PcbB
 
 /**
  * FLIP (B4, D9): each footprint to the other side, mirrored where it is (its turn mirrored too), its part's `bottom` turned over and
- * the insert on the other fabrication layer; the pads and the block's layers follow by role. What is no footprint is left alone.
+ * the insert on the other fabrication layer; the pads and the block's layers follow by role. What is no footprint is left alone, and so is a
+ * connector of a stack: its side follows from where its board is in it (multi-board PRD D41). Their names are in `stay`.
  */
-export async function flipCommand(host: StylesHost, document: CadDocument, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number }> {
-  const copies = (await copiesOf(host, entities)).filter(({ entity }) => isBoardPart(document, entity));
+export async function flipCommand(host: StylesHost, document: CadDocument, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number; stay: readonly string[] }> {
+  const connectors = connectorParts(document.header.pcb, PcbConnectionKind.Stacked);
+  const parts = (await copiesOf(host, entities)).filter(({ entity }) => isBoardPart(document, entity));
+  const isFixed = ({ entity }: PlacedCopy): boolean => connectors.has(entity.pcb!.part!.id);
+  const copies = parts.filter((copy) => !isFixed(copy));
   for (const { entity } of copies) {
     flipInsert(host, document, entity as Insert);
     settleTexts(document, entity as Insert);
   }
-  return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length };
+  const stay = parts.filter(isFixed).map(({ entity }) => entity.pcb!.part!.designator);
+  return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length, stay };
 }
 
 /** Which tracks and vias RIPUP takes, by handle: all, those on the nets of the picked items, or the picked ones (followups PRD D7). */

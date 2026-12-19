@@ -41,6 +41,7 @@ import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import type { StylesHost } from '../styles/styles-host';
 import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, newSheetIndex, sheetItems, type SheetIndex } from './pcb-sheet';
+import { connectionsState } from './pcb-connection-state';
 import { isOffPlace, wiringOf, withPlugs, type Wiring } from './pcb-wiring';
 
 // The board side of a design (docs/mercator_pcb_PRD.md §5.6 B2, D4): the schematic read whole, the footprints on the boards, and the
@@ -174,6 +175,8 @@ export interface DesignPlan {
   readonly anchors: DesignSheets['anchors'];
   readonly circuit: Circuit;
   readonly index: SheetIndex;
+  readonly schematic: Schematic;
+  readonly sheets: readonly Layout[];
   /** The design's next id, past those the plan gave to new connections. */
   readonly nextId: number;
 }
@@ -259,6 +262,8 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     anchors,
     circuit,
     index,
+    schematic,
+    sheets: read.sheets,
   };
 }
 
@@ -324,8 +329,11 @@ export async function boardPlan(host: StylesHost, document: CadDocument, design:
   return boardWants(design, await designPlan(host, document, design), board);
 }
 
+/** The plan of a board's implementation. */
+export const planOf = (all: DesignPlan, board: PcbBoard): ImplementationPlan | undefined => all.implementations.find(({ implementation }) => implementation.boards.includes(board.id));
+
 /** The state of no board. */
-const NO_BOARD: PcbBoardState = { board: null, boards: [], implementations: [], frozen: false, pending: 0, unplaced: [], places: [], grid: BOARD_GRID.mm, gridUnit: BOARD_GRID.unit, displayUnit: 'mm' };
+const NO_BOARD: PcbBoardState = { board: null, boards: [], implementations: [], frozen: false, pending: 0, unplaced: [], places: [], wiring: { connections: [], stacks: [], waiting: [], apart: [], nets: [] }, grid: BOARD_GRID.mm, gridUnit: BOARD_GRID.unit, displayUnit: 'mm' };
 
 /**
  * The design's boards for the page (multi-board PRD D2, D42), and the state of `board` (§5.6 B2): frozen or not, the changes that wait while
@@ -370,6 +378,7 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
     pending: board === null ? 0 : pendingOf(board),
     unplaced,
     places: await partPlaces(host, document, design, all, board),
+    wiring: connectionsState(all, board === null ? undefined : planOf(all, board)),
     grid: design.grid,
     gridUnit: design.gridUnit,
     displayUnit: design.displayUnit,

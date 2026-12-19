@@ -50,6 +50,9 @@
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewBoardTitle' | t" (click)="command.emit('pcbNewBoard')" data-pcb-new-board>{{ 'app.cmdPcbNewBoard' | t }}</button>
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSendTitle' | t" (click)="command.emit('pcbSend')" data-pcb-send-command>{{ 'app.cmdPcbSend' | t }}</button>
       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbNewImplementationTitle' | t" (click)="command.emit('pcbNewImplementation')" data-pcb-new-implementation>{{ 'app.cmdPcbNewImplementation' | t }}</button>
+      @if (rows.length > 1) {
+        <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbConnectionsTitle' | t" (click)="command.emit('pcbConnections')" data-pcb-connections-command>{{ 'app.cmdPcbConnections' | t }}</button>
+      }
       @if (boards().others().length > 0) {
         <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbTakeLayoutTitle' | t" (click)="command.emit('pcbTakeLayout')" data-pcb-take-layout-command>{{ 'app.cmdPcbTakeLayout' | t }}</button>
       }

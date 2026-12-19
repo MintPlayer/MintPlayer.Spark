@@ -21,9 +21,9 @@ export const isAnnotated = (designator: string, prefix: string): boolean => desi
 
 /**
  * The designators ANNOTATE gives: by part id, only those that change. With `all`, every part is numbered again from 1; else the parts
- * still `?` (or of another prefix) take the lowest numbers their prefix does not use yet.
+ * still `?` (or of another prefix) take the lowest numbers their prefix does not use yet. Nobody gets one of the `taken` designators.
  */
-export function annotate(gates: readonly PlacedGate[], all: boolean): Map<number, string> {
+export function annotate(gates: readonly PlacedGate[], all: boolean, taken: readonly string[] = []): Map<number, string> {
   // A part is where its first gate is: the first sheet, then the highest, then the leftmost.
   const parts = new Map<number, PlacedGate>();
   for (const gate of gates) {
@@ -35,7 +35,7 @@ export function annotate(gates: readonly PlacedGate[], all: boolean): Map<number
   const changed = new Map<number, string>();
   for (const [prefix, members] of byPrefix) {
     const kept = all ? [] : members.filter((member) => isAnnotated(member.designator, prefix));
-    const used = new Set(kept.map((member) => Number(member.designator.slice(prefix.length))));
+    const used = new Set([...kept.map(({ designator }) => designator), ...taken.filter((designator) => isAnnotated(designator, prefix))].map((designator) => Number(designator.slice(prefix.length))));
     // Two parts of one number: the later keeps it, ANNOTATE all is what fixes that (ERC says so).
     const open = members.filter((member) => !kept.includes(member)).sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : a.part - b.part));
     let next = 1;

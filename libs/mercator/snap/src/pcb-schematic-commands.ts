@@ -249,6 +249,9 @@ export const PCB_BOARD_EXPORT = 'pcbBoardExport';
 /** The page's own KiCad export (§5.11 I6): the design as a KiCad project, zipped. */
 export const PCB_KICAD_EXPORT = 'pcbKicadExport';
 
+/** The page's own Connections window (multi-board PRD D17): what joins the design's boards. */
+export const PCB_CONNECTIONS = 'pcbConnections';
+
 /** The tools a design shows; no other drawing shows them. */
 export const PCB_DESIGN_TOOLS: readonly string[] = [
   ...PCB_DESIGN_COMMANDS.map((command) => command.id),
@@ -262,4 +265,5 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
   PCB_KICAD_EXPORT,
+  PCB_CONNECTIONS,
 ];

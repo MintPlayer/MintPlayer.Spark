@@ -66,6 +66,9 @@ export const PARTS_PANE = 'parts';
 /** The 3D window (docs/mercator_pcb_PRD.md §5.10 T7): the board in 3D, opened by BOARD3D. Only a design has it. */
 export const BOARD3D_PANE = 'board3d';
 
+/** The Connections window (docs/mercator_multi_board_PRD.md D17): what joins a design's boards. Only a design has it. */
+export const CONNECTIONS_PANE = 'connections';
+
 /** The Links window (docs/mercator_pcb_PRD.md §5.8 J7): the links the drawing holds, a list, so no tool set has it. Every drawing has it. */
 export const LINKS_PANE = 'links';
 
@@ -78,6 +81,7 @@ const isListPane = (pane: string): boolean =>
   pane === BOARD_PANE ||
   pane === PARTS_PANE ||
   pane === BOARD3D_PANE ||
+  pane === CONNECTIONS_PANE ||
   pane === LINKS_PANE;
 
 /** The Customize window (docs/mercator_tool_customization_PRD.md D18): there while the user customizes, and never kept. */
@@ -106,6 +110,7 @@ export function toolWindows(tree: ToolTree, styleDrawing: boolean, t: Translate,
           { pane: CHECKS_PANE, title: t('app.windowChecks'), icon: 'tool-pcbErc' },
           { pane: BOARD_PANE, title: t('app.windowBoard'), icon: 'tool-pcbPlaceBoard' },
           { pane: BOARD3D_PANE, title: t('app.windowBoard3d'), icon: 'tool-pcbBoard3d' },
+          { pane: CONNECTIONS_PANE, title: t('app.windowConnections'), icon: 'tool-pcbConnections' },
         ]
       : []),
     { pane: LINKS_PANE, title: t('app.windowLinks'), icon: 'tool-links' },

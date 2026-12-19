@@ -50,6 +50,8 @@ export interface ConnectionsPlan {
   readonly news: readonly ConnectionNews[];
   /** The nets without a contact, because what would carry them is at its largest (D11), by id. */
   readonly waiting: readonly number[];
+  /** The boards that need a net of a connection there: they have a pad of it, or another connection takes it on from them. */
+  usersOf(connection: PcbConnection, net: number): readonly number[];
 }
 
 const copyOf = (connection: PcbConnection): PcbConnection =>
@@ -89,6 +91,19 @@ export function contactOrder(nets: readonly CrossingNet[], connection: Pick<PcbC
   }
   for (const { id, fast } of signals) if (fast && !done.has(id)) order.push(...[id, ...beside]), done.add(id);
   return [...order, ...signals.filter(({ id }) => !done.has(id)).map(({ id }) => id)];
+}
+
+/** Gives a net the first free contact; the connector grows for it when it is full (D11). False when it is at its largest. */
+export function putContact(connection: PcbConnection, net: number): boolean {
+  const taken = new Set(connection.contacts.map(({ number }) => number));
+  let number = 1;
+  while (taken.has(number)) number++;
+  const pins = number <= connection.pins ? connection.pins : connectorSize(connectorFamily(connection.family), connection.rows, number);
+  if (number > pins) return false;
+  connection.pins = pins;
+  connection.contacts.push(Object.assign(new PcbContact(), { number, net }));
+  connection.contacts.sort((a, b) => a.number - b.number);
+  return true;
 }
 
 /** Up to this many contacts stand in a single row. */
@@ -155,16 +170,8 @@ class Wiring {
   /** Gives a net the first free contact, on a connection with room. */
   put(connection: PcbConnection, net: number): void {
     const made = this.made.get(connection);
-    if (made !== undefined) {
-      made.add(net);
-      return;
-    }
-    const taken = new Set(connection.contacts.map(({ number }) => number));
-    let number = 1;
-    while (taken.has(number)) number++;
-    if (number > connection.pins) connection.pins = connectorSize(connectorFamily(connection.family), connection.rows, number);
-    connection.contacts.push(Object.assign(new PcbContact(), { number, net }));
-    connection.contacts.sort((a, b) => a.number - b.number);
+    if (made === undefined) putContact(connection, net);
+    else made.add(net);
   }
 
   /** The boards a net is on already, from its first one over the connections that carry it. */
@@ -334,10 +341,29 @@ export function planConnections(ask: ConnectionsAsk): ConnectionsPlan {
     ...ask.connections.filter(({ id }) => !now.has(id)).map((connection): ConnectionNews => ({ what: 'gone', connection })),
   ];
   const changed = JSON.stringify([wiring.connections, wiring.stacks]) !== JSON.stringify([ask.connections, ask.stacks]);
-  return { connections: wiring.connections, stacks: wiring.stacks, changed, news, waiting: [...new Set(waiting)] };
+  const usersOf = (connection: PcbConnection, id: number): readonly number[] => {
+    const net = netOf.get(id);
+    return net === undefined ? [] : wiring.users(connection, net);
+  };
+  return { connections: wiring.connections, stacks: wiring.stacks, changed, news, waiting: [...new Set(waiting)], usersOf };
 }
 
 // ---- A connection on one of its boards
+
+/** The boards of a net that no connection joins to its first one. */
+export function boardsApart(connections: readonly PcbConnection[], { id, boards }: Pick<CrossingNet, 'id' | 'boards'>): number[] {
+  const at = new Set(boards.slice(0, 1));
+  const carriers = connections.filter(({ contacts }) => contacts.some(({ net }) => net === id)).map(({ plugs }) => plugs.map(({ board }) => board));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const reach of carriers) {
+      if (!reach.some((board) => at.has(board)) || reach.every((board) => at.has(board))) continue;
+      reach.forEach((board) => at.add(board));
+      grew = true;
+    }
+  }
+  return boards.filter((board) => !at.has(board));
+}
 
 export const stackOfConnection = (stacks: readonly PcbStack[], connection: PcbConnection): PcbStack | null =>
   connection.kind === PcbConnectionKind.Stacked ? (stacks.find(({ id }) => id === connection.stack) ?? null) : null;

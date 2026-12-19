@@ -5,6 +5,7 @@ import {
   boardSpace,
   currentLayer,
   headerCommand,
+  implementationOf,
   Insert,
   layerOfRole,
   newEntitiesCommand,
@@ -30,8 +31,10 @@ import {
   addComponentCopy,
   annotate,
   buildInsert,
+  changeConnection,
   componentOf,
   componentValue,
+  connectorNames,
   DESIGNATOR_TAG,
   designatorText,
   fillNewInsert,
@@ -164,7 +167,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (op.part === undefined) {
       // Command UI PRD D51: numbered at once, as a part placed on the board is; the gates of one part share its number.
       const others = (await placedParts(host)).flatMap(({ entity }) => entity.pcb?.part ?? []);
-      shape.part!.designator = others.find(({ id }) => id === shape.part!.id)?.designator ?? nextDesignator(component.prefix, new Set(others.map(({ designator }) => designator)));
+      shape.part!.designator = others.find(({ id }) => id === shape.part!.id)?.designator ?? nextDesignator(component.prefix, new Set([...others.map(({ designator }) => designator), ...connectorNames(design)]));
     }
     // A part's footprint placed on the board first (D26) waits no more once its first gate is on a sheet: the same step clears its flag.
     let settled: PlacedCopy | undefined;
@@ -213,7 +216,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const footprint = component?.footprints[0]?.block;
     const block = footprint === undefined ? null : document.blockRecords.get(footprint);
     if (component === undefined || footprint === undefined || block === null) return nothing('pcbPlaceNoFootprint');
-    const used = new Set((await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator));
+    const used = new Set([...(await placedParts(host)).map(({ entity }) => entity.pcb?.part?.designator), ...connectorNames(design)]);
     const shape = newPart(design, component, '');
     Object.assign(shape.part!, {
       designator: nextDesignator(component.prefix, used),
@@ -251,7 +254,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       const sheet = sheets.get(entity.owner === null ? '' : hex(entity.owner.handle)) ?? Number.MAX_SAFE_INTEGER;
       return [{ part: part.id, sheet, x: entity.insertPoint.x, y: entity.insertPoint.y, prefix: component.prefix, designator: part.designator }];
     });
-    const designators = annotate(gates, op.all);
+    const designators = annotate(gates, op.all, connectorNames(design));
     const changed = placed.filter(({ entity }) => entity.pcb?.part !== null && entity.pcb?.part !== undefined && designators.has(entity.pcb.part.id));
     if (changed.length === 0) return nothing('pcbAnnotateNothing');
     for (const { entity } of changed) {
@@ -398,8 +401,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
 
   if (op.op === 'flip') {
     // §5.6 B4 (D9): footprints to the other side.
-    const { command, flipped } = await flipEdit(host, documentOf(view), name, request.entities);
-    return flipped === 0 ? nothing('pcbFlipNothing') : finish(host, request, command, started, said);
+    const { command, flipped, stay } = await flipEdit(host, documentOf(view), name, request.entities);
+    if (stay.length > 0) said.push(`pcbConnectorSide:${stay.join(', ')}`);
+    return flipped === 0 ? nothing(said[0] ?? 'pcbFlipNothing') : finish(host, request, command, started, said);
   }
 
   if (op.op === 'moveParts') {
@@ -586,12 +590,21 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return;
   }
 
+  if (op.op === 'connection') {
+    // Multi-board PRD D17: the boards' followers work out the rest of the change (D11, D37).
+    const implementation = implementationOf(design, board);
+    const refusal = implementation === null ? 'unknown' : changeConnection(implementation, op.change, () => design.nextId++);
+    if (refusal !== null) return nothing(`pcbConnection${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`);
+    return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
   if (op.op === 'netMarks') {
     // Multi-board PRD D44: a supply holds no parts together, and a net that is kept never leads to another board by a proposal.
     const marked = new Set(op.nets);
-    const changed = design.nets.filter((net) => marked.has(net.name) && ((op.supply !== undefined && net.supply !== op.supply) || (op.keep !== undefined && net.keep !== op.keep)));
+    const wanted = Object.fromEntries(Object.entries({ supply: op.supply, keep: op.keep, current: op.current }).filter(([, value]) => value !== undefined));
+    const changed = design.nets.filter((net) => marked.has(net.name) && Object.entries(wanted).some(([key, value]) => net[key as 'supply' | 'keep' | 'current'] !== value));
     if (changed.length === 0) return nothing();
-    for (const net of changed) Object.assign(net, op.supply === undefined ? {} : { supply: op.supply }, op.keep === undefined ? {} : { keep: op.keep });
+    for (const net of changed) Object.assign(net, wanted);
     return finish(host, request, designCommand(name, header, design), started, said);
   }
 

@@ -315,7 +315,7 @@ describe('a connector of a stack on each of its boards (S4, S13)', () => {
     expect(points.get(1)![0]).toBeCloseTo(20, 6);
     expect(points.get(2)![0]).toBeCloseTo(22.54, 6);
     const motion = motionBetween(points, contactPoints(moved, false, plugPlace(moved, stack, DISPLAY)!))!;
-    expect(motion.slice(0, 4).map((value) => Math.round(value))).toEqual([0, 1, -1, 0]);
+    expect(motion.slice(0, 4).map((value) => Math.round(value) + 0)).toEqual([0, 1, -1, 0]);
     const below = motionBetween(points, contactPoints(connection, false, plugPlace(connection, stack, MAIN)!))!;
     expect(below.map((value) => Math.round(value * 1e6) / 1e6 + 0)).toEqual([1, 0, 0, 1, 0, 0]);
   });

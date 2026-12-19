@@ -11,6 +11,7 @@ import { openSymbols } from './pcb-board-symbols';
 import { layoutFacts } from './pcb-boards-modify';
 import { blockFacts, partsOf } from './pcb-send';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
+import { CONNECTOR_SOURCE, connectorParts } from './pcb-wiring';
 
 // What P6's commands and forms read of the design (docs/mercator_pcb_PRD.md §5.9): ADDUNIT's gates not placed, SILKIMAGE's image, the
 // stack-up, the variants and the Lengths window.
@@ -57,7 +58,9 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
 
 /** What a shape of the design is, for the menu on it; null for one the design says nothing of. */
 async function pickFacts(host: StylesHost, document: CadDocument, design: PcbDesign, handle: string): Promise<PcbPickFacts | null> {
-  if ((await partsOf(host, [handle])).length > 0) return { pick: 'part', open: false };
+  const [part] = await partsOf(host, [handle]);
+  // A connector between boards goes with its connection, and not from board to board (D9).
+  if (part !== undefined) return { pick: connectorParts(design).has(part) ? 'connector' : 'part', open: false };
   const read = await designSchematic(host, document);
   if (read.index.symbols.has(handle)) return { pick: 'symbol', open: openSymbols(circuitOf(read, design.nets), read.index).some((symbol) => symbol.handle === handle) };
   return read.schematic.wires.some(({ id }) => read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
@@ -110,7 +113,8 @@ async function designComponents(host: StylesHost, design: PcbDesign): Promise<Pc
   return design.components
     .flatMap((component) => {
       const uses = parts.get(component.id)?.size ?? 0;
-      return uses === 0 ? [] : [{ component: component.id, name: component.name, description: component.description, prefix: component.prefix, value: componentValue(component), uses }];
+      // The connectors between boards are Mercator's to place (multi-board PRD D9).
+      return uses === 0 || component.source === CONNECTOR_SOURCE ? [] : [{ component: component.id, name: component.name, description: component.description, prefix: component.prefix, value: componentValue(component), uses }];
     })
     .sort((a, b) => naturalOrder.compare(a.name, b.name) || a.component - b.component);
 }

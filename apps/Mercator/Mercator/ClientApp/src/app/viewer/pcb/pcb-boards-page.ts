@@ -7,11 +7,13 @@ import {
   type BoardFormRequest,
   type BoardsChange,
   type CommandRequest,
+  type ConnectionChange,
   type Modification,
   type SendRequest,
 } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
-import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbPartPlace, PcbPickFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPartPlace, PcbPickFacts } from '../annotate/annotation.protocol';
+import { netLines } from './connections';
 import { ON_NO_BOARD, type BoardPlace, type DesignBoards } from './design-boards';
 
 // What the page shows and asks of a design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the rows of the Board window, the
@@ -66,6 +68,8 @@ export interface BoardsPageHost {
   modify(name: string, entities: readonly [], change: Modification): void;
   /** Lights these parts up on every sheet and board; null puts the light out. */
   light(parts: readonly number[] | null): void;
+  /** Lights a net up as if the pointer were on it; null puts the light out. */
+  lightNet(net: number | null): void;
   show(owner: string): void;
 }
 
@@ -78,6 +82,7 @@ const inside = ([x0, y0, x1, y1]: PcbPartPlace['box'], x: number, y: number): bo
 export function designMenu(facts: PcbPickFacts | null): readonly string[] {
   if (facts === null) return [];
   if (facts.pick === 'part') return ['pcbSend', 'pcbFootprint'];
+  if (facts.pick === 'connector') return ['pcbConnections'];
   return facts.pick === 'wire' ? ['pcbBoardSymbol'] : facts.open ? ['pcbCompleteSymbol'] : [];
 }
 
@@ -220,6 +225,27 @@ export class PcbBoardsPage {
   change(name: string, change: BoardsChange): void {
     if (!this.host.editing()) this.host.say('pcbLibraryNotEditing');
     else this.host.modify(name, [], { kind: 'pcb', op: { op: 'boards', change } });
+  }
+
+  /** The Connections window's changes (D17): a connection or a stack. */
+  connection(change: ConnectionChange): void {
+    if (!this.host.editing()) this.host.say('pcbLibraryNotEditing');
+    else this.host.modify('pcbConnection', [], { kind: 'pcb', op: { op: 'connection', change } });
+  }
+
+  /** A net marked as a supply or not, or its current (D44, D13). */
+  markNet(net: string, marks: { readonly supply?: boolean; readonly current?: number }): void {
+    if (!this.host.editing()) this.host.say('pcbLibraryNotEditing');
+    else this.host.modify('pcbNetMarks', [], { kind: 'pcb', op: { op: 'netMarks', nets: [net], ...marks } });
+  }
+
+  lightNet(net: number | null): void {
+    this.host.lightNet(net);
+  }
+
+  /** What a net joins, a line for each board of the implementation in view (D45). */
+  netLines(about: PcbNetAbout): string[] {
+    return netLines(about, this.rows(), this.host.text('app.pcbNetMore'));
   }
 
   /** The outline beside the board's edge becomes a board of its own (F1), named by its number among the others. */

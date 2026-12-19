@@ -1,11 +1,12 @@
 import { boardCopperLayers, boardOfOwner, currentLayer, type CadDocument, type Layer, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
-import { holeFreePieces, inPolygon, loopsOf, netlist, segmentPolygon, type PourPolygon } from '@mintplayer/mercator-pcb';
+import { holeFreePieces, inPolygon, loopsOf, segmentPolygon, type PourPolygon, type Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
 import { insideWindow, type PcbRulesSettings, type RatsnestConnection, type RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
-import { designSchematic } from './pcb-board';
+import { designPlan, designSchematic, planOf } from './pcb-board';
 import { boardParts, readBoard, type BoardModel } from './pcb-board-items';
 import { boardWithFills, connectivityOf } from './pcb-board-view';
+import { netAbout } from './pcb-connection-state';
 import { freeNetNames } from './pcb-sheet-join';
 import { boardStackup, viaHeight } from './pcb-stackup';
 
@@ -14,19 +15,52 @@ import { boardStackup, viaHeight } from './pcb-stackup';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The parts and nets of what is selected in `owner` (a sheet or a board), or the one net `net`, or these `parts`, and their copper and wires on every side. */
+const NOTHING: PcbProbe = { boards: [], sheets: [], parts: [], nets: [], about: null };
+
+/** How far a pin reaches about its end on a sheet, in mm. */
+const PIN_REACH = 0.6;
+
+/** The net of the wire or the pin at a place of a sheet. */
+function netOnSheet(schematic: Schematic, nets: readonly SchematicNet[], sheet: number, { x, y, reach }: ProbeAt): string | null {
+  const near = <T>(items: readonly T[], distance: (item: T) => number, most: number): T | undefined =>
+    items.map((item) => [item, distance(item)] as const).filter(([, at]) => at <= most).sort(([, a], [, b]) => a - b)[0]?.[0];
+  const pin = near(schematic.pins.filter((one) => one.sheet === sheet), (one) => Math.hypot(one.x - x, one.y - y), Math.max(reach, PIN_REACH));
+  const wire = pin !== undefined ? undefined : near(schematic.wires.filter((one) => one.sheet === sheet), (one) => toSegment(x, y, one.x0, one.y0, one.x1, one.y1), reach);
+  return nets.find((net) => (pin !== undefined && net.pins.includes(pin.id)) || (wire !== undefined && net.wires.includes(wire.id)))?.name ?? null;
+}
+
+/** The net of the via or the track at a place of a board. */
+function netOnBoard({ vias, tracks }: BoardModel, { x, y, reach }: ProbeAt): number {
+  const via = vias.find((one) => Math.hypot(one.x - x, one.y - y) <= one.diameter / 2 + reach);
+  const onTrack = ({ points, width }: BoardModel['tracks'][number]): boolean =>
+    Array.from({ length: Math.max(0, points.length / 2 - 1) }, (_, at) => toSegment(x, y, points[2 * at], points[2 * at + 1], points[2 * at + 2], points[2 * at + 3])).some((distance) => distance <= width / 2 + reach);
+  return via?.net ?? tracks.find(onTrack)?.net ?? 0;
+}
+
+interface ProbeAt {
+  readonly x: number;
+  readonly y: number;
+  readonly reach: number;
+}
+
+/**
+ * The parts and nets of what is selected in `owner` (a sheet or a board), or the one net `net`, or these `parts`, or the net `at` a place of `owner`, and
+ * their copper and wires on every side. What a single net joins is said by the boards of the implementation `shown` is of (multi-board PRD D45).
+ */
 export async function pcbProbe(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
   owner: string,
   handles: readonly string[],
-  { net, parts: asked }: { readonly net?: number; readonly parts?: readonly number[] } = {},
+  { net, parts: asked, at }: { readonly net?: number; readonly parts?: readonly number[]; readonly at?: ProbeAt } = {},
+  shown: PcbBoard | null = null,
 ): Promise<PcbProbe> {
-  if (handles.length === 0 && net === undefined && asked === undefined) return { boards: [], sheets: [], parts: [], nets: [] };
+  if (handles.length === 0 && net === undefined && asked === undefined && at === undefined) return NOTHING;
   const selected = new Set(handles);
-  const { schematic, index, sheets } = await designSchematic(host, document);
-  const nets = netlist(schematic).nets;
+  const all = await designPlan(host, document, design);
+  const { schematic, index, sheets } = all;
+  const { nets } = all.circuit;
   const boards = await Promise.all(design.boards.map((board) => readBoard(host, document, board)));
   const from = boardOfOwner(document, owner);
   const parts = new Set<number>(asked);
@@ -34,7 +68,11 @@ export async function pcbProbe(
   const nameOf = new Map(design.nets.map((net) => [net.id, net.name]));
 
   if (net !== undefined) netNames.add(nameOf.get(net) ?? '');
-  else if (from !== null) {
+  else if (at !== undefined) {
+    const sheet = sheets.findIndex(({ associatedBlock }) => associatedBlock !== null && hex(associatedBlock.handle) === owner) + 1;
+    netNames.add((from === null ? netOnSheet(schematic, nets, sheet, at) : nameOf.get(netOnBoard(boards[design.boards.indexOf(from)], at))) ?? '');
+    if (netNames.has('')) return NOTHING;
+  } else if (from !== null) {
     // From a board: a footprint names its part, copper names its net.
     const board = boards[design.boards.indexOf(from)];
     for (const pad of board.pads) if (selected.has(pad.handle) && pad.part !== 0) parts.add(pad.part);
@@ -83,7 +121,9 @@ export async function pcbProbe(
     const block = sheets[sheet - 1]?.associatedBlock;
     return block === null || block === undefined ? [] : [{ owner: hex(block.handle), ...marks }];
   });
-  return { boards: onBoards.filter(({ segments, dots }) => segments.length + dots.length > 0), sheets: drawn, parts: [...parts], nets: [...netNames] };
+  const [only, ...more] = netNames;
+  const about = only === undefined || more.length > 0 || parts.size > 0 ? null : netAbout(all, shown === null ? undefined : planOf(all, shown), only);
+  return { boards: onBoards.filter(({ segments, dots }) => segments.length + dots.length > 0), sheets: drawn, parts: [...parts], nets: [...netNames], about };
 }
 
 /** The rules of a net, as ROUTE takes them: its class's, or the board's. */

@@ -1,4 +1,4 @@
-import { PcbPart, type Insert, type PcbConnection, type PcbDesign, type PcbImplementation, type PcbPlug, type PcbStack } from '@mintplayer/mercator-cad';
+import { PcbPart, type Insert, type PcbConnection, type PcbConnectionKind, type PcbDesign, type PcbImplementation, type PcbPlug, type PcbStack } from '@mintplayer/mercator-cad';
 import { connectorName, type Circuit, type Connector } from '@mintplayer/mercator-pcb';
 import {
   nextDesignator,
@@ -43,6 +43,10 @@ export interface Wiring {
 /** The name of the component that a connector Mercator made is of. */
 export const CONNECTOR_SOURCE = 'mercator-connector';
 export const connectorComponent = (design: PcbDesign, name: string) => design.components.find((component) => component.source === CONNECTOR_SOURCE && component.name === name);
+
+/** The connectors of every connection of a design, or of one kind, by their parts' ids. */
+export const connectorParts = (design: PcbDesign | null, kind?: PcbConnectionKind): ReadonlySet<number> =>
+  new Set(design?.implementations.flatMap(({ connections }) => connections.filter((connection) => kind === undefined || connection.kind === kind).flatMap(({ plugs }) => plugs.map(({ part }) => part))));
 
 /** The nets as the connections need them: where each has a pad, or will have one. */
 function crossingNets(design: PcbDesign, implementation: PcbImplementation, planned: NetPlan, nets: readonly NetFacts[], parts: readonly SchematicPartFacts[], circuit: Circuit, places: PartBoards): CrossingNet[] {
@@ -103,8 +107,8 @@ export function wiringOf(
   for (const connection of plan.connections) {
     const stack = stackOfConnection(plan.stacks, connection);
     for (const plug of connection.plugs) {
-      // A part of the schematic took its name: the connector gives way.
-      if (drawn.has(plug.designator)) plug.designator = designator();
+      // A new one, or a part of the schematic took its name: the connector gives way.
+      if (plug.designator === '' || drawn.has(plug.designator)) plug.designator = designator();
       const { connector, bottom } = plugConnector(connection, stack, plug.board);
       const footprint = connectorName(connector);
       const part = Object.assign(new PcbPart(), { id: plug.part, component: connectorComponent(design, footprint)?.id ?? 0, designator: plug.designator, footprint, bottom });

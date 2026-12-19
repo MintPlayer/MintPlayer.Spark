@@ -162,6 +162,7 @@ import {
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
   PCB_BOARD3D,
+  PCB_CONNECTIONS,
   type PcbQuery,
   type SilkImagePixels,
   RENUMBER_DIALOG,
@@ -307,7 +308,7 @@ import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
@@ -410,6 +411,10 @@ import type { EditHistoryState, GripPoint, OpenedLayout, PropertyCorner, ViewBat
 const editLayerKey = (owner: string): string => `edits:${owner}`;
 
 export { VIEWER_COMMANDS, type ViewerCommand } from './viewer-commands';
+
+/** The pointer rests this long on a wire, a pin or a track before its net lights up, in ms, and it may be this many pixels beside it (multi-board PRD D45). */
+const NET_REST = 120;
+const NET_REACH = 5;
 
 /** How long after the last edit the board's ratsnest and fills are asked for again, in ms (PCB PRD §5.6 B6: debounced). */
 const BOARD_VIEW_DELAY = 150;
@@ -1222,6 +1227,8 @@ export class DrawingViewerComponent implements PartsHost {
   readonly pcbBoard = signal<PcbBoardState | null>(null);
   /** §5.10 T7: BOARD3D ran; the page that docks the windows opens the 3D window. */
   readonly board3dRequested = output<void>();
+  /** Multi-board PRD D17: CONNECTIONS ran; the page that docks the windows opens the Connections window. */
+  readonly connectionsRequested = output<void>();
   /** §5.10 T7: counts a design's edits (and its opening), so the 3D window draws the board again after each. */
   readonly pcbEdits = signal(0);
   /** The fonts of the text editor: the shipped ones, then the typefaces the drawing's text styles name. */
@@ -1678,6 +1685,7 @@ export class DrawingViewerComponent implements PartsHost {
     editing: () => this.editSession.editing,
     modify: (name, entities, change) => this.modify(name, entities, change),
     light: (parts) => void this.lightParts(parts),
+    lightNet: (net) => this.lightNet(net === null ? null : { owner: '', net }),
     show: (owner) => this.showLayout(owner),
   });
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
@@ -4329,6 +4337,9 @@ export class DrawingViewerComponent implements PartsHost {
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
         this.board3dRequested.emit();
         return;
+      case PCB_CONNECTIONS:
+        this.connectionsRequested.emit();
+        return;
       case 'plot':
         // Annotation PRD M7: the dialog holds the image export too, so the question covers it.
         void this.afterLinks('app.linkOutputPlot', () => this.openPlot());
@@ -4653,7 +4664,7 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** The pad the pointer is on, named beside it with its net, whose copper and wires light up (D39). */
-  protected readonly padTip = signal<{ x: number; y: number; name: string; net: string } | null>(null);
+  protected readonly padTip = signal<{ readonly x: number; readonly y: number; readonly name: string; readonly net: string; readonly lines: readonly string[] } | null>(null);
   private hoveredPad: PcbBoardView['pads'][number] | null = null;
   private hoveredPart: string | undefined;
   /** The part the pointer is on, on a sheet, with the board it is on (multi-board PRD D7). */
@@ -4666,6 +4677,7 @@ export class DrawingViewerComponent implements PartsHost {
   private followPad(e: PointerEvent | null): void {
     this.padCss = e === null || e.pointerType !== 'mouse' || e.buttons !== 0 ? null : this.coordinateCss;
     this.showPad();
+    this.restOnNet();
     // D43: the cursor says that the part under it can be dragged.
     if (this.layerSpace() === 'board') this.canvas.style.cursor = this.padCss !== null && this.tool === undefined && this.selectingArmed() && this.partToMove(this.padCss) !== null ? 'move' : '';
   }
@@ -4676,19 +4688,68 @@ export class DrawingViewerComponent implements PartsHost {
     if (pad === this.hoveredPad && part?.designator === this.hoveredPart) return;
     this.hoveredPad = pad;
     this.hoveredPart = part?.designator;
-    this.pcbOverlay.hover.set(null);
-    if (part !== null && css !== null) this.padTip.set({ x: css[0], y: css[1], name: part.designator, net: part.board });
-    else this.padTip.set(pad === null || css === null ? null : { x: css[0], y: css[1], name: pad.name, net: pad.netName || this.lang.t('app.pcbPadNoNet') });
-    this.placePcbOverlays();
-    if (pad === null || pad.net === 0) return;
+    const about = part !== null ? { name: part.designator, net: part.board } : pad !== null ? { name: pad.name, net: pad.netName || this.lang.t('app.pcbPadNoNet') } : null;
+    this.padTip.set(about === null || css === null ? null : { x: css[0], y: css[1], ...about, lines: [] });
+    if (pad === null) this.lightNet(null);
+    else if (pad.net !== 0) this.lightNet({ owner: '', net: pad.net });
+  }
+
+  /** The net whose light was asked for last: a later one is not overtaken by its answer. */
+  private lightSeq = 0;
+  private lightTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Lights a net up on every sheet and board, the one with this id or the one at a place, and says beside the pointer what it joins (multi-board
+   * PRD D45); null puts the light out.
+   */
+  private lightNet(of: { readonly owner: string; readonly net?: number; readonly at?: { readonly x: number; readonly y: number; readonly reach: number } } | null): void {
+    const seq = ++this.lightSeq;
+    if (of === null) {
+      if (this.pcbOverlay.hover() !== null) this.pcbOverlay.hover.set(null);
+      this.placePcbOverlays();
+      return;
+    }
     void this.annotation
-      .ask({ kind: 'pcbProbe', owner: '', handles: [], net: pad.net })
+      .ask({ kind: 'pcbProbe', handles: [], ...of })
       .then(({ probe }) => {
-        if (this.hoveredPad !== pad) return;
-        this.pcbOverlay.hover.set(probe);
+        if (seq !== this.lightSeq) return;
+        this.pcbOverlay.hover.set(probe.nets.length === 0 ? null : probe);
+        this.sayNet(probe.about, this.padCss);
         this.placePcbOverlays();
       })
       .catch(() => undefined);
+  }
+
+  /** What a net joins, beside this place: under what is said there already, or by itself. */
+  private sayNet(about: PcbNetAbout | null, css: readonly [number, number] | null): void {
+    const tip = this.padTip();
+    const alone = tip !== null && tip.name === '';
+    if (css === null) return;
+    if (about === null) {
+      if (alone) this.padTip.set(null);
+      return;
+    }
+    const lines = this.pcbBoards.netLines(about);
+    if (tip === null || alone) this.padTip.set({ x: css[0], y: css[1], name: '', net: about.net, lines });
+    else this.padTip.set({ ...tip, lines: this.hoveredPad === null ? [about.net, ...lines] : lines });
+  }
+
+  /** The wire, the pin or the track the pointer rests on: its net lights up (D45). A pad says its net itself. */
+  private restOnNet(): void {
+    if (this.lightTimer !== null) clearTimeout(this.lightTimer);
+    this.lightTimer = null;
+    const css = this.padCss;
+    const owner = this.activeOwner();
+    if (!this.pcbDesign || this.hoveredPad !== null) return;
+    if (css === null || owner === null || this.tool !== undefined) {
+      if (this.padTip()?.name === '') this.padTip.set(null);
+      if (this.pcbOverlay.hover() !== null) this.lightNet(null);
+      return;
+    }
+    this.lightTimer = setTimeout(() => {
+      const view = this.sketch.getView();
+      const [x, y] = worldAt(view, this.canvas, css);
+      this.lightNet({ owner, at: { x, y, reach: view.pixel * devicePixelRatio * NET_REACH } });
+    }, NET_REST);
   }
 
   /** A drafting command asks anew, or has ended (§5.34). */
@@ -6144,6 +6205,7 @@ export class DrawingViewerComponent implements PartsHost {
     const handles = [...this.selection.handles];
     if (!this.pcbDesign || owner === null || handles.length === 0) {
       if (this.pcbOverlay.probe() !== null) this.pcbOverlay.probe.set(null);
+      if (this.padCss === null && this.padTip() !== null) this.padTip.set(null);
       return;
     }
     const seq = ++this.probeSeq;
@@ -6151,6 +6213,8 @@ export class DrawingViewerComponent implements PartsHost {
       const { probe } = await this.annotation.ask({ kind: 'pcbProbe', owner, handles });
       if (seq !== this.probeSeq) return;
       this.pcbOverlay.probe.set(probe.boards.length + probe.sheets.length === 0 ? null : probe);
+      // A finger doesn't rest on a wire: the tap that selected it says what it joins.
+      if (this.padCss === null && !matchMedia('(hover: hover)').matches) this.sayNet(probe.about, this.coordinateCss);
       this.placePcbOverlays();
     } catch {
       // Asked again with the next selection.

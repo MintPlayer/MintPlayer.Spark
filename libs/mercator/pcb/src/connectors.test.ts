@@ -98,7 +98,7 @@ describe('the connectors Mercator makes', () => {
   });
 
   it('gives the room it takes: a box reaches past its pins', () => {
-    expect(connectorBox(header(2, 10))).toEqual([-1.77, -11.93, 4.31, 1.77]);
+    expect(connectorBox(header(2, 10)).map((value) => Number(value.toFixed(6)))).toEqual([-1.77, -11.93, 4.31, 1.77]);
     const [x0, y0, x1, y1] = connectorBox({ family: 'idc254', rows: 2, pins: 10, mount: 'box' });
     expect(x1 - x0).toBeCloseTo(9.9, 6);
     expect(y1 - y0).toBeCloseTo(21.32, 6);

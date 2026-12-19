@@ -164,6 +164,7 @@ describe('WIRE routes', () => {
       'pcbBoardExport',
       'pcbBoard3d',
       'pcbKicadExport',
+      'pcbConnections',
     ]);
   });
 });

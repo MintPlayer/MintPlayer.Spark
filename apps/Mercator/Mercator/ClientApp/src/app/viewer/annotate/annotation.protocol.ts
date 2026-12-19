@@ -6,6 +6,7 @@ import type {
   AttributeTable,
   BlockInfo,
   BoardStack,
+  ContactUse,
   PackedSnaps,
   PageSetup,
   PartGates,
@@ -73,7 +74,7 @@ export type PcbAdvancedAsk =
 
 /** A shape of a design: a part's gate or footprint, a wire, or a board connection symbol, and whether that one parts the circuit. */
 export interface PcbPickFacts {
-  readonly pick: 'part' | 'wire' | 'symbol';
+  readonly pick: 'part' | 'connector' | 'wire' | 'symbol';
   readonly open: boolean;
 }
 
@@ -247,7 +248,15 @@ export type AnnotationQuery =
   /** §5.6 B3: what the selection in `owner` names on every side. */
   // `net`: that net alone, for the pad the pointer is on (command UI PRD D39).
   // `parts`: those parts, whatever is selected (multi-board PRD D8).
-  | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[]; readonly net?: number; readonly parts?: readonly number[] }
+  // `at`: the net of what is there in `owner`, a wire, a pin, a track or a via, within `reach` (multi-board PRD D45).
+  | {
+      readonly kind: 'pcbProbe';
+      readonly owner: string;
+      readonly handles: readonly string[];
+      readonly net?: number;
+      readonly parts?: readonly number[];
+      readonly at?: { readonly x: number; readonly y: number; readonly reach: number };
+    }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
   | { readonly kind: 'pcbRules'; readonly layer?: string }
   /** §5.7 F4: what FAB's form starts from: the fab last chosen, the turns per footprint, the footprints and the board's layers. */
@@ -445,10 +454,78 @@ export interface PcbBoardState {
   readonly unplaced: readonly PcbTrayPart[];
   /** Where each gate's part is, when the implementation has more than one board. */
   readonly places: readonly PcbPartPlace[];
+  /** The connections between the boards of the board's implementation (multi-board PRD D17). */
+  readonly wiring: PcbConnectionsState;
   /** §5.6 B9 (D10): the board's grid in mm, the unit it was chosen in, and the unit the design shows its lengths in. */
   readonly grid: number;
   readonly gridUnit: string;
   readonly displayUnit: string;
+}
+
+/** A connector of a connection. `differs`: the board is frozen, and its connector is not as the connection is now. */
+export interface PcbPlugRow {
+  readonly part: number;
+  readonly board: number;
+  readonly designator: string;
+  /** Its footprint's name. */
+  readonly connector: string;
+  readonly state: 'placed' | 'missing' | 'differs';
+}
+
+/** A contact of a connection: its net (0 = spare), and for each connector its pad and what its board does with it. */
+export interface PcbContactRow {
+  readonly number: number;
+  readonly net: number;
+  readonly name: string;
+  readonly supply: boolean;
+  /** The boards that need the net here. */
+  readonly users: readonly number[];
+  readonly pads: readonly string[];
+  readonly uses: readonly ContactUse[];
+}
+
+/** A connection between boards (multi-board PRD D9). */
+export interface PcbConnectionRow {
+  readonly id: number;
+  readonly name: string;
+  readonly kind: 'stacked' | 'ribbon';
+  readonly family: string;
+  readonly rows: number;
+  readonly pins: number;
+  /** What a pin carries, in ampere, and whether the user said so. */
+  readonly current: number;
+  readonly ownCurrent: boolean;
+  /** The stack it is in; null for a cable. */
+  readonly stack: number | null;
+  readonly own: boolean;
+  readonly plugs: readonly PcbPlugRow[];
+  readonly contacts: readonly PcbContactRow[];
+}
+
+/** Boards that are plugged into each other, from the bottom up (D41). */
+export interface PcbStackRow {
+  readonly id: number;
+  readonly boards: readonly { readonly board: number; readonly flipped: boolean }[];
+}
+
+/** A net, and whether it is a supply: `marked` by the user, or by a power port. */
+export interface PcbNetRow {
+  readonly id: number;
+  readonly name: string;
+  readonly supply: boolean;
+  readonly marked: boolean;
+  readonly current: number;
+}
+
+/** What the Connections window shows (D17). */
+export interface PcbConnectionsState {
+  readonly connections: readonly PcbConnectionRow[];
+  readonly stacks: readonly PcbStackRow[];
+  /** The nets that found no free contact (D11). */
+  readonly waiting: readonly string[];
+  /** The supplies that no connection takes from one board to another. */
+  readonly apart: readonly { readonly name: string; readonly boards: readonly [number, number] }[];
+  readonly nets: readonly PcbNetRow[];
 }
 
 /** The board's overlay (§5.6 B4, B6): the ratsnest's links (x0, y0, x1, y1 runs) and each pour's fill as loops, by copper layer. */
@@ -502,6 +579,14 @@ export interface PcbProbe {
   readonly sheets: readonly (PcbProbeMarks & { readonly owner: string })[];
   readonly parts: readonly number[];
   readonly nets: readonly string[];
+  /** What the net joins, when the probe is about one; else null. */
+  readonly about: PcbNetAbout | null;
+}
+
+/** What a net joins (multi-board PRD D45): each pin as U1.4, with its board; null for one that is on none. */
+export interface PcbNetAbout {
+  readonly net: string;
+  readonly ends: readonly { readonly name: string; readonly board: number | null; readonly connector: boolean }[];
 }
 
 /** What RULES and ZONE show (§5.6 B6, B7): the rules as they are, the nets and the copper layers from the top. */
