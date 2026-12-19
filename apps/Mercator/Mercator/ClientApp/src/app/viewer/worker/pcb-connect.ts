@@ -37,7 +37,7 @@ import {
   type ConnectorSpot,
 } from '@mintplayer/mercator-snap';
 import { newDrawingTemplate } from '../../import/new-drawing-template';
-import { boardRef, implementationRef } from '../pcb/board-refs';
+import { boardRef, inImplementation } from '../pcb/board-refs';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { newFootprint, trackBoxes, turnFootprint, type Box } from './pcb-arrange';
@@ -181,8 +181,7 @@ export async function applyConnectors(
     const { implementation, wiring, footprints, touched, plan } = own;
     if (wiring === null) continue;
     const { connections, stacks, news } = wiring.plan;
-    // Two implementations can have the same names for their connectors and their boards.
-    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${all.implementations.length > 1 ? ` (${implementationRef(implementation.id)})` : ''}`;
+    const called = (names: readonly string[]): string => `${names.map(plain).join(', ')}${inImplementation(design, implementation.id)}`;
     const before = JSON.stringify([implementation.connections, implementation.stacks]);
     followUser(own, edges);
     const standing = new Map([...footprints].map(([handle, { copy, board }]) => [copy.entity.pcb!.part!.id, { handle, copy, board }]));

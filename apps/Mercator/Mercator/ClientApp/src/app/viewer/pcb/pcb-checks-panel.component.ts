@@ -9,7 +9,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerText, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerText, visibleMarkers } from './pcb-checks-state';
 
 /** A marker excluded with its reason, or taken back (reason null). */
 export interface PcbExclusionAction {
@@ -52,6 +52,7 @@ export class PcbChecksPanelComponent {
   readonly showLinks = output<void>();
 
   protected readonly colors = Color;
+  protected readonly idOf = markerId;
   protected readonly showExcluded = signal(false);
   /** The marker whose reason is being typed, by key, and the reason so far. */
   protected readonly excluding = signal<string | null>(null);
@@ -76,7 +77,7 @@ export class PcbChecksPanelComponent {
   }
 
   protected startExclude(marker: PcbMarker): void {
-    this.excluding.set(marker.key);
+    this.excluding.set(markerId(marker));
     this.reason.set('');
   }
 

@@ -1,7 +1,7 @@
 import { boardById, boardSpace, PcbConnectionKind, type CadDocument, type Insert, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import { boardsApart, contactUse, pinCurrent, supplyPins, type CrossingNet } from '@mintplayer/mercator-snap';
 import type { PcbConnectionsState, PcbMarker, PcbNetAbout, PcbNetRow, PcbPlugRow } from '../annotate/annotation.protocol';
-import { boardRef } from '../pcb/board-refs';
+import { boardRef, inImplementation } from '../pcb/board-refs';
 import type { DesignPlan, ImplementationPlan } from './pcb-board';
 import { isOffPlace, type PlugPart, type Wiring } from './pcb-wiring';
 
@@ -108,12 +108,25 @@ export function netAbout(all: DesignPlan, own: ImplementationPlan | undefined, n
  * is on no board, and one on a frozen board that is not as its connection is now.
  */
 export function connectionMarkers(document: CadDocument, design: PcbDesign, all: DesignPlan, keyOf: (code: string, place: string, args: readonly string[]) => string): Omit<PcbMarker, 'excluded'>[] {
-  return all.implementations.flatMap((own) => {
-    const { wiring, implementation } = own;
+  return all.implementations.flatMap((part) => {
+    const { wiring, implementation } = part;
     if (wiring === null) return [];
-    const marker = (code: string, severity: PcbMarker['severity'], board: PcbBoard | null, at: Insert | null, args: string[]): Omit<PcbMarker, 'excluded'> => {
+    // After the argument `of`.
+    const own = inImplementation(design, implementation.id);
+    const marker = (code: string, severity: PcbMarker['severity'], board: PcbBoard | null, at: Insert | null, args: readonly string[], of: number): Omit<PcbMarker, 'excluded'> => {
       const space = board === null ? null : boardSpace(document, board);
-      return { code, severity, board: null, sheet: '', owner: space === null ? null : hex(space.handle), x: at?.insertPoint.x ?? 0, y: at?.insertPoint.y ?? 0, args, handles: at === null ? [] : [hex(at.handle)], key: keyOf(code, `${implementation.id}`, args) };
+      return {
+        code,
+        severity,
+        board: null,
+        sheet: '',
+        owner: space === null ? null : hex(space.handle),
+        x: at?.insertPoint.x ?? 0,
+        y: at?.insertPoint.y ?? 0,
+        args: args.map((arg, place) => (place === of ? `${arg}${own}` : arg)),
+        handles: at === null ? [] : [hex(at.handle)],
+        key: keyOf(code, `${implementation.id}`, args),
+      };
     };
     const firstBoard = (net: CrossingNet | undefined): PcbBoard | null => (net === undefined ? null : boardById(design, net.boards[0]));
     const { plan, nets } = wiring;
@@ -121,16 +134,16 @@ export function connectionMarkers(document: CadDocument, design: PcbDesign, all:
       const net = nets.find((one) => one.id === id);
       if (net === undefined) return [];
       const board = firstBoard(net);
-      if (!net.supply) return [marker('connectionFull', 'error', board, null, [net.name])];
+      if (!net.supply) return [marker('connectionFull', 'error', board, null, [net.name], 0)];
       const fewest = plan.connections.map((connection) => [connection.contacts.filter((contact) => contact.net === id).length, supplyPins(connection, net.current)]).filter(([have, wanted]) => have < wanted);
-      return fewest.slice(0, 1).map(([have, wanted]) => marker('connectionCurrent', 'warning', board, null, [net.name, String(have), String(wanted)]));
+      return fewest.slice(0, 1).map(([have, wanted]) => marker('connectionCurrent', 'warning', board, null, [net.name, String(have), String(wanted)], 0));
     });
-    const apart = apartSupplies(wiring).map(({ net, boards: [from, to] }) => marker('supplyApart', 'error', firstBoard(net), null, [net.name, boardRef(from), boardRef(to)]));
-    const connectors = [...plugRows(own).values()].flatMap(({ board: id, designator, state, at }) => {
+    const apart = apartSupplies(wiring).map(({ net, boards: [from, to] }) => marker('supplyApart', 'error', firstBoard(net), null, [net.name, boardRef(from), boardRef(to)], 2));
+    const connectors = [...plugRows(part).values()].flatMap(({ board: id, designator, state, at }) => {
       const board = boardById(design, id);
       if (board === null || state === 'placed') return [];
-      if (state === 'missing') return [marker('connectorMissing', 'warning', board, null, [designator, boardRef(board.id)])];
-      return board.frozen ? [marker('connectorFrozen', 'error', board, at, [designator, boardRef(board.id)])] : [];
+      if (state === 'missing') return [marker('connectorMissing', 'warning', board, null, [designator, boardRef(board.id)], 1)];
+      return board.frozen ? [marker('connectorFrozen', 'error', board, at, [designator, boardRef(board.id)], 1)] : [];
     });
     return [...waiting, ...apart, ...connectors];
   });

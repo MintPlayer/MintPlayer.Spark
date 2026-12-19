@@ -263,8 +263,13 @@ export class PcbBoardsPage {
   readonly withNames = (text: string): string =>
     withRefs(text, (kind, id) => (kind === 'board' ? this.boardName(id) : (this.implementations().find((one) => one.id === id)?.name ?? '')));
 
-  /** A check's board by its name, when the design has several (D6). */
-  readonly markerBoard = (id: number | null): string => (id === null || this.host.boards.all().length < 2 ? '' : this.boardName(id));
+  /** A check's board by its name, when the design has several (D6), and its implementation, as two of them can have the same names. */
+  readonly markerBoard = (id: number | null): string => {
+    if (id === null || this.host.boards.all().length < 2) return '';
+    const own = this.implementations().length > 1 ? this.all().find((board) => board.id === id)?.implementation : undefined;
+    const implementation = this.implementations().find((one) => one.id === own)?.name;
+    return implementation === undefined ? this.boardName(id) : `${this.boardName(id)} (${implementation})`;
+  };
 
   /** Shows a board, by its space. */
   show(owner: string): void {

@@ -539,7 +539,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'completeSymbol') {
-    const { command, symbols, failed } = await completeSymbolCommand(host, documentOf(view), design, name, op.handle);
+    const completed = await completeSymbolCommand(host, documentOf(view), design, name, op.handle);
+    if (typeof completed === 'string') return nothing(completed);
+    const { command, symbols, failed } = completed;
     if (failed.length > 0) said.push(`pcbSendNotCut:${[...new Set(failed)].join(', ')}`);
     if (symbols === 0) return nothing(said[0]);
     await finish(host, request, command, started, said);

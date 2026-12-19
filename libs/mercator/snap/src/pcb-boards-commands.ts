@@ -58,9 +58,9 @@ export const boardSymbolRun: CommandRun = async (io) => {
   if (wires.length > 0) io.modify('pcbBoardSymbol', wires, { kind: 'pcb', op: { op: 'boardSymbol' } });
 };
 
-/** COMPLETESYMBOL (D44): the wires that still lead round a symbol get one too. */
+/** COMPLETESYMBOL (D44): the wires that still lead round a symbol get one too. The one shape that was selected, as from its menu, is not asked for again. */
 export const completeSymbolRun: CommandRun = async (io) => {
-  const [symbol] = await io.select({ prompt: 'pcbCompleteSymbol', single: true });
+  const [symbol] = await io.select({ prompt: 'pcbCompleteSymbol', single: io.selected?.().length !== 1 });
   if (symbol !== undefined) io.modify('pcbCompleteSymbol', [symbol], { kind: 'pcb', op: { op: 'completeSymbol', handle: symbol.handle } });
 };
 

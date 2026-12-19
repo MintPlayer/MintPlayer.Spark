@@ -60,9 +60,13 @@ export class PcbConnectionsPanelComponent {
 
   protected readonly wiring = computed(() => this.state()?.wiring ?? null);
   private readonly chosenId = signal<number | null>(null);
+  /** The connections there were when the user asked for another: the one that comes is the chosen one, until the user chooses. */
+  private readonly before = signal<ReadonlySet<number> | null>(null);
   protected readonly chosen = computed<PcbConnectionRow | null>(() => {
     const all = this.wiring()?.connections ?? [];
-    return all.find(({ id }) => id === this.chosenId()) ?? all[0] ?? null;
+    const before = this.before();
+    const made = before === null ? undefined : all.find(({ id, own }) => own && !before.has(id));
+    return made ?? all.find(({ id }) => id === this.chosenId()) ?? all[0] ?? null;
   });
   /** The pin that is to change places, by its number; another connection has none picked. */
   protected readonly picked = linkedSignal<number | undefined, number | null>({ source: () => this.chosen()?.id, computation: () => null });
@@ -93,6 +97,7 @@ export class PcbConnectionsPanelComponent {
   }
 
   protected choose(id: number): void {
+    this.before.set(null);
     this.chosenId.set(id);
   }
 
@@ -198,7 +203,9 @@ export class PcbConnectionsPanelComponent {
   protected add(): void {
     const adding = this.adding();
     this.adding.set(null);
-    if (adding !== null && adding.from !== adding.to) this.change({ do: 'new', boards: [adding.from, adding.to], kind: adding.kind });
+    if (adding === null || adding.from === adding.to) return;
+    this.before.set(new Set(this.wiring()?.connections.map(({ id }) => id)));
+    this.change({ do: 'new', boards: [adding.from, adding.to], kind: adding.kind });
   }
 
   protected join([from, to]: readonly [number, number]): void {

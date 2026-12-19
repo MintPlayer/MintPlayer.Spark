@@ -146,7 +146,9 @@
                   <td class="designator">{{ part.designator }}</td>
                   <td class="component">
                     <span>{{ part.component }}</span>
-                    <span class="footprint">{{ part.footprint }}</span>
+                    @if (!part.connector) {
+                      <span class="footprint">{{ part.footprint }}</span>
+                    }
                     @if (rows.length > 1 && !part.sent) {
                       <span class="footprint" data-pcb-tray-unsent>{{ 'app.pcbNoBoardYet' | t }}</span>
                     }
@@ -155,7 +157,7 @@
                     <button type="button" [color]="colors.secondary" [title]="'app.pcbBoardPlaceTitle' | t" (click)="place.emit(part.part)" data-pcb-tray-place>
                       {{ 'app.pcbBoardPlace' | t }}
                     </button>
-                    @if (rows.length > 1) {
+                    @if (rows.length > 1 && !part.connector) {
                       <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbSendTitle' | t" (click)="send.emit(part.part)" data-pcb-tray-send>{{ 'app.pcbTraySend' | t }}</button>
                     }
                   </td>

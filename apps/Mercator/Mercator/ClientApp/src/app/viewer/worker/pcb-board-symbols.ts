@@ -207,10 +207,13 @@ export async function completeSymbolCommand(
   design: PcbDesign,
   name: string,
   handle: string,
-): Promise<{ readonly command: Command; readonly symbols: number; readonly failed: readonly string[] }> {
+): Promise<{ readonly command: Command; readonly symbols: number; readonly failed: readonly string[] } | string> {
   const read = await designSchematic(host, document);
+  if (!read.index.symbols.has(handle)) return 'pcbCompleteSymbolNone';
   const circuit = circuitOf(read, design.nets);
   const state = circuit.symbolState(handle);
+  if (state.complete) return 'pcbCompleteSymbolDone';
+  if (state.samePart !== null && state.round.length === 0) return `pcbBoardSymbolSamePart:${read.parts.get(state.samePart)?.designator ?? ''}`;
   const round = state.round.map((wire) => cutRound(read.schematic, circuit.sidesOf(wire)![0].net, wire));
   const going = new Set(state.going);
   // A net that goes round the symbol itself is cut by `cutRound`.

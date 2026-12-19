@@ -348,6 +348,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   automatically.
 - **D13 — How pins are given out:** ground beside fast signals, pairs side by side, enough pins for the current of a supply, about one spare in ten, and
   at least one. The user can swap pins in the table, and a pin swapped by hand stays.
+  - **As built:** a net with a board connection symbol in it asks for a connection, whether it is a signal or a supply. A supply without a symbol goes along on the connections there are and asks for none. Otherwise
+    marking the last signals of a connection as supplies would have taken its connectors off the boards. The user can make an extra pin of a net spare again.
 - **D14 — Connectors get data:** family, pitch, rows, plug or socket, what it mates with, the height when mated, current per pin.
   - **Mercator makes these connectors itself** (2026-12-19, while building; this replaces reading them from the library's names, S5). `pcb/src/connectors.ts` has the families: pin headers with their sockets of 2.54, 2 and
     1.27 mm in one or two rows, and 2.54 mm box headers for ribbon cable. Pin 1 of each footprint is its origin, so a larger one keeps every pin in its place (D11), and which pin meets which is known
@@ -366,6 +368,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
     `connection` (`snap/src/pcb-connection-changes.ts`). Where a pin goes is said at the pointer (D45) and not drawn beside every pin: a symbol with eight wires would get sixteen texts that change with the
     implementation in view. The window lists the pins for who wants them all. The supplies with their currents stand in the same window (D13, D44).
   - **A connector's side in a stack follows from the stack's order,** so FLIP leaves it alone and says so.
+  - **Messages and checks name the implementation** once there is more than one ("J2 (Stacked)"): two implementations often have the same names for their boards and connectors (`viewer/pcb/board-refs.ts`).
 
 - **D37 (owner, 2026-12-19) — A shared connector has one position, and a move is tried on every board.** "Attempting a move, and if not possible, causing a 'conflict'". The
   rest is Claude's reading of it:
@@ -634,8 +637,8 @@ Known and not done yet. A line goes when it is.
   golden `cad/conformance/records-schema.golden.txt`.
 - **Tests to write:** the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`, `PartBoards`, `divideCopper`, `shiftFor`, `cutCommand`, `PcbBoardsPage`, the new commands, a cell that is gone after undo and redo, printing a board,
   the total parts list, a reference per board. `boardOfPart` in `cad/src/pcb-boards.ts` has no user left: it goes, and its tests move to `PartBoards`.
-- **Not checked by hand yet:** another footprint, a sheet's board, "Send" from the tray, TAKELAYOUT with nothing left, deleting an implementation, the right-click entries, the hover tip, BOARDSYMBOL and COMPLETESYMBOL, an enclosure
-  with several boards, files and KiCad per board, a second outline, 390 px, Dutch and French.
+- **Not checked by hand yet:** another footprint, a sheet's board, "Send" from the tray, TAKELAYOUT with nothing left, deleting an implementation, an enclosure with several boards, files and KiCad per board, links and
+  references per board, a print of a board, a second outline, supplies that are apart, the light on a net from the Connections window, 390 px, Dutch and French.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so).
 
 ## 9. Out of scope
@@ -661,6 +664,12 @@ Known and not done yet. A line goes when it is.
 
 ## 11. Log
 
+- **2026-12-19, M2 tried in the running app** (four boards, two implementations, a stack and a ribbon; 1440 × 900). Found and fixed:
+  - Marking the nets of a connection as supplies took the connection away (D13).
+  - Messages and checks of two implementations looked the same; they name the implementation now (D17).
+  - "Complete the symbol" from the right-click menu asked for the symbol again, and said nothing when there was nothing to complete (D44).
+  - The unplaced tray offered to send a connector to another board; a connector belongs to its connection.
+  - An empty choice in a `bs-select` showed nothing: `<option value="">` does (mintplayer-ng-bootstrap#515).
 - **2026-12-19** — The Connections window, the checks of the connections and the light on a net built (§8). Decided on the way: where a pin goes is said at the pointer and in the window, not drawn (D17); a new connector
   may take the place of the one that the same change takes away.
 - **2026-12-19** — M2's core built: the model, the connectors, the plan and the placing (§8). Decided on the way: Mercator's own connectors (D14, S5 dropped), boards are plugged into each other by

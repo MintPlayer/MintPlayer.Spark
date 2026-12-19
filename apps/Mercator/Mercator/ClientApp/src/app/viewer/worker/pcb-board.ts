@@ -292,7 +292,7 @@ export interface BoardWants {
   /** The footprint block a part has in the board's implementation. */
   readonly footprintOf: (part: PcbPart) => string;
   /** The parts that wait for a place and may have it here, in designator order: those whose block is this board's, and those nobody sent anywhere (D3). */
-  readonly waiting: readonly { readonly part: number; readonly sent: boolean }[];
+  readonly waiting: readonly { readonly part: number; readonly sent: boolean; readonly connector: boolean }[];
   /** How many changes the board's own footprints wait for. */
   readonly changes: number;
 }
@@ -317,8 +317,9 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
     anchors: all.anchors,
     footprintOf: (part) => footprintOfPart(implementation, part.id, part.footprint),
     waiting: plan.unplaced.flatMap((part) => {
-      const at = wiring?.plugs.get(part)?.plug.board ?? places.of(part);
-      return at === null || at === board.id ? [{ part, sent: at !== null }] : [];
+      const plug = wiring?.plugs.get(part)?.plug;
+      const at = plug?.board ?? places.of(part);
+      return at === null || at === board.id ? [{ part, sent: at !== null, connector: plug !== undefined }] : [];
     }),
     changes: planChanges(plan, here) + moving.length,
   };
@@ -352,9 +353,9 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
     return !each.frozen || wanted === null || wanted === undefined ? 0 : wanted.changes + wanted.waiting.filter(({ sent }) => sent).length;
   };
   const wanted = board === null ? null : (wants.get(board) ?? null);
-  const unplaced = board === null || board.frozen || wanted === null ? [] : wanted.waiting.flatMap(({ part: id, sent }): PcbTrayPart[] => {
+  const unplaced = board === null || board.frozen || wanted === null ? [] : wanted.waiting.flatMap(({ part: id, sent, connector }): PcbTrayPart[] => {
     const part = wanted.parts.get(id);
-    return part === undefined ? [] : [{ part: id, designator: part.designator, component: names.get(part.component) ?? '', footprint: wanted.footprintOf(part), sent }];
+    return part === undefined ? [] : [{ part: id, designator: part.designator, component: names.get(part.component) ?? '', footprint: wanted.footprintOf(part), sent, connector }];
   });
   return {
     board: board?.id ?? null,

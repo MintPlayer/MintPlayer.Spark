@@ -5705,9 +5705,9 @@
       "nl": "{0} is {2} mm en {1} {3} mm lang; het paar laat {4} mm verschil toe"
     },
     "ercCodePartNoBoard": {
-      "en": "{0} is on no board yet {1}",
-      "fr": "{0} n'est encore sur aucune carte {1}",
-      "nl": "{0} staat nog op geen bord {1}"
+      "en": "{0} is on no board yet",
+      "fr": "{0} n'est encore sur aucune carte",
+      "nl": "{0} staat nog op geen bord"
     },
     "ercCodePartOutsideOutline": {
       "en": "{0} is not inside the board’s edge",
@@ -10053,6 +10053,16 @@
       "en": "That board is no longer in the design.",
       "fr": "Cette carte n'est plus dans le circuit.",
       "nl": "Dat bord zit niet meer in het ontwerp."
+    },
+    "messagePcbCompleteSymbolDone": {
+      "en": "This symbol already parts the circuit: nothing leads round it.",
+      "fr": "Ce symbole sépare déjà le circuit : rien ne le contourne.",
+      "nl": "Dit symbool scheidt de schakeling al: er loopt niets omheen."
+    },
+    "messagePcbCompleteSymbolNone": {
+      "en": "That is not a board connection symbol.",
+      "fr": "Ce n'est pas un symbole de liaison entre cartes.",
+      "nl": "Dat is geen bordverbindingssymbool."
     },
     "messagePcbComponentMissing": {
       "en": "The design has no copy of that component.",

@@ -3050,7 +3050,7 @@ export class DrawingViewerComponent implements PartsHost {
       return;
     }
     this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason, ofBoard: marker.board !== null }, ...(marker.board === null ? {} : { board: marker.board }) });
-    this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key ? { ...m, excluded: reason } : m)) ?? null);
+    this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key && m.board === marker.board ? { ...m, excluded: reason } : m)) ?? null);
   }
 
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */

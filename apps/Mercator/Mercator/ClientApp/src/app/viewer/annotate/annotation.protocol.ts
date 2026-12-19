@@ -401,6 +401,8 @@ export interface PcbTrayPart {
   readonly footprint: string;
   /** It was sent to this board; otherwise nobody sent it to any, and every board offers it (multi-board PRD D3). */
   readonly sent: boolean;
+  /** A connector of a connection between boards (multi-board PRD D9): it is on this board and goes to no other. */
+  readonly connector: boolean;
 }
 
 /** One of a design's boards (multi-board PRD D2), as the page lists it. */
