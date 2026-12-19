@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39 and D42 to D44 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D44 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,8 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D44. Open: whether Mercator may propose the symbols of D44 itself, then the rest of §5.
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D44, and Q2 (D11). Open: whether a moved header and another stack order follow D11's rule too (D37, D41), then Q4, Q5, Q7 and Q8, when sharing
+  (#849) comes, and where enclosures stand in the project's 3D view.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -275,6 +276,10 @@ On the owner's regulator design, its enclosure and its project, with a second te
     - **While it isn't complete** the symbol is marked as an error, names what still joins its sides ("LED_K, between U2 and R5") and can add those wires. Its two sides are one block until then,
       so nothing can be sent to another board through a half-finished symbol.
     - **A later wire that joins the two sides again** gives the same error. If the sides are on different boards already, the parts stay where they are and the check reports it.
+  - **Mercator may suggest where a symbol goes, and the user accepts** (owner: B of three). "Send to board" without a symbol in between lights up the fewest wires that have to be cut and offers to
+    insert one. "Suggest a split" does it for the whole schematic. Nothing is drawn before it is accepted, and then it is one undo step.
+    - **Keep together:** the fewest wires can be the wrong place, such as through a crystal. Parts and nets can be marked to stay together; Mercator does so itself for a crystal with its
+      chip and for a differential pair.
   - **Why it is easier to build:** a signal on two boards always has a symbol, so the pins of a connector follow from the drawing. A net stays one net (D6): the symbol is only left out
     when the blocks are worked out. The split (D19) divides a handful of blocks instead of hundreds of components.
 - **D9 — A connection is an object of an implementation,** with a name, its kind, its connectors (two or more: a ribbon can have three plugs), a pin table (pin, net) and
@@ -283,16 +288,15 @@ On the owner's regulator design, its enclosure and its project, with a second te
     the parts list and the checks need nothing special.
 - **D10 — The connector itself stands on the boards only.** The schematic has the symbol (D44). An ordinary connector on the schematic, such as a USB socket or a power input, is a component like
   any other and is in every implementation.
-- **D11 — Mercator keeps it right, but asks before it changes a footprint.**
-
-  | By itself, with a message | Waits for the user |
-  |---|---|
-  | a new net between boards takes a spare pin | more pins than the connector has |
-  | a net that no longer crosses frees its pin | another connector or cable |
-  | a renamed net keeps its pin | a connector that moves or goes |
-
-  - A net that has a pin never changes pin by itself: somebody may have made the cable.
-  - A frozen board takes no changes; they wait, and are counted.
+- **D11 (owner, 2026-12-19) — Mercator changes the header by itself, and the board's check shows what is in the way.** "We probably need to leverage on the pcb conflicts feature
+  (traces too close, header intersects a trace, ...) and let the user resolve the conflicts that pop up after the header grows automatically". The details are Claude's:
+  - **A new signal** takes a free pin. With none left the header grows to the next size of its family, on both boards (and the cable with it), also when they are routed.
+  - **It grows away from pin 1,** so every pin that was there stays in its place with its track. Only the new pins can land on something.
+  - **No track or part is removed or moved for it.** What is in the way becomes an error of the check, as if the user had put the header there: too close, on a track, on a part, over the edge. The
+    check of those boards runs at once; the message names them and the number of errors, and leads there. FAB already tells what the check finds before it makes the files.
+  - **A signal that has a pin never changes pin by itself:** somebody may have made the cable. A pin that is no longer used becomes free, and a header never shrinks by itself.
+  - **At the largest size of its family** it can't grow. The signal then waits in the list, where the user picks another connector or a second one.
+  - **A frozen board takes no changes** (PCB D4): they wait, and are counted.
 - **D12 — The pin order is worked out from the footprints, never assumed.** Which pin meets which depends on the side of the board, the way the plug is turned
   and, for a flat cable, the side of its contacts. Mercator computes it from the pads' real places. A kind of cable that S4 can't prove is not offered
   automatically.
@@ -409,7 +413,7 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
   - A: one document, shown as separate items in the project. **Recommended** (D1): the sync and undo you like stay as they are.
   - B: a document per board. Closest to your words, and two people could work on two boards. But moving a part is two steps in two documents, and the
     sync has to be built again across documents.
-- **Q2 — May Mercator change a connection by itself?**
+- **Q2 — May Mercator change a connection by itself?** **Answered: B, always** (D11), and the board's check shows what is in the way.
   - A: only when no footprint changes: spare pins, freed pins. **Recommended** (D11).
   - B: always, also larger connectors. Less work, but a routed board can change without being asked.
   - C: never; everything waits in a list.
@@ -526,7 +530,9 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Which parts a new layout gets:** the owner answered with a better model, implementations (D42), and allowed another data structure.
   - **Two implementations sharing a board: no.** Claude proposed the choice per board; the owner chose copies, with a tool that takes a layout over (D43).
     The owner, on Claude's details: "It's not a real copy of a layout, but updating the positions according to another layout - yes, your interpretation is correct."
-  - **Connectors on the schematic:** a hybrid, the board connection symbol (D44). Claude added the exception for supplies: without it GND would make every schematic one block.
+  - **Connectors on the schematic:** a hybrid, the board connection symbol (D44). Claude added the exception for supplies: without it GND would make every schematic one block. The owner added that a symbol must split the circuit completely.
+  - **Who places the symbols:** Mercator suggests, the user accepts (D44).
+  - **A full header:** it grows by itself, also on a routed board, and the conflicts go to the board's check (D11). Claude proposed to wait on routed boards.
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
 - **2026-12-19** — The owner's request (§1). Eight read-only investigators: the model and sync, splitting and connections, 3D and enclosure, projects, and four on other
