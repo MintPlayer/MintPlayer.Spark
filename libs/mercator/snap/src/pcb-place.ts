@@ -499,7 +499,7 @@ export type PcbOp =
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
   /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */
   | { readonly op: 'splitOutline'; readonly name: string }
-  // §5.7 F4: the fab the files are made for, for each of `boards` (`PcbBoard.id`), and the pick-and-place file's turn per footprint.
+  // §5.7 F4: the fab the files are made for, for each of `boards` (`PcbBoard.id`), and the turn per footprint that fab's pick-and-place file gets.
   | { readonly op: 'fab'; readonly fab: string; readonly boards: readonly number[]; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[]; readonly bottomParts: '' | 'above' | 'below' }
   // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
   | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }

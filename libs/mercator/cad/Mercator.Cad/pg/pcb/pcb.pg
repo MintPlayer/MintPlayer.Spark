@@ -423,8 +423,9 @@ class PcbExclusion {
 }
 
 // A footprint's turn the pick-and-place file adds (§5.7 F4): a fab's reels hold some packages turned from the footprint's zero,
-// so its machine turns them by this much more. Degrees, counter-clockwise.
+// so its machine turns them by this much more. Degrees, counter-clockwise, and kept for that fab alone (`PcbBoard.fab`).
 class PcbRotationOffset {
+  var fab: string = ""
   var footprint: string = ""
   var degrees: f64 = 0.0
 }

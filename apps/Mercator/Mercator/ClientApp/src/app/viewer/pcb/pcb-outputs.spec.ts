@@ -52,8 +52,8 @@ describe('the BOM', () => {
 });
 
 describe('FAB’s form', () => {
-  it('keeps the turns typed as a number other than a whole turn, a comma as a point', () => {
-    expect(typedOffsets({ SOT23: '90', SOIC8: '-90', R_0603: '', QFN: '0', TO220: '360', SOD: '12,5', bad: 'x' })).toEqual({ SOT23: 90, SOIC8: -90, SOD: 12.5 });
+  it('keeps the turns typed as a number, a comma as a point, and a 0 in place of the fab’s own', () => {
+    expect(typedOffsets({ SOT23: '90', SOIC8: '-90', R_0603: '', QFN: '0', SOD: '12,5', bad: 'x' })).toEqual({ SOT23: 90, SOIC8: -90, QFN: 0, SOD: 12.5 });
   });
 
   it('names the files after the drawing, without what a file system refuses', () => {
@@ -78,7 +78,7 @@ const fabMarker = (severity: 'error' | 'warning', excluded: string | null = null
 });
 
 const fabChoice = { fab: 'jlcpcb' as const, job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {}, bottomParts: '' as const };
-const fabFacts = (over: Partial<PcbFabFacts> = {}): PcbFabFacts => ({ fab: 'jlcpcb', rotationOffsets: [], footprints: ['SOT23'], parts: 2, below: 0, bottomParts: '', unplated: 0, outlined: true, ...over }) as PcbFabFacts;
+const fabFacts = (over: Partial<PcbFabFacts> = {}): PcbFabFacts => ({ fab: 'jlcpcb', rotationOffsets: [], turns: {}, footprints: ['SOT23'], parts: 2, below: 0, bottomParts: '', unplated: 0, outlined: true, ...over }) as PcbFabFacts;
 
 function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly OutputBoard[] = [{ id: 3, name: 'PCB layout' }], factsOf: (board: number) => PcbFabFacts = () => fabFacts()) {
   const said: [string, ...(string | number)[]][] = [];
@@ -165,12 +165,13 @@ describe('FAB’s run with several boards', () => {
   });
 
   it('names the boards that have no outline, and shows the footprints of them all', async () => {
-    const { outputs } = fabHost(true, [], boards, (board) => fabFacts(board === 3 ? { outlined: false, footprints: ['SOT23', 'R_0603'], parts: 4 } : {}));
+    const { outputs } = fabHost(true, [], boards, (board) => fabFacts(board === 3 ? { outlined: false, footprints: ['SOT23', 'R_0603'], parts: 4, turns: { R_0603: { jlcpcb: 0 } } } : { turns: { SOT23: { jlcpcb: 180 } } }));
     await outputs.openFab();
     expect([outputs.fabBare(), outputs.fabFacts()!.outlined, outputs.fabFacts()!.parts]).toEqual([[], true, 2]);
     outputs.fabBoard.set(null);
     expect([outputs.fabBare(), outputs.fabFacts()!.outlined, outputs.fabFacts()!.parts]).toEqual([['Main'], false, 6]);
     expect(outputs.fabFacts()!.footprints).toEqual(['R_0603', 'SOT23']);
+    expect(outputs.fabFacts()!.turns).toEqual({ R_0603: { jlcpcb: 0 }, SOT23: { jlcpcb: 180 } });
   });
 });
 

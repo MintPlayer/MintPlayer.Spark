@@ -526,17 +526,21 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   }
 
   if (op.op === 'fab') {
-    // §5.7 F4: the fab chosen and the turns per footprint stay in the design, for the next files; a turn of 0 is no entry.
-    const offsets = op.rotationOffsets
-      .filter((offset) => offset.footprint !== '' && Number.isFinite(offset.degrees) && offset.degrees % 360 !== 0)
-      .map((offset) => Object.assign(new PcbRotationOffset(), { footprint: offset.footprint, degrees: ((offset.degrees % 360) + 360) % 360 }));
+    // §5.7 F4: the fab chosen and the turns per footprint stay in the design, for the next files, each fab with turns of its own; a turn of 0 counts,
+    // in place of the one the fab's parts are known to need.
+    const offsets = [
+      ...design.rotationOffsets.filter(({ fab }) => fab !== op.fab),
+      ...op.rotationOffsets
+        .filter((offset) => offset.footprint !== '' && Number.isFinite(offset.degrees))
+        .map((offset) => Object.assign(new PcbRotationOffset(), { fab: op.fab, footprint: offset.footprint, degrees: ((offset.degrees % 360) + 360) % 360 })),
+    ];
     const made = design.boards.filter(({ id }) => op.boards.includes(id));
     // What the maker takes is no choice of the board's.
     const turned = ({ rules }: PcbBoard): string => (op.bottomParts === rules.bottomParts ? '' : op.bottomParts);
     const same =
       made.every((each) => each.fab === op.fab && each.bottomParts === turned(each)) &&
       design.rotationOffsets.length === offsets.length &&
-      design.rotationOffsets.every((offset, at) => offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
+      design.rotationOffsets.every((offset, at) => offset.fab === offsets[at].fab && offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
     if (same) return nothing();
     for (const each of made) Object.assign(each, { fab: op.fab, bottomParts: turned(each) });
     design.rotationOffsets = offsets;

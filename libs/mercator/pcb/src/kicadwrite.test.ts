@@ -441,6 +441,34 @@ describe('writeKicadProject', () => {
     });
   });
 
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D38: what AISLER reads from the board alone.
+  describe('for who reads the board alone', () => {
+    const footprints = (change: (board: KicadOutBoard) => void): SExpr[] => {
+      const made = design();
+      change(made.board!);
+      return rootOf(fileOf(writeKicadProject(made), 'demo.kicad_pcb')).children('footprint');
+    };
+    const attributesOf = (footprint: SExpr): string[] => footprint.child('attr')?.items.slice(1).map((item) => item.atom) ?? [];
+
+    it('has the fields of a part, and none in the place of KiCad\'s own', () => {
+      const fields = [['MPN', 'RC0603FR-0710KL'], ['Value', 'no'], ['Reference', 'no']].map(([name, value]) => assign(new KicadOutProperty(), { name, value }));
+      const [r1] = footprints((board) => Object.assign(board.footprints[0], { fields }));
+      expect(r1.children('property').filter((p) => ['MPN', 'Value', 'Reference'].includes(p.text(1))).map((p) => [p.text(1), p.text(2)])).toEqual([['Reference', 'R1'], ['Value', '10k'], ['MPN', 'RC0603FR-0710KL']]);
+    });
+
+    it('says which part is not placed, beside how it is mounted', () => {
+      const [placed] = footprints(() => undefined);
+      const [left] = footprints((board) => Object.assign(board.footprints[0], { dnp: true }));
+      expect(attributesOf(placed)).not.toContain('dnp');
+      expect(attributesOf(left)).toEqual([...attributesOf(placed), 'dnp']);
+    });
+
+    it('says that a mounting hole is no part', () => {
+      const [hole] = footprints((board) => Object.assign(board.footprints[0], { boardOnly: true, reference: '' }));
+      expect(attributesOf(hole)).toEqual(['board_only', 'exclude_from_pos_files', 'exclude_from_bom']);
+    });
+  });
+
   it('writes the library tables that point at the project\'s own library', () => {
     expect(fileOf(files, 'sym-lib-table')).toContain('${KIPRJMOD}/demo.kicad_sym');
     expect(fileOf(files, 'fp-lib-table')).toContain('${KIPRJMOD}/demo.pretty');

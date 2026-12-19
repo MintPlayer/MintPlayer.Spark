@@ -64,7 +64,7 @@ import {
   kicadCopperName,
   writeKicadProject,
 } from '@mintplayer/mercator-pcb';
-import { insertSimilarity, partValue, sheetsOf, sizesOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import { insertSimilarity, partParameters, partValue, sheetsOf, sizesOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { connectionPoints, isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
@@ -173,6 +173,12 @@ const FOOTPRINT_ROLES: Partial<Record<PcbLayerRole, PackLayerRole>> = {
   [PcbLayerRole.PasteBottom]: PackLayerRole.PasteBottom,
   [PcbLayerRole.User]: PackLayerRole.User,
 };
+
+/** A part's fields as KiCad keeps them, on the symbol and on the footprint alike; the value is a property of its own. */
+const fieldsOf = (own: PcbPart['parameters'], component: PcbComponent | undefined): KicadOutProperty[] =>
+  partParameters(own, component)
+    .filter(({ name }) => name.toLowerCase() !== VALUE_PARAMETER.toLowerCase())
+    .map(({ name, value }) => assign(new KicadOutProperty(), { name, value }));
 
 /** A footprint block as a pack footprint: its pads and its graphics, with a reference and a value text of the writer's. */
 function packFootprint(block: BlockRecord, name: string): PackFootprint {
@@ -314,7 +320,7 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
           rotation: degrees(Math.atan2(-m[2], m[3])),
           mirror: m[0] * m[3] - m[1] * m[2] < 0 ? 'y' : '',
           dnp: !placed.fitted,
-          fields: own.filter((parameter) => parameter.name !== VALUE_PARAMETER).map((parameter) => assign(new KicadOutProperty(), { name: parameter.name, value: parameter.value })),
+          fields: fieldsOf(own, component),
         }),
       );
     }
@@ -436,11 +442,13 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
         y: item.y,
         rotation: item.rotation,
         bottom: item.part.bottom,
+        dnp: !placed.fitted,
+        fields: fieldsOf(own, component),
         padNets: item.part.padNets.map((padNet) => assign(new KicadOutPadNet(), { pad: padNet.pad, net: padNet.net })),
       }),
     );
   }
-  // A pad of the board's own (a mounting hole) is a footprint of one pad.
+  // A pad of the board's own (a mounting hole) is a footprint of one pad, and no part: nothing to buy or to place.
   let loose = 0;
   for (const pad of model.pads) {
     if (pad.part !== 0) continue;
@@ -452,7 +460,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
       assign(new PackPad(), { number: pad.number, kind: pad.kind as unknown as PackPadKind, shape, sizeX: pad.w, sizeY: pad.h, rotation: (pad.rotation * Math.PI) / 180, drill: pad.drill, cornerRatio: pad.cornerRatio, plated: pad.plated, bottom: pad.layers !== 0 && (model.copperBottom || (pad.layers & 1) === 0) }),
     );
     footprints.set(name, footprint);
-    board.footprints.push(assign(new KicadOutFootprint(), { footprint: name, x: pad.x, y: pad.y, reference: '', value: name, padNets: [assign(new KicadOutPadNet(), { pad: pad.number, net: pad.net })] }));
+    board.footprints.push(assign(new KicadOutFootprint(), { footprint: name, x: pad.x, y: pad.y, reference: '', value: name, boardOnly: true, padNets: [assign(new KicadOutPadNet(), { pad: pad.number, net: pad.net })] }));
   }
 
   for (const track of model.tracks) {

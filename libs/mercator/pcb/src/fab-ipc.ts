@@ -57,7 +57,8 @@ function pinsOf(board: FabBoard, part: FabPart): FabPad[] {
   return board.pads.filter((p) => p.designator === part.designator && p.number !== '');
 }
 
-function mountOf(part: FabPart, pins: readonly FabPad[]): 'TH' | 'SMD' | 'Other' {
+/** How a part is mounted: as its reader says, else by whether a pin of it has a hole. */
+export function mountOf(part: FabPart, pins: readonly FabPad[]): 'TH' | 'SMD' | 'Other' {
   if (part.mount) return part.mount;
   if (pins.some((p) => p.drill > 0)) return 'TH';
   return pins.length > 0 ? 'SMD' : 'Other';

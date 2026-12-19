@@ -162,6 +162,11 @@ class KicadOutFootprint {
   // Counter-clockwise, in degrees.
   var rotation: f64 = 0.0
   var bottom: bool = false
+  // Left off the board by the variant that is made.
+  var dnp: bool = false
+  // Of the board alone (a mounting hole): no part of the schematic, nothing to buy and nothing to place.
+  var boardOnly: bool = false
+  var fields: List<KicadOutProperty> = List<KicadOutProperty>()
   var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
 }
 
@@ -780,8 +785,14 @@ class KwFootprintContext {
   var platesHoles: bool = true
   var nets: List<KicadOutNet> = List<KicadOutNet>()
   var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
+  var dnp: bool = false
+  var boardOnly: bool = false
+  var fields: List<KicadOutProperty> = List<KicadOutProperty>()
   var ids: KwIds = KwIds()
 }
+
+// The properties KiCad has itself: no field of a part takes their place.
+fn kwOwnProperty(name: string): bool => name == "Reference" || name == "Value" || name == "Footprint" || name == "Datasheet" || name == "Description"
 
 fn kwPadNetName(c: KwFootprintContext, pad: string): SExpr? {
   for pn in c.padNets {
@@ -1019,6 +1030,12 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
   node.addList(kwFpProperty("Value", valueText, value, "F.Fab", c))
   node.addList(kwFpProperty("Datasheet", "", null, "F.Fab", c))
   node.addList(kwFpProperty("Description", fp.description, null, "F.Fab", c))
+  // As KiCad copies them from the symbol: a fab that reads the board finds the maker's number of a part here.
+  for f in c.fields {
+    if !kwOwnProperty(f.name) {
+      node.addList(kwFpProperty(f.name, f.value, null, "F.Fab", c))
+    }
+  }
 
   var smd = false
   var through = false
@@ -1041,8 +1058,17 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
       attr = "smd"
     }
   }
-  if attr != "" {
-    node.addList(sxList("attr").addAtom(attr))
+  if c.boardOnly {
+    node.addList(sxList("attr").addAtom("board_only").addAtom("exclude_from_pos_files").addAtom("exclude_from_bom"))
+  } else if attr != "" || c.dnp {
+    let attributes = sxList("attr")
+    if attr != "" {
+      attributes.addAtom(attr)
+    }
+    if c.dnp {
+      attributes.addAtom("dnp")
+    }
+    node.addList(attributes)
   }
   if !fp.inheritMask {
     node.addList(sxList("solder_mask_margin").addNumber(fp.maskExpansion))
@@ -1404,6 +1430,9 @@ fn kwBoardFile(design: KicadOutDesign): string {
     c.platesHoles = board.platesHoles
     c.nets = board.nets
     c.padNets = f.padNets
+    c.dnp = f.dnp
+    c.boardOnly = f.boardOnly
+    c.fields = f.fields
     c.ids = ids
     let node = sxList("footprint").addText(design.name + ":" + f.footprint)
     node.addList(sxList("layer").addText(if f.bottom { "B.Cu" } else { "F.Cu" }))

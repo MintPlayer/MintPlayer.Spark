@@ -505,7 +505,7 @@ describe('fab set: job file, BOM and CPL', () => {
     expect(fabBomLines(boardOf(2).parts).length).toBe(3);
   });
 
-  it('the CPL has one row per populated part with the footprint offset added to the rotation, in [0, 360)', () => {
+  it('the CPL has one row per populated part, at the middle of its pads, with the footprint offset added to the rotation, in [0, 360)', () => {
     const rows = csvRows(byName(files, 'Test_board-CPL.csv').text);
     expect(rows[0]).toEqual(['Designator', 'Mid X', 'Mid Y', 'Layer', 'Rotation']);
     const body = rows.slice(1);
@@ -514,8 +514,10 @@ describe('fab set: job file, BOM and CPL', () => {
     expect(by('R2')).toEqual(['R2', '10', '10', 'Top', '170']); // 350 + 180 = 530 -> 170
     expect(by('R10')[4]).toBe('180');
     expect(by('R1')[4]).toBe('270');
-    expect(by('U1')).toEqual(['U1', '20', '10', 'Bottom', '0']); // 270 + 90: on the bottom the offset turns it the other way round
-    expect(fabCplRotation(boardOf(2).parts[4], { C_0402: 0 })).toBe(270); // -90 -> 270
+    // Its pads are from 16 to 22, wherever its footprint has its origin.
+    expect(by('U1')).toEqual(['U1', '19', '10', 'Bottom', '0']); // 270 + 90: on the bottom the offset turns it the other way round
+    expect(by('R10').slice(1, 3)).toEqual(['12', '10']); // no pads: its origin
+    expect(fabCplRotation(boardOf(2).parts[4], 0)).toBe(270); // -90 -> 270
   });
 
   // docs/mercator_pcb_quality_PRD.md Q-D25: what a part on the bottom looks like, worked out from its pad 1 and not from the formula.
@@ -529,7 +531,6 @@ describe('fab set: job file, BOM and CPL', () => {
     [30, -45],
   ])('turns a part of %i° on the bottom, its reel at %i°, so that its first pad is where the board has it, for both ways to look', (rotation, offset) => {
     const part: FabPart = { ...boardOf(2).parts[4], rotation, side: 1 };
-    const offsets = { [part.footprint]: offset };
     const turned = ([x, y]: readonly [number, number], degrees: number): [number, number] => {
       const a = (degrees * Math.PI) / 180;
       return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -538,8 +539,8 @@ describe('fab set: job file, BOM and CPL', () => {
     // The reel's part turned by its offset is the footprint. Pad 1 off both axes tells every turn and every mirror apart.
     const reel = [3, 1] as const;
     const onBoard = turned(over(turned(reel, offset)), rotation);
-    const above = turned(over(reel), fabCplRotation(part, offsets, 'above'));
-    const below = turned(reel, fabCplRotation(part, offsets, 'below'));
+    const above = turned(over(reel), fabCplRotation(part, offset, 'above'));
+    const below = turned(reel, fabCplRotation(part, offset, 'below'));
     for (const axis of [0, 1]) {
       expect(above[axis]).toBeCloseTo(onBoard[axis], 9);
       // Whoever turned the board over sees left as right.
@@ -560,6 +561,85 @@ describe('fab set: job file, BOM and CPL', () => {
     const generic = fabFiles(boardOf(2), optionsFor('generic'));
     expect(csvRows(byName(generic, 'Test_board-CPL.csv').text)[0]).toEqual(['Designator', 'Val', 'Package', 'Mid X', 'Mid Y', 'Rotation', 'Layer']);
     expect(byName(generic, 'Test_board-BOM.csv').text).toContain('"MCU, ""x"""');
+  });
+
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D35: each fab's own columns, from its own pages.
+  describe('for each fab', () => {
+    const board: FabBoard = {
+      ...boardOf(2),
+      pads: [
+        pad({ designator: 'Q1', number: '1', x: 9.06, y: 10.95 }),
+        pad({ designator: 'Q1', number: '2', x: 9.06, y: 9.05 }),
+        pad({ designator: 'Q1', number: '3', x: 10.94, y: 10 }),
+        pad({ designator: 'J1', number: '1', x: 20, y: 10, drill: 1, layers: 3 }),
+        pad({ designator: 'J1', number: '2', x: 20, y: 7.46, drill: 1, layers: 3 }),
+      ],
+      parts: [
+        part('Q1', 'BC847', 'SOT-23', '', 10, 10, 0, { component: 'NPN', mount: 'SMD', parameters: { MPN: 'BC847C,215', Manufacturer: 'Nexperia', Farnell: '1081231' } }),
+        part('J1', 'Power', 'HDR2', 'C2691448', 20, 10, 0, { mount: 'TH', component: 'HDR2' }),
+      ],
+    };
+    const lists = (fab: FabHouse, over: Partial<FabOptions> = {}) => {
+      const made = fabFiles(board, optionsFor(fab, { rotationOffsets: {}, ...over }));
+      return [csvRows(byName(made, 'Test_board-BOM.csv').text), csvRows(byName(made, 'Test_board-CPL.csv').text)];
+    };
+
+    it('JLCPCB: the maker\'s number is the comment of a part without LCSC\'s, and its turns are those of LCSC\'s parts', () => {
+      const [bom, cpl] = lists('jlcpcb');
+      expect(bom).toEqual([
+        ['Comment', 'Designator', 'Footprint', 'LCSC Part #'],
+        ['Power', 'J1', 'HDR2', 'C2691448'],
+        ['BC847C,215', 'Q1', 'SOT-23', ''],
+      ]);
+      expect(cpl.slice(1)).toEqual([
+        ['J1', '20', '8.73', 'Top', '270'],
+        ['Q1', '10', '10', 'Top', '180'],
+      ]);
+    });
+
+    it('a turn somebody gave counts in place of the fab\'s own, 0 too', () => {
+      expect(lists('jlcpcb', { rotationOffsets: { 'SOT-23': 0, HDR2: 45 } })[1].slice(1).map((line) => line[4])).toEqual(['45', '0']);
+    });
+
+    it('PCBWay: the columns of its sample, and only surface parts to place', () => {
+      const [bom, cpl] = lists('pcbway');
+      expect(bom).toEqual([
+        ['Item #', 'Designator', 'Qty', 'Manufacturer', 'Mfg Part #', 'Description / Value', 'Package/Footprint', 'Type', 'Your Instructions / Notes'],
+        ['1', 'J1', '1', '', '', 'HDR2 Power', 'HDR2', 'thru-hole', ''],
+        ['2', 'Q1', '1', 'Nexperia', 'BC847C,215', 'NPN BC847', 'SOT-23', 'SMD', ''],
+      ]);
+      expect(cpl.slice(1)).toEqual([['Q1', 'BC847', 'SOT-23', '10', '10', '0', 'Top']]);
+    });
+
+    it('Eurocircuits: the columns its guide names, the shop and the side as it writes them', () => {
+      const [bom, cpl] = lists('eurocircuits');
+      expect(bom).toEqual([
+        ['Designator', 'Quantity', 'Value', 'Description', 'Package', 'Manufacturer', 'MPN', 'Supplier', 'SPN'],
+        ['J1', '1', 'Power', 'HDR2 Power', 'HDR2', '', '', 'LCSC', 'C2691448'],
+        ['Q1', '1', 'BC847', 'NPN BC847', 'SOT-23', 'Nexperia', 'BC847C,215', 'Farnell', '1081231'],
+      ]);
+      expect(cpl).toEqual([
+        ['Designator', 'Comment', 'Layer', 'Footprint', 'Center-X(mm)', 'Center-Y(mm)', 'Rotation', 'Description'],
+        ['J1', 'Power', 'TopLayer', 'HDR2', '20', '8.73', '270', 'HDR2 Power'],
+        ['Q1', 'BC847', 'TopLayer', 'SOT-23', '10', '10', '270', 'NPN BC847'],
+      ]);
+    });
+
+    it('any other: the quantity and the maker\'s number beside JLCPCB\'s columns, and no turn of its own', () => {
+      const [bom, cpl] = lists('generic');
+      expect(bom[0]).toEqual(['Comment', 'Designator', 'Footprint', 'Quantity', 'Manufacturer', 'MPN', 'LCSC Part #']);
+      expect(bom[2]).toEqual(['BC847', 'Q1', 'SOT-23', '1', 'Nexperia', 'BC847C,215', '']);
+      expect(cpl.slice(1).map((line) => line[5])).toEqual(['0', '0']);
+      expect(lists('aisler')).toEqual([bom, cpl]);
+    });
+
+    it('parts that are not the same to buy have a line each', () => {
+      const lines = fabBomLines([board.parts[0], { ...board.parts[0], designator: 'Q2' }, { ...board.parts[0], designator: 'Q3', parameters: { MPN: 'BC847BLT1G' } }]);
+      expect(lines.map(({ designators, mpn }) => [[...designators].join(), mpn])).toEqual([
+        ['Q1,Q2', 'BC847C,215'],
+        ['Q3', 'BC847BLT1G'],
+      ]);
+    });
   });
 
   it('sorts designators naturally', () => {

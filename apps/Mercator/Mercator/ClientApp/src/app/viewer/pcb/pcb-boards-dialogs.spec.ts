@@ -78,7 +78,7 @@ afterEach(() => {
 });
 
 describe("FAB's form", () => {
-  const facts: PcbFabFacts = { fab: 'pcbway', rotationOffsets: [], footprints: ['SOT23'], parts: 2, below: 1, bottomParts: 'above', unplated: 0, outlined: true, layers: [] };
+  const facts: PcbFabFacts = { fab: 'pcbway', rotationOffsets: [], turns: {}, footprints: ['SOT23'], parts: 2, below: 1, bottomParts: 'above', unplated: 0, outlined: true, layers: [] };
 
   // docs/mercator_pcb_quality_PRD.md Q-D25.
   it('turns the parts on the bottom as the chosen fab takes them, and says it when nobody checked that', async () => {
@@ -93,6 +93,45 @@ describe("FAB's form", () => {
     await choose('fab-house', 'PCBWay');
     await press('fab-make');
     expect(answers).toEqual([expect.objectContaining({ fab: 'jlcpcb', bottomParts: 'below' }), expect.objectContaining({ fab: 'pcbway', bottomParts: 'above' })]);
+  });
+
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D34.
+  it('shows the turns of the chosen fab\'s own parts, and sends those that somebody gave for that fab', async () => {
+    const turns = { SOT23: { jlcpcb: 180, eurocircuits: 270 } };
+    const rotationOffsets = [
+      { fab: 'jlcpcb', footprint: 'HDR4', degrees: 0 },
+      { fab: 'eurocircuits', footprint: 'SOT23', degrees: 90 },
+    ];
+    const answers = await opened(PcbFabDialogComponent, { facts: { ...facts, fab: 'jlcpcb', footprints: ['HDR4', 'SOT23'], turns, rotationOffsets } });
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>('[data-pcb-fab-offset] input')].map(({ placeholder, value }) => [placeholder, value]);
+    expect(fields()).toEqual([['0', '0'], ['180', '']]);
+    expect(find('fab-turns-known')).not.toBeNull();
+    await press('fab-make');
+    await choose('fab-house', 'Eurocircuits');
+    expect(fields()).toEqual([['0', ''], ['270', '90']]);
+    await press('fab-make');
+    await choose('fab-house', 'PCBWay');
+    expect(fields()).toEqual([['0', ''], ['0', '']]);
+    expect(find('fab-turns-known')).toBeNull();
+    await press('fab-make');
+    expect(answers.map((answer) => (answer as { rotationOffsets: unknown }).rotationOffsets)).toEqual([{ HDR4: 0 }, { SOT23: 90 }, {}]);
+  });
+
+  // §4.7 Q-D37.
+  it('offers the board as a KiCad project when AISLER is to place parts', async () => {
+    await opened(PcbFabDialogComponent, { facts });
+    let asked = 0;
+    (fixture.componentInstance as PcbFabDialogComponent).kicad.subscribe(() => asked++);
+    expect(find('fab-needs-kicad')).toBeNull();
+    await choose('fab-house', 'AISLER');
+    await press('fab-kicad');
+    expect(asked).toBe(1);
+    for (const list of ['fab-bom', 'fab-cpl']) {
+      expect(find('fab-needs-kicad')).not.toBeNull();
+      find(list)!.querySelector('input')!.click();
+      await settle();
+    }
+    expect(find('fab-needs-kicad')).toBeNull();
   });
 });
 

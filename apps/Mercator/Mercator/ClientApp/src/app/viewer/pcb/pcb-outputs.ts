@@ -9,7 +9,6 @@ import { zipOf } from '../images/image-export-delivery';
 // group at a time, BOARDEXPORT writes the board as a drawing. The worker reads the board and writes the files; nothing goes to a server.
 
 /** The fabs FAB names its files for (F2), in the form's order. */
-export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
 
 /** A board whose files can be made, by the name the page gives it. */
 export interface OutputBoard {
@@ -27,7 +26,7 @@ export interface FabChoice {
   readonly ipcD356: boolean;
   readonly gerberX3: boolean;
   readonly ipc2581: boolean;
-  /** Degrees per footprint; a footprint with 0 has none. */
+  /** Degrees per footprint that somebody gave, 0 too; the fab's own turn counts for the others. */
   readonly rotationOffsets: Readonly<Record<string, number>>;
   /** How the pick-and-place file turns a part on the bottom; '' until somebody said it, which is as seen from above. */
   readonly bottomParts: '' | BottomParts;
@@ -134,6 +133,7 @@ function joinedFacts(all: readonly PcbFabFacts[]): PcbFabFacts | null {
   return {
     ...all[0],
     footprints,
+    turns: Object.assign({}, ...all.map(({ turns }) => turns)),
     parts: total(({ parts }) => parts),
     below: total(({ below }) => below),
     unplated: total(({ unplated }) => unplated),

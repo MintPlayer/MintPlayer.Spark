@@ -14141,9 +14141,9 @@
       "nl": "Graden"
     },
     "pcbFabDegreesTitle": {
-      "en": "Degrees counter-clockwise added to this footprint's turn; empty is 0",
-      "fr": "Degrés dans le sens antihoraire ajoutés à la rotation de cette empreinte ; vide vaut 0",
-      "nl": "Graden tegen de klok in bij de draaiing van deze footprint; leeg is 0"
+      "en": "Degrees counter-clockwise added to this footprint's turn; empty takes the grey number",
+      "fr": "Degrés dans le sens antihoraire ajoutés à la rotation de cette empreinte ; vide prend le nombre gris",
+      "nl": "Graden tegen de klok in bij de draaiing van deze footprint; leeg neemt het grijze getal"
     },
     "pcbFabFootprint": {
       "en": "Footprint",
@@ -14215,6 +14215,11 @@
       "fr": "Faire les fichiers et les télécharger dans un zip",
       "nl": "De bestanden maken en als één zip downloaden"
     },
+    "pcbFabNeedsKicad": {
+      "en": "AISLER places parts from a KiCad board only, not from Gerber files with a parts list. Export the board to KiCad and upload its .kicad_pcb file there. Give your parts an MPN field, so that AISLER finds them.",
+      "fr": "AISLER ne place les composants qu'à partir d'une carte KiCad, pas à partir de fichiers Gerber avec une nomenclature. Exportez la carte vers KiCad et téléversez-y son fichier .kicad_pcb. Donnez à vos composants un champ MPN, pour qu'AISLER les trouve.",
+      "nl": "AISLER plaatst onderdelen alleen vanaf een KiCad-printplaat, niet vanaf Gerber-bestanden met een onderdelenlijst. Exporteer de printplaat naar KiCad en upload daar het .kicad_pcb-bestand. Geef je onderdelen een veld MPN, dan vindt AISLER ze."
+    },
     "pcbFabNoOutline": {
       "en": "The board has no outline: draw it with OUTLINE first, or the fab cannot make it.",
       "fr": "La carte n'a pas de contour : dessinez-le d'abord avec OUTLINE, sinon le fabricant ne peut pas la faire.",
@@ -14236,9 +14241,14 @@
       "nl": "Draaiingen voor de assemblage"
     },
     "pcbFabOffsetsNote": {
-      "en": "A fab's reels can hold a package turned from the footprint's zero: give the degrees its machine adds (counter-clockwise), per footprint. They stay in the design.",
-      "fr": "Les bobines d'un fabricant peuvent tenir un boîtier tourné par rapport au zéro de l'empreinte : donnez les degrés que sa machine ajoute (sens antihoraire), par empreinte. Ils restent dans la conception.",
-      "nl": "De rollen van een fabrikant kunnen een behuizing gedraaid ten opzichte van de nul van de footprint bevatten: geef de graden die de machine erbij telt (tegen de klok in), per footprint. Ze blijven in het ontwerp."
+      "en": "Each fab has its own zero for a package. The pick-and-place file adds these degrees (counter-clockwise) to each part with that footprint. What you fill in stays in the design, for this fab.",
+      "fr": "Chaque fabricant a son propre zéro pour un boîtier. Le fichier de placement ajoute ces degrés (sens antihoraire) à chaque composant ayant cette empreinte. Ce que vous saisissez reste dans la conception, pour ce fabricant.",
+      "nl": "Elke fabrikant heeft zijn eigen nulstand voor een behuizing. Het plaatsingsbestand telt deze graden (tegen de klok in) op bij elk onderdeel met die footprint. Wat je invult, blijft in het ontwerp, voor deze fabrikant."
+    },
+    "pcbFabTurnsKnown": {
+      "en": "The grey numbers are the turns of this fab's own parts, as far as they are known; leave a field empty to use them. Look at your first board in the fab's viewer, and above all at the way round of diodes, LEDs, electrolytic capacitors and connectors.",
+      "fr": "Les nombres gris sont les rotations des composants de ce fabricant, dans la mesure où elles sont connues ; laissez un champ vide pour les utiliser. Regardez votre première carte dans la visionneuse du fabricant, surtout le sens des diodes, des LED, des condensateurs électrolytiques et des connecteurs.",
+      "nl": "De grijze getallen zijn de draaiingen van de onderdelen van deze fabrikant zelf, voor zover bekend; laat een veld leeg om ze te gebruiken. Bekijk je eerste printplaat in de viewer van de fabrikant, en let vooral op de richting van diodes, leds, elektrolytische condensatoren en connectoren."
     },
     "pcbFabUnplated": {
       "en": "Holes for parts that are not plated, while this maker can plate them:",

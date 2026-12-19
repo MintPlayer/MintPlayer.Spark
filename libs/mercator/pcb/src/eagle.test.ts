@@ -150,6 +150,32 @@ describe('readEagleDesign', () => {
     expect(sheet.graphics[0].text).toBe('Test sheet');
   });
 
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D38: a maker's number is mostly a device's, in the technology the part has.
+  it('gives a part the attributes of its device, its own in their place, and leaves those of every device with the component', () => {
+    const second = `<device name="0402" package="R0603"><connects><connect gate="G$1" pin="1" pad="1"/><connect gate="G$1" pin="2" pad="2"/></connects>
+<technologies><technology name=""><attribute name="MPN" value="RC0402"/><attribute name="MF" value="YAGEO"/></technology></technologies></device>
+</devices>`;
+    const sheet = SCH.replace('<attribute name="MPN" value="RC0603"/>', '<attribute name="MPN" value="RC0603"/><attribute name="MF" value="YAGEO"/>')
+      .replace('</devices>', () => second)
+      .replace('<part name="R2" library="rcl" deviceset="R" device="0603"/>', '<part name="R2" library="rcl" deviceset="R" device="0402"/><part name="R3" library="rcl" deviceset="R" device="0402"><attribute name="MPN" value="MY-OWN"/></part>');
+    const { design, error } = readEagleDesign(sheet, '', 'Test');
+    expect(error).toBe('');
+    const fields = (parameters: readonly { name: string; value: string }[]) => parameters.filter(({ name }) => name !== 'Value').map(({ name, value }) => [name, value]);
+    expect(design.parts.map((p) => [p.designator, fields(p.parameters)])).toEqual([
+      ['R1', [['MPN', 'RC0603']]],
+      ['R2', [['MPN', 'RC0402']]],
+      ['R3', [['MPN', 'MY-OWN']]],
+    ]);
+    expect(fields(design.libraries[0].components[0].parameters)).toEqual([['MF', 'YAGEO']]);
+  });
+
+  it('reads the attributes a board gives to a part', () => {
+    const board = BRD.replace('<element name="C9" library="rcl" package="DIP2" value="" x="20" y="20"/>', '<element name="C9" library="rcl" package="DIP2" value="" x="20" y="20"><attribute name="NAME" x="1" y="1" size="1" layer="25"/><attribute name="MPN" value="X7R" x="1" y="1" size="1" layer="27"/></element>');
+    const { design, error } = readEagleDesign('', board, 'Test');
+    expect(error).toBe('');
+    expect(design.parts.find(({ designator }) => designator === 'C9')!.parameters.filter(({ name }) => name !== 'Value').map(({ name, value }) => [name, value])).toEqual([['MPN', 'X7R']]);
+  });
+
   it('turns a supply symbol into a power label at its pin, and names a net that no label names', () => {
     const { design } = readEagleDesign(SCH, '', 'Test');
     const labels = design.sheets[0].labels.map((l) => [l.name, l.kind, l.x, l.y]);

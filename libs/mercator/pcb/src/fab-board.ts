@@ -103,7 +103,7 @@ export interface FabPart {
   readonly y: number;
   readonly rotation: number;
   readonly side: number;
-  /** Its parameters by name, the value's included ("LCSC #", "MPN", "Tolerance"). */
+  /** Its parameters by name, its component's and the value's included ("LCSC #", "MPN", "Tolerance"). */
   readonly parameters: Readonly<Record<string, string>>;
   /** Left out of the assembly ("do not populate"): in neither the BOM nor the CPL. */
   readonly dnp: boolean;
@@ -155,6 +155,7 @@ export function hasCopperOf(board: Pick<FabBoard, 'copperCount' | 'copperBottom'
 
 /** The fabs whose file names fab.ts knows (§5.7 F2), and plain X2 names for any other. */
 export type FabHouse = 'jlcpcb' | 'pcbway' | 'eurocircuits' | 'aisler' | 'generic';
+export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
 
 /** Whose eye a bottom part's turn is for: somebody above the board, as the rest of the file, or somebody who turned it over. */
 export type BottomParts = 'above' | 'below';

@@ -365,9 +365,12 @@ export interface PcbFabRequest {
 /** What FAB's form shows (§5.7 F4). */
 export interface PcbFabFacts {
   readonly fab: string;
-  readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[];
+  /** The turns somebody gave, each for the fab it was given for. */
+  readonly rotationOffsets: readonly { readonly fab: string; readonly footprint: string; readonly degrees: number }[];
   /** The footprints the board's parts use, in order, for the turns' table. */
   readonly footprints: readonly string[];
+  /** Per footprint, the turn each fab's own parts need, where that is known (docs/mercator_pcb_quality_PRD.md Q-D34). */
+  readonly turns: Readonly<Record<string, Readonly<Partial<Record<FabHouse, number>>>>>;
   readonly parts: number;
   /** How many of them are on the bottom, and how the file turned them last, or how the maker takes them; '' when nobody checked it. */
   readonly below: number;

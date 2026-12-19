@@ -8,14 +8,18 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 
 ## 0. Resume here
 
-- **NOW:** Q1, Q2 and Q3 are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. The check by hand in the browser is under way;
-  what it found is in §6.2, with what is still to look at.
+- **NOW:** Q1, Q2, Q3 and the files per fab (§4.7) are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. The check by hand in the
+  browser and at the fabs is done; what it found is in §6.2 and §6.3.
 - **NEXT:** Q4, the autorouter (§4.5 and its design in §4.6), in a pull request of its own. The branch `feat/mercator-autorouter` exists, in the worktree
   `.claude/worktrees/autorouter`, without any change to the router yet; it goes onto master once the first pull request is in. After it comes M3 of MB.
 - **The owner's word for the night of 2026-12-19:** "You can continue work autonomously tonight. keep figuring out how we can create the correct files for the different
   manufacturers. When you're done, you can queue the pull-request. And then work on improving the auto-router."
-- **The fabs' sites:** the owner signed in at JLCPCB, PCBWay and Aisler for the checks of SP4. Eurocircuits answered 503 that day; it is looked at later. Only
+- **The fabs' sites:** the owner signed in at JLCPCB, PCBWay and Aisler for the checks of SP4 and SP9. Eurocircuits answered 503 that day: which way it turns
+  the parts on the bottom is the one thing left to find out there (§6.3). Only
   boards without a name are uploaded, and nothing is ever ordered, submitted for a quote by people, or put in a cart.
+- **Autodesk Fusion** (the successor of EAGLE) is on the owner's computer, as a trial that ends in the middle of January 2027. The owner lets Claude use the Windows
+  control to focus, maximise and work in Fusion, and for nothing else. Use: the same boards through Fusion's autorouter, to compare Q4's numbers with; and files
+  that a Fusion of today writes, for the import from EAGLE.
 - Every conclusion is in this file (owner, 2026-12-19: "We must keep track of the conclusions we've drawn from the research"). The raw reports with a line or a
   page per claim, the probes and the screenshots are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`, `3-autorouter.md`,
   `4-through-hole.md`, `5-prior-art.md`, `probe.ts`, `sp4/`).
@@ -138,6 +142,20 @@ No board had a clearance, short, width or edge error in the check.
 - **The yardstick:** a commercial autorouter (DeepPCB, its own figures) says that about 90 % of two-layer boards with up to 100 connections reach 95 % or
   more, with 0.28 vias per connection in the middle of its boards; on boards of 200 to 500 connections the middle one reaches 99.1 %. What people dislike most in routed boards: many vias, odd angles, and power and ground that still need work by hand.
 
+- **A second yardstick, measured here:** Fusion's autorouter on the same boards with the same rules (2026-12-19, effort "Low"). It tries five variants at once: one
+  of its TopRouter, four of its grid router. Our own check finds no error in what it made.
+
+  | Board | Ours: open, vias, mm of track | Fusion's TopRouter | Fusion's grid router |
+  |---|---|---|---|
+  | small, 35 connections | 0, 16 | 0, **5**, 451 | 0, 20–23 |
+  | S9, seed 4, 114 connections | 4, 107, 1910 | 0, **50**, 1622 | 0, 107–147 |
+  | dense, 165 connections | 1, 120, 2037 | 0, **49**, 2111 | 0, 130–140 |
+  | 160 parts, 491 connections | 27, 376 | 0, **383**, 7083 (about a minute and a half) | 3–11, 564–650 |
+
+  So these four can be routed whole, the three smaller ones with less than half of our vias. The ten others of the bench were not tried. The grid router needs more vias than ours, but it leaves less open: it takes up
+  what is in the way. TopRouter also branches off from the middle of a track of the same net, where that is nearer than a pad.
+  How: the bench's boards as `.brd` files (`to-eagle.ts` beside the probe), `AUTO` in Fusion's command line, a ULP of ours (`fusion/dump.ulp`) that writes the tracks and
+  vias as text, and `fusion-measure.ts`, all in the git-ignored `tmp/pcb-quality/`.
 - **What other autorouters do,** from their manuals and papers (no GPL source was opened, and none may be: Freerouting is GPL). Ours negotiates already, as
   PathFinder does (McMurchie and Ebeling). What it lacks and they have:
   - taking up what is in the way, with limits. Fusion has three: how many tracks may be taken up for one, how deep that may nest, and how many may be open at once.
@@ -306,6 +324,8 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
 | Errors in the check | 0 | 0, always |
 | Time, 60 / 160 parts | 2 s / 10 s | at most 10 s / 60 s |
 
+What Fusion's TopRouter does on the same boards (§2.5) is the goal beyond these targets: nothing open, and 0.15 to 0.45 vias per connection up to 60 parts.
+
 - **Q-D26. Kept copper can be moved.** An open connection takes the cheapest way through other nets' tracks; those are taken up, it is laid, and they are laid
   again. When that leaves more open than before, everything goes back as it was. Bounded per connection, so it ends.
 - **Q-D27. The passes stop when they stop helping,** and the time goes to other orders of the connections; the best result is kept.
@@ -343,6 +363,38 @@ kernel allows, then rescues once, then pulls tight. Each step below is measured 
 - **What we know of the kernel:** it has one clearance for the whole board, the largest one. A board with very different clearances is held to more than its
   grid was.
 
+### 4.7 The files per fab (Claude's, 2026-12-19, after the owner's "keep figuring out how we can create the correct files")
+
+- **Q-D34. The turn of a fab's own parts is known per kind of package, and FAB's form shows it in grey.** A pick-and-place file says how far a part is turned
+  from the way it lies in the fab's library, and each library has its own zero. It is found from the footprint alone: where pin 1 is, counted from the middle of
+  the part, against where the fab has it (P `src/fab-turns.ts`). A turn that somebody types goes before it, 0 too, and is kept per fab
+  (`PcbRotationOffset.fab`).
+
+  | Package | JLCPCB (SP9) | Eurocircuits (its guide: IEC 61188-7, level B) |
+  |---|---|---|
+  | Two pads; a row of pins (header) | pin 1 left | pin 1 left |
+  | Two rows or four sides (SOIC, TSSOP, SOT-23-5 and -6, SOT-363, DIP, LQFP, QFN), crystals of four pads | pin 1 lower left | pin 1 lower left |
+  | Three pins and one opposite, or a tab as wide as the body (SOT-23, SOT-223, SOT-89, TO-263-5) | pin 1 lower right | pin 1 lower left |
+  | Two leads and a big tab (TO-252) | pin 1 upper left | pin 1 lower left |
+  | A header of two rows that counts across | pin 1 lower left, 2 above it | the same |
+
+  - It says nothing, and the form shows 0, when pin 1 is not found by its number, stands in the middle of a side, or the pins count the other way round; and
+    for a TO-92 or a potentiometer, whose libraries differ from part to part.
+  - PCBWay and Aisler get no turn of their own: PCBWay's people place by the silkscreen, and Aisler reads pin 1 from the board itself.
+  - Parts of one package can differ in JLCPCB's library (a QFN-32 and a JST XH did), so the form still asks to look at the fab's preview.
+- **Q-D35. Each fab gets the columns its own pages ask for,** and a part's fields are found under the names that KiCad, EAGLE, EasyEDA and the shops use
+  (P `src/fab-fields.ts`), its own before its component's.
+  - JLCPCB: the maker's number is the Comment of a part without LCSC's number; its search finds parts by it.
+  - PCBWay: its sample's columns, with "SMD" or "thru-hole" per line. Only surface parts are in its pick-and-place file, as its page asks.
+  - Eurocircuits: value, maker, maker's number, shop and the shop's number; `TopLayer` and `BottomLayer`.
+  - Any other: what most of them read, with the maker's number and LCSC's.
+- **Q-D36. A part's place is the middle of its pads,** not its footprint's origin, which for a header is mostly pin 1. JLCPCB's parts have their origin in the
+  middle of the middles of their pads, and Eurocircuits asks for the middle of the body, which is the same place for what can be placed by a machine.
+- **Q-D37. Aisler reads parts from a native board or ODB++ only:** "No assembly is possible with traditional Gerber files". FAB's form says so when parts are to be
+  placed, with a button that makes the KiCad project.
+- **Q-D38. The KiCad project is complete for who reads the board alone:** the parts' fields are on the board too, a part that is left out says so (`dnp`), and a
+  mounting hole is `board_only`, so it is no part to buy or place. The import from EAGLE keeps the attributes of a part's device, where its maker's number is.
+
 ## 5. Questions for the owner
 
 | # | Question | Proposal, or the answer |
@@ -374,6 +426,7 @@ kernel allows, then rescues once, then pulls tight. Each step below is measured 
 | SP6 | The view from below: mirror the camera, or the drawing? | Picking, snapping, the text and the window selection are right in a probe |
 | SP7 | Does moving kept copper (Q-D26) close the gap, and what does it cost in time? | The probe's numbers for the first two rows of §4.5's table |
 | SP8 | The autorouter in a worker: how the board gets there, and how the best result so far and Stop come back | A run of 160 parts with the page free, and one in a hidden tab |
+| SP9 | What does each fab read from our files, for each kind of package? | The app's own files of boards with all common packages, on both sides, in the fabs' own viewers |
 
 ### 6.1 Answers
 
@@ -417,6 +470,22 @@ kernel allows, then rescues once, then pulls tight. Each step below is measured 
   of view", which is what we write today; JLCPCB says nothing of it, and takes the other one (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
   is open by itself does not survive a KiCad export.
 
+- **SP9 (2026-12-19, in the fabs' own pages; nothing ordered).** Two boards with 31 parts of 23 packages, on both sides and at different turns, their files made by the
+  app in the browser.
+  - **JLCPCB, the first board:** 14 of 15 LCSC numbers were found, the 15th was out of stock. With the table of Q-D34 as it was then, pin 1 was on pin 1 for SOT-23,
+    SOT-23-5, SOT-223, SOT-89, SOIC-8, TSSOP-20, LQFP-48, a 3225 crystal, a 0603 LED, SMA, a 3216 tantalum and an electrolytic capacitor. Wrong were a TO-252 (180°) and a
+    header of four pins (90°), so these two have rules of their own.
+  - **The second board, after that:** all 12 kinds of part were found, 10 of them by the maker's number in the Comment alone. TO-252 and the header were right on the top and
+    on the bottom, and so were DIP-8, TO-220, SOD-123, SOT-363 and SOT-23-6. TO-263-5 and a header of two rows were wrong and have rules now, **which were not uploaded
+    again**. A QFN-32 and a JST XH had their pin 1 elsewhere than other parts of the same package.
+  - **Aisler, the KiCad project of the second board:** taken ("production data is ready"), parts on both sides, its blue mark for pin 1 on our pin 1 for every part on the
+    top, at every turn. The mounting hole was in the list of parts before Q-D38 and is not any more, and parts with a maker's number were chosen by it.
+  - **Aisler, the Gerber set of the first board:** 90 × 66 mm, two layers, the smallest drill 1 mm, every hole in the middle of its pad, and the mounting hole
+    recognised as not plated. Its help asks for drills in inches; ours in millimetres are read right.
+  - **PCBWay** has no viewer. Its page says "Only surface mounting parts are listed in the Centroid" (pcbway.com/assembly-file-requirements.html).
+  - **Eurocircuits** could not be reached for an upload (503). From its guides: the columns, and the zero of IEC 61188-7 level B. A parts list out of a board file is not
+    accepted.
+
 ### 6.2 What the check by hand found
 
 In the browser, on the branch of Q1 to Q3 (2026-12-19). Right: the maker's question and its answers, the errors that come with rivets and go with JLCPCB, the
@@ -431,14 +500,31 @@ account's maker on a new design, ROUTE that refuses a pad's body side and says w
 | H5 | Another fab chosen in FAB's form kept the turn of bottom parts of the board's maker. JLCPCB's differs from the others', so its files would have been wrong for any other, and the other way round | Fixed: the form takes the chosen fab's, and says it when nobody checked that one |
 
 **For the owner to think of, not built:**
-- JLCPCB's library has its own turn per package: 180° for a SOT-23 and 270° for a SOIC-8 with our test footprints. FAB has the column for it, but nothing fills it in.
 - A plated pad is on one copper layer in the drawing, so a print of the other layer lacks it. Who etches a board at home prints that: a "print the copper"
   that has every layer whole, mirrored or not, would serve them.
 
 **How a fab's turn is found** (SP4), to do it for another one: four SOT-23 (three pads, so no turn looks like another) on each side at 0°, 90°, 180° and 270°,
 the files made by the app's own writers, uploaded with the parts list and the pick-and-place file, and the fab's placement viewer compared per part. The top
 gives the package's own turn; only then does the bottom say which convention it takes. Use other places on the bottom than on the top (JLCPCB lines up what is
-equal), and a second board with the answer filled in as the proof.
+equal), and a second board with the answer filled in as the proof. JLCPCB's viewer can hang at "Processing files…" the first time: load the page again, and choose
+"Do not place" again in the step before it.
+
+### 6.3 What the files for the fabs had wrong
+
+Found with SP9 and by reading, all of it fixed on the branch of Q1 to Q3 (2026-12-19).
+
+| # | Found | Now |
+|---|---|---|
+| K1 | Mounting holes in the KiCad project counted as parts, so Aisler asked for a component for each | Q-D38 |
+| K2 | The board of the KiCad project had none of the parts' fields, so whoever reads the board alone had no numbers to buy by | Q-D38 |
+| E1 | The import from EAGLE dropped the attributes of a part's device, the maker's number among them | Q-D38 |
+| B1 | The parts list, and the fields of the KiCad project, had only what stands on the part itself, not what its component has for all of them | Q-D35 |
+| B2 | PCBWay and Eurocircuits got no number but LCSC's, which they do not use | Q-D35 |
+| C1 | The pick-and-place file had the footprint's origin: a header was placed half its length off | Q-D36 |
+| T1 | Nothing filled in the turn of the fab's own parts: a SOT-23 was half a turn off at JLCPCB, a SOIC a quarter | Q-D34 |
+
+**Still not known:** which way Eurocircuits turns the parts on the bottom. Its guide does not say, so the form says that it is not checked.
+
 
 ## 7. Milestones
 
@@ -451,6 +537,8 @@ equal), and a second board with the answer filled in as the proof.
 
 (Q1 to Q4 here are milestones, not the questions of §5.) Two pull requests (owner): Q1 to Q3 together ("what the app makes can be made"), and Q4. After them
 comes M3 of MB. Q-D1's part about the presets is built in Q2, on the makers.
+
+The files per fab (Q-D34 to Q-D38, SP9) go with the first pull request.
 
 ## 8. Tests
 
@@ -526,6 +614,17 @@ The makers and the sizes (all new, so there is nothing to fail today):
 | S `selection.test.ts` | Seen from below, a window and a fence go by their direction on the screen | F |
 | render `view-math.test.ts`, `gestures.test.ts`; `view3d`'s camera | From below: a point on the screen and back, zoom and drag, and "Bottom" in 3D | F |
 
+### 8.3b The files per fab (§4.7)
+
+| File | What it asserts |
+|---|---|
+| P `fab-turns.test.ts` | The turn for 19 packages at JLCPCB and Eurocircuits, and for the same ones turned and on the bottom; when it is not known; the middle of the pads |
+| P `fab-fields.test.ts` | The fields under the names of KiCad, EAGLE, EasyEDA and the shops, "unknown" as empty |
+| P `fab.test.ts` | Each fab's columns line by line; a typed turn, 0 too, before the fab's own; no parts with leads in PCBWay's pick-and-place file |
+| P `kicadwrite.test.ts`, `eagle.test.ts` | Fields, `dnp` and `board_only` on the board; a device's attributes on its part |
+| W `pcb-fab-files.spec.ts` | From a design: the component's numbers in the parts list and in the KiCad project, the turns per footprint, the typed turns per fab as one undo step |
+| the dialog's spec | The fab's turns in grey, the typed ones sent for that fab only, the note and the button for Aisler |
+
 ### 8.4 The autorouter (Q4)
 
 | File | What it asserts | |
@@ -568,3 +667,4 @@ The whole bench is too long for every run of CI; the tests take the two boards t
   private notes are in this file now: the other autorouters (§2.5), how ours will be built (§4.6), and how a fab's turn is found (§6.2).
 - **2026-12-19, SP4:** test boards in JLCPCB's viewer: it takes the turn of bottom parts as seen from below. Found on the way: holes at whole millimetres were
   written without a decimal point, so a fab drills them elsewhere.
+- **2026-12-19, the files per fab:** SP9 at JLCPCB and Aisler with the app's own files, and the pages of PCBWay and Eurocircuits; from it §4.7, and the faults of §6.3.

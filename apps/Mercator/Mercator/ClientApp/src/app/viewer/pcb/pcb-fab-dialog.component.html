@@ -56,6 +56,12 @@
               <bs-checkbox [checked]="cpl()" (checkedChange)="cpl.set($event === true)" [title]="'app.pcbFabCplTitle' | t" data-pcb-fab-cpl>{{ 'app.pcbFabCpl' | t }}</bs-checkbox>
             </div>
           </div>
+          @if (needsKicad()) {
+            <bs-alert color="info" data-pcb-fab-needs-kicad>
+              <p>{{ 'app.pcbFabNeedsKicad' | t }}</p>
+              <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbKicadExport' | t" [disabled]="busy()" (click)="kicad.emit()" data-pcb-fab-kicad>{{ 'app.cmdPcbKicadExport' | t }}</button>
+            </bs-alert>
+          }
           <!-- docs/mercator_pcb_quality_PRD.md Q-D25: makers read the turn of a part on the bottom in two ways. -->
           @if (cpl() && f.below > 0) {
             <div bsRow class="field">
@@ -91,6 +97,9 @@
         @if (cpl() && f.footprints.length > 0) {
           <h6>{{ 'app.pcbFabOffsets' | t }}</h6>
           <p class="note">{{ 'app.pcbFabOffsetsNote' | t }}</p>
+          @if (knowsTurns()) {
+            <p class="note" data-pcb-fab-turns-known>{{ 'app.pcbFabTurnsKnown' | t }}</p>
+          }
           <bs-table class="classes" [responsive]="true" data-pcb-fab-offsets>
             <thead>
               <tr>
@@ -103,7 +112,7 @@
                 <tr [attr.data-pcb-fab-offset]="footprint">
                   <td class="footprint">{{ footprint }}</td>
                   <td>
-                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
+                    <input type="text" inputmode="decimal" autocomplete="off" [placeholder]="ownTurn(footprint)" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
                   </td>
                 </tr>
               }
