@@ -76,7 +76,8 @@ const same = (a: RecordValue | undefined, b: RecordValue | undefined): boolean =
 /**
  * A command that changes the design, as the records need it. Whoever builds a command states the design whole, in a header operation, and
  * several steps of one command may each do so; the last one holds. Here that becomes an operation on each record that differs from the
- * design as it is `stored`, with its inverse. Any other command comes back as it is, one that already states the design by its records too.
+ * design as it is `stored`, with its inverse. Any other command comes back as it is, one that already states the design by its records too. When
+ * it does both, the whole design holds: it has what the records said.
  */
 export function designCommandAsRecords(command: Command, stored: DesignRecords): Command {
   let design: RecordObject | null = null;
@@ -108,7 +109,7 @@ export function designCommandAsRecords(command: Command, stored: DesignRecords):
 
 function withoutDesign(operations: readonly Operation[]): Operation[] {
   return operations.flatMap((operation): Operation[] => {
-    if (operation.op !== 'header') return [operation];
+    if (operation.op !== 'header') return isDesignPiece(operation.handle) ? [] : [operation];
     const { pcb: _, ...set } = operation.set;
     const unset = operation.unset.filter((member) => member !== 'pcb');
     return Object.keys(set).length + unset.length === 0 ? [] : [{ op: 'header', set, unset }];

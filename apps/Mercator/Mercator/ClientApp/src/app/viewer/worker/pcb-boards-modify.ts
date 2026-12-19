@@ -10,11 +10,16 @@ import {
   headerCommand,
   implementationOf,
   Insert,
+  PcbConnection,
+  PcbContact,
   PcbLayerRole,
   PcbPad,
   PcbPartBoard,
   PcbPartFootprint,
+  PcbPlug,
   PcbSheetBoard,
+  PcbStack,
+  PcbStackBoard,
   recordValueOf,
   replaceCommand,
   sendSheet,
@@ -23,6 +28,7 @@ import {
   type Entity,
   type PcbBoard,
   type PcbDesign,
+  type PcbImplementation,
   type PcbPart,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
@@ -188,24 +194,48 @@ async function newImplementation(
   made.parts = original.parts.map(({ part, board: at }) => Object.assign(new PcbPartBoard(), { part, board: idOf.get(at) ?? at }));
   made.sheets = original.sheets.map(({ sheet, board: at }) => Object.assign(new PcbSheetBoard(), { sheet, board: idOf.get(at) ?? at }));
   made.footprints = original.footprints.map(({ part, footprint }) => Object.assign(new PcbPartFootprint(), { part, footprint }));
+  const plugs = copyConnections(now, original, made, idOf);
   let command = emptyCommand(request.name);
   for (const [was, is] of idOf) {
     const [old, target] = [boardById(now, was)!, boardById(now, is)!];
     target.color = old.color;
     target.copperThickness = [...old.copperThickness];
-    command = joined(command, await copyOfBoard(host, document, old, target, request.name));
+    command = joined(command, await copyOfBoard(host, document, old, target, request.name, plugs));
   }
   await finish(host, request, joined(command, headerCommand(request.name, header, { pcb: recordValueOf(now) }, [])), performance.now(), []);
   oneStep(host, mark);
   return null;
 }
 
-/** All that stands on a board, on another. The link of its edge to a drawing goes along, on the copies. */
-async function copyOfBoard(host: StylesHost, document: CadDocument, from: PcbBoard, to: PcbBoard, name: string): Promise<Command> {
+/** The connections of one implementation in another, between its own boards (D42): each connector a part of its own. Gives the new part of each. */
+function copyConnections(design: PcbDesign, from: PcbImplementation, to: PcbImplementation, boards: ReadonlyMap<number, number>): Map<number, number> {
+  const parts = new Map<number, number>();
+  const stackIds = new Map(from.stacks.map(({ id }) => [id, design.nextId++]));
+  const boardOf = (id: number): number => boards.get(id) ?? id;
+  to.stacks = from.stacks.map((stack) =>
+    Object.assign(new PcbStack(), stack, { id: stackIds.get(stack.id), boards: stack.boards.map((at) => Object.assign(new PcbStackBoard(), at, { board: boardOf(at.board) })) }),
+  );
+  to.connections = from.connections.map((connection) =>
+    Object.assign(new PcbConnection(), connection, {
+      id: design.nextId++,
+      stack: stackIds.get(connection.stack) ?? 0,
+      contacts: connection.contacts.map((contact) => Object.assign(new PcbContact(), contact)),
+      plugs: connection.plugs.map((plug) => {
+        parts.set(plug.part, design.nextId++);
+        return Object.assign(new PcbPlug(), plug, { part: parts.get(plug.part), board: boardOf(plug.board) });
+      }),
+    }),
+  );
+  return parts;
+}
+
+/** All that stands on a board, on another, its connectors as the parts `plugs` gives. The link of its edge to a drawing goes along, on the copies. */
+async function copyOfBoard(host: StylesHost, document: CadDocument, from: PcbBoard, to: PcbBoard, name: string, plugs: ReadonlyMap<number, number>): Promise<Command> {
   const owner = spaceOwner(document, from);
   if (owner === null) return emptyCommand(name);
   const items = [...(await ownerEntities(host, owner))];
   const copies = items.map(([handle, { entity }]) => ({ handle, copy: cloneEntity(entity) }));
+  for (const { copy } of copies) if (copy.pcb?.part != null) copy.pcb.part.id = plugs.get(copy.pcb.part.id) ?? copy.pcb.part.id;
   const command = addToBoard(host, document, to, name, copies.map(({ copy }) => ({ entity: copy, layer: copy.layer })));
   const handleOf = new Map(copies.map(({ handle, copy }) => [handle, hex(copy.handle)]));
   to.links = from.links.map((link) => {

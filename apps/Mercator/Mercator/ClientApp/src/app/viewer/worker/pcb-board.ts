@@ -2,18 +2,13 @@ import {
   boardCopperLayers,
   boardOfSpace,
   boardSpace,
-  eraseCommand,
   footprintOfPart,
-  headerCommand,
   implementationOf,
   Insert,
   PcbPad,
   PcbPadNet,
-  recordValueOf,
-  replaceCommand,
   type BlockRecord,
   type CadDocument,
-  type Command,
   type Entity,
   type Layout,
   type PcbBoard,
@@ -21,16 +16,12 @@ import {
   type PcbImplementation,
   type PcbNet,
   type PcbPart,
-  type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { Circuit, netlist, Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
 import {
   BOARD_GRID,
   boardSync,
-  DESIGNATOR_TAG,
-  fillNewInsert,
   footprintOutline,
-  footprintPadNets,
   isPcbDesign,
   PartBoards,
   planChanges,
@@ -47,10 +38,10 @@ import {
 import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
 import type { PcbBoardState, PcbPartPlace, PcbTrayPart } from '../annotate/annotation.protocol';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
-import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
-import { numberInsert } from './annotation-modify';
+import type { StylesHost } from '../styles/styles-host';
 import { ownerEntities } from './pcb-board-items';
 import { addSheet, isPlacedGate, isSchematicItem, newSheetIndex, sheetItems, type SheetIndex } from './pcb-sheet';
+import { isOffPlace, wiringOf, withPlugs, type Wiring } from './pcb-wiring';
 
 // The board side of a design (docs/mercator_pcb_PRD.md §5.6 B2, D4): the schematic read whole, the footprints on the boards, and the
 // plan that keeps the boards in step, applied inside the user's command so one undo takes back both. Every way the design is built
@@ -169,6 +160,10 @@ export interface ImplementationPlan {
   readonly footprints: ReadonlyMap<string, { readonly copy: PlacedCopy; readonly board: PcbBoard }>;
   /** Which of its boards each part is on, or goes to. */
   readonly places: PartBoards;
+  /** The connections between its boards (multi-board PRD D9); null with one board. */
+  readonly wiring: Wiring | null;
+  /** The footprints the command itself puts on its boards, or changes there. */
+  readonly touched: readonly { readonly insert: Insert; readonly board: PcbBoard }[];
 }
 
 /** The design's boards as the schematic wants them. */
@@ -179,6 +174,8 @@ export interface DesignPlan {
   readonly anchors: DesignSheets['anchors'];
   readonly circuit: Circuit;
   readonly index: SheetIndex;
+  /** The design's next id, past those the plan gave to new connections. */
+  readonly nextId: number;
 }
 
 /** The plan that brings every board in step with the schematic as `overlay` leaves it, with what it read. */
@@ -200,6 +197,7 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     nets,
     footprints: new Map<string, { copy: PlacedCopy; board: PcbBoard }>(),
     stands: new Map<number, number>(),
+    touched: [] as { insert: Insert; board: PcbBoard }[],
   }));
   const sideOf = (board: PcbBoard) => sides.find(({ implementation }) => implementation.boards.includes(board.id));
 
@@ -231,22 +229,32 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     const side = board === undefined ? undefined : sideOf(board);
     side?.board.push({ handle: '', id: part!.id, footprint: part!.footprint, padNets: part!.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part!.boardFirst });
     side?.stands.set(part!.id, board!.id);
+    side?.touched.push({ insert: entity as Insert, board: board! });
   }
 
   const planned = planNets(design, sides, await heldNets(host, document, design));
   const own = (handle: string): boolean => handle !== '';
   const circuit = circuitOf(read, planned.nets);
+  let { nextId } = design;
+  const take = (): number => nextId++;
+  const implementations = sides.map((side): ImplementationPlan => {
+    const { implementation, footprints, touched } = side;
+    const places = new PartBoards(implementation, circuit, partSheets, side.stands);
+    const wiring = wiringOf(design, implementation, planned, side, circuit, places, take);
+    const plan = boardSync(design, { board: side.board, ...withPlugs(side, planned.ids, wiring) } satisfies SyncSide, planned);
+    return {
+      implementation,
+      plan: { ...plan, remove: plan.remove.filter(own), swap: plan.swap.filter(({ handle }) => own(handle)), padNets: plan.padNets.filter(({ handle }) => own(handle)) },
+      footprints,
+      places,
+      wiring,
+      touched,
+    };
+  });
   return {
     nets: planned,
-    implementations: sides.map((side) => {
-      const plan = boardSync(design, side satisfies SyncSide, planned);
-      return {
-        implementation: side.implementation,
-        plan: { ...plan, remove: plan.remove.filter(own), swap: plan.swap.filter(({ handle }) => own(handle)), padNets: plan.padNets.filter(({ handle }) => own(handle)) },
-        footprints: side.footprints,
-        places: new PartBoards(side.implementation, circuit, partSheets, side.stands),
-      };
-    }),
+    implementations,
+    nextId,
     parts,
     anchors,
     circuit,
@@ -289,18 +297,25 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
   const implementation = implementationOf(design, board);
   const own = all.implementations.find((candidate) => candidate.implementation === implementation);
   if (implementation === null || own === undefined) return null;
-  const { plan, footprints, places } = own;
+  const { plan, footprints, places, wiring } = own;
+  const here = (handle: string): boolean => footprints.get(handle)?.board === board;
+  const changing = new Set([...plan.remove, ...plan.swap.map(({ handle }) => handle), ...plan.padNets.map(({ handle }) => handle)]);
+  // The connectors that only have to move (D37).
+  const moving = [...footprints].filter(([handle, { copy }]) => {
+    const plug = here(handle) && !changing.has(handle) ? wiring?.plugs.get(copy.entity.pcb!.part!.id) : undefined;
+    return plug !== undefined && isOffPlace(plug, copy.entity as Insert);
+  });
   return {
     plan,
     nets: all.nets,
-    parts: all.parts,
+    parts: wiring === null ? all.parts : new Map([...all.parts, ...[...wiring.plugs].map(([id, { part }]) => [id, part] as const)]),
     anchors: all.anchors,
     footprintOf: (part) => footprintOfPart(implementation, part.id, part.footprint),
     waiting: plan.unplaced.flatMap((part) => {
-      const at = places.of(part);
+      const at = wiring?.plugs.get(part)?.plug.board ?? places.of(part);
       return at === null || at === board.id ? [{ part, sent: at !== null }] : [];
     }),
-    changes: planChanges(plan, (handle) => footprints.get(handle)?.board === board),
+    changes: planChanges(plan, here) + moving.length,
   };
 }
 
@@ -330,7 +345,7 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
   };
   const wanted = board === null ? null : (wants.get(board) ?? null);
   const unplaced = board === null || board.frozen || wanted === null ? [] : wanted.waiting.flatMap(({ part: id, sent }): PcbTrayPart[] => {
-    const part = all.parts.get(id);
+    const part = wanted.parts.get(id);
     return part === undefined ? [] : [{ part: id, designator: part.designator, component: names.get(part.component) ?? '', footprint: wanted.footprintOf(part), sent }];
   });
   return {
@@ -398,72 +413,3 @@ export async function pcbTrayChoice(host: StylesHost, board: PcbBoard | null, pa
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */
 export const padNetsOf = (entries: readonly (readonly [string, number])[]): PcbPadNet[] => entries.map(([pad, net]) => Object.assign(new PcbPadNet(), { pad, net }));
 
-/**
- * The command that applies `all` (named `name`) to the boards that follow, or an empty one: the footprints taken away, swapped (the part's
- * new block, its attributes made again keeping their values, its pads' nets from the plan) and given their pads' new nets, the copper of a
- * net that is no net any more on the net that took its pads (followups PRD D1), and the design's nets. A frozen board is left as it is (D4).
- * `header` is the head's header record, which the design's command restores. The copper the command itself changes (`own`) is left as the
- * command leaves it.
- */
-export async function applyDesignPlan(
-  host: StylesHost,
-  document: CadDocument,
-  design: PcbDesign,
-  header: RecordObject | undefined,
-  { nets, implementations }: DesignPlan,
-  name: string,
-  own: ReadonlySet<string> = new Set(),
-): Promise<Command> {
-  const erased: PlacedCopy[] = [];
-  const changed = new Map<string, PlacedCopy>();
-  const styles = (style: string) => document.textStyles.get(style) ?? null;
-  for (const { plan, footprints } of implementations) {
-    const following = (handle: string): PlacedCopy | undefined => {
-      const found = footprints.get(handle);
-      return found === undefined || found.board.frozen ? undefined : found.copy;
-    };
-    erased.push(...plan.remove.flatMap((handle) => following(handle) ?? []));
-    for (const { handle, footprint } of plan.swap) {
-      const copy = following(handle);
-      const block = document.blockRecords.get(footprint);
-      if (copy === undefined || block === null || !(copy.entity instanceof Insert)) continue;
-      const insert = copy.entity;
-      const part = insert.pcb!.part!;
-      const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
-      if (!values.has(DESIGNATOR_TAG)) values.set(DESIGNATOR_TAG, part.designator);
-      insert.block = block;
-      fillNewInsert(insert, styles, values);
-      numberInsert(insert, () => host.view.seed.take());
-      part.footprint = footprint;
-      part.padNets = padNetsOf(footprintPadNets(plan, part.id, padNumbers(block)));
-      changed.set(handle, copy);
-    }
-    for (const { handle, padNets } of plan.padNets) {
-      const copy = following(handle);
-      if (copy === undefined || changed.has(handle)) continue;
-      copy.entity.pcb!.part!.padNets = padNetsOf(padNets);
-      changed.set(handle, copy);
-    }
-  }
-  let command = emptyCommand(name);
-  if (erased.length > 0) command = joined(command, eraseCommand(name, erased.map(({ records }) => records)));
-  if (changed.size > 0) command = joined(command, replaceCommand(name, [...changed.values()]));
-
-  for (const board of nets.renumbered.size === 0 ? [] : design.boards) {
-    const owner = board.frozen ? null : boardOwner(document, board);
-    if (owner === null) continue;
-    const copper = [...(await ownerEntities(host, owner))].filter(([handle, { entity }]) => !own.has(handle) && !changed.has(handle) && nets.renumbered.has(entity.pcb?.net ?? 0));
-    const shapes = await host.readShapes(
-      copper.map(([handle, { cell }]) => ({ handle, cell })),
-      true,
-    );
-    for (const { entity } of shapes) if (entity.pcb !== null && entity.pcb !== undefined) entity.pcb.net = nets.renumbered.get(entity.pcb.net) ?? entity.pcb.net;
-    if (shapes.length > 0) command = joined(command, replaceCommand(name, shapes));
-  }
-
-  if (nets.netsChanged) {
-    design.nets = [...nets.nets];
-    command = joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, []));
-  }
-  return command;
-}

@@ -217,7 +217,9 @@ export async function partsBeside(host: StylesHost, document: CadDocument, board
   const outline = outlineBeside(model);
   if (outline === null) return null;
   const ring = ringOf(outline);
-  return { outline, parts: model.footprints.filter(({ x, y }) => insideWindow(ring, [x, y])).map(({ part }) => part.id) };
+  // A connector stays with its connection, which makes one on the other board.
+  const plugs = new Set(document.header.pcb?.implementations.flatMap(({ connections }) => connections.flatMap((connection) => connection.plugs.map(({ part }) => part))));
+  return { outline, parts: model.footprints.filter(({ x, y, part }) => !plugs.has(part.id) && insideWindow(ring, [x, y])).map(({ part }) => part.id) };
 }
 
 const ringOf = (flat: readonly number[]): (readonly [number, number])[] => Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]] as const);

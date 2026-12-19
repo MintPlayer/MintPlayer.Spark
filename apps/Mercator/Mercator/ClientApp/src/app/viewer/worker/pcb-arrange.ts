@@ -19,14 +19,20 @@ import {
   transformDraft,
   transformEntity,
   translation,
+  XYZ,
+  type BlockRecord,
   type CadDocument,
   type Command,
   type Insert,
+  type Layer,
   type PcbBoard,
+  type PcbComponent,
   type PcbDesign,
+  type PcbPadNet,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { type ArrangeInput, type ArrangePad, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
+export type { Box } from '@mintplayer/mercator-pcb';
 import {
   buildInsert,
   componentValue,
@@ -68,7 +74,7 @@ export function standsOf(designator: string, pads: readonly ArrangePad[]): Arran
 }
 
 /** A track's runs as boxes a part keeps off: a slanting one in pieces, whose box would be a large square otherwise. */
-function trackBoxes({ points, width }: BoardModel['tracks'][number]): Box[] {
+export function trackBoxes({ points, width }: BoardModel['tracks'][number]): Box[] {
   const boxes: Box[] = [];
   const r = width / 2 + 0.2;
   for (let i = 0; i + 3 < points.length; i += 2) {
@@ -166,6 +172,57 @@ function flatBox(points: readonly number[]): Box {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+/** What a footprint of a part is made of. */
+export interface NewFootprint {
+  readonly component: PcbComponent;
+  /** Its id, its designator and its parameters. */
+  readonly part: PcbPart;
+  readonly block: BlockRecord;
+  readonly at: readonly [number, number];
+  readonly rotation: number;
+  readonly bottom: boolean;
+  readonly padNets: PcbPadNet[];
+}
+
+/** A part's footprint in a board's space: an INSERT of its block, its texts filled in, on the layer of its side. The caller's command adds it. */
+export function newFootprint(host: StylesHost, document: CadDocument, space: BlockRecord, name: string, { component, part, block, at, rotation, bottom, padNets }: NewFootprint): Insert {
+  const { seed } = host.view;
+  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
+  const placed = Object.assign(new PcbPart(), {
+    id: part.id,
+    component: part.component,
+    designator: part.designator,
+    gate: '',
+    footprint: block.name,
+    bottom,
+    parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+    padNets,
+  });
+  const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+  const insert = buildInsert(block, insertSpec([at[0], at[1]], { rotation, values }), styles);
+  if (bottom) {
+    insert.xScale = -1;
+    fillNewInsert(insert, styles, new Map(Object.entries(values)));
+  }
+  insert.pcb = Object.assign(new PcbShape(), { part: placed });
+  settleTexts(document, insert);
+  addEntitiesCommand(name, [insert], space, sideLayer(document, bottom), seed);
+  numberInsert(insert, () => seed.take());
+  return insert;
+}
+
+const sideLayer = (document: CadDocument, bottom: boolean): Layer | null => layerOfRole(document, bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
+
+/** A footprint somewhere else and on the other side: its texts are made again there, with what they said. */
+export function turnFootprint(host: StylesHost, document: CadDocument, insert: Insert, { x, y, rotation, bottom }: { readonly x: number; readonly y: number; readonly rotation: number; readonly bottom: boolean }): void {
+  const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+  Object.assign(insert, { insertPoint: new XYZ(x, y, insert.insertPoint.z), rotation, xScale: bottom ? -1 : 1, layer: sideLayer(document, bottom) ?? insert.layer });
+  insert.pcb!.part!.bottom = bottom;
+  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  numberInsert(insert, () => host.view.seed.take());
+  settleTexts(document, insert);
+}
+
 /**
  * Parts that wait, put on a board (§5.6 B2), as one command: each one's footprint where it goes, with its pads' nets. One that was sent to another
  * board, or to none yet, is this one's from then on (multi-board PRD D3). `said` is why one was left out: it is there already, or its component is
@@ -184,18 +241,18 @@ export async function placeOnBoard(
   const implementation = implementationOf(design, board);
   if (space === null || implementation === null) throw new Error(`Board ${board.id} has no space or no implementation.`);
   if (board.frozen) return { command: emptyCommand(name), placed: 0, said: ['pcbFrozen'] };
-  const { seed } = host.view;
-  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
   const all = await designPlan(host, document, design);
   const { plan, parts, nets, footprintOf } = boardWants(design, all, board)!;
-  const { places } = all.implementations.find((own) => own.implementation === implementation)!;
+  const { places, wiring } = all.implementations.find((own) => own.implementation === implementation)!;
   const waiting = new Set(plan.unplaced);
   const said = new Set<string>();
   const moved: number[] = [];
   const inserts: Insert[] = [];
   for (const { part: id, at, rotation, bottom } of placements) {
     const part = parts.get(id);
-    if (part === undefined || !waiting.delete(id)) {
+    // A connector is of one board, and its side follows from the stack (multi-board PRD D41).
+    const connector = wiring?.plugs.get(id);
+    if (part === undefined || (connector !== undefined && connector.plug.board !== board.id) || !waiting.delete(id)) {
       said.add('pcbPartPlaced');
       continue;
     }
@@ -206,29 +263,17 @@ export async function placeOnBoard(
       said.add('pcbComponentMissing');
       continue;
     }
-    const placed = Object.assign(new PcbPart(), {
-      id: part.id,
-      component: part.component,
-      designator: part.designator,
-      gate: '',
-      footprint,
-      bottom,
-      parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+    const insert = newFootprint(host, document, space, name, {
+      component,
+      part,
+      block,
+      at: [at[0], at[1]],
+      rotation,
+      bottom: connector?.bottom ?? bottom,
       padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
     });
-    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
-    const insert = buildInsert(block, insertSpec(at, { rotation, values }), styles);
-    if (bottom) {
-      insert.xScale = -1;
-      fillNewInsert(insert, styles, new Map(Object.entries(values)));
-    }
-    insert.pcb = Object.assign(new PcbShape(), { part: placed });
-    settleTexts(document, insert);
-    const layer = layerOfRole(document, bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
-    addEntitiesCommand(name, [insert], space, layer, seed);
-    numberInsert(insert, () => seed.take());
     inserts.push(insert);
-    if (places.of(id) !== board.id) moved.push(id);
+    if (connector === undefined && places.of(id) !== board.id) moved.push(id);
   }
   if (inserts.length === 0) return { command: emptyCommand(name), placed: 0, said: [...said] };
   let command = newEntitiesCommand(name, inserts);

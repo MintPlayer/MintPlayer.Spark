@@ -895,6 +895,11 @@ export function recordValueOf(value: unknown): RecordValue {
   return new Encoding(false).encode(value);
 }
 
+/** The way back of {@link recordValueOf}, for a value that refers to no object with a handle, such as a board of a design. */
+export function valueOfRecord(value: RecordValue): unknown {
+  return new Decoding(new Map(), new Set()).decode(value);
+}
+
 /** A stub (D33): an object of the stored class, with only its handle, standing in for one stored elsewhere. */
 export function stubOf(className: string, handle: number): CadObject {
   const stored = storedClassNamed(className);

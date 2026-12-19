@@ -260,6 +260,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   alone: the name is in the properties and on hover.
 - **D8 — "Send to board"** takes the whole block of what is selected (D44), and lights it up first. It works on a selection, from a sheet or a board, and from the tray. Tracks between the moved parts go along; tracks to what stays are
   removed. One undo step.
+  - **Its form also offers less than the whole block,** with the signals that are then cut. It starts with the first of those when the block is all there is on its board, because sending everything away is never meant (found by trying it).
+  - **Parts that don't fit** where they stood go beside the board they are sent to, and a message says so.
 
 - **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic with its nets and
   components, each implementation with its division, connections and stacks, and each board.
@@ -289,6 +291,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
     (D11). No track is removed. A frozen board waits.
   - **The check** also finds a pin that passes through a board which uses the same pin for something else: the classic clash of two shields.
   - **"Suggest an order"** tries them all (six boards have 720) and shows the three with the fewest passing pins. The user can fix a board at the top or the bottom, such as a display.
+  - **As built:** `PcbStack` holds the boards from the bottom up, each with whether it lies upside down and how far it is shifted against the stack's own frame. The lowest board gets a socket on its
+    top, the highest pins on its underside, and those between a socket whose pins go on through the board. A board is in one stack at most; two boards of different stacks are joined by a cable.
 
 - **D44 (owner, 2026-12-19) — The schematic says where it may be divided, with a board connection symbol.** In the owner's words:
   - "When the user does NOT place a board-interconnection-symbol in the schematic, the adjacent components cannot be spread over several boards";
@@ -321,7 +325,11 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **Its connectors are parts on their boards, but not in the schematic.** What a board gets to follow is therefore the schematic's components *and* the connectors of its implementation. Without that
     the sync would take them off, because it removes every footprint that the schematic doesn't have (`pcb-board-sync.ts:47`). From there on the router, the parts list and the checks treat them
     as any other part.
-  - They get their names (J2, J3) from the same numbering as the schematic's parts, so no name is given twice.
+  - They get their names (J2, J3) from the same numbering as the schematic's parts, so no name is given twice. When the schematic takes a connector's name later, the connector gets another one.
+  - **As built:** `PcbConnection` in `PcbImplementation.connections`, with `PcbPlug` (a connector's part, board and name) and `PcbContact` (a pin and its net). The plan is `planConnections` in
+    `snap/src/pcb-connections.ts`, worked out again after every change; `worker/pcb-wiring.ts` hands it to the sync as parts and nets beside the schematic's; `worker/pcb-connect.ts` puts the connectors
+    on the boards and keeps them in place.
+  - **What joins two boards when nothing does yet:** they are plugged into each other. The user can make it a ribbon cable. A signal may also go over a third board, when connections lead there already.
 - **D10 — The connector itself stands on the boards only.** The schematic has the symbol (D44). An ordinary connector on the schematic, such as a USB socket or a power input, is a component like
   any other and is in every implementation.
 - **D11 (owner, 2026-12-19) — Mercator changes the header by itself, and the board's check shows what is in the way.** "We probably need to leverage on the pcb conflicts feature
@@ -339,8 +347,10 @@ On the owner's regulator design, its enclosure and its project, with a second te
   automatically.
 - **D13 — How pins are given out:** ground beside fast signals, pairs side by side, enough pins for the current of a supply, about one spare in ten, and
   at least one. The user can swap pins in the table, and a pin swapped by hand stays.
-- **D14 — Connectors get data:** family, pitch, rows, plug or socket, what it mates with, the height when mated, current per pin. It is read from the library's names
-  and pads (S5). What isn't recognised says "unknown" and is never guessed.
+- **D14 — Connectors get data:** family, pitch, rows, plug or socket, what it mates with, the height when mated, current per pin.
+  - **Mercator makes these connectors itself** (2026-12-19, while building; this replaces reading them from the library's names, S5). `pcb/src/connectors.ts` has the families: pin headers with their sockets of 2.54, 2 and
+    1.27 mm in one or two rows, and 2.54 mm box headers for ribbon cable. Pin 1 of each footprint is its origin, so a larger one keeps every pin in its place (D11), and which pin meets which is known
+    from the drawing itself and not from a name. A library's footprint numbers its pins as its maker likes, and starts from its middle.
   - Ratings differ per maker (1 to 4 A for a 2.54 mm header), so the figure is a careful default that the user can change, shown as such.
 - **D15 — Kinds, in this order:** boards plugged into each other and 2.54 mm ribbon cables; then cables with JST plugs, and loose wires; then flat cable (FFC), which
   has the most ways to go wrong.
@@ -358,7 +368,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
     but for a frozen one (below).
   - **Tracks on the header follow when there is room** (UI D43). On the board where the user moves it, one that can't follow comes off (UI D53). On the other boards it stays where it was, and the
     check reports it: nobody loses tracks to somebody else's move.
-  - **While dragging,** the result per board is shown: "Display: 5 errors". Ctrl+Z puts the header back on every board.
+  - **After the move,** each board's check says what is in the way. Showing it while dragging would run the check of every board for each step of the pointer. Ctrl+Z puts the header back on every board.
+  - **A board that is moved as a whole,** with its edge, is shifted in the stack; the header stays where it is for the others.
   - **A frozen board doesn't move along.** There, and only there, the conflict is "the header is 2.54 mm off", and it ends when the board is unfrozen or the move is taken back.
   - On a board that somebody else holds, their tab makes the move (D40). The person there sees it happen, with a message.
 
@@ -518,9 +529,11 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - **S4 — Which pin meets which** (D12). Real footprints: a header and socket stacked, with the socket on top and below; a ribbon with both plugs on the same and on opposite
   faces; a flat cable of both types with contacts above and below.
   - **Pass:** every computed table equals one made by hand from the makers' drawings. And the owner checks one real ribbon cable with a meter.
+  - **Answer (2026-12-19): stacked, yes.** The tables are tests (`pcb/src/connectors.test.ts`): with two rows, the connector under its board has pin 2 at the other's pin 1, and so on in pairs; with one row
+    the numbers are the same. Flat cable is M7's. On a ribbon cable pin n of every plug is conductor n, whichever side it is on; the meter is still to come.
   - **Fail for a kind:** that kind is not made automatically; the user fills in the table.
-- **S5 — Connector data from the library** (D14). **Pass:** of 100 footprints sorted by hand, at least 95 are read right and the rest say "unknown". None is wrong
-  about plug or socket.
+- **S5 — Connector data from the library** (D14). **Dropped (2026-12-19):** Mercator makes the connectors between boards itself, so their data is known. It comes back if a library's connector may be
+  used for one (M7, with the JST plugs).
 - **S6 — A connection that stays right** (D11). A script adds, renames and removes nets, swaps pins, moves parts and undoes it all. **Pass:** no net ever changes pin by itself, the
   header grows when it is full, and undo ends exactly where it began.
 - **S7 — A printable case** (D20, D25). A rounded outline, four posts, two openings, a lid. **Pass:** case and lid are closed solids (every edge has two faces), built
@@ -579,12 +592,21 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the worker told which board: reading, checks, pours, 3D, fab, Place all (D5, F10);
   - [x] the sync over every implementation's boards, Freeze per board (D3, D6, D48): `snap/src/pcb-board-sync.ts`, `worker/pcb-board.ts`;
   - [x] the page: a tab per board, each with its own overlay, fills and layers (`viewer/pcb/design-boards.ts`, `sketch-view.ts`, `render/src/layouts.ts`);
-  - [ ] the board connection symbol and the blocks (D44, D49, S15);
-  - [ ] "Send to board" (D8);
-  - [ ] the Board window: the list of boards, new, rename, delete, settings per board; colours on the sheets (D7, F1, F2);
-  - [ ] implementations: new, copy, other footprints, take over a layout (D42, D43);
-  - [ ] files per board and for all boards (D32); translations, the specs, E2E, a check by hand.
-- [ ] M2: connections.
+  - [x] the board connection symbol and the blocks (D44, D49): `pcb/src/circuit.ts`, `snap/src/pcb-schematic-commands.ts`, `worker/pcb-board-symbols.ts`;
+  - [x] "Send to board" (D8): `snap/src/pcb-divide.ts`, `worker/pcb-send.ts`;
+  - [x] the Board window: the list of boards, new, rename, delete, settings per board; colours on the sheets (D7, F2): `pcb/pcb-boards-page.ts`; a second outline (F1): the op `splitOutline`;
+  - [x] implementations: new, copy, other footprints, take over a layout (D42, D43): `worker/pcb-boards-modify.ts`;
+  - [x] files per board and for all boards (D32): `pcb/pcb-outputs.ts`, `worker/pcb-fab.ts`, `worker/pcb-kicad.ts`; links, references and print per board (`worker/reference-links.ts`, `worker/enclosure.ts`);
+  - [ ] the tests and specs (§8.1), E2E, the rest of the check by hand.
+- [ ] M2: connections. In this order:
+  - [x] the model (D9, D41): `PcbConnection`, `PcbStack`;
+  - [x] the connectors' footprints and which pin meets which (D12, D14, S4): `pcb/src/connectors.ts`;
+  - [x] the plan: pins, growth, supplies, stacks and cables (D11, D13, S6, S14): `snap/src/pcb-connections.ts`;
+  - [x] the connectors on the boards: a free place, one position over a stack, tracks that follow (D37, D46, S13): `snap/src/pcb-connector-place.ts`, `worker/pcb-connect.ts`;
+  - [ ] the Connections window: kind, connector, size, pins, the stack's order (D13, D17, D41);
+  - [ ] the checks (D16);
+  - [ ] a net lit up everywhere, with its label, and where a pin of the symbol or the connector goes (D17, D45, D46);
+  - [ ] texts, E2E, the check by hand.
 - [ ] M3: working at the same time.
 - [ ] M4: projects.
 - [ ] M5: the enclosure and the project in 3D.
@@ -595,14 +617,15 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 Known and not done yet. A line goes when it is.
 
-- `snap/src/pcb-board-plans.ts` (new, rename, delete, implementations) has no operation in the worker and no tests.
-- Operations on sheets (`worker/sheet-modify.ts`) given a board's layout by name: refuse them, or hand them to the board plans. `moveSheetPlan` counts a board's layout as a sheet.
-- `worker/plot/plot-run.ts`, `worker/sheet-scene.ts` and `render/src/layouts.ts` (`sheetOf`) must not take a board's layout for a sheet.
-- `worker/pcb-sheet-join.ts` reads the footprints of all boards; it needs those of the asked board's implementation.
-- References to a design in another drawing (`worker/reference-links.ts`, `reference-ties.ts`, `links/document-links.ts`) still mean model space; a link has to name its board (`LinkFacts.board` is there).
-- Specs of the app that still build a design the old way: `pcb-arrange`, `pcb-move-parts`, `enclosure`, `pcb-design-parts`, `remote-save`, `pcb-board-overlay`, `pcb-layers`, `board-todo`, `pcb-checks-state`, `pcb-outputs`,
-  `sketch-panes`, `page-frames`; in the libraries `render/src/layouts.test.ts` and the golden `cad/conformance/records-schema.golden.txt`.
-- Tests to write: the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`.
+- **Nets in the interface:** marking a net as a supply, or as one to keep together (the op `netMarks` exists, nothing starts it).
+- **Specs of the app that still build a design the old way:** `pcb-arrange`, `pcb-move-parts`, `enclosure`, `enclosures`, `document-links`, `pcb-design-parts`, `remote-save`, `pcb-board-overlay`, `pcb-layers`,
+  `board-todo`, `pcb-checks-state`, `pcb-outputs`, `sketch-panes`, `page-frames`, `tool-presets`. In the libraries: `render/src/layouts.test.ts`, `document-link-commands.test.ts`, the ties' and sheet plans' tests, and the
+  golden `cad/conformance/records-schema.golden.txt`.
+- **Tests to write:** the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`, `PartBoards`, `divideCopper`, `shiftFor`, `cutCommand`, `PcbBoardsPage`, the new commands, a cell that is gone after undo and redo, printing a board,
+  the total parts list, a reference per board. `boardOfPart` in `cad/src/pcb-boards.ts` has no user left: it goes, and its tests move to `PartBoards`.
+- **Not checked by hand yet:** another footprint, a sheet's board, "Send" from the tray, TAKELAYOUT with nothing left, deleting an implementation, the right-click entries, the hover tip, BOARDSYMBOL and COMPLETESYMBOL, an enclosure
+  with several boards, files and KiCad per board, a second outline, 390 px, Dutch and French.
+- **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so).
 
 ## 9. Out of scope
 
@@ -627,6 +650,16 @@ Known and not done yet. A line goes when it is.
 
 ## 11. Log
 
+- **2026-12-19** — M2's core built: the model, the connectors, the plan and the placing (§8). Decided on the way: Mercator's own connectors (D14, S5 dropped), boards are plugged into each other by
+  default (D9), the checks after a move and not during it (D37). Found: what follows a command read the design as it was before it when a plan had taken a board away; it now reads it as the command leaves it
+  (`cad/src/pcb-design-after.ts`).
+
+- **2026-12-19, M1 tried in the running app** (a design with three parts, two boards, two implementations; 1440 × 900). Found and fixed:
+  - "Send to board" offered the whole circuit first, so one Enter emptied the board (D8).
+  - A new board stayed behind when the send to it was refused; it is now asked first whether the send can be done.
+  - Undo and redo of a send with a save in between asked the server for a cell that was gone.
+  - The wires that a symbol cuts pointed to an end mark that was never stored.
+  - A board's layout was still taken for a sheet by printing, the sheet commands and the links.
 - **2026-12-19, building M1.** D48 and D49 came from building. The owner asked to check every pull request in the running app before it is queued (§7), and to keep this file current, because the session is summarised now and then.
 - **2026-12-19, read again after the grill** (asked by the owner). What didn't agree, and is settled now:
   - The sync would have taken off the headers that Mercator makes, because they are not in the schematic (D9, checked in the code).

@@ -56,7 +56,7 @@ import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { onBoard } from './pcb-board';
-import { isCurve, readBoard, settleTexts } from './pcb-board-items';
+import { isCurve, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
 // mounting hole, and the rules. Each is part of one undoable command, which `pcb-modify.ts` finishes.
@@ -160,14 +160,19 @@ export async function movePartsCommand(
     transformEntity(insert, mirrored ? composeSimilarity(matrix, mirrorAcross([x, y], [x, y + 1])) : matrix);
     settleTexts(document, insert);
   }
-  const followed = await read(tracks.map(({ handle }) => handle));
-  repoint(followed, tracks);
-  const moving = new Set(parts);
-  const pads = model.pads.filter(({ handle }) => moving.has(handle));
-  const drops = model.teardrops.filter(({ net, layer, points }) => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && points.some((_, i) => i % 2 === 0 && onPad(pad, points[i], points[i + 1]))));
-  const gone = await read([...lost, ...drops.map(({ handle }) => handle)]);
+  const { followed, gone } = await followedTracks(host, model, new Set(parts), tracks, lost);
   const command = replaceCommand(name, [...footprints, ...followed]);
   return { command: gone.length === 0 ? command : joined(command, eraseCommand(name, gone.map(({ records }) => records))), moved: footprints.length };
+}
+
+/** The tracks of footprints that move: those that follow with their new points, and what goes, the tracks without a way and the teardrops on the pads. */
+export async function followedTracks(host: StylesHost, model: BoardModel, moving: ReadonlySet<string>, tracks: readonly RouteMoved[], lost: readonly string[]): Promise<{ readonly followed: PlacedCopy[]; readonly gone: PlacedCopy[] }> {
+  const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
+  const followed = await read(tracks.map(({ handle }) => handle));
+  repoint(followed, tracks);
+  const pads = model.pads.filter(({ handle }) => moving.has(handle));
+  const drops = model.teardrops.filter(({ net, layer, points }) => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && points.some((_, i) => i % 2 === 0 && onPad(pad, points[i], points[i + 1]))));
+  return { followed, gone: await read([...lost, ...drops.map(({ handle }) => handle)]) };
 }
 
 /** Whether an entity is a footprint on a board. */

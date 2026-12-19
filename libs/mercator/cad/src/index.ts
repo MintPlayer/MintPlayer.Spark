@@ -109,6 +109,7 @@ export * from './records';
 export * from './sheet-viewports';
 export * from './edits';
 export * from './pcb-records';
+export * from './pcb-design-after';
 export * from './pcb-boards';
 export * from './groups';
 export * from './layer-add';

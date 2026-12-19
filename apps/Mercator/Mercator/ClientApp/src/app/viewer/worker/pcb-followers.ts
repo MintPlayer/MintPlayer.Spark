@@ -2,8 +2,10 @@ import {
   addEntitiesCommand,
   boardOfOwner,
   currentLayer,
+  designAfter,
   eraseCommand,
   headerCommand,
+  isDesignPiece,
   layerOfRole,
   Line,
   newEntitiesCommand,
@@ -21,13 +23,15 @@ import {
   type Command,
   type Entity,
   type Operation,
+  type PcbDesign,
   type RecordObject,
   type RecordValue,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
-import { applyDesignPlan, designPlan, onBoard } from './pcb-board';
+import { boardOwner, designPlan, onBoard } from './pcb-board';
+import { applyDesignPlan } from './pcb-board-apply';
 import { arrangePorts } from './pcb-advanced-modify';
 import { symbolNamesCommand } from './pcb-board-symbols';
 import { componentBlocks } from './pcb-library';
@@ -182,8 +186,8 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
  * the board fell out of step unseen.
  */
 async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
-  const design = document.header.pcb;
-  if (design === null) return command;
+  if (document.header.pcb === null) return command;
+  const design = designAfter(document.header.pcb, command.operations);
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
   const decodeIn = (states: ReadonlyMap<string, RecordObject | null>) => {
@@ -196,20 +200,24 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   const decode = decodeIn(after);
   const decodeWas = decodeIn(was);
   const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && !onBoard(document, entity) && isSchematicItem(entity);
-  const header = command.operations.some((operation) => operation.op === 'header');
+  const header = command.operations.some((operation) => operation.op === 'header' || isDesignPiece(operation.handle));
+  const connectors = new Set(design.implementations.flatMap(({ connections }) => connections.flatMap(({ plugs }) => plugs.map(({ part }) => part))));
+  const isConnector = (entity: Entity | null): boolean => connectors.has(entity?.pcb?.part?.id ?? 0);
   try {
     const overlay = new Map<string, Entity | null>();
     for (const [handle, record] of after) {
       const entity = decode(handle, record);
       if (record === null || entity !== null) overlay.set(handle, entity);
     }
-    const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
+    // What changes a sheet, or a connector on a board: the other boards of its stack follow it (multi-board PRD D37).
+    const follows = (entity: Entity | null): boolean => onSheet(entity) || isConnector(entity);
+    const touched = [...overlay.values()].some(follows) || [...was].some(([handle, record]) => follows(decodeWas(handle, record)));
     if (!header && !touched) return command;
     const plan = await designPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
     const own = new Set(after.keys());
     const names = await symbolNamesCommand(host, document, command.name, plan.circuit, plan.index, own);
-    const sync = design.boards.every(({ frozen }) => frozen) ? emptyCommand(command.name) : await applyDesignPlan(host, document, design, headRecord, plan, command.name, own);
+    const sync = design.boards.every(({ frozen }) => frozen) ? emptyCommand(command.name) : await applyDesignPlan(host, document, design, headRecord, plan, command.name, { overlay, own, edges: movedEdges(document, design, after) });
     return [names, sync].reduce((all, next) => (next.operations.length === 0 ? all : joined(all, next)), command);
   } catch (error) {
     console.error('The board could not follow the schematic.', error);
@@ -218,6 +226,13 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
     host.post({ type: 'said', message: `pcbBoardFollowFailed:${reason}` });
     return command;
   }
+}
+
+/** The boards whose edge a command changes: a connector that moves with it moves the board over the others, and not its connection. */
+function movedEdges(document: CadDocument, design: PcbDesign, after: ReadonlyMap<string, RecordObject | null>): ReadonlySet<number> {
+  const outlines = new Set(document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Outline).map((layer) => hex(layer.handle)));
+  const owners = new Set([...after.values()].flatMap((record) => (record !== null && outlines.has(referenceKey(record['layer']) ?? '') ? [referenceKey(record['owner'])] : [])));
+  return new Set(design.boards.filter((board) => owners.has(boardOwner(document, board) ?? '')).map(({ id }) => id));
 }
 
 /** The sheet's followers: rubber-banding and junctions, on the sheet `owner` (§5.5 C4). */

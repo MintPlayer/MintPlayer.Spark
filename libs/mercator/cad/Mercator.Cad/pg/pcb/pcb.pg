@@ -152,6 +152,8 @@ class PcbNet {
   var supply: bool = false
   // Never proposed as a net to lead to another board, such as a crystal's (D44).
   var keep: bool = false
+  // A supply's current in ampere, for the pins it gets between two boards (D13); 0 = not known, one pin.
+  var current: f64 = 0.0
 }
 
 // Rules shared by a group of nets (D13).
@@ -479,6 +481,80 @@ class PcbPartFootprint {
   var footprint: string = ""
 }
 
+// What joins two boards (D15).
+enum PcbConnectionKind {
+  // Plugged into each other, in a stack (D41).
+  Stacked = 0,
+  // A flat cable with a plug on each conductor: pin n of every plug is conductor n.
+  Ribbon = 1
+}
+
+// A connector of a connection (D9): a part on a board that the schematic does not have.
+class PcbPlug {
+  // PcbPart.id of its footprint, from PcbDesign.nextId.
+  var part: i32 = 0
+  // PcbBoard.id.
+  var board: i32 = 0
+  // J2: from the same numbering as the schematic's parts.
+  var designator: string = ""
+  // Mercator put its footprint on the board once. Taken off by the user, it waits with the other parts.
+  var placed: bool = false
+}
+
+// A contact of a connection, and the net it carries. One without is spare.
+class PcbContact {
+  // From 1, as the connector on the lowest board, or every plug of a cable, numbers its pins.
+  var number: i32 = 0
+  var net: i32 = 0
+}
+
+// What joins boards of an implementation (D9): one connector on each, and which net is on which contact.
+class PcbConnection {
+  // Unique in the design, from PcbDesign.nextId.
+  var id: i32 = 0
+  // Empty: the page names it by its boards.
+  var name: string = ""
+  var kind: PcbConnectionKind = PcbConnectionKind.Stacked
+  // The connector family (connectors.ts in the pcb library): its pitch, its sizes and what a pin carries.
+  var family: string = "p254"
+  var rows: i32 = 2
+  // How many contacts it has.
+  var pins: i32 = 10
+  var contacts: List<PcbContact> = List<PcbContact>()
+  var plugs: List<PcbPlug> = List<PcbPlug>()
+  // The current a pin may carry in ampere, and how far apart the boards stand; 0 = the family's careful default (D14).
+  var pinCurrent: f64 = 0.0
+  var height: f64 = 0.0
+  // Plugged into each other: the stack it is in, and where contact 1 is and how the connector is turned, seen from above in the stack's own
+  // frame (PcbStackBoard). Every board of the stack takes it over (D37).
+  var stack: i32 = 0
+  var x: f64 = 0.0
+  var y: f64 = 0.0
+  var rotation: f64 = 0.0
+  // A cable's length in the drawing's unit; 0 = not known.
+  var length: f64 = 0.0
+  // Made by the user: it stays when no signal needs it.
+  var own: bool = false
+}
+
+// A board in a stack (D41). A point of the stack's frame is at (x + dx, y + dy) on the board, or at (dx - x, y + dy) on one that lies
+// upside down.
+class PcbStackBoard {
+  var board: i32 = 0
+  var flipped: bool = false
+  var dx: f64 = 0.0
+  var dy: f64 = 0.0
+  // Whether dx and dy are set: the board's first connector says them.
+  var aligned: bool = false
+}
+
+// Boards that are plugged into each other, from the bottom up (D41). A board is in one stack at most.
+class PcbStack {
+  var id: i32 = 0
+  var name: string = ""
+  var boards: List<PcbStackBoard> = List<PcbStackBoard>()
+}
+
 // One way to build the whole schematic (D42): its boards, and which part is on which. Every part is on exactly one of them, or on none.
 class PcbImplementation {
   // Unique in the design, from PcbDesign.nextId.
@@ -490,6 +566,8 @@ class PcbImplementation {
   var parts: List<PcbPartBoard> = List<PcbPartBoard>()
   var sheets: List<PcbSheetBoard> = List<PcbSheetBoard>()
   var footprints: List<PcbPartFootprint> = List<PcbPartFootprint>()
+  var connections: List<PcbConnection> = List<PcbConnection>()
+  var stacks: List<PcbStack> = List<PcbStack>()
 }
 
 // The PCB side of a drawing: a PCB design's nets, components and boards, or a library part's own data. Null in a survey drawing.
