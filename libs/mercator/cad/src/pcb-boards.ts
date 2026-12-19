@@ -34,6 +34,9 @@ export function boardAsked(document: CadDocument, owner: string | null, asked?: 
   return named ?? (owner === null ? null : boardOfOwner(document, owner)) ?? design.boards[0] ?? null;
 }
 
+/** The board a link to a design names by its id (D21); the design's first for a link that names none. Null when the design has it no longer. */
+export const linkedBoard = (design: PcbDesign, id: number): PcbBoard | null => (id === 0 ? (design.boards[0] ?? null) : boardById(design, id));
+
 /** The block record a board's shapes are in; null when its layout is gone. */
 export function boardSpace(document: CadDocument, board: PcbBoard): BlockRecord | null {
   if (board.layout === '') return document.modelSpace();

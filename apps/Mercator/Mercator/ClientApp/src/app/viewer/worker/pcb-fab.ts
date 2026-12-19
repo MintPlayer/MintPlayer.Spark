@@ -1,8 +1,26 @@
-import { boardAsked, Insert, PcbLayerRole, PcbPadKind, PcbPadShape, writeDocumentDwg, writeDocumentDxf, type CadDocument, type Entity, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
+import {
+  boardAsked,
+  boardsBeside,
+  footprintOfPart,
+  implementationOf,
+  Insert,
+  ON_NO_BOARD,
+  PcbLayerRole,
+  PcbPadKind,
+  PcbPadShape,
+  writeDocumentDwg,
+  writeDocumentDxf,
+  type CadDocument,
+  type Entity,
+  type PcbBoard,
+  type PcbDesign,
+  type PcbPart,
+} from '@mintplayer/mercator-cad';
 import {
   BOARD_LAYER_NAMES,
   boardDocument,
   copperLayerName,
+  fabBomFile,
   fabFiles,
   holeFreePieces,
   solidPieces,
@@ -20,7 +38,7 @@ import { isPcbDesign, partValue } from '@mintplayer/mercator-snap';
 import type { AnnotationAnswer, AnnotationQuery, AnnotationRequest, PcbBoardFormat, PcbBomPart, PcbFabFacts, PcbFabRequest } from '../annotate/annotation.protocol';
 import { textOptions, workerFonts } from '../fonts/drawing-fonts';
 import type { StylesHost } from '../styles/styles-host';
-import { boardFootprints, placedParts } from './pcb-board';
+import { boardFootprints, onBoard, placedParts } from './pcb-board';
 import { ownerEntities, readBoard, type BoardPadItem } from './pcb-board-items';
 import { copperThicknessOf } from './pcb-board-setup';
 import { arcPoints } from './pcb-drawn';
@@ -40,11 +58,12 @@ import { activeVariant, isDnp, unfittedCrosses, variantPart } from './pcb-varian
 // production-build.test.mjs).
 
 /** The PCB outputs' questions (§5.7 F4-F6), answered here rather than with the other annotation questions. */
-export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' | 'pcbKicad' }>;
+export type PcbOutputQuery = Extract<AnnotationQuery, { readonly kind: 'pcbFabFacts' | 'pcbFab' | 'pcbTotalBom' | 'pcbBom' | 'pcbBoardExport' | 'pcbBoard3d' | 'pcbKicad' }>;
 
 export const isPcbOutputQuery = (query: AnnotationQuery): query is PcbOutputQuery =>
   query.kind === 'pcbFabFacts' ||
   query.kind === 'pcbFab' ||
+  query.kind === 'pcbTotalBom' ||
   query.kind === 'pcbBom' ||
   query.kind === 'pcbBoardExport' ||
   query.kind === 'pcbBoard3d' ||
@@ -58,7 +77,8 @@ export async function answerPcbOutputs(host: StylesHost, request: AnnotationRequ
   const answer = async (): Promise<AnnotationAnswer> => {
     if (query.kind === 'pcbFabFacts') return { kind: 'pcbFabFacts', facts: design === null || board === null ? null : await pcbFabFacts(host, document, design, board) };
     if (query.kind === 'pcbFab') return { kind: 'pcbFab', files: design === null || board === null ? [] : await pcbFab(host, document, design, board, query.request) };
-    if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null ? [] : await pcbBom(host, document, design) };
+    if (query.kind === 'pcbTotalBom') return { kind: 'pcbTotalBom', file: design === null || board === null ? null : await totalBom(host, document, design, board, query.name, query.fab) };
+    if (query.kind === 'pcbBom') return { kind: 'pcbBom', parts: design === null || board === null ? [] : await pcbBom(host, document, design, board) };
     // §5.10 T7: the board in 3D, from the same board the fab files take.
     if (query.kind === 'pcbBoard3d') {
       if (design === null || board === null) return { kind: 'pcbBoard3d', board: null, models: [], maskColor: '', silkColor: '' };
@@ -209,28 +229,11 @@ export function fabGraphics(entities: Iterable<Entity>, document: CadDocument, m
   return { strokes, fills };
 }
 
-/** A board as the fab files take it (§5.7 F3), from the session as it is now. */
-export async function pcbFabBoard(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<FabBoard> {
-  const { model, fills } = await boardWithFills(host, document, design, board);
-  const nets = new Map(design.nets.map((net) => [net.id, net.name]));
-  const netName = (net: number): string => (net === 0 ? '' : (nets.get(net) ?? ''));
+/** Parts as the parts list and the pick-and-place file take them: those of the active variant (§5.9 A10). */
+function fabPartsOf(design: PcbDesign, placed: readonly { readonly part: PcbPart; readonly block: string; readonly x: number; readonly y: number; readonly rotation: number }[]): FabPart[] {
   const components = new Map(design.components.map((component) => [component.id, component]));
-  const { rules } = board;
-
-  const ounces = (thickness: number | undefined, preset: number): number => (thickness !== undefined && thickness > 0 ? Math.round((thickness / OUNCE_MM) * 100) / 100 : preset);
-
-  const entities = model.owner === '' ? [] : [...(await ownerEntities(host, model.owner)).values()].map(({ entity }) => entity);
-  const { strokes, fills: graphicFills } = fabGraphics(entities, document, rules.minSilkWidth);
-  // §5.9 A10: a part the active variant leaves off is crossed on its side's fabrication layer (the assembly drawing).
-  const context = new DrawContext(document, textOptions());
-  for (const { part, runs } of unfittedCrosses(design, entities, (entity) => entityBounds(entity, context))) {
-    const side = part.bottom ? 1 : 0;
-    for (const at of [0, 4]) strokes.push({ layer: 'fab', side, x0: runs[at], y0: runs[at + 1], x1: runs[at + 2], y1: runs[at + 3], width: rules.minSilkWidth });
-  }
-
-  // §5.9 A10: the BOM and the pick-and-place file are those of the active variant.
   const variant = activeVariant(design);
-  const parts: FabPart[] = model.footprints.map(({ part, block, x, y, rotation }) => {
+  return placed.map(({ part, block, x, y, rotation }) => {
     const component = components.get(part.component);
     const { fitted, parameters } = variantPart(design, part, variant);
     // D13 (#887): the Comment is the value with its placeholders filled, else the MPN, else the component's name.
@@ -252,6 +255,42 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
       dnp: !fitted || isDnp(parameterOf(parameters, 'DNP', 'DNF')),
     };
   });
+}
+
+/**
+ * The total parts list of the implementation `board` is of (multi-board PRD D32): what stands on its boards, and the parts that were sent to
+ * none of them, such as a battery (D3). A part that waits for a place is in no list, as for one board.
+ */
+async function totalBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string, fab: PcbFabRequest['fab']): Promise<FabFile> {
+  const parts: FabPart[] = [];
+  for (const each of boardsBeside(design, board)) parts.push(...fabPartsOf(design, (await readBoard(host, document, each)).footprints));
+  const implementation = implementationOf(design, board);
+  const loose = new Set(implementation?.parts.filter((choice) => choice.board === ON_NO_BOARD).map(({ part }) => part));
+  const gates = new Map<number, PcbPart>();
+  if (loose.size > 0) for (const { entity } of await placedParts(host)) if (entity.pcb?.part != null && loose.has(entity.pcb.part.id) && !gates.has(entity.pcb.part.id)) gates.set(entity.pcb.part.id, entity.pcb.part);
+  parts.push(...fabPartsOf(design, [...gates.values()].map((part) => ({ part, block: part.footprint, x: 0, y: 0, rotation: 0 }))));
+  return fabBomFile(name, parts, fab);
+}
+
+/** A board as the fab files take it (§5.7 F3), from the session as it is now. */
+export async function pcbFabBoard(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<FabBoard> {
+  const { model, fills } = await boardWithFills(host, document, design, board);
+  const nets = new Map(design.nets.map((net) => [net.id, net.name]));
+  const netName = (net: number): string => (net === 0 ? '' : (nets.get(net) ?? ''));
+  const { rules } = board;
+
+  const ounces = (thickness: number | undefined, preset: number): number => (thickness !== undefined && thickness > 0 ? Math.round((thickness / OUNCE_MM) * 100) / 100 : preset);
+
+  const entities = model.owner === '' ? [] : [...(await ownerEntities(host, model.owner)).values()].map(({ entity }) => entity);
+  const { strokes, fills: graphicFills } = fabGraphics(entities, document, rules.minSilkWidth);
+  // §5.9 A10: a part the active variant leaves off is crossed on its side's fabrication layer (the assembly drawing).
+  const context = new DrawContext(document, textOptions());
+  for (const { part, runs } of unfittedCrosses(design, entities, (entity) => entityBounds(entity, context))) {
+    const side = part.bottom ? 1 : 0;
+    for (const at of [0, 4]) strokes.push({ layer: 'fab', side, x0: runs[at], y0: runs[at + 1], x1: runs[at + 2], y1: runs[at + 3], width: rules.minSilkWidth });
+  }
+
+  const parts = fabPartsOf(design, model.footprints);
 
   return {
     name,
@@ -320,19 +359,24 @@ export async function pcbFab(host: StylesHost, document: CadDocument, design: Pc
 
 /**
  * The design's parts for the BOM editor (§5.7 F5): each part once, by its id, from every copy (its gates on the sheets, its footprints
- * on the boards). A part's own parameters are the same on every copy (the editor sets them on all); the component's are the defaults.
+ * on the boards). A part's own parameters are the same on every copy (the editor sets them on all); the component's are the defaults. Its
+ * footprint, and whether it is placed, are those of the implementation `board` is of (multi-board PRD D42).
  */
-export async function pcbBom(host: StylesHost, document: CadDocument, design: PcbDesign): Promise<PcbBomPart[]> {
+export async function pcbBom(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<PcbBomPart[]> {
+  const implementation = implementationOf(design, board);
   const components = new Map(design.components.map((component) => [component.id, component]));
   const placed = await placedParts(host);
-  const onBoards = new Set(boardFootprints(document, placed).map(({ entity }) => entity.pcb!.part!.id));
+  const onBoards = new Set(boardFootprints(document, placed, implementation).map(({ entity }) => entity.pcb!.part!.id));
   const parts = new Map<number, PcbBomPart>();
+  // What the schematic says of each part: a footprint on a board has its implementation's.
+  const own = new Map<number, string>();
   for (const { entity } of placed) {
     const part = entity.pcb?.part;
     if (part === null || part === undefined) continue;
     const known = parts.get(part.id);
     const component = components.get(part.component);
-    const footprint = part.footprint !== '' ? part.footprint : (known?.footprint ?? '');
+    if (part.footprint !== '' && (onBoard(document, entity) ? !own.has(part.id) : true)) own.set(part.id, part.footprint);
+    const footprint = implementation === null ? (own.get(part.id) ?? '') : footprintOfPart(implementation, part.id, own.get(part.id) ?? '');
     parts.set(part.id, {
       part: part.id,
       designator: part.designator,

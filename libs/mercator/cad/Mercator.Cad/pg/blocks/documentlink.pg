@@ -20,6 +20,12 @@ class DocumentLink {
   var layers: List<string> = List<string>()
   // What is shown of a PCB design: a preset's name ("board"). Empty for a drawing.
   var preset: string = ""
+  // The board of the design it shows (PcbBoard.id, docs/mercator_multi_board_PRD.md D21), and its name when the copy was taken: empty for a
+  // design with one board. 0 for a drawing, and for a copy taken when a design had one board.
+  var board: i32 = 0
+  var boardName: string = ""
+  // The design has that board no longer: the copy stays as it was.
+  var gone: bool = false
   // A digest of the copy: an update that would copy the same again writes the time only (section 5.8, the settle rule).
   var digest: string = ""
   // The named points of the copy, where the source has some (a board's connectors, by designator), in the drawing's units.

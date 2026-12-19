@@ -2837,6 +2837,11 @@
       "fr": "logo",
       "nl": "logo"
     },
+    "cmdPcbSplitOutline": {
+      "en": "Make a board of the second outline",
+      "fr": "Faire une carte du deuxième contour",
+      "nl": "Een bord maken van de tweede omtrek"
+    },
     "cmdPcbStackup": {
       "en": "Stack-up",
       "fr": "Empilement",
@@ -5459,6 +5464,11 @@
       "fr": "Un dessin que vous avez déjà ; la carte y est ajoutée",
       "nl": "Een tekening die u al hebt; de print wordt eraan toegevoegd"
     },
+    "enclosureDesignTitle": {
+      "en": "The designs of the boards in here",
+      "fr": "Les conceptions des cartes qui s'y trouvent",
+      "nl": "De ontwerpen van de borden hierin"
+    },
     "enclosureFollows": {
       "en": "The two stay in step: the board in it follows your design, and a cut-out you tie to a connector moves along with it.",
       "fr": "Les deux restent synchronisés : la carte y suit votre conception, et une découpe liée à un connecteur se déplace avec lui.",
@@ -5638,6 +5648,11 @@
       "en": "{0} has no footprint",
       "fr": "{0} n'a pas d'empreinte",
       "nl": "{0} heeft geen footprint"
+    },
+    "ercCodeOutlineBeside": {
+      "en": "This outline lies beside the board, so nothing in it is made",
+      "fr": "Ce contour est à côté de la carte : rien de ce qu'il contient n'est fabriqué",
+      "nl": "Deze omtrek ligt naast het bord, dus wat erin ligt wordt niet gemaakt"
     },
     "ercCodeOutlineOpen": {
       "en": "The outline is open here: this end meets no other",
@@ -8739,6 +8754,11 @@
       "fr": "Liens pas à jour",
       "nl": "Koppelingen niet bijgewerkt"
     },
+    "linkConflictBoardGone": {
+      "en": "The linked board is gone from the design",
+      "fr": "La carte liée a disparu de la conception",
+      "nl": "Het gekoppelde bord is uit het ontwerp verdwenen"
+    },
     "linkConflictShapeGone": {
       "en": "A linked shape is gone from the drawing",
       "fr": "Une forme liée a disparu du dessin",
@@ -8858,6 +8878,11 @@
       "en": "Show the checked layers as a reference",
       "fr": "Afficher les calques cochés comme référence",
       "nl": "De aangevinkte lagen als verwijzing tonen"
+    },
+    "linkSourceBoardsNote": {
+      "en": "The boards to show of",
+      "fr": "Les cartes à afficher de",
+      "nl": "De borden om te tonen van"
     },
     "linkSourceCancelTitle": {
       "en": "Close without a link",
@@ -9980,9 +10005,9 @@
       "nl": "Het bordverbindingssymbool heeft {0} aan beide kanten, dus daar kan het de schakeling niet scheiden."
     },
     "messagePcbBoardSymbolShort": {
-      "en": "{0} of the wires are too short for a symbol. Make them longer first.",
-      "fr": "{0} des fils sont trop courts pour un symbole. Allongez-les d'abord.",
-      "nl": "{0} van de draden zijn te kort voor een symbool. Maak ze eerst langer."
+      "en": "Wires too short for a symbol: {0}. Make them longer first.",
+      "fr": "Fils trop courts pour un symbole : {0}. Allongez-les d'abord.",
+      "nl": "Draden die te kort zijn voor een symbool: {0}. Maak ze eerst langer."
     },
     "messagePcbBoardTaken": {
       "en": "There is one with that name already.",
@@ -10204,6 +10229,11 @@
       "fr": "Ce net n'est pas dans la conception.",
       "nl": "Dat net zit niet in het ontwerp."
     },
+    "messagePcbNoOutlineBeside": {
+      "en": "No outline lies beside the board.",
+      "fr": "Aucun contour ne se trouve à côté de la carte.",
+      "nl": "Er ligt geen omtrek naast het bord."
+    },
     "messagePcbNoPins": {
       "en": "The symbol has no pins.",
       "fr": "Le symbole n'a pas de broches.",
@@ -10400,19 +10430,19 @@
       "nl": "Er is geen onderdeel gekozen."
     },
     "messagePcbSendSymbols": {
-      "en": "{0} board connection symbols were put in the schematic.",
-      "fr": "{0} symboles de liaison ont été mis dans le schéma.",
-      "nl": "{0} bordverbindingssymbolen werden in het schema gezet."
+      "en": "Board connection symbols put in the schematic: {0}.",
+      "fr": "Symboles de liaison mis dans le schéma : {0}.",
+      "nl": "Bordverbindingssymbolen in het schema gezet: {0}."
     },
     "messagePcbSendUnrouted": {
-      "en": "{0} tracks and vias led to parts that stayed, and were taken off.",
-      "fr": "{0} pistes et vias menaient à des composants restés sur place et ont été retirés.",
-      "nl": "{0} sporen en via’s gingen naar onderdelen die bleven, en werden weggehaald."
+      "en": "Tracks and vias taken off, because they led to parts that stayed: {0}.",
+      "fr": "Pistes et vias enlevés, car ils menaient à des composants restés sur place : {0}.",
+      "nl": "Sporen en via’s weggehaald, omdat ze naar onderdelen gingen die gebleven zijn: {0}."
     },
     "messagePcbSent": {
-      "en": "{0} parts sent.",
-      "fr": "{0} composants envoyés.",
-      "nl": "{0} onderdelen gestuurd."
+      "en": "Parts sent: {0}.",
+      "fr": "Composants envoyés : {0}.",
+      "nl": "Onderdelen gestuurd: {0}."
     },
     "messagePcbSheetOnly": {
       "en": "This design has no schematic sheet, where wires, labels and the schematic's other tools work. Add one first: New sheet.",
@@ -12945,14 +12975,14 @@
       "nl": "Bord {n}"
     },
     "pcbBoardParts": {
-      "en": "{n} parts",
-      "fr": "{n} composants",
-      "nl": "{n} onderdelen"
+      "en": "Parts: {n}",
+      "fr": "Composants : {n}",
+      "nl": "Onderdelen: {n}"
     },
     "pcbBoardPartsWaiting": {
-      "en": "{n} parts, {m} to place",
-      "fr": "{n} composants, {m} à placer",
-      "nl": "{n} onderdelen, {m} te plaatsen"
+      "en": "Parts: {n}, to place: {m}",
+      "fr": "Composants : {n}, à placer : {m}",
+      "nl": "Onderdelen: {n}, te plaatsen: {m}"
     },
     "pcbBoardPlace": {
       "en": "Place",
@@ -13508,6 +13538,21 @@
       "en": "copper without a net",
       "fr": "du cuivre sans net",
       "nl": "koper zonder net"
+    },
+    "pcbFabAllBoards": {
+      "en": "All boards",
+      "fr": "Toutes les cartes",
+      "nl": "Alle borden"
+    },
+    "pcbFabBoard": {
+      "en": "Board",
+      "fr": "Carte",
+      "nl": "Bord"
+    },
+    "pcbFabBoardTitle": {
+      "en": "The board the files are for. With all boards, each gets a folder of its own, and there is one parts list for them together",
+      "fr": "La carte pour laquelle les fichiers sont faits. Avec toutes les cartes, chacune a son dossier, et il y a une nomenclature pour l'ensemble",
+      "nl": "Het bord waarvoor de bestanden zijn. Met alle borden krijgt elk een eigen map, en is er één stuklijst voor allemaal samen"
     },
     "pcbFabBom": {
       "en": "Bill of materials (CSV)",
@@ -14389,10 +14434,25 @@
       "fr": "Le contour n'est pas encore fermé. Extrémités libres : {n}.",
       "nl": "De omtrek is nog niet gesloten. Losse uiteinden: {n}."
     },
+    "pcbOutlineHintSecond": {
+      "en": "A second outline lies beside the board. Make it a board of its own?",
+      "fr": "Un deuxième contour se trouve à côté de la carte. En faire une carte à part ?",
+      "nl": "Er ligt een tweede omtrek naast het bord. Er een eigen bord van maken?"
+    },
     "pcbOutlineHintShow": {
       "en": "Show me",
       "fr": "Montrer",
       "nl": "Toon mij"
+    },
+    "pcbOutlineHintSplit": {
+      "en": "Make it a board",
+      "fr": "En faire une carte",
+      "nl": "Er een bord van maken"
+    },
+    "pcbOutlineHintSplitTitle": {
+      "en": "The outline and everything in it go to a new board. A signal that then leads to the other board gets a board connection symbol",
+      "fr": "Le contour et tout ce qu'il contient vont sur une nouvelle carte. Un signal qui mène alors à l'autre carte reçoit un symbole de liaison",
+      "nl": "De omtrek en alles wat erin ligt gaan naar een nieuw bord. Een signaal dat dan naar het andere bord gaat, krijgt een bordverbindingssymbool"
     },
     "pcbOutputCancelTitle": {
       "en": "Close without making a file",

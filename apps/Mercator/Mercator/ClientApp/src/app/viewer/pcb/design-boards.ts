@@ -1,4 +1,5 @@
 import { computed, signal, type Signal } from '@angular/core';
+import { boardsOf, type CadDocument } from '@mintplayer/mercator-cad';
 import type { BoardTab, LayoutTab } from '@mintplayer/mercator-render';
 
 // Which board of a design the page is about (docs/mercator_multi_board_PRD.md D2, D42): the one in view, or the one shown last while a
@@ -21,6 +22,30 @@ export const BOARD_COLORS: readonly string[] = ['#1f77b4', '#e07b00', '#2a9d4a',
 
 /** The board of a part that was sent to none (D3), as the model has it. */
 export const ON_NO_BOARD = -1;
+
+const numbered = (text: (key: string) => string, key: string, at: number): string => text(key).replace('{n}', String(at + 1));
+
+/** A board's name among its implementation's: its own, else "PCB layout" for the only one and "Board 2" for one among others. */
+function boardName(text: (key: string) => string, { id, name }: { readonly id: number; readonly name: string }, boards: readonly { readonly id: number }[]): string {
+  if (name !== '') return name;
+  return boards.length < 2 ? text('app.pcbLayoutTab') : numbered(text, 'app.pcbBoardNumber', boards.findIndex((board) => board.id === id));
+}
+
+/** An implementation's name: its own, else its number. */
+const implementationName = (text: (key: string) => string, name: string, at: number): string => (name !== '' ? name : numbered(text, 'app.pcbImplementationNumber', at));
+
+/** The boards of a design that isn't the open one, by the names the page gives them; with several implementations, the implementation's comes first. */
+export function boardsIn(document: CadDocument, text: (key: string) => string): { readonly id: number; readonly name: string; readonly implementation: number }[] {
+  const design = document.header.pcb;
+  if (design === null || design.kind !== 'Design') return [];
+  return design.implementations.flatMap((implementation, at) => {
+    const boards = boardsOf(design, implementation).sort((a, b) => a.id - b.id);
+    return boards.map((board) => {
+      const name = boardName(text, board, boards);
+      return { id: board.id, implementation: implementation.id, name: design.implementations.length < 2 ? name : `${implementationName(text, implementation.name, at)}: ${name}` };
+    });
+  });
+}
 
 export class DesignBoards {
   /** The design's boards, of every implementation. */
@@ -51,16 +76,13 @@ export class DesignBoards {
   }
 
   /** A board's name: its own, else "PCB layout" for the only one of its implementation and "Board 2" for one among others. */
-  nameOf({ id, implementation, name }: BoardTab): string {
-    if (name !== '') return name;
-    const boards = this.boardsOf(implementation);
-    if (boards.length < 2) return this.host.text('app.pcbLayoutTab');
-    return this.numbered('app.pcbBoardNumber', boards.findIndex((board) => board.id === id));
+  nameOf(board: BoardTab): string {
+    return boardName((key) => this.host.text(key), board, this.boardsOf(board.implementation));
   }
 
   /** An implementation's name: its own, else its number. */
   implementationName(name: string, at: number): string {
-    return name !== '' ? name : this.numbered('app.pcbImplementationNumber', at);
+    return implementationName((key) => this.host.text(key), name, at);
   }
 
   /** What a board is marked with: its own colour, else the one of its place among its implementation's boards. */
@@ -70,9 +92,5 @@ export class DesignBoards {
 
   private boardsOf(implementation: number): BoardPlace[] {
     return this.all().filter((board) => board.implementation === implementation);
-  }
-
-  private numbered(key: string, at: number): string {
-    return this.host.text(key).replace('{n}', String(at + 1));
   }
 }

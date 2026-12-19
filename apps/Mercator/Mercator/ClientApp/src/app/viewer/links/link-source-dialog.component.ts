@@ -10,8 +10,8 @@ import type { LinkPicker, LinkPurpose, LinkSourceRow } from './document-links';
 
 /**
  * The document a link copies from (docs/mercator_pcb_PRD.md §5.8 J5, J6): one of the user's drawings for the board's edge, a drawing or
- * a PCB design for a reference. A row is chosen with its button; the filter narrows the list by name. A reference of a drawing then
- * shows the drawing's layers, every one checked: the reference shows those left checked.
+ * a PCB design for a reference. A row is chosen with its button; the filter narrows the list by name. A reference then lists what the document
+ * has to show: a drawing's layers, or the boards of a design with several. It shows those left checked.
  */
 @Component({
   selector: 'app-link-source-dialog',
@@ -26,7 +26,7 @@ export class LinkSourceDialogComponent {
   /** The chosen source is being read. */
   readonly busy = input(false);
   readonly chosen = output<LinkSourceRow>();
-  readonly layersChosen = output<readonly string[]>();
+  readonly partsChosen = output<readonly string[]>();
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
@@ -41,8 +41,7 @@ export class LinkSourceDialogComponent {
   });
 
   constructor() {
-    // Every layer of the drawing is checked when the layers show.
-    effect(() => this.checked.set(new Set(this.picker()?.layers?.names ?? [])));
+    effect(() => this.checked.set(new Set(this.picker()?.parts?.checked ?? [])));
   }
 
   protected typed(event: Event): string {
@@ -53,15 +52,15 @@ export class LinkSourceDialogComponent {
     return row.modifiedAt === null ? '' : new Date(row.modifiedAt).toLocaleString();
   }
 
-  protected toggle(layer: string, on: boolean): void {
+  protected toggle(key: string, on: boolean): void {
     const next = new Set(this.checked());
-    if (on) next.add(layer);
-    else next.delete(layer);
+    if (on) next.add(key);
+    else next.delete(key);
     this.checked.set(next);
   }
 
-  protected applyLayers(): void {
-    const names = this.picker()?.layers?.names ?? [];
-    this.layersChosen.emit(names.filter((name) => this.checked().has(name)));
+  protected applyParts(): void {
+    const list = this.picker()?.parts?.list ?? [];
+    this.partsChosen.emit(list.map(({ key }) => key).filter((key) => this.checked().has(key)));
   }
 }

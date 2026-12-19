@@ -28,6 +28,7 @@ import {
 } from '@mintplayer/mercator-pcb';
 import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
 import { connectPad, connectTrack, connectVia, fillEntity } from '@mintplayer/mercator-snap';
+import { outlineBeside } from './pcb-probe';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { placedParts } from './pcb-board';
@@ -221,7 +222,7 @@ export function connectivityOf(model: BoardModel, fills: ReadonlyMap<string, Pou
 
 /** A board's ratsnest and fills; an empty view when the drawing is no design. */
 export async function pcbBoardView(host: StylesHost, document: CadDocument, design: PcbDesign | null, board: PcbBoard | null, layer?: string): Promise<PcbBoardView> {
-  if (design === null || board === null) return { board: null, owner: '', copperCount: 0, outlined: false, openEnds: [], parts: [], ratsnest: [], ratsnestNets: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
+  if (design === null || board === null) return { board: null, owner: '', copperCount: 0, outlined: false, openEnds: [], beside: false, parts: [], ratsnest: [], ratsnestNets: [], pads: [], fills: [], fillTiles: { below: [], active: [] }, unfitted: [] };
   const { model, fills } = await boardWithFills(host, document, design, board);
   const connectivity = connectivityOf(model, fills);
   const netNames = new Map(design.nets.map((net) => [net.id, net.name]));
@@ -242,6 +243,7 @@ export async function pcbBoardView(host: StylesHost, document: CadDocument, desi
     copperCount: model.copperCount,
     outlined: model.outlines.length > 0,
     openEnds: model.openEnds,
+    beside: outlineBeside(model) !== null,
     parts: boardParts(document, model),
     ratsnest,
     ratsnestNets,
@@ -412,6 +414,8 @@ export async function pcbDrc(host: StylesHost, document: CadDocument, design: Pc
   return [
     // D37 of the command UI PRD: what does not close is not cut. Without any edge there is no board; beside one it is a line too many.
     ...model.openEnds.map(([x, y]) => found('outlineOpen', model.outlines.length === 0 ? 'error' : 'warning', x, y, [], [])),
+    // Multi-board PRD F1: an outline beside the edge is no cut-out, and what stands in it is made with no board.
+    ...[outlineBeside(model)].flatMap((outline) => (outline === null ? [] : [found('outlineBeside', 'error', outline[0], outline[1], [], [])])),
     ...drc(drcBoard(model, fills, design), drcRules(design, board)).map((marker) =>
       found(marker.code, marker.severity === DrcSeverity.Error ? 'error' : 'warning', marker.x, marker.y, [...marker.args], marker.items),
     ),

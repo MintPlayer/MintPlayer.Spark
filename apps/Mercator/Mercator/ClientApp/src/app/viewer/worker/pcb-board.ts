@@ -151,8 +151,12 @@ export function netFacts(schematic: Schematic, nets: readonly SchematicNet[]): N
   }));
 }
 
-/** The footprints on boards: the placed INSERTs that stand on one. */
-export const boardFootprints = (document: CadDocument, placed: readonly PlacedCopy[]): PlacedCopy[] => placed.filter(({ entity }) => entity instanceof Insert && onBoard(document, entity));
+/** The footprints on the boards of an implementation: the placed INSERTs that stand on one. */
+export const boardFootprints = (document: CadDocument, placed: readonly PlacedCopy[], implementation: PcbImplementation | null): PlacedCopy[] =>
+  placed.filter(({ entity }) => {
+    const board = entity instanceof Insert ? boardOfSpace(document, entity.owner?.handle) : null;
+    return board !== null && (implementation?.boards.includes(board.id) ?? false);
+  });
 
 /** The numbers of a footprint block's pads. */
 export const padNumbers = (block: BlockRecord): string[] => block.entities.filter((entity): entity is PcbPad => entity instanceof PcbPad).map((pad) => pad.number).filter((number) => number !== '');

@@ -15,7 +15,7 @@ import {
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
 import { editDocument, type PlanRefusal } from './document-edit';
-import { sheetByName, sheetNameRefusal, sheetsOf } from './sheet-plans';
+import { paperLayoutByName, sheetNameRefusal, sheetsOf } from './sheet-plans';
 
 // The boards of a design and the ways it is built (docs/mercator_multi_board_PRD.md D2, D38, D42): added, renamed and taken away, each
 // as one undoable command (`editDocument`). A board stands in model space, or in a paper layout of its own. The layout is only its space:
@@ -75,7 +75,7 @@ function removeBoard(document: CadDocument, design: PcbDesign, board: PcbBoard):
     const model = document.modelSpace();
     if (model !== null) model.entities = [];
   } else {
-    const layout = sheetByName(document, board.layout);
+    const layout = paperLayoutByName(document, board.layout);
     if (layout !== null) deleteLayout(document, layout);
   }
   design.boards = design.boards.filter((other) => other !== board);
@@ -117,7 +117,7 @@ export function renameBoardPlan(document: CadDocument, id: number, name: string)
   if (refusal !== null) return { refused: refusal };
   return editDocument('RenameBoard', document, () => {
     board.name = name.trim();
-    const layout = board.layout === '' ? null : sheetByName(document, board.layout);
+    const layout = board.layout === '' ? null : paperLayoutByName(document, board.layout);
     if (layout === null) return null;
     const next = layout.name.toUpperCase() === board.name.toUpperCase() ? layout.name : layoutNameFor(document, board.name);
     if (next !== layout.name && renameLayout(document, layout, next)) board.layout = next;

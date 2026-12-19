@@ -222,6 +222,19 @@ export class PcbBoardsPage {
     else this.host.modify(name, [], { kind: 'pcb', op: { op: 'boards', change } });
   }
 
+  /** The outline beside the board's edge becomes a board of its own (F1), named by its number among the others. */
+  splitOutline(): void {
+    if (!this.host.editing()) return this.host.say('pcbLibraryNotEditing');
+    const taken = new Set(this.rows().map(({ name }) => name.toUpperCase()));
+    const numbered = (n: number): string => this.host.text('app.pcbBoardNumber').replace('{n}', String(n));
+    let n = this.rows().length + 1;
+    while (taken.has(numbered(n).toUpperCase())) n++;
+    this.host.modify('pcbSplitOutline', [], { kind: 'pcb', op: { op: 'splitOutline', name: numbered(n) } });
+  }
+
+  /** A check's board by its name, when the design has several (D6). */
+  readonly markerBoard = (id: number | null): string => (id === null || this.host.boards.all().length < 2 ? '' : this.boardName(id));
+
   /** Shows a board, by its space. */
   show(owner: string): void {
     this.host.show(owner);

@@ -1,5 +1,5 @@
 import type { CadDocument, DocumentLink } from '@mintplayer/mercator-cad';
-import { isPcbDesign } from '@mintplayer/mercator-snap';
+import { BOARD_REFERENCE_PRESET, isPcbDesign } from '@mintplayer/mercator-snap';
 import type { LinkConflict, LinkFacts, StatedLink } from '../annotate/annotation.protocol';
 
 // The links a drawing holds (docs/mercator_pcb_PRD.md §5.8, D22), read from the document as it is: the board's edge copied from a
@@ -17,6 +17,7 @@ function outlineFacts(document: CadDocument): LinkFacts[] {
   return (design?.boards ?? []).flatMap((board) => board.links.map((link) => ({ board, link }))).map(({ board, link }) => ({
     kind: 'boardOutline',
     board: board.id,
+    boardName: board.name,
     sourceId: link.sourceId,
     sourceName: link.sourceName,
     modified: link.modified,
@@ -46,14 +47,15 @@ function referenceFacts(document: CadDocument): LinkFacts[] {
       const link = block.link!;
       return {
         kind: 'reference',
-        board: null,
+        board: link.preset === BOARD_REFERENCE_PRESET ? link.board : null,
+        boardName: link.boardName,
         sourceId: link.sourceId,
         sourceName: link.sourceName,
         modified: link.sourceModified,
         frozen: link.frozen,
         block: hex(block.handle),
         handles: [],
-        conflicts: tieConflicts(link),
+        conflicts: [...(link.gone ? [{ kind: 'boardGone' } as const] : []), ...tieConflicts(link)],
       };
     });
 }

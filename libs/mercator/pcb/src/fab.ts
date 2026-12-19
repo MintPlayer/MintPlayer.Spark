@@ -366,6 +366,11 @@ export function fabBomLines(parts: readonly FabPart[]): BomLine[] {
   return lines;
 }
 
+const bomStyle = (fab: FabOptions['fab']): 'jlcpcb' | 'generic' => (fab === 'jlcpcb' ? 'jlcpcb' : 'generic');
+
+/** The parts list of `parts` as a file of its own: the total of several boards (docs/mercator_multi_board_PRD.md D32). */
+export const fabBomFile = (name: string, parts: readonly FabPart[], fab: FabOptions['fab']): FabFile => ({ name: `${stemOf(name)}-BOM.csv`, text: bomCsv(fabBomLines(parts), bomStyle(fab)) });
+
 /** A part's rotation in the CPL: its own plus its footprint's offset, in [0, 360). */
 export function fabCplRotation(part: FabPart, offsets: Readonly<Record<string, number>>): number {
   const r = (part.rotation + (offsets[part.footprint] ?? 0)) % 360;
@@ -484,8 +489,8 @@ export function fabFiles(board: FabBoard, options: FabOptions): FabFile[] {
   }
 
   if (options.job) files.push({ name: `${stem}.gbrjob`, text: job.text() });
-  const style = options.fab === 'jlcpcb' ? 'jlcpcb' : 'generic';
-  if (options.bom) files.push({ name: `${stem}-BOM.csv`, text: bomCsv(fabBomLines(board.parts), style) });
+  const style = bomStyle(options.fab);
+  if (options.bom) files.push(fabBomFile(board.name, board.parts, options.fab));
   if (options.cpl) files.push({ name: `${stem}-CPL.csv`, text: cplCsv(fabCplRows(board.parts, options.rotationOffsets), style) });
   return files;
 }

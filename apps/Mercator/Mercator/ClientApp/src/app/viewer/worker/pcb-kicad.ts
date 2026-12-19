@@ -18,11 +18,14 @@ import {
   PcbStackKind,
   PcbZoneConnection,
   XYZ,
+  footprintOfPart,
+  implementationOf,
   type CadDocument,
   type Entity,
   type PcbBoard,
   type PcbComponent,
   type PcbDesign,
+  type PcbImplementation,
   type PcbPart,
 } from '@mintplayer/mercator-cad';
 import {
@@ -218,15 +221,18 @@ function packPad(pad: PcbPad, base: XYZ): PackPad {
 // ---------------------------------------------------------------------------------------------------------------------------
 // Sheets.
 
-/** The footprint a part is built on: its own choice, else its component's first. */
-function footprintOf(part: PcbPart, component: PcbComponent | undefined): string {
-  return part.footprint !== '' ? part.footprint : (component?.footprints[0]?.block ?? '');
+/** The footprint a part is built on: the board's implementation's choice (multi-board PRD D42), else its own, else its component's first. */
+function footprintOf({ implementation }: Gathering, part: PcbPart, component: PcbComponent | undefined): string {
+  const own = part.footprint !== '' ? part.footprint : (component?.footprints[0]?.block ?? '');
+  return implementation === null ? own : footprintOfPart(implementation, part.id, own);
 }
 
 /** Everything a sheet's items need to be turned into the model: the design's parts. */
 interface Gathering {
   readonly document: CadDocument;
   readonly design: PcbDesign;
+  /** The way the board of the project is built in. */
+  readonly implementation: PcbImplementation | null;
   readonly symbols: Map<string, KicadOutSymbol>;
 }
 
@@ -301,7 +307,7 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
           value,
           symbol: symbol.name,
           unit,
-          footprint: footprintOf(part, component),
+          footprint: footprintOf(g, part, component),
           x: entity.insertPoint.x,
           y: entity.insertPoint.y,
           rotation: degrees(Math.atan2(-m[2], m[3])),
@@ -490,7 +496,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
 /** The design with one of its boards, as a KiCad project has one, as the files of a KiCad 8 project, their names relative to the project's folder (`<name>.kicad_pro`). */
 export async function pcbKicadProject(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, name: string): Promise<{ name: string; text: string }[]> {
   const out = assign(new KicadOutDesign(), { name });
-  const g: Gathering = { document, design, symbols: new Map() };
+  const g: Gathering = { document, design, implementation: implementationOf(design, board), symbols: new Map() };
 
   // The sheets: the first one no sheet symbol shows is the root, and the others that are not shown are put on it.
   const layouts = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);

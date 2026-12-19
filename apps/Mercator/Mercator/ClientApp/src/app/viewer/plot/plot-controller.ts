@@ -61,6 +61,8 @@ export interface PlotControllerOptions {
   readonly drawingName: () => string;
   /** The sheet the viewer shows: null when model space is open. */
   readonly openSheet: () => string | null;
+  /** The board in view when it stands in a layout of its own, by its block record (hex); undefined for model space. */
+  readonly openBoard?: () => string | undefined;
   readonly storage?: SettingsStorage | null;
   /** How a file reaches the user: the browser downloads it. */
   readonly download?: (file: Blob, name: string) => void;
@@ -146,7 +148,7 @@ export class PlotController {
       settings,
       sheets: this.sheets(),
       openName: this.options.openSheet(),
-      model: { screenBox: this.screenBox(), windowBox: this.windowBox() },
+      model: { screenBox: this.screenBox(), windowBox: this.windowBox(), owner: this.options.openBoard?.() },
       penBytes: this.penBytes,
       title: this.title(),
     });

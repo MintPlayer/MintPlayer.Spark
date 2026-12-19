@@ -209,4 +209,11 @@
     flex: 1 1 6rem;
     min-width: 0;
   }
+
+  // The implementation's choice and what it has buttons for: the label above them.
+  &.one-line {
+    label {
+      flex: 1 0 100%;
+    }
+  }
 }

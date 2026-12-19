@@ -50,8 +50,9 @@
                 </td>
                 <td class="message">
                   <span data-pcb-marker-text>{{ text(marker) }}</span>
-                  @if (marker.sheet !== '') {
-                    <span class="sheet">{{ marker.sheet }}</span>
+                  @let place = marker.sheet !== '' ? marker.sheet : boardName()(marker.board);
+                  @if (place !== '') {
+                    <span class="sheet" data-pcb-marker-place>{{ place }}</span>
                   }
                   @if (marker.excluded !== null) {
                     <span class="reason" data-pcb-marker-reason>{{ 'app.pcbChecksExcludedBecause' | t }} {{ marker.excluded }}</span>

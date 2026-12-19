@@ -294,9 +294,9 @@ import { PcbPadDialogComponent } from './pcb/pcb-pad-dialog.component';
 import { PcbLibraryDialogComponent } from './pcb/pcb-library-dialog.component';
 import { PcbLibrarySync } from './pcb/pcb-library-sync';
 import { PcbOutputs } from './pcb/pcb-outputs';
-import { DocumentLinks, hasConflict, linkIdOf } from './links/document-links';
+import { DocumentLinks, hasConflict, linkIdOf, type LinkSourceRow } from './links/document-links';
 import { EnclosureDialogComponent } from './links/enclosure-dialog.component';
-import { DESIGN_VIEWS, Enclosures, enclosuresOf } from './links/enclosures';
+import { DESIGN_VIEWS, Enclosures, enclosuresOf, type EnclosureLines } from './links/enclosures';
 import { LinkOutputAskComponent } from './links/link-output-ask.component';
 import { recordsOfDrawing } from '../import/drawing-records';
 import { LeaveAskComponent } from './leave-ask.component';
@@ -895,6 +895,10 @@ export class DrawingViewerComponent implements PartsHost {
     openSheet: () => {
       const tab = this.layouts()[this.activeLayout()];
       return tab === undefined || tab.model ? null : tab.name;
+    },
+    openBoard: () => {
+      const tab = this.layouts()[this.activeLayout()];
+      return tab !== undefined && tab.board !== null && tab.owner !== this.model.layout?.owner ? tab.owner : undefined;
     },
   });
 
@@ -1552,11 +1556,13 @@ export class DrawingViewerComponent implements PartsHost {
   }
   /**
    * What a design's board says while it has no outline and nothing else runs (command UI PRD D7): `empty` in the middle of it, `parts` at its top
-   * once footprints stand there, or `open` when what is drawn does not close (D37); null when there is nothing to say, or the user can't draw one.
+   * once footprints stand there, or `open` when what is drawn does not close (D37), or `second` when an outline lies beside the edge (multi-board
+   * PRD F1); null when there is nothing to say, or the user can't draw one.
    */
-  protected readonly outlineHint = computed<'empty' | 'parts' | 'open' | null>(() => {
+  protected readonly outlineHint = computed<'empty' | 'parts' | 'open' | 'second' | null>(() => {
     const view = this.pcbOverlay.viewOf(this.activeOwner());
-    if (view === null || view.outlined || !this.isDesign() || this.inPaper() || this.drafting() !== null || !this.editSession.editing) return null;
+    if (view === null || !this.isDesign() || this.inPaper() || this.drafting() !== null || !this.editSession.editing) return null;
+    if (view.outlined) return view.beside ? 'second' : null;
     if (view.openEnds.length > 0) return 'open';
     return view.parts.length > 0 ? 'parts' : 'empty';
   });
@@ -1653,6 +1659,8 @@ export class DrawingViewerComponent implements PartsHost {
     editing: () => this.editSession.editing,
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
     drawingName: () => this.name(),
+    boards: () => this.boards.beside().map((board) => ({ id: board.id, name: this.boards.nameOf(board) })),
+    board: () => this.boards.active()?.id,
     download: (file, name) => downloadFile(file, name),
   });
   /** A design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the Board window's rows, the colours on the sheets, the forms. */
@@ -1682,6 +1690,11 @@ export class DrawingViewerComponent implements PartsHost {
     unitsPerMetre: () => unitsPerMetreOf(this.stylesPage.insUnits()),
     answerDialog: (answer) => this.answerDialog(answer),
     openEnclosure: (key) => this.openEnclosure(key),
+    text: (key) => this.lang.t(key),
+    boardName: (id) => {
+      const board = this.boards.byId(id);
+      return board === null || this.boards.all().length < 2 ? '' : this.boards.nameOf(board);
+    },
   });
   /** Command UI PRD D55-D58: a design's enclosures, and the designs a drawing is the enclosure of. */
   readonly enclosures = new Enclosures({
@@ -2386,10 +2399,10 @@ export class DrawingViewerComponent implements PartsHost {
     await this.links.updateWaiting();
     this.enclosures.leased();
     // D56: opened from a design's Enclosure tab, which says so in the page's history. Once: a board the user takes out again stays out.
-    const { boardOf, ...state } = (history.state ?? {}) as { boardOf?: unknown };
+    const { boardOf, boards, ...state } = (history.state ?? {}) as { boardOf?: unknown; boards?: unknown };
     if (typeof boardOf !== 'string' || this.pcbDesign) return;
     history.replaceState(state, '');
-    if (!(await this.links.showBoard(boardOf))) return;
+    if (!(await this.links.showBoards(boardOf, Array.isArray(boards) ? boards.filter((id) => typeof id === 'number') : []))) return;
     this.sketch.fitsDrawn = true;
     this.zoomExtents();
   }
@@ -2423,10 +2436,19 @@ export class DrawingViewerComponent implements PartsHost {
     this.links.pickEnclosure();
   }
 
-  /** The design's enclosure is opened, and shows its board (D56). */
+  /** What an enclosure is opened with: this design, and the boards of the implementation in view, for it to show when it shows none (D56, multi-board PRD D21). */
+  protected readonly enclosureState = computed(() => ({ boardOf: this.key(), boards: this.boards.beside().map(({ id }) => id) }));
+
+  /** The design's enclosure is opened, and shows its boards (D56). */
   private openEnclosure(key: string): void {
     this.enclosureAsk.set(false);
-    void this.router.navigate(['/d', linkIdOf(key)], { queryParamsHandling: 'preserve', state: { boardOf: this.key() } });
+    void this.router.navigate(['/d', linkIdOf(key)], { queryParamsHandling: 'preserve', state: this.enclosureState() });
+  }
+
+  /** One of the designs this enclosure holds, opened on a view of its own (multi-board PRD F2). */
+  protected openDesign(design: LinkSourceRow, view: unknown): void {
+    if (typeof view !== 'string') return;
+    void this.router.navigate(['/d', design.id], { queryParams: { view }, queryParamsHandling: 'merge' });
   }
 
   /** A design opened on one of its views, from its enclosure's tabs (D56): a sheet, the board, or the board in 3D. */
@@ -2437,16 +2459,16 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** D58: the enclosures' lines to the renderer, which lays them under the pours and the copper. */
-  private showEnclosures(sets: readonly { readonly key: string; readonly tiles: readonly Tile[] }[]): void {
+  private showEnclosures(sets: readonly EnclosureLines[]): void {
     const renderer = this.renderer;
     if (renderer === undefined) return;
-    for (const key of this.enclosureSets) if (!sets.some((set) => set.key === key && set.tiles.length > 0)) renderer.deleteTileSet(key);
+    for (const { key } of this.enclosureSets) if (!sets.some((set) => set.key === key && set.tiles.length > 0)) renderer.deleteTileSet(key);
     const drawn = sets.filter(({ tiles }) => tiles.length > 0);
     for (const { key, tiles } of drawn) renderer.setTileSet(key, tiles);
-    this.enclosureSets = drawn.map(({ key }) => key);
+    this.enclosureSets = drawn;
     this.schedule();
   }
-  private enclosureSets: readonly string[] = [];
+  private enclosureSets: readonly EnclosureLines[] = [];
 
   /** The hint's "From the enclosure" (D56): OUTLINE with its Drawing option, which takes that drawing without asking. */
   protected outlineFromEnclosure(): void {
@@ -5952,9 +5974,10 @@ export class DrawingViewerComponent implements PartsHost {
   }
 
   /** §5.10 T7: the board in 3D and the model files it names, as the worker reads the design now; a null board for no design. */
-  /** D58: the enclosures' lines on the board, for its 3D window. */
+  /** D58: the enclosures' lines on the board in view, for its 3D window. */
   enclosureRuns(): readonly number[] {
-    return this.enclosures.runs();
+    const board = this.boards.active();
+    return board === null ? [] : this.enclosures.runsOf(board.id);
   }
 
   async board3d(): Promise<Board3DFacts> {
@@ -7535,7 +7558,7 @@ export class DrawingViewerComponent implements PartsHost {
     return renderer.renderTiles({
       ...own.frame,
       images: this.pictures.placementsOf(sketch.layout.owner),
-      underlay: [...this.enclosureSets, ...pcbFillSets(sketch.layout.owner)],
+      underlay: [...this.enclosureSets.filter(({ board }) => board === sketch.layout.board?.id).map(({ key }) => key), ...pcbFillSets(sketch.layout.owner)],
       overlay: [editLayerKey(sketch.layout.owner), ...(this.animationFrameShown ? [ANIMATION_SET] : [])],
     });
   }

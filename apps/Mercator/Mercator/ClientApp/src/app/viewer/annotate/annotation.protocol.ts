@@ -254,6 +254,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbFabFacts' }
   /** §5.7 F4: the fab files of the board, for the fab and the files asked for. */
   | { readonly kind: 'pcbFab'; readonly request: PcbFabRequest }
+  /** Multi-board PRD D32: the parts of every board of the implementation in one list, its file named after `name`. */
+  | { readonly kind: 'pcbTotalBom'; readonly name: string; readonly fab: FabHouse }
   /** §5.7 F5: the design's parts, for the BOM editor. */
   | { readonly kind: 'pcbBom' }
   /** §5.7 F6: the board as a drawing (DXF, DWG or PDF), with the layers named; null for every layer. */
@@ -271,8 +273,10 @@ export type AnnotationQuery =
   /** Command UI PRD D57, D58: what the board `design` needs of its enclosure, another drawing, whose records the page read. */
   | { readonly kind: 'enclosure'; readonly design: string; readonly enclosure: string; readonly records: CadRecords };
 
-/** An enclosure as its board shows and follows it (command UI PRD D57, D58). */
+/** An enclosure as one of the boards that stand in it shows and follows it (command UI PRD D57, D58). */
 export interface EnclosureFacts {
+  /** The board (`PcbBoard.id`). */
+  readonly board: number;
   /** Its lines, as the renderer draws them behind the copper. */
   readonly tiles: readonly Tile[];
   /** Its lines as runs of x0, y0, x1, y1 on the board, each arc as chords: for 3D. */
@@ -286,6 +290,8 @@ export type LinkKind = 'reference' | 'boardOutline';
 
 /** What the drawing itself knows is wrong with a link (§5.8 J7); updates that wait are the page's to know, from the source's time. */
 export type LinkConflict =
+  /** The design has the board a reference shows no longer (multi-board PRD D21): the copy stays as it was. */
+  | { readonly kind: 'boardGone' }
   /** A shape of the linked drawing is gone from it: its copy stays as it was. */
   | { readonly kind: 'shapeGone'; readonly role: string; readonly copy: string }
   /** A connector of a board reference a shape is tied to moved `moved` drawing units since the tie, or is gone (`moved` null). */
@@ -296,8 +302,10 @@ export type LinkConflict =
 /** A link the drawing holds (§5.8), as the Links window lists it. */
 export interface LinkFacts {
   readonly kind: LinkKind;
-  /** The board whose edge it is (`PcbBoard.id`); null for a reference. */
+  /** The board whose edge it is (`PcbBoard.id`), or the one a reference of a design shows (0: its first); null for a reference of a drawing. */
   readonly board: number | null;
+  /** That board's name; empty when it has none of its own. */
+  readonly boardName: string;
   readonly sourceId: string;
   readonly sourceName: string;
   /** When the source was last changed as the copy has it (ISO 8601). */
@@ -453,6 +461,8 @@ export interface PcbBoardView {
   readonly outlined: boolean;
   /** Where a shape on the outline layer ends without meeting another, x, y (command UI PRD D37). */
   readonly openEnds: readonly (readonly [number, number])[];
+  /** An outline lies beside the edge, as a second board would (multi-board PRD F1). */
+  readonly beside: boolean;
   /** The footprints, with the box a press on them is taken in (D43). */
   readonly parts: readonly BoardPart[];
   readonly ratsnest: readonly number[];
@@ -563,6 +573,7 @@ export type AnnotationAnswer =
   | { readonly kind: 'pcbRules'; readonly facts: PcbRulesFacts | null }
   | { readonly kind: 'pcbFabFacts'; readonly facts: PcbFabFacts | null }
   | { readonly kind: 'pcbFab'; readonly files: readonly FabFile[] }
+  | { readonly kind: 'pcbTotalBom'; readonly file: FabFile | null }
   | { readonly kind: 'pcbBom'; readonly parts: readonly PcbBomPart[] }
   | { readonly kind: 'pcbBoardExport'; readonly parts: readonly (Blob | Uint8Array)[] | null }
   /** The project's files, by their paths in the zip; none: the drawing is no design. */
@@ -573,7 +584,7 @@ export type AnnotationAnswer =
   | ({ readonly kind: 'pcbBoard3d' } & Board3DFacts)
   | { readonly kind: 'links'; readonly links: readonly LinkFacts[] }
   | { readonly kind: 'linkAnchors'; readonly anchors: readonly LinkAnchorChoice[] }
-  | { readonly kind: 'enclosure'; readonly facts: EnclosureFacts | null };
+  | { readonly kind: 'enclosure'; readonly facts: readonly EnclosureFacts[] | null };
 
 /** `board`: the board a PCB question is about (`PcbBoard.id`, multi-board PRD D2), the one the page shows; the design's first without it. */
 export type AnnotationRequest = { readonly type: 'annotation'; readonly seq: number; readonly query: AnnotationQuery; readonly board?: number };

@@ -141,10 +141,13 @@ const paperLayouts = (document: CadDocument): Layout[] =>
 /** The sheets of the document in tab order: the model tab is not one, nor is the layout a board of a design stands in (multi-board PRD D2). */
 export const sheetsOf = (document: CadDocument): Layout[] => paperLayouts(document).filter((layout) => !isBoardLayout(document, layout));
 
+const named = (layouts: readonly Layout[], name: string): Layout | null => layouts.find((layout) => layout.name.toUpperCase() === name.toUpperCase()) ?? null;
+
 /** The sheet, or the board's layout, of a name: two layouts can't share one. */
-export function sheetByName(document: CadDocument, name: string): Layout | null {
-  return paperLayouts(document).find((layout) => layout.name.toUpperCase() === name.toUpperCase()) ?? null;
-}
+export const paperLayoutByName = (document: CadDocument, name: string): Layout | null => named(paperLayouts(document), name);
+
+/** The sheet of a name. A board's layout is none: the board plans name, copy and delete that one (`pcb-board-plans.ts`). */
+export const sheetByName = (document: CadDocument, name: string): Layout | null => named(sheetsOf(document), name);
 
 /** Why a name cannot be a sheet's, or null: 'empty', 'model' (the model tab's), 'taken' (another sheet has it), 'invalid' (the characters a layout name has no place for). */
 export function sheetNameRefusal(document: CadDocument, name: string, except: Layout | null = null): string | null {
@@ -152,7 +155,7 @@ export function sheetNameRefusal(document: CadDocument, name: string, except: La
   if (wanted === '') return 'empty';
   if (/[<>/\\":;?*|,=`]/.test(wanted) || wanted.length > 255) return 'invalid';
   if (wanted.toUpperCase() === layoutModelName.toUpperCase()) return 'model';
-  const known = sheetByName(document, wanted);
+  const known = paperLayoutByName(document, wanted);
   return known !== null && known !== except ? 'taken' : null;
 }
 
@@ -243,8 +246,11 @@ export function copySheetPlan(document: CadDocument, name: string, to: string): 
 export function moveSheetPlan(document: CadDocument, name: string, index: number): Command | PlanRefusal {
   const layout = sheetByName(document, name);
   if (layout === null) return { refused: 'unknown' };
-  // `moveLayout` counts the model tab as place 0.
-  return editDocument('MoveSheet', document, () => (moveLayout(document, layout, index + 1) ? null : { refused: 'unknown' }));
+  // `moveLayout` counts the model tab as place 0, and the layouts of a design's boards too: the sheet goes before the one whose place it takes.
+  const others = paperLayouts(document).filter((other) => other !== layout);
+  const next = sheetsOf(document).filter((other) => other !== layout)[Math.max(0, index)];
+  const place = next === undefined ? others.length : others.indexOf(next);
+  return editDocument('MoveSheet', document, () => (moveLayout(document, layout, place + 1) ? null : { refused: 'unknown' }));
 }
 
 /** Deletes a sheet and what is on it; the last sheet is never deleted. */

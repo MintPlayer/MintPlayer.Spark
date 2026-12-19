@@ -372,9 +372,9 @@ export async function drawLayout(env: DrawEnv, layout: Layout, sink: PlotSink, g
 
 // ---------------------------------------------------------------------------------------------- model space
 
-/** The box of model space as the drawing code draws it: one pass over its stream. Null for an empty drawing. */
-export async function modelExtents(env: DrawEnv): Promise<[number, number, number, number] | null> {
-  const model = env.source.document.blockRecords.get(blockModelSpaceName);
+/** The box of model space as the drawing code draws it, or of `space` in its place: one pass over its stream. Null for an empty drawing. */
+export async function modelExtents(env: DrawEnv, space?: BlockRecord): Promise<[number, number, number, number] | null> {
+  const model = space ?? env.source.document.blockRecords.get(blockModelSpaceName);
   if (model === null) return null;
   const context = new DrawContext(env.source.document, drawOptionsOf(env.options));
   const box = new BoundsSink();
@@ -396,6 +396,8 @@ export interface ModelSheet {
   marginMm?: number;
   area: ModelArea;
   scale: ModelScale;
+  /** What is drawn in place of model space: the layout a board of a PCB design stands in (docs/mercator_multi_board_PRD.md D2). */
+  space?: BlockRecord;
 }
 
 export interface ModelGeometry {
@@ -406,7 +408,7 @@ export interface ModelGeometry {
 
 /** Where model space lands on the page: extents or a window, at a ratio or fitted, centred in the printable area. */
 export async function modelGeometry(env: DrawEnv, sheet: ModelSheet): Promise<ModelGeometry | null> {
-  const window = sheet.area.kind === 'window' ? ([...sheet.area.box] as [number, number, number, number]) : await modelExtents(env);
+  const window = sheet.area.kind === 'window' ? ([...sheet.area.box] as [number, number, number, number]) : await modelExtents(env, sheet.space);
   if (window === null) return null;
   const margin = sheet.marginMm ?? 0;
   const availW = sheet.widthMm - 2 * margin;
@@ -420,9 +422,9 @@ export async function modelGeometry(env: DrawEnv, sheet: ModelSheet): Promise<Mo
 }
 
 /** Draws model space on a page (D13: extents, a window, a scale, or fitted). */
-export async function drawModel(env: DrawEnv, sink: PlotSink, geometry: ModelGeometry, page: { widthMm: number; heightMm: number; marginMm?: number }): Promise<void> {
+export async function drawModel(env: DrawEnv, sink: PlotSink, geometry: ModelGeometry, page: { widthMm: number; heightMm: number; marginMm?: number; space?: BlockRecord }): Promise<void> {
   const document = env.source.document;
-  const model = document.blockRecords.get(blockModelSpaceName);
+  const model = page.space ?? document.blockRecords.get(blockModelSpaceName);
   if (model === null) return;
   const context = new DrawContext(document, drawOptionsOf(env.options));
   const drawingScale = env.source.drawingScale ?? DEFAULT_DRAWING_SCALE;

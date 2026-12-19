@@ -22,6 +22,7 @@ import {
   type Command,
   type Entity,
   type PcbComponent,
+  type PcbBoard,
   type PcbDesign,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
@@ -72,7 +73,7 @@ import {
 import { outlineCommand, stackCommand } from './pcb-board-setup';
 import { boardSymbolCommand, completeSymbolCommand, openSymbols } from './pcb-board-symbols';
 import { boardsModify } from './pcb-boards-modify';
-import { sendCommand, sendRefusal } from './pcb-send';
+import { partsBeside, sendCommand, sendRefusal, shapesInside } from './pcb-send';
 import { advancedModify } from './pcb-advanced-modify';
 import { dimensionsInUnit } from './annotations/worker-glue';
 import { oneStep } from './sheet-modify';
@@ -384,7 +385,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const route = await routeEdit(host, documentOf(view), board, name, op.net, op.tracks, op.vias, op.moved);
     if (op.joins === undefined) return finish(host, request, route, started, said);
     // Command UI PRD D48: a track that makes two nets one joins them on the schematic too, in the same step.
-    const join = await joinOnSheets(host, documentOf(view), design, name, op.joins);
+    const join = await joinOnSheets(host, documentOf(view), design, board, name, op.joins);
     if (join === null) return finish(host, request, route, started, [...said, 'pcbRouteNotJoined']);
     return finish(host, request, joined(route, join.command), started, [...said, `pcbRouteJoined:${join.net}`]);
   }
@@ -507,12 +508,13 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const offsets = op.rotationOffsets
       .filter((offset) => offset.footprint !== '' && Number.isFinite(offset.degrees) && offset.degrees % 360 !== 0)
       .map((offset) => Object.assign(new PcbRotationOffset(), { footprint: offset.footprint, degrees: ((offset.degrees % 360) + 360) % 360 }));
+    const made = design.boards.filter(({ id }) => op.boards.includes(id));
     const same =
-      board.fab === op.fab &&
+      made.every(({ fab }) => fab === op.fab) &&
       design.rotationOffsets.length === offsets.length &&
       design.rotationOffsets.every((offset, at) => offset.footprint === offsets[at].footprint && offset.degrees === offsets[at].degrees);
     if (same) return nothing();
-    board.fab = op.fab;
+    for (const each of made) each.fab = op.fab;
     design.rotationOffsets = offsets;
     return finish(host, request, designCommand(name, header, design), started, said);
   }
@@ -556,6 +558,31 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     if (typeof sent === 'string') await nothing(sent);
     else await finish(host, request, sent.command, started, [...said, `pcbSent:${sent.sent}`, ...sent.said]);
     if (typeof op.board !== 'number') oneStep(host, mark);
+    return;
+  }
+
+  if (op.op === 'splitOutline') {
+    // Multi-board PRD F1: a second outline beside the edge is a board of its own, with what stands in it, as one step.
+    if (board.frozen) return nothing('pcbFrozen');
+    const found = await partsBeside(host, documentOf(view), board);
+    if (found === null) return nothing('pcbNoOutlineBeside');
+    const mark = view.history.last;
+    const before = new Set(design.boards.map(({ id }) => id));
+    const refusal =
+      (found.parts.length === 0 ? null : await sendRefusal(host, documentOf(view), design, board, found.parts, true)) ??
+      (await boardsModify(host, request, { do: 'new', board: { name: op.name, copperLayers: board.copperLayers, like: board.id } }, board));
+    if (refusal !== null) return nothing(refusal);
+    const made = (now: PcbDesign): PcbBoard => now.boards.find(({ id }) => !before.has(id))!;
+    const was = (now: PcbDesign): PcbBoard => now.boards.find(({ id }) => id === board.id)!;
+    if (found.parts.length > 0) {
+      const now = designOf(view)!;
+      const sent = await sendCommand(host, documentOf(view), now.design, was(now.design), now.header, name, { parts: found.parts, board: made(now.design).id, cut: true });
+      if (typeof sent === 'string') await nothing(sent);
+      else await finish(host, request, sent.command, started, [...said, `pcbSent:${sent.sent}`, ...sent.said]);
+    }
+    const { design: now } = designOf(view)!;
+    await finish(host, request, await shapesInside(host, documentOf(view), was(now), made(now), found.outline, name), started, []);
+    oneStep(host, mark);
     return;
   }
 

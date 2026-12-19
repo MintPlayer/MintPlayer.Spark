@@ -5,7 +5,7 @@
   <div class="board" data-pcb-board>
     @let rows = boards().rows();
     @if (boards().implementations().length > 1) {
-      <bs-form class="units">
+      <bs-form class="units one-line">
         <label for="pcb-implementation">{{ 'app.pcbImplementation' | t }}</label>
         <bs-select id="pcb-implementation" [title]="'app.pcbImplementationTitle' | t" [ngModel]="rows[0]?.implementation" (ngModelChange)="boards().showImplementation($event)" data-pcb-implementation>
           @for (one of boards().implementations(); track one.id) {

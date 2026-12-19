@@ -42,6 +42,8 @@ export class PcbChecksPanelComponent {
   readonly design = input(true);
   /** The design's links that need a look (§5.8 J7): conflicts, a source gone, updates waiting. The Links window has the rest. */
   readonly links = input(0);
+  /** A board's name for a check of one; empty in a design with a single board. */
+  readonly boardName = input<(board: number | null) => string>(() => '');
   readonly run = output<void>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();

@@ -473,8 +473,10 @@ export type PcbOp =
   | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
   | { readonly op: 'parameters'; readonly changes: readonly PartParameterChange[] }
-  // §5.7 F4: the fab the files are made for, and the pick-and-place file's turn per footprint.
-  | { readonly op: 'fab'; readonly fab: string; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
+  /** Multi-board PRD F1: the outline that lies beside the board's edge becomes a board of its own, `name`, with everything in it; one step. */
+  | { readonly op: 'splitOutline'; readonly name: string }
+  // §5.7 F4: the fab the files are made for, for each of `boards` (`PcbBoard.id`), and the pick-and-place file's turn per footprint.
+  | { readonly op: 'fab'; readonly fab: string; readonly boards: readonly number[]; readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[] }
   // §5.8 J6 (D22): the board's edge, cut-outs and holes copied from a drawing's shapes, and the link that keeps them so, as one step.
   | { readonly op: 'outlineLink'; readonly source: LinkSource; readonly shapes: readonly LinkedShapePick[] }
   // §5.8 J6: the linked shapes as their drawing has them now (`shape` null: gone from it), at the drawing's `modified` time.

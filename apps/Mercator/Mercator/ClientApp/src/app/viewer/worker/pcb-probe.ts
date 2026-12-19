@@ -1,6 +1,6 @@
 import { boardCopperLayers, boardOfOwner, currentLayer, type CadDocument, type Layer, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import { holeFreePieces, inPolygon, loopsOf, netlist, segmentPolygon, type PourPolygon } from '@mintplayer/mercator-pcb';
-import type { PcbRulesSettings, RatsnestConnection, RouteBoard } from '@mintplayer/mercator-snap';
+import { insideWindow, type PcbRulesSettings, type RatsnestConnection, type RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designSchematic } from './pcb-board';
@@ -160,6 +160,17 @@ function ratsnestOf(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>
 
 /** The board's outlines, x, y pairs each: its edge first, which is the largest, then its cut-outs. */
 export const boardEdges = (model: Pick<BoardModel, 'outlines'>): number[][] => [...model.outlines].sort((a, b) => boxArea(b.points) - boxArea(a.points)).map(({ points }) => [...points]);
+
+/**
+ * The largest outline that lies beside the board's edge and not in it, which is no cut-out (multi-board PRD F1): someone drew a second board.
+ * Null when every outline is in the edge.
+ */
+export function outlineBeside(model: Pick<BoardModel, 'outlines'>): number[] | null {
+  const [edge, ...others] = boardEdges(model);
+  if (edge === undefined) return null;
+  const ring = Array.from({ length: edge.length / 2 }, (_, i) => [edge[2 * i], edge[2 * i + 1]] as const);
+  return others.find((outline) => outline.every((_, at) => at % 2 === 1 || !insideWindow(ring, [outline[at], outline[at + 1]]))) ?? null;
+}
 
 /** The area of a flat polygon's box: which outline is the edge. */
 function boxArea(flat: readonly number[]): number {

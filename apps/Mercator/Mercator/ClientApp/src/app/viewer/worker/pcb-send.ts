@@ -1,6 +1,7 @@
 import {
   boardById,
   boardCopperLayers,
+  boardSpace,
   boardsOf,
   cloneEntity,
   eraseCommand,
@@ -20,15 +21,16 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { cutNets, type Circuit, type CutPlan } from '@mintplayer/mercator-pcb';
-import { divideCopper, type DividedBoard } from '@mintplayer/mercator-snap';
+import { divideCopper, insideWindow, type DividedBoard } from '@mintplayer/mercator-snap';
 import type { PcbBlockFacts } from '../annotate/annotation.protocol';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { copperOn } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, placedParts, type DesignSheets } from './pcb-board';
 import { addToBoard, copiesOf } from './pcb-board-edits';
-import { footprintBoxes, readBoard, type BoardModel } from './pcb-board-items';
+import { footprintBoxes, ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { cutCommand } from './pcb-board-symbols';
-import { boardEdges } from './pcb-probe';
+import { boardEdges, outlineBeside } from './pcb-probe';
+import { drawnBox } from './reference-ties';
 
 // "Send to board" (docs/mercator_multi_board_PRD.md D8): the parts that stay together go to another board of the same implementation, with the
 // tracks between them. What led to the parts that stay is taken off. Parts that a signal joins are only parted by a board connection symbol (D44),
@@ -208,3 +210,34 @@ export async function sendCommand(
   return { command, said, sent: going.size };
 }
 
+
+/** The parts that stand inside an outline which lies beside the board's edge (F1), and that outline; null when there is none. */
+export async function partsBeside(host: StylesHost, document: CadDocument, board: PcbBoard): Promise<{ readonly parts: number[]; readonly outline: readonly number[] } | null> {
+  const model = await readBoard(host, document, board);
+  const outline = outlineBeside(model);
+  if (outline === null) return null;
+  const ring = ringOf(outline);
+  return { outline, parts: model.footprints.filter(({ x, y }) => insideWindow(ring, [x, y])).map(({ part }) => part.id) };
+}
+
+const ringOf = (flat: readonly number[]): (readonly [number, number])[] => Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]] as const);
+
+/**
+ * What else lies in an outline goes to the other board, to the same place (F1): the outline itself, holes, texts, pours and loose copper. The
+ * parts went before, with the copper between them.
+ */
+export async function shapesInside(host: StylesHost, document: CadDocument, from: PcbBoard, target: PcbBoard, outline: readonly number[], name: string): Promise<Command> {
+  const space = boardSpace(document, from);
+  if (space === null) return emptyCommand(name);
+  const [x0, y0, x1, y1] = flat(outline);
+  const boxOf = drawnBox(document);
+  const inside = [...(await ownerEntities(host, space.handle.toString(16).toUpperCase()))].filter(([, { entity }]) => {
+    const box = entity.pcb?.part == null ? boxOf(entity) : null;
+    const [x, y] = box === null ? [NaN, NaN] : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  });
+  if (inside.length === 0) return emptyCommand(name);
+  const shapes = await copiesOf(host, inside.map(([handle, { cell }]) => ({ handle, cell })));
+  const erased = eraseCommand(name, shapes.map(({ records }) => records));
+  return joined(erased, addToBoard(host, document, target, name, shapes.map(({ entity }) => ({ entity: cloneEntity(entity), layer: entity.layer }))));
+}
