@@ -85,7 +85,9 @@ export class PcbSendDialogComponent {
     const facts = this.facts();
     if (facts === null || !this.open()) return;
     untracked(() => {
-      this.chosen.set(0);
+      // A block that is all there is on its board would only empty that board: then the first division is what was meant.
+      const source = this.boards().find(({ id }) => id === facts.board);
+      this.chosen.set(source !== undefined && facts.divisions.length > 0 && facts.block.length >= source.parts ? 1 : 0);
       this.target.set(this.targets()[0]?.id ?? NEW_BOARD);
       this.name.set('');
       this.copper.set(this.boards().find(({ active }) => active)?.copper ?? 2);

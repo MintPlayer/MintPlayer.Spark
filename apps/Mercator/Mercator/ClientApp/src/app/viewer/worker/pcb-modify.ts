@@ -72,7 +72,7 @@ import {
 import { outlineCommand, stackCommand } from './pcb-board-setup';
 import { boardSymbolCommand, completeSymbolCommand, openSymbols } from './pcb-board-symbols';
 import { boardsModify } from './pcb-boards-modify';
-import { sendCommand } from './pcb-send';
+import { sendCommand, sendRefusal } from './pcb-send';
 import { advancedModify } from './pcb-advanced-modify';
 import { dimensionsInUnit } from './annotations/worker-glue';
 import { oneStep } from './sheet-modify';
@@ -546,7 +546,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     let target = op.board;
     if (typeof target !== 'number') {
       const before = new Set(design.boards.map(({ id }) => id));
-      const refusal = await boardsModify(host, request, { do: 'new', board: target }, board);
+      const refusal = (await sendRefusal(host, documentOf(view), design, board, op.parts, op.cut)) ?? await boardsModify(host, request, { do: 'new', board: target }, board);
       if (refusal !== null) return nothing(refusal);
       target = designOf(view)!.design.boards.find(({ id }) => !before.has(id))!.id;
     }

@@ -1,4 +1,4 @@
-import { Hatch, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { Hatch, referenceKey, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import { detach, handleKey, planeSourceOf } from '@mintplayer/mercator-snap';
 
 // Styles PRD D35: what a command did to the entities an associative plane's boundary can name, read from its operations.
@@ -57,7 +57,12 @@ const segmentsKey = (entity: Entity, handle: string): string | null => {
 export function boundaryChange(command: Command, decode: (handle: string, record: RecordObject, parts: RecordParts) => Entity | null): BoundaryChange {
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
-  const partsOf = (states: ReadonlyMap<string, RecordObject | null>): RecordParts => [...states].filter((state): state is [string, RecordObject] => state[1] !== null && PART_TYPES.has(String(state[1].$t)));
+  // A part of another shape stays out: what that one refers to can be new in this command, and then the part alone does not decode (the end
+  // mark of an insert that is sent to another board, multi-board PRD D8).
+  const partsOf = (states: ReadonlyMap<string, RecordObject | null>): ((handle: string) => RecordParts) => {
+    const parts = [...states].filter((state): state is [string, RecordObject] => state[1] !== null && PART_TYPES.has(String(state[1].$t)));
+    return (handle) => parts.filter(([, { owner }]) => owner === undefined || owner === null || referenceKey(owner) === handle);
+  };
   const partsAfter = partsOf(after);
   const partsWas = partsOf(was);
   const change: BoundaryChange = { changed: new Map(), removed: new Set(), before: [] };
@@ -65,14 +70,14 @@ export function boundaryChange(command: Command, decode: (handle: string, record
     if (record === null || !SOURCE_TYPES.has(String(record.$t))) continue;
     const next = after.get(handle);
     if (next === undefined) continue;
-    const old = decode(handle, record, partsWas);
+    const old = decode(handle, record, partsWas(handle));
     if (old === null) continue;
     if (next === null) {
       change.removed.add(handle);
       change.before.push(old);
       continue;
     }
-    const now = decode(handle, next, partsAfter);
+    const now = decode(handle, next, partsAfter(handle));
     if (now === null || segmentsKey(old, handle) === segmentsKey(now, handle)) continue;
     change.changed.set(handle, now);
     change.before.push(old);

@@ -344,6 +344,8 @@ export interface Opened {
   sheetOwners: ReadonlySet<string>;
   /** Each cell's content version, by its server name: the index's, moved by the saves since (§5.36). */
   cellVersions: Map<string, number>;
+  /** The same as the drawing was opened, for what a save since then left of a cell. */
+  readonly openedVersions: ReadonlyMap<string, number>;
   /** The redraws after the saves, one after another: what the saves since the last one changed, and whether one waits to start. */
   redraws: Promise<void>;
   undrawn: SavedChange | null;
@@ -615,6 +617,7 @@ async function open(key: string, useCache: boolean, local?: string): Promise<voi
     layoutOwners: opened.map((layout) => layout.owner),
     sheetOwners: sheetOwnersOf(opened),
     cellVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
+    openedVersions: new Map(index.cells.map((cell) => [cell.cell, cell.version])),
     redraws: Promise.resolve(),
     undrawn: null,
     redrawWaits: false,
@@ -3303,9 +3306,24 @@ async function cellBytesOf(view: Opened, name: string): Promise<ArrayBuffer> {
   return bytes;
 }
 
-/** A cell's records as the server has them now. */
+/** Whether the server may not have a cell: one of this session, or one a save since the opening can have left empty. */
+const mayBeGone = (view: Opened, name: string): boolean => {
+  const version = view.cellVersions.get(name);
+  return version === undefined || version !== view.openedVersions.get(name);
+};
+
+/**
+ * A cell's records as the server has them now. None for one it does not have because a save left it empty, or has not brought it yet: a new board
+ * undone and done again has its cells back before they are saved (multi-board PRD D2). What is in it then is the edit layer's.
+ */
 const cellRecordsOf = async (view: Opened, name: string): Promise<CellRecords> => {
-  const records = await readCellRecords(await cellBytesOf(view, name));
+  let records: CellRecords;
+  try {
+    records = await readCellRecords(await cellBytesOf(view, name));
+  } catch (error) {
+    if (error instanceof HttpStatusError && error.status === 404 && mayBeGone(view, name)) return [];
+    throw error;
+  }
   const number = view.cellNumbers.get(name);
   if (number !== undefined) noteCellRecords(view, number, records);
   return records;

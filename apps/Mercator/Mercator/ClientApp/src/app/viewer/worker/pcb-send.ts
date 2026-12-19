@@ -16,14 +16,15 @@ import {
   type Entity,
   type PcbBoard,
   type PcbDesign,
+  type PcbImplementation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { cutNets } from '@mintplayer/mercator-pcb';
+import { cutNets, type Circuit, type CutPlan } from '@mintplayer/mercator-pcb';
 import { divideCopper, type DividedBoard } from '@mintplayer/mercator-snap';
 import type { PcbBlockFacts } from '../annotate/annotation.protocol';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { copperOn } from './pcb-arrange';
-import { circuitOf, designPlan, designSchematic, placedParts } from './pcb-board';
+import { circuitOf, designPlan, designSchematic, placedParts, type DesignSheets } from './pcb-board';
 import { addToBoard, copiesOf } from './pcb-board-edits';
 import { footprintBoxes, readBoard, type BoardModel } from './pcb-board-items';
 import { cutCommand } from './pcb-board-symbols';
@@ -88,22 +89,31 @@ export function shiftFor(moving: readonly Box[], there: readonly Box[], outline:
   return [snapped(taken[2] + BESIDE - box[0]), snapped(taken[1] - box[1])];
 }
 
-/**
- * The command that sends parts to a board of their implementation, or to none (`ON_NO_BOARD`). `cut` sends these and no others: the nets they share
- * with what stays get a board connection symbol. Without it their whole blocks go. A message when it can't be done.
- */
-export async function sendCommand(
-  host: StylesHost,
-  document: CadDocument,
-  design: PcbDesign,
-  from: PcbBoard,
-  header: RecordObject | undefined,
-  name: string,
-  { parts, board, cut }: { readonly parts: readonly number[]; readonly board: number; readonly cut: boolean },
-): Promise<{ readonly command: Command; readonly said: readonly string[]; readonly sent: number } | string> {
+/** Which parts go where. A null `board` is one that is still to be made. */
+interface Sending {
+  readonly parts: readonly number[];
+  readonly board: number | null;
+  readonly cut: boolean;
+}
+
+interface SendPlan {
+  readonly implementation: PcbImplementation;
+  readonly target: PcbBoard | null;
+  readonly read: DesignSheets;
+  readonly circuit: Circuit;
+  /** The parts that go, and where their footprints stand now. */
+  readonly going: ReadonlySet<number>;
+  readonly sources: readonly { readonly board: PcbBoard; readonly model: BoardModel; readonly handles: ReadonlySet<string> }[];
+  /** Where the nets between what goes and what stays are cut; null when whole blocks go. */
+  readonly cuts: CutPlan | null;
+}
+
+/** What a send does, or the message when it can't be done. Nothing has changed yet. */
+async function sendPlan(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, { parts, board, cut }: Sending): Promise<SendPlan | string> {
   const implementation = implementationOf(design, from);
-  const target = board === ON_NO_BOARD ? null : boardById(design, board);
-  if (implementation === null || (board !== ON_NO_BOARD && (target === null || !implementation.boards.includes(board)))) return 'pcbSendNoBoard';
+  const chosen = board === null || board === ON_NO_BOARD ? null : board;
+  const target = chosen === null ? null : boardById(design, chosen);
+  if (implementation === null || (chosen !== null && (target === null || !implementation.boards.includes(chosen)))) return 'pcbSendNoBoard';
   const read = await designSchematic(host, document);
   const circuit = circuitOf(read, design.nets);
   const asked = parts.filter((part) => read.parts.has(part));
@@ -119,13 +129,39 @@ export async function sendCommand(
   }
   if (target?.frozen === true || sources.some((source) => source.board.frozen)) return 'pcbSendFrozen';
 
+  if (!cut) return { implementation, target, read, circuit, going, sources, cuts: null };
+  const crossing = circuit.pieces.filter((piece) => !piece.supply && piece.parts.some((part) => going.has(part)) && piece.parts.some((part) => !going.has(part)));
+  const cuts = cutNets(read.schematic, crossing.map(({ net }) => net), going);
+  return cuts.failed.length > 0 ? `pcbSendNotCut:${cuts.failed.join(', ')}` : { implementation, target, read, circuit, going, sources, cuts };
+}
+
+/** Why parts can't go to a board that is still to be made, so that no empty board is left behind; null when they can. */
+export async function sendRefusal(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, parts: readonly number[], cut: boolean): Promise<string | null> {
+  const plan = await sendPlan(host, document, design, from, { parts, board: null, cut });
+  return typeof plan === 'string' ? plan : null;
+}
+
+/**
+ * The command that sends parts to a board of their implementation, or to none (`ON_NO_BOARD`). `cut` sends these and no others: the nets they share
+ * with what stays get a board connection symbol. Without it their whole blocks go. A message when it can't be done.
+ */
+export async function sendCommand(
+  host: StylesHost,
+  document: CadDocument,
+  design: PcbDesign,
+  from: PcbBoard,
+  header: RecordObject | undefined,
+  name: string,
+  sending: Sending & { readonly board: number },
+): Promise<{ readonly command: Command; readonly said: readonly string[]; readonly sent: number } | string> {
+  const plan = await sendPlan(host, document, design, from, sending);
+  if (typeof plan === 'string') return plan;
+  const { implementation, target, read, circuit, going, sources, cuts } = plan;
+
   let command = emptyCommand(name);
   const said: string[] = [];
-  if (cut) {
-    const crossing = circuit.pieces.filter((piece) => !piece.supply && piece.parts.some((part) => going.has(part)) && piece.parts.some((part) => !going.has(part)));
-    const plan = cutNets(read.schematic, crossing.map(({ net }) => net), going);
-    if (plan.failed.length > 0) return `pcbSendNotCut:${plan.failed.join(', ')}`;
-    const made = await cutCommand(host, document, name, read, circuit, plan);
+  if (cuts !== null) {
+    const made = await cutCommand(host, document, name, read, circuit, cuts);
     command = made.command;
     if (made.symbols > 0) said.push(`pcbSendSymbols:${made.symbols}`);
   }
@@ -167,7 +203,7 @@ export async function sendCommand(
     if (target !== null) command = joined(command, addToBoard(host, document, target, name, arrived.map((entity) => ({ entity, layer: entity.layer }))));
     if (shift[0] !== 0 || shift[1] !== 0) said.push('pcbSendBeside');
   }
-  sendParts(implementation, [...going], board);
+  sendParts(implementation, [...going], sending.board);
   command = joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, []));
   return { command, said, sent: going.size };
 }
