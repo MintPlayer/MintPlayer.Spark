@@ -257,8 +257,12 @@ class PcbRules {
   var minTrackWidth: f64 = 0.127
   var minDrill: f64 = 0.3
   var minAnnularRing: f64 = 0.13
+  // A via's own (docs/mercator_pcb_quality_PRD.md Q-D2), and copper to a hole that is not plated (Q-D4).
+  var minViaDrill: f64 = 0.3
+  var minViaAnnularRing: f64 = 0.13
   var minHoleToHole: f64 = 0.5
   var copperToEdge: f64 = 0.3
+  var copperToHole: f64 = 0.2
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var boardThickness: f64 = 1.6

@@ -292,6 +292,37 @@ class Router {
     this.place(p)
   }
 
+  // What copper of every net keeps `gap` from, whatever the world's clearance (docs/mercator_pcb_quality_PRD.md Q-D6): a closed ring (the
+  // board's edge, a cut-out, a keep-out), or one point with a radius (a hole that is not plated). A `solid` ring is convex and bars all that is
+  // inside, so a line walks round it; one that is not bars its sides alone, and what is inside it is for the caller to refuse.
+  fn addBarrier(id: i32, layers: i32, points: List<f64>, radius: f64, gap: f64, solid: bool) {
+    let item = this.makeItem(id, false, -1, layers)
+    // Every distance is taken as the clearance and the radius together, so the radius makes up the difference. It may be below 0.
+    let own = radius + gap - this.clearance
+    if solid {
+      let p = this.newPrim(item, true)
+      for v in points {
+        p.points.add(v)
+      }
+      p.radius = own
+      this.bound(p)
+      this.place(p)
+      return
+    }
+    let n = points.count / 2
+    for i in 0..n {
+      let j = (i + 1) % n
+      let p = this.newPrim(item, false)
+      p.x0 = points[2 * i]
+      p.y0 = points[2 * i + 1]
+      p.x1 = points[2 * j]
+      p.y1 = points[2 * j + 1]
+      p.radius = own
+      this.bound(p)
+      this.place(p)
+    }
+  }
+
   fn removeItem(id: i32): bool {
     let slot = this.slotOf.get(id)
     if slot == null || slot < 0 {
@@ -2354,6 +2385,8 @@ class Router {
     p.live = true
     p.movable = item.movable
     p.polygon = polygon
+    // A slot that held a track has its width still.
+    p.radius = 0.0
     p.net = item.net
     p.layers = item.layers
     p.seen = 0
@@ -2390,11 +2423,17 @@ class Router {
         p.minY = Math.min(p.minY, p.points[2 * i + 1])
         p.maxY = Math.max(p.maxY, p.points[2 * i + 1])
       }
+      let reach = Math.max(p.radius, 0.0)
+      p.minX -= reach
+      p.maxX += reach
+      p.minY -= reach
+      p.maxY += reach
     } else {
-      p.minX = Math.min(p.x0, p.x1) - p.radius
-      p.maxX = Math.max(p.x0, p.x1) + p.radius
-      p.minY = Math.min(p.y0, p.y1) - p.radius
-      p.maxY = Math.max(p.y0, p.y1) + p.radius
+      let reach = Math.max(p.radius, 0.0)
+      p.minX = Math.min(p.x0, p.x1) - reach
+      p.maxX = Math.max(p.x0, p.x1) + reach
+      p.minY = Math.min(p.y0, p.y1) - reach
+      p.maxY = Math.max(p.y0, p.y1) + reach
     }
   }
 

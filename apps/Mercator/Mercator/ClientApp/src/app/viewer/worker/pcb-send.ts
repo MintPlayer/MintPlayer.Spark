@@ -187,7 +187,7 @@ export async function sendCommand(
     for (const { model, handles } of sources) {
       // The outer layers are every board's; an inner one only comes along to a board that has it.
       const bottom = model.copperCount - 1;
-      const { along, gone } = divideCopper(dividedOf(model), handles, (copper) => target !== null && (copper === 0 || copper === bottom || copper < inner - 1));
+      const { along, gone, missing } = divideCopper(dividedOf(model), handles, (copper) => target !== null && (copper === 0 || copper === bottom || copper < inner - 1));
       const teardrops = copperOn(model, handles).teardrops;
       const wanted = new Set([...handles, ...along, ...gone, ...teardrops]);
       const copies = await copiesOf(host, [...wanted].map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
@@ -202,6 +202,7 @@ export async function sendCommand(
       if (leaves.length > 0) command = joined(command, eraseCommand(name, leaves.map(({ records }) => records)));
       const lost = [...gone].filter((handle) => !along.has(handle)).length;
       if (lost > 0) said.push(`pcbSendUnrouted:${lost}`);
+      if (target !== null && missing.length > 0) said.push(`pcbViasMissing:${missing.length}`);
     }
     if (target !== null) command = joined(command, addToBoard(host, document, target, name, arrived.map((entity) => ({ entity, layer: entity.layer }))));
     if (shift[0] !== 0 || shift[1] !== 0) said.push('pcbSendBeside');

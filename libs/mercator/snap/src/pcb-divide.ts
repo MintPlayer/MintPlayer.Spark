@@ -74,6 +74,8 @@ export interface DividedCopper {
   readonly along: ReadonlySet<string>;
   /** Those the board they leave loses: what only led to them. */
   readonly gone: ReadonlySet<string>;
+  /** The vias that would have gone along, but join a layer that the new board does not have. */
+  readonly missing: readonly string[];
 }
 
 const inside = (outline: readonly (readonly [number, number])[], x: number, y: number): boolean => {
@@ -98,7 +100,7 @@ interface Contact {
  * The copper when the footprints `going` leave (D8). The tracks between them go along, the tracks to what stays are taken off, and the tracks
  * between what stays are left alone: what is left on each side is what still leads from one of its pads to another. A run that both sides need
  * is on both. `layers` says whether the new board has a copper layer. With `pours` the pours come along too, and so does what leads from those
- * footprints to a pour, and the vias that only join pours.
+ * footprints to a pour, and the vias that only join pours. A via in one of their own pads goes with them (docs/mercator_pcb_quality_PRD.md Q-D8).
  */
 export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, layers: (copper: number) => boolean, pours = false): DividedCopper {
   const contacts = new Map<string, Contact[]>();
@@ -150,21 +152,34 @@ export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, la
   };
 
   const layerOf = new Map(board.tracks.map(({ handle, layer }) => [handle, layer]));
-  const along = leading(pieces.filter((piece) => layers(layerOf.get(piece) ?? 0)), (pad) => going.has(pad), (layer) => pours && layers(layer));
-  // A loop without a pad of theirs is nothing to take along. What only pours hold is part of them.
-  const ofPours = (piece: string): boolean => pours && contacts.get(piece)!.every(({ piece: other, pour }) => pour !== undefined || (other !== undefined && along.has(other)));
-  const reached = new Set<string>();
-  const queue = [...along].filter((piece) => contacts.get(piece)!.some(({ pad }) => pad !== undefined && going.has(pad)) || ofPours(piece));
-  for (const piece of queue) {
-    if (reached.has(piece)) continue;
-    reached.add(piece);
-    for (const { piece: next } of contacts.get(piece) ?? []) if (next !== undefined && along.has(next)) queue.push(next);
-  }
+  const viaOf = new Map(board.vias.map((via) => [via.handle, via]));
+  const fits = (piece: string): boolean => {
+    const via = viaOf.get(piece);
+    return via === undefined ? layers(layerOf.get(piece)!) : layers(via.from) && layers(via.to);
+  };
+  const inTheirPads = (piece: string): boolean => (contacts.get(piece) ?? []).some(({ pad }) => pad !== undefined && going.has(pad));
+  /** What goes along of these pieces. */
+  const taken = (there: readonly string[]): Set<string> => {
+    const along = leading(there, (pad) => going.has(pad), (layer) => pours && layers(layer));
+    // A loop without a pad of theirs is nothing to take along. What only pours hold is part of them.
+    const ofPours = (piece: string): boolean => pours && contacts.get(piece)!.every(({ piece: other, pour }) => pour !== undefined || (other !== undefined && along.has(other)));
+    const reached = new Set<string>();
+    const queue = [...along].filter((piece) => inTheirPads(piece) || ofPours(piece));
+    for (const piece of queue) {
+      if (reached.has(piece)) continue;
+      reached.add(piece);
+      for (const { piece: next } of contacts.get(piece) ?? []) if (next !== undefined && along.has(next)) queue.push(next);
+    }
+    for (const piece of there) if (viaOf.has(piece) && inTheirPads(piece)) reached.add(piece);
+    return reached;
+  };
+  const along = taken(pieces.filter(fits));
+  const missing = board.vias.every(({ handle }) => fits(handle)) ? [] : [...taken(pieces)].filter((piece) => viaOf.has(piece) && !fits(piece));
   const all = () => true;
   const before = leading(pieces, all, all);
   const after = leading(pieces, (pad) => !going.has(pad), all);
   const gone = new Set([...before].filter((piece) => !after.has(piece)));
   // A dead end on one of their pads led nowhere before, and has nothing to hold on to now.
-  for (const piece of pieces) if ((contacts.get(piece) ?? []).some(({ pad }) => pad !== undefined && going.has(pad)) && !after.has(piece)) gone.add(piece);
-  return { along: reached, gone };
+  for (const piece of pieces) if (inTheirPads(piece) && !after.has(piece)) gone.add(piece);
+  return { along, gone, missing };
 }

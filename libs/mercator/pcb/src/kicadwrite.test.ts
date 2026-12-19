@@ -165,7 +165,7 @@ function design(): KicadOutDesign {
     assign(new KicadOutTrack(), { net: 1, layer: kicadCopperName(0, 4), width: 0.25, x0: 19, y0: 10, x1: 30, y1: 10 }),
     assign(new KicadOutTrack(), { net: 2, layer: kicadCopperName(3, 4), width: 0.5, x0: 30, y0: 10, x1: 35, y1: 15, arc: true, mx: 33, my: 11 }),
   );
-  board.vias.push(assign(new KicadOutVia(), { net: 1, x: 30, y: 10 }), assign(new KicadOutVia(), { net: 2, x: 31, y: 11, fromCopper: 0, toCopper: 1 }));
+  board.vias.push(assign(new KicadOutVia(), { net: 1, x: 30, y: 10 }), assign(new KicadOutVia(), { net: 2, x: 31, y: 11, fromCopper: 0, toCopper: 1 }), assign(new KicadOutVia(), { net: 2, x: 32, y: 11, fromCopper: 0, toCopper: 1, micro: true }));
   board.zones.push(assign(new KicadOutZone(), { net: 1, copper: -1, points: [0, 0, 50, 0, 50, 40, 0, 40], priority: 1, clearance: 0.3, minWidth: 0.2, connection: 'solid' }));
   board.keepOuts.push(assign(new KicadOutKeepOut(), { points: [5, 5, 10, 5, 10, 10], copper: [0] }));
   board.outlines.push(assign(new KicadOutPolygon(), { points: [0, 0, 50, 0, 50, 40, 0, 40] }), assign(new KicadOutPolygon(), { points: [10, 10, 20, 10, 20, 20, 10, 20] }));
@@ -400,7 +400,8 @@ describe('writeKicadProject', () => {
     expect([t1.childText('layer'), t1.child('width')!.number(1, 0), t1.child('net')!.number(1, 0)]).toEqual(['F.Cu', 0.25, 1]);
     expect(arc.child('mid')!.number(2, 0)).toBe(-11);
     expect(arc.childText('layer')).toBe('B.Cu');
-    const [through, blind] = board.children('via');
+    const [through, blind, micro] = board.children('via');
+    expect([micro.has('micro'), micro.has('blind')]).toEqual([true, false]);
     expect(through.has('blind')).toBe(false);
     expect(blind.has('blind')).toBe(true);
     expect(blind.child('layers')!.items.slice(1).map((l) => l.atom)).toEqual(['F.Cu', 'In1.Cu']);

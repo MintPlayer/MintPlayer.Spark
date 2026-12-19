@@ -309,7 +309,7 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
     outlines: [...model.outlines].sort((a, b) => area(b.points) - area(a.points)).map((outline) => [...outline.points]),
     pads: model.pads.map((pad) => fabPadOf(pad, netName)),
     tracks: model.tracks.map((track) => ({ net: netName(track.net), layer: track.layer, width: track.width, points: [...track.points] })),
-    vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: true })),
+    vias: model.vias.map((via) => ({ net: netName(via.net), x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, from: via.from, to: via.to, tented: via.tented })),
     regions: [
       ...model.zones.flatMap((zone) => holeFreePieces(fills.get(String(zone.id)) ?? []).map((points) => ({ net: netName(zone.net), layer: zone.layer, points }))),
       // §5.9 A8: the teardrops are copper regions of their net, and so are the areas drawn on a copper layer (command UI PRD D35).

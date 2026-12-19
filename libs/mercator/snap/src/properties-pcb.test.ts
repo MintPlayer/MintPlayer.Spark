@@ -1,6 +1,6 @@
 import { Hatch, Layer, LwPolyline, LwPolylineVertex, PcbKeepOut, PcbLayer, PcbLayerRole, PcbShape, PcbVia, PcbZone, XY } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
-import { matchesQuery, PCB_NET_PROPERTY, pcbItemType, QUICK_SELECT_TYPES, quickSelectProperties, quickSelectQueryProperties } from './properties';
+import { applyProperties, matchesQuery, PCB_NET_PROPERTY, pcbItemType, QUICK_SELECT_TYPES, quickSelectProperties, quickSelectQueryProperties, selectionProperties, type PropertyTables } from './properties';
 
 // Followups PRD D7 (#884): quick select finds a board's tracks, vias and pours, and asks for their net by its name.
 
@@ -50,5 +50,32 @@ describe('quick select on a board', () => {
     expect(matchesQuery(track(4), { ...gnd, value: '#4' }, nets)).toBe(true);
     // An item on no net answers no net.
     expect(matchesQuery(track(0), { ...gnd, operator: 'contains', value: '' }, nets)).toBe(false);
+  });
+});
+
+// docs/mercator_pcb_quality_PRD.md Q-D10.
+describe("a via's rows", () => {
+  const tables: PropertyTables = { layer: () => null, lineType: () => null };
+  const set = (entity: PcbVia, key: string, value: string | number | boolean): void => void applyProperties(entity, [{ key, value }], tables);
+  const shown = (entity: PcbVia) => Object.fromEntries(selectionProperties([entity]).filter(({ key }) => key.startsWith('via')).map(({ key, value }) => [key, value]));
+
+  it('are its size, its hole, its layers from 1, and its solder mask', () => {
+    expect(shown(via(1))).toEqual({ viaDiameter: 0.6, viaDrill: 0.3, viaFromLayer: 1, viaToLayer: '', viaTented: true });
+  });
+
+  it('change it, and keep the first layer above the last', () => {
+    const one = via(1);
+    set(one, 'viaDiameter', 3);
+    set(one, 'viaDrill', 1);
+    set(one, 'viaTented', false);
+    set(one, 'viaToLayer', 2);
+    expect(one).toMatchObject({ diameter: 3, drill: 1, tented: false, fromCopper: 0, toCopper: 1 });
+    set(one, 'viaFromLayer', 2);
+    set(one, 'viaToLayer', 1);
+    set(one, 'viaDrill', 0);
+    expect(one).toMatchObject({ drill: 1, fromCopper: 0, toCopper: 1 });
+    set(one, 'viaToLayer', '');
+    set(one, 'viaFromLayer', 2);
+    expect(one).toMatchObject({ fromCopper: 1, toCopper: -1 });
   });
 });

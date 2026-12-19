@@ -73,6 +73,14 @@ export interface PourObstacles {
   tracks: PourTrack[];
   /** Copper of any shape on the layer (§5.9 A8: a teardrop), each with its net. */
   polygons?: PourCopperPolygon[];
+  /** The holes with no copper round them on the layer (docs/mercator_pcb_quality_PRD.md Q-D14): every pour keeps `gap` from their edge. */
+  holes?: PourHole[];
+}
+export interface PourHole {
+  x: number;
+  y: number;
+  diameter: number;
+  gap: number;
 }
 export interface PourCopperPolygon {
   net: number;
@@ -95,6 +103,8 @@ export interface PourZoneInput {
 export interface PourBoard {
   /** Null: no board outline. */
   outline: PourPoint[] | null;
+  /** The openings inside the outline: no pour is in one, nor nearer to its edge than `edgeClearance`. */
+  cutOuts?: PourPoint[][];
   /** How far a pour keeps from the board's edge. */
   edgeClearance: number;
 }
@@ -382,6 +392,9 @@ function fillZone(zone: PourZoneInput, obs: PourObstacles, board: PourBoard, hig
   // Keep-outs: no clearance, so inflated by h alone (the last step's inflate by h brings the fill back to the keep-out's edge). They bar
   // the spokes too.
   for (const k of keepOuts) if (k.noPours && k.layers.includes(zone.layer) && k.outline.length >= 3) blocked.push(...inflatePaths([polygonOf(k.outline)], u(h), JoinType.Miter, EndType.Polygon, 2));
+  // Holes without copper and the board's cut-outs: their own distance, whatever the zone's net.
+  for (const hole of obs.holes ?? []) blocked.push(circle(hole.x, hole.y, hole.diameter / 2 + hole.gap + h));
+  for (const cutOut of board.cutOuts ?? []) if (cutOut.length >= 3) blocked.push(...inflatePaths([polygonOf(cutOut)], keep(board.edgeClearance + h), JoinType.Round, EndType.Polygon, 2, arc).map(orient));
   const blockedOther = blocked.slice();
 
   // Thermal rings, and the spokes that come back through them.

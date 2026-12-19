@@ -455,8 +455,10 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     }
   }
   for (const via of model.vias) {
-    board.vias.push(assign(new KicadOutVia(), { net: via.net, x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, fromCopper: via.from, toCopper: via.to >= model.copperCount - 1 ? -1 : via.to }));
+    board.vias.push(assign(new KicadOutVia(), { net: via.net, x: via.x, y: via.y, diameter: via.diameter, drill: via.drill, fromCopper: via.from, toCopper: via.to >= model.copperCount - 1 ? -1 : via.to, micro: via.micro }));
   }
+  // One open via among covered ones stays covered there: KiCad 8 can only say it for all of them.
+  board.openVias = model.vias.length > 0 && model.vias.every(({ tented }) => !tented);
   for (const zone of model.zones) {
     board.zones.push(
       assign(new KicadOutZone(), {

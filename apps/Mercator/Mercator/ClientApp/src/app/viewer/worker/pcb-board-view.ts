@@ -27,7 +27,7 @@ import {
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
 import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
-import { connectPad, connectTrack, connectVia, fillEntity } from '@mintplayer/mercator-snap';
+import { bareLayers, connectPad, connectTrack, connectVia, fillEntity } from '@mintplayer/mercator-snap';
 import { outlineBeside } from './pcb-probe';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
@@ -85,11 +85,12 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
         }),
       // §5.9 A8: the teardrops and the areas drawn as copper, which the other nets' pours keep clear of and their own net's join.
       polygons: [...model.teardrops, ...model.areas].filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
+      holes: model.pads.filter((pad) => (bareLayers(pad, model.copperCount) & bit) !== 0).map((pad) => ({ x: pad.x, y: pad.y, diameter: pad.drill, gap: model.board.rules.copperToHole })),
     };
   }
   const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), model.board));
-  // The board's edge is its largest outline; the others are cut-outs, which the zones' own outlines keep clear of.
-  const edge = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points))[0];
+  // The board's edge is its largest outline; the others are cut-outs.
+  const [edge, ...cutOuts] = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points));
   const outline = edge === undefined ? null : pairs(edge.points);
   // §5.9 A6: the keep-outs that forbid pours, by the layers they cover.
   const keepOuts = model.keepOuts
@@ -99,7 +100,7 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
       layers: Array.from({ length: model.copperCount }, (_, copper) => copper).filter((copper) => (keepOut.layers & (1 << copper)) !== 0).map(String),
       noPours: true,
     }));
-  return { zones, keepOuts, layers, board: { outline, edgeClearance: model.board.rules.copperToEdge } };
+  return { zones, keepOuts, layers, board: { outline, cutOuts: cutOuts.map(({ points }) => pairs(points)), edgeClearance: model.board.rules.copperToEdge } };
 }
 
 function zoneInput(zone: BoardZoneItem, rules: NetRules, board: PcbBoard): PourZoneInput {
@@ -182,6 +183,7 @@ export class PourCache {
       vias: layer.vias.filter((via) => near(via.x, via.y)),
       tracks: layer.tracks.filter((track) => near(track.a[0], track.a[1]) || near(track.b[0], track.b[1])),
       polygons: (layer.polygons ?? []).filter((polygon) => polygon.outline.some(([x, y]) => near(x, y))),
+      holes: (layer.holes ?? []).filter((hole) => near(hole.x, hole.y)),
     };
     const others = input.zones.filter((other) => other.layer === zone.layer && other.id !== zone.id).map(({ id: _, ...rest }) => rest);
     const { id: _, ...own } = zone;
@@ -367,8 +369,11 @@ export function drcRules(design: PcbDesign, { rules }: PcbBoard): DrcRules {
     minTrackWidth: rules.minTrackWidth,
     minDrill: rules.minDrill,
     minAnnularRing: rules.minAnnularRing,
+    minViaDrill: rules.minViaDrill,
+    minViaAnnularRing: rules.minViaAnnularRing,
     minHoleToHole: rules.minHoleToHole,
     copperToEdge: rules.copperToEdge,
+    copperToHole: rules.copperToHole,
     silkToPad: rules.silkToPad,
     minSilkWidth: rules.minSilkWidth,
     // §5.9 A6: blind, buried and micro vias as the rules allow them. A micro via's pad is its drill and a 0.05 mm ring each side, as

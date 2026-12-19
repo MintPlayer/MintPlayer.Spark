@@ -34,6 +34,7 @@ import {
   type Layer,
   type PcbBoard,
   type PcbDesign,
+  type Similarity,
 } from '@mintplayer/mercator-cad';
 import {
   fillEntity,
@@ -43,6 +44,8 @@ import {
   type LinkShape,
   type LinkSource,
   type OutlineRole,
+  inRing,
+  nearestOnTrack,
   onPad,
   type PcbOp,
   type PcbRulesSettings,
@@ -51,13 +54,14 @@ import {
   type RouteViaPlace,
   type SelectedEntity,
   type ZoneSettings,
+  viasInPads,
 } from '@mintplayer/mercator-snap';
 import type { Vec2 } from '@mintplayer/mercator-core';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { onBoard } from './pcb-board';
-import { isCurve, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
+import { isCurve, readBoard, settleTexts, type BoardModel, type BoardTrackItem, type BoardViaItem } from './pcb-board-items';
 import { connectorParts } from './pcb-wiring';
 
 // The board's edits (docs/mercator_pcb_PRD.md §5.6 B4–B8): a route's tracks and vias with the tracks it shoved, a pour, a flip, a
@@ -164,7 +168,8 @@ export async function movePartsCommand(
     settleTexts(document, insert);
   }
   const { followed, gone } = await followedTracks(host, model, new Set(parts), tracks, lost);
-  const command = replaceCommand(name, [...footprints, ...followed]);
+  const vias = await movedVias(host, model, footprints.map(({ records }) => records[0][0]), () => matrix);
+  const command = replaceCommand(name, [...footprints, ...vias, ...followed]);
   return { command: gone.length === 0 ? command : joined(command, eraseCommand(name, gone.map(({ records }) => records))), moved: footprints.length };
 }
 
@@ -176,6 +181,32 @@ export async function followedTracks(host: StylesHost, model: BoardModel, moving
   const pads = model.pads.filter(({ handle }) => moving.has(handle));
   const drops = model.teardrops.filter(({ net, layer, points }) => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && points.some((_, i) => i % 2 === 0 && onPad(pad, points[i], points[i + 1]))));
   return { followed, gone: await read([...lost, ...drops.map(({ handle }) => handle)]) };
+}
+
+/** The vias in the pads of footprints that move (docs/mercator_pcb_quality_PRD.md Q-D8), each moved by its footprint's matrix; a mirror takes one to the other side. */
+export async function movedVias(host: StylesHost, model: BoardModel, footprints: Iterable<string>, matrixOf: (footprint: string) => Similarity): Promise<PlacedCopy[]> {
+  const out: PlacedCopy[] = [];
+  const taken = new Set<string>();
+  for (const footprint of footprints) {
+    const own = viasInPads(model.pads.filter(({ handle }) => handle === footprint), model.vias).filter(({ handle }) => !taken.has(handle));
+    for (const { handle } of own) taken.add(handle);
+    const matrix = matrixOf(footprint);
+    for (const copy of await copiesOf(host, own.map(({ handle }) => ({ handle, cell: model.cellOf.get(handle) ?? null })))) {
+      const via = copy.entity as PcbVia;
+      transformEntity(via, matrix);
+      if (matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0) turnOver(via, model.copperCount - 1);
+      out.push(copy);
+    }
+  }
+  return out;
+}
+
+/** A via's span as the board's other side has it: from the top two layers to the bottom two. A through one stays what it is. */
+function turnOver(via: PcbVia, bottom: number): void {
+  const to = via.toCopper < 0 ? bottom : via.toCopper;
+  const [from, until] = [bottom - to, bottom - via.fromCopper];
+  via.fromCopper = from;
+  via.toCopper = until >= bottom ? -1 : until;
 }
 
 /** Whether an entity is a footprint on a board. */
@@ -214,17 +245,23 @@ export function zoneCommand(host: StylesHost, document: CadDocument, board: PcbB
  * the insert on the other fabrication layer; the pads and the block's layers follow by role. What is no footprint is left alone, and so is a
  * connector of a stack: its side follows from where its board is in it (multi-board PRD D41). Their names are in `stay`.
  */
-export async function flipCommand(host: StylesHost, document: CadDocument, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number; stay: readonly string[] }> {
+export async function flipCommand(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, entities: readonly SelectedEntity[]): Promise<{ command: Command; flipped: number; stay: readonly string[] }> {
   const connectors = connectorParts(document.header.pcb, PcbConnectionKind.Stacked);
   const parts = (await copiesOf(host, entities)).filter(({ entity }) => isBoardPart(document, entity));
   const isFixed = ({ entity }: PlacedCopy): boolean => connectors.has(entity.pcb!.part!.id);
   const copies = parts.filter((copy) => !isFixed(copy));
+  // The mirror of each part, about its own upright axis: what takes its vias along.
+  const mirrors = new Map(copies.map(({ records, entity }) => {
+    const { x, y } = (entity as Insert).insertPoint;
+    return [records[0][0], mirrorAcross([x, y], [x, y + 1])] as const;
+  }));
+  const vias = copies.length === 0 ? [] : await movedVias(host, await readBoard(host, document, board), mirrors.keys(), (footprint) => mirrors.get(footprint)!);
   for (const { entity } of copies) {
     flipInsert(host, document, entity as Insert);
     settleTexts(document, entity as Insert);
   }
   const stay = parts.filter(isFixed).map(({ entity }) => entity.pcb!.part!.designator);
-  return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, copies), flipped: copies.length, stay };
+  return { command: copies.length === 0 ? emptyCommand(name) : replaceCommand(name, [...copies, ...vias]), flipped: copies.length, stay };
 }
 
 /** Which tracks and vias RIPUP takes, by handle: all, those on the nets of the picked items, or the picked ones (followups PRD D7). */
@@ -241,6 +278,13 @@ export function ripupHandles(
   return routing.filter((item) => nets.has(item.net)).map((item) => item.handle);
 }
 
+/** Whether a via is in a pour of its net and no track reaches it. */
+export function joinsPoursOnly(model: Pick<BoardModel, 'zones'>, tracks: readonly Pick<BoardTrackItem, 'net' | 'layer' | 'points' | 'width'>[], via: Pick<BoardViaItem, 'net' | 'x' | 'y' | 'diameter' | 'from' | 'to'>): boolean {
+  const spans = (layer: number): boolean => via.from <= layer && layer <= via.to;
+  const reached = tracks.some((track) => track.net === via.net && spans(track.layer) && nearestOnTrack(track.points, via.x, via.y).distance <= (via.diameter + track.width) / 2);
+  return !reached && model.zones.some((zone) => zone.net === via.net && spans(zone.layer) && inRing(zone.outline, [via.x, via.y]));
+}
+
 /**
  * RIPUP (followups PRD D7, #884): the board's tracks and vias taken off as one step, all of them, of the nets the picked items are
  * on, or the picked ones; the zones and the parts stay.
@@ -255,7 +299,9 @@ export async function ripupCommand(
 ): Promise<{ command: Command; removed: number }> {
   const model = await readBoard(host, document, board);
   // A logo, a letter or a footprint's own copper is no routing, and its handle may be the whole footprint's.
-  const routing = [...model.tracks.filter((track) => track.kind !== 'drawing'), ...model.vias];
+  const tracks = model.tracks.filter((track) => track.kind !== 'drawing');
+  // A via no track reaches, in a pour of its net, is the pour's: it goes only when it is picked itself (docs/mercator_pcb_quality_PRD.md Q-D9).
+  const routing = [...tracks, ...(scope === 'picked' ? model.vias : model.vias.filter((via) => !joinsPoursOnly(model, tracks, via)))];
   const handles = ripupHandles(routing, [...routing, ...model.zones], scope, new Set(picked.map((entity) => entity.handle)));
   const copies = await copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
   return { command: copies.length === 0 ? emptyCommand(name) : eraseCommand(name, copies.map((copy) => copy.records)), removed: copies.length };

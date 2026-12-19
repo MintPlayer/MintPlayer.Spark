@@ -103,6 +103,11 @@ describe('the copper when parts leave a board', () => {
     expect(sorted(divideCopper(inner, new Set(['P', 'Q']), (layer) => layer === 0))).toEqual(['top', 'inner top']);
   });
 
+  it("takes a via in one of their own pads along, though no track leads to it", () => {
+    const thermal = board({ pads: [pad('P', 1, 0, 0), pad('Q', 1, 50, 0)], vias: [via('inP', 1, 0.2, 0), via('inQ', 1, 50, 0), via('loose', 1, 20, 0)] });
+    expect(sorted(divideCopper(thermal, new Set(['P']), every))).toEqual(['inP', 'inP']);
+  });
+
   it('keeps a track to a pour for what stays, and takes none to it along', () => {
     const poured = board({
       pads: [pad('P', 1, 0, 0), pad('Q', 1, 50, 0)],
@@ -123,8 +128,10 @@ describe('the copper when parts leave a board', () => {
     });
     // q is of a part that stays, and its via with it.
     expect([...divideCopper(poured, new Set(['P']), every, true).along].sort()).toEqual(['p', 'stitch', 'vp']);
-    // A board without the second layer has no pour there, so nothing is stitched to it.
-    expect([...divideCopper(poured, new Set(['P']), (layer) => layer === 0, true).along].sort()).toEqual(['p', 'vp']);
+    // A board without the second layer has no pour there, and no place for a via to it: they stay behind, and are counted.
+    const first = divideCopper(poured, new Set(['P']), (layer) => layer === 0, true);
+    expect([...first.along]).toEqual([]);
+    expect([...first.missing].sort()).toEqual(['vp']);
   });
 
   it('leaves the other nets alone', () => {

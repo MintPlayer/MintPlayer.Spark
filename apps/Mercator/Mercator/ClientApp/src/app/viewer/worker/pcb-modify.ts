@@ -394,7 +394,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
 
   if (op.op === 'flip') {
     // §5.6 B4 (D9): footprints to the other side.
-    const { command, flipped, stay } = await flipEdit(host, documentOf(view), name, request.entities);
+    const { command, flipped, stay } = await flipEdit(host, documentOf(view), board, name, request.entities);
     if (stay.length > 0) said.push(`pcbConnectorSide:${stay.join(', ')}`);
     return flipped === 0 ? nothing(said[0] ?? 'pcbFlipNothing') : finish(host, request, command, started, said);
   }

@@ -16,6 +16,8 @@ import {
   type TracedOutline,
   type VariantSettings,
 } from './pcb-place';
+import { bareLayers, holeClearanceOf } from './pcb-barriers';
+import { movedTracks, pieceAt } from './pcb-pieces';
 import { netLength, PCB_ROUTE_DIALOG, routeRulesOf, routerOf, trackOutline, trackSegmentAt, type RatsnestConnection, type RouteBoard } from './pcb-route';
 
 // P6's commands (docs/mercator_pcb_PRD.md §5.9 A8-A10): the schematic's sheet symbols and swaps, units placed later; on the board the
@@ -262,9 +264,11 @@ export const tuneCommand: CommandRun = async (io) => {
       io.say('pcbDragNoTrack');
       continue;
     }
-    const { track, segment } = hit;
+    const { track } = hit;
+    const { piece, segment } = pieceAt(board, track, picked);
     const rules = routeRulesOf(board, track.net);
-    const router = routerOf(board, rules.clearance);
+    // A pair is measured by its two whole tracks; a net's length is tuned in one piece of a track, whose joins stay.
+    const router = routerOf(board, rules.clearance, pair);
     const { maxAmplitude, spacing } = meanderRoom(track.width, rules.clearance);
     let result: RouteResult;
     if (pair) {
@@ -285,16 +289,16 @@ export const tuneCommand: CommandRun = async (io) => {
       const target = await io.length({ prompt: 'pcbTuneTarget', default: groupTarget(board, track.net) ?? Math.round(now * 100) / 100 });
       if (typeof target !== 'number') return;
       // The net's target less what the rest of the net has: what this track must come to.
-      const own = router.trackLength(track.id);
-      result = router.tune(track.id, segment, target - (now - own), maxAmplitude, spacing, style);
+      const own = router.trackLength(piece.id);
+      result = router.tune(piece.id, segment, target - (now - own), maxAmplitude, spacing, style);
     }
     if (!result.ok || result.lines.length === 0) {
       io.say(result.failure === '' ? 'pcbTuneFailed' : 'pcbTuneNoRoom');
       continue;
     }
     if (!result.reached) io.say('pcbTuneShort');
-    const handles = new Map(board.tracks.map((t) => [t.id, t.handle]));
-    const moved: RouteMoved[] = result.lines.filter((line) => handles.has(line.id)).map((line) => ({ handle: handles.get(line.id)!, points: [...line.points] }));
+    const points = new Map(result.lines.map((line) => [line.id, [...line.points]]));
+    const moved: RouteMoved[] = pair ? board.tracks.filter(({ id }) => points.has(id)).map(({ id, handle }) => ({ handle, points: points.get(id)! })) : movedTracks(board, points);
     io.modify('pcbTune', [], { kind: 'pcb', op: { op: 'route', net: track.net, tracks: [], vias: [], moved } });
     return;
   }
@@ -329,6 +333,13 @@ export function autoInput(board: RouteBoard, connections: NonNullable<RouteBoard
     if (pad.layers === 0) continue;
     const round = pad.round || pad.polygon.length < 6;
     input.pads.push(Object.assign(new AutoPad(), { id: pad.id, net: pad.net, layers: pad.layers, shape: round ? 0 : 1, x: pad.x, y: pad.y, size: Math.max(pad.w, pad.h), points: round ? [] : [...pad.polygon] }));
+  }
+  // A hole that is not plated is in every net's way where its pad has no copper: as a pad of no net, as much larger as its distance asks more
+  // than the nets keep.
+  const least = Math.min(board.rules.clearance, ...board.nets.map(({ clearance }) => clearance));
+  for (const pad of board.pads) {
+    const layers = bareLayers(pad, board.copperCount);
+    if (layers !== 0) input.pads.push(Object.assign(new AutoPad(), { id: -pad.id, net: 0, layers, shape: 0, x: pad.x, y: pad.y, size: pad.drill! + 2 * Math.max(0, holeClearanceOf(board) - least), points: [] }));
   }
   for (const track of board.tracks) input.tracks.push(Object.assign(new AutoTrack(), { id: track.id, net: track.net, layer: track.layer, width: track.width, points: [...track.points] }));
   // Filled copper that is no pour (command UI PRD D35) is in the way like a pad of its net.

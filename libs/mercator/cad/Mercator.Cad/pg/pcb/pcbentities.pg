@@ -92,6 +92,8 @@ class PcbVia : Entity {
   var toCopper: i32 = -1
   // A laser-drilled micro via (§5.9 A1): one layer pair, its own size and drill rules.
   var micro: bool = false
+  // Covered with solder mask on both sides, or open like a pad (docs/mercator_pcb_quality_PRD.md Q-D10).
+  var tented: bool = true
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_VIA"

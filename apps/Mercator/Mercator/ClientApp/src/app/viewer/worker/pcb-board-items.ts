@@ -74,6 +74,8 @@ export interface BoardViaItem {
   readonly to: number;
   /** A laser-drilled micro via (§5.9 A1). */
   readonly micro: boolean;
+  /** Covered with solder mask. */
+  readonly tented: boolean;
 }
 
 /** A keep-out area (§5.9 A8): its outline, the copper layers it covers as a mask, and what it forbids. */
@@ -392,7 +394,7 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
     const role = roleOf(entity);
     if (entity instanceof PcbVia) {
       const to = entity.toCopper < 0 ? bottomCopper : Math.min(entity.toCopper, bottomCopper);
-      model.vias.push({ id: idOf(handle), handle, net: entity.pcb?.net ?? 0, x: entity.location.x, y: entity.location.y, diameter: entity.diameter, drill: entity.drill, from: entity.fromCopper, to, micro: entity.micro });
+      model.vias.push({ id: idOf(handle), handle, net: entity.pcb?.net ?? 0, x: entity.location.x, y: entity.location.y, diameter: entity.diameter, drill: entity.drill, from: entity.fromCopper, to, micro: entity.micro, tented: entity.tented });
       continue;
     }
     const keepOut = entity.pcb?.keepOut;

@@ -117,6 +117,7 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
   const name = request.name;
   const header = headerNow(host);
   let command = emptyCommand(name);
+  const said: string[] = [];
   if (change.do === 'color') {
     const board = boardById(design, change.board);
     if (board === null || board.color === change.color) return null;
@@ -142,10 +143,10 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const from = boardById(design, change.from);
     if (from === null || from === shown) return 'pcbBoardUnknown';
     if (shown.frozen) return 'pcbFrozen';
-    command = await takeLayoutCommand(host, documentNow(host), design, from, shown, name, change);
+    command = await takeLayoutCommand(host, documentNow(host), design, from, shown, name, change, said);
     if (command.operations.length === 0 && !change.rules) return 'pcbTakeLayoutSame';
   }
-  await finish(host, request, joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, [])), started, []);
+  await finish(host, request, joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, [])), started, said);
   return null;
 }
 
@@ -365,12 +366,13 @@ async function sameConnectors(host: StylesHost, design: PcbDesign, { from, to }:
  * between the same parts here. What led from a part that moved to one that only this board has goes; what leads there from a part that stands as it
  * did stays. The pours come too, so what leads from a part to one does as well.
  */
-function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange {
+function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange & { readonly missing: number } {
   const layers = boardCopperLayers(document, to.board).length;
   const bottom = from.copperCount - 1;
   const between = (model: BoardModel, handles: readonly string[]) =>
     divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => copper === 0 || copper === bottom || copper < layers - 1, true);
-  const come = new Map([...between(from, alike.map((pair) => pair.from)).along].map((handle) => [copperKey(from, handle), handle]));
+  const { along, missing } = between(from, alike.map((pair) => pair.from));
+  const come = new Map([...along].map((handle) => [copperKey(from, handle), handle]));
   const there = new Set([...between(to, [...both, ...alike.map((pair) => pair.to)]).along, ...between(to, moved).gone]);
   // What is the same on both boards stays as it is.
   const kept = new Set<string | null>();
@@ -380,14 +382,14 @@ function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike:
     kept.add(key);
     return false;
   });
-  return { arrives: [...come].filter(([key]) => !kept.has(key)).map(([, handle]) => handle), leaves };
+  return { arrives: [...come].filter(([key]) => !kept.has(key)).map(([, handle]) => handle), leaves, missing: missing.length };
 }
 
 /**
  * The command that gives the parts of `to` the places they have on `from` (D43), and by choice the copper between them, the edge with its holes, and
  * the rules. Parts that only `to` has stay where they are. A part with another footprint gets its place, and no tracks.
  */
-async function takeLayoutCommand(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, to: PcbBoard, name: string, taken: TakenLayout): Promise<Command> {
+async function takeLayoutCommand(host: StylesHost, document: CadDocument, design: PcbDesign, from: PcbBoard, to: PcbBoard, name: string, taken: TakenLayout, said: string[]): Promise<Command> {
   const layouts = await twoLayouts(host, document, from, to);
   const styles = (style: string) => document.textStyles.get(style) ?? null;
   const sources = new Map((await read(host, layouts.from, layouts.both.map((each) => each.from))).map(({ records, entity }) => [records[0][0], entity as Insert]));
@@ -421,6 +423,7 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, design
     const pairs = [...layouts.both.filter((each) => alike.has(each.to)), ...(await sameConnectors(host, design, layouts))];
     const copper = exchangedCopper(document, layouts, pairs, layouts.both.map((each) => each.to), changed.map(({ records }) => records[0][0]));
     exchanged.push(copper, await exchangedShapes(host, document, layouts, isPour));
+    if (copper.missing > 0) said.push(`pcbViasMissing:${copper.missing}`);
     // They are made from the tracks: where those change, they are made again.
     if (copper.arrives.length + copper.leaves.length > 0) exchanged.push({ arrives: [], leaves: layouts.to.teardrops.map(({ handle }) => handle) });
   }

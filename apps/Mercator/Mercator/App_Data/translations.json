@@ -5579,6 +5579,16 @@
       "fr": "Le connecteur {0} n'est pas sur {1}",
       "nl": "De connector {0} staat niet op {1}"
     },
+    "ercCodeCopperOutside": {
+      "en": "Copper of {0} is not on the board",
+      "fr": "Du cuivre de {0} n'est pas sur la carte",
+      "nl": "Koper van {0} ligt niet op de printplaat"
+    },
+    "ercCodeCopperOverHole": {
+      "en": "Copper {0} mm from a hole that is not plated; the rule asks {1} mm",
+      "fr": "Du cuivre à {0} mm d'un trou non métallisé ; la règle demande {1} mm",
+      "nl": "Koper op {0} mm van een gat zonder metallisatie; de regel vraagt {1} mm"
+    },
     "ercCodeCopperToEdge": {
       "en": "Copper {0} mm from the board's edge; the rule asks {1} mm",
       "fr": "Du cuivre à {0} mm du bord de la carte ; la règle demande {1} mm",
@@ -5618,6 +5628,11 @@
       "en": "The hierarchical label {0} has no port on its sheet symbol",
       "fr": "L'étiquette hiérarchique {0} n'a pas de port sur son symbole de feuille",
       "nl": "Het hiërarchische label {0} heeft geen poort op zijn bladsymbool"
+    },
+    "ercCodeHoleNet": {
+      "en": "{0} is on {1}, but its hole has no copper",
+      "fr": "{0} est relié à {1}, mais son trou n'a pas de cuivre",
+      "nl": "{0} hoort bij {1}, maar het gat heeft geen koper"
     },
     "ercCodeHoleToHole": {
       "en": "Holes {0} mm apart; the rule asks {1} mm",
@@ -5688,6 +5703,11 @@
       "en": "The outline is open here: this end meets no other",
       "fr": "Le contour est ouvert ici : cette extrémité n'en rejoint aucune autre",
       "nl": "De omtrek is hier open: dit uiteinde raakt geen ander"
+    },
+    "ercCodePadBodySide": {
+      "en": "A track ends at {0} on the side where it is not soldered",
+      "fr": "Une piste se termine à {0} du côté où elle n'est pas soudée",
+      "nl": "Een spoor eindigt bij {0} aan de kant waar het niet gesoldeerd wordt"
     },
     "ercCodePadOutsideCourtyard": {
       "en": "Pad {0} sticks out of the courtyard",
@@ -5793,6 +5813,16 @@
       "en": "{0} is not routed here",
       "fr": "{0} n'est pas routé ici",
       "nl": "{0} is hier niet gerouteerd"
+    },
+    "ercCodeViaInHole": {
+      "en": "A via in the hole of {0}: a component goes through it",
+      "fr": "Un via dans le trou de {0} : un composant y passe",
+      "nl": "Een via in het gat van {0}: daar gaat een onderdeel door"
+    },
+    "ercCodeViaInPad": {
+      "en": "A via in {0} draws the solder away from the pad",
+      "fr": "Un via dans {0} aspire la soudure de la pastille",
+      "nl": "Een via in {0} zuigt het soldeer weg van de pad"
     },
     "ercCodeViaSpan": {
       "en": "A {0} via from layer {2} to {3} that the rules do not allow ({1})",
@@ -9999,6 +10029,36 @@
       "fr": "Passe {0} : {1} connexions sur {2} routées, {3} conflits.",
       "nl": "Ronde {0}: {1} van {2} verbindingen gerouteerd, {3} conflicten."
     },
+    "messagePcbBarredBodySide": {
+      "en": "That pad is soldered on the other side: its hole is not plated. Change layer, or plate the hole in the footprint.",
+      "fr": "Cette pastille se soude de l'autre côté : son trou n'est pas métallisé. Changez de couche, ou métallisez le trou dans l'empreinte.",
+      "nl": "Die pad wordt aan de andere kant gesoldeerd: het gat is niet doorgemetalliseerd. Ga naar de andere laag, of metalliseer het gat in de footprint."
+    },
+    "messagePcbBarredComponentHole": {
+      "en": "A component goes through that hole, so there is no room for a via.",
+      "fr": "Un composant passe dans ce trou : un via n'y a pas sa place.",
+      "nl": "Door dat gat gaat een onderdeel, dus er kan geen via in."
+    },
+    "messagePcbBarredEdge": {
+      "en": "Too close to the edge of the board.",
+      "fr": "Trop près du bord de la carte.",
+      "nl": "Te dicht bij de rand van de printplaat."
+    },
+    "messagePcbBarredHole": {
+      "en": "Too close to a hole that is not plated.",
+      "fr": "Trop près d'un trou non métallisé.",
+      "nl": "Te dicht bij een gat zonder metallisatie."
+    },
+    "messagePcbBarredKeepOut": {
+      "en": "That is in a keep-out.",
+      "fr": "C'est dans une zone d'exclusion.",
+      "nl": "Dat ligt in een verbodszone."
+    },
+    "messagePcbBarredOutside": {
+      "en": "That is not on the board.",
+      "fr": "Ce n'est pas sur la carte.",
+      "nl": "Dat ligt niet op de printplaat."
+    },
     "messagePcbBoardEmpty": {
       "en": "Give it a name first.",
       "fr": "Donnez-lui d'abord un nom.",
@@ -10633,6 +10693,11 @@
       "en": "A via does not fit here: it is too close to copper of another net.",
       "fr": "Un via ne tient pas ici : il est trop proche du cuivre d'un autre réseau.",
       "nl": "Hier past geen via: het is te dicht bij koper van een ander net."
+    },
+    "messagePcbViasMissing": {
+      "en": "Vias left behind, because that board does not have their copper layers: {0}.",
+      "fr": "Vias laissés sur place, car cette carte n'a pas leurs couches de cuivre : {0}.",
+      "nl": "Via’s achtergelaten, omdat die print hun koperlagen niet heeft: {0}."
     },
     "messagePictureNotPasted": {
       "en": "Some pictures could not be pasted: their file could not be copied.",
@@ -26854,6 +26919,13 @@
             "nl": "Pin in pasta"
           }
         },
+        "PadPlated": {
+          "label": {
+            "en": "Hole is plated",
+            "fr": "Trou métallisé",
+            "nl": "Gat is doorgemetalliseerd"
+          }
+        },
         "PadRotation": {
           "label": {
             "en": "Pad rotation",
@@ -27188,6 +27260,41 @@
             "en": "Show the PDF",
             "fr": "Afficher le PDF",
             "nl": "Pdf tonen"
+          }
+        },
+        "ViaDiameter": {
+          "label": {
+            "en": "Via diameter",
+            "fr": "Diamètre du via",
+            "nl": "Viadiameter"
+          }
+        },
+        "ViaDrill": {
+          "label": {
+            "en": "Hole diameter",
+            "fr": "Diamètre du trou",
+            "nl": "Gatdiameter"
+          }
+        },
+        "ViaFromLayer": {
+          "label": {
+            "en": "From copper layer",
+            "fr": "De la couche de cuivre",
+            "nl": "Van koperlaag"
+          }
+        },
+        "ViaTented": {
+          "label": {
+            "en": "Covered with solder mask",
+            "fr": "Couvert de vernis épargne",
+            "nl": "Bedekt met soldeermasker"
+          }
+        },
+        "ViaToLayer": {
+          "label": {
+            "en": "To copper layer (empty: the bottom)",
+            "fr": "À la couche de cuivre (vide : le dessous)",
+            "nl": "Tot koperlaag (leeg: de onderkant)"
           }
         },
         "ViewCenterX": {

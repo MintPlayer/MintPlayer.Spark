@@ -160,7 +160,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     tracks: model.tracks.map(({ id, handle, kind, layer: copper, net, width, points }) => ({ id, handle, layer: copper, net, width, points: [...points], ...(kind === 'track' ? {} : { fixed: true }) })),
     areas: model.areas.map(({ id, layer: copper, net, points }) => ({ id, layer: copper, net, points: [...points] })),
     vias: model.vias.map(({ id, net, x, y, diameter, from, to }) => ({ id, net, x, y, diameter, from, to, height: viaHeight(stackup, from, to) })),
-    pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers })),
+    pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers, drill, plated }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers, drill, plated })),
     nets: design.nets.map((net) => ({ id: net.id, name: net.name, free: free.has(net.name), ...routeRules(design, board, net.netClass) })),
     rules: routeRules(design, board, 0),
     viaRules: {
@@ -184,6 +184,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     outlines: boardEdges(model),
     keepOuts: model.keepOuts.map(({ points, layers, noTracks, noVias }) => ({ points: [...points], layers, noTracks, noVias })),
     edgeClearance: rules.copperToEdge,
+    holeClearance: rules.copperToHole,
     parts: boardParts(document, model),
     grid: design.grid,
     poured: [...new Set(model.zones.map(({ net }) => net))],
