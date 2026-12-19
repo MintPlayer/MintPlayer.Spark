@@ -197,6 +197,39 @@ describe('vias and pads', () => {
   });
 });
 
+describe("what the board's maker can't make", () => {
+  const codes = (made: Made, rules: DrcRules): string[] => drc(made.board, rules).map(({ code }) => code);
+
+  it('is a via with a hole they have no tool for, with the holes there are', () => {
+    const rules = Object.assign(new DrcRules(), { viaDrills: [0.6, 1] });
+    const made = boardOf();
+    const [wrong] = [via(made, 1, 10, 10, 1.6, 0.8), via(made, 1, 20, 10, 1.6, 0.6)];
+    const [marker, ...more] = found(made, 'viaSize', rules);
+    expect(more).toHaveLength(0);
+    expect([...marker.items]).toEqual([wrong]);
+    expect([...marker.args]).toEqual(['0.8', '0.6, 1']);
+    expect(found(made, 'viaSize')).toHaveLength(0);
+  });
+
+  it('is a board that is too thick, and one with too many copper layers', () => {
+    const made = boardOf();
+    Object.assign(made.board, { thickness: 2.4, copperLayers: 4 });
+    outline(made, [0, 0, 40, 0, 40, 30, 0, 30]);
+    const [thick] = found(made, 'boardThickness', Object.assign(new DrcRules(), { maxThickness: 1.6 }));
+    expect([[...thick.args], thick.x, thick.y]).toEqual([['2.4', '1.6'], 20, 15]);
+    const [layers] = found(made, 'copperLayers', Object.assign(new DrcRules(), { maxCopper: 2 }));
+    expect([...layers.args]).toEqual(['4', '2']);
+    expect(codes(made, Object.assign(new DrcRules(), { maxThickness: 2.4, maxCopper: 4 }))).toEqual([]);
+    expect(codes(made, new DrcRules())).toEqual([]);
+  });
+
+  it('is no matter of a maker: a surface part on a side without copper, once for the part', () => {
+    const made = boardOf();
+    for (const [number, x] of [['1', 9], ['2', 11]] as const) pad(made, 4, x, 10, { designator: 'R1', number, shape: 1, points: rectangle(x, 10, 1, 1), size: 1, drill: 0, layers: 0 });
+    expect(found(made, 'padNoCopper').map(({ args }) => [...args])).toEqual([['R1']]);
+  });
+});
+
 describe('a pour keeps its clearance', () => {
   // Every kind of copper at every turn, off the grid, with a fresh fill round it: the round corners of the clearance are chords, and a chord
   // lies inside the arc. The check measures the true distance.

@@ -96,6 +96,15 @@ export function resistors(
 </sheet></sheets></schematic>${TAIL}`;
 }
 
+const LANDS = `<smd name="1" x="-0.8" y="0" dx="0.9" dy="0.95" layer="1"/><smd name="2" x="0.8" y="0" dx="0.9" dy="0.95" layer="1"/>`;
+const LEADS = `<pad name="1" x="-5.08" y="0" drill="0.8" diameter="2"/><pad name="2" x="5.08" y="0" drill="0.8" diameter="2"/>`;
+
+/** The same schematic with resistors that have leads, 10.16 mm apart, in holes that the footprint says are plated. */
+export const withLeads = (schematic: string): string => schematic.replace(LANDS, LEADS).replaceAll('0603', '10MM');
+
+/** Two resistors with leads: A from one to the other, and B between the pins that are left, by its name. */
+export const LEADED = withLeads(resistors({ R1: [20, 50], R2: [60, 50] }, { A: [['R1', 2], ['R2', 1]] }, { B: [['R1', 1], ['R2', 2]] }));
+
 /** Two resistors above each other with a wire from each pin of one to the same pin of the other: A and B. */
 export const LADDER = resistors({ R1: [20, 50], R2: [20, 90] }, { A: [['R1', 1], ['R2', 1]], B: [['R1', 2], ['R2', 2]] });
 
@@ -118,9 +127,11 @@ export class OpenDesign {
   /** What the commands said, in order. */
   readonly said: string[] = [];
 
-  constructor(schematic: string, layout = '') {
+  /** `plated` false: the footprints say that their holes are not plated. */
+  constructor(schematic: string, layout = '', plated = true) {
     const { design, error } = readEagleDesign(schematic, layout, 'Test');
     if (error !== '') throw new Error(error);
+    if (!plated) for (const pad of design.libraries.flatMap(({ footprints }) => footprints.flatMap(({ pads }) => pads))) pad.plated = false;
     // The connectors that Mercator makes start from the drawing template, which the app serves.
     vi.stubGlobal('fetch', async () => new Response(newDrawingBytes() as BodyInit));
     const opened = reopened(surveyHostOver(importedDesignToDrawing(readDxf(newDrawingBytes()).document, design)).host);

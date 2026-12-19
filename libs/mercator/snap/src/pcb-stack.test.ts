@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { copperLayerNames, mmToOunces, ouncesToMm, stackPlan, type CopperLayerFacts } from './pcb-stack';
+import { copperFor, copperLayerNames, mmToOunces, oneLayerOnBottom, ouncesToMm, stackPlan, type CopperLayerFacts } from './pcb-stack';
 
 const layer = (handle: string, name: string, copper: number, used = false): CopperLayerFacts => ({ handle, name, copper, used });
 
 describe('the board stack (PCB PRD §5.6 B1, D9)', () => {
   it('names the presets top to bottom', () => {
     expect(copperLayerNames(1)).toEqual(['F.Cu']);
+    expect(copperLayerNames(1, true)).toEqual(['B.Cu']);
+    expect(copperLayerNames(2, true)).toEqual(['F.Cu', 'B.Cu']);
     expect(copperLayerNames(2)).toEqual(['F.Cu', 'B.Cu']);
     expect(copperLayerNames(4)).toEqual(['F.Cu', 'In1.Cu', 'In2.Cu', 'B.Cu']);
     expect(copperLayerNames(6)).toEqual(['F.Cu', 'In1.Cu', 'In2.Cu', 'In3.Cu', 'In4.Cu', 'B.Cu']);
@@ -40,6 +42,32 @@ describe('the board stack (PCB PRD §5.6 B1, D9)', () => {
   it('changes nothing for the preset a board has', () => {
     const plan = stackPlan([layer('A', 'F.Cu', 0), layer('B', 'B.Cu', 1)], 2);
     expect([plan.add, plan.renumber, plan.remove, plan.kept]).toEqual([[], [], [], []]);
+  });
+
+  it('proposes the side of one copper layer by the parts (docs/mercator_pcb_quality_PRD.md Q-D21)', () => {
+    const [leaded, surface] = [(bottom: boolean) => ({ bottom, leads: true }), (bottom: boolean) => ({ bottom, leads: false })];
+    expect(oneLayerOnBottom([])).toBe(true);
+    // The leads of a part on the top are soldered on the bottom, also when surface parts stand beside it.
+    expect(oneLayerOnBottom([leaded(false), surface(false)])).toBe(true);
+    expect(oneLayerOnBottom([leaded(true)])).toBe(false);
+    expect(oneLayerOnBottom([surface(false), surface(false)])).toBe(false);
+    expect(oneLayerOnBottom([surface(true)])).toBe(true);
+  });
+
+  it('keeps a side that has something on it, when one layer is asked for', () => {
+    const two = (top: boolean, bottom: boolean) => [layer('A', 'F.Cu', 0, top), layer('B', 'B.Cu', 1, bottom)];
+    expect(copperFor(two(false, true), false, { copper: 1, copperBottom: true })).toEqual({ count: 1, bottom: true, kept: [] });
+    expect(copperFor(two(true, true), false, { copper: 1, copperBottom: true })).toEqual({ count: 2, bottom: false, kept: ['F.Cu'] });
+    expect(copperFor(two(true, false), false, { copper: 1, copperBottom: false })).toEqual({ count: 1, bottom: false, kept: [] });
+    // A board with one layer on its bottom that wants it on the top: what is there stays.
+    expect(copperFor([layer('B', 'B.Cu', 0, true)], true, { copper: 1, copperBottom: false })).toEqual({ count: 2, bottom: false, kept: ['B.Cu'] });
+    expect(copperFor([layer('B', 'B.Cu', 0, true)], true, { copper: 2, copperBottom: false })).toEqual({ count: 2, bottom: false, kept: [] });
+  });
+
+  it('keeps the inner layers down to the deepest with something on it', () => {
+    const four = [layer('A', 'F.Cu', 0, true), layer('C', 'In1.Cu', 1), layer('D', 'In2.Cu', 2, true), layer('B', 'B.Cu', 3)];
+    expect(copperFor(four, false, { copper: 2, copperBottom: false })).toEqual({ count: 4, bottom: false, kept: ['In2.Cu'] });
+    expect(copperFor(four, false, { copper: 4, copperBottom: false })).toEqual({ count: 4, bottom: false, kept: [] });
   });
 
   it('turns copper weights into thicknesses and back', () => {

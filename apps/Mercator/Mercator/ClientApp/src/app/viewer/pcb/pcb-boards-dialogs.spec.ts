@@ -136,6 +136,21 @@ describe('the form of a board or an implementation', () => {
     expect(answers).toEqual([[{ do: 'new', board: { name: 'Power', copperLayers: 4, like: 2 } }], [{ do: 'new', board: { name: 'Power', copperLayers: 4 } }]]);
   });
 
+  it('asks on which side the copper of one layer is, the bottom at first', async () => {
+    const answers = await form({ form: 'newBoard' });
+    expect(find('copper-side')).toBeNull();
+    const sides = [...find('board-form-copper')!.querySelectorAll('select')];
+    expect(sides).toHaveLength(1);
+    await choose('board-form-copper', '1 app.pcbBoardSetupLayer');
+    expect(selected('copper-side')).toBe('app.pcbCopperBottom');
+    await type('board-form-name', 'Power');
+    await press('board-form-apply');
+    await choose('copper-side', 'app.pcbCopperTop');
+    await press('board-form-apply');
+    const board = { name: 'Power', copperLayers: 1, like: 2 };
+    expect(answers).toEqual([[{ do: 'new', board: { ...board, copperBottom: true } }], [{ do: 'new', board: { ...board, copperBottom: false } }]]);
+  });
+
   it('answers only what changed of a board', async () => {
     const answers = await form({ form: 'board', board: 5 });
     expect(find<HTMLInputElement>('board-form-name')!.value).toBe('Display');
