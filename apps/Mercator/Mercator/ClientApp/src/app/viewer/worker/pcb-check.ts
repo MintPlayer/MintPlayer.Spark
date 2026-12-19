@@ -1,10 +1,11 @@
-import { type CadDocument } from '@mintplayer/mercator-cad';
-import { erc, ErcGate, ErcPart, ErcSeverity, netlist, Schematic } from '@mintplayer/mercator-pcb';
+import type { CadDocument, PcbDesign } from '@mintplayer/mercator-cad';
+import { erc, ErcGate, ErcPart, ErcSeverity, netlist, Schematic, type Circuit } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import type { PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
-import { designSchematic } from './pcb-board';
-import { addSheet, sheetItems } from './pcb-sheet';
+import { circuitOf, designPlan, designSchematic, type DesignPlan, type DesignSheets } from './pcb-board';
+import { openSymbols } from './pcb-board-symbols';
+import { addSheet, newSheetIndex, sheetItems } from './pcb-sheet';
 
 // The electrical rules check of a design (docs/mercator_pcb_PRD.md §5.5 C7, D13): every sheet read as the netlist reads it, the
 // netlist, and the rules (`erc`), each marker with its sheet, the shapes it is about and whether the user excluded it.
@@ -28,7 +29,7 @@ export async function pcbDangling(host: StylesHost, owner: string): Promise<[num
   if (!sheetsOf(document).some((layout) => layout.associatedBlock !== null && hex(layout.associatedBlock.handle) === owner)) return [];
   const schematic = new Schematic();
   const items = await sheetItems(host, owner);
-  addSheet(schematic, 1, [...items].map(([handle, { entity }]) => [handle, entity] as const), { handles: new Map() });
+  addSheet(schematic, 1, [...items].map(([handle, { entity }]) => [handle, entity] as const), newSheetIndex());
   return netlist(schematic).dangling.map((end): [number, number] => [end.x, end.y]);
 }
 
@@ -38,7 +39,8 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
   const document: CadDocument = view.builder.entities([]).document;
   const design = document.header.pcb;
   if (design === null || !isPcbDesign(document)) return [];
-  const { schematic, index, sheets, parts: placed, gates: placedGates, anchors } = await designSchematic(host, document);
+  const read = await designSchematic(host, document);
+  const { schematic, index, sheets, parts: placed, gates: placedGates, anchors } = read;
   const parts = [...placed.values()].map((part) => {
     // §5.9 A5: each gate of the part's component, whether one of its symbols is placed, and whether its pins reach pads on the part's
     // footprint (a gate that is all power pins of a shared supply may have none).
@@ -53,9 +55,10 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
     );
     return Object.assign(new ErcPart(), { part: part.id, designator: part.designator, hasFootprint: part.footprint !== '', gates });
   });
-  const markers = erc(schematic, netlist(schematic), parts);
+  const circuit = circuitOf(read, design.nets);
+  const markers = erc(schematic, netlist(schematic), parts).filter((marker) => marker.code !== 'multipleNames' || !namedPerSide(circuit, marker.items));
   const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
-  return markers.map((marker): PcbMarker => {
+  const own = markers.map((marker): PcbMarker => {
     const layout = marker.sheet >= 1 ? sheets[marker.sheet - 1] : undefined;
     const sheet = layout?.name ?? '';
     const args = [...marker.args];
@@ -76,5 +79,63 @@ export async function pcbCheck(host: StylesHost): Promise<PcbMarker[]> {
       key,
       excluded: excluded.get(key) ?? null,
     };
+  });
+  const divided = [...symbolMarkers(read, circuit), ...boardMarkers(design, read, await designPlan(host, document, design))];
+  return [...divided.map((marker) => ({ ...marker, excluded: excluded.get(marker.key) ?? null })), ...own];
+}
+
+/** Whether a net with more than one name has one on each side of a board connection symbol, which is what a symbol is for (multi-board PRD D49). */
+function namedPerSide(circuit: Circuit, labels: readonly number[]): boolean {
+  const pieces = circuit.pieces.filter(({ net }) => net.labels.some((label) => labels.includes(label)));
+  return pieces.length > 1 && pieces.every(({ net }) => net.topNames.length <= 1);
+}
+
+type Found = Omit<PcbMarker, 'excluded'>;
+
+/** The symbols that don't part the circuit (D44): what still joins their sides, one marker for each net, or the part that stands on both. */
+function symbolMarkers({ index, sheets, parts, schematic }: DesignSheets, circuit: Circuit): Found[] {
+  const designatorOf = (part: number): string => parts.get(part)?.designator ?? '';
+  return openSymbols(circuit, index).flatMap(({ handle, state }) => {
+    const [first] = index.symbols.get(handle)!;
+    const wire = schematic.wires.find(({ id }) => id === first)!;
+    const layout = sheets[wire.sheet - 1];
+    const [x, y] = [(wire.x0 + wire.x1) / 2, (wire.y0 + wire.y1) / 2];
+    const marker = (code: string, args: string[]): Found => ({
+      code,
+      severity: 'error',
+      board: null,
+      sheet: layout.name,
+      owner: hex(layout.associatedBlock!.handle),
+      x,
+      y,
+      args,
+      handles: [handle],
+      key: markerKey(code, layout.name, x, y, args),
+    });
+    if (state.samePart !== null) return [marker('boardSymbolSamePart', [designatorOf(state.samePart)])];
+    return state.joins.map(({ name, from, to }) => marker('boardSymbolOpen', [name, designatorOf(from), designatorOf(to)]));
+  });
+}
+
+/** What an implementation with several boards still misses (D16, D42): a part with no board, and a signal between two boards with no symbol in it. */
+function boardMarkers(design: PcbDesign, { sheets, parts }: DesignSheets, { implementations, circuit, anchors }: DesignPlan): Found[] {
+  return implementations.flatMap(({ implementation, places }) => {
+    if (implementation.boards.length < 2) return [];
+    const boardName = (id: number): string => design.boards.find((board) => board.id === id)?.name ?? '';
+    const marker = (code: string, severity: PcbMarker['severity'], part: number, args: string[]): Found => {
+      const anchor = anchors.get(part);
+      const sheet = sheets.find((layout) => anchor !== undefined && hex(layout.associatedBlock!.handle) === anchor.owner)?.name ?? '';
+      // In the key the implementation's own id: the same part may miss its board in another one too.
+      return { code, severity, board: null, sheet, owner: anchor?.owner ?? null, x: anchor?.x ?? 0, y: anchor?.y ?? 0, args, handles: [], key: markerKey(code, `${implementation.id}`, 0, 0, args) };
+    };
+    const named = design.implementations.length > 1 ? implementation.name : '';
+    const without = [...parts.values()].filter(({ id, footprint }) => footprint !== '' && places.of(id) === null).map(({ id, designator }) => marker('partNoBoard', 'warning', id, [designator, named]));
+    const across = circuit.pieces.flatMap((piece) => {
+      const at = piece.supply ? [] : piece.parts.flatMap((part) => ((board) => (board === null || board < 0 ? [] : [{ part, board }]))(places.of(part)));
+      const other = at.find(({ board }) => board !== at[0].board);
+      if (other === undefined) return [];
+      return [marker('netAcrossBoards', 'error', at[0].part, [piece.name, parts.get(at[0].part)?.designator ?? '', boardName(at[0].board), parts.get(other.part)?.designator ?? '', boardName(other.board)])];
+    });
+    return [...across, ...without];
   });
 }

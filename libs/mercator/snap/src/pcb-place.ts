@@ -33,6 +33,7 @@ import { attributeSpec, defineAttribute, type StyleLookup } from './attributes';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
 import { entityPolyline } from './entity-polyline';
 import type { BoardMove, BoardPlacement } from './pcb-arrange';
+import type { NewBoard } from './pcb-board-plans';
 import { storedBody3d, type Body3DSettings } from './pcb-body3d';
 import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
@@ -399,6 +400,29 @@ export interface TracedOutline {
   readonly holes: readonly (readonly Vec2[])[];
 }
 
+/** What a layout takes over from another implementation's (multi-board PRD D43), beside the places of the parts on both. */
+export interface TakenLayout {
+  /** The tracks, vias and pours. */
+  readonly copper: boolean;
+  /** The board's edge and its holes. */
+  readonly outline: boolean;
+  readonly rules: boolean;
+}
+
+/** A change to the boards of a design or the ways it is built (multi-board PRD D2, D7, D42, D43). Boards and implementations by their ids. */
+export type BoardsChange =
+  | { readonly do: 'new'; readonly board: NewBoard; readonly implementation?: number }
+  | { readonly do: 'rename'; readonly board: number; readonly name: string }
+  | { readonly do: 'delete'; readonly board: number }
+  | { readonly do: 'color'; readonly board: number; readonly color: string }
+  /** Everything on a sheet that has no choice of its own goes to a board of the shown board's implementation; null takes the choice away. */
+  | { readonly do: 'sheet'; readonly sheet: string; readonly board: number | null }
+  | { readonly do: 'newImplementation'; readonly name: string; readonly board: NewBoard; readonly copyOf?: number }
+  | { readonly do: 'renameImplementation'; readonly implementation: number; readonly name: string }
+  | { readonly do: 'deleteImplementation'; readonly implementation: number }
+  /** The shown board takes the layout of `from`, a board of another implementation. */
+  | ({ readonly do: 'takeLayout'; readonly from: number } & TakenLayout);
+
 /** The PCB design's own changes (§5.5): the component's copy, a placed gate, ANNOTATE. */
 export type PcbOp =
   | { readonly op: 'component'; readonly source: ComponentSource }
@@ -479,6 +503,19 @@ export type PcbOp =
   | { readonly op: 'silkImage'; readonly polygons: readonly TracedOutline[]; readonly bottom: boolean }
   // §5.10 T6: a footprint drawing's 3D body; null for none. The only op of a footprint drawing: every other is a design's.
   | { readonly op: 'body3d'; readonly body: Body3DSettings | null }
+  /** Multi-board PRD D44: a board connection symbol in the selected wires. */
+  | { readonly op: 'boardSymbol' }
+  /** D44: what still joins the sides of a symbol, by its handle, cut with symbols too. */
+  | { readonly op: 'completeSymbol'; readonly handle: string }
+  /**
+   * D8: parts sent to a board of their implementation (`PcbBoard.id`, or -1 for none), or to a new one: the blocks they are in, or with `cut` these and
+   * no others, the nets they share with the rest led through a symbol. From another implementation's board nothing is sent.
+   */
+  | { readonly op: 'send'; readonly parts: readonly number[]; readonly board: number | NewBoard; readonly cut: boolean }
+  /** D2, D42, D43: the boards and the ways the design is built. */
+  | { readonly op: 'boards'; readonly change: BoardsChange }
+  /** D44: whether nets, by name, are a supply, and whether they are kept on one board. */
+  | { readonly op: 'netMarks'; readonly nets: readonly string[]; readonly supply?: boolean; readonly keep?: boolean }
   // §5.10 T7: the board's solder mask and silkscreen colours, by name or #rrggbb (the 3D view's).
   | { readonly op: 'boardColors'; readonly mask: string; readonly silk: string };
 

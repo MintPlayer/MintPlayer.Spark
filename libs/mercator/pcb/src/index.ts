@@ -39,6 +39,9 @@ export { readKicadFootprint, readKicadSymbols } from './generated/kicad';
 // The autorouter (docs/mercator_pcb_PRD.md §5.9 A2, D14, S9).
 export * from './generated/autoroute';
 export * from './auto-place';
+// Several boards from one schematic (docs/mercator_multi_board_PRD.md D44): what stays together, and where a board connection symbol goes.
+export * from './board-blocks';
+export * from './board-cut';
 // The board in 3D (§5.10 T3): what the 3D view draws of a fab board.
 export * from './board-3d';
 // The KiCad 8 project export (#851 P8 I1): the plain model it takes, and its writer.

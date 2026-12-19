@@ -1,7 +1,7 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, schematicMark,
+  boardSignalEnds, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
@@ -743,7 +743,7 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
     pcbVia(entity, sink, m, style);
   } else if (entity instanceof PcbPin) {
     pcbPin(entity, sink, m, style);
-  } else if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol) {
+  } else if (entity instanceof PcbJunction || entity instanceof PcbNoConnect || entity instanceof PcbLabel || entity instanceof PcbSheetSymbol || entity instanceof PcbBoardSymbol) {
     schematicEntity(entity, sink, context, m, style);
   }
   // Shapes, tolerances, meshes, regions, 3D solids and unknown entities draw nothing yet.
@@ -899,7 +899,7 @@ function pcbPin(pin: PcbPin, sink: DrawSink, m: Matrix, style: DrawStyle): void 
  * A schematic entity (PCB PRD §5.5 C1) as its mark (`schematicMark`, which the DXF lowering draws too): strokes, circles, filled dots
  * and a text. Its point, where it joins a wire, is a node snap.
  */
-function schematicEntity(entity: PcbJunction | PcbNoConnect | PcbLabel | PcbSheetSymbol, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
+function schematicEntity(entity: PcbJunction | PcbNoConnect | PcbLabel | PcbSheetSymbol | PcbBoardSymbol, sink: DrawSink, context: DrawContext, m: Matrix, style: DrawStyle): void {
   const mark = schematicMark(entity);
   if (mark === null) return;
   for (const [x0, y0, x1, y1] of mark.lines) sink.segment(apply(m, x0, y0), apply(m, x1, y1), 0, style);
@@ -913,6 +913,10 @@ function schematicEntity(entity: PcbJunction | PcbNoConnect | PcbLabel | PcbShee
   if (entity instanceof PcbSheetSymbol) {
     // A sheet symbol joins at its ports, not at its corner (§5.9 A9).
     for (const port of entity.ports) sink.point(apply(m, entity.location.x + port.x, entity.location.y + port.y), style);
+    return;
+  }
+  if (entity instanceof PcbBoardSymbol) {
+    for (const { a, b } of boardSignalEnds(entity)) for (const [x, y] of [a, b]) sink.point(apply(m, x, y), style);
     return;
   }
   sink.point(apply(m, entity.location.x, entity.location.y), style);

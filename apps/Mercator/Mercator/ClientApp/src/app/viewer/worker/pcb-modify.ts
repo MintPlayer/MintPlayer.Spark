@@ -55,7 +55,7 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
-import { onBoard, padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { circuitOf, designSchematic, onBoard, padNetsOf, padNumbers, placedParts } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
@@ -70,6 +70,9 @@ import {
   zoneCommand as zoneEdit,
 } from './pcb-board-edits';
 import { outlineCommand, stackCommand } from './pcb-board-setup';
+import { boardSymbolCommand, completeSymbolCommand, openSymbols } from './pcb-board-symbols';
+import { boardsModify } from './pcb-boards-modify';
+import { sendCommand } from './pcb-send';
 import { advancedModify } from './pcb-advanced-modify';
 import { dimensionsInUnit } from './annotations/worker-glue';
 import { oneStep } from './sheet-modify';
@@ -514,6 +517,57 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return finish(host, request, designCommand(name, header, design), started, said);
   }
 
+  if (op.op === 'boards') {
+    // Multi-board PRD D2, D42, D43: the boards and the ways the design is built.
+    const refusal = await boardsModify(host, request, op.change, board);
+    return refusal === null ? undefined : nothing(refusal);
+  }
+
+  if (op.op === 'boardSymbol') {
+    // Multi-board PRD D44: the selected wires may lead to another board from here on.
+    const { command, symbols, short } = await boardSymbolCommand(host, documentOf(view), design, name, new Set(request.entities.map(({ handle }) => handle)));
+    if (short > 0) said.push(`pcbBoardSymbolShort:${short}`);
+    if (symbols === 0) return nothing(said[0] ?? 'pcbBoardSymbolNoWires');
+    await finish(host, request, command, started, said);
+    return sayOpenSymbols(host);
+  }
+
+  if (op.op === 'completeSymbol') {
+    const { command, symbols, failed } = await completeSymbolCommand(host, documentOf(view), design, name, op.handle);
+    if (failed.length > 0) said.push(`pcbSendNotCut:${[...new Set(failed)].join(', ')}`);
+    if (symbols === 0) return nothing(said[0]);
+    await finish(host, request, command, started, said);
+    return sayOpenSymbols(host);
+  }
+
+  if (op.op === 'send') {
+    // Multi-board PRD D8: parts to another board, or to one made for them, as one step.
+    const mark = view.history.last;
+    let target = op.board;
+    if (typeof target !== 'number') {
+      const before = new Set(design.boards.map(({ id }) => id));
+      const refusal = await boardsModify(host, request, { do: 'new', board: target }, board);
+      if (refusal !== null) return nothing(refusal);
+      target = designOf(view)!.design.boards.find(({ id }) => !before.has(id))!.id;
+    }
+    const now = designOf(view)!;
+    const from = now.design.boards.find(({ id }) => id === board.id)!;
+    const sent = await sendCommand(host, documentOf(view), now.design, from, now.header, name, { parts: op.parts, board: target, cut: op.cut });
+    if (typeof sent === 'string') await nothing(sent);
+    else await finish(host, request, sent.command, started, [...said, `pcbSent:${sent.sent}`, ...sent.said]);
+    if (typeof op.board !== 'number') oneStep(host, mark);
+    return;
+  }
+
+  if (op.op === 'netMarks') {
+    // Multi-board PRD D44: a supply holds no parts together, and a net that is kept never leads to another board by a proposal.
+    const marked = new Set(op.nets);
+    const changed = design.nets.filter((net) => marked.has(net.name) && ((op.supply !== undefined && net.supply !== op.supply) || (op.keep !== undefined && net.keep !== op.keep)));
+    if (changed.length === 0) return nothing();
+    for (const net of changed) Object.assign(net, op.supply === undefined ? {} : { supply: op.supply }, op.keep === undefined ? {} : { keep: op.keep });
+    return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
   // P6 (§5.9): advanced layout's own changes.
   if (op.op !== 'exclude') {
     const made = await advancedModify({ host, document: documentOf(view), design, board, owner: request.owner, name, said, designCommand: () => designCommand(name, header, design) }, op);
@@ -525,6 +579,17 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   const kept = checked.exclusions.filter((exclusion) => exclusion.key !== op.key);
   checked.exclusions = op.reason === null ? kept : [...kept, Object.assign(new PcbExclusion(), { key: op.key, reason: op.reason })];
   return finish(host, request, designCommand(name, header, design), started, said);
+}
+
+/** Says which symbols do not part the circuit yet, and what still joins their sides (multi-board PRD D44). */
+async function sayOpenSymbols(host: StylesHost): Promise<void> {
+  const document = documentOf(host.view);
+  const read = await designSchematic(host, document);
+  const designatorOf = (part: number): string => read.parts.get(part)?.designator ?? '';
+  for (const { state } of openSymbols(circuitOf(read, document.header.pcb!.nets), read.index).slice(0, 3)) {
+    if (state.samePart !== null) host.post({ type: 'said', message: `pcbBoardSymbolSamePart:${designatorOf(state.samePart)}` });
+    for (const { name, from, to } of state.joins.slice(0, 5)) host.post({ type: 'said', message: `pcbBoardSymbolOpen:${name.replaceAll(':', ' ')}:${designatorOf(from)}:${designatorOf(to)}` });
+  }
 }
 
 /** A placed gate's or footprint's VALUE attribute shows `text` (§5.7 F5). */

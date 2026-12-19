@@ -148,6 +148,10 @@ class PcbNet {
   var name: string = ""
   // PcbNetClass.id; 0 = the default class.
   var netClass: i32 = 0
+  // A supply, though no power port says so (docs/mercator_multi_board_PRD.md D44): it holds no parts together on one board.
+  var supply: bool = false
+  // Never proposed as a net to lead to another board, such as a crystal's (D44).
+  var keep: bool = false
 }
 
 // Rules shared by a group of nets (D13).

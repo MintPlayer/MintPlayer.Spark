@@ -70,7 +70,10 @@ export const copperLayer = (document: CadDocument, board: PcbBoard, copper: numb
 export function addToBoard(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, placed: readonly { entity: Entity; layer: Layer | null }[]): Command {
   const space = boardSpace(document, board);
   if (space === null || placed.length === 0) return emptyCommand(name);
-  for (const { entity, layer } of placed) addEntitiesCommand(name, [entity], space, layer, host.view.seed);
+  for (const { entity, layer } of placed) {
+    addEntitiesCommand(name, [entity], space, layer, host.view.seed);
+    if (entity instanceof Insert) numberInsert(entity, () => host.view.seed.take());
+  }
   const entities = placed.map(({ entity }) => entity);
   const added = newEntitiesCommand(name, entities);
   host.placeNew(hex(space.handle), document, entities, added.operations);

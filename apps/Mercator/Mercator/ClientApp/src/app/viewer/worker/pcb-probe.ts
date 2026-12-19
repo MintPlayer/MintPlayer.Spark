@@ -14,15 +14,22 @@ import { boardStackup, viaHeight } from './pcb-stackup';
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
-/** The parts and nets of what is selected in `owner` (a sheet or a board), or the one net `net`, and their copper and wires on every side. */
-export async function pcbProbe(host: StylesHost, document: CadDocument, design: PcbDesign, owner: string, handles: readonly string[], net?: number): Promise<PcbProbe> {
-  if (handles.length === 0 && net === undefined) return { boards: [], sheets: [], parts: [], nets: [] };
+/** The parts and nets of what is selected in `owner` (a sheet or a board), or the one net `net`, or these `parts`, and their copper and wires on every side. */
+export async function pcbProbe(
+  host: StylesHost,
+  document: CadDocument,
+  design: PcbDesign,
+  owner: string,
+  handles: readonly string[],
+  { net, parts: asked }: { readonly net?: number; readonly parts?: readonly number[] } = {},
+): Promise<PcbProbe> {
+  if (handles.length === 0 && net === undefined && asked === undefined) return { boards: [], sheets: [], parts: [], nets: [] };
   const selected = new Set(handles);
   const { schematic, index, sheets } = await designSchematic(host, document);
   const nets = netlist(schematic).nets;
   const boards = await Promise.all(design.boards.map((board) => readBoard(host, document, board)));
   const from = boardOfOwner(document, owner);
-  const parts = new Set<number>();
+  const parts = new Set<number>(asked);
   const netNames = new Set<string>();
   const nameOf = new Map(design.nets.map((net) => [net.id, net.name]));
 

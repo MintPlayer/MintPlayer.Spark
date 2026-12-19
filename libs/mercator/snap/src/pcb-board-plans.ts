@@ -9,12 +9,13 @@ import {
   PcbImplementation,
   PlotRotation,
   renameLayout,
+  sendSheet,
   type CadDocument,
   type Command,
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
 import { editDocument, type PlanRefusal } from './document-edit';
-import { sheetByName, sheetNameRefusal } from './sheet-plans';
+import { sheetByName, sheetNameRefusal, sheetsOf } from './sheet-plans';
 
 // The boards of a design and the ways it is built (docs/mercator_multi_board_PRD.md D2, D38, D42): added, renamed and taken away, each
 // as one undoable command (`editDocument`). A board stands in model space, or in a paper layout of its own. The layout is only its space:
@@ -45,7 +46,10 @@ function takeSettings(board: PcbBoard, from: PcbBoard): void {
   if (from.stackup !== null && from.copperLayers === board.copperLayers) board.stackup = from.stackup;
 }
 
-/** Adds a board to an implementation, in place: in model space when no board is there, else in a layout of its own. Null when the drawing can't hold a layout. */
+/**
+ * Adds a board to an implementation, in place: in model space when no board is there, else in a layout of its own. Null when the drawing can't hold
+ * a layout. Beside the first board the sheets that are there choose that one, so that the new one starts empty (D48).
+ */
 export function addBoard(document: CadDocument, design: PcbDesign, implementation: PcbImplementation, { name, copperLayers, like }: NewBoard): PcbBoard | null {
   const board = Object.assign(new PcbBoard(), { id: design.nextId++, name: name.trim(), copperLayers });
   if (design.boards.some(({ layout }) => layout === '')) {
@@ -56,6 +60,10 @@ export function addBoard(document: CadDocument, design: PcbDesign, implementatio
   }
   const source = like === undefined ? null : boardById(design, like);
   if (source !== null) takeSettings(board, source);
+  if (implementation.boards.length === 1) {
+    const chosen = new Set(implementation.sheets.map(({ sheet }) => sheet.toUpperCase()));
+    for (const sheet of sheetsOf(document)) if (!chosen.has(sheet.name.toUpperCase())) sendSheet(implementation, sheet.name, implementation.boards[0]);
+  }
   design.boards = [...design.boards, board];
   implementation.boards = [...implementation.boards, board.id];
   return board;
@@ -129,8 +137,8 @@ export function deleteBoardPlan(document: CadDocument, id: number): Command | Pl
   });
 }
 
-/** A new way to build the design (D42), with one empty board; `name` is the implementation's, `board` its board's. */
-export function newImplementationPlan(document: CadDocument, name: string, board: NewBoard): Command | PlanRefusal {
+/** A new way to build the design (D42), with empty boards; `name` is the implementation's. */
+export function newImplementationPlan(document: CadDocument, name: string, boards: readonly NewBoard[]): Command | PlanRefusal {
   const design = designOf(document);
   if (design === null) return { refused: 'unknown' };
   const refusal = nameRefusal(name, design.implementations);
@@ -138,7 +146,10 @@ export function newImplementationPlan(document: CadDocument, name: string, board
   return editDocument('NewImplementation', document, () => {
     const made = Object.assign(new PcbImplementation(), { id: design.nextId++, name: name.trim() });
     design.implementations = [...design.implementations, made];
-    return addBoard(document, design, made, board) === null ? { refused: 'invalid' } : null;
+    const done = boards.length > 0 && boards.every((board) => addBoard(document, design, made, board) !== null);
+    // The choices of its sheets are the caller's: with one board there are none to make.
+    made.sheets = [];
+    return done ? null : { refused: 'invalid' };
   });
 }
 

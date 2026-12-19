@@ -209,3 +209,27 @@ class PcbSheetSymbol : Entity {
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_SHEET_SYMBOL"
 }
+
+// A signal of a board connection symbol (docs/mercator_multi_board_PRD.md D44): its two ends, from the symbol's location, where the wires of
+// its two sides join.
+class PcbBoardSignal {
+  var ax: f64 = 0.0
+  var ay: f64 = 0.0
+  var bx: f64 = 0.0
+  var by: f64 = 0.0
+  // The net's name when a label gave it one, kept by the editor; empty for another.
+  var name: string = ""
+}
+
+// The place where the circuit may be divided over two boards (D44). It joins the ends of each of its signals, so the circuit is the same
+// with it and without it; parts that only a symbol joins may stand on different boards. It is no connector: an implementation that puts its
+// sides on different boards has one, for this symbol and others.
+class PcbBoardSymbol : Entity {
+  // The middle of the symbol.
+  var location: XYZ = xyzZero
+  var signals: List<PcbBoardSignal> = List<PcbBoardSignal>()
+  var textHeight: f64 = 1.27
+
+  override fn objectType(): ObjectType => ObjectType.UNLISTED
+  override fn objectName(): string => "MERCATOR_PCB_BOARD_SYMBOL"
+}

@@ -7,6 +7,8 @@ import { locate } from './annotations/apply-annotate';
 import { collectPictureItems } from './pictures';
 import { onBoard, placedParts } from './pcb-board';
 import { readBoard, type BoardModel } from './pcb-board-items';
+import { layoutFacts } from './pcb-boards-modify';
+import { blockFacts } from './pcb-send';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
 
 // What P6's commands and forms read of the design (docs/mercator_pcb_PRD.md §5.9): ADDUNIT's gates not placed, SILKIMAGE's image, the
@@ -41,6 +43,10 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
       return componentChoice(document, design, ask.component);
     case 'waitingGates':
       return waitingGates(host, document, design, ask.part);
+    case 'block':
+      return board === null ? null : blockFacts(host, document, design, board, ask);
+    case 'layout':
+      return board === null ? null : layoutFacts(host, document, design, board, ask.from);
   }
 }
 

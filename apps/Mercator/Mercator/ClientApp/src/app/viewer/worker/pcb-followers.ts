@@ -26,11 +26,12 @@ import {
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
-import { joined, type StylesHost } from '../styles/styles-host';
+import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { applyDesignPlan, designPlan, onBoard } from './pcb-board';
 import { arrangePorts } from './pcb-advanced-modify';
+import { symbolNamesCommand } from './pcb-board-symbols';
 import { componentBlocks } from './pcb-library';
-import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
+import { addSheet, connectionPoints, isSchematicItem, isWire, newSheetIndex, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
 
 // The schematic's followers (docs/mercator_pcb_PRD.md §5.5 C4), in the command that changes the sheet, so one undo takes back both:
 // - a wire stays on what it ended on: a moved gate, label, junction or flag takes the wire ends at its old points to its new ones
@@ -39,7 +40,7 @@ import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoin
 //   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
 //   what joins them.
 
-const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol']);
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol', 'PcbBoardSymbol']);
 
 /** The last state of each handle a command's operations leave: its record, or null when it is removed. */
 function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
@@ -182,7 +183,7 @@ const hex = (handle: number): string => handle.toString(16).toUpperCase();
  */
 async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
   const design = document.header.pcb;
-  if (design === null || design.boards.every(({ frozen }) => frozen)) return command;
+  if (design === null) return command;
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
   const decodeIn = (states: ReadonlyMap<string, RecordObject | null>) => {
@@ -206,8 +207,10 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
     if (!header && !touched) return command;
     const plan = await designPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
-    const sync = await applyDesignPlan(host, document, design, headRecord, plan, command.name, new Set(after.keys()));
-    return sync.operations.length === 0 ? command : joined(command, sync);
+    const own = new Set(after.keys());
+    const names = await symbolNamesCommand(host, document, command.name, plan.circuit, plan.index, own);
+    const sync = design.boards.every(({ frozen }) => frozen) ? emptyCommand(command.name) : await applyDesignPlan(host, document, design, headRecord, plan, command.name, own);
+    return [names, sync].reduce((all, next) => (next.operations.length === 0 ? all : joined(all, next)), command);
   } catch (error) {
     console.error('The board could not follow the schematic.', error);
     // The page splits a message at its colons: the reason keeps none.
@@ -303,7 +306,7 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
     const affected = (point: SheetPoint): boolean =>
       changedItems.some((entity) => (isWire(entity) ? onSegment(point, [entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]) : connectionPoints(entity).some((at) => samePoint(at, point))));
     const schematic = new Schematic();
-    addSheet(schematic, 1, [...sheet], { handles: new Map() });
+    addSheet(schematic, 1, [...sheet], newSheetIndex());
     const needed = junctionsNeeded(schematic, 1).map((point): SheetPoint => [point.x, point.y]);
     const neededAt = new Set(needed.map(pointKey));
     const dots = [...sheet].filter((pair): pair is [string, PcbJunction] => pair[1] instanceof PcbJunction);

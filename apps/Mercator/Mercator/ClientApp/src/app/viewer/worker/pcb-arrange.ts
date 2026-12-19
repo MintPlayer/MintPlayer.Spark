@@ -1,6 +1,5 @@
 import {
   addEntitiesCommand,
-  boardOfPart,
   boardSpace,
   composeSimilarity,
   currentLayer,
@@ -89,7 +88,7 @@ const union = (boxes: readonly Box[]): Box | null =>
   boxes.length === 0 ? null : [Math.min(...boxes.map((box) => box[0])), Math.min(...boxes.map((box) => box[1])), Math.max(...boxes.map((box) => box[2])), Math.max(...boxes.map((box) => box[3]))];
 
 /** The tracks that end on pads of some footprints, and the teardrops there: what is taken off when those parts go elsewhere on their own. */
-function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: string[]; teardrops: string[] } {
+export function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: string[]; teardrops: string[] } {
   const pads = model.pads.filter(({ handle }) => handles.has(handle));
   const held = (net: number, layer: number, x: number, y: number): boolean => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && onPad(pad, x, y));
   return {
@@ -189,6 +188,7 @@ export async function placeOnBoard(
   const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
   const all = await designPlan(host, document, design);
   const { plan, parts, nets, footprintOf } = boardWants(design, all, board)!;
+  const { places } = all.implementations.find((own) => own.implementation === implementation)!;
   const waiting = new Set(plan.unplaced);
   const said = new Set<string>();
   const moved: number[] = [];
@@ -228,7 +228,7 @@ export async function placeOnBoard(
     addEntitiesCommand(name, [insert], space, layer, seed);
     numberInsert(insert, () => seed.take());
     inserts.push(insert);
-    if (boardOfPart(implementation, id, [...(all.partSheets.get(id) ?? [])]) !== board.id) moved.push(id);
+    if (places.of(id) !== board.id) moved.push(id);
   }
   if (inserts.length === 0) return { command: emptyCommand(name), placed: 0, said: [...said] };
   let command = newEntitiesCommand(name, inserts);

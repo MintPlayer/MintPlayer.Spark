@@ -102,6 +102,8 @@ export async function stackCommand(host: StylesHost, document: CadDocument, desi
   const own = boardCopperLayers(document, board);
   const { count, kept } = copperCountFor(await copperFacts(host, own, boardOwnerOf(document, board)), setup.copper);
   const thickness = new Map(own.map((layer, copper) => [layer.name, copperThicknessOf(board, layer, copper)]));
+  // A board that says "all of them" says how many that is, before there are more.
+  for (const other of design.boards) if (other.copperLayers === 0) other.copperLayers = copperLayersOf(document).length;
   const others = design.boards.filter((other) => other !== board).map((other) => boardCopperLayers(document, other).length);
   const existing = copperLayersOf(document);
   const plan = stackPlan(await copperFacts(host, existing, null), Math.max(count, ...others));

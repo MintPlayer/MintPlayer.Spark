@@ -53,6 +53,8 @@ import {
   PcbPin,
   PcbSheetPort,
   PcbSheetSymbol,
+  PcbBoardSignal,
+  PcbBoardSymbol,
   PcbVia,
 } from './generated/pcb/pcbentities';
 import { designWithBoards } from './pcb-records';
@@ -117,6 +119,7 @@ const children = new Map<Ctor, Record<string, Ctor>>([
   [PcbVariant, { parts: PcbVariantPart }],
   [PcbVariantPart, { parameters: PcbParameter }],
   [PcbSheetSymbol, { ports: PcbSheetPort }],
+  [PcbBoardSymbol, { signals: PcbBoardSignal }],
 ]);
 
 function encode(value: unknown): Json {
@@ -178,6 +181,7 @@ const KINDS: { name: string; make: () => Entity; test: (entity: Entity) => boole
   { name: 'noConnect', make: () => new PcbNoConnect(), test: (entity) => entity instanceof PcbNoConnect },
   { name: 'label', make: () => new PcbLabel(), test: (entity) => entity instanceof PcbLabel },
   { name: 'sheetSymbol', make: () => new PcbSheetSymbol(), test: (entity) => entity instanceof PcbSheetSymbol },
+  { name: 'boardSymbol', make: () => new PcbBoardSymbol(), test: (entity) => entity instanceof PcbBoardSymbol },
 ];
 
 const takeBase = (to: Entity, from: Entity): void => {

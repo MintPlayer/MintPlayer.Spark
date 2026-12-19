@@ -1,6 +1,5 @@
 import {
   boardCopperLayers,
-  boardOfPart,
   boardOfSpace,
   boardSpace,
   eraseCommand,
@@ -20,10 +19,11 @@ import {
   type PcbBoard,
   type PcbDesign,
   type PcbImplementation,
+  type PcbNet,
   type PcbPart,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { netlist, Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
+import { Circuit, netlist, Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
 import {
   BOARD_GRID,
   boardSync,
@@ -32,6 +32,7 @@ import {
   footprintOutline,
   footprintPadNets,
   isPcbDesign,
+  PartBoards,
   planChanges,
   planNets,
   sheetsOf,
@@ -48,7 +49,7 @@ import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
 import { ownerEntities } from './pcb-board-items';
-import { addSheet, isPlacedGate, isSchematicItem, sheetItems, type SheetIndex } from './pcb-sheet';
+import { addSheet, isPlacedGate, isSchematicItem, newSheetIndex, sheetItems, type SheetIndex } from './pcb-sheet';
 
 // The board side of a design (docs/mercator_pcb_PRD.md §5.6 B2, D4): the schematic read whole, the footprints on the boards, and the
 // plan that keeps the boards in step, applied inside the user's command so one undo takes back both. Every way the design is built
@@ -76,23 +77,32 @@ export const boardOwner = (document: CadDocument, board: PcbBoard): string | nul
 /** Whether something stands on a board, and not on a sheet. */
 export const onBoard = (document: CadDocument, entity: Entity): boolean => boardOfSpace(document, entity.owner?.handle) !== null;
 
-/** The design's sheets as the netlist reads them, numbered from 1, and each part once with its `PcbPart` (its first gate's). */
-export async function designSchematic(
-  host: StylesHost,
-  document: CadDocument,
-  overlay: Overlay = new Map(),
-): Promise<{
-  schematic: Schematic;
-  index: SheetIndex;
-  sheets: Layout[];
-  parts: Map<number, PcbPart>;
-  gates: Map<number, Set<string>>;
-  anchors: Map<number, { owner: string; x: number; y: number }>;
-  partSheets: Map<number, Set<string>>;
-}> {
+/** The design's sheets as the netlist reads them. */
+export interface DesignSheets {
+  readonly schematic: Schematic;
+  readonly index: SheetIndex;
+  /** By number, from 1. */
+  readonly sheets: readonly Layout[];
+  /** Each part once, with its `PcbPart` (its first gate's). */
+  readonly parts: ReadonlyMap<number, PcbPart>;
+  readonly gates: ReadonlyMap<number, ReadonlySet<string>>;
+  readonly anchors: ReadonlyMap<number, { owner: string; x: number; y: number }>;
+  readonly partSheets: ReadonlyMap<number, ReadonlySet<string>>;
+}
+
+/** The parts that stay together, and what joins them (multi-board PRD D44): the nets' marks are the design's. */
+export const circuitOf = ({ schematic, index }: Pick<DesignSheets, 'schematic' | 'index'>, nets: readonly PcbNet[]): Circuit =>
+  new Circuit({
+    schematic,
+    symbols: index.symbols,
+    supplies: new Set(nets.filter(({ supply }) => supply).map(({ name }) => name)),
+    kept: new Set(nets.filter(({ keep }) => keep).map(({ name }) => name)),
+  });
+
+export async function designSchematic(host: StylesHost, document: CadDocument, overlay: Overlay = new Map()): Promise<DesignSheets> {
   const sheets = sheetsOf(document).filter((layout) => layout.associatedBlock !== null);
   const schematic = new Schematic();
-  const index: SheetIndex = { handles: new Map() };
+  const index = newSheetIndex();
   const parts = new Map<number, PcbPart>();
   // The gates placed of each part (§5.9 A5: ERC's unitNotPlaced).
   const gates = new Map<number, Set<string>>();
@@ -152,6 +162,8 @@ export interface ImplementationPlan {
   readonly plan: BoardSyncPlan;
   /** The footprints on its boards that the command leaves alone, by handle, each with its board. */
   readonly footprints: ReadonlyMap<string, { readonly copy: PlacedCopy; readonly board: PcbBoard }>;
+  /** Which of its boards each part is on, or goes to. */
+  readonly places: PartBoards;
 }
 
 /** The design's boards as the schematic wants them. */
@@ -159,14 +171,15 @@ export interface DesignPlan {
   readonly nets: NetPlan;
   readonly implementations: readonly ImplementationPlan[];
   readonly parts: ReadonlyMap<number, PcbPart>;
-  /** The sheets each part has a gate on, by name. */
-  readonly partSheets: ReadonlyMap<number, ReadonlySet<string>>;
-  readonly anchors: ReadonlyMap<number, { owner: string; x: number; y: number }>;
+  readonly anchors: DesignSheets['anchors'];
+  readonly circuit: Circuit;
+  readonly index: SheetIndex;
 }
 
 /** The plan that brings every board in step with the schematic as `overlay` leaves it, with what it read. */
 export async function designPlan(host: StylesHost, document: CadDocument, design: PcbDesign, overlay: Overlay = new Map()): Promise<DesignPlan> {
-  const { schematic, parts, anchors, partSheets } = await designSchematic(host, document, overlay);
+  const read = await designSchematic(host, document, overlay);
+  const { schematic, parts, anchors, partSheets, index } = read;
   const facts = [...partFacts(parts).values()];
   const nets = netFacts(schematic, netlist(schematic).nets);
   const boards = new Map(design.boards.flatMap((board) => {
@@ -181,6 +194,7 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
     board: [] as BoardPartFacts[],
     nets,
     footprints: new Map<string, { copy: PlacedCopy; board: PcbBoard }>(),
+    stands: new Map<number, number>(),
   }));
   const sideOf = (board: PcbBoard) => sides.find(({ implementation }) => implementation.boards.includes(board.id));
 
@@ -203,16 +217,20 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
       pads: block === null ? undefined : padNumbers(block),
     });
     side.footprints.set(handle, { copy, board });
+    side.stands.set(part.id, board.id);
   }
   for (const [, entity] of overlay) {
     const part = entity instanceof Insert ? entity.pcb?.part : undefined;
     const board = part === null || part === undefined ? undefined : standsOn(entity!);
     // Counted as on the board, so its part does not go to the tray; the command itself sets its pads.
-    if (board !== undefined) sideOf(board)?.board.push({ handle: '', id: part!.id, footprint: part!.footprint, padNets: part!.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part!.boardFirst });
+    const side = board === undefined ? undefined : sideOf(board);
+    side?.board.push({ handle: '', id: part!.id, footprint: part!.footprint, padNets: part!.padNets.map((padNet) => [padNet.pad, padNet.net] as const), waiting: part!.boardFirst });
+    side?.stands.set(part!.id, board!.id);
   }
 
   const planned = planNets(design, sides, await heldNets(host, document, design));
   const own = (handle: string): boolean => handle !== '';
+  const circuit = circuitOf(read, planned.nets);
   return {
     nets: planned,
     implementations: sides.map((side) => {
@@ -221,11 +239,13 @@ export async function designPlan(host: StylesHost, document: CadDocument, design
         implementation: side.implementation,
         plan: { ...plan, remove: plan.remove.filter(own), swap: plan.swap.filter(({ handle }) => own(handle)), padNets: plan.padNets.filter(({ handle }) => own(handle)) },
         footprints: side.footprints,
+        places: new PartBoards(side.implementation, circuit, partSheets, side.stands),
       };
     }),
     parts,
-    partSheets,
     anchors,
+    circuit,
+    index,
   };
 }
 
@@ -253,7 +273,7 @@ export interface BoardWants {
   readonly anchors: DesignPlan['anchors'];
   /** The footprint block a part has in the board's implementation. */
   readonly footprintOf: (part: PcbPart) => string;
-  /** The parts that wait for a place and may have it here, in designator order: those sent to this board, and those nobody sent anywhere (D3). */
+  /** The parts that wait for a place and may have it here, in designator order: those whose block is this board's, and those nobody sent anywhere (D3). */
   readonly waiting: readonly { readonly part: number; readonly sent: boolean }[];
   /** How many changes the board's own footprints wait for. */
   readonly changes: number;
@@ -264,7 +284,7 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
   const implementation = implementationOf(design, board);
   const own = all.implementations.find((candidate) => candidate.implementation === implementation);
   if (implementation === null || own === undefined) return null;
-  const { plan, footprints } = own;
+  const { plan, footprints, places } = own;
   return {
     plan,
     nets: all.nets,
@@ -272,7 +292,7 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
     anchors: all.anchors,
     footprintOf: (part) => footprintOfPart(implementation, part.id, part.footprint),
     waiting: plan.unplaced.flatMap((part) => {
-      const at = boardOfPart(implementation, part, [...(all.partSheets.get(part) ?? [])]);
+      const at = places.of(part);
       return at === null || at === board.id ? [{ part, sent: at !== null }] : [];
     }),
     changes: planChanges(plan, (handle) => footprints.get(handle)?.board === board),

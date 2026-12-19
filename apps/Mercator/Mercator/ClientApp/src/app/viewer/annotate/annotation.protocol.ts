@@ -61,7 +61,39 @@ export type PcbAdvancedAsk =
   /** PLACE with one of the design's own components (D44): its outlines, no library read; null when the design has it no more. */
   | { readonly q: 'componentChoice'; readonly component: number }
   /** PLACE (D26): a waiting part's gates, with their symbols' outlines; null when the part waits no more. */
-  | { readonly q: 'waitingGates'; readonly part: number };
+  | { readonly q: 'waitingGates'; readonly part: number }
+  /** "Send to board" (multi-board PRD D8): what goes along with the selected gates or footprints, or with `parts`. */
+  | { readonly q: 'block'; readonly handles: readonly string[]; readonly parts?: readonly number[] }
+  /** Multi-board PRD D43: what taking over the layout of the board `from` would do to the one it is asked of. */
+  | { readonly q: 'layout'; readonly from: number };
+
+/** A part by its id, as the page names it. */
+export interface PcbNamedPart {
+  readonly part: number;
+  readonly designator: string;
+}
+
+/** What "Send to board" takes along (multi-board PRD D8, D44): the whole block of what is selected, and how less could go. */
+export interface PcbBlockFacts {
+  /** `PcbImplementation.id` of the boards they may go to. */
+  readonly implementation: number;
+  readonly selected: readonly PcbNamedPart[];
+  readonly block: readonly PcbNamedPart[];
+  /** Ways to part the block, each with the parts that go and the nets that then lead to the other board; the fewest nets first. */
+  readonly divisions: readonly { readonly parts: readonly PcbNamedPart[]; readonly nets: readonly string[] }[];
+  /** The board they are on now, or go to (-1: none); null when nobody chose, or they are not together. */
+  readonly board: number | null;
+}
+
+/** What taking the layout of another implementation's board over would do (multi-board PRD D43), by the parts' designators. */
+export interface PcbLayoutFacts {
+  readonly from: number;
+  readonly moves: readonly string[];
+  /** How many stand as they do there already. */
+  readonly same: number;
+  /** The parts only this board has: they stay where they are. */
+  readonly stays: readonly string[];
+}
 
 /** A component of the design (D44), and how many parts are of it. */
 export interface PcbDesignComponent {
@@ -135,6 +167,8 @@ export type PcbAdvancedAnswer =
   | PcbVariantsFacts
   | readonly PcbLengthRow[]
   | PcbDesignParts
+  | PcbBlockFacts
+  | PcbLayoutFacts
   | PlaceChoice
   | { readonly owner: string }
   | null;
@@ -192,7 +226,8 @@ export type AnnotationQuery =
   | { readonly kind: 'pcbAdvanced'; readonly ask: PcbAdvancedAsk }
   /** §5.6 B3: what the selection in `owner` names on every side. */
   // `net`: that net alone, for the pad the pointer is on (command UI PRD D39).
-  | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[]; readonly net?: number }
+  // `parts`: those parts, whatever is selected (multi-board PRD D8).
+  | { readonly kind: 'pcbProbe'; readonly owner: string; readonly handles: readonly string[]; readonly net?: number; readonly parts?: readonly number[] }
   /** §5.6 B6, B7: the rules, the nets and the copper layers, for RULES and ZONE. */
   | { readonly kind: 'pcbRules'; readonly layer?: string }
   /** §5.7 F4: what FAB's form starts from: the fab last chosen, the turns per footprint, the footprints and the board's layers. */

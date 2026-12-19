@@ -8,6 +8,7 @@ import {
   PcbLabelKind,
   PcbLayerRole,
   PcbNoConnect,
+  PcbBoardSymbol,
   PcbJunction,
   PcbPad,
   PcbPadShape,
@@ -63,7 +64,7 @@ import {
 import { insertSimilarity, partValue, sheetsOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { readBoard, type BoardModel } from './pcb-board-items';
-import { isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
+import { connectionPoints, isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
 import { variantPart } from './pcb-variant';
 
 // The open design as a KiCad 8 project (docs/mercator_pcb_PRD.md §5.4, #851 P8 I1): the sheets, the board and the parts the design uses,
@@ -265,6 +266,10 @@ async function readSheet(host: StylesHost, g: Gathering, owner: number, name: st
       sheet.wires.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
     } else if (isBus(entity)) {
       sheet.buses.push(assign(new KicadOutWire(), { x0: entity.startPoint.x, y0: entity.startPoint.y, x1: entity.endPoint.x, y1: entity.endPoint.y }));
+    } else if (entity instanceof PcbBoardSymbol) {
+      // KiCad has no such symbol: its signals are the wires they join (multi-board PRD D44).
+      const ends = connectionPoints(entity);
+      for (let at = 0; at + 1 < ends.length; at += 2) sheet.wires.push(assign(new KicadOutWire(), { x0: ends[at][0], y0: ends[at][1], x1: ends[at + 1][0], y1: ends[at + 1][1] }));
     } else if (entity instanceof PcbJunction) {
       sheet.junctions.push(assign(new KicadOutPoint(), { x: entity.location.x, y: entity.location.y }));
     } else if (entity instanceof PcbNoConnect) {

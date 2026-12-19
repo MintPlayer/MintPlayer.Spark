@@ -909,18 +909,19 @@ async function viewportsOf(view: Opened, owner: string): Promise<ViewportView[]>
  * blocks' records, and the cells named (the whole of a layout `owner` when given, and the cell of each handle). The plan edits it, and
  * its command, not the document, goes on.
  */
-async function freshDocument(view: Opened, owner: string | null, handles: readonly string[]): Promise<CadDocument> {
+async function freshDocument(view: Opened, owner: string | readonly string[] | null, handles: readonly string[]): Promise<CadDocument> {
+  const spaces = owner === null ? [] : typeof owner === 'string' ? [owner] : owner;
   const saved = savedHead(view);
   const partial = PartialDocument.open(saved.head);
   partial.load(saved.blocks);
-  const names = new Set<string>(owner === null ? [] : view.saves.cellsOf(owner).map(({ cell }) => cell));
+  const names = new Set<string>(spaces.flatMap((space) => view.saves.cellsOf(space).map(({ cell }) => cell)));
   for (const handle of handles) {
     const cell = view.saves.cellOf(handle);
     if (typeof cell === 'string') names.add(cell);
   }
   // The edit layer stands for the records it holds (annotation PRD D24): a cell's older copy of one is left out, and the unsaved ones
   // of these layouts are loaded from the edit layer itself, so that a sheet with shapes not saved yet is read whole.
-  const owners = new Set<string>(owner === null ? [] : [owner]);
+  const owners = new Set<string>(spaces);
   for (const name of names) owners.add(name.split(':')[0]);
   for (const name of names) {
     try {

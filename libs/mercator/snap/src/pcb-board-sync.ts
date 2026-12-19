@@ -173,7 +173,7 @@ export function planNets(design: PcbDesign, sides: readonly SyncSide[], held: Re
       id = next;
       next += 1;
     }
-    newNets.push(Object.assign(new PcbNet(), { id, name, netClass: oldNets.get(id)?.netClass ?? 0 }));
+    newNets.push(Object.assign(new PcbNet(), oldNets.get(id), { id, name }));
     return id;
   });
   const now = new Set(newNets.map((net) => net.id));

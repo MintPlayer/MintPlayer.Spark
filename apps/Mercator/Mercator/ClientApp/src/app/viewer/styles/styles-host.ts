@@ -51,8 +51,8 @@ export interface StylesHost {
   post(message: ViewResponse, transfer?: Transferable[]): void;
   /** Draws the cells that hold texts again (annotation PRD D2): a text style changed, or a font arrived. */
   relayout?(): Promise<void>;
-  /** A document for a plan to change: the head, the blocks, and the cells of the layout `owner` and of these handles (annotation PRD D9, M5). */
-  freshDocument?(owner: string | null, handles: readonly string[]): Promise<CadDocument>;
+  /** A document for a plan to change: the head, the blocks, and the cells of the layouts `owner` and of these handles (annotation PRD D9, M5). */
+  freshDocument?(owner: string | readonly string[] | null, handles: readonly string[]): Promise<CadDocument>;
   /**
    * The records with these handles that a plan read from the cells of the blocks `owners` (`freshDocument`), noted for the save with the
    * cell each is in, as a selected entity's are (annotation PRD D38). A handle the session has placed already, or no such cell holds, is left.

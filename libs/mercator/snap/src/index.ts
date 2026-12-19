@@ -44,6 +44,7 @@ export * from './pcb-annotate';
 export * from './pcb-schematic-commands';
 export * from './pcb-board-sync';
 export * from './pcb-board-plans';
+export * from './pcb-divide';
 export * from './pcb-board-commands';
 export * from './pcb-advanced-commands';
 export * from './link-shapes';

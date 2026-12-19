@@ -208,7 +208,7 @@ export async function answerAnnotation(host: StylesHost, request: AnnotationRequ
       if (query.kind === 'pcbBoardView') return { kind: 'pcbBoardView', view: await pcbBoardView(host, document, design, board, query.layer) };
       if (query.kind === 'pcbRouteBoard') return { kind: 'pcbRouteBoard', board: design === null || board === null ? null : await pcbRouteBoard(host, document, design, board, query.ratsnest === true, query.layer) };
       if (query.kind === 'pcbRules') return { kind: 'pcbRules', facts: design === null || board === null ? null : pcbRulesFacts(document, design, board, query.layer) };
-      const probe = design === null ? { boards: [], sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles, query.net);
+      const probe = design === null ? { boards: [], sheets: [], parts: [], nets: [] } : await pcbProbe(host, document, design, query.owner, query.handles, query);
       return { kind: 'pcbProbe', probe };
     }
     if (query.kind === 'pcbFabFacts' || query.kind === 'pcbFab' || query.kind === 'pcbBom' || query.kind === 'pcbBoardExport' || query.kind === 'pcbBoard3d' || query.kind === 'pcbKicad') {
