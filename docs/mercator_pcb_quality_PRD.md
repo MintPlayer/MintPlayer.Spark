@@ -422,7 +422,7 @@ Each is written with the code it holds. Those marked **F** fail on today's code:
 | S `pcb-stack.test.ts` | One layer: the side asked for, with the bottom proposed when a through-hole part stands on the top | F |
 | P `kicad.test.ts`, `eagle.test.ts`, `easyeda.test.ts`, `librepcb.test.ts` | What an import makes of a plated and of an unplated pad, as Q7 is answered | F |
 | W a new `pcb-plating.spec.ts` | The reader's layers for each kind of pad and side; FLIP turns them round and reports the tracks left behind; each repair is one undo step | F |
-| E2E `MercatorPcbPlatingTests.cs` | A header on the top: its track is refused on the top and taken on the bottom; after FLIP the check points at it, and "Other side" repairs it | F |
+| E2E `MercatorPcbMakerTests.cs` | Headers on the top: a track to them is refused on the top and taken on the bottom; after FLIP the check points at it, and "Other side" repairs it | F |
 
 The makers and the sizes (all new, so there is nothing to fail today):
 
