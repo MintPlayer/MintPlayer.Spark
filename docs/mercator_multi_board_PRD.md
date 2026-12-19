@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** researched and grilled; M1 is being built (§8). D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
+**Status (2026-12-19):** researched and grilled; M1 and M2 are built (§8). D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
 decision in §4 is Claude's and open to the owner's override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** the first pull request, #910 (a draft), is being built on the branch `docs/mercator-multi-board`. Where it stands is in §8, and what comes next there in §8.1.
+- **NOW:** M0, M1 and M2 are built and checked by hand, and go out with the first pull request, #910. Next is M3, in a pull request of its own from a fresh branch (§7, §8).
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -604,7 +604,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - [x] Research: eleven investigators and a tour of the live site (2026-12-19).
 - [x] This file, and the owner's answers (§5, §11).
 - [x] M0: S1 (answered, D2), S11 (the records answered, D40; two tabs in M3) and S12 (done). S2 and S3 become M1's tests, S4 opens M2.
-- [ ] M1: several boards. In this order:
+- [x] M1: several boards. In this order:
   - [x] the takeover (F27);
   - [x] the model: `PcbBoard`, `PcbImplementation`, records of their own, designs of before converted (D2, D4, D40): `cad/src/pcb-boards.ts`, `pcb-records.ts`;
   - [x] the worker told which board: reading, checks, pours, 3D, fab, Place all (D5, F10);
@@ -615,8 +615,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the Board window: the list of boards, new, rename, delete, settings per board; colours on the sheets (D7, F2): `pcb/pcb-boards-page.ts`; a second outline (F1): the op `splitOutline`;
   - [x] implementations: new, copy, other footprints, take over a layout (D42, D43): `worker/pcb-boards-modify.ts`;
   - [x] files per board and for all boards (D32): `pcb/pcb-outputs.ts`, `worker/pcb-fab.ts`, `worker/pcb-kicad.ts`; links, references and print per board (`worker/reference-links.ts`, `worker/enclosure.ts`);
-  - [ ] the tests and specs (§8.1), E2E, the rest of the check by hand.
-- [ ] M2: connections. In this order:
+  - [x] the tests and specs, E2E (`MercatorPcbBoardsTests`), the check by hand.
+- [x] M2: connections. In this order:
   - [x] the model (D9, D41): `PcbConnection`, `PcbStack`;
   - [x] the connectors' footprints and which pin meets which (D12, D14, S4): `pcb/src/connectors.ts`;
   - [x] the plan: pins, growth, supplies, stacks and cables (D11, D13, S6, S14): `snap/src/pcb-connections.ts`;
@@ -625,26 +625,21 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the checks (D16): `worker/pcb-connection-state.ts`;
   - [x] a net lit up everywhere, with its label, and where a pin of the symbol or the connector goes (D17, D45, D46): `worker/pcb-probe.ts`, `viewer/pcb/connections.ts`;
   - [x] the texts;
-  - [ ] specs, E2E, the check by hand.
+  - [x] specs, E2E, the check by hand.
 - [ ] M3: working at the same time.
 - [ ] M4: projects.
 - [ ] M5: the enclosure and the project in 3D.
 - [ ] M6: suggest a split.
 - [ ] M7: more.
 
-### 8.1 Open ends of M1
+### 8.1 Open ends of M1 and M2
 
 Known and not done yet. A line goes when it is.
 
 - **Nets in the interface:** marking a net as one to keep together (the op `netMarks` can do it, nothing starts it). It comes with "Suggest a split" (M6). A supply is marked in the Connections window.
-- **Specs of the app that still build a design the old way:** `pcb-arrange`, `pcb-move-parts`, `enclosure`, `enclosures`, `document-links`, `pcb-design-parts`, `remote-save`, `pcb-board-overlay`, `pcb-layers`,
-  `board-todo`, `pcb-checks-state`, `pcb-outputs`, `sketch-panes`, `page-frames`, `tool-presets`. In the libraries: `render/src/layouts.test.ts`, `document-link-commands.test.ts`, the ties' and sheet plans' tests, and the
-  golden `cad/conformance/records-schema.golden.txt`.
-- **Tests to write:** the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`, `PartBoards`, `divideCopper`, `shiftFor`, `cutCommand`, `PcbBoardsPage`, the new commands, a cell that is gone after undo and redo, printing a board,
-  the total parts list, a reference per board. `boardOfPart` in `cad/src/pcb-boards.ts` has no user left: it goes, and its tests move to `PartBoards`.
-- **Not checked by hand yet:** an enclosure with several boards, files and KiCad per board, links and references per board, a print of a board, a second
-  outline, supplies that are apart, the light on a net from the Connections window, 390 px, Dutch and French.
-- **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so).
+- **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so). An OUTLINE with two corners in one line ends
+  without a word, and "Pin R1-2 () is not connected" shows empty brackets; both were so before.
+- **Only on a developer's machine:** the Angular development server stops serving the import's worker after it rebuilt, so an import, or a new enclosure, then says "The import stopped". A fresh start serves it.
 
 ## 9. Out of scope
 
@@ -669,6 +664,13 @@ Known and not done yet. A line goes when it is.
 
 ## 11. Log
 
+- **2026-12-19, the rest of M1 and M2 tried in the running app** (the same design, at 1440 × 900 and at 390 px, in English, Dutch and French). It passed: the files, the KiCad project, the print and the parts list of one board and
+  of all; a second outline that becomes a board; an enclosure with four boards; a cut-out tied to a connector, which follows it while the connectors of the other boards go along; a board's edge taken from another drawing. Found and fixed:
+  - "Connect them", for a supply that stands apart, made a connector of ten pins for one net. It gets the size of the supplies it is for now; a connection that the user makes by hand still starts with ten.
+  - `NEWIMPLEMENTATION` could not be typed: the keymap takes names of at most 16 characters, and left the longer one out without a word. It is `IMPLEMENTATION`, and a spec looks every name up.
+  - A print of a board drew its tracks as hairlines, and PLOT opened on the sheets while a board was in view.
+  - The parts list counted the connectors of every implementation together.
+  - The Dutch texts said "bord" where the rest of Mercator says "print" and "printplaat".
 - **2026-12-19, M2 tried in the running app** (four boards, two implementations, a stack and a ribbon; 1440 × 900). Found and fixed:
   - Marking the nets of a connection as supplies took the connection away (D13).
   - Messages and checks of two implementations looked the same; they name the implementation now (D17).
