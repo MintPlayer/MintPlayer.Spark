@@ -13,7 +13,10 @@ export interface CrossingNet {
   /** The boards that have a pad of it. */
   readonly boards: readonly number[];
   readonly supply: boolean;
-  /** Whether it may lead to another board: a board connection symbol says so (D44), and every supply may. */
+  /**
+   * Whether a board connection symbol says that it goes to another board (D44). A supply without one goes along on the connections there are, and none is
+   * made for it.
+   */
   readonly leads: boolean;
   /** The other side of its differential pair; 0 for none. */
   readonly partner: number;
@@ -138,11 +141,6 @@ class Wiring {
     return this.made.get(connection)?.has(net) ?? connection.contacts.some((contact) => contact.net === net);
   }
 
-  /** The nets on it, each once. */
-  netsOn(connection: PcbConnection): number[] {
-    return [...(this.made.get(connection) ?? new Set(connection.contacts.map(({ net }) => net)))];
-  }
-
   /** The boards that use a net here: those with a pad of it, and those from where another connection takes it on. */
   users(connection: PcbConnection, net: CrossingNet): number[] {
     const stacked = (one: PcbConnection): boolean => one.kind === PcbConnectionKind.Stacked;
@@ -263,11 +261,12 @@ export function planConnections(ask: ConnectionsAsk): ConnectionsPlan {
       .map((contact) => Object.assign(contact, { net: ask.renumbered.get(contact.net) ?? contact.net }))
       .filter(({ net }) => (netOf.get(net)?.boards.length ?? 0) > 1);
   }
-  const signals = [...netOf.values()].filter(({ supply }) => !supply);
+  // What a connection is for: the signals, and a supply that has a symbol.
+  const asking = [...netOf.values()].filter(({ supply, leads }) => !supply || leads);
   for (let gone = true; gone; ) {
     gone = false;
     for (const connection of wiring.connections) {
-      for (const net of signals) {
+      for (const net of asking) {
         if (!wiring.carries(connection, net.id) || wiring.users(connection, net).length > 1) continue;
         wiring.drop(connection, net.id);
         gone = true;
@@ -275,8 +274,8 @@ export function planConnections(ask: ConnectionsAsk): ConnectionsPlan {
     }
   }
 
-  // Each signal that may lead to another board, and the ways it still needs.
-  for (const net of signals) {
+  // Each of them that goes to another board, and the ways it still needs.
+  for (const net of asking) {
     if (net.boards.length < 2 || (!net.leads && !wiring.connections.some((connection) => wiring.carries(connection, net.id)))) continue;
     for (;;) {
       const at = wiring.joined(net);
@@ -294,17 +293,18 @@ export function planConnections(ask: ConnectionsAsk): ConnectionsPlan {
       wiring.join(net.boards.find((board) => at.has(board))!, [...missing][0]);
     }
   }
-  wiring.connections = wiring.connections.filter((connection) => connection.own || wiring.netsOn(connection).some((net) => netOf.get(net)?.supply === false));
+  wiring.connections = wiring.connections.filter((connection) => connection.own || asking.some((net) => wiring.carries(connection, net.id)));
 
   // The boards each has a connector on, and the supplies those boards share.
   const supplies = [...netOf.values()].filter(({ supply }) => supply);
   for (const connection of wiring.connections) {
     const stack = wiring.stackOf(connection);
-    const used = signals.flatMap((net) => (wiring.carries(connection, net.id) ? wiring.users(connection, net) : []));
+    const used = asking.flatMap((net) => (wiring.carries(connection, net.id) ? wiring.users(connection, net) : []));
     const boards = stack === undefined ? wiring.reach(connection) : spanOf(stack, used.length > 0 ? used : connection.plugs.map(({ board }) => board));
     connection.plugs = boards.map((board) => connection.plugs.find((plug) => plug.board === board) ?? wiring.plug(board));
     for (const net of supplies) {
-      if (net.boards.filter((board) => boards.includes(board)).length < 2) {
+      const passes = net.leads && wiring.carries(connection, net.id);
+      if (!passes && net.boards.filter((board) => boards.includes(board)).length < 2) {
         wiring.drop(connection, net.id);
         continue;
       }

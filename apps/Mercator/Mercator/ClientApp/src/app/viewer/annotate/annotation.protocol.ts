@@ -478,6 +478,8 @@ export interface PcbContactRow {
   readonly net: number;
   readonly name: string;
   readonly supply: boolean;
+  /** Whether the net has more pins here than it needs: this one can be spare. */
+  readonly extra: boolean;
   /** The boards that need the net here. */
   readonly users: readonly number[];
   readonly pads: readonly string[];

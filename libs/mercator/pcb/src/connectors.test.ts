@@ -97,6 +97,13 @@ describe('the connectors Mercator makes', () => {
     expect(connectorSize(connectorFamily('idc254'), 2, 100)).toBe(64);
   });
 
+  it('has its long name along it, within its own length', () => {
+    const value = connectorFootprint(header(1, 10)).shapes.find(({ text }) => text === '{Value}')!;
+    expect(value.rotation).toBeCloseTo(Math.PI / 2, 6);
+    expect(value.height).toBeCloseTo(0.8, 6);
+    expect(connectorFootprint(header(1, 2)).shapes.find(({ text }) => text === '{Value}')!.height).toBeCloseTo(0.3, 6);
+  });
+
   it('gives the room it takes: a box reaches past its pins', () => {
     expect(connectorBox(header(2, 10)).map((value) => Number(value.toFixed(6)))).toEqual([-1.77, -11.93, 4.31, 1.77]);
     const [x0, y0, x1, y1] = connectorBox({ family: 'idc254', rows: 2, pins: 10, mount: 'box' });

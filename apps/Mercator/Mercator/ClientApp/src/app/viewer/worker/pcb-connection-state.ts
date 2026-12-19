@@ -1,6 +1,7 @@
 import { boardById, boardSpace, PcbConnectionKind, type CadDocument, type Insert, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import { boardsApart, contactUse, pinCurrent, supplyPins, type CrossingNet } from '@mintplayer/mercator-snap';
 import type { PcbConnectionsState, PcbMarker, PcbNetAbout, PcbNetRow, PcbPlugRow } from '../annotate/annotation.protocol';
+import { boardRef } from '../pcb/board-refs';
 import type { DesignPlan, ImplementationPlan } from './pcb-board';
 import { isOffPlace, type PlugPart, type Wiring } from './pcb-wiring';
 
@@ -64,7 +65,17 @@ export function connectionsState(all: DesignPlan, own: ImplementationPlan | unde
           const net = names.get(connection.contacts.find(({ number }) => number === at + 1)?.net ?? 0);
           const users = net === undefined ? [] : plan.usersOf(connection, net.id);
           const uses = contactUse(connection, plugs[0]?.stack ?? null, users);
-          return { number: at + 1, net: net?.id ?? 0, name: net?.name ?? '', supply: net?.supply ?? false, users, pads: plugs.map(({ pads }) => pads.get(at + 1) ?? ''), uses: plugs.map(({ plug }) => uses.get(plug.board) ?? 'idle') };
+          const needed = net?.supply ? supplyPins(connection, net.current) : 1;
+          return {
+            number: at + 1,
+            net: net?.id ?? 0,
+            name: net?.name ?? '',
+            supply: net?.supply ?? false,
+            extra: net !== undefined && connection.contacts.filter((contact) => contact.net === net.id).length > needed,
+            users,
+            pads: plugs.map(({ pads }) => pads.get(at + 1) ?? ''),
+            uses: plugs.map(({ plug }) => uses.get(plug.board) ?? 'idle'),
+          };
         }),
       };
     }),
@@ -100,7 +111,6 @@ export function connectionMarkers(document: CadDocument, design: PcbDesign, all:
   return all.implementations.flatMap((own) => {
     const { wiring, implementation } = own;
     if (wiring === null) return [];
-    const named = (id: number): string => boardById(design, id)?.name ?? '';
     const marker = (code: string, severity: PcbMarker['severity'], board: PcbBoard | null, at: Insert | null, args: string[]): Omit<PcbMarker, 'excluded'> => {
       const space = board === null ? null : boardSpace(document, board);
       return { code, severity, board: null, sheet: '', owner: space === null ? null : hex(space.handle), x: at?.insertPoint.x ?? 0, y: at?.insertPoint.y ?? 0, args, handles: at === null ? [] : [hex(at.handle)], key: keyOf(code, `${implementation.id}`, args) };
@@ -115,12 +125,12 @@ export function connectionMarkers(document: CadDocument, design: PcbDesign, all:
       const fewest = plan.connections.map((connection) => [connection.contacts.filter((contact) => contact.net === id).length, supplyPins(connection, net.current)]).filter(([have, wanted]) => have < wanted);
       return fewest.slice(0, 1).map(([have, wanted]) => marker('connectionCurrent', 'warning', board, null, [net.name, String(have), String(wanted)]));
     });
-    const apart = apartSupplies(wiring).map(({ net, boards: [from, to] }) => marker('supplyApart', 'error', firstBoard(net), null, [net.name, named(from), named(to)]));
+    const apart = apartSupplies(wiring).map(({ net, boards: [from, to] }) => marker('supplyApart', 'error', firstBoard(net), null, [net.name, boardRef(from), boardRef(to)]));
     const connectors = [...plugRows(own).values()].flatMap(({ board: id, designator, state, at }) => {
       const board = boardById(design, id);
       if (board === null || state === 'placed') return [];
-      if (state === 'missing') return [marker('connectorMissing', 'warning', board, null, [designator, board.name])];
-      return board.frozen ? [marker('connectorFrozen', 'error', board, at, [designator, board.name])] : [];
+      if (state === 'missing') return [marker('connectorMissing', 'warning', board, null, [designator, boardRef(board.id)])];
+      return board.frozen ? [marker('connectorFrozen', 'error', board, at, [designator, boardRef(board.id)])] : [];
     });
     return [...waiting, ...apart, ...connectors];
   });

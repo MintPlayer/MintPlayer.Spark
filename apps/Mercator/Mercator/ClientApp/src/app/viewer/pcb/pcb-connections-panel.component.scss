@@ -94,13 +94,12 @@
 }
 
 .fields {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: 0.5rem;
 
   label {
     display: flex;
-    flex: 1 1 8rem;
     flex-direction: column;
     gap: 0.25rem;
     min-width: 0;
@@ -109,7 +108,7 @@
 
 .buttons {
   display: flex;
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.375rem;
@@ -145,6 +144,11 @@
 .icon {
   flex: 0 0 auto;
   padding: 0.25rem 0.5rem;
+
+  // A tool's icon has a blue part, which a grey button hides: here it has the button's own colour.
+  ::ng-deep [stroke^='#'] {
+    stroke: currentColor;
+  }
 }
 
 .swap {

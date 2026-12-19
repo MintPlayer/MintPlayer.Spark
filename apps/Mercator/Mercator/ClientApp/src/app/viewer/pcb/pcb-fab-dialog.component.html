@@ -17,7 +17,7 @@
                   @for (option of boards(); track option.id) {
                     <option [ngValue]="option.id">{{ option.name }}</option>
                   }
-                  <option [ngValue]="null">{{ 'app.pcbFabAllBoards' | t }}</option>
+                  <option value="">{{ 'app.pcbFabAllBoards' | t }}</option>
                 </bs-select>
               </div>
             </div>

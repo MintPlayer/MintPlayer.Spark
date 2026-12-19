@@ -63,7 +63,7 @@
         @if (boards().sheet(); as sheet) {
           <label for="pcb-sheet-board">{{ 'app.pcbSheetBoard' | t }}</label>
           <bs-select id="pcb-sheet-board" [title]="'app.pcbSheetBoardTitle' | t" [ngModel]="sheet.board" (ngModelChange)="boards().change('pcbSheetBoard', { do: 'sheet', sheet: sheet.name, board: $event })" data-pcb-sheet-board>
-            <option [ngValue]="null">{{ 'app.pcbSheetBoardNone' | t }}</option>
+            <option value="">{{ 'app.pcbSheetBoardNone' | t }}</option>
             @for (row of rows; track row.id) {
               <option [ngValue]="row.id">{{ row.name }}</option>
             }

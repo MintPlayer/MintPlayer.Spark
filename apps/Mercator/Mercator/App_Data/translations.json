@@ -15459,6 +15459,16 @@
       "fr": "Faire passer ce signal par une autre liaison",
       "nl": "Dit signaal over een andere verbinding laten gaan"
     },
+    "pcbPinFree": {
+      "en": "Make it spare",
+      "fr": "Libérer",
+      "nl": "Vrijmaken"
+    },
+    "pcbPinFreeTitle": {
+      "en": "The net has more pins here than it needs: this one becomes spare",
+      "fr": "Le net a ici plus de broches que nécessaire : celle-ci devient libre",
+      "nl": "Het net heeft hier meer pinnen dan het nodig heeft: deze wordt vrij"
+    },
     "pcbPinIdle": {
       "en": "This board does nothing with it",
       "fr": "Cette carte n'en fait rien",

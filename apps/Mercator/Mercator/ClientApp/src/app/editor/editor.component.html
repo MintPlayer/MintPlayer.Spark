@@ -136,6 +136,7 @@
           [design]="drawingKind() === 'PcbDesign' || drawingKind() === 'PcbFootprint'"
           [links]="v.linkIssues()"
           [boardName]="v.pcbBoards.markerBoard"
+          [withNames]="v.pcbBoards.withNames"
           (run)="v.runErc()"
           (show)="v.showMarker($event)"
           (exclude)="v.excludeMarker($event)"

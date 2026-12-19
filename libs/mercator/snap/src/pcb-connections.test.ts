@@ -12,6 +12,7 @@ import {
   plugPads,
   plugPlace,
   suggestedOrders,
+  supplyPins,
   type ConnectionsPlan,
   type CrossingNet,
 } from './pcb-connections';
@@ -30,7 +31,7 @@ const net = (id: number, name: string, boards: readonly number[], over: Partial<
   current: 0,
   ...over,
 });
-const supply = (id: number, name: string, boards: readonly number[], current = 0): CrossingNet => net(id, name, boards, { supply: true, current });
+const supply = (id: number, name: string, boards: readonly number[], current = 0): CrossingNet => net(id, name, boards, { supply: true, leads: false, current });
 
 /** An implementation that remembers what the last plan left. */
 class Bench {
@@ -143,6 +144,25 @@ describe('a connection that changes', () => {
     own.plan([...signals(7, [MAIN]), supply(21, 'GND', [MAIN, DISPLAY])]);
     expect(own.connections).toHaveLength(1);
     expect(own.table()).toEqual({ 2: 21 });
+  });
+
+  it('stays when the user makes its signals supplies, as their symbols still ask for it', () => {
+    const bench = new Bench([MAIN, DISPLAY]).plan(signals(2));
+    const before = bench.table();
+    const marked = signals(2).map((one) => ({ ...one, supply: true }));
+    expect(bench.plan(marked).last.news).toEqual([]);
+    expect(bench.table()).toEqual(before);
+    // With a larger current it takes more pins, and over another board it takes what it needs on both connections.
+    bench.plan(marked.map((one) => ({ ...one, current: one.id === 1 ? 3 : 0 })));
+    expect(Object.values(bench.table()).filter((id) => id === 1)).toHaveLength(supplyPins(bench.connections[0], 3));
+  });
+
+  it('takes a supply with a symbol over a board that has no use for it', () => {
+    const bench = new Bench([MAIN, DISPLAY, POWER]).plan([net(1, 'A', [MAIN, DISPLAY]), net(2, 'B', [DISPLAY, POWER])]);
+    for (const connection of bench.connections) connection.own = true;
+    bench.plan([net(1, 'A', [MAIN, DISPLAY]), net(2, 'B', [DISPLAY, POWER]), net(3, '5V', [MAIN, POWER], { supply: true })]);
+    expect(bench.last.waiting).toEqual([]);
+    expect(bench.connections.every(({ contacts }) => contacts.some((contact) => contact.net === 3))).toBe(true);
   });
 
   it('lets a signal wait when it is at its largest', () => {

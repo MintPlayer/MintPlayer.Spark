@@ -2,6 +2,7 @@ import type { CadDocument, PcbDesign } from '@mintplayer/mercator-cad';
 import { erc, ErcGate, ErcPart, ErcSeverity, netlist, Schematic, type Circuit } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
 import type { PcbMarker } from '../annotate/annotation.protocol';
+import { boardRef, implementationRef } from '../pcb/board-refs';
 import type { StylesHost } from '../styles/styles-host';
 import { circuitOf, designPlan, designSchematic, type DesignPlan, type DesignSheets } from './pcb-board';
 import { openSymbols } from './pcb-board-symbols';
@@ -124,20 +125,19 @@ function symbolMarkers({ index, sheets, parts, schematic }: DesignSheets, circui
 function boardMarkers(design: PcbDesign, { sheets, parts }: DesignSheets, { implementations, circuit, anchors }: DesignPlan): Found[] {
   return implementations.flatMap(({ implementation, places }) => {
     if (implementation.boards.length < 2) return [];
-    const boardName = (id: number): string => design.boards.find((board) => board.id === id)?.name ?? '';
     const marker = (code: string, severity: PcbMarker['severity'], part: number, args: string[]): Found => {
       const anchor = anchors.get(part);
       const sheet = sheets.find((layout) => anchor !== undefined && hex(layout.associatedBlock!.handle) === anchor.owner)?.name ?? '';
       // In the key the implementation's own id: the same part may miss its board in another one too.
       return { code, severity, board: null, sheet, owner: anchor?.owner ?? null, x: anchor?.x ?? 0, y: anchor?.y ?? 0, args, handles: [], key: markerKey(code, `${implementation.id}`, 0, 0, args) };
     };
-    const named = design.implementations.length > 1 ? implementation.name : '';
+    const named = design.implementations.length > 1 ? implementationRef(implementation.id) : '';
     const without = [...parts.values()].filter(({ id, footprint }) => footprint !== '' && places.of(id) === null).map(({ id, designator }) => marker('partNoBoard', 'warning', id, [designator, named]));
     const across = circuit.pieces.flatMap((piece) => {
       const at = piece.supply ? [] : piece.parts.flatMap((part) => ((board) => (board === null || board < 0 ? [] : [{ part, board }]))(places.of(part)));
       const other = at.find(({ board }) => board !== at[0].board);
       if (other === undefined) return [];
-      return [marker('netAcrossBoards', 'error', at[0].part, [piece.name, parts.get(at[0].part)?.designator ?? '', boardName(at[0].board), parts.get(other.part)?.designator ?? '', boardName(other.board)])];
+      return [marker('netAcrossBoards', 'error', at[0].part, [piece.name, parts.get(at[0].part)?.designator ?? '', boardRef(at[0].board), parts.get(other.part)?.designator ?? '', boardRef(other.board)])];
     });
     return [...across, ...without];
   });

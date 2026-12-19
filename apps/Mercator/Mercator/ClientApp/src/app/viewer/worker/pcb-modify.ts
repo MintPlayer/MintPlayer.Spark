@@ -59,7 +59,7 @@ import type { Opened } from '../view.worker';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
-import { circuitOf, designSchematic, onBoard, padNetsOf, padNumbers, placedParts } from './pcb-board';
+import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
 import {
   applyRules,
@@ -593,6 +593,9 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
   if (op.op === 'connection') {
     // Multi-board PRD D17: the boards' followers work out the rest of the change (D11, D37).
     const implementation = implementationOf(design, board);
+    // The window shows the plan, which the design has only when its last change could make it: the change starts from what is shown.
+    const planned = planOf(await designPlan(host, documentOf(view), design), board)?.wiring?.plan;
+    if (implementation !== null && planned !== undefined) Object.assign(implementation, { connections: [...planned.connections], stacks: [...planned.stacks] });
     const refusal = implementation === null ? 'unknown' : changeConnection(implementation, op.change, () => design.nextId++);
     if (refusal !== null) return nothing(`pcbConnection${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`);
     return finish(host, request, designCommand(name, header, design), started, said);

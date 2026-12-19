@@ -74,7 +74,7 @@ function crossingNets(design: PcbDesign, implementation: PcbImplementation, plan
         boards: implementation.boards.filter((board) => on.has(board)),
         supply: supply || mark?.supply === true,
         // A board connection symbol in it leaves it in more than one piece (D44).
-        leads: supply || count > 1,
+        leads: count > 1,
         partner: partner.get(id) ?? 0,
         fast: fast.has(id) || matched.has(mark?.netClass ?? 0),
         current: mark?.current ?? 0,

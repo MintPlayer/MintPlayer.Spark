@@ -18,7 +18,7 @@
               @for (one of implementations(); track one.id) {
                 <option [ngValue]="one.id">{{ 'app.pcbNewImplementationCopy' | t }} {{ one.name }}</option>
               }
-              <option [ngValue]="null">{{ 'app.pcbNewImplementationEmpty' | t }}</option>
+              <option value="">{{ 'app.pcbNewImplementationEmpty' | t }}</option>
             </bs-select>
           </label>
         }
@@ -37,7 +37,7 @@
               @for (board of boards(); track board.id) {
                 <option [ngValue]="board.id">{{ board.name }}</option>
               }
-              <option [ngValue]="null">{{ 'app.pcbBoardLikeNone' | t }}</option>
+              <option value="">{{ 'app.pcbBoardLikeNone' | t }}</option>
             </bs-select>
           </label>
         }

@@ -132,11 +132,14 @@
             <span>{{ filled('app.pcbPinPicked', row.number, row.net === 0 ? ('app.pcbPinSpare' | t) : row.name) }}</span>
             @if (elsewhere().length > 0) {
               <bs-select [title]="'app.pcbPinCarryTitle' | t" [ngModel]="null" (ngModelChange)="carry(connection, row.net, $event)" data-pcb-pin-carry>
-                <option [ngValue]="null">{{ 'app.pcbPinCarry' | t }}</option>
+                <option value="">{{ 'app.pcbPinCarry' | t }}</option>
                 @for (other of elsewhere(); track other.id) {
                   <option [ngValue]="other.id">{{ titleOf(other) }}</option>
                 }
               </bs-select>
+            }
+            @if (row.extra) {
+              <button type="button" [color]="colors.secondary" [title]="'app.pcbPinFreeTitle' | t" (click)="free(connection, row.number)" data-pcb-pin-free>{{ 'app.pcbPinFree' | t }}</button>
             }
             <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="picked.set(null)">{{ 'common.cancel' | t }}</button>
           </div>
@@ -245,7 +248,8 @@
           @for (net of supplies(); track net.id) {
             <li [attr.data-pcb-supply]="net.name">
               <span class="what"><span>{{ net.name }}</span></span>
-              <input type="number" min="0" step="any" class="ampere" [title]="'app.pcbSupplyCurrentTitle' | t" [attr.aria-label]="filled('app.pcbSupplyCurrent', net.name)" [value]="net.current > 0 ? net.current : ''" placeholder="A" (change)="boards().markNet(net.name, { current: ampereOf($event) })" data-pcb-supply-current />
+              <input type="number" min="0" step="any" class="ampere" [title]="'app.pcbSupplyCurrentTitle' | t" [attr.aria-label]="filled('app.pcbSupplyCurrent', net.name)" [value]="net.current > 0 ? net.current : ''" (change)="boards().markNet(net.name, { current: ampereOf($event) })" data-pcb-supply-current />
+              <span aria-hidden="true">A</span>
               @if (net.marked) {
                 <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbSupplyUnmark' | t" [attr.aria-label]="'app.pcbSupplyUnmark' | t" (click)="boards().markNet(net.name, { supply: false })" data-pcb-supply-unmark><spark-icon name="trash" /></button>
               }
@@ -254,12 +258,16 @@
         </ul>
       }
       @if (others().length > 0) {
-        <bs-select [title]="'app.pcbSupplyMarkTitle' | t" [ngModel]="null" (ngModelChange)="$event === null || boards().markNet($event, { supply: true })" data-pcb-supply-mark>
-          <option [ngValue]="null">{{ 'app.pcbSupplyMark' | t }}</option>
-          @for (net of others(); track net.id) {
-            <option [ngValue]="net.name">{{ net.name }}</option>
-          }
-        </bs-select>
+        <span class="buttons">
+          <button type="button" [color]="colors.secondary" [title]="'app.pcbSupplyMarkTitle' | t" data-pcb-supply-mark>
+            {{ 'app.pcbSupplyMark' | t }}
+            <bs-dropdown-menu *bsDropdown (itemSelect)="markSupply($event.value)">
+              @for (net of others(); track net.id) {
+                <bs-dropdown-item [value]="net.name" [attr.data-pcb-supply-choice]="net.name">{{ net.name }}</bs-dropdown-item>
+              }
+            </bs-dropdown-menu>
+          </button>
+        </span>
       }
     </section>
   </bs-form>

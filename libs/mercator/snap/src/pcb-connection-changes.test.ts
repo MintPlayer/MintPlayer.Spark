@@ -37,6 +37,15 @@ describe('changing a connection', () => {
     expect(changeConnection(implementation, { do: 'swap', connection: 21, contacts: [1, 11] }, ids())).toBe('unknown');
   });
 
+  it('makes a contact spare that its net has beside another, and never a net its last', () => {
+    const { implementation, connection } = stacked();
+    connection.contacts.push(Object.assign(new PcbContact(), { number: 5, net: 11 }));
+    expect(changeConnection(implementation, { do: 'free', connection: 21, contact: 1 }, ids())).toBeNull();
+    expect([1, 5].map((number) => contactNet(connection.contacts, number))).toEqual([0, 11]);
+    expect(changeConnection(implementation, { do: 'free', connection: 21, contact: 5 }, ids())).toBe('unknown');
+    expect(changeConnection(implementation, { do: 'free', connection: 21, contact: 1 }, ids())).toBe('unknown');
+  });
+
   it('is as large as the user wants, with room for every net', () => {
     const { implementation, connection } = stacked();
     expect(changeConnection(implementation, { do: 'pins', connection: 21, pins: 4 }, ids())).toBeNull();

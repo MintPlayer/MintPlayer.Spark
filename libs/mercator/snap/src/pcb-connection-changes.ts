@@ -18,6 +18,8 @@ export type ConnectionChange =
   | { readonly do: 'current'; readonly connection: number; readonly current: number }
   /** Two contacts change nets; one of them may be spare. */
   | { readonly do: 'swap'; readonly connection: number; readonly contacts: readonly [number, number] }
+  /** A contact that its net has beside another one becomes spare. A supply takes it again when its current needs it. */
+  | { readonly do: 'free'; readonly connection: number; readonly contact: number }
   /** A net goes over another connection. */
   | { readonly do: 'carry'; readonly connection: number; readonly net: number; readonly to: number }
   /** Its connectors that the user took off a board are put there again. */
@@ -98,6 +100,10 @@ export function changeConnection(implementation: PcbImplementation, change: Conn
     if (![a, b].every((number) => number >= 1 && number <= connection.pins)) return 'unknown';
     for (const contact of connection.contacts) contact.number = contact.number === a ? b : contact.number === b ? a : contact.number;
     connection.contacts.sort((one, other) => one.number - other.number);
+  } else if (change.do === 'free') {
+    const net = contactNet(connection.contacts, change.contact);
+    if (net === 0 || connection.contacts.filter((contact) => contact.net === net).length < 2) return 'unknown';
+    connection.contacts = connection.contacts.filter(({ number }) => number !== change.contact);
   } else {
     const to = implementation.connections.find(({ id }) => id === change.to);
     if (to === undefined || to === connection || !connection.contacts.some(({ net }) => net === change.net)) return 'unknown';

@@ -44,6 +44,8 @@ export class PcbChecksPanelComponent {
   readonly links = input(0);
   /** A board's name for a check of one; empty in a design with a single board. */
   readonly boardName = input<(board: number | null) => string>(() => '');
+  /** Puts the names of the boards in a check's text. */
+  readonly withNames = input<(text: string) => string>((text) => text);
   readonly run = output<void>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();
@@ -66,7 +68,7 @@ export class PcbChecksPanelComponent {
   }
 
   protected text(marker: PcbMarker): string {
-    return markerText(marker, (key) => this.lang.t(key));
+    return this.withNames()(markerText(marker, (key) => this.lang.t(key)));
   }
 
   protected typed(event: Event): string {

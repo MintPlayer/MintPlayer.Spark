@@ -5,6 +5,7 @@ import { stackNets, suggestedOrders, type ConnectionChange, type StackOrder } fr
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsDropdownDirective, BsDropdownItemComponent, BsDropdownMenuComponent } from '@mintplayer/ng-bootstrap/dropdown';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
@@ -23,7 +24,21 @@ import type { PcbBoardsPage } from './pcb-boards-page';
  */
 @Component({
   selector: 'app-pcb-connections-panel',
-  imports: [BsAlertComponent, BsButtonTypeDirective, BsFormComponent, BsFormControlDirective, BsSelectComponent, BsSelectOption, BsTableComponent, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  imports: [
+    BsAlertComponent,
+    BsButtonTypeDirective,
+    BsDropdownDirective,
+    BsDropdownItemComponent,
+    BsDropdownMenuComponent,
+    BsFormComponent,
+    BsFormControlDirective,
+    BsSelectComponent,
+    BsSelectOption,
+    BsTableComponent,
+    FormsModule,
+    SparkIconComponent,
+    TranslateKeyPipe,
+  ],
   templateUrl: './pcb-connections-panel.component.html',
   styleUrl: './pcb-connections-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +87,10 @@ export class PcbConnectionsPanelComponent {
 
   protected readonly supplies = computed(() => (this.wiring()?.nets ?? []).filter(({ supply }) => supply));
   protected readonly others = computed(() => (this.wiring()?.nets ?? []).filter(({ supply, name }) => !supply && name !== ''));
+
+  protected markSupply(net: unknown): void {
+    this.boards().markNet(String(net), { supply: true });
+  }
 
   protected choose(id: number): void {
     this.chosenId.set(id);
@@ -137,6 +156,11 @@ export class PcbConnectionsPanelComponent {
   protected carry(connection: PcbConnectionRow, net: number, to: number | null): void {
     this.picked.set(null);
     if (to !== null) this.change({ do: 'carry', connection: connection.id, net, to });
+  }
+
+  protected free(connection: PcbConnectionRow, contact: number): void {
+    this.picked.set(null);
+    this.change({ do: 'free', connection: connection.id, contact });
   }
 
   /** The boards of a stack from the top down, as they lie. */

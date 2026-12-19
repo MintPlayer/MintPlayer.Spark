@@ -2943,7 +2943,13 @@ export class DrawingViewerComponent implements PartsHost {
     this.send({ type: 'duplicateShapes', seq: ++this.clipSeq, owner: layout.owner, name: 'duplicate', entities, offset: [step, step] });
   }
 
-  /** The text of a clipboard message: its `{0}`, `{1}` filled in. */
+  /** Logs a message's key with its values after colons, which fill `{0}`, `{1}` in the text. */
+  private logMessage(message: string): void {
+    const [key, ...values] = message.split(':');
+    this.log(this.pcbBoards.withNames(this.clipText(key, ...values)));
+  }
+
+  /** The text of a message: its `{0}`, `{1}` filled in. */
   private clipText(key: string, ...values: (string | number)[]): string {
     return values.reduce<string>((text, value, i) => text.replace(`{${i}}`, String(value)), this.lang.t(keyOf('message', key)));
   }
@@ -4540,8 +4546,7 @@ export class DrawingViewerComponent implements PartsHost {
       },
       // A message may carry numbers after colons: `{0}`, `{1}` in the text take them (FITPOINTS' pairs and distance).
       say: (message) => {
-        const [key, ...values] = message.split(':');
-        this.log(values.reduce((text, value, i) => text.replace(`{${i}}`, value), this.lang.t(keyOf('message', key))));
+        this.logMessage(message);
       },
       apply: (op) => this.applyOp(op),
       // Styles PRD D27: the symbol Insert symbol places.
@@ -7121,8 +7126,7 @@ export class DrawingViewerComponent implements PartsHost {
         // What a kernel tool could not do (M5c): trim found nothing to cut, a fillet's radius is too large.
         // A key may carry numbers after colons (OVERKILL's counts, M5e): `{0}`, `{1}` in the text take them.
         for (const said of message.said) {
-          const [key, ...numbers] = said.split(':');
-          this.log(numbers.reduce((text, n, i) => text.replace(`{${i}}`, n), this.lang.t(keyOf('message', key))));
+          this.logMessage(said);
         }
         this.history.set(message.history);
         this.metrics.edits.push(message.ms);
@@ -7327,8 +7331,7 @@ export class DrawingViewerComponent implements PartsHost {
         return;
       case 'said': {
         // A message may carry numbers after colons, as the edited ones do (`xrefsNotShown:2`).
-        const [key, ...fills] = message.message.split(':');
-        this.log(fills.reduce((text, value, i) => text.replace(`{${i}}`, value), this.lang.t(keyOf('message', key))));
+        this.logMessage(message.message);
         return;
       }
       case 'save':

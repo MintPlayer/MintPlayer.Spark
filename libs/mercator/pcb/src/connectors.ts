@@ -104,6 +104,11 @@ export function connectorFootprint(connector: Connector): PackFootprint {
   }
   for (const shape of footprint.shapes) shape.points = shape.points.map((value, at) => value + (at % 2 === 0 ? dx : dy));
   footprint.name = connectorName(connector);
+  // Its name is its value: along the connector and no longer than it, as it would run over the parts beside it.
+  const [, y0, , y1] = connectorBox(connector);
+  for (const shape of footprint.shapes) {
+    if (shape.text === '{Value}') Object.assign(shape, { rotation: Math.PI / 2, height: Math.max(0.3, Math.min(0.8, (y1 - y0) / footprint.name.length)) });
+  }
   footprint.keywords = footprint.name;
   footprint.description = `${MOUNT_NAMES[mount].replace('_', ' ')} ${rows}x${pins / rows}, ${pitch} mm pitch, made by Mercator`;
   // A plain box in the fab outline: the wizard's own header is built about the middle, and this one's middle is elsewhere.

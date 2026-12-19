@@ -13,6 +13,7 @@ import {
 } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBlockFacts, PcbBoardState, PcbFootprintFacts, PcbLayoutFacts, PcbNetAbout, PcbPartPlace, PcbPickFacts } from '../annotate/annotation.protocol';
+import { withRefs } from './board-refs';
 import { netLines } from './connections';
 import { ON_NO_BOARD, type BoardPlace, type DesignBoards } from './design-boards';
 
@@ -257,6 +258,10 @@ export class PcbBoardsPage {
     while (taken.has(numbered(n).toUpperCase())) n++;
     this.host.modify('pcbSplitOutline', [], { kind: 'pcb', op: { op: 'splitOutline', name: numbered(n) } });
   }
+
+  /** A message of the worker with the names of the boards and implementations in it. */
+  readonly withNames = (text: string): string =>
+    withRefs(text, (kind, id) => (kind === 'board' ? this.boardName(id) : (this.implementations().find((one) => one.id === id)?.name ?? '')));
 
   /** A check's board by its name, when the design has several (D6). */
   readonly markerBoard = (id: number | null): string => (id === null || this.host.boards.all().length < 2 ? '' : this.boardName(id));

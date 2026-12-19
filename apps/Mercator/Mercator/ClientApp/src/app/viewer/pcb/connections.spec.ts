@@ -5,7 +5,7 @@ import { connectionTitle, connectorChoices, netLines, passing, sizesOf } from '.
 // docs/mercator_multi_board_PRD.md D17, D45: how the page names the connections between boards.
 
 const plugs: PcbConnectionRow['plugs'] = ['J1', 'J2'].map((designator, at) => ({ part: at, board: at + 1, designator, connector: '', state: 'placed' }));
-const contacts = (nets: readonly number[]): PcbConnectionRow['contacts'] => nets.map((net, at) => ({ number: at + 1, net, name: '', supply: false, users: [], pads: [], uses: ['used', net === 7 ? 'passes' : 'used'] }));
+const contacts = (nets: readonly number[]): PcbConnectionRow['contacts'] => nets.map((net, at) => ({ number: at + 1, net, name: '', supply: false, extra: false, users: [], pads: [], uses: ['used', net === 7 ? 'passes' : 'used'] }));
 
 describe('a connection', () => {
   it('is named by its connectors until it has a name', () => {

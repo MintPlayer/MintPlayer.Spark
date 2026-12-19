@@ -210,6 +210,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it leaves:** components that are only on this board stay where they are. With another footprint (D42) the place comes over and the tracks don't.
   - **It shows first what it will do,** on the board: what moves, what stays, and what would come to stand on something else. Then it is one undo step.
   - **Again later:** used a second time it lists only what differs since, so a change on one Main reaches the other with two clicks. A locked component stays.
+  - **The connectors stay too:** each implementation has connectors of its own, at the place of its own connection (D9). Tracks to them don't come over.
   - **Headers that Mercator made** belong to one implementation (D9), so they have no counterpart by id. One is only taken over when it carries exactly the same signals.
   - Nothing like it exists yet.
 - **D39 (owner, 2026-12-19) — No backward compatibility.** PCB designs saved before this need not open afterwards. A design from before gets a clear message, never a half-read
@@ -356,8 +357,15 @@ On the owner's regulator design, its enclosure and its project, with a second te
   has the most ways to go wrong.
 - **D16 — The design's check** lists, beside ERC and DRC: a symbol that doesn't split the circuit (D44); a component without a board; two connectors that don't mate; pins that don't agree; too little
   current; a supply with no source on a board; a header that can't grow any more (D11); a cable shorter than the way between its ends (with an enclosure).
+  - **As built** (`worker/pcb-connection-state.ts`): a net without a pin, a supply with too few pins for its current, a supply that no connection takes to a board that uses it, a connector that is not on its
+    board, and one on a frozen board that is not as its connection is now. Connectors that don't mate and pins that don't agree can't occur: Mercator makes both ends from one pin table (D12, D14). The cable's length
+    comes with the enclosure (M5).
 - **D17 — A connection is visible where you work:** a "Connections" window with the pin tables; on the schematic each pin of the symbol (D44) says where it goes in the chosen implementation ("Display,
   J4 pin 5"), or "same board"; on a board, its name at the connector. Choosing a net lights it up on every board.
+  - **As built:** the window is `viewer/pcb/pcb-connections-panel.component.ts`, opened from the Board window, the tools and CONNECTIONS. Its facts come with the board's state, and its changes are one op,
+    `connection` (`snap/src/pcb-connection-changes.ts`). Where a pin goes is said at the pointer (D45) and not drawn beside every pin: a symbol with eight wires would get sixteen texts that change with the
+    implementation in view. The window lists the pins for who wants them all. The supplies with their currents stand in the same window (D13, D44).
+  - **A connector's side in a stack follows from the stack's order,** so FLIP leaves it alone and says so.
 
 - **D37 (owner, 2026-12-19) — A shared connector has one position, and a move is tried on every board.** "Attempting a move, and if not possible, causing a 'conflict'". The
   rest is Claude's reading of it:
@@ -381,10 +389,12 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **A click keeps it lit,** also while moving to another tab. On a touch screen, which has no hover, a tap does this.
   - **Both sides of a symbol show the net's name,** so the schematic can be read without pointing, and on paper.
   - Selecting already lights up a net on the sheets and the board (`worker/pcb-probe.ts`). It has to learn about several boards.
+  - **As built:** the pointer rests 120 ms on a wire, pin, track or via, with no command running, and the worker finds the net there. The label has a line for each board, "Main: U1.4, J2.5", with the
+    connectors last, as they say where the net goes on. A net of more than eight parts on a board is counted ("and 12 more").
 - **D46 (owner, 2026-12-19) — Unrouted lines lead to the header.** On a board, a net that goes to another one has the header's pin as one of its ends, so the unrouted line runs from the component to
   that pin. This follows from D6 and D9 with two additions:
   - **Before the header is placed** there would be no line at all, because the net has one pad there (F30). So the header is placed at the edge at once, and "what is left" names one that isn't.
-  - **At the header's pin** stands where it goes on: "Display, J4.5".
+  - **At the header's pin** stands where it goes on: "Display, J4.5". As built, the label at the pointer says it (D45).
 
 ### 4.3 Suggest a split
 
@@ -603,10 +613,11 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - [x] the connectors' footprints and which pin meets which (D12, D14, S4): `pcb/src/connectors.ts`;
   - [x] the plan: pins, growth, supplies, stacks and cables (D11, D13, S6, S14): `snap/src/pcb-connections.ts`;
   - [x] the connectors on the boards: a free place, one position over a stack, tracks that follow (D37, D46, S13): `snap/src/pcb-connector-place.ts`, `worker/pcb-connect.ts`;
-  - [ ] the Connections window: kind, connector, size, pins, the stack's order (D13, D17, D41);
-  - [ ] the checks (D16);
-  - [ ] a net lit up everywhere, with its label, and where a pin of the symbol or the connector goes (D17, D45, D46);
-  - [ ] texts, E2E, the check by hand.
+  - [x] the Connections window: kind, connector, size, pins, the stack's order, the supplies (D13, D17, D41): `viewer/pcb/pcb-connections-panel.component.ts`, `snap/src/pcb-connection-changes.ts`;
+  - [x] the checks (D16): `worker/pcb-connection-state.ts`;
+  - [x] a net lit up everywhere, with its label, and where a pin of the symbol or the connector goes (D17, D45, D46): `worker/pcb-probe.ts`, `viewer/pcb/connections.ts`;
+  - [x] the texts;
+  - [ ] specs, E2E, the check by hand.
 - [ ] M3: working at the same time.
 - [ ] M4: projects.
 - [ ] M5: the enclosure and the project in 3D.
@@ -617,7 +628,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 Known and not done yet. A line goes when it is.
 
-- **Nets in the interface:** marking a net as a supply, or as one to keep together (the op `netMarks` exists, nothing starts it).
+- **Nets in the interface:** marking a net as one to keep together (the op `netMarks` can do it, nothing starts it). It comes with "Suggest a split" (M6). A supply is marked in the Connections window.
 - **Specs of the app that still build a design the old way:** `pcb-arrange`, `pcb-move-parts`, `enclosure`, `enclosures`, `document-links`, `pcb-design-parts`, `remote-save`, `pcb-board-overlay`, `pcb-layers`,
   `board-todo`, `pcb-checks-state`, `pcb-outputs`, `sketch-panes`, `page-frames`, `tool-presets`. In the libraries: `render/src/layouts.test.ts`, `document-link-commands.test.ts`, the ties' and sheet plans' tests, and the
   golden `cad/conformance/records-schema.golden.txt`.
@@ -650,6 +661,8 @@ Known and not done yet. A line goes when it is.
 
 ## 11. Log
 
+- **2026-12-19** — The Connections window, the checks of the connections and the light on a net built (§8). Decided on the way: where a pin goes is said at the pointer and in the window, not drawn (D17); a new connector
+  may take the place of the one that the same change takes away.
 - **2026-12-19** — M2's core built: the model, the connectors, the plan and the placing (§8). Decided on the way: Mercator's own connectors (D14, S5 dropped), boards are plugged into each other by
   default (D9), the checks after a move and not during it (D37). Found: what follows a command read the design as it was before it when a plan had taken a board away; it now reads it as the command leaves it
   (`cad/src/pcb-design-after.ts`).
