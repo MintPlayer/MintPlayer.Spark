@@ -66,7 +66,7 @@ export const completeSymbolRun: CommandRun = async (io) => {
   if (symbol !== undefined) io.modify('pcbCompleteSymbol', [symbol], { kind: 'pcb', op: { op: 'completeSymbol', handle: symbol.handle } });
 };
 
-/** NEWBOARD, NEWIMPLEMENTATION (D2, D42), and the name of one that is there. */
+/** NEWBOARD, IMPLEMENTATION (D2, D42), and the name of one that is there. */
 export const boardFormCommand =
   (about: BoardFormRequest): CommandRun =>
   async (io) => {

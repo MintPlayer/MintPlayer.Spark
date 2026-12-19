@@ -112,6 +112,14 @@ export function putContact(connection: PcbConnection, net: number): boolean {
 /** Up to this many contacts stand in a single row. */
 const ONE_ROW = 4;
 
+/** The size of a new connection that so many contacts go over: about one spare in ten, and one row as long as it is short. */
+export function sizeConnection(connection: PcbConnection, contacts: number): void {
+  const family = connectorFamily(connection.family);
+  const pins = contacts + Math.max(1, Math.ceil(contacts / 10));
+  connection.rows = pins <= ONE_ROW && family.rows.includes(1) ? 1 : 2;
+  connection.pins = connectorSize(family, connection.rows, pins);
+}
+
 /** The connections of an implementation as they change, with what each question needs of them. */
 class Wiring {
   readonly stacks: PcbStack[];
@@ -324,10 +332,7 @@ export function planConnections(ask: ConnectionsAsk): ConnectionsPlan {
   for (const [connection, nets] of wiring.made) {
     if (!wiring.connections.includes(connection)) continue;
     const order = contactOrder([...nets].map((id) => netOf.get(id)!), connection);
-    const spare = Math.max(1, Math.ceil(order.length / 10));
-    const family = connectorFamily(connection.family);
-    connection.rows = order.length + spare <= ONE_ROW && family.rows.includes(1) ? 1 : 2;
-    connection.pins = connectorSize(family, connection.rows, order.length + spare);
+    sizeConnection(connection, order.length);
     connection.contacts = order.slice(0, connection.pins).map((net, at) => Object.assign(new PcbContact(), { number: at + 1, net }));
   }
 

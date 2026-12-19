@@ -51,7 +51,7 @@ export class PcbBoardPanelComponent {
   /** The design's boards (multi-board PRD D2, D42). */
   readonly boards = input.required<PcbBoardsPage>();
   readonly form = output<BoardFormRequest>();
-  /** A command of the boards: NEWBOARD, SENDTOBOARD, NEWIMPLEMENTATION, TAKELAYOUT, CONNECTIONS. */
+  /** A command of the boards: NEWBOARD, SENDTOBOARD, IMPLEMENTATION, TAKELAYOUT, CONNECTIONS. */
   readonly command = output<'pcbNewBoard' | 'pcbSend' | 'pcbNewImplementation' | 'pcbTakeLayout' | 'pcbConnections'>();
   /** A part of the tray, by its id, to another board. */
   readonly send = output<number>();

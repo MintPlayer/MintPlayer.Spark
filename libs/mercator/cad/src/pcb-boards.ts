@@ -75,20 +75,6 @@ export function boardsBeside(design: PcbDesign, board: PcbBoard): PcbBoard[] {
   return implementation === null ? [board] : boardsOf(design, implementation);
 }
 
-/**
- * Where a part is in an implementation: a board's id, `ON_NO_BOARD`, or null when nobody chose yet (D3). Its own choice comes first, then
- * its sheets': they count when they agree. With one board every part is on it.
- */
-export function boardOfPart(implementation: PcbImplementation, part: number, sheets: readonly string[]): number | null {
-  const own = implementation.parts.find((choice) => choice.part === part);
-  const known = (id: number): boolean => id === ON_NO_BOARD || implementation.boards.includes(id);
-  if (own !== undefined && known(own.board)) return own.board;
-  if (implementation.boards.length === 1) return implementation.boards[0];
-  const chosen = new Set(sheets.map((sheet) => implementation.sheets.find((choice) => sameName(choice.sheet, sheet))?.board ?? null));
-  const [only] = chosen;
-  return chosen.size === 1 && only !== null && known(only) ? only : null;
-}
-
 /** The footprint a part has in an implementation: the one chosen there, else the schematic's (D42). */
 export const footprintOfPart = (implementation: PcbImplementation, part: number, own: string): string =>
   implementation.footprints.find((choice) => choice.part === part)?.footprint ?? own;

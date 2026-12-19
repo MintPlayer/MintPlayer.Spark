@@ -16,7 +16,6 @@ import {
   boardById,
   boardCopperLayers,
   boardOfOwner,
-  boardOfPart,
   boardOfSpace,
   boardSpace,
   boardsBeside,
@@ -126,41 +125,19 @@ describe('an implementation', () => {
   });
 });
 
-describe('the board of a part', () => {
-  it('is its own choice, else its sheets’ when they agree, else none yet', () => {
+describe('the choice of a board', () => {
+  it('is one per part, and one per sheet whatever the letters, until it is taken back', () => {
     const { pcb, main, display } = design();
     const [implementation] = pcb.implementations;
-    expect(boardOfPart(implementation, 7, ['Power'])).toBeNull();
+    sendParts(implementation, [7, 5], display.id);
+    sendParts(implementation, [7], ON_NO_BOARD);
+    expect(implementation.parts.map(({ part, board }) => [part, board])).toEqual([[5, display.id], [7, ON_NO_BOARD]]);
     sendSheet(implementation, 'Power', main.id);
     sendSheet(implementation, 'Screen', display.id);
-    expect(boardOfPart(implementation, 7, ['POWER'])).toBe(main.id);
-    expect(boardOfPart(implementation, 7, ['Power', 'Screen'])).toBeNull();
-    expect(boardOfPart(implementation, 7, ['Power', 'Other'])).toBeNull();
-    expect(boardOfPart(implementation, 7, [])).toBeNull();
-    sendParts(implementation, [7, 5], display.id);
-    expect(boardOfPart(implementation, 7, ['Power'])).toBe(display.id);
-    sendParts(implementation, [7], ON_NO_BOARD);
-    expect(boardOfPart(implementation, 7, ['Power'])).toBe(ON_NO_BOARD);
-    expect(implementation.parts.map(({ part }) => part)).toEqual([5, 7]);
+    sendSheet(implementation, 'POWER', display.id);
+    expect(implementation.sheets.map(({ board }) => board)).toEqual([display.id, display.id]);
     sendSheet(implementation, 'power', null);
     expect(implementation.sheets.map(({ sheet }) => sheet)).toEqual(['Screen']);
-  });
-
-  it('is the only board there is, unless the part was taken off it', () => {
-    const { pcb, small } = design();
-    const [, implementation] = pcb.implementations;
-    expect(boardOfPart(implementation, 7, ['Power'])).toBe(small.id);
-    sendParts(implementation, [7], ON_NO_BOARD);
-    expect(boardOfPart(implementation, 7, ['Power'])).toBe(ON_NO_BOARD);
-  });
-
-  it('is not a board that is gone', () => {
-    const { pcb, display } = design();
-    const [implementation] = pcb.implementations;
-    sendParts(implementation, [7], display.id);
-    implementation.boards = implementation.boards.filter((id) => id !== display.id);
-    implementation.boards.push(999);
-    expect(boardOfPart(implementation, 7, [])).toBeNull();
   });
 });
 

@@ -1,13 +1,13 @@
 import { PcbConnection, PcbConnectionKind, PcbContact, PcbPlug, PcbStack, PcbStackBoard, type PcbDesign, type PcbImplementation } from '@mintplayer/mercator-cad';
 import { CONNECTOR_FAMILIES, connectorFamily, connectorSize } from '@mintplayer/mercator-pcb';
-import { onStackBoard, plugConnector, putContact, stackOfConnection } from './pcb-connections';
+import { onStackBoard, plugConnector, putContact, sizeConnection, stackOfConnection } from './pcb-connections';
 
 // What the user changes about the connections between boards (docs/mercator_multi_board_PRD.md D11, D13, D17, D41), on the implementation itself. The plan
 // (`planConnections`) then works out the rest: the supplies, the connectors each board needs, and which signals still wait.
 
 export type ConnectionChange =
-  /** A connection of the user's own, beside those Mercator makes. */
-  | { readonly do: 'new'; readonly boards: readonly [number, number]; readonly kind: PcbConnectionKind }
+  /** A connection of the user's own, beside those Mercator makes: for so many nets, or with ten pins when nobody knows yet. */
+  | { readonly do: 'new'; readonly boards: readonly [number, number]; readonly kind: PcbConnectionKind; readonly nets?: number }
   /** Without it, its signals go over another connection, or over a new one. */
   | { readonly do: 'delete'; readonly connection: number }
   | { readonly do: 'name'; readonly connection: number; readonly name: string }
@@ -62,9 +62,9 @@ export function changeConnection(implementation: PcbImplementation, change: Conn
     if (stacked && stack === null) return 'twoStacks';
     const family = CONNECTOR_FAMILIES.find(({ kind }) => kind === (stacked ? 'stacked' : 'ribbon'))!;
     const plugs = change.boards.map((board) => Object.assign(new PcbPlug(), { part: take(), board }));
-    implementation.connections.push(
-      Object.assign(new PcbConnection(), { id: take(), kind: change.kind, family: family.key, rows: 2, pins: connectorSize(family, 2, 10), plugs, stack: stack?.id ?? 0, own: true }),
-    );
+    const made = Object.assign(new PcbConnection(), { id: take(), kind: change.kind, family: family.key, rows: 2, pins: connectorSize(family, 2, 10), plugs, stack: stack?.id ?? 0, own: true });
+    if (change.nets !== undefined) sizeConnection(made, change.nets);
+    implementation.connections.push(made);
     return null;
   }
   if (change.do === 'order' || change.do === 'flip') {

@@ -208,8 +208,10 @@ export class PcbConnectionsPanelComponent {
     this.change({ do: 'new', boards: [adding.from, adding.to], kind: adding.kind });
   }
 
+  /** A connection for the supplies that stand apart between two boards. */
   protected join([from, to]: readonly [number, number]): void {
-    this.change({ do: 'new', boards: [from, to], kind: PcbConnectionKind.Stacked });
+    const nets = this.wiring()?.apart.filter(({ boards }) => boards.includes(from) && boards.includes(to)).length ?? 1;
+    this.change({ do: 'new', boards: [from, to], kind: PcbConnectionKind.Stacked, nets });
   }
 
   protected useText(row: PcbContactRow, at: number): string {

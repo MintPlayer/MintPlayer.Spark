@@ -71,6 +71,16 @@ describe('changing a connection', () => {
     expect(connection.contacts).toHaveLength(4);
   });
 
+  it('is as large as the nets it is made for, when those are known', () => {
+    const { implementation } = stacked();
+    const size = (nets: number): number[] => {
+      changeConnection(implementation, { do: 'new', boards: [MAIN, DISPLAY], kind: PcbConnectionKind.Stacked, nets }, ids());
+      const { rows, pins } = implementation.connections[implementation.connections.length - 1];
+      return [rows, pins];
+    };
+    expect([size(1), size(3), size(4), size(12)]).toEqual([[1, 2], [1, 4], [2, 6], [2, 14]]);
+  });
+
   it('plugs boards into each other that a cable joined, unless each is in a stack of its own', () => {
     const { implementation } = stacked();
     expect(changeConnection(implementation, { do: 'new', boards: [DISPLAY, POWER], kind: PcbConnectionKind.Ribbon }, ids())).toBeNull();

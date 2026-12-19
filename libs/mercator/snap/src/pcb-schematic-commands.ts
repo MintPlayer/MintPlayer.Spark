@@ -225,7 +225,7 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbNewBoard', group: 'draw', aliases: ['NEWBOARD'], run: boardFormCommand({ form: 'newBoard' }) },
   { id: 'pcbSend', group: 'draw', aliases: ['SENDTOBOARD'], run: sendToBoardCommand() },
   { id: 'pcbFootprint', group: 'draw', aliases: ['CHOOSEFOOTPRINT'], run: footprintRun },
-  { id: 'pcbNewImplementation', group: 'draw', aliases: ['NEWIMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
+  { id: 'pcbNewImplementation', group: 'draw', aliases: ['IMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
   boardCommand('pcbTakeLayout', 'TAKELAYOUT', takeLayoutRun),
 ];
 

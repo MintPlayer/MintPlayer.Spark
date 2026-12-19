@@ -2290,12 +2290,12 @@
     "cmdPcbBoardSymbol": {
       "en": "Board connection symbol",
       "fr": "Symbole de liaison entre cartes",
-      "nl": "Bordverbindingssymbool"
+      "nl": "Printverbindingssymbool"
     },
     "cmdPcbBoardSymbolTitle": {
       "en": "Mark where the selected wires may lead to another board (BOARDSYMBOL)",
       "fr": "Marquer où les fils choisis peuvent mener à une autre carte (BOARDSYMBOL)",
-      "nl": "Aanduiden waar de gekozen draden naar een ander bord mogen gaan (BOARDSYMBOL)"
+      "nl": "Aanduiden waar de gekozen draden naar een andere print mogen gaan (BOARDSYMBOL)"
     },
     "cmdPcbBody3d": {
       "en": "3D body",
@@ -2340,7 +2340,7 @@
     "cmdPcbCompleteSymbolTitle": {
       "en": "Put the wires that still run around a board connection symbol through one too (COMPLETESYMBOL)",
       "fr": "Faire passer aussi par un symbole les fils qui contournent encore un symbole de liaison (COMPLETESYMBOL)",
-      "nl": "De draden die nog rond een bordverbindingssymbool lopen er ook door laten gaan (COMPLETESYMBOL)"
+      "nl": "De draden die nog rond een printverbindingssymbool lopen er ook door laten gaan (COMPLETESYMBOL)"
     },
     "cmdPcbConnections": {
       "en": "Connections",
@@ -2350,7 +2350,7 @@
     "cmdPcbConnectionsTitle": {
       "en": "Show what joins the boards: the connectors, their pins and the stack (CONNECTIONS)",
       "fr": "Montrer ce qui relie les cartes : les connecteurs, leurs broches et la pile (CONNECTIONS)",
-      "nl": "Tonen wat de borden verbindt: de connectoren, hun pinnen en de stapel (CONNECTIONS)"
+      "nl": "Tonen wat de printplaten verbindt: de connectoren, hun pinnen en de stapel (CONNECTIONS)"
     },
     "cmdPcbDiffPair": {
       "en": "Differential pair",
@@ -2600,12 +2600,12 @@
     "cmdPcbNewBoard": {
       "en": "New board",
       "fr": "Nouvelle carte",
-      "nl": "Nieuw bord"
+      "nl": "Nieuwe print"
     },
     "cmdPcbNewBoardTitle": {
       "en": "Add a board to this design (NEWBOARD)",
       "fr": "Ajouter une carte à ce circuit (NEWBOARD)",
-      "nl": "Een bord toevoegen aan dit ontwerp (NEWBOARD)"
+      "nl": "Een print toevoegen aan dit ontwerp (NEWBOARD)"
     },
     "cmdPcbNewImplementation": {
       "en": "New implementation",
@@ -2613,9 +2613,9 @@
       "nl": "Nieuwe uitvoering"
     },
     "cmdPcbNewImplementationTitle": {
-      "en": "Build this schematic in another way, with boards of its own (NEWIMPLEMENTATION)",
-      "fr": "Réaliser ce schéma d'une autre façon, avec ses propres cartes (NEWIMPLEMENTATION)",
-      "nl": "Dit schema op een andere manier uitvoeren, met eigen borden (NEWIMPLEMENTATION)"
+      "en": "Build this schematic in another way, with boards of its own (IMPLEMENTATION)",
+      "fr": "Réaliser ce schéma d'une autre façon, avec ses propres cartes (IMPLEMENTATION)",
+      "nl": "Dit schema op een andere manier uitvoeren, met eigen printplaten (IMPLEMENTATION)"
     },
     "cmdPcbNoConnect": {
       "en": "No connect",
@@ -2815,12 +2815,12 @@
     "cmdPcbSend": {
       "en": "Send to board",
       "fr": "Envoyer vers une carte",
-      "nl": "Naar bord sturen"
+      "nl": "Naar print sturen"
     },
     "cmdPcbSendTitle": {
       "en": "Send parts to another board, with what belongs to them (SENDTOBOARD)",
       "fr": "Envoyer des composants vers une autre carte, avec ce qui va avec (SENDTOBOARD)",
-      "nl": "Onderdelen naar een ander bord sturen, met wat erbij hoort (SENDTOBOARD)"
+      "nl": "Onderdelen naar een andere print sturen, met wat erbij hoort (SENDTOBOARD)"
     },
     "cmdPcbSheetSymbol": {
       "en": "Sheet symbol",
@@ -2850,7 +2850,7 @@
     "cmdPcbSplitOutline": {
       "en": "Make a board of the second outline",
       "fr": "Faire une carte du deuxième contour",
-      "nl": "Een bord maken van de tweede omtrek"
+      "nl": "Een print maken van de tweede omtrek"
     },
     "cmdPcbStackup": {
       "en": "Stack-up",
@@ -2875,7 +2875,7 @@
     "cmdPcbTakeLayoutTitle": {
       "en": "Put the parts of this board where they stand on a board of another implementation (TAKELAYOUT)",
       "fr": "Placer les composants de cette carte là où ils sont sur une carte d'une autre réalisation (TAKELAYOUT)",
-      "nl": "De onderdelen van dit bord zetten waar ze staan op een bord van een andere uitvoering (TAKELAYOUT)"
+      "nl": "De onderdelen van deze print zetten waar ze staan op een print van een andere uitvoering (TAKELAYOUT)"
     },
     "cmdPcbTeardrops": {
       "en": "Teardrops",
@@ -5477,7 +5477,7 @@
     "enclosureDesignTitle": {
       "en": "The designs of the boards in here",
       "fr": "Les conceptions des cartes qui s'y trouvent",
-      "nl": "De ontwerpen van de borden hierin"
+      "nl": "De ontwerpen van de printplaten hierin"
     },
     "enclosureFollows": {
       "en": "The two stay in step: the board in it follows your design, and a cut-out you tie to a connector moves along with it.",
@@ -5537,12 +5537,12 @@
     "ercCodeBoardSymbolOpen": {
       "en": "Board connection symbol: {0} still joins its two sides, between {1} and {2}",
       "fr": "Symbole de liaison : {0} relie encore ses deux côtés, entre {1} et {2}",
-      "nl": "Bordverbindingssymbool: {0} verbindt de twee kanten nog, tussen {1} en {2}"
+      "nl": "Printverbindingssymbool: {0} verbindt de twee kanten nog, tussen {1} en {2}"
     },
     "ercCodeBoardSymbolSamePart": {
       "en": "Board connection symbol: {0} is on both its sides",
       "fr": "Symbole de liaison : {0} est des deux côtés",
-      "nl": "Bordverbindingssymbool: {0} staat aan beide kanten"
+      "nl": "Printverbindingssymbool: {0} staat aan beide kanten"
     },
     "ercCodeBusLabelNotOnBus": {
       "en": "The bus label {0} is on a plain wire",
@@ -5567,12 +5567,12 @@
     "ercCodeConnectionFull": {
       "en": "{0} has no pin on a connection between the boards",
       "fr": "{0} n'a pas de broche sur une liaison entre les cartes",
-      "nl": "{0} heeft geen pin op een verbinding tussen de borden"
+      "nl": "{0} heeft geen pin op een verbinding tussen de printplaten"
     },
     "ercCodeConnectorFrozen": {
       "en": "The connector {0} on {1} is not as its connection is now: that board is frozen",
       "fr": "Le connecteur {0} sur {1} diffère de sa liaison : cette carte est figée",
-      "nl": "De connector {0} op {1} is niet zoals zijn verbinding nu is: dat bord is bevroren"
+      "nl": "De connector {0} op {1} is niet zoals zijn verbinding nu is: die print is bevroren"
     },
     "ercCodeConnectorMissing": {
       "en": "The connector {0} is not on {1}",
@@ -5662,7 +5662,7 @@
     "ercCodeNetAcrossBoards": {
       "en": "{0} runs from {1} on {2} to {3} on {4} without a board connection symbol",
       "fr": "{0} va de {1} sur {2} à {3} sur {4} sans symbole de liaison",
-      "nl": "{0} loopt van {1} op {2} naar {3} op {4} zonder bordverbindingssymbool"
+      "nl": "{0} loopt van {1} op {2} naar {3} op {4} zonder printverbindingssymbool"
     },
     "ercCodeNoConnectAlone": {
       "en": "A no-connect flag is on no pin",
@@ -5682,7 +5682,7 @@
     "ercCodeOutlineBeside": {
       "en": "This outline lies beside the board, so nothing in it is made",
       "fr": "Ce contour est à côté de la carte : rien de ce qu'il contient n'est fabriqué",
-      "nl": "Deze omtrek ligt naast het bord, dus wat erin ligt wordt niet gemaakt"
+      "nl": "Deze omtrek ligt naast de print, dus wat erin ligt wordt niet gemaakt"
     },
     "ercCodeOutlineOpen": {
       "en": "The outline is open here: this end meets no other",
@@ -5707,7 +5707,7 @@
     "ercCodePartNoBoard": {
       "en": "{0} is on no board yet",
       "fr": "{0} n'est encore sur aucune carte",
-      "nl": "{0} staat nog op geen bord"
+      "nl": "{0} staat nog op geen print"
     },
     "ercCodePartOutsideOutline": {
       "en": "{0} is not inside the board’s edge",
@@ -8792,7 +8792,7 @@
     "linkConflictBoardGone": {
       "en": "The linked board is gone from the design",
       "fr": "La carte liée a disparu de la conception",
-      "nl": "Het gekoppelde bord is uit het ontwerp verdwenen"
+      "nl": "De gekoppelde print is uit het ontwerp verdwenen"
     },
     "linkConflictShapeGone": {
       "en": "A linked shape is gone from the drawing",
@@ -8917,7 +8917,7 @@
     "linkSourceBoardsNote": {
       "en": "The boards to show of",
       "fr": "Les cartes à afficher de",
-      "nl": "De borden om te tonen van"
+      "nl": "De printplaten om te tonen van"
     },
     "linkSourceCancelTitle": {
       "en": "Close without a link",
@@ -10002,7 +10002,7 @@
     "messagePcbBoardEmpty": {
       "en": "Give it a name first.",
       "fr": "Donnez-lui d'abord un nom.",
-      "nl": "Geef het eerst een naam."
+      "nl": "Geef eerst een naam."
     },
     "messagePcbBoardExported": {
       "en": "Board written: {0}.",
@@ -10017,7 +10017,7 @@
     "messagePcbBoardInvalid": {
       "en": "The drawing can not hold a board with that name.",
       "fr": "Le dessin ne peut pas contenir de carte portant ce nom.",
-      "nl": "De tekening kan geen bord met die naam bevatten."
+      "nl": "De tekening kan geen print met die naam bevatten."
     },
     "messagePcbBoardLast": {
       "en": "The last one stays: without it there is nothing to build.",
@@ -10027,7 +10027,7 @@
     "messagePcbBoardSymbolNoWires": {
       "en": "Select wires: a board connection symbol goes in wires.",
       "fr": "Choisissez des fils : un symbole de liaison se met dans des fils.",
-      "nl": "Kies draden: een bordverbindingssymbool komt in draden."
+      "nl": "Kies draden: een printverbindingssymbool komt in draden."
     },
     "messagePcbBoardSymbolOpen": {
       "en": "{0} still joins the two sides of the symbol, between {1} and {2}. Put it through the symbol too, or complete the symbol.",
@@ -10037,7 +10037,7 @@
     "messagePcbBoardSymbolSamePart": {
       "en": "The board connection symbol has {0} on both its sides, so it can not part the circuit there.",
       "fr": "Le symbole de liaison a {0} des deux côtés : il ne peut pas y séparer le circuit.",
-      "nl": "Het bordverbindingssymbool heeft {0} aan beide kanten, dus daar kan het de schakeling niet scheiden."
+      "nl": "Het printverbindingssymbool heeft {0} aan beide kanten, dus daar kan het de schakeling niet scheiden."
     },
     "messagePcbBoardSymbolShort": {
       "en": "Wires too short for a symbol: {0}. Make them longer first.",
@@ -10052,7 +10052,7 @@
     "messagePcbBoardUnknown": {
       "en": "That board is no longer in the design.",
       "fr": "Cette carte n'est plus dans le circuit.",
-      "nl": "Dat bord zit niet meer in het ontwerp."
+      "nl": "Die print zit niet meer in het ontwerp."
     },
     "messagePcbCompleteSymbolDone": {
       "en": "This symbol already parts the circuit: nothing leads round it.",
@@ -10062,7 +10062,7 @@
     "messagePcbCompleteSymbolNone": {
       "en": "That is not a board connection symbol.",
       "fr": "Ce n'est pas un symbole de liaison entre cartes.",
-      "nl": "Dat is geen bordverbindingssymbool."
+      "nl": "Dat is geen printverbindingssymbool."
     },
     "messagePcbComponentMissing": {
       "en": "The design has no copy of that component.",
@@ -10092,7 +10092,7 @@
     "messagePcbConnectionTwoStacks": {
       "en": "These boards are in two stacks. Connect them with a ribbon cable.",
       "fr": "Ces cartes sont dans deux piles. Reliez-les par une nappe.",
-      "nl": "Deze borden zitten in twee stapels. Verbind ze met een lintkabel."
+      "nl": "Deze printplaten zitten in twee stapels. Verbind ze met een lintkabel."
     },
     "messagePcbConnectionUnknown": {
       "en": "That connection is no longer in the design.",
@@ -10322,7 +10322,7 @@
     "messagePcbNoOutlineBeside": {
       "en": "No outline lies beside the board.",
       "fr": "Aucun contour ne se trouve à côté de la carte.",
-      "nl": "Er ligt geen omtrek naast het bord."
+      "nl": "Er ligt geen omtrek naast de print."
     },
     "messagePcbNoPins": {
       "en": "The symbol has no pins.",
@@ -10497,17 +10497,17 @@
     "messagePcbSendBeside": {
       "en": "They did not fit where they stood, so they are beside the board.",
       "fr": "Ils ne tenaient pas au même endroit : ils sont à côté de la carte.",
-      "nl": "Ze pasten niet op dezelfde plaats, dus staan ze naast het bord."
+      "nl": "Ze pasten niet op dezelfde plaats, dus staan ze naast de print."
     },
     "messagePcbSendFrozen": {
       "en": "A frozen board takes no changes. Unfreeze it first.",
       "fr": "Une carte gelée ne prend aucun changement. Dégelez-la d'abord.",
-      "nl": "Een bevroren bord neemt geen wijzigingen aan. Ontdooi het eerst."
+      "nl": "Een bevroren print neemt geen wijzigingen aan. Ontdooi ze eerst."
     },
     "messagePcbSendNoBoard": {
       "en": "That board is not one of these.",
       "fr": "Cette carte n'est pas l'une de celles-ci.",
-      "nl": "Dat bord hoort hier niet bij."
+      "nl": "Die print hoort hier niet bij."
     },
     "messagePcbSendNotCut": {
       "en": "These can not be cut, since there is no room for a symbol in their wires: {0}. Make a wire longer first.",
@@ -10522,7 +10522,7 @@
     "messagePcbSendSymbols": {
       "en": "Board connection symbols put in the schematic: {0}.",
       "fr": "Symboles de liaison mis dans le schéma : {0}.",
-      "nl": "Bordverbindingssymbolen in het schema gezet: {0}."
+      "nl": "Printverbindingssymbolen in het schema gezet: {0}."
     },
     "messagePcbSendUnrouted": {
       "en": "Tracks and vias taken off, because they led to parts that stayed: {0}.",
@@ -10582,7 +10582,7 @@
     "messagePcbTakeLayoutSame": {
       "en": "There was nothing to take over: this board is like that one already.",
       "fr": "Il n'y avait rien à reprendre : cette carte est déjà comme l'autre.",
-      "nl": "Er viel niets over te nemen: dit bord is al zoals dat andere."
+      "nl": "Er viel niets over te nemen: deze print is al zoals die andere."
     },
     "messagePcbTeardropsMade": {
       "en": "{0} teardrops made.",
@@ -12947,7 +12947,7 @@
     "pcbBoardDelete": {
       "en": "Delete this board",
       "fr": "Supprimer cette carte",
-      "nl": "Dit bord verwijderen"
+      "nl": "Deze print verwijderen"
     },
     "pcbBoardEnclosure": {
       "en": "Show the enclosure",
@@ -13042,7 +13042,7 @@
     "pcbBoardLikeTitle": {
       "en": "The board whose rules, thickness and finish it takes",
       "fr": "La carte dont elle reprend les règles, l'épaisseur et la finition",
-      "nl": "Het bord waarvan het de regels, de dikte en de afwerking overneemt"
+      "nl": "De print waarvan ze de regels, de dikte en de afwerking overneemt"
     },
     "pcbBoardLive": {
       "en": "The board follows the schematic.",
@@ -13052,12 +13052,12 @@
     "pcbBoardMarks": {
       "en": "Boards on the sheets",
       "fr": "Cartes sur les feuilles",
-      "nl": "Borden op de bladen"
+      "nl": "Printplaten op de bladen"
     },
     "pcbBoardMarksTitle": {
       "en": "Frame each part on the sheets in the colour of its board",
       "fr": "Encadrer chaque composant des feuilles dans la couleur de sa carte",
-      "nl": "Elk onderdeel op de bladen omranden in de kleur van zijn bord"
+      "nl": "Elk onderdeel op de bladen omranden in de kleur van zijn print"
     },
     "pcbBoardName": {
       "en": "Name",
@@ -13067,7 +13067,7 @@
     "pcbBoardNumber": {
       "en": "Board {n}",
       "fr": "Carte {n}",
-      "nl": "Bord {n}"
+      "nl": "Print {n}"
     },
     "pcbBoardParts": {
       "en": "Parts: {n}",
@@ -13152,7 +13152,7 @@
     "pcbBoardShowTitle": {
       "en": "Show this board",
       "fr": "Afficher cette carte",
-      "nl": "Dit bord tonen"
+      "nl": "Deze print tonen"
     },
     "pcbBoardTray": {
       "en": "Unplaced parts",
@@ -13192,7 +13192,7 @@
     "pcbBoards": {
       "en": "Boards",
       "fr": "Cartes",
-      "nl": "Borden"
+      "nl": "Printplaten"
     },
     "pcbBody3dAdd": {
       "en": "Add a model",
@@ -13587,7 +13587,7 @@
     "pcbConnectionKindTitle": {
       "en": "The boards plug into each other, or a ribbon cable runs between them",
       "fr": "Les cartes s'enfichent l'une dans l'autre, ou une nappe les relie",
-      "nl": "De borden worden in elkaar gestoken, of er loopt een lintkabel tussen"
+      "nl": "De printplaten worden in elkaar gestoken, of er loopt een lintkabel tussen"
     },
     "pcbConnectionMake": {
       "en": "Make it",
@@ -13607,7 +13607,7 @@
     "pcbConnectionNewTitle": {
       "en": "Put another connector between two boards",
       "fr": "Mettre un autre connecteur entre deux cartes",
-      "nl": "Nog een connector tussen twee borden zetten"
+      "nl": "Nog een connector tussen twee printplaten zetten"
     },
     "pcbConnectionPins": {
       "en": "Pins: {0}",
@@ -13667,17 +13667,17 @@
     "pcbConnectionsJoinTitle": {
       "en": "Make a connection between these two boards",
       "fr": "Faire une liaison entre ces deux cartes",
-      "nl": "Een verbinding maken tussen deze twee borden"
+      "nl": "Een verbinding maken tussen deze twee printplaten"
     },
     "pcbConnectionsNone": {
       "en": "Nothing joins the boards yet. Put a board connection symbol on the wires that lead from one board to another, and the connectors come by themselves.",
       "fr": "Rien ne relie encore les cartes. Placez un symbole de liaison sur les fils qui vont d'une carte à l'autre et les connecteurs viennent d'eux-mêmes.",
-      "nl": "Nog niets verbindt de borden. Zet een bordverbindingssymbool op de draden die van het ene bord naar het andere gaan, en de connectoren komen vanzelf."
+      "nl": "Nog niets verbindt de printplaten. Zet een printverbindingssymbool op de draden die van de ene print naar de andere gaan, en de connectoren komen vanzelf."
     },
     "pcbConnectionsOneBoard": {
       "en": "This design has one board, so there is nothing to connect. Send parts to a second board, and the connectors come by themselves.",
       "fr": "Ce circuit n'a qu'une carte : il n'y a rien à relier. Envoyez des composants vers une deuxième carte et les connecteurs viennent d'eux-mêmes.",
-      "nl": "Dit ontwerp heeft één bord, dus er valt niets te verbinden. Stuur onderdelen naar een tweede bord, en de connectoren komen vanzelf."
+      "nl": "Dit ontwerp heeft één print, dus er valt niets te verbinden. Stuur onderdelen naar een tweede print, en de connectoren komen vanzelf."
     },
     "pcbConnectionsWaiting": {
       "en": "No pin left for:",
@@ -13792,17 +13792,17 @@
     "pcbFabAllBoards": {
       "en": "All boards",
       "fr": "Toutes les cartes",
-      "nl": "Alle borden"
+      "nl": "Alle printplaten"
     },
     "pcbFabBoard": {
       "en": "Board",
       "fr": "Carte",
-      "nl": "Bord"
+      "nl": "Print"
     },
     "pcbFabBoardTitle": {
       "en": "The board the files are for. With all boards, each gets a folder of its own, and there is one parts list for them together",
       "fr": "La carte pour laquelle les fichiers sont faits. Avec toutes les cartes, chacune a son dossier, et il y a une nomenclature pour l'ensemble",
-      "nl": "Het bord waarvoor de bestanden zijn. Met alle borden krijgt elk een eigen map, en is er één stuklijst voor allemaal samen"
+      "nl": "De print waarvoor de bestanden zijn. Met alle printplaten krijgt elk een eigen map, en is er één stuklijst voor allemaal samen"
     },
     "pcbFabBom": {
       "en": "Bill of materials (CSV)",
@@ -13917,7 +13917,7 @@
     "pcbFabNoOutlines": {
       "en": "Without an outline the fab cannot make a board. Draw one with OUTLINE first on:",
       "fr": "Sans contour, le fabricant ne peut pas faire une carte. Dessinez-le d'abord avec OUTLINE sur :",
-      "nl": "Zonder omtrek kan de fabrikant een bord niet maken. Teken die eerst met OUTLINE op:"
+      "nl": "Zonder omtrek kan de fabrikant een print niet maken. Teken die eerst met OUTLINE op:"
     },
     "pcbFabNote": {
       "en": "The Gerbers (X2) and the drill files are always made, named as the fab asks. The checks run first.",
@@ -14097,7 +14097,7 @@
     "pcbImplementationDelete": {
       "en": "Delete this implementation with its boards",
       "fr": "Supprimer cette réalisation et ses cartes",
-      "nl": "Deze uitvoering met haar borden verwijderen"
+      "nl": "Deze uitvoering met haar printplaten verwijderen"
     },
     "pcbImplementationNumber": {
       "en": "Implementation {n}",
@@ -14107,7 +14107,7 @@
     "pcbImplementationTitle": {
       "en": "The way this schematic is built: the boards that are shown",
       "fr": "La façon dont ce schéma est réalisé : les cartes affichées",
-      "nl": "De manier waarop dit schema wordt uitgevoerd: de borden die getoond worden"
+      "nl": "De manier waarop dit schema wordt uitgevoerd: de printplaten die getoond worden"
     },
     "pcbLayerCopperBottom": {
       "en": "Copper, bottom",
@@ -14507,12 +14507,12 @@
     "pcbNewImplementationEmpty": {
       "en": "One empty board",
       "fr": "Une carte vide",
-      "nl": "Eén leeg bord"
+      "nl": "Eén lege print"
     },
     "pcbNewImplementationNote": {
       "en": "The schematic stays the same. The new implementation has boards of its own: another way to divide the parts, or another layout of the same parts.",
       "fr": "Le schéma reste le même. La nouvelle réalisation a ses propres cartes : une autre répartition des composants, ou une autre implantation des mêmes composants.",
-      "nl": "Het schema blijft hetzelfde. De nieuwe uitvoering heeft eigen borden: een andere verdeling van de onderdelen, of een andere indeling van dezelfde onderdelen."
+      "nl": "Het schema blijft hetzelfde. De nieuwe uitvoering heeft eigen printplaten: een andere verdeling van de onderdelen, of een andere indeling van dezelfde onderdelen."
     },
     "pcbNewImplementationStart": {
       "en": "Start with",
@@ -14657,12 +14657,12 @@
     "pcbNoBoardYet": {
       "en": "No board yet",
       "fr": "Pas encore de carte",
-      "nl": "Nog geen bord"
+      "nl": "Nog geen print"
     },
     "pcbOnNoBoard": {
       "en": "On no board",
       "fr": "Sur aucune carte",
-      "nl": "Op geen bord"
+      "nl": "Op geen print"
     },
     "pcbOrientationDown": {
       "en": "Down",
@@ -14712,7 +14712,7 @@
     "pcbOutlineHintSecond": {
       "en": "A second outline lies beside the board. Make it a board of its own?",
       "fr": "Un deuxième contour se trouve à côté de la carte. En faire une carte à part ?",
-      "nl": "Er ligt een tweede omtrek naast het bord. Er een eigen bord van maken?"
+      "nl": "Er ligt een tweede omtrek naast de print. Er een eigen print van maken?"
     },
     "pcbOutlineHintShow": {
       "en": "Show me",
@@ -14722,12 +14722,12 @@
     "pcbOutlineHintSplit": {
       "en": "Make it a board",
       "fr": "En faire une carte",
-      "nl": "Er een bord van maken"
+      "nl": "Er een print van maken"
     },
     "pcbOutlineHintSplitTitle": {
       "en": "The outline and everything in it go to a new board. A signal that then leads to the other board gets a board connection symbol",
       "fr": "Le contour et tout ce qu'il contient vont sur une nouvelle carte. Un signal qui mène alors à l'autre carte reçoit un symbole de liaison",
-      "nl": "De omtrek en alles wat erin ligt gaan naar een nieuw bord. Een signaal dat dan naar het andere bord gaat, krijgt een bordverbindingssymbool"
+      "nl": "De omtrek en alles wat erin ligt gaan naar een nieuwe print. Een signaal dat dan naar de andere print gaat, krijgt een printverbindingssymbool"
     },
     "pcbOutputCancelTitle": {
       "en": "Close without making a file",
@@ -14812,7 +14812,7 @@
     "pcbPadInheritMaskTitle": {
       "en": "On, the footprint's (or the board's) solder mask expansion applies; off, this pad has its own",
       "fr": "Activé, l'expansion du masque de l'empreinte (ou de la carte) s'applique ; désactivé, cette pastille a la sienne",
-      "nl": "Aan geldt de soldeermaskeruitbreiding van de footprint (of het bord); uit heeft deze pad een eigen"
+      "nl": "Aan geldt de soldeermaskeruitbreiding van de footprint (of de print); uit heeft deze pad een eigen"
     },
     "pcbPadInheritPaste": {
       "en": "Paste expansion from the footprint",
@@ -15507,7 +15507,7 @@
     "pcbPinIdle": {
       "en": "This board does nothing with it",
       "fr": "Cette carte n'en fait rien",
-      "nl": "Dit bord doet er niets mee"
+      "nl": "Deze print doet er niets mee"
     },
     "pcbPinLength": {
       "en": "Length (mm)",
@@ -15557,7 +15557,7 @@
     "pcbPinPasses": {
       "en": "It only passes through this board",
       "fr": "Il ne fait que traverser cette carte",
-      "nl": "Het gaat enkel door dit bord"
+      "nl": "Het gaat enkel door deze print"
     },
     "pcbPinPassesShort": {
       "en": "passes",
@@ -15662,7 +15662,7 @@
     "pcbPinUsed": {
       "en": "This board uses it",
       "fr": "Cette carte l'utilise",
-      "nl": "Dit bord gebruikt het"
+      "nl": "Deze print gebruikt het"
     },
     "pcbPinsComplete": {
       "en": "Every pin has a pad, and every pad a pin.",
@@ -15857,12 +15857,12 @@
     "pcbPlugAgainTitle": {
       "en": "This connector is no longer on its board. Put it there again",
       "fr": "Ce connecteur n'est plus sur sa carte. L'y remettre",
-      "nl": "Deze connector staat niet meer op zijn bord. Hem daar weer zetten"
+      "nl": "Deze connector staat niet meer op zijn print. Hem daar weer zetten"
     },
     "pcbPlugDiffers": {
       "en": "Not as the connection is now: this board is frozen",
       "fr": "Différent de la liaison actuelle : cette carte est figée",
-      "nl": "Niet zoals de verbinding nu is: dit bord is bevroren"
+      "nl": "Niet zoals de verbinding nu is: deze print is bevroren"
     },
     "pcbReadingBoard": {
       "en": "Reading the board…",
@@ -16042,7 +16042,7 @@
     "pcbSendCutNote": {
       "en": "The signals that then lead to the other board get a board connection symbol in the schematic.",
       "fr": "Les signaux qui mènent alors à l'autre carte reçoivent un symbole de liaison dans le schéma.",
-      "nl": "De signalen die dan naar het andere bord gaan, krijgen een bordverbindingssymbool in het schema."
+      "nl": "De signalen die dan naar de andere print gaan, krijgen een printverbindingssymbool in het schema."
     },
     "pcbSendCuts": {
       "en": "Cuts:",
@@ -16057,12 +16057,12 @@
     "pcbSendNewBoard": {
       "en": "A new board",
       "fr": "Une nouvelle carte",
-      "nl": "Een nieuw bord"
+      "nl": "Een nieuwe print"
     },
     "pcbSendNoBoardOption": {
       "en": "On no board",
       "fr": "Sur aucune carte",
-      "nl": "Op geen bord"
+      "nl": "Op geen print"
     },
     "pcbSendOnly": {
       "en": "Only what is selected",
@@ -16097,7 +16097,7 @@
     "pcbSheetBoardTitle": {
       "en": "The board for what is on this sheet and was not sent anywhere itself",
       "fr": "La carte pour ce qui est sur cette feuille et n'a été envoyé nulle part",
-      "nl": "Het bord voor wat op dit blad staat en zelf nergens heen gestuurd werd"
+      "nl": "De print voor wat op dit blad staat en zelf nergens heen gestuurd werd"
     },
     "pcbSheetTab": {
       "en": "Schematic",
@@ -16122,7 +16122,7 @@
     "pcbStackFlip": {
       "en": "Turn this board over in the stack",
       "fr": "Retourner cette carte dans la pile",
-      "nl": "Dit bord omkeren in de stapel"
+      "nl": "Deze print omkeren in de stapel"
     },
     "pcbStackFlipped": {
       "en": "Turned over",
@@ -16132,7 +16132,7 @@
     "pcbStackPasses": {
       "en": "Pins that only pass through a board: {0}",
       "fr": "Broches qui ne font que traverser une carte : {0}",
-      "nl": "Pinnen die enkel door een bord gaan: {0}"
+      "nl": "Pinnen die enkel door een print gaan: {0}"
     },
     "pcbStackSuggest": {
       "en": "Suggest an order",
@@ -16142,7 +16142,7 @@
     "pcbStackSuggestTitle": {
       "en": "Find the orders in which the fewest signals pass through a board that does nothing with them",
       "fr": "Chercher les ordres où le moins de signaux traversent une carte qui n'en fait rien",
-      "nl": "De volgordes zoeken waarin de minste signalen door een bord gaan dat er niets mee doet"
+      "nl": "De volgordes zoeken waarin de minste signalen door een print gaan die er niets mee doet"
     },
     "pcbStackUp": {
       "en": "Up in the stack",
@@ -16157,7 +16157,7 @@
     "pcbStackUseTitle": {
       "en": "Put the boards in this order",
       "fr": "Mettre les cartes dans cet ordre",
-      "nl": "De borden in deze volgorde zetten"
+      "nl": "De printplaten in deze volgorde zetten"
     },
     "pcbStackupAddTitle": {
       "en": "Add a layer below this one",
@@ -16312,7 +16312,7 @@
     "pcbSuppliesNote": {
       "en": "A supply goes over each connection whose boards use it, and needs no board connection symbol. Power symbols make a net a supply.",
       "fr": "Une alimentation passe par chaque liaison dont les cartes l'utilisent et n'a pas besoin de symbole de liaison. Les symboles d'alimentation font d'un net une alimentation.",
-      "nl": "Een voeding gaat over elke verbinding waarvan de borden ze gebruiken, en heeft geen bordverbindingssymbool nodig. Voedingssymbolen maken van een net een voeding."
+      "nl": "Een voeding gaat over elke verbinding waarvan de printplaten ze gebruiken, en heeft geen printverbindingssymbool nodig. Voedingssymbolen maken van een net een voeding."
     },
     "pcbSupplyCurrent": {
       "en": "Current of {0}, in ampere",
@@ -16362,17 +16362,17 @@
     "pcbTakeLayoutNote": {
       "en": "The parts that are on both boards get the places they have there.",
       "fr": "Les composants présents sur les deux cartes prennent la place qu'ils ont là-bas.",
-      "nl": "De onderdelen die op beide borden staan, krijgen de plaatsen die ze daar hebben."
+      "nl": "De onderdelen die op beide printplaten staan, krijgen de plaatsen die ze daar hebben."
     },
     "pcbTakeLayoutNothing": {
       "en": "No part is on both boards.",
       "fr": "Aucun composant n'est sur les deux cartes.",
-      "nl": "Geen enkel onderdeel staat op beide borden."
+      "nl": "Geen enkel onderdeel staat op beide printplaten."
     },
     "pcbTakeLayoutOutline": {
       "en": "The board outline with its holes",
       "fr": "Le contour de la carte et ses trous",
-      "nl": "De bordomtrek met de gaten"
+      "nl": "De omtrek van de print met de gaten"
     },
     "pcbTakeLayoutRules": {
       "en": "The design rules",
@@ -16387,7 +16387,7 @@
     "pcbTakeLayoutStays": {
       "en": "Only on this board, so these stay:",
       "fr": "Seulement sur cette carte, donc ils restent :",
-      "nl": "Alleen op dit bord, dus deze blijven:"
+      "nl": "Alleen op deze print, dus deze blijven:"
     },
     "pcbTitleBlockCompany": {
       "en": "Company",
@@ -19857,7 +19857,7 @@
     "promptPcbBoardSymbol": {
       "en": "Select the wires that may lead to another board",
       "fr": "Choisissez les fils qui peuvent mener à une autre carte",
-      "nl": "Kies de draden die naar een ander bord mogen gaan"
+      "nl": "Kies de draden die naar een andere print mogen gaan"
     },
     "promptPcbBody3d": {
       "en": "3D body",
@@ -19867,7 +19867,7 @@
     "promptPcbCompleteSymbol": {
       "en": "Select the board connection symbol to complete",
       "fr": "Choisissez le symbole de liaison à compléter",
-      "nl": "Kies het bordverbindingssymbool dat volledig moet worden"
+      "nl": "Kies het printverbindingssymbool dat volledig moet worden"
     },
     "promptPcbDiffPairNegative": {
       "en": "Negative net",
@@ -19997,7 +19997,7 @@
     "promptPcbNewBoard": {
       "en": "New board",
       "fr": "Nouvelle carte",
-      "nl": "Nieuw bord"
+      "nl": "Nieuwe print"
     },
     "promptPcbNewImplementation": {
       "en": "New implementation",
@@ -20242,12 +20242,12 @@
     "promptPcbSend": {
       "en": "Send to board",
       "fr": "Envoyer vers une carte",
-      "nl": "Naar bord sturen"
+      "nl": "Naar print sturen"
     },
     "promptPcbSendSelect": {
       "en": "Select the parts to send to another board",
       "fr": "Choisissez les composants à envoyer vers une autre carte",
-      "nl": "Kies de onderdelen die naar een ander bord gaan"
+      "nl": "Kies de onderdelen die naar een andere print gaan"
     },
     "promptPcbSheetSymbolFirst": {
       "en": "First corner",
