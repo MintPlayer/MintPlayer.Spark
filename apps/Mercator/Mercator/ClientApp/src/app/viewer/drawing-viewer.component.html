@@ -58,6 +58,13 @@
         </bs-dropdown-menu>
       </ng-template>
     </canvas>
+    @if (sketch.below()) {
+      <!-- A board seen from below (docs/mercator_pcb_quality_PRD.md Q-D24): said where it is seen, with the way back. -->
+      <button type="button" class="seen-below" [color]="colors.warning" [title]="'app.pcbBelowBack' | t" (click)="turnBoard(false, sketch)" data-viewer-below>
+        <spark-icon name="tool-pcbBelow" />
+        {{ 'app.pcbBelowNow' | t }}
+      </button>
+    }
     @if (sketch.axes(); as axes) {
       <!-- The axes of the active system drawn on the drawing (D38), labelled X and Y. -->
       <svg class="axes-overlay" data-viewer-axes-overlay>
@@ -1053,7 +1060,7 @@
 <!-- PCB PRD §5.10 T6: a footprint's 3D body, its model a file of the footprint drawing. -->
 <app-pcb-body3d-dialog [open]="dialog() === pcbBody3dDialog" [facts]="pcbBody3d()" [drawingKey]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->
-<app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" [boards]="pcbOutputs.fabBoards()" [board]="pcbOutputs.fabBoard()" [bare]="pcbOutputs.fabBare()" (boardChange)="pcbOutputs.fabBoard.set($event)" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
+<app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" [boards]="pcbOutputs.fabBoards()" [board]="pcbOutputs.fabBoard()" [bare]="pcbOutputs.fabBare()" (boardChange)="pcbOutputs.fabBoard.set($event)" (submitted)="pcbOutputs.makeFab($event)" (kicad)="pcbOutputs.exportKicad()" (dismissed)="pcbOutputs.fabOpen.set(false)" />
 <app-pcb-bom-dialog [open]="pcbOutputs.bomOpen()" [parts]="pcbOutputs.bomParts()" (submitted)="pcbOutputs.editBom($event)" (dismissed)="pcbOutputs.bomOpen.set(false)" />
 <!-- PCB PRD §5.8 J5-J7: the document a link copies from, and the question before an output of a drawing whose links are not up to date. -->
 <app-link-source-dialog [picker]="links.picker()" [busy]="links.busy()" (chosen)="links.chosen($event)" (partsChosen)="links.partsChosen($event)" (dismissed)="links.dismissed()" />

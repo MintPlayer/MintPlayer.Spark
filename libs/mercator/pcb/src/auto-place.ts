@@ -27,8 +27,8 @@ export interface ArrangePart {
 
 export interface ArrangeInput {
   readonly parts: readonly ArrangePart[];
-  /** What is on the board and stays: the parts, with their pads, where the board has them. */
-  readonly fixed: readonly { readonly box: Box; readonly pads: readonly ArrangePad[] }[];
+  /** What is on the board and stays: the parts, with their pads, where the board has them. One without a box stands in no part's way. */
+  readonly fixed: readonly { readonly box: Box | null; readonly pads: readonly ArrangePad[] }[];
   /** The board's edge, x, y pairs; null for a board without one, which gets the room its parts need. */
   readonly outline: readonly number[] | null;
   /** Cut-outs and the areas that take no parts, x, y pairs each. */
@@ -260,7 +260,7 @@ export class Arranger {
     this.places = parts.map(() => null);
     this.rooms = parts.map(({ pads }) => roomRound(pads.filter(({ net }) => net !== 0).length));
     this.sides = parts.map((part) => (part.stands === 'edge' ? sideCosts(part) : null));
-    this.stays = fixed.map(({ box }) => box);
+    this.stays = fixed.flatMap(({ box }) => (box === null ? [] : [box]));
     this.neighbours = parts.map(() => new Map());
     this.makeNets();
     this.shares = parts.map((_, part) => this.sharesOf(part));

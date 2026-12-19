@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import translations from '../../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer-commands';
 import { CurrentLayer } from './current-layer';
-import { defaultLayer, dimmedLayers, layerGroups, layerOfTool, layersOfBoard, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
+import { defaultLayer, dimmedLayers, layerGroups, layerOfSide, layerOfTool, layersOfBoard, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
 
 // docs/mercator_command_ui_PRD.md D32-D34: a board's layers by what they are for.
 
@@ -44,6 +44,20 @@ describe('a layer’s plain name (D33)', () => {
       'Keep-out',
       null,
     ]);
+  });
+});
+
+describe('the layer of a board turned over (docs/mercator_pcb_quality_PRD.md Q-D24)', () => {
+  const other = (name: string, below: boolean, of: readonly LayerState[] = layers): string | null => layerOfSide(of, of.find((row) => row.name === name)!, below)?.name ?? null;
+
+  it('is the same kind of layer on the side now seen', () => {
+    expect([other('F.Cu', true), other('F.SilkS', true)]).toEqual(['B.Cu', 'B.SilkS']);
+    expect([other('B.Cu', false), other('B.SilkS', false)]).toEqual(['F.Cu', 'F.SilkS']);
+  });
+
+  it('is none for a layer of that side already, of neither side, or that has no other', () => {
+    expect([other('B.Cu', true), other('F.SilkS', false), other('In1.Cu', true), other('Edge.Cuts', true), other('0', true), other('F.Mask', true)]).toEqual([null, null, null, null, null, null]);
+    expect(other('F.Cu', true, [layer('F.Cu', PcbLayerRole.Copper, 0)])).toBeNull();
   });
 });
 

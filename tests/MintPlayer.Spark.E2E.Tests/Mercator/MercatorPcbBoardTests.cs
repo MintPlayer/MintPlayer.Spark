@@ -10,8 +10,8 @@ namespace MintPlayer.Spark.E2E.Tests.Mercator;
 
 /// <summary>
 /// The board end to end (<c>docs/mercator_pcb_PRD.md</c> §5.6 B11): a part placed on a sheet waits in the tray and PLACEBOARD puts
-/// its footprint on the board; the board's edge; a route from a pad that ends too near the edge, which DRC finds in the Checks
-/// window and which one Ctrl+Z takes back whole; a pour, which the page fills; and the grid and unit the Board window sets. The PCB
+/// its footprint on the board; a route from a pad and the board's edge drawn too near its end, which DRC finds in the Checks
+/// window; Ctrl+Z, which takes the route back whole, and ROUTE, which then refuses to go there; a pour, which the page fills; and the grid and unit the Board window sets. The PCB
 /// program unit is the administrators' until P4 (D25), so the user is one. It writes how long the route's DRC took to the output.
 /// </summary>
 [Collection(MercatorE2ECollection.Name)]
@@ -80,15 +80,15 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         await AnswerAsync(page, "20.32,20.32");
         await SavedAsync(page);
 
-        // B1: the board's edge, a rectangle.
-        await CommandAsync(page, "OUTLINE");
-        await AnswerAsync(page, "0,0", "40,30");
-        await SavedAsync(page);
-
-        // B5: a route from the left pad to a point 0.2 mm from the edge, which the router allows (the edge is DRC's, not the router's).
+        // B5: a route from the left pad, to where the board's edge comes later.
         await CommandAsync(page, "ROUTE");
         // Enter ends the route, and asks where the next one starts; Enter again ends ROUTE.
         await AnswerAsync(page, "19.5,20.32", "0.2,20.32", "", "");
+        await SavedAsync(page);
+
+        // B1: the board's edge, a rectangle.
+        await CommandAsync(page, "OUTLINE");
+        await AnswerAsync(page, "0,0", "40,30");
         await SavedAsync(page);
 
         // B7: DRC finds the track too near the edge, in the Checks window.
@@ -99,10 +99,25 @@ public class MercatorPcbBoardTests : MercatorBrowserTest
         output.WriteLine($"DRC with the route shown in {clock.ElapsedMilliseconds} ms");
         await Pw.Expect(edge.First.Locator("[data-pcb-marker-text]")).ToContainTextAsync("from the board's edge");
 
-        // The route was one command: one Undo takes it back whole, and DRC finds nothing at the edge.
-        await page.Locator("[data-viewer-undo]").ClickAsync();
-        await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+        // The edge and the route were one command each: two Undos take them back whole.
+        for (var undone = 0; undone < 2; undone++)
+        {
+            await page.Locator("[data-viewer-undo]").ClickAsync();
+            await Pw.Expect(page.Locator("[data-viewer-redo]")).ToBeEnabledAsync(new() { Timeout = Timeout });
+            await SavedAsync(page);
+        }
+
+        // With the edge there first, ROUTE keeps off it and says so (docs/mercator_pcb_quality_PRD.md Q-D6).
+        await CommandAsync(page, "OUTLINE");
+        await AnswerAsync(page, "0,0", "40,30");
         await SavedAsync(page);
+        await CommandAsync(page, "ROUTE");
+        await AskingAsync(page);
+        await CommandAsync(page, "19.5,20.32");
+        await CommandAsync(page, "0.2,20.32");
+        await Pw.Expect(CommandLines(page)).ToContainTextAsync("Too close to the edge of the board.", new() { Timeout = Timeout });
+        await page.Keyboard.PressAsync("Escape");
+        await IdleAsync(page);
         await CommandAsync(page, "DRC");
         await Pw.Expect(edge).ToHaveCountAsync(0, new() { Timeout = Timeout });
 

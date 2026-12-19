@@ -15,6 +15,16 @@ class DrillHole {
   var kind: string = "component"
 }
 
+// A number of a drill file, always with its decimal point: without one a reader takes the digits as a fixed format, so that "X22" is not 22 mm but
+// 0.022 mm (JLCPCB drilled such a hole in the board's corner, docs/mercator_pcb_quality_PRD.md SP4).
+fn drillNumber(v: f64, places: i32): string {
+  let text = decimalText(v, places)
+  if text.contains(".") {
+    return text
+  }
+  return text + ".0"
+}
+
 class ExcellonWriter {
   // Plated holes (PTH) or not (NPTH).
   var plated: bool = true
@@ -99,7 +109,7 @@ class ExcellonWriter {
     let tools = this.tools()
     for i in 0..tools.count {
       lines.add("; #@! TA.AperFunction," + this.functionName(tools[i].kind))
-      lines.add("T${i + 1}C" + decimalText(tools[i].diameter, 4))
+      lines.add("T${i + 1}C" + drillNumber(tools[i].diameter, 4))
       lines.add("; #@! TD")
     }
     lines.add("%")
@@ -109,7 +119,7 @@ class ExcellonWriter {
       lines.add("T${i + 1}")
       for h in this.holes {
         if h.kind == tools[i].kind && decimalText(h.diameter, 4) == decimalText(tools[i].diameter, 4) {
-          lines.add("X" + decimalText(h.x, 6) + "Y" + decimalText(h.y, 6))
+          lines.add("X" + drillNumber(h.x, 6) + "Y" + drillNumber(h.y, 6))
         }
       }
     }

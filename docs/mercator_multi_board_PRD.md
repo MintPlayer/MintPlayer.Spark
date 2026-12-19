@@ -12,7 +12,8 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** M0, M1 and M2 are built and checked by hand, and go out with the first pull request, #910. Next is M3, in a pull request of its own from a fresh branch (§7, §8).
+- **NOW:** M0, M1 and M2 are in master (#910). Before M3 comes the quality of the board itself (owner, 2026-12-19): `docs/mercator_pcb_quality_PRD.md`, in two pull
+  requests. Then M3, in a pull request of its own from a fresh branch (§7, §8); its design is in §8.2.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -642,6 +643,27 @@ Known and not done yet. A line goes when it is.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so). An OUTLINE with two corners in one line ends
   without a word, and "Pin R1-2 () is not connected" shows empty brackets; both were so before.
 - **Only on a developer's machine:** the Angular development server stops serving the import's worker after it rebuilt, so an import, or a new enclosure, then says "The import stopped". A fresh start serves it.
+
+### 8.2 M3: how it will be built (Claude's, 2026-12-19, before building)
+
+Read for it: `drawing-edit-session.ts`, `worker/remote-save.ts`, the render library's `saves.ts`, `takeSave` and `applyRemote` in `view.worker.ts`, `DrawingLeases.cs`,
+`DrawingChannels.cs`, `DrawingService.ApplyAsync` and `TakeLeaseAsync`.
+
+1. **Parts.** A name that means nothing to the server: '' for the whole drawing (every drawing that is no design), and in a design `s` (the sheets, nets, components,
+   header and tables), `i<id>` (an implementation: its division, connections and stacks) and `b<id>` (a board). The lease is per drawing and part. A snapshot, an import
+   and a change of the coordinate system ask whether anyone else holds any part. A tab takes every part that is free, and takes back one that is let go.
+2. **A save names the parts it changed,** which the client works out from the operations. The server refuses it when another tab holds one of them.
+3. **A save made on an older version** waits until the live channel has brought the tab to that version, and is then made anew on it. The server merges nothing.
+   Only when the channel does not bring it in time is it a conflict, as today.
+4. **Handles and ids come from regions.** The server gives each tab of a drawing a number; the tab that is alone has 0 and goes on from the seed. Region n starts at
+   n × 2²⁴ for handles and n × 2¹⁶ for the design's ids. The header's highest number is merged with the larger one, never with the last one written.
+5. **The sync in two tabs.** The tab that changes the schematic brings along only the boards it holds. The tab that holds another board follows by a command of its
+   own, "Follow the schematic", once the change has reached it.
+6. **A command over several parts** (send to a board, take a layout) needs each of them; a line says which tab has one.
+7. **Requests.** A change on a board that belongs in the schematic (a track that joins two nets, a part placed on the board first, a pin swap, a shared connector that
+   moves) goes to the tab that holds it, over the live channel, and runs there as its own command. The answer is "done" or why not.
+8. **The page.** Being able to edit is about the part in view. A mark on a tab says that another tab has that board, and "Edit here" asks for that part only.
+9. **Tests.** S11 as a spec with two open designs over a server in memory; the leases' own tests; and two pages of one account in the browser.
 
 ## 9. Out of scope
 

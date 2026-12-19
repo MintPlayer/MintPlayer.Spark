@@ -16,6 +16,8 @@ import type { PcbBoardState } from '../annotate/annotation.protocol';
 import type { BoardTodo, BoardTodoAction } from './board-todo';
 import { ON_NO_BOARD } from './design-boards';
 import type { BoardRow, PcbBoardsPage } from './pcb-boards-page';
+import { PcbMakerCardComponent } from './pcb-maker-card.component';
+import type { PcbMakerPage } from './pcb-maker-page';
 
 /**
  * The Board window. On top the design's boards, the one in view marked (docs/mercator_multi_board_PRD.md D2), and the ways it is built when there is
@@ -27,7 +29,7 @@ import type { BoardRow, PcbBoardsPage } from './pcb-boards-page';
  */
 @Component({
   selector: 'app-pcb-board-panel',
-  imports: [BsBadgeComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsSelectComponent, BsSelectOption, BsTableComponent, FormsModule, SparkIconComponent, TranslateKeyPipe],
+  imports: [BsBadgeComponent, BsButtonTypeDirective, BsCheckboxComponent, BsFormComponent, BsSelectComponent, BsSelectOption, BsTableComponent, FormsModule, PcbMakerCardComponent, SparkIconComponent, TranslateKeyPipe],
   templateUrl: './pcb-board-panel.component.html',
   styleUrl: './pcb-board-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,9 +49,14 @@ export class PcbBoardPanelComponent {
   /** Whether the lines of the design's enclosure are drawn (docs/mercator_command_ui_PRD.md D58); null when it has none. */
   readonly enclosure = input<boolean | null>(null);
   readonly enclosureChange = output<boolean>();
+  /** Whether the board is seen from below (docs/mercator_pcb_quality_PRD.md Q-D24). */
+  readonly below = input(false);
+  readonly belowChange = output<boolean>();
 
   /** The design's boards (multi-board PRD D2, D42). */
   readonly boards = input.required<PcbBoardsPage>();
+  /** Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d). */
+  readonly maker = input.required<PcbMakerPage>();
   readonly form = output<BoardFormRequest>();
   /** A command of the boards: NEWBOARD, SENDTOBOARD, IMPLEMENTATION, TAKELAYOUT, CONNECTIONS. */
   readonly command = output<'pcbNewBoard' | 'pcbSend' | 'pcbNewImplementation' | 'pcbTakeLayout' | 'pcbConnections'>();

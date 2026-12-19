@@ -161,6 +161,7 @@ import {
   type SendAnswer,
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
+  PCB_BELOW,
   PCB_BOARD3D,
   PCB_CONNECTIONS,
   type PcbQuery,
@@ -307,14 +308,16 @@ import { PcbBomDialogComponent } from './pcb/pcb-bom-dialog.component';
 import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
-import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
+import type { PcbExclusionAction, PcbRepairAction } from './pcb/pcb-checks-panel.component';
+import { PcbMakerPage } from './pcb/pcb-maker-page';
+import { PcbMakersService } from './pcb/pcb-makers.service';
 import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbNetAbout, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
 import { DesignBoards } from './pcb/design-boards';
 import { PcbBoardOverlay, pcbFillSets } from './pcb/pcb-board-overlay';
-import { copperOf, dimmedLayers, layerOfTool, layerTitle, layersOfBoard, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
+import { copperOf, dimmedLayers, layerOfSide, layerOfTool, layerTitle, layersOfBoard, toolOnLayer, type LayerSpace } from './pcb/pcb-layers';
 import { PcbRulesDialogComponent } from './pcb/pcb-rules-dialog.component';
 import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
@@ -1341,6 +1344,7 @@ export class DrawingViewerComponent implements PartsHost {
       sizeMode: this.stylesPage.sizeMode(),
       // PCB PRD F7: a PCB drawing greys out the commands it refuses.
       pcb: isPcbKind(this.styles.kind()),
+      below: this.boardBelow(),
     } satisfies ToolState;
   });
   /**
@@ -1692,6 +1696,20 @@ export class DrawingViewerComponent implements PartsHost {
     lightNet: (net) => this.lightNet(net === null ? null : { owner: '', net }),
     show: (owner) => this.showLayout(owner),
   });
+  /** Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d): the Board window's card, and the account's maker for a board without one. */
+  readonly pcbMaker = new PcbMakerPage({
+    makers: inject(PcbMakersService),
+    state: this.pcbBoard,
+    board: computed(() => this.boards.active()?.id ?? null),
+    drawing: computed(() => this.key()),
+    editing: computed(() => this.editSession.lease() === 'editing'),
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    check: () => void this.runErc(true),
+  });
+  private readonly makerFollows = effect(() => this.pcbMaker.follow());
+  /** Whether the maker of a board can plate the hole of a component: what the Checks window offers goes by it. */
+  readonly platesHoles = (board: number | null): boolean => this.pcbBoard()?.boards.find(({ id }) => id === board)?.maker.platesHoles ?? false;
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
   readonly links = new DocumentLinks({
     annotation: this.annotation,
@@ -1927,6 +1945,23 @@ export class DrawingViewerComponent implements PartsHost {
     this.renderer?.setLayers(this.drawnLayers());
     this.schedule();
   });
+  /** Whether the board in view is seen from below (docs/mercator_pcb_quality_PRD.md Q-D24). */
+  readonly boardBelow = computed(() => this.activeSketch().below());
+
+  /**
+   * Turns a board's pane over, as the made board is turned over like a page (Q-D24): its left and right change places, so what is on its bottom
+   * reads as it will. The layer new shapes go on follows to the side now seen, unless a command is working on one.
+   */
+  turnBoard(below: boolean, sketch = this.sketch): void {
+    if (!this.pcbDesign || !sketch.model || sketch.below() === below) return;
+    sketch.below.set(below);
+    const current = this.currentLayer.state();
+    const layer = sketch !== this.sketch || this.tool !== undefined || current === null ? null : layerOfSide(this.layersHere(), current, below);
+    if (layer !== null) this.setCurrentLayer(layer.name);
+    this.log(this.lang.t(below ? 'app.messagePcbSeenBelow' : 'app.messagePcbSeenAbove'));
+    this.schedule(sketch);
+  }
+
   /** The Board window, the layers and the hints are about the board in view: another one has another state. */
   private readonly boardState = effect(() => {
     const board = this.boards.active()?.id;
@@ -2818,6 +2853,8 @@ export class DrawingViewerComponent implements PartsHost {
     const current = adds ? this.currentStyleChanges() : undefined;
     // D17 (M7): while the Animate mode is on, the edit becomes a key of the open clip at the current time.
     const animate = this.animation.animateEdit();
+    // docs/mercator_pcb_quality_PRD.md Q-D21e: the sizes a board is drawn with from now on are the next board's too.
+    if (change.kind === 'pcb') this.pcbMaker.remember(change.op);
     this.send({ type: 'modify', owner: layout.owner, name, entities: [...entities], change, ...(styles === undefined ? {} : { styles }), ...(current === undefined ? {} : { current }), pointLabels: this.pointLabelNames(), ...(animate === undefined ? {} : { animate }) });
   }
 
@@ -3055,6 +3092,17 @@ export class DrawingViewerComponent implements PartsHost {
     }
     this.modify('pcbExclude', [], { kind: 'pcb', op: { op: 'exclude', key: marker.key, reason, ofBoard: marker.board !== null }, ...(marker.board === null ? {} : { board: marker.board }) });
     this.pcbMarkers.update((markers) => markers?.map((m) => (m.key === marker.key && m.board === marker.board ? { ...m, excluded: reason } : m)) ?? null);
+  }
+
+  /** A repair of the Checks window (docs/mercator_pcb_quality_PRD.md Q-D18), one undoable step; then the check runs again. */
+  repairMarker({ marker, repair }: PcbRepairAction): void {
+    if (!this.editSession.editing) {
+      this.log(this.lang.t('app.editElsewhere'));
+      return;
+    }
+    if (marker.board === null) return;
+    this.modify('pcbRepair', [], { kind: 'pcb', board: marker.board, op: { op: 'repair', repair, handles: marker.handles } });
+    void this.runErc(true);
   }
 
   /** What a copy or a paste left out, as the strip names it (D32): "n of m shapes copied: Image 2, …". */
@@ -4346,6 +4394,9 @@ export class DrawingViewerComponent implements PartsHost {
       case PCB_BOARD3D:
         // §5.10 T7: the board in 3D, in a window the page that docks the windows opens.
         this.board3dRequested.emit();
+        return;
+      case PCB_BELOW:
+        this.turnBoard(!this.boardBelow());
         return;
       case PCB_CONNECTIONS:
         this.connectionsRequested.emit();
@@ -5774,6 +5825,7 @@ export class DrawingViewerComponent implements PartsHost {
       hidden: this.hiddenLayers(),
       snapHidden: this.snapHiddenLayers(),
       edits: this.sketch.layout?.owner,
+      ...(this.sketch.below() ? { mirrored: true } : {}),
       input: {
         settings: this.snapSettings(),
         acquired: this.acquisition.points,
@@ -6451,6 +6503,7 @@ export class DrawingViewerComponent implements PartsHost {
         view.y,
         view.pixel,
         view.rotation ?? 0,
+        view.mirror === true,
         canvas.width,
         canvas.height,
         devicePixelRatio,

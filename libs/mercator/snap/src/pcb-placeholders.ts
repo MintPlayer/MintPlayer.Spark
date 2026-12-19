@@ -32,6 +32,15 @@ export const parameterLookup =
     return '';
   };
 
+/** The fields of a part as it goes out to a maker: its own, and its component's where it has no value of its own. */
+export function partParameters(own: readonly FieldLike[], component: { readonly parameters: readonly FieldLike[] } | undefined): FieldLike[] {
+  const lists = [own, component?.parameters ?? []] as const;
+  const lookup = parameterLookup(...lists);
+  const names = new Map<string, string>();
+  for (const { name } of lists.flat()) if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  return [...names.values()].map((name) => ({ name, value: lookup(name) }));
+}
+
 /**
  * A part's value as the BOM's Comment, the sheet and the exports show it (D13): the Value parameter (the part's own, else the
  * component's) with its placeholders filled, else the MPN, else the component's name. DEVICE is the component's name.

@@ -1,60 +1,60 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { FAB_PRESETS, PCB_RULE_NAMES, presetIsStale, type PcbRuleName, type PcbRulesSettings } from '@mintplayer/mercator-snap';
+import { makerIsStale, PCB_RULE_NAMES, raisedSizes, sizeLimits, startSizes, type PcbMakerCopy, type PcbRuleName, type PcbRulesSettings, type PcbSizes } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
+import { BsCheckboxComponent } from '@mintplayer/ng-bootstrap/checkbox';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
 import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@mintplayer/ng-bootstrap/grid';
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
-import { UserSettingsService } from '../../preferences/user-settings.service';
 import type { PcbRulesFacts } from '../annotate/annotation.protocol';
+import { PcbMakersService, type MakerRow } from './pcb-makers.service';
 import { typedLength } from './pcb-zone-dialog.component';
 
-/** A user's own preset as the settings keep it (D13). */
-export interface MyPcbPreset extends Readonly<Record<PcbRuleName, number>> {
-  readonly name: string;
-  readonly checked: string | null;
-}
+type SizeName = keyof PcbSizes;
+/** Sizes as they are typed. */
+type TypedSizes = Readonly<Record<SizeName, string>>;
 
-/** The user's own presets from the server's answer: what is not one is left out. */
-export function myPresets(stored: unknown): MyPcbPreset[] {
-  const list = (stored as { pcbPresets?: unknown } | null)?.pcbPresets;
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (preset): preset is MyPcbPreset => typeof preset?.name === 'string' && PCB_RULE_NAMES.every((name) => typeof preset[name] === 'number'),
-  );
-}
+const SIZE_NAMES: readonly SizeName[] = ['clearance', 'trackWidth', 'viaDiameter', 'viaDrill'];
+const SIZE_TEXTS: Readonly<Record<SizeName, string>> = {
+  clearance: 'app.pcbRulesClassClearance',
+  trackWidth: 'app.pcbRulesClassTrack',
+  viaDiameter: 'app.pcbRulesClassVia',
+  viaDrill: 'app.pcbRulesClassDrill',
+};
 
-/** A class as the form edits it: its lengths as typed. */
+/** A class as the form edits it. The one with id 0 is the board itself: what a net without a class is drawn with. */
 interface ClassRow {
   readonly id: number;
   readonly name: string;
-  readonly clearance: string;
-  readonly trackWidth: string;
-  readonly viaDiameter: string;
-  readonly viaDrill: string;
+  readonly sizes: TypedSizes;
+  /** Its sizes before a maker raised them (Q-D1); null when none did. */
+  readonly was: TypedSizes | null;
 }
 
-type ClassLength = 'clearance' | 'trackWidth' | 'viaDiameter' | 'viaDrill';
+const typed = (sizes: PcbSizes): TypedSizes => Object.fromEntries(SIZE_NAMES.map((name) => [name, String(sizes[name])])) as TypedSizes;
+const sizesIn = (sizes: TypedSizes): PcbSizes => Object.fromEntries(SIZE_NAMES.map((name) => [name, typedLength(sizes[name])])) as unknown as PcbSizes;
+const typedMinimums = (minimums: PcbMakerCopy['minimums']): Record<PcbRuleName, string> => Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, String(minimums[name])])) as Record<PcbRuleName, string>;
 
-const DEFAULT_CLASS: ClassRow = { id: 0, name: 'Default', clearance: '0.2', trackWidth: '0.25', viaDiameter: '0.6', viaDrill: '0.3' };
-const MY = 'my:';
-
-/** Today as `yyyy-MM-dd`, the date a user's preset was checked. */
-const today = (): string => new Date().toISOString().slice(0, 10);
+/** Sizes separated by spaces or semicolons, with a point or a comma; null when one of them is no size. */
+export function typedDrills(text: string): number[] | null {
+  const drills = text.split(/[\s;]+/).filter((part) => part !== '').map((part) => typedLength(part));
+  return drills.every((drill) => drill > 0) ? drills.sort((a, b) => a - b) : null;
+}
 
 /**
- * RULES' form (docs/mercator_pcb_PRD.md §5.6 B7, D13): the board's minimums, filled from a fab's preset (JLCPCB, PCBWay, Eurocircuits,
- * Aisler, each with the date it was checked; a year old asks to be checked again) or one of the user's own; the net classes and which
- * nets are in them. "Save as my preset" keeps the minimums in the user's settings.
+ * RULES' form (docs/mercator_pcb_PRD.md §5.6 B7, docs/mercator_pcb_quality_PRD.md Q-D1, Q-D21d to Q-D21g): who makes the board, with the numbers the
+ * board keeps of them, which can be changed here for this board alone; what its copper is drawn with; and the net classes with their nets. A maker
+ * that is chosen raises the sizes they can't make, and the form shows what those were before.
  */
 @Component({
   selector: 'app-pcb-rules-dialog',
   imports: [
     BsButtonTypeDirective,
+    BsCheckboxComponent,
     BsFormComponent,
     BsFormControlDirective,
     BsGridColumnDirective,
@@ -74,7 +74,7 @@ const today = (): string => new Date().toISOString().slice(0, 10);
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PcbRulesDialogComponent {
-  private readonly settings = inject(UserSettingsService);
+  private readonly source = inject(PcbMakersService);
 
   readonly open = input.required<boolean>();
   /** The rules as they are, the nets and the copper layers; null while the worker reads them. */
@@ -84,78 +84,97 @@ export class PcbRulesDialogComponent {
 
   protected readonly colors = Color;
   protected readonly ruleNames = PCB_RULE_NAMES;
-  protected readonly fabs = FAB_PRESETS;
-  protected readonly mine = computed(() => myPresets(this.settings.stored()));
-  protected readonly signedIn = this.settings.signedIn;
+  protected readonly sizeNames = SIZE_NAMES;
+  protected readonly sizeTexts = SIZE_TEXTS;
 
-  protected readonly preset = signal('');
-  protected readonly checked = signal('');
-  protected readonly minimums = signal<Readonly<Record<PcbRuleName, string>>>(Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, ''])) as Record<PcbRuleName, string>);
-  protected readonly classes = signal<readonly ClassRow[]>([DEFAULT_CLASS]);
+  /** The maker whose numbers the form started from. What is typed is beside it. */
+  protected readonly maker = signal<PcbMakerCopy | null>(null);
+  protected readonly minimums = signal<Readonly<Record<PcbRuleName, string>> | null>(null);
+  protected readonly platesHoles = signal(false);
+  protected readonly viaDrills = signal('');
+  protected readonly classes = signal<readonly ClassRow[]>([]);
   protected readonly netClass = signal<ReadonlyMap<number, number>>(new Map());
-  protected readonly myName = signal('');
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
+  protected readonly reading = signal(false);
+  protected readonly gone = signal(false);
 
-  /** The chosen preset's date is more than a year ago: the form asks to check it again. */
-  protected readonly stale = computed(() => this.checked() !== '' && presetIsStale(this.checked(), new Date()));
+  /** The makers to choose from, with the board's own when the user's list has it no more. */
+  protected readonly makers = computed<readonly MakerRow[]>(() => {
+    const own = this.facts()?.settings.maker;
+    const list = this.source.list() ?? [];
+    return own === undefined || own.id === '' || list.some(({ id }) => id === own.id) ? list : [{ id: own.id, name: own.name }, ...list];
+  });
+  /** The maker's numbers were compared with their own more than a year ago: the form asks to do that again. */
+  protected readonly stale = computed(() => makerIsStale(this.maker()?.checked ?? '', new Date()));
 
   private readonly reset = effect(() => {
     const facts = this.facts();
     if (facts === null) return;
     untracked(() => {
-      const { settings } = facts;
-      this.preset.set(settings.preset);
-      this.checked.set(settings.presetChecked);
-      this.minimums.set(Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, String(settings.minimums[name])])) as Record<PcbRuleName, string>);
-      const rows = settings.classes.map(({ id, name, clearance, trackWidth, viaDiameter, viaDrill }) => ({
-        id,
-        name,
-        clearance: String(clearance),
-        trackWidth: String(trackWidth),
-        viaDiameter: String(viaDiameter),
-        viaDrill: String(viaDrill),
-      }));
-      this.classes.set(rows.some((row) => row.id === 0) ? rows : [DEFAULT_CLASS, ...rows]);
-      this.netClass.set(new Map(Object.entries(settings.netClass).map(([net, netClass]) => [Number(net), netClass])));
-      this.myName.set('');
-      this.saved.set(false);
+      void this.source.load();
+      const { maker, sizes, classes, netClass } = facts.settings;
+      this.fill(maker);
+      this.classes.set([{ id: 0, name: '', ...sizes }, ...classes].map((row) => ({ id: row.id, name: row.name, sizes: typed(row), was: null })));
+      this.netClass.set(new Map(Object.entries(netClass).map(([net, own]) => [Number(net), own])));
+      this.gone.set(false);
     });
   });
+
+  private fill(maker: PcbMakerCopy): void {
+    this.maker.set(maker);
+    this.minimums.set(typedMinimums(maker.minimums));
+    this.platesHoles.set(maker.platesHoles);
+    this.viaDrills.set(maker.viaDrills.join(' '));
+  }
 
   protected ruleKey(name: PcbRuleName): string {
     return `app.pcbRule${name.charAt(0).toUpperCase()}${name.slice(1)}`;
   }
 
-  /** A preset chosen: its minimums fill the form, with its date. */
-  protected choose(key: string): void {
-    this.preset.set(key);
-    const fab = FAB_PRESETS.find((candidate) => candidate.key === key);
-    const own = key.startsWith(MY) ? this.mine().find((candidate) => candidate.name === key.slice(MY.length)) : undefined;
-    const source = fab?.minimums ?? own;
-    if (source === undefined) {
-      this.checked.set('');
+  /** A maker chosen: their numbers fill the form, and what they can't make is raised. Without one the board keeps its numbers as they are. */
+  protected async choose(id: string): Promise<void> {
+    const before = this.facts()?.settings;
+    const current = this.maker();
+    if (before === undefined || current === null) return;
+    this.gone.set(false);
+    if (id === '') {
+      this.maker.set({ ...current, id: '', name: '', checked: '' });
       return;
     }
-    this.checked.set(fab?.checked ?? own?.checked ?? '');
-    this.minimums.set(Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, String(source[name])])) as Record<PcbRuleName, string>);
+    this.reading.set(true);
+    const maker = await this.source.facts(id);
+    this.reading.set(false);
+    if (maker === null) {
+      this.gone.set(true);
+      return;
+    }
+    this.fill(maker);
+    this.classes.update((rows) =>
+      rows.map((row) => {
+        const was = row.was ?? row.sizes;
+        // The board is drawn with the maker's own sizes, or the ones the user drew with last for them; a class keeps its own as far as it can.
+        const sizes = row.id === 0 && id !== before.maker.id ? startSizes(maker, this.source.lastSizes(id)) : raisedSizes(sizesIn(was), maker);
+        return { ...row, sizes: typed(sizes), was };
+      }),
+    );
   }
 
   protected setMinimum(name: PcbRuleName, text: string): void {
-    this.minimums.update((minimums) => ({ ...minimums, [name]: text }));
-    // A value typed is no longer the preset's.
-    this.preset.set('');
-    this.checked.set('');
+    this.minimums.update((minimums) => (minimums === null ? null : { ...minimums, [name]: text }));
   }
 
-  protected setClass(id: number, field: 'name' | ClassLength, text: string): void {
-    this.classes.update((rows) => rows.map((row) => (row.id === id ? { ...row, [field]: text } : row)));
+  protected setName(id: number, name: string): void {
+    this.classes.update((rows) => rows.map((row) => (row.id === id ? { ...row, name } : row)));
   }
 
+  protected setSize(id: number, name: SizeName, text: string): void {
+    this.classes.update((rows) => rows.map((row) => (row.id === id ? { ...row, sizes: { ...row.sizes, [name]: text }, was: row.was === null ? null : { ...row.was, [name]: text } } : row)));
+  }
+
+  /** A new class starts with the board's sizes. */
   protected addClass(): void {
     this.classes.update((rows) => {
       const id = Math.max(0, ...rows.map((row) => row.id)) + 1;
-      return [...rows, { ...DEFAULT_CLASS, id, name: `Class ${id}` }];
+      return [...rows, { id, name: `Class ${id}`, sizes: rows[0].sizes, was: null }];
     });
   }
 
@@ -173,50 +192,36 @@ export class PcbRulesDialogComponent {
     return this.netClass().get(net) ?? 0;
   }
 
-  /** Every length typed is a number not below 0, and every class has a name. */
-  protected readonly valid = computed(() => {
-    const lengths = [...Object.values(this.minimums()), ...this.classes().flatMap((row) => [row.clearance, row.trackWidth, row.viaDiameter, row.viaDrill])];
-    return lengths.every((text) => typedLength(text) >= 0) && this.classes().every((row) => row.name.trim() !== '');
+  /** The maker with the numbers as they are typed; null while one of those is no number. */
+  protected readonly chosen = computed<PcbMakerCopy | null>(() => {
+    const [maker, minimums, viaDrills] = [this.maker(), this.minimums(), typedDrills(this.viaDrills())];
+    if (maker === null || minimums === null || viaDrills === null) return null;
+    const lengths = Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, typedLength(minimums[name])])) as Record<PcbRuleName, number>;
+    return Object.values(lengths).every((length) => length >= 0) ? { ...maker, minimums: lengths, platesHoles: this.platesHoles(), viaDrills } : null;
   });
 
-  private minimumsOf(): Record<PcbRuleName, number> {
-    return Object.fromEntries(PCB_RULE_NAMES.map((name) => [name, typedLength(this.minimums()[name])])) as Record<PcbRuleName, number>;
-  }
+  /** Every size is one, and every class has a name of its own. */
+  protected readonly valid = computed(() => {
+    const names = this.classes().filter(({ id }) => id !== 0).map(({ name }) => name.trim().toUpperCase());
+    return this.chosen() !== null && this.classes().every(({ sizes }) => SIZE_NAMES.every((name) => typedLength(sizes[name]) > 0)) && names.every((name, at) => name !== '' && names.indexOf(name) === at);
+  });
 
-  /** D13: the minimums kept as the user's own preset, under a name; one of that name is replaced. */
-  protected async saveMine(): Promise<void> {
-    const name = this.myName().trim();
-    if (name === '' || !this.valid()) return;
-    const preset: MyPcbPreset = { name, ...this.minimumsOf(), checked: today() };
-    this.saving.set(true);
-    try {
-      await this.settings.save({ pcbPresets: [...this.mine().filter((own) => own.name.toLowerCase() !== name.toLowerCase()), preset] });
-      this.preset.set(MY + name);
-      this.checked.set(preset.checked ?? '');
-      this.saved.set(true);
-    } catch {
-      this.saved.set(false);
-    } finally {
-      this.saving.set(false);
-    }
+  /** What is said under a size: what the maker wants when they can't make it, else what it was before they raised it. */
+  protected note({ sizes, was }: ClassRow, name: SizeName, texts: { readonly atLeast: string; readonly oneOf: string; readonly was: string }): { readonly text: string; readonly problem: boolean } | null {
+    const maker = this.chosen();
+    const limit = maker === null ? undefined : sizeLimits(maker, sizesIn(sizes))[name];
+    if (limit !== undefined) return { text: limit.oneOf === undefined ? texts.atLeast.replace('{0}', String(limit.atLeast)) : texts.oneOf.replace('{0}', limit.oneOf.join(', ')), problem: true };
+    return was === null || was[name] === sizes[name] ? null : { text: texts.was.replace('{0}', was[name]), problem: false };
   }
 
   protected apply(): void {
-    if (!this.valid()) return;
-    const facts = this.facts();
+    const [maker, rows] = [this.chosen(), this.classes()];
+    if (maker === null || !this.valid()) return;
     this.submitted.emit({
-      preset: this.preset(),
-      presetChecked: this.checked(),
-      minimums: this.minimumsOf(),
-      classes: this.classes().map((row) => ({
-        id: row.id,
-        name: row.name.trim(),
-        clearance: typedLength(row.clearance),
-        trackWidth: typedLength(row.trackWidth),
-        viaDiameter: typedLength(row.viaDiameter),
-        viaDrill: typedLength(row.viaDrill),
-      })),
-      netClass: Object.fromEntries((facts?.nets ?? []).map((net) => [net.id, this.classOf(net.id)])),
+      maker,
+      sizes: sizesIn(rows[0].sizes),
+      classes: rows.slice(1).map(({ id, name, sizes }) => ({ id, name: name.trim(), ...sizesIn(sizes) })),
+      netClass: Object.fromEntries((this.facts()?.nets ?? []).map((net) => [net.id, this.classOf(net.id)])),
     });
   }
 }

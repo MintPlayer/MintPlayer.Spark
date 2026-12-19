@@ -25,8 +25,9 @@ import { placeAllCommand } from './pcb-arrange';
 import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
+import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
 import { placeBoardCommand, placeCommand } from './pcb-place';
-import { PCB_BOARD3D } from './pcb-body3d';
+import { PCB_BELOW, PCB_BOARD3D } from './pcb-body3d';
 
 // The schematic's commands of a PCB design (docs/mercator_pcb_PRD.md §5.5 C3, C4, C6): PLACE, WIRE, the labels and power ports, the
 // no-connect flag, the junction and ANNOTATE. Everything lands on the 50 mil grid (D10). After every command on a sheet the worker
@@ -203,7 +204,9 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   boardCommand('pcbMove', 'MOVEPART', movePartsCommand()),
   boardCommand('pcbFlip', 'FLIP', flipCommand),
   boardCommand('pcbRoute', 'ROUTE', routeCommand),
+  boardCommand('pcbTrackSize', 'TRACKSIZE', trackSizeCommand),
   boardCommand('pcbVia', 'VIA', viaCommand),
+  boardCommand('pcbViaSize', 'VIASIZE', viaSizeCommand),
   boardCommand('pcbDrag', 'DRAG', dragCommand),
   boardCommand('pcbZone', 'ZONE', zoneCommand),
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },
@@ -264,6 +267,7 @@ export const PCB_DESIGN_TOOLS: readonly string[] = [
   PCB_BOM,
   PCB_BOARD_EXPORT,
   PCB_BOARD3D,
+  PCB_BELOW,
   PCB_KICAD_EXPORT,
   PCB_CONNECTIONS,
 ];

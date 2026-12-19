@@ -101,7 +101,12 @@
             </div>
           }
         }
-        @if (isPlated()) {
+        @if (hasLead()) {
+          <div bsRow class="field">
+            <div [xxs]="12" [sm]="12">
+              <bs-checkbox [checked]="plated()" (checkedChange)="plated.set($event)" [title]="'app.pcbPadPlatedTitle' | t" data-pcb-pad-plated>{{ 'app.pcbPadPlated' | t }}</bs-checkbox>
+            </div>
+          </div>
           <div bsRow class="field">
             <div [xxs]="12" [sm]="12">
               <bs-checkbox [checked]="castellated()" (checkedChange)="castellated.set($event)" [title]="'app.pcbPadCastellatedTitle' | t" data-pcb-pad-castellated>{{ 'app.pcbPadCastellated' | t }}</bs-checkbox>

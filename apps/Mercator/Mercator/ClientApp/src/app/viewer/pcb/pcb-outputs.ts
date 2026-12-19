@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import type { FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { Modification } from '@mintplayer/mercator-snap';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardFormat, PcbBomPart, PcbFabFacts } from '../annotate/annotation.protocol';
@@ -9,7 +9,6 @@ import { zipOf } from '../images/image-export-delivery';
 // group at a time, BOARDEXPORT writes the board as a drawing. The worker reads the board and writes the files; nothing goes to a server.
 
 /** The fabs FAB names its files for (F2), in the form's order. */
-export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
 
 /** A board whose files can be made, by the name the page gives it. */
 export interface OutputBoard {
@@ -27,8 +26,10 @@ export interface FabChoice {
   readonly ipcD356: boolean;
   readonly gerberX3: boolean;
   readonly ipc2581: boolean;
-  /** Degrees per footprint; a footprint with 0 has none. */
+  /** Degrees per footprint that somebody gave, 0 too; the fab's own turn counts for the others. */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the pick-and-place file turns a part on the bottom; '' until somebody said it, which is as seen from above. */
+  readonly bottomParts: '' | BottomParts;
 }
 
 /** What DRC found before the files were made: said, not stopping them (F4). */
@@ -128,7 +129,16 @@ export const fileStem = (name: string): string => name.replace(/\.(dwg|dxf)$/i, 
 function joinedFacts(all: readonly PcbFabFacts[]): PcbFabFacts | null {
   if (all.length < 2) return all[0] ?? null;
   const footprints = [...new Set(all.flatMap((facts) => facts.footprints))].sort(naturally);
-  return { ...all[0], footprints, parts: all.reduce((sum, facts) => sum + facts.parts, 0), outlined: all.every((facts) => facts.outlined) };
+  const total = (of: (facts: PcbFabFacts) => number): number => all.reduce((sum, facts) => sum + of(facts), 0);
+  return {
+    ...all[0],
+    footprints,
+    turns: Object.assign({}, ...all.map(({ turns }) => turns)),
+    parts: total(({ parts }) => parts),
+    below: total(({ below }) => below),
+    unplated: total(({ unplated }) => unplated),
+    outlined: all.every((facts) => facts.outlined),
+  };
 }
 
 export class PcbOutputs {
@@ -221,6 +231,7 @@ export class PcbOutputs {
               gerberX3: choice.gerberX3,
               ipc2581: choice.ipc2581,
               rotationOffsets: choice.rotationOffsets,
+              bottomParts: choice.bottomParts,
             },
           },
           board.id,
@@ -241,7 +252,7 @@ export class PcbOutputs {
       this.host.say('pcbFabMade', files.length, name);
       if (this.host.editing()) {
         const rotationOffsets = Object.entries(choice.rotationOffsets).map(([footprint, degrees]) => ({ footprint, degrees }));
-        this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets } });
+        this.host.modify('pcbFab', [], { kind: 'pcb', board: boards[0].id, op: { op: 'fab', fab: choice.fab, boards: [...ids], rotationOffsets, bottomParts: choice.bottomParts } });
       }
       this.fabOpen.set(false);
       return files;

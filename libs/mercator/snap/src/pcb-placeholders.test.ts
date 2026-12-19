@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
+import { fillPlaceholders, parameterLookup, partParameters, partValue, placeholderNames } from './pcb-placeholders';
 
 // #887 (D13): a placeholder without a value prints nothing; a list of names takes the first with a value.
 describe('placeholders', () => {
@@ -27,6 +27,16 @@ describe('placeholders', () => {
   it('gives a part its own parameter before the component\'s', () => {
     const lookup = parameterLookup([{ name: 'Value', value: '10k' }], [{ name: 'Value', value: '1k' }]);
     expect(lookup('value')).toBe('10k');
+  });
+
+  it('gives a part the fields of its component, and its own in their place', () => {
+    const fields = partParameters([{ name: 'mpn', value: 'RC0603' }, { name: 'Note', value: '' }], component([['MPN', 'RC'], ['LCSC', 'C98220'], ['Note', 'hand-soldered']]));
+    expect(fields).toEqual([
+      { name: 'mpn', value: 'RC0603' },
+      { name: 'Note', value: 'hand-soldered' },
+      { name: 'LCSC', value: 'C98220' },
+    ]);
+    expect(partParameters([{ name: 'MPN', value: 'X' }], undefined)).toEqual([{ name: 'MPN', value: 'X' }]);
   });
 
   describe('the BOM comment (partValue)', () => {

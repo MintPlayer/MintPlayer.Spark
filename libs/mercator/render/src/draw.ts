@@ -1,11 +1,11 @@
 import {
   Arc, AttributeDefinition, AttributeFlags, BackgroundFillFlags, BlockRecord, CadDocument, CadWipeoutBase, Circle, Color, ColumnType, Dimension,
   Ellipse, Entity, Face3D, Hatch, HatchArcEdge, HatchEllipseEdge, HatchLineEdge, HatchPolylineEdge, HatchSplineEdge, Insert, Layer, LayerFlags,
-  boardSignalEnds, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, schematicMark,
+  boardOfSpace, boardSignalEnds, copperLayersOf, PcbBoardSymbol, PcbJunction, PcbLabel, PcbLayerRole, PcbNoConnect, PcbPad, PcbPadKind, PcbPadShape, PcbPin, PcbSheetSymbol, PcbVia, markTextEntity, schematicMark,
   Leader, Line, LineType, LineWeightType, LwPolyline, LwPolylineFlags, MLine, MLineFlags, MLineJustification, MLineStyleFlags, MText, MultiLeader, PdfUnderlay, Point, PolyfaceMesh,
   Polyline, Polyline2D, Polyline3D, PolylineFlags, RasterImage, Ray, Solid, Spline, SplineFlags, TextEntity, TextHorizontalAlignment,
   TextMirrorFlag, TextStyle, TextVerticalAlignmentType, STYLE_APP, VertexFlags, Viewport, Wipeout, XLine, XYZ, readKeyValues,
-  type CadObject, type Transparency, type XDataValue,
+  type CadObject, type PcbBoard, type Transparency, type XDataValue,
   geometryOfMultiLeader, isTickArrow, layoutLeader, layoutMultiLeader, type LeaderPart,
 } from '@mintplayer/mercator-cad';
 import type { Font, RunColor, TextEngine, TextLayout, TextStyleInfo } from '@mintplayer/mercator-text';
@@ -337,6 +337,14 @@ export class DrawContext {
     return this.mirrored.get(layer) ?? layer;
   }
 
+  private outerCopper: readonly Layer[] | null = null;
+
+  /** The copper a part's leads are soldered on (docs/mercator_pcb_quality_PRD.md Q-D14): the bottom one, or the top one for a part on the bottom. */
+  solderSide(bottom: boolean): Layer | null {
+    this.outerCopper ??= copperLayersOf(this.document);
+    return this.outerCopper.at(bottom ? 0 : -1) ?? null;
+  }
+
   private mirrorMap(): Map<Layer, Layer> {
     const pairs: [number, number][] = [
       [PcbLayerRole.SilkTop, PcbLayerRole.SilkBottom],
@@ -389,9 +397,11 @@ interface Parent {
   blocks: BlockRecord[];
   // Inside a footprint on the bottom: the block's own layers are swapped by PCB role (`DrawContext.mirror`).
   flip: boolean;
+  // Inside a footprint on a board: that board, whose maker can plate the hole of a lead or not.
+  board: PcbBoard | null;
 }
 
-const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [], flip: false };
+const TOP: Parent = { matrix: IDENTITY, layer: null, style: null, linetype: null, top: null, depth: 0, blocks: [], flip: false, board: null };
 
 /** Draws one entity of a block record (model space, a layout, a block definition) into the sink. */
 export function drawEntity(entity: Entity, sink: DrawSink, context: DrawContext, mode: LayerMode = 'shown'): void {
@@ -636,7 +646,8 @@ function draw(entity: Entity, sink: DrawSink, context: DrawContext, parent: Pare
   if (entity.isInvisible) return;
   const inherits = entity.layer === null || (entity.layer === context.layerZero && parent.layer !== null);
   // A footprint on the bottom draws its own layers on the other side's (F7); a layer taken from the INSERT is the board's, not the block's.
-  const layer = inherits ? parent.layer ?? entity.layer : parent.flip ? context.mirror(entity.layer!) : entity.layer;
+  const own = inherits ? parent.layer ?? entity.layer : parent.flip ? context.mirror(entity.layer!) : entity.layer;
+  const layer = entity instanceof PcbPad && isBareLead(entity, parent.board) ? context.solderSide(parent.flip) ?? own : own;
   const name = entity.lineType?.name.toUpperCase();
   const linetypeOf = name === 'BYBLOCK' ? parent.linetype : name === 'BYLAYER' || name === undefined ? layer?.lineType ?? null : entity.lineType;
   const style = styleOf(entity, layer, linetypeOf, context, parent);
@@ -841,7 +852,7 @@ const hairline = (style: DrawStyle): DrawStyle => ({ ...style, weight: 0 });
  */
 function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const pm = placed(m, pad.location, pad.rotation);
-  const drilled = (pad.kind === PcbPadKind.PlatedHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
+  const drilled = (pad.kind === PcbPadKind.ThroughHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
   const outline = hairline(style);
   const loops: number[][] = [];
   if (pad.kind !== PcbPadKind.Hole) {
@@ -1051,6 +1062,9 @@ export function weightOf(own: number, layer: Layer | null, parent: { readonly st
   return weight >= 0 ? weight / 100 : DEFAULT_LINE_WEIGHT_MM;
 }
 
+/** Whether a pad of a part on a board is a lead's in a hole that is not plated (Q-D14): its copper is on the side it is soldered on, whatever layer its footprint has it on. */
+const isBareLead = (pad: PcbPad, board: PcbBoard | null): boolean => pad.kind === PcbPadKind.ThroughHole && board !== null && !(pad.plated && board.rules.platesHoles);
+
 // An INSERT: its block through its transform, once per row and column.
 function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: DrawContext, parent: Parent,
   layer: Layer | null, style: DrawStyle, linetype: LineType | null): void {
@@ -1059,19 +1073,22 @@ function insert(entity: Insert, record: BlockRecord, sink: DrawSink, context: Dr
   const shape = multiply(scale(entity.xScale, entity.yScale), translate(-base.x, -base.y));
   const rows = Math.max(1, entity.rowCount);
   const columns = Math.max(1, entity.columnCount);
+  const part = entity.pcb?.part ?? null;
+  const within = part === null ? parent : { ...parent, flip: parent.flip !== part.bottom, board: boardOfSpace(context.document, entity.owner?.handle) };
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < columns; c++) {
       const cell = multiply(place, multiply(translate(c * entity.columnSpacing, r * entity.rowSpacing), shape));
-      block(record, cell, sink, context, parent, layer, style, linetype, entity.pcb?.part?.bottom === true);
+      block(record, cell, sink, context, within, layer, style, linetype);
     }
   }
 }
 
 function block(record: BlockRecord, matrix: Matrix, sink: DrawSink, context: DrawContext, parent: Parent,
-  layer: Layer | null, style: DrawStyle | null, linetype: LineType | null, flipped = false): void {
+  layer: Layer | null, style: DrawStyle | null, linetype: LineType | null): void {
   if (parent.depth >= MAX_DEPTH || parent.blocks.includes(record)) return;
   const inner: Parent = {
-    flip: parent.flip !== flipped,
+    flip: parent.flip,
+    board: parent.board,
     matrix: multiply(parent.matrix, matrix),
     layer,
     style,

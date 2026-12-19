@@ -231,6 +231,16 @@ describe('IPC-2581 revision C', () => {
     expect(holes.map((h) => h.attrs['platingStatus']).sort()).toEqual(['NONPLATED', 'PLATED', 'PLATED']);
   });
 
+  it('has a drill layer for each span of copper layers, with the holes of that span', () => {
+    const via = (x: number, from: number, to: number) => ({ net: 'GND', x, y: 15, diameter: 0.6, drill: 0.3, from, to, tented: true });
+    const four = fabFiles({ ...board, copperCount: 4, vias: [via(25, 0, 3), via(26, 0, 1), via(27, 1, 2), via(28, 0, 1)] }, options({ ipc2581: true }));
+    const text = get(four, 'Ipc_board.ipc2581.xml').text;
+    const spans = [...text.matchAll(/<Layer name="(drill[^"]*)"[^>]*>\s*<Span fromLayer="([^"]*)" toLayer="([^"]*)"/g)].map((m) => m.slice(1).join(' '));
+    expect(spans.sort()).toEqual(['drill_1_2 top inner1', 'drill_2_3 inner1 inner2', 'drill_nonplated top bottom', 'drill_plated top bottom']);
+    const holesOf = (layer: string): number => (text.split(`<LayerFeature layerRef="${layer}"`)[1]?.split('</LayerFeature>')[0].match(/<Hole /g) ?? []).length;
+    expect([holesOf('drill_1_2'), holesOf('drill_2_3')]).toEqual([2, 1]);
+  });
+
   it('lists a part that is not populated in the Bom, as not populated', () => {
     const c1 = named('RefDes').find((t) => t.attrs['name'] === 'C1')!;
     expect(c1.attrs['populate']).toBe('false');

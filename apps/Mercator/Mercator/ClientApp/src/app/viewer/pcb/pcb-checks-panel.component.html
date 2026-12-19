@@ -57,6 +57,9 @@
                   @if (marker.excluded !== null) {
                     <span class="reason" data-pcb-marker-reason>{{ 'app.pcbChecksExcludedBecause' | t }} {{ marker.excluded }}</span>
                   }
+                  @for (one of repairs(marker); track one) {
+                    <button type="button" class="repair" [color]="colors.secondary" [title]="repairTexts[one] + 'Title' | t" (click)="repair.emit({ marker, repair: one })" [attr.data-pcb-marker-repair]="one">{{ repairTexts[one] | t }}</button>
+                  }
                   @if (excluding() === idOf(marker)) {
                     <span class="exclude">
                       <input

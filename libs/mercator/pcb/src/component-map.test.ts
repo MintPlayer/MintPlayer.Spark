@@ -19,7 +19,7 @@ describe('padNumbers', () => {
   it('lists the distinct numbers of the pads that carry a pin, in natural order', () => {
     const make = (number: string, kind = PackPadKind.Smd) => Object.assign(new PackPad(), { number, kind });
     const fp = Object.assign(new PackFootprint(), {
-      pads: [make('10'), make('2'), make('2'), make('1'), make('', PackPadKind.Smd), make('H1', PackPadKind.Hole), make('X', PackPadKind.Aperture), make('3', PackPadKind.PlatedHole)],
+      pads: [make('10'), make('2'), make('2'), make('1'), make('', PackPadKind.Smd), make('H1', PackPadKind.Hole), make('X', PackPadKind.Aperture), make('3', PackPadKind.ThroughHole)],
     });
     expect(padNumbers(fp)).toEqual(['1', '2', '3', '10']);
   });

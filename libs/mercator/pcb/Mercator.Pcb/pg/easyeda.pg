@@ -1091,11 +1091,9 @@ fn ezPadOf(f: List<string>, frame: EzFrame, flip: bool, issues: List<string>): P
     pad.shape = PackPadShape.Rect
   }
   if layerId == 11 || holeR > 0.0 {
-    if ezField(f, 15) == "N" {
-      pad.kind = PackPadKind.Hole
-    } else {
-      pad.kind = PackPadKind.PlatedHole
-    }
+    // Without plating it is a plain hole, unless there is copper round it.
+    pad.plated = ezField(f, 15) != "N"
+    pad.kind = if pad.plated || Math.min(pad.sizeX, pad.sizeY) > pad.drill + 0.001 { PackPadKind.ThroughHole } else { PackPadKind.Hole }
   } else {
     pad.kind = PackPadKind.Smd
     pad.bottom = layer.copper == -1

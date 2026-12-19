@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { COPPER_PRESETS, type SendAnswer } from '@mintplayer/mercator-snap';
+import type { SendAnswer } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
 import { BsFormComponent, BsFormControlDirective } from '@mintplayer/ng-bootstrap/form';
@@ -11,6 +11,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { PcbBlockFacts, PcbNamedPart } from '../annotate/annotation.protocol';
 import { ON_NO_BOARD } from './design-boards';
 import type { BoardRow } from './pcb-boards-page';
+import { PcbCopperSelectComponent } from './pcb-copper-select.component';
 
 /** One way to send what was selected: which parts go, and the nets that are cut for it. */
 interface Way {
@@ -43,6 +44,7 @@ const sameParts = (a: readonly PcbNamedPart[], b: readonly PcbNamedPart[]): bool
     BsSelectComponent,
     BsSelectOption,
     FormsModule,
+    PcbCopperSelectComponent,
     TranslateKeyPipe,
   ],
   templateUrl: './pcb-send-dialog.component.html',
@@ -60,7 +62,6 @@ export class PcbSendDialogComponent {
   readonly lit = output<readonly number[]>();
 
   protected readonly colors = Color;
-  protected readonly presets = COPPER_PRESETS;
   protected readonly noBoard = ON_NO_BOARD;
   protected readonly newBoard = NEW_BOARD;
 
@@ -77,6 +78,8 @@ export class PcbSendDialogComponent {
   protected readonly target = signal(NEW_BOARD);
   protected readonly name = signal('');
   protected readonly copper = signal(2);
+  /** One layer: on the bottom, where the leads of the parts are soldered. */
+  protected readonly copperBottom = signal(true);
 
   /** The boards it can go to: not the one it is on. */
   protected readonly targets = computed(() => this.boards().filter(({ id }) => id !== this.facts()?.board));
@@ -90,7 +93,9 @@ export class PcbSendDialogComponent {
       this.chosen.set(source !== undefined && facts.divisions.length > 0 && facts.block.length >= source.parts ? 1 : 0);
       this.target.set(this.targets()[0]?.id ?? NEW_BOARD);
       this.name.set('');
-      this.copper.set(this.boards().find(({ active }) => active)?.copper ?? 2);
+      const active = this.boards().find((board) => board.active);
+      this.copper.set(active?.copper ?? 2);
+      this.copperBottom.set(active?.copper !== 1 || active.copperBottom);
     });
   });
   private readonly light = effect(() => {
@@ -113,7 +118,8 @@ export class PcbSendDialogComponent {
     const way = this.way();
     if (way === null || !this.valid()) return;
     const like = this.boards().find(({ active }) => active)?.id;
-    const board = this.target() === NEW_BOARD ? { name: this.name().trim(), copperLayers: this.copper(), ...(like === undefined ? {} : { like }) } : this.target();
+    const copper = { copperLayers: this.copper(), ...(this.copper() === 1 ? { copperBottom: this.copperBottom() } : {}) };
+    const board = this.target() === NEW_BOARD ? { name: this.name().trim(), ...copper, ...(like === undefined ? {} : { like }) } : this.target();
     this.submitted.emit({ parts: way.parts.map(({ part }) => part), board, cut: way.cut });
   }
 }

@@ -9,6 +9,7 @@ import {
   layerOfRole,
   newEntitiesCommand,
   PcbLayerRole,
+  PcbConnectionKind,
   PcbPad,
   PcbParameter,
   PcbPart,
@@ -17,7 +18,6 @@ import {
   replaceCommand,
   sendParts,
   transformDraft,
-  transformEntity,
   translation,
   XYZ,
   type BlockRecord,
@@ -30,14 +30,15 @@ import {
   type PcbDesign,
   type PcbPadNet,
   type RecordObject,
+  type Similarity,
 } from '@mintplayer/mercator-cad';
-import { type ArrangeInput, type ArrangePad, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
+import { sideOfCopper, type ArrangePad, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
 export type { Box } from '@mintplayer/mercator-pcb';
 import {
   buildInsert,
+  turnedOver,
   componentValue,
   DESIGNATOR_TAG,
-  fillNewInsert,
   footprintOutline,
   footprintPadNets,
   insertSpec,
@@ -48,14 +49,15 @@ import {
   type BoardMove,
   type BoardPlacement,
   type PartToArrange,
-  type StyleLookup,
+  type StandingThere,
 } from '@mintplayer/mercator-snap';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
-import { boardPlan, boardWants, designPlan, padNetsOf, padNumbers } from './pcb-board';
-import { copiesOf } from './pcb-board-edits';
-import { footprintBoxes, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
+import { boardPlan, boardWants, designPlan, goesBelow, padNetsOf, padNumbers } from './pcb-board';
+import { copiesOf, moveFootprint } from './pcb-board-edits';
+import { fillFootprint, footprintBoxes, footprintValues, readBoard, type BoardModel } from './pcb-board-items';
 import { boardEdges } from './pcb-probe';
+import { connectorParts } from './pcb-wiring';
 
 // Parts that wait put on the board, one (PLACEBOARD) or many (Place all), and what Place all has to know of the board
 // (docs/mercator_command_ui_PRD.md D45, D49).
@@ -110,6 +112,7 @@ export async function arrangeFacts(host: StylesHost, document: CadDocument, desi
   const picked = new Set(selected);
   const moving = new Set(model.footprints.filter(({ handle }) => picked.has(handle)).map(({ handle }) => handle));
   const padsOf = (of: string): ArrangePad[] => model.pads.filter(({ handle }) => handle === of).map(({ x, y, net }) => ({ x, y, net }));
+  const through = new Set(model.pads.filter(({ drill }) => drill > 0).map(({ handle }) => handle));
   const parts: PartToArrange[] = [];
   const wants = await boardPlan(host, document, design, board);
   const drawnOf = (id: number): ArrangePart['drawn'] => {
@@ -128,6 +131,8 @@ export async function arrangeFacts(host: StylesHost, document: CadDocument, desi
       stands: standsOf(part.designator, pads),
       drawn: drawnOf(part.id),
       outline: footprintOutline(entities).map((draft) => transformDraft(draft, own)),
+      bottom: part.bottom,
+      through: through.has(handle),
       on: { handle, at: [x, y] },
     });
   }
@@ -138,18 +143,38 @@ export async function arrangeFacts(host: StylesHost, document: CadDocument, desi
       const block = document.blockRecords.get(footprint);
       if (part === undefined || block === null) continue;
       const netOf = new Map(footprintPadNets(wants.plan, id, padNumbers(block)));
+      const bottom = wants.plugBelow(id) ?? goesBelow(document, board, block);
       const pads = block.entities.flatMap((entity): ArrangePad[] => (entity instanceof PcbPad ? [{ x: entity.location.x, y: entity.location.y, net: netOf.get(entity.number) ?? 0 }] : []));
-      parts.push({ id, box: boxOf(footprint) ?? [-0.5, -0.5, 0.5, 0.5], pads, stands: standsOf(part.designator, pads), drawn: drawnOf(id), outline: footprintOutline(block.entities) });
+      const upright: PartToArrange = {
+        id,
+        box: boxOf(footprint) ?? [-0.5, -0.5, 0.5, 0.5],
+        pads,
+        stands: standsOf(part.designator, pads),
+        drawn: drawnOf(id),
+        outline: footprintOutline(block.entities),
+        through: block.entities.some((entity) => entity instanceof PcbPad && entity.drill > 0),
+      };
+      parts.push(bottom ? turnedOver(upright) : upright);
     }
   }
   const stays = model.footprints.filter(({ handle }) => !moving.has(handle));
+  const sideAt = (layer: number): Pick<StandingThere, 'side'> => {
+    const side = sideOfCopper(model, layer);
+    return side === null ? {} : { side: side === 1 ? 'bottom' : 'top' };
+  };
   const gone = new Set(copperOn(model, moving).tracks);
   const footprints = new Set(model.footprints.map(({ handle }) => handle));
-  const fixed: ArrangeInput['fixed'] = [
-    ...stays.map(({ handle, block, x, y, placed }) => ({ box: boxOf(block, placed) ?? around(x, y, 1, 1), pads: padsOf(handle) })),
+  const fixed: StandingThere[] = [
+    ...stays.map(
+      ({ handle, part, block, x, y, placed }): StandingThere => ({
+        box: boxOf(block, placed) ?? around(x, y, 1, 1),
+        pads: padsOf(handle),
+        ...(through.has(handle) ? {} : { side: part.bottom ? 'bottom' : 'top' }),
+      }),
+    ),
     // The board's own holes, and the copper that is there: a pad on either is a short.
     ...model.pads.filter(({ handle }) => !footprints.has(handle)).map(({ x, y, w, h, net }) => ({ box: around(x, y, w + 1, h + 1), pads: [{ x, y, net }] })),
-    ...model.tracks.filter(({ handle }) => !gone.has(handle)).flatMap((track) => trackBoxes(track).map((box) => ({ box, pads: [] }))),
+    ...model.tracks.filter(({ handle }) => !gone.has(handle)).flatMap((track) => trackBoxes(track).map((box) => ({ box, pads: [], ...sideAt(track.layer) }))),
     ...model.vias.map(({ x, y, diameter }) => ({ box: around(x, y, diameter + 0.4, diameter + 0.4), pads: [] })),
   ];
   const [outline, ...cutOuts] = boardEdges(model);
@@ -172,6 +197,8 @@ function flatBox(points: readonly number[]): Box {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+const isMirrored = (m: Similarity | undefined): boolean => m !== undefined && m[0] * m[3] - m[1] * m[2] < 0;
+
 /** What a footprint of a part is made of. */
 export interface NewFootprint {
   readonly component: PcbComponent;
@@ -187,7 +214,6 @@ export interface NewFootprint {
 /** A part's footprint in a board's space: an INSERT of its block, its texts filled in, on the layer of its side. The caller's command adds it. */
 export function newFootprint(host: StylesHost, document: CadDocument, space: BlockRecord, name: string, { component, part, block, at, rotation, bottom, padNets }: NewFootprint): Insert {
   const { seed } = host.view;
-  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
   const placed = Object.assign(new PcbPart(), {
     id: part.id,
     component: part.component,
@@ -199,13 +225,10 @@ export function newFootprint(host: StylesHost, document: CadDocument, space: Blo
     padNets,
   });
   const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
-  const insert = buildInsert(block, insertSpec([at[0], at[1]], { rotation, values }), styles);
-  if (bottom) {
-    insert.xScale = -1;
-    fillNewInsert(insert, styles, new Map(Object.entries(values)));
-  }
+  const insert = buildInsert(block, insertSpec([at[0], at[1]], { rotation, values }), (style) => document.textStyles.get(style) ?? null);
+  if (bottom) insert.xScale = -1;
   insert.pcb = Object.assign(new PcbShape(), { part: placed });
-  settleTexts(document, insert);
+  fillFootprint(document, insert, new Map(Object.entries(values)));
   addEntitiesCommand(name, [insert], space, sideLayer(document, bottom), seed);
   numberInsert(insert, () => seed.take());
   return insert;
@@ -215,12 +238,11 @@ const sideLayer = (document: CadDocument, bottom: boolean): Layer | null => laye
 
 /** A footprint somewhere else and on the other side: its texts are made again there, with what they said. */
 export function turnFootprint(host: StylesHost, document: CadDocument, insert: Insert, { x, y, rotation, bottom }: { readonly x: number; readonly y: number; readonly rotation: number; readonly bottom: boolean }): void {
-  const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+  const values = footprintValues(insert);
   Object.assign(insert, { insertPoint: new XYZ(x, y, insert.insertPoint.z), rotation, xScale: bottom ? -1 : 1, layer: sideLayer(document, bottom) ?? insert.layer });
   insert.pcb!.part!.bottom = bottom;
-  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  fillFootprint(document, insert, values);
   numberInsert(insert, () => host.view.seed.take());
-  settleTexts(document, insert);
 }
 
 /**
@@ -306,11 +328,13 @@ export async function arrangeCommand(
     const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
     const parts = new Set(model.footprints.map(({ handle }) => handle));
     const matrixOf = new Map(move.filter(({ handle }) => parts.has(handle)).map(({ handle, matrix }) => [handle, matrix]));
+    // A connector of a stack is on the side its board's place in it asks (multi-board PRD D41): it stays where it is when the others are turned over.
+    const connectors = connectorParts(design, PcbConnectionKind.Stacked);
+    const stay = model.footprints.filter(({ handle, part }) => connectors.has(part.id) && isMirrored(matrixOf.get(handle)));
+    for (const { handle } of stay) matrixOf.delete(handle);
+    if (stay.length > 0) said.push(`pcbConnectorSide:${stay.map(({ part }) => part.designator).join(', ')}`);
     const copies = await read([...matrixOf.keys()]);
-    for (const { records, entity } of copies) {
-      transformEntity(entity, matrixOf.get(records[0][0])!);
-      settleTexts(document, entity as Insert);
-    }
+    for (const { records, entity } of copies) moveFootprint(host, document, entity as Insert, matrixOf.get(records[0][0])!);
     if (copies.length > 0) command = replaceCommand(name, copies);
     const { tracks, teardrops } = copperOn(model, new Set(matrixOf.keys()));
     const gone = await read([...tracks, ...teardrops]);

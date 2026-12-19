@@ -1,7 +1,7 @@
 import { GerberWriter } from './generated/gerber';
 import { Ipc356Writer } from './generated/ipc356';
 import { Ipc2581BomItem, Ipc2581Writer } from './generated/ipc2581';
-import type { FabBoard, FabPad, FabPart } from './fab-board';
+import { copperOnSide, sideOfCopper, type FabBoard, type FabPad, type FabPart, type FabVia } from './fab-board';
 
 // The three files of the fab job that are a choice (docs/mercator_pcb_PRD.md §5.7, D15, D16): the IPC-D-356A netlist, Gerber X3's
 // component layers and IPC-2581 revision C. The formats are Polyglot (generated/ipc356, gerber, ipc2581); this file feeds them.
@@ -13,7 +13,7 @@ interface Box {
   y1: number;
 }
 
-const onLayer = (pad: FabPad, layer: number) => (pad.layers & (1 << layer)) !== 0;
+const onLayer = (pad: FabPad, layer: number) => layer >= 0 && (pad.layers & (1 << layer)) !== 0;
 
 /** The corners of a pad's copper: its polygon when it is one, else its rectangle turned about its centre. */
 function padCorners(pad: FabPad): number[] {
@@ -57,7 +57,8 @@ function pinsOf(board: FabBoard, part: FabPart): FabPad[] {
   return board.pads.filter((p) => p.designator === part.designator && p.number !== '');
 }
 
-function mountOf(part: FabPart, pins: readonly FabPad[]): 'TH' | 'SMD' | 'Other' {
+/** How a part is mounted: as its reader says, else by whether a pin of it has a hole. */
+export function mountOf(part: FabPart, pins: readonly FabPad[]): 'TH' | 'SMD' | 'Other' {
   if (part.mount) return part.mount;
   if (pins.some((p) => p.drill > 0)) return 'TH';
   return pins.length > 0 ? 'SMD' : 'Other';
@@ -77,18 +78,18 @@ export function fabIpc356(board: FabBoard, stem: string, software: string, versi
   w.job = stem;
   w.software = software;
   w.version = version;
-  const last = board.copperCount - 1;
+  const [first, last] = [copperOnSide(board, 0), copperOnSide(board, 1)];
   // The access code: 1 the top, 2 the bottom, 0 both.
   const access = (top: boolean, bottom: boolean) => (top && bottom ? 0 : top ? 1 : 2);
   for (const p of board.pads) {
-    const top = onLayer(p, 0);
+    const top = onLayer(p, first);
     const bottom = onLayer(p, last);
     if (!top && !bottom) continue;
     const size = padSize(p);
     w.add(p.net, p.designator === '' ? 'PAD' : p.designator, p.number, p.x, p.y, p.drill, p.plated, access(top, bottom), size.w, size.h, size.rotation, false);
   }
   for (const v of board.vias) {
-    const top = v.from === 0;
+    const top = v.from === first;
     const bottom = v.to === last;
     if (!top && !bottom) continue;
     w.add(v.net, 'VIA', '', v.x, v.y, v.drill, true, access(top, bottom), v.diameter, v.diameter, 0, true);
@@ -138,15 +139,24 @@ export function fabIpc2581(board: FabBoard, stem: string, software: string, vers
   const OUNCE_MM = 0.035;
 
   const copper: number[] = [];
+  const nameOf = (k: number): string => ['top', 'bottom'][sideOfCopper(board, k) ?? 2] ?? `inner${k}`;
   for (let k = 0; k < n; k++) {
-    const name = k === 0 ? 'top' : k === n - 1 ? 'bottom' : `inner${k}`;
-    const side = k === 0 ? 'TOP' : k === n - 1 ? 'BOTTOM' : 'INTERNAL';
-    copper.push(w.layer(name, 'CONDUCTOR', side, (k === 0 || k === n - 1 ? board.outerCopperOz : board.innerCopperOz) * OUNCE_MM));
+    const name = nameOf(k);
+    const side = ['TOP', 'BOTTOM'][sideOfCopper(board, k) ?? 2] ?? 'INTERNAL';
+    copper.push(w.layer(name, 'CONDUCTOR', side, (side !== 'INTERNAL' ? board.outerCopperOz : board.innerCopperOz) * OUNCE_MM));
   }
   const silk = [w.layer('silk_top', 'SILKSCREEN', 'TOP', 0), w.layer('silk_bottom', 'SILKSCREEN', 'BOTTOM', 0)];
-  const platedHoles = board.pads.some((p) => p.drill > 0 && p.plated) || board.vias.length > 0;
-  const drillPlated = platedHoles ? w.layer('drill_plated', 'DRILL', 'ALL', 0) : -1;
-  const drillOpen = board.pads.some((p) => p.drill > 0 && !p.plated) ? w.layer('drill_nonplated', 'DRILL', 'ALL', 0) : -1;
+  // A drill layer for each span, as the drill files have (docs/mercator_pcb_quality_PRD.md Q-D11): a blind hole is not one through the board.
+  const through = (v: FabVia): boolean => Math.min(v.from, v.to) === 0 && Math.max(v.from, v.to) === n - 1;
+  const platedHoles = board.pads.some((p) => p.drill > 0 && p.plated) || board.vias.some(through);
+  const drillPlated = platedHoles ? w.drillLayer('drill_plated', nameOf(0), nameOf(n - 1)) : -1;
+  const drillOpen = board.pads.some((p) => p.drill > 0 && !p.plated) ? w.drillLayer('drill_nonplated', nameOf(0), nameOf(n - 1)) : -1;
+  const drillOf = (v: FabVia): number => {
+    if (through(v)) return drillPlated;
+    const [from, to] = [Math.min(v.from, v.to), Math.max(v.from, v.to)];
+    return w.drillLayer(`drill_${from + 1}_${to + 1}`, nameOf(from), nameOf(to));
+  };
+  for (const v of board.vias) drillOf(v);
   const net = (name: string) => (name === '' ? 'NoNet' : name);
 
   const edge = board.outlines[0];
@@ -169,7 +179,7 @@ export function fabIpc2581(board: FabBoard, stem: string, software: string, vers
     if (p.drill <= 0) continue;
     w.hole(p.plated ? drillPlated : drillOpen, net(p.net), p.x, p.y, p.drill, p.plated);
   }
-  for (const v of board.vias) w.hole(drillPlated, net(v.net), v.x, v.y, v.drill, true);
+  for (const v of board.vias) w.hole(drillOf(v), net(v.net), v.x, v.y, v.drill, true);
 
   // The packages, from the first part of each footprint, in the package's own coordinates.
   const parts = [...board.parts].sort((a, b) => naturalCompare(a.designator, b.designator));

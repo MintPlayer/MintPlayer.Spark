@@ -17,6 +17,8 @@ export interface ToolState {
   readonly sizeMode?: string;
   /** Whether the drawing is a PCB design, symbol or footprint, which refuses some commands (PCB PRD F7). */
   readonly pcb?: boolean;
+  /** Whether the board in view is seen from below (docs/mercator_pcb_quality_PRD.md Q-D24). */
+  readonly below?: boolean;
 }
 
 /** The tools that only a selecting pointer tool (Select or Lasso) makes sense with (D2). */
@@ -25,7 +27,7 @@ const SELECTING_MODES: ReadonlySet<string> = new Set(['toggleGroups', 'selectAdd
 const EDITING_POINTERS: ReadonlySet<string> = new Set(['select', 'lasso']);
 
 /** Whether a tool is a mode, on or off, rather than something that runs. */
-export const isMode = (id: string): boolean => id === 'pan' || id === 'cycleSize' || EDITING_POINTERS.has(id) || SELECTING_MODES.has(id);
+export const isMode = (id: string): boolean => id === 'pan' || id === 'cycleSize' || id === 'pcbBelow' || EDITING_POINTERS.has(id) || SELECTING_MODES.has(id);
 
 /** Whether a tool shows pressed: the running tool, the armed pointer tool, or a mode that is on (D12). */
 export function modePressed(id: string, state: ToolState): boolean {
@@ -43,6 +45,8 @@ export function modePressed(id: string, state: ToolState): boolean {
     // Styles PRD D30: pressed once the toggle is not "as each item says".
     case 'cycleSize':
       return state.sizeMode !== undefined && state.sizeMode !== 'item';
+    case 'pcbBelow':
+      return state.below === true;
     default:
       return state.active === id;
   }

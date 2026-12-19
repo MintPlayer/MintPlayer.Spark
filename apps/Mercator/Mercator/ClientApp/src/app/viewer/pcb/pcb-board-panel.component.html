@@ -79,6 +79,7 @@
         }
       }
     }
+    <app-pcb-maker-card [page]="maker()" />
     @if (todo().length > 0) {
       <ul class="todo" [attr.aria-label]="'app.pcbTodo' | t" data-pcb-board-todo>
         @for (line of todo(); track line.id) {
@@ -128,6 +129,9 @@
           <option [ngValue]="unit">{{ unit }}</option>
         }
       </bs-select>
+    </bs-form>
+    <bs-form>
+      <bs-checkbox [checked]="below()" (checkedChange)="belowChange.emit($event === true)" [title]="'app.cmdPcbBelowTitle' | t" data-pcb-board-below>{{ 'app.cmdPcbBelow' | t }}</bs-checkbox>
     </bs-form>
     @if (enclosure() !== null) {
       <bs-form>

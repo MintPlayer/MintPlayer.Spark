@@ -1,4 +1,4 @@
-import type { Board3D, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
+import type { Board3D, BottomParts, FabFile, FabHouse } from '@mintplayer/mercator-pcb';
 import type { CadRecords } from '@mintplayer/mercator-cad';
 import type { Tile } from '@mintplayer/mercator-render';
 import type {
@@ -11,7 +11,9 @@ import type {
   PageSetup,
   PartGates,
   PlaceChoice,
+  PcbMakerCopy,
   PcbRulesSettings,
+  PcbSizes,
   PinOffGrid,
   SelectedEntity,
   TemplateText,
@@ -356,15 +358,25 @@ export interface PcbFabRequest {
   readonly gerberX3: boolean;
   readonly ipc2581: boolean;
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the pick-and-place file turns a part on the bottom (docs/mercator_pcb_quality_PRD.md Q-D25); '' when nobody knows what the maker takes. */
+  readonly bottomParts: '' | BottomParts;
 }
 
 /** What FAB's form shows (§5.7 F4). */
 export interface PcbFabFacts {
   readonly fab: string;
-  readonly rotationOffsets: readonly { readonly footprint: string; readonly degrees: number }[];
+  /** The turns somebody gave, each for the fab it was given for. */
+  readonly rotationOffsets: readonly { readonly fab: string; readonly footprint: string; readonly degrees: number }[];
   /** The footprints the board's parts use, in order, for the turns' table. */
   readonly footprints: readonly string[];
+  /** Per footprint, the turn each fab's own parts need, where that is known (docs/mercator_pcb_quality_PRD.md Q-D34). */
+  readonly turns: Readonly<Record<string, Readonly<Partial<Record<FabHouse, number>>>>>;
   readonly parts: number;
+  /** How many of them are on the bottom, and how the file turned them last, or how the maker takes them; '' when nobody checked it. */
+  readonly below: number;
+  readonly bottomParts: '' | BottomParts;
+  /** How many holes for leads are not plated, on a board whose maker can plate them. */
+  readonly unplated: number;
   /** The board has an outline: without one there is no board to make. */
   readonly outlined: boolean;
   /** The board's layers as a drawing names them (KiCad's names), for BOARDEXPORT. */
@@ -421,6 +433,12 @@ export interface PcbBoardRow {
   readonly color: string;
   /** Its copper layers from the top, by name. */
   readonly layers: readonly string[];
+  /** It has one, on its bottom. */
+  readonly copperBottom: boolean;
+  /** Who makes it (docs/mercator_pcb_quality_PRD.md Q-D21d), with the numbers the board keeps; its id is empty for nobody yet. */
+  readonly maker: PcbMakerCopy;
+  /** What its copper is drawn with, for a net whose class has no sizes. */
+  readonly sizes: PcbSizes;
   readonly frozen: boolean;
   /** How many changes of the schematic wait while it is frozen. */
   readonly pending: number;

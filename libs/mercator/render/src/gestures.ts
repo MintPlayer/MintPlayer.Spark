@@ -194,12 +194,11 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
   const pointAt = (p: { x: number; y: number }): PickedPoint => ({ css: [p.x, p.y], world: worldAt(holder.getView(), canvas, [p.x, p.y]) });
-  // The view that puts the drawing's `world` point under the CSS pixel `p`, at `pixel` units per device pixel.
-  const viewWith = (world: readonly [number, number], p: { x: number; y: number }, pixel: number, rotation: number): View => {
+  // `view` at `pixel` units per device pixel, with the drawing's `world` point under the CSS pixel `p`.
+  const viewWith = (view: View, world: readonly [number, number], p: { x: number; y: number }, pixel: number): View => {
     const ratio = pixelRatio();
-    const [dx, dy] = dragToWorld({ pixel, rotation }, p.x * ratio - canvas.width / 2, p.y * ratio - canvas.height / 2);
-    const view: View = { x: world[0] - dx, y: world[1] - dy, pixel };
-    return rotation === 0 ? view : { ...view, rotation };
+    const [dx, dy] = dragToWorld({ ...view, pixel }, p.x * ratio - canvas.width / 2, p.y * ratio - canvas.height / 2);
+    return { ...view, x: world[0] - dx, y: world[1] - dy, pixel };
   };
   const beyond = (press: Press, p: { x: number; y: number }): boolean =>
     Math.max(Math.abs(p.x - press.start.x), Math.abs(p.y - press.start.y)) > (press.touch ? TOUCH_SLOP : PICK_SLOP);
@@ -241,7 +240,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
     e.preventDefault();
     const p = local(e);
     const view = holder.getView();
-    holder.setView(viewWith(worldAt(view, canvas, [p.x, p.y]), p, clamp(view.pixel * Math.exp(e.deltaY * 0.0015)), viewRotation(view)));
+    holder.setView(viewWith(view, worldAt(view, canvas, [p.x, p.y]), p, clamp(view.pixel * Math.exp(e.deltaY * 0.0015))));
     changed();
   };
   const down = (e: PointerLike): void => {
@@ -306,7 +305,7 @@ export function attachViewGestures(canvas: GestureCanvas, holder: ViewHolder, ch
         const [a, b] = [...presses.values()].map((p) => p.at);
         const distance = Math.hypot(a.x - b.x, a.y - b.y);
         const pixel = distance > 0 ? clamp((pinch.pixel * pinch.distance) / distance) : pinch.pixel;
-        holder.setView(viewWith(pinch.world, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pixel, viewRotation(holder.getView())));
+        holder.setView(viewWith(holder.getView(), pinch.world, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, pixel));
         changed();
       }
     }
@@ -425,9 +424,9 @@ export function attachZoomWindow(canvas: GestureCanvas, holder: ViewHolder, call
         window[1].y * devicePixelRatio,
       ]);
       holder.setView(
-        rotation === 0
+        rotation === 0 && view.mirror !== true
           ? fitView([polygon[0][0], polygon[0][1], polygon[2][0], polygon[2][1]], canvas.width, canvas.height)
-          : fitPoints(polygon, canvas.width, canvas.height, rotation),
+          : { ...fitPoints(polygon, canvas.width, canvas.height, rotation), ...(view.mirror === true ? { mirror: true } : {}) },
       );
     }
     callbacks.rectangle(null);

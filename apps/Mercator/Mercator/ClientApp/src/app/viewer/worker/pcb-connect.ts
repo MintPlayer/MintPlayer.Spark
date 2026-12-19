@@ -42,7 +42,7 @@ import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { newFootprint, trackBoxes, turnFootprint, type Box } from './pcb-arrange';
 import { padNetsOf, padNumbers, type DesignPlan, type ImplementationPlan, type Overlay } from './pcb-board';
-import { followedTracks } from './pcb-board-edits';
+import { followedTracks, movedVias } from './pcb-board-edits';
 import { footprintBoxes, readBoard, settleTexts } from './pcb-board-items';
 import { boardEdges, pcbRouteBoard } from './pcb-probe';
 import { CONNECTOR_SOURCE, connectorComponent, placeOf, samePlace, sameTurn, type PlugPart } from './pcb-wiring';
@@ -260,8 +260,9 @@ export async function applyConnectors(
     }
     for (const { board, motion, handles, names } of moves.values()) {
       const { tracks, lost } = new PartMove(await pcbRouteBoard(host, document, design, board), handles).at(motion);
-      const { followed, gone } = await followedTracks(host, await readBoard(host, document, board), handles, tracks, lost);
-      for (const copy of followed) changed.set(copy.records[0][0], copy);
+      const model = await readBoard(host, document, board);
+      const { followed, gone } = await followedTracks(host, model, handles, tracks, lost);
+      for (const copy of [...followed, ...(await movedVias(host, model, handles, () => motion))]) changed.set(copy.records[0][0], copy);
       erased.push(...gone);
       host.post({ type: 'said', message: `pcbConnectorMoved:${called(names)}:${boardRef(board.id)}` });
       if (lost.length > 0) host.post({ type: 'said', message: `pcbMoveUnrouted:${lost.length}` });

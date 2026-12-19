@@ -162,6 +162,11 @@ class KicadOutFootprint {
   // Counter-clockwise, in degrees.
   var rotation: f64 = 0.0
   var bottom: bool = false
+  // Left off the board by the variant that is made.
+  var dnp: bool = false
+  // Of the board alone (a mounting hole): no part of the schematic, nothing to buy and nothing to place.
+  var boardOnly: bool = false
+  var fields: List<KicadOutProperty> = List<KicadOutProperty>()
   var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
 }
 
@@ -189,6 +194,8 @@ class KicadOutVia {
   // The copper layers it joins, from the top (0); to -1 is the bottom.
   var fromCopper: i32 = 0
   var toCopper: i32 = -1
+  // A laser-drilled via of one layer pair, which KiCad names besides the blind ones.
+  var micro: bool = false
 }
 
 // A copper pour, as its outline; KiCad fills it (the file holds no fill, so the pour is filled when the board is opened and its zones
@@ -248,11 +255,15 @@ class KicadOutBoard {
   // From the stack-up: the number of copper layers (at least two are written).
   var copperCount: i32 = 2
   var thickness: f64 = 1.6
+  // Whether the board's maker plates a component's hole.
+  var platesHoles: bool = true
   var nets: List<KicadOutNet> = List<KicadOutNet>()
   var netClasses: List<KicadOutNetClass> = List<KicadOutNetClass>()
   var footprints: List<KicadOutFootprint> = List<KicadOutFootprint>()
   var tracks: List<KicadOutTrack> = List<KicadOutTrack>()
   var vias: List<KicadOutVia> = List<KicadOutVia>()
+  // The vias are open in the solder mask. KiCad 8 has this for all of a board's vias at once.
+  var openVias: bool = false
   var zones: List<KicadOutZone> = List<KicadOutZone>()
   var keepOuts: List<KicadOutKeepOut> = List<KicadOutKeepOut>()
   var outlines: List<KicadOutPolygon> = List<KicadOutPolygon>()
@@ -770,10 +781,18 @@ class KwFootprintContext {
   var reference: string = ""
   var value: string = ""
   var copperCount: i32 = 2
+  // Whether the board's maker plates a component's hole; a footprint of a library keeps what it says.
+  var platesHoles: bool = true
   var nets: List<KicadOutNet> = List<KicadOutNet>()
   var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
+  var dnp: bool = false
+  var boardOnly: bool = false
+  var fields: List<KicadOutProperty> = List<KicadOutProperty>()
   var ids: KwIds = KwIds()
 }
+
+// The properties KiCad has itself: no field of a part takes their place.
+fn kwOwnProperty(name: string): bool => name == "Reference" || name == "Value" || name == "Footprint" || name == "Datasheet" || name == "Description"
 
 fn kwPadNetName(c: KwFootprintContext, pad: string): SExpr? {
   for pn in c.padNets {
@@ -816,7 +835,7 @@ fn kwFpAngle(c: KwFootprintContext, local: f64): f64 {
 }
 
 fn kwPadType(p: PackPad): string {
-  if p.kind == PackPadKind.PlatedHole {
+  if p.kind == PackPadKind.ThroughHole {
     return "thru_hole"
   }
   if p.kind == PackPadKind.Hole {
@@ -870,7 +889,7 @@ fn kwOctagon(w: f64, h: f64): List<f64> {
 }
 
 fn kwPad(p: PackPad, c: KwFootprintContext): SExpr {
-  let bottom = (p.bottom != c.bottom) && p.kind != PackPadKind.PlatedHole && p.kind != PackPadKind.Hole
+  let bottom = (p.bottom != c.bottom) && p.kind != PackPadKind.ThroughHole && p.kind != PackPadKind.Hole
   let side = if bottom { "B" } else { "F" }
   let node = sxList("pad").addText(p.number).addAtom(kwPadType(p)).addAtom(kwPadShape(p))
   node.addList(kwAt(kwFpX(c, p.x), kwFlip(p.y), kwFpAngle(c, p.rotation * 180.0 / Math.PI)))
@@ -892,8 +911,12 @@ fn kwPad(p: PackPad, c: KwFootprintContext): SExpr {
     }
   }
   let layers = sxList("layers")
-  if p.kind == PackPadKind.PlatedHole {
+  if p.kind == PackPadKind.ThroughHole && p.plated && c.platesHoles {
     layers.addText("*.Cu").addText("*.Mask")
+  } else if p.kind == PackPadKind.ThroughHole {
+    // Copper on the soldering side alone, opposite the body.
+    let solder = if c.bottom { "F" } else { "B" }
+    layers.addText(solder + ".Cu").addText(solder + ".Mask")
   } else if p.kind == PackPadKind.Hole {
     layers.addText("*.Cu").addText("*.Mask")
   } else if p.kind == PackPadKind.Aperture {
@@ -1007,13 +1030,19 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
   node.addList(kwFpProperty("Value", valueText, value, "F.Fab", c))
   node.addList(kwFpProperty("Datasheet", "", null, "F.Fab", c))
   node.addList(kwFpProperty("Description", fp.description, null, "F.Fab", c))
+  // As KiCad copies them from the symbol: a fab that reads the board finds the maker's number of a part here.
+  for f in c.fields {
+    if !kwOwnProperty(f.name) {
+      node.addList(kwFpProperty(f.name, f.value, null, "F.Fab", c))
+    }
+  }
 
   var smd = false
   var through = false
   for p in fp.pads {
     if p.kind == PackPadKind.Smd || p.kind == PackPadKind.EdgeConnector {
       smd = true
-    } else if p.kind == PackPadKind.PlatedHole {
+    } else if p.kind == PackPadKind.ThroughHole {
       through = true
     }
   }
@@ -1029,8 +1058,17 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
       attr = "smd"
     }
   }
-  if attr != "" {
-    node.addList(sxList("attr").addAtom(attr))
+  if c.boardOnly {
+    node.addList(sxList("attr").addAtom("board_only").addAtom("exclude_from_pos_files").addAtom("exclude_from_bom"))
+  } else if attr != "" || c.dnp {
+    let attributes = sxList("attr")
+    if attr != "" {
+      attributes.addAtom(attr)
+    }
+    if c.dnp {
+      attributes.addAtom("dnp")
+    }
+    node.addList(attributes)
   }
   if !fp.inheritMask {
     node.addList(sxList("solder_mask_margin").addNumber(fp.maskExpansion))
@@ -1370,7 +1408,11 @@ fn kwBoardFile(design: KicadOutDesign): string {
   root.addList(sxList("general").addList(sxList("thickness").addNumber(board.thickness)).addList(sxList("legacy_teardrops").addAtom("no")))
   root.addList(sxList("paper").addText(design.paper))
   root.addList(kwBoardLayers(count))
-  root.addList(sxList("setup").addList(sxList("pad_to_mask_clearance").addNumber(0.0)))
+  let setup = sxList("setup").addList(sxList("pad_to_mask_clearance").addNumber(0.0))
+  if board.openVias {
+    setup.addList(sxList("pcbplotparams").addList(sxList("viasonmask").addAtom("yes")))
+  }
+  root.addList(setup)
   root.addList(sxList("net").addNumber(0.0).addText(""))
   for n in board.nets {
     root.addList(sxList("net").addNumber((f64)n.id).addText(n.name))
@@ -1385,8 +1427,12 @@ fn kwBoardFile(design: KicadOutDesign): string {
     c.reference = f.reference
     c.value = f.value
     c.copperCount = count
+    c.platesHoles = board.platesHoles
     c.nets = board.nets
     c.padNets = f.padNets
+    c.dnp = f.dnp
+    c.boardOnly = f.boardOnly
+    c.fields = f.fields
     c.ids = ids
     let node = sxList("footprint").addText(design.name + ":" + f.footprint)
     node.addList(sxList("layer").addText(if f.bottom { "B.Cu" } else { "F.Cu" }))
@@ -1445,7 +1491,9 @@ fn kwBoardFile(design: KicadOutDesign): string {
   for v in board.vias {
     let via = sxList("via")
     let through = kwCopperNumber(v.fromCopper, count) == 0 && kwCopperNumber(v.toCopper, count) == 31
-    if !through {
+    if v.micro {
+      via.addAtom("micro")
+    } else if !through {
       via.addAtom("blind")
     }
     via.addList(kwXY("at", v.x, kwFlip(v.y))).addList(sxList("size").addNumber(v.diameter)).addList(sxList("drill").addNumber(v.drill))

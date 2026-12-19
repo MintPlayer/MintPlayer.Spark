@@ -52,8 +52,8 @@ describe('the BOM', () => {
 });
 
 describe('FAB’s form', () => {
-  it('keeps the turns typed as a number other than a whole turn, a comma as a point', () => {
-    expect(typedOffsets({ SOT23: '90', SOIC8: '-90', R_0603: '', QFN: '0', TO220: '360', SOD: '12,5', bad: 'x' })).toEqual({ SOT23: 90, SOIC8: -90, SOD: 12.5 });
+  it('keeps the turns typed as a number, a comma as a point, and a 0 in place of the fab’s own', () => {
+    expect(typedOffsets({ SOT23: '90', SOIC8: '-90', R_0603: '', QFN: '0', SOD: '12,5', bad: 'x' })).toEqual({ SOT23: 90, SOIC8: -90, QFN: 0, SOD: 12.5 });
   });
 
   it('names the files after the drawing, without what a file system refuses', () => {
@@ -77,8 +77,8 @@ const fabMarker = (severity: 'error' | 'warning', excluded: string | null = null
   excluded,
 });
 
-const fabChoice = { fab: 'jlcpcb' as const, job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {} };
-const fabFacts = (over: Partial<PcbFabFacts> = {}): PcbFabFacts => ({ fab: 'jlcpcb', rotationOffsets: [], footprints: ['SOT23'], parts: 2, outlined: true, ...over }) as PcbFabFacts;
+const fabChoice = { fab: 'jlcpcb' as const, job: false, bom: true, cpl: true, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {}, bottomParts: '' as const };
+const fabFacts = (over: Partial<PcbFabFacts> = {}): PcbFabFacts => ({ fab: 'jlcpcb', rotationOffsets: [], turns: {}, footprints: ['SOT23'], parts: 2, below: 0, bottomParts: '', unplated: 0, outlined: true, ...over }) as PcbFabFacts;
 
 function fabHost(editing: boolean, markers: PcbMarker[], boards: readonly OutputBoard[] = [{ id: 3, name: 'PCB layout' }], factsOf: (board: number) => PcbFabFacts = () => fabFacts()) {
   const said: [string, ...(string | number)[]][] = [];
@@ -110,15 +110,15 @@ describe('FAB’s run', () => {
   it('says what the checks found, makes the files all the same, and keeps the fab and the turns in the design', async () => {
     const { outputs, said, modified, asked, downloaded } = fabHost(true, [fabMarker('error'), fabMarker('warning'), fabMarker('error', 'accepted')]);
     await outputs.openFab();
-    const files = await outputs.makeFab({ fab: 'jlcpcb', job: true, bom: true, cpl: true, ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 } }, new Date('2026-12-17T10:00:00.123Z'));
+    const files = await outputs.makeFab({ fab: 'jlcpcb', job: true, bom: true, cpl: true, ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 }, bottomParts: 'below' }, new Date('2026-12-17T10:00:00.123Z'));
     expect(files!.map((file) => file.name)).toEqual(['Amp-F_Cu.gbr', 'Amp-PTH.drl']);
     expect(outputs.fabChecks()).toEqual({ errors: 1, warnings: 1 });
     expect(said).toEqual([
       ['pcbFabChecks', 1, 1],
       ['pcbFabMade', 2, 'Amp-jlcpcb.zip'],
     ]);
-    expect(asked[1]).toMatchObject({ kind: 'pcbFab', request: { fab: 'jlcpcb', name: 'Amp', date: '2026-12-17T10:00:00Z', ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 } } });
-    expect(modified).toEqual([{ kind: 'pcb', board: 3, op: { op: 'fab', fab: 'jlcpcb', boards: [3], rotationOffsets: [{ footprint: 'SOT23', degrees: 90 }] } }]);
+    expect(asked[1]).toMatchObject({ kind: 'pcbFab', request: { fab: 'jlcpcb', name: 'Amp', date: '2026-12-17T10:00:00Z', ipcD356: true, gerberX3: false, ipc2581: true, rotationOffsets: { SOT23: 90 }, bottomParts: 'below' } });
+    expect(modified).toEqual([{ kind: 'pcb', board: 3, op: { op: 'fab', fab: 'jlcpcb', boards: [3], rotationOffsets: [{ footprint: 'SOT23', degrees: 90 }], bottomParts: 'below' } }]);
     expect(downloaded).toEqual(['Amp-jlcpcb.zip']);
     expect(outputs.fabOpen()).toBe(false);
   });
@@ -126,7 +126,7 @@ describe('FAB’s run', () => {
   it('changes nothing in a design this tab does not edit, and says nothing of clean checks', async () => {
     const { outputs, said, modified } = fabHost(false, []);
     await outputs.openFab();
-    await outputs.makeFab({ fab: 'generic', job: false, bom: false, cpl: false, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {} });
+    await outputs.makeFab({ fab: 'generic', job: false, bom: false, cpl: false, ipcD356: false, gerberX3: false, ipc2581: false, rotationOffsets: {}, bottomParts: '' });
     expect(modified).toEqual([]);
     expect(said.map(([key]) => key)).toEqual(['pcbFabMade']);
   });
@@ -165,12 +165,13 @@ describe('FAB’s run with several boards', () => {
   });
 
   it('names the boards that have no outline, and shows the footprints of them all', async () => {
-    const { outputs } = fabHost(true, [], boards, (board) => fabFacts(board === 3 ? { outlined: false, footprints: ['SOT23', 'R_0603'], parts: 4 } : {}));
+    const { outputs } = fabHost(true, [], boards, (board) => fabFacts(board === 3 ? { outlined: false, footprints: ['SOT23', 'R_0603'], parts: 4, turns: { R_0603: { jlcpcb: 0 } } } : { turns: { SOT23: { jlcpcb: 180 } } }));
     await outputs.openFab();
     expect([outputs.fabBare(), outputs.fabFacts()!.outlined, outputs.fabFacts()!.parts]).toEqual([[], true, 2]);
     outputs.fabBoard.set(null);
     expect([outputs.fabBare(), outputs.fabFacts()!.outlined, outputs.fabFacts()!.parts]).toEqual([['Main'], false, 6]);
     expect(outputs.fabFacts()!.footprints).toEqual(['R_0603', 'SOT23']);
+    expect(outputs.fabFacts()!.turns).toEqual({ R_0603: { jlcpcb: 0 }, SOT23: { jlcpcb: 180 } });
   });
 });
 

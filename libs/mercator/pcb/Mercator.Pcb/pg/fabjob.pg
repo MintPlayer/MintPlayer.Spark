@@ -160,11 +160,20 @@ class JobWriter {
   }
 }
 
-// One line of the bill of materials: the parts that share a value, a footprint and an LCSC number.
+// One line of the bill of materials: the parts that are the same part to buy.
 class BomLine {
   var value: string = ""
   var footprint: string = ""
+  // LCSC's number, which is JLCPCB's shop.
   var partNumber: string = ""
+  var manufacturer: string = ""
+  var mpn: string = ""
+  var description: string = ""
+  // Another shop that has it, and its number there.
+  var supplier: string = ""
+  var supplierNumber: string = ""
+  // Its leads go through holes.
+  var leads: bool = false
   var designators: List<string> = List<string>()
 }
 
@@ -179,27 +188,77 @@ fn joinTexts(items: List<string>, separator: string): string {
   return result
 }
 
-// JLCPCB's columns (Comment, Designator, Footprint, LCSC Part #); any other style the same plus the quantity.
+fn textsOf(a: string, b: string, c: string, d: string, e: string): List<string> {
+  let out = List<string>()
+  out.add(a)
+  out.add(b)
+  out.add(c)
+  out.add(d)
+  out.add(e)
+  return out
+}
+
+// The columns each fab asks for, from its own pages (docs/mercator_pcb_quality_PRD.md Q-D35):
+// - jlcpcb: Comment, Designator, Footprint, LCSC Part #. A part without LCSC's number is found by its maker's, so that is its comment.
+// - pcbway: the columns of their sample file.
+// - eurocircuits: what their guide names as the least a list has, and the shop.
+// - any other: JLCPCB's, the quantity and the maker's number.
 fn bomCsv(lines: List<BomLine>, style: string): string {
-  let header = List<string>()
-  header.add("Comment")
-  header.add("Designator")
-  header.add("Footprint")
-  if style != "jlcpcb" {
-    header.add("Quantity")
+  var result = ""
+  if style == "jlcpcb" {
+    let header = textsOf("Comment", "Designator", "Footprint", "LCSC Part #", "")
+    header.removeAt(4)
+    result = csvLine(header)
+  } else if style == "pcbway" {
+    let header = textsOf("Item #", "Designator", "Qty", "Manufacturer", "Mfg Part #")
+    header.add("Description / Value")
+    header.add("Package/Footprint")
+    header.add("Type")
+    header.add("Your Instructions / Notes")
+    result = csvLine(header)
+  } else if style == "eurocircuits" {
+    let header = textsOf("Designator", "Quantity", "Value", "Description", "Package")
+    header.add("Manufacturer")
+    header.add("MPN")
+    header.add("Supplier")
+    header.add("SPN")
+    result = csvLine(header)
+  } else {
+    let header = textsOf("Comment", "Designator", "Footprint", "Quantity", "Manufacturer")
+    header.add("MPN")
+    header.add("LCSC Part #")
+    result = csvLine(header)
   }
-  header.add("LCSC Part #")
-  var result = csvLine(header)
+  var item = 0
   for l in lines {
-    let row = List<string>()
-    row.add(l.value)
-    row.add(joinTexts(l.designators, ","))
-    row.add(l.footprint)
-    if style != "jlcpcb" {
-      row.add("${l.designators.count}")
+    item = item + 1
+    let names = joinTexts(l.designators, ",")
+    let quantity = "${l.designators.count}"
+    if style == "jlcpcb" {
+      let comment = if l.partNumber == "" && l.mpn != "" { l.mpn } else { l.value }
+      let row = textsOf(comment, names, l.footprint, l.partNumber, "")
+      row.removeAt(4)
+      result = result + csvLine(row)
+    } else if style == "pcbway" {
+      let row = textsOf("${item}", names, quantity, l.manufacturer, l.mpn)
+      row.add(l.description)
+      row.add(l.footprint)
+      row.add(if l.leads { "thru-hole" } else { "SMD" })
+      row.add("")
+      result = result + csvLine(row)
+    } else if style == "eurocircuits" {
+      let row = textsOf(names, quantity, l.value, l.description, l.footprint)
+      row.add(l.manufacturer)
+      row.add(l.mpn)
+      row.add(l.supplier)
+      row.add(l.supplierNumber)
+      result = result + csvLine(row)
+    } else {
+      let row = textsOf(l.value, names, l.footprint, quantity, l.manufacturer)
+      row.add(l.mpn)
+      row.add(l.partNumber)
+      result = result + csvLine(row)
     }
-    row.add(l.partNumber)
-    result = result + csvLine(row)
   }
   return result
 }
@@ -213,46 +272,46 @@ class CplRow {
   var y: f64 = 0.0
   var rotation: f64 = 0.0
   var bottom: bool = false
+  var description: string = ""
 }
 
-// JLCPCB's columns (Designator, Mid X, Mid Y, Layer, Rotation); any other style the older Designator, Val, Package, Mid X, Mid Y,
-// Rotation, Layer. Millimetres, the side as Top or Bottom.
+// JLCPCB's columns (Designator, Mid X, Mid Y, Layer, Rotation); Eurocircuits' the ones of the example in their guide, with the side as TopLayer or
+// BottomLayer; any other style the older Designator, Val, Package, Mid X, Mid Y, Rotation, Layer. Millimetres, the side as Top or Bottom.
 fn cplCsv(rows: List<CplRow>, style: string): string {
-  let header = List<string>()
+  var result = ""
   if style == "jlcpcb" {
-    header.add("Designator")
-    header.add("Mid X")
-    header.add("Mid Y")
-    header.add("Layer")
+    result = csvLine(textsOf("Designator", "Mid X", "Mid Y", "Layer", "Rotation"))
+  } else if style == "eurocircuits" {
+    let header = textsOf("Designator", "Comment", "Layer", "Footprint", "Center-X(mm)")
+    header.add("Center-Y(mm)")
     header.add("Rotation")
+    header.add("Description")
+    result = csvLine(header)
   } else {
-    header.add("Designator")
-    header.add("Val")
-    header.add("Package")
-    header.add("Mid X")
-    header.add("Mid Y")
+    let header = textsOf("Designator", "Val", "Package", "Mid X", "Mid Y")
     header.add("Rotation")
     header.add("Layer")
+    result = csvLine(header)
   }
-  var result = csvLine(header)
   for r in rows {
     let side = if r.bottom { "Bottom" } else { "Top" }
-    let row = List<string>()
-    row.add(r.designator)
-    if style != "jlcpcb" {
-      row.add(r.value)
-      row.add(r.footprint)
-    }
-    row.add(decimalText(r.x, 4))
-    row.add(decimalText(r.y, 4))
+    let x = decimalText(r.x, 4)
+    let y = decimalText(r.y, 4)
+    let rotation = decimalText(r.rotation, 3)
     if style == "jlcpcb" {
-      row.add(side)
-      row.add(decimalText(r.rotation, 3))
+      result = result + csvLine(textsOf(r.designator, x, y, side, rotation))
+    } else if style == "eurocircuits" {
+      let row = textsOf(r.designator, r.value, side + "Layer", r.footprint, x)
+      row.add(y)
+      row.add(rotation)
+      row.add(r.description)
+      result = result + csvLine(row)
     } else {
-      row.add(decimalText(r.rotation, 3))
+      let row = textsOf(r.designator, r.value, r.footprint, x, y)
+      row.add(rotation)
       row.add(side)
+      result = result + csvLine(row)
     }
-    result = result + csvLine(row)
   }
   return result
 }

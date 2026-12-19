@@ -113,6 +113,29 @@ export function defaultLayer(layers: readonly LayerState[], space: LayerSpace): 
   return own;
 }
 
+const SIDES: readonly (readonly [top: number, bottom: number])[] = [
+  [PcbLayerRole.SilkTop, PcbLayerRole.SilkBottom],
+  [PcbLayerRole.MaskTop, PcbLayerRole.MaskBottom],
+  [PcbLayerRole.PasteTop, PcbLayerRole.PasteBottom],
+  [PcbLayerRole.FabTop, PcbLayerRole.FabBottom],
+  [PcbLayerRole.CourtyardTop, PcbLayerRole.CourtyardBottom],
+];
+
+/**
+ * The layer to go on with when the board is turned over (docs/mercator_pcb_quality_PRD.md Q-D24): what `layer` is on one side, on the side now
+ * seen. Null for one that is on that side already, or on neither, and for a board without copper there.
+ */
+export function layerOfSide(layers: readonly BoardLayer[], layer: LayerState, below: boolean): LayerState | null {
+  const here = layers.filter((each) => each.absent !== true);
+  if (layer.pcb?.role === PcbLayerRole.Copper) {
+    const copper = here.filter((each) => each.pcb?.role === PcbLayerRole.Copper).sort((a, b) => depth(a) - depth(b));
+    const [from, to] = below ? [copper.at(0), copper.at(-1)] : [copper.at(-1), copper.at(0)];
+    return from?.name === layer.name && to?.name !== layer.name ? (to ?? null) : null;
+  }
+  const pair = SIDES.find((roles) => roles[below ? 0 : 1] === layer.pcb?.role);
+  return pair === undefined ? null : (here.find((each) => each.pcb?.role === pair[below ? 1 : 0]) ?? null);
+}
+
 const CURVES = ['arc', 'arcSce', 'arcSer', 'arcContinue', 'circle', 'circle2p', 'circle3p', 'circleTtr', 'circleTtt', 'ellipse', 'ellipseCenter', 'ellipseArc', 'spline'];
 const LINES = ['line', 'polyline'];
 const AREAS = ['rectangle', 'polygon', 'plane'];
@@ -145,7 +168,9 @@ export function layerRoleOfTool(command: string | null): number | null {
     case 'pcbKeepOut':
       return PcbLayerRole.KeepOut;
     case 'pcbRoute':
+    case 'pcbTrackSize':
     case 'pcbVia':
+    case 'pcbViaSize':
     case 'pcbZone':
       return PcbLayerRole.Copper;
     default:

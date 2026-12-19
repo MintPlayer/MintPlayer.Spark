@@ -6,6 +6,7 @@ import {
   implementationOf,
   Insert,
   PcbPad,
+  PcbPadKind,
   PcbPadNet,
   type BlockRecord,
   type CadDocument,
@@ -23,10 +24,13 @@ import {
   boardSync,
   footprintOutline,
   isPcbDesign,
+  makerOf,
   PartBoards,
+  partGoesBelow,
   planChanges,
   planNets,
   sheetsOf,
+  sizesOf,
   type BoardPartFacts,
   type BoardSyncPlan,
   type NetFacts,
@@ -291,6 +295,8 @@ export interface BoardWants {
   readonly anchors: DesignPlan['anchors'];
   /** The footprint block a part has in the board's implementation. */
   readonly footprintOf: (part: PcbPart) => string;
+  /** The side a connector of a stack is on (multi-board PRD D41): true for the bottom; undefined for any other part. */
+  readonly plugBelow: (part: number) => boolean | undefined;
   /** The parts that wait for a place and may have it here, in designator order: those whose block is this board's, and those nobody sent anywhere (D3). */
   readonly waiting: readonly { readonly part: number; readonly sent: boolean; readonly connector: boolean }[];
   /** How many changes the board's own footprints wait for. */
@@ -316,6 +322,7 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
     parts: wiring === null ? all.parts : new Map([...all.parts, ...[...wiring.plugs].map(([id, { part }]) => [id, part] as const)]),
     anchors: all.anchors,
     footprintOf: (part) => footprintOfPart(implementation, part.id, part.footprint),
+    plugBelow: (part) => wiring?.plugs.get(part)?.bottom,
     waiting: plan.unplaced.flatMap((part) => {
       const plug = wiring?.plugs.get(part)?.plug;
       const at = plug?.board ?? places.of(part);
@@ -328,6 +335,15 @@ export function boardWants(design: PcbDesign, all: DesignPlan, board: PcbBoard):
 /** The same, read for one board. */
 export async function boardPlan(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard): Promise<BoardWants | null> {
   return boardWants(design, await designPlan(host, document, design), board);
+}
+
+/** The side a part goes on of itself (docs/mercator_pcb_quality_PRD.md Q-D23): the top, but where its pads would miss the board's one copper layer there. */
+export function goesBelow(document: CadDocument, board: PcbBoard, block: BlockRecord): boolean {
+  const pads = block.entities.filter((entity): entity is PcbPad => entity instanceof PcbPad && entity.kind !== PcbPadKind.Hole && entity.kind !== PcbPadKind.Aperture);
+  return partGoesBelow(
+    boardCopperLayers(document, board).length === 1 ? board.copperBottom : null,
+    pads.map(({ kind, plated }) => ({ leads: kind === PcbPadKind.ThroughHole, plated: plated && board.rules.platesHoles })),
+  );
 }
 
 /** The plan of a board's implementation. */
@@ -368,6 +384,9 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
         owner: boardOwner(document, each) ?? '',
         color: each.color,
         layers: boardCopperLayers(document, each).map(({ name }) => name),
+        copperBottom: each.copperBottom,
+        maker: makerOf(each.rules),
+        sizes: sizesOf(each.rules),
         frozen: each.frozen,
         pending: pendingOf(each),
         parts: [...(own?.footprints.values() ?? [])].filter((footprint) => footprint.board === each).length,
@@ -417,7 +436,15 @@ export async function pcbTrayChoice(host: StylesHost, board: PcbBoard | null, pa
   const block = placed === undefined ? null : document.blockRecords.get(wanted.footprintOf(placed));
   if (placed === undefined || block === null) return null;
   const component = design.components.find((candidate) => candidate.id === placed.component)?.name ?? '';
-  return { part: placed.id, designator: placed.designator, outline: footprintOutline(block.entities), component, waiting: unplaced.filter((waiting) => waiting !== id).length, grid: design.grid };
+  return {
+    part: placed.id,
+    designator: placed.designator,
+    outline: footprintOutline(block.entities),
+    component,
+    waiting: unplaced.filter((waiting) => waiting !== id).length,
+    grid: design.grid,
+    ...((wanted.plugBelow(placed.id) ?? goesBelow(document, board, block)) ? { bottom: true } : {}),
+  };
 }
 
 /** A footprint's pads with their nets, as its `PcbPart` stores them. */

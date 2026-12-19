@@ -103,7 +103,7 @@ export interface FabPart {
   readonly y: number;
   readonly rotation: number;
   readonly side: number;
-  /** Its parameters by name, the value's included ("LCSC #", "MPN", "Tolerance"). */
+  /** Its parameters by name, its component's and the value's included ("LCSC #", "MPN", "Tolerance"). */
   readonly parameters: Readonly<Record<string, string>>;
   /** Left out of the assembly ("do not populate"): in neither the BOM nor the CPL. */
   readonly dnp: boolean;
@@ -117,6 +117,8 @@ export interface FabBoard {
   /** The design's name: the files' stem and the job's project. */
   readonly name: string;
   readonly copperCount: number;
+  /** Where a board with one copper layer has it: on the bottom, or else on the top. */
+  readonly copperBottom?: boolean;
   /** In mm; and the copper's weight in oz per square foot, outer and inner. */
   readonly thickness: number;
   readonly outerCopperOz: number;
@@ -137,8 +139,29 @@ export interface FabBoard {
   readonly parts: readonly FabPart[];
 }
 
+/** The copper layer on a side of the board (0 the top, 1 the bottom); -1 on the side of a one-layer board that has none. */
+export const copperOnSide = ({ copperCount, copperBottom = false }: Pick<FabBoard, 'copperCount' | 'copperBottom'>, side: number): number =>
+  copperCount <= 1 ? ((side === 1) === copperBottom ? 0 : -1) : side === 0 ? 0 : copperCount - 1;
+
+/** The side a copper layer is on: 0 the top, 1 the bottom, null for an inner one. */
+export const sideOfCopper = (board: Pick<FabBoard, 'copperCount' | 'copperBottom'>, layer: number): 0 | 1 | null =>
+  layer === copperOnSide(board, 0) ? 0 : layer === copperOnSide(board, 1) ? 1 : null;
+
+/** Whether a board has the copper layer that is `layer` on another board: an outer one by its side, an inner one by its place from the top. */
+export function hasCopperOf(board: Pick<FabBoard, 'copperCount' | 'copperBottom'>, other: Pick<FabBoard, 'copperCount' | 'copperBottom'>, layer: number): boolean {
+  const side = sideOfCopper(other, layer);
+  return side === null ? layer < board.copperCount - 1 : copperOnSide(board, side) >= 0;
+}
+
 /** The fabs whose file names fab.ts knows (§5.7 F2), and plain X2 names for any other. */
 export type FabHouse = 'jlcpcb' | 'pcbway' | 'eurocircuits' | 'aisler' | 'generic';
+export const FAB_HOUSES: readonly FabHouse[] = ['jlcpcb', 'pcbway', 'eurocircuits', 'aisler', 'generic'];
+
+/** Whose eye a bottom part's turn is for: somebody above the board, as the rest of the file, or somebody who turned it over. */
+export type BottomParts = 'above' | 'below';
+
+/** The fabs whose own viewer was looked at for it (docs/mercator_pcb_quality_PRD.md SP4); the makers' documents start with the same. */
+export const FAB_BOTTOM_PARTS: Readonly<Partial<Record<FabHouse, BottomParts>>> = { jlcpcb: 'below' };
 
 export interface FabOptions {
   readonly fab: FabHouse;
@@ -157,6 +180,8 @@ export interface FabOptions {
   readonly ipc2581: boolean;
   /** Degrees added to a part's rotation in the CPL, by footprint name (a fab's reel orientation differs from the footprint's). */
   readonly rotationOffsets: Readonly<Record<string, number>>;
+  /** How the CPL turns a part on the bottom (docs/mercator_pcb_quality_PRD.md Q-D25); as seen from above without a word. */
+  readonly bottomParts?: BottomParts;
   /** The board's stack-up, for the job file's `MaterialStackup`; without it the job file has none. */
   readonly stackup?: Stackup;
 }

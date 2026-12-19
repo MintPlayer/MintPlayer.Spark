@@ -39,7 +39,7 @@ import { payloadHeads } from './payload-heads';
 // A PCB design for the specs, open as the worker has it, and changed by what the page sends (`pcbModify`): the sync, the connectors and the undo
 // steps are the worker's own. The designs are invented, and written as EAGLE files, the shortest way to a schematic with wires.
 
-const HEAD = `<?xml version="1.0" encoding="utf-8"?>
+export const EAGLE_HEAD = `<?xml version="1.0" encoding="utf-8"?>
 <eagle version="9.6.2"><drawing>
 <grid distance="0.1" unitdist="inch" unit="inch" style="lines" multiple="1" display="no" altdistance="0.01" altunitdist="inch" altunit="inch"/>
 <layers>
@@ -47,7 +47,7 @@ const HEAD = `<?xml version="1.0" encoding="utf-8"?>
 <layer number="16" name="Bottom" color="1" fill="1" visible="yes" active="yes"/>
 <layer number="20" name="Dimension" color="15" fill="1" visible="yes" active="yes"/>
 </layers>`;
-const TAIL = `</drawing></eagle>`;
+export const EAGLE_TAIL = `</drawing></eagle>`;
 
 const RESISTOR = `<libraries><library name="rcl">
 <packages><package name="R0603">
@@ -87,14 +87,34 @@ export function resistors(
     });
     return `<net name="${name}" class="0"><segment>${refs}${wires.join('')}${label(pins[0])}</segment></net>`;
   };
-  return `${HEAD}<schematic>${RESISTOR}
+  return `${EAGLE_HEAD}<schematic>${RESISTOR}
 <parts>${parts.map((name) => `<part name="${name}" library="rcl" deviceset="R" device="0603"/>`).join('')}</parts>
 <sheets><sheet><plain></plain>
 <instances>${parts.map((name) => `<instance part="${name}" gate="G$1" x="${places[name][0]}" y="${places[name][1]}"/>`).join('')}</instances>
 <busses></busses>
 <nets>${Object.entries(nets).map(([name, pins]) => segment(name, pins)).join('')}${Object.entries(byName).map(([name, pins]) => labels(name, pins)).join('')}</nets>
-</sheet></sheets></schematic>${TAIL}`;
+</sheet></sheets></schematic>${EAGLE_TAIL}`;
 }
+
+const LANDS = `<smd name="1" x="-0.8" y="0" dx="0.9" dy="0.95" layer="1"/><smd name="2" x="0.8" y="0" dx="0.9" dy="0.95" layer="1"/>`;
+const LEADS = `<pad name="1" x="-5.08" y="0" drill="0.8" diameter="2"/><pad name="2" x="5.08" y="0" drill="0.8" diameter="2"/>`;
+
+/** The same schematic with resistors that have leads, 10.16 mm apart, in holes that the footprint says are plated. */
+export const withLeads = (schematic: string): string => schematic.replace(LANDS, LEADS).replaceAll('0603', '10MM');
+
+/** Four pads that differ in everything, none of them on an axis of their footprint: they tell every turn and every mirror of it apart. */
+export const FOUR_PADS: readonly { readonly number: string; readonly x: number; readonly y: number; readonly xml: string }[] = [
+  { number: '1', x: -2, y: 0.7, xml: '<smd name="1" x="-2" y="0.7" dx="0.9" dy="0.5" layer="1"/>' },
+  { number: '2', x: 2, y: -1.1, xml: '<smd name="2" x="2" y="-1.1" dx="0.6" dy="1.2" layer="1"/>' },
+  { number: '3', x: -1.2, y: -2, xml: '<smd name="3" x="-1.2" y="-2" dx="1.4" dy="0.4" layer="1" rot="R30"/>' },
+  { number: '4', x: 1, y: 2, xml: '<pad name="4" x="1" y="2" drill="0.8" diameter="1.6"/>' },
+];
+
+/** The same schematic with a footprint of those four pads. */
+export const withFourPads = (schematic: string): string => schematic.replace(LANDS, FOUR_PADS.map(({ xml }) => xml).join('')).replaceAll('0603', 'FOUR');
+
+/** Two resistors with leads: A from one to the other, and B between the pins that are left, by its name. */
+export const LEADED = withLeads(resistors({ R1: [20, 50], R2: [60, 50] }, { A: [['R1', 2], ['R2', 1]] }, { B: [['R1', 1], ['R2', 2]] }));
 
 /** Two resistors above each other with a wire from each pin of one to the same pin of the other: A and B. */
 export const LADDER = resistors({ R1: [20, 50], R2: [20, 90] }, { A: [['R1', 1], ['R2', 1]], B: [['R1', 2], ['R2', 2]] });
@@ -118,9 +138,11 @@ export class OpenDesign {
   /** What the commands said, in order. */
   readonly said: string[] = [];
 
-  constructor(schematic: string, layout = '') {
+  /** `plated` false: the footprints say that their holes are not plated. */
+  constructor(schematic: string, layout = '', plated = true) {
     const { design, error } = readEagleDesign(schematic, layout, 'Test');
     if (error !== '') throw new Error(error);
+    if (!plated) for (const pad of design.libraries.flatMap(({ footprints }) => footprints.flatMap(({ pads }) => pads))) pad.plated = false;
     // The connectors that Mercator makes start from the drawing template, which the app serves.
     vi.stubGlobal('fetch', async () => new Response(newDrawingBytes() as BodyInit));
     const opened = reopened(surveyHostOver(importedDesignToDrawing(readDxf(newDrawingBytes()).document, design)).host);

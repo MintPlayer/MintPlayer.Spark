@@ -10,6 +10,7 @@ import {
   newEntitiesCommand,
   PcbLayer,
   PcbLayerRole,
+  PcbPadKind,
   recordValueOf,
   XY,
   type CadDocument,
@@ -21,9 +22,10 @@ import {
   type RecordValue,
 } from '@mintplayer/mercator-cad';
 import type { PolylineVertex } from '@mintplayer/mercator-core';
-import { mmToOunces, ouncesToMm, stackPlan, type BoardSetup, type BoardStack, type CopperLayerFacts } from '@mintplayer/mercator-snap';
+import { copperFor, mmToOunces, oneLayerOnBottom, ouncesToMm, stackPlan, type BoardSetup, type BoardStack, type CopperLayerFacts } from '@mintplayer/mercator-snap';
 import { emptyCommand, HEAD_PLACE, hexOf, joined, type StylesHost } from '../styles/styles-host';
 import { newLayer } from '../points/survey-setup';
+import { readBoard } from './pcb-board-items';
 
 // A board's stack and edge in the worker (docs/mercator_pcb_PRD.md §5.6 B1, D9): what BOARDSETUP shows, the command that makes the
 // stack a preset's, and OUTLINE's polyline. The drawing has the copper layers of the thickest board (multi-board PRD D5), so its layers are
@@ -72,7 +74,10 @@ const boardOwnerOf = (document: CadDocument, board: PcbBoard): string => {
 export async function boardStack(host: StylesHost, document: CadDocument, board: PcbBoard): Promise<BoardStack> {
   const layers = boardCopperLayers(document, board);
   const facts = await copperFacts(host, layers, boardOwnerOf(document, board));
+  const { footprints, pads } = await readBoard(host, document, board);
+  const leaded = new Set(pads.flatMap(({ handle, kind }) => (kind === PcbPadKind.ThroughHole ? [handle] : [])));
   return {
+    copperBottom: layers.length === 1 ? board.copperBottom : oneLayerOnBottom(footprints.map(({ handle, part }) => ({ bottom: part.bottom, leads: leaded.has(handle) }))),
     layers: facts.map((layer, copper) => ({ ...layer, ounces: mmToOunces(copperThicknessOf(board, layers[copper], copper)) })),
     thickness: board.rules.boardThickness,
     finish: board.rules.surfaceFinish,
@@ -81,16 +86,8 @@ export async function boardStack(host: StylesHost, document: CadDocument, board:
 
 const pcbLayer = (copper: number, copperThickness: number): RecordValue => recordValueOf(Object.assign(new PcbLayer(), { role: PcbLayerRole.Copper, copper, copperThickness }));
 
-/** How many copper layers a board gets that asks for `wanted`: more, when it has something on a layer that would go. `kept` names those. */
-export function copperCountFor(layers: readonly CopperLayerFacts[], wanted: number): { count: number; kept: string[] } {
-  const last = layers.length - 1;
-  if (wanted > last) return { count: wanted, kept: [] };
-  // The bottom stays the bottom, unless the board keeps one side only; the inner layers go from the deepest up.
-  const inner = Math.max(-1, ...layers.slice(0, last).map((layer, copper) => (copper > 0 && copper > wanted - 2 && layer.used ? copper : -1)));
-  const bottom = wanted === 1 && layers[last].used;
-  const count = inner > 0 ? inner + 2 : bottom ? 2 : wanted;
-  return { count, kept: layers.filter((layer, copper) => layer.used && copper > 0 && (copper === last ? wanted === 1 : copper > wanted - 2)).map(({ name }) => name) };
-}
+/** How many of the drawing's copper layers a board needs: a board with its copper on the bottom needs the bottom layer, under the top one. */
+const layersNeeded = (count: number, bottom: boolean): number => (bottom ? Math.max(2, count) : count);
 
 /**
  * The command that makes a board's stack `setup`'s (B1): the layers the thickest board now wants added, every copper layer at its place from
@@ -100,13 +97,13 @@ export function copperCountFor(layers: readonly CopperLayerFacts[], wanted: numb
 export async function stackCommand(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, setup: BoardSetup, name: string): Promise<{ command: Command; kept: readonly string[] }> {
   const { view } = host;
   const own = boardCopperLayers(document, board);
-  const { count, kept } = copperCountFor(await copperFacts(host, own, boardOwnerOf(document, board)), setup.copper);
+  const { count, bottom, kept } = copperFor(await copperFacts(host, own, boardOwnerOf(document, board)), board.copperBottom, setup);
   const thickness = new Map(own.map((layer, copper) => [layer.name, copperThicknessOf(board, layer, copper)]));
   // A board that says "all of them" says how many that is, before there are more.
   for (const other of design.boards) if (other.copperLayers === 0) other.copperLayers = copperLayersOf(document).length;
-  const others = design.boards.filter((other) => other !== board).map((other) => boardCopperLayers(document, other).length);
+  const others = design.boards.filter((other) => other !== board).map((other) => layersNeeded(boardCopperLayers(document, other).length, other.copperBottom));
   const existing = copperLayersOf(document);
-  const plan = stackPlan(await copperFacts(host, existing, null), Math.max(count, ...others));
+  const plan = stackPlan(await copperFacts(host, existing, null), Math.max(layersNeeded(count, bottom), ...others));
   const ounces = new Map(setup.weights.map(({ name: layer, ounces: weight }) => [layer, weight]));
   const weightOf = (layer: string): number => ounces.get(layer) ?? mmToOunces(thickness.get(layer) ?? 0);
   let command = emptyCommand(name);
@@ -132,7 +129,8 @@ export async function stackCommand(host: StylesHost, document: CadDocument, desi
   if (plan.remove.length > 0) command = joined(command, removeLayers(host, plan.remove, name));
 
   board.copperLayers = count;
-  const stack = plan.stack.length <= count ? plan.stack : count === 1 ? [plan.stack[0]] : [...plan.stack.slice(0, count - 1), plan.stack[plan.stack.length - 1]];
+  board.copperBottom = bottom;
+  const stack = plan.stack.length <= count ? plan.stack : count === 1 ? [plan.stack[bottom ? plan.stack.length - 1 : 0]] : [...plan.stack.slice(0, count - 1), plan.stack[plan.stack.length - 1]];
   board.copperThickness = stack.map((layer) => ouncesToMm(weightOf(layer)));
   board.rules.boardThickness = setup.thickness;
   board.rules.surfaceFinish = setup.finish;

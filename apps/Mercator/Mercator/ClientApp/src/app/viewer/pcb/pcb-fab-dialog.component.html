@@ -14,6 +14,9 @@
             }
           </bs-alert>
         }
+        @if (f.unplated > 0) {
+          <bs-alert color="info" data-pcb-fab-unplated>{{ 'app.pcbFabUnplated' | t }} {{ f.unplated }}</bs-alert>
+        }
         <bs-grid stopFullWidthAt="never">
           @if (boards().length > 1) {
             <div bsRow class="field">
@@ -31,7 +34,7 @@
           <div bsRow class="field">
             <label [xxs]="12" [sm]="5" for="pcb-fab-house">{{ 'app.pcbFabHouse' | t }}</label>
             <div [xxs]="12" [sm]="7">
-              <bs-select id="pcb-fab-house" [title]="'app.pcbFabHouseTitle' | t" [ngModel]="fab()" (ngModelChange)="fab.set($event)" data-pcb-fab-house>
+              <bs-select id="pcb-fab-house" [title]="'app.pcbFabHouseTitle' | t" [ngModel]="fab()" (ngModelChange)="chooseFab($event)" data-pcb-fab-house>
                 @for (house of houses; track house) {
                   <option [ngValue]="house">{{ house === 'generic' ? ('app.pcbFabGeneric' | t) : names[house] }}</option>
                 }
@@ -53,6 +56,27 @@
               <bs-checkbox [checked]="cpl()" (checkedChange)="cpl.set($event === true)" [title]="'app.pcbFabCplTitle' | t" data-pcb-fab-cpl>{{ 'app.pcbFabCpl' | t }}</bs-checkbox>
             </div>
           </div>
+          @if (needsKicad()) {
+            <bs-alert color="info" data-pcb-fab-needs-kicad>
+              <p>{{ 'app.pcbFabNeedsKicad' | t }}</p>
+              <button type="button" [color]="colors.secondary" [title]="'app.cmdPcbKicadExport' | t" [disabled]="busy()" (click)="kicad.emit()" data-pcb-fab-kicad>{{ 'app.cmdPcbKicadExport' | t }}</button>
+            </bs-alert>
+          }
+          <!-- docs/mercator_pcb_quality_PRD.md Q-D25: makers read the turn of a part on the bottom in two ways. -->
+          @if (cpl() && f.below > 0) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-fab-bottom">{{ 'app.pcbFabBottom' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="pcb-fab-bottom" [title]="'app.pcbFabBottomTitle' | t" [ngModel]="bottomParts() || 'above'" (ngModelChange)="bottomParts.set($event)" data-pcb-fab-bottom>
+                  <option value="above">{{ 'app.pcbFabBottomAbove' | t }}</option>
+                  <option value="below">{{ 'app.pcbFabBottomBelow' | t }}</option>
+                </bs-select>
+                @if (bottomParts() === '') {
+                  <p class="note" data-pcb-fab-bottom-unchecked>{{ 'app.pcbFabBottomUnchecked' | t }}</p>
+                }
+              </div>
+            </div>
+          }
           <!-- §5.11 I5: the files a fab or an assembler may ask for besides Gerber, each off until chosen. -->
           <div bsRow class="field">
             <div [xxs]="12">
@@ -73,6 +97,9 @@
         @if (cpl() && f.footprints.length > 0) {
           <h6>{{ 'app.pcbFabOffsets' | t }}</h6>
           <p class="note">{{ 'app.pcbFabOffsetsNote' | t }}</p>
+          @if (knowsTurns()) {
+            <p class="note" data-pcb-fab-turns-known>{{ 'app.pcbFabTurnsKnown' | t }}</p>
+          }
           <bs-table class="classes" [responsive]="true" data-pcb-fab-offsets>
             <thead>
               <tr>
@@ -85,7 +112,7 @@
                 <tr [attr.data-pcb-fab-offset]="footprint">
                   <td class="footprint">{{ footprint }}</td>
                   <td>
-                    <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
+                    <input type="text" inputmode="decimal" autocomplete="off" [placeholder]="ownTurn(footprint)" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
                   </td>
                 </tr>
               }

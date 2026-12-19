@@ -14,8 +14,8 @@ import { Entity } from "../entities/entity"
 
 // What a pad is (D18): the cut is per pad, so a footprint can mix them.
 enum PcbPadKind {
-  // Copper on every layer around a plated hole or slot.
-  PlatedHole = 0,
+  // A hole or slot with copper round it: on every layer when it is plated, else on the soldering side alone (PcbPad.plated).
+  ThroughHole = 0,
   // A hole without copper: a mounting hole, a locating peg.
   Hole = 1,
   // Copper on one outer layer, with a mask and a paste opening.
@@ -59,8 +59,11 @@ class PcbPad : Entity {
   var cornerRatio: f64 = 0.25
   // A Custom shape's outline, as x, y pairs about the location.
   var outline: List<f64> = List<f64>()
-  // The hole's diameter (PlatedHole, Hole); 0 for the others.
+  // The hole's diameter (ThroughHole, Hole); 0 for the others.
   var drill: f64 = 0.0
+  // Whether a through hole is plated (docs/mercator_pcb_quality_PRD.md Q-D12, Q-D14). It counts only on a board whose maker can plate a
+  // component's hole (PcbRules.platesHoles). Without it the pad has copper on one side, opposite the part's body.
+  var plated: bool = false
   // A slot's length along the pad's x axis; 0 for a round hole.
   var slotLength: f64 = 0.0
   // An SMD or edge pad on the bottom of the footprint.
@@ -92,6 +95,8 @@ class PcbVia : Entity {
   var toCopper: i32 = -1
   // A laser-drilled micro via (§5.9 A1): one layer pair, its own size and drill rules.
   var micro: bool = false
+  // Covered with solder mask on both sides, or open like a pad (docs/mercator_pcb_quality_PRD.md Q-D10).
+  var tented: bool = true
 
   override fn objectType(): ObjectType => ObjectType.UNLISTED
   override fn objectName(): string => "MERCATOR_PCB_VIA"

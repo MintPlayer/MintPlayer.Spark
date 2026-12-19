@@ -25,6 +25,8 @@ import { paperLayoutByName, sheetNameRefusal, sheetsOf } from './sheet-plans';
 export interface NewBoard {
   readonly name: string;
   readonly copperLayers: number;
+  /** One layer only: its copper is on the bottom. */
+  readonly copperBottom?: boolean;
   /** PcbBoard.id of the board whose settings it takes. */
   readonly like?: number;
 }
@@ -41,7 +43,7 @@ function layoutNameFor(document: CadDocument, name: string): string {
 
 /** Copies a board's settings: what is ordered with it, not what stands on it. */
 function takeSettings(board: PcbBoard, from: PcbBoard): void {
-  Object.assign(board.rules, from.rules);
+  Object.assign(board.rules, from.rules, { viaDrills: [...from.rules.viaDrills] });
   board.fab = from.fab;
   if (from.stackup !== null && from.copperLayers === board.copperLayers) board.stackup = from.stackup;
 }
@@ -50,8 +52,8 @@ function takeSettings(board: PcbBoard, from: PcbBoard): void {
  * Adds a board to an implementation, in place: in model space when no board is there, else in a layout of its own. Null when the drawing can't hold
  * a layout. Beside the first board the sheets that are there choose that one, so that the new one starts empty (D48).
  */
-export function addBoard(document: CadDocument, design: PcbDesign, implementation: PcbImplementation, { name, copperLayers, like }: NewBoard): PcbBoard | null {
-  const board = Object.assign(new PcbBoard(), { id: design.nextId++, name: name.trim(), copperLayers });
+export function addBoard(document: CadDocument, design: PcbDesign, implementation: PcbImplementation, { name, copperLayers, copperBottom = false, like }: NewBoard): PcbBoard | null {
+  const board = Object.assign(new PcbBoard(), { id: design.nextId++, name: name.trim(), copperLayers, copperBottom: copperLayers === 1 && copperBottom });
   if (design.boards.some(({ layout }) => layout === '')) {
     const layout = layoutNameFor(document, name);
     // A layout wants a sheet of paper. A board's is never shown and never printed: it is drawn as model space is.

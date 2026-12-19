@@ -27,7 +27,7 @@ import {
   type PourZoneInput,
 } from '@mintplayer/mercator-pcb';
 import { buildScene, DrawContext, entityBounds, type Tile } from '@mintplayer/mercator-render';
-import { connectPad, connectTrack, connectVia, fillEntity } from '@mintplayer/mercator-snap';
+import { bareLayers, connectPad, connectTrack, connectVia, fillEntity, netSizes, type PcbSizes } from '@mintplayer/mercator-snap';
 import { outlineBeside } from './pcb-probe';
 import type { PcbBoardView, PcbMarker } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
@@ -41,20 +41,10 @@ import { unfittedCrosses } from './pcb-variant';
 // fills, and the design rule check. The fill is derived, never stored (D12): it is worked out here from the zones' outlines and rules
 // and the copper around them, and kept per zone while that input stays the same, so an edit refills only the zones it meets.
 
-/** The rules a net follows: its class's, or the board's. */
-interface NetRules {
-  readonly clearance: number;
-  readonly width: number;
-}
-
-function netRules(design: PcbDesign, board: PcbBoard): (net: number) => NetRules {
-  const classes = new Map(design.netClasses.map((netClass) => [netClass.id, netClass]));
-  const classOf = new Map(design.nets.map((net) => [net.id, classes.get(net.netClass)]));
-  const fallback = { clearance: Math.max(board.rules.minClearance, 0.2), width: Math.max(board.rules.minTrackWidth, 0.25) };
-  return (net) => {
-    const netClass = classOf.get(net) ?? classes.get(0);
-    return netClass === undefined ? fallback : { clearance: netClass.clearance, width: netClass.trackWidth };
-  };
+/** What a net is drawn with: its class's sizes, or the board's. */
+function netRules(design: PcbDesign, { rules }: PcbBoard): (net: number) => PcbSizes {
+  const sizes = new Map(design.nets.map((net) => [net.id, netSizes(rules, design.netClasses, net.netClass)]));
+  return (net) => sizes.get(net) ?? rules;
 }
 
 const CONNECTIONS: Record<number, PourConnection> = {
@@ -85,11 +75,12 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
         }),
       // §5.9 A8: the teardrops and the areas drawn as copper, which the other nets' pours keep clear of and their own net's join.
       polygons: [...model.teardrops, ...model.areas].filter((drop) => drop.layer === copper).map((drop) => ({ net: drop.net, outline: pairs(drop.points) })),
+      holes: model.pads.filter((pad) => (bareLayers(pad, model.copperCount) & bit) !== 0).map((pad) => ({ x: pad.x, y: pad.y, diameter: pad.drill, gap: model.board.rules.copperToHole })),
     };
   }
   const zones = model.zones.map((zone) => zoneInput(zone, rulesOf(zone.net), model.board));
-  // The board's edge is its largest outline; the others are cut-outs, which the zones' own outlines keep clear of.
-  const edge = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points))[0];
+  // The board's edge is its largest outline; the others are cut-outs.
+  const [edge, ...cutOuts] = [...model.outlines].sort((a, b) => extentOf(b.points) - extentOf(a.points));
   const outline = edge === undefined ? null : pairs(edge.points);
   // §5.9 A6: the keep-outs that forbid pours, by the layers they cover.
   const keepOuts = model.keepOuts
@@ -99,10 +90,10 @@ export function pourInput(model: BoardModel, design: PcbDesign): PourInput {
       layers: Array.from({ length: model.copperCount }, (_, copper) => copper).filter((copper) => (keepOut.layers & (1 << copper)) !== 0).map(String),
       noPours: true,
     }));
-  return { zones, keepOuts, layers, board: { outline, edgeClearance: model.board.rules.copperToEdge } };
+  return { zones, keepOuts, layers, board: { outline, cutOuts: cutOuts.map(({ points }) => pairs(points)), edgeClearance: model.board.rules.copperToEdge } };
 }
 
-function zoneInput(zone: BoardZoneItem, rules: NetRules, board: PcbBoard): PourZoneInput {
+function zoneInput(zone: BoardZoneItem, rules: PcbSizes, board: PcbBoard): PourZoneInput {
   const clearance = zone.zone.clearance > 0 ? zone.zone.clearance : rules.clearance;
   return {
     id: String(zone.id),
@@ -113,7 +104,7 @@ function zoneInput(zone: BoardZoneItem, rules: NetRules, board: PcbBoard): PourZ
     clearance,
     minWidth: zone.zone.minWidth > 0 ? zone.zone.minWidth : Math.max(board.rules.minTrackWidth, 0.2),
     connection: CONNECTIONS[zone.zone.connection] ?? 'thermal',
-    spokeWidth: zone.zone.spokeWidth > 0 ? zone.zone.spokeWidth : rules.width,
+    spokeWidth: zone.zone.spokeWidth > 0 ? zone.zone.spokeWidth : rules.trackWidth,
     thermalGap: zone.zone.thermalGap > 0 ? zone.zone.thermalGap : clearance,
     removeIslands: zone.zone.removeIslands,
   };
@@ -182,6 +173,7 @@ export class PourCache {
       vias: layer.vias.filter((via) => near(via.x, via.y)),
       tracks: layer.tracks.filter((track) => near(track.a[0], track.a[1]) || near(track.b[0], track.b[1])),
       polygons: (layer.polygons ?? []).filter((polygon) => polygon.outline.some(([x, y]) => near(x, y))),
+      holes: (layer.holes ?? []).filter((hole) => near(hole.x, hole.y)),
     };
     const others = input.zones.filter((other) => other.layer === zone.layer && other.id !== zone.id).map(({ id: _, ...rest }) => rest);
     const { id: _, ...own } = zone;
@@ -297,6 +289,8 @@ async function unfittedMarks(host: StylesHost, document: CadDocument, design: Pc
 export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolygon[]>, design: PcbDesign): Board {
   const board = new Board();
   board.copperLayers = model.copperCount;
+  board.copperBottom = model.copperBottom;
+  board.thickness = model.board.rules.boardThickness;
   for (const net of design.nets) board.nets.push(Object.assign(new BoardNet(), { id: net.id, name: net.name }));
   for (const track of model.tracks) {
     for (let i = 0; i + 3 < track.points.length; i += 2) {
@@ -325,7 +319,7 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   for (const keepOut of model.keepOuts) board.keepOuts.push(Object.assign(new BoardKeepOut(), { ...keepOut, points: [...keepOut.points] }));
   for (const drop of model.teardrops) board.zones.push(Object.assign(new BoardZoneFill(), { id: drop.id, net: drop.net, layer: drop.layer, points: [...drop.points], teardrop: true }));
   for (const pair of design.diffPairs) {
-    const netClass = design.netClasses.find((candidate) => candidate.id === design.nets.find((net) => net.id === pair.positive)?.netClass);
+    const netClass = design.netClasses.find((candidate) => candidate.id !== 0 && candidate.id === design.nets.find((net) => net.id === pair.positive)?.netClass);
     const gap = pair.gap > 0 ? pair.gap : netClass !== undefined && netClass.diffGap > 0 ? netClass.diffGap : (netClass?.clearance ?? model.board.rules.minClearance);
     board.pairs.push(Object.assign(new DrcPair(), { positive: pair.positive, negative: pair.negative, gap, maxSkew: pair.maxSkew }));
   }
@@ -360,17 +354,23 @@ export function drcBoard(model: BoardModel, fills: ReadonlyMap<string, PourPolyg
   return board;
 }
 
-/** DRC's rules: the board's minimums, and the design's net classes. */
+/** DRC's rules: the board's minimums, what its maker can make besides, and the design's net classes. A net without a class keeps to the minimums. */
 export function drcRules(design: PcbDesign, { rules }: PcbBoard): DrcRules {
   const out = Object.assign(new DrcRules(), {
     minClearance: rules.minClearance,
     minTrackWidth: rules.minTrackWidth,
     minDrill: rules.minDrill,
     minAnnularRing: rules.minAnnularRing,
+    minViaDrill: rules.minViaDrill,
+    minViaAnnularRing: rules.minViaAnnularRing,
     minHoleToHole: rules.minHoleToHole,
     copperToEdge: rules.copperToEdge,
+    copperToHole: rules.copperToHole,
     silkToPad: rules.silkToPad,
     minSilkWidth: rules.minSilkWidth,
+    viaDrills: [...rules.viaDrills],
+    maxThickness: rules.maxThickness,
+    maxCopper: rules.maxCopper,
     // §5.9 A6: blind, buried and micro vias as the rules allow them. A micro via's pad is its drill and a 0.05 mm ring each side, as
     // the laser-drilled vias of the fabs' HDI services.
     allowBlindBuried: rules.allowBlindBuried,
@@ -380,6 +380,7 @@ export function drcRules(design: PcbDesign, { rules }: PcbBoard): DrcRules {
     microDiameter: rules.minMicroViaDrill + 0.1,
   });
   for (const netClass of design.netClasses) {
+    if (netClass.id === 0) continue;
     const nets = design.nets.filter((net) => net.netClass === netClass.id).map((net) => net.id);
     out.netClasses.push(Object.assign(new DrcNetClass(), { id: netClass.id, clearance: netClass.clearance, trackWidth: netClass.trackWidth, nets }));
   }

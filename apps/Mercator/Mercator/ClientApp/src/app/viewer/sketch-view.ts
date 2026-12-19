@@ -61,6 +61,8 @@ export class SketchView implements ViewHolder {
   readonly grid = signal('');
   readonly axes = signal<AxesOverlay | null>(null);
   private view: View = { x: 0, y: 0, pixel: 1 };
+  /** A board seen from below (docs/mercator_pcb_quality_PRD.md Q-D24): the pane's own, whatever view is put in it. */
+  readonly below = signal(false);
   /** Whether the pane's own canvas holds a copy of a frame. */
   private copied = false;
 
@@ -86,7 +88,7 @@ export class SketchView implements ViewHolder {
   }
 
   getView(): View {
-    return { ...this.view };
+    return this.below() ? { ...this.view, mirror: true } : { ...this.view };
   }
 
   /** A view the user chose: it no longer follows the pane's size. */
@@ -97,7 +99,8 @@ export class SketchView implements ViewHolder {
 
   /** A view the viewer chose, as a fit is. */
   place(view: View): void {
-    this.view = { ...view };
+    const { mirror: _, ...own } = view;
+    this.view = own;
   }
 
   /** The box of everything in it, what this session drew too; null for an empty one. */

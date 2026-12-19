@@ -185,7 +185,7 @@ function stackupFacts(document: CadDocument, design: PcbDesign, { rules, stackup
     thickness: rules.boardThickness,
     layers: settings(storedStackup(boardStackup({ rules, stackup }, copperCount))),
     preset: settings(storedStackup(genericStackup(copperCount, rules.boardThickness))),
-    classes: design.netClasses.map((netClass) => ({ name: netClass.name, width: netClass.trackWidth, impedance: netClass.impedance, diffImpedance: netClass.diffImpedance })),
+    classes: design.netClasses.filter(({ id }) => id !== 0).map((netClass) => ({ name: netClass.name, width: netClass.trackWidth, impedance: netClass.impedance, diffImpedance: netClass.diffImpedance })),
   };
 }
 

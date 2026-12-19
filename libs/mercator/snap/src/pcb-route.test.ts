@@ -4,7 +4,6 @@ import { holeCommand } from './pcb-board-commands';
 import type { CommandSession } from './command-session';
 import { dragCommand, routeCommand, routerOf, routeStart, RouteMode, trackOutline, trackSegmentAt, viaCommand, viaPlace, type RouteBoard } from './pcb-route';
 import { BOARD_GRID, BOARD_GRIDS, boardGridLabel, boardGridOf } from './pcb-grid';
-import { FAB_PRESETS, PCB_RULE_NAMES, presetIsStale } from './pcb-rules';
 
 // ROUTE and DRAG's helpers (docs/mercator_pcb_PRD.md §5.6 B5): where a route starts, which segment a pick names, and the router's
 // world built from the board the worker read.
@@ -208,14 +207,7 @@ describe('copper that was drawn (command UI PRD D35)', () => {
   });
 });
 
-describe('the fab presets (D13)', () => {
-  it('fills every minimum, and asks for a new check after a year', () => {
-    for (const preset of FAB_PRESETS) expect(Object.keys(preset.minimums).sort()).toEqual([...PCB_RULE_NAMES].sort());
-    expect(presetIsStale('2026-12-17', new Date(Date.UTC(2027, 11, 17)))).toBe(false);
-    expect(presetIsStale('2026-12-17', new Date(Date.UTC(2027, 11, 19)))).toBe(true);
-    expect(presetIsStale('', new Date())).toBe(false);
-  });
-
+describe('the grid', () => {
   it('offers the board\'s grids, 50 mil first (D10)', () => {
     expect(BOARD_GRID).toEqual({ mm: 1.27, unit: 'mil', value: 50 });
     expect(BOARD_GRIDS.map(boardGridLabel)).toEqual(['50 mil', '25 mil', '10 mil', '5 mil', '1 mil', '0.1 mm', '0.05 mm']);

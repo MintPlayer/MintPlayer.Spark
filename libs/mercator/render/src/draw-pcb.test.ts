@@ -114,7 +114,7 @@ describe('PcbPad', () => {
 
   it('fills a plated hole with its drill as a hole in the fill, and a slot as a stadium', () => {
     const p = pad(PcbPadShape.Round, 2, 2);
-    p.kind = PcbPadKind.PlatedHole;
+    p.kind = PcbPadKind.ThroughHole;
     p.drill = 1;
     const drawn = record(p);
     expect(drawn.fills).toHaveLength(1);
@@ -155,7 +155,7 @@ describe('PcbPad', () => {
   it('outlines its copper and its drill as hairlines, so a thick pen does not show the pad larger, and fills in its own style', () => {
     for (const shape of [PcbPadShape.Rect, PcbPadShape.Round]) {
       const plated = pad(shape, 2, 2);
-      plated.kind = PcbPadKind.PlatedHole;
+      plated.kind = PcbPadKind.ThroughHole;
       plated.drill = 1;
       plated.lineWeight = LineWeightType.W50;
       const drawn = record(plated);

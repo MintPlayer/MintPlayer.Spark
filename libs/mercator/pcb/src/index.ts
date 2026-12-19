@@ -21,6 +21,7 @@ export * from './footprint-filters';
 // The fab files and the board as a drawing (docs/mercator_pcb_PRD.md §5.7 F1, F2, F6).
 export * from './fab-board';
 export * from './fab';
+export { drawnPads, fabTurn, type DrawnPad } from './fab-turns';
 export { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
 export * from './board-document';
 export * from './board-reference';

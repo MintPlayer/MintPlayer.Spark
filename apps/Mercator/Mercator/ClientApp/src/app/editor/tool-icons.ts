@@ -429,6 +429,9 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
   // Command UI PRD D41: a via's ring and drill, with a track into it.
   pcbVia: icon(path('M8 4A4 4 0 1 0 8.01 4Z') + dot(8, 8) + ref('M1 8H4M12 8H15')),
+  // Q-D21e: the same two with a dimension line, for the size that is asked first.
+  pcbTrackSize: icon(path('M2 5.5H14M2 10.5H14') + ref('M8 1V5M8 15V11M6.5 3.5L8 5L9.5 3.5M6.5 12.5L8 11L9.5 12.5')),
+  pcbViaSize: icon(path('M8 2A4 4 0 1 0 8.01 2Z') + dot(8, 6) + ref('M4 13H12M5.5 11.5L4 13L5.5 14.5M10.5 11.5L12 13L10.5 14.5')),
   pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
   pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),
@@ -441,6 +444,8 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbBoardExport: icon(path('M3 2H11L13 4V14H3Z') + ref('M5.5 6.5H10.5V11.5H5.5Z')),
   // §5.10 T7: the board in 3D, a slab seen from a corner with a part on it.
   pcbBoard3d: icon(path('M1 8.5L8 5L15 8.5L8 12ZM1 8.5V10.5L8 14L15 10.5V8.5') + ref('M6 8L8 7L10 8L8 9Z')),
+  // docs/mercator_pcb_quality_PRD.md Q-D24: the board seen from below, a slab with the look going up to it.
+  pcbBelow: icon(path('M1 4.5L8 1L15 4.5L8 8Z') + ref('M8 15V10.5M5.5 13L8 10.5L10.5 13')),
   // §5.11 I6: the design out to KiCad, a sheet with an arrow leaving it.
   pcbKicadExport: icon(path('M3 2H10V14H3Z') + ref('M7 8H15M12 5L15 8L12 11')),
   // §5.9 A9: a hierarchical label, a two-way arrow on a wire; a sheet symbol, a box with ports on its edge; a bus, a thick line with

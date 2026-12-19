@@ -3,10 +3,11 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PcbPartsLibraryService } from '../../pcb/pcb-parts-library.service';
-import type { PcbBlockFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbFabFacts } from '../annotate/annotation.protocol';
 import { LibraryFootprints } from './library-footprints';
 import { PcbBoardFormDialogComponent } from './pcb-board-form-dialog.component';
 import type { BoardRow } from './pcb-boards-page';
+import { PcbFabDialogComponent } from './pcb-fab-dialog.component';
 import { PcbFootprintDialogComponent } from './pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb-send-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb-take-layout-dialog.component';
@@ -14,7 +15,7 @@ import { PcbTakeLayoutDialogComponent } from './pcb-take-layout-dialog.component
 // The forms of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44).
 
 const board = (id: number, name: string, over: Partial<BoardRow> = {}): BoardRow => ({
-  id, name, owner: `${id}`, implementation: 1, color: '#1f77b4', copper: 2, parts: 4, waiting: 0, frozen: false, pending: 0, active: false, ...over,
+  id, name, owner: `${id}`, implementation: 1, color: '#1f77b4', copper: 2, copperBottom: false, parts: 4, waiting: 0, frozen: false, pending: 0, active: false, ...over,
 });
 const BOARDS = [board(2, 'Main', { active: true, copper: 4 }), board(5, 'Display')];
 const named = (...parts: number[]) => parts.map((part) => ({ part, designator: `R${part}` }));
@@ -76,6 +77,64 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("FAB's form", () => {
+  const facts: PcbFabFacts = { fab: 'pcbway', rotationOffsets: [], turns: {}, footprints: ['SOT23'], parts: 2, below: 1, bottomParts: 'above', unplated: 0, outlined: true, layers: [] };
+
+  // docs/mercator_pcb_quality_PRD.md Q-D25.
+  it('turns the parts on the bottom as the chosen fab takes them, and says it when nobody checked that', async () => {
+    const answers = await opened(PcbFabDialogComponent, { facts });
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomAbove', null]);
+    await choose('fab-house', 'JLCPCB');
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomBelow', null]);
+    await press('fab-make');
+    await choose('fab-house', 'Eurocircuits');
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomAbove', expect.anything()]);
+    // Back at the board's own, what its maker said counts again.
+    await choose('fab-house', 'PCBWay');
+    await press('fab-make');
+    expect(answers).toEqual([expect.objectContaining({ fab: 'jlcpcb', bottomParts: 'below' }), expect.objectContaining({ fab: 'pcbway', bottomParts: 'above' })]);
+  });
+
+  // docs/mercator_pcb_quality_PRD.md §4.7 Q-D34.
+  it('shows the turns of the chosen fab\'s own parts, and sends those that somebody gave for that fab', async () => {
+    const turns = { SOT23: { jlcpcb: 180, eurocircuits: 270 } };
+    const rotationOffsets = [
+      { fab: 'jlcpcb', footprint: 'HDR4', degrees: 0 },
+      { fab: 'eurocircuits', footprint: 'SOT23', degrees: 90 },
+    ];
+    const answers = await opened(PcbFabDialogComponent, { facts: { ...facts, fab: 'jlcpcb', footprints: ['HDR4', 'SOT23'], turns, rotationOffsets } });
+    const fields = () => [...document.querySelectorAll<HTMLInputElement>('[data-pcb-fab-offset] input')].map(({ placeholder, value }) => [placeholder, value]);
+    expect(fields()).toEqual([['0', '0'], ['180', '']]);
+    expect(find('fab-turns-known')).not.toBeNull();
+    await press('fab-make');
+    await choose('fab-house', 'Eurocircuits');
+    expect(fields()).toEqual([['0', ''], ['270', '90']]);
+    await press('fab-make');
+    await choose('fab-house', 'PCBWay');
+    expect(fields()).toEqual([['0', ''], ['0', '']]);
+    expect(find('fab-turns-known')).toBeNull();
+    await press('fab-make');
+    expect(answers.map((answer) => (answer as { rotationOffsets: unknown }).rotationOffsets)).toEqual([{ HDR4: 0 }, { SOT23: 90 }, {}]);
+  });
+
+  // §4.7 Q-D37.
+  it('offers the board as a KiCad project when AISLER is to place parts', async () => {
+    await opened(PcbFabDialogComponent, { facts });
+    let asked = 0;
+    (fixture.componentInstance as PcbFabDialogComponent).kicad.subscribe(() => asked++);
+    expect(find('fab-needs-kicad')).toBeNull();
+    await choose('fab-house', 'AISLER');
+    await press('fab-kicad');
+    expect(asked).toBe(1);
+    for (const list of ['fab-bom', 'fab-cpl']) {
+      expect(find('fab-needs-kicad')).not.toBeNull();
+      find(list)!.querySelector('input')!.click();
+      await settle();
+    }
+    expect(find('fab-needs-kicad')).toBeNull();
+  });
+});
+
 describe('"Send to board"', () => {
   const facts: PcbBlockFacts = { implementation: 1, selected: named(3), block: named(1, 2, 3, 4), divisions: [{ parts: named(3, 4), nets: ['B'] }], board: 2 };
 
@@ -134,6 +193,21 @@ describe('the form of a board or an implementation', () => {
     await choose('board-form-like', 'app.pcbBoardLikeNone');
     await press('board-form-apply');
     expect(answers).toEqual([[{ do: 'new', board: { name: 'Power', copperLayers: 4, like: 2 } }], [{ do: 'new', board: { name: 'Power', copperLayers: 4 } }]]);
+  });
+
+  it('asks on which side the copper of one layer is, the bottom at first', async () => {
+    const answers = await form({ form: 'newBoard' });
+    expect(find('copper-side')).toBeNull();
+    const sides = [...find('board-form-copper')!.querySelectorAll('select')];
+    expect(sides).toHaveLength(1);
+    await choose('board-form-copper', '1 app.pcbBoardSetupLayer');
+    expect(selected('copper-side')).toBe('app.pcbCopperBottom');
+    await type('board-form-name', 'Power');
+    await press('board-form-apply');
+    await choose('copper-side', 'app.pcbCopperTop');
+    await press('board-form-apply');
+    const board = { name: 'Power', copperLayers: 1, like: 2 };
+    expect(answers).toEqual([[{ do: 'new', board: { ...board, copperBottom: true } }], [{ do: 'new', board: { ...board, copperBottom: false } }]]);
   });
 
   it('answers only what changed of a board', async () => {

@@ -2,10 +2,11 @@ import { composeSimilarity, mirrorAcross, rotationAbout, transformDraft, transla
 import type { Vec2 } from '@mintplayer/mercator-core';
 import { Connectivity, RouteLine, RouteResult, type Router } from '@mintplayer/mercator-pcb';
 import { isOption, isPoint, type CommandIo, type CommandOption, type CommandRun } from './command-session';
+import { putHole, takeHole } from './pcb-barriers';
 import { onGrid, PIN_GRID } from './pcb-commands';
 import type { PcbOp, RouteMoved } from './pcb-place';
 import { pathLength, PCB_ROUTE_DIALOG, RouteMode, routeRulesOf, trackOutline, type BoardPart, type RouteBoard } from './pcb-route';
-import { connectPad, connectTrack, connectVia, isFreeNet, nearestOnTrack, onPad, putPad, routerOf } from './pcb-route-world';
+import { connectPad, connectTrack, connectVia, copperSpan, isFreeNet, nearestOnTrack, onPad, putPad, routerOf } from './pcb-route-world';
 
 // Moving parts on the board (docs/mercator_command_ui_PRD.md D43, S6). A part is pressed and dragged, or picked with the command and placed
 // with a click; R turns it and F sends it to the other side meanwhile. The tracks on its pads go with it: each keeps as much of itself as it
@@ -41,6 +42,17 @@ export function mirroredLayers(layers: number, copperCount: number): number {
   for (let copper = 0; copper < copperCount; copper++) if ((layers & (1 << copper)) !== 0) mask |= 1 << (copperCount - 1 - copper);
   return mask;
 }
+
+/** The vias that stand in pads of their own net (docs/mercator_pcb_quality_PRD.md Q-D8): they are the footprint's as much as the pad is, so they go where it goes. */
+export function viasInPads<V extends Pick<RouteBoard['vias'][number], 'net' | 'x' | 'y' | 'from' | 'to'>>(
+  pads: readonly Pick<Pad, 'net' | 'x' | 'y' | 'w' | 'h' | 'round' | 'polygon' | 'layers'>[],
+  vias: readonly V[],
+): V[] {
+  return vias.filter((via) => via.net !== 0 && pads.some((pad) => pad.net === via.net && (pad.layers & copperSpan(via.from, via.to)) !== 0 && onPad(pad, via.x, via.y)));
+}
+
+/** A via as a pad of the part it goes with: a track on any of its layers follows it. */
+const viaPad = ({ id, net, x, y, diameter, from, to }: RouteBoard['vias'][number]): Pad => ({ id, net, x, y, w: diameter, h: diameter, round: true, polygon: [], layers: copperSpan(from, to) });
 
 /** A pad where a move puts it. */
 function placedPad(pad: Pad, m: Similarity, copperCount: number): Pad {
@@ -130,6 +142,8 @@ export interface MovedBoard {
   readonly lost: readonly string[];
   /** The unrouted lines of the moving parts' nets, x0, y0, x1, y1 each. */
   readonly unrouted: readonly number[];
+  /** The vias in the parts' pads, where they go. */
+  readonly vias: readonly { readonly x: number; readonly y: number; readonly diameter: number }[];
 }
 
 /**
@@ -138,6 +152,8 @@ export interface MovedBoard {
  */
 export class PartMove {
   private readonly pads: readonly Pad[];
+  /** The ids among them that are vias. */
+  private readonly vias: ReadonlySet<number>;
   private readonly rigid: readonly Track[] = [];
   private readonly followers: readonly Follower[] = [];
   /** A router per clearance: a net class keeps its own distance. */
@@ -151,7 +167,10 @@ export class PartMove {
     private readonly board: RouteBoard,
     handles: ReadonlySet<string>,
   ) {
-    this.pads = board.pads.filter(({ handle }) => handle !== undefined && handles.has(handle));
+    const pads = board.pads.filter(({ handle }) => handle !== undefined && handles.has(handle));
+    const vias = viasInPads(pads, board.vias);
+    this.vias = new Set(vias.map(({ id }) => id));
+    this.pads = [...pads, ...vias.map(viaPad)];
     const [rigid, followers]: [Track[], Follower[]] = [[], []];
     for (const track of board.tracks) {
       if (track.fixed === true || track.points.length < 4) continue;
@@ -165,7 +184,7 @@ export class PartMove {
     this.followers = followers;
 
     const moving = new Set([...this.pads, ...rigid, ...followers.map(({ track }) => track)].map(({ id }) => id));
-    const still: RouteBoard = { ...board, pads: board.pads.filter(({ id }) => !moving.has(id)), tracks: board.tracks.filter(({ id }) => !moving.has(id)) };
+    const still: RouteBoard = { ...board, pads: board.pads.filter(({ id }) => !moving.has(id)), tracks: board.tracks.filter(({ id }) => !moving.has(id)), vias: board.vias.filter(({ id }) => !moving.has(id)) };
     for (const { net } of [...rigid, ...followers.map(({ track }) => track)]) {
       const { clearance } = routeRulesOf(board, net);
       if (!this.routers.has(clearance)) this.routers.set(clearance, routerOf(still, clearance));
@@ -212,7 +231,7 @@ export class PartMove {
       .filter((other) => other.id !== track.id && other.net === track.net && other.layer === track.layer)
       .flatMap((other) => [other.points.slice(0, 2), other.points.slice(-2)])
       .filter(([x, y]) => this.padAt(track, x, y) === null) as [number, number][];
-    const vias = this.board.vias.filter((via) => via.net === track.net && via.from <= track.layer && track.layer <= via.to).map(({ x, y }): [number, number] => [x, y]);
+    const vias = this.board.vias.filter((via) => !this.vias.has(via.id) && via.net === track.net && via.from <= track.layer && track.layer <= via.to).map(({ x, y }): [number, number] => [x, y]);
     const pads = this.board.pads.filter((pad) => pad.net === track.net && (pad.layers & bit) !== 0 && !this.pads.includes(pad)).map(({ x, y }): [number, number] => [x, y]);
     return [...ends, ...vias, ...pads];
   }
@@ -230,7 +249,9 @@ export class PartMove {
       for (const { track } of this.followers) router.removeItem(track.id);
       for (const pad of pads) {
         router.removeItem(pad.id);
+        takeHole(router, pad);
         putPad(router, pad, pad.net);
+        putHole(router, this.board, pad);
       }
     }
     const tracks: FollowedTrack[] = [];
@@ -253,7 +274,8 @@ export class PartMove {
       else if (follower.keep > 0) keep(track, reversed ? backwards(follower.points.slice(0, follower.keep * 2 + 2)) : follower.points.slice(0, follower.keep * 2 + 2));
       else lost.push(track.handle);
     }
-    return { tracks, lost, unrouted: this.unrouted(pads, tracks) };
+    const vias = pads.filter(({ id }) => this.vias.has(id)).map(({ x, y, w }) => ({ x, y, diameter: w }));
+    return { tracks, lost, unrouted: this.unrouted(pads, tracks), vias };
   }
 
   /** A track's new points, with its pad moved; null when it has no way there. */
@@ -416,8 +438,9 @@ async function placeParts(io: CommandIo, board: RouteBoard, parts: readonly Boar
   }
 }
 
-function movedDrafts({ tracks, unrouted }: MovedBoard): Draft[] {
+function movedDrafts({ tracks, unrouted, vias }: MovedBoard): Draft[] {
   const drafts = tracks.flatMap(({ points, width }) => trackOutline(points, width));
+  for (const { x, y, diameter } of vias) drafts.push({ kind: 'circle', center: [x, y], radius: diameter / 2 });
   for (let i = 0; i + 3 < unrouted.length; i += 4) drafts.push({ kind: 'line', from: [unrouted[i], unrouted[i + 1]], to: [unrouted[i + 2], unrouted[i + 3]] });
   return drafts;
 }
