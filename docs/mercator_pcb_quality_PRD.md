@@ -1,0 +1,423 @@
+# Mercator: boards that can be made — bottom parts, vias, plated holes and the autorouter — PRD and plan
+
+**Status (2026-12-19):** investigated and grilled; nothing is built. Every question of §5 is answered. The decisions in §4 marked "owner" are the owner's;
+the others are Claude's, open to the owner's override.
+
+This file is both the PRD and the plan. It comes before M3 of `docs/mercator_multi_board_PRD.md` ("MB" below), by the owner's word of 2026-12-19.
+It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PRD.md` ("FU") and `docs/mercator_command_ui_PRD.md` ("UI").
+
+## 0. Resume here
+
+- **NOW:** the PRD is written and the owner has answered everything. Next: a fresh branch, and the spikes SP1 to SP6 (§6), then Q1 to Q3 (§7).
+- #910 (M1 and M2 of MB) is merged, so the work starts on a fresh branch from master; this file goes in with the first milestone, not in a pull request of
+  its own.
+- The five investigators' reports and the screenshots of the hand checks are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`,
+  `3-autorouter.md` with its probe script, `4-through-hole.md`, `5-prior-art.md`, `hc-*.png`).
+
+## 1. Goal
+
+The owner, 2026-12-19:
+
+> - are the components on the bottom side of the PCB mirrored?
+> - Can we do some investigation to see whether the via's work and behave as expected?
+> - Can we now spend some time (like 18 hours non-stop) improving the auto-router, if necessary?
+> - Also make sure that, when a through-hole component is placed on one side of the board, either
+>     - the trace connecting to the pad is on the other side of the board OR
+>     - the pad is plated
+>
+> The app should help users prevent this sort of mistakes
+
+**Done when:**
+1. A part on the bottom is right in every output, and tests hold it there.
+2. A via that the app makes passes the app's own check under every fab preset, and is refused where it cannot be.
+3. No track can end at a through-hole pad where nobody can solder it, without the app saying so; the routers avoid it.
+4. The check reports no error that is not there, and misses no copper outside the board or over a hole.
+5. The autorouter meets the numbers of §4.5 on the fixed set of boards.
+
+## 2. Findings
+
+"Seen" = tried in the running app on 2026-12-19 (the local test design "demo-30 (2)", 1440 × 900). "Read" = proved by reading the code. Paths: W =
+`apps/Mercator/Mercator/ClientApp/src/app/viewer/worker/`, S = `libs/mercator/snap/src/`, P = `libs/mercator/pcb/`.
+
+### 2.1 Parts on the bottom: mirrored, and right on the board
+
+A footprint on the bottom is its block with `xScale = -1`, its turn negated, `pcb.part.bottom` set: mirrored about its own upright axis, as KiCad does.
+- Seen: U1 (SOIC-16) flipped. Its pads go to the bottom copper, pad 8 goes from the lower left to the lower right, its name reads mirrored, the bottom
+  pour keeps off its pads and joins the pad of its own net, and in 3D the body hangs under the board, its name not mirrored when seen from below.
+- Read: pad 1 worked out by hand for top and bottom, at 0° and 90°, and through FLIP. Right in each.
+
+What is wrong or missing:
+
+| # | Finding | How sure |
+|---|---|---|
+| B1 | The pick-and-place file gives a bottom part's turn without any correction (P `src/fab.ts` `fabCplRotation`), and no test has a bottom part. JLCPCB's own page says nothing of it, and its rule has reportedly changed at least three times (a maintainer of KiBot). | Read; which turn is right is open (SP4) |
+| B2 | Two ways of placing leave the name and value of a bottom part unmirrored, so they cannot be read on the made board: a part placed on the board first (W `pcb-modify.ts` `placeFirst`), and a layout taken over onto another footprint (W `pcb-boards-modify.ts` `takeLayoutCommand`). Neither calls `settleTexts`. | Read |
+| B3 | "Place all" puts every part on the top; there is no other choice (S `pcb-arrange.ts:130`). | Read |
+| B4 | The board cannot be looked at from below in 2D. In 3D, "Bottom" turns the board over its long edge, so the names read upside down. | Seen |
+| B5 | No test holds the geometry of FLIP: not on an asymmetric part, not at 90°, not for its pads' layers. | Read |
+
+### 2.2 Vias: the ordinary way works, the edges do not
+
+Making a via with ROUTE, VIA and the autorouter, its net, its span, the pours, the check's own rules for vias, the Gerber and the drill files per span
+all work as designed and mostly have tests. What does not:
+
+| # | Finding | How sure |
+|---|---|---|
+| V1 | **A via at the default size fails the check under three of the four fab presets.** The default is 0.6 mm with a 0.3 mm hole, a ring of 0.15 mm. JLCPCB's preset asks 0.18, Aisler's 0.2; Eurocircuits' asks a hole of 0.45. A preset changes the minimums and leaves the net classes as they are. | Seen (JLCPCB: "An annular ring of 0.15 mm; the smallest is 0.18 mm") |
+| V2 | **The check reports clearance errors around a pour that keeps its clearance**: "0.2 mm apart; the rule asks 0.2 mm", 24 times on a board of 30 parts. With JLCPCB's preset on; none with the board's own rules. Nothing else about the board differed. | Seen; cause open (SP1) |
+| V3 | **A via, or any copper, outside the board is accepted, and the check does not see it** unless it is near the edge: it measures the distance to the outline only (P `pg/drc.pg` "Copper to the board's edge"). | Seen |
+| V4 | VIA, ROUTE and DRAG do not know the board's edge, keep-outs or holes without copper (S `pcb-route-world.ts`: a pad without layers is skipped). The autorouter knows the first two, not the holes. Copper over such a hole is drilled away, and nothing says so: the check compares holes with holes only. | Read |
+| V5 | **DRAG leaves a via in the middle of the track behind**, without a word. | Seen |
+| V6 | Vias in a part's own pads (under a QFN) stay behind when the part moves; its tracks do follow (S `pcb-move.ts`). | Read |
+| V7 | IPC-2581 writes every via as a hole through the whole board, so blind and buried vias are lost (P `src/fab-ipc.ts`). The Gerber set has them right. The KiCad export writes a micro via as a blind one. | Read |
+| V8 | RIPUP for all nets takes the vias that someone placed by hand between two pours too. | Read |
+| V9 | A via's size, hole and layers cannot be changed afterwards, and every via is covered with solder mask: no test points. | Read |
+| V10 | "Take layout" can bring a blind via to a layer that the other board does not have. | Read |
+| V11 | Nothing says that a via sits in a surface pad, where the solder runs into it. | Read |
+
+### 2.3 Through-hole pads: nothing protects the user
+
+- A pad with a hole is either `PlatedHole`, with copper on every layer, or `Hole`, with none (PCB D18's kinds). So a plain hole with copper, the pad of
+  every home-made and single-sided board, cannot be said.
+- The unrouted lines, the routers, the pours and the check join copper by layer alone. A track that arrives on the body's side counts as connected.
+- A board can have one copper layer, and it is the **top** one (S `pcb-stack.ts`: "a 1-layer board has F.Cu alone"). A through-hole part placed as usual
+  stands on it with its body on the copper. That is the mistake itself, and the app's own default makes it.
+- The files of a one-layer board say that its holes are plated (Excellon PTH, IPC-2581 `PLATED`).
+- A KiCad footprint whose pads have copper on one side becomes one with plated pads on all layers, without a word. EasyEDA's unplated pad loses its copper.
+- A net on a hole without copper (an earthed mounting hole) is only "not routed", without the reason.
+
+### 2.4 What others do
+
+- None of the programs whose manuals could be read has a check for this mistake by name. KiCad's users switch off the pad's join to the copper areas, so
+  that the check complains. Altium has a "Plated" tick on the pad and jumper wires as parts. Fusion's autorouter has a one-sided mode: the bottom only,
+  without a preferred direction.
+- JLCPCB: a single-sided board is not plated, and its through-hole parts are soldered on the side opposite the body. But its single-sided boards of 0.4,
+  0.6, 0.8 and 2.0 mm are made double-sided, so plated. One layer does not always mean unplated.
+- **Rivets, as the owner uses them** (Bungard Favorit; bungard.nl, its machine's and its rivets' pages, read 2026-12-19). Hole inside / outside / head, in
+  mm: 0.4 / 0.6 / 0.9, 0.6 / 0.8 / 1.3, 0.8 / 1.0 / 1.6, 1.0 / 1.4 / 2.2, 1.2 / 1.6 / 2.6, 1.5 / 1.9 / 3.1. The drill is 0.1 mm wider than the outside, so
+  0.7 mm for the smallest; the machine's page lists drills of 0.6, 0.8, 1.0, 1.5, 1.7 and 2.0 mm, which does not agree with that rule. The board may be
+  1.5 mm thick at most. Neither page speaks of a component's lead through a rivet.
+  - **The app's default via, 0.6 mm with a hole of 0.3 mm, cannot be made this way:** the smallest head alone is 0.9 mm wide.
+  - The app's default board is 1.6 mm thick, more than the machine's page allows.
+- Autorouters: §2.5.
+
+### 2.5 The autorouter
+
+Measured on 14 generated boards of two layers, with everything on the top but the headers, at the default rules (0.2 mm tracks and clearance) unless
+said otherwise. The probe and how to run it are in `3-autorouter.md`.
+
+| Board | Connections | Routed | Left | Seconds | Vias | Track ÷ straight line |
+|---|---|---|---|---|---|---|
+| S9's board, 40 parts, seeds 1 to 5 | 104–114 | 99.1, 99.0, 98.1, 96.5, 100 % | 1, 1, 2, 4, 0 | 0.7–3.2 | 55–107 | 1.27–1.57 |
+| dense, 60 parts | 165 | 99.4 % | 1 | 1.8 | 120 | 1.37 |
+| small, 14 parts | 35 | 100 % | 0 | 0.1 | 16 | 1.26 |
+| ground as copper / ground through a pour | 115 / 116 | 100 % | 0 | 0.6 | 46 / 36 | 1.24 / 1.19 |
+| a QFP-64 at 0.5 mm, rules 0.15 / 0.2 | 32 | 100 / 96.9 % | 0 / 1 | 0.6 | 23 / 29 | 1.18 / 1.21 |
+| a 2×20 header to a QFP-32 | 40 | 100 % | 0 | 1.9 | 44 | 1.11 |
+| 100 parts | 295 | 92.9 % | 21 | 7.7 | 209 | 1.46 |
+| 160 parts | 491 | 94.5 % | 27 | 10.2 | 376 | 1.34 |
+
+No board had a clearance, short, width or edge error in the check.
+
+- **Why connections stay open:** what is kept is never moved again. The passes stop improving after about 15 of the 40, with a few conflicts left. Then each
+  open connection gets one rescue, in which all kept copper is a wall (P `pg/autoroute.pg`, "The rescue"). For all eight open connections of S9-3,
+  S9-4 and the dense board that were looked at, a way exists when other tracks may be pushed aside, and none when they may not.
+- **More of the same does not help:** three times as many passes gives 3 more of 706 connections; other costs for vias and directions give fewer.
+- **The QFP at 0.2 mm rules** is another cause: the grid leaves about one cell per pad to start from.
+- **How it looks:** 0.5 to 1 via per connection, and about a fifth of the segments shorter than 0.6 mm (staircases). Sharp angles and tracks along pads
+  hardly occur.
+- **What it does not know:** pairs, length groups, blind vias, holes without copper (V4), plated or not.
+- **What the user has:** the choice of nets, and Stop. Not why a connection stayed open, nor where. It runs on the page, one connection at a time (33 to 183 ms
+  each), and a browser slows that down to about one a second in a hidden tab.
+- **The yardstick:** a commercial autorouter (DeepPCB, its own figures) says that about 90 % of two-layer boards with up to 100 connections reach 95 % or
+  more. What people dislike most in routed boards: many vias, odd angles, and power and ground that still need work by hand.
+
+**So:** good for boards up to about 60 parts, but it seldom finishes the last few connections, and it falls short from about 100 parts. The gap is one missing
+step, not a matter of more computing or tuning.
+
+## 3. The shape of it
+
+1. **The check tells the truth first** (V1–V5). Every other milestone is judged by it, the autorouter most of all.
+2. **A hole is either a via or a component's.** A component's hole has copper on its soldering side only, unless its footprint says that it is plated.
+   What is joined, where a track may arrive and what the files say follow from that.
+3. **The bottom side** gets its tests, its two text faults, and a view from below.
+4. **The autorouter** is improved against numbers, on boards that the corrected check has passed.
+
+## 4. Decisions
+
+### 4.1 The check and the pours
+
+- **Q-D1. A preset fits the net classes too.** Choosing one raises a class's clearance, track, via and hole that fall below its minimums, shows the old
+  and the new value in the form before Apply, and never lowers one. A class saved below the board's minimums says so at the field.
+- **Q-D2. A via's ring and hole have minimums of their own,** apart from a component hole's (`minViaAnnularRing`, `minViaDrill`). The presets took the
+  stricter of the two, which refuses vias that the fab makes every day. The values come from the fabs' own pages (SP5).
+- **Q-D3. A pour never comes nearer than its clearance,** whatever the minimum width: the cause is fixed in the pour (SP1). The check gets a tolerance of
+  1 µm for rounding and no more; a larger one would hide real errors.
+- **Q-D4. Two new errors:** `copperOutside` (copper not inside the board's edge, or inside a cut-out) and `copperOverHole` (copper over a hole without
+  plating, or nearer to it than the clearance).
+- **Q-D5. `viaInPad`, a warning,** for a via in a surface pad of its own net, not for a pad with three or more vias: that is a thermal pad, where they belong.
+
+### 4.2 Vias
+
+- **Q-D6. VIA, ROUTE, DRAG and the autorouter keep to the board's edge, the keep-outs and the holes without copper,** through one list of obstacles that
+  `routerOf` puts in the world for every net. A click there is refused with the reason ("outside the board", "in a keep-out", "on a hole").
+- **Q-D7. A via in a track is a corner of it.** VIA on a track divides it there, so DRAG, MOVE and the shove keep the join.
+- **Q-D8. A via inside a pad of a part that moves goes along,** also with MOVEPART, FLIP, "Send to board" and "Take layout".
+- **Q-D9. RIPUP takes tracks, and the vias that a track reaches.** A via that only joins pours stays (the rule of MB D43, turned round).
+- **Q-D10. A via has its rows in Properties:** size, hole, from and to layer, and "covered with solder mask" (`PcbVia.tented`, on by default). Gerber, 3D and
+  KiCad follow the last.
+- **Q-D11. IPC-2581 gets one drill layer per span,** as the drill files have; KiCad's export writes a micro via as micro; a via to a layer that the other
+  board lacks stays behind, and the command says how many.
+
+### 4.3 Plated holes
+
+- **Q-D12 (owner, 2026-12-19). A hole is either a via or a component's, never both.** The owner makes vias with a device, after which no lead goes
+  through the hole: "either plate-through or either a component through it, non-via". So:
+  - a component's hole is **not plated by default**, and its pad then has copper on **one side only, the soldering side**, opposite the part's body;
+  - a pad can be marked as plated, and then has copper on every layer, as today;
+  - a via is always conducting, on a home-made board too, and needs no warning there.
+- **Q-D13 (owner, 2026-12-19). The footprint decides.** Every part with a footprint has its pads as the footprint has them, on every board and in every
+  implementation. Two parts with one footprint that differ are "none of our concern": copy the footprint.
+- **Q-D14. One fact is added, `PcbPad.plated`.** A pad made in the app starts with it off; one from a library or a file has what its source says (Q-D21b).
+  The sides follow from it, from the board's maker and from the part's side, in one place, the board's reader
+  (W `pcb-board-items.ts` `padLayers`). The unrouted lines, the routers, the pours, the files and the drawing already go by a pad's layers, so they
+  follow. On the body's side there is only the hole, which copper keeps clear of (Q-D4, Q-D6).
+- **Q-D15. A via and a component's hole never share a place.** VIA and ROUTE refuse it ("a component goes through this hole"), and the check has an error,
+  `viaInHole`, for one that got there by a move.
+- **Q-D16. While routing,** a click on such a pad on the body's side says why it does not join: "R3 is soldered on the bottom: its hole is not plated."
+- **Q-D17. The check names the cause.** A track that ends at a pad on the body's side is an error of its own, `padBodySide`, at the pad, beside the open
+  connection. It comes up when a part is flipped, or when its footprint's pads change. `holeNet`, a warning: a net on a hole without copper.
+- **Q-D18. One click repairs it,** in the Checks window: "Other side" puts the track on the soldering side when it fits there, and "Plate the holes of this
+  footprint" changes the footprint.
+- **Q-D19. The autorouter** ends at a pad on its soldering side, by itself since the pad has no copper elsewhere, and makes vias as on any board.
+- **Q-D20. The files and the 3D view follow the pad:** a hole that is not plated goes to the drill file for those, has no barrel in 3D, and has copper and a
+  mask opening on one side.
+- **Q-D21. One copper layer asks which side** (2.3): Board setup offers "Copper on: the bottom / the top", with the bottom chosen when a through-hole part
+  stands on the top.
+- **Q-D21b (owner, 2026-12-19). What a footprint says of plating counts only where the maker can do it:** "It all depends on what the user can do." A
+  footprint keeps what its library or file says. On a board whose maker cannot plate a component's hole, the pad has copper on its soldering side only,
+  whatever the footprint says. So a pad is plated when its footprint says so **and** the board's maker can.
+- **Q-D21d (owner, 2026-12-19). What a maker can do is a preset, and it is looked up in this order: the board's own, else the account's, else none.** "Our
+  app should take care of all these different scenarios, different users, different tooling. Probably by having the user pick a sensible default."
+  - A preset says, beside the minimums it has today: whether a component's hole can be plated, the via sizes there are and which one is the default, the
+    thickest board, and the numbers of copper layers. The fabs' presets get these, and there is one for hand-made boards with Bungard's rivets.
+  - The account's is not set at first. The first board then asks "How do you make your boards?", with the presets and "I don't know yet".
+  - With none set, a component's hole counts as not plated (Q-D12), and the Board window says that no maker is chosen.
+  - **A board takes the account's preset over when it is made** (owner, 2026-12-19), and a board without one takes it over once the account has one. After
+    that a change of the account's leaves the board alone.
+  - **What does not fit the board's maker is an error of the check,** as two tracks that are too close are: `padBodySide` for a track that only a plated
+    hole would have joined, `viaSize` for a via the maker has no tool for, `boardThickness`, and `copperLayers`. Choosing another maker changes nothing
+    on the board by itself; the check then lists what no longer fits, with a repair where there is one ("Give these vias the nearest size").
+- **Q-D21g (owner, 2026-12-19). The makers are Spark documents, chosen from a list that a SparkQuery fills:** "each manufacturer (including hand-made or
+  ...) can have its own parameters (track width, minimum via size, copper spacing, ...). when the user selects another manufacturer in the dropdown,
+  validation errors are cleared or produced." This takes the place of the fixed list of fabs in S `pcb-rules.ts` and of the presets in the user's
+  settings (`MercatorUserSettings.PcbPresets`); "preset" in Q-D21d reads as "maker" from here on. Proposed with it:
+  - the board keeps a copy of the numbers it was made for, beside the maker's id, so a later change of the maker does not change a finished board. The Board
+    window says when the maker's numbers are newer, and takes them over on a click;
+  - one choice per board: it also gives the names of the files and the convention for parts on the bottom (Q-D25), which FAB asks for separately today;
+  - choosing another maker runs the check at once. Today the check runs only when asked for.
+- **Q-D21h (owner, 2026-12-19). Administrators keep the makers that everyone sees; a user has makers of their own, and can report one.** With what Spark has:
+  - the maker is an entity with Spark's own list and edit page. A row filter shows the shared ones and one's own, as the code libraries do with their
+    starters (`CodeLibraryActions.GetRowFilterAsync`), and a custom action copies a shared one;
+  - a report is a small entity too: the maker's name, its website, a remark, and optionally one of the user's own makers with its numbers. It serves for a
+    missing maker and for a number that is out of date. Signed-in users may create one; administrators read them and get a notification
+    (`AddNotifications`, which Mercator has), and one action makes the maker with the report's numbers a shared one;
+  - not Contributions: there the latest version wins without anyone looking at it, and these numbers decide whether a board can be made.
+- **Q-D21c. A rivet's hole has a fixed size** (§2.4). A maker that presses rivets lists them, and a via's drill is chosen from that list; the width of its
+  copper stays free (3 mm to start with), from the maker's smallest ring up.
+- **Q-D21e (owner, 2026-12-19). A via size and a track width, each remembered by itself.** The owner's hand-made boards had tracks of 0.6 mm and vias of
+  3 mm. The size used last is the next one's, per maker; each maker's preset gives the first. VIA and ROUTE place it at once, and a tool nested under
+  each asks for it first and stores it. The autorouter takes both and shows them in its form. A net class with sizes of its own goes first.
+- **Q-D21f (owner, 2026-12-19). A hand-made board's two sides do not line up exactly:** "the inaccuracy of the placement of the trans could have caused vias
+  not to line-up". So its preset has a wide smallest ring for a via, and the check holds every via to it.
+- **Left out:** a hint for pads under a connector's plastic. With plated holes nothing is wrong with them.
+
+### 4.4 The bottom side
+
+- **Q-D22. Every way of placing a part ends in one function** that also settles its texts, so B2 cannot come back.
+- **Q-D23. "Place all" and the tray can place on the bottom,** with the choice in the same place as for one part.
+- **Q-D24. The board seen from below:** a switch beside the board's other view switches mirrors the 2D view, so a bottom part and its text read as they
+  will on the made board. Every tool keeps working in it. In 3D, "Bottom" turns the board over its short edge, so the text reads upright.
+- **Q-D25. The pick-and-place file states its convention,** and FAB has a choice for parts on the bottom: "as seen from above" (as now) or "as seen from
+  below", remembered per fab. Which one JLCPCB takes is SP4; until it is known, the file's form says that it is not checked.
+
+### 4.5 The autorouter
+
+Judged by numbers on the fixed set of boards of §2.5, which becomes a bench beside the router (P `src/autoroute-bench.ts`):
+
+| | Now | Target |
+|---|---|---|
+| Left open on S9 (seeds 1–5) and the dense board together | 9 of 706 | at most 1 |
+| Left open at 100 and at 160 parts | 21 and 27 | at most 3 and 5 |
+| The QFP-64 at 0.2 mm rules | 1 | 0 |
+| Vias per connection, S9 | 0.5–0.9 | at most 0.5 |
+| Segments under 0.6 mm | about 20 % | under 8 % |
+| S9's board with rivet vias and component holes that are not plated | not measured | set after SP7; such a via takes about twice the width |
+| Errors in the check | 0 | 0, always |
+| Time, 60 / 160 parts | 2 s / 10 s | at most 10 s / 60 s |
+
+- **Q-D26. Kept copper can be moved.** An open connection takes the cheapest way through other nets' tracks; those are taken up, it is laid, and they are laid
+  again. When that leaves more open than before, everything goes back as it was. Bounded per connection, so it ends.
+- **Q-D27. The passes stop when they stop helping,** and the time goes to other orders of the connections; the best result is kept.
+- **Q-D28. A clean-up at the end** takes out staircases, and pairs of vias that a track on one layer can do without. The kernel checks each change.
+- **Q-D29. A finer grid near fine-pitch pads,** for the way out only.
+- **Q-D30. It runs in a worker,** so the page stays free and a hidden tab goes on.
+- **Q-D31. The user steers and sees:** "fewest vias" or "shortest", which layers, and how long it may take; the best result so far while it runs; and for
+  each open connection where it is and what stands in its way.
+- **Q-D32. It knows the holes** (Q-D6) **and the soldering side** (Q-D19).
+- **Q-D33 (owner, 2026-12-19). The work goes on as long as the router still gets better, for up to about 18 hours.** The targets above are the least, not
+  the end. Each change is measured on the whole bench and kept only when a number gets better and none gets worse; §11 gets a line with the numbers per
+  change. It ends at the 18 hours, or when three changes in a row gain nothing.
+- **The bench gets a set of hand-made boards:** tracks of 0.6 mm, vias of 3 mm, gaps of 0.4 mm, headers soldered on one side. Their target is set once they
+  are measured: some may be impossible on two layers.
+- **Left out at first:** pairs, length groups and blind vias in the autorouter. ROUTE does them by hand; they come up when the time allows.
+
+## 5. Questions for the owner
+
+| # | Question | Proposal, or the answer |
+|---|---|---|
+| Q1 | Is "plated" a fact of the board, or of each pad? | **Answered (owner, 2026-12-19): each pad, not plated by default** (Q-D12). First the board, changed right after |
+| Q2 | May a part be marked "can be soldered on both sides"? | **No** (follows from Q5's answer: a component's pad has copper on one side, or is plated) |
+| Q3 | Vias on a board without plating: forbidden, or allowed with a warning that each needs a wire? | **Allowed, without a warning** (follows from Q5's answer: the owner has a device for them) |
+| Q5 | Is a pad's plating a fact of the footprint, or can each placed part differ from it? | **Answered (owner, 2026-12-19): the footprint** (Q-D13), and a hole is either a via or a component's (Q-D12) |
+| Q7 | A footprint from a library or an import that says "plated": does it keep that, or start as not plated too? | **Answered (owner, 2026-12-19): it depends on what the user can do** (Q-D21b): it keeps it, and it counts only where the maker can plate |
+| Q8 | Where does the app learn what the maker of a board can do? | **Answered (owner, 2026-12-19): the board's preset, else the account's, which is not set at first** (Q-D21d) |
+| Q9 | When the account's preset changes, do boards without a preset of their own change with it, or did they take it over when they were made? | **Answered (owner, 2026-12-19): taken over when the board is made,** and what does not fit its maker is an error of the check (Q-D21d) |
+| Q10 | How wide is the copper round a rivet? | **Answered (owner, 2026-12-19): 3 mm to start with; the size used last is remembered from then on.** VIA places one of that size; a tool nested under it asks for the size first and stores it. Proposed with it: the hole belongs to the size, and it is remembered per maker, so a fab's board does not start at 3 mm |
+| Q11 | Does the remembered size count for ROUTE's vias and the autorouter's too, or for VIA alone? | **Answered (owner, 2026-12-19): a via size and a track width, each remembered by itself;** ROUTE and the autorouter use both (Q-D21e) |
+| Q12 | The smallest gap between copper on a hand-made board | No longer a question: a number of the maker "Hand-made, rivets" that anyone can change in a copy (Q-D21g); it starts at 0.4 mm |
+| Q13 | Who may change the makers that everyone sees? | **Answered (owner, 2026-12-19): administrators,** "optionally provide a way to let users report a missing manufacturer - use the Spark-features wherever possible" (Q-D21h) |
+| Q14 | In which order, and in how many pull requests? | **Answered (owner, 2026-12-19): two.** Everything but the autorouter, then the autorouter (§7). The faults that are live today go out with the first |
+| Q4 | For SP4, may a small test board be uploaded to JLCPCB's order page to see how it turns bottom parts? Nothing is ordered. | **Answered (owner, 2026-12-19): yes, by Claude in the playwright_node browser,** with the owner signed in there. A test board without any name in it; it stops before an order. Until it is known, the maker's entry says that the turn of bottom parts is not checked |
+| Q15 | When is the autorouter good enough? | **Answered (owner, 2026-12-19): keep going as long as it still gets better, for up to about 18 hours** (Q-D33) |
+
+## 6. Spikes
+
+| # | Question | Done when |
+|---|---|---|
+| SP1 | Why does a pour come nearer than its clearance when the minimum width is 0.1 mm? (V2) | The cause is named, and a freshly filled pour gives no clearance error under any preset, at any turn of a pad |
+| SP2 | Can a one-layer board have its copper on the bottom without renumbering the layers everywhere? Either `PcbBoard` says which side it has, or it stays a board of two layers with one shut. | A through-hole and a surface part on each side give the right pads, unrouted lines and files, in a probe |
+| SP3 | Does copper on one side hold everywhere from the reader's mask alone: the connectivity, the pours, the shove, the autorouter, the Gerber set, 3D? And the hole on the body's side, as something to keep clear of? | A probe per consumer, for a part on the top and on the bottom |
+| SP4 | Which turn does JLCPCB expect for a bottom part? (B1) | A board with an asymmetric part at 0°, 90°, 180° and 270° on each side, compared in the fab's viewer |
+| SP5 | The fabs' numbers for a via's hole and ring, apart from a component hole's (Q-D2) | Each with its page and date |
+| SP6 | The view from below: mirror the camera, or the drawing? | Picking, snapping, the text and the window selection are right in a probe |
+| SP7 | Does moving kept copper (Q-D26) close the gap, and what does it cost in time? | The probe's numbers for the first two rows of §4.5's table |
+| SP8 | The autorouter in a worker: how the board gets there, and how the best result so far and Stop come back | A run of 160 parts with the page free, and one in a hidden tab |
+
+## 7. Milestones
+
+| # | What | Proof |
+|---|---|---|
+| **Q1** | The check and the vias: Q-D1 to Q-D11 (SP1, SP5) | The tests of §8.1; by hand: each preset on a routed board without false errors |
+| **Q2** | The makers, their reports and the remembered sizes: Q-D21c to Q-D21h; then plated holes: Q-D12 to Q-D21b (SP2, SP3) | The tests of §8.2; by hand: a home-made board of two layers with a header and vias, and a single-sided one, to their files; another maker chosen on a finished board, and back; a report from a user to an administrator |
+| **Q3** | The bottom side: Q-D22 to Q-D25 (SP4, SP6) | The tests of §8.3; by hand: a board with parts on both sides, seen from below |
+| **Q4** | The autorouter: Q-D26 to Q-D32 (SP7, SP8) | The numbers of §4.5 and the tests of §8.4; by hand: a board of our own routed to the end |
+
+(Q1 to Q4 here are milestones, not the questions of §5.) Two pull requests (owner): Q1 to Q3 together ("what the app makes can be made"), and Q4. After them
+comes M3 of MB. Q-D1's part about the presets is built in Q2, on the makers.
+
+## 8. Tests
+
+Each is written with the code it holds. Those marked **F** fail on today's code: they are the proof of the fault. P = `libs/mercator/pcb/src/`.
+
+### 8.1 The check and the vias (Q1)
+
+| File | What it asserts | |
+|---|---|---|
+| P `drc.test.ts` | For every preset: a via of every class the preset fitted gives no `annularRing` or `drill` | F |
+| P `pours.test.ts` | For every preset and for pads turned by 0°, 30°, 45° and 90°: the check of a fresh fill gives no clearance error | F |
+| P `drc.test.ts` | A via and a track far outside the board, and in a cut-out: `copperOutside`; inside: nothing | F |
+| P `drc.test.ts` | A track, a via and a pour over a hole without plating: `copperOverHole` | F |
+| P `drc.test.ts` | One via in a surface pad: `viaInPad`; four in one pad: nothing | F |
+| S `pcb-route.test.ts` | VIA and ROUTE's via are refused outside the board, in a keep-out and on a hole, each with its reason | F |
+| S `pcb-route.test.ts` | DRAG of a track with a via in its middle keeps the via joined | F |
+| P `autoroute.test.ts` | No track or via over a hole without copper | F |
+| S `pcb-move.test.ts`, W `pcb-move-parts.spec.ts` | Vias in a moving part's pad go along, and a following track keeps its join at a via | F |
+| P `fab-ipc.test.ts`, `kicadwrite.test.ts` | A blind and a buried via keep their span; a micro via stays micro | F |
+| S `pcb-divide.test.ts` | A blind via to a layer that the other board lacks stays behind | F |
+| W `pcb-ripup.spec.ts` | RIPUP for all nets leaves the vias that only join pours | F |
+| P `pours.test.ts` | A blind via makes no hole in a pour on a layer it does not reach; one of the pour's net joins it on an inner layer | |
+| S `properties-pcb.test.ts` | A via's rows: size, hole, layers, mask; one undo step each | F |
+| W `pcb-boards-modify` spec | Choosing a preset raises the classes below it, and never lowers one | F |
+
+### 8.2 Plated holes (Q2)
+
+| File | What it asserts | |
+|---|---|---|
+| P `connectivity.test.ts` | A pad that is not plated joins on its soldering side only; a part on the bottom turns that round; a plated one joins on both | F |
+| P `drc.test.ts` | `padBodySide` for a track that ends on the body's side; nothing on the other side, nor at a plated pad | F |
+| P `drc.test.ts` | `viaInHole` for a via in a component's hole, plated or not; `holeNet` for a net on a hole without copper | F |
+| P `drc.test.ts` | A track on the body's side keeps clear of the hole, and may pass where the copper ring would have been | F |
+| P `router.test.ts`, S `pcb-route.test.ts` | A track ends at such a pad on the soldering side only, and the refusal says why; a via in the hole is refused | F |
+| P `autoroute.test.ts` | No track ends on the body's side; a net between a part on the top and one on the bottom gets its via | F |
+| P `pours.test.ts` | A pour of the pad's net joins it on the soldering side, and keeps clear of the hole on the other | F |
+| P `fab.test.ts`, `fab-ipc.test.ts`, `board-3d.test.ts` | Such a pad: the drill file for holes without plating, copper and mask on one side, no barrel | F |
+| S `pcb-stack.test.ts` | One layer: the side asked for, with the bottom proposed when a through-hole part stands on the top | F |
+| P `kicad.test.ts`, `eagle.test.ts`, `easyeda.test.ts`, `librepcb.test.ts` | What an import makes of a plated and of an unplated pad, as Q7 is answered | F |
+| W a new `pcb-plating.spec.ts` | The reader's layers for each kind of pad and side; FLIP turns them round and reports the tracks left behind; each repair is one undo step | F |
+| E2E `MercatorPcbPlatingTests.cs` | A header on the top: its track is refused on the top and taken on the bottom; after FLIP the check points at it, and "Other side" repairs it | F |
+
+The makers and the sizes (all new, so there is nothing to fail today):
+
+| File | What it asserts |
+|---|---|
+| Mercator's .NET tests, store-neutral | A user sees the shared makers and their own, not another user's; cannot change or delete a shared one; an administrator can |
+| the same | Copying a shared maker gives one of the user's own with the same numbers |
+| the same | A report reaches the administrators as a notification; making it shared copies its numbers; a user cannot read another's report |
+| W a new `pcb-maker.spec.ts` | Board's maker, else the account's, else none; a new board takes the account's over, and a later change of the account's leaves it alone |
+| the same | Choosing another maker changes no copper, runs the check, and is one undo step; choosing the first one again clears the errors it gave |
+| the same | A maker changed after the board took it over: the board keeps its numbers, and says that there are newer ones |
+| the same | A footprint that says "plated" has copper on both sides with a maker that plates, and on the soldering side only with one that does not |
+| P `drc.test.ts` | `viaSize`, `boardThickness` and `copperLayers` against a maker's numbers |
+| S `pcb-route.test.ts` | VIA and ROUTE take the sizes used last; the nested tools ask and store; a net class with sizes of its own goes first; each maker has its own |
+| E2E `MercatorPcbMakerTests.cs` | The first board asks how boards are made; another maker in the list gives errors, and back again clears them |
+
+### 8.3 The bottom side (Q3)
+
+| File | What it asserts | |
+|---|---|---|
+| W a new `pcb-flip.spec.ts` | FLIP and a mirroring move of a part with four different pads, at 0° and 90°: each pad's place, turn and layer; FLIP twice gives back the same | |
+| W `pcb-arrange.spec.ts` | Turning a part on the bottom keeps it on the bottom and its pads right | |
+| W `pcb-board-first` and `pcb-boards.spec.ts` | The name and value of a bottom part are mirrored after `placeFirst` and after "Take layout" onto another footprint | F |
+| P `fab.test.ts` | The pick-and-place row of a bottom part, in both conventions | F |
+| P `board-3d.test.ts` | Body and leads of a bottom part: under the board, the leads through the right holes | |
+| P `kicadwrite.test.ts` | A bottom part at 90° | |
+| P `eagle.test.ts`, `librepcb.test.ts` | A mirrored part comes in on the bottom | |
+| P `drc.test.ts` | Two parts at one place, one on each side: no courtyard error | |
+| S `pcb-arrange.test.ts` | "Place all" on the bottom | F |
+| render | From below: a point on the screen and back, and text that reads upright | F |
+
+### 8.4 The autorouter (Q4)
+
+| File | What it asserts | |
+|---|---|---|
+| P `autoroute.test.ts` | S9-4 and the dense board: at most the number of open connections of §4.5, and no error in the check | F |
+| P `autoroute.test.ts` | Two connections that shut each other out are both laid; when a third cannot be, nothing that was laid is lost | F |
+| P `autoroute.test.ts` | A track that steps is straightened, a pair of vias that is not needed goes, and neither costs clearance | F |
+| P `autoroute.test.ts` | The QFP-64 at 0.2 mm rules is routed whole | F |
+| P `autoroute.test.ts` | An open connection says which nets stand in its way | F |
+| S AUTOROUTE's spec | Stop keeps the best so far, Escape leaves the board as it was, one undo step | |
+| E2E | AUTOROUTE on a small board, then the check without errors | |
+
+The whole bench is too long for every run of CI; the tests take the two boards that show the gap, and the bench is run by hand (`MERCATOR_BENCH=1`).
+
+## 9. Out of scope
+
+- Rivets as parts of their own.
+- Reading whole KiCad and LibrePCB boards: there is no import for them today.
+
+## 10. Risks
+
+- **Boards that were fine get errors** (`copperOutside`, `copperOverHole`). That is the purpose; the presets' lower minimums for vias take more away than
+  the new ones add.
+- **Boards with parts already placed change:** a track that reached a through-hole pad on the body's side is open from then on. That is the mistake this is
+  for, and the stored designs are test data.
+- **A board for a fab** gets component holes without plating when no maker was chosen, or when the footprint was drawn here: a weaker joint than other programs
+  would give. FAB says how many there are before it makes the files, when the maker could have plated them.
+- **The first pull request is large.** The faults that are live today wait for all of it (Q14). Its milestones are separate commits, each with its tests.
+
+## 11. Log
+
+- **2026-12-19:** five investigations (the bottom side, vias, the autorouter, through-hole pads, other programs), and a check by hand that found V2 and V3,
+  confirmed V1 and V5, and showed the flipped part to be right. This file written. The owner then answered the questions of §5; from that came the rule that a
+  hole is a via or a component's, the makers as Spark documents, and the sizes that are remembered.
