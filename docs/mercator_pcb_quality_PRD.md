@@ -8,7 +8,8 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 
 ## 0. Resume here
 
-- **NOW:** the PRD is written and the owner has answered everything. Next: a fresh branch, and the spikes SP1 to SP6 (§6), then Q1 to Q3 (§7).
+- **NOW:** Q1, on the branch `feat/mercator-boards-that-can-be-made`. SP1, SP3 and SP5 are answered (§6.1). Done: the pour keeps its clearance, and the
+  check's new findings (`libs/mercator/pcb`). Next: the routers and the pours keep clear of the edge, the keep-outs and the holes (Q-D6).
 - #910 (M1 and M2 of MB) is merged, so the work starts on a fresh branch from master; this file goes in with the first milestone, not in a pull request of
   its own.
 - The five investigators' reports and the screenshots of the hand checks are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`,
@@ -64,7 +65,7 @@ all work as designed and mostly have tests. What does not:
 | # | Finding | How sure |
 |---|---|---|
 | V1 | **A via at the default size fails the check under three of the four fab presets.** The default is 0.6 mm with a 0.3 mm hole, a ring of 0.15 mm. JLCPCB's preset asks 0.18, Aisler's 0.2; Eurocircuits' asks a hole of 0.45. A preset changes the minimums and leaves the net classes as they are. | Seen (JLCPCB: "An annular ring of 0.15 mm; the smallest is 0.18 mm") |
-| V2 | **The check reports clearance errors around a pour that keeps its clearance**: "0.2 mm apart; the rule asks 0.2 mm", 24 times on a board of 30 parts. With JLCPCB's preset on; none with the board's own rules. Nothing else about the board differed. | Seen; cause open (SP1) |
+| V2 | **The check reports clearance errors around a pour that keeps its clearance**: "0.2 mm apart; the rule asks 0.2 mm", 24 times on a board of 30 parts. With JLCPCB's preset on; none with the board's own rules. Nothing else about the board differed. | Seen; **corrected by SP1:** it has nothing to do with the preset or the minimum width, every set of rules gives them |
 | V3 | **A via, or any copper, outside the board is accepted, and the check does not see it** unless it is near the edge: it measures the distance to the outline only (P `pg/drc.pg` "Copper to the board's edge"). | Seen |
 | V4 | VIA, ROUTE and DRAG do not know the board's edge, keep-outs or holes without copper (S `pcb-route-world.ts`: a pad without layers is skipped). The autorouter knows the first two, not the holes. Copper over such a hole is drilled away, and nothing says so: the check compares holes with holes only. | Read |
 | V5 | **DRAG leaves a via in the middle of the track behind**, without a word. | Seen |
@@ -303,6 +304,31 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
 | SP6 | The view from below: mirror the camera, or the drawing? | Picking, snapping, the text and the window selection are right in a probe |
 | SP7 | Does moving kept copper (Q-D26) close the gap, and what does it cost in time? | The probe's numbers for the first two rows of §4.5's table |
 | SP8 | The autorouter in a worker: how the board gets there, and how the best result so far and Stop come back | A run of 160 parts with the page free, and one in a hidden tab |
+
+### 6.1 Answers
+
+- **SP1 (2026-12-19).** Two causes, and neither is the preset. The round corners of an obstacle's clearance are chords that lie up to the arc tolerance
+  (0.01 mm) inside the true arc, so a pour came up to 0.010 mm too near to a rectangle's corner and to a track, at every minimum width. And the check
+  compared without any allowance for rounding, so 0.19999 mm was an error too, shown as "0.2 mm apart; the rule asks 0.2 mm". On 144 pads, tracks and vias:
+  141 to 144 false errors under each of three sets of rules, at every minimum width tried. The pour now inflates by the arc tolerance as well, and the check
+  allows 0.001 mm: none left. **Open:** in the browser none were seen with the board's own rules, which this does not explain; to look at by hand.
+- **SP3 (2026-12-19, by reading).** Everything after the board's reader goes by a pad's `layers`, `drill` and `plated`. The files and the 3D view need
+  nothing: a drill that is not plated goes to the file for those, and copper and mask follow the layers. One place took "not plated" for "no copper": the
+  check (`drc.pg` `hasCopper`); it goes by the layers now. What was missing is the hole itself as an obstacle, on the layers where its pad has no copper:
+  the pour, the routers and the autorouter each have a way to say "copper of no net", and take it so.
+- **SP5 (2026-12-19).** From the fabs' own pages. "Ring" is the copper beside the hole.
+
+  | | Via: drill, ring | Component hole: drill, ring | Copper to an unplated hole | Other |
+  |---|---|---|---|---|
+  | JLCPCB | 0.15, 0.05 (0.075 preferred) | 0.15 (0.5 advised), 0.18; 0.15 from 4 layers | 0.2 | via to via 0.2, pad to pad 0.45; boards of 0.4 to 4.5 mm; 1 to 32 layers |
+  | PCBWay | 0.15, 0.15 | 0.15, not found | not found | 0.2 to 3.2 mm; 1 to 14 layers |
+  | Eurocircuits, class 6C | 0.25, 0.125 | 0.25, 0.175 (0.125 from a tool that is 0.1 wider) | 0.2 | up to 2.4 mm; the preset's drill of 0.45 was wrong |
+  | Aisler, 2 layers | 0.3, 0.2 (0.175 at the least) | 0.5, 0.3 | 0.25 | 1.6 mm; no blind or buried vias |
+  | Aisler, 4 layers | 0.25, 0.1 | 0.5, 0.2 | 0.25 | 0.8 and 1.6 mm; tracks and gaps of 0.125 |
+
+  Pages: jlcpcb.com/capabilities/pcb-capabilities; pcbway.com/capabilities.html; Eurocircuits' classification table of 07/05/2024; Aisler's community pages
+  3735 and 3733. Aisler's numbers differ per number of layers, so its two services are two makers. PCBWay says that a bottom part's turn is "from a top point
+  of view", which is what we write today; JLCPCB says nothing of it (SP4).
 
 ## 7. Milestones
 

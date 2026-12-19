@@ -6,9 +6,11 @@
 // - Coordinates are in mm. A copper layer is its index (0 = top, copperLayers - 1 = bottom); a pad's `layers` is a bit mask of them
 //   (bit k = copper layer k). Ids are the caller's own, i32, and need not be unique across kinds (a track and a via may both be 1).
 // - A pad's copper is a circle (`shape` 0, `size` its diameter) or the polygon `points` (x, y pairs, absolute: the app has rotated and
-//   placed it). A zone's fill is one polygon per `BoardZoneFill` (the app gives one item per island). A non-plated pad with a drill is
-//   a hole with no copper, so only the hole checks see it.
+//   placed it). A zone's fill is one polygon per `BoardZoneFill` (the app gives one item per island). A pad on no layer (`layers` 0) is
+//   a hole with no copper, so only the hole checks see it. A pad with a drill that is not plated has its copper on the layers of its mask
+//   alone, and nothing joins through its hole (docs/mercator_pcb_quality_PRD.md Q-D12).
 // - Connectivity (unrouted nets, shorts, dangling vias) comes from connectivity.pg, as the board's copper items by net.
+// - A measure may fall short of its rule by a thousandth of a millimetre, for rounding: the texts show three decimals.
 // - A copper item of net 0 has no net: two items of equal net (0 included) never conflict, and an item of net 0 against a net does.
 //
 // Codes (args are in mm to three decimals, nets by name when the board names them):
@@ -18,6 +20,12 @@
 //   annularRing      error    a plated hole's ring under the minimum: ring, minimum
 //   holeToHole       error    two holes' edges too close: gap, minimum
 //   copperToEdge     error    copper too close to the board outline: gap, minimum
+//   copperOutside    error    copper beside the board or in a cut-out: net
+//   copperOverHole   error    copper over a hole that is not plated, or too close to it: gap, minimum (items: the copper, the pad)
+//   padBodySide      error    a track that ends at a pad which has no copper on the track's layer: pad (designator-number) (items: pad, track)
+//   viaInHole        error    a via in a pad's hole: pad (items: via, pad)
+//   viaInPad         warning  one or two vias in a surface pad of their net, which draw its solder away: pad (items: pad, vias)
+//   holeNet          warning  a net on a hole that has no copper: pad, net
 //   silkOverPad      warning  silk too close to or over a pad on its side: pad (designator-number), gap, minimum
 //   silkWidth        warning  silk under the minimum width: width, minimum
 //   courtyardOverlap warning  two parts' courtyards on one side overlap: designatorA, designatorB
@@ -106,6 +114,7 @@ class BoardPad {
   var layers: i32 = 1
   // 0 for a surface-mount pad.
   var drill: f64 = 0.0
+  // Whether the hole conducts. The copper is on `layers` either way.
   var plated: bool = true
 }
 
@@ -202,8 +211,13 @@ class DrcRules {
   var minTrackWidth: f64 = 0.127
   var minDrill: f64 = 0.3
   var minAnnularRing: f64 = 0.13
+  // A via's own minimums: a fab drills a smaller hole, with less copper round it, for a via than for a component's lead.
+  var minViaDrill: f64 = 0.3
+  var minViaAnnularRing: f64 = 0.13
   var minHoleToHole: f64 = 0.5
   var copperToEdge: f64 = 0.3
+  // Copper to a hole that is not plated.
+  var copperToHole: f64 = 0.2
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
   var netClasses: List<DrcNetClass> = List<DrcNetClass>()
@@ -506,6 +520,42 @@ fn outsideOutline(outlines: List<BoardOutline>, edgeAt: i32, ring: List<f64>): L
   return found
 }
 
+// Whether a shape has no business being where it is: a capsule with an end outside the board's material, a polygon with every corner outside.
+// One that crosses the edge with its ends inside is too close to it, which is another finding.
+fn outsideMaterial(outlines: List<BoardOutline>, edgeAt: i32, s: DrcShape): bool {
+  if !s.poly {
+    return !inMaterial(outlines, edgeAt, s.x0, s.y0) || !inMaterial(outlines, edgeAt, s.x1, s.y1)
+  }
+  for i in 0..(s.points.count / 2) {
+    if inMaterial(outlines, edgeAt, s.points[2 * i], s.points[2 * i + 1]) {
+      return false
+    }
+  }
+  return true
+}
+
+// The board's edge among its outlines: the largest. The others are cut-outs.
+fn edgeOf(outlines: List<BoardOutline>): i32 {
+  var edgeAt = 0
+  var largest = -1.0
+  for oi in 0..outlines.count {
+    let size = polygonArea(outlines[oi].points)
+    if size > largest {
+      largest = size
+      edgeAt = oi
+    }
+  }
+  return edgeAt
+}
+
+// Whether a point is on a pad's copper, its layer aside.
+fn onPadCopper(p: BoardPad, x: f64, y: f64): bool {
+  if p.shape == 1 {
+    return inPolygon(p.points, x, y)
+  }
+  return Math.sqrt((x - p.x) * (x - p.x) + (y - p.y) * (y - p.y)) <= p.size / 2.0
+}
+
 // ---- Ordering ----
 
 // The ids sorted by key, stable.
@@ -648,6 +698,9 @@ fn markerKey(m: DrcMarker): string {
 
 fn mm(v: f64): string => "${Math.round(v * 1000.0) / 1000.0}"
 
+// Whether a measure falls short of its rule by more than rounding.
+fn under(v: f64, minimum: f64): bool => v < minimum - 0.001
+
 fn drcMarker(code: string, severity: DrcSeverity, layer: i32, x: f64, y: f64): DrcMarker {
   let m = DrcMarker()
   m.code = code
@@ -758,6 +811,151 @@ fn routedLengths(board: Board): Map<i32, f64> {
 
 // ---- The check ----
 
+// A pad as the texts name it: a hole that is no part's by its size.
+fn padNameOf(p: BoardPad): string => if p.designator == "" { "Ø${mm(p.drill)} mm" } else { "${p.designator}-${p.number}" }
+
+// What is wrong about the holes (docs/mercator_pcb_quality_PRD.md Q-D4, Q-D15, Q-D17). A hole is a via's or a pad's, never both. Copper keeps
+// clear of a hole that is not plated, except the pad's own and what joins it on its own layers.
+fn holeFindings(board: Board, rules: DrcRules, copper: List<DrcShape>, holes: List<DrcShape>, names: Map<i32, string>, out: List<DrcMarker>) {
+  let hit = DrcHit()
+  let padOf = Map<i32, i32>()
+  for i in 0..board.pads.count {
+    padOf.set(board.pads[i].id, i)
+  }
+
+  // A via in a pad's hole.
+  let inHole = Set<string>()
+  let holePairs = candidatePairs(holes, 0.0)
+  var pi = 0
+  while pi < holePairs.count {
+    var via = holes[holePairs[pi]]
+    var hole = holes[holePairs[pi + 1]]
+    pi += 2
+    if via.kind == 2 {
+      let swap = via
+      via = hole
+      hole = swap
+    }
+    if via.kind != 1 || hole.kind != 2 || shapeGap(via, hole, hit) > 0.000001 {
+      continue
+    }
+    inHole.add(pairKey(via.owner, hole.owner))
+    let m = drcMarker("viaInHole", DrcSeverity.Error, -1, hole.x0, hole.y0)
+    m.items.add(via.owner)
+    m.items.add(hole.owner)
+    m.args.add(padNameOf(board.pads[padOf.get(hole.owner) ?? 0]))
+    out.add(m)
+  }
+
+  // A track that ends at a pad, on a side where the pad has no copper.
+  let bodySide = Set<string>()
+  for p in board.pads {
+    if p.drill <= 0.0 || p.plated {
+      continue
+    }
+    if p.layers == 0 {
+      if p.net != 0 {
+        let m = drcMarker("holeNet", DrcSeverity.Warning, -1, p.x, p.y)
+        m.items.add(p.id)
+        m.args.add(padNameOf(p))
+        m.args.add(netNameOf(names, p.net))
+        out.add(m)
+      }
+      continue
+    }
+    for t in board.tracks {
+      if t.net != p.net || t.net == 0 || (bitOf(t.layer) & p.layers) != 0 {
+        continue
+      }
+      if onPadCopper(p, t.x0, t.y0) || onPadCopper(p, t.x1, t.y1) {
+        bodySide.add(pairKey(t.id, p.id))
+        let m = drcMarker("padBodySide", DrcSeverity.Error, t.layer, p.x, p.y)
+        m.items.add(p.id)
+        m.items.add(t.id)
+        m.args.add(padNameOf(p))
+        out.add(m)
+      }
+    }
+  }
+
+  // Copper over a hole that is not plated, or too close to it.
+  let around = List<DrcShape>()
+  for s in copper {
+    around.add(s)
+  }
+  for p in board.pads {
+    if p.drill > 0.0 && !p.plated {
+      let h = capsule(p.id, 6, p.net, p.layers, p.x, p.y, p.x, p.y, p.drill / 2.0)
+      h.part = p.part
+      around.add(h)
+    }
+  }
+  let pairs = candidatePairs(around, rules.copperToHole)
+  pi = 0
+  while pi < pairs.count {
+    var s = around[pairs[pi]]
+    var h = around[pairs[pi + 1]]
+    pi += 2
+    if s.kind == 6 {
+      let swap = s
+      s = h
+      h = swap
+    }
+    if h.kind != 6 || s.kind == 6 {
+      continue
+    }
+    // The pad's own copper, and what joins it on a layer of its own; a part's other pads are as its footprint has them.
+    if s.net == h.net && s.net != 0 && (s.mask & h.mask) == s.mask {
+      continue
+    }
+    if s.kind == 2 && (s.owner == h.owner || (s.part == h.part && s.part != 0)) {
+      continue
+    }
+    let key = pairKey(s.owner, h.owner)
+    if (s.kind == 1 && inHole.has(key)) || (s.kind == 0 && bodySide.has(key)) {
+      continue
+    }
+    let gap = shapeGap(s, h, hit)
+    if under(gap, rules.copperToHole) {
+      let m = drcMarker("copperOverHole", DrcSeverity.Error, lowestLayer(s.mask), h.x0, h.y0)
+      m.items.add(s.owner)
+      m.items.add(h.owner)
+      m.args.add(mm(Math.max(gap, 0.0)))
+      m.args.add(mm(rules.copperToHole))
+      out.add(m)
+    }
+  }
+}
+
+// One or two vias in a surface pad of their own net: the solder runs into them. Three or more are a thermal pad's, where they belong.
+fn viasInPads(board: Board, out: List<DrcMarker>) {
+  for p in board.pads {
+    if p.drill > 0.0 || p.layers == 0 || p.net == 0 {
+      continue
+    }
+    let inside = List<i32>()
+    for v in board.vias {
+      var mask = 0
+      for k in v.fromLayer..(v.toLayer + 1) {
+        mask = mask | bitOf(k)
+      }
+      if v.net == p.net && (mask & p.layers) != 0 && onPadCopper(p, v.x, v.y) {
+        inside.add(v.id)
+      }
+    }
+    if inside.count == 0 || inside.count > 2 {
+      continue
+    }
+    let m = drcMarker("viaInPad", DrcSeverity.Warning, lowestLayer(p.layers), p.x, p.y)
+    m.items.add(p.id)
+    for id in inside {
+      m.items.add(id)
+    }
+    m.args.add(padNameOf(p))
+    out.add(m)
+  }
+}
+
 fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
   let out = List<DrcMarker>()
   let names = markerNetNames(board)
@@ -789,7 +987,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
   for t in board.tracks {
     let s = capsule(t.id, 0, t.net, bitOf(t.layer), t.x0, t.y0, t.x1, t.y1, t.width / 2.0)
     copper.add(s)
-    if t.width < (widthOf.get(t.net) ?? rules.minTrackWidth) {
+    if under(t.width, widthOf.get(t.net) ?? rules.minTrackWidth) {
       let m = drcMarker("trackWidth", DrcSeverity.Error, t.layer, (t.x0 + t.x1) / 2.0, (t.y0 + t.y1) / 2.0)
       m.items.add(t.id)
       m.args.add(mm(t.width))
@@ -834,7 +1032,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       m.args.add("${v.toLayer}")
       out.add(m)
     }
-    if kind == "micro" && (v.drill < rules.microDrill || v.diameter < rules.microDiameter) {
+    if kind == "micro" && (under(v.drill, rules.microDrill) || under(v.diameter, rules.microDiameter)) {
       let m = drcMarker("microVia", DrcSeverity.Error, -1, v.x, v.y)
       m.items.add(v.id)
       m.args.add(mm(v.drill))
@@ -846,25 +1044,25 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     if v.drill > 0.0 {
       let h = capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.drill / 2.0)
       holes.add(h)
-      if v.drill < rules.minDrill && !v.micro {
+      if under(v.drill, rules.minViaDrill) && !v.micro {
         let m = drcMarker("drill", DrcSeverity.Error, -1, v.x, v.y)
         m.items.add(v.id)
         m.args.add(mm(v.drill))
-        m.args.add(mm(rules.minDrill))
+        m.args.add(mm(rules.minViaDrill))
         out.add(m)
       }
       let ring = (v.diameter - v.drill) / 2.0
-      if ring < rules.minAnnularRing && !v.micro {
+      if under(ring, rules.minViaAnnularRing) && !v.micro {
         let m = drcMarker("annularRing", DrcSeverity.Error, -1, v.x, v.y)
         m.items.add(v.id)
         m.args.add(mm(ring))
-        m.args.add(mm(rules.minAnnularRing))
+        m.args.add(mm(rules.minViaAnnularRing))
         out.add(m)
       }
     }
   }
   for p in board.pads {
-    let hasCopper = p.plated || p.drill <= 0.0
+    let hasCopper = p.layers != 0
     if hasCopper {
       var s = capsule(p.id, 2, p.net, p.layers, p.x, p.y, p.x, p.y, p.size / 2.0)
       if p.shape == 1 {
@@ -875,21 +1073,22 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     }
     if p.drill > 0.0 {
       let h = capsule(p.id, 2, p.net, p.layers, p.x, p.y, p.x, p.y, p.drill / 2.0)
+      h.part = p.part
       holes.add(h)
-      if p.drill < rules.minDrill {
+      if under(p.drill, rules.minDrill) {
         let m = drcMarker("drill", DrcSeverity.Error, -1, p.x, p.y)
         m.items.add(p.id)
         m.args.add(mm(p.drill))
         m.args.add(mm(rules.minDrill))
         out.add(m)
       }
-      if p.plated {
+      if hasCopper {
         var edge = p.size / 2.0
         if p.shape == 1 {
           edge = centreToEdge(p.points, p.x, p.y)
         }
         let ring = edge - p.drill / 2.0
-        if ring < rules.minAnnularRing {
+        if under(ring, rules.minAnnularRing) {
           let m = drcMarker("annularRing", DrcSeverity.Error, -1, p.x, p.y)
           m.items.add(p.id)
           m.args.add(mm(ring))
@@ -927,7 +1126,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       code = "pairGap"
     }
     let gap = shapeGap(a, b, hit)
-    if gap > 0.000001 && gap < required {
+    if gap > 0.000001 && under(gap, required) {
       let m = drcMarker(code, DrcSeverity.Error, lowestLayer(a.mask & b.mask), hit.x, hit.y)
       m.items.add(a.owner)
       m.items.add(b.owner)
@@ -939,9 +1138,17 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     }
   }
 
-  // Copper to the board's edge.
+  // Copper beside the board, and copper too close to its edge.
   if board.outlines.count > 0 {
+    let edgeAt = edgeOf(board.outlines)
     for s in copper {
+      if outsideMaterial(board.outlines, edgeAt, s) {
+        let m = drcMarker("copperOutside", DrcSeverity.Error, lowestLayer(s.mask), (s.minX + s.maxX) / 2.0, (s.minY + s.maxY) / 2.0)
+        m.items.add(s.owner)
+        m.args.add(netNameOf(names, s.net))
+        out.add(m)
+        continue
+      }
       for o in board.outlines {
         let n = o.points.count / 2
         let edge = DrcHit()
@@ -962,7 +1169,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
             edge.y = hit.y
           }
         }
-        if edge.d < rules.copperToEdge {
+        if under(edge.d, rules.copperToEdge) {
           let m = drcMarker("copperToEdge", DrcSeverity.Error, lowestLayer(s.mask), edge.x, edge.y)
           m.items.add(s.owner)
           m.args.add(mm(edge.d))
@@ -981,7 +1188,11 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     let b = holes[holePairs[pi + 1]]
     pi += 2
     let gap = shapeGap(a, b, hit)
-    if gap < rules.minHoleToHole {
+    // A via in a pad's hole: below.
+    if a.kind != b.kind && gap <= 0.000001 {
+      continue
+    }
+    if under(gap, rules.minHoleToHole) {
       let m = drcMarker("holeToHole", DrcSeverity.Error, -1, hit.x, hit.y)
       m.items.add(a.owner)
       m.items.add(b.owner)
@@ -991,10 +1202,13 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     }
   }
 
+  holeFindings(board, rules, copper, holes, names, out)
+  viasInPads(board, out)
+
   // Silk: too thin, and over a pad of its own side.
   let silkAndPads = List<DrcShape>()
   for s in board.silk {
-    if s.width < rules.minSilkWidth {
+    if under(s.width, rules.minSilkWidth) {
       let m = drcMarker("silkWidth", DrcSeverity.Warning, if s.side == 0 { 0 } else { board.copperLayers - 1 }, (s.x0 + s.x1) / 2.0, (s.y0 + s.y1) / 2.0)
       m.items.add(s.id)
       m.args.add(mm(s.width))
@@ -1028,7 +1242,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       continue
     }
     let gap = shapeGap(a, b, hit)
-    if gap < rules.silkToPad {
+    if under(gap, rules.silkToPad) {
       let m = drcMarker("silkOverPad", DrcSeverity.Warning, lowestLayer(a.mask), hit.x, hit.y)
       m.items.add(a.owner)
       m.items.add(b.owner)
@@ -1073,15 +1287,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
   // Parts inside the outline: a part's courtyard, or its pads when it has none, lies in the board's material (docs/mercator_pcb_PRD.md
   // D22, §5.8 J4). The board's edge is the outline of the largest area; the others are cut-outs.
   if board.outlines.count > 0 {
-    var edgeAt = 0
-    var edgeArea = -1.0
-    for oi in 0..board.outlines.count {
-      let a = polygonArea(board.outlines[oi].points)
-      if a > edgeArea {
-        edgeArea = a
-        edgeAt = oi
-      }
-    }
+    let edgeAt = edgeOf(board.outlines)
     let hasYard = Set<i32>()
     for c in board.courtyards {
       hasYard.add(c.part)
