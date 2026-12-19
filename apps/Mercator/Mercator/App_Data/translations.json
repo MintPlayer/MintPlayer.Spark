@@ -13,6 +13,18 @@
         "nl": "Eigen kopie maken"
       }
     },
+    "CopyPcbMaker": {
+      "description": {
+        "en": "Copy this maker into one of your own, to change its numbers",
+        "fr": "Copier ce fabricant dans un fabricant à vous, pour modifier ses valeurs",
+        "nl": "Deze fabrikant kopiëren naar een eigen fabrikant, om de getallen aan te passen"
+      },
+      "label": {
+        "en": "Make my own copy",
+        "fr": "Créer ma copie",
+        "nl": "Eigen kopie maken"
+      }
+    },
     "CopyStyle": {
       "description": {
         "en": "Copy this shape's style, to paste it onto other shapes",
@@ -128,6 +140,30 @@
         "en": "Report a file",
         "fr": "Signaler un fichier",
         "nl": "Bestand melden"
+      }
+    },
+    "SharePcbMaker": {
+      "description": {
+        "en": "Let every user choose this maker",
+        "fr": "Permettre à chaque utilisateur de choisir ce fabricant",
+        "nl": "Elke gebruiker deze fabrikant laten kiezen"
+      },
+      "label": {
+        "en": "Share with everyone",
+        "fr": "Partager avec tous",
+        "nl": "Delen met iedereen"
+      }
+    },
+    "StopSharingPcbMaker": {
+      "description": {
+        "en": "Take this maker out of the list for new boards. Boards that use it keep their numbers.",
+        "fr": "Retirer ce fabricant de la liste des nouvelles cartes. Les cartes qui l'utilisent gardent leurs valeurs.",
+        "nl": "Deze fabrikant uit de lijst voor nieuwe printplaten halen. Printplaten die hem gebruiken, houden hun getallen."
+      },
+      "label": {
+        "en": "Stop sharing",
+        "fr": "Ne plus partager",
+        "nl": "Niet meer delen"
       }
     }
   },
@@ -14464,6 +14500,11 @@
       "fr": "En cours…",
       "nl": "Bezig…"
     },
+    "pcbMakerReportTitle": {
+      "en": "Someone misses a PCB maker: {0}",
+      "fr": "Quelqu'un signale un fabricant manquant : {0}",
+      "nl": "Iemand mist een printfabrikant: {0}"
+    },
     "pcbModelDownloading": {
       "en": "The 3D model is still being downloaded. Try again in a moment; nothing was copied.",
       "fr": "Le modèle 3D est encore en cours de téléchargement. Réessayez dans un instant ; rien n'a été copié.",
@@ -21854,6 +21895,51 @@
       "fr": "Un composant garde la pièce dont il a été copié.",
       "nl": "Een component houdt het onderdeel waarvan het gekopieerd werd."
     },
+    "refusalPcbMakerBelow": {
+      "en": "By the maker's own limits this is at least {0} mm.",
+      "fr": "D'après les limites du fabricant, cette valeur est d'au moins {0} mm.",
+      "nl": "Volgens de grenzen van de fabrikant zelf is dit minstens {0} mm."
+    },
+    "refusalPcbMakerLayers": {
+      "en": "A board has 1 to {0} layers of copper.",
+      "fr": "Une carte compte de 1 à {0} couches de cuivre.",
+      "nl": "Een printplaat heeft 1 tot {0} koperlagen."
+    },
+    "refusalPcbMakerName": {
+      "en": "A maker's name has 1 to {0} characters.",
+      "fr": "Le nom d'un fabricant compte de 1 à {0} caractères.",
+      "nl": "De naam van een fabrikant heeft 1 tot {0} tekens."
+    },
+    "refusalPcbMakerNotes": {
+      "en": "This text has at most {0} characters.",
+      "fr": "Ce texte compte au plus {0} caractères.",
+      "nl": "Deze tekst heeft hoogstens {0} tekens."
+    },
+    "refusalPcbMakerRule": {
+      "en": "This is 0 to {0} mm.",
+      "fr": "Cette valeur va de 0 à {0} mm.",
+      "nl": "Dit is 0 tot {0} mm."
+    },
+    "refusalPcbMakerSize": {
+      "en": "This is more than 0, and at most {0} mm.",
+      "fr": "Cette valeur est supérieure à 0, et au plus {0} mm.",
+      "nl": "Dit is meer dan 0, en hoogstens {0} mm."
+    },
+    "refusalPcbMakerStartDrill": {
+      "en": "A new board's via has one of the holes the maker has.",
+      "fr": "Le via d'une nouvelle carte a l'un des trous dont le fabricant dispose.",
+      "nl": "De via van een nieuwe printplaat heeft een van de gaten die de fabrikant heeft."
+    },
+    "refusalPcbMakerViaDrills": {
+      "en": "Write the sizes with spaces between them, such as 0.7 0.9 1.1: at most {0}, each up to {1} mm.",
+      "fr": "Séparez les tailles par des espaces, comme 0.7 0.9 1.1 : au plus {0}, chacune jusqu'à {1} mm.",
+      "nl": "Schrijf de maten met spaties ertussen, zoals 0.7 0.9 1.1: hoogstens {0}, elk tot {1} mm."
+    },
+    "refusalPcbMakerWebsite": {
+      "en": "A web address starts with https://.",
+      "fr": "Une adresse web commence par https://.",
+      "nl": "Een webadres begint met https://."
+    },
     "refusalProjectKind": {
       "en": "Unknown kind of document.",
       "fr": "Type de document inconnu.",
@@ -21918,6 +22004,16 @@
       "en": "You have {0} footprints, the most allowed is {1}. Delete one first.",
       "fr": "Vous avez {0} empreintes, le maximum autorisé est {1}. Supprimez-en une d'abord.",
       "nl": "Je hebt {0} footprints, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbMakerReports": {
+      "en": "You have {0} reports that wait for an administrator, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} signalements en attente d'un administrateur, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} meldingen die op een beheerder wachten, het maximum is {1}. Verwijder er eerst een."
+    },
+    "refusalQuotaPcbMakers": {
+      "en": "You have {0} makers of your own, the most allowed is {1}. Delete one first.",
+      "fr": "Vous avez {0} fabricants à vous, le maximum autorisé est {1}. Supprimez-en un d'abord.",
+      "nl": "Je hebt {0} eigen fabrikanten, het maximum is {1}. Verwijder er eerst een."
     },
     "refusalQuotaPcbSymbols": {
       "en": "You have {0} schematic symbols, the most allowed is {1}. Delete one first.",
@@ -27754,6 +27850,474 @@
         "nl": "Pin en pad"
       }
     },
+    "PcbMaker": {
+      "attributes": {
+        "BottomParts": {
+          "description": {
+            "en": "How the maker reads the turn of a part on the bottom, in the file for placing the parts.",
+            "fr": "Comment le fabricant lit la rotation d'un composant du dessous, dans le fichier de placement.",
+            "nl": "Hoe de fabrikant de draaiing van een component op de onderkant leest, in het bestand om de componenten te plaatsen."
+          },
+          "label": {
+            "en": "Parts on the bottom",
+            "fr": "Composants du dessous",
+            "nl": "Componenten op de onderkant"
+          }
+        },
+        "CheckedOn": {
+          "description": {
+            "en": "The day these numbers were last compared with the maker's own.",
+            "fr": "Le jour où ces valeurs ont été comparées pour la dernière fois à celles du fabricant.",
+            "nl": "De dag waarop deze getallen voor het laatst met die van de fabrikant zelf vergeleken zijn."
+          },
+          "label": {
+            "en": "Checked on",
+            "fr": "Vérifié le",
+            "nl": "Gecontroleerd op"
+          }
+        },
+        "CopperToEdge": {
+          "description": {
+            "en": "The smallest gap between copper and the edge of the board, in mm.",
+            "fr": "Le plus petit écart entre le cuivre et le bord de la carte, en mm.",
+            "nl": "De kleinste afstand tussen koper en de rand van de printplaat, in mm."
+          },
+          "label": {
+            "en": "Copper to edge (mm)",
+            "fr": "Cuivre au bord (mm)",
+            "nl": "Koper tot rand (mm)"
+          }
+        },
+        "CopperToHole": {
+          "description": {
+            "en": "The smallest gap between copper and a hole without plating, in mm.",
+            "fr": "Le plus petit écart entre le cuivre et un trou non métallisé, en mm.",
+            "nl": "De kleinste afstand tussen koper en een gat zonder metallisatie, in mm."
+          },
+          "label": {
+            "en": "Copper to a hole without plating (mm)",
+            "fr": "Cuivre à un trou non métallisé (mm)",
+            "nl": "Koper tot een gat zonder metallisatie (mm)"
+          }
+        },
+        "CreatedAt": {
+          "label": {
+            "en": "Created",
+            "fr": "Créé",
+            "nl": "Aangemaakt"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Created by",
+            "fr": "Créé par",
+            "nl": "Aangemaakt door"
+          }
+        },
+        "FileNames": {
+          "description": {
+            "en": "Whose names the files for the maker get.",
+            "fr": "De qui les fichiers pour le fabricant prennent les noms.",
+            "nl": "Wiens namen de bestanden voor de fabrikant krijgen."
+          },
+          "label": {
+            "en": "File names",
+            "fr": "Noms des fichiers",
+            "nl": "Bestandsnamen"
+          }
+        },
+        "MaxBoardThickness": {
+          "description": {
+            "en": "The thickest board, in mm. Empty: any.",
+            "fr": "La carte la plus épaisse, en mm. Vide : toute épaisseur.",
+            "nl": "De dikste printplaat, in mm. Leeg: elke dikte."
+          },
+          "label": {
+            "en": "Thickest board (mm)",
+            "fr": "Carte la plus épaisse (mm)",
+            "nl": "Dikste printplaat (mm)"
+          }
+        },
+        "MaxCopperLayers": {
+          "description": {
+            "en": "The most layers of copper. Empty: any.",
+            "fr": "Le plus grand nombre de couches de cuivre. Vide : sans limite.",
+            "nl": "Het grootste aantal koperlagen. Leeg: elk aantal."
+          },
+          "label": {
+            "en": "Most copper layers",
+            "fr": "Nombre maximal de couches",
+            "nl": "Meeste koperlagen"
+          }
+        },
+        "MinAnnularRing": {
+          "description": {
+            "en": "The narrowest ring of copper round a component's hole, in mm.",
+            "fr": "La couronne de cuivre la plus étroite autour du trou d'un composant, en mm.",
+            "nl": "De smalste ring koper rond het gat van een component, in mm."
+          },
+          "label": {
+            "en": "Ring of a component hole (mm)",
+            "fr": "Couronne d'un trou de composant (mm)",
+            "nl": "Ring van een componentgat (mm)"
+          }
+        },
+        "MinClearance": {
+          "description": {
+            "en": "The smallest gap between two pieces of copper, in mm.",
+            "fr": "Le plus petit écart entre deux zones de cuivre, en mm.",
+            "nl": "De kleinste afstand tussen twee stukken koper, in mm."
+          },
+          "label": {
+            "en": "Clearance (mm)",
+            "fr": "Isolement (mm)",
+            "nl": "Afstand (mm)"
+          }
+        },
+        "MinDrill": {
+          "description": {
+            "en": "The smallest hole for a component, in mm.",
+            "fr": "Le plus petit trou pour un composant, en mm.",
+            "nl": "Het kleinste gat voor een component, in mm."
+          },
+          "label": {
+            "en": "Component hole (mm)",
+            "fr": "Trou d'un composant (mm)",
+            "nl": "Gat van een component (mm)"
+          }
+        },
+        "MinHoleToHole": {
+          "description": {
+            "en": "The smallest gap between two holes, in mm.",
+            "fr": "Le plus petit écart entre deux trous, en mm.",
+            "nl": "De kleinste afstand tussen twee gaten, in mm."
+          },
+          "label": {
+            "en": "Hole to hole (mm)",
+            "fr": "Trou à trou (mm)",
+            "nl": "Gat tot gat (mm)"
+          }
+        },
+        "MinSilkWidth": {
+          "description": {
+            "en": "The narrowest line of the silkscreen, in mm.",
+            "fr": "La ligne de sérigraphie la plus étroite, en mm.",
+            "nl": "De smalste lijn van de zeefdruk, in mm."
+          },
+          "label": {
+            "en": "Silkscreen width (mm)",
+            "fr": "Largeur de sérigraphie (mm)",
+            "nl": "Zeefdrukbreedte (mm)"
+          }
+        },
+        "MinTrackWidth": {
+          "description": {
+            "en": "The narrowest track, in mm.",
+            "fr": "La piste la plus étroite, en mm.",
+            "nl": "Het smalste spoor, in mm."
+          },
+          "label": {
+            "en": "Track width (mm)",
+            "fr": "Largeur de piste (mm)",
+            "nl": "Spoorbreedte (mm)"
+          }
+        },
+        "MinViaAnnularRing": {
+          "description": {
+            "en": "The narrowest ring of copper round a via's hole, in mm.",
+            "fr": "La couronne de cuivre la plus étroite autour du trou d'un via, en mm.",
+            "nl": "De smalste ring koper rond het gat van een via, in mm."
+          },
+          "label": {
+            "en": "Ring of a via (mm)",
+            "fr": "Couronne d'un via (mm)",
+            "nl": "Ring van een via (mm)"
+          }
+        },
+        "MinViaDrill": {
+          "description": {
+            "en": "The smallest hole of a via, in mm.",
+            "fr": "Le plus petit trou d'un via, en mm.",
+            "nl": "Het kleinste gat van een via, in mm."
+          },
+          "label": {
+            "en": "Via hole (mm)",
+            "fr": "Trou d'un via (mm)",
+            "nl": "Gat van een via (mm)"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Name": {
+          "label": {
+            "en": "Name",
+            "fr": "Nom",
+            "nl": "Naam"
+          }
+        },
+        "Notes": {
+          "description": {
+            "en": "What else to know about this maker.",
+            "fr": "Ce qu'il faut encore savoir sur ce fabricant.",
+            "nl": "Wat er nog te weten is over deze fabrikant."
+          },
+          "label": {
+            "en": "Notes",
+            "fr": "Remarques",
+            "nl": "Opmerkingen"
+          }
+        },
+        "PlatesHoles": {
+          "description": {
+            "en": "Whether the maker can plate the hole of a component, so that its copper on both sides is joined.",
+            "fr": "Si le fabricant peut métalliser le trou d'un composant, pour relier le cuivre des deux faces.",
+            "nl": "Of de fabrikant het gat van een component kan metalliseren, zodat het koper aan beide kanten verbonden is."
+          },
+          "label": {
+            "en": "Plates component holes",
+            "fr": "Métallise les trous des composants",
+            "nl": "Metalliseert gaten van componenten"
+          }
+        },
+        "Shared": {
+          "description": {
+            "en": "Whether every user can choose this maker.",
+            "fr": "Si chaque utilisateur peut choisir ce fabricant.",
+            "nl": "Of elke gebruiker deze fabrikant kan kiezen."
+          },
+          "label": {
+            "en": "For everyone",
+            "fr": "Pour tous",
+            "nl": "Voor iedereen"
+          }
+        },
+        "SilkToPad": {
+          "description": {
+            "en": "The smallest gap between the silkscreen and a pad, in mm.",
+            "fr": "Le plus petit écart entre la sérigraphie et une pastille, en mm.",
+            "nl": "De kleinste afstand tussen de zeefdruk en een pad, in mm."
+          },
+          "label": {
+            "en": "Silkscreen to pad (mm)",
+            "fr": "Sérigraphie à pastille (mm)",
+            "nl": "Zeefdruk tot pad (mm)"
+          }
+        },
+        "StartClearance": {
+          "description": {
+            "en": "The gap a new board starts with, in mm.",
+            "fr": "L'isolement de départ d'une nouvelle carte, en mm.",
+            "nl": "De afstand waarmee een nieuwe printplaat begint, in mm."
+          },
+          "label": {
+            "en": "Clearance (mm)",
+            "fr": "Isolement (mm)",
+            "nl": "Afstand (mm)"
+          }
+        },
+        "StartTrackWidth": {
+          "description": {
+            "en": "The track width a new board starts with, in mm.",
+            "fr": "La largeur de piste de départ d'une nouvelle carte, en mm.",
+            "nl": "De spoorbreedte waarmee een nieuwe printplaat begint, in mm."
+          },
+          "label": {
+            "en": "Track width (mm)",
+            "fr": "Largeur de piste (mm)",
+            "nl": "Spoorbreedte (mm)"
+          }
+        },
+        "StartViaDiameter": {
+          "description": {
+            "en": "The width of a via's copper on a new board, in mm.",
+            "fr": "La largeur du cuivre d'un via sur une nouvelle carte, en mm.",
+            "nl": "De breedte van het koper van een via op een nieuwe printplaat, in mm."
+          },
+          "label": {
+            "en": "Via (mm)",
+            "fr": "Via (mm)",
+            "nl": "Via (mm)"
+          }
+        },
+        "StartViaDrill": {
+          "description": {
+            "en": "The hole of a via on a new board, in mm.",
+            "fr": "Le trou d'un via sur une nouvelle carte, en mm.",
+            "nl": "Het gat van een via op een nieuwe printplaat, in mm."
+          },
+          "label": {
+            "en": "Via hole (mm)",
+            "fr": "Trou d'un via (mm)",
+            "nl": "Gat van een via (mm)"
+          }
+        },
+        "ViaDrills": {
+          "description": {
+            "en": "The only holes the maker has for a via, in mm, such as the sizes of their rivets: 0.7 0.9 1.1. Empty: any hole.",
+            "fr": "Les seuls trous dont le fabricant dispose pour un via, en mm, comme les tailles de ses rivets : 0.7 0.9 1.1. Vide : tous les trous.",
+            "nl": "De enige gaten die de fabrikant voor een via heeft, in mm, zoals de maten van de nieten: 0.7 0.9 1.1. Leeg: elk gat."
+          },
+          "label": {
+            "en": "Holes there are for a via (mm)",
+            "fr": "Trous disponibles pour un via (mm)",
+            "nl": "Gaten die er zijn voor een via (mm)"
+          }
+        },
+        "Website": {
+          "description": {
+            "en": "The page with the maker's numbers.",
+            "fr": "La page avec les valeurs du fabricant.",
+            "nl": "De pagina met de getallen van de fabrikant."
+          },
+          "label": {
+            "en": "Website",
+            "fr": "Site web",
+            "nl": "Website"
+          }
+        }
+      },
+      "groups": {
+        "Files": {
+          "label": {
+            "en": "Files",
+            "fr": "Fichiers",
+            "nl": "Bestanden"
+          }
+        },
+        "Limits": {
+          "label": {
+            "en": "What they can make",
+            "fr": "Ce qu'il peut fabriquer",
+            "nl": "Wat ze kunnen maken"
+          }
+        },
+        "Maker": {
+          "label": {
+            "en": "Maker",
+            "fr": "Fabricant",
+            "nl": "Fabrikant"
+          }
+        },
+        "Start": {
+          "label": {
+            "en": "What a new board starts with",
+            "fr": "Valeurs de départ d'une nouvelle carte",
+            "nl": "Waarmee een nieuwe printplaat begint"
+          }
+        }
+      },
+      "label": {
+        "en": "PCB maker",
+        "fr": "Fabricant de circuits imprimés",
+        "nl": "Printfabrikant"
+      },
+      "tabs": {
+        "General": {
+          "label": {
+            "en": "General",
+            "fr": "Général",
+            "nl": "Algemeen"
+          }
+        }
+      }
+    },
+    "PcbMakerReport": {
+      "attributes": {
+        "CreatedAt": {
+          "label": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "nl": "Verzonden"
+          }
+        },
+        "CreatedBy": {
+          "label": {
+            "en": "Sent by",
+            "fr": "Envoyé par",
+            "nl": "Verzonden door"
+          }
+        },
+        "Maker": {
+          "description": {
+            "en": "A maker of your own with the right numbers. An administrator can make it everyone's.",
+            "fr": "Un fabricant à vous avec les bonnes valeurs. Un administrateur peut le rendre disponible pour tous.",
+            "nl": "Een eigen fabrikant met de juiste getallen. Een beheerder kan die voor iedereen beschikbaar maken."
+          },
+          "label": {
+            "en": "Your numbers",
+            "fr": "Vos valeurs",
+            "nl": "Je getallen"
+          }
+        },
+        "MakerName": {
+          "description": {
+            "en": "The name of the maker.",
+            "fr": "Le nom du fabricant.",
+            "nl": "De naam van de fabrikant."
+          },
+          "label": {
+            "en": "Maker",
+            "fr": "Fabricant",
+            "nl": "Fabrikant"
+          }
+        },
+        "ModifiedAt": {
+          "label": {
+            "en": "Modified",
+            "fr": "Modifié",
+            "nl": "Gewijzigd"
+          }
+        },
+        "ModifiedBy": {
+          "label": {
+            "en": "Modified by",
+            "fr": "Modifié par",
+            "nl": "Gewijzigd door"
+          }
+        },
+        "Remark": {
+          "description": {
+            "en": "What is missing or wrong.",
+            "fr": "Ce qui manque ou est incorrect.",
+            "nl": "Wat er ontbreekt of fout is."
+          },
+          "label": {
+            "en": "What is missing or wrong",
+            "fr": "Ce qui manque ou est incorrect",
+            "nl": "Wat er ontbreekt of fout is"
+          }
+        },
+        "Website": {
+          "description": {
+            "en": "The page with the maker's numbers.",
+            "fr": "La page avec les valeurs du fabricant.",
+            "nl": "De pagina met de getallen van de fabrikant."
+          },
+          "label": {
+            "en": "Website",
+            "fr": "Site web",
+            "nl": "Website"
+          }
+        }
+      },
+      "label": {
+        "en": "Missing maker",
+        "fr": "Fabricant manquant",
+        "nl": "Ontbrekende fabrikant"
+      }
+    },
     "Project": {
       "attributes": {
         "CreatedAt": {
@@ -27911,6 +28475,16 @@
       "fr": "Empreintes",
       "nl": "Footprints"
     },
+    "pcbMakerReports": {
+      "en": "Missing makers",
+      "fr": "Fabricants manquants",
+      "nl": "Ontbrekende fabrikanten"
+    },
+    "pcbMakers": {
+      "en": "PCB makers",
+      "fr": "Fabricants de circuits imprimés",
+      "nl": "Printfabrikanten"
+    },
     "pcbParts": {
       "en": "Parts library",
       "fr": "Bibliothèque de composants",
@@ -27961,6 +28535,20 @@
         "en": "Components",
         "fr": "Composants",
         "nl": "Componenten"
+      }
+    },
+    "GetPcbMakerReports": {
+      "label": {
+        "en": "Missing makers",
+        "fr": "Fabricants manquants",
+        "nl": "Ontbrekende fabrikanten"
+      }
+    },
+    "GetPcbMakers": {
+      "label": {
+        "en": "PCB makers",
+        "fr": "Fabricants de circuits imprimés",
+        "nl": "Printfabrikanten"
       }
     },
     "GetProjects": {
@@ -28017,6 +28605,13 @@
         "en": "Footprints",
         "fr": "Empreintes",
         "nl": "Footprints"
+      }
+    },
+    "My_PcbMakers": {
+      "label": {
+        "en": "PCB makers",
+        "fr": "Fabricants de circuits imprimés",
+        "nl": "Printfabrikanten"
       }
     },
     "My_PcbSymbols": {

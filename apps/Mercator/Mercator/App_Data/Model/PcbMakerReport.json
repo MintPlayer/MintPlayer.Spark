@@ -1,0 +1,120 @@
+{
+  "$schema": "../../../../../schemas/model.schema.json",
+  "persistentObject": {
+    "id": "040a56e0-c1d6-49e4-966b-b5c447ecc219",
+    "name": "PcbMakerReport",
+    "clrType": "Mercator.Entities.PcbMakerReport",
+    "breadcrumb": "{MakerName}",
+    "tabs": [],
+    "groups": [],
+    "attributes": [
+      {
+        "id": "cad747aa-04b9-4cb1-92fc-3a100198f8ff",
+        "name": "CreatedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 6,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "21cfa0db-d95d-4dc6-b630-9bb6b00a1c02",
+        "name": "CreatedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 5,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "0857cd85-a16a-48dd-891c-22706620f03a",
+        "name": "Maker",
+        "dataType": "Reference",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 3,
+        "query": "My_PcbMakers",
+        "referenceType": "Mercator.Entities.PcbMaker",
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "79fb0b6b-6546-4e8f-bb4a-a71d0c43544b",
+        "name": "MakerName",
+        "dataType": "string",
+        "isRequired": true,
+        "isReadOnly": false,
+        "order": 1,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "894960ed-a213-47e1-b8ac-bfbcf8a9f5e8",
+        "name": "ModifiedAt",
+        "dataType": "datetime",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 8,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "c66c1bb0-d314-4029-83c0-c22195d0efdd",
+        "name": "ModifiedBy",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": true,
+        "order": 7,
+        "isArray": false,
+        "showedOn": "None",
+        "rules": []
+      },
+      {
+        "id": "66f25e29-d594-4941-9f63-6e5941a33055",
+        "name": "Remark",
+        "dataType": "MultiLineString",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 4,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      },
+      {
+        "id": "0c2c8e86-7035-48d7-93cd-76f1a98f005d",
+        "name": "Website",
+        "dataType": "string",
+        "isRequired": false,
+        "isReadOnly": false,
+        "order": 2,
+        "isArray": false,
+        "showedOn": "Query, PersistentObject",
+        "rules": []
+      }
+    ],
+    "queries": []
+  },
+  "queries": [
+    {
+      "id": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000016",
+      "name": "GetPcbMakerReports",
+      "source": "Database.PcbMakerReports",
+      "alias": "pcb-maker-reports",
+      "sortColumns": [
+        {
+          "property": "CreatedAt",
+          "direction": "desc"
+        }
+      ],
+      "renderMode": "Pagination",
+      "entityType": "PcbMakerReport"
+    }
+  ]
+}

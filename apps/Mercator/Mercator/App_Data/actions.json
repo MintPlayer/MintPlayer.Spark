@@ -52,5 +52,20 @@
     "showedOn": "detail",
     "refreshOnCompleted": false,
     "runsOn": "client"
+  },
+  "CopyPcbMaker": {
+    "icon": "copy",
+    "showedOn": "detail",
+    "refreshOnCompleted": false
+  },
+  "SharePcbMaker": {
+    "icon": "people",
+    "showedOn": "detail",
+    "refreshOnCompleted": true
+  },
+  "StopSharingPcbMaker": {
+    "icon": "person-lock",
+    "showedOn": "detail",
+    "refreshOnCompleted": true
   }
 }

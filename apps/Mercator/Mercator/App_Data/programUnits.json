@@ -110,6 +110,24 @@
           "url": "/pcb/parts",
           "order": 5,
           "rights": [ "Query/PcbComponent" ]
+        },
+        {
+          "id": "3e020000-0000-4000-8000-000000000206",
+          "name": "programUnits.pcbMakers",
+          "icon": "bi-building-gear",
+          "type": "query",
+          "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000015",
+          "alias": "pcb-makers",
+          "order": 6
+        },
+        {
+          "id": "3e020000-0000-4000-8000-000000000207",
+          "name": "programUnits.pcbMakerReports",
+          "icon": "bi-flag",
+          "type": "query",
+          "queryId": "3e0c0de0-4a5e-4d1b-9b7e-3e0000000016",
+          "alias": "pcb-maker-reports",
+          "order": 7
         }
       ]
     },
