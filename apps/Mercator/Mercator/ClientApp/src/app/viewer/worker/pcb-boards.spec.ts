@@ -164,12 +164,15 @@ describe('a connection between two boards', () => {
 
   it('gets the supply as well when it is marked as one, with no symbol for it', async () => {
     const open = await divided();
-    await open.change({ op: 'netMarks', nets: ['A'], supply: true });
-    expect(open.design.nets.find(({ name }) => name === 'A')).toMatchObject({ supply: true });
-    // A joins R1 and R2 alone, both on the first board: nothing new crosses.
+    await open.change({ op: 'netMarks', nets: ['C'], supply: true });
+    expect(open.design.nets.find(({ name }) => name === 'C')).toMatchObject({ supply: true });
+    // C joins R3 and R4 alone, both on the second board: nothing new crosses.
     expect(await carried(open, '', 'J1')).toEqual(['B']);
-    await open.send(['R2'], 'Display');
-    expect((await carried(open, 'Display', 'J2')).includes('A')).toBe(true);
+    await open.send(['R4'], '', 'Display');
+    expect(await carried(open, '', 'J1')).toEqual(['B', 'C']);
+    expect(await carried(open, 'Display', 'J2')).toEqual(['B', 'C']);
+    // B's, and none for C.
+    expect((await open.symbols()).map(([, signals]) => signals)).toEqual([1]);
   });
 });
 
@@ -189,7 +192,8 @@ describe('what the page shows of the connections', () => {
     expect(contact).toMatchObject({ name: 'B', supply: false, extra: false, users: [main, display], uses: ['used', 'used'] });
     expect(stacks[0].boards).toEqual([{ board: main, flipped: false }, { board: display, flipped: false }]);
     expect([waiting, apart]).toEqual([[], []]);
-    expect(nets.map(({ name }) => name).sort()).toEqual(['A', 'B', 'C']);
+    // The two pins at the ends of the chain are nets of their own.
+    expect(nets.map(({ name }) => name).sort()).toEqual(['A', 'B', 'C', 'Net-(R1-1)', 'Net-(R4-2)']);
     expect(await found(open, 'connectionFull', 'connectorMissing', 'connectorFrozen', 'supplyApart', 'netAcrossBoards', 'boardSymbolOpen')).toEqual([]);
   });
 
@@ -281,8 +285,14 @@ describe('a board connection symbol', () => {
   });
 
   it('is asked for where a signal goes from one board to another without one', async () => {
-    const open = await chain();
-    await open.send(['R3', 'R4'], { name: 'Display', copperLayers: 2 }, '', false);
+    const open = new OpenDesign(CHAIN);
+    await open.boards({ do: 'new', board: { name: 'Display', copperLayers: 2 } });
+    // Placed on the boards instead of sent to them: nothing cuts the net between R2 and R3.
+    const put = async (board: string, ...designators: string[]): Promise<string[]> =>
+      open.change({ op: 'arrange', place: (await open.ids(...designators)).map((part, at) => ({ part, at: [10 * (at + 1), 10], rotation: 0, bottom: false })), move: [] }, board);
+    await put('', 'R1', 'R2');
+    await put('Display', 'R3', 'R4');
+    expect(await open.partsOn()).toEqual({ '': ['R1', 'R2'], Display: ['R3', 'R4'] });
     const across = (await pcbCheck(open.host)).filter(({ code }) => code === 'netAcrossBoards').map(({ args }) => args[0]);
     expect(across).toEqual(['B']);
     expect(open.design.implementations[0].connections).toEqual([]);
