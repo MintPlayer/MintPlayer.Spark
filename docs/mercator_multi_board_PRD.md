@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D44 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D46 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D44, and Q2 (D11). Open: whether a moved header and another stack order follow D11's rule too (D37, D41), then Q4, Q5, Q7 and Q8, when sharing
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Open: Q4, Q5, Q7 and Q8, when sharing
   (#849) comes, and where enclosures stand in the project's 3D view.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
@@ -253,7 +253,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
     from the order and never stored.
   - **How it passes** depends on the connector (F29). With a stacking connector, the middle board only needs a pad on every pin. With a connector on each side, it needs tracks, which show
     up as unrouted lines.
-  - **Another order** computes everything again. On a board without tracks the change is made; on a routed or frozen board it waits in a list (D11).
+  - **Another order** computes everything again, and is made on every board (owner, "Q8: A"). Pins that now pass through a board are added there, and what is in the way is an error of its check
+    (D11). No track is removed. A frozen board waits.
   - **The check** also finds a pin that passes through a board which uses the same pin for something else: the classic clash of two shields.
   - **"Suggest an order"** tries them all (six boards have 720) and shows the three with the fewest passing pins. The user can fix a board at the top or the bottom, such as a display.
 
@@ -316,11 +317,26 @@ On the owner's regulator design, its enclosure and its project, with a second te
   rest is Claude's reading of it:
   - **It builds on what exists:** a tie remembers where its two sides last agreed, and moves the other side along with its tracks (UI D57, D43). Links already have conflicts
     that make an export ask first (PCB D22).
-  - **Possible on another board** means: inside its outline, on no other part, no new error in its check, its tracks can follow, and the board isn't frozen. On one's own board a
-    track that can't follow comes off (UI D53). On another board that counts as a conflict, so nobody loses tracks to somebody else's move.
-  - **On a conflict** the mover's board has the new place and the other keeps the old one. Both people see it, with the distance between the two. It ends when the other board makes
-    room and follows, or when the first move is taken back.
-  - On a board that somebody else holds, their tab tries the move (D40). The person there sees it happen, with a message.
+  - **The header always moves, on every board** (owner, 2026-12-19: "Q8: A"), and what is in the way is an error of that board's check, as when it grows (D11). So a stack's boards always line up,
+    and there is no state with two positions.
+  - **Tracks on the header follow when there is room** (UI D43). On the board where the user moves it, one that can't follow comes off (UI D53). On the other boards it stays where it was, and the
+    check reports it: nobody loses tracks to somebody else's move.
+  - **While dragging,** the result per board is shown: "Display: 5 errors". Ctrl+Z puts the header back on every board.
+  - **A frozen board doesn't move along.** There, and only there, the conflict is "the header is 2.54 mm off", and it ends when the board is unfrozen or the move is taken back.
+  - On a board that somebody else holds, their tab makes the move (D40). The person there sees it happen, with a message.
+
+- **D45 (owner, 2026-12-19) — A net is easy to follow, also through the board connections.** "It should be easy for the user to see which points a specific connection is connected to. [...] hovering a
+  connection lights up all pins in the same net." The details are Claude's:
+  - **Pointing at a wire, a pin, a pad, a track or a pin of the symbol** lights up its whole net: on every sheet, through every symbol (D44), on every board that is in view, and in 3D. It is one
+    net everywhere (D6), so the light doesn't stop at a symbol.
+  - **A label at the pointer says where it goes:** "SDA, 4 pins: U1.4 on Main, J2.5 to J4.5, U3.2 and R5.1 on Display".
+  - **A click keeps it lit,** also while moving to another tab. On a touch screen, which has no hover, a tap does this.
+  - **Both sides of a symbol show the net's name,** so the schematic can be read without pointing, and on paper.
+  - Selecting already lights up a net on the sheets and the board (`worker/pcb-probe.ts`). It has to learn about several boards.
+- **D46 (owner, 2026-12-19) — Unrouted lines lead to the header.** On a board, a net that goes to another one has the header's pin as one of its ends, so the unrouted line runs from the component to
+  that pin. This follows from D6 and D9 with two additions:
+  - **Before the header is placed** there would be no line at all, because the net has one pad there (F30). So the header is placed at the edge at once, and "what is left" names one that isn't.
+  - **At the header's pin** stands where it goes on: "Display, J4.5".
 
 ### 4.3 Suggest a split
 
@@ -466,9 +482,10 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Pass:** no save is refused, nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
     schematic. Ctrl+Z in one tab leaves the other's work alone. A track that joins two nets reaches the schematic in the other tab.
 - **S12 — The takeover** (F27). Reproduce it first: tab 1 adds a net, tab 2 takes over and draws a track. **Pass after the fix:** the net is still there.
-- **S13 — A shared header moves** (D37). **Pass:** it moves on a free board, gives a conflict on a board with no room and on a frozen one, and no board ever loses a track it didn't move.
+- **S13 — A shared header moves and grows** (D11, D37). **Pass:** it stands at the same place on every board that isn't frozen; what is in the way is in that board's check; no other board ever loses
+  a track; growing from 2×5 to 2×6 leaves the ten tracks it had connected.
 - **S14 — A stack in every order** (D41). Three boards with eight pins between them. **Pass:** for all six orders the table of used, passed and absent equals one made by hand. A pad that only
-  passes a pin gives no error. Changing the order 20 times leaves a routed board byte for byte as it was, until the user accepts.
+  passes a pin gives no error. Changing the order 20 times and back removes no track, and ends where it began.
 
 ## 7. Milestones
 
@@ -477,7 +494,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
 | **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | S15 | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
-| **M3** | **Connections.** D9–D17, D37, D41; ribbon and stacked boards first | S5, S6, S13, S14 | L |
+| **M3** | **Connections.** D9–D17, D37, D41, D45, D46; ribbon and stacked boards first | S5, S6, S13, S14 | L |
 | **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
 | **M5** | **Suggest a split.** D18, D19 | S10 | M |
 | **M6** | **More.** JST, wires and flat cable; cable drawing; the same board several times; panels (D33–D35) | | M |
@@ -532,7 +549,9 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     The owner, on Claude's details: "It's not a real copy of a layout, but updating the positions according to another layout - yes, your interpretation is correct."
   - **Connectors on the schematic:** a hybrid, the board connection symbol (D44). Claude added the exception for supplies: without it GND would make every schematic one block. The owner added that a symbol must split the circuit completely.
   - **Who places the symbols:** Mercator suggests, the user accepts (D44).
-  - **A full header:** it grows by itself, also on a routed board, and the conflicts go to the board's check (D11). Claude proposed to wait on routed boards.
+  - **A full header:** it grows by itself, also on a routed board, and the conflicts go to the board's check (D11). Claude proposed to wait on routed boards. **The same
+    rule** holds for a header that moves and for another stack order ("Q8: A": D37, D41).
+  - **Two notes of the owner:** a net lights up as a whole when pointed at (D45), and unrouted lines lead to the header (D46).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
 - **2026-12-19** — The owner's request (§1). Eight read-only investigators: the model and sync, splitting and connections, 3D and enclosure, projects, and four on other
