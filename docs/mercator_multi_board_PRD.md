@@ -1,7 +1,7 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D47 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
-questions that change the plan are in §5.
+**Status (2026-12-19):** researched and grilled, nothing built. D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
+decision in §4 is Claude's and open to the owner's override.
 
 This file is both the PRD and the plan. It builds on:
 - `docs/mercator_pcb_PRD.md` ("PCB" below): the design, its board and the live sync (PCB D4), projects (PCB D21), links (PCB D22);
@@ -12,11 +12,11 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Sharing (#849) comes after this work.
-  Open: Q7 (pull requests, and their order).
-- **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
-- The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
-  (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
+- **NOW:** the grill is done (§11), and every question of §5 is answered.
+- **Next:** the first pull request (§7): the spikes S1 to S4, S11 and S12, then M1 and M2. A spike that fails changes §4 before anything is built on it.
+- Sharing (#849) is not part of this work, and not soon.
+- The eleven investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
+  (`mb-1` to `mb-11`, `mb-*.png`). Nothing from there enters the repository.
 
 ## 1. Goal
 
@@ -39,28 +39,31 @@ The owner, 2026-12-19:
 **Done when:**
 - one schematic feeds two or more boards of different sizes, and each board can be ordered by itself;
 - a net that runs from one board to another always has a pin in a connector on both, or the check says which net has none;
-- a change in the schematic still reaches every board at once, as one undo step for somebody who works alone (D40);
+- a change in the schematic reaches every board of the open implementation at once, as one undo step for somebody who works alone (D40), and the other implementations when they open (D42);
 - two people work on two boards of one design at the same time, and neither loses anything;
 - the enclosure shows in 3D as a real case, with its boards in it and an opening at each connector, and can be printed;
 - the project page shows schematic, boards and enclosures with the state of every link between them, also on a phone.
 
 ### 1.1 What a user does
 
-- **SC1** Draws one schematic: a microcontroller, a sensor, a display and a power supply. Adds a second board, "Display", of 60 × 30 mm. Selects the
-  display and its resistors on the sheet and sends them to it. They leave the main board and wait at the new one.
-- **SC2** Opens "Connections". It says that 6 nets run between Main and Display, and offers a 2×5 ribbon cable. One click puts a header on each board,
-  with the nets on its pins.
-- **SC3** Adds a button on the display board later. The new net takes a spare pin of the cable by itself, and a message says so.
-- **SC4** Adds four more. The connector is full. Mercator doesn't change the footprint on its own: "J3 and J4 need 2 more pins" waits in the list, with a
-  button.
-- **SC5** Has 60 parts and no idea how to divide them. "Suggest a split" shows two boards with 7 nets between them. The user pins the USB socket to the
-  main board, asks again, and accepts.
-- **SC6** Opens "Enclosure" and sees the case in 3D with both boards in it, one above the other, and an opening at the USB socket. Moves the socket on the
+- **SC1** Draws one schematic: a microcontroller, a sensor, a display and a power supply. Selects the six wires to the display, right-clicks and picks "Insert board connection". The symbol
+  stands in the wires, and says that LED_K still joins the two sides. One click adds that wire (D44).
+- **SC2** Adds a board "Display" of 60 × 30 mm to the implementation "Product" and sends the display to it. Its resistors go along, because they are in the same block. A 2×5 header stands on both boards
+  at once, with seven signals, GND and 3V3 on its pins, and unrouted lines lead to it.
+- **SC3** Adds a wire through the symbol later. It takes the last free pin by itself, and a message says so.
+- **SC4** Adds another. The header grows to 2×6 on both boards. On Display it now touches a track: the check says so, and the message leads there (D11).
+- **SC5** Has 60 parts and no idea how to divide them. "Suggest a split" shows where the circuit can be cut, two boards and seven signals between them. The user keeps the USB socket on the main
+  board, asks again, and accepts.
+- **SC6** Points at SDA on the schematic. It lights up through the symbol and on both boards, and a label names its three pins and the way between them (D45).
+- **SC7** Makes a second implementation, "Prototype", with one large board and through-hole parts. The symbol does nothing there, and no header comes.
+- **SC8** Stacks three boards. Swaps the upper two: a pin that only the top one needs now passes through the middle one (D41).
+- **SC9** Has the same design open in two tabs, and lays out Main in one while drawing the schematic in the other (D40).
+- **SC10** Opens "Enclosure" and sees the case in 3D with both boards in it, one above the other, and an opening at the USB socket. Moves the socket on the
   board: the opening goes along.
-- **SC7** Exports the case and its lid, and prints them.
-- **SC8** Starts from "New project": a name, two boards, an enclosure. The project page shows the four, with the links between them.
-- **SC9** Freezes a board because it is ordered. The project page shows "3 changes waiting" on that link.
-- **SC10** Opens the project in 3D: two enclosures with a cable between them. Presses "Enclosures" and only the boards and the cables are left (D36).
+- **SC11** Exports the case and its lid, and prints them.
+- **SC12** Starts from "New project": a name, two boards, an enclosure. The project page shows the four, with the links between them.
+- **SC13** Freezes a board because it is ordered. The project page shows "3 changes waiting" on that link.
+- **SC14** Opens the project in 3D: two enclosures with a cable between them. Presses "Enclosures" and only the boards and the cables are left (D36).
 
 ## 2. Findings
 
@@ -152,10 +155,10 @@ On the owner's regulator design, its enclosure and its project, with a second te
 ## 3. The shape of it
 
 - **A design** holds one schematic and one or more **implementations** (D42).
-- **An implementation** is one way to build the whole schematic. It has one or more **boards**, and every component of the schematic is on exactly one of them.
+- **An implementation** is one way to build the whole schematic. It has one or more **boards**. Every component of the schematic is on exactly one of them, or marked "on no board" (D3).
 - **A connection** joins boards of one implementation: two or more connectors, a cable or none, and a table of which net is on which pin.
 - **A stack** is an order of boards in one implementation (D41).
-- **An enclosure** is a drawing, as now (UI D56). It shows one or more boards, and it can have a **case**: a few numbers from which Mercator builds the solid.
+- **An enclosure** is a drawing, as now (UI D56). It shows one or more boards, and it can have a **case**: a few numbers from which Mercator builds the solid, or a STEP file (D47).
 - **A project** groups them and shows how they hang together. It holds no data of its own.
 
 ```
@@ -169,7 +172,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
                   └─▶ Board "Sensor"  ──follows──▶ Enclosure "Sensor box"
 ```
 
-## 4. Decisions (proposed; the owner overrides)
+## 4. Decisions
 
 ### 4.1 Several boards in one design
 
@@ -181,7 +184,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
 - **D38 (owner, 2026-12-19) — One schematic feeds any number of PCB layouts.** "One schematic should be able to have several PCB-layouts. Or said differently: Add a PCB layout =>
   choose a schematic to source from."
   - It covers both meanings of §1's "multiple PCBs or multiple PCB layouts": other parts on another board, and the same parts laid out in another way. D42 keeps the two apart.
-  - Each layout is an item of its own on the project page (D26). To the editor it is in the schematic's document (D1), so it follows the schematic live.
+  - Each layout is an item of its own on the project page (D26). To the editor it is in the schematic's document (D1), so it follows the schematic live while its implementation is open (D42).
 - **D42 (owner, 2026-12-19) — Implementations.** "In one project, we have multiple 'implementation's, an implementation has multiple boards, an implementation must contain all
   components, a component can be sent to another board within the same implementation". What follows from it is Claude's:
   - **One clear rule:** a component is on exactly one board *per implementation*. So "which board is R5 on?" always has an answer, and the same part on two boards of one implementation
@@ -190,10 +193,13 @@ On the owner's regulator design, its enclosure and its project, with a second te
     A component may also be marked "on no board" (D3).
   - **An implementation is what is ordered and built:** the parts list, the connections, the stack, the enclosures and the 3D view of the set are per implementation.
   - **A component can have another footprint per implementation:** through-hole on the prototype, SMD on the product. Without that, two implementations could only differ in where parts stand.
+  - **A new design has one implementation with one board,** and so does an imported one (EAGLE, EasyEDA). The word "implementation" doesn't show until there is a second, so a design with a single
+    board looks as it does now.
   - **A new one** starts empty (and D43 brings over what is the same), as a copy of another, or from "Suggest a split" (D18), which then never touches what exists.
   - **Better than Claude's own proposal,** versions of a single board: that one needed a mark for which version is in use, and couldn't hold two ways to divide the parts.
-  - **How it is stored:** the schematic, and every board, as a stored part with a version of its own, under one design. That also gives D40 what it needs, and a design with many
-    implementations only loads the one that is open. An implementation that isn't open takes the schematic's changes when it opens, and the project page shows that it is behind.
+  - **How it is stored:** the schematic, every implementation and every board, each as a stored part with a version of its own, under one design. That also gives D40 what it needs, and a design with many
+    implementations only loads the one that is open. An implementation that isn't open takes the schematic's changes when it opens, and ends where it would have ended if it had been open (S1). Until then the
+    project page shows that it is behind.
   - Not to be confused with the *variants* that exist: those say which parts are fitted on a board that stays the same.
 - **D43 (owner, 2026-12-19) — Implementations don't share boards; a tool takes a layout over.** "If users want the same layout from another implementation, they just use a button/tool,
   pick another implementation, pick the other pcb layout from that implementation, then the tool copies the positions of each component that lives on both boards."
@@ -203,43 +209,46 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it leaves:** components that are only on this board stay where they are. With another footprint (D42) the place comes over and the tracks don't.
   - **It shows first what it will do,** on the board: what moves, what stays, and what would come to stand on something else. Then it is one undo step.
   - **Again later:** used a second time it lists only what differs since, so a change on one Main reaches the other with two clicks. A locked component stays.
-  - Nothing like it exists yet. It also serves two boards of one implementation when parts were moved between them.
+  - **Headers that Mercator made** belong to one implementation (D9), so they have no counterpart by id. One is only taken over when it carries exactly the same signals.
+  - Nothing like it exists yet.
 - **D39 (owner, 2026-12-19) — No backward compatibility.** PCB designs saved before this need not open afterwards. A design from before gets a clear message, never a half-read
   board. Ordinary drawings are not touched by any of this.
   - The owner: "We can still rearrange the data structure in the database. The stored documents can be deleted for now." What goes, and when, is listed and confirmed before the deploy that
     needs it: sign-up is open, so there may be designs of others by then.
+  - Enclosures, projects, components and libraries stay. A link to a design that was deleted says "source gone", as now.
 - **D2 — Every board is a layout of its own, and none is special.** Tabs, side-by-side panes, saving in parts and undo all work per layout already. Because of D39 the first board
   need not stay in model space, so no code has to ask whether it has the first board or another. S1 tries a layout against a plain block, and decides.
-- **D3 — A part's board, per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what the
-  KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
+- **D3 — The board of a block (D44), per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what
+  the KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
+  - A block can stand on several sheets. Their choice counts only when they all say the same board; otherwise the block waits, and the list says why.
   - "On no board" is a choice too, for a loudspeaker or a battery: such a part stays in the parts list and gives no "still to place".
 - **D4 — What belongs to the design, to an implementation, and to a board:**
 
   | The design | An implementation | Each board |
   |---|---|---|
-  | nets, net classes, pairs, length groups | its boards, and which part is on which | outline and its link to an enclosure |
-  | components, variants | connections and stacks | rules, thickness, finish, colours, stack-up |
-  | grid and units | other footprints, swapped pins | fab, Freeze, exclusions |
+  | nets, net classes, pairs, length groups | its boards, and which block is on which | outline and its link to an enclosure |
+  | components, variants | connections with their connectors, stacks, panels | rules, thickness, finish, colours, stack-up |
+  | board connection symbols, supplies, what stays together | other footprints, swapped pins | fab, Freeze, exclusions |
+  | grid and units | where its enclosures stand in 3D | |
 
   - Every board stands in one list. There is no migration (D39).
 - **D5 — A board says which copper layers it uses.** The document has the layers of the thickest board, and a 2-layer board uses the top and the bottom of them.
   The layer list shows the active board's. S3 proves it.
-- **D6 — A net is one net on all boards.** Each board sees only its own pads, so it never asks for a track to another board. The design's check asks the other
-  question: a net on two boards must run through a connection (D16). That takes the danger out of shared names (F21): GND on two boards without a wire
-  between them is an error, with a button to add it.
-- **D7 — The schematic shows which board a part is on:** a colour per board and its name, with a switch. No other tool found does this (F19). A colour never stands
+- **D6 — A net is one net on all boards.** Each board sees only its own pads, so it never asks for a track to another board. A signal only reaches another board through a symbol (D44), and a
+  supply through the pins that every connector gets for it. That takes the danger out of shared names (F21): GND on two boards that nothing joins is an error, with a button to add it.
+- **D7 — The schematic shows which board a part is on** in the chosen implementation: a colour per board and its name, with a switch. No other tool found does this (F19). A colour never stands
   alone: the name is in the properties and on hover.
 - **D8 — "Send to board"** takes the whole block of what is selected (D44), and lights it up first. It works on a selection, from a sheet or a board, and from the tray. Tracks between the moved parts go along; tracks to what stays are
   removed. One undo step.
 
-- **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic, with the nets, components
-  and connections, and each PCB layout.
+- **D40 — Several people at once: each part of the design has one writer** (the owner's condition on Q1; this way of doing it is Claude's). The parts are the schematic with its nets and
+  components, each implementation with its division, connections and stacks, and each board.
   - **Alone, nothing changes.** Whoever starts editing takes every part that is free. A change in the schematic then still reaches all boards as one undo step.
   - **With others,** a part that somebody holds is theirs. The schematic's change reaches their board within a second, worked out in *their* tab, as a step of its own there. The result is the
     same, because the sync only depends on the document.
   - **The price:** for a board that somebody else holds, undoing the schematic's change is a new change that follows the same way, not the same undo step.
-  - **From a board to the schematic:** some work on a board changes the schematic too (a track that joins two nets, a swapped pin, a part placed on the board first). When somebody else
-    holds the schematic, that change goes to their tab as a request, which does it when it can and otherwise makes a conflict (S11).
+  - **From a board to the rest:** some work on a board changes another part too. A track that joins two nets, and a part placed on the board first, change the schematic. A swapped pin and a shared
+    header that moves (D37) change the implementation. When somebody else holds that part, the change goes to their tab as a request, which does it when it can and otherwise makes a conflict (S11).
   - **What has to change:** nets, components and rules become records of their own instead of one value in the head; the server accepts saves that touch different parts; new handles and ids
     come from a range per tab.
   - **Two people** also need sharing (#849): today only the account that made a design can open it. Until then everything is built and tested with two tabs of one account.
@@ -247,7 +256,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
 
 ### 4.2 Connections between boards
 
-- **D41 — A stack is a thing of its own** (the owner's second case; the model is Claude's): an ordered list of boards, with for each which side is up and the distance to the next.
+- **D41 — A stack is a thing of its own** (the owner's second case; the model is Claude's): an ordered list of boards, with for each which side is up. The distance to the next follows from the connector (D14).
   - **Its connectors belong to the stack,** not to two boards. They have one position, which every board takes over (D37).
   - **Per board, Mercator works out for each pin** whether it is used, passes through, or isn't there. A pin passes through the boards that stand between two boards that use it. It is computed
     from the order and never stored.
@@ -276,7 +285,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
     its two sides any more. All symbols count together, because with boards in a triangle no single one divides by itself.
     - **While it isn't complete** the symbol is marked as an error, names what still joins its sides ("LED_K, between U2 and R5") and can add those wires. Its two sides are one block until then,
       so nothing can be sent to another board through a half-finished symbol.
-    - **A later wire that joins the two sides again** gives the same error. If the sides are on different boards already, the parts stay where they are and the check reports it.
+    - **A label counts as a wire:** a net label with the same name on both sides joins them around the symbol.
+    - **A later wire or label that joins the two sides again** gives the same error. If the sides are on different boards already, the parts stay where they are and the check reports it.
   - **Mercator may suggest where a symbol goes, and the user accepts** (owner: B of three). "Send to board" without a symbol in between lights up the fewest wires that have to be cut and offers to
     insert one. "Suggest a split" does it for the whole schematic. Nothing is drawn before it is accepted, and then it is one undo step.
     - **Keep together:** the fewest wires can be the wrong place, such as through a crystal. Parts and nets can be marked to stay together; Mercator does so itself for a crystal with its
@@ -285,19 +295,22 @@ On the owner's regulator design, its enclosure and its project, with a second te
     when the blocks are worked out. The split (D19) divides a handful of blocks instead of hundreds of components.
 - **D9 — A connection is an object of an implementation,** with a name, its kind, its connectors (two or more: a ribbon can have three plugs), a pin table (pin, net) and
   for a cable its type and length.
-  - Its connectors are ordinary parts on their boards. They reach the nets through the same netlist as every other part, so the sync, the router,
-    the parts list and the checks need nothing special.
+  - **Its connectors are parts on their boards, but not in the schematic.** What a board gets to follow is therefore the schematic's components *and* the connectors of its implementation. Without that
+    the sync would take them off, because it removes every footprint that the schematic doesn't have (`pcb-board-sync.ts:47`). From there on the router, the parts list and the checks treat them
+    as any other part.
+  - They get their names (J2, J3) from the same numbering as the schematic's parts, so no name is given twice.
 - **D10 — The connector itself stands on the boards only.** The schematic has the symbol (D44). An ordinary connector on the schematic, such as a USB socket or a power input, is a component like
   any other and is in every implementation.
 - **D11 (owner, 2026-12-19) — Mercator changes the header by itself, and the board's check shows what is in the way.** "We probably need to leverage on the pcb conflicts feature
   (traces too close, header intersects a trace, ...) and let the user resolve the conflicts that pop up after the header grows automatically". The details are Claude's:
-  - **A new signal** takes a free pin. With none left the header grows to the next size of its family, on both boards (and the cable with it), also when they are routed.
+  - **A new signal** takes a free pin. With none left the header grows to the next size of its family, on every board it joins (and the cable with it), also when they are routed.
   - **It grows away from pin 1,** so every pin that was there stays in its place with its track. Only the new pins can land on something.
   - **No track or part is removed or moved for it.** What is in the way becomes an error of the check, as if the user had put the header there: too close, on a track, on a part, over the edge. The
     check of those boards runs at once; the message names them and the number of errors, and leads there. FAB already tells what the check finds before it makes the files.
   - **A signal that has a pin never changes pin by itself:** somebody may have made the cable. A pin that is no longer used becomes free, and a header never shrinks by itself.
   - **At the largest size of its family** it can't grow. The signal then waits in the list, where the user picks another connector or a second one.
-  - **A frozen board takes no changes** (PCB D4): they wait, and are counted.
+  - **A frozen board takes no changes** (PCB D4): they wait, and are counted. Its header keeps its size while the others grow, so the check says "J3 has 10 pins on Main, which is frozen, and J4
+    has 12". Main may be ordered already: then the user takes another free pin, a second connector, or a new board.
 - **D12 — The pin order is worked out from the footprints, never assumed.** Which pin meets which depends on the side of the board, the way the plug is turned
   and, for a flat cable, the side of its contacts. Mercator computes it from the pads' real places. A kind of cable that S4 can't prove is not offered
   automatically.
@@ -308,17 +321,18 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - Ratings differ per maker (1 to 4 A for a 2.54 mm header), so the figure is a careful default that the user can change, shown as such.
 - **D15 — Kinds, in this order:** boards plugged into each other and 2.54 mm ribbon cables; then cables with JST plugs, and loose wires; then flat cable (FFC), which
   has the most ways to go wrong.
-- **D16 — The design's check** lists, beside ERC and DRC: a net that crosses without a connection; two connectors that don't mate; pins that don't agree; too little
-  current; a supply with no source on a board; spare pins used up; a cable shorter than the way between its ends (with an enclosure).
+- **D16 — The design's check** lists, beside ERC and DRC: a symbol that doesn't split the circuit (D44); a component without a board; two connectors that don't mate; pins that don't agree; too little
+  current; a supply with no source on a board; a header that can't grow any more (D11); a cable shorter than the way between its ends (with an enclosure).
 - **D17 — A connection is visible where you work:** a "Connections" window with the pin tables; on the schematic each pin of the symbol (D44) says where it goes in the chosen implementation ("Display,
-  J2 pin 5"), or "same board"; on a board, its name at the connector. Choosing a net lights it up on every board.
+  J4 pin 5"), or "same board"; on a board, its name at the connector. Choosing a net lights it up on every board.
 
 - **D37 (owner, 2026-12-19) — A shared connector has one position, and a move is tried on every board.** "Attempting a move, and if not possible, causing a 'conflict'". The
   rest is Claude's reading of it:
-  - **It builds on what exists:** a tie remembers where its two sides last agreed, and moves the other side along with its tracks (UI D57, D43). Links already have conflicts
+  - **Shared means plugged into each other:** a stack, or two boards on one header. The two plugs of a cable each have a place of their own, and moving one does nothing to the other board.
+  - **It builds on what exists:** a tie remembers where its two sides last agreed, and moves the other side along with its tracks (UI D57, UI D43). Links already have conflicts
     that make an export ask first (PCB D22).
   - **The header always moves, on every board** (owner, 2026-12-19: "Q8: A"), and what is in the way is an error of that board's check, as when it grows (D11). So a stack's boards always line up,
-    and there is no state with two positions.
+    but for a frozen one (below).
   - **Tracks on the header follow when there is room** (UI D43). On the board where the user moves it, one that can't follow comes off (UI D53). On the other boards it stays where it was, and the
     check reports it: nobody loses tracks to somebody else's move.
   - **While dragging,** the result per board is shown: "Display: 5 errors". Ctrl+Z puts the header back on every board.
@@ -327,9 +341,9 @@ On the owner's regulator design, its enclosure and its project, with a second te
 
 - **D45 (owner, 2026-12-19) — A net is easy to follow, also through the board connections.** "It should be easy for the user to see which points a specific connection is connected to. [...] hovering a
   connection lights up all pins in the same net." The details are Claude's:
-  - **Pointing at a wire, a pin, a pad, a track or a pin of the symbol** lights up its whole net: on every sheet, through every symbol (D44), on every board that is in view, and in 3D. It is one
+  - **Pointing at a wire, a pin, a pad, a track or a pin of the symbol** lights up its whole net: on every sheet, through every symbol (D44), on every board that is in view, and from M5 in 3D, where nothing can be pointed at yet (F16). It is one
     net everywhere (D6), so the light doesn't stop at a symbol.
-  - **A label at the pointer says where it goes:** "SDA, 4 pins: U1.4 on Main, J2.5 to J4.5, U3.2 and R5.1 on Display".
+  - **A label at the pointer says where it goes:** "SDA, 3 pins: U1.4 on Main, then J2.5 and J4.5, to U3.2 and R5.1 on Display".
   - **A click keeps it lit,** also while moving to another tab. On a touch screen, which has no hover, a tap does this.
   - **Both sides of a symbol show the net's name,** so the schematic can be read without pointing, and on paper.
   - Selecting already lights up a net on the sheets and the board (`worker/pcb-probe.ts`). It has to learn about several boards.
@@ -341,12 +355,13 @@ On the owner's regulator design, its enclosure and its project, with a second te
 ### 4.3 Suggest a split
 
 - **D18 — Mercator proposes, the user accepts.** The user says how many boards and how large, or leaves the size open. The proposal shows the parts per board, the
-  nets between them and the pins that takes. Nothing changes until it is accepted, and then it is one undo step.
-  - **What the user can fix:** a part, a sheet or a selection to a board; parts that stay together; a board that takes no more parts; few connections against
+  nets between them and the pins that takes. Nothing changes until it is accepted, and then it is a new implementation (D42), in one undo step.
+  - **What the user can fix:** a block or a sheet to a board; parts that stay together; a board that takes no more parts; few connections against
     evenly filled boards.
   - The same input gives the same answer.
-- **D19 — How:** small parts first join the chip they serve. Groups are then moved between boards as long as that saves connector pins, within each board's area
-  (the Fiduccia–Mattheyses method). Ground and supplies don't count while dividing; their pins are added after. Each board is then arranged by Place all.
+- **D19 — How:** it divides blocks (D44). Where there are no symbols yet, the crystal, the pairs and what the user keeps together are joined first, and every other signal may be cut. Blocks are then
+  moved between boards as long as that saves connector pins, within each board's area (the Fiduccia–Mattheyses method). Supplies don't count while dividing; their pins are added after. Each board
+  is then arranged by Place all, and the symbols it needs are part of the proposal.
   - **Why this one:** it counts what matters, pins in a connector, and respects the areas. Our annealing (Place all) doesn't guarantee those.
   - It is written in Polyglot, as the rest of the PCB core is (PCB D16).
 
@@ -382,8 +397,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - It is the same 3D view as a board's and an enclosure's (D23), with more in it: every board, every enclosure, and the cables between them.
   - **What it needs:** a board's 3D is computed by the editor's worker from an open document (`worker/pcb-board-3d.ts`), so the project's view reads its documents one after the
     other, read-only and without an edit lock. The links already read other documents that way (`links/document-links.ts`, `readSource`).
-  - It shows one implementation at a time, with a choice of which (D42): two of them together would show every part twice.
-  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and the implementation remembers it. With the enclosures hidden
+  - It shows one implementation of each design, with a choice of which (D42): two of them together would show every part twice.
+  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and the implementation remembers it: that one change is saved, when nobody else holds the implementation. With the enclosures hidden
     the boards stay where they were.
 - **D47 (owner, 2026-12-19) — A bought case too.** The case that Mercator makes comes first, then one that the user loads as a STEP file. It belongs to the enclosure, as the made one does.
   - **The same for both:** the 3D view, where the boards stand (D21) and the checks (D24). The STEP reader exists already, for the 3D models of parts (`viewer/pcb/board3d-models.ts`).
@@ -392,25 +407,25 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **The holes to drill** come from the enclosure's drawing, at true size, with the connectors' places (UI D57).
   - It is checked by its real surface and not by its box, because the boards are inside that box. S8 measures what that takes.
 - **D24 — Checks in 3D:** a part touches the lid, a wall or another board; a connector doesn't reach its opening; a post stands under a part. Generated bodies are
-  exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box.
+  exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box, a bought case by its surface (D47).
 - **D25 — Files for printing:** STL and 3MF, case and lid apart, each one closed solid (F24). S7 says whether our own building blocks are enough. Otherwise
-  `manifold-3d` joins them (Apache-2.0, 0.8 MB unpacked, loaded only when needed). STEP for the case is not in this work: it needs a library of several MB.
+  `manifold-3d` joins them (Apache-2.0, 0.8 MB unpacked, loaded only when needed). Writing a case as STEP is not in this work: it needs a library of several MB. Reading one is (D47).
 
 ### 4.5 Projects
 
 - **D26 — The project page becomes an overview in columns:** schematic, boards, enclosures, with the boards in a frame per implementation (D42). The line between two says what it is and how it stands: in step, changes
   waiting (with their number), frozen, source gone, conflicts. Cables run between boards.
+  - The number is known for a frozen board. An implementation that isn't open only says "behind": nobody has worked out its changes yet (D42).
   - On a phone the columns stand under each other, and each card lists its links as chips. The lines are left out there.
   - Components and libraries stay a list below.
   - Every card is a real link, and opens the right tab (`?view=`).
-- **D27 — The editor states what a document holds, as it states its links** (PCB J2): for a design its boards (name, size, parts, changes waiting, frozen) and its
-  connections; for an enclosure, its case. So the server still reads no drawing (F17).
-  - A design saved before this shows as one card until it is saved again.
+- **D27 — The editor states what a document holds, as it states its links** (PCB J2): for a design its implementations, with their boards (name, size, parts, changes waiting, frozen)
+  and connections; for an enclosure, its case. So the server still reads no drawing (F17).
 - **D28 — A project stays a grouping, without data of its own.** Cables belong to the implementation, places to the enclosure. A document can be in several projects (PCB D21), and
   data in the project would then differ per project.
   - A cable between two *designs* is therefore not possible yet (§9).
-- **D29 — "New project" asks what to start with:** a name, how many boards, an enclosure or not. "New" on the page offers a board, an enclosure and a drawing, asks for the
-  name, and opens what it made.
+- **D29 — "New project" asks what to start with:** a name, how many boards, an enclosure or not. The boards come in one implementation. "New" on the page offers an enclosure, a drawing and a PCB layout,
+  and opens what it made. For a layout it asks which schematic it comes from, as the owner put it (D38), or makes a new one, and which implementation it goes in.
 - **D30 — The lists show it too.** My drawings and PCB designs get a column with the project and the linked documents, with the same state. The editor shows the
   project's name beside the drawing's, as the way back (F6).
 - **D31 — The page is live:** a save in another tab shows within two seconds.
@@ -428,13 +443,13 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it costs at the fab:** JLCPCB charges extra for different designs that come apart, and counts boards in one outline with only printed lines as one design (its help page, 2026-12-19). It doesn't publish
     the amount, so Mercator shows the number of designs and not a price.
   - **Only boards that can be made together:** the same number of layers, thickness, copper, finish and colours. Mercator names the one that doesn't fit.
-  - **The panel follows its boards.** It is made from them each time its files are made, and holds only their places.
+  - **The panel follows its boards.** It is made from them each time its files are made. The implementation keeps only their places.
 - **D35 — A cable drawing** from a connection: both plugs, pin 1, the length, the wires.
 
 **Ideas left for later**, best first: a front panel made as a board; vents, text and light guides in the case; a system
 diagram made from the connections.
 
-## 5. Questions for the owner
+## 5. Questions for the owner, all answered
 
 A smaller choice that comes up later follows the owner's rule from #850: "The most advanced experience".
 
@@ -456,7 +471,8 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
 - **Q6 — "Multiple PCBs or multiple PCB layouts": did you also mean several layouts of the same board,** such as one with large parts and one with small? **Answered: yes, from the start** (D38).
   - A: later; copying the design does it meanwhile, without the sync. **Recommended**.
   - B: now. The same part then stands on more than one board, which every check and parts list must understand.
-- **Q7 — One pull request, or one per milestone?** **Recommended:** one per milestone, as for the PCB stages (PCB D23). Each is useful by itself.
+- **Q7 — One pull request, or one per milestone?** **Answered: one per milestone, with the first two together** (§7), so that no version goes live in which a schematic can be divided over boards
+  that can't be connected.
 - **Q8 — Panels with different boards?** **Answered: yes, as the last milestone** (D34). PCB §6 left panels to the fabs. They do that for copies of one board, but a mix of boards is yours to make.
   **Recommended:** yes, as the last milestone.
 
@@ -468,7 +484,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Pass:** a board's checks, fabrication files and 3D are byte for byte the same whether it is alone in the design or one of three. Each board shows only its own
     parts. A DWG export and import keeps them all.
   - **And its size:** with 3 boards of 2,000 pads each, an edit and its sync stay under 50 ms.
-- **S2 — A part that moves to another board** (D3, D8). **Pass:** one Ctrl+Z brings back the footprint, its nets and its tracks; the tray of the right board shows it; no
+  - **And an implementation that was closed** during 20 changes of the schematic opens as the same boards as one that was open (D42). A header that Mercator made is still on its board after a sync (D9).
+- **S2 — A block that moves to another board** (D3, D8). **Pass:** one Ctrl+Z brings back its footprints, their nets and their tracks; the tray of the right board shows it; no
   board asks for a track to another.
 - **S3 — A 2-layer and a 4-layer board in one design** (D5). **Pass:** each has the right number of copper files, the right 3D and the right layers in the list, and
   vias go no further than their own board.
@@ -478,8 +495,8 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   - **Fail for a kind:** that kind is not made automatically; the user fills in the table.
 - **S5 — Connector data from the library** (D14). **Pass:** of 100 footprints sorted by hand, at least 95 are read right and the rest say "unknown". None is wrong
   about plug or socket.
-- **S6 — A connection that stays right** (D11). A script adds, renames and removes nets, swaps pins, moves parts and undoes it all. **Pass:** no net ever changes pin by itself, each
-  open question shows once, and undo ends exactly where it began.
+- **S6 — A connection that stays right** (D11). A script adds, renames and removes nets, swaps pins, moves parts and undoes it all. **Pass:** no net ever changes pin by itself, the
+  header grows when it is full, and undo ends exactly where it began.
 - **S7 — A printable case** (D20, D25). A rounded outline, four posts, two openings, a lid. **Pass:** case and lid are closed solids (every edge has two faces), built
   in under 100 ms, and open in PrusaSlicer without repair. Built with our own pieces first, then with `manifold-3d`.
 - **S8 — Two boards and a case in 3D** (D21–D23). Measure first what one board takes today, because nobody has. **Pass:** the enclosure shows two 30-part boards within 2 s, and moves
@@ -488,56 +505,57 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   with waiting changes at a glance.
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
   pins than the best of 1,000 random tries; on the sample, no more than a split made by hand.
-
-- **S15 — Blocks** (D44). The owner's regulator and the 30-part sample, with symbols on chosen wires. **Pass:** the blocks equal those found by hand; without supplies left out each is a single
-  block, with it they divide; an incomplete symbol names every net that still joins its sides, also with three boards in a triangle; both sides on one board give the same board as without the symbol.
-- **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored. Two tabs each make 200 changes at once, in their own part.
+- **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored; it stays as an automated test. Two tabs each make 200 changes at once, in their own part.
   - **Pass:** no save is refused, nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
     schematic. Ctrl+Z in one tab leaves the other's work alone. A track that joins two nets reaches the schematic in the other tab.
 - **S12 — The takeover** (F27). Reproduce it first: tab 1 adds a net, tab 2 takes over and draws a track. **Pass after the fix:** the net is still there.
 - **S13 — A shared header moves and grows** (D11, D37). **Pass:** it stands at the same place on every board that isn't frozen; what is in the way is in that board's check; no other board ever loses
   a track; growing from 2×5 to 2×6 leaves the ten tracks it had connected.
 - **S14 — A stack in every order** (D41). Three boards with eight pins between them. **Pass:** for all six orders the table of used, passed and absent equals one made by hand. A pad that only
-  passes a pin gives no error. Changing the order 20 times and back removes no track, and ends where it began.
+  passes a pin gives no error. Changing the order 20 times and back removes no track, and the table ends where it began. (A header may stay larger: it never shrinks by itself, D11.)
+- **S15 — Blocks** (D44). The owner's regulator and the 30-part sample, with symbols on chosen wires. **Pass:** the blocks equal those found by hand; without supplies left out each is a single
+  block, with it they divide; an incomplete symbol names every net that still joins its sides, by a wire or a label, also with three boards in a triangle; both sides on one board give the same board as without the symbol.
 
 ## 7. Milestones
 
-| | What | Spikes | Size |
-|---|---|---|---|
-| **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
-| **M1a** | **Several boards.** The new storage (the first half of D40), D1–D8, D32, D38, D39, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | S15 | L |
-| **M1b** | **Working at the same time.** The second half of D40: a lock per part, the sync in the tab that holds the board, requests to the schematic | S11 | L |
-| **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
-| **M3** | **Connections.** D9–D17, D37, D41, D45, D46; ribbon and stacked boards first | S5, S6, S13, S14 | L |
-| **M4** | **The enclosure and the project in 3D.** D20–D25, D36, then D47 | S7, S8 | L |
-| **M5** | **Suggest a split.** D18, D19 | S10 | M |
-| **M6** | **More.** JST, wires and flat cable; cable drawing; the same board several times; panels (D33–D35) | | M |
+| | What | Spikes | Size | Pull request |
+|---|---|---|---|---|
+| **M0** | The spikes that decide the foundation. Revise §4 from their answers | S1–S4, S11, S12 | M | 1 |
+| **M1** | **Several boards.** The new storage (the first half of D40), D1–D8, D32, D38, D39, D42–D44. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1). The takeover fixed (F27) | S15 | L | 1 |
+| **M2** | **Connections.** D9–D17, D37, D41, D45, D46; stacked boards and ribbon cables | S5, S6, S13, S14 | L | 1 |
+| **M3** | **Working at the same time.** The second half of D40: a lock per part, the sync in the tab that holds the board, requests to the schematic | S11 as a test | L | 2 |
+| **M4** | **Projects.** D26–D31, F5–F8 | S9 | M | 3 |
+| **M5** | **The enclosure and the project in 3D.** D20–D25, D36, the light of D45 in 3D, then D47 | S7, S8 | L | 4 |
+| **M6** | **Suggest a split.** D18, D19 | S10 | M | 5 |
+| **M7** | **More.** Panels; JST, wires and flat cable; cable drawing; the same board several times (D33–D35, D15) | | M | 6 |
 
-- **The order:** M1a carries everything. M1b follows at once (the owner: "we'll do everything now anyway"), although sharing (#849) comes later and not soon: until then it is tested, and
-  used, with two tabs of one account. M2 comes next because it makes the boards visible and is small. M4 doesn't need M3 and can go before it. M5 needs M1a, and is
-  worth most with M3.
+- **The order** (owner, 2026-12-19): one pull request per milestone, with M1 and M2 together. M3 is built although sharing (#849) isn't near ("we'll do everything now anyway"): until then it is
+  tested, and used, with two tabs of one account.
+- **Before the first pull request goes live:** the list of stored PCB designs that stop opening goes to the owner, who confirms what is deleted (D39). Nothing is deleted before that.
+- **Queueing:** Claude queues each pull request when it is ready (owner, 2026-12-19: "you can queue the pull-requests whenever they are ready"). The first one only after the list above is confirmed.
+- **What only the owner can do:** check a real ribbon cable with a meter (S4, before M2), confirm the list of designs to delete (before the first pull request is queued), look at the overview (S9) and
+  the 3D on their own phone (S8), and print the first case (M5).
 - **Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, and a check by hand
   on a desktop and at 390 px. Tests run once, at the end.
 
 ## 8. Plan
 
-- [x] Research: eight investigators and a tour of the live site (2026-12-19).
-- [x] This file.
-- [ ] The owner's answers (§5).
+- [x] Research: eleven investigators and a tour of the live site (2026-12-19).
+- [x] This file, and the owner's answers (§5, §11).
 - [ ] M0: S1, S2, S3, S4, S11, S12.
-- [ ] M1a: several boards.
-- [ ] M1b: working at the same time.
-- [ ] M2: projects.
-- [ ] M3: connections.
-- [ ] M4: the enclosure in 3D.
-- [ ] M5: suggest a split.
-- [ ] M6: more.
+- [ ] M1: several boards.
+- [ ] M2: connections.
+- [ ] M3: working at the same time.
+- [ ] M4: projects.
+- [ ] M5: the enclosure and the project in 3D.
+- [ ] M6: suggest a split.
+- [ ] M7: more.
 
 ## 9. Out of scope
 
 - A cable between two designs, with a schematic each (D28). Boards of one design in several enclosures are in scope.
 - Rigid-flex boards; simulation; signal quality through a connector.
-- Sheet-metal cases, snap fits and sliding lids; STEP of the case.
+- Sheet-metal cases, snap fits and sliding lids; writing a case as STEP.
 - Ordering from inside Mercator.
 
 ## 10. Risks
@@ -546,13 +564,24 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
   isn't proven isn't automatic.
 - **Places that still mean "the" board.** 25 calls in 12 files read it (F10), and the page has its own. A forgotten one shows the first board's data on the second. The
   board becomes a required argument, so the compiler finds them.
-- **Larger documents.** Three boards are three times the shapes in one document. S1 measures it.
-- **A case that looks right and doesn't print.** S7 opens it in a slicer, and the first real one should be printed before M4 is called done.
+- **Larger documents.** Three boards are three times the shapes in one document. Only the open implementation is loaded (D42), and S1 measures it.
+- **The first pull request is the largest and changes the storage.** A fault there holds up everything else. That is why S1 and S11 come before it, with real numbers.
+- **Two tabs are not two people.** They share a fast line, and nobody walks away while holding a board. Slow lines and forgotten locks may only show up with #849.
+- **Symbols at the wrong place.** The fewest wires isn't the best cut: hence "keep together" (D44), and a proposal instead of a change.
+- **A case that looks right and doesn't print.** S7 opens it in a slicer, and the first real one should be printed before M5 is called done.
 - **Nested frames of reference in 3D:** a part on a board that stands upside down in a case. Each placement gets a test with a known point.
 - **The split disappoints.** People divide by function, not by pins. That is why it proposes, and why sheets can be kept together.
 
 ## 11. Log
 
+- **2026-12-19, read again after the grill** (asked by the owner). What didn't agree, and is settled now:
+  - The sync would have taken off the headers that Mercator makes, because they are not in the schematic (D9, checked in the code).
+  - The take-over tool was said to work between two boards of one implementation, which never share a component (D43 against D42).
+  - "A shared connector has one position" also seemed to hold for the two plugs of a cable (D37).
+  - Swapped pins and the place of a shared header belong to the implementation, not to the schematic (D4, D40).
+  - "Every board at once" holds for the open implementation only (§1, D42), and the project page can't count the changes of a closed one (D26).
+  - A frozen board next to one whose header grows (D11); a block on several sheets (D3); a label that goes around a symbol (D44); a stack's header that stays larger (S14).
+  - No milestone had the fix of F27.
 - **2026-12-19, the grill** — The owner added the whole project in 3D (D36) and asked to be grilled on this file. The answers go into §4 and §5 as they come.
   - **Q1: A, one document, on a condition.** Several people must be able to work at the same time, each on their own board, "from the start". Their example: boards joined by a
     header (HDR2X5) "at the same position on each board"; one person who moves it "would potentially cause problems to the other person working on the other board".
@@ -571,6 +600,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     storage before that; the owner chose all of D40 now: "we'll do everything now anyway".
   - **The case:** made by Mercator and, after that, a bought one from a STEP file (D47).
   - **Several boards on one panel:** yes, in the last milestone, also to saw apart by hand (D34).
+  - **Delivery:** one pull request per milestone, with the first two together, and the connections moved forward for that (§7).
   - **Two notes of the owner:** a net lights up as a whole when pointed at (D45), and unrouted lines lead to the header (D46).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
