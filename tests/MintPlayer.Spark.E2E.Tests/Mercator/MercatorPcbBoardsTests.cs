@@ -24,7 +24,11 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
     private static async Task PlaceAllAsync(IPage page, int parts)
     {
         await Pw.Expect(Todo(page, "parts")).ToContainTextAsync($"Parts to place: {parts}", new() { Timeout = Timeout });
-        await page.Locator("[data-pcb-todo-run='pcbPlaceAll']").ClickAsync();
+        // For a single part the list offers Place, which asks for a point.
+        if (parts > 1)
+            await page.Locator("[data-pcb-todo-run='pcbPlaceAll']").ClickAsync();
+        else
+            await CommandAsync(page, "PLACEALL");
         await Pw.Expect(page.Locator("[data-viewer-review-text]")).ToContainTextAsync($"Parts arranged: {parts}", new() { Timeout = Timeout });
         await page.Locator("[data-viewer-review-answer='keep']").ClickAsync();
         await Pw.Expect(Todo(page, "parts")).ToContainTextAsync("Every part is on the board", new() { Timeout = Timeout });
@@ -73,6 +77,7 @@ public class MercatorPcbBoardsTests : MercatorBrowserTest
 
         // D16: nothing is left between the boards.
         await CommandAsync(page, "ERC");
+        await Pw.Expect(page.Locator("[data-viewer-command-lines]")).ToContainTextAsync("Electrical check:", new() { Timeout = Timeout });
         foreach (var code in new[] { "boardSymbolOpen", "netAcrossBoards", "connectorMissing", "connectionFull" })
             await Pw.Expect(page.Locator($"[data-pcb-marker='{code}']")).ToHaveCountAsync(0, new() { Timeout = Timeout });
 
