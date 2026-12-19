@@ -1,8 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { CadDocument, PartialDocument, XYZ, applyOperations, headerCommand, headerWith, toRecords, type RecordObject } from './index';
+import { CadDocument, EditHistory, PartialDocument, XYZ, applyOperations, headerChange, headerCommand, headerWith, toRecords, type Command, type RecordObject } from './index';
 
 // styles PRD D37: the active coordinate system and the drawing's scale live in the header, which a command edits through
 // a header operation, as it edits a record through a put.
+
+describe('what another tab changed in the header', () => {
+  const header: RecordObject = { $t: 'CadHeader', handleSeed: 100, ucsName: 'OLD', currentLayerName: 'WALLS' };
+
+  it('is the members that differ, and the ones that are gone', () => {
+    expect(headerChange(header, { $t: 'CadHeader', handleSeed: 100, ucsName: 'NEW' })).toEqual({ op: 'header', set: { ucsName: 'NEW' }, unset: ['currentLayerName'] });
+    expect(headerChange(undefined, { $t: 'CadHeader', ucsName: 'NEW' })).toEqual({ op: 'header', set: { ucsName: 'NEW' }, unset: [] });
+  });
+
+  it('is nothing when only the handle seed moved, as it does with every new shape', () => {
+    expect(headerChange(header, { ...header, handleSeed: 140 })).toBeNull();
+    expect(headerChange(undefined, undefined)).toBeNull();
+  });
+});
+
+describe('the history under another tab\'s changes', () => {
+  const put = (handle: string): Command => ({ name: `PUT ${handle}`, operations: [{ op: 'put', handle, record: { $t: 'Line' } }], inverses: [{ op: 'remove', handle }] });
+
+  it('keeps its steps when the other tab changed other records', () => {
+    const history = new EditHistory();
+    history.record(put('A'));
+    expect(history.forgetOver([{ op: 'remove', handle: 'B' }, { op: 'header', set: { ucsName: 'NEW' }, unset: [] }])).toBe(false);
+    expect(history.depth).toBe(1);
+  });
+
+  it('forgets them all when it changed one of theirs, also an undone one', () => {
+    const history = new EditHistory();
+    history.record(put('A'));
+    history.record(put('B'));
+    history.undo();
+    expect(history.forgetOver([{ op: 'put', handle: 'B', record: { $t: 'Line' } }])).toBe(true);
+    expect([history.canUndo, history.canRedo]).toEqual([false, false]);
+  });
+
+  it('forgets them when both changed the same member of the header', () => {
+    const history = new EditHistory();
+    history.record(headerCommand('UCS', undefined, { ucsName: 'MINE' }, []));
+    expect(history.forgetOver([{ op: 'header', set: { currentLayerName: 'WALLS' }, unset: [] }])).toBe(false);
+    expect(history.forgetOver([{ op: 'header', set: {}, unset: ['ucsName'] }])).toBe(true);
+  });
+});
 
 const opened = (document: CadDocument) => {
   const records = toRecords(document);

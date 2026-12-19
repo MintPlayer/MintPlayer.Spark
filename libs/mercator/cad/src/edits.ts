@@ -130,6 +130,29 @@ export class EditHistory {
     return command;
   }
 
+  /**
+   * Forgets every command when one of them changed what these operations changed (multi-board PRD F27). They come from another tab, and a
+   * command's inverses hold its records as they were before both: an undo would put them back and take the other tab's work away. A
+   * command under or above it counts on the same records, so all of them go, and not that one alone. True when it forgot any.
+   */
+  forgetOver(operations: readonly Operation[]): boolean {
+    if (this.done.length + this.undone.length === 0) return false;
+    const handles = new Set<string>();
+    const members = new Set<string>();
+    for (const operation of operations) {
+      if (operation.op === 'header') for (const member of [...Object.keys(operation.set), ...operation.unset]) members.add(member);
+      else handles.add(operation.handle);
+    }
+    const touches = (operation: Operation): boolean =>
+      operation.op === 'header'
+        ? Object.keys(operation.set).some((member) => members.has(member)) || operation.unset.some((member) => members.has(member))
+        : handles.has(operation.handle);
+    if (![...this.done, ...this.undone].some((command) => command.operations.some(touches))) return false;
+    this.done.length = 0;
+    this.undone.length = 0;
+    return true;
+  }
+
   /** The command an undo would undo; null when there is none. */
   get last(): Command | null {
     return this.done.at(-1) ?? null;
@@ -462,6 +485,22 @@ export function headerWith(document: RecordObject, operation: HeaderOperation): 
   const header: RecordObject = { ...((document['header'] as RecordObject | undefined) ?? { $t: 'CadHeader' }), ...operation.set };
   for (const member of operation.unset) delete header[member];
   return { ...document, header };
+}
+
+/**
+ * What another tab's save changed in the header (multi-board PRD F27): `before` is this tab's header record, `after` the saved one's.
+ * Null when nothing did. The handle seed is left out: each tab counts its own, and raises it to the other's (`HandleSeed.raise`).
+ */
+export function headerChange(before: RecordObject | undefined, after: RecordObject | undefined): HeaderOperation | null {
+  const was = before ?? { $t: 'CadHeader' };
+  const is = after ?? { $t: 'CadHeader' };
+  const own = (member: string): boolean => member !== '$t' && member !== 'handleSeed';
+  const set: { [member: string]: RecordValue } = {};
+  for (const member of Object.keys(is)) {
+    if (own(member) && JSON.stringify(is[member]) !== JSON.stringify(was[member])) set[member] = is[member];
+  }
+  const unset = Object.keys(was).filter((member) => own(member) && !(member in is));
+  return Object.keys(set).length + unset.length === 0 ? null : { op: 'header', set, unset };
 }
 
 /**

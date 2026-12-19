@@ -12,8 +12,9 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** the grill is done (§11), and every question of §5 is answered.
-- **Next:** the first pull request (§7): the spikes S1 to S4, S11 and S12, then M1 and M2. A spike that fails changes §4 before anything is built on it.
+- **NOW:** the first pull request, #910 (a draft), is being built. Where it stands is in §8.
+- **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
+  new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
 - The eleven investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-11`, `mb-*.png`). Nothing from there enters the repository.
@@ -143,8 +144,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - Nets, components and rules are one value in the document's head, and a save replaces the head as a whole (`DrawingService.cs:677`). Every save that adds an entity sends it.
   - Two tabs would give new entities the same handles, and new nets the same ids.
   - In our favour: every shape's storage cell already names its layout, the lock takes any name, and the sync to a board can be computed again at any time.
-- **F27 — A likely bug today (read in the code, not reproduced).** A tab that watches takes nothing from another tab's head but the handle counter (`view.worker.ts:3193`). When it takes
-  over the editing and adds something, it sends its own old head, with the old nets, components and rules. This can lose work now, with two tabs of one user.
+- **F27 — A bug today: a tab that takes over the editing takes other work away.** It took nothing from another tab's head but the handle counter (`applyRemote` in `view.worker.ts`). Its own next
+  save that adds a shape sent its own old head, with the old nets, components and rules. It could lose work with two tabs of one user. Fixed in M1 (S12).
 - **F28 — Other tools divide a live board by area** (Xpedition, Altium 365, Zuken). With several boards, the area is there already. EasyEDA locks the document. No tool found documents
   "try the move, else a conflict": Altium and Siemens ask first, with a list to accept or reject.
 - **F29 — A pin gets past a middle board in four ways:** a stacking connector with long tails (as on Arduino shields and PC/104), where *every* pin passes; two connectors with tracks between
@@ -215,9 +216,14 @@ On the owner's regulator design, its enclosure and its project, with a second te
   board. Ordinary drawings are not touched by any of this.
   - The owner: "We can still rearrange the data structure in the database. The stored documents can be deleted for now." What goes, and when, is listed and confirmed before the deploy that
     needs it: sign-up is open, so there may be designs of others by then.
-  - Enclosures, projects, components and libraries stay. A link to a design that was deleted says "source gone", as now.
-- **D2 — Every board is a layout of its own, and none is special.** Tabs, side-by-side panes, saving in parts and undo all work per layout already. Because of D39 the first board
-  need not stay in model space, so no code has to ask whether it has the first board or another. S1 tries a layout against a plain block, and decides.
+  - Enclosures, projects, components and libraries stay.
+  - **It turned out not to be needed for the boards** (S1, D2): a design of before is converted when it opens. So nothing has to be deleted, and Claude deletes nothing without asking.
+- **D2 — A board names the space it stands in: model space, or a layout of its own.** (Changed by S1, 2026-12-19. It said that every board is a layout, and none is in model space.) The first
+  board of a design stays in model space, as now; every next one gets a layout. Tabs, side-by-side panes, saving in parts and undo all work per layout already.
+  - **No code asks which board is the first.** It asks which space a board is in, and which board a space is of.
+  - **Why the change:** designs of before then open by themselves, as one implementation with one board. A design with one board keeps its model space in DXF and DWG, where every other CAD expects it.
+    And a design has no empty model space.
+  - A layout and not a plain block, because only a layout has a tab, cells and a place in a DWG file.
 - **D3 — The board of a block (D44), per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what
   the KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
   - A block can stand on several sheets. Their choice counts only when they all say the same board; otherwise the block waits, and the list says why.
@@ -231,7 +237,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   | board connection symbols, supplies, what stays together | other footprints, swapped pins | fab, Freeze, exclusions |
   | grid and units | where its enclosures stand in 3D | |
 
-  - Every board stands in one list. There is no migration (D39).
+  - Every board stands in one list. A design of before is converted when it opens (D2).
 - **D5 — A board says which copper layers it uses.** The document has the layers of the thickest board, and a 2-layer board uses the top and the bottom of them.
   The layer list shows the active board's. S3 proves it.
 - **D6 — A net is one net on all boards.** Each board sees only its own pads, so it never asks for a track to another board. A signal only reaches another board through a symbol (D44), and a
@@ -251,6 +257,9 @@ On the owner's regulator design, its enclosure and its project, with a second te
     header that moves (D37) change the implementation. When somebody else holds that part, the change goes to their tab as a request, which does it when it can and otherwise makes a conflict (S11).
   - **What has to change:** nets, components and rules become records of their own instead of one value in the head; the server accepts saves that touch different parts; new handles and ids
     come from a range per tab.
+  - **How the records look** (S11): each net, component, implementation and board is a record in the head's chunks under a key of its own in a reserved range (`1F` and twelve more hex digits), so far above
+    every real handle. In memory nothing changes: they are folded into `header.pcb` when the drawing opens. Saving, undo, the live channel, snapshots and the server treat them as any other
+    record, and the server still reads none of it.
   - **Two people** also need sharing (#849): today only the account that made a design can open it. Until then everything is built and tested with two tabs of one account.
   - **Not chosen:** merging everybody's changes in one board, as Figma does. It needs a different storage and undo, and it would still not know that two headers must line up.
 
@@ -485,6 +494,9 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     parts. A DWG export and import keeps them all.
   - **And its size:** with 3 boards of 2,000 pads each, an edit and its sync stay under 50 ms.
   - **And an implementation that was closed** during 20 changes of the schematic opens as the same boards as one that was open (D42). A header that Mercator made is still on its board after a sync (D9).
+  - **Answer (2026-12-19, from the code): a layout, and model space for the first** (D2). The sync needs nearly nothing: it matches by part, and within an implementation a part is on one board, so
+    `boardSync` gets the footprints of all its boards at once. Three places read "the board's footprints" for it. What is left is telling 25 worker files and about 35 places in the page which
+    board. The passes above become M1's tests.
 - **S2 — A block that moves to another board** (D3, D8). **Pass:** one Ctrl+Z brings back its footprints, their nets and their tracks; the tray of the right board shows it; no
   board asks for a track to another.
 - **S3 — A 2-layer and a 4-layer board in one design** (D5). **Pass:** each has the right number of copper files, the right 3D and the right layers in the list, and
@@ -508,7 +520,9 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - **S11 — Two tabs, two boards, one schematic** (D40). Before M1, because it decides how a design is stored; it stays as an automated test. Two tabs each make 200 changes at once, in their own part.
   - **Pass:** no save is refused, nothing is lost, no handle or id is given twice. A board's own tab arrives at the same board as today's single command does, for 20 recorded changes of the
     schematic. Ctrl+Z in one tab leaves the other's work alone. A track that joins two nets reaches the schematic in the other tab.
-- **S12 — The takeover** (F27). Reproduce it first: tab 1 adds a net, tab 2 takes over and draws a track. **Pass after the fix:** the net is still there.
+- **S12 — The takeover** (F27). Tab 1 adds a net, tab 2 takes over and draws a track. **Pass after the fix:** the net is still there.
+  - **Done (2026-12-19).** Read in the code and not run before the fix: nothing but a header operation changes the head a tab sends, and a remote save never made one. Now it does (`worker/remote-save.ts`),
+    and a tab forgets its undo steps when another tab changed the same record: an undo would have put the old one back. Tests: `remote-save.spec.ts`, `header-edit.test.ts`.
 - **S13 — A shared header moves and grows** (D11, D37). **Pass:** it stands at the same place on every board that isn't frozen; what is in the way is in that board's check; no other board ever loses
   a track; growing from 2×5 to 2×6 leaves the ten tracks it had connected.
 - **S14 — A stack in every order** (D41). Three boards with eight pins between them. **Pass:** for all six orders the table of used, passed and absent equals one made by hand. A pad that only
@@ -531,9 +545,9 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 - **The order** (owner, 2026-12-19): one pull request per milestone, with M1 and M2 together. M3 is built although sharing (#849) isn't near ("we'll do everything now anyway"): until then it is
   tested, and used, with two tabs of one account.
-- **Before the first pull request goes live:** the list of stored PCB designs that stop opening goes to the owner, who confirms what is deleted (D39). Nothing is deleted before that.
-- **Queueing:** Claude queues each pull request when it is ready (owner, 2026-12-19: "you can queue the pull-requests whenever they are ready"). The first one only after the list above is confirmed.
-- **What only the owner can do:** check a real ribbon cable with a meter (S4, before M2), confirm the list of designs to delete (before the first pull request is queued), look at the overview (S9) and
+- **The first pull request is #910, with this file in it** (owner, 2026-12-19: no pull request with only documents, because every merge starts a release run). It stays a draft until M0, M1 and M2 are done.
+- **Queueing:** Claude queues each pull request when it is ready, without asking again (owner, 2026-12-19). Going live deletes nothing (D39).
+- **What only the owner can do:** check a real ribbon cable with a meter (S4: until then Mercator says with each cable that it has not been measured), look at the overview (S9) and
   the 3D on their own phone (S8), and print the first case (M5).
 - **Every milestone ends with:** translations (en, nl, fr), the model and security synchronize where the model changed, the E2E for its scenarios, and a check by hand
   on a desktop and at 390 px. Tests run once, at the end.
@@ -542,8 +556,16 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 - [x] Research: eleven investigators and a tour of the live site (2026-12-19).
 - [x] This file, and the owner's answers (§5, §11).
-- [ ] M0: S1, S2, S3, S4, S11, S12.
-- [ ] M1: several boards.
+- [ ] M0: S1 (answered, D2), S11 (the records answered, D40; two tabs in M3) and S12 (done). S2 and S3 become M1's tests, S4 opens M2.
+- [ ] M1: several boards. In this order:
+  - [x] the takeover (F27);
+  - [ ] the model: `PcbBoard`, `PcbImplementation`, records of their own, designs of before converted (D2, D4, D40);
+  - [ ] the worker told which board: reading, checks, pours, 3D, fab, Place all (D5, F10);
+  - [ ] the sync over an implementation's boards, Freeze per board, "Send to board" (D3, D6, D8);
+  - [ ] the page: a tab per board, the list of boards, settings per board, colours on the sheets (D7, F1, F2);
+  - [ ] the board connection symbol and the blocks (D44, S15);
+  - [ ] implementations: new, copy, other footprints, take over a layout (D42, D43);
+  - [ ] files per board and for all boards (D32); translations, E2E, a check by hand.
 - [ ] M2: connections.
 - [ ] M3: working at the same time.
 - [ ] M4: projects.

@@ -253,6 +253,7 @@ import { readImport } from '../import/import-store';
 import { handleImportInto } from './worker/import-into-worker';
 import { textEntities } from './worker/text-ops';
 import { handleUcs, noteUcs, openUcs, type UcsWorkerHost } from './worker/ucs-worker';
+import { remoteOperations, type RecordOperation } from './worker/remote-save';
 // D17, S9 (image and icon export PRD, M7): the animation's clips, keys and frame (./worker/animation-worker.ts).
 import { handleAnimation, heldClips, keyedCommand, keyedEditOf, noteAnimation, openAnimation, posedShapes, refreshAnimation, type AnimationHost, type HeldShape } from './worker/animation-worker';
 import { blockTableRecord, createBlocks } from './worker/paste-blocks';
@@ -295,7 +296,6 @@ const SNAP_CELLS_AT_ONCE = 8;
 const post = (message: ViewResponse, transfer: Transferable[] = []): void => postMessage(message, transfer);
 
 /** An operation that changes a record: the header operation (styles PRD D37) has none. */
-type RecordOperation = Exclude<Operation, { op: 'header' }>;
 
 const isLayout = (record: BlockRecord): boolean => /^\*(model|paper)_space/i.test(record.name);
 
@@ -3183,31 +3183,29 @@ function measuredBox(view: Opened, records: readonly (readonly [string, RecordOb
 }
 
 /**
- * Another tab's save, from the live channel (§5.36): its records go into the edit layer outside the history, its
+ * Another tab's save, from the live channel (§5.36): its records and its header go into the edit layer outside the history, its
  * numbers and version into the saves, its handle seed into this tab's.
  */
 async function applyRemote(view: Opened, save: RemoteSave): Promise<void> {
   const started = performance.now();
-  const operations: RecordOperation[] = [];
-  for (const op of save.ops) {
-    if (op.op === 'head') {
-      const header = (op.value as { document?: { header?: { handleSeed?: unknown } } }).document?.header;
-      if (typeof header?.handleSeed === 'number') view.seed.raise(header.handleSeed);
-      continue;
-    }
-    operations.push(op.op === 'upsert' ? { op: 'put', handle: op.handle, record: op.value as RecordObject } : { op: 'remove', handle: op.handle });
-  }
+  const { operations, header, seed } = remoteOperations(view.contentHead, save);
+  if (seed !== null) view.seed.raise(seed);
+  const all: readonly Operation[] = header === null ? operations : [...operations, header];
+  view.history.forgetOver(all);
   const replaced = replacedDefinitions(view, operations);
   const held = replaced === null ? null : view.builder.hold();
-  view.builder.apply(operations);
+  view.builder.apply(all);
+  noteUcs(all, { post });
+  noteAnimation(all, { post });
   // Its group and link records too (§5.45), as an edit's are: the page's groups follow another tab's GROUP, UNGROUP and
   // erase, and its link mode another tab's LINKMODE.
   noteGroups(view, operations);
   noteLinks(view, operations);
   noteTables(view, operations);
   noteLayers(view, operations);
-  // Its blocks, application ids and scale: the next command here adds to the tables as they are now. And its print-size symbols.
-  noteStyles(view, operations, post);
+  // Its blocks, application ids and scale: the next command here adds to the tables as they are now. And its print-size symbols. Its
+  // header too (a PCB design's nets and parts are in it): this tab's next save sends the head whole (multi-board PRD F27).
+  noteStyles(view, all, post);
   view.saves.remote(save);
   for (const op of save.ops) if (op.op !== 'head' && op.cell !== null) view.cellVersions.set(op.cell, save.version);
   for (const cell of save.cells) view.cellVersions.set(cell.cell, save.version);
