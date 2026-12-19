@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D36 to D39 and D42 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ come in.
 
 ## 0. Resume here
 
-- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39. Open: which parts a new PCB layout gets, then the rest of §5.
+- **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39 and D42. Open: whether two implementations can share a board, then the rest of §5.
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -150,18 +150,22 @@ On the owner's regulator design, its enclosure and its project, with a second te
 
 ## 3. The shape of it
 
-- **A design** holds one schematic and one or more **boards**.
-- **A connection** joins boards: two or more connectors, a cable or none, and a table of which net is on which pin. It belongs to the design.
-- **An enclosure** is a drawing, as now (UI D56). It shows one or more boards, of one design or several, and it can have a **case**: a few numbers from which
-  Mercator builds the solid.
+- **A design** holds one schematic and one or more **implementations** (D42).
+- **An implementation** is one way to build the whole schematic. It has one or more **boards**, and every component of the schematic is on exactly one of them.
+- **A connection** joins boards of one implementation: two or more connectors, a cable or none, and a table of which net is on which pin.
+- **A stack** is an order of boards in one implementation (D41).
+- **An enclosure** is a drawing, as now (UI D56). It shows one or more boards, and it can have a **case**: a few numbers from which Mercator builds the solid.
 - **A project** groups them and shows how they hang together. It holds no data of its own.
 
 ```
- Schematic ──live──▶ Board "Main"    ──follows──▶ Enclosure "Base station"
-     │                  ║ ribbon cable, 2×5
-     ├───live──▶ Board "Display" ──follows──▶ Enclosure "Base station"
-     │                  ║ cable with plugs, 1×4
-     └───live──▶ Board "Sensor"  ──follows──▶ Enclosure "Sensor box"
+ Schematic ─┬─▶ Implementation "Prototype" ──▶ Board "All in one"
+            │
+            └─▶ Implementation "Product"
+                  ├─▶ Board "Main"    ──follows──▶ Enclosure "Base station"
+                  │      ║ ribbon cable, 2×5
+                  ├─▶ Board "Display" ──follows──▶ Enclosure "Base station"
+                  │      ║ cable with plugs, 1×4
+                  └─▶ Board "Sensor"  ──follows──▶ Enclosure "Sensor box"
 ```
 
 ## 4. Decisions (proposed; the owner overrides)
@@ -175,22 +179,37 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - The project page still shows the schematic and each board as separate things (D26), which is how the owner described it.
 - **D38 (owner, 2026-12-19) — One schematic feeds any number of PCB layouts.** "One schematic should be able to have several PCB-layouts. Or said differently: Add a PCB layout =>
   choose a schematic to source from."
-  - It covers both meanings of §1's "multiple PCBs or multiple PCB layouts": other parts on another board, and the same parts laid out in another way.
-  - Each layout is an item of its own on the project page (D26). Under the hood it is in the schematic's document (D1), so it follows the schematic live.
+  - It covers both meanings of §1's "multiple PCBs or multiple PCB layouts": other parts on another board, and the same parts laid out in another way. D42 keeps the two apart.
+  - Each layout is an item of its own on the project page (D26). To the editor it is in the schematic's document (D1), so it follows the schematic live.
+- **D42 (owner, 2026-12-19) — Implementations.** "In one project, we have multiple 'implementation's, an implementation has multiple boards, an implementation must contain all
+  components, a component can be sent to another board within the same implementation". What follows from it is Claude's:
+  - **One clear rule:** a component is on exactly one board *per implementation*. So "which board is R5 on?" always has an answer, and the same part on two boards of one implementation
+    can't happen.
+  - **"Must contain all components" is a check,** not a barrier. A new component comes into every implementation, and waits there until it has a board. The list of what is left names it.
+    A component may also be marked "on no board" (D3).
+  - **An implementation is what is ordered and built:** the parts list, the connections, the stack, the enclosures and the 3D view of the set are per implementation.
+  - **A component can have another footprint per implementation:** through-hole on the prototype, SMD on the product. Without that, two implementations could only differ in where parts stand.
+  - **A new one** starts empty, as a copy of another, or from "Suggest a split" (D18), which then never touches what exists.
+  - **Better than Claude's own proposal,** versions of a single board: that one needed a mark for which version is in use, and couldn't hold two ways to divide the parts.
+  - **How it is stored:** the schematic, and every board, as a stored part with a version of its own, under one design. That also gives D40 what it needs, and a design with many
+    implementations only loads the one that is open. An implementation that isn't open takes the schematic's changes when it opens, and the project page shows that it is behind.
+  - Not to be confused with the *variants* that exist: those say which parts are fitted on a board that stays the same.
 - **D39 (owner, 2026-12-19) — No backward compatibility.** PCB designs saved before this need not open afterwards. A design from before gets a clear message, never a half-read
   board. Ordinary drawings are not touched by any of this.
+  - The owner: "We can still rearrange the data structure in the database. The stored documents can be deleted for now." What goes, and when, is listed and confirmed before the deploy that
+    needs it: sign-up is open, so there may be designs of others by then.
 - **D2 — Every board is a layout of its own, and none is special.** Tabs, side-by-side panes, saving in parts and undo all work per layout already. Because of D39 the first board
   need not stay in model space, so no code has to ask whether it has the first board or another. S1 tries a layout against a plain block, and decides.
-- **D3 — A part's board: its own choice, else its sheet's, else the first board.** Two levels are easy to explain, and cover what the KiCad plugin does with three
-  kinds of rules. It is stored in the design, not on the symbol, because a part with several symbols must have one answer.
+- **D3 — A part's board, per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what the
+  KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
   - "On no board" is a choice too, for a loudspeaker or a battery: such a part stays in the parts list and gives no "still to place".
-- **D4 — What belongs to the design, and what to a board:**
+- **D4 — What belongs to the design, to an implementation, and to a board:**
 
-  | The design | Each board |
-  |---|---|
-  | nets, net classes, pairs, length groups | outline and its link to an enclosure |
-  | components, variants, exclusions | rules, thickness, finish, colours, stack-up |
-  | grid and units | fab, Freeze |
+  | The design | An implementation | Each board |
+  |---|---|---|
+  | nets, net classes, pairs, length groups | its boards, and which part is on which | outline and its link to an enclosure |
+  | components, variants | connections and stacks | rules, thickness, finish, colours, stack-up |
+  | grid and units | other footprints, swapped pins | fab, Freeze, exclusions |
 
   - Every board stands in one list. There is no migration (D39).
 - **D5 — A board says which copper layers it uses.** The document has the layers of the thickest board, and a 2-layer board uses the top and the bottom of them.
@@ -228,7 +247,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **The check** also finds a pin that passes through a board which uses the same pin for something else: the classic clash of two shields.
   - **"Suggest an order"** tries them all (six boards have 720) and shows the three with the fewest passing pins. The user can fix a board at the top or the bottom, such as a display.
 
-- **D9 — A connection is an object of the design,** with a name, its kind, its connectors (two or more: a ribbon can have three plugs), a pin table (pin, net) and
+- **D9 — A connection is an object of an implementation,** with a name, its kind, its connectors (two or more: a ribbon can have three plugs), a pin table (pin, net) and
   for a cable its type and length.
   - Its connectors are ordinary parts on their boards. They reach the nets through the same netlist as every other part, so the sync, the router,
     the parts list and the checks need nothing special.
@@ -313,6 +332,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - It is the same 3D view as a board's and an enclosure's (D23), with more in it: every board, every enclosure, and the cables between them.
   - **What it needs:** a board's 3D is computed by the editor's worker from an open document (`worker/pcb-board-3d.ts`), so the project's view reads its documents one after the
     other, read-only and without an edit lock. The links already read other documents that way (`links/document-links.ts`, `readSource`).
+  - It shows one implementation at a time, with a choice of which (D42): two of them together would show every part twice.
   - Where the enclosures stand beside each other is open (§5).
 - **D24 — Checks in 3D:** a part touches the lid, a wall or another board; a connector doesn't reach its opening; a post stands under a part. Generated bodies are
   exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box.
@@ -321,7 +341,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
 
 ### 4.5 Projects
 
-- **D26 — The project page becomes an overview in columns:** schematic, boards, enclosures. The line between two says what it is and how it stands: in step, changes
+- **D26 — The project page becomes an overview in columns:** schematic, boards, enclosures, with the boards in a frame per implementation (D42). The line between two says what it is and how it stands: in step, changes
   waiting (with their number), frozen, source gone, conflicts. Cables run between boards.
   - On a phone the columns stand under each other, and each card lists its links as chips. The lines are left out there.
   - Components and libraries stay a list below.
@@ -329,7 +349,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
 - **D27 — The editor states what a document holds, as it states its links** (PCB J2): for a design its boards (name, size, parts, changes waiting, frozen) and its
   connections; for an enclosure, its case. So the server still reads no drawing (F17).
   - A design saved before this shows as one card until it is saved again.
-- **D28 — A project stays a grouping, without data of its own.** Cables belong to the design, places to the enclosure. A document can be in several projects (PCB D21), and
+- **D28 — A project stays a grouping, without data of its own.** Cables belong to the implementation, places to the enclosure. A document can be in several projects (PCB D21), and
   data in the project would then differ per project.
   - A cable between two *designs* is therefore not possible yet (§9).
 - **D29 — "New project" asks what to start with:** a name, how many boards, an enclosure or not. "New" on the page offers a board, an enclosure and a drawing, asks for the
@@ -419,7 +439,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | | What | Spikes | Size |
 |---|---|---|---|
 | **M0** | The spikes S1–S4, S11 and S12. Revise §4 from their answers | | M |
-| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | | L |
+| **M1** | **Several boards, and several people.** D1–D8, D32, D38–D40, D42. Tabs per board; names in the enclosure's tabs (F2); a second outline offers to become a board (F1) | | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
 | **M3** | **Connections.** D9–D17, D37, D41; ribbon and stacked boards first | S5, S6, S13, S14 | L |
 | **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
@@ -471,6 +491,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     through PCB 2 too."
   - **A shared connector that moves:** try it on every board, and a conflict where it can't (D37).
   - **Several layouts of one schematic: yes** (D38), and **no backward compatibility** (D39).
+  - **Which parts a new layout gets:** the owner answered with a better model, implementations (D42), and allowed another data structure.
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
 - **2026-12-19** — The owner's request (§1). Eight read-only investigators: the model and sync, splitting and connections, 3D and enclosure, projects, and four on other
