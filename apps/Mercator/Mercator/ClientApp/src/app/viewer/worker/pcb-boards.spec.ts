@@ -10,7 +10,7 @@ import { hexOf } from '../styles/styles-host';
 import { designPlan, pcbBoardState } from './pcb-board';
 import { pcbCheck } from './pcb-check';
 import { netAbout } from './pcb-connection-state';
-import { CHAIN, LADDER, OpenDesign } from './pcb-design-test-kit';
+import { CHAIN, LADDER, NAMED, OpenDesign } from './pcb-design-test-kit';
 import { pcbBom, pcbFab, pcbTotalBom } from './pcb-fab';
 
 // A design with several boards (docs/mercator_multi_board_PRD.md M1, M2), changed as the page changes it: four resistors in a chain, R1 to R4, with
@@ -32,6 +32,8 @@ async function divided(): Promise<OpenDesign> {
   await open.send(['R3', 'R4'], { name: 'Display', copperLayers: 2 });
   return open;
 }
+
+const box = (x0: number, y0: number, x1: number, y1: number): [number, number, number][] => [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]];
 
 const places = async (open: OpenDesign, board: string | PcbBoard): Promise<Record<string, number[]>> =>
   Object.fromEntries((await open.read(board)).footprints.map(({ part, x, y, rotation }) => [part.designator, [x, y, rotation].map(rounded)]));
@@ -162,6 +164,32 @@ describe('a connection between two boards', () => {
     expect([(await connector('Display')).x, (await connector('Display')).y].map(rounded)).toEqual([two.x, two.y].map(rounded));
   });
 
+  it('stays where it is in the stack when a whole board moves with its edge, and the other board stays too', async () => {
+    const open = await divided();
+    await open.change({ op: 'outline', vertices: box(-50, -50, 100, 100) }, 'Display');
+    const at = async (board: string): Promise<number[]> => (await places(open, board))[board === '' ? 'J1' : 'J2'].slice(0, 2);
+    const [one, two] = [await at(''), await at('Display')];
+    const [{ x, y }] = open.design.implementations[0].connections;
+    await open.moveBoard('Display', 12, 4);
+    expect(await at('')).toEqual(one);
+    expect(await at('Display')).toEqual([two[0] + 12, two[1] + 4].map(rounded));
+    expect(open.design.implementations[0].connections[0]).toMatchObject({ x, y });
+
+    // They are above each other there: the one takes the other along as before.
+    const connector = (await open.read('')).footprints.find(({ part }) => part.designator === 'J1')!;
+    await open.change({ op: 'moveParts', parts: [connector.handle], matrix: [1, 0, 0, 1, 7, 3], tracks: [], lost: [] });
+    expect(await at('Display')).toEqual([two[0] + 19, two[1] + 7].map(rounded));
+  });
+
+  it('has the side of a connector from the stack: FLIP turns the parts beside it over, and says so', async () => {
+    const open = await divided();
+    const sides = async (): Promise<Record<string, boolean>> => Object.fromEntries((await open.read('')).footprints.map(({ part }) => [part.designator, part.bottom]));
+    const before = await sides();
+    const handles = (await open.read('')).footprints.filter(({ part }) => ['J1', 'R1'].includes(part.designator)).map(({ handle }) => handle);
+    expect(await open.change({ op: 'flip', handles }, '', handles)).toContain('pcbConnectorSide:J1');
+    expect(await sides()).toEqual({ ...before, R1: !before['R1'] });
+  });
+
   it('gets the supply as well when it is marked as one, with no symbol for it', async () => {
     const open = await divided();
     await open.change({ op: 'netMarks', nets: ['C'], supply: true });
@@ -227,6 +255,17 @@ describe('what the page shows of the connections', () => {
     expect(await found(open, 'supplyApart')).toEqual([]);
   });
 
+  it('is a supply that asks for more pins than its connector can have', async () => {
+    const open = await divided();
+    await open.change({ op: 'netMarks', nets: ['C'], supply: true, current: 100 });
+    await open.send(['R4'], '', 'Display');
+    const { connections, waiting } = await wiring(open);
+    expect(waiting).toEqual(['C']);
+    // Every pin but B's, at 1 A each.
+    expect(connections[0].pins).toBe(40);
+    expect(await found(open, 'connectionFull', 'connectionCurrent')).toEqual([['connectionCurrent', 'C', '39', '100']]);
+  });
+
   it('is a connector that was taken off its board, and comes back when the user asks', async () => {
     const open = await divided();
     const [{ id }] = open.design.implementations[0].connections;
@@ -284,6 +323,31 @@ describe('a board connection symbol', () => {
     expect(await carried(open, 'Display', 'J2')).toEqual(['A', 'B']);
   });
 
+  it('stands beside the sheet\'s drawing where only a name joins the parts, with a name for each side', async () => {
+    const open = new OpenDesign(NAMED);
+    await open.placeAll();
+    await open.send(['R3', 'R4'], { name: 'Display', copperLayers: 2 });
+    expect((await open.symbols()).map(([, signals]) => signals)).toEqual([1]);
+    expect(await open.signalNames()).toEqual(['SIG']);
+    expect(await open.partsOn()).toEqual({ '': ['J1', 'R1', 'R2'], Display: ['J2', 'R3', 'R4'] });
+    expect([await carried(open, '', 'J1'), await carried(open, 'Display', 'J2')]).toEqual([['SIG'], ['SIG']]);
+    // The two names are what the symbol is for.
+    const codes = (await pcbCheck(open.host)).map(({ code }) => code);
+    expect(['netAcrossBoards', 'boardSymbolOpen', 'multipleNames'].filter((code) => codes.includes(code))).toEqual([]);
+    await open.undo();
+    expect([await open.symbols(), await open.partsOn()]).toEqual([[], { '': ['R1', 'R2', 'R3', 'R4'] }]);
+  });
+
+  it('has the name of its net beside each signal, also after the net gets another', async () => {
+    const open = await ladder();
+    await open.change({ op: 'boardSymbol' }, '', await open.wires('A'));
+    expect(await open.signalNames()).toEqual(['A']);
+    await open.relabel('A', 'CLK');
+    expect(await open.signalNames()).toEqual(['CLK']);
+    await open.undo();
+    expect(await open.signalNames()).toEqual(['A']);
+  });
+
   it('is asked for where a signal goes from one board to another without one', async () => {
     const open = new OpenDesign(CHAIN);
     await open.boards({ do: 'new', board: { name: 'Display', copperLayers: 2 } });
@@ -319,6 +383,23 @@ describe('an implementation copied from another', () => {
     expect(new Set(plugs.flat()).size).toBe(4);
     await open.undo();
     expect([open.design.implementations.length, open.design.boards.length]).toEqual([1, 2]);
+  });
+
+  it('is renamed, and taken away with its boards and their layouts; the last one stays', async () => {
+    const open = await copied();
+    const [first, second] = open.design.implementations.map(({ id }) => id);
+    const parts = [await open.partsOn(0), await open.partsOn(1)];
+    const layouts = open.document.layouts().length;
+    await open.boards({ do: 'renameImplementation', implementation: second, name: 'Series' });
+    expect(open.design.implementations[1].name).toBe('Series');
+
+    await open.boards({ do: 'deleteImplementation', implementation: second });
+    expect([open.design.implementations.length, open.design.boards.length, open.document.layouts().length]).toEqual([1, 2, layouts - 2]);
+    expect(await open.partsOn(0)).toEqual(parts[0]);
+    expect(await open.boards({ do: 'deleteImplementation', implementation: first })).toEqual(['pcbBoardLast']);
+
+    await open.undo();
+    expect([await open.partsOn(0), await open.partsOn(1)]).toEqual(parts);
   });
 
   it('has one viewport of the paper in each layout, as every layout has', async () => {
@@ -392,19 +473,19 @@ describe('an implementation copied from another', () => {
     const { pads } = await open.read(from);
     const net = open.design.nets.find(({ name }) => name === 'B')!.id;
     const [r2, j1] = ['R2', 'J1'].map((designator) => pads.find((pad) => pad.designator === designator && pad.net === net)!);
-    await open.change({ op: 'route', net, tracks: [{ copper: 0, width: 0.25, points: [r2.x, r2.y, j1.x, j1.y] }], vias: [], moved: [] }, from);
+    const via = { at: [(r2.x + j1.x) / 2, (r2.y + j1.y) / 2] as const, diameter: 0.6, drill: 0.3, from: 0, to: 1 };
+    await open.change({ op: 'route', net, tracks: [{ copper: 0, width: 0.25, points: [r2.x, r2.y, j1.x, j1.y] }], vias: [via], moved: [] }, from);
     expect([(await open.read(from)).tracks.length, (await open.read(to)).tracks.length]).toEqual([1, 0]);
     await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to);
-    const [track] = (await open.read(to)).tracks;
+    const { tracks: [track], vias } = await open.read(to);
     expect([track.net, track.points.map(rounded)]).toEqual([net, [r2.x, r2.y, j1.x, j1.y].map(rounded)]);
+    expect(vias.map(({ net: own, x, y, diameter }) => [own, rounded(x), rounded(y), diameter])).toEqual([[net, rounded(via.at[0]), rounded(via.at[1]), 0.6]]);
     // Once is enough.
     expect(await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to)).toEqual(['pcbTakeLayoutSame']);
   });
 });
 
 describe('a second outline beside the board', () => {
-  const box = (x0: number, y0: number, x1: number, y1: number): [number, number, number][] => [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]];
-
   it('becomes a board of its own with what stands in it, as one step', async () => {
     const open = await chain();
     await open.change({ op: 'outline', vertices: box(0, 0, 25, 40) });

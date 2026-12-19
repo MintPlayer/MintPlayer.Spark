@@ -2,11 +2,18 @@ import {
   boardSpace,
   eraseCommand,
   PartialDocument,
+  PcbBoardSymbol,
+  PcbLabel,
   readDxf,
   referenceKey,
+  replaceCommand,
   toRecords,
+  transformEntity,
+  translation,
+  Viewport,
   type CadDocument,
   type CadRecords,
+  type Command,
   type PcbBoard,
   type PcbDesign,
   type RecordObject,
@@ -21,10 +28,12 @@ import { hexOf } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 import { arrangeFacts } from './pcb-arrange';
 import { circuitOf, designSchematic, onBoard, placedParts } from './pcb-board';
+import { copiesOf } from './pcb-board-edits';
+import { ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { layoutFacts } from './pcb-boards-modify';
-import { readBoard, type BoardModel } from './pcb-board-items';
 import { pcbFollowersInCommand } from './pcb-followers';
 import { pcbModify } from './pcb-modify';
+import { sheetItems } from './pcb-sheet';
 import { payloadHeads } from './payload-heads';
 
 // A PCB design for the specs, open as the worker has it, and changed by what the page sends (`pcbModify`): the sync, the connectors and the undo
@@ -58,26 +67,32 @@ type Pin = readonly [part: string, pin: 1 | 2];
 
 /**
  * A schematic of resistors, each where it stands (mm, pin 1 at the left and pin 2 at the right, 5.08 from it), and the nets between their pins:
- * a straight wire from each pin of a net to the next.
+ * a straight wire from each pin of a net to the next. A net of `byName` has no wires: the same label stands on each of its pins.
  */
-export function resistors(places: Readonly<Record<string, readonly [number, number]>>, nets: Readonly<Record<string, readonly Pin[]>>): string {
+export function resistors(
+  places: Readonly<Record<string, readonly [number, number]>>,
+  nets: Readonly<Record<string, readonly Pin[]>>,
+  byName: Readonly<Record<string, readonly Pin[]>> = {},
+): string {
   const at = ([part, pin]: Pin): [number, number] => [places[part][0] + (pin === 1 ? -5.08 : 5.08), places[part][1]];
   const parts = Object.keys(places);
+  const pinref = ([part, pin]: Pin): string => `<pinref part="${part}" gate="G$1" pin="${pin}"/>`;
+  const label = (pin: Pin): string => `<label x="${at(pin)[0]}" y="${at(pin)[1]}" size="1.778" layer="95"/>`;
+  const labels = (name: string, pins: readonly Pin[]): string => `<net name="${name}" class="0">${pins.map((pin) => `<segment>${pinref(pin)}${label(pin)}</segment>`).join('')}</net>`;
   const segment = (name: string, pins: readonly Pin[]): string => {
-    const refs = pins.map(([part, pin]) => `<pinref part="${part}" gate="G$1" pin="${pin}"/>`).join('');
+    const refs = pins.map(pinref).join('');
     const wires = pins.slice(1).map((pin, i) => {
       const [[x1, y1], [x2, y2]] = [at(pins[i]), at(pin)];
       return `<wire x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" width="0.1524" layer="91"/>`;
     });
-    const [x, y] = at(pins[0]);
-    return `<net name="${name}" class="0"><segment>${refs}${wires.join('')}<label x="${x}" y="${y}" size="1.778" layer="95"/></segment></net>`;
+    return `<net name="${name}" class="0"><segment>${refs}${wires.join('')}${label(pins[0])}</segment></net>`;
   };
   return `${HEAD}<schematic>${RESISTOR}
 <parts>${parts.map((name) => `<part name="${name}" library="rcl" deviceset="R" device="0603"/>`).join('')}</parts>
 <sheets><sheet><plain></plain>
 <instances>${parts.map((name) => `<instance part="${name}" gate="G$1" x="${places[name][0]}" y="${places[name][1]}"/>`).join('')}</instances>
 <busses></busses>
-<nets>${Object.entries(nets).map(([name, pins]) => segment(name, pins)).join('')}</nets>
+<nets>${Object.entries(nets).map(([name, pins]) => segment(name, pins)).join('')}${Object.entries(byName).map(([name, pins]) => labels(name, pins)).join('')}</nets>
 </sheet></sheets></schematic>${TAIL}`;
 }
 
@@ -88,6 +103,13 @@ export const LADDER = resistors({ R1: [20, 50], R2: [20, 90] }, { A: [['R1', 1],
 export const CHAIN = resistors(
   { R1: [20, 50], R2: [60, 50], R3: [100, 50], R4: [140, 50] },
   { A: [['R1', 2], ['R2', 1]], B: [['R2', 2], ['R3', 1]], C: [['R3', 2], ['R4', 1]] },
+);
+
+/** The same four, with a label on R2 and the same one on R3 in place of B's wire. */
+export const NAMED = resistors(
+  { R1: [20, 50], R2: [60, 50], R3: [100, 50], R4: [140, 50] },
+  { A: [['R1', 2], ['R2', 1]], C: [['R3', 2], ['R4', 1]] },
+  { SIG: [['R2', 2], ['R3', 1]] },
 );
 
 /** A design as the worker has it open, and what a page does with it. */
@@ -185,6 +207,12 @@ export class OpenDesign {
     return [...index.symbols].map(([handle, signals]) => [handle, signals.length]);
   }
 
+  /** The names at the signals of the board connection symbols. */
+  async signalNames(): Promise<string[]> {
+    const items = await Promise.all([...this.host.view.sheetOwners].map((owner) => sheetItems(this.host, owner)));
+    return items.flatMap((sheet) => [...sheet.values()].flatMap(({ entity }) => (entity instanceof PcbBoardSymbol ? entity.signals.map(({ name }) => name) : [])));
+  }
+
   /** A change of the page's, with `board` in view and these shapes selected; what it said. */
   async change(op: PcbOp, board: string | PcbBoard = '', handles: readonly string[] = []): Promise<string[]> {
     const before = this.said.length;
@@ -230,9 +258,33 @@ export class OpenDesign {
 
   private async erase(designators: readonly string[], boards: boolean): Promise<void> {
     const gates = (await placedParts(this.host)).filter(({ entity }) => designators.includes(entity.pcb!.part!.designator) && onBoard(this.document, entity) === boards);
-    const owner = hexOf(gates[0].entity.owner!.handle);
-    const command = this.host.recorded(await this.host.associated(owner, eraseCommand('Erase', gates.map(({ records }) => records))));
-    await this.host.applyEdit(command.operations, [owner], 0);
+    await this.run(hexOf(gates[0].entity.owner!.handle), eraseCommand('Erase', gates.map(({ records }) => records)));
+  }
+
+  /** The labels with this name on the sheets renamed, as the Properties window does. */
+  async relabel(from: string, to: string): Promise<void> {
+    for (const owner of this.host.view.sheetOwners) {
+      const found = [...(await sheetItems(this.host, owner))].filter(([, { entity }]) => entity instanceof PcbLabel && entity.name === from);
+      if (found.length === 0) continue;
+      const copies = await copiesOf(this.host, found.map(([handle, { cell }]) => ({ handle, cell })));
+      for (const { entity } of copies) (entity as PcbLabel).name = to;
+      await this.run(owner, replaceCommand('Rename', copies));
+    }
+  }
+
+  /** All that stands on a board moved, its edge too, as MOVE does with everything selected. */
+  async moveBoard(name: string, dx: number, dy: number): Promise<void> {
+    const owner = hexOf(boardSpace(this.document, this.board(name))!.handle);
+    const all = [...(await ownerEntities(this.host, owner))].filter(([, { entity }]) => !(entity instanceof Viewport));
+    const copies = await copiesOf(this.host, all.map(([handle, { cell }]) => ({ handle, cell })));
+    for (const { entity } of copies) transformEntity(entity, translation(dx, dy));
+    await this.run(owner, replaceCommand('Move', copies));
+  }
+
+  /** A command on the shapes of a sheet or a board, with what follows from it in the same step. */
+  private async run(owner: string, command: Command): Promise<void> {
+    const recorded = this.host.recorded(await this.host.associated(owner, command));
+    await this.host.applyEdit(recorded.operations, [owner], 0);
   }
 
   async undo(): Promise<void> {
