@@ -467,20 +467,44 @@ describe('an implementation copied from another', () => {
     expect((await open.layout(to, from))!.moves).toEqual(['R1']);
   });
 
-  it('takes the tracks between the parts over, to a connector that stands alike too', async () => {
+  it('takes the tracks and vias between the parts over, to a connector that stands alike too', async () => {
     const open = await copied();
     const [[from], [to]] = [boardsOfIt(open, 0), boardsOfIt(open, 1)];
     const { pads } = await open.read(from);
     const net = open.design.nets.find(({ name }) => name === 'B')!.id;
     const [r2, j1] = ['R2', 'J1'].map((designator) => pads.find((pad) => pad.designator === designator && pad.net === net)!);
-    const via = { at: [(r2.x + j1.x) / 2, (r2.y + j1.y) / 2] as const, diameter: 0.6, drill: 0.3, from: 0, to: 1 };
-    await open.change({ op: 'route', net, tracks: [{ copper: 0, width: 0.25, points: [r2.x, r2.y, j1.x, j1.y] }], vias: [via], moved: [] }, from);
-    expect([(await open.read(from)).tracks.length, (await open.read(to)).tracks.length]).toEqual([1, 0]);
+    // Down to the other side and up again on the way.
+    const stops = [0, 1 / 3, 2 / 3, 1].map((part): [number, number] => [r2.x + (j1.x - r2.x) * part, r2.y + (j1.y - r2.y) * part]);
+    const tracks = [0, 1, 2].map((at) => ({ copper: at % 2, width: 0.25, points: [...stops[at], ...stops[at + 1]] }));
+    const vias = [stops[1], stops[2]].map((at) => ({ at, diameter: 0.6, drill: 0.3, from: 0, to: 1 }));
+    await open.change({ op: 'route', net, tracks, vias, moved: [] }, from);
+    const copper = async (board: PcbBoard): Promise<string[][]> => {
+      const model = await open.read(board);
+      return [model.tracks.map((track) => [track.net, track.layer, ...track.points.map(rounded)].join()).sort(), model.vias.map((via) => [via.net, via.diameter, ...[via.x, via.y].map(rounded)].join()).sort()];
+    };
+    const drawn = await copper(from);
+    expect(drawn.map(({ length }) => length)).toEqual([3, 2]);
+    expect(await copper(to)).toEqual([[], []]);
     await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to);
-    const { tracks: [track], vias } = await open.read(to);
-    expect([track.net, track.points.map(rounded)]).toEqual([net, [r2.x, r2.y, j1.x, j1.y].map(rounded)]);
-    expect(vias.map(({ net: own, x, y, diameter }) => [own, rounded(x), rounded(y), diameter])).toEqual([[net, rounded(via.at[0]), rounded(via.at[1]), 0.6]]);
+    expect(await copper(to)).toEqual(drawn);
     // Once is enough.
+    expect(await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to)).toEqual(['pcbTakeLayoutSame']);
+  });
+});
+
+describe('a layout with a pour, taken over', () => {
+  it('has what leads from its parts to the pour', async () => {
+    const open = await divided();
+    await open.boards({ do: 'newImplementation', name: 'Product', board: { name: '', copperLayers: 2 }, copyOf: open.design.implementations[0].id });
+    const [from, to] = open.design.implementations.map(({ boards: [first] }) => open.design.boards.find(({ id }) => id === first)!);
+    const net = open.design.nets.find(({ name }) => name === 'A')!.id;
+    const pad = (await open.read(from)).pads.find(({ designator, net: own }) => designator === 'R1' && own === net)!;
+    const end: [number, number] = [pad.x, pad.y + 3];
+    await open.change({ op: 'zone', vertices: [[-20, -20], [80, -20], [80, 60], [-20, 60]], zone: { net, copper: 1, priority: 0, clearance: 0.2, minWidth: 0.2, connection: 2, removeIslands: true } }, from);
+    await open.change({ op: 'route', net, tracks: [{ copper: 0, width: 0.25, points: [pad.x, pad.y, ...end] }], vias: [{ at: end, diameter: 0.6, drill: 0.3, from: 0, to: 1 }], moved: [] }, from);
+    await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to);
+    const { zones, tracks, vias } = await open.read(to);
+    expect([zones.length, tracks.length, vias.length]).toEqual([1, 1, 1]);
     expect(await open.boards({ do: 'takeLayout', from: from.id, copper: true, outline: false, rules: false }, to)).toEqual(['pcbTakeLayoutSame']);
   });
 });

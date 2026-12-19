@@ -88,18 +88,19 @@ const inside = (outline: readonly (readonly [number, number])[], x: number, y: n
 /** A place on a piece of copper where something else joins it. `spot` tells the two ends and the middle of a track apart. */
 interface Contact {
   readonly spot: string;
-  /** Another piece's handle, or an anchor's (a pad's footprint, or a pour). */
+  /** Another piece's handle, or an anchor's: a pad's footprint, or a pour, by its layer. */
   readonly piece?: string;
   readonly pad?: string;
-  readonly pour?: true;
+  readonly pour?: number;
 }
 
 /**
  * The copper when the footprints `going` leave (D8). The tracks between them go along, the tracks to what stays are taken off, and the tracks
  * between what stays are left alone: what is left on each side is what still leads from one of its pads to another. A run that both sides need
- * is on both. `layers` says whether the new board has a copper layer.
+ * is on both. `layers` says whether the new board has a copper layer. With `pours` the pours come along too, and so does what leads from those
+ * footprints to a pour, and the vias that only join pours.
  */
-export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, layers: (copper: number) => boolean): DividedCopper {
+export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, layers: (copper: number) => boolean, pours = false): DividedCopper {
   const contacts = new Map<string, Contact[]>();
   const note = (handle: string, contact: Contact): void => void contacts.set(handle, [...(contacts.get(handle) ?? []), contact]);
   const ends = ({ points }: DividedBoard['tracks'][number]): readonly (readonly [number, number])[] => [[points[0], points[1]], [points[points.length - 2], points[points.length - 1]]];
@@ -131,17 +132,17 @@ export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, la
   }
   for (const via of board.vias) {
     for (const pad of board.pads) if (pad.net === via.net && onPad(pad, via.x, via.y)) note(via.handle, { spot: `p${pad.handle}`, pad: pad.handle });
-    for (const zone of board.zones) if (zone.net === via.net && spans(via, zone.layer) && inside(zone.outline, via.x, via.y)) note(via.handle, { spot: `z${zone.layer}`, pour: true });
+    for (const zone of board.zones) if (zone.net === via.net && spans(via, zone.layer) && inside(zone.outline, via.x, via.y)) note(via.handle, { spot: `z${zone.layer}`, pour: zone.layer });
   }
 
   const pieces = [...board.tracks.filter(({ points }) => points.length >= 4).map(({ handle }) => handle), ...board.vias.map(({ handle }) => handle)];
   /** The pieces that still lead somewhere when only these are there and only these pads hold them: the dead ends taken off until there are none. */
-  const leading = (there: Iterable<string>, holds: (pad: string) => boolean, pours: boolean): Set<string> => {
+  const leading = (there: Iterable<string>, holds: (pad: string) => boolean, holdsPour: (layer: number) => boolean): Set<string> => {
     const left = new Set(there);
     for (let before = -1; before !== left.size; ) {
       before = left.size;
       for (const piece of [...left]) {
-        const spots = new Set((contacts.get(piece) ?? []).filter(({ piece: other, pad, pour }) => (other !== undefined ? left.has(other) : pad !== undefined ? holds(pad) : pour === true && pours)).map(({ spot }) => spot));
+        const spots = new Set((contacts.get(piece) ?? []).filter(({ piece: other, pad, pour }) => (other !== undefined ? left.has(other) : pad !== undefined ? holds(pad) : holdsPour(pour!))).map(({ spot }) => spot));
         if (spots.size < 2) left.delete(piece);
       }
     }
@@ -149,17 +150,19 @@ export function divideCopper(board: DividedBoard, going: ReadonlySet<string>, la
   };
 
   const layerOf = new Map(board.tracks.map(({ handle, layer }) => [handle, layer]));
-  const along = leading(pieces.filter((piece) => layers(layerOf.get(piece) ?? 0)), (pad) => going.has(pad), false);
-  // A loop without a pad of theirs is nothing to take along.
+  const along = leading(pieces.filter((piece) => layers(layerOf.get(piece) ?? 0)), (pad) => going.has(pad), (layer) => pours && layers(layer));
+  // A loop without a pad of theirs is nothing to take along. What only pours hold is part of them.
+  const ofPours = (piece: string): boolean => pours && contacts.get(piece)!.every(({ piece: other, pour }) => pour !== undefined || (other !== undefined && along.has(other)));
   const reached = new Set<string>();
-  const queue = [...along].filter((piece) => (contacts.get(piece) ?? []).some(({ pad }) => pad !== undefined && going.has(pad)));
+  const queue = [...along].filter((piece) => contacts.get(piece)!.some(({ pad }) => pad !== undefined && going.has(pad)) || ofPours(piece));
   for (const piece of queue) {
     if (reached.has(piece)) continue;
     reached.add(piece);
     for (const { piece: next } of contacts.get(piece) ?? []) if (next !== undefined && along.has(next)) queue.push(next);
   }
-  const before = leading(pieces, () => true, true);
-  const after = leading(pieces, (pad) => !going.has(pad), true);
+  const all = () => true;
+  const before = leading(pieces, all, all);
+  const after = leading(pieces, (pad) => !going.has(pad), all);
   const gone = new Set([...before].filter((piece) => !after.has(piece)));
   // A dead end on one of their pads led nowhere before, and has nothing to hold on to now.
   for (const piece of pieces) if ((contacts.get(piece) ?? []).some(({ pad }) => pad !== undefined && going.has(pad)) && !after.has(piece)) gone.add(piece);

@@ -363,13 +363,13 @@ async function sameConnectors(host: StylesHost, design: PcbDesign, { from, to }:
 /**
  * The tracks and vias that a layout taken over brings: those between the parts that are `alike` on both boards now. They take the place of the ones
  * between the same parts here. What led from a part that moved to one that only this board has goes; what leads there from a part that stands as it
- * did stays.
+ * did stays. The pours come too, so what leads from a part to one does as well.
  */
 function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange {
   const layers = boardCopperLayers(document, to.board).length;
   const bottom = from.copperCount - 1;
   const between = (model: BoardModel, handles: readonly string[]) =>
-    divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => copper === 0 || copper === bottom || copper < layers - 1);
+    divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => copper === 0 || copper === bottom || copper < layers - 1, true);
   const come = new Map([...between(from, alike.map((pair) => pair.from)).along].map((handle) => [copperKey(from, handle), handle]));
   const there = new Set([...between(to, [...both, ...alike.map((pair) => pair.to)]).along, ...between(to, moved).gone]);
   // What is the same on both boards stays as it is.

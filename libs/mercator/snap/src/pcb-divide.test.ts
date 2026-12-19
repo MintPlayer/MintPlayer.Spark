@@ -113,6 +113,20 @@ describe('the copper when parts leave a board', () => {
     expect(sorted(divideCopper(poured, new Set(['P']), every))).toEqual(['', 'p vp']);
   });
 
+  it('takes what leads to a pour along when the pours come too, and the vias that only join pours', () => {
+    const outline: [number, number][] = [[-10, -10], [60, -10], [60, 10], [-10, 10]];
+    const poured = board({
+      pads: [pad('P', 1, 0, 0), pad('Q', 1, 50, 0)],
+      tracks: [track('p', 1, [0, 0, 5, 0]), track('q', 1, [50, 0, 55, 0])],
+      vias: [via('vp', 1, 5, 0), via('vq', 1, 55, 0), via('stitch', 1, 30, 5)],
+      zones: [0, 1].map((layer) => ({ net: 1, layer, outline })),
+    });
+    // q is of a part that stays, and its via with it.
+    expect([...divideCopper(poured, new Set(['P']), every, true).along].sort()).toEqual(['p', 'stitch', 'vp']);
+    // A board without the second layer has no pour there, so nothing is stitched to it.
+    expect([...divideCopper(poured, new Set(['P']), (layer) => layer === 0, true).along].sort()).toEqual(['p', 'vp']);
+  });
+
   it('leaves the other nets alone', () => {
     const nets = board({ pads: [...row.pads, pad('T', 2, 0, 5), pad('U', 2, 30, 5)], tracks: [...row.tracks, track('tu', 2, [0, 5, 30, 5])] });
     expect(divideCopper(nets, new Set(['R', 'S']), every).gone.has('tu')).toBe(false);

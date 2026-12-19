@@ -209,7 +209,8 @@ On the owner's regulator design, its enclosure and its project, with a second te
   pick another implementation, pick the other pcb layout from that implementation, then the tool copies the positions of each component that lives on both boards."
   - **Why:** an implementation then never changes because somebody worked on another one. The details are Claude's:
   - **What it takes over:** for each component on both boards its place, turn and side, and by choice the tracks, vias and copper areas between them, the outline with its holes, and the rules.
-    The two boards have the same components by id, so nothing is guessed.
+    The two boards have the same components by id, so nothing is guessed. What leads from a component to a copper area comes over with that area, so a ground via is never left behind; "Send to board"
+    takes no areas along, and leaves such a via (both in `divideCopper`).
   - **What it leaves:** components that are only on this board stay where they are. With another footprint (D42) the place comes over and the tracks don't.
   - **It shows first what it will do,** on the board: what moves, what stays, and what would come to stand on something else. Then it is one undo step.
   - **Again later:** used a second time it lists only what differs since, so a change on one Main reaches the other with two clicks. A locked component stays.
@@ -665,6 +666,9 @@ Known and not done yet. A line goes when it is.
 
 ## 11. Log
 
+- **2026-12-19, tests for what none ran yet of M1 and M2** (a net that only a name joins, the names at a symbol, a whole board moved in its stack, FLIP on a connector, a supply with too few pins, an
+  implementation taken away). One of them found a fault: a layout taken over brought its copper areas and not the vias that lead to them, so a board with a ground plane lost its ground vias. Fixed (D43), and
+  tried in the running app.
 - **2026-12-19, the rest of M1 and M2 tried in the running app** (the same design, at 1440 × 900 and at 390 px, in English, Dutch and French). It passed: the files, the KiCad project, the print and the parts list of one board and
   of all; a second outline that becomes a board; an enclosure with four boards; a cut-out tied to a connector, which follows it while the connectors of the other boards go along; a board's edge taken from another drawing. Found and fixed:
   - "Connect them", for a supply that stands apart, made a connector of ten pins for one net. It gets the size of the supplies it is for now; a connection that the user makes by hand still starts with ten.
