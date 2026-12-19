@@ -59,6 +59,7 @@ export const PAPER_SPACE = '2F';
 export function surveyHostWithSheet(...layers: string[]): SurveyHost {
   const host = hostFor(layers, true);
   host.view.layoutOwners = [MODEL_SPACE, PAPER_SPACE];
+  host.view.sheetOwners = new Set([PAPER_SPACE]);
   return { ...host, freshDocument: async () => host.view.builder.entities([]).document };
 }
 
@@ -153,6 +154,7 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
     textStylesHandle: hexOf(document.textStyles.handle),
     styleRecords: pick((handle, record) => handle === lineTypesHandle || record.$t === 'LineType'),
     layoutOwners: [...layouts],
+    sheetOwners: new Set(layouts.slice(1)),
     cells: layoutCells.map((name) => ({ name, version: 1, primitives: cells.get(name)!.length, owner: ownerOf(name), box: null })),
     cellVersions: new Map([...cells.keys()].map((name) => [name, 1])),
     cellNumbers: new Map(layoutCells.map((name, i) => [name, i])),

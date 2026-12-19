@@ -47,6 +47,12 @@ function columns(layout: DockLayoutSnapshot): [string[], number][] {
   if (root?.kind !== 'split' || root.direction !== 'horizontal') return [];
   return root.children.map((child, i) => [panesIn(child), root.sizes?.[i] ?? NaN]);
 }
+/** The columns with their shares of the width: the default layout states pixels, and one the dock changed shares. */
+function shares(layout: DockLayoutSnapshot): [string[], number][] {
+  const all = columns(layout);
+  const total = all.reduce((sum, [, size]) => sum + size, 0);
+  return all.map(([panes, size]) => [panes, Math.round((size / total) * 1e6)]);
+}
 /** A window of the user's own beside the default ones. */
 function own(tree: ToolTree = ALL): { readonly tree: ToolTree; readonly pane: string } {
   return withNewWindow(tree, 'Mine', 'Tools');
@@ -346,8 +352,8 @@ describe('withToolPane', () => {
     // Closed and opened again, with the share it had, also when it was the upper one.
     const board = defaultToolLayout(design, 'board');
     const again = (pane: string) => withToolPane(closeDockPane(board, pane, design.options), pane, design);
-    expect(columns(again(STYLES_PANE))).toEqual(columns(board));
-    expect(columns(again(BOARD_PANE))).toEqual(columns(board));
+    expect(shares(again(STYLES_PANE))).toEqual(shares(board));
+    expect(shares(again(BOARD_PANE))).toEqual(shares(board));
     expect(closed(again(STYLES_PANE))).not.toContain(STYLES_PANE);
 
     // One that the user docked under everything goes back there.

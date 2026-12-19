@@ -101,7 +101,7 @@ export const VIEWER_COMMANDS: readonly ViewerCommand[] = [
   { id: PCB_BOM, group: 'view', aliases: ['BOM'], name: keyOf('cmd', PCB_BOM) },
   { id: PCB_BOARD_EXPORT, group: 'view', aliases: ['BOARDEXPORT'], name: keyOf('cmd', PCB_BOARD_EXPORT) },
   // §5.10 T7: the board in 3D, in a window of its own.
-  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D', '3D'], name: keyOf('cmd', PCB_BOARD3D) },
+  { id: PCB_BOARD3D, group: 'view', aliases: ['BOARD3D'], name: keyOf('cmd', PCB_BOARD3D) },
   // Multi-board PRD D17: what joins the boards, in a window of its own.
   { id: PCB_CONNECTIONS, group: 'view', aliases: ['CONNECTIONS'], name: keyOf('cmd', PCB_CONNECTIONS) },
   // §5.11 I6: the design as a KiCad project.

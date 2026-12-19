@@ -105,7 +105,7 @@ describe('PcbConnectionsPanelComponent', () => {
     await chooseIn('connection-kind', 'app.pcbConnectionRibbon {0} {1}');
     await chooseIn('connection-connector', 'app.pcbConnectorOneRow 2.54 {1}');
     await chooseIn('connection-size', '8');
-    await typeIn('connection-current', '2,5');
+    await typeIn('connection-current', '2.5');
     await typeIn('connection-current', '');
     await press(find('connection-delete')!);
     expect(changes).toEqual([

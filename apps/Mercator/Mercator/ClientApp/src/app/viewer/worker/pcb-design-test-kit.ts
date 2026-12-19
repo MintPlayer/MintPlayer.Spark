@@ -110,7 +110,9 @@ export class OpenDesign {
         await opened.applyEdit(operations, owners, started, refused, said);
         this.said.push(...(said ?? []));
         // A board's layout that came or went.
-        view.layoutOwners = layoutTabsOf(this.document.layouts(), this.document.blockRecords.entries(), this.document.header.pcb).map(({ owner }) => owner);
+        const tabs = layoutTabsOf(this.document.layouts(), this.document.blockRecords.entries(), this.document.header.pcb);
+        view.layoutOwners = tabs.map(({ owner }) => owner);
+        view.sheetOwners = new Set(tabs.filter(({ model }) => !model).map(({ owner }) => owner));
       },
       freshDocument: async (owner, handles) => this.fresh(typeof owner === 'string' ? [owner] : (owner ?? []), handles),
       payloadBlocks: (payload, name, redefine) => {
@@ -255,7 +257,13 @@ export class OpenDesign {
     const { view } = this.host;
     const { head, blocks } = view.builder.currentRecords();
     const spaces = new Set(owners);
-    const ownerOf = (record: RecordObject): string | undefined => (typeof record['$k'] === 'number' ? referenceKey(record['owner']) : undefined);
+    // The block an entity stands in. What travels with it (an insert's attributes) names the entity as its owner, and stands there too.
+    const ownerOf = (record: RecordObject): string | undefined => {
+      const owner = referenceKey(record['owner']);
+      if (typeof record['$k'] === 'number') return owner;
+      const entity = owner === undefined ? undefined : head.records.get(owner);
+      return typeof entity?.['$k'] === 'number' ? ownerOf(entity) : undefined;
+    };
     const inLayout = (record: RecordObject): boolean => view.layoutOwners.includes(ownerOf(record) ?? '');
     for (const handle of handles) {
       const cell = view.saves.cellOf(handle);
