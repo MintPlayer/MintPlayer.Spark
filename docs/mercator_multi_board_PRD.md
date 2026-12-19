@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D46 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
+**Status (2026-12-19):** proposal. Researched, nothing built; the grill has started. D11, D36 to D39 and D42 to D47 are the owner's. Every other decision in §4 is Claude's and open to the owner's override; the
 questions that change the plan are in §5.
 
 This file is both the PRD and the plan. It builds on:
@@ -13,7 +13,7 @@ come in.
 ## 0. Resume here
 
 - **NOW:** the grill (§11). Answered: Q1, Q6, and D36–D39, D42 to D46, and Q2 (D11). Sharing (#849) comes after this work.
-  Open: Q5, Q4, Q7 and Q8, and where enclosures stand in the project's 3D view.
+  Open: Q8 (panels) and Q7 (pull requests).
 - **Next:** the spikes S1 to S4, S11 and S12 (§6), before any milestone starts.
 - The eight investigators' reports (with file and line, or a URL, per claim) and the screenshots are in the git-ignored `tmp/multi-board/`
   (`mb-1` to `mb-8`, `mb-*.png`). Nothing from there enters the repository.
@@ -383,7 +383,14 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **What it needs:** a board's 3D is computed by the editor's worker from an open document (`worker/pcb-board-3d.ts`), so the project's view reads its documents one after the
     other, read-only and without an edit lock. The links already read other documents that way (`links/document-links.ts`, `readSource`).
   - It shows one implementation at a time, with a choice of which (D42): two of them together would show every part twice.
-  - Where the enclosures stand beside each other is open (§5).
+  - **Where the enclosures stand:** beside each other, with those that share a cable next to each other. The user can drag them, and the implementation remembers it. With the enclosures hidden
+    the boards stay where they were.
+- **D47 (owner, 2026-12-19) — A bought case too.** The case that Mercator makes comes first, then one that the user loads as a STEP file. It belongs to the enclosure, as the made one does.
+  - **The same for both:** the 3D view, where the boards stand (D21) and the checks (D24). The STEP reader exists already, for the 3D models of parts (`viewer/pcb/board3d-models.ts`).
+  - **What a STEP file doesn't say:** what is a wall, a lid or a post. So Mercator makes no openings in it and reports only what touches. If the file has the lid as a body of its own, the user
+    can name it as the lid, and it comes off in 3D.
+  - **The holes to drill** come from the enclosure's drawing, at true size, with the connectors' places (UI D57).
+  - It is checked by its real surface and not by its box, because the boards are inside that box. S8 measures what that takes.
 - **D24 — Checks in 3D:** a part touches the lid, a wall or another board; a connector doesn't reach its opening; a post stands under a part. Generated bodies are
   exact prisms, so this needs no geometry library. A part with a 3D model is checked by its box.
 - **D25 — Files for printing:** STL and 3MF, case and lid apart, each one closed solid (F24). S7 says whether our own building blocks are enough. Otherwise
@@ -418,7 +425,7 @@ On the owner's regulator design, its enclosure and its project, with a second te
   JLCPCB charges for different designs that can be separated.
 - **D35 — A cable drawing** from a connection: both plugs, pin 1, the length, the wires.
 
-**Ideas left for later**, best first: a front panel made as a board; a ready-made case (STEP) to check against; vents, text and light guides in the case; a system
+**Ideas left for later**, best first: a front panel made as a board; vents, text and light guides in the case; a system
 diagram made from the connections.
 
 ## 5. Questions for the owner
@@ -436,8 +443,8 @@ A smaller choice that comes up later follows the owner's rule from #850: "The mo
 - **Q3 — Do connectors that Mercator makes appear on the schematic?** **Answered: a hybrid** (D44). A symbol says where signals may cross; the connector belongs to the implementation.
   - A: as a tag at the net ("Display, J2 pin 5"). **Recommended** (D17): the schematic stays about the circuit.
   - B: as real symbols, as KiCad users draw them. More to keep tidy.
-- **Q4 — Which connections first?** **Recommended:** boards plugged into each other, and ribbon cables with 2.54 mm plugs (D15).
-- **Q5 — What is the case for?**
+- **Q4 — Which connections first?** **Settled by the owner's examples** (a header through a stack, band connectors between enclosures). **Recommended:** boards plugged into each other, and ribbon cables with 2.54 mm plugs (D15).
+- **Q5 — What is the case for?** **Answered: both,** the made one first (D20, D47).
   - A: 3D printing, made by Mercator. **Recommended** (D20).
   - B: checking against a bought case. Less to build, but then there is nothing to print.
 - **Q6 — "Multiple PCBs or multiple PCB layouts": did you also mean several layouts of the same board,** such as one with large parts and one with small? **Answered: yes, from the start** (D38).
@@ -470,7 +477,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 - **S7 — A printable case** (D20, D25). A rounded outline, four posts, two openings, a lid. **Pass:** case and lid are closed solids (every edge has two faces), built
   in under 100 ms, and open in PrusaSlicer without repair. Built with our own pieces first, then with `manifold-3d`.
 - **S8 — Two boards and a case in 3D** (D21–D23). Measure first what one board takes today, because nobody has. **Pass:** the enclosure shows two 30-part boards within 2 s, and moves
-  smoothly on the owner's phone. An opening follows its connector to within 0.1 mm. A board 1 mm too high is reported, and one that just fits is not.
+  smoothly on the owner's phone. A bought case of 100,000 triangles is checked against both boards within 1 s. An opening follows its connector to within 0.1 mm. A board 1 mm too high is reported, and one that just fits is not.
 - **S9 — The overview** (D26). With 4 and with 30 documents, on a desktop and at 390 px. **Pass:** no new package, usable with the keyboard, and the owner finds the board
   with waiting changes at a glance.
 - **S10 — A good split** (D19). The 30-part sample design, and made-up ones of 100 and 300 parts. **Pass:** under 1 s for 300 parts; every board within its area; no more connector
@@ -496,7 +503,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 | **M1b** | **Working at the same time.** The second half of D40: a lock per part, the sync in the tab that holds the board, requests to the schematic | S11 | L |
 | **M2** | **Projects.** D26–D31, F5–F8 | S9 | M |
 | **M3** | **Connections.** D9–D17, D37, D41, D45, D46; ribbon and stacked boards first | S5, S6, S13, S14 | L |
-| **M4** | **The enclosure and the project in 3D.** D20–D25, D36 | S7, S8 | L |
+| **M4** | **The enclosure and the project in 3D.** D20–D25, D36, then D47 | S7, S8 | L |
 | **M5** | **Suggest a split.** D18, D19 | S10 | M |
 | **M6** | **More.** JST, wires and flat cable; cable drawing; the same board several times; panels (D33–D35) | | M |
 
@@ -556,6 +563,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
     rule** holds for a header that moves and for another stack order ("Q8: A": D37, D41).
   - **Sharing (#849) comes after several boards,** as its own pull request: "B - but sharing may not be in the near future". Claude proposed to build only the
     storage before that; the owner chose all of D40 now: "we'll do everything now anyway".
+  - **The case:** made by Mercator and, after that, a bought one from a STEP file (D47).
   - **Two notes of the owner:** a net lights up as a whole when pointed at (D45), and unrouted lines lead to the header (D46).
   - Three investigators looked into the first two: F26–F30, D40, D41, S11–S14. Claude checked their main claims in the code. One proposed that only the schematic ever writes the nets; a
     board does so too at times, which D40 answers with a request.
