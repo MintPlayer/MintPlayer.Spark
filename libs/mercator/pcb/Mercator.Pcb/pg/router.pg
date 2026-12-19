@@ -196,6 +196,10 @@ class Router {
 
   // The minimum gap between copper of different nets, edge to edge.
   var clearance: f64
+  // What the nets keep that do not all keep the same, for `hits` and `violates`: `clearance` is then the largest, and `least` is that of a net
+  // without one of its own.
+  var least: f64 = 0.0
+  private var gaps: Map<i32, f64> = Map<i32, f64>()
   // The walk's loop limit: detours per path.
   var walkLimit: i32 = 128
   // The shove's limit: tracks pushed per move.
@@ -897,6 +901,11 @@ class Router {
     return this.single(id, false, item.net, item.layers, item.width, head)
   }
 
+  // The clearance of a net that keeps another one than the rest.
+  fn setGap(net: i32, gap: f64) {
+    this.gaps.set(net, gap)
+  }
+
   // The ids of what a result is too close to in the world, each once (but the tracks the result replaces): what would have to be taken
   // up first. With `first`, the first one found is enough.
   fn hits(result: RouteResult, first: bool = false): List<i32> {
@@ -905,9 +914,11 @@ class Router {
     for line in result.lines {
       ids.add(line.id)
     }
+    let alike = this.gaps.count == 0
     for line in result.lines {
       let r = line.width / 2.0
       let segs = line.points.count / 2 - 1
+      let own = if alike { this.clearance } else { this.gaps.get(line.net) ?? this.least }
       this.setWalker(line.net, line.layers, r, true)
       this.wIgnore.clear()
       for i in ids {
@@ -921,7 +932,8 @@ class Router {
         let by = line.points[2 * s + 3]
         this.candidates(ax, ay, bx, by)
         for p in this.cand {
-          if this.distance(p, ax, ay, bx, by) < this.clearance + r + p.radius - checkTolerance && !this.listHas(found, p.owner) {
+          let gap = if alike { own } else { Math.max(own, this.gaps.get(p.net) ?? this.least) }
+          if this.distance(p, ax, ay, bx, by) < gap + r + p.radius - checkTolerance && !this.listHas(found, p.owner) {
             found.add(p.owner)
             if first {
               return found
