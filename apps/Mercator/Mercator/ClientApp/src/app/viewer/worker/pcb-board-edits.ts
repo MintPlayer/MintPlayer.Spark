@@ -48,7 +48,12 @@ import {
   nearestOnTrack,
   onPad,
   type PcbOp,
+  raisedSizes,
+  sizesOf,
+  takeMaker,
+  type PcbMakerCopy,
   type PcbRulesSettings,
+  type PcbSizes,
   type RouteMoved,
   type RouteTrack,
   type RouteViaPlace,
@@ -335,14 +340,30 @@ export function holeCommand(host: StylesHost, document: CadDocument, board: PcbB
   return addToBoard(host, document, board, name, [{ entity: pad, layer }]);
 }
 
-/** RULES (B7, D13): the board's minimums and preset, the design's net classes as the dialog has them, and each net's class. */
-export function applyRules(design: PcbDesign, { rules }: PcbBoard, settings: PcbRulesSettings): void {
-  rules.preset = settings.preset;
-  rules.presetChecked = settings.presetChecked;
-  for (const [key, value] of Object.entries(settings.minimums) as [keyof typeof settings.minimums, number][]) {
-    if (Number.isFinite(value) && value >= 0) rules[key] = value;
+/**
+ * Another maker for the board (docs/mercator_pcb_quality_PRD.md Q-D21d): its numbers, the sizes to draw with from now on, and the names of the files. A
+ * net class that is too fine for it gets what it can make, and none gets finer (Q-D1). Nothing that is drawn changes. Gives how many classes were raised.
+ */
+export function applyMaker(design: PcbDesign, board: PcbBoard, maker: PcbMakerCopy, sizes: PcbSizes): number {
+  if (board.rules.maker !== maker.id) board.fab = '';
+  takeMaker(board.rules, maker, sizes);
+  let raised = 0;
+  for (const netClass of design.netClasses) {
+    const wanted = raisedSizes(sizesOf(netClass), maker);
+    if (netClass.id === 0 || JSON.stringify(wanted) === JSON.stringify(sizesOf(netClass))) continue;
+    Object.assign(netClass, wanted);
+    raised++;
   }
-  design.netClasses = settings.classes.map((netClass) => Object.assign(new PcbNetClass(), netClass));
+  return raised;
+}
+
+/** RULES (B7, D13): the board's maker with the minimums as the form has them, its sizes, the design's net classes, and each net's class. */
+export function applyRules(design: PcbDesign, board: PcbBoard, settings: PcbRulesSettings): void {
+  if (board.rules.maker !== settings.maker.id) board.fab = '';
+  takeMaker(board.rules, settings.maker, settings.sizes);
+  // A class keeps what the form does not show: its impedance, and its pairs' gap.
+  const before = new Map(design.netClasses.map((netClass) => [netClass.id, netClass]));
+  design.netClasses = settings.classes.filter(({ id }) => id !== 0).map((netClass) => Object.assign(before.get(netClass.id) ?? new PcbNetClass(), netClass));
   const known = new Set(design.netClasses.map((netClass) => netClass.id));
   for (const net of design.nets) {
     const chosen = settings.netClass[net.id];

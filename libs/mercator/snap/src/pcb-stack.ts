@@ -20,10 +20,19 @@ export const BOARD_THICKNESSES: readonly number[] = [0.4, 0.6, 0.8, 1.0, 1.2, 1.
 /** The surface finishes, by key (the translation is `app.pcbFinish<Key>`). */
 export const SURFACE_FINISHES: readonly string[] = ['haslLeadFree', 'hasl', 'enig', 'osp', 'immersionSilver', 'immersionTin', 'hardGold'];
 
-/** The names of a preset's copper layers, top to bottom: F.Cu, In1.Cu … In(n−2).Cu, B.Cu; a 1-layer board has F.Cu alone. */
-export function copperLayerNames(count: number): string[] {
-  if (count <= 1) return ['F.Cu'];
+/** The names of a preset's copper layers, top to bottom: F.Cu, In1.Cu … In(n−2).Cu, B.Cu; a 1-layer board has F.Cu or B.Cu alone. */
+export function copperLayerNames(count: number, bottom = false): string[] {
+  if (count <= 1) return [bottom ? 'B.Cu' : 'F.Cu'];
   return ['F.Cu', ...Array.from({ length: count - 2 }, (_, at) => `In${at + 1}.Cu`), 'B.Cu'];
+}
+
+/**
+ * Whether the one copper layer of a board goes on the bottom (docs/mercator_pcb_quality_PRD.md Q-D21): where the leads of the parts on it are soldered,
+ * which is opposite the part, else where its surface parts are. An empty board takes the bottom, as a board with leaded parts wants it.
+ */
+export function oneLayerOnBottom(parts: readonly { readonly bottom: boolean; readonly leads: boolean }[]): boolean {
+  const leaded = parts.filter(({ leads }) => leads);
+  return leaded.length > 0 ? leaded.some(({ bottom }) => !bottom) : parts.every(({ bottom }) => bottom);
 }
 
 /** A copper layer as the design has it: its handle, name, place from the top, and whether anything is on it. */
@@ -37,6 +46,8 @@ export interface CopperLayerFacts {
 /** What BOARDSETUP asks the worker for, and shows: the stack as it is. */
 export interface BoardStack {
   readonly layers: readonly (CopperLayerFacts & { readonly ounces: number })[];
+  /** Where the copper of a one-layer board is, or where it would go on this board. */
+  readonly copperBottom: boolean;
   readonly thickness: number;
   readonly finish: string;
 }
@@ -44,9 +55,29 @@ export interface BoardStack {
 /** BOARDSETUP's answer: the preset, the thickness in mm, the finish's key, and each copper layer's weight by name. */
 export interface BoardSetup {
   readonly copper: number;
+  /** One layer only: its copper is on the bottom. */
+  readonly copperBottom: boolean;
   readonly thickness: number;
   readonly finish: string;
   readonly weights: readonly { readonly name: string; readonly ounces: number }[];
+}
+
+/**
+ * The copper a board gets that asks for `wanted` layers, or for one on its bottom: more, when it has something on a layer that would go. `kept` names
+ * those. The inner layers go from the deepest up, and an outer one only when the board keeps one side. `onBottom` is where a one-layer board has its own.
+ */
+export function copperFor(
+  layers: readonly CopperLayerFacts[],
+  onBottom: boolean,
+  wanted: { readonly copper: number; readonly copperBottom: boolean },
+): { readonly count: number; readonly bottom: boolean; readonly kept: readonly string[] } {
+  const single = layers.length === 1;
+  const [top, bottom] = [single && onBottom ? undefined : layers[0], single && !onBottom ? undefined : layers[layers.length - 1]];
+  const other = wanted.copper > 1 ? undefined : wanted.copperBottom ? top : bottom;
+  const inner = layers.slice(1, -1).filter(({ copper, used }) => used && copper > wanted.copper - 2);
+  const kept = layers.filter((layer) => inner.includes(layer) || (layer === other && layer.used));
+  const count = inner.length > 0 ? inner[inner.length - 1].copper + 2 : kept.length > 0 ? 2 : wanted.copper;
+  return { count, bottom: count === 1 && wanted.copperBottom, kept: kept.map(({ name }) => name) };
 }
 
 /** The change to the copper layers: those to add, those whose place changes, those that go, and those kept because they hold something. */

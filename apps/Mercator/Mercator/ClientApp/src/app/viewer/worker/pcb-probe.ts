@@ -1,6 +1,6 @@
 import { boardCopperLayers, boardOfOwner, currentLayer, type CadDocument, type Layer, type PcbBoard, type PcbDesign } from '@mintplayer/mercator-cad';
 import { holeFreePieces, inPolygon, loopsOf, segmentPolygon, type PourPolygon, type Schematic, type SchematicNet } from '@mintplayer/mercator-pcb';
-import { insideWindow, type PcbRulesSettings, type RatsnestConnection, type RouteBoard } from '@mintplayer/mercator-snap';
+import { insideWindow, makerOf, netSizes, sizesOf, type RatsnestConnection, type RouteBoard } from '@mintplayer/mercator-snap';
 import type { PcbProbe, PcbRulesFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { designPlan, designSchematic, planOf } from './pcb-board';
@@ -126,12 +126,10 @@ export async function pcbProbe(
   return { boards: onBoards.filter(({ segments, dots }) => segments.length + dots.length > 0), sheets: drawn, parts: [...parts], nets: [...netNames], about };
 }
 
-/** The rules of a net, as ROUTE takes them: its class's, or the board's. */
+/** The sizes of a net, as ROUTE takes them: its class's, or the board's. */
 function routeRules(design: PcbDesign, { rules }: PcbBoard, netClass: number) {
-  const found = design.netClasses.find((candidate) => candidate.id === netClass) ?? design.netClasses.find((candidate) => candidate.id === 0);
-  return found === undefined
-    ? { width: Math.max(rules.minTrackWidth, 0.25), clearance: Math.max(rules.minClearance, 0.2), viaDiameter: 0.6, viaDrill: Math.max(rules.minDrill, 0.3) }
-    : { width: found.trackWidth, clearance: found.clearance, viaDiameter: found.viaDiameter, viaDrill: found.viaDrill };
+  const { trackWidth: width, clearance, viaDiameter, viaDrill } = netSizes(rules, design.netClasses, netClass);
+  return { width, clearance, viaDiameter, viaDrill };
 }
 
 /** The copper layer a route or a zone starts on: the page's current layer when it is one of the board's (command UI PRD D32), else the top. */
@@ -153,7 +151,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
   const { rules } = board;
   // A frozen board does not follow its schematic, so no track can join two nets there (D48).
   const free = board.frozen ? new Set<string>() : freeNetNames((await designSchematic(host, document)).schematic);
-  const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
+  const classOf = (net: number) => design.netClasses.find((netClass) => netClass.id !== 0 && netClass.id === design.nets.find((candidate) => candidate.id === net)?.netClass);
   return {
     copperCount: model.copperCount,
     layer,
@@ -163,6 +161,7 @@ export async function pcbRouteBoard(host: StylesHost, document: CadDocument, des
     pads: model.pads.map(({ id, handle, net, x, y, w, h, round, polygon, layers, drill, plated }) => ({ id, handle, net, x, y, w, h, round, polygon: [...polygon], layers, drill, plated })),
     nets: design.nets.map((net) => ({ id: net.id, name: net.name, free: free.has(net.name), ...routeRules(design, board, net.netClass) })),
     rules: routeRules(design, board, 0),
+    maker: makerOf(board.rules),
     viaRules: {
       blindBuried: rules.allowBlindBuried,
       micro: rules.allowMicroVias,
@@ -349,21 +348,10 @@ export function ratsnestConnections(
 
 /** What RULES and ZONE show: the board's rules as they are, the nets, and its copper layers. */
 export function pcbRulesFacts(document: CadDocument, design: PcbDesign, board: PcbBoard, current?: string): PcbRulesFacts {
-  const { rules } = board;
-  const settings: PcbRulesSettings = {
-    preset: rules.preset,
-    presetChecked: rules.presetChecked,
-    minimums: {
-      minClearance: rules.minClearance,
-      minTrackWidth: rules.minTrackWidth,
-      minDrill: rules.minDrill,
-      minAnnularRing: rules.minAnnularRing,
-      minHoleToHole: rules.minHoleToHole,
-      copperToEdge: rules.copperToEdge,
-      silkToPad: rules.silkToPad,
-      minSilkWidth: rules.minSilkWidth,
-    },
-    classes: design.netClasses.map(({ id, name, clearance, trackWidth, viaDiameter, viaDrill }) => ({ id, name, clearance, trackWidth, viaDiameter, viaDrill })),
+  const settings = {
+    maker: makerOf(board.rules),
+    sizes: sizesOf(board.rules),
+    classes: design.netClasses.filter(({ id }) => id !== 0).map((netClass) => ({ id: netClass.id, name: netClass.name, ...sizesOf(netClass) })),
     netClass: Object.fromEntries(design.nets.map((net) => [net.id, net.netClass])),
   };
   const layers = boardCopperLayers(document, board);

@@ -72,7 +72,7 @@ describe('readEagleLibrary', () => {
   it('reads a through-hole package: square, long and auto-sized pads, a hole, a disc, a polygon', () => {
     const fp = library.footprints[1];
     const [a, b, hole] = fp.pads;
-    expect([a.kind, a.shape]).toEqual([PackPadKind.PlatedHole, PackPadShape.Rect]);
+    expect([a.kind, a.shape]).toEqual([PackPadKind.ThroughHole, PackPadShape.Rect]);
     near(a.drill, 0.8);
     // No diameter: the drill and a ring of a quarter of it, at least 10 mil.
     near(a.sizeX, 0.8 + 2 * 0.254);

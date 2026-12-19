@@ -64,7 +64,7 @@ import {
   kicadCopperName,
   writeKicadProject,
 } from '@mintplayer/mercator-pcb';
-import { insertSimilarity, partValue, sheetsOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
+import { insertSimilarity, partValue, sheetsOf, sizesOf, VALUE_PARAMETER } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { readBoard, type BoardModel } from './pcb-board-items';
 import { connectionPoints, isBus, isPlacedGate, isWire, sheetItems } from './pcb-sheet';
@@ -215,6 +215,7 @@ function packPad(pad: PcbPad, base: XYZ): PackPad {
     inheritPaste: pad.inheritPaste,
     castellated: pad.castellated,
     pinInPaste: pad.pinInPaste,
+    plated: pad.plated,
   });
 }
 
@@ -384,19 +385,26 @@ function stackFacts({ rules, stackup: own }: PcbBoard, copperCount: number): { c
 
 function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesign, footprints: Map<string, PackFootprint>): KicadOutBoard {
   const { rules } = model.board;
-  const { copperCount, thickness } = stackFacts(model.board, model.copperCount);
+  const { copperCount: count, thickness } = stackFacts(model.board, model.copperCount);
+  // KiCad has no board with one layer: the copper of one that has it on the bottom is on the second of its two.
+  const copperCount = model.copperBottom ? 2 : count;
+  const layerOf = (copper: number): number => (model.copperBottom ? 1 : copper);
   const board = assign(new KicadOutBoard(), {
     copperCount,
     thickness,
+    platesHoles: rules.platesHoles,
     minClearance: rules.minClearance,
     minTrackWidth: rules.minTrackWidth,
     minDrill: rules.minDrill,
     copperToEdge: rules.copperToEdge,
     minHoleToHole: rules.minHoleToHole,
   });
-  const classOf = new Map(design.netClasses.map((netClass) => [netClass.id, netClass.name]));
+  const netClasses = design.netClasses.filter(({ id }) => id !== 0);
+  const classOf = new Map(netClasses.map((netClass) => [netClass.id, netClass.name]));
   for (const net of design.nets) board.nets.push(assign(new KicadOutNet(), { id: net.id, name: net.name }));
-  for (const netClass of design.netClasses) {
+  // The board's own sizes are KiCad's default class.
+  board.netClasses.push(assign(new KicadOutNetClass(), { name: 'Default', ...sizesOf(rules), nets: [] }));
+  for (const netClass of netClasses) {
     board.netClasses.push(
       assign(new KicadOutNetClass(), {
         name: netClass.name,
@@ -441,7 +449,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     const shape = pad.round || pad.shape === PcbPadShape.Round ? PackPadShape.Round : (pad.shape as unknown as PackPadShape);
     const footprint = assign(new PackFootprint(), { name, assembly: PackAssembly.Auto });
     footprint.pads.push(
-      assign(new PackPad(), { number: pad.number, kind: pad.kind as unknown as PackPadKind, shape, sizeX: pad.w, sizeY: pad.h, rotation: (pad.rotation * Math.PI) / 180, drill: pad.drill, cornerRatio: pad.cornerRatio, bottom: pad.layers !== 0 && (pad.layers & 1) === 0 }),
+      assign(new PackPad(), { number: pad.number, kind: pad.kind as unknown as PackPadKind, shape, sizeX: pad.w, sizeY: pad.h, rotation: (pad.rotation * Math.PI) / 180, drill: pad.drill, cornerRatio: pad.cornerRatio, plated: pad.plated, bottom: pad.layers !== 0 && (model.copperBottom || (pad.layers & 1) === 0) }),
     );
     footprints.set(name, footprint);
     board.footprints.push(assign(new KicadOutFootprint(), { footprint: name, x: pad.x, y: pad.y, reference: '', value: name, padNets: [assign(new KicadOutPadNet(), { pad: pad.number, net: pad.net })] }));
@@ -451,7 +459,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     for (let i = 0; i + 3 < track.points.length; i += 2) {
       const [x0, y0, x1, y1] = track.points.slice(i, i + 4);
       if (x0 === x1 && y0 === y1) continue;
-      board.tracks.push(assign(new KicadOutTrack(), { net: track.net, layer: kicadCopperName(track.layer, copperCount), width: track.width, x0, y0, x1, y1 }));
+      board.tracks.push(assign(new KicadOutTrack(), { net: track.net, layer: kicadCopperName(layerOf(track.layer), copperCount), width: track.width, x0, y0, x1, y1 }));
     }
   }
   for (const via of model.vias) {
@@ -463,7 +471,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
     board.zones.push(
       assign(new KicadOutZone(), {
         net: zone.net,
-        copper: zone.layer,
+        copper: layerOf(zone.layer),
         points: zone.outline.flatMap(([x, y]) => [x, y]),
         priority: zone.zone.priority,
         clearance: zone.zone.clearance,
@@ -477,7 +485,7 @@ function readBoardOut(model: BoardModel, document: CadDocument, design: PcbDesig
   }
   // A filled area drawn as copper is a zone there, which KiCad fills whole: it keeps clear of nothing, as here.
   for (const area of model.areas) {
-    board.zones.push(assign(new KicadOutZone(), { net: area.net, copper: area.layer, points: [...area.points], priority: 100, minWidth: 0.1, connection: 'solid', removeIslands: false }));
+    board.zones.push(assign(new KicadOutZone(), { net: area.net, copper: layerOf(area.layer), points: [...area.points], priority: 100, minWidth: 0.1, connection: 'solid', removeIslands: false }));
   }
   const all = model.copperCount >= 31 ? 0x7fffffff : (1 << model.copperCount) - 1;
   for (const keepOut of model.keepOuts) {

@@ -47,6 +47,7 @@ import {
   type PlanRefusal,
   type TakenLayout,
 } from '@mintplayer/mercator-snap';
+import { hasCopperOf } from '@mintplayer/mercator-pcb';
 import type { PcbLayoutFacts } from '../annotate/annotation.protocol';
 import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
@@ -97,7 +98,7 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const before = new Set(design.boards.map(({ id }) => id));
     const refusal = await planned([], (document) => newBoardPlan(document, implementation, change.board));
     if (refusal !== null) return refusal;
-    await layersFor(host, request, before, change.board.copperLayers);
+    await layersFor(host, request, before, change.board);
     oneStep(host, mark);
     return null;
   }
@@ -162,13 +163,13 @@ async function finish(host: StylesHost, request: ModifyRequest, command: Command
 }
 
 /** The copper layers a new board wants that the drawing has not yet (D5), as a command of their own. */
-async function layersFor(host: StylesHost, request: ModifyRequest, before: ReadonlySet<number>, wanted: number): Promise<void> {
+async function layersFor(host: StylesHost, request: ModifyRequest, before: ReadonlySet<number>, { copperLayers, copperBottom = false }: NewBoard): Promise<void> {
   const document = documentNow(host);
   const design = document.header.pcb!;
   const made = design.boards.find(({ id }) => !before.has(id));
-  if (made === undefined || wanted <= copperLayersOf(document).length) return;
+  if (made === undefined || (copperLayers === 1 && copperBottom ? 2 : copperLayers) <= copperLayersOf(document).length) return;
   const header = headerNow(host);
-  const setup = { copper: wanted, thickness: made.rules.boardThickness, finish: made.rules.surfaceFinish, weights: [] };
+  const setup = { copper: copperLayers, copperBottom, thickness: made.rules.boardThickness, finish: made.rules.surfaceFinish, weights: [] };
   const { command } = await stackCommand(host, document, design, made, setup, request.name);
   await finish(host, request, joined(command, headerCommand(request.name, header, { pcb: recordValueOf(design) }, [])), performance.now(), []);
 }
@@ -184,13 +185,13 @@ async function newImplementation(
   const source = copyOf === undefined ? undefined : design.implementations.find(({ id }) => id === copyOf);
   if (copyOf !== undefined && source === undefined) return 'pcbBoardUnknown';
   const from = source === undefined ? [] : boardsOf(design, source);
-  const boards: NewBoard[] = source === undefined ? [board] : from.map((each) => ({ name: each.name, copperLayers: each.copperLayers, like: each.id }));
+  const boards: NewBoard[] = source === undefined ? [board] : from.map((each) => ({ name: each.name, copperLayers: each.copperLayers, copperBottom: each.copperBottom, like: each.id }));
   const mark = host.view.history.last;
   const before = new Set(design.boards.map(({ id }) => id));
   const refusal = await planned([], (document) => newImplementationPlan(document, name, boards));
   if (refusal !== null) return refusal;
   if (source === undefined) {
-    await layersFor(host, request, before, board.copperLayers);
+    await layersFor(host, request, before, board);
     oneStep(host, mark);
     return null;
   }
@@ -366,11 +367,9 @@ async function sameConnectors(host: StylesHost, design: PcbDesign, { from, to }:
  * between the same parts here. What led from a part that moved to one that only this board has goes; what leads there from a part that stands as it
  * did stays. The pours come too, so what leads from a part to one does as well.
  */
-function exchangedCopper(document: CadDocument, { from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange & { readonly missing: number } {
-  const layers = boardCopperLayers(document, to.board).length;
-  const bottom = from.copperCount - 1;
+function exchangedCopper({ from, to }: TwoLayouts, alike: readonly { readonly from: string; readonly to: string }[], both: readonly string[], moved: readonly string[]): Exchange & { readonly missing: number } {
   const between = (model: BoardModel, handles: readonly string[]) =>
-    divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => copper === 0 || copper === bottom || copper < layers - 1, true);
+    divideCopper({ ...model, tracks: model.tracks.filter(({ kind }) => kind !== 'drawing') }, new Set(handles), (copper) => hasCopperOf(to, from, copper), true);
   const { along, missing } = between(from, alike.map((pair) => pair.from));
   const come = new Map([...along].map((handle) => [copperKey(from, handle), handle]));
   const there = new Set([...between(to, [...both, ...alike.map((pair) => pair.to)]).along, ...between(to, moved).gone]);
@@ -421,7 +420,7 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, design
   const exchanged: Exchange[] = [];
   if (taken.copper) {
     const pairs = [...layouts.both.filter((each) => alike.has(each.to)), ...(await sameConnectors(host, design, layouts))];
-    const copper = exchangedCopper(document, layouts, pairs, layouts.both.map((each) => each.to), changed.map(({ records }) => records[0][0]));
+    const copper = exchangedCopper(layouts, pairs, layouts.both.map((each) => each.to), changed.map(({ records }) => records[0][0]));
     exchanged.push(copper, await exchangedShapes(host, document, layouts, isPour));
     if (copper.missing > 0) said.push(`pcbViasMissing:${copper.missing}`);
     // They are made from the tracks: where those change, they are made again.
@@ -429,7 +428,8 @@ async function takeLayoutCommand(host: StylesHost, document: CadDocument, design
   }
   if (taken.outline) exchanged.push(await exchangedShapes(host, document, layouts, isEdge));
   if (taken.rules) {
-    Object.assign(to.rules, from.rules);
+    Object.assign(to.rules, from.rules, { viaDrills: [...from.rules.viaDrills] });
+    to.fab = from.fab;
     if (from.copperLayers === to.copperLayers) to.copperThickness = [...from.copperThickness];
   }
   const gone = await read(host, layouts.to, exchanged.flatMap(({ leaves }) => leaves));

@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
+import { PcbRules } from '@mintplayer/mercator-cad';
 import type { LayoutTab } from '@mintplayer/mercator-render';
-import { PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_SEND_DIALOG, PCB_TAKE_LAYOUT_DIALOG } from '@mintplayer/mercator-snap';
+import { makerOf, PCB_BOARD_DIALOG, PCB_FOOTPRINT_DIALOG, PCB_SEND_DIALOG, PCB_TAKE_LAYOUT_DIALOG, sizesOf } from '@mintplayer/mercator-snap';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { PcbBoardRow, PcbBoardState, PcbPartPlace } from '../annotate/annotation.protocol';
@@ -19,7 +20,7 @@ const TEXTS: Record<string, string> = {
   'app.pcbNetMore': '+{n}',
 };
 const row = (id: number, owner: string, over: Partial<PcbBoardRow> = {}): PcbBoardRow => ({
-  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], frozen: false, pending: 0, parts: 0, waiting: 0, ...over,
+  id, owner, name: '', layout: '', color: '', layers: ['Top', 'Bottom'], copperBottom: false, maker: makerOf(new PcbRules()), sizes: sizesOf(new PcbRules()), frozen: false, pending: 0, parts: 0, waiting: 0, ...over,
 });
 const place = (part: number, board: number | null, box: PcbPartPlace['box'], owner = 'S'): PcbPartPlace => ({ part, designator: `R${part}`, board, owner, box });
 const tab = (owner: string, board: LayoutTab['board']): LayoutTab => ({ name: owner, owner, model: board !== null, board });
@@ -82,8 +83,8 @@ describe('PcbBoardsPage', () => {
 
   it('lists the boards of the implementation in view, with their names, colours and what waits', () => {
     expect(page.rows()).toEqual([
-      { id: 2, owner: 'M', implementation: 1, name: 'Board 1', color: BOARD_COLORS[0], copper: 4, parts: 3, waiting: 0, frozen: false, pending: 0, active: true },
-      { id: 5, owner: 'D', implementation: 1, name: 'Display', color: '#123456', copper: 2, parts: 0, waiting: 1, frozen: true, pending: 2, active: false },
+      { id: 2, owner: 'M', implementation: 1, name: 'Board 1', color: BOARD_COLORS[0], copper: 4, copperBottom: false, parts: 3, waiting: 0, frozen: false, pending: 0, active: true },
+      { id: 5, owner: 'D', implementation: 1, name: 'Display', color: '#123456', copper: 2, copperBottom: false, parts: 0, waiting: 1, frozen: true, pending: 2, active: false },
     ]);
     expect(page.implementations()).toEqual([{ id: 1, name: 'Implementation 1', active: true }, { id: 7, name: 'Product', active: false }]);
     expect(page.implementationInView()).toBe('Implementation 1');

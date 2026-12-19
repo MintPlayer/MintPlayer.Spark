@@ -109,10 +109,12 @@ export const copperLayersOf = (document: CadDocument): Layer[] =>
 
 /**
  * The copper layers a board uses, from its top (D5): the drawing's first and last, and the inner ones from the top. A board that says
- * nothing, or asks for more than there are, uses them all.
+ * nothing, or asks for more than there are, uses them all. A board with one has the top or the bottom one.
  */
-export function boardCopperLayers(document: CadDocument, board: Pick<PcbBoard, 'copperLayers'> | null): Layer[] {
+export function boardCopperLayers(document: CadDocument, board: Pick<PcbBoard, 'copperLayers' | 'copperBottom'> | null): Layer[] {
   const all = copperLayersOf(document);
   const count = board === null || board.copperLayers === 0 ? all.length : board.copperLayers;
-  return count >= all.length || count < 1 ? all : count === 1 ? [all[0]] : [...all.slice(0, count - 1), all[all.length - 1]];
+  if (count >= all.length || count < 1) return all;
+  const last = all[all.length - 1];
+  return count === 1 ? [board?.copperBottom === true ? last : all[0]] : [...all.slice(0, count - 1), last];
 }

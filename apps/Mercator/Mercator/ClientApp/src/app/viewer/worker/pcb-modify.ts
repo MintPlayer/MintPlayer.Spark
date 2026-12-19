@@ -45,6 +45,7 @@ import {
   partFieldValues,
   refreshComponent,
   sheetsOf,
+  sizesOf,
   storedBody3d,
   VALUE_PARAMETER,
   VALUE_TAG,
@@ -61,7 +62,9 @@ import { numberInsert } from './annotation-modify';
 import { arrangeCommand as arrangeEdit, placeOnBoard } from './pcb-arrange';
 import { circuitOf, designPlan, designSchematic, onBoard, padNetsOf, padNumbers, placedParts, planOf } from './pcb-board';
 import { joinOnSheets } from './pcb-sheet-join';
+import { otherSideCommand, plateHolesCommand, viaSizesCommand } from './pcb-repairs';
 import {
+  applyMaker,
   applyRules,
   flipCommand as flipEdit,
   movePartsCommand as movePartsEdit,
@@ -448,6 +451,31 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     return finish(host, request, designCommand(name, header, design), started, said);
   }
 
+  if (op.op === 'maker') {
+    // docs/mercator_pcb_quality_PRD.md Q-D21d: who makes the board.
+    const raised = applyMaker(design, board, op.maker, op.sizes);
+    if (raised > 0) said.push(`pcbClassesRaised:${raised}`);
+    return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
+  if (op.op === 'sizes') {
+    // docs/mercator_pcb_quality_PRD.md Q-D21e: what the board's copper is drawn with from now on.
+    if (JSON.stringify({ ...sizesOf(board.rules), ...op.sizes }) === JSON.stringify(sizesOf(board.rules))) return nothing();
+    Object.assign(board.rules, op.sizes);
+    return finish(host, request, designCommand(name, header, design), started, said);
+  }
+
+  if (op.op === 'repair') {
+    // docs/mercator_pcb_quality_PRD.md Q-D18, Q-D21d: what the Checks window offers beside an error.
+    if (op.repair === 'viaSizes') {
+      const sized = await viaSizesCommand(host, documentOf(view), design, board, name);
+      return sized === null ? nothing() : finish(host, request, sized.command, started, [...said, `pcbViasSized:${sized.count}`]);
+    }
+    const repaired =
+      op.repair === 'otherSide' ? await otherSideCommand(host, documentOf(view), design, board, name, op.handles) : await plateHolesCommand(host, documentOf(view), board, name, op.handles);
+    return repaired === null ? nothing(op.repair === 'otherSide' ? 'pcbOtherSideBlocked' : undefined) : finish(host, request, repaired, started, said);
+  }
+
   if (op.op === 'units') {
     // §5.6 B9 (D10): the board's grid and the design's display unit, each its own setting; a grid that is none is refused.
     if (!(op.grid > 0) || !Number.isFinite(op.grid)) return nothing();
@@ -569,7 +597,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     const before = new Set(design.boards.map(({ id }) => id));
     const refusal =
       (found.parts.length === 0 ? null : await sendRefusal(host, documentOf(view), design, board, found.parts, true)) ??
-      (await boardsModify(host, request, { do: 'new', board: { name: op.name, copperLayers: board.copperLayers, like: board.id } }, board));
+      (await boardsModify(host, request, { do: 'new', board: { name: op.name, copperLayers: board.copperLayers, copperBottom: board.copperBottom, like: board.id } }, board));
     if (refusal !== null) return nothing(refusal);
     const made = (now: PcbDesign): PcbBoard => now.boards.find(({ id }) => !before.has(id))!;
     const was = (now: PcbDesign): PcbBoard => now.boards.find(({ id }) => id === board.id)!;

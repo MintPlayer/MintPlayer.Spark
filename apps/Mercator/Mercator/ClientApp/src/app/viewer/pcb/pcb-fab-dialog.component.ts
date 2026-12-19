@@ -76,7 +76,7 @@ export class PcbFabDialogComponent {
   protected readonly houses = FAB_HOUSES;
   protected readonly names = FAB_NAMES;
 
-  protected readonly fab = signal<FabHouse>('jlcpcb');
+  protected readonly fab = signal<FabHouse>('generic');
   protected readonly job = signal(true);
   protected readonly bom = signal(true);
   protected readonly cpl = signal(true);
@@ -94,7 +94,7 @@ export class PcbFabDialogComponent {
       const facts = this.facts();
       if (facts === null) return;
       untracked(() => {
-        this.fab.set(FAB_HOUSES.includes(facts.fab as FabHouse) ? (facts.fab as FabHouse) : 'jlcpcb');
+        this.fab.set(FAB_HOUSES.includes(facts.fab as FabHouse) ? (facts.fab as FabHouse) : 'generic');
         const kept = new Map(facts.rotationOffsets.map((offset) => [offset.footprint, offset.degrees]));
         this.offsets.set(Object.fromEntries(facts.footprints.map((footprint) => [footprint, kept.has(footprint) ? String(kept.get(footprint)) : ''])));
       });

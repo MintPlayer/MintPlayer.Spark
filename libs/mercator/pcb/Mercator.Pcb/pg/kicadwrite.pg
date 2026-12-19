@@ -250,6 +250,8 @@ class KicadOutBoard {
   // From the stack-up: the number of copper layers (at least two are written).
   var copperCount: i32 = 2
   var thickness: f64 = 1.6
+  // Whether the board's maker plates a component's hole.
+  var platesHoles: bool = true
   var nets: List<KicadOutNet> = List<KicadOutNet>()
   var netClasses: List<KicadOutNetClass> = List<KicadOutNetClass>()
   var footprints: List<KicadOutFootprint> = List<KicadOutFootprint>()
@@ -774,6 +776,8 @@ class KwFootprintContext {
   var reference: string = ""
   var value: string = ""
   var copperCount: i32 = 2
+  // Whether the board's maker plates a component's hole; a footprint of a library keeps what it says.
+  var platesHoles: bool = true
   var nets: List<KicadOutNet> = List<KicadOutNet>()
   var padNets: List<KicadOutPadNet> = List<KicadOutPadNet>()
   var ids: KwIds = KwIds()
@@ -820,7 +824,7 @@ fn kwFpAngle(c: KwFootprintContext, local: f64): f64 {
 }
 
 fn kwPadType(p: PackPad): string {
-  if p.kind == PackPadKind.PlatedHole {
+  if p.kind == PackPadKind.ThroughHole {
     return "thru_hole"
   }
   if p.kind == PackPadKind.Hole {
@@ -874,7 +878,7 @@ fn kwOctagon(w: f64, h: f64): List<f64> {
 }
 
 fn kwPad(p: PackPad, c: KwFootprintContext): SExpr {
-  let bottom = (p.bottom != c.bottom) && p.kind != PackPadKind.PlatedHole && p.kind != PackPadKind.Hole
+  let bottom = (p.bottom != c.bottom) && p.kind != PackPadKind.ThroughHole && p.kind != PackPadKind.Hole
   let side = if bottom { "B" } else { "F" }
   let node = sxList("pad").addText(p.number).addAtom(kwPadType(p)).addAtom(kwPadShape(p))
   node.addList(kwAt(kwFpX(c, p.x), kwFlip(p.y), kwFpAngle(c, p.rotation * 180.0 / Math.PI)))
@@ -896,8 +900,12 @@ fn kwPad(p: PackPad, c: KwFootprintContext): SExpr {
     }
   }
   let layers = sxList("layers")
-  if p.kind == PackPadKind.PlatedHole {
+  if p.kind == PackPadKind.ThroughHole && p.plated && c.platesHoles {
     layers.addText("*.Cu").addText("*.Mask")
+  } else if p.kind == PackPadKind.ThroughHole {
+    // Copper on the soldering side alone, opposite the body.
+    let solder = if c.bottom { "F" } else { "B" }
+    layers.addText(solder + ".Cu").addText(solder + ".Mask")
   } else if p.kind == PackPadKind.Hole {
     layers.addText("*.Cu").addText("*.Mask")
   } else if p.kind == PackPadKind.Aperture {
@@ -1017,7 +1025,7 @@ fn kwFootprintBody(fp: PackFootprint, node: SExpr, c: KwFootprintContext) {
   for p in fp.pads {
     if p.kind == PackPadKind.Smd || p.kind == PackPadKind.EdgeConnector {
       smd = true
-    } else if p.kind == PackPadKind.PlatedHole {
+    } else if p.kind == PackPadKind.ThroughHole {
       through = true
     }
   }
@@ -1393,6 +1401,7 @@ fn kwBoardFile(design: KicadOutDesign): string {
     c.reference = f.reference
     c.value = f.value
     c.copperCount = count
+    c.platesHoles = board.platesHoles
     c.nets = board.nets
     c.padNets = f.padNets
     c.ids = ids

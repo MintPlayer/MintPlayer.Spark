@@ -112,6 +112,7 @@ const PAD: RowGeometry = {
     flag('padInheritMask', (e: PcbPad) => e.inheritMask, (e: PcbPad, v) => (e.inheritMask = v)),
     number('padPasteExpansion', (e: PcbPad) => e.pasteExpansion, (e: PcbPad, v) => (e.pasteExpansion = v)),
     flag('padInheritPaste', (e: PcbPad) => e.inheritPaste, (e: PcbPad, v) => (e.inheritPaste = v)),
+    flag('padPlated', (e: PcbPad) => e.plated, (e: PcbPad, v) => (e.plated = v)),
     flag('padCastellated', (e: PcbPad) => e.castellated, (e: PcbPad, v) => (e.castellated = v)),
     flag('padPinInPaste', (e: PcbPad) => e.pinInPaste, (e: PcbPad, v) => (e.pinInPaste = v)),
     place('positionX', 0),

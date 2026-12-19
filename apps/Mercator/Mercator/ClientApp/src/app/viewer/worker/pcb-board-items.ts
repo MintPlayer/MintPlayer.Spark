@@ -31,7 +31,7 @@ import {
   type PcbZone,
   type Similarity,
 } from '@mintplayer/mercator-cad';
-import { netsByTouch, outlineLoops, type CopperPiece, type OutlinePath } from '@mintplayer/mercator-pcb';
+import { copperOnSide, netsByTouch, outlineLoops, type CopperPiece, type OutlinePath } from '@mintplayer/mercator-pcb';
 import { BoundsSink, DrawContext, entityBounds, hatchLoops } from '@mintplayer/mercator-render';
 import { insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
@@ -175,6 +175,8 @@ export interface BoardModel {
   /** Its copper layers from the top (multi-board PRD D5): `layer` and the masks count in these. */
   readonly layers: readonly Layer[];
   readonly copperCount: number;
+  /** It has one copper layer, on its bottom (docs/mercator_pcb_quality_PRD.md Q-D21). */
+  readonly copperBottom: boolean;
   readonly tracks: readonly BoardTrackItem[];
   readonly vias: readonly BoardViaItem[];
   readonly pads: readonly BoardPadItem[];
@@ -308,12 +310,26 @@ function padFacts(pad: PcbPad, scale: number) {
   };
 }
 
-/** The copper layers a pad of `kind` is on, as a mask: every layer for a plated hole, the top or the bottom for a surface pad. */
-function padLayers(kind: PcbPadKind, onBottom: boolean, copperCount: number): number {
-  const all = copperCount >= 31 ? 0x7fffffff : (1 << copperCount) - 1;
-  if (kind === PcbPadKind.PlatedHole) return all;
-  if (kind === PcbPadKind.Hole || kind === PcbPadKind.Aperture) return 0;
-  return onBottom ? 1 << Math.max(0, copperCount - 1) : 1;
+/** The board as its pads' copper needs it. */
+interface PadBoard {
+  readonly copperCount: number;
+  readonly copperBottom: boolean;
+  /** Whether its maker plates a component's hole. A footprint's own drawing is of no board: there a pad is as it says. */
+  readonly plates: boolean;
+}
+
+/**
+ * The copper a pad has (docs/mercator_pcb_quality_PRD.md Q-D14, Q-D21b): on every layer in a plated hole, on the soldering side alone in one that is
+ * not plated, which is opposite the part's body, and on its own side for a surface pad. A hole is plated when its footprint says so and the board's
+ * maker can do it. `layers` is a mask; none on a side that has no copper at all.
+ */
+function padCopper(pad: PcbPad, partBottom: boolean, board: PadBoard): { readonly layers: number; readonly plated: boolean } {
+  if (pad.kind === PcbPadKind.Hole || pad.kind === PcbPadKind.Aperture) return { layers: 0, plated: false };
+  const leaded = pad.kind === PcbPadKind.ThroughHole;
+  if (leaded && pad.plated && board.plates) return { layers: board.copperCount >= 31 ? 0x7fffffff : (1 << board.copperCount) - 1, plated: true };
+  const bottom = leaded ? !partBottom : pad.bottom !== partBottom;
+  const copper = copperOnSide(board, bottom ? 1 : 0);
+  return { layers: copper < 0 ? 0 : 1 << copper, plated: false };
 }
 
 /**
@@ -327,6 +343,8 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
   const copperOf = new Map(layers.map((layer, copper) => [layer.handle, copper]));
   const roleOf = (entity: Entity): PcbLayerRole => entity.layer?.pcb?.role ?? PcbLayerRole.None;
   const bottomCopper = copperCount - 1;
+  const copperBottom = copperCount === 1 && board?.copperBottom === true;
+  const padBoard: PadBoard = { copperCount, copperBottom, plates: board?.rules.platesHoles ?? true };
   // Copper on an inner layer the board does not have (it came from a thicker one) is read on its bottom, as a layer of no place always was.
   const copperOn = (layer: Layer | null): number => (layer === null ? undefined : copperOf.get(layer.handle)) ?? bottomCopper;
   const copperIndex = (entity: Entity): number => copperOn(entity.layer);
@@ -336,6 +354,7 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
     owner: space === null ? '' : hex(space.handle),
     layers,
     copperCount,
+    copperBottom,
     tracks: [] as BoardTrackItem[],
     vias: [] as BoardViaItem[],
     pads: [] as BoardPadItem[],
@@ -376,14 +395,19 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
   const addCopper = (handle: string, entity: Entity, kind: TrackKind, net: number, width: number | null, place: { readonly m: Similarity; readonly bottom: boolean } | null = null): void => {
     const { strokes: lines, areas } = drawn(entity);
     const at = (points: number[]): number[] => (place === null ? points : points.flatMap((x, i) => (i % 2 === 0 ? apply(place.m, x, points[i + 1]) : [])));
-    const on = (layer: Layer): number => (place?.bottom === true ? bottomCopper - copperOn(layer) : copperOn(layer));
+    const on = (layer: Layer): number => {
+      const turned = place?.bottom === true;
+      // A board with one copper layer has nothing of what is drawn for its other side.
+      if (copperCount === 1) return copperOnSide(padBoard, (layer.pcb?.copper === 0) === turned ? 1 : 0);
+      return turned ? bottomCopper - copperOn(layer) : copperOn(layer);
+    };
     const scale = place === null ? 1 : Math.hypot(place.m[0], place.m[1]);
     for (const { layer, weight, points } of lines) {
-      if (layer.pcb?.role !== PcbLayerRole.Copper) continue;
+      if (layer.pcb?.role !== PcbLayerRole.Copper || on(layer) < 0) continue;
       model.tracks.push({ id: idOf(handle), handle, kind, layer: on(layer), net, width: (width ?? (weight > 0 ? weight : DRAWN_WIDTH)) * scale, points: at(points) });
     }
     for (const { layer, points } of areas) {
-      if (layer.pcb?.role === PcbLayerRole.Copper) model.areas.push({ id: idOf(handle), handle, net, layer: on(layer), points: at(points) });
+      if (layer.pcb?.role === PcbLayerRole.Copper && on(layer) >= 0) model.areas.push({ id: idOf(handle), handle, net, layer: on(layer), points: at(points) });
     }
   };
   /** D36: what is drawn on the outline layer, for the loops it makes. */
@@ -461,9 +485,8 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
         round,
         oval: entity.shape === PcbPadShape.Oblong,
         polygon: round ? [] : padOutline(entity),
-        layers: padLayers(entity.kind, entity.bottom, copperCount),
+        ...padCopper(entity, false, padBoard),
         drill: entity.drill,
-        plated: entity.kind === PcbPadKind.PlatedHole,
         connection: PcbZoneConnection.Inherit,
         ...padFacts(entity, 1),
       });
@@ -510,9 +533,8 @@ export async function readBoard(host: StylesHost, document: CadDocument, board: 
           round,
           oval: inner.shape === PcbPadShape.Oblong,
           polygon,
-          layers: padLayers(inner.kind, inner.bottom !== part.bottom, copperCount),
+          ...padCopper(inner, part.bottom, padBoard),
           drill: inner.drill * scale,
-          plated: inner.kind === PcbPadKind.PlatedHole,
           connection: PcbZoneConnection.Inherit,
           ...padFacts(inner, scale),
         });

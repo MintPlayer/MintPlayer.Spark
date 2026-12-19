@@ -145,7 +145,9 @@ export function layerRoleOfTool(command: string | null): number | null {
     case 'pcbKeepOut':
       return PcbLayerRole.KeepOut;
     case 'pcbRoute':
+    case 'pcbTrackSize':
     case 'pcbVia':
+    case 'pcbViaSize':
     case 'pcbZone':
       return PcbLayerRole.Copper;
     default:

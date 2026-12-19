@@ -20,7 +20,7 @@ import {
   type PcbImplementation,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
-import { cutNets, type Circuit, type CutPlan } from '@mintplayer/mercator-pcb';
+import { cutNets, hasCopperOf, type Circuit, type CutPlan } from '@mintplayer/mercator-pcb';
 import { divideCopper, insideWindow, type DividedBoard } from '@mintplayer/mercator-snap';
 import type { PcbBlockFacts } from '../annotate/annotation.protocol';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
@@ -182,12 +182,11 @@ export async function sendCommand(
       targetModel === null
         ? ([0, 0] as const)
         : shiftFor(sources.flatMap(({ model, handles }) => boxesOf(model, (handle) => handles.has(handle))), boxesOf(targetModel, () => true), edge === undefined ? null : flat(edge), design.grid);
-    const inner = target === null ? 0 : boardCopperLayers(document, target).length;
+    const copperThere = target === null ? null : { copperCount: boardCopperLayers(document, target).length, copperBottom: target.copperBottom };
     const arrived: Entity[] = [];
     for (const { model, handles } of sources) {
-      // The outer layers are every board's; an inner one only comes along to a board that has it.
-      const bottom = model.copperCount - 1;
-      const { along, gone, missing } = divideCopper(dividedOf(model), handles, (copper) => target !== null && (copper === 0 || copper === bottom || copper < inner - 1));
+      // Copper comes along to a layer that the other board has too.
+      const { along, gone, missing } = divideCopper(dividedOf(model), handles, (copper) => copperThere !== null && hasCopperOf(copperThere, model, copper));
       const teardrops = copperOn(model, handles).teardrops;
       const wanted = new Set([...handles, ...along, ...gone, ...teardrops]);
       const copies = await copiesOf(host, [...wanted].map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));

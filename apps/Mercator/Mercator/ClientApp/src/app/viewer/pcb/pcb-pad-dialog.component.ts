@@ -63,6 +63,8 @@ export class PcbPadDialogComponent {
   protected readonly maskExpansion = signal('0');
   protected readonly inheritPaste = signal(true);
   protected readonly pasteExpansion = signal('0');
+  /** Off at first (docs/mercator_pcb_quality_PRD.md Q-D14): most people can't plate the hole of a component. */
+  protected readonly plated = signal(false);
   protected readonly castellated = signal(false);
   protected readonly pinInPaste = signal(false);
   /** The stack (D2): a different shape and size on the bottom copper layer; off, one shape on every layer. */
@@ -73,9 +75,9 @@ export class PcbPadDialogComponent {
   protected readonly grid = signal<number>(FOOTPRINT_GRID);
 
   /** What the kind has: a hole, and copper. */
-  protected readonly hasHole = computed(() => this.kind() === PcbPadKind.PlatedHole || this.kind() === PcbPadKind.Hole);
+  protected readonly hasHole = computed(() => this.kind() === PcbPadKind.ThroughHole || this.kind() === PcbPadKind.Hole);
   protected readonly hasCopper = computed(() => this.kind() !== PcbPadKind.Hole);
-  protected readonly isPlated = computed(() => this.kind() === PcbPadKind.PlatedHole);
+  protected readonly hasLead = computed(() => this.kind() === PcbPadKind.ThroughHole);
   protected readonly isRoundRect = computed(() => this.shape() === PcbPadShape.RoundRect);
   /** A pad on one outer layer: only an SMD or an edge pad can be on the bottom. */
   protected readonly onOneSide = computed(() => this.kind() === PcbPadKind.Smd || this.kind() === PcbPadKind.EdgeConnector);
@@ -94,7 +96,7 @@ export class PcbPadDialogComponent {
     if (sizeX === null || sizeY === null || ratio === null || drill === null || slot === null || mask === null || paste === null || bottomX === null || bottomY === null) return null;
     const hole = this.hasHole();
     if (sizeX <= 0 || sizeY <= 0 || ratio < 0 || ratio > 0.5 || (hole && drill <= 0) || slot < 0 || (this.ownBottom() && (bottomX <= 0 || bottomY <= 0))) return null;
-    const stack = this.ownBottom() && this.isPlated() ? [Object.assign(new PcbPadLayerShape(), { copper: 1, shape: this.bottomShape(), sizeX: bottomX, sizeY: bottomY })] : [];
+    const stack = this.ownBottom() && this.hasLead() ? [Object.assign(new PcbPadLayerShape(), { copper: 1, shape: this.bottomShape(), sizeX: bottomX, sizeY: bottomY })] : [];
     return {
       grid: this.grid(),
       members: {
@@ -111,8 +113,9 @@ export class PcbPadDialogComponent {
         maskExpansion: this.inheritMask() ? 0 : mask,
         inheritPaste: this.inheritPaste(),
         pasteExpansion: this.inheritPaste() ? 0 : paste,
-        castellated: this.isPlated() && this.castellated(),
-        pinInPaste: this.isPlated() && this.pinInPaste(),
+        plated: this.hasLead() && this.plated(),
+        castellated: this.hasLead() && this.castellated(),
+        pinInPaste: this.hasLead() && this.pinInPaste(),
         layerShapes: stack,
       },
     };

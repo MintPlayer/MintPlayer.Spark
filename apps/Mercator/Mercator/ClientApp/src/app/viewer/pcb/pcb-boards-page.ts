@@ -28,6 +28,8 @@ export interface BoardRow {
   readonly name: string;
   readonly color: string;
   readonly copper: number;
+  /** It has one copper layer, on its bottom. */
+  readonly copperBottom: boolean;
   readonly parts: number;
   readonly waiting: number;
   readonly frozen: boolean;
@@ -110,6 +112,7 @@ export class PcbBoardsPage {
         name: boards.nameOf(board),
         color: boards.colorOf(board, row?.color ?? ''),
         copper: row?.layers.length ?? 2,
+        copperBottom: row?.copperBottom ?? false,
         parts: row?.parts ?? 0,
         waiting: row?.waiting ?? 0,
         frozen: row?.frozen ?? false,

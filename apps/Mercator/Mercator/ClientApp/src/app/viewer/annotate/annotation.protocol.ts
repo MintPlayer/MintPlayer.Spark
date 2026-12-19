@@ -11,7 +11,9 @@ import type {
   PageSetup,
   PartGates,
   PlaceChoice,
+  PcbMakerCopy,
   PcbRulesSettings,
+  PcbSizes,
   PinOffGrid,
   SelectedEntity,
   TemplateText,
@@ -421,6 +423,12 @@ export interface PcbBoardRow {
   readonly color: string;
   /** Its copper layers from the top, by name. */
   readonly layers: readonly string[];
+  /** It has one, on its bottom. */
+  readonly copperBottom: boolean;
+  /** Who makes it (docs/mercator_pcb_quality_PRD.md Q-D21d), with the numbers the board keeps; its id is empty for nobody yet. */
+  readonly maker: PcbMakerCopy;
+  /** What its copper is drawn with, for a net whose class has no sizes. */
+  readonly sizes: PcbSizes;
   readonly frozen: boolean;
   /** How many changes of the schematic wait while it is frozen. */
   readonly pending: number;

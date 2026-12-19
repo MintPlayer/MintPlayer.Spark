@@ -437,7 +437,7 @@ describe('readKicadFootprint', () => {
     expect(fp.inheritMask).toBe(false);
     expect(fp.inheritPaste).toBe(true);
     const [p1, p2, p3, p4, hole] = fp.pads;
-    expect(p1.kind).toBe(PackPadKind.PlatedHole);
+    expect(p1.kind).toBe(PackPadKind.ThroughHole);
     expect(p1.shape).toBe(PackPadShape.Rect);
     near(p1.drill, 1);
     expect(p1.slotLength).toBe(0);

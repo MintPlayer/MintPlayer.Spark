@@ -117,6 +117,8 @@ export interface FabBoard {
   /** The design's name: the files' stem and the job's project. */
   readonly name: string;
   readonly copperCount: number;
+  /** Where a board with one copper layer has it: on the bottom, or else on the top. */
+  readonly copperBottom?: boolean;
   /** In mm; and the copper's weight in oz per square foot, outer and inner. */
   readonly thickness: number;
   readonly outerCopperOz: number;
@@ -135,6 +137,20 @@ export interface FabBoard {
   readonly strokes: readonly FabStroke[];
   readonly fills: readonly FabFill[];
   readonly parts: readonly FabPart[];
+}
+
+/** The copper layer on a side of the board (0 the top, 1 the bottom); -1 on the side of a one-layer board that has none. */
+export const copperOnSide = ({ copperCount, copperBottom = false }: Pick<FabBoard, 'copperCount' | 'copperBottom'>, side: number): number =>
+  copperCount <= 1 ? ((side === 1) === copperBottom ? 0 : -1) : side === 0 ? 0 : copperCount - 1;
+
+/** The side a copper layer is on: 0 the top, 1 the bottom, null for an inner one. */
+export const sideOfCopper = (board: Pick<FabBoard, 'copperCount' | 'copperBottom'>, layer: number): 0 | 1 | null =>
+  layer === copperOnSide(board, 0) ? 0 : layer === copperOnSide(board, 1) ? 1 : null;
+
+/** Whether a board has the copper layer that is `layer` on another board: an outer one by its side, an inner one by its place from the top. */
+export function hasCopperOf(board: Pick<FabBoard, 'copperCount' | 'copperBottom'>, other: Pick<FabBoard, 'copperCount' | 'copperBottom'>, layer: number): boolean {
+  const side = sideOfCopper(other, layer);
+  return side === null ? layer < board.copperCount - 1 : copperOnSide(board, side) >= 0;
 }
 
 /** The fabs whose file names fab.ts knows (§5.7 F2), and plain X2 names for any other. */

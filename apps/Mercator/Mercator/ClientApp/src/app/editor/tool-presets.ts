@@ -111,8 +111,8 @@ const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
   flyout('boards', 'pcbNewBoard', 'pcbNewImplementation', 'pcbTakeLayout', 'pcbConnections'),
 ]);
 const COPPER = group('draw/pcbCopper', 'app.toolGroupPcbCopper', [
-  flyout('route', 'pcbRoute', 'pcbDiffPair', 'pcbDrag', 'pcbRipup'),
-  'pcbVia',
+  flyout('route', 'pcbRoute', 'pcbTrackSize', 'pcbDiffPair', 'pcbDrag', 'pcbRipup'),
+  flyout('via', 'pcbVia', 'pcbViaSize'),
   'pcbAutoroute',
   'pcbZone',
   'pcbTeardrops',

@@ -10,11 +10,7 @@
           <div bsRow class="field">
             <label [xxs]="12" [sm]="5" for="pcb-board-copper">{{ 'app.pcbBoardSetupCopper' | t }}</label>
             <div [xxs]="12" [sm]="7">
-              <bs-select id="pcb-board-copper" [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-board-copper>
-                @for (count of presets; track count) {
-                  <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
-                }
-              </bs-select>
+              <app-pcb-copper-select selectId="pcb-board-copper" [(copper)]="copper" [(bottom)]="copperBottom" data-pcb-board-copper />
             </div>
           </div>
           @for (layer of layers(); track layer.name) {

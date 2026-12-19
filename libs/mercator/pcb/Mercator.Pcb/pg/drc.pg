@@ -182,6 +182,10 @@ class BoardCourtyard {
 
 class Board {
   var copperLayers: i32 = 2
+  // Where a board with one copper layer has it: on the bottom, or else on the top.
+  var copperBottom: bool = false
+  // The board's thickness in mm.
+  var thickness: f64 = 1.6
   var nets: List<BoardNet> = List<BoardNet>()
   var tracks: List<BoardTrack> = List<BoardTrack>()
   var vias: List<BoardVia> = List<BoardVia>()
@@ -220,6 +224,11 @@ class DrcRules {
   var copperToHole: f64 = 0.2
   var silkToPad: f64 = 0.15
   var minSilkWidth: f64 = 0.15
+  // What the board's maker can make besides (docs/mercator_pcb_quality_PRD.md Q-D21d): the only holes there are for a via, such as the
+  // sizes of rivets (none: any), the thickest board and the most copper layers (0: any).
+  var viaDrills: List<f64> = List<f64>()
+  var maxThickness: f64 = 0.0
+  var maxCopper: i32 = 0
   var netClasses: List<DrcNetClass> = List<DrcNetClass>()
   // Blind and buried vias, and micro vias, are off until the board's fab allows them.
   var allowBlindBuried: bool = false
@@ -713,6 +722,12 @@ fn drcMarker(code: string, severity: DrcSeverity, layer: i32, x: f64, y: f64): D
 
 // A net as a marker names it (followups PRD D4, #880): its name; one without, after its first pad, as KiCad names it (Net-(U1-2));
 // copper on no net, `noNetName()`, which the page puts in its own words. An id that neither the design nor a pad has is "#" and it.
+// The lowest copper layer of a mask, or -1 for the side of a one-layer board that has none.
+fn copperIn(board: Board, mask: i32): i32 {
+  let layer = lowestLayer(mask)
+  return if layer < board.copperLayers { layer } else { -1 }
+}
+
 fn netNameOf(names: Map<i32, string>, net: i32): string {
   if net == 0 {
     return noNetName()
@@ -927,6 +942,69 @@ fn holeFindings(board: Board, rules: DrcRules, copper: List<DrcShape>, holes: Li
   }
 }
 
+// What the board's maker can't make (docs/mercator_pcb_quality_PRD.md Q-D21d): a via with a hole they have no tool for, a board that is too
+// thick, and more copper layers than they make.
+fn makerFindings(board: Board, rules: DrcRules, out: List<DrcMarker>) {
+  if rules.viaDrills.count > 0 {
+    var sizes = ""
+    for d in rules.viaDrills {
+      sizes = if sizes == "" { mm(d) } else { sizes + ", " + mm(d) }
+    }
+    for v in board.vias {
+      if v.micro || v.drill <= 0.0 {
+        continue
+      }
+      var made = false
+      for d in rules.viaDrills {
+        if Math.abs(d - v.drill) <= 0.001 {
+          made = true
+        }
+      }
+      if !made {
+        let m = drcMarker("viaSize", DrcSeverity.Error, -1, v.x, v.y)
+        m.items.add(v.id)
+        m.args.add(mm(v.drill))
+        m.args.add(sizes)
+        out.add(m)
+      }
+    }
+  }
+  // The middle of the board's edge, where a finding about the whole board stands.
+  var x = 0.0
+  var y = 0.0
+  if board.outlines.count > 0 {
+    let edge = polygon(0, 5, 0, 0, board.outlines[edgeOf(board.outlines)].points)
+    x = (edge.minX + edge.maxX) / 2.0
+    y = (edge.minY + edge.maxY) / 2.0
+  }
+  if rules.maxThickness > 0.0 && board.thickness > rules.maxThickness + 0.001 {
+    let m = drcMarker("boardThickness", DrcSeverity.Error, -1, x, y)
+    m.args.add(mm(board.thickness))
+    m.args.add(mm(rules.maxThickness))
+    out.add(m)
+  }
+  if rules.maxCopper > 0 && board.copperLayers > rules.maxCopper {
+    let m = drcMarker("copperLayers", DrcSeverity.Error, -1, x, y)
+    m.args.add("${board.copperLayers}")
+    m.args.add("${rules.maxCopper}")
+    out.add(m)
+  }
+}
+
+// A surface pad on a side of the board that has no copper: one finding per part.
+fn bareSideFindings(board: Board, out: List<DrcMarker>) {
+  let done = Set<string>()
+  for p in board.pads {
+    if p.layers != 0 || p.drill > 0.0 || p.net == 0 || !done.add(p.designator) {
+      continue
+    }
+    let m = drcMarker("padNoCopper", DrcSeverity.Error, -1, p.x, p.y)
+    m.items.add(p.id)
+    m.args.add(p.designator)
+    out.add(m)
+  }
+}
+
 // One or two vias in a surface pad of their own net: the solder runs into them. Three or more are a thermal pad's, where they belong.
 fn viasInPads(board: Board, out: List<DrcMarker>) {
   for p in board.pads {
@@ -969,8 +1047,10 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
       widthOf.set(net, Math.max(rules.minTrackWidth, cls.trackWidth))
     }
   }
-  let topBit = bitOf(0)
-  let bottomBit = bitOf(Math.max(board.copperLayers - 1, 0))
+  // The side of a one-layer board without copper has a bit of its own, which no copper is on.
+  let single = board.copperLayers <= 1
+  let topBit = if single && board.copperBottom { bitOf(30) } else { bitOf(0) }
+  let bottomBit = if single { if board.copperBottom { bitOf(0) } else { bitOf(30) } } else { bitOf(board.copperLayers - 1) }
   // A differential pair's two nets keep the pair's gap from each other instead of the class's clearance.
   let pairGapOf = Map<string, f64>()
   for p in board.pairs {
@@ -1044,7 +1124,8 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     if v.drill > 0.0 {
       let h = capsule(v.id, 1, v.net, mask, v.x, v.y, v.x, v.y, v.drill / 2.0)
       holes.add(h)
-      if under(v.drill, rules.minViaDrill) && !v.micro {
+      // A maker with a list of holes has the smallest one in it: viaSize says it.
+      if rules.viaDrills.count == 0 && under(v.drill, rules.minViaDrill) && !v.micro {
         let m = drcMarker("drill", DrcSeverity.Error, -1, v.x, v.y)
         m.items.add(v.id)
         m.args.add(mm(v.drill))
@@ -1204,12 +1285,14 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
 
   holeFindings(board, rules, copper, holes, names, out)
   viasInPads(board, out)
+  makerFindings(board, rules, out)
+  bareSideFindings(board, out)
 
   // Silk: too thin, and over a pad of its own side.
   let silkAndPads = List<DrcShape>()
   for s in board.silk {
     if under(s.width, rules.minSilkWidth) {
-      let m = drcMarker("silkWidth", DrcSeverity.Warning, if s.side == 0 { 0 } else { board.copperLayers - 1 }, (s.x0 + s.x1) / 2.0, (s.y0 + s.y1) / 2.0)
+      let m = drcMarker("silkWidth", DrcSeverity.Warning, copperIn(board, if s.side == 0 { topBit } else { bottomBit }), (s.x0 + s.x1) / 2.0, (s.y0 + s.y1) / 2.0)
       m.items.add(s.id)
       m.args.add(mm(s.width))
       m.args.add(mm(rules.minSilkWidth))
@@ -1275,7 +1358,7 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     }
     let gap = shapeGap(a, b, hit)
     if gap <= 0.000001 {
-      let m = drcMarker("courtyardOverlap", DrcSeverity.Warning, lowestLayer(a.mask), hit.x, hit.y)
+      let m = drcMarker("courtyardOverlap", DrcSeverity.Warning, copperIn(board, a.mask), hit.x, hit.y)
       m.items.add(a.owner)
       m.items.add(b.owner)
       m.args.add(na)
@@ -1480,12 +1563,13 @@ fn drc(board: Board, rules: DrcRules): List<DrcMarker> {
     if ko.noParts {
       for c in board.courtyards {
         let side = if c.side == 0 { topBit } else { bottomBit }
-        if (side & ko.layers) == 0 || c.points.count < 6 {
+        // A board with one copper layer has one keep-out for both of its sides.
+        if (!single && (side & ko.layers) == 0) || c.points.count < 6 {
           continue
         }
         let yard = polygon(c.id, 5, 0, side, c.points)
         if penetrates(yard, area, hit) && doneParts.add(c.part) {
-          let m = drcMarker("keepOutPart", DrcSeverity.Error, lowestLayer(side), (yard.minX + yard.maxX) / 2.0, (yard.minY + yard.maxY) / 2.0)
+          let m = drcMarker("keepOutPart", DrcSeverity.Error, copperIn(board, side), (yard.minX + yard.maxX) / 2.0, (yard.minY + yard.maxY) / 2.0)
           m.items.add(ko.id)
           m.items.add(c.id)
           m.args.add(c.designator)

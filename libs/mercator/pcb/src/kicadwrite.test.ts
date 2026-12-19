@@ -86,8 +86,8 @@ function r0603(): PackFootprint {
 // A header with a plated round hole, a slot, a custom and an octagon pad, an arc and a circle.
 function odd(): PackFootprint {
   const fp = assign(new PackFootprint(), { name: 'ODD:1', assembly: PackAssembly.ThroughHole, inheritMask: false, maskExpansion: 0.05 });
-  fp.pads.push(pad({ number: '1', kind: PackPadKind.PlatedHole, x: 0, y: 0, shape: PackPadShape.Round, sizeX: 1.7, sizeY: 1.7, drill: 1 }));
-  fp.pads.push(pad({ number: '2', kind: PackPadKind.PlatedHole, x: 2.54, y: 0, shape: PackPadShape.Oblong, sizeX: 2.4, sizeY: 1.2, drill: 0.8, slotLength: 1.6 }));
+  fp.pads.push(pad({ number: '1', kind: PackPadKind.ThroughHole, x: 0, y: 0, shape: PackPadShape.Round, sizeX: 1.7, sizeY: 1.7, drill: 1 }));
+  fp.pads.push(pad({ number: '2', kind: PackPadKind.ThroughHole, x: 2.54, y: 0, shape: PackPadShape.Oblong, sizeX: 2.4, sizeY: 1.2, drill: 0.8, slotLength: 1.6 }));
   fp.pads.push(pad({ number: '3', x: 5, y: 1, shape: PackPadShape.Custom, sizeX: 1, sizeY: 1, outline: [-0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.2, 0.5] }));
   fp.pads.push(pad({ number: '4', x: 7, y: 0, shape: PackPadShape.Octagon, sizeX: 1.5, sizeY: 1.5 }));
   fp.pads.push(pad({ number: '', kind: PackPadKind.Hole, x: 9, y: 0, shape: PackPadShape.Round, sizeX: 2, sizeY: 2, drill: 2 }));
@@ -282,7 +282,7 @@ describe('writeKicadProject', () => {
     expect(fp.inheritMask).toBe(false);
     near(fp.maskExpansion, 0.05);
     const [round, slot, custom, octagon, hole, bottom] = fp.pads;
-    expect([round.kind, round.shape]).toEqual([PackPadKind.PlatedHole, PackPadShape.Round]);
+    expect([round.kind, round.shape]).toEqual([PackPadKind.ThroughHole, PackPadShape.Round]);
     near(round.drill, 1);
     expect([slot.shape, slot.drill, slot.slotLength]).toEqual([PackPadShape.Oblong, 0.8, 1.6]);
     expect(custom.shape).toBe(PackPadShape.Custom);

@@ -40,6 +40,7 @@ import type { LinkSource } from './document-link-ops';
 import type { LinkShape, OutlineRole } from './link-shapes';
 import { fillPlaceholders, parameterLookup, partValue, placeholderNames } from './pcb-placeholders';
 import { onGrid, pinEnd, PIN_GRID, PCB_PLACEHOLDERS } from './pcb-commands';
+import type { PcbMakerCopy, PcbSizes } from './pcb-rules';
 import type { BoardSetup } from './pcb-stack';
 
 // Placing parts on a schematic sheet (docs/mercator_pcb_PRD.md §5.5 C3, D5, D19). PLACE asks for one of the user's components; the
@@ -486,6 +487,12 @@ export type PcbOp =
   | { readonly op: 'hole'; readonly at: Vec2; readonly drill: number }
   /** §5.6 B7 (D13): the net classes, which nets are in them, and the board's rules (the rules dialog). */
   | { readonly op: 'rules'; readonly rules: PcbRulesSettings }
+  /** docs/mercator_pcb_quality_PRD.md Q-D21d: the board's maker. `sizes` is what its copper is drawn with from now on; nothing that is drawn changes. */
+  | { readonly op: 'maker'; readonly maker: PcbMakerCopy; readonly sizes: PcbSizes }
+  /** Q-D21e: what the board's copper is drawn with from now on (TRACKSIZE, VIASIZE). */
+  | { readonly op: 'sizes'; readonly sizes: Partial<PcbSizes> }
+  /** Q-D18: a repair of the Checks window, for the shapes its check names. */
+  | { readonly op: 'repair'; readonly repair: PcbRepair; readonly handles: readonly string[] }
   // §5.6 B9 (D10): the board's grid (mm) with the unit it was chosen in, and the unit a design's lengths show in.
   | { readonly op: 'units'; readonly grid: number; readonly gridUnit: string; readonly displayUnit: string }
   // §5.7 F5 (D19): the BOM editor's parameters, each set on every copy of its part (its gates and its footprint); an empty value drops it.
@@ -601,18 +608,18 @@ export interface ZoneSettings {
   readonly removeIslands: boolean;
 }
 
-/** The rules dialog's answer: the board's minimums, the classes, and each net's class. */
+/** The rules dialog's answer: the board's maker with the minimums as the form has them, its sizes, the net classes, and each net's class. */
 export interface PcbRulesSettings {
-  readonly preset: string;
-  readonly presetChecked: string;
-  readonly minimums: Readonly<Record<PcbRuleName, number>>;
-  readonly classes: readonly { readonly id: number; readonly name: string; readonly clearance: number; readonly trackWidth: number; readonly viaDiameter: number; readonly viaDrill: number }[];
-  /** Net id to class id. */
+  readonly maker: PcbMakerCopy;
+  /** What a net without a class is drawn with. */
+  readonly sizes: PcbSizes;
+  readonly classes: readonly ({ readonly id: number; readonly name: string } & PcbSizes)[];
+  /** Net id to class id; 0 for none. */
   readonly netClass: Readonly<Record<number, number>>;
 }
 
-/** The board's minimums, as `PcbRules` names them. */
-export type PcbRuleName = 'minClearance' | 'minTrackWidth' | 'minDrill' | 'minAnnularRing' | 'minHoleToHole' | 'copperToEdge' | 'silkToPad' | 'minSilkWidth';
+/** A track to the side where its pad is soldered, the holes of a footprint plated, and the vias given a size that can be made. */
+export type PcbRepair = 'otherSide' | 'plateHoles' | 'viaSizes';
 
 /** The modification that carries them. */
 export interface PcbChange {

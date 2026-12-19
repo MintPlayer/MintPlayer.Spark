@@ -4,8 +4,8 @@ import {
   BOARD_THICKNESSES,
   COPPER_PRESETS,
   COPPER_WEIGHTS,
+  copperFor,
   copperLayerNames,
-  stackPlan,
   SURFACE_FINISHES,
   type BoardSetup,
   type BoardStack,
@@ -17,9 +17,10 @@ import { BsGridColumnDirective, BsGridComponent, BsGridRowDirective } from '@min
 import { BsModalComponent, BsModalFooterDirective, BsModalHeaderDirective } from '@mintplayer/ng-bootstrap/modal';
 import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/select';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import { PcbCopperSelectComponent } from './pcb-copper-select.component';
 
 /**
- * BOARDSETUP's form (docs/mercator_pcb_PRD.md §5.6 B1, D9): the copper preset (1, 2, 4 or 6 layers), the board's thickness, each copper
+ * BOARDSETUP's form (docs/mercator_pcb_PRD.md §5.6 B1, D9): the copper preset (1, 2, 4 or 6 layers, one of them on either side), the board's thickness, each copper
  * layer's weight and the surface finish. A layer the preset drops that still holds something stays, and the form says so before it is
  * applied. It opens with the stack as it is, which the page asks the worker for.
  */
@@ -37,6 +38,7 @@ import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
     BsSelectComponent,
     BsSelectOption,
     FormsModule,
+    PcbCopperSelectComponent,
     TranslateKeyPipe,
   ],
   templateUrl: './pcb-board-setup-dialog.component.html',
@@ -51,26 +53,27 @@ export class PcbBoardSetupDialogComponent {
   readonly dismissed = output<void>();
 
   protected readonly colors = Color;
-  protected readonly presets = COPPER_PRESETS;
   protected readonly weightsOffered = COPPER_WEIGHTS;
   protected readonly thicknesses = BOARD_THICKNESSES;
   protected readonly finishes = SURFACE_FINISHES;
 
   protected readonly copper = signal(2);
+  /** One layer: on the bottom, which the worker proposes for leaded parts on the top (docs/mercator_pcb_quality_PRD.md Q-D21). */
+  protected readonly copperBottom = signal(true);
   protected readonly thickness = signal(1.6);
   protected readonly finish = signal(SURFACE_FINISHES[0]);
   protected readonly weights = signal<ReadonlyMap<string, number>>(new Map());
 
   /** The preset's layers, top to bottom, each with its weight: what the stack had, else 1 oz outside and 0.5 oz inside. */
   protected readonly layers = computed(() => {
-    const names = copperLayerNames(this.copper());
+    const names = copperLayerNames(this.copper(), this.copperBottom());
     return names.map((name, at) => ({ name, ounces: this.weights().get(name) ?? (at === 0 || at === names.length - 1 ? 1 : 0.5) }));
   });
 
   /** The layers the preset drops that hold something, and so stay. */
   protected readonly kept = computed(() => {
     const stack = this.stack();
-    return stack === null ? [] : stackPlan(stack.layers, this.copper()).kept;
+    return stack === null ? [] : copperFor(stack.layers, stack.copperBottom, { copper: this.copper(), copperBottom: this.copperBottom() }).kept;
   });
 
   private readonly reset = effect(() => {
@@ -78,6 +81,7 @@ export class PcbBoardSetupDialogComponent {
     if (stack === null) return;
     untracked(() => {
       this.copper.set(COPPER_PRESETS.includes(stack.layers.length) ? stack.layers.length : COPPER_PRESETS.find((count) => count >= stack.layers.length) ?? 6);
+      this.copperBottom.set(stack.copperBottom);
       this.thickness.set(stack.thickness);
       this.finish.set(SURFACE_FINISHES.includes(stack.finish) ? stack.finish : SURFACE_FINISHES[0]);
       this.weights.set(new Map(stack.layers.map((layer) => [layer.name, layer.ounces])));
@@ -99,6 +103,7 @@ export class PcbBoardSetupDialogComponent {
   protected apply(): void {
     this.submitted.emit({
       copper: this.copper(),
+      copperBottom: this.copper() === 1 && this.copperBottom(),
       thickness: this.thickness(),
       finish: this.finish(),
       weights: this.layers().map(({ name, ounces }) => ({ name, ounces })),

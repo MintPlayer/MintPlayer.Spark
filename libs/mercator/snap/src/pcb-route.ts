@@ -5,6 +5,7 @@ import { COPPER_OPTION, isOption, isPoint, type CommandOption, type CommandRun }
 import { BARRED_MESSAGES, barredAt, type BarredBy } from './pcb-barriers';
 import { movedTracks, pieceAt, pieceIds } from './pcb-pieces';
 import type { RouteMoved, RouteTrack, RouteViaPlace } from './pcb-place';
+import type { PcbMakerLimits } from './pcb-rules';
 import { copperAt, copperSpan, nearestOnTrack, onPad, RouteNet, routerOf, type RouteTarget } from './pcb-route-world';
 
 export { connectPad, connectTrack, connectVia, nearestOnTrack, onPad, routerOf } from './pcb-route-world';
@@ -89,6 +90,8 @@ export interface RouteBoard {
   /** The copper layers' names from the top, in the user's language: the page's. */
   readonly layerNames?: readonly string[];
   readonly rules: { readonly width: number; readonly clearance: number; readonly viaDiameter: number; readonly viaDrill: number };
+  /** What the board's maker can make (docs/mercator_pcb_quality_PRD.md Q-D21e): TRACKSIZE and VIASIZE keep to it. */
+  readonly maker?: PcbMakerLimits;
   /** §5.9 A1: which via kinds the rules allow, and a micro via's size and the most layers it spans. */
   readonly viaRules?: { readonly blindBuried: boolean; readonly micro: boolean; readonly microDiameter: number; readonly microDrill: number; readonly microMaxSpan: number };
   /** §5.9 A8: the differential pairs by net, with their width and gap (the class's when the pair has none). */

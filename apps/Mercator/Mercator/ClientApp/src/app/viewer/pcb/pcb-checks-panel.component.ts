@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import type { PcbRepair } from '@mintplayer/mercator-snap';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsBadgeComponent } from '@mintplayer/ng-bootstrap/badge';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -9,13 +10,21 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerId, markerText, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerText, repairsOf, visibleMarkers } from './pcb-checks-state';
 
 /** A marker excluded with its reason, or taken back (reason null). */
 export interface PcbExclusionAction {
   readonly marker: PcbMarker;
   readonly reason: string | null;
 }
+
+/** A repair chosen for a marker. */
+export interface PcbRepairAction {
+  readonly marker: PcbMarker;
+  readonly repair: PcbRepair;
+}
+
+const REPAIR_TEXTS: Readonly<Record<PcbRepair, string>> = { otherSide: 'app.pcbRepairOtherSide', plateHoles: 'app.pcbRepairPlateHoles', viaSizes: 'app.pcbRepairViaSizes' };
 
 /**
  * The Checks window (docs/mercator_pcb_PRD.md §5.5 C7, D13): the ERC's markers, errors first. A marker's button shows it on its sheet; a
@@ -46,13 +55,17 @@ export class PcbChecksPanelComponent {
   readonly boardName = input<(board: number | null) => string>(() => '');
   /** Puts the names of the boards in a check's text. */
   readonly withNames = input<(text: string) => string>((text) => text);
+  /** Whether the maker of a marker's board can plate the hole of a component. */
+  readonly plates = input<(board: number | null) => boolean>(() => false);
   readonly run = output<void>();
+  readonly repair = output<PcbRepairAction>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();
   readonly showLinks = output<void>();
 
   protected readonly colors = Color;
   protected readonly idOf = markerId;
+  protected readonly repairTexts = REPAIR_TEXTS;
   protected readonly showExcluded = signal(false);
   /** The marker whose reason is being typed, by key, and the reason so far. */
   protected readonly excluding = signal<string | null>(null);
@@ -70,6 +83,10 @@ export class PcbChecksPanelComponent {
 
   protected text(marker: PcbMarker): string {
     return this.withNames()(markerText(marker, (key) => this.lang.t(key)));
+  }
+
+  protected repairs(marker: PcbMarker): readonly PcbRepair[] {
+    return marker.excluded === null ? repairsOf(marker, this.plates()(marker.board)) : [];
   }
 
   protected typed(event: Event): string {

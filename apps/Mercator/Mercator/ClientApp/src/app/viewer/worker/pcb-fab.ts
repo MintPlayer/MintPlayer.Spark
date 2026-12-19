@@ -151,7 +151,7 @@ export function fabPadOf(pad: BoardPadItem, netName: (net: number) => string): F
   const shaped = pad.shape === PcbPadShape.RoundRect || pad.shape === PcbPadShape.Octagon;
   const shape: FabPad['shape'] = pad.round ? 'circle' : pad.oval ? 'oval' : pad.shape === PcbPadShape.Rect ? 'rect' : 'polygon';
   // A surface pad has paste; a plated hole only when its part goes through reflow; a hole, an edge finger or a window has none.
-  const paste = pad.kind === PcbPadKind.Smd || (pad.kind === PcbPadKind.PlatedHole && pad.pinInPaste);
+  const paste = pad.kind === PcbPadKind.Smd || (pad.kind === PcbPadKind.ThroughHole && pad.pinInPaste);
   return {
     designator: pad.designator,
     number: pad.number,
@@ -299,6 +299,7 @@ export async function pcbFabBoard(host: StylesHost, document: CadDocument, desig
   return {
     name,
     copperCount: model.copperCount,
+    copperBottom: model.copperBottom,
     thickness: rules.boardThickness,
     outerCopperOz: ounces(copperThicknessOf(board, model.layers[0], 0), 1),
     innerCopperOz: ounces(model.layers.length > 2 ? copperThicknessOf(board, model.layers[1], 1) : undefined, 0.5),
@@ -332,12 +333,12 @@ export async function pcbFabFacts(host: StylesHost, document: CadDocument, desig
   const footprints = [...new Set(model.footprints.map(({ part, block }) => (part.footprint !== '' ? part.footprint : block)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const count = Math.max(1, model.copperCount);
   return {
-    fab: board.fab,
+    fab: board.fab !== '' ? board.fab : board.rules.fileNames,
     rotationOffsets: design.rotationOffsets.map((offset) => ({ footprint: offset.footprint, degrees: offset.degrees })),
     footprints,
     parts: model.footprints.length,
     outlined: model.outlines.length > 0,
-    layers: [...Array.from({ length: count }, (_, k) => copperLayerName(k, count)), ...BOARD_LAYER_NAMES],
+    layers: [...Array.from({ length: count }, (_, k) => copperLayerName(k, count, model.copperBottom)), ...BOARD_LAYER_NAMES],
   };
 }
 

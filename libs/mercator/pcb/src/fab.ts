@@ -3,7 +3,7 @@ import { GerberWriter } from './generated/gerber';
 import { ExcellonWriter } from './generated/excellon';
 import { BomLine, CplRow, JobWriter, bomCsv, cplCsv } from './generated/fabjob';
 import { fabComponentLayer, fabIpc2581, fabIpc356 } from './fab-ipc';
-import type { FabBoard, FabFile, FabOptions, FabPad, FabPart, FabVia } from './fab-board';
+import { copperOnSide, sideOfCopper, type FabBoard, type FabFile, type FabOptions, type FabPad, type FabPart, type FabVia } from './fab-board';
 
 // The fab set (docs/mercator_pcb_PRD.md §5.7 F2, D15): a FabBoard becomes the files of each layer, named as the chosen fab expects.
 // The formats themselves (Gerber X2, Excellon, the job file, the CSVs) are Polyglot (generated/gerber, excellon, fabjob); this file
@@ -73,10 +73,12 @@ export function fabNaturalCompare(a: string, b: string): number {
 function layerSlots(board: FabBoard, fab: FabOptions['fab'], stem: string): LayerSlot[] {
   const n = board.copperCount;
   const slots: LayerSlot[] = [];
-  const copperFunction = (k: number) => (k === 0 ? 'Copper,L1,Top' : k === n - 1 ? `Copper,L${n},Bot` : `Copper,L${k + 1},Inr`);
-  const protel = (k: number) => (k === 0 ? 'GTL' : k === n - 1 ? 'GBL' : fab === 'pcbway' ? `G${k}` : `G${k + 1}L`);
-  const kicad = (k: number) => (k === 0 ? 'F_Cu' : k === n - 1 ? 'B_Cu' : `In${k}_Cu`);
-  const aisler = (k: number) => (k === 0 ? 'toplayer' : k === n - 1 ? 'bottomlayer' : `internalplane${k}`);
+  // A copper layer's name on the top, on the bottom, or inside.
+  const bySide = (k: number, top: string, bottom: string, inner: string) => [top, bottom][sideOfCopper(board, k) ?? 2] ?? inner;
+  const copperFunction = (k: number) => `Copper,L${k + 1},${bySide(k, 'Top', 'Bot', 'Inr')}`;
+  const protel = (k: number) => bySide(k, 'GTL', 'GBL', fab === 'pcbway' ? `G${k}` : `G${k + 1}L`);
+  const kicad = (k: number) => bySide(k, 'F_Cu', 'B_Cu', `In${k}_Cu`);
+  const aisler = (k: number) => bySide(k, 'toplayer', 'bottomlayer', `internalplane${k}`);
   const named = (protelExt: string, kicadName: string, aislerName: string) =>
     fab === 'jlcpcb' || fab === 'pcbway' ? `${stem}.${protelExt}` : fab === 'aisler' ? `${stem}.${aislerName}.ger` : `${stem}-${kicadName}.gbr`;
 
@@ -175,7 +177,7 @@ export function fabOffsetPolygon(points: readonly number[], delta: number): numb
 }
 
 /** Whether a pad is on a copper layer. */
-const onLayer = (pad: FabPad, layer: number) => (pad.layers & (1 << layer)) !== 0;
+const onLayer = (pad: FabPad, layer: number) => layer >= 0 && (pad.layers & (1 << layer)) !== 0;
 
 function newGerber(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): GerberWriter {
   const g = new GerberWriter();
@@ -210,8 +212,7 @@ function flashPad(g: GerberWriter, pad: FabPad, grow: number, role: string, attr
 
 function padRole(pad: FabPad, board: FabBoard, layer: number): string {
   if (pad.drill > 0) return 'ComponentPad';
-  const outer = layer === 0 || layer === board.copperCount - 1;
-  return outer ? 'SMDPad,CuDef' : 'ComponentPad';
+  return sideOfCopper(board, layer) !== null ? 'SMDPad,CuDef' : 'ComponentPad';
 }
 
 function copperFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
@@ -228,15 +229,14 @@ function copperFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem:
 
 function maskFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
   const g = newGerber(board, options, slot, stem, guid);
-  const side = slot.index;
-  const copper = side === 0 ? 0 : board.copperCount - 1;
+  const copper = copperOnSide(board, slot.index);
   for (const p of board.pads) {
     if (p.maskExpansion === null) continue;
     // A hole without copper is opened on both sides.
     if (p.layers === 0 || onLayer(p, copper)) flashPad(g, p, p.maskExpansion, 'ComponentPad', false);
   }
   for (const v of board.vias) {
-    const reaches = side === 0 ? v.from === 0 : v.to === board.copperCount - 1;
+    const reaches = v.from === copper || v.to === copper;
     if (!v.tented && reaches) g.flashCircle(v.x, v.y, v.diameter + 2 * UNTENTED_VIA_EXPANSION, 'ViaPad', '', '', '');
   }
   return g.text();
@@ -244,7 +244,7 @@ function maskFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: s
 
 function pasteFile(board: FabBoard, options: FabOptions, slot: LayerSlot, stem: string, guid: string): string {
   const g = newGerber(board, options, slot, stem, guid);
-  const copper = slot.index === 0 ? 0 : board.copperCount - 1;
+  const copper = copperOnSide(board, slot.index);
   for (const p of board.pads) {
     if (p.pasteExpansion === null || p.drill > 0 || !onLayer(p, copper)) continue;
     flashPad(g, p, p.pasteExpansion, 'SMDPad,CuDef', false);

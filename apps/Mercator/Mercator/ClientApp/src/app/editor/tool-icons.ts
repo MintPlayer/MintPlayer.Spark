@@ -429,6 +429,9 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbRoute: icon(path('M3 12H7L11 8V4') + dot(3, 12) + dot(11, 4)),
   // Command UI PRD D41: a via's ring and drill, with a track into it.
   pcbVia: icon(path('M8 4A4 4 0 1 0 8.01 4Z') + dot(8, 8) + ref('M1 8H4M12 8H15')),
+  // Q-D21e: the same two with a dimension line, for the size that is asked first.
+  pcbTrackSize: icon(path('M2 5.5H14M2 10.5H14') + ref('M8 1V5M8 15V11M6.5 3.5L8 5L9.5 3.5M6.5 12.5L8 11L9.5 12.5')),
+  pcbViaSize: icon(path('M8 2A4 4 0 1 0 8.01 2Z') + dot(8, 6) + ref('M4 13H12M5.5 11.5L4 13L5.5 14.5M10.5 11.5L12 13L10.5 14.5')),
   pcbDrag: icon(path('M2 11H6L8 9H14') + ref('M8 4V8M6.5 5.5L8 4L9.5 5.5')),
   pcbZone: icon(path('M2 3H14V13H2Z') + ref('M2 7L6 3M2 11L10 3M4 13L14 3M8 13L14 7M12 13L14 11')),
   pcbRules: icon(path('M2 6H14V10H2Z') + ref('M4 6V8M6 6V7M8 6V8M10 6V7M12 6V8')),

@@ -25,6 +25,7 @@ import { placeAllCommand } from './pcb-arrange';
 import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
+import { trackSizeCommand, viaSizeCommand } from './pcb-size-tools';
 import { placeBoardCommand, placeCommand } from './pcb-place';
 import { PCB_BOARD3D } from './pcb-body3d';
 
@@ -203,7 +204,9 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   boardCommand('pcbMove', 'MOVEPART', movePartsCommand()),
   boardCommand('pcbFlip', 'FLIP', flipCommand),
   boardCommand('pcbRoute', 'ROUTE', routeCommand),
+  boardCommand('pcbTrackSize', 'TRACKSIZE', trackSizeCommand),
   boardCommand('pcbVia', 'VIA', viaCommand),
+  boardCommand('pcbViaSize', 'VIASIZE', viaSizeCommand),
   boardCommand('pcbDrag', 'DRAG', dragCommand),
   boardCommand('pcbZone', 'ZONE', zoneCommand),
   { id: 'pcbRules', group: 'draw', aliases: ['RULES'], run: rulesCommand },

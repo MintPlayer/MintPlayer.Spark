@@ -80,7 +80,7 @@ const shape = (net: number): PcbShape => Object.assign(new PcbShape(), { net });
 function pad(): PcbPad {
   const made = new PcbPad();
   made.number = '1';
-  made.kind = PcbPadKind.PlatedHole;
+  made.kind = PcbPadKind.ThroughHole;
   made.location = new XYZ(10, 5, 0);
   made.rotation = 0.5;
   made.shape = PcbPadShape.RoundRect;
@@ -158,7 +158,7 @@ function design(): PcbDesign {
   made.components = [component];
   made.nextId = 9;
   addFirstBoard(made);
-  made.boards[0].rules.preset = 'JLCPCB 2-layer';
+  Object.assign(made.boards[0].rules, { maker: 'pcbmakers/jlcpcb', makerName: 'JLCPCB', platesHoles: true, viaDrills: [0.3, 0.6] });
   return made;
 }
 

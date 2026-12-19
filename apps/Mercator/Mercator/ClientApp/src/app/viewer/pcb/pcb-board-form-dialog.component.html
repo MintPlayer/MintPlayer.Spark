@@ -25,11 +25,7 @@
         @if (about.form === 'newBoard' || (about.form === 'newImplementation' && copyOf() === null)) {
           <label>
             {{ 'app.pcbBoardSetupCopper' | t }}
-            <bs-select [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-board-form-copper>
-              @for (count of presets; track count) {
-                <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
-              }
-            </bs-select>
+            <app-pcb-copper-select [(copper)]="copper" [(bottom)]="copperBottom" data-pcb-board-form-copper />
           </label>
           <label>
             {{ 'app.pcbBoardLike' | t }}

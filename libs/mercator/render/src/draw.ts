@@ -841,7 +841,7 @@ const hairline = (style: DrawStyle): DrawStyle => ({ ...style, weight: 0 });
  */
 function pcbPad(pad: PcbPad, sink: DrawSink, m: Matrix, style: DrawStyle): void {
   const pm = placed(m, pad.location, pad.rotation);
-  const drilled = (pad.kind === PcbPadKind.PlatedHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
+  const drilled = (pad.kind === PcbPadKind.ThroughHole || pad.kind === PcbPadKind.Hole) && pad.drill > 0;
   const outline = hairline(style);
   const loops: number[][] = [];
   if (pad.kind !== PcbPadKind.Hole) {

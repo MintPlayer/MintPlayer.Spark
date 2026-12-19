@@ -79,6 +79,7 @@
         }
       }
     }
+    <app-pcb-maker-card [page]="maker()" />
     @if (todo().length > 0) {
       <ul class="todo" [attr.aria-label]="'app.pcbTodo' | t" data-pcb-board-todo>
         @for (line of todo(); track line.id) {

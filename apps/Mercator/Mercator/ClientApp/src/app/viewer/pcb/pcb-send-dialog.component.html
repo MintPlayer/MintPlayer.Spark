@@ -38,11 +38,7 @@
             </label>
             <label>
               {{ 'app.pcbBoardSetupCopper' | t }}
-              <bs-select [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-send-copper>
-                @for (count of presets; track count) {
-                  <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
-                }
-              </bs-select>
+              <app-pcb-copper-select [(copper)]="copper" [(bottom)]="copperBottom" data-pcb-send-copper />
             </label>
           }
         </div>

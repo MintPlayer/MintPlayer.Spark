@@ -64,6 +64,7 @@ export * from './pcb-pieces';
 export * from './pcb-arrange';
 export * from './pcb-join';
 export * from './pcb-rules';
+export * from './pcb-size-tools';
 export * from './pcb-grid';
 export * from './entity-polyline';
 export * from './fill-patterns';

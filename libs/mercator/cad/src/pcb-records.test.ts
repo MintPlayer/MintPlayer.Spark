@@ -186,7 +186,7 @@ describe('a design of before it had boards', () => {
       if (member === 'nets' || member === 'components') design[member] = [...((design[member] as RecordObject[] | undefined) ?? []), record];
     }
     design['nextId'] = 20;
-    design['rules'] = { $t: 'PcbRules', preset: 'JLCPCB 4-layer', minClearance: 0.2 };
+    design['rules'] = { $t: 'PcbRules', makerName: 'JLCPCB, 4 layers', minClearance: 0.2 };
     design['frozen'] = true;
     design['fab'] = 'pcbway';
     design['links'] = [{ $t: 'PcbOutlineLink', sourceId: 'drawings/1' }];
@@ -202,7 +202,7 @@ describe('a design of before it had boards', () => {
     expect(pcb.boards).toHaveLength(1);
     const [board] = pcb.boards;
     expect(board).toMatchObject({ id: 20, layout: '', copperLayers: 3, frozen: true, fab: 'pcbway' });
-    expect([board.rules.preset, board.rules.minClearance, board.links[0].sourceId, board.exclusions[0].reason]).toEqual(['JLCPCB 4-layer', 0.2, 'drawings/1', 'Fine']);
+    expect([board.rules.makerName, board.rules.minClearance, board.links[0].sourceId, board.exclusions[0].reason]).toEqual(['JLCPCB, 4 layers', 0.2, 'drawings/1', 'Fine']);
     expect(pcb.implementations.map(({ id, boards }) => ({ id, boards }))).toEqual([{ id: 21, boards: [20] }]);
     expect([pcb.nextId, pcb.nets.length, pcb.components.length]).toEqual([22, 2, 1]);
     for (const member of ['rules', 'frozen', 'fab', 'links']) expect(member in pcb).toBe(false);
