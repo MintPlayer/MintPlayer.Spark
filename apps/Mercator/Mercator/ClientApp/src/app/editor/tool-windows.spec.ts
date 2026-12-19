@@ -327,6 +327,28 @@ describe('withToolPane', () => {
     expect(panesIn(withToolPane(defaultToolLayout(phone, 'board'), PARTS_PANE, phone).root)).toEqual([DRAWING_PANE, 'draw', PARTS_PANE]);
   });
 
+  it('shares the column of the one panel at the right, and gives a window its place in it back (multi-board PRD D7)', () => {
+    const design = dockOf(ALL, { design: true });
+    const sheet = defaultToolLayout(design, 'sheet');
+    const column = (layout: DockLayoutSnapshot) => (layout.root?.kind === 'split' ? layout.root.children.at(-1) : undefined);
+    const opened = withToolPane(sheet, BOARD_PANE, design);
+    expect(columns(opened)).toEqual([...columns(sheet).slice(0, 2), [[PARTS_PANE, BOARD_PANE], 320]]);
+    expect(column(opened)).toMatchObject({ kind: 'split', direction: 'vertical', sizes: [0.5, 0.5] });
+
+    // Closed and opened again, with the share it had, also when it was the upper one.
+    const board = defaultToolLayout(design, 'board');
+    const again = (pane: string) => withToolPane(closeDockPane(board, pane, design.options), pane, design);
+    expect(columns(again(STYLES_PANE))).toEqual(columns(board));
+    expect(columns(again(BOARD_PANE))).toEqual(columns(board));
+    expect(closed(again(STYLES_PANE))).not.toContain(STYLES_PANE);
+
+    // One that the user docked under everything goes back there.
+    const under: DockLayoutSnapshot = { root: { kind: 'split', direction: 'vertical', children: [sheet.root!, { kind: 'stack', panes: [STYLES_PANE] }], sizes: [0.7, 0.3] }, floating: [] };
+    const back = withToolPane(closeDockPane(under, STYLES_PANE, design.options), STYLES_PANE, design);
+    expect(back.root).toMatchObject({ kind: 'split', direction: 'vertical' });
+    expect(back.root?.kind === 'split' && panesIn(back.root.children.at(-1))).toEqual([STYLES_PANE]);
+  });
+
   it('shows a window of before again once the user put tools in it (command UI PRD D61)', () => {
     const [group] = ALL.find((window) => window.id === 'draw')!.children!;
     const tree = ALL.map((window) => (window.id === 'annotate' ? { ...window, children: [group] } : window));

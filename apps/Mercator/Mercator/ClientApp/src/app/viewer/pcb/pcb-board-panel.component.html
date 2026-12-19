@@ -30,9 +30,11 @@
           <li [class.active]="row.active" [attr.data-pcb-board-row]="row.name" [attr.aria-current]="row.active ? 'true' : null">
             <button type="button" class="name" [color]="row.active ? colors.primary : colors.secondary" [title]="'app.pcbBoardShowTitle' | t" (click)="boards().show(row.owner)" data-pcb-board-show>
               <span class="swatch" [style.background-color]="row.color" aria-hidden="true"></span>
-              <span class="text">{{ row.name }}</span>
+              <span class="text">
+                {{ row.name }}
+                <span class="count" data-pcb-board-parts>{{ partsText(row, (row.waiting > 0 ? 'app.pcbBoardPartsWaiting' : 'app.pcbBoardParts') | t) }}</span>
+              </span>
             </button>
-            <span class="count" data-pcb-board-parts>{{ partsText(row, (row.waiting > 0 ? 'app.pcbBoardPartsWaiting' : 'app.pcbBoardParts') | t) }}</span>
             @if (row.frozen) {
               <spark-icon name="tool-pcbFreeze" [title]="'app.pcbBoardFrozen' | t" />
             }

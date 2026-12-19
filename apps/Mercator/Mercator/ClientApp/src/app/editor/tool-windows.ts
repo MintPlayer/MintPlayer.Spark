@@ -332,9 +332,39 @@ function placeOf(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): Dock
 export function withToolPane(layout: DockLayoutSnapshot, pane: string, dock: ToolDock): DockLayoutSnapshot {
   const stood = layout.closed?.some((closed) => closed.pane === pane && closed.at.length > 0) === true;
   const place = stood ? undefined : placeOf(layout, pane, dock);
+  const shared = inPanelsColumn(layout, pane, place);
+  if (shared !== null) return inside(shared, dock);
   const opened = inside(openDockPane(layout, pane, dock.options, place), dock);
   if (opened.root === null || place?.kind !== 'beside' || (place.zone !== 'left' && place.zone !== 'right')) return opened;
   return { ...opened, root: asWideAs(opened.root, pane, PANELS.has(pane) ? PANEL_WIDTH : COLUMN_WIDTH, dock.width) };
+}
+
+/** Whether a pane stands across from the tools, in the panels' column. */
+const isPanel = (pane: string): boolean => pane === MODIFY_PANE || PANELS.has(pane);
+
+/**
+ * The layout with a window under or over a panel that stands alone beside the drawing: the two share its column. The dock would put it under the
+ * whole row, across the tools and the drawing (ng-bootstrap#516). Null where the dock places the window well itself: the panels stand in a column
+ * already, or the window goes elsewhere.
+ */
+function inPanelsColumn(layout: DockLayoutSnapshot, pane: string, place: DockPaneAnchor | undefined): DockLayoutSnapshot | null {
+  const open = new Set(dockOpenPanes(layout));
+  const anchors = place === undefined ? (layout.closed?.find((closed) => closed.pane === pane)?.at ?? []) : [place];
+  // As the dock does: the first of the places whose other window is still there.
+  const at = anchors.find((anchor) => (anchor.kind === 'stack' ? open.has(anchor.with) : anchor.kind !== 'beside' || open.has(anchor.pane)));
+  if (layout.root === null || open.has(pane) || at?.kind !== 'beside' || (at.zone !== 'top' && at.zone !== 'bottom') || !isPanel(at.pane)) return null;
+  const { zone, share = 0.5 } = at;
+  let placed = false;
+  const shared = (node: DockLayoutNode, column: boolean): DockLayoutNode => {
+    if (node.kind === 'split') return { ...node, children: node.children.map((child) => shared(child, node.direction === 'vertical')) };
+    if (column || !node.panes.includes(at.pane)) return node;
+    placed = true;
+    return zone === 'top'
+      ? { kind: 'split', direction: 'vertical', children: [stackOf([pane]), node], sizes: [share, 1 - share] }
+      : { kind: 'split', direction: 'vertical', children: [node, stackOf([pane])], sizes: [1 - share, share] };
+  };
+  const root = shared(layout.root, false);
+  return placed ? { ...layout, root, closed: layout.closed?.filter((closed) => closed.pane !== pane) } : null;
 }
 
 /**

@@ -274,7 +274,8 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
     // footprints show the new definition where they stand and the BOM keeps its names; the page chose free names for the others.
     let command = emptyCommand(name);
     const updated = new Map<number, { oldFootprints: string[] }>();
-    const partsOf = new Map<number, number>();
+    // An implementation's own choice of footprint names its block (multi-board PRD D42), and keeps it.
+    const chosen = new Set(design.implementations.flatMap(({ footprints }) => footprints.map(({ footprint }) => footprint)));
     for (const source of op.sources) {
       const component = componentOf(design, source.libraryId);
       if (component === undefined) continue;
@@ -295,7 +296,7 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
         command = joined(command, made);
       }
       updated.set(component.id, { oldFootprints: component.footprints.map((choice) => choice.block) });
-      refreshComponent(component, source);
+      refreshComponent(component, source, chosen);
     }
     if (updated.size === 0) return nothing('pcbComponentMissing');
     const document = documentOf(view);
@@ -322,14 +323,6 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
       const at = was.oldFootprints.indexOf(part.footprint);
       part.footprint = component.footprints[at]?.block ?? component.footprints[0]?.block ?? '';
       changed.push(copy);
-      partsOf.set(part.id, component.id);
-    }
-    // An implementation's own choice of footprint names its block too (multi-board PRD D42).
-    for (const choice of design.implementations.flatMap(({ footprints }) => footprints)) {
-      const component = partsOf.get(choice.part);
-      const at = component === undefined ? -1 : updated.get(component)!.oldFootprints.indexOf(choice.footprint);
-      const now = at < 0 ? undefined : design.components.find(({ id }) => id === component)?.footprints[at];
-      if (now !== undefined) choice.footprint = now.block;
     }
     if (changed.length > 0) command = joined(command, replaceCommand(name, changed));
     said.push(`pcbUpdated:${updated.size}:${changed.length}`);

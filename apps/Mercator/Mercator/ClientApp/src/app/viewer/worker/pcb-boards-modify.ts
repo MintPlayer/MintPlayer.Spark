@@ -33,6 +33,7 @@ import {
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import {
+  addFootprint,
   deleteBoardPlan,
   deleteImplementationPlan,
   divideCopper,
@@ -126,7 +127,13 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
   } else if (change.do === 'footprint') {
     const implementation = implementationOf(design, shown);
     if (implementation === null) return 'pcbBoardUnknown';
-    for (const { id, component, footprint } of await asked(host, change.parts)) {
+    const parts = await asked(host, change.parts);
+    if (change.library !== undefined) {
+      const made = host.payloadBlocks?.(change.library.payload, name);
+      if (made !== undefined) command = joined(command, made);
+      for (const component of design.components) if (parts.some((part) => part.component === component.id)) addFootprint(component, change.library);
+    }
+    for (const { id, component, footprint } of parts) {
       const known = design.components.find((candidate) => candidate.id === component)?.footprints.some(({ block }) => block === change.footprint) === true;
       if (known) choosePartFootprint(implementation, id, change.footprint, footprint);
     }

@@ -8,13 +8,33 @@
         <div class="fields">
           <label>
             {{ 'app.pcbFootprintLabel' | t }}
-            <bs-select [title]="'app.pcbFootprintLabel' | t" [ngModel]="footprint()" (ngModelChange)="footprint.set($event)" data-pcb-footprint-choice>
-              @for (name of facts.footprints; track name) {
-                <option [ngValue]="name">{{ name }}</option>
+            <bs-select [title]="'app.pcbFootprintLabel' | t" [disabled]="taking()" [ngModel]="choice()" (ngModelChange)="choose($event)" data-pcb-footprint-choice>
+              <optgroup [label]="'app.pcbFootprintOwn' | t">
+                @for (name of facts.footprints; track name) {
+                  <option [ngValue]="name">{{ name }}</option>
+                }
+              </optgroup>
+              @if (others().length > 0) {
+                <optgroup [label]="'app.pcbFootprintShipped' | t">
+                  @for (variant of others(); track variant.index) {
+                    <option [ngValue]="variant">{{ variant.label }}</option>
+                  }
+                </optgroup>
               }
             </bs-select>
           </label>
+          @if (picture(); as picture) {
+            <app-part-preview class="medium" [preview]="picture" [label]="'app.pcbFootprintLabel' | t" data-pcb-footprint-picture />
+          }
         </div>
+        @if (reading()) {
+          <p class="note" data-pcb-footprint-reading>{{ 'app.pcbFootprintReading' | t }}</p>
+        } @else if (facts.footprints.length < 2 && others().length === 0) {
+          <p class="note" data-pcb-footprint-only>{{ 'app.messagePcbFootprintOnly' | t }}</p>
+        }
+        @if (failed(); as failed) {
+          <bs-alert color="danger" data-pcb-footprint-failed>{{ failed }}</bs-alert>
+        }
         @if (implementation(); as name) {
           <p class="note">{{ 'app.pcbFootprintIn' | t }} {{ name }}</p>
         }
@@ -25,6 +45,6 @@
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
-    <button type="button" [color]="colors.primary" [disabled]="facts() === null" (click)="apply()" data-pcb-footprint-apply>{{ 'app.pcbFootprintApply' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null || taking()" (click)="apply()" data-pcb-footprint-apply>{{ 'app.pcbFootprintApply' | t }}</button>
   </ng-container>
 </bs-modal>

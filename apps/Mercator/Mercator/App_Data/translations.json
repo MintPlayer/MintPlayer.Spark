@@ -14059,6 +14059,21 @@
       "fr": "Empreinte",
       "nl": "Footprint"
     },
+    "pcbFootprintOwn": {
+      "en": "In this design",
+      "fr": "Dans ce projet",
+      "nl": "In dit ontwerp"
+    },
+    "pcbFootprintReading": {
+      "en": "Looking up what else fits…",
+      "fr": "Recherche des autres empreintes possibles…",
+      "nl": "Opzoeken wat er nog past…"
+    },
+    "pcbFootprintShipped": {
+      "en": "From the library",
+      "fr": "De la bibliothèque",
+      "nl": "Uit de bibliotheek"
+    },
     "pcbGridOff": {
       "en": "Off",
       "fr": "Désactivée",

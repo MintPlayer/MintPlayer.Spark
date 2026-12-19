@@ -208,7 +208,7 @@ export class PcbBoardsPage {
     const { answer } = await this.host.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'footprints', handles } });
     const facts = answer as PcbFootprintFacts | null;
     if (facts === null) this.refuse('pcbFootprintMixed');
-    else if (facts.footprints.length < 2) this.refuse('pcbFootprintOnly');
+    else if (facts.footprints.length < 2 && facts.libraryId === '') this.refuse('pcbFootprintOnly');
     else this.footprints.set(facts);
   }
 

@@ -77,6 +77,7 @@ async function footprintFacts(host: StylesHost, document: CadDocument, design: P
   return {
     of: selected.map(({ id, designator }) => ({ part: id, designator })),
     footprints: component.footprints.map(({ block }) => block),
+    libraryId: component.libraryId,
     chosen: have.size === 1 ? [...have][0] : '',
   };
 }

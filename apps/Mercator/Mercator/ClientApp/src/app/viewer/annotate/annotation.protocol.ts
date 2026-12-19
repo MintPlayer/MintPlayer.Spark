@@ -82,6 +82,8 @@ export interface PcbPickFacts {
 export interface PcbFootprintFacts {
   readonly of: readonly PcbNamedPart[];
   readonly footprints: readonly string[];
+  /** The component in the user's library; empty when it has none, as an imported design's. */
+  readonly libraryId: string;
   /** The one they have in this implementation; empty when they differ. */
   readonly chosen: string;
 }

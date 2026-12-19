@@ -205,6 +205,9 @@ export interface ComponentSource {
   readonly blocks: readonly ClipboardPayload[];
 }
 
+/** One footprint of a library component, for a component that the design has already (multi-board PRD D42), with its block. */
+export type LibraryFootprint = ComponentSource['footprints'][number] & { readonly payload: ClipboardPayload };
+
 /** The design's copy of a library component, if it has one (D5). */
 export const componentOf = (design: PcbDesign, libraryId: string): PcbComponent | undefined => design.components.find((component) => component.libraryId === libraryId);
 
@@ -220,10 +223,21 @@ export function addComponentCopy(design: PcbDesign, source: ComponentSource): Pc
 /**
  * The design's copy of a component made the library's version again (§5.5 C9, D5): its data and its blocks' names from `source`, its id
  * kept, and no longer changed locally. The old blocks stay until a purge; the placed gates are pointed at the new ones by the caller.
+ * A footprint of `chosen`, which an implementation has its parts on, stays when the library's version has it not: it was taken from another
+ * one (multi-board PRD D42).
  */
-export function refreshComponent(component: PcbComponent, source: ComponentSource): void {
+export function refreshComponent(component: PcbComponent, source: ComponentSource, chosen: ReadonlySet<string> = new Set()): void {
+  const had = component.footprints;
   fillComponent(component, source);
+  component.footprints.push(...had.filter(({ block }) => chosen.has(block) && !hasFootprint(component, block)));
   component.changedLocally = false;
+}
+
+const hasFootprint = (component: PcbComponent, block: string): boolean => component.footprints.some((choice) => choice.block === block);
+
+/** Adds a footprint from the library to the design's copy of a component (multi-board PRD D42), in place, unless it has it. */
+export function addFootprint(component: PcbComponent, footprint: LibraryFootprint): void {
+  if (!hasFootprint(component, footprint.block)) component.footprints.push(footprintChoice(footprint));
 }
 
 function fillComponent(component: PcbComponent, source: ComponentSource): void {
@@ -237,14 +251,16 @@ function fillComponent(component: PcbComponent, source: ComponentSource): void {
   component.licence = source.licence;
   component.parameters = source.parameters.map((p) => Object.assign(new PcbParameter(), { name: p.name, value: p.value }));
   component.gates = source.gates.map((g) => Object.assign(new PcbGate(), { name: g.name, symbolBlock: g.block }));
-  component.footprints = source.footprints.map((f) =>
-    Object.assign(new PcbFootprintChoice(), {
-      block: f.block,
-      pinPads: f.pinPads.map((p) => Object.assign(new PcbPinPads(), { gate: p.gate, pin: p.pin, pads: [...p.pads] })),
-      // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
-      body: storedBody3d(f.body),
-    }),
-  );
+  component.footprints = source.footprints.map(footprintChoice);
+}
+
+function footprintChoice({ block, pinPads, body }: ComponentSource['footprints'][number]): PcbFootprintChoice {
+  return Object.assign(new PcbFootprintChoice(), {
+    block,
+    pinPads: pinPads.map(({ gate, pin, pads }) => Object.assign(new PcbPinPads(), { gate, pin, pads: [...pads] })),
+    // §5.10 T6: the footprint drawing's body, copied at placement and again by an update from the library.
+    body: storedBody3d(body),
+  });
 }
 
 /** A component's value: its Value parameter with its placeholders filled (D13), else its MPN, else its name. */
@@ -421,8 +437,8 @@ export type BoardsChange =
   | { readonly do: 'newImplementation'; readonly name: string; readonly board: NewBoard; readonly copyOf?: number }
   | { readonly do: 'renameImplementation'; readonly implementation: number; readonly name: string }
   | { readonly do: 'deleteImplementation'; readonly implementation: number }
-  /** D42: parts get another footprint of their component in the shown board's implementation. */
-  | { readonly do: 'footprint'; readonly parts: readonly number[]; readonly footprint: string }
+  /** D42: parts get another footprint of their component in the shown board's implementation; `library` is one the component has not yet. */
+  | { readonly do: 'footprint'; readonly parts: readonly number[]; readonly footprint: string; readonly library?: LibraryFootprint }
   /** The shown board takes the layout of `from`, a board of another implementation. */
   | ({ readonly do: 'takeLayout'; readonly from: number } & TakenLayout);
 

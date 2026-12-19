@@ -19,6 +19,15 @@
   }
 }
 
+// A footprint as a picture, beside its name.
+.medium {
+  --part-preview-least: 5rem;
+
+  flex: 1 1 10rem;
+  min-width: 0;
+  height: 9rem;
+}
+
 .ways {
   display: flex;
   flex-direction: column;

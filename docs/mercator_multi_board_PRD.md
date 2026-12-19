@@ -194,6 +194,9 @@ On the owner's regulator design, its enclosure and its project, with a second te
     A component may also be marked "on no board" (D3).
   - **An implementation is what is ordered and built:** the parts list, the connections, the stack, the enclosures and the 3D view of the set are per implementation.
   - **A component can have another footprint per implementation:** through-hole on the prototype, SMD on the product. Without that, two implementations could only differ in where parts stand.
+    - **As built:** "Choose footprint" offers what the component has in the design, and every shipped footprint that fits it, with a picture (`viewer/pcb/library-footprints.ts`). A standard resistor has one
+      footprint in the design, so offering the design's own alone made the owner's example impossible. A shipped one becomes the user's own part first, as a placed part does, and comes into the design's
+      component. An update from the library keeps it while an implementation uses it.
   - **A new design has one implementation with one board,** and so does an imported one (EAGLE, EasyEDA). The word "implementation" doesn't show until there is a second, so a design with a single
     board looks as it does now.
   - **A new one** starts empty (and D43 brings over what is the same), as a copy of another, or from "Suggest a split" (D18), which then never touches what exists.
@@ -637,8 +640,8 @@ Known and not done yet. A line goes when it is.
   golden `cad/conformance/records-schema.golden.txt`.
 - **Tests to write:** the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`, `PartBoards`, `divideCopper`, `shiftFor`, `cutCommand`, `PcbBoardsPage`, the new commands, a cell that is gone after undo and redo, printing a board,
   the total parts list, a reference per board. `boardOfPart` in `cad/src/pcb-boards.ts` has no user left: it goes, and its tests move to `PartBoards`.
-- **Not checked by hand yet:** another footprint, a sheet's board, "Send" from the tray, TAKELAYOUT with nothing left, deleting an implementation, an enclosure with several boards, files and KiCad per board, links and
-  references per board, a print of a board, a second outline, supplies that are apart, the light on a net from the Connections window, 390 px, Dutch and French.
+- **Not checked by hand yet:** TAKELAYOUT with nothing left, deleting an implementation, an enclosure with several boards, files and KiCad per board, links and references per board, a print of a board, a second
+  outline, supplies that are apart, the light on a net from the Connections window, 390 px, Dutch and French.
 - **Left as it is:** an import goes to model space even when another board is in view, and image zones work on model space only (the log says so).
 
 ## 9. Out of scope
@@ -670,6 +673,10 @@ Known and not done yet. A line goes when it is.
   - "Complete the symbol" from the right-click menu asked for the symbol again, and said nothing when there was nothing to complete (D44).
   - The unplaced tray offered to send a connector to another board; a connector belongs to its connection.
   - An empty choice in a `bs-select` showed nothing: `<option value="">` does (mintplayer-ng-bootstrap#515).
+  - Standard parts had no other footprint to choose (D42).
+  - The Board and Layers windows opened under everything else, and not in the panels' column: a place "under" a window that stands alone means under the whole row (mintplayer-ng-bootstrap#516, worked around in
+    `editor/tool-windows.ts`).
+  - The board's name was cut off in the Board window; its part counts are under it now.
 - **2026-12-19** — The Connections window, the checks of the connections and the light on a net built (§8). Decided on the way: where a pin goes is said at the pointer and in the window, not drawn (D17); a new connector
   may take the place of the one that the same change takes away.
 - **2026-12-19** — M2's core built: the model, the connectors, the plan and the placing (§8). Decided on the way: Mercator's own connectors (D14, S5 dropped), boards are plugged into each other by

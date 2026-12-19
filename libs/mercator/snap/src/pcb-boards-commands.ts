@@ -1,6 +1,6 @@
 import type { CommandRun } from './command-session';
 import type { NewBoard } from './pcb-board-plans';
-import type { BoardsChange, TakenLayout } from './pcb-place';
+import type { BoardsChange, LibraryFootprint, TakenLayout } from './pcb-place';
 
 // The commands of a design with several boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43, D44): a board, or another way to build the
 // design; parts to another board; a layout taken over; the symbol that says where a signal may lead to another board. What only the worker
@@ -39,6 +39,8 @@ export type TakeLayoutAnswer = TakenLayout & { readonly from: number };
 export interface FootprintAnswer {
   readonly parts: readonly number[];
   readonly footprint: string;
+  /** The footprint itself, when it comes from the library and not from the design. */
+  readonly library?: LibraryFootprint;
 }
 
 /** SENDTOBOARD (D8): the selected parts, or `parts`, with what belongs to them, to another board. */
@@ -79,7 +81,7 @@ export const takeLayoutRun: CommandRun = async (io) => {
   if (answer !== null) io.modify('pcbTakeLayout', [], { kind: 'pcb', op: { op: 'boards', change: { do: 'takeLayout', ...answer } } });
 };
 
-/** CHOOSEFOOTPRINT (D42): another footprint of their component for the selected parts, in this implementation. */
+/** CHOOSEFOOTPRINT (D42): another footprint for the selected parts, in this implementation: one of their component, or one of the library. */
 export const footprintRun: CommandRun = async (io) => {
   const handles = (await io.select({ prompt: 'pcbFootprintSelect' })).map(({ handle }) => handle);
   if (handles.length === 0) return;
