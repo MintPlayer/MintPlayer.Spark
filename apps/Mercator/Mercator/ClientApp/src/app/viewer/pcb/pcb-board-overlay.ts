@@ -3,6 +3,7 @@ import type { Vec2 } from '@mintplayer/mercator-core';
 import { cssMapper } from '@mintplayer/mercator-render';
 import type { PcbBoardView, PcbProbe, PcbProbeMarks } from '../annotate/annotation.protocol';
 import type { SketchView } from '../sketch-view';
+import type { PartMarks } from './pcb-boards-page';
 
 // What a design draws over its panes (docs/mercator_pcb_PRD.md §5.6 B3, B4, B6): on the board the ratsnest, and on every pane the
 // cross-probe's highlight. The paths are made once per answer, in drawing units; a pan or a zoom only moves them, as the planned lines
@@ -17,6 +18,8 @@ export interface PcbOverlayPaths {
   readonly probe: string;
   /** §5.9 A10: the crosses over the parts the active variant leaves off. */
   readonly unfitted: string;
+  /** The frames round the parts of each board on a sheet (multi-board PRD D7), in the board's colour. */
+  readonly parts: readonly { readonly color: string; readonly d: string; readonly count: number }[];
   /** Where the board's outline is open (command UI PRD D37). */
   readonly open: string;
   /** The check shown from the Checks window, marked where it is (followups PRD D19, #881); empty when none is on this pane. */
@@ -80,6 +83,17 @@ export class PcbBoardOverlay {
   readonly moving = signal<ReadonlySet<number>>(new Set());
   private readonly places = new Map<SketchView, WritableSignal<string>>();
 
+  /** `marks`: which board each part on the sheets is on. */
+  constructor(private readonly marks: () => readonly PartMarks[] = () => []) {}
+
+  private readonly framed = computed(() => {
+    const byOwner = new Map<string, PcbOverlayPaths['parts'][number][]>();
+    for (const { owner, color, boxes } of this.marks()) {
+      const d = boxes.map(([x0, y0, x1, y1]) => `M${place(x0)} ${place(y0)}H${place(x1)}V${place(y1)}H${place(x0)}Z`).join('');
+      byOwner.set(owner, [...(byOwner.get(owner) ?? []), { color, d, count: boxes.length }]);
+    }
+    return byOwner;
+  });
   private readonly boards = computed(() => new Map([...this.views()].map(([owner, view]) => [owner, boardPaths(view, this.moving())])));
   private readonly probes = computed(() => {
     const probe = this.hover() ?? this.probe();
@@ -118,8 +132,9 @@ export class PcbBoardOverlay {
     const shown = mark !== null && mark.owner === owner ? shownMarkPath(mark.x, mark.y) : '';
     const board = owner === undefined ? undefined : this.boards().get(owner);
     const probe = owner === undefined ? undefined : this.probes().get(owner);
-    if (board === undefined && probe === undefined && unfitted === '' && shown === '') return null;
-    return { ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
+    const parts = owner === undefined ? [] : (this.framed().get(owner) ?? []);
+    if (board === undefined && probe === undefined && unfitted === '' && shown === '' && parts.length === 0) return null;
+    return { parts, ratsnest: board?.ratsnest ?? '', open: board?.open ?? '', links: board?.links ?? 0, polygons: board?.polygons ?? 0, probe: probe?.d ?? '', marks: probe?.marks ?? 0, unfitted, crosses, shown };
   }
 
   /** Where a pane's paths are drawn, as an SVG transform. */

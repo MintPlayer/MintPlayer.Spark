@@ -39,7 +39,7 @@ type Box = readonly [number, number, number, number];
 const BESIDE = 5;
 
 /** The parts of what is selected: the gates on a sheet, or the footprints on a board. */
-async function partsOf(host: StylesHost, handles: readonly string[]): Promise<number[]> {
+export async function partsOf(host: StylesHost, handles: readonly string[]): Promise<number[]> {
   const picked = new Set(handles);
   return [...new Set((await placedParts(host)).flatMap(({ records, entity }) => (picked.has(records[0][0]) ? (entity.pcb?.part?.id ?? []) : [])))];
 }

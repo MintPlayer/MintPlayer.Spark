@@ -1,0 +1,57 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ title() | t }}</ng-container>
+  @if (open() && about(); as about) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form [attr.data-pcb-board-form]="about.form">
+      @if (about.form === 'newImplementation') {
+        <p class="note">{{ 'app.pcbNewImplementationNote' | t }}</p>
+      }
+      <div class="fields">
+        <label>
+          {{ 'app.pcbBoardName' | t }}
+          <input type="text" autocomplete="off" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="apply()" data-pcb-board-form-name />
+        </label>
+        @if (about.form === 'newImplementation') {
+          <label>
+            {{ 'app.pcbNewImplementationStart' | t }}
+            <bs-select [title]="'app.pcbNewImplementationStart' | t" [ngModel]="copyOf()" (ngModelChange)="copyOf.set($event)" data-pcb-board-form-copy>
+              @for (one of implementations(); track one.id) {
+                <option [ngValue]="one.id">{{ 'app.pcbNewImplementationCopy' | t }} {{ one.name }}</option>
+              }
+              <option [ngValue]="null">{{ 'app.pcbNewImplementationEmpty' | t }}</option>
+            </bs-select>
+          </label>
+        }
+        @if (about.form === 'newBoard' || (about.form === 'newImplementation' && copyOf() === null)) {
+          <label>
+            {{ 'app.pcbBoardSetupCopper' | t }}
+            <bs-select [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-board-form-copper>
+              @for (count of presets; track count) {
+                <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbBoardLike' | t }}
+            <bs-select [title]="'app.pcbBoardLikeTitle' | t" [ngModel]="like()" (ngModelChange)="like.set($event)" data-pcb-board-form-like>
+              @for (board of boards(); track board.id) {
+                <option [ngValue]="board.id">{{ board.name }}</option>
+              }
+              <option [ngValue]="null">{{ 'app.pcbBoardLikeNone' | t }}</option>
+            </bs-select>
+          </label>
+        }
+      </div>
+      @if (about.form === 'board') {
+        <div class="color">
+          {{ 'app.pcbBoardColor' | t }}
+          <bs-color-picker [title]="'app.pcbBoardColor' | t" [value]="color()" (valueChange)="color.set($event)" [size]="160" data-pcb-board-form-color />
+        </div>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!valid()" (click)="apply()" data-pcb-board-form-apply>{{ 'app.pcbBoardFormApply' | t }}</button>
+  </ng-container>
+</bs-modal>

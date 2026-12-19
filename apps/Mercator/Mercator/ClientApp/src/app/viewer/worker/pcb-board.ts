@@ -44,7 +44,8 @@ import {
   type SyncSide,
   type TrayChoice,
 } from '@mintplayer/mercator-snap';
-import type { PcbBoardState, PcbTrayPart } from '../annotate/annotation.protocol';
+import { DrawContext, entityBounds } from '@mintplayer/mercator-render';
+import type { PcbBoardState, PcbPartPlace, PcbTrayPart } from '../annotate/annotation.protocol';
 import { placedCopies, type PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
@@ -305,7 +306,7 @@ export async function boardPlan(host: StylesHost, document: CadDocument, design:
 }
 
 /** The state of no board. */
-const NO_BOARD: PcbBoardState = { board: null, boards: [], implementations: [], frozen: false, pending: 0, unplaced: [], grid: BOARD_GRID.mm, gridUnit: BOARD_GRID.unit, displayUnit: 'mm' };
+const NO_BOARD: PcbBoardState = { board: null, boards: [], implementations: [], frozen: false, pending: 0, unplaced: [], places: [], grid: BOARD_GRID.mm, gridUnit: BOARD_GRID.unit, displayUnit: 'mm' };
 
 /**
  * The design's boards for the page (multi-board PRD D2, D42), and the state of `board` (§5.6 B2): frozen or not, the changes that wait while
@@ -349,10 +350,25 @@ export async function pcbBoardState(host: StylesHost, board: PcbBoard | null): P
     frozen: board?.frozen ?? false,
     pending: board === null ? 0 : pendingOf(board),
     unplaced,
+    places: await partPlaces(host, document, design, all, board),
     grid: design.grid,
     gridUnit: design.gridUnit,
     displayUnit: design.displayUnit,
   };
+}
+
+/** Where each gate's part is in the board's implementation (D7); none when it has one board, which then has them all. */
+async function partPlaces(host: StylesHost, document: CadDocument, design: PcbDesign, all: DesignPlan, board: PcbBoard | null): Promise<PcbPartPlace[]> {
+  const implementation = board === null ? null : implementationOf(design, board);
+  const own = all.implementations.find((candidate) => candidate.implementation === implementation);
+  if (implementation === null || own === undefined || implementation.boards.length < 2) return [];
+  const context = new DrawContext(document);
+  return (await placedParts(host)).flatMap(({ entity }) => {
+    if (onBoard(document, entity) || !isPlacedGate(entity)) return [];
+    const part = entity.pcb!.part!;
+    const box = entityBounds(entity, context);
+    return box === null ? [] : [{ part: part.id, designator: part.designator, board: own.places.of(part.id), owner: hex(entity.owner!.handle), box: [box[0], box[1], box[2], box[3]] as const }];
+  });
 }
 
 /**

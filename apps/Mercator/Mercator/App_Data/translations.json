@@ -2287,6 +2287,16 @@
       "fr": "Les couches de cuivre (1, 2, 4 ou 6), l'épaisseur de la carte, le grammage de cuivre par couche et la finition de surface",
       "nl": "De koperlagen (1, 2, 4 of 6), de dikte van de printplaat, het kopergewicht per laag en de oppervlakteafwerking"
     },
+    "cmdPcbBoardSymbol": {
+      "en": "Board connection symbol",
+      "fr": "Symbole de liaison entre cartes",
+      "nl": "Bordverbindingssymbool"
+    },
+    "cmdPcbBoardSymbolTitle": {
+      "en": "Mark where the selected wires may lead to another board (BOARDSYMBOL)",
+      "fr": "Marquer où les fils choisis peuvent mener à une autre carte (BOARDSYMBOL)",
+      "nl": "Aanduiden waar de gekozen draden naar een ander bord mogen gaan (BOARDSYMBOL)"
+    },
     "cmdPcbBody3d": {
       "en": "3D body",
       "fr": "Corps 3D",
@@ -2321,6 +2331,16 @@
       "en": "Draw a bus: a thick wire whose label names its members, such as D[0..7] (BUS)",
       "fr": "Dessiner un bus : un fil épais dont l’étiquette nomme les membres, comme D[0..7] (BUS)",
       "nl": "Een bus tekenen: een dikke draad waarvan het label de leden noemt, zoals D[0..7] (BUS)"
+    },
+    "cmdPcbCompleteSymbol": {
+      "en": "Complete the symbol",
+      "fr": "Compléter le symbole",
+      "nl": "Symbool volledig maken"
+    },
+    "cmdPcbCompleteSymbolTitle": {
+      "en": "Put the wires that still run around a board connection symbol through one too (COMPLETESYMBOL)",
+      "fr": "Faire passer aussi par un symbole les fils qui contournent encore un symbole de liaison (COMPLETESYMBOL)",
+      "nl": "De draden die nog rond een bordverbindingssymbool lopen er ook door laten gaan (COMPLETESYMBOL)"
     },
     "cmdPcbDiffPair": {
       "en": "Differential pair",
@@ -2406,6 +2426,16 @@
       "en": "other side, bottom, back",
       "fr": "autre côté, dessous",
       "nl": "andere kant, onderkant"
+    },
+    "cmdPcbFootprint": {
+      "en": "Choose footprint",
+      "fr": "Choisir l'empreinte",
+      "nl": "Footprint kiezen"
+    },
+    "cmdPcbFootprintTitle": {
+      "en": "Give the selected parts another footprint of their component (CHOOSEFOOTPRINT)",
+      "fr": "Donner aux composants choisis une autre empreinte de leur modèle (CHOOSEFOOTPRINT)",
+      "nl": "De gekozen onderdelen een andere footprint van hun component geven (CHOOSEFOOTPRINT)"
     },
     "cmdPcbFreeze": {
       "en": "Freeze board",
@@ -2556,6 +2586,26 @@
       "en": "move component, rearrange components, arrange parts, drag footprint, shift",
       "fr": "déplacer une empreinte, réorganiser les composants, glisser",
       "nl": "component verplaatsen, onderdelen herschikken, footprint verslepen, verschuiven"
+    },
+    "cmdPcbNewBoard": {
+      "en": "New board",
+      "fr": "Nouvelle carte",
+      "nl": "Nieuw bord"
+    },
+    "cmdPcbNewBoardTitle": {
+      "en": "Add a board to this design (NEWBOARD)",
+      "fr": "Ajouter une carte à ce circuit (NEWBOARD)",
+      "nl": "Een bord toevoegen aan dit ontwerp (NEWBOARD)"
+    },
+    "cmdPcbNewImplementation": {
+      "en": "New implementation",
+      "fr": "Nouvelle réalisation",
+      "nl": "Nieuwe uitvoering"
+    },
+    "cmdPcbNewImplementationTitle": {
+      "en": "Build this schematic in another way, with boards of its own (NEWIMPLEMENTATION)",
+      "fr": "Réaliser ce schéma d'une autre façon, avec ses propres cartes (NEWIMPLEMENTATION)",
+      "nl": "Dit schema op een andere manier uitvoeren, met eigen borden (NEWIMPLEMENTATION)"
     },
     "cmdPcbNoConnect": {
       "en": "No connect",
@@ -2752,6 +2802,16 @@
       "fr": "Réécrire dans votre bibliothèque un composant modifié dans cette conception",
       "nl": "Een component dat in dit ontwerp gewijzigd is terugschrijven naar je bibliotheek"
     },
+    "cmdPcbSend": {
+      "en": "Send to board",
+      "fr": "Envoyer vers une carte",
+      "nl": "Naar bord sturen"
+    },
+    "cmdPcbSendTitle": {
+      "en": "Send parts to another board, with what belongs to them (SENDTOBOARD)",
+      "fr": "Envoyer des composants vers une autre carte, avec ce qui va avec (SENDTOBOARD)",
+      "nl": "Onderdelen naar een ander bord sturen, met wat erbij hoort (SENDTOBOARD)"
+    },
     "cmdPcbSheetSymbol": {
       "en": "Sheet symbol",
       "fr": "Symbole de feuille",
@@ -2791,6 +2851,16 @@
       "en": "number of layers, 4 layers, thickness",
       "fr": "nombre de couches, 4 couches, épaisseur",
       "nl": "aantal lagen, 4 lagen, dikte"
+    },
+    "cmdPcbTakeLayout": {
+      "en": "Take over a layout",
+      "fr": "Reprendre une implantation",
+      "nl": "Een indeling overnemen"
+    },
+    "cmdPcbTakeLayoutTitle": {
+      "en": "Put the parts of this board where they stand on a board of another implementation (TAKELAYOUT)",
+      "fr": "Placer les composants de cette carte là où ils sont sur une carte d'une autre réalisation (TAKELAYOUT)",
+      "nl": "De onderdelen van dit bord zetten waar ze staan op een bord van een andere uitvoering (TAKELAYOUT)"
     },
     "cmdPcbTeardrops": {
       "en": "Teardrops",
@@ -5444,6 +5514,16 @@
       "fr": "Une couronne de {0} mm ; la plus petite est {1} mm",
       "nl": "Een ringbreedte van {0} mm; de kleinste is {1} mm"
     },
+    "ercCodeBoardSymbolOpen": {
+      "en": "Board connection symbol: {0} still joins its two sides, between {1} and {2}",
+      "fr": "Symbole de liaison : {0} relie encore ses deux côtés, entre {1} et {2}",
+      "nl": "Bordverbindingssymbool: {0} verbindt de twee kanten nog, tussen {1} en {2}"
+    },
+    "ercCodeBoardSymbolSamePart": {
+      "en": "Board connection symbol: {0} is on both its sides",
+      "fr": "Symbole de liaison : {0} est des deux côtés",
+      "nl": "Bordverbindingssymbool: {0} staat aan beide kanten"
+    },
     "ercCodeBusLabelNotOnBus": {
       "en": "The bus label {0} is on a plain wire",
       "fr": "L'étiquette de bus {0} est sur un simple fil",
@@ -5539,6 +5619,11 @@
       "fr": "Un même net a plusieurs noms : {0}",
       "nl": "Eén net heeft meerdere namen: {0}"
     },
+    "ercCodeNetAcrossBoards": {
+      "en": "{0} runs from {1} on {2} to {3} on {4} without a board connection symbol",
+      "fr": "{0} va de {1} sur {2} à {3} sur {4} sans symbole de liaison",
+      "nl": "{0} loopt van {1} op {2} naar {3} op {4} zonder bordverbindingssymbool"
+    },
     "ercCodeNoConnectAlone": {
       "en": "A no-connect flag is on no pin",
       "fr": "Un marqueur non connecté n'est sur aucune broche",
@@ -5573,6 +5658,11 @@
       "en": "{0} is {2} mm and {1} {3} mm long; the pair allows {4} mm of skew",
       "fr": "{0} mesure {2} mm et {1} {3} mm ; la paire permet {4} mm d’écart",
       "nl": "{0} is {2} mm en {1} {3} mm lang; het paar laat {4} mm verschil toe"
+    },
+    "ercCodePartNoBoard": {
+      "en": "{0} is on no board yet {1}",
+      "fr": "{0} n'est encore sur aucune carte {1}",
+      "nl": "{0} staat nog op geen bord {1}"
     },
     "ercCodePartOutsideOutline": {
       "en": "{0} is not inside the board’s edge",
@@ -9849,6 +9939,11 @@
       "fr": "Passe {0} : {1} connexions sur {2} routées, {3} conflits.",
       "nl": "Ronde {0}: {1} van {2} verbindingen gerouteerd, {3} conflicten."
     },
+    "messagePcbBoardEmpty": {
+      "en": "Give it a name first.",
+      "fr": "Donnez-lui d'abord un nom.",
+      "nl": "Geef het eerst een naam."
+    },
     "messagePcbBoardExported": {
       "en": "Board written: {0}.",
       "fr": "Carte écrite : {0}.",
@@ -9858,6 +9953,46 @@
       "en": "The board could not follow this change, and is not in step with the schematic: {0}",
       "fr": "La carte n'a pas pu suivre cette modification et ne correspond plus au schéma : {0}",
       "nl": "De print kon deze wijziging niet volgen en loopt niet meer gelijk met het schema: {0}"
+    },
+    "messagePcbBoardInvalid": {
+      "en": "The drawing can not hold a board with that name.",
+      "fr": "Le dessin ne peut pas contenir de carte portant ce nom.",
+      "nl": "De tekening kan geen bord met die naam bevatten."
+    },
+    "messagePcbBoardLast": {
+      "en": "The last one stays: without it there is nothing to build.",
+      "fr": "Le dernier reste : sans lui, il n'y a rien à réaliser.",
+      "nl": "De laatste blijft: zonder is er niets om te maken."
+    },
+    "messagePcbBoardSymbolNoWires": {
+      "en": "Select wires: a board connection symbol goes in wires.",
+      "fr": "Choisissez des fils : un symbole de liaison se met dans des fils.",
+      "nl": "Kies draden: een bordverbindingssymbool komt in draden."
+    },
+    "messagePcbBoardSymbolOpen": {
+      "en": "{0} still joins the two sides of the symbol, between {1} and {2}. Put it through the symbol too, or complete the symbol.",
+      "fr": "{0} relie encore les deux côtés du symbole, entre {1} et {2}. Faites-le aussi passer par le symbole, ou complétez le symbole.",
+      "nl": "{0} verbindt de twee kanten van het symbool nog, tussen {1} en {2}. Laat het ook door het symbool gaan, of maak het symbool volledig."
+    },
+    "messagePcbBoardSymbolSamePart": {
+      "en": "The board connection symbol has {0} on both its sides, so it can not part the circuit there.",
+      "fr": "Le symbole de liaison a {0} des deux côtés : il ne peut pas y séparer le circuit.",
+      "nl": "Het bordverbindingssymbool heeft {0} aan beide kanten, dus daar kan het de schakeling niet scheiden."
+    },
+    "messagePcbBoardSymbolShort": {
+      "en": "{0} of the wires are too short for a symbol. Make them longer first.",
+      "fr": "{0} des fils sont trop courts pour un symbole. Allongez-les d'abord.",
+      "nl": "{0} van de draden zijn te kort voor een symbool. Maak ze eerst langer."
+    },
+    "messagePcbBoardTaken": {
+      "en": "There is one with that name already.",
+      "fr": "Ce nom est déjà pris.",
+      "nl": "Er is er al een met die naam."
+    },
+    "messagePcbBoardUnknown": {
+      "en": "That board is no longer in the design.",
+      "fr": "Cette carte n'est plus dans le circuit.",
+      "nl": "Dat bord zit niet meer in het ontwerp."
     },
     "messagePcbComponentMissing": {
       "en": "The design has no copy of that component.",
@@ -9933,6 +10068,16 @@
       "en": "{0} follows its cut-out in the enclosure",
       "fr": "{0} suit sa découpe dans le boîtier",
       "nl": "{0} volgt zijn uitsparing in de behuizing"
+    },
+    "messagePcbFootprintMixed": {
+      "en": "Select parts of one component.",
+      "fr": "Choisissez des composants d'un même modèle.",
+      "nl": "Kies onderdelen van één component."
+    },
+    "messagePcbFootprintOnly": {
+      "en": "This component has only one footprint.",
+      "fr": "Ce modèle n'a qu'une empreinte.",
+      "nl": "Dit component heeft maar één footprint."
     },
     "messagePcbFrozen": {
       "en": "The board is frozen: unfreeze it in the Board window first.",
@@ -10229,6 +10374,46 @@
       "fr": "Cliquez là où placer le via.",
       "nl": "Klik waar de via komt."
     },
+    "messagePcbSendBeside": {
+      "en": "They did not fit where they stood, so they are beside the board.",
+      "fr": "Ils ne tenaient pas au même endroit : ils sont à côté de la carte.",
+      "nl": "Ze pasten niet op dezelfde plaats, dus staan ze naast het bord."
+    },
+    "messagePcbSendFrozen": {
+      "en": "A frozen board takes no changes. Unfreeze it first.",
+      "fr": "Une carte gelée ne prend aucun changement. Dégelez-la d'abord.",
+      "nl": "Een bevroren bord neemt geen wijzigingen aan. Ontdooi het eerst."
+    },
+    "messagePcbSendNoBoard": {
+      "en": "That board is not one of these.",
+      "fr": "Cette carte n'est pas l'une de celles-ci.",
+      "nl": "Dat bord hoort hier niet bij."
+    },
+    "messagePcbSendNotCut": {
+      "en": "These can not be cut, since there is no room for a symbol in their wires: {0}. Make a wire longer first.",
+      "fr": "Ceux-ci ne peuvent pas être coupés, faute de place pour un symbole dans leurs fils : {0}. Allongez d'abord un fil.",
+      "nl": "Deze kunnen niet gescheiden worden, want er is geen plaats voor een symbool in hun draden: {0}. Maak eerst een draad langer."
+    },
+    "messagePcbSendNothing": {
+      "en": "No part is selected.",
+      "fr": "Aucun composant n'est choisi.",
+      "nl": "Er is geen onderdeel gekozen."
+    },
+    "messagePcbSendSymbols": {
+      "en": "{0} board connection symbols were put in the schematic.",
+      "fr": "{0} symboles de liaison ont été mis dans le schéma.",
+      "nl": "{0} bordverbindingssymbolen werden in het schema gezet."
+    },
+    "messagePcbSendUnrouted": {
+      "en": "{0} tracks and vias led to parts that stayed, and were taken off.",
+      "fr": "{0} pistes et vias menaient à des composants restés sur place et ont été retirés.",
+      "nl": "{0} sporen en via’s gingen naar onderdelen die bleven, en werden weggehaald."
+    },
+    "messagePcbSent": {
+      "en": "{0} parts sent.",
+      "fr": "{0} composants envoyés.",
+      "nl": "{0} onderdelen gestuurd."
+    },
     "messagePcbSheetOnly": {
       "en": "This design has no schematic sheet, where wires, labels and the schematic's other tools work. Add one first: New sheet.",
       "fr": "Ce circuit n'a pas de feuille de schéma, où s'utilisent les fils, les étiquettes et les autres outils du schéma. Ajoutez-en une d'abord : Nouvelle feuille.",
@@ -10268,6 +10453,11 @@
       "en": "That is no placed part.",
       "fr": "Ce n'est pas un composant placé.",
       "nl": "Dat is geen geplaatst onderdeel."
+    },
+    "messagePcbTakeLayoutNone": {
+      "en": "There is no other implementation to take a layout from. Make one first: New implementation.",
+      "fr": "Il n'y a pas d'autre réalisation dont reprendre l'implantation. Créez-en une d'abord : Nouvelle réalisation.",
+      "nl": "Er is geen andere uitvoering om een indeling van over te nemen. Maak er eerst een: Nieuwe uitvoering."
     },
     "messagePcbTeardropsMade": {
       "en": "{0} teardrops made.",
@@ -12624,6 +12814,16 @@
       "fr": "Vues",
       "nl": "Aanzichten"
     },
+    "pcbBoardColor": {
+      "en": "Colour on the sheets",
+      "fr": "Couleur sur les feuilles",
+      "nl": "Kleur op de bladen"
+    },
+    "pcbBoardDelete": {
+      "en": "Delete this board",
+      "fr": "Supprimer cette carte",
+      "nl": "Dit bord verwijderen"
+    },
     "pcbBoardEnclosure": {
       "en": "Show the enclosure",
       "fr": "Afficher le boîtier",
@@ -12664,6 +12864,21 @@
       "fr": "Chaque couche de la carte, nommée comme KiCad la nomme, en mm. Un PDF montre les couches choisies à la taille réelle de la carte.",
       "nl": "Elke laag van de printplaat, genoemd zoals KiCad ze noemt, in mm. Een PDF toont de gekozen lagen op de echte grootte van de printplaat."
     },
+    "pcbBoardFormApply": {
+      "en": "OK",
+      "fr": "OK",
+      "nl": "OK"
+    },
+    "pcbBoardFormBoard": {
+      "en": "Name and colour",
+      "fr": "Nom et couleur",
+      "nl": "Naam en kleur"
+    },
+    "pcbBoardFormImplementation": {
+      "en": "Name of the implementation",
+      "fr": "Nom de la réalisation",
+      "nl": "Naam van de uitvoering"
+    },
     "pcbBoardFreeze": {
       "en": "Freeze",
       "fr": "Geler",
@@ -12689,10 +12904,55 @@
       "fr": "La grille de la carte : ce qu'affiche la grille et ce sur quoi F9 accroche. Les pastilles s'accrochent par leur centre et leurs bords quelle qu'elle soit",
       "nl": "Het raster van de printplaat: wat het raster toont en waarop F9 vastklikt. Pads klikken altijd vast op hun midden en randen"
     },
+    "pcbBoardLike": {
+      "en": "Settings from",
+      "fr": "Réglages de",
+      "nl": "Instellingen van"
+    },
+    "pcbBoardLikeNone": {
+      "en": "The usual ones",
+      "fr": "Les réglages courants",
+      "nl": "De gewone"
+    },
+    "pcbBoardLikeTitle": {
+      "en": "The board whose rules, thickness and finish it takes",
+      "fr": "La carte dont elle reprend les règles, l'épaisseur et la finition",
+      "nl": "Het bord waarvan het de regels, de dikte en de afwerking overneemt"
+    },
     "pcbBoardLive": {
       "en": "The board follows the schematic.",
       "fr": "La carte suit le schéma.",
       "nl": "De printplaat volgt het schema."
+    },
+    "pcbBoardMarks": {
+      "en": "Boards on the sheets",
+      "fr": "Cartes sur les feuilles",
+      "nl": "Borden op de bladen"
+    },
+    "pcbBoardMarksTitle": {
+      "en": "Frame each part on the sheets in the colour of its board",
+      "fr": "Encadrer chaque composant des feuilles dans la couleur de sa carte",
+      "nl": "Elk onderdeel op de bladen omranden in de kleur van zijn bord"
+    },
+    "pcbBoardName": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
+    "pcbBoardNumber": {
+      "en": "Board {n}",
+      "fr": "Carte {n}",
+      "nl": "Bord {n}"
+    },
+    "pcbBoardParts": {
+      "en": "{n} parts",
+      "fr": "{n} composants",
+      "nl": "{n} onderdelen"
+    },
+    "pcbBoardPartsWaiting": {
+      "en": "{n} parts, {m} to place",
+      "fr": "{n} composants, {m} à placer",
+      "nl": "{n} onderdelen, {m} te plaatsen"
     },
     "pcbBoardPlace": {
       "en": "Place",
@@ -12764,6 +13024,11 @@
       "fr": "Le grammage de cuivre de la couche : 1 oz fait 35 µm",
       "nl": "Het kopergewicht van de laag: 1 oz is 35 µm"
     },
+    "pcbBoardShowTitle": {
+      "en": "Show this board",
+      "fr": "Afficher cette carte",
+      "nl": "Dit bord tonen"
+    },
     "pcbBoardTray": {
       "en": "Unplaced parts",
       "fr": "Composants non placés",
@@ -12798,6 +13063,11 @@
       "en": "waiting",
       "fr": "en attente",
       "nl": "wachtend"
+    },
+    "pcbBoards": {
+      "en": "Boards",
+      "fr": "Cartes",
+      "nl": "Borden"
     },
     "pcbBody3dAdd": {
       "en": "Add a model",
@@ -13484,10 +13754,45 @@
       "fr": "Feuille 1",
       "nl": "Blad 1"
     },
+    "pcbFootprintApply": {
+      "en": "Choose",
+      "fr": "Choisir",
+      "nl": "Kiezen"
+    },
+    "pcbFootprintIn": {
+      "en": "For this implementation:",
+      "fr": "Pour cette réalisation :",
+      "nl": "Voor deze uitvoering:"
+    },
+    "pcbFootprintLabel": {
+      "en": "Footprint",
+      "fr": "Empreinte",
+      "nl": "Footprint"
+    },
     "pcbGridOff": {
       "en": "Off",
       "fr": "Désactivée",
       "nl": "Uit"
+    },
+    "pcbImplementation": {
+      "en": "Implementation",
+      "fr": "Réalisation",
+      "nl": "Uitvoering"
+    },
+    "pcbImplementationDelete": {
+      "en": "Delete this implementation with its boards",
+      "fr": "Supprimer cette réalisation et ses cartes",
+      "nl": "Deze uitvoering met haar borden verwijderen"
+    },
+    "pcbImplementationNumber": {
+      "en": "Implementation {n}",
+      "fr": "Réalisation {n}",
+      "nl": "Uitvoering {n}"
+    },
+    "pcbImplementationTitle": {
+      "en": "The way this schematic is built: the boards that are shown",
+      "fr": "La façon dont ce schéma est réalisé : les cartes affichées",
+      "nl": "De manier waarop dit schema wordt uitgevoerd: de borden die getoond worden"
     },
     "pcbLayerCopperBottom": {
       "en": "Copper, bottom",
@@ -13874,6 +14179,26 @@
       "fr": "Nouveau composant",
       "nl": "Nieuw component"
     },
+    "pcbNewImplementationCopy": {
+      "en": "A copy of",
+      "fr": "Une copie de",
+      "nl": "Een kopie van"
+    },
+    "pcbNewImplementationEmpty": {
+      "en": "One empty board",
+      "fr": "Une carte vide",
+      "nl": "Eén leeg bord"
+    },
+    "pcbNewImplementationNote": {
+      "en": "The schematic stays the same. The new implementation has boards of its own: another way to divide the parts, or another layout of the same parts.",
+      "fr": "Le schéma reste le même. La nouvelle réalisation a ses propres cartes : une autre répartition des composants, ou une autre implantation des mêmes composants.",
+      "nl": "Het schema blijft hetzelfde. De nieuwe uitvoering heeft eigen borden: een andere verdeling van de onderdelen, of een andere indeling van dezelfde onderdelen."
+    },
+    "pcbNewImplementationStart": {
+      "en": "Start with",
+      "fr": "Commencer par",
+      "nl": "Beginnen met"
+    },
     "pcbNewLibrary": {
       "en": "Library",
       "fr": "Bibliothèque",
@@ -14008,6 +14333,16 @@
       "en": "The value a placed part starts with, such as 10k; each placed part can change it",
       "fr": "La valeur que reçoit une pièce placée, comme 10k ; chaque pièce placée peut la changer",
       "nl": "De waarde waarmee een geplaatst onderdeel begint, zoals 10k; elk geplaatst onderdeel kan ze wijzigen"
+    },
+    "pcbNoBoardYet": {
+      "en": "No board yet",
+      "fr": "Pas encore de carte",
+      "nl": "Nog geen bord"
+    },
+    "pcbOnNoBoard": {
+      "en": "On no board",
+      "fr": "Sur aucune carte",
+      "nl": "Op geen bord"
     },
     "pcbOrientationDown": {
       "en": "Down",
@@ -15274,6 +15609,76 @@
       "fr": "Il y a plus d'un an : vérifiez-les sur les pages du fabricant.",
       "nl": "Meer dan een jaar geleden: controleer ze op de pagina's van de fabrikant."
     },
+    "pcbSendApply": {
+      "en": "Send",
+      "fr": "Envoyer",
+      "nl": "Sturen"
+    },
+    "pcbSendApplyTitle": {
+      "en": "Send these parts, as one step",
+      "fr": "Envoyer ces composants, en une étape",
+      "nl": "Deze onderdelen sturen, als één stap"
+    },
+    "pcbSendCutNote": {
+      "en": "The signals that then lead to the other board get a board connection symbol in the schematic.",
+      "fr": "Les signaux qui mènent alors à l'autre carte reçoivent un symbole de liaison dans le schéma.",
+      "nl": "De signalen die dan naar het andere bord gaan, krijgen een bordverbindingssymbool in het schema."
+    },
+    "pcbSendCuts": {
+      "en": "Cuts:",
+      "fr": "Coupe :",
+      "nl": "Scheidt:"
+    },
+    "pcbSendDivision": {
+      "en": "With what belongs to it",
+      "fr": "Avec ce qui va avec",
+      "nl": "Met wat erbij hoort"
+    },
+    "pcbSendNewBoard": {
+      "en": "A new board",
+      "fr": "Une nouvelle carte",
+      "nl": "Een nieuw bord"
+    },
+    "pcbSendNoBoardOption": {
+      "en": "On no board",
+      "fr": "Sur aucune carte",
+      "nl": "Op geen bord"
+    },
+    "pcbSendOnly": {
+      "en": "Only what is selected",
+      "fr": "Seulement ce qui est choisi",
+      "nl": "Alleen wat gekozen is"
+    },
+    "pcbSendTo": {
+      "en": "To",
+      "fr": "Vers",
+      "nl": "Naar"
+    },
+    "pcbSendWhat": {
+      "en": "What goes",
+      "fr": "Ce qui part",
+      "nl": "Wat er gaat"
+    },
+    "pcbSendWhole": {
+      "en": "With everything it is connected to",
+      "fr": "Avec tout ce qui y est relié",
+      "nl": "Met alles waarmee het verbonden is"
+    },
+    "pcbSheetBoard": {
+      "en": "This sheet goes to",
+      "fr": "Cette feuille va vers",
+      "nl": "Dit blad gaat naar"
+    },
+    "pcbSheetBoardNone": {
+      "en": "Not chosen",
+      "fr": "Non choisie",
+      "nl": "Niet gekozen"
+    },
+    "pcbSheetBoardTitle": {
+      "en": "The board for what is on this sheet and was not sent anywhere itself",
+      "fr": "La carte pour ce qui est sur cette feuille et n'a été envoyé nulle part",
+      "nl": "Het bord voor wat op dit blad staat en zelf nergens heen gestuurd werd"
+    },
     "pcbSheetTab": {
       "en": "Schematic",
       "fr": "Schéma",
@@ -15428,6 +15833,51 @@
       "en": "Width (mm)",
       "fr": "Largeur (mm)",
       "nl": "Breedte (mm)"
+    },
+    "pcbTakeLayoutApply": {
+      "en": "Take over",
+      "fr": "Reprendre",
+      "nl": "Overnemen"
+    },
+    "pcbTakeLayoutCopper": {
+      "en": "Tracks, vias and copper areas between them",
+      "fr": "Pistes, vias et plans de cuivre entre eux",
+      "nl": "Sporen, via’s en kopervlakken ertussen"
+    },
+    "pcbTakeLayoutFrom": {
+      "en": "From",
+      "fr": "De",
+      "nl": "Van"
+    },
+    "pcbTakeLayoutMoves": {
+      "en": "These move:",
+      "fr": "Se déplacent :",
+      "nl": "Deze verplaatsen:"
+    },
+    "pcbTakeLayoutNote": {
+      "en": "The parts that are on both boards get the places they have there.",
+      "fr": "Les composants présents sur les deux cartes prennent la place qu'ils ont là-bas.",
+      "nl": "De onderdelen die op beide borden staan, krijgen de plaatsen die ze daar hebben."
+    },
+    "pcbTakeLayoutOutline": {
+      "en": "The board outline with its holes",
+      "fr": "Le contour de la carte et ses trous",
+      "nl": "De bordomtrek met de gaten"
+    },
+    "pcbTakeLayoutRules": {
+      "en": "The design rules",
+      "fr": "Les règles de conception",
+      "nl": "De ontwerpregels"
+    },
+    "pcbTakeLayoutSame": {
+      "en": "Every part that is on both already stands as it does there.",
+      "fr": "Chaque composant présent sur les deux est déjà placé comme là-bas.",
+      "nl": "Elk onderdeel dat op beide staat, staat al zoals daar."
+    },
+    "pcbTakeLayoutStays": {
+      "en": "Only on this board, so these stay:",
+      "fr": "Seulement sur cette carte, donc ils restent :",
+      "nl": "Alleen op dit bord, dus deze blijven:"
     },
     "pcbTitleBlockCompany": {
       "en": "Company",
@@ -15613,6 +16063,11 @@
       "en": "Show the next loose end",
       "fr": "Montrer l’extrémité libre suivante",
       "nl": "Het volgende losse einde tonen"
+    },
+    "pcbTraySend": {
+      "en": "Send",
+      "fr": "Envoyer",
+      "nl": "Sturen"
     },
     "pcbVariantsActive": {
       "en": "Active variant",
@@ -18879,15 +19334,30 @@
       "fr": "Routage…",
       "nl": "Bezig met routeren…"
     },
+    "promptPcbBoardForm": {
+      "en": "Name",
+      "fr": "Nom",
+      "nl": "Naam"
+    },
     "promptPcbBoardSetup": {
       "en": "Set up the board",
       "fr": "Configurer la carte",
       "nl": "De printplaat instellen"
     },
+    "promptPcbBoardSymbol": {
+      "en": "Select the wires that may lead to another board",
+      "fr": "Choisissez les fils qui peuvent mener à une autre carte",
+      "nl": "Kies de draden die naar een ander bord mogen gaan"
+    },
     "promptPcbBody3d": {
       "en": "3D body",
       "fr": "Corps 3D",
       "nl": "3D-behuizing"
+    },
+    "promptPcbCompleteSymbol": {
+      "en": "Select the board connection symbol to complete",
+      "fr": "Choisissez le symbole de liaison à compléter",
+      "nl": "Kies het bordverbindingssymbool dat volledig moet worden"
     },
     "promptPcbDiffPairNegative": {
       "en": "Negative net",
@@ -18913,6 +19383,16 @@
       "en": "Select the footprints to flip",
       "fr": "Sélectionner les empreintes à retourner",
       "nl": "Selecteer de footprints om om te draaien"
+    },
+    "promptPcbFootprint": {
+      "en": "Choose footprint",
+      "fr": "Choisir l'empreinte",
+      "nl": "Footprint kiezen"
+    },
+    "promptPcbFootprintSelect": {
+      "en": "Select the parts that get another footprint",
+      "fr": "Choisissez les composants qui changent d'empreinte",
+      "nl": "Kies de onderdelen die een andere footprint krijgen"
     },
     "promptPcbGateSwapFirst": {
       "en": "Pick the first gate",
@@ -19003,6 +19483,16 @@
       "en": "Place for {0}",
       "fr": "Place de {0}",
       "nl": "Plaats voor {0}"
+    },
+    "promptPcbNewBoard": {
+      "en": "New board",
+      "fr": "Nouvelle carte",
+      "nl": "Nieuw bord"
+    },
+    "promptPcbNewImplementation": {
+      "en": "New implementation",
+      "fr": "Nouvelle réalisation",
+      "nl": "Nieuwe uitvoering"
     },
     "promptPcbNoConnectAt": {
       "en": "Place the flag on the pin's end [Enter to finish]",
@@ -19239,6 +19729,16 @@
       "fr": "Règles de conception",
       "nl": "Ontwerpregels"
     },
+    "promptPcbSend": {
+      "en": "Send to board",
+      "fr": "Envoyer vers une carte",
+      "nl": "Naar bord sturen"
+    },
+    "promptPcbSendSelect": {
+      "en": "Select the parts to send to another board",
+      "fr": "Choisissez les composants à envoyer vers une autre carte",
+      "nl": "Kies de onderdelen die naar een ander bord gaan"
+    },
     "promptPcbSheetSymbolFirst": {
       "en": "First corner",
       "fr": "Premier coin",
@@ -19268,6 +19768,11 @@
       "en": "Stack-up",
       "fr": "Empilement",
       "nl": "Opbouw"
+    },
+    "promptPcbTakeLayout": {
+      "en": "Take over a layout",
+      "fr": "Reprendre une implantation",
+      "nl": "Een indeling overnemen"
     },
     "promptPcbTeardrops": {
       "en": "Teardrops",

@@ -1,14 +1,15 @@
-import { boardCopperLayers, Insert, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbBoard, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
+import { boardCopperLayers, footprintOfPart, implementationOf, Insert, PcbSheetSymbol, PcbStackKind, RasterImage, type CadDocument, type PcbBoard, type PcbComponent, type PcbDesign, type PcbPart } from '@mintplayer/mercator-cad';
 import { genericStackup } from '@mintplayer/mercator-pcb';
 import { componentValue, footprintOutline, isPcbDesign, sheetsOf, symbolOutlineOf, VALUE_PARAMETER, type PartGates, type PlaceChoice, type UnitsChoice } from '@mintplayer/mercator-snap';
-import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbDesignComponent, PcbImageFacts, PcbLengthRow, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
+import type { PcbAdvancedAnswer, PcbAdvancedAsk, PcbDesignComponent, PcbFootprintFacts, PcbImageFacts, PcbLengthRow, PcbPickFacts, PcbStackupFacts, PcbVariantsFacts } from '../annotate/annotation.protocol';
 import type { StylesHost } from '../styles/styles-host';
 import { locate } from './annotations/apply-annotate';
 import { collectPictureItems } from './pictures';
-import { onBoard, placedParts } from './pcb-board';
+import { circuitOf, designSchematic, onBoard, placedParts } from './pcb-board';
 import { readBoard, type BoardModel } from './pcb-board-items';
+import { openSymbols } from './pcb-board-symbols';
 import { layoutFacts } from './pcb-boards-modify';
-import { blockFacts } from './pcb-send';
+import { blockFacts, partsOf } from './pcb-send';
 import { boardStackup, storedStackup, viaHeight } from './pcb-stackup';
 
 // What P6's commands and forms read of the design (docs/mercator_pcb_PRD.md §5.9): ADDUNIT's gates not placed, SILKIMAGE's image, the
@@ -47,7 +48,34 @@ export async function pcbAdvancedAnswer(host: StylesHost, board: PcbBoard | null
       return board === null ? null : blockFacts(host, document, design, board, ask);
     case 'layout':
       return board === null ? null : layoutFacts(host, document, design, board, ask.from);
+    case 'pick':
+      return pickFacts(host, document, design, ask.handle);
+    case 'footprints':
+      return board === null ? null : footprintFacts(host, document, design, board, ask.handles);
   }
+}
+
+/** What a shape of the design is, for the menu on it; null for one the design says nothing of. */
+async function pickFacts(host: StylesHost, document: CadDocument, design: PcbDesign, handle: string): Promise<PcbPickFacts | null> {
+  if ((await partsOf(host, [handle])).length > 0) return { pick: 'part', open: false };
+  const read = await designSchematic(host, document);
+  if (read.index.symbols.has(handle)) return { pick: 'symbol', open: openSymbols(circuitOf(read, design.nets), read.index).some((symbol) => symbol.handle === handle) };
+  return read.schematic.wires.some(({ id }) => read.index.handles.get(id) === handle) ? { pick: 'wire', open: false } : null;
+}
+
+/** The footprints of the selected parts (multi-board PRD D42); null when none is selected, or they are not all of one component. */
+async function footprintFacts(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, handles: readonly string[]): Promise<PcbFootprintFacts | null> {
+  const implementation = implementationOf(design, board);
+  const { parts } = await designSchematic(host, document);
+  const selected = (await partsOf(host, handles)).flatMap((id) => parts.get(id) ?? []);
+  const component = design.components.find(({ id }) => id === selected[0]?.component);
+  if (implementation === null || component === undefined || selected.some((part) => part.component !== component.id)) return null;
+  const have = new Set(selected.map(({ id, footprint }) => footprintOfPart(implementation, id, footprint)));
+  return {
+    of: selected.map(({ id, designator }) => ({ part: id, designator })),
+    footprints: component.footprints.map(({ block }) => block),
+    chosen: have.size === 1 ? [...have][0] : '',
+  };
 }
 
 const naturalOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });

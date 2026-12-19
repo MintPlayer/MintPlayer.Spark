@@ -65,7 +65,25 @@ export type PcbAdvancedAsk =
   /** "Send to board" (multi-board PRD D8): what goes along with the selected gates or footprints, or with `parts`. */
   | { readonly q: 'block'; readonly handles: readonly string[]; readonly parts?: readonly number[] }
   /** Multi-board PRD D43: what taking over the layout of the board `from` would do to the one it is asked of. */
-  | { readonly q: 'layout'; readonly from: number };
+  | { readonly q: 'layout'; readonly from: number }
+  /** What the shape's menu opens on, so that it offers what can be done with it (multi-board PRD D8, D44). */
+  | { readonly q: 'pick'; readonly handle: string }
+  /** Multi-board PRD D42: the footprints the selected parts may have. */
+  | { readonly q: 'footprints'; readonly handles: readonly string[] };
+
+/** A shape of a design: a part's gate or footprint, a wire, or a board connection symbol, and whether that one parts the circuit. */
+export interface PcbPickFacts {
+  readonly pick: 'part' | 'wire' | 'symbol';
+  readonly open: boolean;
+}
+
+/** The selected parts of one component, and the footprints it has (multi-board PRD D42). */
+export interface PcbFootprintFacts {
+  readonly of: readonly PcbNamedPart[];
+  readonly footprints: readonly string[];
+  /** The one they have in this implementation; empty when they differ. */
+  readonly chosen: string;
+}
 
 /** A part by its id, as the page names it. */
 export interface PcbNamedPart {
@@ -169,6 +187,8 @@ export type PcbAdvancedAnswer =
   | PcbDesignParts
   | PcbBlockFacts
   | PcbLayoutFacts
+  | PcbPickFacts
+  | PcbFootprintFacts
   | PlaceChoice
   | { readonly owner: string }
   | null;
@@ -395,6 +415,17 @@ export interface PcbImplementationRow {
   readonly sheets: readonly { readonly sheet: string; readonly board: number }[];
 }
 
+/** A gate on a sheet with the board its part is on in the implementation in view (multi-board PRD D7). */
+export interface PcbPartPlace {
+  readonly part: number;
+  readonly designator: string;
+  /** `PcbBoard.id`, -1 for no board, null when nobody chose yet. */
+  readonly board: number | null;
+  /** The sheet's block record, by handle, and what the gate covers on it: least x and y, greatest x and y. */
+  readonly owner: string;
+  readonly box: readonly [number, number, number, number];
+}
+
 /** The design's boards for the page, and the state of one (§5.6 B2, D4): whether its sync is frozen, how many changes wait, and its tray. */
 export interface PcbBoardState {
   /** The board the rest is about; null when the drawing is no design. */
@@ -404,6 +435,8 @@ export interface PcbBoardState {
   readonly frozen: boolean;
   readonly pending: number;
   readonly unplaced: readonly PcbTrayPart[];
+  /** Where each gate's part is, when the implementation has more than one board. */
+  readonly places: readonly PcbPartPlace[];
   /** §5.6 B9 (D10): the board's grid in mm, the unit it was chosen in, and the unit the design shows its lengths in. */
   readonly grid: number;
   readonly gridUnit: string;

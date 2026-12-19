@@ -153,6 +153,10 @@
           (units)="v.setBoardUnits($event)"
           [enclosure]="v.enclosures.drawings().length > 0 ? v.enclosures.shown() : null"
           (enclosureChange)="v.enclosures.setShown($event)"
+          [boards]="v.pcbBoards"
+          (form)="v.boardForm($event)"
+          (command)="v.runTool($event)"
+          (send)="v.sendParts([$event])"
           [attr.data-tool-window]="pane"
         />
       }

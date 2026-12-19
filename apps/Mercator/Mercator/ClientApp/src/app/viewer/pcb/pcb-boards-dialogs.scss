@@ -1,0 +1,68 @@
+/* The forms of a design's boards (docs/mercator_multi_board_PRD.md D2, D8, D42, D43): fields under their names, side by side where there is room. */
+.note {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+
+  label {
+    display: flex;
+    flex: 1 1 10rem;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+}
+
+.ways {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.way {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &.chosen {
+    border-color: var(--bs-primary);
+  }
+}
+
+// What goes, under its choice: a long list of parts scrolls by itself.
+.parts,
+.nets {
+  margin: 0 0 0 1.5rem;
+  font-size: 0.875rem;
+}
+
+.parts {
+  max-height: 6rem;
+  overflow: auto;
+}
+
+.nets {
+  color: var(--bs-secondary-color);
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+}
+
+.color {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}

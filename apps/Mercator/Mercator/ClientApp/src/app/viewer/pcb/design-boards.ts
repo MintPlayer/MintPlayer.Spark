@@ -16,6 +16,12 @@ export interface BoardPlace extends BoardTab {
   readonly owner: string;
 }
 
+/** What the boards are marked with on the sheets (D7) until the user chooses, in their order. */
+export const BOARD_COLORS: readonly string[] = ['#1f77b4', '#e07b00', '#2a9d4a', '#c2185b', '#7b4fb5', '#00a5a5', '#a67c00', '#6b7280'];
+
+/** The board of a part that was sent to none (D3), as the model has it. */
+export const ON_NO_BOARD = -1;
+
 export class DesignBoards {
   /** The design's boards, of every implementation. */
   readonly all = computed<readonly BoardPlace[]>(() => this.host.layouts().flatMap(({ owner, board }) => (board === null ? [] : [{ ...board, owner }])));
@@ -47,8 +53,26 @@ export class DesignBoards {
   /** A board's name: its own, else "PCB layout" for the only one of its implementation and "Board 2" for one among others. */
   nameOf({ id, implementation, name }: BoardTab): string {
     if (name !== '') return name;
-    const boards = this.all().filter((board) => board.implementation === implementation);
+    const boards = this.boardsOf(implementation);
     if (boards.length < 2) return this.host.text('app.pcbLayoutTab');
-    return this.host.text('app.pcbBoardNumber').replace('{n}', String(boards.findIndex((board) => board.id === id) + 1));
+    return this.numbered('app.pcbBoardNumber', boards.findIndex((board) => board.id === id));
+  }
+
+  /** An implementation's name: its own, else its number. */
+  implementationName(name: string, at: number): string {
+    return name !== '' ? name : this.numbered('app.pcbImplementationNumber', at);
+  }
+
+  /** What a board is marked with: its own colour, else the one of its place among its implementation's boards. */
+  colorOf({ id, implementation }: BoardTab, own: string): string {
+    return own !== '' ? own : BOARD_COLORS[Math.max(0, this.boardsOf(implementation).findIndex((board) => board.id === id)) % BOARD_COLORS.length];
+  }
+
+  private boardsOf(implementation: number): BoardPlace[] {
+    return this.all().filter((board) => board.implementation === implementation);
+  }
+
+  private numbered(key: string, at: number): string {
+    return this.host.text(key).replace('{n}', String(at + 1));
   }
 }

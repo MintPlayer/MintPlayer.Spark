@@ -150,6 +150,15 @@ import {
   PCB_SILK_IMAGE_DIALOG,
   PCB_STACKUP_DIALOG,
   PCB_VARIANTS_DIALOG,
+  PCB_SEND_DIALOG,
+  PCB_BOARD_DIALOG,
+  PCB_TAKE_LAYOUT_DIALOG,
+  PCB_FOOTPRINT_DIALOG,
+  boardFormCommand,
+  sendToBoardCommand,
+  type BoardFormRequest,
+  type BoardsChange,
+  type SendAnswer,
   PCB_LENGTHS_DIALOG,
   PCB_BODY3D_DIALOG,
   PCB_BOARD3D,
@@ -298,7 +307,7 @@ import { PcbFabDialogComponent } from './pcb/pcb-fab-dialog.component';
 import { boardTodo, type BoardTodoAction } from './pcb/board-todo';
 import type { PartsHost } from './pcb/pcb-parts-panel.component';
 import type { PcbExclusionAction } from './pcb/pcb-checks-panel.component';
-import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbRulesFacts } from './annotate/annotation.protocol';
+import type { Board3DFacts, PcbAdvancedAnswer, PcbBoardState, PcbBoardView, PcbImageFacts, PcbDesignParts, PcbMarker, PcbPickFacts, PcbRulesFacts } from './annotate/annotation.protocol';
 import { PcbPinDialogComponent } from './pcb/pcb-pin-dialog.component';
 import { PcbBoardSetupDialogComponent } from './pcb/pcb-board-setup-dialog.component';
 import { CurrentLayer } from './pcb/current-layer';
@@ -310,6 +319,11 @@ import { PcbStackupDialogComponent } from './pcb/pcb-stackup-dialog.component';
 import { PcbBody3dDialogComponent, type Body3DFacts } from './pcb/pcb-body3d-dialog.component';
 import { PcbLengthsDialogComponent } from './pcb/pcb-lengths-dialog.component';
 import { PcbVariantsDialogComponent } from './pcb/pcb-variants-dialog.component';
+import { PcbBoardFormDialogComponent } from './pcb/pcb-board-form-dialog.component';
+import { designMenu, PcbBoardsPage, type PartOnSheet } from './pcb/pcb-boards-page';
+import { PcbFootprintDialogComponent } from './pcb/pcb-footprint-dialog.component';
+import { PcbSendDialogComponent } from './pcb/pcb-send-dialog.component';
+import { PcbTakeLayoutDialogComponent } from './pcb/pcb-take-layout-dialog.component';
 import { PcbZoneDialogComponent } from './pcb/pcb-zone-dialog.component';
 import { ParcelsDialogComponent } from './parcels/parcels-dialog.component';
 import { ParcelsHost } from './parcels/parcels-host';
@@ -770,6 +784,10 @@ function addStats(sum: FrameStats, stats: FrameStats): void {
     PcbBody3dDialogComponent,
     PcbLengthsDialogComponent,
     PcbVariantsDialogComponent,
+    PcbBoardFormDialogComponent,
+    PcbFootprintDialogComponent,
+    PcbSendDialogComponent,
+    PcbTakeLayoutDialogComponent,
     PcbFabDialogComponent,
     PcbBomDialogComponent,
     PcbBoardExportDialogComponent,
@@ -1095,6 +1113,8 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly copiedStyle = signal<{ readonly name: string; readonly changes: readonly PropertyChange[] } | null>(null);
   /** The shape the menu was opened on: what Copy style copies (§5.54). */
   private menuEntity: SelectedEntity | null = null;
+  /** The commands for a design's shape the menu is on: a part, a wire or a board connection symbol (multi-board PRD D8, D44). */
+  protected readonly menuDesign = signal<readonly string[]>([]);
   private readonly clientCustomActions = inject(SparkClientCustomActions);
   private readonly authState = inject(SPARK_AUTH_STATE, { optional: true });
   /**
@@ -1236,9 +1256,13 @@ export class DrawingViewerComponent implements PartsHost {
   protected readonly pcbBody3dDialog = PCB_BODY3D_DIALOG;
   protected readonly pcbBody3d = signal<Body3DFacts | null>(null);
   protected readonly pcbVariantsDialog = PCB_VARIANTS_DIALOG;
+  protected readonly pcbSendDialog = PCB_SEND_DIALOG;
+  protected readonly pcbBoardDialog = PCB_BOARD_DIALOG;
+  protected readonly pcbTakeLayoutDialog = PCB_TAKE_LAYOUT_DIALOG;
+  protected readonly pcbFootprintDialog = PCB_FOOTPRINT_DIALOG;
   protected readonly pcbLengthsDialog = PCB_LENGTHS_DIALOG;
   /** §5.6 B3, B4, B6: the fills, the ratsnest and the cross-probe, drawn over the panes. */
-  protected readonly pcbOverlay = new PcbBoardOverlay();
+  protected readonly pcbOverlay = new PcbBoardOverlay(() => this.pcbBoards.marks());
   protected readonly pcbPadDialog = PCB_PAD_DIALOG;
   /** Command UI PRD D44: PLACE waits for a part, which the Parts window gives. */
   readonly placingPart = computed(() => this.dialog() === PCB_PLACE_DIALOG);
@@ -1630,6 +1654,23 @@ export class DrawingViewerComponent implements PartsHost {
     say: (key, ...values) => this.log(this.clipText(key, ...values)),
     drawingName: () => this.name(),
     download: (file, name) => downloadFile(file, name),
+  });
+  /** A design's boards (docs/mercator_multi_board_PRD.md D2, D7, D8, D42, D43): the Board window's rows, the colours on the sheets, the forms. */
+  readonly pcbBoards = new PcbBoardsPage({
+    annotation: this.annotation,
+    boards: this.boards,
+    state: this.pcbBoard,
+    sheet: computed(() => {
+      const layout = this.layouts()[this.activeLayout()];
+      return this.isDesign() && layout !== undefined && !layout.model && layout.board === null ? layout.name : null;
+    }),
+    text: (key) => this.lang.t(key),
+    say: (key, ...values) => this.log(this.clipText(key, ...values)),
+    answer: (value) => this.answerDialog(value),
+    editing: () => this.editSession.editing,
+    modify: (name, entities, change) => this.modify(name, entities, change),
+    light: (parts) => void this.lightParts(parts),
+    show: (owner) => this.showLayout(owner),
   });
   /** PCB PRD §5.8 J5–J7 (D22): the drawing's links to other documents, kept up to date while the drawing is open. */
   readonly links = new DocumentLinks({
@@ -2473,6 +2514,11 @@ export class DrawingViewerComponent implements PartsHost {
     const index = layouts.findIndex((layout) => layout.owner === active);
     this.layouts.set(layouts);
     this.sketches.set(sketches);
+    const made = this.boardAwaited ? layouts.find(({ board }) => board !== null && !was.some((layout) => layout.board?.id === board.id)) : undefined;
+    if (made !== undefined) {
+      this.boardAwaited = false;
+      queueMicrotask(() => this.showLayout(made.owner));
+    }
     if (index >= 0) this.activeLayout.set(index);
     else {
       // The sheet or the board that was open is gone: another board of the design, else the model tab, as a first opening has it.
@@ -3452,6 +3498,12 @@ export class DrawingViewerComponent implements PartsHost {
     // Annotation PRD D4, D29: a dimension or a leader has its own entries; what the shape is, is asked of the worker as the menu opens.
     this.menuAnnotation.set(null);
     this.menuTyped.set(false);
+    this.menuDesign.set([]);
+    if (this.pcbDesign) {
+      void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q: 'pick', handle: shape.handle } }).then(({ answer }) => {
+        if (this.menuEntity === shape) this.menuDesign.set(designMenu(answer as PcbPickFacts | null));
+      });
+    }
     void this.annotate.host.prefetch([shape.handle]).then(() => {
       this.menuAnnotation.set(this.menuEntity === shape ? this.annotate.host.annotationKind(shape.handle) : null);
       this.menuTyped.set(this.menuEntity === shape && this.annotate.host.hasTypedNumber(shape.handle));
@@ -4581,6 +4633,13 @@ export class DrawingViewerComponent implements PartsHost {
   /** The pad the pointer is on, named beside it with its net, whose copper and wires light up (D39). */
   protected readonly padTip = signal<{ x: number; y: number; name: string; net: string } | null>(null);
   private hoveredPad: PcbBoardView['pads'][number] | null = null;
+  private hoveredPart: string | undefined;
+  /** The part the pointer is on, on a sheet, with the board it is on (multi-board PRD D7). */
+  private partUnder(css: readonly [number, number] | null): PartOnSheet | null {
+    if (css === null || !this.pcbDesign || !this.inPaper() || this.tool !== undefined) return null;
+    const [x, y] = worldAt(this.sketch.getView(), this.canvas, css);
+    return this.pcbBoards.partAt(this.activeOwner(), x, y);
+  }
   private padCss: readonly [number, number] | null = null;
   private followPad(e: PointerEvent | null): void {
     this.padCss = e === null || e.pointerType !== 'mouse' || e.buttons !== 0 ? null : this.coordinateCss;
@@ -4591,10 +4650,13 @@ export class DrawingViewerComponent implements PartsHost {
   private showPad(): void {
     const css = this.padCss;
     const pad = this.padAt(css);
-    if (pad === this.hoveredPad) return;
+    const part = this.partUnder(css);
+    if (pad === this.hoveredPad && part?.designator === this.hoveredPart) return;
     this.hoveredPad = pad;
+    this.hoveredPart = part?.designator;
     this.pcbOverlay.hover.set(null);
-    this.padTip.set(pad === null || css === null ? null : { x: css[0], y: css[1], name: pad.name, net: pad.netName });
+    if (part !== null && css !== null) this.padTip.set({ x: css[0], y: css[1], name: part.designator, net: part.board });
+    else this.padTip.set(pad === null || css === null ? null : { x: css[0], y: css[1], name: pad.name, net: pad.netName || this.lang.t('app.pcbPadNoNet') });
     this.placePcbOverlays();
     if (pad === null || pad.net === 0) return;
     void this.annotation
@@ -4691,6 +4753,8 @@ export class DrawingViewerComponent implements PartsHost {
       const q = request.dialog === PCB_STACKUP_DIALOG ? 'stackup' : request.dialog === PCB_VARIANTS_DIALOG ? 'variants' : 'lengths';
       void this.annotation.ask({ kind: 'pcbAdvanced', ask: { q } }).then(({ answer }) => this.pcbAdvancedFacts.set(answer));
     }
+    // Multi-board PRD D2, D8, D42, D43: the boards' forms.
+    if (request.kind === 'dialog') this.pcbBoards.opened(request);
     // PCB PRD §5.10 T6: BODY3D's form opens with the footprint's body, which only the worker can read.
     if (request.kind === 'dialog' && request.dialog === PCB_BODY3D_DIALOG) {
       this.pcbBody3d.set(null);
@@ -5954,6 +6018,44 @@ export class DrawingViewerComponent implements PartsHost {
       this.forgetBoardViews(new Set(wanted.map(({ owner }) => owner)));
       for (const board of wanted) void this.askBoardView(board.id);
     }, BOARD_VIEW_DELAY);
+  }
+
+  /** The user made a board or an implementation: its tab opens when the worker has made it. */
+  private boardAwaited = false;
+
+  /** The form of a board or an implementation is answered (multi-board PRD D2, D42). */
+  protected answerBoardForm(changes: readonly BoardsChange[]): void {
+    this.boardAwaited = changes.some((change) => change.do === 'new' || change.do === 'newImplementation');
+    this.answerDialog(changes);
+  }
+
+  /** "Send to board" is answered: the light on its parts goes out. */
+  protected sent(answer: SendAnswer | null): void {
+    this.answerDialog(answer);
+    this.pcbBoards.light(null);
+  }
+
+  /** The Board window's name and colour of a board, or the name of an implementation. */
+  boardForm(about: BoardFormRequest): void {
+    this.startDrafting('pcbBoardForm', boardFormCommand(about));
+  }
+
+  /** The Board window's "Send": these parts to another board (D8). */
+  sendParts(parts: readonly number[]): void {
+    this.startDrafting('pcbSend', sendToBoardCommand(parts));
+  }
+
+  /** Lights parts up on every sheet and board, until the next selection; null puts the light out. */
+  private async lightParts(parts: readonly number[] | null): Promise<void> {
+    const seq = ++this.probeSeq;
+    if (parts === null) {
+      void this.probeSelection();
+      return;
+    }
+    const { probe } = await this.annotation.ask({ kind: 'pcbProbe', owner: '', handles: [], parts });
+    if (seq !== this.probeSeq) return;
+    this.pcbOverlay.probe.set(probe);
+    this.placePcbOverlays();
   }
 
   private async askBoardView(board: number): Promise<void> {

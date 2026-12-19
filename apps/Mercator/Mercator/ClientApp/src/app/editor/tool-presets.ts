@@ -96,9 +96,11 @@ const PLACE = group('draw/pcbSchematic', 'app.toolGroupPcbPlace', [
   'pcbJunction',
   'pcbSheetSymbol',
   'pcbAddUnit',
+  flyout('boardSymbol', 'pcbBoardSymbol', 'pcbCompleteSymbol'),
   flyout('placeBoard', 'pcbPlaceBoard', 'pcbPlaceAll'),
   'pcbMove',
   'pcbFlip',
+  flyout('sendToBoard', 'pcbSend', 'pcbFootprint'),
 ]);
 const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
   'pcbOutline',
@@ -106,6 +108,7 @@ const BOARD = group('draw/pcbBoard', 'app.toolGroupPcbBoard', [
   'pcbKeepOut',
   'pcbSilkImage',
   flyout('boardSetup', 'pcbBoardSetup', 'pcbStackup', 'pcbRules'),
+  flyout('boards', 'pcbNewBoard', 'pcbNewImplementation', 'pcbTakeLayout'),
 ]);
 const COPPER = group('draw/pcbCopper', 'app.toolGroupPcbCopper', [
   flyout('route', 'pcbRoute', 'pcbDiffPair', 'pcbDrag', 'pcbRipup'),

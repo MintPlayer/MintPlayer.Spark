@@ -1,0 +1,30 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbFootprint' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-footprint>
+      @if (facts(); as facts) {
+        <p class="note" data-pcb-footprint-parts>{{ names() }}</p>
+        <div class="fields">
+          <label>
+            {{ 'app.pcbFootprintLabel' | t }}
+            <bs-select [title]="'app.pcbFootprintLabel' | t" [ngModel]="footprint()" (ngModelChange)="footprint.set($event)" data-pcb-footprint-choice>
+              @for (name of facts.footprints; track name) {
+                <option [ngValue]="name">{{ name }}</option>
+              }
+            </bs-select>
+          </label>
+        </div>
+        @if (implementation(); as name) {
+          <p class="note">{{ 'app.pcbFootprintIn' | t }} {{ name }}</p>
+        }
+      } @else {
+        <p class="note">{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="facts() === null" (click)="apply()" data-pcb-footprint-apply>{{ 'app.pcbFootprintApply' | t }}</button>
+  </ng-container>
+</bs-modal>

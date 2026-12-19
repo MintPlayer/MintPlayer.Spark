@@ -36,6 +36,10 @@
               {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
             </bs-dropdown-item>
           }
+          <!-- A design's part, wire or board connection symbol (multi-board PRD D8, D42, D44). -->
+          @for (entry of menuDesign(); track entry) {
+            <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
+          }
           @if (menuAnnotation() === 'dimension') {
             <!-- A dimension (annotation PRD D4, D5, D23): its text, its arrows, its style, its look, its link. -->
             @for (entry of dimensionMenu; track entry) {
@@ -82,6 +86,9 @@
         [attr.data-pcb-unfitted]="pcb.crosses"
       >
         <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
+          @for (part of pcb.parts; track part.color) {
+            <path class="part" [attr.d]="part.d" [attr.fill]="part.color" [attr.stroke]="part.color" [attr.data-pcb-part-frames]="part.count" />
+          }
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
           <path class="open" [attr.d]="pcb.open" [attr.data-pcb-outline-open]="pcb.open === '' ? null : ''" />
@@ -295,7 +302,7 @@
     <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
   @if (padTip(); as tip) {
-    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>{{ tip.name }}<br />{{ tip.net || ('app.pcbPadNoNet' | t) }}</div>
+    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>{{ tip.name }}<br />{{ tip.net }}</div>
   }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
@@ -995,6 +1002,31 @@
 <app-pcb-stackup-dialog [open]="dialog() === pcbStackupDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-lengths-dialog [open]="dialog() === pcbLengthsDialog" [facts]="pcbAdvancedFacts()" (dismissed)="answerDialog(null)" />
 <app-pcb-variants-dialog [open]="dialog() === pcbVariantsDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- Multi-board PRD D2, D8, D42, D43: a board or an implementation, parts to another board, a layout taken over, another footprint. -->
+<app-pcb-send-dialog [open]="dialog() === pcbSendDialog" [facts]="pcbBoards.block()" [boards]="pcbBoards.rows()" (lit)="pcbBoards.light($event)" (submitted)="sent($event)" (dismissed)="sent(null)" />
+<app-pcb-board-form-dialog
+  [open]="dialog() === pcbBoardDialog"
+  [about]="pcbBoards.about()"
+  [boards]="pcbBoards.rows()"
+  [implementations]="pcbBoards.implementations()"
+  (submitted)="answerBoardForm($event)"
+  (dismissed)="answerDialog(null)"
+/>
+<app-pcb-take-layout-dialog
+  [open]="dialog() === pcbTakeLayoutDialog"
+  [boards]="pcbBoards.others()"
+  [facts]="pcbBoards.layout()"
+  (asked)="pcbBoards.askLayout($event)"
+  (submitted)="answerDialog($event)"
+  (dismissed)="answerDialog(null)"
+/>
+<app-pcb-footprint-dialog
+  [open]="dialog() === pcbFootprintDialog"
+  [facts]="pcbBoards.footprints()"
+  [implementation]="pcbBoards.implementationInView()"
+  (submitted)="answerDialog($event)"
+  (dismissed)="answerDialog(null)"
+/>
 <!-- PCB PRD §5.10 T6: a footprint's 3D body, its model a file of the footprint drawing. -->
 <app-pcb-body3d-dialog [open]="dialog() === pcbBody3dDialog" [facts]="pcbBody3d()" [drawingKey]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->

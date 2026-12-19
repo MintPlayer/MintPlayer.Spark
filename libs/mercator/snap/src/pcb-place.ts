@@ -420,6 +420,8 @@ export type BoardsChange =
   | { readonly do: 'newImplementation'; readonly name: string; readonly board: NewBoard; readonly copyOf?: number }
   | { readonly do: 'renameImplementation'; readonly implementation: number; readonly name: string }
   | { readonly do: 'deleteImplementation'; readonly implementation: number }
+  /** D42: parts get another footprint of their component in the shown board's implementation. */
+  | { readonly do: 'footprint'; readonly parts: readonly number[]; readonly footprint: string }
   /** The shown board takes the layout of `from`, a board of another implementation. */
   | ({ readonly do: 'takeLayout'; readonly from: number } & TakenLayout);
 

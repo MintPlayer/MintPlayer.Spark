@@ -1,0 +1,58 @@
+<bs-modal [open]="open()" (openChange)="$event || dismissed.emit()">
+  <ng-container *bsModalHeader>{{ 'app.cmdPcbSend' | t }}</ng-container>
+  @if (open()) {
+    <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
+    <bs-form data-pcb-send>
+      @if (way(); as way) {
+        <div class="ways" role="radiogroup" [attr.aria-label]="'app.pcbSendWhat' | t">
+          @for (choice of ways(); track $index; let at = $index) {
+            <div class="way" [class.chosen]="chosen() === at" [attr.data-pcb-send-way]="at">
+              <bs-radio name="pcb-send-way" [value]="'' + at" [checked]="chosen() === at" (checkedChange)="$event && chosen.set(at)">{{ choice.text | t }}</bs-radio>
+              <p class="parts" data-pcb-send-parts>{{ names(choice.parts) }}</p>
+              @if (choice.cut && choice.nets !== null) {
+                <p class="nets" data-pcb-send-nets>{{ 'app.pcbSendCuts' | t }} {{ choice.nets.join(', ') }}</p>
+              }
+            </div>
+          }
+        </div>
+        @if (way.cut) {
+          <p class="note">{{ 'app.pcbSendCutNote' | t }}</p>
+        }
+        <div class="fields">
+          <label>
+            {{ 'app.pcbSendTo' | t }}
+            <bs-select [title]="'app.pcbSendTo' | t" [ngModel]="target()" (ngModelChange)="target.set($event)" data-pcb-send-target>
+              @for (board of targets(); track board.id) {
+                <option [ngValue]="board.id">{{ board.name }}</option>
+              }
+              <option [ngValue]="newBoard">{{ 'app.pcbSendNewBoard' | t }}</option>
+              @if (facts()?.board !== noBoard) {
+                <option [ngValue]="noBoard">{{ 'app.pcbSendNoBoardOption' | t }}</option>
+              }
+            </bs-select>
+          </label>
+          @if (target() === newBoard) {
+            <label>
+              {{ 'app.pcbBoardName' | t }}
+              <input type="text" autocomplete="off" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" (keydown.enter)="apply()" data-pcb-send-name />
+            </label>
+            <label>
+              {{ 'app.pcbBoardSetupCopper' | t }}
+              <bs-select [title]="'app.pcbBoardSetupCopperTitle' | t" [ngModel]="copper()" (ngModelChange)="copper.set($event)" data-pcb-send-copper>
+                @for (count of presets; track count) {
+                  <option [ngValue]="count">{{ count }} {{ 'app.pcbBoardSetupLayers' | t }}</option>
+                }
+              </bs-select>
+            </label>
+          }
+        </div>
+      } @else {
+        <p class="note" data-pcb-send-reading>{{ 'app.pcbBoardSetupReading' | t }}</p>
+      }
+    </bs-form>
+  }
+  <ng-container *bsModalFooter>
+    <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="dismissed.emit()">{{ 'common.cancel' | t }}</button>
+    <button type="button" [color]="colors.primary" [disabled]="!valid()" [title]="'app.pcbSendApplyTitle' | t" (click)="apply()" data-pcb-send-apply>{{ 'app.pcbSendApply' | t }}</button>
+  </ng-container>
+</bs-modal>

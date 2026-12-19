@@ -22,6 +22,7 @@ import {
 } from './pcb-advanced-commands';
 import { movePartsCommand } from './pcb-move';
 import { placeAllCommand } from './pcb-arrange';
+import { boardFormCommand, boardSymbolRun, completeSymbolRun, footprintRun, sendToBoardCommand, takeLayoutRun } from './pcb-boards-commands';
 import { boardSetupCommand, flipCommand, holeCommand, outlineCommand, rulesCommand, zoneCommand } from './pcb-board-commands';
 import { dragCommand, routeCommand, viaCommand } from './pcb-route';
 import { placeBoardCommand, placeCommand } from './pcb-place';
@@ -182,6 +183,9 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   sheetCommand('pcbSheetSymbol', 'SHEETSYMBOL', sheetSymbolCommand),
   sheetCommand('pcbBus', 'BUS', bus),
   sheetCommand('pcbAddUnit', 'ADDUNIT', addUnitCommand),
+  // Multi-board PRD D44: where a signal may lead to another board.
+  sheetCommand('pcbBoardSymbol', 'BOARDSYMBOL', boardSymbolRun),
+  sheetCommand('pcbCompleteSymbol', 'COMPLETESYMBOL', completeSymbolRun),
   // A part's pins swap on either of its copies, so also while routing.
   { id: 'pcbPinSwap', group: 'draw', aliases: ['PINSWAP'], run: pinSwapCommand },
   sheetCommand('pcbGateSwap', 'GATESWAP', gateSwapCommand),
@@ -217,6 +221,12 @@ export const PCB_DESIGN_COMMANDS: readonly DraftingCommand[] = [
   { id: 'pcbStackup', group: 'draw', aliases: ['STACKUP'], run: stackupCommand },
   boardCommand('pcbSilkImage', 'SILKIMAGE', silkImageCommand),
   { id: 'pcbVariants', group: 'draw', aliases: ['VARIANTS'], run: variantsCommand },
+  // Several boards (multi-board PRD D2, D8, D42, D43).
+  { id: 'pcbNewBoard', group: 'draw', aliases: ['NEWBOARD'], run: boardFormCommand({ form: 'newBoard' }) },
+  { id: 'pcbSend', group: 'draw', aliases: ['SENDTOBOARD'], run: sendToBoardCommand() },
+  { id: 'pcbFootprint', group: 'draw', aliases: ['CHOOSEFOOTPRINT'], run: footprintRun },
+  { id: 'pcbNewImplementation', group: 'draw', aliases: ['NEWIMPLEMENTATION'], run: boardFormCommand({ form: 'newImplementation' }) },
+  boardCommand('pcbTakeLayout', 'TAKELAYOUT', takeLayoutRun),
 ];
 
 /** The page's own check of a design: ERC, in the Checks window (§5.5 C7). */

@@ -3,6 +3,7 @@ import {
   boardCopperLayers,
   boardSpace,
   boardsOf,
+  choosePartFootprint,
   cloneEntity,
   copperLayersOf,
   eraseCommand,
@@ -22,6 +23,7 @@ import {
   type Entity,
   type PcbBoard,
   type PcbDesign,
+  type PcbPart,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import {
@@ -43,7 +45,7 @@ import type { PlacedCopy } from '../styles/placed-copies';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import type { ViewRequest } from '../view.protocol';
 import { numberInsert } from './annotation-modify';
-import { padNetsOf, padNumbers } from './pcb-board';
+import { designSchematic, padNetsOf, padNumbers } from './pcb-board';
 import { addToBoard, copiesOf } from './pcb-board-edits';
 import { ownerEntities, readBoard, type BoardModel } from './pcb-board-items';
 import { stackCommand } from './pcb-board-setup';
@@ -115,6 +117,13 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
     const implementation = implementationOf(design, shown);
     if (implementation === null) return 'pcbBoardUnknown';
     sendSheet(implementation, change.sheet, change.board);
+  } else if (change.do === 'footprint') {
+    const implementation = implementationOf(design, shown);
+    if (implementation === null) return 'pcbBoardUnknown';
+    for (const { id, component, footprint } of await asked(host, change.parts)) {
+      const known = design.components.find((candidate) => candidate.id === component)?.footprints.some(({ block }) => block === change.footprint) === true;
+      if (known) choosePartFootprint(implementation, id, change.footprint, footprint);
+    }
   } else {
     const from = boardById(design, change.from);
     if (from === null || from === shown) return 'pcbBoardUnknown';
@@ -123,6 +132,12 @@ export async function boardsModify(host: StylesHost, request: ModifyRequest, cha
   }
   await finish(host, request, joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, [])), started, []);
   return null;
+}
+
+/** The parts with these ids, as the schematic has them. */
+async function asked(host: StylesHost, ids: readonly number[]): Promise<PcbPart[]> {
+  const { parts } = await designSchematic(host, documentNow(host));
+  return ids.flatMap((id) => parts.get(id) ?? []);
 }
 
 async function finish(host: StylesHost, request: ModifyRequest, command: Command, started: number, said: string[]): Promise<void> {
