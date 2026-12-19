@@ -26,7 +26,7 @@ const SKETCHES = sketchesOf(
     { owner: '1B', name: 'Layout1', model: false },
     { owner: '2C', name: 'Layout2', model: false },
   ],
-  'Modèle',
+  ({ name, model }) => (model ? 'Modèle' : name),
 );
 const ALL = new Set(SKETCHES.map(({ pane }) => pane));
 
@@ -37,10 +37,23 @@ const layoutOf = (root: DockLayoutNode | null, closed: string[] = []): DockLayou
 describe('the drawing’s sketches (PRD §5.56, D80)', () => {
   it('gives model space the drawing’s pane, and a paper layout one by its handle', () => {
     expect(SKETCHES).toEqual([
-      { pane: DRAWING_PANE, owner: '17', title: 'Modèle' },
-      { pane: PAPER, owner: '1B', title: 'Layout1' },
-      { pane: SECOND, owner: '2C', title: 'Layout2' },
+      { pane: DRAWING_PANE, owner: '17', title: 'Modèle', sheet: false },
+      { pane: PAPER, owner: '1B', title: 'Layout1', sheet: true },
+      { pane: SECOND, owner: '2C', title: 'Layout2', sheet: true },
     ]);
+  });
+
+  it('gives a board in a layout of its own a pane by its handle, and opens a design on its first sheet (multi-board PRD D2)', () => {
+    const design = sketchesOf(
+      [
+        { owner: '17', name: 'Model', model: true },
+        { owner: '3D', name: 'Display', model: true },
+        { owner: '1B', name: 'Sheet 1', model: false },
+      ],
+      ({ name }) => name,
+    );
+    expect(design.map(({ pane, sheet }) => [pane, sheet])).toEqual([[DRAWING_PANE, false], ['sketch:3D', false], [PAPER, true]]);
+    expect([openingPane(design, true), openingPane(design, false)]).toEqual([PAPER, DRAWING_PANE]);
   });
 
   it('leaves the only one open bare and fixed, and gives two their tabs, never floating (D82)', () => {

@@ -132,6 +132,7 @@ function hostOf(head: CadRecords, cells: ReadonlyMap<string, CellRecords>, seed:
   const styles = initStyles(head, document, root);
   const numbers = [...cells].map(([cell, records]) => ({ cell, entities: records.length, primitives: records.length, box: null }));
   const view = {
+    head,
     contentHead: { schema: head.schema, document: head.document },
     design: designState(head, new Set(head.records.keys())),
     // No font is read in a spec: a text is as wide as the estimate says.

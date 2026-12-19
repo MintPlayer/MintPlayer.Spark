@@ -131,7 +131,7 @@ public class MercatorPcbWorkflowTests : MercatorBrowserTest
     /// An EAGLE 9 schematic of our own: three 0603 resistors, each joined to the next and the last to the first, so the board has three
     /// connections to make. Written for this test from the files' structure, as <c>MercatorPcbInterchangeTests</c>' board is.
     /// </summary>
-    private const string Schematic = """
+    internal const string Schematic = """
         <?xml version="1.0" encoding="utf-8"?>
         <!DOCTYPE eagle SYSTEM "eagle.dtd">
         <eagle version="9.6.2">

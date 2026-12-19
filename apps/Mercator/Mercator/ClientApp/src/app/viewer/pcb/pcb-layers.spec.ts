@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import translations from '../../../../../App_Data/translations.json';
 import { VIEWER_COMMANDS } from '../viewer-commands';
 import { CurrentLayer } from './current-layer';
-import { defaultLayer, dimmedLayers, layerGroups, layerOfTool, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
+import { defaultLayer, dimmedLayers, layerGroups, layerOfTool, layersOfBoard, layerTitle, toolOnLayer, type LayerSpace } from './pcb-layers';
 
 // docs/mercator_command_ui_PRD.md D32-D34: a board's layers by what they are for.
 
@@ -61,6 +61,22 @@ describe('the layer list’s groups (D33)', () => {
 
   it('keep each layer’s place in the drawing, which a change names it by', () => {
     for (const { index, layer: row } of layerGroups(layers, 'board').flatMap((group) => group.layers)) expect(layers[index]).toBe(row);
+  });
+});
+
+// docs/mercator_multi_board_PRD.md D5: boards of one drawing with more or less copper than another.
+describe('the layers of one board among several', () => {
+  it('are its own copper, numbered from its top, and everything else as it is', () => {
+    const own = layersOfBoard(layers, ['F.Cu', 'B.Cu']);
+    expect(own.map(({ name }) => name)).toEqual(layers.map(({ name }) => name));
+    expect(own.filter(({ pcb }) => pcb?.role === PcbLayerRole.Copper).map(({ name, pcb }) => [name, pcb!.copper])).toEqual([['F.Cu', 0], ['B.Cu', 1]]);
+    expect(own.filter(({ absent }) => absent).map(({ name }) => name)).toEqual(['In2.Cu', 'In1.Cu']);
+    expect(layersOfBoard(layers, null)).toBe(layers);
+  });
+
+  it('are the only ones in the list, with the bottom as its last copper', () => {
+    const [copper] = layerGroups(layersOfBoard(layers, ['F.Cu', 'B.Cu']), 'board');
+    expect(copper.layers.map(({ index, layer: { name }, title }) => [index, name, english(title!.key)])).toEqual([[1, 'F.Cu', 'Copper, top'], [4, 'B.Cu', 'Copper, bottom']]);
   });
 });
 

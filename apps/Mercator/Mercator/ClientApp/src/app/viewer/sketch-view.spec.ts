@@ -17,7 +17,7 @@ describe('SketchView (PRD §5.56)', () => {
   it('is told of its pane’s content, and lets go of it unless the pane was made again', () => {
     const gone = vi.fn();
     const shown = vi.fn(() => gone);
-    const sketch = new SketchView(false, shown);
+    const sketch = new SketchView('sheet', shown);
     const first = elements(100, 50);
     const leave = sketch.attach(first);
     expect(shown).toHaveBeenCalledWith(sketch, first);
@@ -31,7 +31,7 @@ describe('SketchView (PRD §5.56)', () => {
   });
 
   it('follows its pane’s size until the user chooses a view', () => {
-    const sketch = new SketchView(true, () => () => undefined);
+    const sketch = new SketchView('model', () => () => undefined);
     sketch.place({ x: 1, y: 2, pixel: 3 });
     expect(sketch.fitting).toBe(true);
     const view = sketch.getView();
@@ -42,7 +42,7 @@ describe('SketchView (PRD §5.56)', () => {
   });
 
   it('knows the box of what this session drew beside what the drawing opened with', () => {
-    const sketch = new SketchView(true, () => () => undefined);
+    const sketch = new SketchView('model', () => () => undefined);
     expect(sketch.extent()).toBeNull();
     sketch.edits = [5, 5, 30, 8];
     expect(sketch.extent()).toEqual([5, 5, 30, 8]);
@@ -53,7 +53,7 @@ describe('SketchView (PRD §5.56)', () => {
   });
 
   it('measures its canvas in device pixels, and is not on screen without a size there', () => {
-    const sketch = new SketchView(false, () => () => undefined);
+    const sketch = new SketchView('sheet', () => () => undefined);
     expect(sketch.measure(2)).toBe(false);
     const pane = elements(100, 50);
     sketch.attach(pane);
@@ -65,7 +65,7 @@ describe('SketchView (PRD §5.56)', () => {
   });
 
   it('copies the bottom-left part of the renderer’s canvas, and clears the copy once the canvas stands there itself (D85)', () => {
-    const sketch = new SketchView(false, () => () => undefined);
+    const sketch = new SketchView('sheet', () => () => undefined);
     const pane = elements(100, 50);
     sketch.attach(pane);
     sketch.measure(1);
@@ -81,9 +81,12 @@ describe('SketchView (PRD §5.56)', () => {
     expect(pane.context.clearRect).toHaveBeenCalledOnce();
   });
 
-  it('lets go of a paper layout’s tiles, and never of model space’s (D90)', () => {
-    for (const model of [true, false]) {
-      const sketch = new SketchView(model, () => () => undefined);
+  it('lets go of a paper layout’s tiles and of a board’s, and never of model space’s (D90)', () => {
+    for (const kind of ['model', 'board', 'sheet'] as const) {
+      const model = kind === 'model';
+      const sketch = new SketchView(kind, () => () => undefined);
+      // A board is drawn as model space is, wherever it stands (multi-board PRD D2).
+      expect(sketch.model).toBe(kind !== 'sheet');
       const release = vi.fn();
       sketch.tiled = { release } as unknown as SketchView['tiled'];
       sketch.viewports = [];

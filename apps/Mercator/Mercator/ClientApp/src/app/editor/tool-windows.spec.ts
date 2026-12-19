@@ -9,6 +9,7 @@ import {
   BOARD_PANE,
   BOARD3D_PANE,
   CHECKS_PANE,
+  CONNECTIONS_PANE,
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
@@ -74,7 +75,7 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-7)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-8)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, CONNECTIONS_PANE, LINKS_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
@@ -96,6 +97,13 @@ describe('toolWindows', () => {
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
     // It stands beside the board, so it has a width of its own (command UI PRD D63).
     expect(untitled(BOARD_PANE)).toEqual({ ...untitled(POINTS_PANE), size: 320 });
+  });
+
+  it('has the Connections window in a PCB design only, a list window (multi-board PRD D17)', () => {
+    const { tree } = own();
+    expect(toolWindows(tree, false, t).some((window) => window.pane === CONNECTIONS_PANE)).toBe(false);
+    const design = toolWindows(tree, false, t, true);
+    expect(design.find((window) => window.pane === CONNECTIONS_PANE)).toEqual({ pane: CONNECTIONS_PANE, title: 'app.windowConnections', icon: 'tool-pcbConnections' });
   });
 
   it('has the 3D window in a PCB design only, after the Board window, as large as a list (PCB PRD §5.10 T7)', () => {
