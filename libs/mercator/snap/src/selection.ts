@@ -409,7 +409,7 @@ export function crossesRect(p: Primitive, w: Box): boolean {
 }
 
 /** Liang–Barsky: whether the segment from `a` to `b` has a part inside the window. */
-export function segmentTouchesRect(a: Vec2, b: Vec2, w: Box): boolean {
+export function segmentTouchesRect(a: Vec2, b: Vec2, w: Readonly<Box>): boolean {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   let t0 = 0;

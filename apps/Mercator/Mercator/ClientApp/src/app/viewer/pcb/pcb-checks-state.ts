@@ -4,6 +4,9 @@ import type { PcbMarker } from '../annotate/annotation.protocol';
 // The Checks window's state (docs/mercator_pcb_PRD.md §5.5 C7): what a marker says, the counts and which markers show. Pure, so the
 // spec tests it without a page.
 
+/** What tells a check from the others: two boards can have the same one at the same place. */
+export const markerId = ({ board, key }: Pick<PcbMarker, 'board' | 'key'>): string => `${board ?? ''}/${key}`;
+
 /** A marker's code as its message key: `app.ercCode` and the code with a capital. */
 export const markerKey = (code: string): string => `app.ercCode${code.charAt(0).toUpperCase()}${code.slice(1)}`;
 

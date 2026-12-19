@@ -1,5 +1,7 @@
 import {
   Arc,
+  boardCopperLayers,
+  boardSpace,
   Circle,
   Ellipse,
   Hatch,
@@ -7,6 +9,7 @@ import {
   Line,
   LwPolyline,
   MText,
+  PcbBoard,
   PcbLayerRole,
   PcbPad,
   PcbPadKind,
@@ -17,6 +20,7 @@ import {
   Spline,
   TextEntity,
   TextMirrorFlag,
+  Viewport,
   XYZ,
   rotationAbout,
   transformEntity,
@@ -33,9 +37,9 @@ import { insertSimilarity, type BoardPart } from '@mintplayer/mercator-snap';
 import type { StylesHost } from '../styles/styles-host';
 import { DrawnShapes } from './pcb-drawn';
 
-// The board as plain items (docs/mercator_pcb_PRD.md §5.6 B4–B7): what the board's model space holds, read once and handed to the pcb
+// A board as plain items (docs/mercator_pcb_PRD.md §5.6 B4–B7): what the board's space holds, read once and handed to the pcb
 // library's kernels: the ratsnest (connectivity.pg), the router (router.pg), the pours (pours.ts) and DRC (drc.pg). Coordinates in mm,
-// a copper layer by its place from the top, a set of layers as a bit mask (bit i: copper layer i).
+// a copper layer by its place from the board's top, a set of layers as a bit mask (bit i: copper layer i).
 
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
@@ -162,6 +166,12 @@ export interface BoardZoneItem {
 }
 
 export interface BoardModel {
+  /** The board itself; one of no design (a footprint's drawing) has the rules of a new board. */
+  readonly board: PcbBoard;
+  /** Its space, as an owner; empty when there is none. */
+  readonly owner: string;
+  /** Its copper layers from the top (multi-board PRD D5): `layer` and the masks count in these. */
+  readonly layers: readonly Layer[];
   readonly copperCount: number;
   readonly tracks: readonly BoardTrackItem[];
   readonly vias: readonly BoardViaItem[];
@@ -253,7 +263,10 @@ export function boardParts(document: CadDocument, model: Pick<BoardModel, 'footp
   });
 }
 
-/** All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. */
+/**
+ * All of an owner's entities, from its cells and the edit layer, as the session has them now, each with its cell. Without the viewport of a board's
+ * layout, which is the sheet of paper and no shape of the board: a copy of a board had it twice, and the second was drawn.
+ */
 export async function ownerEntities(host: StylesHost, owner: string): Promise<Map<string, { entity: Entity; cell: number | null }>> {
   const { view } = host;
   const cells = view.cells.map((cell, number) => ({ cell, number })).filter(({ cell }) => cell.owner === owner && view.cellVersions.has(cell.name));
@@ -261,6 +274,7 @@ export async function ownerEntities(host: StylesHost, owner: string): Promise<Ma
   const items = new Map<string, { entity: Entity; cell: number | null }>();
   view.builder.entities(keyed).entities.forEach((list, at) => list.forEach(([handle, entity]) => items.set(handle, { entity, cell: cells[at].number })));
   for (const [handle, entity] of view.builder.editEntities(owner).entities) items.set(handle, { entity, cell: null });
+  for (const [handle, { entity }] of items) if (entity instanceof Viewport) items.delete(handle);
   return items;
 }
 
@@ -301,23 +315,24 @@ function padLayers(kind: PcbPadKind, onBottom: boolean, copperCount: number): nu
 }
 
 /**
- * Reads the board (model space) as plain items, a footprint's pads with its part's nets; ids are dense from 1, one per item, and
- * `handleOf` maps them back.
+ * Reads a board as plain items, a footprint's pads with its part's nets; ids are dense from 1, one per item, and `handleOf` maps them
+ * back. Null reads model space with every copper layer: a footprint's drawing has no board.
  */
-export async function readBoard(host: StylesHost, document: CadDocument): Promise<BoardModel> {
-  const board = document.modelSpace();
-  const copperLayers = document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper);
-  const copperCount = Math.max(1, copperLayers.length);
-  const copperOf = new Map(copperLayers.map((layer) => [layer.handle, layer.pcb!.copper]));
+export async function readBoard(host: StylesHost, document: CadDocument, board: PcbBoard | null): Promise<BoardModel> {
+  const space = board === null ? document.modelSpace() : boardSpace(document, board);
+  const layers = boardCopperLayers(document, board);
+  const copperCount = Math.max(1, layers.length);
+  const copperOf = new Map(layers.map((layer, copper) => [layer.handle, copper]));
   const roleOf = (entity: Entity): PcbLayerRole => entity.layer?.pcb?.role ?? PcbLayerRole.None;
   const bottomCopper = copperCount - 1;
-  const copperOn = (layer: Layer | null): number => {
-    const copper = layer === null ? undefined : copperOf.get(layer.handle);
-    return copper === undefined || copper < 0 ? bottomCopper : Math.min(copper, bottomCopper);
-  };
+  // Copper on an inner layer the board does not have (it came from a thicker one) is read on its bottom, as a layer of no place always was.
+  const copperOn = (layer: Layer | null): number => (layer === null ? undefined : copperOf.get(layer.handle)) ?? bottomCopper;
   const copperIndex = (entity: Entity): number => copperOn(entity.layer);
 
   const model = {
+    board: board ?? new PcbBoard(),
+    owner: space === null ? '' : hex(space.handle),
+    layers,
     copperCount,
     tracks: [] as BoardTrackItem[],
     vias: [] as BoardViaItem[],
@@ -334,7 +349,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
     handleOf: new Map<number, string>(),
     cellOf: new Map<string, number | null>(),
   };
-  if (board === null) return model;
+  if (space === null) return model;
   let next = 1;
   const idOf = (handle: string): number => {
     const id = next++;
@@ -372,7 +387,7 @@ export async function readBoard(host: StylesHost, document: CadDocument): Promis
   /** D36: what is drawn on the outline layer, for the loops it makes. */
   const edges: (OutlinePath & { readonly handle: string })[] = [];
 
-  for (const [handle, { entity, cell }] of await ownerEntities(host, hex(board.handle))) {
+  for (const [handle, { entity, cell }] of await ownerEntities(host, model.owner)) {
     model.cellOf.set(handle, cell);
     const role = roleOf(entity);
     if (entity instanceof PcbVia) {

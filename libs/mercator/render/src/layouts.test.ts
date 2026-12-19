@@ -1,4 +1,4 @@
-import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, PlotType, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
+import { BlockRecord, Circle, Layer, Layout, LwPolyline, LwPolylineFlags, LwPolylineVertex, PcbBoard, PcbDesign, PcbImplementation, PlotType, Viewport, ViewportStatusFlags, XY, XYZ, writeKeyValues } from '@mintplayer/mercator-cad';
 import { describe, expect, it } from 'vitest';
 import { worldToDevice } from './view-math';
 import { VIEW_APP, layoutTabsOf, mainViewport, sheetOf, sheetQuads, viewportClipOf, viewportCorrection, viewportPass, viewportViewOf } from './layouts';
@@ -38,10 +38,29 @@ describe('layoutTabsOf', () => {
   it('puts model space first, then the paper layouts by their tab order, each by its block\'s handle', () => {
     const tabs = layoutTabsOf([layout('Blad 2', 2, 0x6dac04), layout('Model', 0, 0x2), layout('Blad 1', 1, 0x6daa45), layout('Zwevend', 3, null)], []);
     expect(tabs).toEqual([
-      { name: 'Model', owner: '2', model: true },
-      { name: 'Blad 1', owner: '6DAA45', model: false },
-      { name: 'Blad 2', owner: '6DAC04', model: false },
+      { name: 'Model', owner: '2', model: true, board: null },
+      { name: 'Blad 1', owner: '6DAA45', model: false, board: null },
+      { name: 'Blad 2', owner: '6DAC04', model: false, board: null },
     ]);
+  });
+
+  it('puts a design\'s boards after model space, drawn as it is, each with its implementation (multi-board PRD D2, D42)', () => {
+    const board = (id: number, name: string, space: string): PcbBoard => Object.assign(new PcbBoard(), { id, name, layout: space });
+    const design = Object.assign(new PcbDesign(), {
+      kind: 'Design',
+      boards: [board(9, '', 'PROTO'), board(3, '', ''), board(5, 'Display', 'Display')],
+      implementations: [Object.assign(new PcbImplementation(), { id: 2, boards: [3, 5] }), Object.assign(new PcbImplementation(), { id: 8, boards: [9] })],
+    });
+    // A layout is found whatever case its name is in, as AutoCAD does; one that no board names is a sheet.
+    const tabs = layoutTabsOf([layout('Sheet 1', 1, 0x10), layout('Proto', 2, 0x11), layout('Model', 0, 0x2), layout('Display', 3, 0x12)], [], design);
+    expect(tabs).toEqual([
+      { name: 'Model', owner: '2', model: true, board: { id: 3, implementation: 2, name: '' } },
+      { name: 'Display', owner: '12', model: true, board: { id: 5, implementation: 2, name: 'Display' } },
+      { name: 'Proto', owner: '11', model: true, board: { id: 9, implementation: 8, name: '' } },
+      { name: 'Sheet 1', owner: '10', model: false, board: null },
+    ]);
+    // A part drawing has no boards, whatever its header says.
+    expect(layoutTabsOf([layout('Model', 0, 0x2)], [], Object.assign(new PcbDesign(), { kind: 'Symbol', boards: [board(3, '', '')] }))).toEqual([{ name: 'Model', owner: '2', model: true, board: null }]);
   });
 
   it('finds a layout\'s block through the block record that names it, as a DXF\'s layouts keep none', () => {
@@ -56,8 +75,8 @@ describe('layoutTabsOf', () => {
       return block;
     });
     expect(layoutTabsOf([paper, model], blocks)).toEqual([
-      { name: 'Model', owner: '40', model: true },
-      { name: 'Layout1', owner: '41', model: false },
+      { name: 'Model', owner: '40', model: true, board: null },
+      { name: 'Layout1', owner: '41', model: false, board: null },
     ]);
   });
 });

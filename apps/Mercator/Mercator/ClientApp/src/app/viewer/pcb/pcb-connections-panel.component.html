@@ -1,0 +1,274 @@
+@let wires = wiring();
+@if (wires === null) {
+  <p class="none" data-pcb-connections-no-design>{{ 'app.pcbChecksNoDesign' | t }}</p>
+} @else {
+  <bs-form class="connections" data-pcb-connections>
+    @if (wires.waiting.length > 0) {
+      <bs-alert color="danger" data-pcb-connections-waiting>{{ 'app.pcbConnectionsWaiting' | t }} {{ wires.waiting.join(', ') }}</bs-alert>
+    }
+    @for (supply of wires.apart; track supply.name) {
+      <bs-alert color="warning" data-pcb-connections-apart>
+        <span class="with-button">
+          <span>{{ filled('app.pcbConnectionsApart', supply.name, boards().boardName(supply.boards[0]), boards().boardName(supply.boards[1])) }}</span>
+          <button type="button" [color]="colors.secondary" [title]="'app.pcbConnectionsJoinTitle' | t" (click)="join(supply.boards)" data-pcb-connections-join>{{ 'app.pcbConnectionsJoin' | t }}</button>
+        </span>
+      </bs-alert>
+    }
+
+    @if (wires.connections.length === 0) {
+      <p class="none" data-pcb-connections-empty>{{ (boards().rows().length < 2 ? 'app.pcbConnectionsOneBoard' : 'app.pcbConnectionsNone') | t }}</p>
+    } @else {
+      <ul class="list" [attr.aria-label]="'app.windowConnections' | t">
+        @for (one of wires.connections; track one.id) {
+          <li>
+            <button type="button" class="name" [color]="one === chosen() ? colors.primary : colors.secondary" [attr.aria-pressed]="one === chosen()" [title]="'app.pcbConnectionShowTitle' | t" (click)="choose(one.id)" [attr.data-pcb-connection]="titleOf(one)">
+              @for (plug of one.plugs; track plug.part) {
+                <span class="swatch" [style.background-color]="colorOf(plug.board)" aria-hidden="true"></span>
+              }
+              <span class="text">{{ titleOf(one) }}</span>
+              <span class="count">{{ filled('app.pcbConnectionPins', one.pins) }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+
+    @if (boards().rows().length > 1) {
+      @if (adding(); as form) {
+        <div class="fields" data-pcb-connection-new>
+          <label>
+            {{ 'app.pcbConnectionFrom' | t }}
+            <bs-select [title]="'app.pcbConnectionFrom' | t" [ngModel]="form.from" (ngModelChange)="adding.set({ from: $event, to: form.to, kind: form.kind })" data-pcb-connection-from>
+              @for (row of boards().rows(); track row.id) {
+                <option [ngValue]="row.id">{{ row.name }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbConnectionTo' | t }}
+            <bs-select [title]="'app.pcbConnectionTo' | t" [ngModel]="form.to" (ngModelChange)="adding.set({ from: form.from, to: $event, kind: form.kind })" data-pcb-connection-to>
+              @for (row of boards().rows(); track row.id) {
+                <option [ngValue]="row.id">{{ row.name }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbConnectionKind' | t }}
+            <bs-select [title]="'app.pcbConnectionKind' | t" [ngModel]="form.kind" (ngModelChange)="adding.set({ from: form.from, to: form.to, kind: $event })" data-pcb-connection-new-kind>
+              <option [ngValue]="kinds.Stacked">{{ 'app.pcbConnectionStacked' | t }}</option>
+              <option [ngValue]="kinds.Ribbon">{{ 'app.pcbConnectionRibbon' | t }}</option>
+            </bs-select>
+          </label>
+          <span class="buttons">
+            <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="adding.set(null)">{{ 'common.cancel' | t }}</button>
+            <button type="button" [color]="colors.primary" [disabled]="form.from === form.to" [title]="'app.pcbConnectionNewTitle' | t" (click)="add()" data-pcb-connection-make>{{ 'app.pcbConnectionMake' | t }}</button>
+          </span>
+        </div>
+      } @else {
+        <span class="buttons">
+          <button type="button" [color]="colors.secondary" [title]="'app.pcbConnectionNewTitle' | t" (click)="startAdding()" data-pcb-connection-add>{{ 'app.pcbConnectionNew' | t }}</button>
+        </span>
+      }
+    }
+
+    @if (chosen(); as connection) {
+      <section class="about" data-pcb-connection-about>
+        <div class="fields">
+          <label>
+            {{ 'app.pcbConnectionName' | t }}
+            <input type="text" autocomplete="off" [value]="connection.name" [placeholder]="titleOf(connection)" (change)="change({ do: 'name', connection: connection.id, name: valueOf($event) })" data-pcb-connection-name />
+          </label>
+          <label>
+            {{ 'app.pcbConnectionKind' | t }}
+            <bs-select [title]="'app.pcbConnectionKindTitle' | t" [ngModel]="connection.kind === 'ribbon' ? kinds.Ribbon : kinds.Stacked" (ngModelChange)="change({ do: 'kind', connection: connection.id, kind: $event })" data-pcb-connection-kind>
+              <option [ngValue]="kinds.Stacked">{{ 'app.pcbConnectionStacked' | t }}</option>
+              <option [ngValue]="kinds.Ribbon">{{ 'app.pcbConnectionRibbon' | t }}</option>
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbConnectionConnector' | t }}
+            <bs-select [title]="'app.pcbConnectionConnectorTitle' | t" [ngModel]="connectorOf(connection)" (ngModelChange)="change({ do: 'connector', connection: connection.id, family: $event.family, rows: $event.rows })" data-pcb-connection-connector>
+              @for (choice of connectors(); track choice) {
+                <option [ngValue]="choice">{{ connectorText(choice) }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbConnectionSize' | t }}
+            <bs-select [title]="'app.pcbConnectionSizeTitle' | t" [ngModel]="connection.pins" (ngModelChange)="change({ do: 'pins', connection: connection.id, pins: $event })" data-pcb-connection-size>
+              @for (size of sizesOfChosen(); track size) {
+                <option [ngValue]="size">{{ size }}</option>
+              }
+            </bs-select>
+          </label>
+          <label>
+            {{ 'app.pcbConnectionCurrent' | t }}
+            <input type="number" min="0" step="any" [title]="'app.pcbConnectionCurrentTitle' | t" [value]="connection.ownCurrent ? connection.current : ''" [placeholder]="connection.current" (change)="change({ do: 'current', connection: connection.id, current: ampereOf($event) })" data-pcb-connection-current />
+          </label>
+        </div>
+        @if (connection.kind === 'ribbon') {
+          <p class="note" data-pcb-connection-unmeasured>{{ 'app.pcbConnectionRibbonNote' | t }}</p>
+        }
+
+        <ul class="plugs">
+          @for (plug of connection.plugs; track plug.part) {
+            <li [attr.data-pcb-plug]="plug.designator" [attr.data-pcb-plug-state]="plug.state">
+              <span class="swatch" [style.background-color]="colorOf(plug.board)" aria-hidden="true"></span>
+              <span class="what">
+                <span>{{ plugText(plug) }}</span>
+                <span class="count">{{ plug.connector }}</span>
+              </span>
+              @if (plug.state === 'missing') {
+                <button type="button" [color]="colors.secondary" [title]="'app.pcbPlugAgainTitle' | t" (click)="change({ do: 'again', connection: connection.id })" data-pcb-plug-again>{{ 'app.pcbPlugAgain' | t }}</button>
+              } @else if (plug.state === 'differs') {
+                <span class="warn">{{ 'app.pcbPlugDiffers' | t }}</span>
+              }
+            </li>
+          }
+        </ul>
+
+        @if (pickedRow(); as row) {
+          <div class="swap" data-pcb-pin-picked>
+            <span>{{ filled('app.pcbPinPicked', row.number, row.net === 0 ? ('app.pcbPinSpare' | t) : row.name) }}</span>
+            @if (elsewhere().length > 0) {
+              <bs-select [title]="'app.pcbPinCarryTitle' | t" [ngModel]="null" (ngModelChange)="carry(connection, row.net, $event)" data-pcb-pin-carry>
+                <option value="">{{ 'app.pcbPinCarry' | t }}</option>
+                @for (other of elsewhere(); track other.id) {
+                  <option [ngValue]="other.id">{{ titleOf(other) }}</option>
+                }
+              </bs-select>
+            }
+            @if (row.extra) {
+              <button type="button" [color]="colors.secondary" [title]="'app.pcbPinFreeTitle' | t" (click)="free(connection, row.number)" data-pcb-pin-free>{{ 'app.pcbPinFree' | t }}</button>
+            }
+            <button type="button" [color]="colors.secondary" [title]="'app.pcbDialogCancelTitle' | t" (click)="picked.set(null)">{{ 'common.cancel' | t }}</button>
+          </div>
+        }
+        <div class="pins" (pointerleave)="boards().lightNet(null)">
+          <bs-table [hover]="true">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'app.pcbContactNumber' | t }}</th>
+                <th scope="col">{{ 'app.pcbPinNet' | t }}</th>
+                @for (plug of connection.plugs; track plug.part) {
+                  <th scope="col">{{ plug.designator }}</th>
+                }
+                <th scope="col" [attr.aria-label]="'app.pcbPinSwap' | t"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of connection.contacts; track row.number) {
+                <tr [class.picked]="picked() === row.number" [class.spare]="row.net === 0" (pointerenter)="boards().lightNet(row.net === 0 ? null : row.net)" [attr.data-pcb-pin]="row.number" [attr.data-pcb-pin-net]="row.name">
+                  <td>{{ row.number }}</td>
+                  <td class="net">{{ row.net === 0 ? ('app.pcbPinSpare' | t) : row.name }}</td>
+                  @for (pad of row.pads; track $index) {
+                    <td [class.passes]="row.uses[$index] === 'passes'" [class.idle]="row.uses[$index] === 'idle'" [title]="useText(row, $index)">
+                      {{ pad }}
+                      @if (row.uses[$index] === 'passes') {
+                        <span class="count">{{ 'app.pcbPinPassesShort' | t }}</span>
+                      }
+                    </td>
+                  }
+                  <td class="act">
+                    <button
+                      type="button"
+                      class="icon"
+                      [color]="picked() === row.number ? colors.primary : colors.secondary"
+                      [title]="(picked() === null || picked() === row.number ? 'app.pcbPinSwapTitle' : 'app.pcbPinSwapWith') | t"
+                      [attr.aria-label]="'app.pcbPinSwap' | t"
+                      [attr.aria-pressed]="picked() === row.number"
+                      (click)="pick(connection, row.number)"
+                      data-pcb-pin-swap
+                    >
+                      <spark-icon name="tool-pcbPinSwap" />
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </bs-table>
+        </div>
+        @if (connection.own || wires.connections.length > 1) {
+          <span class="buttons">
+            <button type="button" [color]="colors.secondary" [title]="'app.pcbConnectionDeleteTitle' | t" (click)="change({ do: 'delete', connection: connection.id })" data-pcb-connection-delete>{{ 'app.pcbConnectionDelete' | t }}</button>
+          </span>
+        }
+      </section>
+
+      @if (stack(); as lies) {
+        <section class="about" data-pcb-stack>
+          <h6 class="heading">{{ 'app.pcbStack' | t }}</h6>
+          <ul class="plugs">
+            @for (one of fromTop(lies); track one.board; let first = $first; let last = $last) {
+              <li [attr.data-pcb-stack-board]="boards().boardName(one.board)">
+                <span class="swatch" [style.background-color]="colorOf(one.board)" aria-hidden="true"></span>
+                <span class="what">
+                  <span>{{ boards().boardName(one.board) }}</span>
+                  @if (one.flipped) {
+                    <span class="count">{{ 'app.pcbStackFlipped' | t }}</span>
+                  }
+                </span>
+                <button type="button" class="icon" [color]="colors.secondary" [disabled]="first" [title]="'app.pcbStackUp' | t" [attr.aria-label]="'app.pcbStackUp' | t" (click)="move(lies, one.board, true)" data-pcb-stack-up><spark-icon name="arrow-up" /></button>
+                <button type="button" class="icon" [color]="colors.secondary" [disabled]="last" [title]="'app.pcbStackDown' | t" [attr.aria-label]="'app.pcbStackDown' | t" (click)="move(lies, one.board, false)" data-pcb-stack-down><spark-icon name="arrow-down" /></button>
+                <button type="button" class="icon" [color]="one.flipped ? colors.primary : colors.secondary" [title]="'app.pcbStackFlip' | t" [attr.aria-label]="'app.pcbStackFlip' | t" [attr.aria-pressed]="one.flipped" (click)="change({ do: 'flip', stack: lies.id, board: one.board })" data-pcb-stack-flip>
+                  <spark-icon name="tool-pcbFlip" />
+                </button>
+              </li>
+            }
+          </ul>
+          @if (lies.boards.length > 2) {
+            <p class="note" data-pcb-stack-passes>{{ filled('app.pcbStackPasses', passes()) }}</p>
+            @if (orders(); as found) {
+              <ul class="plugs" data-pcb-stack-orders>
+                @for (order of found; track $index) {
+                  <li>
+                    <span class="what">
+                      <span>{{ orderText(order) }}</span>
+                      <span class="count">{{ filled('app.pcbStackPasses', order.passes) }}</span>
+                    </span>
+                    <button type="button" [color]="colors.secondary" [disabled]="sameOrder(lies, order)" [title]="'app.pcbStackUseTitle' | t" (click)="change({ do: 'order', stack: lies.id, boards: order.boards })" data-pcb-stack-use>{{ 'app.pcbStackUse' | t }}</button>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <span class="buttons">
+                <button type="button" [color]="colors.secondary" [title]="'app.pcbStackSuggestTitle' | t" (click)="suggest(lies)" data-pcb-stack-suggest>{{ 'app.pcbStackSuggest' | t }}</button>
+              </span>
+            }
+          }
+        </section>
+      }
+    }
+
+    <section class="about" data-pcb-supplies>
+      <h6 class="heading">{{ 'app.pcbSupplies' | t }}</h6>
+      <p class="note">{{ 'app.pcbSuppliesNote' | t }}</p>
+      @if (supplies().length > 0) {
+        <ul class="plugs">
+          @for (net of supplies(); track net.id) {
+            <li [attr.data-pcb-supply]="net.name">
+              <span class="what"><span>{{ net.name }}</span></span>
+              <input type="number" min="0" step="any" class="ampere" [title]="'app.pcbSupplyCurrentTitle' | t" [attr.aria-label]="filled('app.pcbSupplyCurrent', net.name)" [value]="net.current > 0 ? net.current : ''" (change)="boards().markNet(net.name, { current: ampereOf($event) })" data-pcb-supply-current />
+              <span aria-hidden="true">A</span>
+              @if (net.marked) {
+                <button type="button" class="icon" [color]="colors.secondary" [title]="'app.pcbSupplyUnmark' | t" [attr.aria-label]="'app.pcbSupplyUnmark' | t" (click)="boards().markNet(net.name, { supply: false })" data-pcb-supply-unmark><spark-icon name="trash" /></button>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (others().length > 0) {
+        <span class="buttons">
+          <button type="button" [color]="colors.secondary" [title]="'app.pcbSupplyMarkTitle' | t" data-pcb-supply-mark>
+            {{ 'app.pcbSupplyMark' | t }}
+            <bs-dropdown-menu *bsDropdown (itemSelect)="markSupply($event.value)">
+              @for (net of others(); track net.id) {
+                <bs-dropdown-item [value]="net.name" [attr.data-pcb-supply-choice]="net.name">{{ net.name }}</bs-dropdown-item>
+              }
+            </bs-dropdown-menu>
+          </button>
+        </span>
+      }
+    </section>
+  </bs-form>
+}

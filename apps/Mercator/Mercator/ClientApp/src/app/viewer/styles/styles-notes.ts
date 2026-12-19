@@ -7,6 +7,7 @@ import { hexOf, type StylesState } from './styles-host';
 import { SCALE_RECORD_TYPES } from './scale-change';
 import { textOptions } from '../fonts/drawing-fonts';
 import { insUnitsOfHeader } from './drawing-unit-change';
+import { noteDesign } from '../worker/pcb-design-records';
 import { keptPatterns } from './styles-apply';
 import { blockInfoOf, blockSignature, instanceOf } from './symbol-instances';
 import type { SymbolBlockInfo, SymbolInstanceData } from './styles-protocol';
@@ -78,6 +79,7 @@ const COPY_RECORDS: ReadonlySet<string> = new Set(['BlockRecord', 'LineType', 'X
  * the page.
  */
 export function noteStyles(view: Opened, operations: readonly Operation[], post: Post): void {
+  noteDesign(view, operations);
   const state = view.styles;
   const touched: string[] = [];
   const gone: string[] = [];

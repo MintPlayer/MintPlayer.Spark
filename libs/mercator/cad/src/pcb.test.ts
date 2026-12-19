@@ -54,6 +54,7 @@ import {
   writeDocumentDxf,
   writeDxf,
   TransformRefused,
+  addFirstBoard,
   mirrorAcross,
   rotationAbout,
   scalingAbout,
@@ -143,7 +144,6 @@ function design(): PcbDesign {
   made.kind = 'Design';
   made.nets = [Object.assign(new PcbNet(), { id: 1, name: 'GND' }), Object.assign(new PcbNet(), { id: 2, name: 'VCC', netClass: 1 })];
   made.netClasses = [Object.assign(new PcbNetClass(), { id: 1, name: 'Power', trackWidth: 0.5 })];
-  made.rules.preset = 'JLCPCB 2-layer';
   const component = new PcbComponent();
   component.id = 1;
   component.name = 'Resistor';
@@ -157,6 +157,8 @@ function design(): PcbDesign {
   component.changedLocally = true;
   made.components = [component];
   made.nextId = 9;
+  addFirstBoard(made);
+  made.boards[0].rules.preset = 'JLCPCB 2-layer';
   return made;
 }
 

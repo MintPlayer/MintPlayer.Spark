@@ -3,11 +3,11 @@
   @if (picker(); as p) {
     <!-- bs-modal renders at the end of <body>: the fields need their own <bs-form> for their styles. -->
     <bs-form data-link-source>
-      @if (p.layers; as layers) {
-        <p class="note">{{ 'app.linkSourceLayersNote' | t }} <strong>{{ layers.source.name }}</strong></p>
-        <div class="list" data-link-source-layers>
-          @for (layer of layers.names; track layer) {
-            <bs-checkbox [checked]="checked().has(layer)" (checkedChange)="toggle(layer, $event === true)" [attr.data-link-source-layer]="layer">{{ layer }}</bs-checkbox>
+      @if (p.parts; as parts) {
+        <p class="note">{{ (parts.of === 'layers' ? 'app.linkSourceLayersNote' : 'app.linkSourceBoardsNote') | t }} <strong>{{ parts.source.name }}</strong></p>
+        <div class="list" [attr.data-link-source-parts]="parts.of">
+          @for (part of parts.list; track part.key) {
+            <bs-checkbox [checked]="checked().has(part.key)" (checkedChange)="toggle(part.key, $event === true)" [attr.data-link-source-part]="part.name">{{ part.name }}</bs-checkbox>
           }
         </div>
       } @else {
@@ -52,8 +52,8 @@
   }
   <ng-container *bsModalFooter>
     <button type="button" [color]="colors.secondary" [title]="'app.linkSourceCancelTitle' | t" (click)="dismissed.emit()" data-link-source-cancel>{{ 'common.cancel' | t }}</button>
-    @if (picker()?.layers) {
-      <button type="button" [color]="colors.primary" [disabled]="checked().size === 0" [title]="'app.linkSourceAttachTitle' | t" (click)="applyLayers()" data-link-source-attach>{{ 'app.linkSourceAttach' | t }}</button>
+    @if (picker()?.parts) {
+      <button type="button" [color]="colors.primary" [disabled]="checked().size === 0" [title]="'app.linkSourceAttachTitle' | t" (click)="applyParts()" data-link-source-attach>{{ 'app.linkSourceAttach' | t }}</button>
     }
   </ng-container>
 </bs-modal>

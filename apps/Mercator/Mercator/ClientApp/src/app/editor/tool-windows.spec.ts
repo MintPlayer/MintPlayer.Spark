@@ -9,6 +9,7 @@ import {
   BOARD_PANE,
   BOARD3D_PANE,
   CHECKS_PANE,
+  CONNECTIONS_PANE,
   CUSTOMIZE_PANE,
   defaultToolLayout,
   DRAWING_PANE,
@@ -46,6 +47,12 @@ function columns(layout: DockLayoutSnapshot): [string[], number][] {
   if (root?.kind !== 'split' || root.direction !== 'horizontal') return [];
   return root.children.map((child, i) => [panesIn(child), root.sizes?.[i] ?? NaN]);
 }
+/** The columns with their shares of the width: the default layout states pixels, and one the dock changed shares. */
+function shares(layout: DockLayoutSnapshot): [string[], number][] {
+  const all = columns(layout);
+  const total = all.reduce((sum, [, size]) => sum + size, 0);
+  return all.map(([panes, size]) => [panes, Math.round((size / total) * 1e6)]);
+}
 /** A window of the user's own beside the default ones. */
 function own(tree: ToolTree = ALL): { readonly tree: ToolTree; readonly pane: string } {
   return withNewWindow(tree, 'Mine', 'Tools');
@@ -74,7 +81,7 @@ describe('toolWindows', () => {
     expect(toolWindows(tree, false, t).some((window) => window.pane === CHECKS_PANE)).toBe(false);
     const design = toolWindows(tree, false, t, true);
     expect(design.find((window) => window.pane === CHECKS_PANE)).toEqual({ pane: CHECKS_PANE, title: 'app.windowChecks', icon: 'tool-pcbErc' });
-    expect(design.map((window) => window.pane).slice(-7)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, LINKS_PANE, STYLES_PANE]);
+    expect(design.map((window) => window.pane).slice(-8)).toEqual([TYPED_NUMBERS_PANE, PARTS_PANE, CHECKS_PANE, BOARD_PANE, BOARD3D_PANE, CONNECTIONS_PANE, LINKS_PANE, STYLES_PANE]);
     // A list window, as the points are: it opens with room for its rows.
     const options = toolPaneOptions(design, false, t);
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
@@ -96,6 +103,13 @@ describe('toolWindows', () => {
     const untitled = (pane: string) => ({ ...options[pane], title: '' });
     // It stands beside the board, so it has a width of its own (command UI PRD D63).
     expect(untitled(BOARD_PANE)).toEqual({ ...untitled(POINTS_PANE), size: 320 });
+  });
+
+  it('has the Connections window in a PCB design only, a list window (multi-board PRD D17)', () => {
+    const { tree } = own();
+    expect(toolWindows(tree, false, t).some((window) => window.pane === CONNECTIONS_PANE)).toBe(false);
+    const design = toolWindows(tree, false, t, true);
+    expect(design.find((window) => window.pane === CONNECTIONS_PANE)).toEqual({ pane: CONNECTIONS_PANE, title: 'app.windowConnections', icon: 'tool-pcbConnections' });
   });
 
   it('has the 3D window in a PCB design only, after the Board window, as large as a list (PCB PRD §5.10 T7)', () => {
@@ -147,8 +161,8 @@ describe('the points window (surveying PRD D4)', () => {
 describe('a drawing with sketches beside it (PRD §5.56)', () => {
   const PAPER = 'sketch:1B';
   const SKETCHES = [
-    { pane: DRAWING_PANE, owner: '17', title: 'Model' },
-    { pane: PAPER, owner: '1B', title: 'Layout1' },
+    { pane: DRAWING_PANE, owner: '17', title: 'Model', sheet: false },
+    { pane: PAPER, owner: '1B', title: 'Layout1', sheet: true },
   ];
   /** The dock's options once the drawing has opened, with these sketches open. */
   const withPaper = (dock: ToolDock, ...open: string[]): ToolDock => ({ ...dock, options: { ...dock.options, ...sketchPaneOptions(SKETCHES, new Set(open)) } });
@@ -325,6 +339,28 @@ describe('withToolPane', () => {
     expect(panesIn(wide.root)).toEqual(['draw', DRAWING_PANE, BOARD_PANE, STYLES_PANE, PARTS_PANE]);
     const phone = dockOf(ALL, { width: 390, height: 700, design: true });
     expect(panesIn(withToolPane(defaultToolLayout(phone, 'board'), PARTS_PANE, phone).root)).toEqual([DRAWING_PANE, 'draw', PARTS_PANE]);
+  });
+
+  it('shares the column of the one panel at the right, and gives a window its place in it back (multi-board PRD D7)', () => {
+    const design = dockOf(ALL, { design: true });
+    const sheet = defaultToolLayout(design, 'sheet');
+    const column = (layout: DockLayoutSnapshot) => (layout.root?.kind === 'split' ? layout.root.children.at(-1) : undefined);
+    const opened = withToolPane(sheet, BOARD_PANE, design);
+    expect(columns(opened)).toEqual([...columns(sheet).slice(0, 2), [[PARTS_PANE, BOARD_PANE], 320]]);
+    expect(column(opened)).toMatchObject({ kind: 'split', direction: 'vertical', sizes: [0.5, 0.5] });
+
+    // Closed and opened again, with the share it had, also when it was the upper one.
+    const board = defaultToolLayout(design, 'board');
+    const again = (pane: string) => withToolPane(closeDockPane(board, pane, design.options), pane, design);
+    expect(shares(again(STYLES_PANE))).toEqual(shares(board));
+    expect(shares(again(BOARD_PANE))).toEqual(shares(board));
+    expect(closed(again(STYLES_PANE))).not.toContain(STYLES_PANE);
+
+    // One that the user docked under everything goes back there.
+    const under: DockLayoutSnapshot = { root: { kind: 'split', direction: 'vertical', children: [sheet.root!, { kind: 'stack', panes: [STYLES_PANE] }], sizes: [0.7, 0.3] }, floating: [] };
+    const back = withToolPane(closeDockPane(under, STYLES_PANE, design.options), STYLES_PANE, design);
+    expect(back.root).toMatchObject({ kind: 'split', direction: 'vertical' });
+    expect(back.root?.kind === 'split' && panesIn(back.root.children.at(-1))).toEqual([STYLES_PANE]);
   });
 
   it('shows a window of before again once the user put tools in it (command UI PRD D61)', () => {

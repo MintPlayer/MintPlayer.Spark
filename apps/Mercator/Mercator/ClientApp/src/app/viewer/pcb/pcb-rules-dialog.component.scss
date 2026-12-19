@@ -31,6 +31,12 @@ h6 {
 }
 
 /* The class's name is text, wider than its numbers: "Default" showed cut at 4rem. */
+// A footprint's name is long and has no spaces: it breaks anywhere before it pushes what is beside it out of the form.
+.classes .footprint {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .classes td:first-child input {
   min-width: 7rem;
 }

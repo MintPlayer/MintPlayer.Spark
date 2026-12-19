@@ -34,7 +34,7 @@
       <div class="list" data-pcb-checks-list>
         <bs-table [hover]="true">
           <tbody>
-            @for (marker of shown(); track marker.key) {
+            @for (marker of shown(); track idOf(marker)) {
               <!-- Followups PRD D19 (#881): the whole row shows its check, by click or Enter. -->
               <tr
                 tabindex="0"
@@ -50,13 +50,14 @@
                 </td>
                 <td class="message">
                   <span data-pcb-marker-text>{{ text(marker) }}</span>
-                  @if (marker.sheet !== '') {
-                    <span class="sheet">{{ marker.sheet }}</span>
+                  @let place = marker.sheet !== '' ? marker.sheet : boardName()(marker.board);
+                  @if (place !== '') {
+                    <span class="sheet" data-pcb-marker-place>{{ place }}</span>
                   }
                   @if (marker.excluded !== null) {
                     <span class="reason" data-pcb-marker-reason>{{ 'app.pcbChecksExcludedBecause' | t }} {{ marker.excluded }}</span>
                   }
-                  @if (excluding() === marker.key) {
+                  @if (excluding() === idOf(marker)) {
                     <span class="exclude">
                       <input
                         type="text"

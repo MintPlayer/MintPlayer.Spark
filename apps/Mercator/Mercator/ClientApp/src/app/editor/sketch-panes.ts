@@ -13,14 +13,17 @@ export interface Sketch {
   /** Its layout, by its block record's handle. */
   readonly owner: string;
   readonly title: string;
+  /** Paper, and not model space or a board. */
+  readonly sheet: boolean;
 }
 
 /** The drawing's sketches, in the order of its layouts: model space stands in the drawing's own pane (D80). */
-export function sketchesOf(layouts: readonly { readonly owner: string; readonly name: string; readonly model: boolean }[], modelName: string): readonly Sketch[] {
-  return layouts.map(({ owner, name, model }) => ({
-    pane: model ? DRAWING_PANE : SKETCH_PREFIX + owner,
-    owner,
-    title: model ? modelName : name,
+export function sketchesOf<T extends { readonly owner: string; readonly model: boolean }>(layouts: readonly T[], nameOf: (layout: T) => string): readonly Sketch[] {
+  return layouts.map((layout, index) => ({
+    pane: index === 0 ? DRAWING_PANE : SKETCH_PREFIX + layout.owner,
+    owner: layout.owner,
+    title: nameOf(layout),
+    sheet: !layout.model,
   }));
 }
 
@@ -149,6 +152,19 @@ export function withoutSketch(layout: DockLayoutSnapshot, pane: string): DockLay
     root: layout.root === null ? null : without(layout.root),
     closed: closedWithout(layout, (closed) => closed === pane),
   };
+}
+
+/**
+ * The layout without the panes of layouts that the drawing no longer has (a board or a sheet was deleted); `sketches` are the panes of those it
+ * has. With none of them open, `next` takes the place of the first one that goes: the dock, asked to open it, has no place for it and floats it.
+ */
+export function withoutGoneSketches(layout: DockLayoutSnapshot, sketches: ReadonlySet<string>, next: string): DockLayoutSnapshot {
+  const open = layout.root === null ? [] : panesOf(layout.root);
+  const gone = open.filter((pane) => isSketchPane(pane) && !sketches.has(pane));
+  const [first] = gone;
+  if (first === undefined) return layout;
+  const kept = open.some((pane) => sketches.has(pane)) ? layout : withSketchInPlace(layout, next, first);
+  return gone.reduce((left, pane) => withoutSketch(left, pane), kept);
 }
 
 /** Which panes stand where, without their sizes and which is in front. */
@@ -344,7 +360,7 @@ export function keptSketches(store: unknown, drawing: string): KeptSketches | nu
  * (docs/mercator_command_ui_PRD.md D1). A design without a sheet opens on its board.
  */
 export const openingPane = (sketches: readonly Sketch[], design: boolean): string =>
-  (design ? sketches.find(({ pane }) => pane !== DRAWING_PANE)?.pane : undefined) ?? DRAWING_PANE;
+  (design ? sketches.find(({ sheet }) => sheet)?.pane : undefined) ?? DRAWING_PANE;
 
 /** The store with a drawing's sketches as they are now; with the pane it opens on alone (`opening`), there is nothing to keep. */
 export function keepSketches(store: unknown, drawing: string, { root, active }: KeptSketches, opening: string = DRAWING_PANE): readonly KeptDrawing[] {

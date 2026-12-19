@@ -9,7 +9,7 @@ import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import { SparkLanguageService } from '@mintplayer/ng-spark/services';
 import type { PcbMarker } from '../annotate/annotation.protocol';
-import { markerCounts, markerText, visibleMarkers } from './pcb-checks-state';
+import { markerCounts, markerId, markerText, visibleMarkers } from './pcb-checks-state';
 
 /** A marker excluded with its reason, or taken back (reason null). */
 export interface PcbExclusionAction {
@@ -42,12 +42,17 @@ export class PcbChecksPanelComponent {
   readonly design = input(true);
   /** The design's links that need a look (§5.8 J7): conflicts, a source gone, updates waiting. The Links window has the rest. */
   readonly links = input(0);
+  /** A board's name for a check of one; empty in a design with a single board. */
+  readonly boardName = input<(board: number | null) => string>(() => '');
+  /** Puts the names of the boards in a check's text. */
+  readonly withNames = input<(text: string) => string>((text) => text);
   readonly run = output<void>();
   readonly show = output<PcbMarker>();
   readonly exclude = output<PcbExclusionAction>();
   readonly showLinks = output<void>();
 
   protected readonly colors = Color;
+  protected readonly idOf = markerId;
   protected readonly showExcluded = signal(false);
   /** The marker whose reason is being typed, by key, and the reason so far. */
   protected readonly excluding = signal<string | null>(null);
@@ -64,7 +69,7 @@ export class PcbChecksPanelComponent {
   }
 
   protected text(marker: PcbMarker): string {
-    return markerText(marker, (key) => this.lang.t(key));
+    return this.withNames()(markerText(marker, (key) => this.lang.t(key)));
   }
 
   protected typed(event: Event): string {
@@ -72,7 +77,7 @@ export class PcbChecksPanelComponent {
   }
 
   protected startExclude(marker: PcbMarker): void {
-    this.excluding.set(marker.key);
+    this.excluding.set(markerId(marker));
     this.reason.set('');
   }
 

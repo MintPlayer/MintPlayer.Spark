@@ -1,6 +1,8 @@
 import {
   addEntitiesCommand,
   currentLayer,
+  footprintOfPart,
+  implementationOf,
   layerOfRole,
   newEntitiesCommand,
   PcbLabel,
@@ -9,6 +11,7 @@ import {
   XYZ,
   type CadDocument,
   type Command,
+  type PcbBoard,
   type PcbDesign,
 } from '@mintplayer/mercator-cad';
 import { netlist, SheetLabelKind, type Schematic } from '@mintplayer/mercator-pcb';
@@ -35,16 +38,19 @@ export async function joinOnSheets(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
+  board: PcbBoard,
   name: string,
   netIds: readonly number[],
 ): Promise<{ readonly command: Command; readonly net: string; readonly owners: readonly string[] } | null> {
   const { schematic, index, sheets, parts } = await designSchematic(host, document);
   const { nets } = netlist(schematic);
   // A net is found by its pins' pads, not by its name: two parts that are both `R?` have nets of one name.
-  const facing = partFacts(parts);
+  // The pads are those of the board's own implementation, which may have another footprint for a part (multi-board PRD D42).
+  const implementation = implementationOf(design, board);
+  const facing = new Map([...partFacts(parts)].map(([id, part]) => [id, implementation === null ? part : { ...part, footprint: footprintOfPart(implementation, id, part.footprint) }]));
   const padsOf = netFacts(schematic, nets).map((net) => padsOfNet(design, facing, net));
   const netOfPad = new Map(
-    boardFootprints(document, await placedParts(host)).flatMap(({ entity }) => {
+    boardFootprints(document, await placedParts(host), implementation).flatMap(({ entity }) => {
       const part = entity.pcb!.part!;
       return part.padNets.map((padNet) => [padKey(part.id, padNet.pad), padNet.net] as const);
     }),

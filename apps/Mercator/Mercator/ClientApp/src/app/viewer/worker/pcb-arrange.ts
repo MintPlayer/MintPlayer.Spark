@@ -1,9 +1,11 @@
 import {
   addEntitiesCommand,
+  boardSpace,
   composeSimilarity,
   currentLayer,
   eraseCommand,
   headerCommand,
+  implementationOf,
   layerOfRole,
   newEntitiesCommand,
   PcbLayerRole,
@@ -13,16 +15,24 @@ import {
   PcbShape,
   recordValueOf,
   replaceCommand,
+  sendParts,
   transformDraft,
   transformEntity,
   translation,
+  XYZ,
+  type BlockRecord,
   type CadDocument,
   type Command,
   type Insert,
+  type Layer,
+  type PcbBoard,
+  type PcbComponent,
   type PcbDesign,
+  type PcbPadNet,
   type RecordObject,
 } from '@mintplayer/mercator-cad';
 import { type ArrangeInput, type ArrangePad, type ArrangePart, type Box } from '@mintplayer/mercator-pcb';
+export type { Box } from '@mintplayer/mercator-pcb';
 import {
   buildInsert,
   componentValue,
@@ -42,7 +52,7 @@ import {
 } from '@mintplayer/mercator-snap';
 import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
 import { numberInsert } from './annotation-modify';
-import { boardPlan, padNetsOf, padNumbers } from './pcb-board';
+import { boardPlan, boardWants, designPlan, padNetsOf, padNumbers } from './pcb-board';
 import { copiesOf } from './pcb-board-edits';
 import { footprintBoxes, readBoard, settleTexts, type BoardModel } from './pcb-board-items';
 import { boardEdges } from './pcb-probe';
@@ -64,7 +74,7 @@ export function standsOf(designator: string, pads: readonly ArrangePad[]): Arran
 }
 
 /** A track's runs as boxes a part keeps off: a slanting one in pieces, whose box would be a large square otherwise. */
-function trackBoxes({ points, width }: BoardModel['tracks'][number]): Box[] {
+export function trackBoxes({ points, width }: BoardModel['tracks'][number]): Box[] {
   const boxes: Box[] = [];
   const r = width / 2 + 0.2;
   for (let i = 0; i + 3 < points.length; i += 2) {
@@ -84,7 +94,7 @@ const union = (boxes: readonly Box[]): Box | null =>
   boxes.length === 0 ? null : [Math.min(...boxes.map((box) => box[0])), Math.min(...boxes.map((box) => box[1])), Math.max(...boxes.map((box) => box[2])), Math.max(...boxes.map((box) => box[3]))];
 
 /** The tracks that end on pads of some footprints, and the teardrops there: what is taken off when those parts go elsewhere on their own. */
-function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: string[]; teardrops: string[] } {
+export function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: string[]; teardrops: string[] } {
   const pads = model.pads.filter(({ handle }) => handles.has(handle));
   const held = (net: number, layer: number, x: number, y: number): boolean => pads.some((pad) => pad.net === net && (pad.layers & (1 << layer)) !== 0 && onPad(pad, x, y));
   return {
@@ -93,17 +103,17 @@ function copperOn(model: BoardModel, handles: ReadonlySet<string>): { tracks: st
   };
 }
 
-/** What Place all arranges, and the board round it: the selected parts of the board, or those that wait. */
-export async function arrangeFacts(host: StylesHost, document: CadDocument, design: PcbDesign, selected: readonly string[]): Promise<ArrangeFacts> {
-  const model = await readBoard(host, document);
+/** What Place all arranges, and the board round it: the selected parts of the board, or those that wait for it. */
+export async function arrangeFacts(host: StylesHost, document: CadDocument, design: PcbDesign, board: PcbBoard, selected: readonly string[]): Promise<ArrangeFacts> {
+  const model = await readBoard(host, document, board);
   const boxOf = footprintBoxes(document);
   const picked = new Set(selected);
   const moving = new Set(model.footprints.filter(({ handle }) => picked.has(handle)).map(({ handle }) => handle));
   const padsOf = (of: string): ArrangePad[] => model.pads.filter(({ handle }) => handle === of).map(({ x, y, net }) => ({ x, y, net }));
   const parts: PartToArrange[] = [];
-  const { plan, parts: placeable, anchors } = await boardPlan(host, document, design);
+  const wants = await boardPlan(host, document, design, board);
   const drawnOf = (id: number): ArrangePart['drawn'] => {
-    const anchor = anchors.get(id);
+    const anchor = wants?.anchors.get(id);
     return anchor === undefined ? undefined : { sheet: anchor.owner, x: anchor.x, y: anchor.y };
   };
   for (const { handle, part, block, x, y, placed } of model.footprints) {
@@ -121,14 +131,15 @@ export async function arrangeFacts(host: StylesHost, document: CadDocument, desi
       on: { handle, at: [x, y] },
     });
   }
-  if (parts.length === 0 && !design.frozen) {
-    for (const id of plan.unplaced) {
-      const part = placeable.get(id);
-      const block = part === undefined ? null : document.blockRecords.get(part.footprint);
+  if (parts.length === 0 && !board.frozen && wants !== null) {
+    for (const { part: id } of wants.waiting) {
+      const part = wants.parts.get(id);
+      const footprint = part === undefined ? '' : wants.footprintOf(part);
+      const block = document.blockRecords.get(footprint);
       if (part === undefined || block === null) continue;
-      const netOf = new Map(footprintPadNets(plan, id, padNumbers(block)));
+      const netOf = new Map(footprintPadNets(wants.plan, id, padNumbers(block)));
       const pads = block.entities.flatMap((entity): ArrangePad[] => (entity instanceof PcbPad ? [{ x: entity.location.x, y: entity.location.y, net: netOf.get(entity.number) ?? 0 }] : []));
-      parts.push({ id, box: boxOf(part.footprint) ?? [-0.5, -0.5, 0.5, 0.5], pads, stands: standsOf(part.designator, pads), drawn: drawnOf(id), outline: footprintOutline(block.entities) });
+      parts.push({ id, box: boxOf(footprint) ?? [-0.5, -0.5, 0.5, 0.5], pads, stands: standsOf(part.designator, pads), drawn: drawnOf(id), outline: footprintOutline(block.entities) });
     }
   }
   const stays = model.footprints.filter(({ handle }) => !moving.has(handle));
@@ -148,10 +159,10 @@ export async function arrangeFacts(host: StylesHost, document: CadDocument, desi
     fixed,
     outline: outline ?? null,
     holes: [...cutOuts, ...model.keepOuts.filter(({ noParts }) => noParts).map(({ points }) => [...points])],
-    edgeClearance: design.rules.copperToEdge,
+    edgeClearance: board.rules.copperToEdge,
     grid: design.grid,
     beside: union(there.filter((box) => box !== null)),
-    ...(design.frozen ? { frozen: true } : {}),
+    ...(board.frozen ? { frozen: true } : {}),
   };
 }
 
@@ -161,67 +172,115 @@ function flatBox(points: readonly number[]): Box {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+/** What a footprint of a part is made of. */
+export interface NewFootprint {
+  readonly component: PcbComponent;
+  /** Its id, its designator and its parameters. */
+  readonly part: PcbPart;
+  readonly block: BlockRecord;
+  readonly at: readonly [number, number];
+  readonly rotation: number;
+  readonly bottom: boolean;
+  readonly padNets: PcbPadNet[];
+}
+
+/** A part's footprint in a board's space: an INSERT of its block, its texts filled in, on the layer of its side. The caller's command adds it. */
+export function newFootprint(host: StylesHost, document: CadDocument, space: BlockRecord, name: string, { component, part, block, at, rotation, bottom, padNets }: NewFootprint): Insert {
+  const { seed } = host.view;
+  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
+  const placed = Object.assign(new PcbPart(), {
+    id: part.id,
+    component: part.component,
+    designator: part.designator,
+    gate: '',
+    footprint: block.name,
+    bottom,
+    parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+    padNets,
+  });
+  const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
+  const insert = buildInsert(block, insertSpec([at[0], at[1]], { rotation, values }), styles);
+  if (bottom) {
+    insert.xScale = -1;
+    fillNewInsert(insert, styles, new Map(Object.entries(values)));
+  }
+  insert.pcb = Object.assign(new PcbShape(), { part: placed });
+  settleTexts(document, insert);
+  addEntitiesCommand(name, [insert], space, sideLayer(document, bottom), seed);
+  numberInsert(insert, () => seed.take());
+  return insert;
+}
+
+const sideLayer = (document: CadDocument, bottom: boolean): Layer | null => layerOfRole(document, bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
+
+/** A footprint somewhere else and on the other side: its texts are made again there, with what they said. */
+export function turnFootprint(host: StylesHost, document: CadDocument, insert: Insert, { x, y, rotation, bottom }: { readonly x: number; readonly y: number; readonly rotation: number; readonly bottom: boolean }): void {
+  const values = new Map(insert.attributes.map((attribute) => [attribute.tagName.toUpperCase(), attribute.value]));
+  Object.assign(insert, { insertPoint: new XYZ(x, y, insert.insertPoint.z), rotation, xScale: bottom ? -1 : 1, layer: sideLayer(document, bottom) ?? insert.layer });
+  insert.pcb!.part!.bottom = bottom;
+  fillNewInsert(insert, (style) => document.textStyles.get(style) ?? null, values);
+  numberInsert(insert, () => host.view.seed.take());
+  settleTexts(document, insert);
+}
+
 /**
- * Parts that wait, put on the board (§5.6 B2), as one command: each one's footprint where it goes, with its pads' nets. `said` is why one was left out:
- * it is there already, or its component is gone.
+ * Parts that wait, put on a board (§5.6 B2), as one command: each one's footprint where it goes, with its pads' nets. One that was sent to another
+ * board, or to none yet, is this one's from then on (multi-board PRD D3). `said` is why one was left out: it is there already, or its component is
+ * gone.
  */
 export async function placeOnBoard(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
+  board: PcbBoard,
   header: RecordObject | undefined,
   name: string,
   placements: readonly BoardPlacement[],
 ): Promise<{ command: Command; placed: number; said: string[] }> {
-  const board = document.modelSpace();
-  if (board === null) throw new Error('A design has a model space.');
-  if (design.frozen) return { command: emptyCommand(name), placed: 0, said: ['pcbFrozen'] };
-  const { seed } = host.view;
-  const styles: StyleLookup = (style) => document.textStyles.get(style) ?? null;
-  const { plan, parts } = await boardPlan(host, document, design);
+  const space = boardSpace(document, board);
+  const implementation = implementationOf(design, board);
+  if (space === null || implementation === null) throw new Error(`Board ${board.id} has no space or no implementation.`);
+  if (board.frozen) return { command: emptyCommand(name), placed: 0, said: ['pcbFrozen'] };
+  const all = await designPlan(host, document, design);
+  const { plan, parts, nets, footprintOf } = boardWants(design, all, board)!;
+  const { places, wiring } = all.implementations.find((own) => own.implementation === implementation)!;
   const waiting = new Set(plan.unplaced);
   const said = new Set<string>();
+  const moved: number[] = [];
   const inserts: Insert[] = [];
   for (const { part: id, at, rotation, bottom } of placements) {
     const part = parts.get(id);
-    if (part === undefined || !waiting.delete(id)) {
+    // A connector is of one board, and its side follows from the stack (multi-board PRD D41).
+    const connector = wiring?.plugs.get(id);
+    if (part === undefined || (connector !== undefined && connector.plug.board !== board.id) || !waiting.delete(id)) {
       said.add('pcbPartPlaced');
       continue;
     }
     const component = design.components.find((candidate) => candidate.id === part.component);
-    const block = document.blockRecords.get(part.footprint);
+    const footprint = footprintOf(part);
+    const block = document.blockRecords.get(footprint);
     if (component === undefined || block === null) {
       said.add('pcbComponentMissing');
       continue;
     }
-    const placed = Object.assign(new PcbPart(), {
-      id: part.id,
-      component: part.component,
-      designator: part.designator,
-      gate: '',
-      footprint: part.footprint,
-      bottom,
-      parameters: part.parameters.map((parameter) => Object.assign(new PcbParameter(), { name: parameter.name, value: parameter.value })),
+    const insert = newFootprint(host, document, space, name, {
+      component,
+      part,
+      block,
+      at: [at[0], at[1]],
+      rotation,
+      bottom: connector?.bottom ?? bottom,
       padNets: padNetsOf(footprintPadNets(plan, part.id, padNumbers(block))),
     });
-    const values = { ...partFieldValues(block, component), [DESIGNATOR_TAG]: part.designator, [VALUE_TAG]: componentValue(component) };
-    const insert = buildInsert(block, insertSpec(at, { rotation, values }), styles);
-    if (bottom) {
-      insert.xScale = -1;
-      fillNewInsert(insert, styles, new Map(Object.entries(values)));
-    }
-    insert.pcb = Object.assign(new PcbShape(), { part: placed });
-    settleTexts(document, insert);
-    const layer = layerOfRole(document, bottom ? PcbLayerRole.FabBottom : PcbLayerRole.FabTop) ?? currentLayer(document);
-    addEntitiesCommand(name, [insert], board, layer, seed);
-    numberInsert(insert, () => seed.take());
     inserts.push(insert);
+    if (connector === undefined && places.of(id) !== board.id) moved.push(id);
   }
   if (inserts.length === 0) return { command: emptyCommand(name), placed: 0, said: [...said] };
   let command = newEntitiesCommand(name, inserts);
-  host.placeNew(hex(board.handle), document, inserts, command.operations);
-  if (plan.netsChanged) {
-    design.nets = [...plan.nets];
+  host.placeNew(hex(space.handle), document, inserts, command.operations);
+  if (moved.length > 0) sendParts(implementation, moved, board.id);
+  if (nets.netsChanged) design.nets = [...nets.nets];
+  if (moved.length > 0 || nets.netsChanged) {
     command = joined(command, headerCommand(name, header, { pcb: recordValueOf(design) }, []));
   }
   return { command, placed: inserts.length, said: [...said] };
@@ -235,6 +294,7 @@ export async function arrangeCommand(
   host: StylesHost,
   document: CadDocument,
   design: PcbDesign,
+  board: PcbBoard,
   header: RecordObject | undefined,
   name: string,
   { place, move }: { readonly place: readonly BoardPlacement[]; readonly move: readonly BoardMove[] },
@@ -242,7 +302,7 @@ export async function arrangeCommand(
   let command = emptyCommand(name);
   const said: string[] = [];
   if (move.length > 0) {
-    const model = await readBoard(host, document);
+    const model = await readBoard(host, document, board);
     const read = (handles: readonly string[]) => copiesOf(host, handles.map((handle) => ({ handle, cell: model.cellOf.get(handle) ?? null })));
     const parts = new Set(model.footprints.map(({ handle }) => handle));
     const matrixOf = new Map(move.filter(({ handle }) => parts.has(handle)).map(({ handle, matrix }) => [handle, matrix]));
@@ -258,7 +318,7 @@ export async function arrangeCommand(
     if (tracks.length > 0) said.push(`pcbMoveUnrouted:${tracks.length}`);
   }
   if (place.length > 0) {
-    const placed = await placeOnBoard(host, document, design, header, name, place);
+    const placed = await placeOnBoard(host, document, design, board, header, name, place);
     if (placed.placed > 0) command = joined(command, placed.command);
     said.push(...placed.said);
   }

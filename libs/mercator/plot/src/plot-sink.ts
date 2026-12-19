@@ -281,12 +281,13 @@ export abstract class PlotSink implements DrawSink {
 
   private penOf(style: DrawStyle): PenSpec {
     const named = this.namedStyle(style);
-    const key = `${style.rgb[0]},${style.rgb[1]},${style.rgb[2]}|${style.weight}|${style.linetype}|${style.pattern}|${style.layer}|${named?.name ?? ''}|${this.view.weightScale ?? 1}`;
+    const key = `${style.rgb[0]},${style.rgb[1]},${style.rgb[2]}|${style.weight}|${style.width ?? 0}|${style.linetype}|${style.pattern}|${style.layer}|${named?.name ?? ''}|${this.view.weightScale ?? 1}`;
     let pen = this.pens.get(key);
     if (pen !== undefined) return pen;
     const resolved = resolvePen(named ?? penStyleOf(this.table, style.rgb), { rgb: style.rgb, weightMm: style.weight });
     let widthMm: number;
-    if (resolved.penWeight) widthMm = resolved.weightMm;
+    if (style.width !== undefined) widthMm = Math.max(this.hairline, style.width * this.view.mmPerWorld);
+    else if (resolved.penWeight) widthMm = resolved.weightMm;
     else if (!this.lineweights || !(style.weight > 0)) widthMm = this.hairline;
     else widthMm = Math.max(this.hairline, style.weight * this.view.worldPerMm * this.view.mmPerWorld * (this.view.weightScale ?? 1));
     // A line is never thinner than the floor of an image size (D6); a plot on paper has none.

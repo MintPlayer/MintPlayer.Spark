@@ -1,7 +1,7 @@
-import { PcbStackKind, PcbStackLayer, PcbStackup, type PcbDesign } from '@mintplayer/mercator-cad';
+import { PcbStackKind, PcbStackLayer, PcbStackup, type PcbBoard } from '@mintplayer/mercator-cad';
 import { genericStackup, Stackup } from '@mintplayer/mercator-pcb';
 
-// The board's stack-up (docs/mercator_pcb_PRD.md §5.9 A1, A4, D9): the design's own when STACKUP set one, else the generic FR-4 stack-up
+// The board's stack-up (docs/mercator_pcb_PRD.md §5.9 A1, A4, D9): its own when STACKUP set one, else the generic FR-4 stack-up
 // for its copper count and thickness (stackup.pg). Its heights give a via's span its length (DRC's skew and length groups), and its
 // dielectrics the impedance of a width.
 
@@ -21,9 +21,9 @@ const STACK_KINDS: Record<string, PcbStackKind> = {
   soldermask: PcbStackKind.SolderMask,
 };
 
-/** The design's stack-up as the kernel takes it. A stack-up with another number of copper layers than the board is the preset's. */
-export function boardStackup(design: PcbDesign, copperCount: number): Stackup {
-  const own = design.stackup;
+/** A board's stack-up as the kernel takes it. A stack-up with another number of copper layers than the board is the preset's. */
+export function boardStackup(board: Pick<PcbBoard, 'rules' | 'stackup'>, copperCount: number): Stackup {
+  const own = board.stackup;
   if (own !== null && own.layers.filter((layer) => layer.kind === PcbStackKind.Copper).length === copperCount) {
     const stackup = new Stackup();
     for (const layer of own.layers) {
@@ -32,10 +32,10 @@ export function boardStackup(design: PcbDesign, copperCount: number): Stackup {
     }
     return stackup;
   }
-  return genericStackup(Math.max(1, copperCount), design.rules.boardThickness);
+  return genericStackup(Math.max(1, copperCount), board.rules.boardThickness);
 }
 
-/** A kernel stack-up as the design stores it (STACKUP's starting point when the design has none). */
+/** A kernel stack-up as a board stores it (STACKUP's starting point when the board has none). */
 export function storedStackup(stackup: Stackup): PcbStackup {
   return Object.assign(new PcbStackup(), {
     layers: stackup.layers.map((layer) =>

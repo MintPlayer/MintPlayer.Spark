@@ -127,6 +127,45 @@ describe('boundaryChange', () => {
     expect([...back.changed.keys()]).toEqual(['30']);
   });
 
+  it('gives a shape its own parts alone, not those of a new insert in the same command', () => {
+    const mark = (owner: string): RecordObject => ({ $t: 'Seqend', owner: { $h: owner } });
+    const given: string[][] = [];
+    boundaryChange(
+      command(
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 2) },
+          { op: 'put', handle: '32', record: mark('30') },
+          { op: 'put', handle: 'CE', record: mark('CC') },
+        ],
+        [
+          { op: 'put', handle: '30', record: record('Polyline3D', 1) },
+          { op: 'put', handle: '32', record: mark('30') },
+        ],
+      ),
+      (_handle, _record, parts) => {
+        given.push(parts.map(([key]) => key));
+        return null;
+      },
+    );
+    // The first state decodes to nothing, so the second is not asked for.
+    expect(given).toEqual([['32']]);
+    given.length = 0;
+    boundaryChange(
+      command(
+        [
+          { op: 'put', handle: '5', record: record('Line', 2) },
+          { op: 'put', handle: 'CE', record: mark('CC') },
+        ],
+        [{ op: 'put', handle: '5', record: record('Line', 1) }],
+      ),
+      (handle, state, parts) => {
+        given.push(parts.map(([key]) => key));
+        return decode(handle, state);
+      },
+    );
+    expect(given).toEqual([[], []]);
+  });
+
   it('ignores an added line', () => {
     const change = boundaryChange(command([{ op: 'put', handle: 'N', record: record('Line', 3) }], [{ op: 'remove', handle: 'N' }]), decode);
     expect(change.changed.size + change.removed.size).toBe(0);

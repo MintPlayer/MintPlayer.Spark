@@ -467,6 +467,17 @@ const PCB_ICONS: Readonly<Record<string, string>> = {
   pcbSilkImage: icon(path('M2 3H14V13H2Z') + ref('M4 11L7 6L9.5 9.5L11 8L13 11')),
   // §5.9 A10: the variants, two lists with a part left out of one.
   pcbVariants: icon(path('M2 4H7M2 8H7M2 12H7') + ref('M9 4H14M9 12H14M10 7L13 9M13 7L10 9')),
+  // Multi-board PRD: a board connection symbol, a wire that goes through a gap with two ends; the same with a tick; a new board beside one that
+  // is there; a part on its way to another board; a footprint with pads of two kinds; another way to build it, two sets; a layout taken over.
+  pcbBoardSymbol: icon(path('M1 8H5M11 8H15') + ref('M5 3V13M11 3V13M7 8H9') + dot(5, 8) + dot(11, 8)),
+  pcbCompleteSymbol: icon(path('M1 6H5M11 6H15') + ref('M5 2V10M11 2V10M7 6H9') + path('M5 12.5L7.5 15L12 10.5')),
+  pcbNewBoard: icon(path('M1 4H7V12H1Z') + ref('M9 4H15V12H9Z') + path('M12 6V10M10 8H14')),
+  pcbSend: icon(path('M1 3H6V13H1Z') + ref('M10 3H15V13H10Z') + path('M3.5 8H12M9.5 5.5L12 8L9.5 10.5')),
+  pcbFootprint: icon(path('M5 3H11V13H5Z') + ref('M2 5H4M2 8H4M2 11H4') + dot(13, 5) + dot(13, 8) + dot(13, 11)),
+  pcbNewImplementation: icon(path('M2 2H9V7H2Z') + ref('M2 9H5V14H2ZM6 9H9V14H6Z') + path('M13 5V11M10.5 8H15.5')),
+  pcbTakeLayout: icon(ref('M2 2H10V8H2Z') + path('M6 8V14H14V6H10') + path('M4 5H8M10 11L12 13M12 11L10 13')),
+  // Multi-board PRD D17: the connections, two boards with a connector between them.
+  pcbConnections: icon(path('M1 3H15M1 13H15') + ref('M5 3V6M8 3V6M11 3V6M5 10V13M8 10V13M11 10V13') + path('M3.5 6H12.5V10H3.5Z')),
   // §5.8 J5, J7: a reference, a sheet with another's corner on it and a link; a tie, a shape held to a point; the links, two linked rings.
   linkReference: icon(path('M2 2H10V10H2Z') + ref('M6 6H14V14H6Z')),
   linkTie: icon(path('M3 3H9V9H3Z') + ref('M9 9L13 13') + dot(13, 13)),

@@ -143,6 +143,8 @@ export function chosenSheets(settings: Pick<PlotSettings, 'sheetScope' | 'sheetN
 export interface ModelInputs {
   screenBox: Box | null;
   windowBox: Box | null;
+  /** The board in view when it stands in a layout of its own, by its block record; absent for model space. */
+  owner?: string;
 }
 
 /** The area's box, null for the extents, or `undefined` when the choice needs a box the page does not have yet. */
@@ -170,7 +172,7 @@ export function buildJob(args: {
     const window = modelWindow(settings, args.model);
     if (window === undefined) return null;
     const { widthMm, heightMm } = paperOf(settings.paper, settings.orientation);
-    list = [{ kind: 'model', window, denominator: settings.denominator > 0 ? settings.denominator : null, widthMm, heightMm, marginMm: settings.marginMm }];
+    list = [{ kind: 'model', ...(args.model.owner === undefined ? {} : { owner: args.model.owner }), window, denominator: settings.denominator > 0 ? settings.denominator : null, widthMm, heightMm, marginMm: settings.marginMm }];
   } else {
     list = chosenSheets(settings, args.sheets, args.openName).map((s) => ({ kind: 'layout', name: s.name }));
   }

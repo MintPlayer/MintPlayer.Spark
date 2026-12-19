@@ -22,7 +22,7 @@ export async function pcbFootprintCheck(host: StylesHost, document: CadDocument)
   if (design === null || design.kind !== 'Footprint' || space === null) return [];
   const owner = hex(space.handle);
   // The footprint's own entities are the board's items: its pads (a pad of the board's own), and its silkscreen by layer role.
-  const model = await readBoard(host, document);
+  const model = await readBoard(host, document, null);
   const courtyards: { id: number; part: number; designator: string; side: number; points: number[] }[] = [];
   let next = Math.max(0, ...model.handleOf.keys()) + 1;
   const handleOf = new Map(model.handleOf);
@@ -36,12 +36,12 @@ export async function pcbFootprintCheck(host: StylesHost, document: CadDocument)
   const excluded = new Map(design.exclusions.map((exclusion) => [exclusion.key, exclusion.reason]));
   const marker = (code: string, severity: 'error' | 'warning', x: number, y: number, args: readonly string[], ids: readonly number[]): PcbMarker => {
     const key = markerKey(code, '', x, y, [...args]);
-    return { code, severity, sheet: '', owner, x, y, args: [...args], handles: [...new Set(ids.map((id) => handleOf.get(id)).filter((handle): handle is string => handle !== undefined))], key, excluded: excluded.get(key) ?? null };
+    return { code, severity, sheet: '', board: null, owner, x, y, args: [...args], handles: [...new Set(ids.map((id) => handleOf.get(id)).filter((handle): handle is string => handle !== undefined))], key, excluded: excluded.get(key) ?? null };
   };
 
   const out: PcbMarker[] = [];
   const board = drcBoard({ ...model, courtyards }, new Map(), design);
-  for (const found of drc(board, drcRules(design))) {
+  for (const found of drc(board, drcRules(design, model.board))) {
     if (!FOOTPRINT_CODES.has(found.code)) continue;
     // A pad of the footprint has no designator, so DRC names it "-1": the message says "a pad of 1".
     const args = found.code === 'silkOverPad' ? found.args.map((arg, i) => (i === 0 ? arg.replace(/^-/, '') : arg)) : found.args;

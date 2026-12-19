@@ -1,4 +1,5 @@
 import {
+  addFirstBoard,
   Arc,
   Circle,
   Color,
@@ -105,6 +106,8 @@ export function designTemplate(document: CadDocument): CadDocument {
   document.header.insUnits = UnitsType.Millimeters;
   const design = new PcbDesign();
   design.kind = 'Design';
+  // One way to build it, with one board, in model space (multi-board PRD D42).
+  addFirstBoard(design);
   document.header.pcb = design;
   addLayers(document, DESIGN_LAYERS);
   addNewstrokeStyle(document);

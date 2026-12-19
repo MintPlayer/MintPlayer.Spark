@@ -1,9 +1,10 @@
 import { signal } from '@angular/core';
 import { fromRecords, type CadDocument, type CadRecords } from '@mintplayer/mercator-cad';
-import { BOARD_REFERENCE_PRESET, linkScale, linkShapeOf, linkShapes, type LinkedShapeNow, type Modification, type OutlineSource, type ReferenceChoice } from '@mintplayer/mercator-snap';
+import { BOARD_REFERENCE_PRESET, linkScale, linkShapeOf, linkShapes, type LinkedBoard, type LinkedShapeNow, type Modification, type OutlineSource, type ReferenceChoice } from '@mintplayer/mercator-snap';
 import { recordsOfDrawing } from '../../import/drawing-records';
 import type { AnnotationHost } from '../annotate/annotation-host';
 import type { LinkFacts, LinkKind } from '../annotate/annotation.protocol';
+import { boardsIn } from '../pcb/design-boards';
 import { LiveChannels, type SavedOps } from './live-channels';
 
 // A drawing's links on the page (docs/mercator_pcb_PRD.md §5.8 J5–J7, D22). A link pulls: the drawing that shows another document's
@@ -33,6 +34,9 @@ export interface LinkRow extends LinkFacts {
   readonly gone: boolean;
 }
 
+/** A link's document, with the board it is about when there are several. */
+export const linkTitle = ({ sourceName, kind, boardName }: LinkRow): string => (boardName === '' ? sourceName : kind === 'reference' ? `${sourceName} (${boardName})` : `${sourceName} → ${boardName}`);
+
 /** What the source picker chooses for: the board's edge (OUTLINE's Drawing option), a reference (XREF), or a design's enclosure (command UI PRD D56). */
 export type LinkPurpose = 'outline' | 'reference' | 'enclosure';
 
@@ -40,8 +44,16 @@ export interface LinkPicker {
   readonly purpose: LinkPurpose;
   /** The drawings to choose from; null while they load. */
   readonly rows: readonly LinkSourceRow[] | null;
-  /** XREF of a drawing, chosen: the layers it has, of which the reference shows those the user keeps checked. */
-  readonly layers?: { readonly source: LinkSourceRow; readonly names: readonly string[] };
+  /** XREF, with the document chosen: what it has to show, of which the user keeps some checked. A drawing's layers, or a design's boards. */
+  readonly parts?: LinkParts;
+}
+
+export interface LinkParts {
+  readonly of: 'layers' | 'boards';
+  readonly source: LinkSourceRow;
+  readonly list: readonly { readonly key: string; readonly name: string }[];
+  /** The keys that are checked when the list opens. */
+  readonly checked: readonly string[];
 }
 
 /** The question before printing or exporting a drawing whose links have conflicts (J7). */
@@ -67,6 +79,9 @@ export interface LinksHost {
   answerDialog(answer: unknown): void;
   /** The drawing chosen for the design's enclosure is opened. */
   openEnclosure(key: string): void;
+  text(key: string): string;
+  /** A board of the open design, as the page names it. */
+  boardName(id: number): string;
 }
 
 /** The source's records and the document made of them, read once for a pick. */
@@ -79,6 +94,9 @@ const api = (path: string): string => `/api/mercator/${path}`;
 export const linkKeyOf = (id: string): string => id.slice(id.lastIndexOf('/') + 1);
 export const linkIdOf = (key: string): string => `drawings/${key}`;
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
+
+/** The boards as a link keeps them: without a name when the design has no other. */
+const namedBoards = (read: ReadSource, boards: readonly LinkedBoard[]): LinkedBoard[] => boards.map(({ id, name }) => ({ id, name: (read.document.header.pcb?.boards.length ?? 0) > 1 ? name : '' }));
 
 /** Whether a source's time is later than the copy's. */
 export const isLater = (source: string | null, copied: string): boolean => {
@@ -153,7 +171,7 @@ export class DocumentLinks {
   async refresh(): Promise<void> {
     try {
       const [{ links }, sources] = await Promise.all([this.host.annotation.ask({ kind: 'links' }), this.readSources()]);
-      this.rows.set(links.map((facts) => linkRow(facts, sources)));
+      this.rows.set(links.map((facts) => this.rowOf(facts, sources)));
       this.listen();
     } catch {
       // The rows stay as they were.
@@ -174,7 +192,13 @@ export class DocumentLinks {
       await this.refresh();
       return;
     }
-    this.rows.set(links.map((facts) => linkRow(facts, this.sources())));
+    this.rows.set(links.map((facts) => this.rowOf(facts, this.sources())));
+  }
+
+  /** A link's row. The edge of one of this design's own boards names it as the page does. */
+  private rowOf(facts: LinkFacts, sources: ReadonlyMap<string, LinkSourceRow>): LinkRow {
+    const row = linkRow(facts, sources);
+    return facts.kind === 'boardOutline' && facts.board !== null ? { ...row, boardName: this.host.boardName(facts.board) } : row;
   }
 
   /** The drawing the next pick of an outline takes, without asking (the outline hint's "From the enclosure"); null asks. */
@@ -202,16 +226,20 @@ export class DocumentLinks {
   }
 
   /**
-   * The board of a design shown in this drawing at its origin, as XREF does, when the drawing does not show it yet (D56): what the design's
-   * Enclosure tab opened this drawing for. Answers whether it was put there.
+   * The boards of a design shown in this drawing as XREF does, beside each other, when the drawing shows none of them yet (D56): what the
+   * design's Enclosure tab opened this drawing for. `boards`: the ones that belong together (`PcbBoard.id`); none means the first
+   * implementation's. Answers whether they were put there.
    */
-  async showBoard(designKey: string): Promise<boolean> {
+  async showBoards(designKey: string, boards: readonly number[]): Promise<boolean> {
     await this.refresh();
     const row = this.sources().get(designKey);
     if (!this.host.editing() || row?.kind !== 'PcbDesign' || this.rows().some((link) => link.kind === 'reference' && link.sourceId === row.id)) return false;
     this.busy.set(true);
     try {
-      const choice = this.referenceChoice(row, [], BOARD_REFERENCE_PRESET, await this.readSource(row.key));
+      const read = await this.readSource(row.key);
+      const all = boardsIn(read.document, (key) => this.host.text(key));
+      const known = all.filter(({ id }) => boards.includes(id));
+      const choice = this.boardChoice(row, read, known.length > 0 ? known : all.filter(({ implementation }) => implementation === all[0].implementation));
       this.host.modify('linkAttach', [], { kind: 'link', op: { op: 'attach', ...choice } });
     } catch {
       this.host.say('linkSourceUnreadable', row.name);
@@ -246,7 +274,7 @@ export class DocumentLinks {
 
   /**
    * The picker's choice. For the board's edge, the drawing's closed shapes go to OUTLINE. For a reference of a PCB design, its board
-   * (J4's preset) goes to XREF; of a drawing, the picker shows the drawing's layers first.
+   * (J4's preset) goes to XREF; of a drawing, the picker shows the drawing's layers first, and of a design with several boards those.
    */
   async chosen(row: LinkSourceRow): Promise<void> {
     const picker = this.picker();
@@ -271,17 +299,24 @@ export class DocumentLinks {
         this.host.answerDialog(source);
         return;
       }
-      if (row.kind === 'PcbDesign') {
+      const boards = row.kind === 'PcbDesign' ? boardsIn(read.document, (key) => this.host.text(key)) : [];
+      if (row.kind === 'PcbDesign' && boards.length < 2) {
         this.picker.set(null);
-        this.host.answerDialog(this.referenceChoice(row, [], BOARD_REFERENCE_PRESET, read));
+        this.host.answerDialog(this.boardChoice(row, read, boards));
         return;
       }
       this.pendingReference = { row, read };
+      if (boards.length > 0) {
+        // The boards that belong together are the ones of one implementation.
+        const checked = boards.filter(({ implementation }) => implementation === boards[0].implementation).map(({ id }) => String(id));
+        this.picker.set({ ...picker, parts: { of: 'boards', source: row, list: boards.map(({ id, name }) => ({ key: String(id), name })), checked } });
+        return;
+      }
       const names = read.document.layers
         .entries()
         .map((layer) => layer.name)
         .sort((a, b) => a.localeCompare(b));
-      this.picker.set({ ...picker, layers: { source: row, names } });
+      this.picker.set({ ...picker, parts: { of: 'layers', source: row, list: names.map((name) => ({ key: name, name })), checked: names } });
     } catch {
       this.picker.set(null);
       this.host.say('linkSourceUnreadable', row.name);
@@ -291,17 +326,26 @@ export class DocumentLinks {
     }
   }
 
-  /** XREF of a drawing: the layers the reference shows, chosen. */
-  layersChosen(layers: readonly string[]): void {
+  /** XREF: the layers or the boards that are shown, chosen by their keys. */
+  partsChosen(keys: readonly string[]): void {
     const pending = this.pendingReference;
+    const parts = this.picker()?.parts;
     this.pendingReference = null;
     this.picker.set(null);
-    if (pending === null) return;
-    this.host.answerDialog(layers.length === 0 ? null : this.referenceChoice(pending.row, layers, '', pending.read));
+    if (pending === null || parts === undefined) return;
+    if (keys.length === 0) return this.host.answerDialog(null);
+    if (parts.of === 'layers') return this.host.answerDialog(this.referenceChoice(pending.row, pending.read, { layers: keys }));
+    this.host.answerDialog(this.boardChoice(pending.row, pending.read, boardsIn(pending.read.document, (key) => this.host.text(key)).filter(({ id }) => keys.includes(String(id)))));
   }
 
-  private referenceChoice(row: LinkSourceRow, layers: readonly string[], preset: string, read: ReadSource): ReferenceChoice {
-    return { source: { id: row.id, name: row.name, modified: row.modifiedAt ?? new Date().toISOString() }, layers, preset, records: read.records };
+  /** The board of a design, by name only when the design has several. */
+  private boardChoice(row: LinkSourceRow, read: ReadSource, boards: readonly LinkedBoard[]): ReferenceChoice {
+    return this.referenceChoice(row, read, { preset: BOARD_REFERENCE_PRESET, boards: namedBoards(read, boards) });
+  }
+
+  private referenceChoice(row: LinkSourceRow, read: ReadSource, shown: { readonly layers?: readonly string[]; readonly preset?: string; readonly boards?: readonly LinkedBoard[] }): ReferenceChoice {
+    const source = { id: row.id, name: row.name, modified: row.modifiedAt ?? new Date().toISOString() };
+    return { source, layers: shown.layers ?? [], preset: shown.preset ?? '', boards: shown.boards ?? [], records: read.records };
   }
 
   /** The picker closed without a choice: the command's form is dismissed. */
@@ -320,16 +364,16 @@ export class DocumentLinks {
 
   setFrozen(row: LinkRow, frozen: boolean): void {
     if (!this.host.editing()) return;
-    if (row.kind === 'boardOutline') this.host.modify('linkFreeze', [], { kind: 'pcb', op: { op: 'outlineFreeze', sourceId: row.sourceId, frozen } });
-    else this.host.modify('linkFreeze', [], { kind: 'link', op: { op: 'freeze', sourceId: row.sourceId, frozen } });
+    if (row.kind === 'boardOutline') this.host.modify('linkFreeze', [], { kind: 'pcb', board: row.board ?? undefined, op: { op: 'outlineFreeze', sourceId: row.sourceId, frozen } });
+    else if (row.block !== null) this.host.modify('linkFreeze', [], { kind: 'link', op: { op: 'freeze', block: row.block, frozen } });
     void this.refreshSoon();
   }
 
   /** Detach: the link let go; what it copied stays as the drawing's own. */
   detach(row: LinkRow): void {
     if (!this.host.editing()) return;
-    if (row.kind === 'boardOutline') this.host.modify('linkDetach', [], { kind: 'pcb', op: { op: 'outlineDetach', sourceId: row.sourceId } });
-    else this.host.modify('linkDetach', [], { kind: 'link', op: { op: 'detach', sourceId: row.sourceId } });
+    if (row.kind === 'boardOutline') this.host.modify('linkDetach', [], { kind: 'pcb', board: row.board ?? undefined, op: { op: 'outlineDetach', sourceId: row.sourceId } });
+    else if (row.block !== null) this.host.modify('linkDetach', [], { kind: 'link', op: { op: 'detach', block: row.block } });
     void this.refreshSoon();
   }
 
@@ -345,7 +389,7 @@ export class DocumentLinks {
     const source = sources.get(linkKeyOf(sourceId));
     const due = links.filter((link) => link.sourceId === sourceId && !link.frozen && (!onlyLater || isLater(source?.modifiedAt ?? null, link.modified)));
     if (source === undefined || due.length === 0) {
-      this.rows.set(links.map((facts) => linkRow(facts, sources)));
+      this.rows.set(links.map((facts) => this.rowOf(facts, sources)));
       return;
     }
     this.busy.set(true);
@@ -353,10 +397,10 @@ export class DocumentLinks {
       const read = await this.readSource(source.key);
       const modified = source.modifiedAt ?? new Date().toISOString();
       for (const link of due) {
-        if (link.kind === 'boardOutline') this.host.modify('linkUpdate', [], { kind: 'pcb', op: { op: 'outlineUpdate', sourceId, modified, shapes: this.shapesNow(read.document, link.handles) } });
+        if (link.kind === 'boardOutline') this.host.modify('linkUpdate', [], { kind: 'pcb', board: link.board ?? undefined, op: { op: 'outlineUpdate', sourceId, modified, shapes: this.shapesNow(read.document, link.handles) } });
       }
       // The worker updates every reference of the source in one step.
-      if (due.some((link) => link.kind === 'reference')) this.host.modify('linkUpdate', [], { kind: 'link', op: { op: 'update', sourceId, modified, later: isLater(modified, sources.get(this.host.drawingKey())?.modifiedAt ?? ''), records: read.records } });
+      if (due.some((link) => link.kind === 'reference')) this.host.modify('linkUpdate', [], { kind: 'link', op: { op: 'update', sourceId, modified, later: isLater(modified, sources.get(this.host.drawingKey())?.modifiedAt ?? ''), boards: namedBoards(read, boardsIn(read.document, (key) => this.host.text(key))), records: read.records } });
     } catch {
       this.host.say('linkSourceUnreadable', source.name);
     } finally {

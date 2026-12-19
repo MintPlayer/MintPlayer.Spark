@@ -12,7 +12,7 @@
     (dragleave)="fileOver.set(null)"
     (drop)="dropFile($event, sketch)"
     [appSketchPane]="sketch"
-    [attr.data-sketch]="sketch.model ? 'model' : sketch.layout.owner"
+    [attr.data-sketch]="sketch.kind === 'model' ? 'model' : sketch.layout?.owner"
     [attr.data-sketch-active]="sketch === activeSketch() ? '' : null"
   >
     <!-- Focusable, so Shift+F10 and the menu key open a shape's menu (§5.54). -->
@@ -35,6 +35,10 @@
             <bs-dropdown-item [value]="action.name" [disabled]="!shapeActionEnabled(action.name)" [attr.data-shape-menu]="action.name">
               {{ action.label | resolveTranslation }}<span class="alias">{{ shapeActionAlias(action.name) }}</span>
             </bs-dropdown-item>
+          }
+          <!-- A design's part, wire or board connection symbol (multi-board PRD D8, D42, D44). -->
+          @for (entry of menuDesign(); track entry) {
+            <bs-dropdown-item [value]="'command:' + entry" [attr.data-shape-menu]="entry">{{ 'app.cmd' + entry.charAt(0).toUpperCase() + entry.slice(1) | t }}</bs-dropdown-item>
           }
           @if (menuAnnotation() === 'dimension') {
             <!-- A dimension (annotation PRD D4, D5, D23): its text, its arrows, its style, its look, its link. -->
@@ -82,6 +86,9 @@
         [attr.data-pcb-unfitted]="pcb.crosses"
       >
         <g [attr.transform]="pcbOverlay.placeOf(sketch)()">
+          @for (part of pcb.parts; track part.color) {
+            <path class="part" [attr.d]="part.d" [attr.fill]="part.color" [attr.stroke]="part.color" [attr.data-pcb-part-frames]="part.count" />
+          }
           <path class="ratsnest" [attr.d]="pcb.ratsnest" />
           <path class="unfitted" [attr.d]="pcb.unfitted" />
           <path class="open" [attr.d]="pcb.open" [attr.data-pcb-outline-open]="pcb.open === '' ? null : ''" />
@@ -295,7 +302,15 @@
     <app-height-choice [x]="m.x" [y]="m.y" [choice]="m.choice" [scale]="lengthScale()" (chosen)="heightChosen($event)" />
   }
   @if (padTip(); as tip) {
-    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>{{ tip.name }}<br />{{ tip.net || ('app.pcbPadNoNet' | t) }}</div>
+    <div class="comment-tip above" [style.left.px]="tip.x" [style.top.px]="tip.y" data-pad-tip>
+      @if (tip.name !== '') {
+        <div>{{ tip.name }}</div>
+      }
+      <div>{{ tip.net }}</div>
+      @for (line of tip.lines; track $index) {
+        <div class="joins" data-net-joins>{{ line }}</div>
+      }
+    </div>
   }
   @if (commentTip(); as tip) {
     <!-- Styles PRD D42: a shape's comment on hover (desktop). -->
@@ -306,8 +321,9 @@
     <app-command-review [review]="asked" [note]="reviewNote()" (answered)="submitCommand($event)" data-viewer-review />
   }
   @if (outlineHint(); as hint) {
-    <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7), or with one that does not close (D37): what to do first. -->
-    <app-pcb-outline-hint [class.beside]="hint !== 'empty'" [looseEnds]="pcbOverlay.view()?.openEnds?.length ?? 0" (showEnd)="showOpenEnd()" [enclosure]="enclosures.drawings().length > 0" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" (fromEnclosure)="outlineFromEnclosure()" [attr.data-pcb-outline-hint]="hint" />
+    <!-- A design's board without an outline (docs/mercator_command_ui_PRD.md D7), with one that does not close (D37), or with a second beside it
+         (docs/mercator_multi_board_PRD.md F1): what to do first. -->
+    <app-pcb-outline-hint [class.beside]="hint !== 'empty'" [second]="hint === 'second'" (split)="pcbBoards.splitOutline()" [looseEnds]="looseEnds()" (showEnd)="showOpenEnd()" [enclosure]="enclosures.drawings().length > 0" (draw)="runCommand('pcbOutline')" (fromDrawing)="outlineFromDrawing()" (fromEnclosure)="outlineFromEnclosure()" [attr.data-pcb-outline-hint]="hint" />
   }
   @if (snapMenu(); as m) {
     <!-- Shift + right click (§5.39): the object snap for the next point only. -->
@@ -698,8 +714,10 @@
     <!-- The layouts (§5.23), model space first: Pythagoras' drawings, as one group of buttons in a toolbar of their own
          (owner, §5.54 and §5.56 D91). -->
     <bs-button-group class="layout-buttons" [label]="'app.windowLayouts' | t" data-bs-theme="dark" data-viewer-layouts>
-      @for (design of enclosures.designs(); track design.key) {
-        <!-- An enclosure (docs/mercator_command_ui_PRD.md D56): its design's own tabs first, so the two drawings read as one. -->
+      <!-- An enclosure (docs/mercator_command_ui_PRD.md D56): its design's own tabs first, so the two drawings read as one. Of several designs each
+           has one tab by its name, with those in a menu (docs/mercator_multi_board_PRD.md F2). -->
+      @if (enclosures.designs().length === 1) {
+        @let design = enclosures.designs()[0];
         @for (view of designViews; track view.view) {
           <a
             [color]="colors.secondary"
@@ -714,6 +732,18 @@
             }
             {{ view.text | t }}
           </a>
+        }
+      } @else {
+        @for (design of enclosures.designs(); track design.key) {
+          <button type="button" [color]="colors.secondary" [title]="'app.enclosureDesignTitle' | t" [attr.data-viewer-design]="design.name">
+            <spark-icon name="tool-pcbBoardExport" />
+            {{ design.name }}
+            <bs-dropdown-menu *bsDropdown [maxHeight]="menuHeight()" (itemSelect)="openDesign(design, $event.value)">
+              @for (view of designViews; track view.view) {
+                <bs-dropdown-item [value]="view.view" [attr.data-viewer-design-view]="view.view">{{ view.text | t }}</bs-dropdown-item>
+              }
+            </bs-dropdown-menu>
+          </button>
         }
       }
       @for (tab of layoutTabs(); track tab.layout.owner) {
@@ -732,7 +762,7 @@
           @if (layout.model && isDesign()) {
             <spark-icon name="tool-pcbBoardExport" />
           }
-          {{ layout.model ? modelName() : layout.name }}
+          {{ layoutName(layout) }}
         </button>
       }
       @if (isDesign() && barsOutside()) {
@@ -746,7 +776,7 @@
             [color]="colors.secondary"
             [routerLink]="['/d', enclosure.id]"
             queryParamsHandling="preserve"
-            [state]="{ boardOf: key() }"
+            [state]="enclosureState()"
             [title]="('app.enclosureTabTitle' | t) + ' (' + enclosure.name + ')'"
             [attr.data-viewer-enclosure]="enclosure.name"
           >
@@ -776,7 +806,7 @@
               [attr.data-open]="openSketches().has(layout.owner)"
             >
               <spark-icon [name]="openSketches().has(layout.owner) ? 'check2-square' : 'square'" />
-              {{ layout.model ? modelName() : layout.name }}
+              {{ layoutName(layout) }}
             </bs-dropdown-item>
           }
         </bs-dropdown-menu>
@@ -921,7 +951,7 @@
 <app-import-points-dialog [(open)]="importPointsOpen" [host]="importPoints" [codes]="surveyCodes" [dropped]="importPointsFile()" (imported)="pointsImported($event)" />
 <app-layers-panel
   [(open)]="layersOpen"
-  [layers]="layers()"
+  [layers]="layersHere()"
   [space]="layerSpace()"
   [current]="toolLayer()?.name ?? null"
   [(dim)]="dimOtherLayers"
@@ -995,13 +1025,38 @@
 <app-pcb-stackup-dialog [open]="dialog() === pcbStackupDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <app-pcb-lengths-dialog [open]="dialog() === pcbLengthsDialog" [facts]="pcbAdvancedFacts()" (dismissed)="answerDialog(null)" />
 <app-pcb-variants-dialog [open]="dialog() === pcbVariantsDialog" [facts]="pcbAdvancedFacts()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
+<!-- Multi-board PRD D2, D8, D42, D43: a board or an implementation, parts to another board, a layout taken over, another footprint. -->
+<app-pcb-send-dialog [open]="dialog() === pcbSendDialog" [facts]="pcbBoards.block()" [boards]="pcbBoards.rows()" (lit)="pcbBoards.light($event)" (submitted)="sent($event)" (dismissed)="sent(null)" />
+<app-pcb-board-form-dialog
+  [open]="dialog() === pcbBoardDialog"
+  [about]="pcbBoards.about()"
+  [boards]="pcbBoards.rows()"
+  [implementations]="pcbBoards.implementations()"
+  (submitted)="answerBoardForm($event)"
+  (dismissed)="answerDialog(null)"
+/>
+<app-pcb-take-layout-dialog
+  [open]="dialog() === pcbTakeLayoutDialog"
+  [boards]="pcbBoards.others()"
+  [facts]="pcbBoards.layout()"
+  (asked)="pcbBoards.askLayout($event)"
+  (submitted)="answerDialog($event)"
+  (dismissed)="answerDialog(null)"
+/>
+<app-pcb-footprint-dialog
+  [open]="dialog() === pcbFootprintDialog"
+  [facts]="pcbBoards.footprints()"
+  [implementation]="pcbBoards.implementationInView()"
+  (submitted)="answerDialog($event)"
+  (dismissed)="answerDialog(null)"
+/>
 <!-- PCB PRD §5.10 T6: a footprint's 3D body, its model a file of the footprint drawing. -->
 <app-pcb-body3d-dialog [open]="dialog() === pcbBody3dDialog" [facts]="pcbBody3d()" [drawingKey]="key()" (submitted)="answerDialog($event)" (dismissed)="answerDialog(null)" />
 <!-- PCB PRD §5.7 F4-F6: the fab's files, the BOM editor, the board as a drawing. -->
-<app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
+<app-pcb-fab-dialog [open]="pcbOutputs.fabOpen()" [facts]="pcbOutputs.fabFacts()" [checks]="pcbOutputs.fabChecks()" [busy]="pcbOutputs.busy()" [boards]="pcbOutputs.fabBoards()" [board]="pcbOutputs.fabBoard()" [bare]="pcbOutputs.fabBare()" (boardChange)="pcbOutputs.fabBoard.set($event)" (submitted)="pcbOutputs.makeFab($event)" (dismissed)="pcbOutputs.fabOpen.set(false)" />
 <app-pcb-bom-dialog [open]="pcbOutputs.bomOpen()" [parts]="pcbOutputs.bomParts()" (submitted)="pcbOutputs.editBom($event)" (dismissed)="pcbOutputs.bomOpen.set(false)" />
 <!-- PCB PRD §5.8 J5-J7: the document a link copies from, and the question before an output of a drawing whose links are not up to date. -->
-<app-link-source-dialog [picker]="links.picker()" [busy]="links.busy()" (chosen)="links.chosen($event)" (layersChosen)="links.layersChosen($event)" (dismissed)="links.dismissed()" />
+<app-link-source-dialog [picker]="links.picker()" [busy]="links.busy()" (chosen)="links.chosen($event)" (partsChosen)="links.partsChosen($event)" (dismissed)="links.dismissed()" />
 <app-enclosure-dialog [open]="enclosureAsk()" [busy]="enclosureBusy()" [failed]="enclosureFailed()" (make)="makeEnclosure()" (choose)="chooseEnclosure()" (dismissed)="enclosureAsk.set(false)" />
 <app-leave-ask [open]="leaveAsk() !== null" [name]="name()" (answered)="answerLeave($event)" />
 <app-link-output-ask [ask]="links.asking()" (answered)="links.answerAsk($event)" (showLinks)="showLinksFromAsk()" />

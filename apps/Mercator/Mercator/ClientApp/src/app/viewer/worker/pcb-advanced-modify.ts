@@ -1,5 +1,6 @@
 import {
   addEntitiesCommand,
+  boardCopperLayers,
   currentLayer,
   eraseCommand,
   Hatch,
@@ -29,6 +30,7 @@ import {
   XYZ,
   type CadDocument,
   type Command,
+  type PcbBoard,
   type PcbComponent,
   type PcbDesign,
   type PcbPart,
@@ -57,6 +59,8 @@ export interface AdvancedContext {
   readonly document: CadDocument;
   /** The design as the head stores it, changed in place by a change of its data. */
   readonly design: PcbDesign;
+  /** The board the change is about, one of the design's. */
+  readonly board: PcbBoard;
   /** The block the command runs in: the sheet's, or the board's. */
   readonly owner: string;
   readonly name: string;
@@ -162,7 +166,7 @@ export function teardropInput(model: BoardModel, clearance: number): TeardropInp
 
 /** The change an op makes, as a command; a message when it is refused, null when it changes nothing. */
 export async function advancedModify(context: AdvancedContext, op: AdvancedOp): Promise<Command | string | null> {
-  const { host, document, design, owner, name } = context;
+  const { host, document, design, board, owner, name } = context;
   const ownerBlock = document.blockRecords.entries().find((record) => hex(record.handle) === owner);
 
   if (op.op === 'sheetSymbol') {
@@ -183,7 +187,7 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
   }
 
   if (op.op === 'pinSwap') {
-    if (design.frozen) return 'pcbFrozen';
+    if (design.boards.every(({ frozen }) => frozen)) return 'pcbFrozen';
     const copies = await placedParts(host);
     const picked = copies.find((copy) => copy.records[0][0] === op.handle)?.entity.pcb?.part;
     if (picked === undefined || picked === null) return 'pcbSwapNoPart';
@@ -206,7 +210,7 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
   }
 
   if (op.op === 'gateSwap') {
-    if (design.frozen) return 'pcbFrozen';
+    if (design.boards.every(({ frozen }) => frozen)) return 'pcbFrozen';
     const copies = await placedParts(host);
     const [a, b] = [op.a, op.b].map((handle) => copies.find((copy) => copy.records[0][0] === handle));
     const insertA = a?.entity;
@@ -234,26 +238,26 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
     line.isClosed = true;
     const { noTracks, noVias, noPours, noParts, copper } = op.keepOut;
     line.pcb = Object.assign(new PcbShape(), { keepOut: Object.assign(new PcbKeepOut(), { noTracks, noVias, noPours, noParts, copper }) });
-    return addToBoard(host, document, name, [{ entity: line, layer: layerOfRole(document, PcbLayerRole.KeepOut) ?? currentLayer(document) }]);
+    return addToBoard(host, document, board, name, [{ entity: line, layer: layerOfRole(document, PcbLayerRole.KeepOut) ?? currentLayer(document) }]);
   }
 
   if (op.op === 'teardrops') {
-    const model = await readBoard(host, document);
+    const model = await readBoard(host, document, board);
     // The teardrops there are go first: they are made again from the tracks as they are now.
     const old = model.teardrops.map(({ handle }) => ({ handle, cell: model.cellOf.get(handle) ?? null }));
     let command: Command | null = null;
     if (old.length > 0) command = eraseCommand(name, (await host.readShapes(old, true)).map(({ records }) => records));
     if (!op.add) return command ?? 'pcbTeardropsNone';
-    const drops = makeTeardrops(teardropInput(model, design.rules.minClearance));
+    const drops = makeTeardrops(teardropInput(model, board.rules.minClearance));
     const placed = drops.map((drop) => {
       const ring: [number, number][] = [];
       for (let i = 0; i + 1 < drop.points.length; i += 2) ring.push([drop.points[i], drop.points[i + 1]]);
       const hatch = fillEntity({ kind: 'fill', rings: [ring] }) as Hatch;
       hatch.pcb = Object.assign(new PcbShape(), { net: drop.net, teardrop: true });
-      return { entity: hatch, layer: copperLayer(document, Number(drop.layer)) };
+      return { entity: hatch, layer: copperLayer(document, board, Number(drop.layer)) };
     });
     context.said.push(`pcbTeardropsMade:${placed.length}`);
-    const added = addToBoard(host, document, name, placed);
+    const added = addToBoard(host, document, board, name, placed);
     return command === null ? added : joined(command, added);
   }
 
@@ -300,14 +304,14 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
 
   if (op.op === 'stackup') {
     if (op.layers === null) {
-      if (design.stackup === null) return null;
-      design.stackup = null;
+      if (board.stackup === null) return null;
+      board.stackup = null;
       return context.designCommand();
     }
-    const copperCount = document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Copper).length;
+    const copperCount = boardCopperLayers(document, board).length;
     if (op.layers.filter((layer) => layer.kind === PcbStackKind.Copper).length !== copperCount) return 'pcbStackupCopperCount';
     let copper = 0;
-    design.stackup = Object.assign(new PcbStackup(), {
+    board.stackup = Object.assign(new PcbStackup(), {
       layers: op.layers.map((layer) =>
         Object.assign(new PcbStackLayer(), {
           kind: layer.kind as PcbStackKind,
@@ -354,11 +358,11 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
 
   // §5.10 T7: the mask's and the silkscreen's colours, a name of the 3D view's tables or #rrggbb; anything else keeps the colour.
   if (op.op === 'boardColors') {
-    const mask = boardColor(op.mask, MASK_COLORS) ?? design.rules.maskColor;
-    const silk = boardColor(op.silk, SILK_COLORS) ?? design.rules.silkColor;
-    if (mask === design.rules.maskColor && silk === design.rules.silkColor) return null;
-    design.rules.maskColor = mask;
-    design.rules.silkColor = silk;
+    const mask = boardColor(op.mask, MASK_COLORS) ?? board.rules.maskColor;
+    const silk = boardColor(op.silk, SILK_COLORS) ?? board.rules.silkColor;
+    if (mask === board.rules.maskColor && silk === board.rules.silkColor) return null;
+    board.rules.maskColor = mask;
+    board.rules.silkColor = silk;
     return context.designCommand();
   }
 
@@ -369,5 +373,5 @@ export async function advancedModify(context: AdvancedContext, op: AdvancedOp): 
     entity: fillEntity({ kind: 'fill', rings: [polygon.outer, ...polygon.holes].map((ring) => ring.map(([x, y]) => [x, y] as const)) }),
     layer,
   }));
-  return placed.length === 0 ? null : addToBoard(host, document, name, placed);
+  return placed.length === 0 ? null : addToBoard(host, document, board, name, placed);
 }

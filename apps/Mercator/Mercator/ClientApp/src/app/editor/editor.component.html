@@ -19,6 +19,7 @@
     (boardRequested)="showWindow(boardPane)"
     (partsRequested)="showWindow(partsPane)"
     (board3dRequested)="showWindow(board3dPane)"
+    (connectionsRequested)="showWindow(connectionsPane)"
     (linksRequested)="showWindow(linksPane)"
     (layoutAsked)="sketchAsked($event.owner, $event.beside, $event.keepTool === true)"
   />
@@ -105,7 +106,7 @@
           <app-layer-list
             class="layers-window"
             [class.board]="v.layerSpace() === 'board'"
-            [layers]="v.layers()"
+            [layers]="v.layersHere()"
             [space]="v.layerSpace()"
             [current]="v.toolLayer()?.name ?? null"
             [dim]="v.dimOtherLayers()"
@@ -134,6 +135,8 @@
           [checking]="v.pcbChecking()"
           [design]="drawingKind() === 'PcbDesign' || drawingKind() === 'PcbFootprint'"
           [links]="v.linkIssues()"
+          [boardName]="v.pcbBoards.markerBoard"
+          [withNames]="v.pcbBoards.withNames"
           (run)="v.runErc()"
           (show)="v.showMarker($event)"
           (exclude)="v.excludeMarker($event)"
@@ -153,6 +156,10 @@
           (units)="v.setBoardUnits($event)"
           [enclosure]="v.enclosures.drawings().length > 0 ? v.enclosures.shown() : null"
           (enclosureChange)="v.enclosures.setShown($event)"
+          [boards]="v.pcbBoards"
+          (form)="v.boardForm($event)"
+          (command)="v.runTool($event)"
+          (send)="v.sendParts([$event])"
           [attr.data-tool-window]="pane"
         />
       }
@@ -165,6 +172,11 @@
       <!-- PCB PRD §5.10 T7: the board in 3D; the panel asks the viewer for the board again after each edit of the design. -->
       @if (open().has(pane) && viewer(); as v) {
         <app-pcb-board3d-panel [viewer]="v" [edits]="v.pcbEdits()" [attr.data-tool-window]="pane" />
+      }
+    } @else if (pane === connectionsPane) {
+      <!-- Multi-board PRD D17: what joins the design's boards; the worker says it with the board's state, after each edit. -->
+      @if (open().has(pane) && viewer(); as v) {
+        <app-pcb-connections-panel [state]="v.pcbBoard()" [boards]="v.pcbBoards" [attr.data-tool-window]="pane" />
       }
     } @else if (pane === linksPane) {
       <!-- PCB PRD §5.8 J7: the links the drawing holds; the viewer keeps their rows, read again after each edit. -->

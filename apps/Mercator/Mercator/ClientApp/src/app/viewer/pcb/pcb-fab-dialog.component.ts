@@ -12,7 +12,7 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
 import type { PcbFabFacts } from '../annotate/annotation.protocol';
-import { FAB_HOUSES, type FabChecks, type FabChoice } from './pcb-outputs';
+import { FAB_HOUSES, type FabChecks, type FabChoice, type OutputBoard } from './pcb-outputs';
 import { typedLength } from './pcb-zone-dialog.component';
 
 /** A fab as the form names it: the fabs by their own names, the plain set by a translated one. */
@@ -63,6 +63,12 @@ export class PcbFabDialogComponent {
   readonly facts = input<PcbFabFacts | null>(null);
   readonly checks = input<FabChecks | null>(null);
   readonly busy = input(false);
+  /** The boards to choose from, and the one whose files are made: null for every one of them (multi-board PRD D32). */
+  readonly boards = input<readonly OutputBoard[]>([]);
+  readonly board = input<number | null>(null);
+  /** The boards among those that have no outline. */
+  readonly bare = input<readonly string[]>([]);
+  readonly boardChange = output<number | null>();
   readonly submitted = output<FabChoice>();
   readonly dismissed = output<void>();
 
@@ -109,7 +115,8 @@ export class PcbFabDialogComponent {
       ipcD356: this.ipcD356(),
       gerberX3: this.gerberX3(),
       ipc2581: this.ipc2581(),
-      rotationOffsets: typedOffsets(this.offsets()),
+      // The turns of footprints that are not in this list, those of another board, stay as they are.
+      rotationOffsets: { ...Object.fromEntries((this.facts()?.rotationOffsets ?? []).filter(({ footprint }) => !(footprint in this.offsets())).map(({ footprint, degrees }) => [footprint, degrees])), ...typedOffsets(this.offsets()) },
     });
   }
 }

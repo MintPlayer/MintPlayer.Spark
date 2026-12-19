@@ -6,9 +6,28 @@
       @if (facts(); as f) {
         <p class="note">{{ 'app.pcbFabNote' | t }}</p>
         @if (!f.outlined) {
-          <bs-alert color="warning" data-pcb-fab-no-outline>{{ 'app.pcbFabNoOutline' | t }}</bs-alert>
+          <bs-alert color="warning" data-pcb-fab-no-outline>
+            @if (boards().length > 1) {
+              {{ 'app.pcbFabNoOutlines' | t }} {{ bare().join(', ') }}
+            } @else {
+              {{ 'app.pcbFabNoOutline' | t }}
+            }
+          </bs-alert>
         }
         <bs-grid stopFullWidthAt="never">
+          @if (boards().length > 1) {
+            <div bsRow class="field">
+              <label [xxs]="12" [sm]="5" for="pcb-fab-board">{{ 'app.pcbFabBoard' | t }}</label>
+              <div [xxs]="12" [sm]="7">
+                <bs-select id="pcb-fab-board" [title]="'app.pcbFabBoardTitle' | t" [ngModel]="board()" (ngModelChange)="boardChange.emit($event)" data-pcb-fab-board>
+                  @for (option of boards(); track option.id) {
+                    <option [ngValue]="option.id">{{ option.name }}</option>
+                  }
+                  <option value="">{{ 'app.pcbFabAllBoards' | t }}</option>
+                </bs-select>
+              </div>
+            </div>
+          }
           <div bsRow class="field">
             <label [xxs]="12" [sm]="5" for="pcb-fab-house">{{ 'app.pcbFabHouse' | t }}</label>
             <div [xxs]="12" [sm]="7">
@@ -64,7 +83,7 @@
             <tbody>
               @for (footprint of f.footprints; track footprint) {
                 <tr [attr.data-pcb-fab-offset]="footprint">
-                  <td>{{ footprint }}</td>
+                  <td class="footprint">{{ footprint }}</td>
                   <td>
                     <input type="text" inputmode="decimal" autocomplete="off" placeholder="0" [title]="'app.pcbFabDegreesTitle' | t" [value]="offsets()[footprint] ?? ''" (input)="setOffset(footprint, $any($event.target).value)" (keydown.enter)="$event.preventDefault(); apply()" />
                   </td>

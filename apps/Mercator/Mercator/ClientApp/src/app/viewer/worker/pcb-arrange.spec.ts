@@ -54,9 +54,10 @@ const BOARD = `${head}<board><plain>
 const documentOf = (host: SurveyHost): CadDocument => host.view.builder.entities([]).document;
 const designOf = (host: SurveyHost) => documentOf(host).header.pcb!;
 const headerOf = (host: SurveyHost) => host.view.contentHead.document['header'] as RecordObject | undefined;
-const facts = (host: SurveyHost, selected: readonly string[] = []) => arrangeFacts(host, documentOf(host), designOf(host), selected);
-const arrange = (host: SurveyHost, op: Partial<Parameters<typeof arrangeCommand>[5]>) => arrangeCommand(host, documentOf(host), designOf(host), headerOf(host), 'Place all', { place: [], move: [], ...op });
-const board = (host: SurveyHost) => readBoard(host, documentOf(host));
+const boardOf = (host: SurveyHost) => designOf(host).boards[0];
+const facts = (host: SurveyHost, selected: readonly string[] = []) => arrangeFacts(host, documentOf(host), designOf(host), boardOf(host), selected);
+const arrange = (host: SurveyHost, op: Partial<Parameters<typeof arrangeCommand>[6]>) => arrangeCommand(host, documentOf(host), designOf(host), boardOf(host), headerOf(host), 'Place all', { place: [], move: [], ...op });
+const board = (host: SurveyHost) => readBoard(host, documentOf(host), boardOf(host));
 const rounded = (values: readonly number[]): number[] => values.map((value) => Math.round(value * 100) / 100);
 
 function opened(schematic: string, layout: string): SurveyHost {

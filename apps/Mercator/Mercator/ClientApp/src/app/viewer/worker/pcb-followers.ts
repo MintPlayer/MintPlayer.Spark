@@ -1,8 +1,11 @@
 import {
   addEntitiesCommand,
+  boardOfOwner,
   currentLayer,
+  designAfter,
   eraseCommand,
   headerCommand,
+  isDesignPiece,
   layerOfRole,
   Line,
   newEntitiesCommand,
@@ -20,16 +23,20 @@ import {
   type Command,
   type Entity,
   type Operation,
+  type PcbDesign,
   type RecordObject,
   type RecordValue,
 } from '@mintplayer/mercator-cad';
 import { junctionsNeeded, Schematic } from '@mintplayer/mercator-pcb';
 import { isPcbDesign, sheetsOf } from '@mintplayer/mercator-snap';
-import { joined, type StylesHost } from '../styles/styles-host';
-import { applyBoardPlan, boardOwner, boardPlan } from './pcb-board';
+import { emptyCommand, joined, type StylesHost } from '../styles/styles-host';
+import { boardOwner, designPlan, onBoard } from './pcb-board';
+import { applyDesignPlan } from './pcb-board-apply';
 import { arrangePorts } from './pcb-advanced-modify';
+import { symbolNamesCommand } from './pcb-board-symbols';
 import { componentBlocks } from './pcb-library';
-import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
+import { addSheet, connectionPoints, isSchematicItem, isWire, newSheetIndex, pointKey, samePoint, sheetItems, type SheetPoint } from './pcb-sheet';
+import { connectorParts } from './pcb-wiring';
 
 // The schematic's followers (docs/mercator_pcb_PRD.md §5.5 C4), in the command that changes the sheet, so one undo takes back both:
 // - a wire stays on what it ended on: a moved gate, label, junction or flag takes the wire ends at its old points to its new ones
@@ -38,7 +45,7 @@ import { addSheet, connectionPoints, isSchematicItem, isWire, pointKey, samePoin
 //   and a dot that fewer than two wires or pins touch any more is taken away. A dot the user put where two wires cross stays: it is
 //   what joins them.
 
-const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol']);
+const SCHEMATIC_TYPES = new Set(['Line', 'Insert', 'PcbJunction', 'PcbLabel', 'PcbNoConnect', 'PcbSheetSymbol', 'PcbBoardSymbol']);
 
 /** The last state of each handle a command's operations leave: its record, or null when it is removed. */
 function finalStates(operations: readonly Operation[]): Map<string, RecordObject | null> {
@@ -105,14 +112,14 @@ export function withReferredRecords(given: readonly (readonly [string, RecordObj
 }
 
 /**
- * The command with its followers in it: the sheet's (wires and junctions), then the board's (§5.6 B2, D4). The command alone when it
+ * The command with its followers in it: the sheet's (wires and junctions), then the boards' (§5.6 B2, D4). The command alone when it
  * changes nothing of a schematic, or the drawing is no design.
  */
 export async function pcbFollowersInCommand(host: StylesHost, owner: string, command: Command): Promise<Command> {
   const document: CadDocument = host.view.builder.entities([]).document;
   if (!isPcbDesign(document)) return command;
   command = changedLocally(host, document, owner, command);
-  const followed = owner === boardOwner(document) ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
+  const followed = boardOfOwner(document, owner) !== null ? command : await portFollowers(host, document, owner, await sheetFollowers(host, document, owner, command));
   return boardFollowers(host, document, followed);
 }
 
@@ -174,16 +181,14 @@ async function portFollowers(host: StylesHost, document: CadDocument, owner: str
 const hex = (handle: number): string => handle.toString(16).toUpperCase();
 
 /**
- * The board kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
+ * The boards kept in step (§5.6 B2): after a command that changes the schematic or the design's data, the footprints of deleted parts
  * go, a part's new footprint choice swaps its block, the pads take their new nets, the copper of a net that is gone follows the net
- * that took its pads, and the design's nets follow, in the same command. Nothing while the design is frozen (D4): the page counts
- * what waits. A failure returns the command alone, and says so with its reason (followups PRD D2): it used to pass in silence, and
+ * that took its pads, and the design's nets follow, in the same command. A frozen board is left as it is (D4): the page counts what waits. A failure returns the command alone, and says so with its reason (followups PRD D2): it used to pass in silence, and
  * the board fell out of step unseen.
  */
 async function boardFollowers(host: StylesHost, document: CadDocument, command: Command): Promise<Command> {
-  const design = document.header.pcb;
-  if (design === null || design.frozen) return command;
-  const board = document.modelSpace()?.handle;
+  if (document.header.pcb === null) return command;
+  const design = designAfter(document.header.pcb, command.operations);
   const after = finalStates(command.operations);
   const was = finalStates(command.inverses);
   const decodeIn = (states: ReadonlyMap<string, RecordObject | null>) => {
@@ -195,20 +200,26 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
   };
   const decode = decodeIn(after);
   const decodeWas = decodeIn(was);
-  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && entity.owner.handle !== board && isSchematicItem(entity);
-  const header = command.operations.some((operation) => operation.op === 'header');
+  const onSheet = (entity: Entity | null): boolean => entity !== null && entity.owner !== null && !onBoard(document, entity) && isSchematicItem(entity);
+  const header = command.operations.some((operation) => operation.op === 'header' || isDesignPiece(operation.handle));
+  const connectors = connectorParts(design);
+  const isConnector = (entity: Entity | null): boolean => connectors.has(entity?.pcb?.part?.id ?? 0);
   try {
     const overlay = new Map<string, Entity | null>();
     for (const [handle, record] of after) {
       const entity = decode(handle, record);
       if (record === null || entity !== null) overlay.set(handle, entity);
     }
-    const touched = [...overlay.values()].some(onSheet) || [...was].some(([handle, record]) => onSheet(decodeWas(handle, record)));
+    // What changes a sheet, or a connector on a board: the other boards of its stack follow it (multi-board PRD D37).
+    const follows = (entity: Entity | null): boolean => onSheet(entity) || isConnector(entity);
+    const touched = [...overlay.values()].some(follows) || [...was].some(([handle, record]) => follows(decodeWas(handle, record)));
     if (!header && !touched) return command;
-    const { plan, footprints } = await boardPlan(host, document, design, overlay);
+    const plan = await designPlan(host, document, design, overlay);
     const headRecord = host.view.contentHead.document['header'] as RecordObject | undefined;
-    const sync = await applyBoardPlan(host, document, design, headRecord, plan, footprints, command.name, new Set(after.keys()));
-    return sync.operations.length === 0 ? command : joined(command, sync);
+    const own = new Set(after.keys());
+    const names = await symbolNamesCommand(host, document, command.name, plan.circuit, plan.index, own);
+    const sync = design.boards.every(({ frozen }) => frozen) ? emptyCommand(command.name) : await applyDesignPlan(host, document, design, headRecord, plan, command.name, { overlay, own, edges: movedEdges(document, design, after) });
+    return [names, sync].reduce((all, next) => (next.operations.length === 0 ? all : joined(all, next)), command);
   } catch (error) {
     console.error('The board could not follow the schematic.', error);
     // The page splits a message at its colons: the reason keeps none.
@@ -216,6 +227,13 @@ async function boardFollowers(host: StylesHost, document: CadDocument, command: 
     host.post({ type: 'said', message: `pcbBoardFollowFailed:${reason}` });
     return command;
   }
+}
+
+/** The boards whose edge a command changes: a connector that moves with it moves the board over the others, and not its connection. */
+function movedEdges(document: CadDocument, design: PcbDesign, after: ReadonlyMap<string, RecordObject | null>): ReadonlySet<number> {
+  const outlines = new Set(document.layers.entries().filter((layer) => layer.pcb?.role === PcbLayerRole.Outline).map((layer) => hex(layer.handle)));
+  const owners = new Set([...after.values()].flatMap((record) => (record !== null && outlines.has(referenceKey(record['layer']) ?? '') ? [referenceKey(record['owner'])] : [])));
+  return new Set(design.boards.filter((board) => owners.has(boardOwner(document, board) ?? '')).map(({ id }) => id));
 }
 
 /** The sheet's followers: rubber-banding and junctions, on the sheet `owner` (§5.5 C4). */
@@ -304,7 +322,7 @@ async function sheetFollowers(host: StylesHost, document: CadDocument, owner: st
     const affected = (point: SheetPoint): boolean =>
       changedItems.some((entity) => (isWire(entity) ? onSegment(point, [entity.startPoint.x, entity.startPoint.y], [entity.endPoint.x, entity.endPoint.y]) : connectionPoints(entity).some((at) => samePoint(at, point))));
     const schematic = new Schematic();
-    addSheet(schematic, 1, [...sheet], { handles: new Map() });
+    addSheet(schematic, 1, [...sheet], newSheetIndex());
     const needed = junctionsNeeded(schematic, 1).map((point): SheetPoint => [point.x, point.y]);
     const neededAt = new Set(needed.map(pointKey));
     const dots = [...sheet].filter((pair): pair is [string, PcbJunction] => pair[1] instanceof PcbJunction);

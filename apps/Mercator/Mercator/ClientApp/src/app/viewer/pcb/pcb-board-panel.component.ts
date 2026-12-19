@@ -11,11 +11,15 @@ import { BsSelectComponent, BsSelectOption } from '@mintplayer/ng-bootstrap/sele
 import { BsTableComponent } from '@mintplayer/ng-bootstrap/table';
 import { SparkIconComponent } from '@mintplayer/ng-spark/icon';
 import { TranslateKeyPipe } from '@mintplayer/ng-spark/pipes';
+import type { BoardFormRequest } from '@mintplayer/mercator-snap';
 import type { PcbBoardState } from '../annotate/annotation.protocol';
 import type { BoardTodo, BoardTodoAction } from './board-todo';
+import { ON_NO_BOARD } from './design-boards';
+import type { BoardRow, PcbBoardsPage } from './pcb-boards-page';
 
 /**
- * The Board window. On top, what the board still needs, each with its buttons (docs/mercator_command_ui_PRD.md D45).
+ * The Board window. On top the design's boards, the one in view marked (docs/mercator_multi_board_PRD.md D2), and the ways it is built when there is
+ * more than one (D42). What follows is about the board in view: what it still needs, each with its buttons (docs/mercator_command_ui_PRD.md D45).
  *
  * Then its sync (docs/mercator_pcb_PRD.md §5.6 B2, D4): the board follows the schematic as it changes; Freeze stops that, and the
  * window counts what waits until Unfreeze applies it, as one step. The unplaced tray lists the parts whose footprint is not on the
@@ -44,7 +48,16 @@ export class PcbBoardPanelComponent {
   readonly enclosure = input<boolean | null>(null);
   readonly enclosureChange = output<boolean>();
 
+  /** The design's boards (multi-board PRD D2, D42). */
+  readonly boards = input.required<PcbBoardsPage>();
+  readonly form = output<BoardFormRequest>();
+  /** A command of the boards: NEWBOARD, SENDTOBOARD, IMPLEMENTATION, TAKELAYOUT, CONNECTIONS. */
+  readonly command = output<'pcbNewBoard' | 'pcbSend' | 'pcbNewImplementation' | 'pcbTakeLayout' | 'pcbConnections'>();
+  /** A part of the tray, by its id, to another board. */
+  readonly send = output<number>();
+
   protected readonly colors = Color;
+  protected readonly noBoard = ON_NO_BOARD;
   protected readonly gridLabel = boardGridLabel;
   protected readonly unitList = BOARD_UNITS;
   /** The presets, and the design's own grid when it is none of them. */
@@ -61,6 +74,11 @@ export class PcbBoardPanelComponent {
 
   protected counted(text: string, { count, more }: BoardTodo): string {
     return text.replace('{n}', String(count)).replace('{m}', String(more));
+  }
+
+  /** "12 parts", and how many still wait for a place. */
+  protected partsText(row: BoardRow, text: string): string {
+    return text.replace('{n}', String(row.parts)).replace('{m}', String(row.waiting));
   }
 
   protected chooseGrid(grid: BoardGrid | null): void {

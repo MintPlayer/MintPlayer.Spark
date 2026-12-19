@@ -1,4 +1,4 @@
-import { referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
+import { isDesignPiece, referenceKey, type BlockRecord, type CadDocument, type ClipboardPicture, type Command, type Entity, type Operation, type RecordObject } from '@mintplayer/mercator-cad';
 import {
   addViewPlan,
   changeImagePlan,
@@ -77,6 +77,8 @@ export function placeOperations(host: StylesHost, operations: readonly Operation
     if (operation.op === 'remove' && Number.parseInt(operation.handle, 16) < seed && view.saves.cellOf(operation.handle) === undefined) view.saves.loaded(operation.handle, HEAD_PLACE);
     if (operation.op !== 'put') continue;
     const { handle, record } = operation;
+    // A PCB design's nets, parts and boards have keys of their own, and no handle (`StylesHost.recorded` places them).
+    if (isDesignPiece(handle)) continue;
     // Placed already (by what the plan was joined with, the fields of the inserts): it stays where it is.
     if (view.saves.cellOf(handle) !== undefined) continue;
     const fresh = Number.parseInt(handle, 16) >= seed;
@@ -146,14 +148,13 @@ export async function placeLoadedRecords(host: StylesHost, command: Command, see
   if (handles.length > 0) await host.placeLoaded?.([...owners], handles);
 }
 
-interface Context {
+export interface Context {
   readonly host: StylesHost;
   readonly request: ModifyRequest;
   readonly started: number;
   readonly said: string[];
 }
 
-/** Stores a plan's command: its records placed, its associates added, and applied as one edit. */
 /**
  * The middle of what the model holds, from its cells' boxes as the index states them, or null for an empty model. A sheet from a
  * template looks there (annotation PRD D34): the template's own place is not the drawing's.
@@ -169,7 +170,8 @@ export function middleOfModel(host: Pick<StylesHost, 'view'>): [number, number] 
   return box === null ? null : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
 }
 
-async function store(context: Context, document: CadDocument, seed: number, command: Command): Promise<void> {
+/** Stores a plan's command: its records placed, its associates added, and applied as one edit. */
+export async function store(context: Context, document: CadDocument, seed: number, command: Command): Promise<void> {
   const { host, request, started, said } = context;
   host.view.seed.raise(document.header.handleSeed);
   if (command.operations.length === 0) return host.applyEdit([], [], started, [], said);
@@ -187,7 +189,7 @@ async function store(context: Context, document: CadDocument, seed: number, comm
 }
 
 /** A document for the plan, with the seed raised over what the view has taken since the head was read. */
-async function documentFor(context: Context, owner: string | null, handles: readonly string[]): Promise<{ document: CadDocument; seed: number }> {
+export async function documentFor(context: Context, owner: string | readonly string[] | null, handles: readonly string[]): Promise<{ document: CadDocument; seed: number }> {
   const { host } = context;
   const document = (await host.freshDocument?.(owner, handles)) as CadDocument;
   document.header.handleSeed = Math.max(document.header.handleSeed, host.view.seed.value);
