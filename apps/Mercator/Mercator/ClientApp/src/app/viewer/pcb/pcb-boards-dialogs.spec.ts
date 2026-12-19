@@ -3,10 +3,11 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { SparkLanguageService, SparkService } from '@mintplayer/ng-spark/services';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PcbPartsLibraryService } from '../../pcb/pcb-parts-library.service';
-import type { PcbBlockFacts } from '../annotate/annotation.protocol';
+import type { PcbBlockFacts, PcbFabFacts } from '../annotate/annotation.protocol';
 import { LibraryFootprints } from './library-footprints';
 import { PcbBoardFormDialogComponent } from './pcb-board-form-dialog.component';
 import type { BoardRow } from './pcb-boards-page';
+import { PcbFabDialogComponent } from './pcb-fab-dialog.component';
 import { PcbFootprintDialogComponent } from './pcb-footprint-dialog.component';
 import { PcbSendDialogComponent } from './pcb-send-dialog.component';
 import { PcbTakeLayoutDialogComponent } from './pcb-take-layout-dialog.component';
@@ -74,6 +75,25 @@ beforeEach(() => {
 afterEach(() => {
   fixture.destroy();
   vi.restoreAllMocks();
+});
+
+describe("FAB's form", () => {
+  const facts: PcbFabFacts = { fab: 'pcbway', rotationOffsets: [], footprints: ['SOT23'], parts: 2, below: 1, bottomParts: 'above', unplated: 0, outlined: true, layers: [] };
+
+  // docs/mercator_pcb_quality_PRD.md Q-D25.
+  it('turns the parts on the bottom as the chosen fab takes them, and says it when nobody checked that', async () => {
+    const answers = await opened(PcbFabDialogComponent, { facts });
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomAbove', null]);
+    await choose('fab-house', 'JLCPCB');
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomBelow', null]);
+    await press('fab-make');
+    await choose('fab-house', 'Eurocircuits');
+    expect([selected('fab-bottom'), find('fab-bottom-unchecked')]).toEqual(['app.pcbFabBottomAbove', expect.anything()]);
+    // Back at the board's own, what its maker said counts again.
+    await choose('fab-house', 'PCBWay');
+    await press('fab-make');
+    expect(answers).toEqual([expect.objectContaining({ fab: 'jlcpcb', bottomParts: 'below' }), expect.objectContaining({ fab: 'pcbway', bottomParts: 'above' })]);
+  });
 });
 
 describe('"Send to board"', () => {

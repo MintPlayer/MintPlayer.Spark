@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { BottomParts, FabHouse } from '@mintplayer/mercator-pcb';
+import { FAB_BOTTOM_PARTS, type BottomParts, type FabHouse } from '@mintplayer/mercator-pcb';
 import { Color } from '@mintplayer/ng-bootstrap';
 import { BsAlertComponent } from '@mintplayer/ng-bootstrap/alert';
 import { BsButtonTypeDirective } from '@mintplayer/ng-bootstrap/button-type';
@@ -102,6 +102,13 @@ export class PcbFabDialogComponent {
         this.offsets.set(Object.fromEntries(facts.footprints.map((footprint) => [footprint, kept.has(footprint) ? String(kept.get(footprint)) : ''])));
       });
     });
+  }
+
+  /** Another fab reads the turn of a part on the bottom in its own way, whatever the board's maker does. */
+  protected chooseFab(fab: FabHouse): void {
+    this.fab.set(fab);
+    const facts = this.facts();
+    this.bottomParts.set(fab === facts?.fab ? facts.bottomParts : (FAB_BOTTOM_PARTS[fab] ?? ''));
   }
 
   protected setOffset(footprint: string, text: string): void {

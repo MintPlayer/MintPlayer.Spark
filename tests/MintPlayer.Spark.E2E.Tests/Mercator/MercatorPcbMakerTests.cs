@@ -63,7 +63,8 @@ public class MercatorPcbMakerTests : MercatorBrowserTest
         await Pw.Expect(page.Locator("[data-pcb-maker-asks]")).ToHaveCountAsync(0);
         await DoneAsync(page, "VIA", "10,10", "");
         await CommandAsync(page, "DRC");
-        await Pw.Expect(page.Locator("[data-pcb-todo='check']")).ToContainTextAsync(new Regex("^\\s*Checked"), new() { Timeout = Timeout });
+        // A via that joins nothing is a warning under every maker: it says that the check is done.
+        await Pw.Expect(Marker(page, "danglingVia")).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Pw.Expect(Marker(page, "viaSize")).ToHaveCountAsync(0);
 
         // There is no rivet for a hole of 0.3 mm. The check runs by itself.

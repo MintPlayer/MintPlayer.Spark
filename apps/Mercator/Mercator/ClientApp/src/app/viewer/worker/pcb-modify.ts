@@ -69,6 +69,7 @@ import {
   flipCommand as flipEdit,
   movePartsCommand as movePartsEdit,
   holeCommand as holeEdit,
+  leadsDrawnAgain,
   outlineLinkCommand,
   outlineUpdateCommand,
   outlineShapesCommand,
@@ -441,15 +442,17 @@ export async function pcbModify(host: StylesHost, request: ModifyRequest, change
 
   if (op.op === 'rules') {
     // §5.6 B7 (D13): the rules and the net classes, in the design's data.
+    const plated = board.rules.platesHoles;
     applyRules(design, board, op.rules);
-    return finish(host, request, designCommand(name, header, design), started, said);
+    return finish(host, request, joined(designCommand(name, header, design), await leadsDrawnAgain(host, documentOf(view), board, name, plated)), started, said);
   }
 
   if (op.op === 'maker') {
     // docs/mercator_pcb_quality_PRD.md Q-D21d: who makes the board.
+    const plated = board.rules.platesHoles;
     const raised = applyMaker(design, board, op.maker, op.sizes);
     if (raised > 0) said.push(`pcbClassesRaised:${raised}`);
-    return finish(host, request, designCommand(name, header, design), started, said);
+    return finish(host, request, joined(designCommand(name, header, design), await leadsDrawnAgain(host, documentOf(view), board, name, plated)), started, said);
   }
 
   if (op.op === 'sizes') {

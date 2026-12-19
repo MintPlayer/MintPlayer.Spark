@@ -356,6 +356,17 @@ export function applyMaker(design: PcbDesign, board: PcbBoard, maker: PcbMakerCo
   return raised;
 }
 
+/**
+ * The board's parts with leads, put as they are, when its maker `plated` holes before and does not now, or the other way round: the copper of a lead is on
+ * other layers then (docs/mercator_pcb_quality_PRD.md Q-D14), and only what a command puts is drawn again.
+ */
+export async function leadsDrawnAgain(host: StylesHost, document: CadDocument, board: PcbBoard, name: string, plated: boolean): Promise<Command> {
+  if (board.rules.platesHoles === plated) return emptyCommand(name);
+  const { pads, cellOf } = await readBoard(host, document, board);
+  const leaded = new Set(pads.filter(({ kind }) => kind === PcbPadKind.ThroughHole).map(({ handle }) => handle));
+  return replaceCommand(name, await copiesOf(host, [...leaded].map((handle) => ({ handle, cell: cellOf.get(handle) ?? null }))));
+}
+
 /** RULES (B7, D13): the board's maker with the minimums as the form has them, its sizes, the design's net classes, and each net's class. */
 export function applyRules(design: PcbDesign, board: PcbBoard, settings: PcbRulesSettings): void {
   if (board.rules.maker !== settings.maker.id) Object.assign(board, { fab: '', bottomParts: '' });

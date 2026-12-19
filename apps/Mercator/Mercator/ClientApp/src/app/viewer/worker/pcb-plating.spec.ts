@@ -61,6 +61,21 @@ describe("the hole of a component's lead", () => {
     expect([await copperOf(open, 'R1-1'), await copperOf(open, 'R2-1')]).toEqual([[TOP, false], [BOTTOM, false]]);
   });
 
+  it('has its part drawn again by a maker that changes the copper it has, and by no other', async () => {
+    const open = await leaded(RIVETS);
+    const parts = (await open.read('')).footprints.map(({ handle }) => handle).sort();
+    const drawnBy = async (madeBy: PcbMakerCopy): Promise<string[]> => {
+      const edits = vi.spyOn(open.host, 'applyEdit');
+      await make(open, madeBy);
+      const operations = edits.mock.lastCall?.[0] ?? [];
+      edits.mockRestore();
+      return operations.flatMap(({ op, handle }) => (op === 'put' && parts.includes(handle) ? [handle] : [])).sort();
+    };
+    expect(await drawnBy(maker('rivets-2', { platesHoles: false }))).toEqual([]);
+    expect(await drawnBy(FAB)).toEqual(parts);
+    expect(await drawnBy(RIVETS)).toEqual(parts);
+  });
+
   it('is not plated when its footprint does not say so, whoever makes the board', async () => {
     const open = await leaded(FAB, false);
     expect(await copperOf(open, 'R1-1')).toEqual([BOTTOM, false]);

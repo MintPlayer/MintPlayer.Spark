@@ -159,6 +159,9 @@ export type FabHouse = 'jlcpcb' | 'pcbway' | 'eurocircuits' | 'aisler' | 'generi
 /** Whose eye a bottom part's turn is for: somebody above the board, as the rest of the file, or somebody who turned it over. */
 export type BottomParts = 'above' | 'below';
 
+/** The fabs whose own viewer was looked at for it (docs/mercator_pcb_quality_PRD.md SP4); the makers' documents start with the same. */
+export const FAB_BOTTOM_PARTS: Readonly<Partial<Record<FabHouse, BottomParts>>> = { jlcpcb: 'below' };
+
 export interface FabOptions {
   readonly fab: FabHouse;
   /** The Gerber's `.CreationDate` and the job's: an ISO 8601 time, given by the caller so a test is stable. */

@@ -7,8 +7,12 @@ import {
   Insert,
   Layer,
   Line,
+  PcbBoard,
+  PcbDesign,
   PcbLayer,
   PcbLayerRole,
+  PcbPad,
+  PcbPadKind,
   PcbPart,
   PcbShape,
   XYZ,
@@ -82,6 +86,41 @@ function drawn(document: CadDocument, insert: Insert): { names: string[]; colors
   drawEntity(insert, sink, context);
   return { names: sink.styles.map((s) => context.layers[s.layer].name), colors: sink.styles.map((s) => s.rgb) };
 }
+
+/** The layers a lead's pad is drawn on: its footprint has it on the top copper. */
+function leadOn({ plated, platesHoles, bottom, isDesign = true }: { plated: boolean; platesHoles: boolean; bottom: boolean; isDesign?: boolean }): string[] {
+  const { document, insert } = board([], bottom, 4);
+  const pad = Object.assign(new PcbPad(), { kind: PcbPadKind.ThroughHole, sizeX: 2, sizeY: 2, drill: 1, plated });
+  pad.layer = document.layers.get('F.Cu')!;
+  pad.owner = insert.block;
+  insert.block!.entities.push(pad);
+  if (isDesign) {
+    const made = Object.assign(new PcbBoard(), { id: 1 });
+    made.rules.platesHoles = platesHoles;
+    document.header.pcb = Object.assign(new PcbDesign(), { kind: 'Design', boards: [made] });
+  }
+  const context = new DrawContext(document, { glyphs });
+  const layers = new Set<string>();
+  const draws = (style: DrawStyle): void => void layers.add(context.layers[style.layer].name);
+  drawEntity(insert, { segment: (_a, _b, _dist, style) => draws(style), arc: (_c, _r, _s, _w, _d, style) => draws(style), point: (_at, style) => draws(style), glyph: () => undefined, fill: (_loops, style) => draws(style) }, context);
+  return [...layers];
+}
+
+// docs/mercator_pcb_quality_PRD.md Q-D14: what is drawn is where the copper is.
+describe("a lead's pad", () => {
+  it('is drawn on the side it is soldered on when its hole is not plated, opposite its part', () => {
+    for (const [plated, platesHoles] of [[false, true], [true, false], [false, false]]) {
+      expect(leadOn({ plated, platesHoles, bottom: false })).toEqual(['B.Cu']);
+      expect(leadOn({ plated, platesHoles, bottom: true })).toEqual(['F.Cu']);
+    }
+  });
+
+  it("is drawn on its part's side when its hole is plated, and as its footprint has it where there is no board", () => {
+    expect(leadOn({ plated: true, platesHoles: true, bottom: false })).toEqual(['F.Cu']);
+    expect(leadOn({ plated: true, platesHoles: true, bottom: true })).toEqual(['B.Cu']);
+    expect(leadOn({ plated: false, platesHoles: false, bottom: false, isDesign: false })).toEqual(['F.Cu']);
+  });
+});
 
 describe('a footprint on the bottom', () => {
   it('draws its top silk on the bottom silk layer, in its colour', () => {

@@ -62,6 +62,8 @@ beforeEach(() => {
     setAccount: async (id: string) => {
       if (!saves) throw new Error('503');
       account.set(id);
+      // As the component does when the account's maker changes.
+      page.follow();
     },
     remember: async (maker: string, drawn: PcbSizes) => void last.set(maker, drawn),
   } as unknown as PcbMakersService;
@@ -108,7 +110,8 @@ describe('the maker of the board in view', () => {
     expect(ops).toEqual([]);
     editing.set(true);
     await follow();
-    expect([ops.map(([on, op]) => [on, op.maker.id]), said]).toEqual([[[1, 'hand']], ['pcbMakerFromAccount:HAND']]);
+    // Without the check, whose window would stand over a design that was only opened.
+    expect([ops.map(([on, op]) => [on, op.maker.id]), said, checks]).toEqual([[[1, 'hand']], ['pcbMakerFromAccount:HAND'], 0]);
     // Taken back with undo: it is not pressed on the user again.
     boards(row(1));
     await follow();

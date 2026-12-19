@@ -34,7 +34,7 @@
           <div bsRow class="field">
             <label [xxs]="12" [sm]="5" for="pcb-fab-house">{{ 'app.pcbFabHouse' | t }}</label>
             <div [xxs]="12" [sm]="7">
-              <bs-select id="pcb-fab-house" [title]="'app.pcbFabHouseTitle' | t" [ngModel]="fab()" (ngModelChange)="fab.set($event)" data-pcb-fab-house>
+              <bs-select id="pcb-fab-house" [title]="'app.pcbFabHouseTitle' | t" [ngModel]="fab()" (ngModelChange)="chooseFab($event)" data-pcb-fab-house>
                 @for (house of houses; track house) {
                   <option [ngValue]="house">{{ house === 'generic' ? ('app.pcbFabGeneric' | t) : names[house] }}</option>
                 }

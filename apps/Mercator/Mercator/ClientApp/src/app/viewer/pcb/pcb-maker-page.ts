@@ -4,7 +4,7 @@ import type { PcbBoardRow, PcbBoardState } from '../annotate/annotation.protocol
 import type { PcbMakersService } from './pcb-makers.service';
 
 // Who makes the board in view (docs/mercator_pcb_quality_PRD.md Q-D21d): the board's own maker, else the account's, else none. Choosing one changes
-// nothing that is drawn. The check runs at once, and lists what that maker cannot make.
+// no copper. The check then runs at once, and lists what that maker cannot make.
 
 export interface MakerPageHost {
   readonly makers: PcbMakersService;
@@ -55,7 +55,7 @@ export class PcbMakerPage {
     const row = this.row();
     const account = this.account();
     const editing = this.editing();
-    const key = `${this.host.drawing()}/${row?.id}`;
+    const key = this.key();
     if (row === null) return;
     untracked(() => {
       if (this.host.makers.list() === null) void this.host.makers.load();
@@ -64,6 +64,10 @@ export class PcbMakerPage {
       this.offered.add(key);
       void this.take(account, 'pcbMakerFromAccount');
     });
+  }
+
+  private key(): string {
+    return `${this.host.drawing()}/${this.row()?.id}`;
   }
 
   private async read(id: string): Promise<void> {
@@ -79,6 +83,8 @@ export class PcbMakerPage {
       this.host.say('pcbLibraryNotEditing');
       return;
     }
+    // The account's maker is for the boards after this one, which has its answer: `follow` would give it to this board as a step of its own.
+    this.offered.add(this.key());
     if (!this.account() && this.account() !== undefined) await this.useForNew(id);
     await this.take(id);
   }
@@ -116,7 +122,8 @@ export class PcbMakerPage {
     if (row.maker.id === id) this.now.set(maker);
     this.change('pcbMaker', row.id, { op: 'maker', maker, sizes });
     this.host.say(said ?? 'pcbMakerTaken', maker.name);
-    this.host.check();
+    // The check shows its window, which is for a choice of the user's, not for a design that is only opened.
+    if (said === undefined) this.host.check();
   }
 
   private change(name: string, board: number, op: PcbOp): void {

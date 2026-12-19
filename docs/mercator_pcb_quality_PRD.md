@@ -8,13 +8,17 @@ It builds on `docs/mercator_pcb_PRD.md` ("PCB"), `docs/mercator_pcb_followups_PR
 
 ## 0. Resume here
 
-- **NOW:** Q1, Q2 and Q3 are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. Left for that pull request: the check by hand
-  in the browser (Q1 to Q3, the open question of SP1, and SP6's view from below).
-- **NEXT:** Q4, the autorouter, on a fresh branch (SP7 and SP8 first, then §4.5's bench).
-- #910 (M1 and M2 of MB) is merged, so the work starts on a fresh branch from master; this file goes in with the first milestone, not in a pull request of
-  its own.
-- The five investigators' reports and the screenshots of the hand checks are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`,
-  `3-autorouter.md` with its probe script, `4-through-hole.md`, `5-prior-art.md`, `hc-*.png`).
+- **NOW:** Q1, Q2 and Q3 are written, with their tests, on the branch `feat/mercator-boards-that-can-be-made`. The check by hand in the browser is under way;
+  what it found is in §6.2, with what is still to look at.
+- **NEXT:** Q4, the autorouter (§4.5 and its design in §4.6), in a pull request of its own. The branch `feat/mercator-autorouter` exists, in the worktree
+  `.claude/worktrees/autorouter`, without any change to the router yet; it goes onto master once the first pull request is in. After it comes M3 of MB.
+- **The owner's word for the night of 2026-12-19:** "You can continue work autonomously tonight. keep figuring out how we can create the correct files for the different
+  manufacturers. When you're done, you can queue the pull-request. And then work on improving the auto-router."
+- **The fabs' sites:** the owner signed in at JLCPCB, PCBWay and Aisler for the checks of SP4. Eurocircuits answered 503 that day; it is looked at later. Only
+  boards without a name are uploaded, and nothing is ever ordered, submitted for a quote by people, or put in a cart.
+- Every conclusion is in this file (owner, 2026-12-19: "We must keep track of the conclusions we've drawn from the research"). The raw reports with a line or a
+  page per claim, the probes and the screenshots are in the git-ignored `tmp/pcb-quality/` (`1-mirroring.md`, `2-vias.md`, `3-autorouter.md`,
+  `4-through-hole.md`, `5-prior-art.md`, `probe.ts`, `sp4/`).
 
 ## 1. Goal
 
@@ -132,7 +136,17 @@ No board had a clearance, short, width or edge error in the check.
 - **What the user has:** the choice of nets, and Stop. Not why a connection stayed open, nor where. It runs on the page, one connection at a time (33 to 183 ms
   each), and a browser slows that down to about one a second in a hidden tab.
 - **The yardstick:** a commercial autorouter (DeepPCB, its own figures) says that about 90 % of two-layer boards with up to 100 connections reach 95 % or
-  more. What people dislike most in routed boards: many vias, odd angles, and power and ground that still need work by hand.
+  more, with 0.28 vias per connection in the middle of its boards; on boards of 200 to 500 connections the middle one reaches 99.1 %. What people dislike most in routed boards: many vias, odd angles, and power and ground that still need work by hand.
+
+- **What other autorouters do,** from their manuals and papers (no GPL source was opened, and none may be: Freerouting is GPL). Ours negotiates already, as
+  PathFinder does (McMurchie and Ebeling). What it lacks and they have:
+  - taking up what is in the way, with limits. Fusion has three: how many tracks may be taken up for one, how deep that may nest, and how many may be open at once.
+    When a limit is reached it puts everything back;
+  - the way out of fine-pitch pads worked out first, per part (Altium's fan-out passes). One project reached 73 of 464 nets as long as it had none;
+  - passes at the end: straighten, leave a pad along its long axis, take out vias. Altium has a slider for fewer vias against time;
+  - several orders of the connections, the best one kept, and Stop at any moment;
+  - on a board with one copper layer: no preferred direction (Fusion). A preferred direction is a cost everywhere, never a wall;
+  - nobody's autorouter is praised for pairs; the advice is to route those by hand and lock them.
 
 **So:** good for boards up to about 60 parts, but it seldom finishes the last few connections, and it falls short from about 100 parts. The gap is one missing
 step, not a matter of more computing or tuning.
@@ -182,8 +196,9 @@ step, not a matter of more computing or tuning.
   implementation. Two parts with one footprint that differ are "none of our concern": copy the footprint.
 - **Q-D14. One fact is added, `PcbPad.plated`.** A pad made in the app starts with it off; one from a library or a file has what its source says (Q-D21b).
   The sides follow from it, from the board's maker and from the part's side, in one place, the board's reader
-  (W `pcb-board-items.ts` `padLayers`). The unrouted lines, the routers, the pours, the files and the drawing already go by a pad's layers, so they
-  follow. On the body's side there is only the hole, which copper keeps clear of (Q-D4, Q-D6).
+  (W `pcb-board-items.ts` `padCopper`). The unrouted lines, the routers, the pours and the files already go by a pad's layers, so they
+  follow. The drawing does not read the board: `draw.ts` (`isBareLead`) has the same rule, and a maker that changes the plating has the parts with leads drawn
+  again (W `leadsDrawnAgain`). On the body's side there is only the hole, which copper keeps clear of (Q-D4, Q-D6).
 - **Q-D15. A via and a component's hole never share a place.** VIA and ROUTE refuse it ("a component goes through this hole"), and the check has an error,
   `viaInHole`, for one that got there by a move.
 - **Q-D16. While routing,** a click on such a pad on the body's side says why it does not join: "R3 is soldered on the bottom: its hole is not plated."
@@ -307,6 +322,27 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
   are measured: some may be impossible on two layers.
 - **Left out at first:** pairs, length groups and blind vias in the autorouter. ROUTE does them by hand; they come up when the time allows.
 
+### 4.6 The autorouter: how it will be built (Claude's, 2026-12-19, before building)
+
+P `pg/autoroute.pg` is the search, `pg/router.pg` the kernel that has the exact shapes. One `step()` is one connection: it negotiates, then keeps what the
+kernel allows, then rescues once, then pulls tight. Each step below is measured with the bench before the next one starts.
+
+1. **Take up and lay again** (Q-D26). The kernel can take a track away (`Router.removeItem`), but `violates` only says yes or no. It gets a sister, `hits`, that
+   names what is in the way. A connection remembers the tracks and the vias it keeps (today the id of a via is lost), and the result is built from the
+   connections at the end. An open connection is sought with other copper as a cost; every hit must be copper of this run, else that way is closed. Those are
+   taken up, this one is laid, and they go in the queue. What they fought over gets dearer, so the next round goes elsewhere. Pads and the user's own tracks are
+   never taken up.
+2. **The best result so far** (fewest open, then fewest vias, then shortest) is kept beside the work, and is what comes out: never worse than today.
+3. **The plateau** (Q-D27): after 6 passes with as many conflicts as before, negotiating stops.
+4. **Clean up** (Q-D28): each connection is sought once more alone, with walls and dearer vias, and kept only when it has fewer vias, or as many and is shorter.
+5. **The way out of fine-pitch pads** (Q-D29), then the worker (Q-D30) and the form (Q-D31).
+
+- **The bench** goes into the repository as P `src/autoroute-bench.ts`, from the probe in `tmp/pcb-quality/probe.ts`: the 14 boards of §2.5, and with them a
+  board of 4 layers, one with parts on the bottom, one with headers that are not plated, one with rivets, and one with different clearances. None of those five
+  was measured yet. Run by hand; no errors in the check is a condition, not a number.
+- **What we know of the kernel:** it has one clearance for the whole board, the largest one. A board with very different clearances is held to more than its
+  grid was.
+
 ## 5. Questions for the owner
 
 | # | Question | Proposal, or the answer |
@@ -345,7 +381,8 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
   (0.01 mm) inside the true arc, so a pour came up to 0.010 mm too near to a rectangle's corner and to a track, at every minimum width. And the check
   compared without any allowance for rounding, so 0.19999 mm was an error too, shown as "0.2 mm apart; the rule asks 0.2 mm". On 144 pads, tracks and vias:
   141 to 144 false errors under each of three sets of rules, at every minimum width tried. The pour now inflates by the arc tolerance as well, and the check
-  allows 0.001 mm: none left. **Open:** in the browser none were seen with the board's own rules, which this does not explain; to look at by hand.
+  allows 0.001 mm: none left. By hand: the routed board with
+  its pour has none under any of the makers.
 - **SP2 (2026-12-19, in the code).** Yes: the board says it (`PcbBoard.copperBottom`). Its one layer has index 0 as before; what needs a side asks
   `copperOnSide` and `sideOfCopper` (P `src/fab-board.ts`), and what needs the layer of the drawing `boardCopperLayers`.
 - **SP3 (2026-12-19, by reading).** Everything after the board's reader goes by a pad's `layers`, `drill` and `plated`. The files and the 3D view need
@@ -379,6 +416,29 @@ Judged by numbers on the fixed set of boards of §2.5, which becomes a bench bes
   3735 and 3733. Aisler's numbers differ per number of layers, so its two services are two makers. PCBWay says that a bottom part's turn is "from a top point
   of view", which is what we write today; JLCPCB says nothing of it, and takes the other one (SP4). KiCad 8 has one choice for the solder mask of all vias of a board, so a via that
   is open by itself does not survive a KiCad export.
+
+### 6.2 What the check by hand found
+
+In the browser, on the branch of Q1 to Q3 (2026-12-19). Right: the maker's question and its answers, the errors that come with rivets and go with JLCPCB, the
+account's maker on a new design, ROUTE that refuses a pad's body side and says why, FLIP, "Other side" in one click, and the board from below.
+
+| # | Found | Now |
+|---|---|---|
+| H1 | Holes at whole millimetres without a decimal point in the drill file. **Live in production until this is out:** a set of files made before has to be made again | Fixed (SP4) |
+| H2 | The first maker that somebody chose reached the board twice, once more as the account's: two messages and two undo steps | Fixed (`pcb-maker-page.ts`) |
+| H3 | A pad whose hole is not plated was drawn in the colour of its part's side, while its copper is on the other: the track was blue and the pad red. Whoever hides a layer, or prints one to etch it, missed the pads | Fixed (Q-D14) |
+| H4 | Opening a design whose board had no maker yet put the Checks window over the drawing, because the board took the account's maker over and the check ran by itself | Fixed: the check runs when somebody chooses a maker |
+| H5 | Another fab chosen in FAB's form kept the turn of bottom parts of the board's maker. JLCPCB's differs from the others', so its files would have been wrong for any other, and the other way round | Fixed: the form takes the chosen fab's, and says it when nobody checked that one |
+
+**For the owner to think of, not built:**
+- JLCPCB's library has its own turn per package: 180° for a SOT-23 and 270° for a SOIC-8 with our test footprints. FAB has the column for it, but nothing fills it in.
+- A plated pad is on one copper layer in the drawing, so a print of the other layer lacks it. Who etches a board at home prints that: a "print the copper"
+  that has every layer whole, mirrored or not, would serve them.
+
+**How a fab's turn is found** (SP4), to do it for another one: four SOT-23 (three pads, so no turn looks like another) on each side at 0°, 90°, 180° and 270°,
+the files made by the app's own writers, uploaded with the parts list and the pick-and-place file, and the fab's placement viewer compared per part. The top
+gives the package's own turn; only then does the bottom say which convention it takes. Use other places on the bottom than on the top (JLCPCB lines up what is
+equal), and a second board with the answer filled in as the proof.
 
 ## 7. Milestones
 
@@ -504,5 +564,7 @@ The whole bench is too long for every run of CI; the tests take the two boards t
 - **2026-12-19, Q2:** the makers as documents, their reports, the maker of a board and of an account, the sizes used last, and plating by footprint and maker.
 - **2026-12-19, Q3:** one function that fills a footprint's texts, "Place all" on either side, the board from below, and the turn of bottom parts in the
   pick-and-place file. Found on the way: the turn per footprint had the wrong sign on the bottom.
+- **2026-12-19, by hand:** the first maker that reached the board twice, and the pads that were drawn on the wrong side (§6.2). The conclusions that were only in
+  private notes are in this file now: the other autorouters (§2.5), how ours will be built (§4.6), and how a fab's turn is found (§6.2).
 - **2026-12-19, SP4:** test boards in JLCPCB's viewer: it takes the turn of bottom parts as seen from below. Found on the way: holes at whole millimetres were
   written without a decimal point, so a fab drills them elsewhere.
