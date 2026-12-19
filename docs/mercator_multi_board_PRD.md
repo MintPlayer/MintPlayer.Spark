@@ -1,6 +1,6 @@
 # Mercator: several boards from one schematic, their connections and their enclosure — PRD and plan
 
-**Status (2026-12-19):** researched and grilled, nothing built. D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
+**Status (2026-12-19):** researched and grilled; M1 is being built (§8). D11, D34, D36 to D39 and D42 to D47 are the owner's, as are the answers in §5. Every other
 decision in §4 is Claude's and open to the owner's override.
 
 This file is both the PRD and the plan. It builds on:
@@ -12,7 +12,7 @@ different boards now comes in (D34).
 
 ## 0. Resume here
 
-- **NOW:** the first pull request, #910 (a draft), is being built. Where it stands is in §8.
+- **NOW:** the first pull request, #910 (a draft), is being built on the branch `docs/mercator-multi-board`. Where it stands is in §8, and what comes next there in §8.1.
 - **Claude works through all milestones on its own** (owner, 2026-12-19): "you can implement each phase autonomously. Queue each pull-request. Switch to master, pull, implement the next phase in a
   new pull-request, queue, etc etc".
 - Sharing (#849) is not part of this work, and not soon.
@@ -224,6 +224,20 @@ On the owner's regulator design, its enclosure and its project, with a second te
   - **Why the change:** designs of before then open by themselves, as one implementation with one board. A design with one board keeps its model space in DXF and DWG, where every other CAD expects it.
     And a design has no empty model space.
   - A layout and not a plain block, because only a layout has a tab, cells and a place in a DWG file.
+- **D48 (2026-12-19, while building) — How the boards follow, and what a second board starts with.**
+  - **The sync runs over every implementation in the same command.** This replaces "takes the schematic's changes when it opens" in D42 and S1: all the footprints are read anyway, so it costs nothing, and
+    none falls behind. Only the nets are planned over all implementations at once, because a net is one net everywhere (D6).
+  - **A frozen board is left out,** and its changes are counted as waiting. A net the schematic no longer has stays while a frozen board has copper on it; on the other boards that copper goes to the net that took its pads.
+  - **Adding the second board** gives every sheet that is there the first board as its choice, so the new one starts empty and things are sent to it. A sheet made later has no choice.
+  - **Placing a part on a board sends it there.** What was chosen for a part that is gone is kept (undo brings the part back); deleting a sheet takes its choice away.
+  - **The page has no "open implementation" of its own:** it is the one of the board shown last. The tabs are the sheets, then that implementation's boards.
+  - **The number of copper layers, copper weights and the name are the board's.** Copper is counted from the board's own top. Copper on a layer that the board doesn't have is read as its bottom.
+- **D49 (2026-12-19, while building) — The symbol and the blocks, in the code.**
+  - The symbol is an entity with a row per signal, each with two ends. The netlist reads a row as a wire, so every sheet, check and board works as if it were one. The blocks are worked out from the same
+    netlist without those wires. So the netlist itself doesn't change.
+  - **A supply** is a net with a power port, or one the user marked (`PcbNet.supply`). A part with supplies only goes with the nearest part on its sheet that shares the most of them, until it is sent somewhere itself.
+  - **What still joins the two sides** is the smallest set of nets that would have to be cut (maximum flow). The same calculation says where "Send to board" proposes a symbol.
+  - **A net that only labels join** has no wire to cut. There the labels on the side that moves get another name, and a row of the symbol joins the two names.
 - **D3 — The board of a block (D44), per implementation: its own choice, else its sheet's, else none yet.** With a single board, everything is on it. Two levels are easy to explain, and cover what
   the KiCad plugin does with three kinds of rules. It is stored with the implementation, not on the symbol, because the answer differs per implementation.
   - A block can stand on several sheets. Their choice counts only when they all say the same board; otherwise the block waits, and the list says why.
@@ -558,22 +572,37 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 - [x] Research: eleven investigators and a tour of the live site (2026-12-19).
 - [x] This file, and the owner's answers (§5, §11).
-- [ ] M0: S1 (answered, D2), S11 (the records answered, D40; two tabs in M3) and S12 (done). S2 and S3 become M1's tests, S4 opens M2.
+- [x] M0: S1 (answered, D2), S11 (the records answered, D40; two tabs in M3) and S12 (done). S2 and S3 become M1's tests, S4 opens M2.
 - [ ] M1: several boards. In this order:
   - [x] the takeover (F27);
-  - [ ] the model: `PcbBoard`, `PcbImplementation`, records of their own, designs of before converted (D2, D4, D40);
-  - [ ] the worker told which board: reading, checks, pours, 3D, fab, Place all (D5, F10);
-  - [ ] the sync over an implementation's boards, Freeze per board, "Send to board" (D3, D6, D8);
-  - [ ] the page: a tab per board, the list of boards, settings per board, colours on the sheets (D7, F1, F2);
-  - [ ] the board connection symbol and the blocks (D44, S15);
+  - [x] the model: `PcbBoard`, `PcbImplementation`, records of their own, designs of before converted (D2, D4, D40): `cad/src/pcb-boards.ts`, `pcb-records.ts`;
+  - [x] the worker told which board: reading, checks, pours, 3D, fab, Place all (D5, F10);
+  - [x] the sync over every implementation's boards, Freeze per board (D3, D6, D48): `snap/src/pcb-board-sync.ts`, `worker/pcb-board.ts`;
+  - [x] the page: a tab per board, each with its own overlay, fills and layers (`viewer/pcb/design-boards.ts`, `sketch-view.ts`, `render/src/layouts.ts`);
+  - [ ] the board connection symbol and the blocks (D44, D49, S15);
+  - [ ] "Send to board" (D8);
+  - [ ] the Board window: the list of boards, new, rename, delete, settings per board; colours on the sheets (D7, F1, F2);
   - [ ] implementations: new, copy, other footprints, take over a layout (D42, D43);
-  - [ ] files per board and for all boards (D32); translations, E2E, a check by hand.
+  - [ ] files per board and for all boards (D32); translations, the specs, E2E, a check by hand.
 - [ ] M2: connections.
 - [ ] M3: working at the same time.
 - [ ] M4: projects.
 - [ ] M5: the enclosure and the project in 3D.
 - [ ] M6: suggest a split.
 - [ ] M7: more.
+
+### 8.1 Open ends of M1
+
+Known and not done yet. A line goes when it is.
+
+- `snap/src/pcb-board-plans.ts` (new, rename, delete, implementations) has no operation in the worker and no tests.
+- Operations on sheets (`worker/sheet-modify.ts`) given a board's layout by name: refuse them, or hand them to the board plans. `moveSheetPlan` counts a board's layout as a sheet.
+- `worker/plot/plot-run.ts`, `worker/sheet-scene.ts` and `render/src/layouts.ts` (`sheetOf`) must not take a board's layout for a sheet.
+- `worker/pcb-sheet-join.ts` reads the footprints of all boards; it needs those of the asked board's implementation.
+- References to a design in another drawing (`worker/reference-links.ts`, `reference-ties.ts`, `links/document-links.ts`) still mean model space; a link has to name its board (`LinkFacts.board` is there).
+- Specs of the app that still build a design the old way: `pcb-arrange`, `pcb-move-parts`, `enclosure`, `pcb-design-parts`, `remote-save`, `pcb-board-overlay`, `pcb-layers`, `board-todo`, `pcb-checks-state`, `pcb-outputs`,
+  `sketch-panes`, `page-frames`; in the libraries `render/src/layouts.test.ts` and the golden `cad/conformance/records-schema.golden.txt`.
+- Tests to write: the board plans, S2, S3, S15, `DesignBoards`, `layersOfBoard`.
 
 ## 9. Out of scope
 
@@ -598,6 +627,7 @@ Each ends in a yes or a no. S1 to S4, S11 and S12 come before the first mileston
 
 ## 11. Log
 
+- **2026-12-19, building M1.** D48 and D49 came from building. The owner asked to check every pull request in the running app before it is queued (§7), and to keep this file current, because the session is summarised now and then.
 - **2026-12-19, read again after the grill** (asked by the owner). What didn't agree, and is settled now:
   - The sync would have taken off the headers that Mercator makes, because they are not in the schematic (D9, checked in the code).
   - The take-over tool was said to work between two boards of one implementation, which never share a component (D43 against D42).
